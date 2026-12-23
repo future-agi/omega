@@ -7,7 +7,7 @@ import { createElement } from "react";
 import { ChatApp, type ChatAppProps } from "./App.js";
 import { TuiCrashBoundary } from "./components/TuiCrashBoundary.js";
 import { getTelemetryClient, reportUnhandledRejection } from "../../telemetry/index.js";
-import { formatTuiRenderCrash } from "./turn-error-copy.js";
+import { formatChatClosedByCrash, formatTuiRenderCrash, namesResumeCommand } from "./turn-error-copy.js";
 import {
   createLiveTuiController,
   TUI_TERMINAL_BENCH_RUNTIME_LIMITS_WITNESS_ENV,
@@ -588,7 +588,7 @@ export interface PreparedChatTuiLaunch {
   readonly disposeRejectionHandler: () => void;
   readonly bindUnmount: (unmount: () => void) => void;
   readonly openTerminalTitle: () => void;
-  readonly exitOnCrash: (detail: string, error?: unknown, recoverable?: boolean) => void;
+  readonly exitOnCrash: (detail: string, error?: unknown, recoverable?: boolean) => void; readonly exitText: () => string;
 }
 
 export interface PrepareChatTuiHooks {
@@ -868,12 +868,12 @@ export async function prepareChatTuiLaunch(
   else silenceTerminalTitle();
   const originalStop = controller.stop.bind(controller);
   let unmountRenderer: (() => void) | undefined = hooks?.existingUnmount;
-  let exitText = "";
+  let exitText = "", crashText: string | undefined;
   const lifecycle = installTuiLifecycleCleanup({
     controller: { stop: originalStop, ...(controller.shutdown !== undefined ? { shutdown: controller.shutdown.bind(controller) } : {}) },
     freezeRenderer: () => {
       try {
-        exitText = pendingChatRelaunch()?.restart !== undefined ? "" : readTuiExitEpilogue(controller); // a restart comes right back
+        exitText = crashText !== undefined ? crashText : pendingChatRelaunch()?.restart !== undefined ? "" : readTuiExitEpilogue(controller); // a restart comes right back
         unmountRenderer?.();
       } finally { terminalTitle?.close((sequence) => writeTerminalRestore(out, sequence)); } // every exit path (/exit, Ctrl-C, a signal, a crash) gets the terminal's own title back, even when the renderer throws
     },
@@ -894,14 +894,24 @@ export async function prepareChatTuiLaunch(
   };
 
   const exitOnCrash = (detail: string, error?: unknown, recoverable = false): void => {
-    // Capture scrubbed crash metadata and hand it to the detached flusher without blocking exit.
-    const telemetry = getTelemetryClient({ env: process.env });
-    telemetry.captureCrash("tui_crash", error instanceof Error ? error : new Error(detail), { surface: "tui_render" });
+    if (!recoverable && !exitArmed && process.stdin.isTTY === true) { // exit codes of a chat fed by a pipe stay as they were
+      // The crashed chat is about to be taken down, and its own clean-up calls stop(): that would end with code 0. What it
+      // prints on exit goes with it, so read that now. The card stays in the terminal; the alternate screen takes it along.
+      exitArmed = true;
+      try { crashText = readTuiExitEpilogue(controller); } catch { crashText = ""; }
+      if (altScreen) crashText = `${formatChatClosedByCrash(detail, namesResumeCommand(crashText))}\n${crashText}`;
+    }
+    // Capture scrubbed crash metadata and hand it to the detached flusher. The exit below never depends on it.
+    let reported: Promise<void> = Promise.resolve();
+    try {
+      const telemetry = getTelemetryClient({ env: process.env });
+      telemetry.captureCrash("tui_crash", error instanceof Error ? error : new Error(detail), { surface: "tui_render" });
+      reported = telemetry.flushDetached().then(() => undefined, () => undefined);
+    } catch { /* a report that cannot be made */ }
     if (recoverable) {
-      void telemetry.flushDetached();
       return;
     }
-    void telemetry.flushDetached().finally(() => {
+    void awaitBounded(reported, CRASH_REPORT_WAIT_MS).then(() => {
       // The card is committed by the time this fires; give Ink a tick to flush the frame to the
       // terminal, then take the bounded-exit path with a failure code.
       setTimeout(() => lifecycle.exitProcess(1), 0);
@@ -933,7 +943,7 @@ export async function prepareChatTuiLaunch(
     disposeRejectionHandler,
     bindUnmount: (unmount) => { unmountRenderer = unmount; },
     openTerminalTitle: () => { terminalTitle?.open(); },
-    exitOnCrash,
+    exitOnCrash, exitText: () => readTuiExitEpilogue(controller),
   };
 }
 
@@ -948,7 +958,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
     // Audit fix: the app tree sits behind an error boundary so a component throw renders an error
     // card (and exits non-zero via onCrash) instead of vanishing into a silent exit-0.
     createElement(prepared.CrashBoundaryComponent, {
-      onCrash: prepared.exitOnCrash
+      onCrash: prepared.exitOnCrash, exitText: prepared.exitText
     }, createElement(prepared.ChatAppComponent, prepared.appProps)),
     { exitOnCtrlC: false }
   );
@@ -1153,3 +1163,6 @@ function lastFrameWritten(output: TuiLifecycleOutput): Promise<void> {
 const RELAUNCH_SHUTDOWN_TIMEOUT_MS = 6_000;
 
 import { agreedEnvKey, chatRouteNamed, personChatChoice, storedChatVendors, withoutProviderKeys, type StoredChatChoice } from "../unnamed-model.js";
+
+/** How long a closing chat waits until its crash report is handed over. */
+const CRASH_REPORT_WAIT_MS = 2_000;

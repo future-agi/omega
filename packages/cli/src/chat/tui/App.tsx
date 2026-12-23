@@ -778,7 +778,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     bgTasks: state.status.bgTasks,
     env: env ?? process.env
   });
-  const activeApproval = state.approvals[0];
+  const activeApproval = state.approvals[0]; let approvalCard: ReactNode; const [plainScreen, setPlainScreen] = useState<PlainScreenStart | undefined>(undefined); // set once the normal screen failed twice (use-plain-screen.tsx)
   // P0 — the decision's round-trip to the controller is bounded and escapable (see the hook).
   const approvalSubmission = useApprovalSubmission({
     resolveApproval: (id, decision, cause) => cause !== undefined
@@ -2564,7 +2564,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
   // Every overlay that owns the keyboard, other than an approval card. A card that takes over from any
   // of them opens behind the arrival barrier below, so this one list keeps the two in step.
-  const otherOverlayActive = (state.onboarding && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || resourceManagerOpen || processPanelOpen || authOverlayOpen || pendingLogoutConfirm !== undefined || termsCard !== undefined || apiKeyOverlayOpen || providerKeyPrompt !== undefined || mcpSecretEnvVar !== undefined || mcpToolsChecklist !== undefined || elicitation !== undefined || pagerOpen || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
+  const menuOpen = (state.onboarding && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || resourceManagerOpen || processPanelOpen || authOverlayOpen || pendingLogoutConfirm !== undefined || termsCard !== undefined || apiKeyOverlayOpen || providerKeyPrompt !== undefined || mcpSecretEnvVar !== undefined || mcpToolsChecklist !== undefined || elicitation !== undefined || pagerOpen || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined; const otherOverlayActive = menuOpen && plainScreen === undefined; // the plain screen draws no menu, so none has its keys
   const overlayActive = otherOverlayActive || activeApproval !== undefined;
   // The escape hatch under every handler (terminal-input-guard.ts): escape sequences that crash Ink's
   // key parser are dropped (a colored paste used to kill the process), a key handler that throws
@@ -2654,7 +2654,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // the rest of it into the card's stray-text path, i.e. into the composer draft and the next model
   // turn; the wizard keeps its step state only while mounted. Those three keep the keyboard and show
   // the waiting approval as a banner above them instead (see {@link ApprovalWaitingBanner}).
-  const approvalHeldBehind = activeApproval !== undefined
+  const approvalHeldBehind = activeApproval !== undefined && plainScreen === undefined
     && (apiKeyOverlayOpen || providerKeyPrompt !== undefined || mcpSecretEnvVar !== undefined || (state.onboarding && !authOverlayOpen));
   const approvalShown = activeApproval !== undefined && !approvalHeldBehind;
   // Something else owned the keyboard when the card took over: the keys in flight were aimed at THAT
@@ -2702,7 +2702,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // close (dependency flips false) and unmount, guaranteeing the disable sequence is always emitted.
   // P2 — an approval that preempts the pager/pickers turns the pointer OFF: left on, wheel reports reached
   // the card as `[<65;10;5M` text and landed in the draft that is sent to the model.
-  const mouseOverlayActive = !approvalShown && (pagerOpen || sessionPickerOpen || state.showModelPicker || processPanelOpen || societyWatchOpen || fullscreenWheel);
+  const mouseOverlayActive = !approvalShown && plainScreen === undefined && (pagerOpen || sessionPickerOpen || state.showModelPicker || processPanelOpen || societyWatchOpen || fullscreenWheel);
   mouseOverlayActiveRef.current = mouseOverlayActive;
   useEffect(() => {
     // Write the mode-set sequences straight to process.stdout (the same channel entry.tsx uses for the
@@ -3657,7 +3657,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   );
 
   const logoutConfirmVisible =
-    pendingLogoutConfirm !== undefined &&
+    pendingLogoutConfirm !== undefined && plainScreen === undefined &&
     activeApproval === undefined &&
     termsCard === undefined &&
     !state.showCommandPalette &&
@@ -5733,11 +5733,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // W4-02 — the open configurator's built props (theme/skin/spinner picker), or undefined when none is
   // open; keeps the overlay mount below a thin branch in the ternary chain.
   const activeConfigurator = configurator !== undefined ? buildConfigurator(configurator) : undefined;
-
+  const plainPart = usePlainScreen({ controller, started: plainScreen, start: setPlainScreen, messages: state.messages, transcriptKey, approval: activeApproval, formOpen: state.onboarding || (trustCeremonyOpen && trustCeremony !== undefined) || authOverlayOpen || apiKeyOverlayOpen || providerKeyPrompt !== undefined || mcpSecretEnvVar !== undefined || slashQuestion !== undefined, historySearch: searchActiveRef, elicitation, finishElicitation, slashQuestion, decide: decideApproval, interruptFrom: interruptFromApproval, say: (text) => dispatch({ type: "system", text }) });
   return (
     <TuiCrashBoundary
       recoverOnce
-      {...(onRenderCrash !== undefined ? { onCrash: onRenderCrash } : {})}
+      {...(onRenderCrash !== undefined ? { onCrash: onRenderCrash } : {})} exitText={() => exitEpilogueRef.current().join("")} {...(plainPart === undefined ? {} : { onFallback: plainPart.onFallback, fallback: () => plainPart.draw(approvalCard, { live: liveStreamStore, tools: state.tools, busy: state.status.busy || pendingTurnSubmit, statusLabel: state.status.statusLabel, queued: queuedCount, columns: cols, rows, fullscreen, regionRef: liveBudget.rootRef, menuOpen, hint: ctrlCExitHint ? "press Ctrl-C again to exit" : undefined, draft: composerDraft, onType: appendStrayText, onErase: eraseStrayText, onSubmit: stableComposerSubmit }) })}
     >
       {/* R3 — full-screen app mode: a fixed-height root with a bounded transcript (flex-end + overflow hidden clips the OLDEST rows;
           the live region, composer and status stay pinned below). When an approval card needs the rows of the running turn above it,
@@ -5884,7 +5884,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         <ApprovalWaitingBanner theme={theme} request={activeApproval} pendingCount={state.approvals.length} columns={cols} />
       ) : null}
 
-      {approvalShown && activeApproval !== undefined ? (
+      {approvalShown && activeApproval !== undefined ? ( approvalCard = // the plain screen shows the same card
         <ApprovalOverlayWithDraft
           key={activeApproval.id}
           draftStore={composerDraft}
@@ -5902,7 +5902,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           motion={motionLevel}
           submitting={activeApprovalSubmission?.submitting === true}
           {...(activeApprovalSubmission?.error !== undefined ? { error: activeApprovalSubmission.error } : {})}
-          preempted={approvalPreempting}
+          preempted={approvalPreempting || activeApproval.id === plainScreen?.approvalId}
           // flow-pager-approval-race — the pager's keys are letters: at a card over it they are pager
           // keys, never draft text or a decision; its `q` closes the pager underneath.
           coversPager={pagerOpen}
@@ -7105,3 +7105,5 @@ import { useFoundLogins } from "./use-found-logins.js";
 
 // Imported last (imports are hoisted) so the lines above keep their numbers.
 import { optionsWithoutRefusedKeys, withoutRefusedEnvKeys } from "../unnamed-model.js";
+import type { ReactNode } from "react";
+import { usePlainScreen, type PlainScreenStart } from "./use-plain-screen.js";

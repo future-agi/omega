@@ -80,7 +80,7 @@ describe("local TUI production composition entry", () => {
     expect(app).toContain("<TuiCrashBoundary\n      recoverOnce\n      {...(onRenderCrash !== undefined ? { onCrash: onRenderCrash } : {})}");
     expect(entry).toContain("onRenderCrash: exitOnCrash");
     expect(entry).toContain("if (recoverable)");
-    expect(fastBoot).toContain("<CrashBoundary onCrash={prepared.exitOnCrash}>");
+    expect(fastBoot).toContain("<CrashBoundary onCrash={prepared.exitOnCrash} exitText={prepared.exitText}>");
     expect(fastBoot).toContain("{...prepared.appProps}");
   });
 });
