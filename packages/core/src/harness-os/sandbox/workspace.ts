@@ -222,7 +222,7 @@ function globToRegExp(pattern: string): RegExp {
     }
   }
   out += "$";
-  return new RegExp(out);
+  return new RegExp(out, "s"); // a name can hold a line break
 }
 
 async function isFile(target: string): Promise<boolean> {

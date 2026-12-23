@@ -162,6 +162,38 @@ describe.skipIf(process.platform === "win32").each(["local", "container"] as con
       await managed.destroy("leaves");
     });
 
+    it("keeps names with spaces, line breaks and letters of any language", async () => {
+      const managed = managedOf(kind);
+      const names = [
+        "with space.txt",
+        "line\nbreak.txt",
+        "folder\r\nname/a\tb.txt",
+        "gr\u00f6\u00dfe-\u65e5\u672c\u8a9e/\u00df.txt",
+      ];
+      const { workspace } = await managed.allocate({
+        id: "names",
+        spec: { files: Object.fromEntries(names.map((name) => [name, name])) },
+      });
+      await symlink("line\nbreak.txt", at(workspace!.rootDir, "to\nit"));
+      await managed.hibernate("names");
+      const root = (await managed.resume("names")).workspace!.rootDir;
+      for (const name of names) expect(await readFile(at(root, name), "utf8")).toBe(name);
+      expect(await readFile(at(root, "to\nit"), "utf8")).toBe("line\nbreak.txt");
+      await managed.destroy("names");
+    });
+
+    it("refuses other control characters in a name, and keeps the sandbox", async () => {
+      const managed = managedOf(kind);
+      const { workspace } = await managed.allocate({ id: "bell", spec: { files: { a: "a" } } });
+      await writeFile(at(workspace!.rootDir, "x\u0007y"), "x");
+      await expect(managed.hibernate("bell")).rejects.toMatchObject({
+        code: "snapshot_corrupt",
+        message: expect.stringContaining("unsafe relative path"),
+      });
+      expect(managed.get("bell")!.state).toBe("active");
+      await managed.destroy("bell");
+    });
+
     it("names the first 20 of many, and all in the snapshot", async () => {
       const managed = managedOf(kind);
       const { workspace } = await managed.allocate({ id: "many", spec: { files: { a: "a" } } });

@@ -476,7 +476,7 @@ function requireSafeSnapshotPath(value: string, refId: string): string {
 
 /**
  * A workspace-relative POSIX path a snapshot may hold: non-empty, at most 4,096 characters, no
- * leading `/`, no empty, `.` or `..` segment, no backslash and no control character.
+ * leading `/`, no empty, `.` or `..` segment, no backslash and no control character but a tab or a line break.
  */
 export function isSafeSnapshotPath(value: unknown): value is string {
   if (
@@ -484,7 +484,7 @@ export function isSafeSnapshotPath(value: unknown): value is string {
     value.length === 0 ||
     value.length > 4_096 ||
     value.includes("\\") ||
-    /[\u0000-\u001f\u007f]/.test(value)
+    /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value)
   ) {
     return false;
   }
