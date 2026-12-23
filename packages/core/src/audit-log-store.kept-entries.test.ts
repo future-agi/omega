@@ -43,18 +43,31 @@ const disk = vi.hoisted(() => ({
   beforeRename: undefined as (() => void) | undefined,
   afterRename: undefined as ((target: string) => Promise<void>) | undefined,
   frozenStat: undefined as unknown,
+  afterRead: undefined as (() => Promise<void>) | undefined,
+  steps: [] as string[],
+  longestText: undefined as number | undefined,
 }));
+vi.mock("node:buffer", async (importOriginal) => {
+  const real = await importOriginal<typeof import("node:buffer")>();
+  const constants = Object.create(real.constants, {
+    MAX_STRING_LENGTH: { get: () => disk.longestText ?? real.constants.MAX_STRING_LENGTH },
+  }) as typeof real.constants;
+  return { ...real, constants };
+});
 vi.mock("node:fs/promises", async (importOriginal) => {
   const real = await importOriginal<typeof import("node:fs/promises")>();
   return {
     ...real,
     readFile: (async (file: string, options: BufferEncoding) => {
       disk.reads.push(String(file));
-      return real.readFile(file, options);
+      const text = await real.readFile(file, options);
+      await disk.afterRead?.();
+      return text;
     }) as typeof real.readFile,
     rename: async (from: string, to: string) => {
       disk.beforeRename?.();
       await real.rename(from, to);
+      disk.steps.push("rename");
       await disk.afterRename?.(to);
     },
     open: async (file: string, flags?: string, mode?: number) => {
@@ -62,8 +75,10 @@ vi.mock("node:fs/promises", async (importOriginal) => {
       const isDirectory = (await handle.stat()).isDirectory();
       return new Proxy(handle, {
         get(target, name) {
-          if (name === "sync" && isDirectory && disk.syncDirectory)
-            return async () => disk.syncDirectory!();
+          if (name === "sync") {
+            disk.steps.push(isDirectory ? "sync folder" : "sync file");
+            if (isDirectory && disk.syncDirectory) return async () => disk.syncDirectory!();
+          }
           if (name === "stat" && disk.frozenStat) return async () => disk.frozenStat;
           const value: unknown = Reflect.get(target, name, target);
           return typeof value === "function" ? value.bind(target) : value;
@@ -122,7 +137,8 @@ async function editInPlace(file: string, text: string): Promise<void> {
 function resetDisk(): void {
   disk.reads.length = 0;
   disk.syncDirectory = disk.beforeRename = disk.afterRename = undefined;
-  disk.frozenStat = undefined;
+  disk.frozenStat = disk.afterRead = disk.longestText = undefined;
+  disk.steps.length = 0;
 }
 beforeEach(resetDisk);
 afterEach(async () => {
@@ -194,6 +210,36 @@ describe("FileOmegaAuditLogStore keeps the ledger in memory", () => {
     expect((await stat(file)).mtimeMs).toBeGreaterThan(1_700_000_000_000);
     expect(fullReads(file)).toBe(1);
     expect(await store.verifyChain()).toEqual({ ok: true, length: 3 });
+  });
+
+  it("syncs the new file before it takes the place of the old one, and the folder after it", async () => {
+    const store = new FileOmegaAuditLogStore(await ledgerPath());
+    for (const id of ["read in full", "from memory"]) {
+      disk.steps.length = 0;
+      await store.record(allow(id), AT);
+      expect(disk.steps).toEqual(["sync file", "rename", "sync folder"]);
+    }
+  });
+
+  it("refuses an entry that would make the file too long to read again, and takes one that just fits", async () => {
+    const file = await ledgerPath();
+    const store = new FileOmegaAuditLogStore(file, KEY);
+    const wide = { text: "\u6771\u4eac" } as unknown as Record<string, never>;
+    await store.record(allow("amy", wide), AT);
+    const one = await readFile(file, "utf8");
+    await store.record(allow("bob", wide), AT);
+    const two = await readFile(file, "utf8");
+    const three = two.length + (two.length - one.length); // In characters, of which the file has fewer than bytes.
+
+    disk.longestText = three - 1;
+    await expect(store.record(allow("cat", wide), AT)).rejects.toThrow(/is full.*move the ledger/);
+    expect(await readFile(file, "utf8")).toBe(two);
+    disk.longestText = undefined;
+    await store.record(allow("cat", wide), AT);
+    expect(await readFile(file, "utf8")).toHaveLength(three);
+    disk.longestText = three + (two.length - one.length);
+    await store.record(allow("dan", wide), AT);
+    expect(await store.verifyChain()).toEqual({ ok: true, length: 4 });
   });
 
   it("drops nothing and adds nothing when it takes over an old file without version, chain or valid rows", async () => {
@@ -514,8 +560,19 @@ describe("the copy in memory", () => {
     const file = await ledgerPath();
     await new FileOmegaAuditLogStore(file).record(allow("a"), AT);
     const store = new FileOmegaAuditLogStore(file);
-    const [, before] = await Promise.all([store.record(allow("b"), AT), store.list()]);
-    expect([1, 2]).toContain(before.length);
+    let goOn = () => {};
+    const recorded = new Promise<void>((resolve) => {
+      goOn = resolve;
+    });
+    disk.afterRead = () => {
+      disk.afterRead = undefined; // Only the list waits; the record reads for itself.
+      return recorded;
+    };
+    const listed = store.list();
+    await vi.waitFor(() => expect(disk.afterRead).toBeUndefined());
+    await store.record(allow("b"), AT);
+    goOn();
+    expect(await listed).toHaveLength(2);
     expect(await store.list()).toHaveLength(2);
     await store.record(allow("c"), AT);
     expect(await store.verifyChain()).toEqual({ ok: true, length: 3 });
