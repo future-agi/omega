@@ -11,6 +11,7 @@
     },
     "rm": {
       "--confirm": "Confirm the erase. Without it the command refuses and erases nothing.",
+      "--user": "The user whose session to erase, when several users have one of that name. Without it, the session of a chat with no user is erased.",
       "--workspace": {
         "summary": "The project directory whose saved session to erase.",
         "default": "the current directory"

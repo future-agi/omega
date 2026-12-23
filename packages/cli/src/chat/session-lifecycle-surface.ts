@@ -279,7 +279,7 @@ function createDeleteSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       writeOut(input.io, formatDeleteReceipt({
         json: parsed.json,
         removedMessages, turnRecords: deleted.turnRecords ?? { turnRecordsErased: 0 },
-        sessionId: activeSessionId,
+        sessionId: activeSessionId, userId: ownField(input, "userId"),
         sessionDeleted: deleted.recordDeleted, sameNameLeft: await sameNameLeft(input, activeSessionId),
         promptsKept: deleted.promptsKept,
         promptsUnattributed: deleted.promptsUnattributed ?? 0,
@@ -395,7 +395,7 @@ async function runDeleteAll(
   const doomed = records.filter((record) => !isOpenElsewhere(record));
   const sessionsOpen = records.length - doomed.length;
   const openLine = sessionsOpen === 0 ? "" : `  Kept ${sessionsOpen} session${sessionsOpen === 1 ? "" : "s"} open in another running chat. Close that chat, then run /delete --all confirm again.\n`;
-  const unclearLine = sessionsUnclear === 0 ? "" : `  Kept ${sessionsUnclear} session${sessionsUnclear === 1 ? "" : "s"} an earlier Omega saved without a readable project name: ${sessionsUnclear === 1 ? "it" : "they"} can be another folder's. To erase one: omega sessions rm <session-id> --confirm (/sessions shows the ids).\n`;
+  const unclearLine = sessionsUnclear === 0 ? "" : `  Kept ${sessionsUnclear} session${sessionsUnclear === 1 ? "" : "s"} an earlier Omega saved without a readable project name: ${sessionsUnclear === 1 ? "it" : "they"} can be another folder's. To erase one: omega sessions rm <session-id> --confirm${userId === undefined ? "" : ` --user ${userId}`} (/sessions shows the ids).\n`;
   const place = { workspaceRoot: input.workspaceRoot, args: input.args ?? [], env: input.io.env ?? process.env };
   if (!confirmed) {
     const wouldErase = input.memory === undefined ? [] : (await eraseForgottenFiles(memoryRecords, input.memory, place, true)).lines;
@@ -1497,7 +1497,7 @@ function formatDeleteReceipt(input: {
   /** How many messages the stored transcript held before it was emptied (OMEGA-QA-045). */
   readonly removedMessages: number; readonly turnRecords: TurnRecordErasure;
   /** The durable record the deletion was applied to. */
-  readonly sessionId: string;
+  readonly sessionId: string; readonly userId?: string | undefined;
   readonly sessionDeleted?: boolean;
   /** Saved sessions of the same name that still hold messages, or "unread" when the store could not be read again. */
   readonly sameNameLeft: number | "unread";
@@ -1529,7 +1529,7 @@ function formatDeleteReceipt(input: {
     input.removedMessages === 0
       ? `  Session ${input.sessionId} had no saved messages, so none were deleted.${input.sessionDeleted ? " Its empty record was removed." : ""}`
       : `  Deleted session ${input.sessionId}: ${input.removedMessages} message${input.removedMessages === 1 ? "" : "s"} removed from the durable record${input.sessionDeleted ? " and the session record was removed" : ""}.`,
-    ...(left === "unread" ? ["  The saved sessions could not be read again, so whether another one has this name was not checked."] : left > 0 ? [`  Still there: ${left} saved session${left === 1 ? "" : "s"} named ${input.sessionId} with messages. To erase ${left === 1 ? "it" : "them"}: omega sessions rm ${input.sessionId} --confirm`] : []),
+    ...(left === "unread" ? ["  The saved sessions could not be read again, so whether another one has this name was not checked."] : left > 0 ? [`  Still there: ${left} saved session${left === 1 ? "" : "s"} named ${input.sessionId} with messages. To erase ${left === 1 ? "it" : "them"}: omega sessions rm ${input.sessionId} --confirm${input.userId === undefined ? "" : ` --user ${input.userId}`}`] : []),
     ...turnRecordLines(input.turnRecords),
     `${left !== 0 ? "  " : input.sessionDeleted ? "  The session is gone from /sessions and the picker. " : "  /history is now empty for this session. "}Project memory and files were not deleted.`,
     ...stillThereLines(input.leftovers),

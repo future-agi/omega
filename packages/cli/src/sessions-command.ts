@@ -11,7 +11,7 @@ import { ownField } from "./own-fields.js";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { resolveChatUserId, resolveProjectId } from "./chat/agent-runtime.js";
-import { loadChatConfig } from "./chat/config.js";
+import { parseChatUserId } from "./chat/chat-user-id.js"; import { loadChatConfig } from "./chat/config.js";
 import { formatLiveSessions, listLiveSessions, sessionsOpenElsewhere } from "./chat/live-sessions.js";
 import { chatSessionPromptLines, chatSessionsFullyErased, listChatSessionRecords, eraseChatSessions, unreadableChatSessionFiles } from "./chat-session-erasure.js"; import { deletionLeftovers, stillThereLines } from "./chat/deletion-leftovers.js"; import { resolveMemoryStorePath } from "./chat/memory-store-path.js";
 import { storableSessionName } from "./chat/session-name.js"; import { sessionIsOfProject, sessionProjectRef } from "./chat/session-project.js"; import { openChatSessionStore, restoreTranscript, resolveSessionStorePath } from "./chat/session-controls.js";
@@ -28,7 +28,7 @@ import {
 
 export const SESSIONS_COMMAND_USAGE = [
   "omega sessions import --from claude-code|codex [--all] [--dry-run] [--home <dir>] [--workspace <dir>] [--json]",
-  "omega sessions rm <session-id> --confirm [--workspace <dir>] [--json]",
+  "omega sessions rm <session-id> --confirm [--user <id>] [--workspace <dir>] [--json]",
   "omega sessions --live [--json]"
 ];
 
@@ -55,7 +55,8 @@ export function sessionsHelpText(): string {
     "        sessions are skipped, and a session you continued in Omega is never overwritten.",
     "        Open an imported session with omega chat --session <id>, or /sessions then /resume <n> in chat.",
     "rm      Permanently removes one saved chat session and its prompts from input history. Requires --confirm.",
-    "        A session that is open in a running chat is refused.",
+    "        A session that is open in a running chat is refused. --user names whose session it is, when",
+    "        several people have one of that name.",
     "--live  Lists the omega chat sessions running on this machine: state, cost so far, pending approvals,",
     "        session id and folder. In chat, /sessions live shows the same list.",
     ""
@@ -160,10 +161,16 @@ async function runRemove(
 ): Promise<number> {
   const values: string[] = [];
   let confirmed = false;
-  let workspace: string | undefined;
+  let workspace: string | undefined, userArgs: readonly string[] = [];
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index]!;
     if (arg === "--json") continue;
+    if (arg === "--user") {
+      userArgs = [arg, args[++index] ?? ""];
+      const parsed = parseChatUserId(userArgs);
+      if (!parsed.ok) return usageError(ctx.err, `${parsed.refusal.cause} Nothing was erased.`);
+      continue;
+    }
     if (arg === "--confirm") {
       confirmed = true;
       continue;
@@ -182,7 +189,7 @@ async function runRemove(
   const sessionId = storableSessionName(values[0]!);
   const storePath = resolveSessionStorePath([], workspaceRoot, chatStateEnv(workspaceRoot, ctx.env));
   const projectId = resolveProjectId([], workspaceRoot);
-  const userId = resolveChatUserId([]);
+  const userId = resolveChatUserId(userArgs);
   const named = (await listChatSessionRecords(storePath)).filter((record) =>
     record.metadata?.chatSessionId === sessionId &&
     (userId === undefined || ownField(record.metadata, "userId") === userId)
@@ -196,7 +203,16 @@ async function runRemove(
     ctx.out.write(ctx.json ? `${JSON.stringify({ sessionDelete: body })}\n` : `session ${sessionId} is saved in ${names.length} projects here: ${names.join(", ")}. Nothing was erased. Delete it with /delete in a chat started with --project <project> --session ${sessionId}.\n`);
     return 1;
   }
-  const records = own.length > 0 ? own : named;
+  const inProject = own.length > 0 ? own : named, userOf = (record: (typeof named)[number]) => ownField(record.metadata ?? {}, "userId");
+  // Several people can have a session of that name. Without `--user` it is the one of a chat with no user.
+  const nameless = userId === undefined ? inProject.filter((record) => userOf(record) === undefined) : [];
+  const users = [...new Set(inProject.map((record) => String(userOf(record))))].sort();
+  if (userId === undefined && nameless.length === 0 && users.length > 1) {
+    const body = { ok: false, sessionId, reason: "ambiguous_user" as const, users };
+    ctx.out.write(ctx.json ? `${JSON.stringify({ sessionDelete: body })}\n` : `session ${sessionId} is saved for ${users.length} users here: ${users.join(", ")}. Nothing was erased. Name one with --user <id>.\n`);
+    return 1;
+  }
+  const records = nameless.length > 0 ? nameless : inProject;
   if (records.length === 0) {
     const unreadable = await unreadableChatSessionFiles(storePath);
     const body = { ok: false, sessionId, reason: "not_found" as const, ...(unreadable.length > 0 ? { unreadable } : {}) };

@@ -124,7 +124,7 @@ Saved sessions stay until you remove them: by default, a launch removes none. Th
 | --- | --- | --- |
 | `/delete confirm` | The current session, its prompts in input history (also what a compaction folded) and the local records of its past turns | The project's memory, which also holds chat turns |
 | Ctrl+D, then Enter, in the picker | The selected session and its prompts in input history | A session open in another running chat; the records of its past turns |
-| `omega sessions rm <session-id> --confirm` | The named session and its prompts in input history | A session open in a running chat; the records of its past turns |
+| `omega sessions rm <session-id> --confirm` | The named session and its prompts in input history; `--user <id>` says whose, when several users have one of that name | A session open in a running chat; the records of its past turns |
 | `/delete --all confirm` | Every session of the project with its prompts and turn records, your memories of the project (its workspace facts, your user facts, the turns of your chats), the original files `/ingest` saved, and copies of remembered facts in the shared brain (`~/.omega/brain`) | Sessions open in another running chat; organisation and agent facts; facts of another user; in a chat with `--user`, memories without an owner |
 | `/sessions prune` | Sessions older than 90 days, then the oldest beyond 100 sessions and beyond 50 MiB in total; `--dry-run` shows them first | The current, titled (`/title`) and pinned sessions, and those open in another running chat; sessions without a message do not count |
 
