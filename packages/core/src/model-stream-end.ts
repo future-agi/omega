@@ -182,7 +182,7 @@ export class ChatAnswerEnd {
         if (finished) this.misleading = true;
       }
     }
-    const usage = isJsonObject(chunk.usage);
+    const usage = countsTokens(chunk.usage);
     if (holdsAnswer) {
       this.usage = undefined;
       if (usage) this.usageAlongAnswer = true;
@@ -231,9 +231,7 @@ export class GeminiAnswerEnd {
       parts.some((part) => part.thought !== true && holdsSomething(part.text ?? part.functionCall))
     )
       this.answered = true;
-    // A chunk before the last one may have a `usageMetadata` without any count.
-    const usage =
-      isJsonObject(chunk.usageMetadata) && typeof chunk.usageMetadata.totalTokenCount === "number";
+    const usage = countsTokens(chunk.usageMetadata);
     if (holdsAnswer) {
       if (this.finished) this.misleading = true;
       if (usage) this.usageAlongAnswer = true;
@@ -254,6 +252,14 @@ function isAnswerPart(part: JsonValue): part is JsonObject {
   return (
     isJsonObject(part) &&
     Object.entries(part).some(([key, value]) => key !== "thoughtSignature" && holdsSomething(value))
+  );
+}
+
+/** True for usage with a token in it. Some servers send usage without any count, or all zeros, before the real one. */
+function countsTokens(usage: unknown): boolean {
+  return (
+    isJsonObject(usage) &&
+    Object.values(usage).some((count) => typeof count === "number" && count > 0)
   );
 }
 

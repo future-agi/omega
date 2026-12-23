@@ -833,6 +833,37 @@ describe("a finish reason alone does not cut an answer that goes on", { timeout:
     expect(ms).toBeLessThan(1_200);
   });
 
+  it.each([
+    [
+      "Chat Completions",
+      completions,
+      sse(
+        chat({
+          ...delta({}, "stop"),
+          usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
+        }),
+      ),
+    ] as const,
+    [
+      "native Gemini",
+      vertex,
+      gemini([], stop, { usageMetadata: { promptTokenCount: 0, totalTokenCount: 0 } }),
+    ] as const,
+  ])(
+    "%s: usage of zeros with the finish reason does not end the wait for the real usage",
+    async (_name, wire, end) => {
+      const { response, ms } = await readOnClock(wire, [
+        wire.text,
+        end,
+        20_000,
+        wire.lateUsage,
+        HOLD,
+      ]);
+      expect(response.usage).toMatchObject({ inputTokens: 100, cacheReadInputTokens: 40 });
+      expect(ms).toBeLessThan(21_200);
+    },
+  );
+
   it("native Gemini: usage without a count on the chunks before the last one changes nothing", async () => {
     const { ms } = await readOnClock(vertex, [
       gemini([{ text: "Whole answer." }], {}, { usageMetadata: { trafficType: "ON_DEMAND" } }),
