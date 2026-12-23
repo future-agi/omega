@@ -14641,7 +14641,7 @@ describe("live TUI controller — background shutdown lifecycle", () => {
     await removeTestWorkspace(ws);
   });
 
-  it("stop starts cancellation immediately and shutdown awaits the exact worktree cleanup/checkpoint", async () => {
+  it("stop aborts a running lane immediately, and shutdown keeps its record and worktree for the next session", async () => {
     const provider = new HangingCoderBackgroundTaskProvider();
     const sessionStore = new InMemoryDurableRunStore();
     const c = collector();
@@ -14662,12 +14662,12 @@ describe("live TUI controller — background shutdown lifecycle", () => {
     expect(controller.shutdown).toBeTypeOf("function");
     await controller.shutdown?.();
 
-    expect(testBackgroundWorktreeRecords(ws).map(testBackgroundWorktreeKey).sort())
-      .toEqual(baseline.map(testBackgroundWorktreeKey).sort());
+    // Quitting leaves the lane resumable: `/resume-task` relaunches it in this same worktree.
+    expect(testBackgroundWorktreeRecords(ws)).toHaveLength(baseline.length + 1);
     const session = (await sessionStore.list()).find((record) => record.metadata?.chatSessionId === "live-shutdown");
     const tasks = session?.metadata?.backgroundTasks as readonly { status?: string; worktree?: unknown }[] | undefined;
-    expect(tasks?.[0]).toMatchObject({ status: "cancelled" });
-    expect(tasks?.[0]?.worktree).toBeUndefined();
+    expect(tasks?.[0]).toMatchObject({ status: "running" });
+    expect(tasks?.[0]?.worktree).toBeDefined();
   }, 30000);
 
   it.skipIf(process.platform === "win32").each([false, true])(
