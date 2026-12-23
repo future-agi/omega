@@ -18,6 +18,7 @@ import {
   type PreemptibleProcessKernel,
 } from "./durable-process-kernel.js";
 import { runWithPersistenceSyncIoForTest } from "./persistence.js";
+import type { JsonObject } from "../../types.js";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -370,5 +371,169 @@ describe("the process file keeps the format every 1.x version reads", () => {
       });
       expect(readFileSync(file, "utf8")).toBe(`${JSON.stringify(kernel.snapshotKernel())}\n`);
     }
+  });
+});
+
+/** The characters `JSON.stringify` makes while `run` runs. */
+function textMade(run: () => void): number {
+  const real = JSON.stringify;
+  let characters = 0;
+  JSON.stringify = ((...args: Parameters<typeof real>) => {
+    const text = real(...args) as string | undefined;
+    characters += text?.length ?? 0;
+    return text;
+  }) as typeof real;
+  try {
+    run();
+  } finally {
+    JSON.stringify = real;
+  }
+  return characters;
+}
+
+describe.each(stores)(
+  "what one more answer costs does not grow with the answers already recorded, $name store",
+  ({ open }) => {
+    it("makes the text of the new event, not of the whole table again", () => {
+      const { store, saved } = open();
+      const inner = createAgentProcessKernel({ now: () => 1_000 });
+      for (const id of ["a", "b"]) {
+        inner.spawn({ id, identity: { role: "worker" } });
+        inner.start(id);
+        for (let i = 0; i < 1_000; i += 1)
+          inner.recordSpend(id, { tokens: 1, sourceId: `${id}-${i}` });
+      }
+      const kernel = createDurableProcessKernel(inner, store);
+      kernel.recordSpend("a", { tokens: 1, sourceId: "first save" });
+      const made = textMade(() => kernel.recordSpend("a", { tokens: 1, sourceId: "one more" }));
+      expect(made).toBeGreaterThan(0);
+      expect(made).toBeLessThan(5_000);
+      expect(saved()).toEqual(JSON.parse(JSON.stringify(kernel.listProcesses())));
+    });
+
+    it("a snapshot of your own that you edit between two saves is written as it is each time", () => {
+      const { store, saved } = open();
+      const kernel = createAgentProcessKernel({ now: () => 1_000 });
+      kernel.spawn({ id: "a", identity: { role: "worker" } });
+      const snapshot = kernel.snapshotKernel();
+      store.saveSnapshot(snapshot);
+      const record = snapshot.processes[0] as unknown as {
+        status: string;
+        events: { reason: string }[];
+      };
+      record.status = "paused";
+      record.events[0]!.reason = "edited";
+      store.saveSnapshot(snapshot);
+      expect(saved()).toMatchObject([{ status: "paused", events: [{ reason: "edited" }] }]);
+    });
+
+    it("two kernels that take turns with one store each write their own table", () => {
+      const { store, saved } = open();
+      const kernels = [1, 2].map((tokens) => {
+        const kernel = createDurableProcessKernel(
+          createAgentProcessKernel({ now: () => 1_000 }),
+          store,
+        );
+        kernel.spawn({ id: "a", identity: { role: `worker ${tokens}` } });
+        kernel.start("a");
+        return kernel;
+      });
+      for (let turn = 0; turn < 3; turn += 1) {
+        for (const [index, kernel] of kernels.entries()) {
+          for (let i = 0; i <= index; i += 1)
+            kernel.recordSpend("a", { tokens: 1, sourceId: `${turn}-${i}` });
+          expect(saved()).toEqual(JSON.parse(JSON.stringify(kernel.listProcesses())));
+        }
+      }
+    });
+  },
+);
+
+describe("the process file, text that needs care", () => {
+  it("is what JSON.stringify writes, also for quotes, emoji, half characters and fields without a value", () => {
+    const file = path.join(tempDir(), "kernel.snapshot.json");
+    const kernel = loadProcessKernel({ snapshotPath: file, now: () => 1_000 });
+    const metadata = {
+      'a "key"\n': "\u2028 \ud83d\ude00 \ud800",
+      none: undefined,
+      list: [undefined, null, -0, 1e21],
+      when: new Date(0),
+    } as unknown as JsonObject;
+    kernel.spawn({ id: 'a, ["events":', identity: { role: '],"events":[', metadata }, metadata });
+    kernel.start('a, ["events":', { reason: "ü", metadata });
+    kernel.heartbeat('a, ["events":', { metadata });
+    expect(readFileSync(file, "utf8")).toBe(`${JSON.stringify(kernel.snapshotKernel())}\n`);
+  });
+});
+
+describe("the SQLite rows of processes and events", () => {
+  const sqlite = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
+  const rows = (databasePath: string): unknown => {
+    const db = new sqlite.DatabaseSync(databasePath, { readOnly: true });
+    try {
+      return {
+        processes: db
+          .prepare("SELECT * FROM omega_agent_processes_current ORDER BY process_id")
+          .all(),
+        events: db
+          .prepare(
+            "SELECT * FROM omega_agent_process_events_current ORDER BY process_id, event_seq",
+          )
+          .all(),
+        newest: db
+          .prepare(
+            "SELECT captured_at, process_count, payload_json FROM omega_process_kernel_snapshots ORDER BY snapshot_seq DESC LIMIT 1",
+          )
+          .all(),
+      };
+    } finally {
+      db.close();
+    }
+  };
+  const openAt = (databasePath: string): AgentProcessKernelSnapshotStore => {
+    const store = createAgentProcessKernelSqliteSnapshotStore({ databasePath });
+    cleanups.push(() => store.close?.());
+    return store;
+  };
+  /** The rows a full rewrite of the same table gives. */
+  const rewritten = (kernel: PreemptibleProcessKernel): unknown => {
+    const databasePath = path.join(tempDir(), "whole.db");
+    openAt(databasePath).saveSnapshot(kernel.snapshotKernel());
+    return rows(databasePath);
+  };
+
+  it("are the same as when all of them are written again, after every change", () => {
+    const databasePath = path.join(tempDir(), "kernel.db");
+    let at = 1_000;
+    const kernel = loadProcessKernel({ snapshotStore: openAt(databasePath), now: () => at });
+    for (const change of changes) {
+      change(kernel, () => {
+        at += 10_000;
+      });
+      expect(rows(databasePath)).toEqual(rewritten(kernel));
+    }
+  });
+
+  it("are whole again after another program changed them, and after a save that failed", () => {
+    const databasePath = path.join(tempDir(), "kernel.db");
+    const kernel = loadProcessKernel({ snapshotStore: openAt(databasePath), now: () => 1_000 });
+    for (const id of ["a", "b"]) {
+      kernel.spawn({ id, identity: { role: "worker" } });
+      kernel.start(id);
+    }
+    const other = new sqlite.DatabaseSync(databasePath);
+    cleanups.push(() => other.close());
+    other.exec(
+      "DELETE FROM omega_agent_processes_current WHERE process_id = 'b'; UPDATE omega_agent_processes_current SET status = 'edited';",
+    );
+    kernel.heartbeat("a");
+    expect(rows(databasePath)).toEqual(rewritten(kernel));
+    other.exec(
+      "CREATE TRIGGER fixture_fail BEFORE INSERT ON omega_agent_process_events_current WHEN NEW.event_type = 'paused' BEGIN SELECT RAISE(ABORT, 'fixture-save'); END;",
+    );
+    expect(() => kernel.pause("a")).toThrow("fixture-save");
+    other.exec("DROP TRIGGER fixture_fail;");
+    kernel.heartbeat("b");
+    expect(rows(databasePath)).toEqual(rewritten(kernel));
   });
 });

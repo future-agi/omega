@@ -395,7 +395,7 @@ A preemption reaches running code only through the process table. A `defineAgent
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process/tree.ts:61-100`, `packages/core/src/harness-os/process/tree.ts:241-308`, `packages/core/src/harness-os/process/kernel.ts:450-452`, `packages/core/src/harness-os/process/kernel.ts:511-518`, `packages/core/src/harness-os/process/snapshot.ts:33-61`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:52-82`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:118-175`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:182-208`. The controller pauses the process and defers its item: `packages/core/src/harness-os/runtime/preemption-controller.ts:112-121`; the task id is a receipt: `packages/core/src/harness-os/process-queue/scheduler.ts:181-184`.
+`packages/core/src/harness-os/process/tree.ts:61-100`, `packages/core/src/harness-os/process/tree.ts:241-308`, `packages/core/src/harness-os/process/kernel.ts:450-452`, `packages/core/src/harness-os/process/kernel.ts:511-518`, `packages/core/src/harness-os/process/snapshot.ts:33-61`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:53-83`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:119-176`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:183-209`. The controller pauses the process and defers its item: `packages/core/src/harness-os/runtime/preemption-controller.ts:112-121`; the task id is a receipt: `packages/core/src/harness-os/process-queue/scheduler.ts:181-184`.
 
 </details>
 
@@ -425,11 +425,13 @@ With neither store, `loadProcessKernel` returns an in-memory kernel. The two bui
 
 A Postgres snapshot row holds the snapshot's header and its process ids; each process record is a row of the processes table, written only when it changed, and a load rebuilds the snapshot from both. A row an earlier version wrote, with every process in it, still loads. An earlier version cannot read a row this version wrote: it refuses it rather than booting an empty kernel. [Throughput on PostgreSQL](../orchestration/scheduling-and-queues.md#throughput-on-postgresql) gives the measured figures.
 
+A save makes the text of the new events only: each store keeps the text of the records it has already written, about as much memory as the saved table is long. The SQLite and Postgres stores write only the rows of processes that changed. Two things still take longer as the table grows. The JSON file is written whole each time, and so is the row of the process that changed. The SQLite store also adds a row with the whole table for each save, because every 1.x version starts from the newest one; older rows are never read again and stay in the file. A store of your own gets copies of the records, which it can keep or edit; making them takes time for every event in the table.
+
 [A process tree under budget](harness-os-kernels.md#a-process-tree-under-budget) opens two SQLite stores on one file. The first boot writes; the second restores. `restoreAgentProcessKernel(snapshot)` rebuilds a kernel from a snapshot object directly, such as one `kernel.snapshotKernel()` returned; it refuses a snapshot with no version, or one this build does not know, with `unsupported_snapshot_version`. The Postgres store runs against a real PostgreSQL 16 server in `packages/core/src/harness-os/runtime/durable-stores.test.ts` (Docker) and `packages/core/src/harness-os-postgres-store-throughput.postgres.integration.test.ts` (`OMEGA_TEST_POSTGRES_URL`).
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/runtime/durable-process-kernel.ts:45-50`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:84-106`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:113-222`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:253-272`, `packages/core/src/harness-os/process/kernel.ts:91-117`.
+`packages/core/src/harness-os/runtime/durable-process-kernel.ts:46-51`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:85-107`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:114-217`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:248-271`, `packages/core/src/harness-os/process/kernel.ts:91-117`.
 
 </details>
 
