@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1725,
-    "fields": 13959
+    "fields": 13960
   },
   "types": [
     {
@@ -11128,6 +11128,7 @@
       "fields": [
         "mode",
         "isolationUnavailable",
+        "exhaustion",
         {
           "name": "maxRetries",
           "from": "AdversarialVerifyConfigBase",

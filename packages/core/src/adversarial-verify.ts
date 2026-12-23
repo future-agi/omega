@@ -471,15 +471,12 @@ export function parseAdversarialVerifyResult(text: string): AdversarialVerifyRes
       verificationUnavailable: "verifier_judgement"
     };
   }
-  const upper = text.toUpperCase();
   // A word boundary: `CORRECTION NEEDED` and `CORRECTNESS NOT SHOWN` are not a CORRECT verdict.
-  // Markdown or quote marks around the words (`**Verdict:** correct`, `{"verdict":"CORRECT"}`) are still that verdict,
-  // but only when it stands alone (not the start of a sentence, or one of the choices) and no flaw or other verdict is named.
-  const rejects = /VERDICT["'*_`\s:#–—-]+(?:WRONG|INCORRECT|NOT CORRECT|UNCERTAIN|FAIL)/.test(upper);
-  const namesFlaw = !/^(?:(?:NONE|NO FLAWS?)(?: FOUND)?|NO|NULL|N\/A|NOTHING|-)?[\s"'*_`.,[\]{}]*$/.test(/\bFLAWS?["'*_`]*\s*:["'*_`\s]*(.*)/.exec(upper)?.[1] ?? "");
-  const correct = /VERDICT:\s*CORRECT(?![A-Z])/.test(upper) ||
-    (!rejects && !namesFlaw && /VERDICT["'*_`\s]*:["'*_`\s]*CORRECT(?:["'*_`.!]*[^\S\n]*(?:\n|$)|"\s*[,}])/.test(upper));
-  const wrong = /VERDICT["'*_`\s]*:["'*_`\s]*WRONG/.test(upper);
+  // Markdown or quote marks around the words (`**Verdict:** correct`, `{"verdict":"CORRECT"}`) are still that
+  // verdict, but only when it stands alone (not the start of a sentence, or one of the choices) and the reply
+  // names no flaw and no other verdict. The plain form (`VERDICT: CORRECT`) is taken as it is, whatever
+  // follows it.
+  const { correct, wrong, unreadable } = readVerdictWords(text.toUpperCase());
   const flawMatch = /FLAW:\s*(.+)/i.exec(text);
   const refutation = flawMatch?.[1]?.trim();
   if (correct && !wrong) {
@@ -488,7 +485,6 @@ export function parseAdversarialVerifyResult(text: string): AdversarialVerifyRes
   const verdict: AdversarialVerdict = wrong ? "likely_wrong" : "uncertain";
   // No verdict of the legend and no flaw (prose, a reply cut short): nothing was judged. It still does not accept here,
   // so a `fail_closed` run refuses it as before; a run that delivers records it as abstained, never as refuted.
-  const unreadable = !namesFlaw && !rejects;
   return {
     protocol: OMEGA_ADVERSARIAL_VERIFY_PROTOCOL,
     verdict,
@@ -674,8 +670,7 @@ export interface ExecutedSpecAdversarialVerifyRuntimeOptions {
    * run, and `"deliver_refuted"` returns the answer with a `refuted` receipt whose `claim` says what the
    * check found. Under `"deliver_refuted"` only a check that ran and failed counts against the answer:
    * when the checks could not be written or run, the answer is returned at once with an `abstained`
-   * receipt, also under `onError: "block"`, or with the `refuted` receipt of an earlier check that failed
-   * when no state-changing tool has run since. `isolationUnavailable: "block"` still fails the run.
+   * receipt, also under `onError: "block"`, or with the `refuted` receipt of an earlier check that failed when no state-changing tool has run since. `isolationUnavailable: "block"` still fails the run.
    *
    * @default "fail_closed"
    */
@@ -814,4 +809,17 @@ export interface AdversarialVerifyPriorTurns {
    * caller supplied no record of the earlier turns: treat it as unknown, not as empty.
    */
   readonly priorHistoryToolCalls?: readonly AdversarialVerifyToolCall[];
+}
+
+/** What the words of a verifier's reply, in upper case, say; `unreadable` when they name neither a verdict nor a flaw. */
+function readVerdictWords(upper: string): { readonly correct: boolean; readonly wrong: boolean; readonly unreadable: boolean } {
+  const rejects = /VERDICT["'*_`\s:#–—-]+(?:WRONG|INCORRECT|NOT CORRECT|UNCERTAIN|FAIL)/.test(upper);
+  const flaw = /\bFLAWS?["'*_`]*\s*:["'*_`\s]*(.*)/.exec(upper)?.[1] ?? "";
+  const namesFlaw = !/^(?:(?:NONE|NO FLAWS?)(?: FOUND)?|NO|NULL|N\/A|NOTHING|-)?[\s"'*_`.,[\]{}]*$/.test(flaw);
+  return {
+    correct: /VERDICT:\s*CORRECT(?![A-Z])/.test(upper) ||
+      (!rejects && !namesFlaw && /VERDICT["'*_`\s]*:["'*_`\s]*CORRECT(?:["'*_`.!]*[^\S\n]*(?:\n|$)|"\s*[,}])/.test(upper)),
+    wrong: /VERDICT["'*_`\s]*:["'*_`\s]*WRONG/.test(upper),
+    unreadable: !rejects && !namesFlaw
+  };
 }

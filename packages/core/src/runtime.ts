@@ -3376,17 +3376,6 @@ export class OmegaRuntime {
         if (activeAdversarialVerify.mode === "executed_spec") {
           latestExecutedSpecAttempt = undefined;
         }
-        // What an earlier check found wrong and no state-changing tool has touched since. `mutating` counts every
-        // tool not declared read-only, and serial read-only ones, so an uncertain call reads as a change: it can
-        // only turn a stale flaw into "not verified", never revive one. A verifier that reads the answer judged its
-        // text; executed checks look at the workspace alone, so there a reworded answer is still the same work.
-        const mutatingToolCalls = executedCompletionToolEvidence.filter((item) => item.mutating).length;
-        const judgedKey = activeAdversarialVerify.mode === "executed_spec" ? "" : claimedSolution;
-        const judgedEntry = adversarialVerifyJudgedRefutations.get(judgedKey);
-        const standingRefutation =
-          judgedEntry !== undefined && judgedEntry.mutatingToolCalls === mutatingToolCalls
-            ? judgedEntry.verdict
-            : undefined;
         // A completion claim the executed evidence contradicts is refuted HERE, deterministically,
         // before any verifier is asked — so an injected verifier's `repair: "none"` (an interactive
         // surface's one-pass posture) never applies to it, and it keeps the declared repair budget.
@@ -3399,7 +3388,7 @@ export class OmegaRuntime {
               accept: false,
               refutation: completionClaimIssue.reason
             }
-          : withUnrunExecutedCheckAbstained(activeAdversarialVerify, await activeAdversarialVerify.verifier.verify({
+          : await activeAdversarialVerify.verifier.verify({
               task: adversarialVerifyGoal,
               claimedSolution,
               ...(evidence !== undefined ? { evidence } : {}),
@@ -3411,8 +3400,19 @@ export class OmegaRuntime {
               )),
               // Whether the run continues a conversation, and whether its offered tools declare `mutating`.
               ...adversarialVerifyRunShape(input, options, agent, this.tools), ...adversarialVerifyPriorHistoryToolCalls(input, this.tools)
-            }), standingRefutation !== undefined);
+            });
         throwIfRuntimeAborted(runSignal);
+        // What an earlier check found wrong and no state-changing tool has touched since. `mutating` counts every tool not
+        // declared read-only, and serial read-only ones, so an uncertain call reads as a change: it can only turn a stale flaw into
+        // "not verified", never revive one. Executed checks look at the workspace alone: a reworded answer is the same work.
+        const mutatingToolCalls = executedCompletionToolEvidence.filter((item) => item.mutating).length;
+        const judgedKey = activeAdversarialVerify.mode === "executed_spec" ? "" : claimedSolution;
+        const judgedEntry = adversarialVerifyJudgedRefutations.get(judgedKey);
+        const standingRefutation =
+          judgedEntry !== undefined && judgedEntry.mutatingToolCalls === mutatingToolCalls
+            ? judgedEntry.verdict
+            : undefined;
+        verdict = withUnrunExecutedCheckAbstained(activeAdversarialVerify, verdict, standingRefutation !== undefined);
         const deferredToOfficialGrader = defersToTerminalBenchOfficialGrader(
           activeAdversarialVerify,
           verdict
@@ -14418,9 +14418,10 @@ function isolationWasUnavailable(verdict: AdversarialVerifyResult): boolean {
 /**
  * An executed verifier's `verdict` under `exhaustion: "deliver_refuted"`; any other comes back as given. A
  * refusal during which no executed check failed (the checks could not be written, staged or run, or a
- * requirement has no check) found nothing wrong with the answer, so it becomes an abstention. A failed check
- * and an isolation the policy blocks stay. When a check that did run failed before and that refutation still
- * stands (`refutedBefore`), a check that did not run is no judgement, never an acceptance that hides it.
+ * requirement has no check) found nothing wrong with the answer, so it becomes an abstention. A failed check,
+ * a contradicted completion claim (which has no executed status) and an isolation the policy blocks stay. When
+ * a check that did run failed before and that refutation still stands (`refutedBefore`), a check that did not
+ * run is no judgement, never an acceptance that hides it.
  */
 function withUnrunExecutedCheckAbstained(active: ActiveAdversarialVerifier, verdict: AdversarialVerifyResult, refutedBefore: boolean): AdversarialVerifyResult {
   if (active.mode !== "executed_spec" || active.exhaustion !== "deliver_refuted") return verdict;

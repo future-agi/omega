@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/components/organs-options.md": {
       "packages/agent-harness/src/agent/create-harness-agent.ts:792-817": [{ "text": "}", "sha": "6ab92767d82e" }],
-      "packages/agent-harness/src/agent/organs.ts:139-283": [{ "text": "export function buildOrgans(options: BuildOrgansOptions): OrganWiring {", "sha": "1aef80a52739" }],
+      "packages/agent-harness/src/agent/organs.ts:139-283": [{ "text": "export function buildOrgans(options: BuildOrgansOptions): OrganWiring {", "sha": "98c07c440762" }],
       "packages/agent-harness/src/agent/organs.ts:150-220": [{ "text": "if (organs.contextManager !== false) {", "sha": "23c8b6e3b340" }],
       "packages/agent-harness/src/agent/organs.ts:235-240": [{ "text": "}", "sha": "dd081296287c" }],
       "packages/agent-harness/src/agent/organs.ts:61-88": [{ "text": "", "sha": "c18dcf9a5c0f" }],

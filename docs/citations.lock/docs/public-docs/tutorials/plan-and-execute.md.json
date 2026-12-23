@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/tutorials/plan-and-execute.md": {
       "packages/core/src/adversarial-verify-judgement.ts:37-39": [{ "text": "export function adversarialVerifyResponseWithheldJudgement(text: string): boolean {", "sha": "bb84abc5fb51" }],
-      "packages/core/src/adversarial-verify.ts:413-579": [{ "text": "/** The skeptical prompt: instruct the verifier to REFUTE, defaulting to \"wrong\" under uncertainty. */", "sha": "2e04261b6e79" }],
+      "packages/core/src/adversarial-verify.ts:413-579": [{ "text": "/** The skeptical prompt: instruct the verifier to REFUTE, defaulting to \"wrong\" under uncertainty. */", "sha": "78fb0c010b55" }],
       "packages/core/src/adversarial-verify.ts:466-473": [{ "text": "if (adversarialVerifyResponseWithheldJudgement(text)) {", "sha": "9332e9b4c79e" }],
       "packages/core/src/adversarial-verify.ts:541-579": [{ "text": "export function createModelAdversarialVerifier(options: ModelAdversarialVerifierOptions): AdversarialVerifier {", "sha": "277f0c8c4da1" }],
       "packages/core/src/framework.ts:3803-3874": [{ "text": "runIds: uniqueStrings(result.turnResults.map((item) => item.runId)),", "sha": "7eee201ce3e7" }],

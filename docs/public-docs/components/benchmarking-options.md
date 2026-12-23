@@ -1248,7 +1248,7 @@ The value of `organs.toolForgeEngine` when it is on.
 | --- | --- | --- | --- | --- |
 | `mode` | `"executed_spec"` | Yes | — | — |
 | `isolationUnavailable` | `"abstain"` \| `"block"` | Yes | — | REQUIRED, DECLARED fail-open/fail-closed policy for the case where the host can offer no disposable isolated verifier attempt. |
-| `exhaustion` | `"fail_closed"` \| `"deliver_refuted"` | No | — | What happens when the repair retries run out and an executed check still fails: `fail_closed` (default) fails the run; `deliver_refuted` returns the answer with a `refuted` receipt that says what the check found, and an answer whose checks could not be written or run with an `abstained` one, also under `onError: "block"`. |
+| `exhaustion` | `"fail_closed"` \| `"deliver_refuted"` | No | — | What happens when the retries run out and a check still fails: `fail_closed` (default) fails the run; `deliver_refuted` returns the answer with a `refuted` receipt, or an `abstained` one when its checks could not be written or run. |
 | `maxRetries` | `number` | Yes | — | How many times a refuted final answer goes back to the agent (each re-enters the loop). Benchmarks use 1. |
 | `onError` | `"accept"` \| `"block"` | No | — | `executed_spec` only: `block` refuses, `accept` passes an answer whose checks cannot run. The model skeptic always blocks. |
 

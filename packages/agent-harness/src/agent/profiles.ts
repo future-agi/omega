@@ -109,18 +109,11 @@ export interface ExecutedSpecAdversarialVerifyConfig extends AdversarialVerifyCo
    *   - `block`   — an unavailable verifier refutes the turn (release/benchmark posture).
    *   - `abstain` — the run proceeds UNVERIFIED and its record must say so.
    *
-   * This is a required field, not a default, precisely because it used to be INFERRED from
-   * `profile.id`: a profile rename (e.g. alpha-parity → managed-v1) silently flipped a safety gate
-   * from fail-closed to fail-open. Every executed-spec profile must now state its own posture in
-   * code you can grep, and {@link HarnessExecutedVerificationIdentity} must agree with it.
+   * Required, not a default: it used to be INFERRED from `profile.id`, so a rename silently flipped a
+   * safety gate to fail-open. {@link HarnessExecutedVerificationIdentity} must agree with it.
    */
   readonly isolationUnavailable: "abstain" | "block";
-  /**
-   * What happens when the repair retries run out and an executed check still fails: `fail_closed` (default)
-   * fails the run; `deliver_refuted` returns the answer with a `refuted` receipt that says what the check
-   * found, and an answer whose checks could not be written or run with an `abstained` one, also under
-   * `onError: "block"`. `isolationUnavailable: "block"` still fails the run.
-   */
+  /** What happens when the retries run out and a check still fails: `fail_closed` (default) fails the run; `deliver_refuted` returns the answer with a `refuted` receipt, or an `abstained` one when its checks could not be written or run. */
   readonly exhaustion?: "fail_closed" | "deliver_refuted";
 }
 
