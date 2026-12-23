@@ -146,6 +146,14 @@ export function writtenMcpServers(value: unknown): readonly WrittenMcpServer[] |
     : Object.entries(map).map(([name, raw], place) => readEntry(raw, name, place));
 }
 
+/** A server for `omega mcp get`: an entry of a list as it was written, also with the settings of a wrong type. */
+export function serverAsWritten({ raw, server }: WrittenMcpServer): McpServerEntry | undefined {
+  const fields = asFields(raw);
+  if (server === undefined || fields === undefined || own(fields, "name") !== server.name)
+    return server;
+  return switchedOff(fields) as unknown as McpServerEntry;
+}
+
 /** What the chat reads its servers from: the entries of a list, and the servers of a map. */
 export function mcpServerEntries(value: unknown): readonly unknown[] {
   if (Array.isArray(value)) {

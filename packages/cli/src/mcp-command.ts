@@ -443,7 +443,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
     }
     const json = rest.includes("--json");
     const name = positionals(rest)[0];
-    const diskEntry = readServers(file).find((s) => s.name === name);
+    const diskEntry = (writtenServers(file) ?? []).flatMap((s) => serverAsWritten(s) ?? []).find((s) => s.name === name);
     const pluginEntry = diskEntry === undefined && scope === "user"
       ? mergePluginMcpServers(readServers(file), { env: io.env ?? process.env, displayOnly: true }).plugins.servers.find((s) => s.name === name)
       : undefined;
@@ -1605,7 +1605,7 @@ function signInTail(entry: McpServerEntry): string {
 }
 
 // Imported last (hoisted) so the lines above keep their numbers.
-import { mcpServersHost, withMcpServers, writtenMcpServerNotes, writtenMcpServers, type WrittenMcpServer } from "./mcp-written-servers.js";
+import { mcpServersHost, serverAsWritten, withMcpServers, writtenMcpServerNotes, writtenMcpServers, type WrittenMcpServer } from "./mcp-written-servers.js";
 
 function writtenServers(file: string): readonly WrittenMcpServer[] | undefined {
   return writtenMcpServers(mcpServersHost(readRaw(file)).mcpServers);
