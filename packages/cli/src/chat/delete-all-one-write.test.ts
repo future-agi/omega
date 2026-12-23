@@ -8,6 +8,7 @@ import {
   type MemoryStore,
 } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createChatMemoryStore } from "./chat-memory-policy.js";
 import { createRoutedChatMemoryStore } from "./routed-memory-store.js";
 import { createSessionLifecycleSlashCommands } from "./session-lifecycle-surface.js";
 
@@ -169,6 +170,41 @@ describe("/delete --all in a memory file", () => {
     expect(await savedSessions(), "the sessions say whose turns the memories were").toBe(2);
     expect(await deleteAll(memory)).toContain("2/2 sessions cleared");
     expect(await savedSessions()).toBe(0);
+  });
+
+  /** A turn as the chat writes it: a store of the chat names it in the log without its text. */
+  const automaticTurn = (memory: MemoryStore, index: number, fields = {}) =>
+    turn(memory, index, {
+      metadata: { runId: `run-${index}`, turnRole: "user", omegaAutomaticWrite: true },
+      ...fields,
+    });
+  const putEntries = async (memory: FileMemoryStore) => {
+    const entries = (await memory.listOperations()).filter(({ kind }) => kind === "record.put");
+    const withText = entries.filter(({ after }) => JSON.stringify(after).includes(TEXT)).length;
+    return { withText, withoutText: entries.length - withText };
+  };
+
+  it("erases turns whose log entries hold their text and turns whose entries do not, in one write", async () => {
+    const before = new FileMemoryStore(file, { graph: true });
+    for (let index = 0; index < 4; index += 1) await automaticTurn(before, index);
+    const memory = createChatMemoryStore(file, {});
+    for (let index = 4; index < 10; index += 1) await automaticTurn(memory, index);
+    await automaticTurn(memory, 1, {
+      ownerId: "bob",
+      sessionId: "chat-bob",
+      content: "a turn of bob",
+    });
+    expect(await putEntries(memory), "the log holds both kinds").toEqual({
+      withText: 4,
+      withoutText: 7,
+    });
+    const writes = countWrites();
+    const receipt = await deleteAll(memory);
+    expect(writes.mock.calls.length).toBeLessThanOrEqual(2);
+    expect(receipt).toContain("2/2 sessions cleared and 10/10 memory records erased");
+    expect(receipt).not.toContain("could not be verified");
+    expect(receipt).not.toContain("Still there");
+    expect(await onDisk()).toEqual({ contents: ["a turn of bob"], textInLog: false });
   });
 });
 
