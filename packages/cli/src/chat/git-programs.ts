@@ -385,7 +385,7 @@ export function createGitGuard(run: RunGit) {
       ...after,
       ...args.slice(at + 1),
     ];
-    if (STARTS_NOTHING.has(command))
+    if (STARTS_NOTHING.has(command) || (command === "hash-object" && args.includes("--no-filters")))
       return { args: guarded(NO_GIT_PROGRAMS), env: { ...options.env, ...NO_GIT_FETCH } };
     // Omega pushes only after the person approved this very command, so it runs as if they had typed it.
     if (command === "push") return { args, env: { ...options.env } };

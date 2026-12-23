@@ -1020,6 +1020,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       }
 
       const entries = new Map<string, GitBlobEntry>();
+      const indexInfo: string[] = [];
       const tempIndexPath = path.join(tmpdir(), `omega-rewind-index-${randomUUID()}`);
       try {
         for (let offset = 0; offset < filesToHash.length; offset += GIT_BATCH_SIZE) {
@@ -1032,19 +1033,19 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
           if (oids.length !== batch.length) {
             throw new Error(`git hash-object returned ${oids.length} OIDs for ${batch.length} files.`);
           }
-          const cacheInfoArgs: string[] = ["--no-optional-locks", "update-index", "--add"];
           for (let idx = 0; idx < batch.length; idx += 1) {
             const item = batch[idx]!;
             const oid = oids[idx]!.trim();
             entries.set(item.relPath, { oid, mode: item.mode });
-            cacheInfoArgs.push("--cacheinfo", item.mode, oid, item.repoRelPath);
+            indexInfo.push(`${item.mode} ${oid}\t${item.repoRelPath}\0`);
           }
-          await execGit(cacheInfoArgs, {
-            cwd: gitRepo.gitTopLevel,
-            timeoutMs,
-            env: { GIT_INDEX_FILE: tempIndexPath }
-          });
         }
+        await execGit(["--no-optional-locks", "update-index", "-z", "--index-info"], {
+          cwd: gitRepo.gitTopLevel,
+          timeoutMs,
+          env: { GIT_INDEX_FILE: tempIndexPath },
+          input: indexInfo.join("")
+        });
 
         const treeOid = (await execGit(["--no-optional-locks", "write-tree"], {
           cwd: gitRepo.gitTopLevel,
