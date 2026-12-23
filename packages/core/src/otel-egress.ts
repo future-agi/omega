@@ -247,7 +247,7 @@ export interface OtelEgressOptions {
   readonly flushOnExit?: boolean;
   /**
    * Replaces the request encoding for one trace. It receives every buffered event of the trace (a long
-   * workflow under a caller's trace comes in pieces of whole agent runs) and returns the POST bodies to send, each with the number of spans it carries (for the `exported`
+   * workflow under a caller's trace comes in pieces, mostly of whole agent runs) and returns the POST bodies to send, each with the number of spans it carries (for the `exported`
    * counter). When it is set, the default OTLP mapping and {@link attributeAllowlist} are NOT applied:
    * the encoder owns what leaves the process. An encoder that throws counts every event of the trace
    * as a `post_failed` drop. The Future AGI sink uses it to send its own span shape.
