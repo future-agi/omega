@@ -25,6 +25,18 @@ describe("a write that the check gives no verdict on", () => {
     expect(check.stats()).toMatchObject({ unchecked: 0, blocked: 4 });
   });
 
+  it.each([
+    ["allow", { allowed: true, reason: "pre-write block cap reached", leaseId: "prewrite:cap:c2" }],
+    ["refuse", { allowed: false, reason: "the check before this write gave no verdict (the limit of checks is reached), so the write was not made" }]
+  ] as const)("past the block limits, %s decides without a check", async (whenCheckFails, decision) => {
+    for (const limits of [{ maxBlocksPerCallSignature: 1 }, { maxBlocksPerCallSignature: 9, maxBlocksPerRun: 1 }]) {
+      const check = authorizer("BLOCK: ask first", { whenCheckFails, ...limits });
+      expect(await check.authorize(input("c1"))).toEqual({ allowed: false, reason: "ask first" });
+      expect(await check.authorize(input("c2"))).toEqual(decision);
+      expect(check.stats()).toMatchObject({ evaluated: 1, skippedCapReached: 1, unchecked: 0, blocked: whenCheckFails === "refuse" ? 2 : 1 });
+    }
+  });
+
   it("follows the verdict when there is one", async () => {
     expect(await authorizer("ALLOW", { whenCheckFails: "refuse" }).authorize(input("c1"))).toMatchObject({ allowed: true, reason: "pre-write check allowed" });
     expect(await authorizer("BLOCK: ask first", { whenCheckFails: "refuse" }).authorize(input("c1"))).toEqual({ allowed: false, reason: "ask first" });

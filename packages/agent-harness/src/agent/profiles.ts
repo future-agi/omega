@@ -825,7 +825,7 @@ export interface HarnessProfile {
     readonly maxBlocksPerCallSignature?: number;
     readonly maxBlocksPerRun?: number;
     readonly maxOutputTokens?: number;
-    /** A state-changing call the check gave no verdict on: `"allow"` (the default) lets it run, `"refuse"` blocks it. A call past the block limits above is not checked, and runs. */
+    /** A state-changing call the check gave no verdict on, or that is past the block limits above: `"allow"` (the default) lets it run, `"refuse"` blocks it. */
     readonly whenCheckFails?: "allow" | "refuse";
   };
   /**
