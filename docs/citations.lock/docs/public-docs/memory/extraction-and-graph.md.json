@@ -30,7 +30,7 @@
       "packages/memory/src/extract/types.ts:62": [{ "text": "export type MemoryExtractErrorCode = \"MEMEXT_INVALID_INPUT\" | \"MEMEXT_INVALID_MODEL_STAGE\" | \"MEMEXT_ABORTED\";", "sha": "f9dd731ecf87" }],
       "packages/memory/src/extract/types.ts:84-184": [{ "text": "/** One entity after the whole cascade: surface form, ontology type, identity, and provenance. */", "sha": "65bd0726e254" }],
       "packages/memory/src/graph/extract.ts:259-366": [{ "text": "export function extractMemoryGraph(text: string, hints: MemoryGraphExtractHints = {}): MemoryGraphExtraction {", "sha": "87ef36d0d5b2" }],
-      "packages/memory/src/graph/graph.ts:117-575": [{ "text": "export function createMemoryGraphIndex(options: MemoryGraphIndexOptions = {}): MemoryGraphIndex {", "sha": "c3e5783f355e" }],
+      "packages/memory/src/graph/graph.ts:117-575": [{ "text": "export function createMemoryGraphIndex(options: MemoryGraphIndexOptions = {}): MemoryGraphIndex {", "sha": "5e8b0a6f255c" }],
       "packages/memory/src/graph/graph.ts:227-237": [{ "text": "function visible(sourceId: string, visibility: MemoryGraphVisibility | undefined): boolean {", "sha": "1bc833fd69d1" }],
       "packages/memory/src/graph/graph.ts:463-486": [{ "text": "continue;", "sha": "05e80a96d74b" }],
       "packages/memory/src/graph/graph.ts:503-513": [{ "text": "const record = entities.get(entityId);", "sha": "ef7a778a960a" }],
