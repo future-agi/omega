@@ -132,6 +132,7 @@ const ROUTES: Readonly<Record<string, (fetch: typeof globalThis.fetch) => Promis
     DeepSeek: key("deepseek", "DEEPSEEK_API_KEY", "deepseek-chat"),
     Google: key("google", "GEMINI_API_KEY", "gemini-3.5-flash-lite"),
     xAI: key("xai", "XAI_API_KEY", "grok-4.5"),
+    Mistral: key("mistral", "MISTRAL_API_KEY", "devstral-latest"),
     "an account of omega providers add": async (fetch) => {
       const store = new OmegaProviderStore({ dir: newHome(), env: {} });
       await store.addAccount({
@@ -323,7 +324,7 @@ describe("a chat on a Chat Completions route that keeps one system prompt", () =
   );
 
   it("leaves every other vendor's requests as they were", () => {
-    for (const vendor of ["mistral", "groq", "ollama"]) {
+    for (const vendor of ["groq", "ollama"]) {
       expect(vendorTurnHintOptions(vendor)).toEqual({});
     }
   });
