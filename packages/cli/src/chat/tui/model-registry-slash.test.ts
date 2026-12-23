@@ -232,6 +232,15 @@ describe("inline prompts", () => {
     expect(runs).toEqual([["providers", "rotate", "acct_openai_demo", "--key-stdin", "<stdin:next-secret-key>"]]);
   });
 
+  it.each([[["acct_openai_demo", "--allow-unverified"]], [["--allow-unverified"]]])("keeps --allow-unverified in /provider rotate %j", async (words) => {
+    const { slash, runs } = harness();
+    slash.start(["providers", "rotate", ...words]);
+    if (words.length === 1) slash.answer("acct_openai_demo");
+    slash.submitSecret("next-secret-key");
+    await flush();
+    expect(runs).toEqual([["providers", "rotate", "acct_openai_demo", "--allow-unverified", "--key-stdin", "<stdin:next-secret-key>"]]);
+  });
+
   it("runs complete forms at once", () => {
     expect(wizardFor(["models", "edit", "gpt-4o", "--context", "1m"])).toBeUndefined();
     expect(wizardFor(["models", "add", "x", "--provider", "openai"])).toBeUndefined();

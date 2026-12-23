@@ -289,7 +289,7 @@ export function wizardFor(argv: readonly string[]): Wizard | undefined {
         { key: "id", ask: "Which provider account? (account id)" },
         { key: "key", ask: ROTATE_KEY_QUESTION, secret: true },
       ],
-      build: (answers) => ["providers", "rotate", answers.id!, "--key-stdin"],
+      build: (answers) => ["providers", "rotate", answers.id!, ...rest.filter((arg) => arg === "--allow-unverified"), "--key-stdin"],
       secret: (answers) => answers.key,
       secretProvider: (answers) => answers.id,
     };

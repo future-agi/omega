@@ -272,7 +272,7 @@ Aliases: `omega providers`.
 ```text
 omega provider <list|catalog|add|edit|rotate|remove|default|capabilities|check>
 omega provider edit <accountId> [--label <name>] [--endpoint <id>]   change an account label or endpoint in place
-omega provider rotate <accountId> [--key-stdin]   check and replace an account's stored API key
+omega provider rotate <accountId> [--key-stdin] [--allow-unverified]   check and replace an account's stored API key; the flag saves one that the vendor rejects
 omega provider check <vendor>/<model> [--live] [--show-headers]  the key a route binds, also for a provider of your own; --live asks the vendor (active,
     refused or unreachable); --show-headers lists the headers sent, values hidden
 omega provider add --openai-compatible <base-url> [--id <id>] [--auth-env NAME|--key-stdin|--keyless] [--header Name=Value|Name=env:VAR] [--discover]

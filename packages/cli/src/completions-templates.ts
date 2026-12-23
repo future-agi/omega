@@ -126,6 +126,7 @@ export const COMPLETION_SPEC: CompletionSpec = {
     ], flags: [
       { name: "--json", summary: "machine-readable output" },
       { name: "--key-stdin", summary: "read the API key from stdin (keeps it out of argv)" },
+      { name: "--allow-unverified", summary: "rotate: save a key that the vendor rejects" },
       { name: "--label", summary: "human-readable account name" },
       { name: "--endpoint", summary: "pin the account to one endpoint" },
       { name: "--default", summary: "make this the provider's default account" }

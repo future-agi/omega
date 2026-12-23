@@ -154,7 +154,7 @@ function withoutKey(text: string, key: string): string {
 export type VendorApiKeyVerification =
   | { readonly status: "verified"; readonly httpStatus: number; readonly url: string }
   | { readonly status: "rejected"; readonly httpStatus: number; readonly reason?: string; readonly url: string }
-  | { readonly status: "offline"; readonly reason: string; readonly url?: string }
+  | { readonly status: "offline"; readonly reason: string; readonly url?: string; /** Set when an answer came. */ readonly httpStatus?: number; /** What the vendor said, without the key. */ readonly vendorReason?: string }
   | { readonly status: "unsupported"; readonly reason: string; readonly note?: string };
 
 /** Verification endpoint for a vendor's API key (OpenRouter uses /api/v1/key; others use their models endpoint). */
@@ -256,12 +256,14 @@ export async function verifyVendorApiKey(
     // A 403 can be a valid key without permission for this endpoint (an OpenAI restricted key that may not list
     // models), so it is not proof the key is bad: the key is kept, unverified.
     const why = reason === undefined ? "HTTP 403" : `HTTP 403: ${reason}`;
-    return { status: "offline", reason: `${why}; the key may lack permission for this check`, url: endpoint.url };
+    return { status: "offline", reason: `${why}; the key may lack permission for this check`, url: endpoint.url, httpStatus: response.status, ...(reason !== undefined ? { vendorReason: reason } : {}) };
   }
   return {
     status: "offline",
     reason: reason === undefined ? `HTTP ${response.status}` : `HTTP ${response.status}: ${reason}`,
-    url: endpoint.url
+    url: endpoint.url,
+    httpStatus: response.status,
+    ...(reason !== undefined ? { vendorReason: reason } : {})
   };
 }
 

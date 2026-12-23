@@ -1183,10 +1183,16 @@ google  Google (Gemini)
 … (3 more lines)
 ```
 
-- `omega provider add <provider>` asks for the key at a terminal; `--key-stdin` reads it from standard input. `--key <value>` warns, because the key shows in the process list and shell history. `--endpoint`, `--label` and `--default` are optional.
-- `omega provider check <provider>/<model>` says which credential a reference would use: `account`, `env` (the vendor's variable), `key-file` or `keyless`. [`--live`](../help/troubleshooting/diagnostics.md#omega-provider-check-shows-which-key-a-model-would-use) checks the key with the vendor. It exits 1 with `no_credential` when there is none.
-- `omega provider capabilities <provider>/<model>` lists what the route is known to support and where each answer comes from. `omega provider catalog [<provider>]` lists every provider, endpoint and model the CLI can route to.
-- `omega provider default <provider> <account>` sets the account a provider uses, and `omega provider remove <account>` deletes one. When a chat takes another key first, `default` names it. With a [key file](../chat/setup-and-login.md) in the same home it changes nothing and exits 1.
+| Command | What it does |
+| --- | --- |
+| `omega provider add <provider>` | Asks for the key at a terminal; `--key-stdin` reads it from standard input. `--key <value>` warns, because the key shows in the process list and shell history. `--endpoint`, `--label` and `--default` are optional. |
+| `omega provider check <provider>/<model>` | Says which credential a reference would use: `account`, `env` (the vendor's variable), `key-file` or `keyless`. It exits 1 with `no_credential` when there is none. [`--live`](../help/troubleshooting/diagnostics.md#omega-provider-check-shows-which-key-a-model-would-use) checks the key with the vendor. |
+| `omega provider capabilities <provider>/<model>` | Lists what the route is known to support and where each answer comes from. |
+| `omega provider catalog [<provider>]` | Lists every provider, endpoint and model the CLI can route to. |
+| `omega provider default <provider> <account>` | Sets the account a provider uses. When a chat takes another key first, it names that key. With a [key file](../chat/setup-and-login.md) in the same home it changes nothing and exits 1. |
+| `omega provider edit <account>` | Changes the `--label` or `--endpoint` of an account. With any other flag it changes nothing and exits 1. |
+| `omega provider rotate <account>` | Asks for a new key in a masked field, or reads it with `--key-stdin`, checks it with the vendor and replaces the stored one. When the vendor rejects the key, the old one stays and the command exits 1; `--allow-unverified` saves the new one all the same. When the key could not be checked (no connection, `OMEGA_OFFLINE=1`, a limit or a fault of the vendor, or no check for it), it is saved and stderr says so. |
+| `omega provider remove <account>` | Deletes an account. When it was the default, stderr names the new default account. |
 
 `omega chat --model <provider>/<model>` uses these accounts. `runAgent` and the other APIs of `@omega/core` do not read them: in code, the key comes from the environment or from `apiKey`.
 
@@ -1224,7 +1230,7 @@ omega models list --provider my-vllm
 | `omega providers add --openai-compatible <base-url>` | Adds a provider. `--auth-env NAME` records the variable that holds the key; `--key-stdin` stores a piped key in the secret store and records only its account id; `--keyless` sends none (the default for a `localhost` URL). `--header Name=Value` or `Name=env:VAR` adds a header. `--discover` lists its `/models` with its own key; a remote provider's redirect to this machine or a private network address is not followed. `--id` may not be a built-in vendor or `gateway`, `vertex`, `echo`, `injected` or `claude-code`. |
 | `omega providers confirm <id> --base-url <address>` | Puts a provider of the project's `.omega/models.json` in use without a terminal, when the address is the one in the file. Refused inside an Omega tool call. See [what a project may set](../reference/configuration.md#what-a-project-may-set). |
 | `omega providers discover <id>`, `list`, `remove <id>` | Discover again later; list custom providers after your accounts; remove one with its models and the key `--key-stdin` stored (with `--project`, no stored key is deleted). |
-| `/model add`, `/model edit`, `/models import`, `/provider add` (TUI) | Run the same commands. Without their arguments they ask for each value in turn; a slash command or `cancel` stops. `/provider add` asks for the name of the variable that holds the key, never the key. `/model edit`, `show` and `remove` without `--provider` act on the model of the provider the chat runs on; on the gateway, Vertex or `echo` they ask you to name one (`--provider <id>` or `<provider>/<model>`). |
+| `/model add`, `/model edit`, `/models import`, `/provider add`, `/provider rotate` (TUI) | Run the same commands. Without their arguments they ask for each value in turn; a slash command or `cancel` stops. `/provider add` asks for the name of the variable that holds the key, or for the key in a masked field. `/provider rotate <account>` asks for the new key in a masked field. `/model edit`, `show` and `remove` without `--provider` act on the model of the provider the chat runs on; on the gateway, Vertex or `echo` they ask you to name one (`--provider <id>` or `<provider>/<model>`). |
 | `--project`, `--json` | Write the project's `.omega/models.json`, which applies once the folder is trusted (`/trust`) and wins over the global file, except that [it cannot change your own providers or use your keys](../reference/configuration.md#what-a-project-may-set); print a receipt. `--project` does not take `--key-stdin`. |
 
 <details><summary>Source</summary>
