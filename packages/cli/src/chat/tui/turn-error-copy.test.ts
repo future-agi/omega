@@ -205,7 +205,7 @@ describe("a model server of this computer that is not running", () => {
   });
 
   it("is not guessed for an address elsewhere", () => {
-    expect(formatTuiTurnError(refusedAt("192.0.2.7", 443))).toContain("Fix: check your internet connection and resend.");
+    expect(formatTuiTurnError(refusedAt("192.0.2.7", 443))).toContain("Fix: check your internet connection, or start your local model server, and resend.");
   });
 });
 

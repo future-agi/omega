@@ -34,6 +34,7 @@ const VENDOR_KEYS = [...new Set([...Object.values(API_KEY_ENV), "OPENAI_API_KEY"
 
 // ---- the network guard: stand-in DNS and a recording listener on 127.0.0.1 ----------------------------------------
 const attempts: string[] = [];
+const open = new Set<net.Socket>(); // the look-up of a local server's models keeps its connection for a while
 let listener: net.Server;
 let port = 0;
 const realLookup = dns.lookup;
@@ -43,6 +44,7 @@ const realConnect = net.Socket.prototype.connect;
 beforeAll(async () => {
   listener = net.createServer((socket) => {
     attempts.push("received a connection");
+    open.add(socket.once("close", () => open.delete(socket)));
     socket.end("HTTP/1.1 503 Service Unavailable\r\ncontent-length: 0\r\n\r\n");
     socket.on("error", () => undefined);
   });
@@ -70,6 +72,7 @@ afterAll(async () => {
   dns.lookup = realLookup;
   dns.promises.lookup = realPromisesLookup;
   net.Socket.prototype.connect = realConnect;
+  for (const socket of open) socket.destroy();
   await new Promise<void>((resolve) => listener.close(() => resolve()));
 });
 
