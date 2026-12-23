@@ -8,6 +8,7 @@ import { ChatHardBudgetExceededError, createChatHardBudgetController } from "./h
 import { ModelCallAccount, type ModelCallRecord } from "./model-call-account.js";
 import { priceModelCalls } from "./model-call-cost.js";
 import { createModelCallMeter } from "./model-call-meter.js";
+import { createSocietyRunBudget } from "../society/run-budget.js";
 import { noteAddedProviderModel } from "./own-model-price.js";
 import {
   CHAT_NO_LIST_PRICE,
@@ -79,6 +80,14 @@ async function calls(
   const metered = meter.wrapProvider(provider);
   for (let i = 0; i < count; i += 1) await account.run(() => send(metered, how));
   return account;
+}
+
+/** What `omega society run --cost-budget-usd` counts for one call after another, when that spends its budget of `usd`. */
+async function societyUsd(provider: ModelProvider, count: number, how: "generate" | "stream", usd: number) {
+  const budget = createSocietyRunBudget({ costUsd: Math.max(0, usd - 1e-12) }, provider.id);
+  const member = budget.wrap(provider);
+  for (let i = 0; i < count; i += 1) await send(member, how).catch(() => undefined);
+  return budget.stopped()?.used;
 }
 
 describe("a model without a list price on OpenRouter", () => {
@@ -168,14 +177,15 @@ it("OpenRouter's charge counts call by call before the person's own price, and /
       [[{ cost: 0.95, cost_details: { upstream_inference_cost: 19 } }], 19.95],
     ] as const) {
       for (const how of ["generate", "stream"] as const) {
-      const made = await calls(openRouter(UNLISTED, reported), reported.length, how, route);
-      const cap = createChatHardBudgetController({
-        budgetUsd: 100,
-        getContext: () => ({ providerId: UNLISTED, model: UNLISTED, route }),
-      });
-      for (const call of made.calls) cap.recordCall(call, call);
-      expect(priceModelCalls(made.calls).usd).toBeCloseTo(usd, 9);
-      expect(cap.spentUsd()).toBeCloseTo(usd, 9);
+        const made = await calls(openRouter(UNLISTED, reported), reported.length, how, route);
+        const cap = createChatHardBudgetController({
+          budgetUsd: 100,
+          getContext: () => ({ providerId: UNLISTED, model: UNLISTED, route }),
+        });
+        for (const call of made.calls) cap.recordCall(call, call);
+        expect(priceModelCalls(made.calls).usd).toBeCloseTo(usd, 9);
+        expect(cap.spentUsd()).toBeCloseTo(usd, 9);
+        expect(await societyUsd(Object.assign(openRouter(UNLISTED, reported), { route }), reported.length, how, usd)).toBeCloseTo(usd, 9);
       }
     }
     // The same at a provider the person added with OpenRouter's address, for a model another vendor lists.
@@ -200,6 +210,7 @@ it("OpenRouter's charge counts call by call before the person's own price, and /
         for (const call of made.calls) cap.recordCall(call, call);
         expect(priceModelCalls(made.calls).usd).toBeCloseTo(usd, 9);
         expect(cap.spentUsd()).toBeCloseTo(usd, 9);
+        expect(await societyUsd(openRouter(model, reported, true), reported.length, how, usd)).toBeCloseTo(usd, 9);
       }
     }
     // A model with a list price keeps it, and on the person's own key the fee comes on top.

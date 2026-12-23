@@ -301,11 +301,11 @@ export function priceChatTurn(input: {
   if (LOCAL_ROUTE.test(input.route?.providerId ?? input.providerId)) {
     return { unpricedReason: "local usage · unpriced" };
   }
+  const calls = callsOfUsage(input.usage) ?? (input.call !== undefined ? [{ usage: input.usage, terms: input.call }] : []);
   const added = addedProviderPrice(input.providerId, input.route); const listed = added === undefined ? chatTurnPrice(input.providerId, input.model, input.route?.providerId) : undefined;
-  const price = listed ?? added ?? ownCallPrice(input.providerId, input.route)?.price; const charged = listed === undefined ? chargedCost(input.providerId, input.usage, price) : undefined;
+  const price = listed ?? added ?? ownCallPrice(input.providerId, input.route)?.price; const charged = listed === undefined ? chargedCost(input.providerId, calls, price) : undefined;
   if (charged !== undefined) return charged;
   if (price === undefined) return { unpricedReason: chatNoListPriceReason(input) };
-  const calls = callsOfUsage(input.usage) ?? (input.call !== undefined ? [{ usage: input.usage, terms: input.call }] : []);
   const rated = calls.map(({ usage, terms }) => ({ usage, price: callPrice(price, terms, usage.inputTokens) }));
   // Calls that all have one rate are priced as their sum, as a usage nobody metered is, at the list price.
   const parts = rated.some((call) => call.price !== rated[0]!.price) ? rated : [{ usage: input.usage, price: rated[0]?.price ?? price }];
@@ -321,12 +321,11 @@ export function priceChatTurn(input: {
 }
 
 /**
- * What the calls behind `usage` cost when the vendor says what it charged for at least one of them, each call alone, so a sum of
+ * What `calls` cost when the vendor says what it charged for at least one of them, each call alone, so a sum of
  * calls costs what `--max-budget-usd` counted for them one by one. A call with no charge costs the person's `own` price. A call on
  * their own provider key costs OpenRouter's fee and what that provider charged, or their own price when it is not said. `undefined` when no call has a charge, or one has neither a charge nor a price.
  */
-function chargedCost(providerId: string, usage: TurnUsageTokens, own: OmegaModelPrice | undefined): ChatTurnCost | undefined {
-  const calls = callsOfUsage(usage) ?? [];
+function chargedCost(providerId: string, calls: readonly { readonly usage: TurnUsageTokens; readonly terms: ModelCallTerms }[], own: OmegaModelPrice | undefined): ChatTurnCost | undefined {
   if (calls.every(({ terms }) => terms.chargedUsd === undefined && terms.chargedFeeUsd === undefined)) return undefined;
   let usd = 0;
   for (const { usage: one, terms } of calls) {

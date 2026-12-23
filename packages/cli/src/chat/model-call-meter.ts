@@ -125,7 +125,7 @@ export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallM
         }
         const own = withCallTotal({ ...usage });
         billing.attach(own);
-        markCallUsage(own, { ...asked, ...servedTier(response), ...charged(response) });
+        markCallUsage(own, { ...asked, ...servedTier(response), ...chargedTerms(response) });
         const call: ModelCallRecord = {
           usage: own,
           completed,
@@ -276,7 +276,7 @@ function servedTier(response: unknown): ModelCallTerms {
  * `is_byok` whose provider's part is 20 times `cost`, as OpenRouter's fee is 5%: with no `is_byok`, a provider's part of more than
  * twice `cost` is an own key too. Below that the two are one charge, which counts once.
  */
-function charged(response: unknown): ModelCallTerms {
+export function chargedTerms(response: unknown): ModelCallTerms {
   const usage = field(response, "usage");
   const cost = field(usage, "providerReportedCost");
   if (typeof cost !== "number" || !Number.isFinite(cost) || cost < 0) return {};

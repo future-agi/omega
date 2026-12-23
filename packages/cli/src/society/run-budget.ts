@@ -53,7 +53,8 @@ import {
   type ModelStreamEvent,
   type SpendLimit
 } from "@omega/core";
-import type { ModelCallTerms } from "../chat/model-call-account.js"; import { formatSessionUsd, priceChatTurn, type TurnUsageTokens } from "../chat/turn-cost.js";
+import type { ModelCallTerms } from "../chat/model-call-account.js";
+import { chargedTerms } from "../chat/model-call-meter.js"; import { formatSessionUsd, priceChatTurn, type TurnUsageTokens } from "../chat/turn-cost.js";
 
 /** The flags that set a society run's budget. */
 export type SocietyRunBudgetFlag = "--token-budget" | "--cost-budget-usd";
@@ -184,10 +185,10 @@ function callTokens(provider: ModelProvider, request: ModelRequest, response: Mo
   return { total: input + output, usage: { inputTokens: input, outputTokens: output } };
 }
 
-/** The service tier the answer names, else the one the request asked for: what the call is billed at. */
+/** What the call is billed at: the service tier the answer names, else the one the request asked for, and what OpenRouter says it charged. */
 function callTerms(provider: ModelProvider, request: ModelRequest, response: ModelResponse): ModelCallTerms {
   const serviceTier = modelResponseServiceTier(response) ?? modelRequestServiceTier(provider, request);
-  return serviceTier === undefined ? {} : { serviceTier };
+  return { ...(serviceTier === undefined ? {} : { serviceTier }), ...chargedTerms(response) };
 }
 
 /**
