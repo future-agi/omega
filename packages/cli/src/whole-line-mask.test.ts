@@ -71,7 +71,7 @@ it("rows for a terminal keep the end of the last line too", () => {
   expect(cut).toBe(`${text.slice(0, -1)}${HIDDEN}\n`);
 });
 
-it("omega permissions names a call by its whole id, and a stored reason stays as it was", async () => {
+it("omega permissions names a call by its whole id and shows a given reason whole; the reason of a request stays as it was", async () => {
   const at = new Date(Date.now() - 60_000).toISOString();
   const call = (n: number) => ({
     runId: `run_cli_${n}`,
@@ -121,9 +121,10 @@ it("omega permissions names a call by its whole id, and a stored reason stays as
   };
   const listed = await run("list");
   expect(listed).toContain("  also for run=run_cli_2 session=session_cli_2 call=call_cli_2\n");
+  expect(listed).toContain(`  Needs approval for step ${HIDDEN}\n`);
   const reason = "Asked by run_cli_aaaaaaaaaaaaaaaaaaaaaaaaaaaa1 in step ";
   const approved = await run("approve", "perm_cli_1", "--reason", `${reason}2`);
   expect(approved).toContain("Also for: run=run_cli_2 session=session_cli_2 call=call_cli_2\n");
-  expect(approved).toContain(`Reason: ${reason}${HIDDEN}\n`);
+  expect(approved).toContain(`Reason: ${reason}2\n`);
   expect(await run("grants")).not.toContain(HIDDEN);
 });
