@@ -66,6 +66,8 @@ export interface ChatUploadAttachmentStore {
   clear(): void;
   /** How many attachments are held for the current turn. */
   readonly size: number;
+  /** Whether this store has the local library behind the members below. */
+  readonly hasLibrary?: boolean;
   /** Durable uploads, newest first. Present when the store has a local artifact library. */
   readonly listSaved?: () => readonly ChatSavedAttachment[];
   /** Queue one durable upload for the next model turn. Returns false when the name is unknown or unreadable. */
@@ -161,6 +163,19 @@ export function hasUploads(root: string): boolean {
   return names(root).some((name) => PERSISTED_FILE.test(name)) || names(path.join(root, "opened")).length > 0;
 }
 
+/** An entry for each file of the library, under its own name. */
+function unnamedUploads(root: string): PersistedAttachment[] {
+  try {
+    return readdirSync(root).filter((file) => PERSISTED_FILE.test(file)).flatMap((file) => {
+      const info = lstatSync(path.join(root, file));
+      const entry = { file, name: file, mimeType: "application/octet-stream", size: info.size, createdAt: info.mtime.toISOString() };
+      return validPersistedAttachment(entry, root) ? [entry] : [];
+    });
+  } catch {
+    return [];
+  }
+}
+
 /** A per-session store of the files the user attached, for `browser_upload_file`. */
 export function createChatUploadAttachmentStore(options: ChatUploadAttachmentStoreOptions = {}): ChatUploadAttachmentStore {
   const boundSessionId = Object.hasOwn(options, "sessionId") ? options.sessionId : undefined;
@@ -180,22 +195,27 @@ export function createChatUploadAttachmentStore(options: ChatUploadAttachmentSto
   /** Takes the catalog as it is on disk: another chat of this folder may have changed it. */
   const readCatalog = (): void => {
     if (persistenceRoot === undefined || catalogPath === undefined) return;
+    let entries: unknown[] = [];
     try {
       const raw: unknown = JSON.parse(readFileSync(catalogPath, "utf8"));
-      const entries = raw !== null && typeof raw === "object" && Array.isArray((raw as { entries?: unknown }).entries)
-        ? (raw as { entries: unknown[] }).entries
-        : [];
-      saved.clear();
-      for (const value of entries) {
-        if (validPersistedAttachment(value, persistenceRoot)) {
-          const entry = value as PersistedAttachment;
-          const previous = saved.get(entry.name);
-          if (previous === undefined || previous.createdAt.localeCompare(entry.createdAt) < 0) saved.set(entry.name, entry);
-        }
-      }
-    } catch {
-      // A corrupt or half-written catalog must not prevent chat from starting. New uploads rebuild it.
+      const listed = raw !== null && typeof raw === "object" ? (raw as { entries?: unknown }).entries : undefined;
+      if (Array.isArray(listed)) entries = listed;
+    } catch (error) {
+      // A missing or damaged catalog lists nothing. One that cannot be read now changes nothing.
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== undefined && code !== "ENOENT") return;
     }
+    saved.clear();
+    for (const value of entries) {
+      if (validPersistedAttachment(value, persistenceRoot)) {
+        const entry = value as PersistedAttachment;
+        const previous = saved.get(entry.name);
+        if (previous === undefined || previous.createdAt.localeCompare(entry.createdAt) < 0) saved.set(entry.name, entry);
+      }
+    }
+    // A file the catalog does not name is listed by its own name, so that `/artifacts` can still delete it.
+    const named = new Set([...saved.values()].map(({ file }) => file));
+    for (const entry of unnamedUploads(persistenceRoot)) if (!named.has(entry.file)) saved.set(entry.name, entry);
   };
   readCatalog();
 
@@ -236,6 +256,7 @@ export function createChatUploadAttachmentStore(options: ChatUploadAttachmentSto
       mkdirSync(persistenceRoot, { recursive: true, mode: 0o700 });
       writeFileSync(target, file.bytes, { flag: "wx", mode: 0o600 });
       changeCatalog(() => {
+        saved.delete(entry.file);
         const replaced = saved.get(entry.name);
         saved.set(entry.name, entry);
         const stale = sortSaved(saved.values()).slice(CHAT_SAVED_ATTACHMENT_MAX_COUNT);
@@ -247,8 +268,8 @@ export function createChatUploadAttachmentStore(options: ChatUploadAttachmentSto
         }
       });
     } catch {
-      readCatalog();
       try { rmSync(target, { force: true }); } catch { /* best effort */ }
+      readCatalog();
     }
   };
 
@@ -269,6 +290,7 @@ export function createChatUploadAttachmentStore(options: ChatUploadAttachmentSto
   };
 
   return {
+    hasLibrary: persistenceRoot !== undefined,
     add(file) {
       if (typeof file !== "object" || file === null) return undefined;
       const name = typeof file.name === "string" ? baseName(file.name) : undefined;

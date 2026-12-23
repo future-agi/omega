@@ -8,6 +8,7 @@ import {
   CHAT_UPLOAD_ATTACHMENT_MAX_BYTES,
   CHAT_UPLOAD_ATTACHMENT_MAX_COUNT,
   createChatUploadAttachmentStore,
+  hasUploads,
   createWorkspaceBrowserDownloadAcceptor,
   registerTurnUploadAttachments,
   uploadAttachmentPromptText,
@@ -123,6 +124,23 @@ describe("chat upload attachment store (the cli's resolveUploadAttachment)", () 
       expect(readFileSync(opened!)).toEqual(Buffer.from([1, 2, 3]));
       expect(reopened.deleteSaved?.("shot.png")).toBe(true);
       expect(reopened.listSaved?.()).toEqual([]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it.each(["{ damaged", "{}", undefined])("lists the files a catalog does not name (%s), so that they can be deleted", (catalog) => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-upload-"));
+    try {
+      createChatUploadAttachmentStore({ persistenceRoot: root }).add(PNG);
+      if (catalog === undefined) rmSync(path.join(root, "uploads.json"));
+      else writeFileSync(path.join(root, "uploads.json"), catalog);
+      const store = createChatUploadAttachmentStore({ persistenceRoot: root });
+      store.add({ ...PNG, name: "new.png" });
+      const names = store.listSaved?.().map(({ name }) => name) ?? [];
+      expect(names).toEqual([expect.stringMatching(/^new\.png$|\.bin$/u), expect.stringMatching(/^new\.png$|\.bin$/u)]);
+      for (const name of names) expect(store.deleteSaved?.(name)).toBe(true);
+      expect(hasUploads(root)).toBe(false);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

@@ -7,6 +7,8 @@ export interface ArtifactsSlashCommandInput {
   readonly io: ChatCommandIo;
   readonly json: boolean;
   readonly store?: ChatUploadAttachmentStore;
+  /** Whether saved uploads are on disk, also when this chat has no library to read them with. */
+  readonly onDisk?: () => boolean;
 }
 
 function artifactName(line: string): string {
@@ -29,6 +31,15 @@ export function createArtifactsSlashCommand<Ctx>(
       const args = line.trim().split(/\s+/u).slice(1);
       const action = (args[0] ?? "list").toLowerCase();
       const items = store?.listSaved?.() ?? [];
+      if (items.length === 0 && input.onDisk?.() === true && store?.hasLibrary !== true) {
+        writeOut(
+          input.io,
+          input.json
+            ? `${JSON.stringify({ artifacts: { ok: false, reason: "library_unavailable", path: ".omega/artifacts" } })}\n`
+            : "\n  This chat cannot use the saved uploads in .omega/artifacts: it has no browser tools, it started incognito, or the folder is not trusted.\n",
+        );
+        return;
+      }
       if (action === "list") {
         if (input.json) {
           writeOut(input.io, `${JSON.stringify({ artifacts: { ok: true, items } })}\n`);

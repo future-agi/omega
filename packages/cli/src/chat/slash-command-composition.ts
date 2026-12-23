@@ -78,7 +78,7 @@ import {
 } from "./onboarding-wizard.js";
 import type { ChatBrowserOriginPolicy } from "./browser-origin-policy.js";
 import { createBrowserSlashCommands, type ChatBrowserProfileControl, type ChatBrowserTakeover } from "./browser-surface.js";
-import { createArtifactsSlashCommand } from "./artifact-surface.js";
+import { createArtifactsSlashCommand } from "./artifact-surface.js"; import { hasUploads, uploadLibraryRoot } from "./browser-upload-attachments.js";
 import type { ChatUploadAttachmentStore } from "./browser-upload-attachments.js";
 import { createContextSlashCommands } from "./context-surface.js";
 import { createOperatorControlSlashCommands } from "./operator-controls-surface.js";
@@ -1681,7 +1681,7 @@ export function createChatSlashComposition(
       getLastWorkflowReceipt: input.getLastWorkflowReceipt,
       ...(input.surfaceCommands !== undefined ? { getSurfaceCommands: () => input.surfaceCommands ?? [] } : {})
     },
-    artifacts: createArtifactsSlashCommand<ChatSlashContext>({ io, json: input.json, ...(input.uploadAttachments !== undefined ? { store: input.uploadAttachments } : {}) }),
+    artifacts: createArtifactsSlashCommand<ChatSlashContext>({ io, json: input.json, onDisk: () => hasUploads(uploadLibraryRoot(input.workspaceRoot)), ...(input.uploadAttachments !== undefined ? { store: input.uploadAttachments } : {}) }),
     scheduleWorkspaceRoot: input.workspaceRoot, ...(ownField(input, "userId") !== undefined ? { scheduleUserId: ownField(input, "userId")! } : {}),
     isReservedWorkflowCommand: (command) => {
       if (runtime === undefined) return false;

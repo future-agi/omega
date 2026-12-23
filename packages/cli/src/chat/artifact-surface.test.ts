@@ -22,6 +22,21 @@ function capture(): {
 }
 
 describe("artifacts slash surface", () => {
+  it("says that saved uploads are on disk when the chat has no library to read them with", () => {
+    for (const store of [undefined, createChatUploadAttachmentStore()]) {
+      const io = capture();
+      const input = {
+        io,
+        json: false,
+        onDisk: () => true,
+        ...(store === undefined ? {} : { store }),
+      };
+      void createArtifactsSlashCommand(input).run("/artifacts", {} as never);
+      expect(io.text()).toContain("cannot use the saved uploads in .omega/artifacts");
+      expect(io.text()).not.toContain("No saved artifacts");
+    }
+  });
+
   it("lists, queues, opens and deletes a durable upload", () => {
     const root = mkdtempSync(path.join(os.tmpdir(), "omega-artifacts-"));
     try {
