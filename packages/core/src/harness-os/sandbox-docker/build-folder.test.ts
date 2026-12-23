@@ -167,6 +167,7 @@ describe.skipIf(process.platform === "win32")("Go's build folder variables", () 
     [{ TMPDIR: ".tmp" }, [CACHE_ENV]],
     [{ TMPDIR: "/tmpfiles", HOME: "/data" }, []],
     [{ HOME: "/tmp", TMPDIR: "/tmp/build/" }, GO_ENV],
+    [{ TMPDIR: "../tmp/build" }, GO_ENV],
     [{ XDG_CACHE_HOME: "/tmp/.cache", HOME: "/workspace/.home" }, GO_ENV],
     [{ HOME: "", TMPDIR: "" }, GO_ENV],
   ];
@@ -190,6 +191,25 @@ describe.skipIf(process.platform === "win32")("Go's build folder variables", () 
       "TMPDIR",
     ]);
     expect(await envOf()).toEqual([]);
+  });
+
+  it("follow a place outside /tmp whose value only the host knows", async () => {
+    imageSets(["PATH=/usr/bin"]);
+    vi.stubEnv("XDG_CACHE_HOME", "/workspace/.cache");
+    expect(await envOf({ envPassthrough: ["XDG_CACHE_HOME"] })).toEqual([
+      TMP_ENV,
+      "XDG_CACHE_HOME",
+    ]);
+    await provider
+      .startService(workspace, {
+        id: "web",
+        command: "go",
+        argv: ["run", "."],
+        ports: [{ containerPort: 80 }],
+        envPassthrough: ["XDG_CACHE_HOME"],
+      })
+      .catch(() => undefined);
+    expect(recorded()).toEqual([TMP_ENV, "XDG_CACHE_HOME"]);
   });
 
   it("do not hold up a command that is cancelled or has less time than a silent image needs", async () => {
