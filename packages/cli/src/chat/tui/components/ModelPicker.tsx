@@ -591,7 +591,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
             ? "esc cancel"
             : providerFilter !== undefined
               ? `filter: ${providerFilter}▏ · ↑/↓ select · enter use · ctrl-u clear · esc clear`
-              : `${onSelectModel !== undefined ? "↑/↓ select · enter ▶ models · 1-9 quick" : "↑/↓ select · enter switch · 1-9 quick"}${onSelectAuto !== undefined ? " · a auto" : ""} · / filter · s scope · esc`}
+              : `${onSelectModel !== undefined ? "↑/↓ select · enter ▶ models · 1-9 quick" : "↑/↓ select · enter switch · 1-9 quick"}${onSelectAuto !== undefined ? " · a auto" : ""} · / filter · s scope · ${onSelectAuto !== undefined ? "esc" : "esc cancel"}`}
         </Text>
       </Box>
     </Box>
