@@ -705,7 +705,7 @@ import {
 } from "../stream-records.js";
 import { createFailedTurnRecord, failedTurnMessage } from "../turn-checkpoint.js";
 import { assertChatSpendCapsUnset } from "../spend-cap-guard.js";
-import { CHAT_SUBAGENTS } from "../subagents.js"; import { chatSubagentsFor } from "../workspace-subagents.js";
+import { CHAT_SUBAGENTS } from "../subagents.js"; import { chatSubagentsFor } from "../workspace-subagents.js"; import { readGettingStartedProgress } from "../getting-started-progress.js";
 import {
   countTurns,
   createForkedSession,
@@ -15779,6 +15779,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       } catch {
         return [];
       }
+    },
+
+    readGettingStartedProgress() {
+      return readGettingStartedProgress({
+        history,
+        backgroundTasks: backgroundRuntime?.tasks ?? [],
+        memory: memoryStore,
+        scope: { projectId: workspaceId, sessionId: currentSessionId(), agentId: CHAT_AGENT_ID, ...(userId !== undefined ? { userId } : {}) },
+      });
     },
 
     async inspectProjectMemory(): Promise<string> {

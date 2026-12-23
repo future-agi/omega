@@ -70,7 +70,7 @@ import { createPromptWorkflowSlashCommands } from "./prompt-workflow-surface.js"
 import type { IndependentReviewRunner } from "./independent-review.js";
 import { createEvalSlashCommands } from "./eval-surface.js";
 import { createForgeSlashCommands, forgeToolInventoryRows } from "./forge-surface.js";
-import { createTourSlashCommands } from "./tour-surface.js";
+import { createTourSlashCommands } from "./tour-surface.js"; import { readGettingStartedProgress } from "./getting-started-progress.js";
 import {
   createOnboardingSlashCommands,
   onboardingWizardActiveStep,
@@ -863,6 +863,10 @@ export function createChatSlashComposition(
     currentModel: input.getModel(),
     ...(io.env !== undefined ? { env: io.env } : {}),
     switchModel: (target) => { void input.setModel(target); },
+    getProgress: () => readGettingStartedProgress({
+      history: input.history, backgroundTasks: input.backgroundTasks, memory: input.memory,
+      scope: { projectId: input.projectId, sessionId: liveSessionId(), agentId: input.getAgent().spec.id, ...(ownField(input, "userId") !== undefined ? { userId: ownField(input, "userId")! } : {}) }
+    }),
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   };
   const onboardingSlashCommands = createOnboardingSlashCommands<ChatSlashContext>(onboardingWizardInput);

@@ -5829,7 +5829,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           columns={cols}
           rows={rows}
           options={state.modelOptions}
-          connectors={connectors} {...foundLoginRows} messageWaits={composerDraft.hasNonWhitespace}
+          connectors={connectors} readProgress={controller.readGettingStartedProgress} {...foundLoginRows} messageWaits={composerDraft.hasNonWhitespace}
           {...(remoteOrigin !== undefined ? { remoteOrigin } : {})}
           {...(onboardingNotice !== undefined ? { notice: onboardingNotice } : {})}
           onStepChange={() => setOnboardingNotice(undefined)}

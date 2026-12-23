@@ -1,12 +1,12 @@
 import { Box, Text, useInput, useStdout } from "ink";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useShownAt } from "../use-shown-at.js";
 import { regExpTest } from "../../../own-fields.js";
 import { foundLoginName, foundLoginRows } from "../found-login-rows.js";
 import type { ReusableLoginVendor } from "../../reusable-login.js";
 import type { TuiModelOption, WithTheme } from "../types.js";
 import { ModelPickerRow } from "./ModelPicker.js";
-import { gettingStartedChecklist } from "../../getting-started-checklist.js";
+import { gettingStartedChecklist, type GettingStartedProgress } from "../../getting-started-checklist.js";
 import { recommendedModelVendor } from "../../onboarding-model-picker.js";
 import { CONSENT_SHORTCUT_ARM_MS } from "../consent-gesture.js";
 import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.js";
@@ -397,6 +397,8 @@ function StepIndicator({ theme, step }: WithTheme & { readonly step: number }) {
 export interface OnboardingWizardProps extends WithTheme {
   readonly options: readonly TuiModelOption[];
   readonly connectors?: readonly WizardConnectorOption[];
+  /** Reads which checklist rows are done, when the last step opens. */
+  readonly readProgress?: (() => Promise<GettingStartedProgress>) | undefined;
   /** When present, replace local setup with a truthful remote-management notice. */
   readonly remoteOrigin?: string;
   readonly onPickModel: (vendor: string) => void;
@@ -467,7 +469,7 @@ export function onboardingModelStepWindow(
  * every screen; the model step reuses `ModelPickerRow` purely for display so no
  * second handler competes for keys.
  */
-export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin, onPickModel, onAddConnector, onInit, onFinish, onQuickStart, onSkip, onLogin, notice, onStepChange, columns, rows, onStrayInput, onStrayErase, onCommand, initialState, onStateChange, openedItself = false, foundLogins = [], onStartWithLogin, messageWaits }: OnboardingWizardProps) {
+export function OnboardingWizard({ theme, options, connectors = [], readProgress, remoteOrigin, onPickModel, onAddConnector, onInit, onFinish, onQuickStart, onSkip, onLogin, notice, onStepChange, columns, rows, onStrayInput, onStrayErase, onCommand, initialState, onStateChange, openedItself = false, foundLogins = [], onStartWithLogin, messageWaits }: OnboardingWizardProps) {
   const [state, setRenderedState] = useState<WizardState>(initialState !== undefined ? { ...initialState, modeSel: ownRow(initialState) } : { mode: "choose", modeSel: 0, step: 0, modelSel: 0, connectorSel: 0 });
   // The key handler reads the LIVE state from a ref. `useInput` re-subscribes in a passive effect, so a
   // key arriving before that effect flushes (fast typing, a loaded machine) ran against the previous
@@ -659,7 +661,7 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
           {stepName === "model" ? <ModelStep theme={theme} options={options} sel={state.modelSel} rows={effectiveRows} /> : null}
           {stepName === "connectors" ? <ConnectorsStep theme={theme} connectors={connectors} sel={state.connectorSel ?? 0} rows={effectiveRows} /> : null}
           {stepName === "index" ? <IndexStep theme={theme} /> : null}
-          {stepName === "ready" ? <ReadyStep theme={theme} options={options} /> : null}
+          {stepName === "ready" ? <ReadyStep theme={theme} options={options} readProgress={readProgress} /> : null}
         </Box>
       </Box>
 
@@ -927,7 +929,13 @@ function IndexStep({ theme }: WithTheme) {
   );
 }
 
-function ReadyStep({ theme, options }: WithTheme & { readonly options: readonly TuiModelOption[] }) {
+function ReadyStep({ theme, options, readProgress }: WithTheme & Pick<OnboardingWizardProps, "options" | "readProgress">) {
+  const [progress, setProgress] = useState<GettingStartedProgress>({});
+  useEffect(() => {
+    let closed = false;
+    void readProgress?.().then((read) => { if (!closed) setProgress(read); }).catch(() => undefined);
+    return () => { closed = true; };
+  }, [readProgress]);
   // S14: the step TITLE already carries the state — don't repeat it in the body. Lead with the action.
   const configured = options.some((o) => o.configured && o.vendor !== "echo");
   return (
@@ -953,7 +961,7 @@ function ReadyStep({ theme, options }: WithTheme & { readonly options: readonly 
       )}
       <Box marginTop={1} flexDirection="column">
         <Text color={theme.text}>{"getting started"}</Text>
-        {gettingStartedChecklist(configured).map((item) => (
+        {gettingStartedChecklist(configured, progress).map((item) => (
           <Text key={item.label} color={theme.muted}>
             <Text color={item.complete ? theme.success : theme.dim}>{item.complete ? "✓" : "○"}</Text>
             {` ${item.label} — `}

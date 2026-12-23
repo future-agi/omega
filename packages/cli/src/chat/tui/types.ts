@@ -1,4 +1,4 @@
-import type { K1DisplayCarrier } from "../decision-surface-envelope.js";
+import type { GettingStartedProgress } from "../getting-started-checklist.js"; import type { K1DisplayCarrier } from "../decision-surface-envelope.js";
 /**
  * The data contract for the Ink chat TUI. Every component is a pure function of (its slice of this
  * state + the theme), so components can be built and render-tested in isolation, and the app/controller
@@ -720,6 +720,8 @@ export interface ChatTuiController {
   /** The deliberate facts Omega remembers about the user in this workspace (R14, `/memory`) — inspectable
    *  governed memory. Resolves to the stored `user-fact` contents (newest-ish first), or [] if none / no store. */
   recallUserFacts?(): Promise<readonly string[]>;
+  /** What this chat has done of the getting-started checklist, read when the setup wizard shows it. */
+  readGettingStartedProgress?(): Promise<GettingStartedProgress>;
   /** Full project memory table (facts + conventions + session notes) — `/memory` / bare `/recall`. */
   inspectProjectMemory?(): Promise<string>;
   /** Search project memory — `/recall <query>` and `/memory search <query>`. */

@@ -173,9 +173,12 @@ describe("live TUI controller — a background lane's output goes through the TU
     await controller.start(c.handlers);
     await vi.waitFor(() => expect(lastStatus(c.status).busy).toBe(false), { timeout: 10_000 });
 
+    expect(await controller.readGettingStartedProgress!()).toEqual({ team: false, review: false, lessons: false });
     controller.dispatchSlash!("/background tutor explain closures");
     await vi.waitFor(() => expect(provider.laneAgents).toEqual(["chat-sub-tutor: Tutor"]), { timeout: 10_000 });
     controller.dispatchSlash!("/background writer draft the release note");
     await vi.waitFor(() => expect(provider.laneAgents.slice(1)).toEqual(["chat-sub-writer: House writer"]), { timeout: 10_000 });
+    // A finished lane is what ticks "Run work with a team" in the getting-started list.
+    await vi.waitFor(async () => expect(await controller.readGettingStartedProgress!()).toMatchObject({ team: true }), { timeout: 10_000 });
   }, 30_000);
 });

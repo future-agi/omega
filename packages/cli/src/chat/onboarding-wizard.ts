@@ -6,7 +6,7 @@ import type { ConnectVendor } from "../connect/store.js";
 import { resolveVertexServiceAccount } from "../connect/vertex-service-account.js";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import { connectorExampleLabels, joinExampleLabels } from "./connector-examples.js";
-import { gettingStartedChecklist } from "./getting-started-checklist.js";
+import { gettingStartedChecklist, type GettingStartedProgress } from "./getting-started-checklist.js";
 import { CLAUDE_CODE_BACKEND, CLAUDE_CODE_DEFAULT_MODEL, claudeCodeBinaryPresent } from "./claude-code-backend.js";
 import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 import {
@@ -259,6 +259,8 @@ export interface OnboardingWizardInput {
   /** Injectable clock for deterministic persistence tests. */
   readonly now?: () => Date;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
+  /** The checklist rows this chat has done, read when the last step is shown. */
+  readonly getProgress?: () => Promise<GettingStartedProgress>;
 }
 
 // The step sequence + labels come from the SINGLE canonical source (`onboarding-steps.ts`); a parity test
@@ -351,7 +353,8 @@ export async function runOnboarding(input: OnboardingWizardInput, line: string):
   }
   const s = chatStyle(resolveChatColor(input.io));
   const width = Math.min((chatOutputColumns(input.io) ?? 64) - 4, 60);
-  writeOut(input.io, renderStep(step, providers, input.currentModel, s, width, workspaceHasGit(input.workspaceRoot)));
+  const progress = step === "ready" ? await input.getProgress?.() : undefined;
+  writeOut(input.io, renderStep(step, providers, input.currentModel, s, width, workspaceHasGit(input.workspaceRoot), progress));
 }
 
 /** Every id `/getstarted use <x>` accepts, house model first — the same order the picker renders. */
@@ -516,7 +519,8 @@ function renderStep(
   currentModel: string,
   s: ChatStyle,
   width: number,
-  hasGit: boolean
+  hasGit: boolean,
+  progress?: GettingStartedProgress
 ): string {
   const stepNo = STEPS.indexOf(step) + 1;
   const anyConfigured = providers.some((p) => p.configured);
@@ -618,7 +622,7 @@ function renderStep(
         : [`  ${s.muted("Connect one:")} ${s.accent("omega login <vendor> --api-key")} ${s.muted("· or pick one: /getstarted 3")}`]),
       "",
       `  ${s.bold("Getting started")}`,
-      ...gettingStartedChecklist(anyConfigured).map((item) =>
+      ...gettingStartedChecklist(anyConfigured, progress).map((item) =>
         `  ${item.complete ? s.success("✓") : s.muted("○")} ${s.muted(item.label)} ${s.dim("—")} ${s.accent(item.command)}`
       ),
       `  ${s.dim("Dismiss with /getstarted skip · revisit the path with /tour.")}`

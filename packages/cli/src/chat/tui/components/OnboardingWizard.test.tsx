@@ -694,6 +694,16 @@ describe("OnboardingWizard (render + keystrokes)", () => {
     });
   });
 
+  it("the last step ticks the getting-started rows this chat has done", async () => {
+    const { lastFrame } = render(
+      <OnboardingWizard theme={defaultTuiTheme} options={options} {...noop} columns={60}
+        readProgress={async () => ({ team: true })}
+        initialState={{ mode: "guided", step: WIZARD_STEP_COUNT - 1, modelSel: 0, connectorSel: 0 }} />
+    );
+    await vi.waitFor(() => expect(stripAnsi(lastFrame() ?? "")).toContain("✓ Run work with a team — /delegate · /background"));
+    expect(stripAnsi(lastFrame() ?? "")).toContain("○ Finish and review the unit — /review");
+  });
+
   it("BUG-004: onboardingModelStepWindow keeps active cursor visible inside viewport height", () => {
     const winTop = onboardingModelStepWindow(30, 0, 30);
     expect(winTop.windowed).toBe(true);

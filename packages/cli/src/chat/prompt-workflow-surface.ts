@@ -718,12 +718,15 @@ function promptWorkflowCockpit(input: PromptWorkflowSlashCommandInput): ChatWork
   return receipt !== undefined ? buildWorkflowCockpitSummary(receipt) : undefined;
 }
 
+/** The line only a `/review` prompt has; the getting-started checklist finds an answered review by it. */
+export const REVIEW_PROMPT_RULE = "Use the available read/search/shell tools as needed, but do not modify files.";
+
 export function buildReviewPrompt(scope: string): string {
   const target = scope.length > 0 ? scope : "the current working tree and recent session changes";
   return [
     `Review ${target}.`,
     "",
-    "Use the available read/search/shell tools as needed, but do not modify files.",
+    REVIEW_PROMPT_RULE,
     "Return findings first, ordered by severity, with file/line references where available.",
     "Focus on correctness bugs, behavioral regressions, safety issues, and missing tests.",
     "If there are no findings, say that clearly and call out any residual test gap."

@@ -136,10 +136,18 @@ describe("/getstarted wizard", () => {
 
     expect(out.text()).toContain("Getting started");
     expect(out.text()).toContain("✓");
-    expect(out.text()).toContain("/workflow · /delegate");
-    expect(out.text()).toContain("/review · /handoff");
-    expect(out.text()).toContain("/memory · /correct");
+    expect(out.text()).toContain("○ Run work with a team — /delegate · /background");
+    expect(out.text()).toContain("○ Finish and review the unit — /review");
+    expect(out.text()).toContain("○ Keep lessons for the next project — /remember");
     expect(out.text()).toContain("/getstarted skip");
+  });
+
+  it("the done step ticks the rows this chat has done", async () => {
+    const out = capture();
+    await runOnboarding({ ...base, io: out.io, json: false, getProgress: async () => ({ review: true }) }, "/getstarted ready");
+
+    expect(out.text()).toContain("○ Run work with a team");
+    expect(out.text()).toContain("✓ Finish and review the unit");
   });
 
   it("GATE: 'use <vendor>' PERSISTS the provider choice (execute-not-inspect)", async () => {

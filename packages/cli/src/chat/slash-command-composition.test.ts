@@ -32,6 +32,7 @@ import {
   createChatSlashComposition,
   type ChatSlashCompositionInput
 } from "./slash-command-composition.js";
+import { buildReviewPrompt } from "./prompt-workflow-surface.js";
 import { allSlashCommandEntries, resolveTuiSlash, TUI_NATIVE_COMMANDS, tuiNativeHelpCommands } from "./tui/slash.js";
 import { restoreTranscript } from "./session-controls.js";
 import { liveChatSessionRef } from "./session-switch.js";
@@ -5278,6 +5279,19 @@ describe("chat slash-command composition", () => {
       blocker: "needs setup: next action Inspect /getstarted --json before claiming setup readiness.",
       last: { available: true },
     });
+  });
+
+  it("ticks the getting-started rows from this chat's history and lanes", async () => {
+    const out = capture();
+    const input = fixtureInput({ out });
+    input.history.push({ role: "user", content: buildReviewPrompt("") }, { role: "assistant", content: "No findings." });
+    const runtime = createChatSlashComposition(input);
+
+    await expect(runtime.registry.dispatch("/getstarted ready", runtime.context)).resolves.toBe(true);
+
+    expect(out.text()).toContain("✓ Finish and review the unit");
+    expect(out.text()).toContain("○ Run work with a team");
+    expect(out.text()).toContain("○ Keep lessons for the next project");
   });
 
   it("threads latest workflow receipt into composed /memory status without queuing a model turn", async () => {
