@@ -269,16 +269,25 @@ function servedTier(response: unknown): ModelCallTerms {
   return serviceTier === undefined ? {} : { serviceTier };
 }
 
-/** What the vendor charged for the call. With the person's own provider key that is a fee only, so it is no price of the call. */
+/**
+ * What OpenRouter charged for the call. On the person's own provider key (`is_byok`) that is its fee only, and the provider bills
+ * the call beside it. For any other call `cost` is all of it, and the provider's part in `cost_details` is inside it. OpenRouter's
+ * usage page (https://openrouter.ai/docs/guides/administration/usage-accounting, read 2026-12-23) also shows an answer with no
+ * `is_byok` whose provider's part is 20 times `cost`, as OpenRouter's fee is 5%: with no `is_byok`, a provider's part of more than
+ * twice `cost` is an own key too. Below that the two are one charge, which counts once.
+ */
 function charged(response: unknown): ModelCallTerms {
   const usage = field(response, "usage");
   const cost = field(usage, "providerReportedCost");
-  return typeof cost === "number" &&
-    Number.isFinite(cost) &&
-    cost >= 0 &&
-    field(usage, "providerReportedByok") !== true
-    ? { chargedUsd: cost }
-    : {};
+  if (typeof cost !== "number" || !Number.isFinite(cost) || cost < 0) return {};
+  const details = field(field(field(response, "raw"), "usage"), "cost_details");
+  const upstream = field(details, "upstream_inference_cost");
+  const upstreamUsd =
+    typeof upstream === "number" && Number.isFinite(upstream) && upstream > 0 ? upstream : undefined;
+  const ownKey = field(usage, "providerReportedByok");
+  if (ownKey !== true && (ownKey === false || upstreamUsd === undefined || upstreamUsd <= 2 * cost))
+    return { chargedUsd: cost };
+  return { chargedFeeUsd: cost, ...(upstreamUsd !== undefined ? { upstreamUsd } : {}) };
 }
 
 /** `value`'s usage when it counts tokens. A reading with a price or a total alone cannot be metered. */

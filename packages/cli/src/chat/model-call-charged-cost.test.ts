@@ -128,7 +128,7 @@ it("a model with a list price costs its list price", async () => {
   expect(priceModelCalls(charged.calls)).toEqual(priceModelCalls(silent.calls));
   expect(priceModelCalls(charged.calls).usd).toBeGreaterThan(0);
 });
-it("OpenRouter's charge counts before the person's own price, which counts when no charge is reported", async () => {
+it("OpenRouter's charge counts call by call before the person's own price, and /cost and the cap agree", async () => {
   const home = mkdtempSync(path.join(tmpdir(), "omega-charged-own-price-"));
   vi.stubEnv("OMEGA_HOME", home);
   try {
@@ -137,12 +137,50 @@ it("OpenRouter's charge counts before the person's own price, which counts when 
     writeFileSync(path.join(home, "models.json"), JSON.stringify({ version: 1, models }));
     resetModelRegistryCache();
     const route = { providerId: "openrouter", endpointId: "api", modelId: UNLISTED };
-    const charged = await calls(openRouter(UNLISTED, [{ cost: 0.25 }]), 1, "stream", route);
-    const silent = await calls(openRouter(UNLISTED, [{}]), 1, "stream", route);
-    const partly = await calls(openRouter(UNLISTED, [{ cost: 0.25 }, {}]), 2, "stream", route);
-    expect(priceModelCalls(charged.calls)).toEqual({ usd: 0.25 });
-    expect(priceModelCalls(silent.calls).usd).toBeCloseTo(0.11);
-    expect(priceModelCalls(partly.calls).usd).toBeCloseTo(0.22);
+    // The own price of one call here is $0.11.
+    for (const [reported, usd] of [
+      [[{ cost: 0.25 }], 0.25],
+      [[{ cost: 0 }], 0],
+      [[{}], 0.11],
+      [[{ cost: 0.25 }, {}], 0.36],
+      [[{}, { cost: 0.01 }], 0.12],
+      // A normal call: the provider's part is inside the charge.
+      [[{ cost: 0.25, is_byok: false, cost_details: { upstream_inference_cost: 0.25 } }], 0.25],
+      [[{ cost: 0.25, is_byok: false, cost_details: { upstream_inference_cost: 0.3 } }], 0.25],
+      // Without is_byok a provider's part below, equal to or little above the charge is inside it, up to twice the charge.
+      [[{ cost: 0.25, cost_details: { upstream_inference_cost: 0.2 } }], 0.25],
+      [[{ cost: 0.25, cost_details: { upstream_inference_cost: 0.25 } }], 0.25],
+      [[{ cost: 0.25, cost_details: { upstream_inference_cost: 0.26 } }], 0.25],
+      [[{ cost: 0.25, cost_details: { upstream_inference_cost: 0.5 } }], 0.25],
+      [[{ cost: 0.25, cost_details: { upstream_inference_cost: 0.51 } }], 0.76],
+      [[{ cost: 0.25, is_byok: false, cost_details: { upstream_inference_cost: 5 } }], 0.25],
+      // On the person's own provider key: OpenRouter's fee and the provider's part, or the own price when that is not said.
+      [[{ cost: 0.01, is_byok: true, cost_details: { upstream_inference_cost: 0.2 } }], 0.21],
+      [[{ cost: 0.01, is_byok: true }], 0.12],
+      [[{ cost: 0.01, is_byok: true, cost_details: { upstream_inference_cost: null } }], 0.12],
+      [[{ cost: 0, is_byok: true, cost_details: { upstream_inference_cost: 0.2 } }], 0.2],
+      [[{ cost: 0.01, is_byok: true }, { cost: 0.25 }], 0.37],
+      // OpenRouter's page has an answer in this form, without is_byok.
+      [[{ cost: 0.95, cost_details: { upstream_inference_cost: 19 } }], 19.95],
+    ] as const) {
+      for (const how of ["generate", "stream"] as const) {
+      const made = await calls(openRouter(UNLISTED, reported), reported.length, how, route);
+      const cap = createChatHardBudgetController({
+        budgetUsd: 100,
+        getContext: () => ({ providerId: UNLISTED, model: UNLISTED, route }),
+      });
+      for (const call of made.calls) cap.recordCall(call, call);
+      expect(priceModelCalls(made.calls).usd).toBeCloseTo(usd, 9);
+      expect(cap.spentUsd()).toBeCloseTo(usd, 9);
+      }
+    }
+    // A model with a list price keeps it, and on the person's own key the fee comes on top.
+    const listed = "google/gemini-3.5-flash";
+    const usdOf = async (reported: object) =>
+      priceModelCalls((await calls(openRouter(listed, [reported]), 1, "stream")).calls).usd!;
+    const list = await usdOf({});
+    expect(await usdOf({ cost: 0.25, is_byok: false })).toBeCloseTo(list, 9);
+    expect(await usdOf({ cost: 0.01, is_byok: true })).toBeCloseTo(list + 0.01, 9);
   } finally {
     vi.unstubAllEnvs();
     resetModelRegistryCache();
