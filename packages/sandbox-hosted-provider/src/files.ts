@@ -52,23 +52,30 @@ export async function filePermissions(ctx: WorkspaceFileContext, paths: readonly
 /** Half of the 128 KiB that Linux takes for one argument: a script is one argument of `sh -c`, and a service may wrap it. */
 const MAX_SCRIPT_BYTES = 64 * 1024;
 
-/** Set the permissions of files this provider has just written, as path to mode, in as many scripts as they need. */
+/**
+ * Set the permissions of files this provider has just written, as path to mode, in as many scripts as they need.
+ * A service may write files as another user than it runs commands as, and only the owner of a file may change its
+ * permissions. Such a file keeps those it was written with: its bytes are worth more than its mode.
+ */
 export async function setFilePermissions(ctx: WorkspaceFileContext, modes: ReadonlyMap<string, number>): Promise<void> {
-  let lines = ["set -e"];
-  let bytes = "set -e".length;
-  const send = (): Promise<string> => runPlain(ctx, lines.join("\n"), "set permissions");
+  // A refused `chmod` neither stops the script nor counts as its exit code.
+  const [start, end] = ["exec 2>/dev/null", "true"];
+  const frame = start.length + end.length + 1;
+  let lines: string[] = [];
+  let bytes = frame;
+  const send = (): Promise<string> => runPlain(ctx, [start, ...lines, end].join("\n"), "set permissions");
   for (const [path, mode] of modes) {
     const line = `chmod ${mode.toString(8)} -- ${shq(resolveInside(ctx.rootDir, path))}`;
     const size = Buffer.byteLength(line) + 1;
-    if (lines.length > 1 && bytes + size > MAX_SCRIPT_BYTES) {
+    if (lines.length > 0 && bytes + size > MAX_SCRIPT_BYTES) {
       await send();
-      lines = ["set -e"];
-      bytes = "set -e".length;
+      lines = [];
+      bytes = frame;
     }
     lines.push(line);
     bytes += size;
   }
-  if (lines.length > 1) await send();
+  if (lines.length > 0) await send();
 }
 
 /** Read one file's bytes. A missing file, or one whose real path leaves the root, is `invalid_workspace`/`path_escape`. */
