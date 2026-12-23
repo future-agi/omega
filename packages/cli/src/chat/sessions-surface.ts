@@ -83,7 +83,8 @@ export function createSessionsSlashCommand<Ctx>(input: SessionsSlashCommandInput
           return;
         }
         const result = await pruneChatSessions(input.sessionStore, input.projectId, input.sessionId, ownField(input, "userId"), {
-          records: sessionRecords,
+          // With summaries no record was read here, so the store lists them itself.
+          ...(sessionSummaries === undefined ? { records: sessionRecords } : {}),
           dryRun: parsed.dryRun,
           env
         });

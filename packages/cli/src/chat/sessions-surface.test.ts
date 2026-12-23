@@ -4,7 +4,7 @@ import {
   type AgentSpec
 } from "@omega/core";
 import { createSessionsSlashCommand } from "./sessions-surface.js";
-import { persistSessionTitle, resolveSessionRecord } from "./session-controls.js";
+import { listChatSessionSummaries, persistSessionTitle, resolveSessionRecord } from "./session-controls.js";
 import { createDefaultChatOperatorState } from "./operator-state.js";
 import { createTerminalPreferenceSlashCommands } from "./terminal-preferences-surface.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
@@ -215,8 +215,9 @@ describe("sessions surface", () => {
     expect((full.text().match(/sess-\d{2}/g) ?? []).length).toBe(25);
   });
 
-  it("previews and applies /sessions prune without touching the current session", async () => {
+  it.each(["records", "summaries"])("previews and applies /sessions prune without touching the current session, with the list read as %s", async (list) => {
     const store = new InMemoryDurableRunStore();
+    const summaries = list === "summaries" ? { listSessionSummaries: () => listChatSessionSummaries(store, "project-a", "current-session") } : {};
     await seedSession(store, "current-session", "project-a", 1);
     await seedSession(store, "older-session", "project-a", 1);
     const removed: string[] = [];
@@ -235,6 +236,7 @@ describe("sessions surface", () => {
       projectId: "project-a",
       sessionId: "current-session",
       listSessions: () => store.list(),
+      ...summaries,
       sessionStore: maintenanceStore,
       env
     });
@@ -253,6 +255,7 @@ describe("sessions surface", () => {
       projectId: "project-a",
       sessionId: "current-session",
       listSessions: () => store.list(),
+      ...summaries,
       sessionStore: maintenanceStore,
       env
     });
