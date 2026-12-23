@@ -53,8 +53,9 @@ describe("a task whose checkout is gone", () => {
     expect(routed.prompt).not.toContain(worktree.branch);
     expect(routed.prompt).toContain("checkout no longer exists");
     expect(routed.prompt).toContain("+lane");
-    expect(routed.prompt).toContain("+new");
-    expect(routed.prompt).not.toContain("incomplete");
+    expect(routed.prompt).toContain("new.txt");
+    expect(routed.prompt).not.toContain("+new");
+    expect(routed.prompt).toContain("incomplete (some files are only named)");
     expect(routed.note).toContain("checkout is gone");
     const view = formatBackgroundArtifact(task, false);
     expect(view).toContain("worktree: released");
@@ -120,14 +121,14 @@ describe("a task whose checkout is gone", () => {
     "says that a %s file under a protected path is only named, and never counts it as merged",
     async (_name, base) => {
       const { workspace, runtime, task, routed } = await laneWithoutCheckout(
-        { ".env": "kept back\n", ".env.example": "for everyone\n" },
+        { ".env": "kept back\n", "a.txt": "for everyone\n" },
         base,
       );
       expect(routed.prompt).toContain("+for everyone");
       expect(routed.prompt).not.toContain("kept back");
       expect(routed.prompt).toContain("incomplete (some files are only named)");
       expect(routed.note).toContain("incomplete: some files are only named");
-      const written = { ".env": "guessed\n", ".env.example": "for everyone\n" };
+      const written = { ".env": "guessed\n", "a.txt": "for everyone\n" };
       writeFiles(workspace, written);
       const artifact = await runtime.recordMergeReceipt({
         taskId: task.id,
@@ -150,7 +151,7 @@ describe("a task whose checkout is gone", () => {
     const files = { "a.txt": "lane\n", "über b/a.txt": "one\n", "two words.txt": "two\n" };
     const { workspace, runtime, task, routed } = await laneWithoutCheckout(
       files,
-      {},
+      { "über b/a.txt": "old\n", "two words.txt": "old\n" },
       { "diff.mnemonicPrefix": "true" },
     );
     expect(routed.prompt).not.toContain("incomplete");
@@ -179,10 +180,14 @@ describe("a task whose checkout is gone", () => {
   });
 
   it("still offers the merge when the turn wrote none, or only some, of the task's files", async () => {
-    const { workspace, runtime, task } = await laneWithoutCheckout({
-      "a.txt": "lane\n",
-      "new.txt": "new\n",
-    });
+    const { workspace, runtime, task } = await laneWithoutCheckout(
+      {
+        "a.txt": "lane\n",
+        "b.txt": "changed\n",
+        "new.txt": "new\n",
+      },
+      { "b.txt": "base\n" },
+    );
     const merge = async (turn: number, file: string, content: string) => {
       writeFiles(workspace, { [file]: content });
       return (
@@ -196,16 +201,17 @@ describe("a task whose checkout is gone", () => {
     };
     expect(await merge(1, "notes.txt", "unrelated\n")).toMatchObject({
       status: "no_changes",
-      pending: ["a.txt", "new.txt"],
+      pending: ["a.txt", "b.txt", "new.txt"],
     });
     expect(formatBackgroundArtifact(task, false)).toContain("/merge-task bg-1");
     expect(await merge(2, "a.txt", "lane\n")).toMatchObject({
       status: "applied",
-      pending: ["new.txt"],
+      pending: ["b.txt", "new.txt"],
     });
     expect(formatBackgroundTasks([task], false)).toContain("/merge-task bg-1");
-    expect((await merge(3, "new.txt", "new\n"))?.pending).toBeUndefined();
-    expect(formatBackgroundArtifact(task, false)).toContain("merged    : merge-bg-1-3");
+    // The record names the new file without its content, so what a turn writes there is a guess.
+    expect((await merge(3, "b.txt", "changed\n"))?.pending).toEqual(["new.txt"]);
+    expect((await merge(4, "new.txt", "new\n"))?.pending).toEqual(["new.txt"]);
   });
 
   it("does not call a file merged whose recorded change was incomplete", async () => {

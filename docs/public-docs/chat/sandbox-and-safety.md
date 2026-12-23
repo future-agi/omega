@@ -200,7 +200,7 @@ Headless decisions: `packages/cli/src/chat/reduced-run-stop.ts:113-133` and `:26
 >
 <details><summary>Source</summary>
 
-Linux confinement: `packages/core/src/sandbox-shell-confinement.ts:447-458` and `packages/cli/src/chat/sandbox-policy.ts:393-410`. Lines that match no pattern, `npm test` among them: `packages/cli/src/chat/approval-gate.ts:1037-1042`. The silent line-mode case is stated at `packages/cli/src/chat/directory-trust.ts:415-421`. Read-only members: `packages/cli/src/chat/delegate-society-wiring.ts:1-12`; coder worktrees and merge review: `packages/cli/src/chat/background-worktrees.ts:103-148` and `packages/cli/src/chat/background-merge-review.ts:13-34`.
+Linux confinement: `packages/core/src/sandbox-shell-confinement.ts:447-458` and `packages/cli/src/chat/sandbox-policy.ts:393-410`. Lines that match no pattern, `npm test` among them: `packages/cli/src/chat/approval-gate.ts:1037-1042`. The silent line-mode case is stated at `packages/cli/src/chat/directory-trust.ts:415-421`. Read-only members: `packages/cli/src/chat/delegate-society-wiring.ts:1-12`; coder worktrees and merge review: `packages/cli/src/chat/background-worktrees.ts:176-221` and `packages/cli/src/chat/background-merge-review.ts:13-34`.
 
 </details>
 

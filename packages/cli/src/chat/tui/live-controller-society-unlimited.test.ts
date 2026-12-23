@@ -34,8 +34,10 @@ describe("a chat whose society has no limit set", () => {
   beforeEach(async () => {
     home = await mkdtemp(path.join(tmpdir(), "omega-tui-unlimited-brain-"));
     workspace = await mkdtemp(path.join(tmpdir(), "omega-tui-unlimited-ws-"));
+    vi.stubEnv("OMEGA_HOME", home);
   });
   afterEach(async () => {
+    vi.unstubAllEnvs();
     for (const directory of [home, workspace])
       await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   });

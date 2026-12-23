@@ -10,6 +10,8 @@ import { noteConnectedAddress } from "./connected-address.js"; import { noteAdde
 import { loadCustomProviders } from "./with-overlay.js";
 import { liveOverlayModelLimits, overlayBackendUnavailable, overlayModelRoute, overlayProviderHeaders, overlayProviderKey } from "../../connect/model-registry-providers.js";
 import type { CustomProviderDef } from "./types.js";
+import { providerAccountHeld, withProviderCredential } from "../../connect/provider-credential.js";
+import { OmegaProviderStore } from "../../providers/provider-store.js";
 
 export type CustomProviderBackendResolution =
   | {
@@ -123,9 +125,22 @@ export async function resolveCustomProviderBackend(
           ...(options.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}), ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
         });
   noteConnectedAddress(definition.id, definition.baseUrl); noteAddedProviderModel(definition.id, model);
+  const { credentialRef } = definition;
   return {
     ok: true,
-    provider,
+    provider: withProviderCredential(
+      provider,
+      definition.keyless === true
+        ? undefined
+        : credentialRef === undefined || overlayKey === undefined
+          ? { vendor: definition.id, source: "env", place: "env", held: async () => true }
+          : {
+              vendor: definition.id,
+              source: "store",
+              place: credentialRef,
+              held: () => providerAccountHeld(new OmegaProviderStore({ env }), credentialRef, key),
+            },
+    ),
     model,
     definition,
     source: "env",

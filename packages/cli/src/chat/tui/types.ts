@@ -813,11 +813,16 @@ export interface ChatTuiController {
   setBrowserAutonomy?(mode: "auto" | "approve"): void;
   /** True when initial provider startup failed (TUI-STARTUP-001) and no live session is active. */
   hasStartupFailure?(): boolean;
-  /** Invalidate active in-memory provider credentials after sign-out or credential removal. */
+  /**
+   * After a sign-out removed the credentials of `removedVendors`: stop every request that would still send one of them.
+   * `note` says what the chat does now, and names an environment variable that still holds a key of these vendors.
+   */
   invalidateCredentials?(removedVendors: readonly string[]): Promise<{
     readonly invalidatedActive: boolean;
     readonly note?: string;
   }>;
+  /** The key or sign-in of this chat is gone and another one is left: the model in use has to be chosen again to use that one. */
+  awaitsModelChoice?(): boolean;
   /** Retry provider startup in-process after fixing credentials (e.g. via /login or /retry-start). */
   retryStart?(overrideVendor?: string, overrideModel?: string): Promise<{ ok: boolean; reason?: string }>;
   /**

@@ -46,6 +46,8 @@ Line-mode chat starts no queued turn or slash command once shutdown begins. In a
 
 On asynchronous stdout (macOS pipes, sockets, some terminals), a second signal or the 2 s deadline can drop or truncate the final record.
 
+When the terminal itself goes away and no hang-up signal reaches the command (a wrapper script that ignores `SIGHUP`, for example), the next write to that terminal ends the command with exit code 129, also when its work was done and only that output is lost. A command that had already failed keeps its own exit code. A reader that closes its end of a pipe early, as `head` does, ends the command with 0 or its own code.
+
 ## Model retries
 
 With `--backend`, a model request the vendor refuses before doing any work, such as a 429, is sent again, waiting at least what `Retry-After` asks. `--max-retries N` sets how many times (`0` turns that retry off, and the runtime's own [`modelRetry`](../../components/agents-options.md) with it); without it the backend's own default applies. When only `AGENTCC_API_KEY` is set and `--backend` names a vendor, the refusal is sent again only if the gateway says the request never reached the vendor. `omega run` exits 2 and sends nothing when the value is not a number from 0 up, or when `--max-retries` is given without `--backend`. `OMEGA_MODEL_RETRY=off` turns the retry off too: see [environment variables](../env.md). `--retries` is a different setting, the [run-level retry](#durable-runs) of a durable run.

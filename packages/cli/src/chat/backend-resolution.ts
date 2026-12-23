@@ -306,7 +306,7 @@ export async function resolveChatBackend(
       const model = resolveGatewayModelId(effectiveEnv, requestedModel);
       const maxRetries = resolveExplicitMaxRetries(args);
       const gatewayContextWindow = options?.config?.gateway?.contextWindow;
-      const build = (id: string, window?: number) => createGatewayChatProvider(effectiveEnv, id, { maxRetries, futureAgi: true, ...stallOptions, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), contextWindow: gatewayContextWindow ?? window });
+      const build = (id: string, window?: number) => withProviderCredential(createGatewayChatProvider(effectiveEnv, id, { maxRetries, futureAgi: true, ...stallOptions, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), contextWindow: gatewayContextWindow ?? window }), gatewayCredential(storedGateway, env));
       return { ok: true, ...(named !== undefined ? { provider: build(model), model } : gatewayDefault(effectiveEnv, options?.onNotice, build)), resolvedCredentialVendor: "gateway" };
     }
   }
@@ -457,12 +457,12 @@ export async function resolveChatBackend(
     const model = resolveGatewayModelId(effectiveEnv, normalizedRequestedModel);
     const maxRetries = resolveExplicitMaxRetries(args);
     const gatewayContextWindow = options?.config?.gateway?.contextWindow;
-    const build = (id: string, window?: number) => createGatewayChatProvider(effectiveEnv, id, {
+    const build = (id: string, window?: number) => withProviderCredential(createGatewayChatProvider(effectiveEnv, id, {
       maxRetries, futureAgi: effectiveEnv !== gatewayEnv,
       ...stallOptions,
       ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
       contextWindow: gatewayContextWindow ?? window
-    });
+    }), gatewayCredential(storedGateway, gatewayEnv));
     const unnamed = oneKey?.configured === true && !effectiveEnv.OMEGA_MODEL?.trim() && !normalizedRequestedModel;
     return {
       ok: true,
@@ -731,3 +731,5 @@ function addedProviderEchoNotice(env: NodeJS.ProcessEnv): string | undefined {
   return hint !== undefined ? `Using offline echo (no --backend given). ${hint}` : undefined;
 }
 import { dropRefusedEnvKeys } from "./unnamed-model.js";
+import { gatewayCredential } from "./gateway-billed-cost.js";
+import { withProviderCredential } from "../connect/provider-credential.js";

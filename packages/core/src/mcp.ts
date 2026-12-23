@@ -3260,6 +3260,7 @@ export class McpHttpClient implements McpClient {
         cancelMcpHttpBody(res.body);
         throw new McpHttpTransportError("MCP HTTP redirects are disabled.");
       }
+      const unknownMethod = notification || isSessionLifecycleMethod(body) ? undefined : await mcpUnknownMethodAnswer(res, body.id, this.maxResponseBytes, deadline.signal); if (unknownMethod !== undefined) return { response: unknownMethod, generation, epoch: sentEpoch };
       if (!res.ok) {
         if (allowSessionRecovery && res.status === 404 && sentSession !== undefined
           && !isSessionLifecycleMethod(body) && isCurrent(sentEpoch)) {
@@ -6975,4 +6976,22 @@ function isMcpAcknowledgement(body: string): boolean {
 function withMcpRpcCode<E extends Error>(error: E, refusal: object): E {
   const code = mcpSamplingField(refusal, "code");
   return Number.isSafeInteger(code) ? Object.defineProperty(error, "rpcCode", { value: code }) : error;
+}
+
+/**
+ * The answer of a server that says with HTTP status 404 that it does not know the method: a JSON-RPC error with code
+ * -32601 for this request, as MCP revision 2026-07-28 asks. Any other 404 is a wrong address or a session that ended;
+ * its body is left to the caller.
+ */
+async function mcpUnknownMethodAnswer(
+  response: Response, id: unknown, maxBytes: number, signal: AbortSignal
+): Promise<JsonObject | undefined> {
+  if (response.status !== 404 || mcpHttpContentType(response.headers.get("content-type")) !== "json") return undefined;
+  try {
+    const answer: unknown = JSON.parse(await readBoundedMcpHttpText(response.clone(), maxBytes, signal));
+    return isObject(answer) && answer.jsonrpc === "2.0" && answer.id === id && isObject(answer.error)
+      && answer.error.code === -32601 ? answer : undefined;
+  } catch {
+    return undefined;
+  }
 }

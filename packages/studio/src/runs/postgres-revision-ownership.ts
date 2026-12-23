@@ -7,7 +7,7 @@
 // every write of theirs through it. A gate entered from inside another gate of the same instance is refused instead of
 // waiting on its own lock.
 
-import { AsyncLocalStorage } from "node:async_hooks";
+import { AsyncScope } from "../async-scope.js";
 import type { StudioRunOwner } from "./run-index.js";
 import {
   copyRuntimeIdentity, floorAnchorKey, revisionOwner, runtimeKey,
@@ -116,7 +116,7 @@ export type RevisionGateWrite<T> = (sql: Transact) => T | Promise<T>;
 
 /** The revision gates over one Postgres store's pool. */
 export class PostgresRevisionOwnership {
-  private readonly inGate = new AsyncLocalStorage<true>();
+  private readonly inGate = new AsyncScope<true>();
   constructor(private readonly pool: PostgresPool) {}
 
   register(identity: RuntimeIdentity, milliseconds: number): Promise<number> {

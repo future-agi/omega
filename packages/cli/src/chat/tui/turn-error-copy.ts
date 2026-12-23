@@ -198,7 +198,7 @@ const TUI_CRASH_CODE = "TUI-CRASH-001";
 export function formatTuiRenderCrash(error: unknown): string {
   return [
     "The chat UI hit an internal error and had to exit.",
-    "Fix: start omega again; if it repeats, type /bug to report it.",
+    "Fix: start omega again; if it repeats, run `omega chat --no-tui` and type /bug there to report it.",
     `details: ${causeText(error)}`,
     `[${TUI_CRASH_CODE}]`
   ].join("\n");

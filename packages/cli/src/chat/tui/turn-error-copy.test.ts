@@ -306,7 +306,8 @@ describe("formatTuiRenderCrash", () => {
   it("says what happened and what to do, with the stable code", () => {
     const text = formatTuiRenderCrash(new Error("Cannot read properties of undefined (reading 'map')"));
     expect(text).toContain("internal error");
-    expect(text).toContain("/bug");
+    // The UI that would take a slash command has just exited, so the step starts from the shell.
+    expect(text).toContain("run `omega chat --no-tui` and type /bug there");
     expect(text).toContain("Cannot read properties of undefined");
     expect(text).toContain("[TUI-CRASH-001]");
   });

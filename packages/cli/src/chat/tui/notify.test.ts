@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { osc9, setTitle, bell, notifyTerminal, resetTerminalTitle } from "./notify.js";
 
 const ESC = String.fromCharCode(27);
@@ -21,6 +21,18 @@ describe("notify escape builders", () => {
 });
 
 describe("notifyTerminal", () => {
+  beforeEach(() => { vi.stubEnv("TERM", "xterm-256color"); });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it("writes no escape sequence on TERM=dumb: the bell alone, or nothing", () => {
+    vi.stubEnv("TERM", "dumb");
+    const write = vi.fn();
+    notifyTerminal({ message: "needs approval", title: "● Omega" }, write);
+    expect(write.mock.calls).toEqual([[BEL]]);
+    write.mockClear();
+    notifyTerminal({ message: "finished", title: "● Omega", bell: false }, write);
+    expect(write).not.toHaveBeenCalled();
+  });
   it("writes OSC-9 + title + bell in one write", () => {
     const write = vi.fn();
     notifyTerminal({ message: "needs approval", title: "● Omega" }, write);

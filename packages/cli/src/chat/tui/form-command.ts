@@ -274,6 +274,9 @@ export function afterQuietInput(more: () => void, quiet: () => void): () => void
 export const FORM_TEXT_DROPPED =
   "Text that followed a command that can open a form was not used. Type it again.";
 
+/** What the first screen says about text behind a command that runs when the chat is ready. */
+export const FORM_TEXT_WAITS = "This text goes in the message box after the command has run.";
+
 /** The same for a command with a field for one secret ({@link asksOnlyForSecret}) that still waits for its Enter. */
 export const SECRET_COMMAND_WAITS =
   "Text that followed a command was not used. Press Enter, then type the secret.";
@@ -307,8 +310,8 @@ export interface EarlyText {
   readonly holds: (draft: string) => boolean;
 }
 
-/** `onKept` runs when Enter did not send, once for all of them in that time. */
-export function createEarlyText(onKept: () => void): EarlyText {
+/** `onKept` runs when Enter did not send `draft`. `first`: nothing was said about it yet in that time. */
+export function createEarlyText(onKept: (draft: string, first: boolean) => void): EarlyText {
   const clock = createReadingClock(CONSENT_SHORTCUT_ARM_MS);
   let waits = false; // the command is one of those after which it goes on
   let replaying = false; // `kept` runs
@@ -346,7 +349,7 @@ export function createEarlyText(onKept: () => void): EarlyText {
         setImmediate(() => {
           early = false; // another Enter of the same read does not send it either
         });
-      if (!told || !now) onKept();
+      onKept(draft, !told || !now);
       told = true;
       return true;
     },

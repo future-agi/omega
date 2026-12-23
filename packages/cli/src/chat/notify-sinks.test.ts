@@ -189,6 +189,18 @@ describe("createNotifyRouter", () => {
     expect(h.hooks[0]?.payload.event).toEqual(laneEvent);
   });
 
+  it("hands the hook and Telegram masked text, in the message and in the event", () => {
+    const value = "sk-live-FAKE" + "0123456789abcdefABCDEF0123";
+    const h = harness({
+      settings: { events: {}, notifyCommand: ["hook"], telegramChatId: "12345" },
+      env: { TELEGRAM_BOT_TOKEN: "tok-abc" }
+    });
+    h.route({ kind: "approval", command: `echo ${value}` });
+    expect(h.hooks).toHaveLength(1);
+    expect(h.fetches).toHaveLength(1);
+    expect(JSON.stringify([h.hooks, h.fetches, h.terminal])).not.toContain("FAKE");
+  });
+
   it("sends to Telegram through the gateway request builder only when chat id AND token exist", () => {
     const withToken = harness({
       settings: { events: {}, telegramChatId: "12345" },

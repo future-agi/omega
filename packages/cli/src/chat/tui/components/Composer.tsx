@@ -2497,7 +2497,11 @@ export const Composer = memo(function Composer({
       : RETURN_KEY;
   };
   const applyEvents = (events: readonly TerminalInputEvent[], input: string, key: InputKey): void => {
+    let entered = false;
     for (const event of events) {
+      const again = entered && event.kind === "submit" && draftRef.current.value === "";
+      entered = event.kind === "submit";
+      if (again) { continue; } // the Enter before it took the text; the App may have put it back since
       if (event.kind === "raw" && isComposerCtrlEnterSequence(input)) {
         // xterm modifyOtherKeys Ctrl+Enter (`[27;5;13~`) reaches us as raw text with no flags.
         handleChunk("", enterKey(true));
@@ -2636,7 +2640,11 @@ export const Composer = memo(function Composer({
       onKey(input, key);
       return;
     }
+    let entered = false;
     for (const step of steps) {
+      const again = entered && step.kind === "enter" && draftRef.current.value === "";
+      entered = step.kind === "enter";
+      if (again) { continue; } // the Enter before it took the text; the App may have put it back since
       if (step.kind === "text") { onKey(step.text, PLAIN_KEY); }
       else if (step.kind === "erase") { onKey("", ERASE_KEY); }
       else if (step.kind === "control") { onKey(step.key, { ...PLAIN_KEY, ctrl: true }); }
@@ -2838,7 +2846,7 @@ export const Composer = memo(function Composer({
                   ? `↑/↓ choose · ⇥ fill in · ${enterHint}${slashArgAll > slashArgMatches.length ? ` · ${slashArgMatches.length} of ${slashArgAll}` : ""} · esc dismiss`
                   : "↑/↓ select · ⇥/⏎ insert path · esc dismiss"
               : messageDraft !== undefined && value === messageDraft
-                ? `${value.trim().split(/\s+/)[0] ?? value} is not a command · ⏎ send this as a message · edit to change it`
+                ? value.trim().startsWith("/") ? `${value.trim().split(/\s+/)[0] ?? value} is not a command · ⏎ send this as a message · edit to change it` : "not sent: a key is in this message · ⏎ send it as it is · edit to take it out"
               : slashHintEntry !== undefined
                 ? `⏎ run command · keep typing args${attachmentsEnabled ? " · @ files" : ""} · esc dismiss`
                 : slashNoMatchToken !== undefined
