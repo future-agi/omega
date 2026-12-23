@@ -304,7 +304,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
   });
   const budget = budgetLimits !== undefined ? createSocietyRunBudget(budgetLimits, modelId) : undefined;
   const capped = cap.tokens !== undefined ? wrapEachDefault(model.provider, (each) => withMaxOutputTokens(each, cap.tokens!)) : model.provider;
-  const toolsFallback = copies.memberCopies === undefined ? withoutRefusedTools(capped, callsFutureAgiGateway(model.provider, io.env)) : undefined; const watched = watchSocietyModel(toolsFallback?.provider ?? capped); // members of a copies run need their tools: a refusal fails the run
+  const toolsFallback = copies.memberCopies === undefined ? withoutRefusedTools(capped, callsFutureAgiGateway(model.provider, io.env), route !== "elastic" && callsFutureAgiGateway(model.provider, io.env)) : undefined; const watched = watchSocietyModel(toolsFallback?.provider ?? capped); // members of a copies run need their tools: a refusal fails the run
   const provider = budget?.wrap(watched.provider) ?? watched.provider;
 
   let rootRollup: string | undefined;
@@ -370,7 +370,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
       }
       : {}),
     usage: { inputTokens: outcome.usage.inputTokens, outputTokens: outcome.usage.outputTokens },
-    terminatedBy: (error !== undefined && !atTimeLimit ? `the run failed: ${error}` : stoppedBy) ?? null, ...(error !== undefined ? { error } : {}), ...(toolsFallback?.refused() === true ? { note: SOCIETY_RUN_NO_TOOLS_NOTE } : {}), ...(outcome.unfinished !== undefined ? { unfinished: outcome.unfinished } : {}), ...(budgetStop !== undefined && budget?.inFlightAtStop() !== undefined ? { inFlightAtStop: budget.inFlightAtStop()! } : {}), ...(ran.memberCopies !== undefined ? { memberCopies: societyRunMemberCopiesReport(ran.memberCopies) } : {}), ...(outcome.plan !== undefined ? { plan: outcome.plan } : {})
+    terminatedBy: (error !== undefined && !atTimeLimit ? `the run failed: ${error}` : stoppedBy) ?? null, ...(error !== undefined ? { error } : {}), ...(error === undefined && toolsFallback?.note() !== undefined ? { note: toolsFallback.note()! } : {}), ...(outcome.unfinished !== undefined ? { unfinished: outcome.unfinished } : {}), ...(budgetStop !== undefined && budget?.inFlightAtStop() !== undefined ? { inFlightAtStop: budget.inFlightAtStop()! } : {}), ...(ran.memberCopies !== undefined ? { memberCopies: societyRunMemberCopiesReport(ran.memberCopies) } : {}), ...(outcome.plan !== undefined ? { plan: outcome.plan } : {})
   };
   out.write(json ? `${JSON.stringify(report, null, 2)}\n` : formatSocietyRun(report));
   return interrupted ? 130 : budgetStop !== undefined ? SOCIETY_RUN_BUDGET_EXIT : outcome.deliverable ? 0 : 1;
@@ -1131,11 +1131,11 @@ export function societyTreeSandboxKind(sandboxMode: SocietyRunSandboxMode, env: 
 export interface SocietyRunReport {
   /** When no member finished because the model calls failed: what failed and the fix, in one line. */
   readonly error?: string;
-  /** When the model takes no tools: that the members worked without reading the workspace. */
+  /** When members were offered no tools, or the model refused them: that they worked without reading the workspace. */
   readonly note?: string;
 }
 
 import { societyModelFailureText, watchSocietyModel } from "./society/run-failure.js";
 
 import { dockerImageUnavailable, dockerUnavailable } from "./society/docker-preflight.js";
-import { SOCIETY_RUN_NO_TOOLS_NOTE, callsFutureAgiGateway, withoutRefusedTools } from "./society/tools-refused.js";
+import { callsFutureAgiGateway, withoutRefusedTools } from "./society/tools-refused.js";

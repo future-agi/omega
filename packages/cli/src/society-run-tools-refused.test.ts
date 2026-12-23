@@ -145,6 +145,12 @@ describe("withoutRefusedTools", () => {
     'Model provider m failed: 400 {"error":{"message":"`tool calling` is not supported with this model"}}',
     'Model provider m failed: 400 {"message":"\\"auto\\" tool choice requires --enable-auto-tool-choice and --tool-call-parser to be set"}',
     'Model provider m failed: 500 {"error":{"message":"tools param requires --jinja flag"}}',
+    "Model provider m failed: 400 Function calling is not enabled for this model",
+    "Model provider m failed: 400 `tools` is not supported in this model. See the list of models.",
+    "Model provider m failed: 400 Unsupported parameter: 'tools' is not supported with this model.",
+    'Model provider m failed: 400 Invalid JSON payload received. Unknown name "tools": Cannot find field.',
+    "Model provider m failed: 422 this deployment doesn't accept tool_calls",
+    "Model provider m failed: 503 tool use has been disabled for this endpoint",
   ])("calls the model again without tools, and from then on only without: %s", async (message) => {
     const { provider, requests } = refusing(message);
     const model = withoutRefusedTools(provider);
@@ -167,6 +173,91 @@ describe("withoutRefusedTools", () => {
     await expect(model.provider.generate(request)).rejects.toThrow(message);
     expect(requests).toHaveLength(1);
     expect(model.refused()).toBe(false);
+  });
+
+  /** A provider's typed error, whose words say nothing about tools. */
+  const badRequest = (status = 400, message = "extra inputs are not permitted") =>
+    Object.assign(new Error(`Model provider m failed: ${status} ${message}`), { status });
+
+  function failing(fail: (request: ModelRequest) => Error | undefined) {
+    const sent: number[] = [];
+    const generate = async (offer: ModelRequest) => {
+      sent.push(offer.tools.length);
+      const error = fail(offer);
+      if (error !== undefined) throw error;
+      return response;
+    };
+    const provider: ModelProvider = {
+      id: "m",
+      supports: ["text"],
+      generate,
+      stream: async function* (offer): AsyncIterable<ModelStreamEvent> {
+        yield {
+          kind: "model.stream.completed",
+          response: await generate(offer),
+        } as ModelStreamEvent;
+      },
+    };
+    return { provider, sent };
+  }
+  const ask = {
+    generate: async (provider: ModelProvider) => void (await provider.generate(request)),
+    stream: async (provider: ModelProvider) => {
+      for await (const _event of provider.stream!(request));
+    },
+  };
+
+  it.each(["generate", "stream"] as const)(
+    "a bad request that is answered without tools was about the tools, whatever it said, with %s",
+    async (call) => {
+      const { provider, sent } = failing((r) => (r.tools.length > 0 ? badRequest() : undefined));
+      const model = withoutRefusedTools(provider);
+      await ask[call](model.provider);
+      await ask[call](model.provider);
+      expect(sent).toEqual([1, 0, 0]);
+      expect(model.refused()).toBe(true);
+    },
+  );
+
+  it.each(["generate", "stream"] as const)(
+    "control: a bad request that fails without tools too is thrown as it was, and tools are offered again, with %s",
+    async (call) => {
+      const { provider, sent } = failing((r) => badRequest(400, `with ${r.tools.length} tools`));
+      const model = withoutRefusedTools(provider);
+      await expect(ask[call](model.provider)).rejects.toThrow("with 1 tools");
+      await expect(ask[call](model.provider)).rejects.toThrow("with 1 tools");
+      expect(sent).toEqual([1, 0, 1, 0]);
+      expect(model.note()).toBeUndefined();
+    },
+  );
+
+  it.each([
+    ["a refused key", badRequest(401)],
+    ["an unknown model", badRequest(404)],
+    ["a limit", badRequest(429)],
+    ["refused content", badRequest(400, "blocked by the content_filter")],
+  ])("control: %s is sent once", async (_name, error) => {
+    const { provider, sent } = failing(() => error);
+    await expect(withoutRefusedTools(provider).provider.generate(request)).rejects.toBe(error);
+    expect(sent).toEqual([1]);
+  });
+
+  it("control: a model that has answered a call with tools takes them, so a later bad request is sent once", async () => {
+    let calls = 0;
+    const { provider, sent } = failing(() => (++calls > 1 ? badRequest() : undefined));
+    const model = withoutRefusedTools(provider);
+    await model.provider.generate(request);
+    await expect(model.provider.generate(request)).rejects.toThrow("extra inputs");
+    expect(sent).toEqual([1, 1]);
+  });
+
+  it("a model known to take no tools is offered none", async () => {
+    const { provider, sent } = failing(() => undefined);
+    const none = { ...provider, capabilities: { toolCalling: { value: "no" } } };
+    const model = withoutRefusedTools(none as unknown as ModelProvider);
+    await model.provider.generate(request);
+    expect(sent).toEqual([0]);
+    expect(model.note()).toContain("the model takes no tools");
   });
 
   it("does the same for a stream the model refuses before its first event", async () => {
@@ -210,7 +301,7 @@ describe("a gateway call that is refused for its tools", { timeout: 90_000 }, ()
       const answer = { role: "assistant", content: response.content };
       const choice = { index: 0, message: answer, delta: answer, finish_reason: "stop" };
       const reply = JSON.stringify({ id: "x", choices: [choice] });
-      if (tools > 0) {
+      if (tools > 0 && status !== 200) {
         say(status, "application/json", JSON.stringify({ error: { message, type: "api_error" } }));
       } else if (sent.stream) {
         say(200, "text/event-stream", `data: ${reply}\n\ndata: [DONE]\n\n`);
@@ -235,6 +326,8 @@ describe("a gateway call that is refused for its tools", { timeout: 90_000 }, ()
   const args = ["--route", "fixed", "--max-agents", "1", "--json"];
   // The roles and the plan are asked for first, without tools.
   const fromMember = (offered: number[]) => offered.slice(offered.findIndex((tools) => tools > 0));
+  /** Words no list of refusals holds. */
+  const unknownWords = { status: 400, message: "extra inputs are not permitted" };
 
   it.each(
     refusals.flatMap((refusal) =>
@@ -243,17 +336,52 @@ describe("a gateway call that is refused for its tools", { timeout: 90_000 }, ()
         ...refusal,
       })),
     ),
-  )("a run sends it once and names the refusal: %j", async ({ model, ...refusal }) => {
-    await serving(refusal, async (base, offered) => {
+  )(
+    "a member working alone is offered no tools, so its answer does not hang on them: %j",
+    async ({ model, ...refusal }) => {
+      await serving(refusal, async (base, offered) => {
+        const env = { AGENTCC_API_KEY: key, AGENTCC_BASE_URL: base };
+        for (const route of ["fixed", "tree"]) {
+          const flags = ["--route", route, "--max-agents", "1", "--json"];
+          const { code, out } = await (model === "core"
+            ? run(createProviderFromModel("futureagi:some/model", { env }), flags)
+            : start(["--model", model, ...flags], resolveSocietyModel, env));
+          expect(code, out).toBe(0);
+          const report = JSON.parse(out) as SocietyRunReport;
+          expect(report).toMatchObject({ deliverable: true, terminatedBy: null });
+          expect(report.note).toContain("offered no tools");
+        }
+        expect(offered.filter((tools) => tools > 0)).toEqual([]);
+      });
+    },
+  );
+
+  it.each([refusals[0]!, unknownWords])(
+    "--route elastic with one member: the part is done again without tools: %j",
+    async (refusal) => {
+      await serving(refusal, async (base, offered) => {
+        const env = { AGENTCC_API_KEY: key, AGENTCC_BASE_URL: base };
+        const flags = ["--model", "gateway:some/model", "--route", "elastic", "--max-agents", "1"];
+        const { code, out } = await start([...flags, "--json"], resolveSocietyModel, env);
+        expect(
+          offered.filter((tools) => tools > 0),
+          out,
+        ).toHaveLength(1);
+        expect(code).toBe(0);
+        expect((JSON.parse(out) as SocietyRunReport).note).toContain("the model takes no tools");
+      });
+    },
+  );
+
+  it("a model of the gateway that takes tools: a team's members get them", async () => {
+    // Nothing is refused: every request is answered, whatever it offers.
+    await serving({ status: 200, message: "" }, async (base, offered) => {
       const env = { AGENTCC_API_KEY: key, AGENTCC_BASE_URL: base };
-      const { code, out } = await (model === "core"
-        ? run(createProviderFromModel("futureagi:some/model", { env }), args)
-        : start(["--model", model, ...args], resolveSocietyModel, env));
-      expect(fromMember(offered), out).toEqual([4]);
-      expect(code).toBe(1);
-      const report = JSON.parse(out) as SocietyRunReport;
-      expect(report.deliverable).toBe(false);
-      expect(report.error).toContain(refusal.message);
+      const flags = ["--model", "gateway:some/model", "--route", "tree", "--json"];
+      const { code, out } = await start(flags, resolveSocietyModel, env);
+      expect(code, out).toBe(0);
+      expect(Math.max(...offered)).toBeGreaterThan(4); // the read tools, and the asks between members
+      expect(JSON.parse(out)).not.toHaveProperty("note");
     });
   });
 
@@ -278,16 +406,21 @@ describe("a gateway call that is refused for its tools", { timeout: 90_000 }, ()
     },
   );
 
-  it("control: a run on your own server behind the gateway backend sends it again without tools", async () => {
-    await serving(refusals[0]!, async (base, offered) => {
-      const env = { OMEGA_MODEL_BASE_URL: base };
-      const model = ["--model", "gateway:m"];
-      const { code, out } = await start([...model, ...args], resolveSocietyModel, env);
-      expect(fromMember(offered), out).toEqual([4, 0]);
-      expect(code).toBe(0);
-      expect((JSON.parse(out) as SocietyRunReport).note).toContain("could not read this directory");
-    });
-  });
+  it.each([refusals[0]!, unknownWords])(
+    "control: a run on your own server behind the gateway backend sends it again without tools: %j",
+    async (refusal) => {
+      await serving(refusal, async (base, offered) => {
+        const env = { OMEGA_MODEL_BASE_URL: base };
+        const model = ["--model", "gateway:m"];
+        const { code, out } = await start([...model, ...args], resolveSocietyModel, env);
+        expect(fromMember(offered), out).toEqual([4, 0]);
+        expect(code).toBe(0);
+        expect((JSON.parse(out) as SocietyRunReport).note).toContain(
+          "could not read this directory",
+        );
+      });
+    },
+  );
 
   const request = {
     messages: [{ role: "user", content: "hi" }],
