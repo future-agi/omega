@@ -10,7 +10,13 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createCorePersonalTools } from "../../../personal-tools.js";
-import type { JsonObject, ModelProvider, ModelRequest, ToolDefinition } from "../../../types.js";
+import type {
+  JsonObject,
+  ModelProvider,
+  ModelRequest,
+  ToolApprovalPolicy,
+  ToolDefinition,
+} from "../../../types.js";
 import { approvalActionHash } from "../approval-action.js";
 import type {
   ApprovalOutcome,
@@ -25,8 +31,8 @@ import { cleanupRealDrives, realLocalDrive } from "./real-drive.fixture.js";
 const REAL_PROCESS_TIMEOUT_MS = 60_000;
 const usage = { inputTokens: 4, outputTokens: 2, totalTokens: 6 };
 const ASK = { mode: "always" as const, reason: "A person looks at this first." };
-const tools = (): ToolDefinition[] =>
-  createCorePersonalTools({ terminalApproval: ASK, fileWriteApproval: ASK }).filter(
+const tools = (approval: ToolApprovalPolicy = ASK): ToolDefinition[] =>
+  createCorePersonalTools({ terminalApproval: approval, fileWriteApproval: approval }).filter(
     (tool) => tool.name === "terminal_exec" || tool.name === "file_write",
   );
 
@@ -62,6 +68,7 @@ async function edited(
   tenant: string,
   answers: readonly ApprovalStep[],
   beforeCommit?: (step: TaskStepResult) => void,
+  approval?: ToolApprovalPolicy,
 ) {
   const started: (readonly string[])[] = [];
   const asked: ManagedApprovalActionBinding[] = [];
@@ -105,7 +112,7 @@ async function edited(
     observed,
     run: (provider: ModelProvider): Promise<ExecutorOutcome> =>
       drive.run(provider, {
-        buildTools: tools,
+        buildTools: () => tools(approval),
         observations: { sink: { record: (o) => observed.push(o) } },
       }),
     inWorkspace: (relative: string) => path.join(drive.workspace.rootDir, relative),
@@ -193,6 +200,20 @@ describe("managed record of a call a person changed before approving it", {
       expect(finished.map((o) => o.target)).toEqual([JSON.stringify(PROPOSED)]);
     },
   );
+
+  it("keeps the proposed target when the tool's policy takes no edits", async () => {
+    const noEdits: ToolApprovalPolicy = { ...ASK, allowedDecisions: ["approve", "reject"] };
+    const run = await edited("no-edits", [approvedWith(CHANGED)], undefined, noEdits);
+    const { provider, requests } = proposing("terminal_exec", PROPOSED);
+    expect((await run.run(provider)).kind).toBe("completed");
+    expect(run.started).toEqual([]);
+    const reply = requests.at(-1)!.messages.find((message) => message.role === "tool")!;
+    expect(String(reply.content)).toContain("edit decision is not allowed");
+    const finished = run.observed.filter((o) => o.kind === "tool.finished");
+    expect(finished.map((o) => o.target)).toEqual([JSON.stringify(PROPOSED)]);
+    const step = run.drive.committed.find((item) => item.command[0] === "terminal_exec")!;
+    expect(step.command).toEqual(["terminal_exec", JSON.stringify(PROPOSED)]);
+  });
 
   it("tells the model what ran in the result and leaves the model's own message as it was", async () => {
     const run = await edited("model", [approvedWith(CHANGED)]);

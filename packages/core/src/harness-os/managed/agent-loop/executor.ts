@@ -179,6 +179,7 @@ import {
 import { ToolOutputCaptureBudget } from "./tool-output.js";
 import { modelProviderDeclaration } from "../../../model-provider-declaration.js";
 import { settleApprovalDecision } from "../../../approval-arguments.js";
+import { ownField } from "../../../own-fields.js";
 import {
   bindManagedMemberModelScope,
   bindManagedSocietyNestedRuntime,
@@ -2299,7 +2300,9 @@ async function runAgentGoal(
           // A person changed the arguments: what follows acts on those, not on the ones the model proposed. Settled as the
           // runtime will settle it, so an edit it refuses to run does not become the call's target.
           const { resolved } = settleApprovalDecision(toolRegistry.get(request.toolName), request.arguments, decision);
-          if (Object.hasOwn(resolved, "arguments")) noteToolTarget(request.callId, request.toolName, resolved.arguments!);
+          const kinds = ownField(ownField(ownField(request, "annotations") ?? {}, "approval") ?? {}, "allowedDecisions");
+          const takesEdits = kinds === undefined || (Array.isArray(kinds) && kinds.includes("edit"));
+          if (takesEdits && Object.hasOwn(resolved, "arguments")) noteToolTarget(request.callId, request.toolName, resolved.arguments!);
           return decision;
         };
 
