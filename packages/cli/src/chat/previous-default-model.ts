@@ -20,6 +20,7 @@ import { isVendorAddress } from "../connect/own-address.js";
 import { VENDOR_PROFILES } from "../connect/vendor-metadata.js";
 import { telemetryHttpStatus } from "../telemetry/schema.js";
 import {
+  GATEWAY_DEFAULT_IN_190,
   isRefusedDefaultModel,
   rememberDefaultModel,
   rememberRefusedDefaultModel,
@@ -114,7 +115,8 @@ export function wrapEachDefault(
 ): ModelProvider {
   const found = pairs.get(provider);
   // The wrapper sends the same credential, so a chat that goes on with either model stops as well when it is removed.
-  const carried = (each: ModelProvider) => withProviderCredential(wrap(each), providerCredential(each));
+  const carried = (each: ModelProvider) =>
+    withProviderCredential(wrap(each), providerCredential(each));
   return found === undefined
     ? carried(provider)
     : pairDefaults(carried(found.primary), wrapEachDefault(found.previous, wrap), found.pair);
@@ -315,18 +317,25 @@ export function resolveSmallDefault(
   return { model: current.model, provider: withPreviousDefault(current, before, start) };
 }
 
-/** {@link resolveSmallDefault} for the Future AGI gateway, which lists the models as `openai/...`. */
+/**
+ * {@link resolveSmallDefault} for the Future AGI gateway, which lists the models as `openai/...`. A gateway at an address of
+ * the person's own stays on the model of 1.9.0, unless the managed settings do not allow it.
+ */
 export function resolveGatewayDefault(
   env: NodeJS.ProcessEnv,
   notice: (line: string) => void,
   build: (model: string) => ModelProvider,
 ): PreviousDefault {
+  const address = env.OMEGA_MODEL_BASE_URL ?? "";
+  const model = GATEWAY_DEFAULT_IN_190;
+  if (!isVendorAddress(address) && isAllowed("gateway", model, env))
+    return { model, provider: build(model) };
   return resolveSmallDefault(
     {
       key: "gateway",
       vendor: "gateway",
       label: "Future AGI gateway",
-      address: env.OMEGA_MODEL_BASE_URL ?? "",
+      address,
       model: GATEWAY_FALLBACK_MODEL,
       prefix: "openai/",
       env,

@@ -69,6 +69,9 @@ function refusedDefaults(env: NodeJS.ProcessEnv): Record<string, unknown> {
   return typeof refused === "object" && refused !== null ? { ...refused } : {};
 }
 
+/** The chat's model at the Future AGI gateway in 1.9.0 when nothing named one. */
+export const GATEWAY_DEFAULT_IN_190 = "openai/gpt-5-mini";
+
 /** The default this person's last chat could use: the remembered one, or that of 1.9.0, which remembered none. */
 function lastDefaultModel(key: string, env: NodeJS.ProcessEnv): string | undefined {
   const known = rememberedDefaults(env);
@@ -78,7 +81,7 @@ function lastDefaultModel(key: string, env: NodeJS.ProcessEnv): string | undefin
     path.join(connectHomeDir(env), "trajectories", "trajectories.jsonl"),
   );
   if (!usedBefore) return undefined;
-  return key === "gateway" ? "openai/gpt-5-mini" : defaultModelIn190(key);
+  return key === "gateway" ? GATEWAY_DEFAULT_IN_190 : defaultModelIn190(key);
 }
 
 /**

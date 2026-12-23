@@ -133,12 +133,12 @@ describe("the output limit of the gateway's fallback model before this one", () 
   });
 
   it.each([
-    ["one prompt", ["say hi"], {}],
-    ["one prompt with --json", ["--json", "say hi"], {}],
-    ["a piped session", ["--no-tui"], { piped: "say hi\n" }],
+    ["one prompt", ["--model", PREVIOUS, "say hi"], {}],
+    ["one prompt with --json", ["--json", "--model", PREVIOUS, "say hi"], {}],
+    ["a piped session", ["--no-tui", "--model", PREVIOUS], { piped: "say hi\n" }],
     [
       "a gateway key instead of a sign-in",
-      ["--backend", "gateway", "say hi"],
+      ["--backend", "gateway", "--model", PREVIOUS, "say hi"],
       {
         signedIn: false,
         env: { AGENTCC_API_KEY: GATEWAY_KEY, AGENTCC_BASE_URL: "http://127.0.0.1:1/v1" },
@@ -163,8 +163,12 @@ describe("the output limit of the gateway's fallback model before this one", () 
   );
 
   it.each([
-    ["--max-output-tokens", ["--max-output-tokens", "20000", "say hi"], {}],
-    ["OMEGA_MAX_OUTPUT_TOKENS", ["say hi"], { OMEGA_MAX_OUTPUT_TOKENS: "20000" }],
+    ["--max-output-tokens", ["--model", PREVIOUS, "--max-output-tokens", "20000", "say hi"], {}],
+    [
+      "OMEGA_MAX_OUTPUT_TOKENS",
+      ["--model", PREVIOUS, "say hi"],
+      { OMEGA_MAX_OUTPUT_TOKENS: "20000" },
+    ],
   ] as const)(
     "does not change a limit set with %s: the refusal is shown",
     async (_name, args, env) => {
