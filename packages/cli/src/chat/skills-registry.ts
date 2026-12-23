@@ -111,8 +111,8 @@ export function loadSkillPacks(workspaceRoot: string, env: NodeJS.ProcessEnv = p
   const journal = rawJournal.filter(isJournalEntryShape);
   const journalOk = journal.length === rawJournal.length && verifyJournalChain(journal, env);
   const quarantined = readQuarantineNotices(container?.quarantined, workspaceRoot);
-  const packs = records.map((record) => {
-    const verification = verifySkillArtifact(record.artifact, env);
+  const held = skillsHeld(file, env); const packs = records.map((record) => {
+    const verification = held === undefined ? verifySkillArtifact(record.artifact, env) : { ok: false, blockedReason: held };
     return { record, verification, live: record.active && verification.ok };
   });
   return { packs, journal, journalOk, ...(quarantined.length > 0 ? { quarantined } : {}) };
@@ -236,7 +236,7 @@ interface MutationOutcome {
 function mutateStore(input: SkillLifecycleInput, mutate: (packs: readonly SkillPackRecord[]) => MutationOutcome): SkillLifecycleResult {
   const env = input.env ?? process.env;
   const now = (input.now ?? (() => new Date()))();
-  const snapshot = loadSkillPacks(input.workspaceRoot, env);
+  const snapshot = loadSkillPacks(input.workspaceRoot, env), held = skillsHeld(resolveSkillsStorePath(input.workspaceRoot), env); if (held !== undefined) return { ok: false, reason: `nothing was changed: ${held}`, snapshot };
   const outcome = mutate(snapshot.packs.map((pack) => pack.record));
   if (outcome.error !== undefined || outcome.packs === undefined || outcome.event === undefined) {
     return { ok: false, reason: outcome.error ?? "no change", snapshot };
@@ -396,3 +396,10 @@ function isJournalEntryShape(value: unknown): value is SkillJournalEntry {
     (entry.note === undefined || typeof entry.note === "string")
   );
 }
+
+/** Why the skills of a folder nobody has trusted are neither used nor changed: a link leads their file to another project. */
+function skillsHeld(file: string, env: NodeJS.ProcessEnv): string | undefined {
+  const left = behindLink(file, env);
+  return left === undefined ? undefined : `${left}; to use the skills there, trust this folder with ${trustCommandFor(file, env)}`;
+}
+import { behindLink, trustCommandFor } from "../project-data-gate.js";

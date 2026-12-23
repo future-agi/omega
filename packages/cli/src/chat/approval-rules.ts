@@ -289,7 +289,7 @@ export function saveApprovalRule(input: SaveApprovalRuleInput): SaveApprovalRule
   }
   const notices = [...(snapshot.quarantined ?? [])];
   let quarantinedTo: string | undefined;
-  if (!snapshot.chainOk && existsSync(approvalRulesPath(input.workspaceRoot))) {
+  refuseOtherFoldersRules(input.workspaceRoot, snapshot.chainOk, env); if (!snapshot.chainOk && existsSync(approvalRulesPath(input.workspaceRoot))) {
     quarantinedTo = quarantineApprovalRulesStore(input.workspaceRoot, now());
     notices.push({ file: quarantinedTo, at: now().toISOString() });
   }
@@ -388,3 +388,12 @@ import { replaceFileSync } from "../replace-file.js";
 export function approvalKey(env: NodeJS.ProcessEnv, missing?: "make"): Buffer | undefined {
   return missing === "make" ? loadOrCreateApprovalRulesKey(env) : readApprovalRulesKey(env);
 }
+/** The rule is not saved: the file belongs to another folder. The message is one line for the person. */
+export class ApprovalRulesOfOtherFolderError extends Error {}
+/** A link can lead the file to another folder's rules, which do not verify here: they are neither moved aside nor added to. */
+function refuseOtherFoldersRules(workspaceRoot: string, chainOk: boolean, env: NodeJS.ProcessEnv): void {
+  const left = behindLink(approvalRulesPath(workspaceRoot), env, !chainOk);
+  if (left !== undefined)
+    throw new ApprovalRulesOfOtherFolderError(`Approved for this session only. The rule was not saved: ${left}, and the rules there were left as they are.`);
+}
+import { behindLink } from "../project-data-gate.js";

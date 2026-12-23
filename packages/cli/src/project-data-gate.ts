@@ -321,7 +321,7 @@ function withPath(flag: string, file: string): string {
   if (printableLine(file) !== file || (windows && /[$`]/u.test(file))) return `${flag} <that file>`;
   return `${flag} ${windows ? `"${file}"` : `'${file.split("'").join("'\\''")}'`}`;
 }
-function trustCommandFor(file: string, env: NodeJS.ProcessEnv): string {
+export function trustCommandFor(file: string, env: NodeJS.ProcessEnv): string {
   const folder = realPathOr(foldersToTrust(file, env).at(-1) ?? path.dirname(file));
   const here = folder === realPathOr(process.cwd());
   return `\`omega permissions trust-directory trusted\`${here ? "" : ` (run it in ${printableLine(folder)})`}`;
@@ -480,6 +480,23 @@ export function chatsApartNotice(
     ? ""
     : ` Without a terminal, name them with \`${withPath("--session-store", nearPath(files[0]))}\`.`;
   return `[omega] The saved chats in ${shownPath(file)} are a link to ${place}, outside this project. They are not used, and this chat is saved apart from them in ${printableLine(apart)}, until you trust the folder with ${trustCommandFor(file, env)} and start the chat again.${way}`;
+}
+/**
+ * Why a project file is neither used nor changed: a link leads it out of a project nobody has trusted. Undefined when that is not so.
+ * `anyLink`: also for a link of the person's own, and in a trusted folder.
+ */
+export function behindLink(
+  filePath: string,
+  env: NodeJS.ProcessEnv,
+  anyLink = false,
+): string | undefined {
+  const file = path.resolve(filePath);
+  const project = projectFolderOf(file, env);
+  if (project === undefined) return undefined;
+  const place = memoryPlace(file, env);
+  if (place !== undefined && isInside(place, realPathOr(project))) return undefined;
+  if (!anyLink && !chatsLeadOutside([file], env)) return undefined;
+  return `${shownPath(file)} is a link to ${printableLine(place ?? "a place that cannot be read")}, outside this project`;
 }
 /** The one line of an erase about chats behind such a link: they belong to the project they lie in. */
 export function chatsLeftNotice(
