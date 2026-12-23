@@ -2,8 +2,9 @@
  * The file store keeps the ledger in memory between records. These tests attack that copy: it must never hide a
  * change somebody else made to the file, never differ from the file, and never be reached by a caller.
  */
-import { spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
+import { existsSync, statfsSync } from "node:fs";
 import {
   access,
   chmod,
@@ -42,6 +43,7 @@ const disk = vi.hoisted(() => ({
   beforeRename: undefined as (() => void) | undefined,
   afterRename: undefined as ((target: string) => Promise<void>) | undefined,
   utimes: undefined as ((seconds: number) => number) | undefined,
+  frozenStat: undefined as unknown,
 }));
 vi.mock("node:fs/promises", async (importOriginal) => {
   const real = await importOriginal<typeof import("node:fs/promises")>();
@@ -66,6 +68,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
           if (name === "utimes" && disk.utimes)
             return async (_: number, seconds: number) =>
               target.utimes(disk.utimes!(seconds), disk.utimes!(seconds));
+          if (name === "stat" && disk.frozenStat) return async () => disk.frozenStat;
           const value: unknown = Reflect.get(target, name, target);
           return typeof value === "function" ? value.bind(target) : value;
         },
@@ -81,6 +84,13 @@ const MODES = [
   { name: "keyed", key: KEY },
 ];
 const folders: string[] = [];
+const SHARED_MEMORY = "/dev/shm";
+/** Node has no memory maps, so that test needs Python, and a file system in memory: Linux has both as a rule. */
+const canMapOnTmpfs =
+  process.platform === "linux" &&
+  existsSync(SHARED_MEMORY) &&
+  statfsSync(SHARED_MEMORY).type === 0x01021994 &&
+  spawnSync("python3", ["-I", "-c", "import mmap"]).status === 0;
 
 function allow(id: string, metadata?: Record<string, never>): OmegaOperationAuthorization {
   return authorizeOmegaOperation(
@@ -116,6 +126,7 @@ async function editInPlace(file: string, text: string): Promise<void> {
 function resetDisk(): void {
   disk.reads.length = 0;
   disk.syncDirectory = disk.beforeRename = disk.afterRename = disk.utimes = undefined;
+  disk.frozenStat = undefined;
 }
 beforeEach(resetDisk);
 afterEach(async () => {
@@ -306,6 +317,59 @@ describe("a change somebody else makes between two records", () => {
       "last",
     ]);
   });
+
+  // As a write through a memory map does it on tmpfs. The other edit is far behind the first part that is compared.
+  it.each(["bob", "zoe"])(
+    "finds an edit of %s that changes neither the size nor any time of the file",
+    async (edited) => {
+      const file = await ledgerPath();
+      const store = new FileOmegaAuditLogStore(file, KEY);
+      for (const id of ["amy", "bob"]) await store.record(allow(id), AT);
+      const long = { text: "x".repeat(3_000_000) } as unknown as Record<string, never>;
+      await store.record(allow("long", long), AT);
+      await store.record(allow("zoe"), AT);
+      const text = await readFile(file, "utf8");
+      const before = await stat(file, { bigint: true });
+      await editInPlace(
+        file,
+        text.replace(`"principalId": "${edited}"`, `"principalId": "${edited[0]}ix"`),
+      );
+
+      disk.frozenStat = before;
+      const reads = fullReads(file);
+      await store.record(allow("next"), AT);
+      disk.frozenStat = undefined;
+      expect(fullReads(file)).toBe(reads + 1);
+      expect((await onDisk(file)).map((entry) => entry.authorization.principalId)).toEqual([
+        ...["amy", "bob", "long", "zoe"].map((id) => (id === edited ? `${id[0]}ix` : id)),
+        "next",
+      ]);
+      expect((await store.verifyChain()).ok).toBe(false);
+    },
+  );
+
+  it.skipIf(!canMapOnTmpfs).each(MODES)(
+    "finds an edit through a memory map on a file system in memory ($name)",
+    async ({ key }) => {
+      const python = `import mmap, sys
+with open(sys.argv[1], "r+b") as file, mmap.mmap(file.fileno(), 0) as view:
+    at = view.find(b'"bob"')
+    view[at:at + 5] = b'"eve"'`;
+      const folder = await mkdtemp(path.join(SHARED_MEMORY, "omega-audit-kept-"));
+      folders.push(folder);
+      const file = path.join(folder, "audit.json");
+      const store = new FileOmegaAuditLogStore(file, key);
+      for (const id of ["amy", "bob"]) await store.record(allow(id), AT);
+      execFileSync("python3", ["-I", "-c", python, file]);
+      await store.record(allow("cat"), AT);
+      expect((await onDisk(file)).map((entry) => entry.authorization.principalId)).toEqual([
+        "amy",
+        "eve",
+        "cat",
+      ]);
+      expect((await store.verifyChain()).ok).toBe(false);
+    },
+  );
 
   it("finds an edit made while the record itself is still finishing", async () => {
     const file = await ledgerPath();

@@ -244,7 +244,10 @@ interface WrittenLedger {
   readonly identity: FileIdentity;
 }
 
-/** Any write into the file, and any other file put in its place, changes at least one of these. */
+/**
+ * Tells most changes without reading the file. Not all: a write through a memory map leaves every one of these as it was
+ * on a file system in memory (tmpfs), so equal values only mean that the content has to be compared.
+ */
 interface FileIdentity {
   readonly ino: bigint;
   readonly size: bigint;
@@ -252,6 +255,8 @@ interface FileIdentity {
   readonly mtimeNs: bigint;
 }
 
+/** How much of the file is read at once when its content is compared with the text in memory. */
+const COMPARED_AT_ONCE = 1024 * 1024;
 const LEDGER_START = '{\n  "version": 1,\n  "entries": [';
 const LEDGER_END = "\n  ]\n}\n";
 
@@ -282,7 +287,7 @@ export class FileOmegaAuditLogStore implements OmegaAuditLogStore {
   async record(authorization: OmegaOperationAuthorization, options?: OmegaAuditLogRecordOptions): Promise<OmegaAuditLogEntry> {
     const run = this.writeChain.then(() => withAuditFileLock(this.filePath, async () => {
       // Under the lock: another writer may have advanced the durable head since our last call, or changed the
-      // file. The copy in memory counts only while the file is the very one this store wrote last.
+      // file. The copy in memory counts only while the file still holds, byte for byte, what this store wrote last.
       const before = (await this.heldIfUnchanged()) ?? { entries: await this.readFromDisk() };
       const entry = makeEntry(authorization, before.entries.length, options, headHash(before.entries), this.signingKey, this.signingKey !== undefined);
       try {
@@ -373,18 +378,20 @@ export class FileOmegaAuditLogStore implements OmegaAuditLogStore {
   }
 
   /**
-   * The copy in memory, when the file is still the one this store wrote last. Opened, not only looked up by name:
-   * on a network file system it is the open that asks the server for the current state.
+   * The copy in memory, when the file is still the one this store wrote last, with the same bytes. Comparing them costs
+   * a small part of writing them again, and spares the parsing. Opened, not only looked up by name: on a network file
+   * system it is the open that asks the server for the current state.
    */
   private async heldIfUnchanged(): Promise<HeldLedger | undefined> {
-    const known = this.held?.written?.identity;
-    if (known === undefined) return undefined;
+    const held = this.held;
+    if (held?.written === undefined) return undefined;
+    const { bytes, size, identity: known } = held.written;
     let file: FileHandle | undefined;
     try {
       file = await open(this.filePath, "r");
       const now = await file.stat({ bigint: true });
       const same = now.ino === known.ino && now.size === known.size && now.ctimeNs === known.ctimeNs && now.mtimeNs === known.mtimeNs;
-      return same ? this.held : undefined;
+      return same && (await holdsExactly(file, bytes.subarray(0, size))) ? held : undefined;
     } catch {
       return undefined; // Missing or unreadable: the full read says what is wrong.
     } finally {
@@ -509,6 +516,18 @@ async function identityOfOwnFile(file: FileHandle, setMs: number, bytes: number)
   const offNs = now.mtimeNs - BigInt(setMs) * 1_000_000n;
   if (offNs <= -1_000_000n || offNs >= 1_000_000n) return undefined;
   return { ino: now.ino, size: now.size, ctimeNs: now.ctimeNs, mtimeNs: now.mtimeNs };
+}
+
+/** Whether the first bytes of the file are `expected`. */
+async function holdsExactly(file: FileHandle, expected: Buffer): Promise<boolean> {
+  const part = Buffer.allocUnsafe(Math.min(COMPARED_AT_ONCE, expected.length));
+  let at = 0;
+  while (at < expected.length) {
+    const { bytesRead } = await file.read(part, 0, Math.min(part.length, expected.length - at), at);
+    if (bytesRead === 0 || expected.compare(part, 0, bytesRead, at, at + bytesRead) !== 0) return false;
+    at += bytesRead;
+  }
+  return true;
 }
 
 /** A copy of parsed JSON. `structuredClone` takes ten times as long, which a caller that lists a long ledger would feel. */
