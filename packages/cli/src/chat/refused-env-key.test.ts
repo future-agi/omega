@@ -312,8 +312,18 @@ describe("--model auto for a person who said no to a key variable", () => {
     for (const name of ["OPENAI_API_KEY", "ANTHROPIC_AUTH_TOKEN", "GROQ_API_KEY"])
       refuseEnvKey(env, name);
     await save(env, "groq");
+    const headers = (name: string) => ({
+      baseUrl: "http://127.0.0.1:9/v1",
+      headers: { "x-api-key": { env: name }, "x-team": "OPENAI_API_KEY" },
+      defaultModel: "model-a",
+    });
+    const providers = { "by-header": headers("OPENAI_API_KEY"), "own-header": headers("TEAM_KEY") };
+    writeFileSync(path.join(env["OMEGA_HOME"]!, "models.json"), JSON.stringify({ providers }));
     const { refused, saved } = await personAutoChoice(env);
     expect(refused.has("my-proxy")).toBe(true);
+    expect(refused.has("by-header")).toBe(true);
+    expect(refused.has("own-header")).toBe(false);
+    expect((await personAutoChoice(env, "by-header")).refused.has("by-header")).toBe(false);
     expect(refused.has("openai")).toBe(true);
     expect(refused.has("anthropic")).toBe(true);
     expect(refused.has("groq")).toBe(false);

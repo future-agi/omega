@@ -407,9 +407,17 @@ export async function personAutoChoice(
   const { refusedEnvKeys } = readChatModelMemory(env);
   if (refusedEnvKeys.length > 0) {
     const { loadCustomProviders } = await import("./custom-providers.js");
-    for (const { id, apiKeyEnv } of loadCustomProviders(env))
-      if (refusedEnvKeys.includes(apiKeyEnv) && id.toLowerCase() !== named?.toLowerCase())
+    for (const { id, apiKeyEnv, headers = {} } of loadCustomProviders(env)) {
+      // A gateway can take its key in a header of its own: `"headers": {"x-api-key": {"env": …}}`.
+      const variables = Object.values(headers).map((value) =>
+        typeof value === "string" ? "" : value.env,
+      );
+      if (
+        [apiKeyEnv, ...variables].some((name) => refusedEnvKeys.includes(name)) &&
+        id.toLowerCase() !== named?.toLowerCase()
+      )
         refused.add(id);
+    }
   }
   return { saved, refused };
 }

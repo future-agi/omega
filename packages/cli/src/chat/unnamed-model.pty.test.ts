@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -313,8 +313,16 @@ describe("--model auto after a no to a key in the environment (real PTY)", () =>
     "refactor the architecture of this distributed system and prove the concurrency design";
 
   it("both interfaces choose the provider with the saved key, for a short and for a hard question", async () => {
+    // Two gateways of the person's own would be the first choice for a short question, but both take the refused variable.
+    const gateway = { baseUrl, defaultModel: "team-flash" };
+    const refusedKey = { env: "ANTHROPIC_API_KEY" };
+    const providers = {
+      "team-key": { ...gateway, auth: refusedKey },
+      "team-header": { ...gateway, headers: { "x-api-key": refusedKey } },
+    };
     for (const args of [["--no-tui"], []]) {
       const at = await refused("fake-own");
+      writeFileSync(path.join(at.home, ".omega", "models.json"), JSON.stringify({ providers }));
       const run = await drive(
         at,
         [
