@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { recordDirectoryTrustDecision } from "../directory-trust.js";
 import { registerLiveSession } from "../live-sessions.js";
 import { openChatSessionStore, SESSION_SAVED_AGAIN_NOTICE } from "../session-controls.js";
-import { deleteChatSessionRecord } from "../session-store-v2.js";
+import type { ChatSessionStoreV2 } from "../session-store-v2.js";
 import { currentLiveChatSessionLoss, currentLiveChatSessionRef } from "../session-switch.js";
 import { fileTuiInputHistoryStore, tuiInputHistoryFilePath } from "./input-history-store.js";
 import { createLiveTuiController } from "./live-controller.js";
@@ -229,7 +229,7 @@ describe("the TUI memory store follows chat.memory.backends", () => {
     60_000,
   );
 
-  it("saves the chat again with its next turn when another window removed it, and says so", async () => {
+  it("saves the chat again with its next turn when a session limit removed it, and says so", async () => {
     const io = {
       env: { ...process.env, OMEGA_HOME: brainDir },
       provider: new ScriptedProvider(),
@@ -241,13 +241,12 @@ describe("the TUI memory store follows chat.memory.backends", () => {
     await controller.start(c.handlers);
     controller.submit("The first message.");
     await vi.waitFor(() => expect(settled(c.status)).toBe(1), { timeout: 20_000 });
-    const otherWindow = openChatSessionStore(args, workspaceRoot, {}, io.env);
+    const otherWindow = openChatSessionStore(args, workspaceRoot, {}, io.env) as ChatSessionStoreV2;
     const saved = async () => JSON.stringify((await otherWindow.list()).map((r) => r.metadata));
     await vi.waitFor(async () => expect(await saved()).toContain("The first message."), {
       timeout: 20_000,
     });
-    for (const record of await otherWindow.list())
-      await deleteChatSessionRecord(otherWindow, record.id);
+    await otherWindow.removeSessionRecords((await otherWindow.list()).map(({ id }) => id));
     expect(currentLiveChatSessionLoss()).toBe("record-removed");
 
     controller.submit("The second message.");

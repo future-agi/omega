@@ -1,7 +1,8 @@
 /**
- * Keeps a running chat saved when its record is removed underneath it: another window can delete the session,
- * and a session limit can remove it when another chat starts. The next transcript write then creates the record
- * again from what is kept here, under the same session id, and the live session moves to it.
+ * Keeps a running chat saved when its record is removed underneath it: a session limit can remove it when another
+ * chat starts, or its files can be lost. The next transcript write then creates the record again from what is kept
+ * here, under the same session id, and the live session moves to it. A record a person deleted, in this process or
+ * another, is not brought back (`sessionRecordWasDeleted`).
  *
  * Only a record this process itself saved to is kept, without its transcript (the writer has that), and a
  * record this process deleted is dropped, so `/delete` stays final.
@@ -50,6 +51,12 @@ export function forgetSessionRecord(store: object, recordId: string): void {
   const state = stateOf(store);
   state.kept.delete(recordId);
   state.deletedHere.add(recordId);
+}
+
+/** Whether a person deleted the record from another process: `omega memory erase`, or `/delete` in another window. */
+export function sessionRecordWasDeleted(store: object, recordId: string): boolean {
+  const probe = store as { recordWasDeleted?(id: string): boolean };
+  return typeof probe.recordWasDeleted === "function" && probe.recordWasDeleted(recordId);
 }
 
 export function sessionRecordDeletedHere(store: object, recordId: string): boolean {

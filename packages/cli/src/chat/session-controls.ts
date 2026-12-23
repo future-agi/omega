@@ -33,7 +33,7 @@ import {
 import { chatStyle, sectionRule } from "./theme.js";
 import { replaceControlCharsWithSpaces, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { liveChatSessionRef, noteChatSessionSave, resolveLiveChatSessionRecordId } from "./session-switch.js";
-import { rememberSessionRecord, saveRemovedSessionAgain, sessionRecordDeletedHere } from "./session-record-recovery.js";
+import { rememberSessionRecord, saveRemovedSessionAgain, sessionRecordDeletedHere, sessionRecordWasDeleted } from "./session-record-recovery.js";
 import { ChatSessionStoreV2, type ChatSessionRecordLookup } from "./session-store-v2.js";
 import { boundIdentifier, createBoundedPrefixedIdentifier, trimEdgeHyphens } from "../identifiers.js";
 import { ownField } from "../own-fields.js"; import { storableSessionName } from "./session-name.js"; import { sessionMayBeOfProject, sessionProjectRef, sessionProjectRefs } from "./session-project.js";
@@ -468,9 +468,13 @@ export interface TranscriptPersistResult {
   readonly notice?: string;
 }
 
+/** What a chat says when its session was deleted from another process: nothing it still holds is written again. */
+export const SESSION_DELETED_ELSEWHERE_NOTICE =
+  "this chat's saved session was deleted by another command or window, so this chat is not saved any more; /new starts one that is saved";
+
 /** What a chat says when its record was removed underneath it and the chat is saved again. */
 export const SESSION_SAVED_AGAIN_NOTICE =
-  "this chat's saved session was removed outside this chat (another window, or a session limit), so it was saved again with its whole transcript; /delete confirm removes it";
+  "this chat's saved session was removed outside this chat (a session limit, or its files were lost), so it was saved again with its whole transcript; /delete confirm removes it";
 
 /** A lock or contention failure of the session store, which a short retry can get past. */
 function isTransientTranscriptStoreError(error: unknown): boolean {
@@ -542,6 +546,7 @@ async function writeTranscript(
         continue;
       }
       if (sessionRecordDeletedHere(store, recordId)) return { saved: false };
+      if (sessionRecordWasDeleted(store, recordId)) return { saved: false, warning: SESSION_DELETED_ELSEWHERE_NOTICE };
       if (transcript.length > 0 && (await saveRemovedSessionAgain(store, recordId, metadata).catch(() => undefined)) !== undefined) {
         return { saved: true, notice: SESSION_SAVED_AGAIN_NOTICE };
       }
@@ -1204,6 +1209,11 @@ export async function createForkedSession(
   const existing = await findSessionRecord(store, sessionId, projectId, userId);
   if (existing !== undefined) {
     return { ok: false, sessionId, forkedFrom: baseSessionId, turns: countTurns(history), reason: "session_exists" };
+  }
+  // A copy of a deleted session would write what was deleted again.
+  const live = liveChatSessionRef(store);
+  if (history.length > 0 && live !== undefined && !sessionRecordDeletedHere(store, live.recordId) && sessionRecordWasDeleted(store, live.recordId)) {
+    return { ok: false, sessionId, forkedFrom: baseSessionId, turns: countTurns(history), reason: SESSION_DELETED_ELSEWHERE_NOTICE };
   }
   try {
     const record = await store.create({

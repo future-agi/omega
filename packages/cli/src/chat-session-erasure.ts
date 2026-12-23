@@ -32,7 +32,7 @@ import { isDurableRunRecord, withFileStoreLock, type DurableRunRecord, type Json
 import { CHAT_SESSION_USER_METADATA_KEY } from "./chat/chat-user-id.js";
 import { CHAT_SESSION_METADATA_KEY, countTurns, loadSessionTranscript, restoreTranscript } from "./chat/session-controls.js";
 import { withOwnSessionName } from "./chat/session-name.js"; import { sessionIsOfProject, sessionProjectRef, sessionProjectRefs } from "./chat/session-project.js"; import { CHAT_SESSION_INDEX_PROTOCOL, ChatSessionStoreV2, chatSessionRecordFileName, chatSessionStoreV2Root } from "./chat/session-store-v2.js";
-import { removeSessionPrompts, unattributedPromptsLine } from "./chat/tui/input-history-store.js"; import { deletedPromptSession } from "./chat/deleted-prompt-session.js";
+import { removeSessionPrompts, unattributedPromptsLine } from "./chat/tui/input-history-store.js"; import { deletedPromptSession } from "./chat/deleted-prompt-session.js"; import { noteDeletedRecords } from "./chat/deleted-session-records.js";
 
 /** The session store `omega chat` writes when no `--session-store` is given, relative to the current folder. */
 export const DEFAULT_CHAT_SESSION_STORE = ".omega/chat-sessions.json";
@@ -158,6 +158,7 @@ export async function eraseChatSessions(
   const indexPath = path.join(root, "index.json");
   const ids = new Set(records.map((record) => record.id));
   await withFileStoreLock(indexPath, STORE_NAME, async () => {
+    noteDeletedRecords(root, [...ids]);
     for (const record of records) await rm(path.join(recordsDir, chatSessionRecordFileName(record.id)), { force: true });
     // A record file stored under another name goes too: each remaining record file is read for its id.
     for (const name of (await names(recordsDir)).filter((file) => file.endsWith(".json"))) {

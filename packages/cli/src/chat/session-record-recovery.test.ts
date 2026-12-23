@@ -1,9 +1,11 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { AgentSpec, Message } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { eraseChatSessions } from "../chat-session-erasure.js";
 import {
+  SESSION_DELETED_ELSEWHERE_NOTICE,
   SESSION_SAVED_AGAIN_NOTICE,
   createForkedSession,
   persistSessionTitle,
@@ -21,6 +23,7 @@ import {
   currentLiveChatSessionLoss,
   liveChatSessionLoss,
   liveChatSessionRef,
+  switchLiveChatSession,
 } from "./session-switch.js";
 
 const AGENT: AgentSpec = { id: "a", name: "A", model: "m", instructions: "i" };
@@ -52,7 +55,7 @@ describe("a chat whose saved record is removed while it runs", () => {
 
   it("saves the whole chat again under its session id with the next turn, and says so", async () => {
     await persistSessionTitle(store, recordId, "Release notes");
-    expect(await otherWindow().deleteRecord(recordId)).toBe(true);
+    expect(await otherWindow().removeSessionRecords([recordId])).toBe(1); // a session limit
     const history = [...turn("one"), ...turn("two")];
     expect(await persistTranscript(store, recordId, history)).toEqual({
       saved: true,
@@ -99,6 +102,40 @@ describe("a chat whose saved record is removed while it runs", () => {
       saved: false,
     });
     expect(await otherWindow().list()).toEqual([]);
+  });
+
+  it.each<[string, () => Promise<unknown>]>([
+    ["/delete in another window", () => otherWindow().deleteRecord(recordId)],
+    [
+      "omega memory erase",
+      async () =>
+        eraseChatSessions(storePath, [(await store.get(recordId))!], root, {
+          reason: "test",
+          requestedBy: "test",
+          env: { OMEGA_HOME: root },
+        }),
+    ],
+  ])("writes nothing of the session again after %s, and says so", async (_name, remove) => {
+    await persistTranscript(store, recordId, turn("pangolin"));
+    await remove();
+    const history = [...turn("pangolin"), ...turn("two")];
+    for (let write = 0; write < 2; write += 1)
+      expect(await persistTranscript(store, recordId, history)).toEqual({
+        saved: false,
+        warning: SESSION_DELETED_ELSEWHERE_NOTICE,
+      });
+    const fork = await createForkedSession(store, AGENT, "chat-open", "project-a", history, "copy");
+    expect(fork).toMatchObject({ ok: false, reason: SESSION_DELETED_ELSEWHERE_NOTICE });
+    expect(await otherWindow().list()).toEqual([]);
+    const files = (await readdir(root, { recursive: true, withFileTypes: true })).filter((entry) =>
+      entry.isFile(),
+    );
+    for (const { parentPath, name } of files)
+      expect(await readFile(path.join(parentPath, name), "utf8"), name).not.toContain("pangolin");
+    // The chat goes on in a new session, which is saved.
+    const next = await resolveSessionRecord(store, AGENT, "chat-next", "project-a");
+    switchLiveChatSession(store, { sessionId: "chat-next", recordId: next.id });
+    expect(await persistTranscript(store, recordId, turn("three"))).toEqual({ saved: true });
   });
 
   it("claims no saved session while the record is gone", async () => {

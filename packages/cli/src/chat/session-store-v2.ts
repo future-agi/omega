@@ -35,7 +35,7 @@ import {
 } from "@omega/core";
 import { ensureOmegaDirGitignoreFor } from "./omega-dir-gitignore.js";
 import type { ChatSessionRetentionStore } from "./session-retention.js";
-import { forgetSessionRecord } from "./session-record-recovery.js";
+import { forgetSessionRecord } from "./session-record-recovery.js"; import { noteDeletedRecords, recordWasDeleted } from "./deleted-session-records.js";
 import { LIVING_BRIEF_MARKER } from "../living-brief-marker.js";
 import { assertHeldSecretAdmission, createRedactionMemo, knownSecretValues, sameSecretValues, stringifyRedacted } from "../connect/known-secret-values.js";
 import { ownField } from "../own-fields.js";
@@ -150,12 +150,18 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     return existsSync(path.join(this.recordsDir, chatSessionRecordFileName(id)));
   }
 
+  /** Whether a person deleted the record, in this process or another. */
+  recordWasDeleted(id: string): boolean {
+    return recordWasDeleted(this.root, id);
+  }
+
   /** Remove one record, its derived index row, and any legacy copy left by migration. */
   async deleteRecord(id: string): Promise<boolean> {
     await this.ensureReady();
     return withFileStoreLock(this.indexPath, STORE_NAME, async () => {
       let removed = false;
       const recordFile = path.join(this.recordsDir, chatSessionRecordFileName(id));
+      noteDeletedRecords(this.root, [id]);
       if (await fileExists(recordFile)) {
         await rm(recordFile, { force: true });
         removed = true;

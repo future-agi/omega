@@ -444,6 +444,29 @@ describe("after /delete --all confirm no file holds a remembered fact", () => {
     120_000,
   );
 
+  it("a chat that is open while its sessions are erased writes nothing of them again", async () => {
+    const erase = async (): Promise<void> => {
+      const cwd = vi.spyOn(process, "cwd").mockReturnValue(workspace);
+      try {
+        const args = ["erase", "--user", "dana", "--transcripts", "--blocks", "--json"];
+        await memoryCommand([...args, "--store", memoryFile()], {
+          stdin: (async function* () {})(),
+          stdout: { write: () => true },
+        });
+      } finally {
+        cwd.mockRestore();
+      }
+      expect(filesWith("pangolin")).toEqual([]);
+    };
+    const text = await lineChat(
+      ["the erased pangolin", erase, "Something else.", "/fork", "And now?"],
+      new RememberModel(),
+      ["--user", "dana"],
+    );
+    expect(filesWith("pangolin")).toEqual([]);
+    expect(text).toContain("this chat's saved session was deleted by another command or window");
+  }, 120_000);
+
   it("a delete of everything names the uploads that stay", async () => {
     const uploads = createChatUploadAttachmentStore({
       persistenceRoot: uploadLibraryRoot(workspace),
