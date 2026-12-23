@@ -87,6 +87,8 @@ const CHECKPOINT_MS = 60_000;
 const WORKER_HEARD_MS = 90_000;
 /** How long another worker may take to come before a member that only another one can run fails. */
 const OTHER_WORKER_MS = 30_000;
+/** How long the only member left is tried when a model that answered the others gives it no answer. */
+const LAST_MEMBER_MS = 120_000;
 
 /** One member to queue: whose it is, what a worker needs to run it, and how often it may be tried. */
 export interface SwarmDispatchInput {
@@ -276,6 +278,11 @@ export interface SwarmHub {
      * the member fails with this error instead of waiting for ever.
      */
     readonly otherWorker?: boolean;
+    /**
+     * With `notRun`: a rate limit or a gateway error, which can be the member's own doing. The member fails with this
+     * error when the hub sees that the model answers the others and not this one.
+     */
+    readonly unanswered?: boolean;
   }): WorkQueueItem;
   heartbeat(input: {
     readonly swarmId: string;
@@ -826,7 +833,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
    */
   const settle = (item: WorkQueueItem): void => {
     kept.add(item.id);
-    handedBackBy.delete(item.id);
+    handedBack.delete(item.id);
     const { meta } = decodeItem(item);
     const stopped = item.lastError === STOPPED;
     const added = results.add({ ...meta, squad: squadOf(meta) }, item, now(), stopped);
@@ -917,13 +924,24 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     if (settled || (now() - checkpointAt >= CHECKPOINT_MS && queue.listEvents().length > 0))
       checkpoint();
   };
-  /** The worker that last handed a member back unrun: it gets that member again only when it can have no other. */
-  const handedBackBy = new Map<string, string>();
-  /** By swarm, each worker heard from: when, its labels, and since when it can run nothing it takes. */
-  const heardWorkers = new Map<
+  /**
+   * The members handed back unrun. The worker that did so last gets the member again only when it can have no other.
+   * `unanswered` has the workers whose model gave it no answer, each since when.
+   */
+  const handedBack = new Map<
     string,
-    Map<string, { at: number; labels?: SwarmLeaseRequest["labels"]; refusedSince?: number }>
+    { readonly last: string; readonly unanswered: ReadonlyMap<string, number> }
   >();
+  interface HeardWorker {
+    at: number;
+    labels?: SwarmLeaseRequest["labels"];
+    /** Since when it can run nothing it takes. */
+    refusedSince?: number;
+    /** When the last member that its model answered was leased. */
+    answeredFrom?: number;
+  }
+  /** By swarm, each worker heard from. */
+  const heardWorkers = new Map<string, Map<string, HeardWorker>>();
   const heard = (swarm: string, workerId: string, labels?: SwarmLeaseRequest["labels"]): void => {
     const workers = heardWorkers.get(swarm) ?? new Map();
     heardWorkers.set(swarm, workers);
@@ -932,30 +950,57 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
         if (now() - worker.at > WORKER_HEARD_MS) workers.delete(id);
     workers.set(workerId, { ...workers.get(workerId), at: now(), ...(labels ? { labels } : {}) });
   };
-  /** Whether `workerId`, which can run nothing itself, had to wait long enough for another worker that can. */
-  const noOtherWorker = (meta: SwarmMeta, workerId: string): boolean => {
-    const workers = heardWorkers.get(meta.swarmId) ?? new Map();
-    const at = now();
-    const own = workers.get(workerId) ?? { at };
-    own.refusedSince ??= at;
-    workers.set(workerId, own);
+  /** The other workers that are there and may run the member: their labels fit, and their model does not refuse them. */
+  const otherWorkers = (meta: SwarmMeta, workerId: string): readonly string[] => {
+    const workers = heardWorkers.get(meta.swarmId) ?? new Map<string, HeardWorker>();
+    const others: string[] = [];
     for (const [id, worker] of workers) {
-      if (at - worker.at > WORKER_HEARD_MS) workers.delete(id);
+      if (id === workerId) continue;
+      if (now() - worker.at > WORKER_HEARD_MS) workers.delete(id);
       else if (
         worker.refusedSince === undefined &&
         labelsMatch(meta.labels, worker.labels ?? meta.labels)
       )
-        return false;
+        others.push(id);
     }
-    return at - own.refusedSince >= OTHER_WORKER_MS;
+    return others;
+  };
+  /** Whether `workerId`, which can run nothing itself, had to wait long enough for another worker that can. */
+  const noOtherWorker = (meta: SwarmMeta, workerId: string): boolean => {
+    const workers = heardWorkers.get(meta.swarmId) ?? new Map<string, HeardWorker>();
+    const own = workers.get(workerId) ?? { at: now() };
+    own.refusedSince ??= now();
+    workers.set(workerId, own);
+    return otherWorkers(meta, workerId).length === 0 && now() - own.refusedSince >= OTHER_WORKER_MS;
+  };
+  /**
+   * Whether the model answers the others and not this member. Shown by a member that this worker took after its model
+   * gave this one no answer, and that was answered. The last member has no such other: it is tried for a while, and by
+   * every worker that is there. While others are open too, the model may be away for all of them.
+   */
+  const onlyThisUnanswered = (
+    meta: SwarmMeta,
+    item: WorkQueueItem,
+    workerId: string,
+    unanswered: ReadonlyMap<string, number>,
+  ): boolean => {
+    const answeredFrom = heardWorkers.get(meta.swarmId)?.get(workerId)?.answeredFrom;
+    if (answeredFrom !== undefined && answeredFrom > unanswered.get(workerId)!) return true;
+    if (now() - Math.min(...unanswered.values()) < LAST_MEMBER_MS) return false;
+    if (liveMembers(meta.swarmId).some((other) => other.item.id !== item.id)) return false;
+    if (otherWorkers(meta, workerId).some((id) => !unanswered.has(id))) return false;
+    for (const { status } of eachResult(meta.swarmId)) if (status === "done") return true;
+    return false;
   };
   /** By swarm, why a member was last handed back unrun. */
   const modelErrors = new Map<string, string>();
   /** The worker's model read a member: whatever refused it before is over. */
-  const modelAnswered = (meta: SwarmMeta, holder: unknown): void => {
+  const modelAnswered = (meta: SwarmMeta, { leaseFence }: WorkQueueItem): void => {
     modelErrors.delete(meta.swarmId);
-    const worker = heardWorkers.get(meta.swarmId)?.get(String(holder));
-    if (worker !== undefined) delete worker.refusedSince;
+    const worker = heardWorkers.get(meta.swarmId)?.get(String(leaseFence?.worker));
+    if (worker === undefined) return;
+    delete worker.refusedSince;
+    worker.answeredFrom = Math.max(worker.answeredFrom ?? 0, Number(leaseFence?.at ?? 0));
   };
   const findCandidate = (
     request: SwarmLeaseRequest,
@@ -992,7 +1037,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
           parking.squads.has(squadOf(meta))
         )
           continue;
-        if (handedBackBy.get(item.id) !== request.workerId) return { item, shard, fence };
+        if (handedBack.get(item.id)?.last !== request.workerId) return { item, shard, fence };
         last ??= { item, shard, fence };
       }
     }
@@ -1343,6 +1388,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
               epoch: candidate.fence,
               shard: candidate.shard,
               worker: workerId,
+              at: now(),
               ...(request.steerable === false ? { steerable: false } : {}),
             }),
           });
@@ -1379,7 +1425,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
 
     complete(input): WorkQueueItem {
       const { item, meta } = heldLease(input);
-      modelAnswered(meta, item.leaseFence?.worker);
+      modelAnswered(meta, item);
       const done = queue.complete(item.leaseId!, {
         now: now(),
         ...(input.result === undefined ? {} : { result: input.result }),
@@ -1392,7 +1438,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     fail(input): WorkQueueItem {
       const error = text(input.error, "error", 4096);
       const { item, meta } = heldLease(input);
-      const holder = item.leaseFence?.worker;
+      const holder = String(item.leaseFence?.worker);
       const retryable =
         input.retryable === true &&
         ["lease_expired", "worker_lost", "worker_revoked"].some((reason) => error.includes(reason));
@@ -1400,17 +1446,22 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
         now: now(),
         ...(input.retryInMs === undefined ? {} : { retryInMs: input.retryInMs }),
       };
+      // A model that cannot be reached at all is never the member's doing, so that starts the count again.
+      const before = input.unanswered || input.otherWorker ? handedBack.get(item.id) : undefined;
+      const unanswered = new Map(before?.unanswered);
+      if (input.unanswered === true && !unanswered.has(holder)) unanswered.set(holder, now());
       const waits =
         input.notRun === true &&
-        !(input.otherWorker === true && noOtherWorker(meta, String(holder)));
+        !(input.otherWorker === true && noOtherWorker(meta, holder)) &&
+        !(input.unanswered === true && onlyThisUnanswered(meta, item, holder, unanswered));
       if (waits) modelErrors.set(meta.swarmId, error);
-      else if (input.notRun !== true && !retryable) modelAnswered(meta, holder);
+      else if (input.notRun !== true && !retryable) modelAnswered(meta, item);
       const failed = waits
         ? queue.defer(item.leaseId!, error, again)
         : queue.fail(item.leaseId!, error, { ...again, retryable });
       // A retried attempt is still running work; only a settled failure fails the member.
       if (failed.state === "queued") {
-        if (waits && typeof holder === "string") handedBackBy.set(failed.id, holder);
+        if (waits) handedBack.set(failed.id, { last: holder, unanswered });
         boardRetry(failed);
         wake(meta.swarmId);
       } else {
@@ -2021,6 +2072,7 @@ async function handleSwarm(
         ...(body.retryInMs === undefined ? {} : { retryInMs: body.retryInMs as number }),
         ...(body.notRun === undefined ? {} : { notRun: body.notRun as boolean }),
         ...(body.otherWorker === undefined ? {} : { otherWorker: body.otherWorker as boolean }),
+        ...(body.unanswered === undefined ? {} : { unanswered: body.unanswered as boolean }),
       });
       jsonResponse(context, 200, { item: publicItem(item) });
       return;

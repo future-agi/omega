@@ -368,6 +368,31 @@ describe("omega worker --swarm against a local hub", () => {
     20_000,
   );
 
+  it("does not blame a member when one that began before the gateway went down is still answered", async () => {
+    const local = await localHub();
+    enqueueMembers(local, 3);
+    const started: string[] = [];
+    let refusals = 0;
+    const said: string[] = [];
+    await runSwarmWorker({
+      hub: createSwarmHubClient({ serverUrl: local.url, swarmId: "alpha", token: TOKEN }),
+      workerId: "worker-a",
+      slots: 2,
+      onModel: (message) => said.push(message),
+      runMember: async (lease) => {
+        started.push(lease.item.id);
+        if (started.length === 1) await sleep(500);
+        else if (refusals < 3) {
+          refusals += 1;
+          throw Object.assign(new Error("bad gateway"), { status: 503 });
+        }
+        return { output: "done", transcript: "" };
+      },
+    });
+    expect(local.hub.results("alpha").map((one) => one.status)).toEqual(Array(3).fill("done"));
+    expect(said).toHaveLength(2);
+  }, 20_000);
+
   it("waits with every open member while the gateway is down for minutes after an answer", async () => {
     let skipped = 0;
     const real = Date.now;

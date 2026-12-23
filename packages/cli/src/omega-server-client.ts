@@ -188,10 +188,11 @@ export interface SwarmHubClient {
   complete(workerId: string, lease: SwarmWorkLease, result: JsonObject): Promise<void>;
   fail(workerId: string, lease: SwarmWorkLease, error: string, retryable: boolean): Promise<void>;
   /**
-   * Give back a member this worker could not run: no run is counted, and it goes to another worker first. With
-   * `otherWorker` only another one can run it. False when there is none: the hub failed the member with this error.
+   * Give back a member this worker could not run: no run is counted, and it goes to another worker first. A `refused`
+   * worker needs another one to run it, and an `unanswered` member can be the reason itself. False when the hub, which
+   * sees every worker and member, failed the member with this error.
    */
-  handBack(workerId: string, lease: SwarmWorkLease, error: string, otherWorker: boolean): Promise<boolean>;
+  handBack(workerId: string, lease: SwarmWorkLease, error: string, away: SwarmModelAway): Promise<boolean>;
 }
 
 /**
@@ -269,8 +270,8 @@ export function createSwarmHubClient(input: {
     async fail(workerId, lease, error, retryable) {
       await post("/swarm/v1/fail", { ...held(workerId, lease), error, retryable });
     },
-    async handBack(workerId, lease, error, otherWorker) {
-      const { item } = await post("/swarm/v1/fail", { ...held(workerId, lease), error, notRun: true, otherWorker });
+    async handBack(workerId, lease, error, away) {
+      const { item } = await post("/swarm/v1/fail", { ...held(workerId, lease), error, notRun: true, otherWorker: away === "refused", unanswered: away === "unanswered" });
       return !isJsonObject(item) || item.state !== "failed";
     }
   };
@@ -788,3 +789,6 @@ export function serverAuthSecretValues(headers: Readonly<Record<string, string>>
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { regExpExec, regExpTest } from "./own-fields.js";
 import { isPathSegment, pathSegment } from "./path-segment.js";
+
+/** Why a worker's model did not read a member: no connection, a key, credit or model name it refuses, or a rate limit or gateway error. */
+export type SwarmModelAway = "unreachable" | "refused" | "unanswered";
