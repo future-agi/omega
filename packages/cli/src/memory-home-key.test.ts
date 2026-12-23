@@ -18,7 +18,7 @@ import { createChatMemoryStore } from "./chat/chat-memory-policy.js";
 import { recordDirectoryTrustDecision } from "./chat/directory-trust.js";
 import { memoryWriteFailureReason, saveFailureReason } from "./chat/save-failure.js";
 import { memoryFileHold, openMemoryFile, serveMemory } from "./project-memory-store.js";
-import { upgradeChatMemoryFile } from "./user-data-migration.js";
+import { needsPlaintextMemoryMigration, upgradeChatMemoryFile } from "./user-data-migration.js";
 /** Every file can be read by all users, whatever it is created with, as on FAT. */
 const disk = vi.hoisted(() => ({ fixedRights: false }));
 vi.mock("node:fs", async (original) => {
@@ -142,6 +142,20 @@ describe.skipIf(process.platform === "win32")("the key of a memory on such a dis
     mkdirSync(path.dirname(copy), { recursive: true });
     cpSync(file, copy);
     expect(memoryFileHold(copy)).toBe("came-with-project");
+  });
+  it("in the home refuses a clear-text file in the place of the memory, as a key beside it does", async () => {
+    await createChatMemoryStore(file).put(note("a"));
+    onFat();
+    await chatStart();
+    rmSync(`${file}.key`);
+    const old = JSON.stringify({ records: [] });
+    writeFileSync(file, old);
+    expect(needsPlaintextMemoryMigration(file)).toBe(false);
+    expect((await chatStart()).join("\n")).not.toContain("trust");
+    await expect(contents(createChatMemoryStore(file))).rejects.toMatchObject({
+      code: "sealed_damaged",
+    });
+    expect(readFileSync(file, "utf8")).toBe(old);
   });
   it("stays where it is when the home takes nothing, and the chat names the other way", async () => {
     await createChatMemoryStore(file).put(note("a"));

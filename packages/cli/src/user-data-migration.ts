@@ -470,7 +470,7 @@ export function needsPlaintextMemoryMigration(
   }
   const resolved = path.resolve(filePath);
   if (!isRegularNonSymlinkFile(resolved)) return false;
-  if (existsSync(`${resolved}.key`)) return false;
+  if (memoryHadKey(resolved, env)) return false;
   try {
     const raw = readFileSync(resolved, "utf8");
     return isLegacyPlaintextMemoryDocument(raw);
