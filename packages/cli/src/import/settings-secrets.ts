@@ -35,7 +35,8 @@ function keyInside(value: string): boolean {
     .replace(/sha256:[\da-f]+/gi, "")
     .replace(/(:\/\/[^\s/?#@]*):\d{1,5}(?=[/?#\s]|$)/g, "$1"); // a digest and a port are no keys
   for (const [, name, held] of text.matchAll(ASSIGNED))
-    if (KEY_NAME.test(name!) && !SHELL_REFERENCE.test(held!) && carriesKey(name!, held!)) return true;
+    if (KEY_NAME.test(name!) && !SHELL_REFERENCE.test(held!) && carriesKey(name!, held!))
+      return true;
   // `https://user:password@host`, and `https://key@host`.
   for (const [, scheme, login] of text.matchAll(/([a-z][a-z0-9+.-]*):\/\/([^\s/@]+)@/gi)) {
     const colon = login!.indexOf(":");
@@ -96,10 +97,17 @@ export function shownServer(server: {
       ? { command: carriesKey("", command) ? shownCommand(command, () => false) : command }
       : {}),
     ...(args !== undefined
-      ? { args: args.map((arg, index) => (argumentCarriesKey(args, index) ? shownArgument(arg) : arg)) }
+      ? {
+          args: args.map((arg, index) =>
+            argumentCarriesKey(args, index) ? shownArgument(arg) : arg,
+          ),
+        }
       : {}),
     ...(url !== undefined
-      ? { url: carriesKey("", url) || keyInPath(url) ? `${shownAddress(url)}/${REDACTED_VALUE}` : url }
+      ? {
+          url:
+            carriesKey("", url) || keyInPath(url) ? `${shownAddress(url)}/${REDACTED_VALUE}` : url,
+        }
       : {}),
   };
 }

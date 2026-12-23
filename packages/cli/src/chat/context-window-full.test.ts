@@ -80,7 +80,9 @@ describe("a chat longer than the model can read", () => {
     expect(shown.split("\n")[0]).toBe(
       "Message failed: this chat is longer than the model can read at once.",
     );
-    expect(shown).toContain("Type /compact to shorten a long chat, /rewind to take back a message that is too long");
+    expect(shown).toContain(
+      "Type /compact to shorten a long chat, /rewind to take back a message that is too long",
+    );
   });
 
   it("gives a one-message launch a fix that works from the shell", () => {
