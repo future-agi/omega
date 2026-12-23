@@ -21,7 +21,7 @@ import { DeliverableError } from "../errors.js";
 
 export const AUDIO_SPEC_VERSION = "omega-audio-spec/v1" as const;
 
-export interface AudioSpec {
+export interface AudioSpec extends DeliverableFacts {
   readonly version: typeof AUDIO_SPEC_VERSION;
   readonly title: string;
   readonly brief: string;

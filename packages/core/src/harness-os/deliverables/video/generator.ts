@@ -31,7 +31,7 @@ export interface VideoShot {
   readonly durationSeconds?: number;
 }
 
-export interface VideoSpec {
+export interface VideoSpec extends DeliverableFacts {
   readonly version: typeof VIDEO_SPEC_VERSION;
   readonly title: string;
   readonly brief: string;

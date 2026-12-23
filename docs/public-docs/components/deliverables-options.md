@@ -372,7 +372,7 @@ Without `example`, an engine asks the model for only what the prompt and `source
 | `missing` | What the file needs and nobody gave, such as the prices of a price list. A prompt without data gives a file with titles and columns only, and this list. |
 | `leftOut` | What was given and is not in the file, such as the rows after the 500th of a sheet, or sources of a report that nobody gave. |
 
-Put both lists into the answer of the tool that made the file, so that the person can send what is missing. An Excel export has them on a tab named `Notes`; a CSV export holds the rows only.
+`deliverableNotes(spec)` returns both lists, and the note of an example, as sentences. Put them into the answer of the tool that made the file, so that the person can send what is missing. An Excel export has them on a tab named `Notes`; a CSV export holds the rows only.
 
 Each engine also reads its own keys and ignores the rest; a key with the wrong type is ignored too.
 

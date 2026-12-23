@@ -25,7 +25,7 @@
  * title), so inline `[n]` markers always agree with the sources list. See `./normalize.ts` for the shared keying.
  */
 
-import type { DeliverableFactsInput } from "../facts.js";
+import type { DeliverableFacts, DeliverableFactsInput } from "../facts.js";
 
 /** Protocol/version stamp on every {@link ResearchSpec}. Bump on a breaking shape change. */
 export const RESEARCH_SPEC_VERSION = "omega-research-spec/v1" as const;
@@ -91,7 +91,7 @@ export interface ResearchSpecMetadata {
  * The complete, content-addressable specification of a research report. Deterministic by construction: no
  * timestamps, no random ids — the same structured content always serializes to the same bytes, the same hash.
  */
-export interface ResearchSpec {
+export interface ResearchSpec extends DeliverableFacts {
   readonly version: typeof RESEARCH_SPEC_VERSION;
   /** The report title (specific, not generic). */
   readonly title: string;

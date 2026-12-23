@@ -20,7 +20,7 @@ import { DeliverableError } from "../errors.js";
 
 export const IMAGE_SPEC_VERSION = "omega-image-spec/v1" as const;
 
-export interface ImageSpec {
+export interface ImageSpec extends DeliverableFacts {
   readonly version: typeof IMAGE_SPEC_VERSION;
   readonly title: string;
   readonly brief: string;

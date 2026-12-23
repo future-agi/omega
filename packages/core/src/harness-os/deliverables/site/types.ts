@@ -15,7 +15,7 @@
  * so the identity of a site is a cryptographic fact about its content, provable offline.
  */
 
-import type { DeliverableFactsInput } from "../facts.js";
+import type { DeliverableFacts, DeliverableFactsInput } from "../facts.js";
 
 /** Protocol/version stamp on every {@link SiteSpec}. Bump on a breaking shape change. */
 export const SITE_SPEC_VERSION = "omega-site-spec/v1" as const;
@@ -189,7 +189,7 @@ export interface SiteSpecMetadata {
  * The complete, content-addressable specification of a website. Deterministic by construction: no timestamps,
  * no random ids — the same structured content always serializes to the same bytes and therefore the same hash.
  */
-export interface SiteSpec {
+export interface SiteSpec extends DeliverableFacts {
   readonly version: typeof SITE_SPEC_VERSION;
   /** The site / brand name (top-bar mark, document title). */
   readonly name: string;

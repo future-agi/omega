@@ -11048,7 +11048,7 @@ export function approvalWriteTargets(request: ToolApprovalRequest): readonly str
 export const approximateTokenizer: Readonly<TokenTokenizer<string>>;
 
 // @public (undocumented)
-export interface AppSpec {
+export interface AppSpec extends DeliverableFacts {
     // (undocumented)
     readonly entity: AppEntity;
     // (undocumented)
@@ -12591,7 +12591,7 @@ export interface AudioPort {
 }
 
 // @public (undocumented)
-interface AudioSpec {
+interface AudioSpec extends DeliverableFacts {
     // (undocumented)
     readonly brief: string;
     readonly clip?: {
@@ -27689,7 +27689,7 @@ export type DeckErrorCode = "generation_failed" | "invalid_spec" | "invalid_deck
 export type DeckGeminiPort = GeminiPort;
 
 // @public
-export interface DeckGenerationInput {
+export interface DeckGenerationInput extends DeliverableFactsInput {
     readonly audience?: string;
     readonly mode?: DeckThemeMode;
     readonly preset?: DeckPalettePreset;
@@ -27764,7 +27764,7 @@ export interface DeckSlide {
 export type DeckSlideLayout = "title" | "section" | "statement" | "bullets" | "two-column" | "metrics" | "roadmap" | "closing";
 
 // @public
-export interface DeckSpec {
+export interface DeckSpec extends DeliverableFacts {
     // (undocumented)
     readonly metadata?: DeckSpecMetadata;
     // (undocumented)
@@ -29025,6 +29025,19 @@ export interface DeliverableExport {
 }
 
 // @public
+export interface DeliverableFacts {
+    readonly example?: boolean;
+    readonly leftOut?: readonly string[];
+    readonly missing?: readonly string[];
+}
+
+// @public
+export interface DeliverableFactsInput {
+    readonly example?: boolean;
+    readonly source?: string;
+}
+
+// @public
 export interface DeliverableGeminiConfig {
     readonly location?: string;
     readonly model: string;
@@ -29127,6 +29140,9 @@ export interface DeliverableMeta {
     readonly sourcePrompt: string;
     readonly taskId?: string;
 }
+
+// @public
+export function deliverableNotes(spec: unknown): string[];
 
 // @public
 export interface DeliverableRegisterOptions {
@@ -29475,7 +29491,7 @@ interface DesignImage {
 }
 
 // @public (undocumented)
-interface DesignSpec {
+interface DesignSpec extends DeliverableFacts {
     readonly assetPrompts: readonly {
         readonly prompt: string;
         readonly caption?: string;
@@ -30526,7 +30542,7 @@ interface DocQuoteBlock {
 }
 
 // @public
-interface DocSpec {
+interface DocSpec extends DeliverableFacts {
     // (undocumented)
     readonly blocks: readonly DocBlock[];
     // (undocumented)
@@ -40580,7 +40596,7 @@ export interface ImageProvider {
 }
 
 // @public (undocumented)
-interface ImageSpec {
+interface ImageSpec extends DeliverableFacts {
     readonly alt: string;
     // (undocumented)
     readonly aspectRatio?: string;
@@ -82006,7 +82022,7 @@ interface ResearchSource {
 }
 
 // @public
-interface ResearchSpec {
+interface ResearchSpec extends DeliverableFacts {
     // (undocumented)
     readonly metadata?: ResearchSpecMetadata;
     readonly question: string;
@@ -89497,7 +89513,7 @@ type SheetColumnType = "text" | "number" | "currency" | "percent" | "date" | "fo
 export const sheetGenerator: DeliverableGenerator<SheetSpec>;
 
 // @public
-interface SheetSpec {
+interface SheetSpec extends DeliverableFacts {
     // (undocumented)
     readonly metadata?: SheetSpecMetadata;
     // (undocumented)
@@ -90434,7 +90450,7 @@ type SitePalettePreset = "aurora" | "sunset" | "forest" | "mono" | "grape" | "sl
 type SiteSection = SiteHeroSection | SiteFeaturesSection | SiteCtaSection | SiteGallerySection | SiteTextSection | SiteFooterSection;
 
 // @public
-interface SiteSpec {
+interface SiteSpec extends DeliverableFacts {
     // (undocumented)
     readonly metadata?: SiteSpecMetadata;
     readonly name: string;
@@ -104665,7 +104681,7 @@ interface VideoShot {
 }
 
 // @public (undocumented)
-interface VideoSpec {
+interface VideoSpec extends DeliverableFacts {
     // (undocumented)
     readonly brief: string;
     readonly clip?: {
@@ -104810,7 +104826,7 @@ interface VizSeries {
 }
 
 // @public
-interface VizSpec {
+interface VizSpec extends DeliverableFacts {
     // (undocumented)
     readonly charts: readonly VizChart[];
     // (undocumented)

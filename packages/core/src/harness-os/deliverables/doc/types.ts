@@ -15,7 +15,7 @@
  * deterministic spec ⇒ a stable `sha256` ⇒ a reproducible, verifiable deliverable.
  */
 
-import type { DeliverableFactsInput } from "../facts.js";
+import type { DeliverableFacts, DeliverableFactsInput } from "../facts.js";
 
 /** Protocol/version stamp on every {@link DocSpec}. Bump on a breaking shape change. */
 export const DOC_SPEC_VERSION = "omega-doc-spec/v1" as const;
@@ -123,7 +123,7 @@ export interface DocSpecMetadata {
  * The complete, content-addressable specification of a document. Deterministic by construction: no timestamps,
  * no random ids — the same structured content always serializes to the same bytes and therefore the same hash.
  */
-export interface DocSpec {
+export interface DocSpec extends DeliverableFacts {
   readonly version: typeof DOC_SPEC_VERSION;
   readonly title: string;
   /** One-line deck/standfirst under the title. */

@@ -8,6 +8,7 @@ import { createArtifactFs } from "../artifact/store.js";
 import type { ModelProvider, ModelRequest } from "../../types.js";
 import { generateAppSpec } from "./app/generator.js";
 import { generateDeckSpec } from "./deck/spec.js";
+import type { DeckGenerationInput, DeckSpec } from "./deck/types.js";
 import { generateDocSpec } from "./doc/spec.js";
 import { SAVED_BY_1_9_0 } from "./facts.fixture.js";
 import {
@@ -38,6 +39,7 @@ import {
   type DeliverableGenerator,
   type DeliverableKind,
 } from "./index.js";
+import * as omegaCore from "./index.js";
 import { DELIVERABLE_JSON_REPAIR_INSTRUCTION } from "./json-reply.js";
 import { generateResearchSpec } from "./research/spec.js";
 import { generateSheetSpec } from "./sheet/spec.js";
@@ -424,6 +426,20 @@ describe("a limit that cuts something says so", () => {
     expect(
       (await make("deck", { ...REPLY, leftOut: ["rows 9 to 300"] }, { source: table(300) })).html,
     ).toContain("Left out: rows 9 to 300.");
+  });
+});
+
+describe("the names in the public package", () => {
+  it("takes source and example as fields, and reads the notes of a stored spec", async () => {
+    const { provider, requests } = recorder({ ...REPLY, missing: ["the prices"] });
+    const input: DeckGenerationInput = { prompt: "our orders", source: "A;1", example: false };
+    const spec: DeckSpec = await generateDeckSpec(provider, input);
+    expect(part(requests[0]!, "user")).toContain("\nA;1\n");
+    expect(spec.missing).toEqual(["the prices"]);
+    expect(omegaCore.deliverableNotes(JSON.parse(JSON.stringify(spec)))).toEqual([
+      "Not given: the prices.",
+    ]);
+    expect(omegaCore.deliverableNotes(undefined)).toEqual([]);
   });
 });
 
