@@ -4,6 +4,10 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { execGit } from "./git-exec.js";
 
+vi.mock("./windows-access-rights.js", () => ({
+  windowsSystemDirectory: () => process.env.TEST_SYSTEM_DIRECTORY,
+}));
+
 describe("execGit", () => {
   const platform = process.platform;
   const root = mkdtempSync(path.join(tmpdir(), "omega-git-exec-"));
@@ -27,7 +31,7 @@ describe("execGit", () => {
         `#!/bin/sh\necho $$ > '${root}/started'\nexec sleep 60\n`,
         { mode: 0o755 },
       );
-      vi.stubEnv("SystemRoot", root);
+      vi.stubEnv("TEST_SYSTEM_DIRECTORY", path.join(root, "System32"));
       vi.stubEnv("PATH", `${root}:${process.env.PATH}`);
       Object.defineProperty(process, "platform", { value: "win32" });
       const stop = new AbortController();

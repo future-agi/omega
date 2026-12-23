@@ -619,12 +619,18 @@ describe("chat background runtime: a lane's checkout is removed only when the la
   });
 
   it("a merge removes the checkout whose files it took, and keeps one with commits that no other branch has", async () => {
-    for (const [change, stays] of [[writeNew, false], [commitNew, true]] as const) {
+    const commitWithoutBranch = (folder: string): void => {
+      writeNew(folder);
+      git(folder, "checkout", "-q", "--detach");
+      git(folder, "commit", "-q", "--allow-empty", "-m", "on no branch");
+    };
+    for (const [change, stays] of [[writeNew, false], [commitNew, false], [commitWithoutBranch, true]] as const) {
       const { runtime, lane, checkout } = await finished(change);
       writeFileSync(path.join(workspaces.at(-1)!, "new.txt"), "work\n");
       await runtime.recordMergeReceipt({ taskId: "bg-1", artifactId: lane.artifact!.id, turn: 1, deltas: [{ path: "new.txt", before: null, after: "work\n" }] });
       expect(lane.artifact?.mergeReceipts?.at(-1)?.status).toBe("applied");
       expect(existsSync(checkout)).toBe(stays);
+      if (change === commitNew) expect(git(workspaces.at(-1)!, "show", `${lane.artifact!.worktree!.branch}:new.txt`)).toBe("work");
     }
   });
 });

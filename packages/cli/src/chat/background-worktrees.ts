@@ -379,6 +379,8 @@ export async function ignoredInWorktree(checkout: string): Promise<string> {
 export async function reasonToKeepWorktree(input: {
   readonly worktree: Pick<ChatBackgroundWorktree, "path"> & Partial<Pick<ChatBackgroundWorktree, "branch" | "baseRef" | "baseCommit">>;
   readonly uncommittedSaved?: boolean;
+  /** The lane's own branch is there when the checkout is gone, so its commits count as saved. */
+  readonly branchStays?: boolean;
   /** Ends each git call after this time: an exit does not wait for git. */
   readonly withinMs?: number;
 }): Promise<string | undefined> {
@@ -407,7 +409,7 @@ export async function reasonToKeepWorktree(input: {
   const unsaved = await read([
     "rev-list", "--ignore-missing", "--max-count=1", ...(visited === "" ? ["HEAD"] : visited.split("\n")), "--not",
     ...(baseRef === undefined || baseRef.startsWith("-") ? [] : [baseRef]),
-    ...(own?.startsWith("omega/chat/") === true ? [`--exclude=${own}`] : []), "--branches", "--tags", "--remotes"
+    ...(own?.startsWith("omega/chat/") === true && input.branchStays !== true ? [`--exclude=${own}`] : []), "--branches", "--tags", "--remotes"
   ]);
   if (unsaved !== "") return unsaved === undefined ? "git cannot say what it holds" : "it holds commits that are in no other branch";
   const files = await read(["ls-files", "-v", "-z"]);

@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import path from "node:path";
 import { routeWslProcess } from "@omega/core";
+import { windowsSystemDirectory } from "./windows-access-rights.js";
 
 /**
  * Run `git` OFF the event loop, with a hard deadline.
@@ -73,8 +74,8 @@ export function execGit(args: readonly string[], options: GitExecOptions): Promi
           return;
         }
         // On Windows the `git` on PATH only starts the real git, which goes on without it.
-        const taskkill = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
-        if (child.pid !== undefined) spawnSync(taskkill, ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true, timeout: 2_000 });
+        const system = windowsSystemDirectory();
+        if (child.pid !== undefined && system !== undefined) spawnSync(path.join(system, "taskkill.exe"), ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true, timeout: 2_000 });
         child.kill("SIGKILL");
       } catch {
         // Already gone.
