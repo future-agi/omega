@@ -276,11 +276,21 @@ describe("which models a rule of the admin's model policy is about", () => {
       "claude-sonnet-5-5", "Claude-Sonnet-4-6[1m]", "anthropic/claude-sonnet-4-20250514", "claude-code/claude-3-5-sonnet-20241022",
       "us.anthropic.claude-sonnet-4-6-v1:0", "claude-sonnet-5-5@20260801", "arn:aws:bedrock:us-east-1:1:inference-profile/us.anthropic.claude-sonnet-4-6-v1:0",
     ];
-    for (const rule of ["sonnet", "Sonnet", "*sonnet", "son*", "anthropic/sonnet", "anthropic:sonnet", "claude-code/sonnet", "claude-code:sonnet"]) {
+    for (const rule of ["sonnet", "Sonnet", "*sonnet", "sonnet*", "anthropic/sonnet", "anthropic:sonnet", "claude-code/sonnet", "claude-code:sonnet"]) {
       for (const id of sonnets) expect(allowed("denylist", rule, id, "claude-code"), `${id} ${rule}`).toBe(false);
       for (const id of ["claude-opus-5-5", "opus", "us.anthropic.claude-opus-5-6-v1:0", "corp-sonnet-proxy"])
         expect(allowed("denylist", rule, id, "claude-code"), `${id} ${rule}`).toBe(true);
     }
+    // A pattern that does not write the short name out does what it did in 1.9.0: it blocks the short name alone.
+    for (const [rule, short] of [["s*", "sonnet"], ["son*", "sonnet"], ["*onnet", "sonnet"], ["o*", "opus"], ["anthropic/o*", "opus"]] as const) {
+      const full = canonicalizeModelAlias("anthropic", short);
+      expect(allowed("denylist", rule, short, "claude-code"), rule).toBe(false);
+      for (const id of [full, `${full}[1m]`, `us.anthropic.${full}-v1:0`]) expect(allowed("denylist", rule, id, "claude-code"), `${id} ${rule}`).toBe(true);
+    }
+    expect(allowed("denylist", "o*", "best", "claude-code")).toBe(true);
+    // The denylist wins over an allowlist rule for one model of the family, and the refusal names the rule.
+    const pair = { allowlist: ["claude-opus-5-6"], denylist: ["opus"] };
+    expect(checkManagedModelPolicy({ models: pair }, "claude-opus-5-6", "claude-code")).toEqual({ allowed: false, reason: expect.stringContaining('the rule "opus" covers') });
     // A rule for one model is not about its family, and other providers and the allowlist read a short name as before.
     for (const rule of ["claude-sonnet-4-6", "*-5-5", "openai/sonnet"]) expect(allowed("denylist", rule, "claude-sonnet-5-6", "claude-code"), rule).toBe(true);
     expect(allowed("denylist", "sonnet", "claude-sonnet-4-6", "anthropic")).toBe(true);
