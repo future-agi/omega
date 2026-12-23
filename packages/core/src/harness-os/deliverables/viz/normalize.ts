@@ -178,14 +178,17 @@ function normalizeKpi(raw: unknown): VizKpi | undefined {
   };
 }
 
-/** Parse a number from a JSON number OR a human string ("$1.2M", "3,400", "12%", "1.5k"). */
+/** Parse a number from a JSON number OR a human string ("$1.2M", "3,400", "12%", "1.5k", "1.200,50 €"). */
 export function toNumber(value: unknown): number | undefined {
   if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
   if (typeof value !== "string") return undefined;
   const trimmed = value.trim();
   const suffix = /([kmb])\s*$/i.exec(trimmed);
   const scale = suffix === null ? 1 : suffix[1]!.toLowerCase() === "k" ? 1e3 : suffix[1]!.toLowerCase() === "m" ? 1e6 : 1e9;
-  const cleaned = trimmed.replace(/[^0-9.+-]/g, "");
+  const digits = trimmed.replace(/[^0-9.,+-]/g, "");
+  // A comma is the decimal mark in "1.200,50" and "12,5", and stands between thousands in "3,400".
+  const decimalComma = /^[+-]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d+$/.test(digits) && !/^[+-]?\d{1,3},\d{3}$/.test(digits);
+  const cleaned = decimalComma ? digits.replaceAll(".", "").replace(",", ".") : digits.replaceAll(",", "");
   if (cleaned === "" || cleaned === "-" || cleaned === "+") return undefined;
   const n = Number(cleaned) * scale;
   return Number.isFinite(n) ? n : undefined;
