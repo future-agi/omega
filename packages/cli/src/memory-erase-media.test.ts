@@ -170,11 +170,9 @@ describe("omega memory erase and the original file of an ingest", () => {
       const file = await original();
       const [other] = await live(CHAT);
       await mkdir(path.join(dir, "mine", ".omega"), { recursive: true });
-      for (const name of (await readdir(".omega")).filter((entry) => entry.startsWith("chat-"))) {
-        const theirs = path.join(dir, "mine", ".omega", name);
-        await rename(path.join(".omega", name), theirs);
-        await symlink(theirs, path.join(".omega", name));
-      }
+      for (const name of (await readdir(".omega")).filter((entry) => entry.startsWith("chat-")))
+        await rename(path.join(".omega", name), path.join(dir, "mine", ".omega", name));
+      await symlink(path.join(dir, "mine", CHAT), CHAT);
       const erased = await erase();
       expect(erased.code).toBe(3);
       expect(erased.stdout).toContain("1 erased, 0 verified");
