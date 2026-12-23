@@ -338,7 +338,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     interruptController.abort(new Error("interrupted by SIGINT"));
   };
   process.on("SIGINT", onSigint);
-  let ran: RouteOutcome; let live = EMPTY_SOCIETY_TREE; const used = { inputTokens: 0, outputTokens: 0 }, remote = { inputTokens: 0, outputTokens: 0 }; const cards: MemberCopiesWatch = {}; // what Ctrl-C keeps: the tree so far and the usage; `remote` is what --swarm members used on their workers
+  let ran: RouteOutcome; let live = EMPTY_SOCIETY_TREE; const used = { inputTokens: 0, outputTokens: 0 }, remote: RemoteMembers = { inputTokens: 0, outputTokens: 0 }; const cards: MemberCopiesWatch = {}; // what Ctrl-C keeps: the tree so far and the usage; `remote` is what --swarm members used on their workers
   try {
     ran = await runRoute(route, goal, provider, { io, ...(json ? {} : { onPlanned: (team: PlannedTeam) => { err.write(`  [society] ${plannedTeamText(team, budget === undefined ? "to set one, add --cost-budget-usd or --token-budget" : undefined)}\n`); } }), ...societyRunMemberTimeout(memberTimeout ?? (copies.memberCopies !== undefined && maxSeconds === undefined && !canAnswerCards(io) ? UNATTENDED_MEMBER_SECONDS : undefined), maxSeconds), onUsage: (usage) => { used.inputTokens += usage.inputTokens ?? 0; used.outputTokens += usage.outputTokens ?? 0; }, maxAgents, ...(maxDepth !== undefined ? { maxDepth } : {}), ...(limitSeconds !== undefined ? { maxWallClockMs: limitSeconds * 1000 } : {}), budget, env: io.env, sandboxMode: sandboxArg, dockerImage, signal: interruptController.signal, ...(copies.width !== undefined ? { maxConcurrent: copies.width } : {}), ...(swarm.target !== undefined ? { swarmHub: await societyRunSwarmHub(swarm.target, io, fanOutWidth, budget, remote) } : {}), ...(explicitDockerImage !== undefined ? { explicitDockerImage } : {}), ...(copies.memberCopies !== undefined ? { memberCopies: { ...copies.memberCopies, io, signal: interruptController.signal, watch: cards, ...(copiesDirectory?.directory !== undefined ? { copiesDirectory: copiesDirectory.directory } : {}) } } : {}) }, (event) => { live = foldSocietyEvent(live, event); onEvent(event); });
   } catch (error) { if (!interrupted && json) return societyRunFailed(out, err, { route, goal, model: model.provider.id, usage: { inputTokens: used.inputTokens + remote.inputTokens, outputTokens: used.outputTokens + remote.outputTokens } }, error); if (!interrupted) throw error; ran = interruptedSocietyRun(live, { ...used }); } finally { // fixed and tree throw on Ctrl-C: report the finished members' work, exit 130
@@ -363,7 +363,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     && (outcome.timeLimit === true || WALL_CLOCK_REASON.test(runnerReason ?? "") || (limitSeconds !== undefined && elapsedMs >= limitSeconds * 1000));
   const stoppedBy = budgetStop !== undefined ? societyRunBudgetStopText(budgetStop)
     : outcome.deliverable ? undefined
-    : atTimeLimit ? societyRunTimeLimitStop(limitSeconds ?? Math.round(elapsedMs / 1000)) : runnerReason ?? "no deliverable";
+    : atTimeLimit ? `${societyRunTimeLimitStop(limitSeconds ?? Math.round(elapsedMs / 1000))}${modelAwayText(remote).replace(/^ /u, ". ")}` : runnerReason ?? "no deliverable";
   const members = membersOf(outcome.tree);
   // No member finished and a member's last call failed: that failure is the reason, whatever the runner made of it.
   const failure = outcome.deliverable || interrupted || budgetStop !== undefined || members.some((member) => member.status !== "failed") ? undefined : watched.memberFailure();
@@ -388,13 +388,14 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     terminatedBy: (error !== undefined && !atTimeLimit ? `the run failed: ${error}` : stoppedBy) ?? null, ...(error !== undefined ? { error } : {}), ...(toolsFallback?.refused() === true ? { note: SOCIETY_RUN_NO_TOOLS_NOTE } : {}), ...(outcome.unfinished !== undefined ? { unfinished: outcome.unfinished } : {}), ...(budgetStop !== undefined && budget?.inFlightAtStop() !== undefined ? { inFlightAtStop: budget.inFlightAtStop()! } : {}), ...(ran.memberCopies !== undefined ? { memberCopies: societyRunMemberCopiesReport(ran.memberCopies) } : {}), ...(outcome.plan !== undefined ? { plan: outcome.plan } : {})
   };
   out.write(json ? `${JSON.stringify(report, null, 2)}\n` : formatSocietyRun(report));
+  // The run ended by itself with an answer that leaves parts of the goal out, or that was made without a plan: something was delivered, so it is no failure.
+  // `deliverable` stays false, and stderr says what is missing. A run that ended in any other way says which parts nobody finished.
+  const missing = interrupted || budgetStop !== undefined || notesOnly || !copiesDelivered ? undefined : outcome.partsMissing;
+  const undone = missing === undefined ? societyUnfinishedLine(outcome.unfinished ?? []) : `society run: the result is not complete: ${maskForDisplay(missing).replace(/\s+/gu, " ").trim()}`;
+  const said = `${undone ?? ""}${atTimeLimit ? modelAwayText(remote) : ""}`.trim(); if (said !== "") err.write(`${said}\n`);
   if (interrupted) return 130;
   if (budgetStop !== undefined) return SOCIETY_RUN_BUDGET_EXIT;
-  // The run ended by itself with an answer that leaves parts of the goal out, or that was made without a plan: something was delivered, so it is no failure.
-  // `deliverable` stays false, and stderr says what is missing.
-  if (outcome.partsMissing === undefined || notesOnly || !copiesDelivered) return outcome.deliverable ? 0 : 1;
-  err.write(`society run: the result is not complete: ${maskForDisplay(outcome.partsMissing).replace(/\s+/gu, " ").trim()}\n`);
-  return 0;
+  return outcome.deliverable || missing !== undefined ? 0 : 1;
 }
 
 /** What every route is given: `--max-agents` (when set), the whole run's wall clock in milliseconds and its budget. */
@@ -1128,7 +1129,7 @@ function withSocietyRunUnfinished(text: string, unfinished: readonly SocietyUnfi
   return note === undefined ? text : `${text}\n\n${note}`;
 }
 // Imported last (imports are hoisted) so the lines above do not move.
-import { societyUnfinishedNote, type SocietyUnfinishedPart } from "./society/unfinished-parts.js";
+import { societyUnfinishedLine, societyUnfinishedNote, type SocietyUnfinishedPart } from "./society/unfinished-parts.js";
 import { resolvedModelRefusal } from "./model-policy.js";
 import type { ChatConfig } from "./chat/config.js";
 import { ciEnvironment } from "./chat/ci-environment.js";
@@ -1224,9 +1225,23 @@ function parseSocietyRunSwarm(args: readonly string[], route: SocietyRunRoute, e
   }
 }
 
+/** What `--swarm` members used on their workers, and why members wait there now, if a worker cannot use its model. */
+interface RemoteMembers {
+  inputTokens: number;
+  outputTokens: number;
+  modelAway?: () => string | undefined;
+}
+
+/** Said with the time limit when members were still waiting for a model. */
+function modelAwayText(remote: RemoteMembers): string {
+  const error = remote.modelAway?.();
+  return error === undefined ? "" : ` A worker could not use its model: ${cutForDisplay(maskForDisplay(error).replace(/\s+/gu, " ").trim(), 200)}`;
+}
+
 /** The society's hub: every remote member's tokens count in `used` and in the run's budget, and a spent budget stops them all. */
-async function societyRunSwarmHub(target: SwarmPlannerTarget, io: SocietyRunIo, maxInFlight: number, budget: SocietyRunBudget | undefined, used: { inputTokens: number; outputTokens: number }): Promise<NonNullable<RouteLimits["swarmHub"]>> {
+async function societyRunSwarmHub(target: SwarmPlannerTarget, io: SocietyRunIo, maxInFlight: number, budget: SocietyRunBudget | undefined, used: RemoteMembers): Promise<NonNullable<RouteLimits["swarmHub"]>> {
   const client = await (io.connectSwarm ?? (await import("./society/swarm-hub.js")).connectSwarmHub)(target);
+  used.modelAway = () => client.modelAway?.();
   return {
     client,
     swarmId: target.swarmId,

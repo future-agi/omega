@@ -12850,7 +12850,7 @@ function keepTurnHints(provider: ModelProvider, agent: AgentSpec, messages: Mess
   if (shown.length === 0) return turnMessages;
   const tail = memory === undefined ? shown : compactTurnHints(shown, memory);
   const kept = tail.map((message): Message => message.role === "system" || message.role === "developer"
-    ? { ...message, metadata: { ...(ownField(message, "metadata") ?? {}), omegaTurnHint: true } }
+    ? { ...message, content: turnHintContent(message.content), metadata: { ...(ownField(message, "metadata") ?? {}), omegaTurnHint: true } }
     : message);
   messages.push(...kept);
   return [...turnMessages.slice(0, baseLength), ...kept];
@@ -14464,7 +14464,7 @@ function takeScheduledApprovalPolicy(
 
 import { inToolBatchScope, stampToolBatchReceipt } from "./tool-batch-trace.js";
 
-import { RunTurnContext, latest as latestRunTurnContext } from "./run-turn-context.js";
+import { RunTurnContext, latest as latestRunTurnContext, turnHintContent } from "./run-turn-context.js";
 export interface OmegaRuntimeRunOptions {
   /**
    * Text the model reads for this run only, such as a setting that changed since the last run. On a route that keeps turn

@@ -2,6 +2,7 @@
  * Two ways a line gives a word a meaning its text does not show: another program behind a known name
  * (`hash -p ./bin/tool npm`), and a declaration that sets more names than it spells (`export $KV`).
  */
+import { regExpExec, regExpTest } from "./own-fields.js";
 import type { OmegaShellCommandWordDetails } from "./worker-command-segments.js";
 
 /** The names a line gives to other programs. */
@@ -88,10 +89,10 @@ export function noteRenames(
   const program = literals[at] ?? "";
   // `BASH_CMDS['npm']=…`, with its key in quotes, reads as the command's first word.
   let set = at;
-  while (texts[set]?.includes("]") === true && NAME_TABLE.test(texts[set]!)) set += 1;
-  const settings = SETS_BY_NAME.test(program) ? texts : texts.slice(at, set);
+  while (texts[set]?.includes("]") === true && regExpTest(NAME_TABLE, texts[set]!)) set += 1;
+  const settings = regExpTest(SETS_BY_NAME, program) ? texts : texts.slice(at, set);
   for (const text of [...assignments, ...settings]) {
-    const table = NAME_TABLE.exec(text);
+    const table = regExpExec(NAME_TABLE, text);
     if (table === null) {
       if (BASH_TABLE.test(text) || /=BASH_(?:CMDS|ALIASES)$/.test(text))
         renames.any = startsFile = true;

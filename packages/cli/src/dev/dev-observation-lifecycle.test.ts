@@ -84,6 +84,18 @@ beforeEach(() => {
 afterEach(() => { process.exitCode = 0; vi.restoreAllMocks(); });
 
 describe("observed dev lifecycle", () => {
+  it("leaves a second stop signal to the system while a start has not finished", async () => {
+    const before = process.listeners("SIGINT");
+    let finish!: (host: ReturnType<typeof worker>) => void;
+    m.start.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    const starting = startStudioDev(args()).catch((error: unknown) => error);
+    await vi.waitFor(() => expect(m.start).toHaveBeenCalled());
+    const [stop] = process.listeners("SIGINT").filter((listener) => !before.includes(listener)); expect(stop).toBeTypeOf("function");
+    process.emit("SIGINT");
+    await vi.waitFor(() => expect(process.listeners("SIGINT")).toEqual(before));
+    expect(m.workerClose).not.toHaveBeenCalled(); finish(worker()); await starting; expect(m.workerClose).toHaveBeenCalled();
+  });
+
   it("observation-absent-preserves-start-options", async () => {
     const imports = m.imports;
     for (const inspect of [undefined, 0, 9229]) {

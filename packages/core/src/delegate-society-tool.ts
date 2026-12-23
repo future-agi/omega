@@ -512,7 +512,7 @@ export function createDelegateSocietyTool(
     beforeNode,
     afterNode,
     beforeMemberTask,
-    afterMemberTask,
+    afterMemberTask, getWorkBlockReason, onNodeDiagnostic,
     maxConcurrentSubtasks,
     approval,
     memberApproval,
@@ -851,7 +851,7 @@ export function createDelegateSocietyTool(
         ...(beforeNode !== undefined ? { beforeNode } : {}),
         ...(afterNode !== undefined ? { afterNode } : {}),
         ...(beforeMemberTask !== undefined ? { beforeMemberTask } : {}),
-        ...(afterMemberTask !== undefined ? { afterMemberTask } : {}),
+        ...(afterMemberTask !== undefined ? { afterMemberTask } : {}), ...(getWorkBlockReason !== undefined ? { getWorkBlockReason } : {}), ...(onNodeDiagnostic !== undefined ? { onNodeDiagnostic } : {}),
         ...(signal !== undefined ? { signal } : {}),
         ...(clock !== undefined ? { clock } : {}),
         ...(runId !== undefined
@@ -2106,4 +2106,16 @@ function advertisedCount(count: number): number | "unlimited" {
 /** The children one admission accepts: the host's bound, or every proposed one with no limit. */
 function admissionCount(bounds: DelegateSocietyBounds, proposed: number): number {
   return Number.isFinite(bounds.admissionMaxChildren) ? bounds.admissionMaxChildren : Math.max(1, proposed);
+}
+
+/** What the host decides and hears while a delegation runs, merged into the `DelegateSocietyOptions` declared above (declared here so the cited lines keep their numbers). */
+export interface DelegateSocietyOptions {
+  /**
+   * Asked before each piece of work: a reason, such as a spent budget, starts no further member, call or team
+   * (`RunSocietyTreeOptions.getWorkBlockReason`). Work that is running already is not cut off, and what the members
+   * made is in the result. A society that a member's own delegation starts asks it too.
+   */
+  readonly getWorkBlockReason?: RunSocietyTreeOptions["getWorkBlockReason"];
+  /** Each society's own result as it settles (`RunSocietyTreeOptions.onNodeDiagnostic`), with the state of every lane. */
+  readonly onNodeDiagnostic?: RunSocietyTreeOptions["onNodeDiagnostic"];
 }

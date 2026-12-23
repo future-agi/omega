@@ -803,10 +803,10 @@ export type ConnectBackendResolution =
 
 /**
  * The input a default model is given when nobody named a model: the tokens its list price covers. A longer prompt is billed at twice
- * the price (developers.openai.com/api/docs/models/gpt-6.2-sol). A model that a person named is not limited here.
+ * the price (developers.openai.com/api/docs/models/gpt-6.2-sol), on OpenRouter from 272,000 tokens on. A model that a person named is not limited here.
  */
 const DEFAULT_MODEL_INPUT_TOKENS: Readonly<Record<string, number>> = {
-  "openai/gpt-6.2-sol": 272_000, "openai/gpt-6-luna": 272_000, "openrouter/openai/gpt-6-luna": 272_000, "gateway/openai/gpt-6-luna": 272_000
+  "openai/gpt-6.2-sol": 272_000, "openai/gpt-6-luna": 272_000, "openrouter/openai/gpt-6-luna": 271_999, "gateway/openai/gpt-6-luna": 272_000
 };
 
 export function defaultModelLimits(vendor: string, model: string): ModelLimits {

@@ -49,6 +49,7 @@ export async function connectSwarmHub(
   const swarm = `${swarms}/${pathSegment(target.swarmId)}`;
   const lanes: Promise<unknown>[] = Array.from({ length: CALLS_AT_ONCE }, () => Promise.resolve());
   let calls = 0;
+  let modelAway: string | undefined;
 
   const call = (pathname: string, token: string, body?: JsonObject): Promise<string> => {
     const lane = calls++ % CALLS_AT_ONCE;
@@ -97,7 +98,7 @@ export async function connectSwarmHub(
     throw new Error(`no swarm hub answered at ${target.serverUrl}.`);
   }
 
-  return createSwarmHubDispatchClient(
+  const client = createSwarmHubDispatchClient(
     {
       async enqueue({ swarmId: _swarm, signal, ...item }) {
         const pathname = `${swarm}/enqueue`;
@@ -119,8 +120,11 @@ export async function connectSwarmHub(
           if (transient(error)) return [];
           throw error;
         }
-        return new SseDecoder()
-          .push(text)
+        const events = new SseDecoder().push(text);
+        const away = events.find((event) => event.event === "model-away");
+        modelAway =
+          away === undefined ? undefined : (JSON.parse(away.data) as { error: string }).error;
+        return events
           .filter((event) => event.event === "result")
           .map((event) => JSON.parse(event.data) as SwarmHubResult);
       },
@@ -135,4 +139,5 @@ export async function connectSwarmHub(
     },
     { pollMs: RESULT_POLL_MS },
   );
+  return { ...client, modelAway: () => modelAway };
 }

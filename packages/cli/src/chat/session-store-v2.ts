@@ -49,6 +49,12 @@ export const CHAT_SESSION_INDEX_PROTOCOL = "omega-chat-session-index/v1" as cons
 export const CHAT_SESSION_SEARCH_INDEX_PROTOCOL = "omega-chat-session-search-index/v3" as const;
 export const CHAT_SESSION_MIGRATION_PROTOCOL = "omega-chat-session-store-migration/v1" as const;
 const STORE_NAME = "chat session store v2";
+/** `updatedAt` of the last write by a version that keeps this mark. An older version changes `updatedAt` alone. */
+const SAVED_AT_METADATA_KEY = "chatSavedAt";
+/** When an older version wrote the record last, kept over the saves that follow. */
+const OLDER_VERSION_SAVED_AT_METADATA_KEY = "chatOlderVersionSavedAt";
+/** Which message was the last one when a version with the mark saved: its number and its length, never its words. */
+const LAST_MESSAGE_METADATA_KEY = "chatSavedLastMessage";
 
 /** One derived index row per persisted record — identity summaries only, never transcript content. */
 export interface ChatSessionIndexEntry {
@@ -220,7 +226,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
   async create(run: DurableRunCreate): Promise<DurableRunRecord> {
     await this.ensureReady();
     return withFileStoreLock(this.indexPath, STORE_NAME, async () => {
-      const record = createDurableRunRecord(run);
+      const record = await this.markSave(undefined, createDurableRunRecord(run));
       await this.writeRecordLocked(record);
       return record;
     });
@@ -411,7 +417,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     await this.ensureReady();
     return withFileStoreLock(this.indexPath, STORE_NAME, async () => {
       const current = await this.requireRecordLocked(id);
-      const next = patchDurableRunRecord(current, patch(current));
+      const next = await this.markSave(current, patchDurableRunRecord(current, patch(current)));
       try {
         await this.writeRecordLocked(next);
       } catch (error) {
@@ -466,10 +472,28 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
   private async mutateRecord(id: string, mutate: (current: DurableRunRecord) => DurableRunRecord): Promise<DurableRunRecord> {
     await this.ensureReady();
     return withFileStoreLock(this.indexPath, STORE_NAME, async () => {
-      const updated = mutate(await this.requireRecordLocked(id));
+      const current = await this.requireRecordLocked(id);
+      const updated = await this.markSave(current, mutate(current));
       await this.writeRecordLocked(updated);
       return updated;
     });
+  }
+
+  private async markSave(current: DurableRunRecord | undefined, next: DurableRunRecord): Promise<DurableRunRecord> {
+    const older = current === undefined ? undefined : olderVersionSavedAt(current);
+    const last =
+      current !== undefined && current.metadata?.transcript === next.metadata?.transcript
+        ? ownField(current.metadata ?? {}, LAST_MESSAGE_METADATA_KEY)
+        : lastMessageMark(next, this.lastRecordWrite?.values ?? (await this.currentSecretValues()));
+    return {
+      ...next,
+      metadata: {
+        ...next.metadata,
+        [SAVED_AT_METADATA_KEY]: next.updatedAt,
+        ...(typeof last === "string" ? { [LAST_MESSAGE_METADATA_KEY]: last } : {}),
+        ...(older !== undefined ? { [OLDER_VERSION_SAVED_AT_METADATA_KEY]: older } : {}),
+      },
+    };
   }
 
   private async lookupBySessionId(sessionId: string): Promise<DurableRunRecord | undefined> {
@@ -1102,3 +1126,51 @@ import { readableCompactSummary } from "./auto-compaction.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { TOOL_OUTPUT_DIRECTORY, savedToolOutputFiles, toolOutputSessionDirectory } from "./tui/tool-output-artifacts.js";
 import { createSavedTextMemo, stringifyForSaving, valuesToMaskWhenSaving } from "../saved-text-masking.js";
+
+/**
+ * When a version without the merge of session-controls.ts (1.10.0 and before) saved this record last: it writes its own
+ * window's transcript over what the others saved. Undefined when none did since the first save with the mark.
+ */
+export function olderVersionSavedAt(record: DurableRunRecord): string | undefined {
+  const savedAt = ownField(record.metadata ?? {}, SAVED_AT_METADATA_KEY);
+  if (typeof savedAt === "string" && savedAt !== record.updatedAt) return record.updatedAt;
+  const kept = ownField(record.metadata ?? {}, OLDER_VERSION_SAVED_AT_METADATA_KEY);
+  return typeof kept === "string" ? kept : undefined;
+}
+
+/**
+ * Whether an older version saved the record without the last message a newer window had saved: it wrote over that
+ * window's turns, and no newer window put them back.
+ */
+export function olderVersionRemovedTurns(record: DurableRunRecord): boolean {
+  const mark = ownField(record.metadata ?? {}, LAST_MESSAGE_METADATA_KEY);
+  if (typeof mark !== "string" || olderVersionSavedAt(record) === undefined) return false;
+  const [number, message, answer] = mark.split(":");
+  const now = lastMessageMark(record, [], Number(number))?.split(":");
+  // The older version can have answered the message, never have taken its answer away.
+  return now === undefined || now[1] !== message || (answer !== "0" && now[2] !== answer);
+}
+
+/** Longer texts are not told apart by their length: masking them once more would cost the save time. */
+const MARKED_TEXT_CHARS = 20_000;
+
+/**
+ * "<number>:<length>:<length of its answer>" of the last user message, or of message `number`, as they are on disk;
+ * undefined when there is no such message.
+ */
+function lastMessageMark(record: DurableRunRecord, secrets: readonly string[], number?: number): string | undefined {
+  const saved = record.metadata?.transcript;
+  const rows = (Array.isArray(saved) ? saved : []).flatMap((row) => {
+    if (row === null || typeof row !== "object" || Array.isArray(row)) return [];
+    const content = ownField(row, "content");
+    return typeof content === "string" ? [{ user: ownField(row, "role") === "user", content }] : [];
+  });
+  const asked = rows.flatMap((row, index) => (row.user ? [index] : []));
+  const at = number ?? asked.length;
+  const index = asked[at - 1];
+  if (index === undefined) return undefined;
+  const length = (text: string): string | number =>
+    text.length > MARKED_TEXT_CHARS ? "long" : (JSON.parse(stringifyForSaving(text, secrets)) as string).length;
+  const answer = rows[index + 1];
+  return `${at}:${length(rows[index]!.content)}:${answer === undefined || answer.user ? 0 : length(answer.content)}`;
+}

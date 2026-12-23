@@ -1558,13 +1558,14 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
   const mergedEnv: Record<string, string | undefined> = { ...env };
   const candidate = providerCandidates[0];
   if (candidate) {
-    const usesOwnKey = (candidate.apiKey ?? openAiEnvKey) !== undefined;
+    const candidateKey = Object.hasOwn(candidate, "apiKey") ? candidate.apiKey : undefined;
+    const usesOwnKey = (candidateKey ?? openAiEnvKey) !== undefined;
     const build = (spec: string): ModelProvider => {
       // OpenAI's own route is the Responses API, where a model reasons and calls tools at once.
       const openAiKey = spec.startsWith("openai:") && usesOwnKey;
       return createProviderFromModel(spec, {
         env: mergedEnv,
-        ...(candidate.apiKey !== undefined ? { apiKey: candidate.apiKey } : {}),
+        ...(candidateKey !== undefined ? { apiKey: candidateKey } : {}),
         ...(explicitModel === undefined && !openAiKey ? toolsWithoutReasoning(spec) : {}),
         ...(options.fetch ? { fetch: options.fetch } : {}),
       });

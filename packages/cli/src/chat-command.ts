@@ -194,7 +194,7 @@ import {
   type OmegaTuiSelfAwarenessMcpServer
 } from "./chat/tui-self-awareness.js";
 import { memberSafeTools } from "./society/tool-member-runner.js";
-import { addUnsettledTurn, chatModelPrice, countTurnRequest, createChatSessionSpend, estimateChatTurnCostUsd, modelCallChild, priceChatTurn, type ChatSessionCost, type ChatTurnRequests } from "./chat/turn-cost.js";
+import { addUnsettledTurn, chatPreviewPrice, countTurnRequest, createChatSessionSpend, estimateChatTurnCostUsd, modelCallChild, priceChatTurn, type ChatSessionCost, type ChatTurnRequests } from "./chat/turn-cost.js";
 import { previewInputCost as estimateInputPreview } from "./chat/input-cost-preview.js";
 import { createAtifTrajectoryRecorder, resolveAtifPath, resolveLaunchReasoningEffort, resolvePositiveIntLaunchOption, type AtifTrajectoryRecorder } from "./chat/atif-trajectory.js"; import { createLeftOutOutputLimitNote } from "./chat/left-out-output-limit.js";
 import { createRequire } from "node:module";
@@ -540,6 +540,7 @@ export async function chatCommand(
       const changedEnv = launch.io.env !== undefined || profileResolution.env !== process.env;
       sessionIo = { ...launch.io, ...(changedEnv ? { env: profileResolution.env } : {}), profile: profileResolution.profile };
     }
+    for (const note of await chatLaunchNotes(launch.args, sessionIo.env ?? process.env)) process.stderr.write(note);
     exitCode = await runChatCommand(launch.args, sessionIo, setup, promptText);
     const held = setup.heldMessage;
     if (held !== undefined) {
@@ -1974,7 +1975,7 @@ async function runChatCommand(
     unansweredNote: unansweredMessageNote(history),
     routeNote: sessionRouteChangeNote(savedSessionRoute(sessionRecord), liveRoute(), { sessionId, oneShot }),
     previousRoute: savedSessionRoute(sessionRecord),
-    ...(oneShot ? {} : { openElsewhereNote: sessionOpenElsewhereNote(sessionId, io.env ?? process.env) })
+    ...(oneShot ? {} : { openElsewhereNote: sessionOpenElsewhereNote(sessionId, io.env ?? process.env), turnsRemovedNote: turnsRemovedNote(sessionRecord) })
   });
   if (!json && isTty && restoredTurns === 0 && io.oneShot !== true) {
     // Fresh startup, before the first command: one Sandbox: line, only where chat's own shell runs here without a mount
@@ -2053,7 +2054,7 @@ async function runChatCommand(
     ...(sentinelTokenBudget !== undefined ? { tokenBudget: sentinelTokenBudget } : {}),
     ...(sentinelCostBudgetUsd !== undefined ? { costBudgetUsd: sentinelCostBudgetUsd } : {})
   });
-
+  memberToolBridge.delegateSociety.attachSessionBudget(() => sessionSpend.society({ live: true }));
   countUnownedCall = (call) => sessionSpend.add(call.usage, "side", modelCallChild(call.agentId, call));
 
   // S5 Glass Mind — per-turn state for /why attribution and pre-turn cognition header:
@@ -2193,8 +2194,8 @@ async function runChatCommand(
     livingMemory: livingMemoryCoordinator,
     mentionSandbox,
     previewInputCost: (input) => {
-      const price = chatModelPrice(activeProviderId, activeProvider.route?.providerId);
-      return estimateInputPreview(input, mentionSandbox, price, price === undefined ? "price unknown for this model" : undefined);
+      const { price, reason } = chatPreviewPrice(activeProviderId, activeProvider.route);
+      return estimateInputPreview(input, mentionSandbox, price, reason);
     },
     memory,
     operatorState,
@@ -3855,6 +3856,7 @@ async function runChatCommand(
     if (json) process.stderr.write(backgroundExitNotice); else writeBesideAnswer(io, backgroundExitNotice);
   }
   const failedTurnsLine = json || oneShot ? undefined : failedPipedTurnsLine(failedPipedTurns, turn); if (failedTurnsLine !== undefined) process.stderr.write(failedTurnsLine);
+  if (!oneShot) await saveTranscriptsOnClose(sessionStore);
   if (!json && !oneShotFailed && setup.heldMessage === undefined) {
     // W1-12: the exit line names the LIVE session (post-/resume·/fork switch), with a paste-ready
     // resume command. The hint is only printed when a durable record actually holds turns — never
@@ -3870,8 +3872,8 @@ async function runChatCommand(
       const recordId = liveChatSessionRef(sessionStore)?.recordId ?? sessionRecord.id;
       const resume = oneShotResume !== undefined ? `continue it: ${oneShotResume}` : resumeHint({ launchArgs: args, launchModel, model, sessionId: finalSessionId, recordId: sessionRecord.id });
       if (loss === "record-removed") { const line = chatSessionLossLine(loss, finalSessionId); if (isInteractiveChatIo(io)) writeOut(io, line); else (io.stderr ?? process.stderr).write(line); }
-      else if (isInteractiveChatIo(io)) writeOut(io, sessionExitLine({ recordId, resume }));
-      else { const exit = sessionExitForScript({ recordId, resume, plainResume: oneShotResume !== undefined ? resume : `resume: omega chat --continue (or --session ${finalSessionId})` }); writeOut(io, exit.stdout); (io.stderr ?? process.stderr).write(exit.stderr); }
+      else if (isInteractiveChatIo(io)) writeOut(io, sessionExitLine({ recordId, resume }) + olderWindowExitNote(finalSessionId, io.env ?? process.env));
+      else { const exit = sessionExitForScript({ recordId, resume, plainResume: oneShotResume !== undefined ? resume : `resume: omega chat --continue (or --session ${finalSessionId})` }); writeOut(io, exit.stdout); (io.stderr ?? process.stderr).write(exit.stderr + olderWindowExitNote(finalSessionId, io.env ?? process.env)); }
     }
   }
   const droppedSchedules = droppedSchedulesNotice(workspaceRoot, io.env ?? process.env);
@@ -4107,7 +4109,8 @@ function createCapturingTraceSink(
 
 // (appended so no line above moves): `omega chat --worktree <name>`, the live session view and the `/cd` relaunch.
 import { recordEarlierMcpServersAtStart } from "./chat/mcp-earlier-servers.js";
-import { anotherChatNotice, liveSessionMessagingEnabled, processIsGone, registerLiveSession, sessionOpenElsewhereNote } from "./chat/live-sessions.js"; import { scheduleCutOffNotice, scheduleNotSavedNotice } from "./chat/schedule-surface.js";
+import { anotherChatNotice, liveSessionMessagingEnabled, olderWindowExitNote, processIsGone, registerLiveSession, sessionOpenElsewhereNote } from "./chat/live-sessions.js"; import { scheduleCutOffNotice, scheduleNotSavedNotice } from "./chat/schedule-surface.js";
+import { saveTranscriptsOnClose, turnsRemovedNote } from "./chat/session-controls.js";
 import { redactVisibleCredentialAndPathText } from "./chat/sensitive-text-redaction.js";
 import { DEMO_ANSWER_LINE, dropRefusedEnvKeys, personAtTerminal, rememberChatVendor } from "./chat/unnamed-model.js";
 import { pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "./chat/chat-relaunch.js"; import { envBeforeTaking } from "./chat/taken-env-keys.js"; import { showWaitingLines } from "./chat/cd-waiting-messages.js";
@@ -4210,3 +4213,4 @@ import { exitFor, noteExitError } from "./telemetry/exit-reason.js";
 import { envFileNotice } from "./chat/allowed-reads.js";
 import { createChatSpendGate, type ChatSpendGate } from "./chat/spend-gate.js";
 import { holdAnswer } from "./chat/held-answer.js";
+import { chatLaunchNotes } from "./chat-command/launch-notes.js";

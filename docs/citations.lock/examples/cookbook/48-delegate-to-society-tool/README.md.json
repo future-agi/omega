@@ -14,7 +14,7 @@
       "packages/core/src/delegate-society-tool.ts:1707-1722": [{ "text": "function composeAdmittedLanes(", "sha": "a5ba9424dda9" }],
       "packages/core/src/delegate-society-tool.ts:181-189": [{ "text": "const DEFAULT_ROLES: readonly string[] = [", "sha": "3fdf94b2849d" }],
       "packages/core/src/delegate-society-tool.ts:1881-1903": [{ "text": "function fanOutControlToRoot(input: FanOutControlInput): JsonObject {", "sha": "534eaa56b1c7" }],
-      "packages/core/src/delegate-society-tool.ts:483-541": [{ "text": "export function createDelegateSocietyTool(", "sha": "2fd0cb871e2a" }],
+      "packages/core/src/delegate-society-tool.ts:483-541": [{ "text": "export function createDelegateSocietyTool(", "sha": "1024d30bb51d" }],
       "packages/core/src/delegate-society-tool.ts:492": [{ "text": "maxPeerRounds = 1,", "sha": "7f88aebef619" }],
       "packages/core/src/delegate-society-tool.ts:654-716": [{ "text": "let admittedFanOut: AdmittedFanOutPlan | undefined;", "sha": "d168f2e8028f" }],
       "packages/core/src/delegate-society-tool.ts:658-665": [{ "text": "if (admittedDelegationId !== undefined) {", "sha": "55b41f0cef7d" }],

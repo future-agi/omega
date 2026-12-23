@@ -94,7 +94,7 @@ import { createIdentifierSuffix } from "../../identifiers.js";
 import { chatMemoryPaths, createRoutedChatMemoryStore } from "../routed-memory-store.js";
 import { isHostedBackendUnavailableToken, renderUnknownSlashCommand } from "../command-palette.js";
 import type { ChatSessionCost, ChatTurnRequests, TurnUsageTokens } from "../turn-cost.js";
-import { addModelCallsCost, addUnsettledTurn, chatCacheStatus, chatModelPrice, countTurnRequest, modelCallChild, priceChatTurn, recordChatCacheUsage, type ModelCallsCost } from "../turn-cost.js";
+import { addModelCallsCost, addUnsettledTurn, chatCacheStatus, chatPreviewPrice, countTurnRequest, modelCallChild, priceChatTurn, recordChatCacheUsage, type ModelCallsCost } from "../turn-cost.js";
 import { previewInputCost as estimateInputPreview } from "../input-cost-preview.js";
 import { createChatSessionSpend, formatSocietyBudgetStops, mergeTurnUsage, SESSION_COST_BUDGET_REASON, type ChatSessionSpend } from "../turn-cost.js";
 import { appendChatRequestMetric, outputTokensPerSecond, type ChatRequestMetric } from "../request-metrics.js";
@@ -560,7 +560,7 @@ import { createChatHealthRuntime } from "../health-runtime.js";
 import { createChatSlashComposition } from "../slash-command-composition.js";
 import type { ChatFailoverRuntimeState } from "../failover-surface.js";
 import { ensureChatPlanContext, saveChatPlanProposal } from "../plan-file.js";
-import { createLiveIndependentReviewRunner } from "../independent-review-live.js";
+// `/review --independent` has no fresh-context reviewer in this build (see createChatSlashComposition below).
 import { loadGatewayAuth } from "../../gateway-auth-store.js";
 import { createHistoryCharCount } from "./history-char-count.js";
 import { liveHistoryContext } from "./history-window.js";
@@ -6875,7 +6875,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // Deliberately NOT gated on modelTurnActive the way the signal is: there is no stale-identity
         // hazard in RECORDING a lane, and gating would silently drop every lane opened by a background
         // or idle delegate call — the exact lanes an operator most needs described.
-        delegateSocietyWiring.attachTaskTreeHooks(() => societyLaneTreeHooks);
+        delegateSocietyWiring.attachTaskTreeHooks(() => societyLaneTreeHooks); delegateSocietyWiring.attachSessionBudget(() => sessionSpendFn()?.society({ live: true }));
         const autonomyTools = createChatAutonomyTools({
           provider: startupProvider, workspaceRoot: options.workspaceRoot,
           getProvider: () => committedLiveProvider ?? startupProvider,
@@ -8495,7 +8495,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // it, at the list price of the vendor whose route it ran on (cached input and thinking tokens at their
         // own rates), so a /model switch never reprices earlier turns; an unpriced turn adds no dollars.
         // No dollar figure is ever fabricated: a session none of whose turns had a price keeps
-        // priced:false, and /cost reports its tokens with "(price unknown for this model)". The rates
+        // priced:false, and /cost reports its tokens with "(no list price known for <model>)". The rates
         // themselves live in `@omega/core`'s OMEGA_MODEL_LIST_PRICES, each with its vendor page and date.
         const refreshSessionCost = (usage?: TurnUsageTokens, cost?: ModelCallsCost): void => {
           sessionCost.inputTokens = sessionInputTokens;
@@ -9037,12 +9037,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
         const composition = createChatSlashComposition({
           args: options.args, cfgArgs, io: captureIo, promptIo: captureIo, json: false, isTty: true,
-          independentReviewer: createLiveIndependentReviewRunner({
-            workspaceRoot: options.workspaceRoot,
-            provider: () => committedLiveProvider ?? startupProvider,
-            delegateSociety: delegateSocietyWiring,
-            sessionId: currentSessionId,
-          }),
+          // `/review --independent`: the fresh-context reviewer is not part of this build. The flag says so
+          // and queues a normal review in this conversation. Its runner is ../independent-review-live.ts; to
+          // wire it, pass it here as `independentReviewer`, made with the workspace root, the provider that
+          // answers now (so a review follows a `/model` switch), the delegation wiring and the id of the
+          // session it is asked in.
+          //
           // Esc / Ctrl-C / /stop: the dispatching command's own cancel, read from its scope at call
           // time — never a global, so a `/cost` beside a `/delegate` cannot pick up the other's stop.
           getSignal: () => commandScopes.current()?.signal,
@@ -9090,8 +9090,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             contextLedger.invalidateReportedPromptTokens();
           },
           previewInputCost: async (input) => {
-            const price = chatModelPrice(activeProviderId, liveProvider?.route?.providerId);
-            return estimateInputPreview(input, toolRuntime.mentionSandbox, price, price === undefined ? "price unknown for this model" : undefined);
+            const { price, reason } = chatPreviewPrice(activeProviderId, liveProvider?.route);
+            return estimateInputPreview(input, toolRuntime.mentionSandbox, price, reason);
           },
           memory, operatorState, getEffortRoute: liveEffortRoute, getSessionRoute: () => liveRoute(),
           // DEFECT C — `/browser take|give|close`. Present only when this session actually owns a
@@ -10392,6 +10392,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         }
         const openElsewhere = sessionOpenElsewhereNote(activeSessionId, options.io.env ?? process.env);
         if (openElsewhere !== undefined) h.onMessage({ id: `sys-open-elsewhere-${createIdentifierSuffix()}`, role: "system", text: openElsewhere });
+        const turnsRemoved = turnsRemovedNote(session.sessionRecord);
+        if (turnsRemoved !== undefined) h.onMessage({ id: `sys-turns-removed-${createIdentifierSuffix()}`, role: "system", text: turnsRemoved });
         // A session with no saved record says so here, not first at exit.
         const notSavedReason = sessionStoreUnavailableReason(session.sessionStore);
         if (notSavedReason !== undefined) {
@@ -16537,9 +16539,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
     async previewInputCost(input: string) {
       if (mentionSandbox === undefined) return undefined;
-      const routeVendor = liveProvider?.route?.providerId;
-      const price = chatModelPrice(activeProviderId, routeVendor);
-      return estimateInputPreview(input, mentionSandbox, price, price === undefined ? "price unknown for this model" : undefined);
+      const { price, reason } = chatPreviewPrice(activeProviderId, liveProvider?.route);
+      return estimateInputPreview(input, mentionSandbox, price, reason);
     },
 
     sessionTitle() {
@@ -16610,6 +16611,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // before writing, so they finish. stop() already cancelled a fold's summary call, so only a
       // fold that had landed is still saving. Awaited LAST (below): a slow write must not starve
       // the governed-process cleanup inside entry.tsx's bounded exit.
+      if (sessionStore !== undefined) { const store = sessionStore; void postTurnWork.run(() => saveTranscriptsOnClose(store)); }
       const postTurnDurability = Promise.all([postTurnWork.idle(), activeFoldSettlement, queuePersistence.written()]).then(() => undefined, () => undefined);
       const shutdown = (async (): Promise<TuiShutdownResult> => {
         let cleanupCompleted = false;
@@ -16810,7 +16812,7 @@ import { registerTurnUploadAttachments, withUploadApprovalPreview, type ChatUplo
 import { planChatMemoryBlockSend, renderChatMemoryBlockSection, withChatMemoryBlockSection, type ChatMemoryBlockSendSetting } from "../memory-block-send.js"; import { resolveChatMemoryBlockSend } from "../memory-block-flag.js";
 import { chatScopeMemoryBlockReader } from "../memory-transparency-surface.js";
 // active route (creation-time turn author): appended so no line above moves.
-import { withChatTurnAuthor } from "../session-controls.js"; import { createProjectSummaryModelNote, projectSummaryModelLine, summariesKeepChatModel } from "../project-model-notice.js";
+import { saveTranscriptsOnClose, turnsRemovedNote, withChatTurnAuthor } from "../session-controls.js"; import { createProjectSummaryModelNote, projectSummaryModelLine, summariesKeepChatModel } from "../project-model-notice.js";
 
 import { isCompactionSummaryMessage } from "../transcript-turns.js";
 import { isRuntimeSteeringText } from "./resumed-transcript.js";

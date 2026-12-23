@@ -380,7 +380,7 @@ export function resolveContinueWordAsTitle(rows: readonly ContinueSessionRow[] |
   if (match.kind !== "resolved" && unreadable > 0) return refused("sessions_unreadable", `${unreadable} saved session${unreadable === 1 ? "" : "s"} could not be read, so it may be a session title or a prompt`);
   if (match.kind === "no-match" && (words !== undefined || !atTerminal || word.startsWith("-") || regExpTest(CHAT_SESSION_ID, word))) {
     const detail = `no saved session in this project has that ${regExpTest(CHAT_SESSION_ID, word) ? "id or title" : "title"}`;
-    return { ...refused("title_not_found", words === undefined && !atTerminal ? `${detail}, and without a terminal a prompt needs \`--\` before it` : detail), candidates: listed(match.candidates) };
+    return { ...refused("title_not_found", words === undefined && !atTerminal ? `${detail}, and a prompt needs \`--\` before it` : detail), candidates: listed(match.candidates) };
   }
   if (match.kind !== "resolved") return { kind: "prompt" };
   const title = quotedForShell(match.title ?? word);

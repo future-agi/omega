@@ -26,7 +26,7 @@ const HELD: Readonly<Record<MemoryFileHeldUntil, string>> = {
   trusted:
     "This folder's memory file is held until the folder is trusted: nothing in it is shown or used, and nothing is saved in it. The file is not damaged. To use it, trust the folder with /trust in the chat, or run `omega permissions trust-directory trusted` in the folder.",
   "trusted-came-with-project":
-    "The memory of this folder came with the project or from another computer, so nothing in it is shown or used, and nothing is saved in it, until the folder is trusted. The file is not damaged. To use it, trust the folder with /trust in the chat, or run `omega permissions trust-directory trusted` in the folder.",
+    "The memory of this folder came with the project or from another computer, or lies outside this folder, so the memory file is held until the folder is trusted: nothing in it is shown or used, and nothing is saved in it. The file is not damaged. To use it, trust the folder with /trust in the chat, or run `omega permissions trust-directory trusted` in the folder.",
   "chat-restart":
     "This folder's memory file is held until the chat is started again, because the folder was not trusted when it started. The folder is trusted now. Start the chat again to use the file.",
   "next-start-tracked": onlyRead("git tracks it"),
@@ -35,8 +35,9 @@ const HELD: Readonly<Record<MemoryFileHeldUntil, string>> = {
 /** A read or a write of a memory file that waits for the trust decision of its folder. */
 export class MemoryFileHeldError extends Error {
   readonly code = "MEMORY_FILE_HELD";
-  constructor(until: MemoryFileHeldUntil) {
-    super(HELD[until]);
+  /** `words`: a command's own, for a person at a shell and not for a chat. */
+  constructor(until: MemoryFileHeldUntil, words = HELD[until]) {
+    super(words);
     this.name = "MemoryFileHeldError";
   }
 }

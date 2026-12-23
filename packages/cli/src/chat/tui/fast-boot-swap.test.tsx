@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { render as renderToTest } from "ink-testing-library";
@@ -125,6 +125,38 @@ describe("what was typed at the first chat screen when the app replaces it", () 
     seen.load?.();
     await vi.waitFor(() => expect(seen.app).toBeDefined());
     expect((seen.app as AppProps).initialDraft).toBe("hello");
+    unmount();
+  });
+});
+
+describe("a key typed at the first chat screen behind a command that can open a form", () => {
+  // The first screen has no rules of @omega/core, and the second key is one that only those can see.
+  const keys = ["sk-" + "live-abcdefghijklmnopqrst", "AKIA" + "ABCDEFGHIJKLMNOP"];
+  it.each(
+    keys.flatMap((key) => [
+      { key, reads: ["/setup", "\r", key] },
+      { key, reads: ["/setup", "\r", ...key] },
+      { key, reads: [`/setup\r${key}`] },
+    ]),
+  )("is in no box, draft or file: $reads", async ({ key, reads }) => {
+    const { stdin, frames, unmount } = await firstScreen();
+    for (const read of reads) {
+      stdin.write(read);
+      await pause(read.length === 1 && read !== "\r" ? 10 : 300);
+    }
+    await pause(200);
+    seen.load?.();
+    await vi.waitFor(() => expect(seen.app).toBeDefined());
+    expect(frames.join("\n")).not.toContain(key.slice(0, 8));
+    expect((seen.app as AppProps).initialDraft ?? "").not.toContain(key.slice(0, 4));
+    const files = readdirSync(home, { recursive: true, withFileTypes: true }).filter((entry) =>
+      entry.isFile(),
+    );
+    for (const file of files) {
+      expect(readFileSync(path.join(file.parentPath, file.name), "utf8")).not.toContain(
+        key.slice(0, 8),
+      );
+    }
     unmount();
   });
 });

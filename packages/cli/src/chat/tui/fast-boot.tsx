@@ -7,6 +7,7 @@ import { markBinOwnsProcess } from "../../bin-process.js";
 import { stopStartupProgress } from "../../startup-progress.js";
 import { chatLaunchError, shouldRouteToChatTui } from "../../chat-command/tui-routing.js";
 import { chatPromptArgument, expandBackendModelArgument, separateFlagValues, splitAtPromptText } from "../../chat-command/launch-args.js";
+import { chatLaunchNotes } from "../../chat-command/launch-notes.js";
 import { maybeShowChatUpdateNotice } from "../../chat-command/update-notice.js";
 import { chatProviderCatalogEntryForBackend } from "../provider-catalog-data.js";
 import { CONNECT_VENDORS, DEFAULT_MODELS, vendorEnvApiKey } from "../../connect/vendor-metadata.js";
@@ -631,6 +632,7 @@ export async function tryRunFastChatTui(
   if (hasManagedSettingsPresent(env)) {
     return false;
   }
+  if ((await chatLaunchNotes(rawArgs, env)).length > 0) return false; // chatCommand writes them
 
   const refusal = chatLaunchError(rawArgs, env);
   if (refusal !== undefined) {

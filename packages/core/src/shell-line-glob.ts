@@ -45,6 +45,7 @@ export function fieldGlobSegments(pieces: readonly ShellPiece[]): { readonly abs
   }
   const segments: GlobToken[][] = [[]];
   let wildcard = false;
+  let mayClose: readonly boolean[] | undefined;
   for (let i = 0; i < atoms.length; i += 1) {
     const atom = atoms[i]!;
     const segment = segments[segments.length - 1]!;
@@ -52,7 +53,7 @@ export function fieldGlobSegments(pieces: readonly ShellPiece[]): { readonly abs
     if (atom.ch === "/") { segments.push([]); continue; }
     if (atom.active && atom.ch === "*") { if (segment[segment.length - 1]?.kind !== "star") segment.push({ kind: "star" }); wildcard = true; continue; }
     if (atom.active && atom.ch === "?") { segment.push({ kind: "one" }); wildcard = true; continue; }
-    if (atom.active && atom.ch === "[") {
+    if (atom.active && atom.ch === "[" && (mayClose ??= closesAhead(atoms))[i] === true) {
       const parsed = parseClass(atoms, i + 1);
       if (parsed !== undefined) { segment.push({ kind: "class", test: parsed.test }); i = parsed.end; wildcard = true; continue; }
     }
@@ -61,6 +62,18 @@ export function fieldGlobSegments(pieces: readonly ShellPiece[]): { readonly abs
   if (!wildcard) return undefined;
   const absolute = segments[0]!.length === 0 && segments.length > 1;
   return { absolute, segments: segments.filter((segment) => segment.length > 0) };
+}
+
+/** For each place, whether a `]` that can close a `[` comes before the next `/`: a long run of `[` is then not searched from each. */
+function closesAhead(atoms: readonly CharAtom[]): readonly boolean[] {
+  const ahead = new Array<boolean>(atoms.length).fill(false);
+  for (let i = atoms.length - 1, found = false; i >= 0; i -= 1) {
+    const atom = atoms[i]!;
+    if ("digits" in atom || (atom.active && atom.ch === "]")) found = true;
+    else if (atom.ch === "/") found = false;
+    ahead[i] = found;
+  }
+  return ahead;
 }
 
 /** A bracket expression starting after `[`; quoted members are literal, the closing `]` is unquoted. */
@@ -80,7 +93,7 @@ function parseClass(atoms: readonly CharAtom[], from: number): { readonly end: n
     }
     firstMember = false;
     if (atom.active && atom.ch === "[" && atoms[i + 1] !== undefined && "ch" in atoms[i + 1]! && (atoms[i + 1] as { ch: string }).ch === ":") {
-      const rest = atoms.slice(i + 2).map((a) => ("ch" in a ? a.ch : "\u0000")).join("");
+      const rest = atoms.slice(i + 2, i + 10).map((a) => ("ch" in a ? a.ch : "\u0000")).join("");
       const name = /^([a-z]+):\]/.exec(rest)?.[1];
       if (name !== undefined) {
         const regex = POSIX_CLASSES[name];

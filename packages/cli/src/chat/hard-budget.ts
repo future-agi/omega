@@ -5,7 +5,13 @@ import {
   type ModelCallContext,
   type ModelCallPricing,
 } from "./model-call-meter.js";
-import { priceChatTurn, type TurnUsageTokens } from "./turn-cost.js";
+import { ownModelPriceCommand, ownPriceTargets, type OwnPriceTarget } from "./own-model-price.js";
+import {
+  CHAT_NO_LIST_PRICE,
+  chatListPricedModels,
+  priceChatTurn,
+  type TurnUsageTokens,
+} from "./turn-cost.js";
 
 /** Dedicated non-zero exit code when `--max-budget-usd` stops a chat session (matches society run budget exit). */
 export const CHAT_HARD_BUDGET_EXIT_CODE = 3;
@@ -128,14 +134,25 @@ export function checkHardBudgetRoutePricing(input: {
   if (probe !== undefined && probe.usd !== undefined && Number.isFinite(probe.usd)) {
     return { ok: true };
   }
-  const reason = probe?.unpricedReason ?? "price unknown for this model";
+  const reason = probe?.unpricedReason ?? CHAT_NO_LIST_PRICE;
   return {
     ok: false,
     reason,
     message:
       `omega chat did not start: --max-budget-usd ${input.budgetUsd} cannot enforce a hard USD cap on ` +
-      `${input.model} (${reason}). Use a priced model route, or drop --max-budget-usd and use --token-budget.`,
+      `${input.model} (${unnamed(reason, input.model)}). Use a priced model route, or drop --max-budget-usd and use --token-budget.` +
+      waysToAPrice(ownPriceTargets(input.providerId, input.route)[0], reason),
   };
+}
+/** For a call refused for want of a price: the provider's models that have one, and the command that sets the person's own. */
+function waysToAPrice(target: OwnPriceTarget | undefined, reason: string): string {
+  if (target === undefined || !reason.startsWith(CHAT_NO_LIST_PRICE)) return "";
+  const priced = chatListPricedModels(target.vendor);
+  const shown = priced.slice(0, 5).join(", ") + (priced.length > 5 ? ` and ${priced.length - 5} more` : "");
+  return (
+    `\n  ${target.vendor} models with a list price: ${priced.length === 0 ? "none" : shown}` +
+    `\n  Your own price: ${ownModelPriceCommand(target.vendor, target.model)}`
+  );
 }
 
 export interface ChatHardBudgetController {
@@ -196,7 +213,7 @@ export function createChatHardBudgetController(input: {
       throw new ChatHardBudgetExceededError(
         input.budgetUsd,
         totalSpentUsd,
-        `Hard spend cap (--max-budget-usd) cannot price a call on ${pricing.model} (${check.reason}); ` +
+        `Hard spend cap (--max-budget-usd) cannot price a call on ${pricing.model} (${unnamed(check.reason, pricing.model)}); ` +
           "refused it without a billable model call. Use a priced model route, or drop --max-budget-usd and use --token-budget.",
         "route-unpriced",
       );
@@ -226,7 +243,7 @@ export function createChatHardBudgetController(input: {
     const priced = priceChatTurn({ ...pricing, usage: call.usage });
     if (priced?.usd === undefined || !Number.isFinite(priced.usd)) {
       latch(
-        `Hard spend cap (--max-budget-usd) cannot price a call on ${pricing.model} (${priced?.unpricedReason ?? "price unknown for this model"}); ` +
+        `Hard spend cap (--max-budget-usd) cannot price a call on ${pricing.model} (${unnamed(priced?.unpricedReason ?? CHAT_NO_LIST_PRICE, pricing.model)}); ` +
           "stopped without further billable model calls.",
       );
       return;
@@ -272,4 +289,8 @@ export function createChatHardBudgetController(input: {
 export function hardBudgetSpentUsd(budget: ChatHardBudgetController | undefined): number | undefined {
   if (budget === undefined) return undefined;
   return budget.isExceeded() ? Math.max(budget.spentUsd(), budget.budgetUsd) : budget.spentUsd();
+}
+/** A reason without the model's name, for a sentence that names the model already. */
+function unnamed(reason: string, model: string): string {
+  return reason.replace(` for ${model}`, "");
 }

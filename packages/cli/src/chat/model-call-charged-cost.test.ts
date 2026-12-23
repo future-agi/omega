@@ -1,11 +1,15 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { createProviderFromModel, type ModelProvider, type ModelRequest } from "@omega/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { resetModelRegistryCache } from "../connect/model-registry-overlay.js";
 import { ChatHardBudgetExceededError, createChatHardBudgetController } from "./hard-budget.js";
 import { ModelCallAccount, type ModelCallRecord } from "./model-call-account.js";
 import { priceModelCalls } from "./model-call-cost.js";
 import { createModelCallMeter } from "./model-call-meter.js";
 import {
-  CHAT_NO_LIST_PRICE_REASON,
+  CHAT_NO_LIST_PRICE,
   type ChatSessionCost,
   createChatSessionSpend,
 } from "./turn-cost.js";
@@ -55,10 +59,19 @@ async function send(provider: ModelProvider, how: "generate" | "stream"): Promis
   else for await (const event of provider.stream!(request)) void event;
 }
 
-async function calls(provider: ModelProvider, count: number, how: "generate" | "stream") {
+async function calls(
+  provider: ModelProvider,
+  count: number,
+  how: "generate" | "stream",
+  route?: ModelProvider["route"],
+) {
   const account = new ModelCallAccount();
   const meter = createModelCallMeter({
-    getContext: () => ({ providerId: provider.id, model: provider.id }),
+    getContext: () => ({
+      providerId: provider.id,
+      model: provider.id,
+      ...(route !== undefined ? { route } : {}),
+    }),
   });
   const metered = meter.wrapProvider(provider);
   for (let i = 0; i < count; i += 1) await account.run(() => send(metered, how));
@@ -85,7 +98,9 @@ describe("a model without a list price on OpenRouter", () => {
     ["one call ran on the person's own key", [{ cost: 0.25 }, { cost: 0.01, is_byok: true }]],
   ])("has no price when %s", async (_case, reported) => {
     const account = await calls(openRouter(UNLISTED, reported), 2, "stream");
-    expect(priceModelCalls(account.calls)).toEqual({ unpricedReason: CHAT_NO_LIST_PRICE_REASON });
+    expect(priceModelCalls(account.calls)).toEqual({
+      unpricedReason: expect.stringContaining(CHAT_NO_LIST_PRICE),
+    });
   });
 
   it("costs nothing when OpenRouter charged nothing", async () => {
@@ -112,4 +127,25 @@ it("a model with a list price costs its list price", async () => {
   const silent = await calls(openRouter(model, [{}]), 1, "stream");
   expect(priceModelCalls(charged.calls)).toEqual(priceModelCalls(silent.calls));
   expect(priceModelCalls(charged.calls).usd).toBeGreaterThan(0);
+});
+it("OpenRouter's charge counts before the person's own price, which counts when no charge is reported", async () => {
+  const home = mkdtempSync(path.join(tmpdir(), "omega-charged-own-price-"));
+  vi.stubEnv("OMEGA_HOME", home);
+  try {
+    const pricing = { input: 100, output: 1000 };
+    const models = [{ provider: "openrouter", id: UNLISTED, pricing }];
+    writeFileSync(path.join(home, "models.json"), JSON.stringify({ version: 1, models }));
+    resetModelRegistryCache();
+    const route = { providerId: "openrouter", endpointId: "api", modelId: UNLISTED };
+    const charged = await calls(openRouter(UNLISTED, [{ cost: 0.25 }]), 1, "stream", route);
+    const silent = await calls(openRouter(UNLISTED, [{}]), 1, "stream", route);
+    const partly = await calls(openRouter(UNLISTED, [{ cost: 0.25 }, {}]), 2, "stream", route);
+    expect(priceModelCalls(charged.calls)).toEqual({ usd: 0.25 });
+    expect(priceModelCalls(silent.calls).usd).toBeCloseTo(0.11);
+    expect(priceModelCalls(partly.calls).usd).toBeCloseTo(0.22);
+  } finally {
+    vi.unstubAllEnvs();
+    resetModelRegistryCache();
+    rmSync(home, { recursive: true, force: true });
+  }
 });

@@ -72,7 +72,7 @@ export function chatHelpText(): string {
     ...helpOption("--no-forge-governed", "Keep governed adoption off, even when OMEGA_FORGE_GOVERNED is set."),
     ...helpOption("--orchestration-scripts, --no-orchestration-scripts", "Scripts; or OMEGA_ORCHESTRATION_SCRIPTS=1|0."),
     ...helpOption("--forged-tool-store <p>", "Forge store (default: <workspace>/.omega/forged-tools.json)."),
-    ...helpOption("--token-budget <n>", "Warn past this many tokens, every model call counted; stop new team-route/task-tree members, not the lead."),
+    ...helpOption("--token-budget <n>", "Warn past this many tokens, every model call counted; stop new team members, not the lead."),
     ...helpOption("--cost-budget-usd <n>", "Advisory USD warning budget (same rules as --token-budget; warns only and does not stop the lead — use --max-budget-usd for a hard cap)."),
     ...helpOption("--max-budget-usd <n>", "Hard USD spend cap across lead, delegates, verifiers and retries; stops new billable calls (exit 3) and refuses unpriced routes."),
     ...helpOption("--max-turns <n>", "Model and tool rounds per turn; whole number >= 1. Default: no cap."),

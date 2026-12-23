@@ -1116,18 +1116,19 @@ function classifyArtifact(artifact: string): ArtifactOutcome {
       reason: EMPTY_ARTIFACT_REASON,
     };
   }
+  // Both failures read `<marker>:<subtask>:<member>:<message>`; the message is the only place that says why.
+  const message = artifact.split(":").slice(3).join(":").trim();
   if (artifact.startsWith("executor-error:")) {
     return {
       kind: "executor_error",
       ok: false,
       state: "failed",
-      reason: "worker executor failed before producing a usable artifact",
+      reason: message.length > 0 ? `worker executor failed: ${message}` : "worker executor failed before producing a usable artifact",
     };
   }
   if (artifact.startsWith("worker-error:")) {
     // The member's model call (runAgent) THREW — previously swallowed into an opaque echo-artifact, so the tree
-    // showed a bare ✗ with no cause. Surface the REAL reason (format `worker-error:<subtask>:<member>:<message>`).
-    const message = artifact.split(":").slice(3).join(":").trim();
+    // showed a bare ✗ with no cause. Surface the REAL reason.
     return {
       kind: "worker_error",
       ok: false,
@@ -2520,6 +2521,12 @@ export interface SocietyRunResult {
   readonly redelegatedSubtaskIds: readonly string[];
 
   /**
+   * Present when this run went on from another one that ended with parts open: that run's society id, and the parts it had
+   * finished. They were not run again, are not in `dispatchedSubtasks`, and their answers are in `mergedArtifact`.
+   */
+  readonly continues?: { readonly societyId: string; readonly subtaskIds: readonly string[] };
+
+  /**
    * The lanes this run DISPATCHED, with the objective each one carried — the plan the runtime
    * actually worked, after parsing, de-duplication and any fallback substitution. Never the plan it
    * was handed: when a decomposition collapses, this records the substituted lanes, which is exactly
@@ -3408,8 +3415,10 @@ export async function runSociety(
   const minimumSubtasks = typeof options.minimumSubtasks === "number" && Number.isFinite(options.minimumSubtasks)
     ? Math.max(1, Math.floor(options.minimumSubtasks))
     : 1;
-  const rawDecomposition = await onRunTurn(decompositionModel !== undefined, (blocked) => abortableSocietyOperation(societySpendIn(spendRun, { kind: "planner" }, () => decomposeSocietyGoal({
-    taskInstruction,
+  // A run that goes on from another one keeps its plan; only the parts nobody could do as written are planned again.
+  const from = (options as { readonly [SOCIETY_CONTINUATION]?: SocietyContinuation })[SOCIETY_CONTINUATION];
+  const planned = from !== undefined && from.replan.size === 0 ? undefined : await onRunTurn(decompositionModel !== undefined, (blocked) => abortableSocietyOperation(societySpendIn(spendRun, { kind: "planner" }, () => decomposeSocietyGoal({
+    taskInstruction: from === undefined ? taskInstruction : replanGoal(from),
     preferDecomposition: true,
     minimumSubtasks,
     onDiagnostic: recordDecompositionDiagnostic,
@@ -3427,6 +3436,10 @@ export async function runSociety(
     ...(decompositionIsFixed ? { fixedPlan: true } : {}), requireChainReason: options.requireChainReason ?? maxConcurrentSubtasks > 1,
   })), signal));
   throwIfSocietyAborted(signal);
+  const continued = from === undefined ? undefined
+    : continuedParts(from, planned?.mode === "society" ? planned.subtasks : undefined, plannedOwners);
+  const rawDecomposition: NonNullable<typeof planned> = from === undefined || continued === undefined ? planned!
+    : { mode: "society", subtasks: withoutFinishedDependencies(from, continued.subtasks), rationale: continuationGoal(from) };
 
   let subtasks: readonly OrderedSubtask[];
   let waves: readonly (readonly string[])[];
@@ -3440,7 +3453,7 @@ export async function runSociety(
   if (rawDecomposition.mode === "society") {
     const marked = new Set(decompositionDiagnostics
       .filter((diagnostic) => diagnostic.code === "execution-dependent-subtask" && diagnostic.subtaskId !== undefined)
-      .map((diagnostic) => diagnostic.subtaskId!));
+      .map((diagnostic) => continued?.renamed.get(diagnostic.subtaskId!) ?? diagnostic.subtaskId!));
     for (const subtask of rawDecomposition.subtasks) {
       if (marked.has(subtask.id)) executionDependentLanes.set(subtask.id, subtask.objective);
     }
@@ -3583,7 +3596,7 @@ export async function runSociety(
 
   // Human/host review between planning and dispatch. Reject dispatches nothing; edit re-plans the waves.
   let planReview: SocietyPlanReviewRecord | undefined;
-  if (options.reviewPlan !== undefined) {
+  if (options.reviewPlan !== undefined && (from === undefined || from.replan.size > 0)) {
     const proposedSubtaskIds = subtasks.map((subtask) => subtask.id);
     const review = await abortableSocietyOperation(Promise.resolve(options.reviewPlan({
       goal,
@@ -3627,6 +3640,7 @@ export async function runSociety(
       dispatchedSubtaskIds: subtasks.map((subtask) => subtask.id),
     };
   }
+  if (from !== undefined && continued !== undefined) subtasks = withFinishedDependencies(from, subtasks, continued.subtasks);
   // The lanes that run are the runtime's own fallback, unless a reviewer replaced them with edited lanes.
   const planSubstituted = planReview?.decision !== "edit" &&
     decompositionDiagnostics.some((diagnostic) => diagnostic.code === "decomposition-substituted");
@@ -5886,6 +5900,9 @@ export async function runSociety(
   // ==========================================================================
 
   const taskLedger: TaskLedger = { facts: [goal], plan: subtasks };
+  // What an earlier run finished stands as done, with its answer: the parts below build on it and nobody runs it again.
+  for (const [id, { assignee, artifact }] of from?.finished ?? [])
+    progressLedger.perSubtask.set(id, { assignee, state: "done", attempts: 0, artifact });
   // Populate the pre-declared progressLedger (declared before createAgentRoom for closure safety).
   for (const s of subtasks) {
     progressLedger.perSubtask.set(s.id, {
@@ -6933,6 +6950,8 @@ export async function runSociety(
         }
       }
     }
+    for (const { assignee, artifact } of earlierAnswers(continued?.earlier, progressLedger.perSubtask))
+      contributions.push({ agentId: assignee, value: artifact, confidence: 0 });
   };
   collectContributions();
   let fusedArtifact = weightedFusion(contributions);
@@ -6969,16 +6988,18 @@ export async function runSociety(
   // owned no subtask. When every member wrote a part the record says the check was not independent.
   const memberIdsInOrder = [...new Set(society.members.map((member) => member.endpoint.id))];
   const assigneeOf = (subtaskId: string): string | undefined => progressLedger.perSubtask.get(subtaskId)?.assignee;
+  const writersBut = (subtaskId: string | undefined): Set<string> =>
+    new Set([...progressLedger.perSubtask].flatMap(([id, progress]) => (id === subtaskId ? [] : [progress.assignee])));
   const integratorRecord: SocietyIntegratorRecord | undefined = maxConcurrentSubtasks > 1 && integratingSubtaskId !== undefined
     ? societyIntegratorRecord(
       assigneeOf(integratingSubtaskId) ?? ownerMap.get(integratingSubtaskId) ?? "unknown",
-      new Set(subtasks.filter((subtask) => subtask.id !== integratingSubtaskId).flatMap((subtask) => assigneeOf(subtask.id) ?? [])),
+      writersBut(integratingSubtaskId),
       memberIdsInOrder,
       integratingSubtaskId,
     )
     : options.integrate !== undefined
       ? ((): SocietyIntegratorRecord => {
-        const writers = new Set(subtasks.flatMap((subtask) => assigneeOf(subtask.id) ?? []));
+        const writers = writersBut(undefined);
         return societyIntegratorRecord(memberIdsInOrder.find((memberId) => !writers.has(memberId)) ?? memberIdsInOrder[0] ?? "unknown",
           writers, memberIdsInOrder);
       })()
@@ -7038,7 +7059,7 @@ export async function runSociety(
     integratorChecksRun = 0;
     integratorVerified = false;
     const endIntegration = timing.start("integrator", { partId: "(integrate)", memberId: integratorRecord?.memberId ?? memberIdsInOrder[0] ?? "unknown" });
-    const parts: SocietyIntegrationPart[] = subtasks.flatMap((subtask) => {
+    const parts: SocietyIntegrationPart[] = [...finishedParts(from), ...subtasks].flatMap((subtask) => {
       const progress = progressLedger.perSubtask.get(subtask.id);
       if (progress === undefined) return [];
       return [{
@@ -7089,7 +7110,7 @@ export async function runSociety(
     integrationRuns += 1;
     const inputOf = (stepSignal: AbortSignal): SocietyIntegrationInput => ({
       societyId,
-      goal,
+      goal: from?.goal ?? goal,
       successCriteria: [...(options.successCriteria ?? [])],
       parts,
       joinedArtifact: mergedArtifact,
@@ -7365,7 +7386,7 @@ export async function runSociety(
 
   const finalAnswer = composeSocietyFinalAnswer({
     body: answerBody,
-    totalParts: subtasks.length,
+    totalParts: progressLedger.perSubtask.size,
     unfinished: unfinishedSubtasks,
     conflicts: openConflicts,
     merges: reportedMerges,
@@ -7543,6 +7564,7 @@ export async function runSociety(
     // post-dedupe, post-fallback list this loop dispatched, so a collapsed decomposition reports the
     // substituted lanes rather than the lanes someone proposed.
     dispatchedSubtasks: subtasks.map((subtask) => ({ id: subtask.id, objective: subtask.objective })),
+    ...(from !== undefined ? { continues: { societyId: from.societyId, subtaskIds: [...from.finished.keys()] } } : {}),
     waves: waves.map((subtaskIds, index) => ({ index, subtaskIds: [...subtaskIds] })),
     ...(planShape !== undefined ? { planShape: { ...planShape } } : {}),
     ...(planReview !== undefined ? { planReview } : {}),
@@ -7624,6 +7646,17 @@ export async function runSociety(
     throw abortFailure.error;
   }
   endExecution(result.status === "completed" ? "success" : "failure");
+  if (result.status === "partial" && !planSubstituted) {
+    // A done part is still open when its change to the work directory was left out, or the completion check named it.
+    const notAccepted = new Map<string, string>();
+    for (const conflict of openConflicts)
+      for (const member of conflict.members) notAccepted.set(member.subtaskId, `its change to ${conflict.path} was not merged: another change to it came at the same time`);
+    for (const merge of reportedMerges)
+      if (societyMergeLeftWorkOut(merge)) notAccepted.set(merge.subtaskId, `its change was not merged: ${merge.notMerged ?? merge.failed?.map((failure) => `${failure.path}: ${failure.reason}`).join("; ")}`);
+    for (const id of completionCheckRecord?.failedSubtaskIds ?? []) notAccepted.set(id, completionCheckRecord?.reason ?? "the completion check did not pass");
+    keepSocietyContinuation(result, { societyId, goal, roles: formation.roles, subtasks, parts: progressLedger.perSubtask, notAccepted, fixedPlan: decompositionIsFixed, isFailure: isSocietyFailureArtifact, from, earlier: continued?.earlier,
+      ...(options.childHandoffs !== undefined ? { childHandoffs: options.childHandoffs } : {}) });
+  }
   return result;
   } catch (error) {
     if (!planningDeadline.isTimeout(error)) throw error;
@@ -8905,6 +8938,19 @@ export interface SocietyRunResult {
    */
   readonly planningFailure?: string;
 }
+// Imports for going on with a run's plan, at the end so the lines above do not move.
+import {
+  continuationGoal,
+  continuedParts,
+  earlierAnswers,
+  finishedParts,
+  keepSocietyContinuation,
+  replanGoal,
+  SOCIETY_CONTINUATION,
+  withFinishedDependencies,
+  withoutFinishedDependencies,
+  type SocietyContinuation,
+} from "./society-continuation.js";
 // Imports for the run-wide member limit, at the end so the lines above do not move.
 import { planningFailureOf } from "./planner-call-failure.js";
 import {

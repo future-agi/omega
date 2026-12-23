@@ -192,7 +192,7 @@ Headless decisions: `packages/cli/src/chat/reduced-run-stop.ts:113-133` and `:26
 >
 > - Shell lines are rated by patterns, so a line that matches none, such as `npm test`, counts as low risk and runs in every mode except `plan`.
 >
-> - Past a budget in chat (`--cost-budget-usd`, `--token-budget`), no further society member starts (a running member finishes) and the budget does not stop the lead’s turn; a `delegate_to_society` call, `plan_task_tree` and `wide_research` are counted but not stopped by them.
+> - Past a budget in chat (`--cost-budget-usd`, `--token-budget`), no further society member starts, those of a `delegate_to_society` call included (a model call already running finishes), and the budget does not stop the lead’s turn; `plan_task_tree` and `wide_research` are counted but not stopped by them.
 >
 > - In line mode, a trust log that fails verification withholds session approvals and saved rules without printing why.
 >

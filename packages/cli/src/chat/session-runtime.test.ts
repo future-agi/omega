@@ -156,7 +156,7 @@ describe("chat session runtime", () => {
       usd: 0.12,
       priced: true,
       unpricedTurns: 1,
-      unpricedReasons: ["price unknown for this model"],
+      unpricedReasons: ["no list price known for some-model"],
       billedTotalTokens: 160,
       billedTotalCostUsd: 0.12
     };

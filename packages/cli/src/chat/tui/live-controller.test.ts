@@ -17585,7 +17585,7 @@ describe("live TUI controller — forge compounding (Phase N-FLEET: society forg
     expect(controller.setSocietyDepth!(-1)).toBe(0);
     expect(controller.setSocietyDepth!(4)).toBe(4);
     expect(controller.setSocietyAgents!(10)).toBe(10);
-    expect(controller.societyConfig!()).toEqual({ depth: 99, maxAgents: 10 });
+    expect(controller.societyConfig!()).toEqual({ depth: 4, maxAgents: 10 });
   }, 30000);
 
   it("listForgedSkills surfaces the persisted forged tools for `/skills` (R16)", async () => {

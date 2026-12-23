@@ -113,21 +113,24 @@ describe("Omega MCP v3.1 Smart Tool Routing (>12 tools progressive deferLoading)
     expect(disabled.smartRouting?.eagerCount).toBe(20);
   });
 
-  it("does not count the resource and prompt tools towards the limit, and defers them with their server", async () => {
-    const load = (count: number) => loadChatMcpTools(
+  it("keeps the servers' own tools in the request, and defers the resource and prompt tools when all together pass the limit", async () => {
+    const load = (count: number, ownTools = 1) => loadChatMcpTools(
       Array.from({ length: count }, (_, index) => ({ name: `srv${index + 1}`, command: "stub" })),
       {
         mcpClientFactory: () => ({
-          ...fakeMcpClient(1),
+          ...fakeMcpClient(ownTools),
           async getServerCapabilities() { return { resources: {}, prompts: {} }; },
           async listResources() { return [{ uri: "memo://a", name: "a" }]; },
           async listPrompts() { return [{ name: "p" }]; }
         })
       }
     );
-    const five = await load(5);
-    expect(five.tools).toHaveLength(15);
-    expect(five.smartRouting).toMatchObject({ active: false, countedMcpTools: 5, deferredCount: 0, eagerCount: 15 });
+    const four = await load(4);
+    expect(four.smartRouting).toMatchObject({ active: false, countedMcpTools: 4, deferredCount: 0, eagerCount: 12 });
+    const five = await load(5, 2);
+    expect(five.tools).toHaveLength(20);
+    expect(five.smartRouting).toMatchObject({ active: true, countedMcpTools: 10, deferredCount: 10, eagerCount: 10 });
+    expect(five.smartRouting!.deferredToolNames.every((name) => /_mcp_(?:resources|prompts)$/u.test(name))).toBe(true);
     expect(chatSurfaceOperatorToolNames({
       mcpToolNames: five.tools.map((tool) => tool.name),
       forgedToolNames: ["saved_workspace_tool"],
@@ -135,6 +138,9 @@ describe("Omega MCP v3.1 Smart Tool Routing (>12 tools progressive deferLoading)
     })).toContain("saved_workspace_tool");
     const thirteen = await load(13);
     expect(thirteen.smartRouting).toMatchObject({ active: true, countedMcpTools: 13, deferredCount: 39, eagerCount: 0 });
+    // Servers with nothing but resources and prompts: none of it goes into every request.
+    const noOwnTools = await load(13, 0);
+    expect(noOwnTools.smartRouting).toMatchObject({ active: true, countedMcpTools: 0, deferredCount: 26, eagerCount: 0 });
   });
 
   it("defers persisted forged tools when the external catalog crosses the same threshold", () => {

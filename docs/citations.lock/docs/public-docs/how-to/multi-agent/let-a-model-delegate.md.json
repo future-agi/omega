@@ -10,7 +10,7 @@
       "packages/core/src/delegate-society-tool.ts:1420-1427": [{ "text": "const uncheckable = children.filter((child) => !societyCriterionIsMachineCheckable(child.successCriterion));", "sha": "a4c8a8301b9e" }],
       "packages/core/src/delegate-society-tool.ts:189": [{ "text": "const DEFAULT_DEPTH = 2;", "sha": "c4172ae273e9" }],
       "packages/core/src/delegate-society-tool.ts:297-310": [{ "text": "/**", "sha": "f988f8c621d6" }],
-      "packages/core/src/delegate-society-tool.ts:483-559": [{ "text": "export function createDelegateSocietyTool(", "sha": "93bc34f169bf" }],
+      "packages/core/src/delegate-society-tool.ts:483-559": [{ "text": "export function createDelegateSocietyTool(", "sha": "617a02e10d98" }],
       "packages/core/src/delegate-society-tool.ts:584-587": [{ "text": ": \"Proactively delegate to an automatically bounded society when a task has 2+ independent \" +", "sha": "331b6bd9197a" }],
       "packages/core/src/delegate-society-tool.ts:658-665": [{ "text": "if (admittedDelegationId !== undefined) {", "sha": "55b41f0cef7d" }],
       "packages/core/src/delegate-society-tool.ts:784-842": [{ "text": "// ----- Forward the providers so MEMBERS actually run. -----", "sha": "c06274bdb990" }],

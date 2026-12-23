@@ -132,13 +132,14 @@ function withoutRepeatedPrefix(provider: AddedProvider, model: string): string {
 
 /**
  * How to run `model` on a provider the user added, for a launch that named no backend: the providers that list it when
- * there are any, else every one. Undefined when none was added.
+ * there are any, else every one. One whose name means a built-in backend is no choice: chat would use that one.
+ * Undefined when none was added.
  */
 export function addedProviderChoices(
   model: string | undefined,
   env: NodeJS.ProcessEnv,
 ): { readonly ids: readonly string[]; readonly listsModel: boolean } | undefined {
-  const providers = addedProviders(env);
+  const providers = addedProviders(env).filter(({ id }) => shadowedProviderNote(id, "") === undefined);
   if (providers.length === 0) return undefined;
   const listing =
     model === undefined ? [] : providers.filter((provider) => provider.models.includes(model));
@@ -165,3 +166,4 @@ function shortList(ids: readonly string[]): string {
     ? ids.join(", ")
     : `${ids.slice(0, 5).join(", ")} and ${ids.length - 5} more`;
 }
+import { shadowedProviderNote } from "../connect/custom-provider-name.js"; // appended so no line above moves

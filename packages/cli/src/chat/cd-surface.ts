@@ -19,11 +19,11 @@ import path from "node:path";
 import type { AgentSpec, JsonValue, Message } from "@omega/core";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import { resolveChatUserId, resolveProjectId } from "./agent-runtime.js";
-import { cdProfile, startsThere } from "./cd-profile.js";
-import { checkCdProvider, routeToCarry, type CdRoute } from "./cd-provider.js";
+import { cdProfile, readCdTrustQuestion, saveCdTrust, startsThere, type CdTrustQuestion } from "./cd-profile.js";
+import { checkCdProvider, folderProviderStarts, routeToCarry, type CdRoute } from "./cd-provider.js";
 import { requestChatRelaunch } from "./chat-relaunch.js";
-import { confirmProjectProviders, projectProviderEntries, projectProviderLine, type ProjectProviderEntry } from "../connect/project-provider-boundary.js"; import { printableText } from "./directory-trust-inventory.js";
-import { describeTrustPersistFailure, directoryTrustAllowsRelaxations, recordDirectoryTrustDecision, resolveGitRoot } from "./directory-trust.js";
+import { confirmProjectProviders, projectProviderLine } from "../connect/project-provider-boundary.js"; import { printableText } from "./directory-trust-inventory.js";
+import { describeTrustPersistFailure, directoryTrustAllowsRelaxations } from "./directory-trust.js";
 import { createForkedSession, openChatSessionStore, updateSessionMetadata } from "./session-controls.js";
 import { confirmAddressed, withControlPrompt } from "./terminal-io.js";
 import type { ChatCommandIo } from "./types.js";
@@ -135,25 +135,32 @@ async function runCd(input: CdSlashCommandInput, rawTarget: string, json: boolea
   // The trust answer and the restart belong to the person's own profile, not to the one of the project this chat leaves.
   const { own } = cdProfile(input.io, env, target);
   const trusted = directoryTrustAllowsRelaxations({ workspaceRoot: target, env: own });
-  /** The profile, the provider and what there is to say about it in the new folder, as its trust and files are now. */
-  const lookThere = async () => {
-    const profile = cdProfile(input.io, env, target);
+  /**
+   * The profile, the provider and what there is to say about it in the new folder, as its files are now, and its trust:
+   * the saved one, or with `asTrusted` what a yes to the trust question leads to. A provider that `before` left behind stays so.
+   */
+  const lookThere = async (asTrusted: boolean, before?: { readonly carries: boolean }) => {
+    const profile = cdProfile(input.io, env, target, asTrusted);
     const kept = cdRelaunchArgs(input.launchArgs, target, input.getSessionId(), carriedRoute);
-    const carries = !profile.changed || (await startsThere(input.io, kept, target, profile.there));
+    const check = (args: readonly string[], on: CdRoute | undefined) => checkCdProvider({ args, route: on, current, target, env: profile.there, envHere: env });
+    const starts = async (): Promise<boolean> =>
+      folderProviderStarts(kept, target, profile.there, asTrusted) || ((await startsThere(input.io, kept, target, profile.there)) && check(kept, route).refusal === undefined);
+    const carries = !profile.changed || (before?.carries !== false && (await starts()));
     const carried = carries ? carriedRoute : ("none" as const);
     const args = cdRelaunchArgs(input.launchArgs, target, input.getSessionId(), carried);
-    return { profile, carried, provider: checkCdProvider({ args, route: carries ? route : undefined, current, target, env: profile.there, envHere: env }) };
+    return { profile, carries, carried, provider: check(args, carries ? route : undefined) };
   };
-  const { provider, profile: { there } } = await lookThere();
+  const first = await lookThere(!trusted);
+  const { provider, profile: { there } } = first;
   const stay = ({ reason, why }: { readonly reason: string; readonly why: string }): void =>
     say({ moved: false, reason, detail: why, target, current }, `  Not moved: ${why} This chat stays in ${current}.`);
   if (provider.refusal !== undefined) return stay(provider.refusal);
-  let saved = true;
+  let [saved, changed] = [true, false];
 
   // Directory trust for the target, as a launch there would ask.
   if (!trusted) {
-    const providers = projectProviderEntries(target, own); // read before the question: the answer covers what it shows
-    const answer = await askTrust(input, target, json, providers, provider.ask?.text);
+    const question = await readCdTrustQuestion(target, first.profile); // read before it is asked: the answer covers what it shows
+    const answer = await askTrust(input, json, question, first.carries, provider.ask?.text);
     if (answer !== "yes") {
       say(
         { moved: false, reason: answer === "no" ? "trust-declined" : "no-answer", target, current },
@@ -164,9 +171,7 @@ async function runCd(input: CdSlashCommandInput, rawTarget: string, json: boolea
       return;
     }
     try {
-      const gitRoot = resolveGitRoot(target);
-      recordDirectoryTrustDecision({ workspaceRoot: target, decision: "trusted", sessionId: input.getSessionId(), ...(gitRoot !== undefined ? { gitRoot } : {}), env: own });
-      saved = confirmProjectProviders({ workspaceRoot: target, entries: providers, save: true, env: own });
+      ({ saved, changed } = await saveCdTrust(question, input.io, env, input.getSessionId()));
     } catch (error) {
       say({ moved: false, reason: "trust-not-saved", detail: describeTrustPersistFailure(error), target, current }, `  Not moved: the trust decision for ${target} could not be saved (${describeTrustPersistFailure(error)}). This chat stays in ${current}.`);
       return;
@@ -182,8 +187,11 @@ async function runCd(input: CdSlashCommandInput, rawTarget: string, json: boolea
   }
   if (!saved && provider.ask !== undefined) return stay({ reason: "answer-not-saved", why: "your answer about its provider could not be saved, so the chat could not start there." });
   // The file may have changed while the question was open: the answer covers what the question showed.
-  const { profile, carried: routeThere, provider: after } = await lookThere();
+  const { profile, carries, carried: routeThere, provider: after } = await lookThere(false, first);
+  if (profile.name !== first.profile.name) return stay({ reason: "profile-changed", why: `the profile that ${target} names changed while the question was open. /cd again to go there; the chat there asks for trust if that profile does not trust the folder yet.` });
   if (after.refusal !== undefined) return stay(after.refusal);
+  if (changed && first.carries && !carries) return stay({ reason: "provider-changed", why: `what ${target} brings changed while the question was open, so your yes does not count for its provider. /cd again to go there on the ${profile.name} profile's own provider; the chat there asks for trust.` });
+  if (first.carries && !carries) return stay({ reason: "provider-not-started", why: `the provider of this chat does not start in the ${profile.name} profile there. /cd again to go there on that profile's own provider.` });
   if (after.waits === true || after.seen !== provider.seen) return stay({ reason: "provider-changed", why: `what ${target} says about the provider of this chat changed while the question was open; /cd again to see it.` });
 
   // Carry the conversation into the target folder's store.
@@ -216,9 +224,10 @@ async function runCd(input: CdSlashCommandInput, rawTarget: string, json: boolea
   );
 }
 
-async function askTrust(input: CdSlashCommandInput, target: string, json: boolean, providers: readonly ProjectProviderEntry[], runsOn?: string): Promise<CdAnswer> {
+async function askTrust(input: CdSlashCommandInput, json: boolean, { target, profile, providers, brings, content }: CdTrustQuestion, carries: boolean, runsOn?: string): Promise<CdAnswer> {
   const listed = providers.length > 0 ? ` Its .omega/models.json connects to: ${providers.map((entry) => printableText(projectProviderLine(entry))).join("; ")}.` : "";
-  const connects = `${listed}${runsOn !== undefined ? ` ${printableText(runsOn)}` : ""}`;
+  const runsAs = profile.changed || content !== undefined ? ` The chat runs in the ${profile.name} profile there${carries ? "" : ", on that profile's own provider"}.` : "";
+  const connects = `${brings.length > 0 ? ` It brings ${brings}.` : ""}${listed}${runsOn !== undefined ? ` ${printableText(runsOn)}` : ""}${runsAs}`;
   return askYesNo(
     input,
     json,

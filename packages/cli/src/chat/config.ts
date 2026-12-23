@@ -1449,10 +1449,12 @@ export class UnreadableConfigError extends Error {}
  *
  * A profile scopes credentials, spend and memory, so a project binds one only in a trusted directory and only to a
  * profile already registered; otherwise the saved or default profile applies and a `trust-withheld` diagnostic says so.
+ * `asTrusted` answers what a yes to the trust question would give; only a question about it may ask that.
  */
 export function resolveChatProfileEnvironment(
   workspaceRoot: string,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  asTrusted = false
 ): {
   readonly env: NodeJS.ProcessEnv;
   readonly profile: ChatProfileSelection;
@@ -1467,7 +1469,7 @@ export function resolveChatProfileEnvironment(
   for (const file of [projectChatConfigPath(workspaceRoot), path.join(workspaceRoot, ".omega", "config.json")]) {
     const project = pickChatConfig(readJsonFileSafely(file));
     if (project.profile === undefined) continue;
-    if (directoryTrustAllowsRelaxations({ workspaceRoot, env }) && getProfile(env, project.profile) !== undefined) {
+    if ((asTrusted || directoryTrustAllowsRelaxations({ workspaceRoot, env })) && getProfile(env, project.profile) !== undefined) {
       return {
         env: { ...env, [OMEGA_PROFILE_ENV]: project.profile },
         profile: { name: project.profile, source: "project" },

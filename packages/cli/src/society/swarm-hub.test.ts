@@ -92,6 +92,23 @@ describe("the planner's swarm hub client", () => {
     expect(hub.hub.results("alpha")).toHaveLength(1);
   }, 60_000);
 
+  it("knows the model error members wait with, until the model answers", async () => {
+    const client = await connect();
+    await client.enqueue(request("a"));
+    const answer = client.waitForResult(request("a"));
+    let tries = 0;
+    let known: string | undefined;
+    await work(async () => {
+      tries += 1;
+      if (tries === 1) throw Object.assign(new Error("bad gateway"), { status: 502 });
+      await expect.poll(() => (known = client.modelAway!()), { timeout: 5_000 }).toBeDefined();
+      return { output: "A", transcript: "" };
+    });
+    expect(known).toBe("bad gateway");
+    await expect(answer).resolves.toMatchObject({ artifact: "A" });
+    expect(client.modelAway!()).toBeUndefined();
+  }, 30_000);
+
   it("ends the item on the hub when the planner stops waiting", async () => {
     const client = await connect();
     await client.enqueue(request("a"));

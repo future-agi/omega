@@ -27,7 +27,7 @@ import { usePromptClock } from "./components/use-shown-ms.js";
 import { restoreTuiAfterStop, suspendTuiToShell } from "./suspend-to-shell.js";
 import { Composer, type ComposerSubmitOptions } from "./components/Composer.js"; import { modelArgSource } from "./slash-arg-sources.js";
 import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
-import { createEarlyText, createFormInputHold, EARLY_TEXT_KEPT, ERASED, FORM_TEXT_DROPPED, FORM_TEXT_KEPT, formOpening, KEY_LEFT_OUT } from "./form-command.js";
+import { createEarlyText, createFormInputHold, EARLY_TEXT_KEPT, ERASED, FORM_TEXT_DROPPED, FORM_TEXT_KEPT, formOpening, KEY_LEFT_OUT, maskSecretsWith } from "./form-command.js";
 import { joinedLines } from "./joined-lines.js";
 import { switchPasteMarkersOff, switchPasteMarkersOn } from "./paste-markers.js";
 import { QuickHelp } from "./components/QuickHelp.js";
@@ -146,7 +146,7 @@ import { isChatNativeEffortLevel } from "../model-effort-profile.js";
 import { modelAwareSlashArgChoices } from "./effort-slash-args.js";
 import type { ChatSessionSummary } from "../session-controls.js"; import { formatTranscriptTurnCount, resumedTurnCount } from "../transcript-turns.js";
 import { chatSessionLossLine, currentLiveChatSessionLoss, currentLiveChatSessionRef } from "../session-switch.js";
-import { sessionExitLine } from "../session-saves.js";
+import { sessionExitLine } from "../session-saves.js"; import { olderWindowExitNote } from "../live-sessions.js";
 import { renderKeybindings } from "./keybindings.js";
 import { editLineInEditor, type EditLineInEditorOptions } from "../input-source.js";
 import { clipboardEmptyMessage, readSystemClipboard, type TuiClipboardContent, type TuiClipboardReader } from "./clipboard.js";
@@ -622,6 +622,7 @@ const LiveWorkingIndicator = memo(function LiveWorkingIndicator({
   );
 });
 
+maskSecretsWith(redactSecretsInText);
 const EMPTY_LIVE_LAYOUT_SNAPSHOT = { streaming: "", thinking: undefined, statusLabel: undefined } as const;
 export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, speechArgs, speechFetch, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = () => readSystemClipboard({ env: env ?? process.env }), detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, composerDraftStore, fromTerminal = false, modelListEnv, keysWereTaken = false, initialSubmits, firstCtrlCAt, motionOverride, onRenderCrash }: ChatAppProps) {
   const remoteIdentity = controller.controllerIdentity?.kind === "remote"
@@ -2384,7 +2385,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           const loss = currentLiveChatSessionLoss();
           parts.push(loss === "record-removed"
             ? chatSessionLossLine(loss, liveSession.sessionId)
-            : sessionExitLine({ recordId: liveSession.recordId, resume: controller.resumeHint?.(liveSession) ?? `resume: omega chat --continue (or --session ${liveSession.sessionId})` }));
+            : sessionExitLine({ recordId: liveSession.recordId, resume: controller.resumeHint?.(liveSession) ?? `resume: omega chat --continue (or --session ${liveSession.sessionId})` }) + olderWindowExitNote(liveSession.sessionId));
         }
         // Zero turns: stay silent (line-mode parity) — nothing durable worth resuming, no claim to make.
       }
@@ -4274,9 +4275,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // `/model <vendor>`, `/model <vendor> <id>`, `/model <known-id>` and a shorthand of the active vendor
         // switch; anything else opens the picker with a note saying why (model-query.ts). A typed id used to reopen
         // the picker every time, so the picker's own "type a custom model id" row was a loop.
-        const target = resolveTypedModelTarget(modelQuery.target, state.modelOptions, undefined, state.status.vendor, (vendor) => overlayBackendUnavailable(vendor, env));
+        const target = resolveTypedModelTarget(modelQuery.target, state.modelOptions, undefined, state.status.vendor, (vendor) => overlayBackendUnavailable(vendor, env) ?? listedInBrokenRegistryFile(vendor, env));
         if (target.kind === "switch") {
-          dispatch({ type: "localEcho", text: line });
+          dispatch({ type: "localEcho", text: line }); const shadowed = shadowedProviderInUse(modelQuery.target ?? "", env); if (shadowed !== undefined) dispatch({ type: "system", text: shadowed });
           pickModelOrAskForKey(target.vendor, target.modelId, typedModelName(modelQuery.target, target.modelId), modelQuery.sessionOnly);
           return;
         }
@@ -7176,7 +7177,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
 // NT03: render a value-free command outcome plus the registry-owned refusal, never its cause.
 // Kept below the component so the unrelated model-picker hunk keeps its citation lines.
-import { formatUserMessageSanitizationNotice, isMcpCredentialAdmissionError, sanitizeUserMessageText } from "@omega/core"; import { memoryFileProblem } from "../../memory-file-problem.js";
+import { formatUserMessageSanitizationNotice, isMcpCredentialAdmissionError, redactSecretsInText, sanitizeUserMessageText } from "@omega/core"; import { memoryFileProblem } from "../../memory-file-problem.js";
 import { assertHeldSecretAdmission } from "../../connect/known-secret-values.js";
 
 function mcpCommandFailureText(error: unknown, code: string, action: string): string {
@@ -7242,3 +7243,5 @@ import { useFoundLogins } from "./use-found-logins.js";
 
 // Imported last (imports are hoisted) so the lines above keep their numbers.
 import { optionsWithoutRefusedKeys, withoutRefusedEnvKeys } from "../unnamed-model.js";
+import { listedInBrokenRegistryFile } from "../../connect/model-registry-problem.js"; // appended so no line above moves
+import { shadowedProviderInUse } from "../../connect/custom-provider-name.js"; // appended for the same reason

@@ -186,7 +186,7 @@ export function renderToolResultCard(result: ToolResult, options: ToolResultRend
   if (isDelegateName(result.name)) {
     const summary = stringField(content, "summary") ?? (content.ok === false ? stringField(content, "message") : undefined);
     const merged = stringField(content, "mergedArtifact");
-    const detail = summary ?? (merged !== undefined ? truncateText(oneLine(merged), 180) : "society completed");
+    const detail = summary ?? (merged !== undefined ? truncateText(oneLine(merged), 180) : delegationNotDone(content) ?? "society completed");
     return renderBoxedResult(detail);
   }
   if (result.name === "continue_task_tree") {
@@ -896,4 +896,10 @@ import { redactApprovalVisibleText, redactToolOutputText } from "./sensitive-tex
 /** What a tool printed, on a card: as {@link cardText}, but code that only names a credential stays as it is. */
 function outputText(text: string): string {
   return maskExternalText(text, { onScreen: true, shapes: redactToolOutputText });
+}
+
+/** Why a delegation did no work (a spent budget, a refused plan), or undefined when it did. */
+function delegationNotDone(content: JsonObject): string | undefined {
+  const error = content.ok === false ? stringField(content, "error") : undefined;
+  return error === undefined ? undefined : `not done · ${truncateText(oneLine(outputText(error)), 180)}`;
 }

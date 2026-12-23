@@ -418,7 +418,7 @@ async function readKeyFile(keyFile: string, noFollow = false): Promise<string> {
   if (noFollow) return await readKeyFileNoFollow(keyFile);
   const handle = await open(keyFile, CONFIGURED_KEY_READ_FLAGS); // a configured keyFile follows a symlink (a deployment secret mount); see `refuseConfiguredKeyFile`
   try {
-    const stats = await configuredKeyStats(keyFile, handle); if (typeof process.getuid === "function" && process.platform !== "win32") refuseSharedKeyFile(keyFile, stats);
+    const stats = await configuredKeyStats(keyFile, handle); if (typeof process.getuid === "function" && process.platform !== "win32") await refuseSharedKeyFile(keyFile, stats);
     return await handle.readFile("utf8");
   } finally {
     await handle.close();
@@ -426,9 +426,10 @@ async function readKeyFile(keyFile: string, noFollow = false): Promise<string> {
 }
 
 /** Throw when the keyfile's `stats` show group or other permission bits, or an owner other than the process user. */
-function refuseSharedKeyFile(keyFile: string, info: { readonly mode: number; readonly uid: number }): void {
+async function refuseSharedKeyFile(keyFile: string, info: { readonly mode: number; readonly uid: number }): Promise<void> {
   if (process.platform === "win32") return;
   if ((info.mode & 0o077) !== 0 || info.uid !== process.getuid?.()) {
+    if (info.uid === process.getuid?.() && await rightsAreFixed(keyFile)) throw new MemoryFileKeyError("key_invalid", KEY_ON_DISK_WITH_FIXED_RIGHTS, keyFile);
     throw new MemoryFileKeyError("key_invalid", "The memory key file is readable by other users or is owned by another user. Run chmod 600 on it (as its owner) before it is used.", keyFile);
   }
 }
@@ -572,7 +573,7 @@ import { readStoreFileDescriptor } from "../store-file-read.js"; import { readSt
  */
 async function readKeyFileNoFollow(keyFile: string): Promise<string> {
   const { bytes, stats } = await readStoreFileDescriptor(keyFile, { allowHardlink: false }).catch((refusal: unknown) => readKeyFileBeingPublished(keyFile, refusal));
-  if (typeof process.getuid === "function" && process.platform !== "win32") refuseSharedKeyFile(keyFile, stats);
+  if (typeof process.getuid === "function" && process.platform !== "win32") await refuseSharedKeyFile(keyFile, stats);
   return bytes.toString("utf8");
 }
 
@@ -659,5 +660,33 @@ async function keyFileText(published: string, key: Buffer): Promise<string> {
 /** A FAT disk gives every file the permissions it was mounted with. A key that others can read there would be refused at its next use, and with it the memory. */
 function refuseKeyOthersCanRead(keyFile: string, made: { readonly mode: number }): void {
   if (process.platform === "win32" || (made.mode & 0o077) === 0) return;
-  throw new MemoryFileKeyError("key_invalid", `This disk cannot keep the memory's key file private, so nothing was saved. Keep the memory on another disk, or give its key in ${MEMORY_FILE_KEY_ENV}.`, keyFile);
+  throw new MemoryFileKeyError("key_invalid", `This disk gives every file the same rights, so it cannot keep the memory's key file private, and nothing was saved. Keep the memory on an ordinary disk, or give it a key of your own in ${MEMORY_FILE_KEY_ENV}, the same one at every start: 32 bytes as base64, for example from \`openssl rand -base64 32\`.`, keyFile);
+}
+
+// ---- a disk that gives every file the same rights (FAT, NTFS): chmod changes nothing there ----
+const KEY_ON_DISK_WITH_FIXED_RIGHTS =
+  "The memory key file is on a disk that gives every file the same rights, so other users can read it and chmod does not change that. " +
+  `Nothing is lost. To use this memory, start Omega with ${MEMORY_FILE_KEY_ENV}="$(cat <key file>)", where <key file> is usually the name of the memory file with .key at its end, ` +
+  "or move both files to an ordinary disk and run chmod 600 on the key file there.";
+
+/**
+ * Whether the disk of the key file cannot keep a file private. A new empty file beside it is asked, and removed again;
+ * the key file itself is never changed, because another Omega may be reading it. Without an answer, the usual text is used.
+ */
+async function rightsAreFixed(keyFile: string): Promise<boolean> {
+  let probe: string | undefined;
+  try {
+    const name = path.join(path.dirname(await realpath(keyFile)), `.omega-rights-${randomBytes(12).toString("hex")}`);
+    const handle = await open(name, "wx", 0o600);
+    probe = name;
+    try {
+      return ((await handle.stat()).mode & 0o077) !== 0;
+    } finally {
+      await handle.close();
+    }
+  } catch {
+    return false;
+  } finally {
+    if (probe !== undefined) await rm(probe, { force: true }).catch(() => undefined);
+  }
 }

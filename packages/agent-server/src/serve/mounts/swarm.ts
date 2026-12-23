@@ -83,6 +83,10 @@ const SWEEP_MS = 1_000;
 /** The queue drops its settled history (the results keep it) after this many, or after a minute with any history. */
 const CHECKPOINT_SETTLED = 1_000;
 const CHECKPOINT_MS = 60_000;
+/** A worker counts as there for this long after its last poll or heartbeat: one whose model is away pauses for 60 s. */
+const WORKER_HEARD_MS = 90_000;
+/** How long another worker may take to come before a member that only another one can run fails. */
+const OTHER_WORKER_MS = 30_000;
 
 /** One member to queue: whose it is, what a worker needs to run it, and how often it may be tried. */
 export interface SwarmDispatchInput {
@@ -265,6 +269,13 @@ export interface SwarmHub {
     readonly error: string;
     readonly retryable?: boolean;
     readonly retryInMs?: number;
+    /** The worker could not run the member at all (its model is away): the member waits again, and no run is counted. */
+    readonly notRun?: boolean;
+    /**
+     * With `notRun`: this worker would only be refused again, so another one has to run the member. When there is none,
+     * the member fails with this error instead of waiting for ever.
+     */
+    readonly otherWorker?: boolean;
   }): WorkQueueItem;
   heartbeat(input: {
     readonly swarmId: string;
@@ -276,8 +287,12 @@ export interface SwarmHub {
       readonly ack?: readonly number[];
     }[];
   }): SwarmHeartbeat;
-  /** Settled members after the sequence `after`, in order: the first `limit` of them, or all. */
-  results(swarmId: string, after?: number, limit?: number): readonly SwarmResult[];
+  /** Settled members after the sequence `after`, in order. */
+  results(swarmId: string, after?: number): readonly SwarmResult[];
+  /** As `results`, each read when the caller gets to it, so a page of large answers is never held whole. */
+  eachResult(swarmId: string, after?: number): Iterable<SwarmResult>;
+  /** The model error of the member last handed back unrun, until a worker's model answers again. */
+  modelAway(swarmId: string): string | undefined;
   /** The answers a leased member's input names, in order, from the one at `from`: a page of them. No lease reads others. */
   answers(input: Omit<SwarmHeldLease, "workerId"> & { readonly from?: number }): readonly string[];
   appendEvent(swarmId: string, event: SocietyTreeStreamEvent): boolean;
@@ -811,6 +826,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
    */
   const settle = (item: WorkQueueItem): void => {
     kept.add(item.id);
+    handedBackBy.delete(item.id);
     const { meta } = decodeItem(item);
     const stopped = item.lastError === STOPPED;
     const added = results.add({ ...meta, squad: squadOf(meta) }, item, now(), stopped);
@@ -877,6 +893,15 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     }
     if (swept.length > 0) wake(swarm);
   };
+  const eachResult = (inputSwarmId: string, after = -1): Iterable<SwarmResult> => {
+    const id = swarmId(inputSwarmId);
+    if (!Number.isSafeInteger(after))
+      throw new SwarmHubError("invalid_request", 400, "after must be an integer.");
+    for (let shard = 0; shard < shardCount; shard += 1) settleUnkept(shardKey(id, shard));
+    return (function* () {
+      for (const settled of results.after(id, after)) yield resultOf(settled);
+    })();
+  };
   // Settled work leaves the queue once its result is kept, so its memory and its log follow the live work only.
   const checkpoint = (): void => {
     settleUnkept();
@@ -892,6 +917,46 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     if (settled || (now() - checkpointAt >= CHECKPOINT_MS && queue.listEvents().length > 0))
       checkpoint();
   };
+  /** The worker that last handed a member back unrun: it gets that member again only when it can have no other. */
+  const handedBackBy = new Map<string, string>();
+  /** By swarm, each worker heard from: when, its labels, and since when it can run nothing it takes. */
+  const heardWorkers = new Map<
+    string,
+    Map<string, { at: number; labels?: SwarmLeaseRequest["labels"]; refusedSince?: number }>
+  >();
+  const heard = (swarm: string, workerId: string, labels?: SwarmLeaseRequest["labels"]): void => {
+    const workers = heardWorkers.get(swarm) ?? new Map();
+    heardWorkers.set(swarm, workers);
+    if (!workers.has(workerId))
+      for (const [id, worker] of workers)
+        if (now() - worker.at > WORKER_HEARD_MS) workers.delete(id);
+    workers.set(workerId, { ...workers.get(workerId), at: now(), ...(labels ? { labels } : {}) });
+  };
+  /** Whether `workerId`, which can run nothing itself, had to wait long enough for another worker that can. */
+  const noOtherWorker = (meta: SwarmMeta, workerId: string): boolean => {
+    const workers = heardWorkers.get(meta.swarmId) ?? new Map();
+    const at = now();
+    const own = workers.get(workerId) ?? { at };
+    own.refusedSince ??= at;
+    workers.set(workerId, own);
+    for (const [id, worker] of workers) {
+      if (at - worker.at > WORKER_HEARD_MS) workers.delete(id);
+      else if (
+        worker.refusedSince === undefined &&
+        labelsMatch(meta.labels, worker.labels ?? meta.labels)
+      )
+        return false;
+    }
+    return at - own.refusedSince >= OTHER_WORKER_MS;
+  };
+  /** By swarm, why a member was last handed back unrun. */
+  const modelErrors = new Map<string, string>();
+  /** The worker's model read a member: whatever refused it before is over. */
+  const modelAnswered = (meta: SwarmMeta, holder: unknown): void => {
+    modelErrors.delete(meta.swarmId);
+    const worker = heardWorkers.get(meta.swarmId)?.get(String(holder));
+    if (worker !== undefined) delete worker.refusedSince;
+  };
   const findCandidate = (
     request: SwarmLeaseRequest,
     shards: readonly number[],
@@ -899,6 +964,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     | { readonly item: WorkQueueItem; readonly shard: number; readonly fence: number }
     | undefined => {
     let parking: SwarmParking | undefined;
+    let last: ReturnType<typeof findCandidate>;
     for (const shard of shards) {
       let fence: number;
       try {
@@ -926,10 +992,11 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
           parking.squads.has(squadOf(meta))
         )
           continue;
-        return { item, shard, fence };
+        if (handedBackBy.get(item.id) !== request.workerId) return { item, shard, fence };
+        last ??= { item, shard, fence };
       }
     }
-    return undefined;
+    return last;
   };
 
   interface Located {
@@ -1262,6 +1329,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       const waitMs = request.waitMs === undefined ? SWARM_LEASE_WAIT_MS : request.waitMs;
       if (typeof waitMs !== "number" || !Number.isFinite(waitMs))
         throw new SwarmHubError("invalid_request", 400, "waitMs must be a number.");
+      heard(id, workerId, request.labels ?? {});
       const deadline = now() + Math.min(SWARM_LEASE_WAIT_MS, Math.max(0, Math.floor(waitMs)));
       while (request.signal?.aborted !== true) {
         const candidate = findCandidate({ ...request, swarmId: id, workerId }, wantedShards);
@@ -1310,7 +1378,8 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     },
 
     complete(input): WorkQueueItem {
-      const { item } = heldLease(input);
+      const { item, meta } = heldLease(input);
+      modelAnswered(meta, item.leaseFence?.worker);
       const done = queue.complete(item.leaseId!, {
         now: now(),
         ...(input.result === undefined ? {} : { result: input.result }),
@@ -1323,16 +1392,25 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     fail(input): WorkQueueItem {
       const error = text(input.error, "error", 4096);
       const { item, meta } = heldLease(input);
+      const holder = item.leaseFence?.worker;
       const retryable =
         input.retryable === true &&
         ["lease_expired", "worker_lost", "worker_revoked"].some((reason) => error.includes(reason));
-      const failed = queue.fail(item.leaseId!, error, {
+      const again = {
         now: now(),
-        retryable,
         ...(input.retryInMs === undefined ? {} : { retryInMs: input.retryInMs }),
-      });
+      };
+      const waits =
+        input.notRun === true &&
+        !(input.otherWorker === true && noOtherWorker(meta, String(holder)));
+      if (waits) modelErrors.set(meta.swarmId, error);
+      else if (input.notRun !== true && !retryable) modelAnswered(meta, holder);
+      const failed = waits
+        ? queue.defer(item.leaseId!, error, again)
+        : queue.fail(item.leaseId!, error, { ...again, retryable });
       // A retried attempt is still running work; only a settled failure fails the member.
       if (failed.state === "queued") {
+        if (waits && typeof holder === "string") handedBackBy.set(failed.id, holder);
         boardRetry(failed);
         wake(meta.swarmId);
       } else {
@@ -1371,7 +1449,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
           lostLeases.push(lease.leaseId);
         }
       }
-      void workerId;
+      heard(id, workerId);
       return {
         renewed,
         lost: lostLeases.length,
@@ -1380,13 +1458,9 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       };
     },
 
-    results(inputSwarmId, after = -1, limit): readonly SwarmResult[] {
-      const id = swarmId(inputSwarmId);
-      if (!Number.isSafeInteger(after))
-        throw new SwarmHubError("invalid_request", 400, "after must be an integer.");
-      for (let shard = 0; shard < shardCount; shard += 1) settleUnkept(shardKey(id, shard));
-      return results.after(id, after, limit).map(resultOf);
-    },
+    results: (inputSwarmId, after) => [...eachResult(inputSwarmId, after)],
+    modelAway: (inputSwarmId) => modelErrors.get(swarmId(inputSwarmId)),
+    eachResult,
 
     answers({ from = 0, ...lease }): readonly string[] {
       const { item, meta } = heldLease(lease);
@@ -1831,10 +1905,9 @@ async function handleSwarm(
         throw new SwarmHubError("unauthorized", 401, "A hub operator credential is required.");
       context.req.resume();
       const after = new URLSearchParams(context.search ?? "").get("after");
-      const results = hub.results(
+      const results = hub.eachResult(
         id,
         after === null || after.trim() === "" ? -1 : Number(after),
-        RESULTS_PAGE.members,
       );
       if (context.res.headersSent === false)
         context.res.writeHead(200, {
@@ -1843,12 +1916,17 @@ async function handleSwarm(
           connection: "keep-alive",
         });
       let bytes = 0;
+      let members = 0;
       for (const result of results) {
         const event = `id: ${result.sequence}\nevent: result\ndata: ${JSON.stringify(result)}\n\n`;
         context.res.write(event);
         bytes += event.length;
-        if (bytes >= RESULTS_PAGE.bytes) break;
+        members += 1;
+        if (members >= RESULTS_PAGE.members || bytes >= RESULTS_PAGE.bytes) break;
       }
+      const error = hub.modelAway(id);
+      if (error !== undefined)
+        context.res.write(`event: model-away\ndata: ${JSON.stringify({ error })}\n\n`);
       context.res.end();
       return;
     }
@@ -1941,6 +2019,8 @@ async function handleSwarm(
         error: body.error as string,
         ...(body.retryable === undefined ? {} : { retryable: body.retryable as boolean }),
         ...(body.retryInMs === undefined ? {} : { retryInMs: body.retryInMs as number }),
+        ...(body.notRun === undefined ? {} : { notRun: body.notRun as boolean }),
+        ...(body.otherWorker === undefined ? {} : { otherWorker: body.otherWorker as boolean }),
       });
       jsonResponse(context, 200, { item: publicItem(item) });
       return;

@@ -1,4 +1,4 @@
-import { readTuiExitEpilogue } from "./exit-epilogue.js";
+import { createTuiExitLines } from "./exit-epilogue.js";
 import { writeFileSync, writeSync } from "node:fs";
 import path from "node:path";
 import { render } from "ink";
@@ -385,7 +385,7 @@ export interface TuiLifecycleCleanupOptions {
   /** Stop Ink while it still owns the alternate screen, before restoring the shell. */
   readonly freezeRenderer?: () => void;
   /** Print terminal-owned output after restoration, never through a live Ink renderer. */
-  readonly afterRestore?: () => void;
+  readonly afterRestore?: () => void; /** The last thing before the process ends, after the bounded shutdown when there is time for one. */ readonly beforeExit?: () => void;
   /** Also disable mouse reporting and bracketed paste ({@link TUI_INPUT_MODES_RESTORE}); set on a real TTY. */
   readonly restoreInputModes?: boolean; readonly restoreKeyboardEnhance?: () => boolean;
   readonly process?: TuiLifecycleProcess;
@@ -453,11 +453,13 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
     try { options.afterRestore?.(); } catch { /* a detached terminal must not prevent shutdown */ }
     void shutdown();
   };
+  const lastWords = (): void => { try { options.beforeExit?.(); } catch { /* the terminal may already be gone */ } };
+  const onExit = (): void => { cleanup(); lastWords(); };
   const dispose = (): void => {
     for (const [signal, listener] of Object.entries(listeners) as Array<[TuiTerminationSignal, () => void]>) {
       processRef.removeListener(signal, listener);
     }
-    processRef.removeListener("exit", cleanup); stopWatchingInput(); endOnClosedTerminal(undefined);
+    processRef.removeListener("exit", onExit); stopWatchingInput(); endOnClosedTerminal(undefined);
   };
   const terminate = (code: number): void => {
     if (terminating) return;
@@ -466,7 +468,7 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
     const requestedTimeout = options.shutdownTimeoutMs ?? (pendingChatRelaunch()?.restart !== undefined ? RESTART_SHUTDOWN_TIMEOUT_MS : TUI_SHUTDOWN_TIMEOUT_MS);
     const timeoutMs = Number.isFinite(requestedTimeout) ? Math.max(0, requestedTimeout) : TUI_SHUTDOWN_TIMEOUT_MS;
     void awaitBounded(shutdown(), pendingChatRelaunch() === undefined ? timeoutMs : Math.max(timeoutMs, RELAUNCH_SHUTDOWN_TIMEOUT_MS)).then(() => {
-      dispose(); if (options.output.writableLength && !options.alternateScreen) writeTerminalRestore(options.output, "\r\n\x1b[J"); // the rest is dropped, so the shell's prompt would stand behind half a line
+      dispose(); lastWords(); if (options.output.writableLength && !options.alternateScreen) writeTerminalRestore(options.output, "\r\n\x1b[J"); // the rest is dropped, so the shell's prompt would stand behind half a line
       (options.terminate ?? ((exitCode: number) => process.exit(exitCode === 0 ? relaunchChatAfterTuiExit() ?? exitCode : exitCode)))(code); // /cd restarts the chat in its new folder
     });
   };
@@ -480,7 +482,7 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
   }
   // An uncaught exception skips every signal path but still emits `exit`; only synchronous work
   // runs there, which is exactly what the terminal restore is.
-  processRef.once("exit", cleanup); const stopWatchingInput = whenTerminalIsGone(options.input, listeners.SIGHUP); endOnClosedTerminal(listeners.SIGHUP); // a failed write can come before the signal, and more follow it
+  processRef.once("exit", onExit); const stopWatchingInput = whenTerminalIsGone(options.input, listeners.SIGHUP); endOnClosedTerminal(listeners.SIGHUP); // a failed write can come before the signal, and more follow it
   return {
     cleanup,
     shutdown,
@@ -868,16 +870,16 @@ export async function prepareChatTuiLaunch(
   else silenceTerminalTitle();
   const originalStop = controller.stop.bind(controller);
   let unmountRenderer: (() => void) | undefined = hooks?.existingUnmount;
-  let exitText = "";
+  const exitLines = createTuiExitLines(controller, (text) => { out.write(text); }, () => { const live = currentLiveChatSessionRef(); return live !== undefined && (transcriptSaveIsOpen(live.recordId) || olderWindowExitNote(live.sessionId) !== ""); });
   const lifecycle = installTuiLifecycleCleanup({
     controller: { stop: originalStop, ...(controller.shutdown !== undefined ? { shutdown: controller.shutdown.bind(controller) } : {}) },
     freezeRenderer: () => {
       try {
-        exitText = pendingChatRelaunch()?.restart !== undefined ? "" : readTuiExitEpilogue(controller); // a restart comes right back
+        if (pendingChatRelaunch()?.restart === undefined) exitLines.hold(); // a restart comes right back
         unmountRenderer?.();
       } finally { terminalTitle?.close((sequence) => writeTerminalRestore(out, sequence)); } // every exit path (/exit, Ctrl-C, a signal, a crash) gets the terminal's own title back, even when the renderer throws
     },
-    afterRestore: () => { if (exitText.length > 0) out.write(exitText); },
+    afterRestore: exitLines.printSettled, beforeExit: exitLines.print,
     output: out,
     input: process.stdin,
     alternateScreen: altScreen,
@@ -973,10 +975,12 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
 }
 
 // (appended so no line above moves): the live session view and the `/cd` relaunch.
-import { anotherChatNotice, liveSessionMessagingEnabled, registerLiveSession } from "../live-sessions.js";
+import { anotherChatNotice, liveSessionMessagingEnabled, olderWindowExitNote, registerLiveSession } from "../live-sessions.js";
 import { createOperatorChannel, operatorSocketPath, type OperatorChannel } from "./operator-channel.js";
 import { pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "../chat-relaunch.js";
 import { commandOwnsProcess } from "../../bin-process.js";
+import { transcriptSaveIsOpen } from "../session-saves.js";
+import { currentLiveChatSessionRef } from "../session-switch.js";
 
 /** The live entry of this full-screen chat, closed before a `/cd` relaunch so the old folder's row is gone first. */
 let tuiLiveSession: ReturnType<typeof registerLiveSession> | undefined;

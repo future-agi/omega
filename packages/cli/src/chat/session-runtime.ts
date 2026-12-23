@@ -134,6 +134,8 @@ export interface RenderChatSessionStartOptions {
   readonly previousRoute?: ChatSessionRoute | undefined;
   /** Another running chat has this session open (live-sessions.ts `sessionOpenElsewhereNote`). */
   readonly openElsewhereNote?: string | undefined;
+  /** An older version wrote over turns of this session (session-controls.ts `turnsRemovedNote`). */
+  readonly turnsRemovedNote?: string | undefined;
   /** Why this session has no saved record (save-failure.ts); printed before the first turn. */
   readonly notSavedReason?: string | undefined;
 }
@@ -435,6 +437,7 @@ export function renderChatSessionStart(options: RenderChatSessionStartOptions): 
       writeOut(options.io, `  ${sessionNotSavedNotice(options.notSavedReason)}\n`);
     }
     if (options.openElsewhereNote !== undefined) writeOut(options.io, `  ${options.openElsewhereNote}\n`);
+    if (options.turnsRemovedNote !== undefined) writeOut(options.io, `  ${options.turnsRemovedNote}\n`);
     if (resumedSomething(options)) {
       if (options.routeNote !== undefined) writeOut(options.io, `  ${options.routeNote}\n`);
       writeOut(options.io, renderResumeMarker(options.sessionId, resumeTurnCount(options), options.durableRunId));

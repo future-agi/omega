@@ -718,3 +718,23 @@ export function checkBrowser(probe: DoctorBrowserProbe | undefined): DoctorCheck
   }
   return { ...base, status: "ok", measured: `ready: playwright ${probe.playwrightVersion} · ${executable}` };
 }
+
+// ── the model registry files (models.json) ───────────────────────────────────────────────────────
+
+/** A models.json with an error, of which nothing applies; undefined when every one is valid. Chat starts without it, so it is a warning. */
+export function checkModelRegistry(files: readonly OverlayFileState[]): DoctorCheckResult | undefined {
+  const broken = files.filter((file) => file.errors.length > 0);
+  if (broken.length === 0) return undefined;
+  return {
+    id: "model-registry",
+    group: "model",
+    label: "models.json",
+    status: "warn",
+    measured: broken.map((file) => `nothing in ${file.path} applies: ${registryFileErrors(file)}`).join(" · "),
+    expected: "every models.json is valid",
+    fixHint: "correct the file, then check it with omega models validate"
+  };
+}
+
+import type { OverlayFileState } from "../connect/model-registry-overlay.js";
+import { registryFileErrors } from "../connect/model-registry-problem.js";

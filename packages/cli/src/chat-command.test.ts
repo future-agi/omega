@@ -1160,7 +1160,7 @@ describe("chatCommand (X6 cost/token display)", () => {
     });
     expect(out.text()).toContain("1000 tok in · 500 out");
     expect(out.text()).not.toContain("~$");
-    expect(out.text()).toMatch(/price unknown for this model/);
+    expect(out.text()).toMatch(/no list price known for some-unknown-model-x/);
   });
 
   it("--json includes a sentinel alert when the configured token budget is exceeded", async () => {

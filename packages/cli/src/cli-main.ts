@@ -6289,6 +6289,7 @@ async function swarmWorker(
       signal: stop.signal,
       // Claude Code (and the fake) take a member's whole input when it starts; only the harness runtime can add a note later.
       steerable: !hasFlag(args, "--code-worker") && !hasFlag(args, "--fake-executor"),
+      onModel: (message) => process.stderr.write(`${message}\n`),
       runMember
     });
     printSwarmWorkerResult(result, hasFlag(args, "--json"));
@@ -9210,7 +9211,8 @@ function printWorkerResult(input: {
 }
 
 function swarmWorkerExitCode(result: SwarmWorkerResult): number {
-  return result.stoppedReason === "unauthorized" || result.runs.some((run) => run.status !== "completed") ? 1 : 0;
+  const runs = result.runs.filter((run) => run.status !== "handed-back");
+  return result.stoppedReason === "unauthorized" || runs.some((run) => run.status !== "completed") || (runs.length === 0 && result.runs.length > 0) ? 1 : 0;
 }
 
 function printSwarmWorkerResult(result: SwarmWorkerResult, json: boolean): void {

@@ -193,7 +193,7 @@ describe("text that comes together with a command", () => {
     expect(frames.join("\n")).not.toContain(FORM_TEXT_DROPPED.slice(0, 40));
   });
 
-  it("other terminal: the box gets none of it when the command waits for its own Enter", async () => {
+  it("other terminal: the box keeps it below the command, which waits for its own Enter", async () => {
     const { stdin, messages, saved, frames } = await open();
     for (const read of ["/theme\r", "\r", TYPED.slice(0, 9), TYPED.slice(9), "\r"]) {
       stdin.write(read);
@@ -201,16 +201,16 @@ describe("text that comes together with a command", () => {
     }
     await pause(250);
     expect(messages).toEqual([]);
-    expect(frames.join("\n") + saved.join("\n")).not.toContain(TYPED.slice(9));
+    expect(saved.at(-1)).toBe(`/theme\n${TYPED}\n`);
     stdin.write("\r");
     await vi.waitFor(() => expect(frames.at(-1)).toContain("live preview"));
     await pause(150);
     stdin.write("\u001b");
-    await pause(250);
-    stdin.write("a message");
+    await vi.waitFor(() => expect(frames.at(-1)).toContain(`› ${TYPED}`));
     await pause(150);
+    expect(messages).toEqual([]);
     stdin.write("\r");
-    await vi.waitFor(() => expect(messages).toEqual(["a message"]));
+    await vi.waitFor(() => expect(messages.map((text) => text.trim())).toEqual([TYPED]));
   });
 
   it("other terminal: what is typed after the waiting command is not a part of it", async () => {

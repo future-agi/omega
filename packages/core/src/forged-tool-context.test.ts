@@ -29,6 +29,7 @@ import {
   compileImplementation,
   createFullAccessAgentToolkit,
   createOmega,
+  createSandboxCapabilityRunner,
   defineTool,
   executeForgedToolInSandbox,
   makeForgedToolRecord,
@@ -336,11 +337,12 @@ describe("a forged node body in the sandbox starts with --disallow-code-generati
   it("the sandbox's recorded command line for a forged node body carries both flags", async () => {
     const node = recording(() => '{"sum":3}');
     await executeForgedToolInSandbox(node.sandbox, { runtime: "sandbox", language: "node" }, "function tool(i) { return { sum: i.a + i.b }; }", { a: 1, b: 2 });
-    expect(node.runs).toHaveLength(1);
-    expect(node.runs[0]!.command).toBe("node");
-    expect(node.runs[0]!.args?.[0]).toBe(FLAG);
-    expect(node.runs[0]!.args?.[1]).toBe(NO_WASM);
-    expect(node.runs[0]!.args?.[2]).toMatch(/^__omega_forge_tool-[0-9a-f]{16}\.mjs$/);
+    const bodies = node.runs.filter((run) => run.args?.includes("-e") !== true);
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]!.command).toBe("node");
+    expect(bodies[0]!.args?.[0]).toBe(FLAG);
+    expect(bodies[0]!.args?.[1]).toBe(NO_WASM);
+    expect(bodies[0]!.args?.[2]).toMatch(/^__omega_forge_tool-[0-9a-f]{16}\.mjs$/);
 
     // A pure body moved out of process (pureBodiesInSandbox): every node run of its tests, its probe and its calls.
     const pure = recording((cmd) => (cmd.env?.["OMEGA_FORGE_INPUT"] ?? "").includes('"ab"') ? '{"text":"AB","hostMark":"undefined"}' : '{"text":"XYZ","hostMark":"undefined"}');
@@ -386,6 +388,8 @@ describe("a forged node body in the sandbox starts with --disallow-code-generati
     expect((await forgeWith("function tool(input) { return { n: input.n * 2 }; }", tests).forge({ capability: "double", reason: "x", turn: 1 })).adopted).toBe(true);
   }), 60_000);
 
+  /** Where this test's own node rejects --no-expose-wasm, the sandbox's node is asked before the first body. */
+  const asksFirst = Number(process.versions.node.split(".")[0]) >= 24;
   /** A node 24+ stand-in: it rejects --no-expose-wasm as node does; `jitlessProbe` is what its WebAssembly probe prints. */
   const rejectingNode = (jitlessProbe: string): { sandbox: Sandbox; runs: SandboxRunCommand[] } => {
     const runs: SandboxRunCommand[] = [];
@@ -408,6 +412,7 @@ describe("a forged node body in the sandbox starts with --disallow-code-generati
     };
     return { sandbox, runs };
   };
+  const probes = (runs: SandboxRunCommand[]) => runs.filter((run) => run.args?.includes("-e") === true).map((run) => run.args!.slice(0, 2));
   const bodyRuns = (runs: SandboxRunCommand[]) => runs.filter((run) => /\.mjs$/.test(run.args?.at(-1) ?? "")).map((run) => run.args!.slice(0, -1));
 
   it("a node that rejects --no-expose-wasm runs the body with --jitless once its probe shows no WebAssembly, asked once per sandbox", async () => {
@@ -415,9 +420,49 @@ describe("a forged node body in the sandbox starts with --disallow-code-generati
     const body = "function tool(input) { return { ran: true }; }";
     expect(await executeForgedToolInSandbox(node.sandbox, NODE_SPEC, body, {})).toEqual({ ran: true });
     expect(await executeForgedToolInSandbox(node.sandbox, NODE_SPEC, body, {})).toEqual({ ran: true });
-    // The first call's --no-expose-wasm start that node refused, then --jitless; the probe ran once, before the body.
-    expect(bodyRuns(node.runs)).toEqual([[FLAG, NO_WASM], [FLAG, "--jitless"], [FLAG, "--jitless"]]);
-    expect(node.runs.filter((run) => run.args?.includes("-e") === true).map((run) => run.args!.slice(0, 2))).toEqual([[FLAG, "--jitless"]]);
+    // One start for each call where the sandbox was asked first; else the first call also has the start node refused.
+    expect(bodyRuns(node.runs)).toEqual([...(asksFirst ? [] : [[FLAG, NO_WASM]]), [FLAG, "--jitless"], [FLAG, "--jitless"]]);
+    expect(probes(node.runs)).toEqual([[FLAG, NO_WASM], [FLAG, "--jitless"]]);
+  });
+
+  it("asks once for a sandbox whose calls each carry a stop signal", async () => {
+    const node = rejectingNode("undefined,undefined");
+    const runner = createSandboxCapabilityRunner(node.sandbox);
+    const code = { toolName: "t", description: "t", inputSchema: { type: "object" }, tests: [], code: "function run(){ return { ran: true }; }" };
+    for (let i = 0; i < 3; i++) expect(await runner.run(code, {}, { signal: new AbortController().signal })).toEqual({ ran: true });
+    expect(probes(node.runs)).toEqual([[FLAG, NO_WASM], [FLAG, "--jitless"]]);
+    expect(bodyRuns(node.runs)).toHaveLength(asksFirst ? 3 : 4);
+  });
+
+  it("a body in a real sandbox runs once, also when it ends with node's exit code and words for a flag it does not know", async () => withThisNode(async () => {
+    for (const [end, answer] of [
+      ["return 1;", /^1$/],
+      [`process.stderr.write("node: bad option: ${NO_WASM}\\n"); process.exit(9);`, /tool exited 9: node: bad option/],
+    ] as const) {
+      const sandbox = realSandbox();
+      const log = join(roots.at(-1)!, "ran.txt");
+      const body = `import fs from "node:fs"; function tool(input) { fs.appendFileSync(input.log, "ran\\n"); ${end} }`;
+      const got = await executeForgedToolInSandbox(sandbox, NODE_SPEC, body, { log }).then(String, (error: Error) => error.message);
+      expect(readFileSync(log, "utf8")).toBe("ran\n");
+      expect(got).toMatch(answer);
+    }
+  }), 60_000);
+
+  it("a sandbox that refuses Omega's question still runs each body once, and is not asked again", async () => {
+    const node = recording(() => '{"ran":true}');
+    const runs: SandboxRunCommand[] = [];
+    let asked = 0;
+    const refusing: Sandbox = { ...node.sandbox, async run(cmd) {
+      if (cmd.args?.includes("-e") === true) {
+        asked++;
+        throw new Error("not allowed here");
+      }
+      runs.push(cmd);
+      return node.sandbox.run(cmd);
+    } };
+    for (let i = 0; i < 2; i++) expect(await executeForgedToolInSandbox(refusing, NODE_SPEC, "function tool(input) { return { ran: true }; }", {})).toEqual({ ran: true });
+    expect(bodyRuns(runs)).toEqual([[FLAG, NO_WASM], [FLAG, NO_WASM]]);
+    expect(asked).toBe(asksFirst ? 1 : 0);
   });
 
   it("a body that ran and failed with node's flag words on stderr is its own failure: it runs once, never again with --jitless", async () => {
@@ -433,7 +478,7 @@ describe("a forged node body in the sandbox starts with --disallow-code-generati
     };
     await expect(executeForgedToolInSandbox(ran, NODE_SPEC, "function tool(input) { return input; }", {})).rejects.toThrow(/^forge-sandbox: tool exited 1: Error: bad option/);
     expect(bodyRuns(runs)).toEqual([[FLAG, NO_WASM]]);
-    expect(runs.some((run) => run.args?.includes("-e") === true)).toBe(false);
+    expect(probes(runs)).toEqual(asksFirst ? [[FLAG, NO_WASM]] : []);
   });
 
   it("a node that rejects --no-expose-wasm and keeps WebAssembly with --jitless runs no forged body: refused by name, no test passes (a throws test too), one warning", async () => {

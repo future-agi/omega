@@ -119,14 +119,14 @@ export function createDelegateSocietyWiring(): ChatDelegateSocietyWiring {
   let streamSink: ((event: SocietyTreeStreamEvent) => void) | undefined;
   let toolResultSink: ((event: SocietyMemberToolEvent) => void) | undefined;
   let signal: (() => AbortSignal | undefined) | undefined;
-  let taskTreeHooks: (() => SocietyLaneTreeHooks | undefined) | undefined;
+  let taskTreeHooks: (() => SocietyLaneTreeHooks | undefined) | undefined; let sessionBudget: (() => SocietySpendSession | undefined) | undefined;
   return {
     attachMemberBinding(next) { binding = next; },
     attachSocietyTreeSink(next) { treeSink = next; },
     attachSocietyStreamSink(next) { streamSink = next; },
     attachMemberToolResultSink(next) { toolResultSink = next; },
     attachSignal(next) { signal = next; },
-    attachTaskTreeHooks(next) { taskTreeHooks = next; },
+    attachTaskTreeHooks(next) { taskTreeHooks = next; }, attachSessionBudget(next) { sessionBudget = next; }, sessionBudget: () => sessionBudget?.(),
     memberBinding: () => (typeof binding === "function" ? binding() : binding),
     societyTreeSink: () => treeSink,
     societyStreamSink: () => streamSink,
@@ -341,6 +341,7 @@ export function createCooperativeDelegateSocietyTool(
       const toolResultSink = wiring?.memberToolResultSink();
       const binding = wiring?.memberBinding(); const level = delegationLevel.getStore() ?? 0;
       const lanes = new Map<string, string>(); // each member's answer, and the part it is for
+      const budget = delegationBudget(wiring?.sessionBudget()); const spent = budget.reason(); if (spent !== undefined) return notStarted(spent);
       const runner = binding === undefined
         ? undefined
         : createToolCapableSocietyMemberRunner({
@@ -374,7 +375,7 @@ export function createCooperativeDelegateSocietyTool(
         ...(bridge !== undefined || streamSink !== undefined
           ? { onSocietyEvent: (event: SocietyTreeStreamEvent) => { bridge?.onTreeStreamEvent(event); streamSink?.(event); } }
           : {}),
-        ...(turnSignal !== undefined ? { signal: turnSignal } : {}),
+        ...(turnSignal !== undefined ? { signal: turnSignal } : {}), getWorkBlockReason: budget.reason, onNodeDiagnostic: budget.plan.observe,
         ...(laneHooks !== undefined
           ? {
               beforeNode: laneHooks.beforeNode,
@@ -385,9 +386,9 @@ export function createCooperativeDelegateSocietyTool(
           : {}),
       });
       // A member of this society that may nest (the binding's `nestingDepth`) starts its own delegation one level down.
-      const result = await delegationLevel.run(level + 1, () => nestedDelegationRun(binding, level, () => withSocietyModelRetry(() => engineTool.execute(input, context))));
+      const result = await delegationLevel.run(level + 1, () => nestedDelegationRun(binding, level, () => withSocietyModelRetry(() => engineTool.execute(input, context), budget.limited), budget.limited));
       bridge?.finish(result);
-      return await fitDelegationAnswer(result, context, lanes);
+      return await fitDelegationAnswer(budget.named(result), context, lanes);
     },
   };
   return tool;
@@ -427,11 +428,12 @@ function nestedDelegationRun<T>(
   binding: DelegateSocietyMemberBinding | undefined,
   level: number,
   run: () => T | Promise<T>,
+  startedTeamsFirst: boolean,
 ): T | Promise<T> {
   if (level > 0) return run();
   const width = resolveDelegateSocietyMaxConcurrentSubtasks();
   const shared = binding?.nestingDepth !== undefined || (process.env[OMEGA_SOCIETY_FAN_OUT_CONCURRENCY_ENV] ?? "").trim() !== "";
-  return createSocietyRunLimiter(shared ? width : 4 * width).run(async () => run());
+  return createSocietyRunLimiter(shared ? width : 4 * width, { startedTeamsFirst }).run(async () => run());
 }
 
 // Imports for the run-wide member limit, here so the lines above do not move.
@@ -468,3 +470,51 @@ import { withSocietyModelRetry } from "../society/society-model-retry.js";
 import { resolveSocietyTurnMaxWallClockMs } from "../society/society-turn.js";
 import { fitDelegationAnswer } from "./delegate-society-answer.js";
 import { textStart } from "../society/text-start.js";
+import type { SocietySpendSession } from "../society/society-usage-ledger.js";
+import { createSocietyPlanLog } from "../society/unfinished-parts.js";
+
+/** The session's budgets, merged into the `ChatDelegateSocietyWiring` declared above (declared here so the cited lines keep their numbers). */
+export interface ChatDelegateSocietyWiring {
+  /**
+   * Attach the session a delegation spends in as a LAZY GETTER (the chat makes it after its tools). Past
+   * `--token-budget` or `--cost-budget-usd` a delegation, at any depth, starts no further member. Its calls are
+   * counted where the chat meters them, so its `add` is not called.
+   */
+  attachSessionBudget(session: () => SocietySpendSession | undefined): void;
+  sessionBudget(): SocietySpendSession | undefined;
+}
+
+/** What one delegation asks the session's budgets, and what it left undone when one stopped it. */
+function delegationBudget(session: SocietySpendSession | undefined) {
+  const plan = createSocietyPlanLog();
+  let stop: string | undefined;
+  return {
+    limited: session?.limited === true,
+    plan,
+    /** Asked before each piece of work; undefined while the session is within its budgets, and always without one. */
+    reason: (): string | undefined => (stop ??= session?.blockReason({ inputTokens: 0, outputTokens: 0 })),
+    /** `result` with the budget that stopped the delegation and the parts it did not do, when one did. */
+    named: (result: JsonValue): JsonValue => {
+      if (stop === undefined || typeof result !== "object" || result === null || Array.isArray(result)) return result;
+      const notDone = plan.unfinished().map(({ part }) => part);
+      // The budget can also be reached by the last part itself: then nothing was stopped.
+      if (notDone.length === 0 && (result as Record<string, JsonValue>)["ok"] === true) return result;
+      session?.stopped?.(stop);
+      return {
+        ...result,
+        stoppedBy: stop,
+        budgetNote: notDone.length > 0 ? `This delegation stopped at the ${stop}. What its members finished is in this result; ${notDone.length} part${notDone.length === 1 ? " is" : "s are"} not done (notDone). Tell the user so.` : `The ${stop} is used up, and no further member starts. What its members finished is in this result. Tell the user so.`,
+        ...(notDone.length > 0 ? { notDone } : {}),
+      };
+    },
+  };
+}
+
+/** The answer of a delegation that the session has no budget left for. */
+function notStarted(reason: string): JsonValue {
+  return {
+    ok: false,
+    stoppedBy: reason,
+    error: `No member was started: the ${reason} is used up. Answer from what you have, and tell the user that the work was not delegated.`,
+  };
+}

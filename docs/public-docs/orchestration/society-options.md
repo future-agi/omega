@@ -2428,6 +2428,8 @@ export function lanes(result: DelegationResult): string[] {
 | `admissionMaxChildren` | `number` | No | `DELEGATE_SOCIETY_ADMISSION_MAX_CHILDREN` | The most children one admitted fan-out accepts: any whole number of at least 2, or Infinity (default `DELEGATE_SOCIETY_ADMISSION_MAX_CHILDREN`, 8). |
 | `maxAgents` | `number` | No | `12` | The largest `maxAgents` a call may ask for: any whole number of at least 2, or Infinity (default `DELEGATE_SOCIETY_MAX_AGENTS`, 12). Set, it is also how many members a team may seat and how many child teams it may run (never fewer than 5), so a call's `maxAgents` seats that many members, with no limit for Infinity; how many work at once and the run's budgets bound it. Unset, a team seats at most 5 members (or as many as it has roles) and runs at most 5 child teams, as before. |
 | `maxRoles` | `number` | No | `8` | The most roles a society may be given, through `defaultRoles` or a call's `roles`: any whole number of at least 1, or Infinity (default `DELEGATE_SOCIETY_MAX_ROLES`, 8). |
+| `getWorkBlockReason` | `RunSocietyTreeOptions["getWorkBlockReason"]` | No | — | Asked before each piece of work: a reason, such as a spent budget, starts no further member, call or team (`RunSocietyTreeOptions.getWorkBlockReason`). Work that is running already is not cut off, and what the members made is in the result. A society that a member's own delegation starts asks it too. |
+| `onNodeDiagnostic` | `RunSocietyTreeOptions["onNodeDiagnostic"]` | No | — | Each society's own result as it settles (`RunSocietyTreeOptions.onNodeDiagnostic`), with the state of every lane. |
 
 <!-- /fields -->
 
@@ -3268,9 +3270,11 @@ The limits (`packages/core/src/society-tree.ts:2487-2529`) and the seed rule (`p
 
 A helper grown for a missing capability or a repeated failure class (`add-specialist`) is a specialist. Its one role is for the work the node left unmet, named by one call on `runtimeOptions.workerProvider` (else a `decompositionProvider` model, else called `specialist`). The whole candidate pool bids for it, with the candidates the node did not seat first, and the helper's goal is the unmet part, with the node's goal as context only. The growth event carries `specialistRole`, `specialistRoleDescription`, `specialistRoleSource` and `outsiderIds`. When the budget is spent or the time is up before the helper is named, the node adds none and keeps what it finished.
 
+A node that finished some parts of its plan and not others keeps that plan. The helper gets the finished answers and runs only the open parts, each as it was written, with no planning or naming call. A part is planned again, that part alone, when running it as written would not help: its answer was not accepted, its change to the work directory was not merged, its model refused the request itself, or it failed in the helper too. A fixed plan (`decompositionAuthority: "fixed"`) is never planned again: its open parts run as they are written. An answer to a part that is open again stays in the merged text, marked as an earlier one, until a later answer replaces it. When every part is done and only the integrating step or the completion check failed, the helper plans the goal anew. The helper's `SocietyRunResult.continues` names the run it went on from and the parts it was given, and the growth event carries `partsOpen` and `partsKept`.
+
 No grown helper is wider than its parent:
 
-- `steps`: half the parent's, rounded up;
+- `steps`: half the parent's, rounded up, or one for each open part of the parent's plan when that is more, and never more than the parent's;
 - tokens: half the parent's, clipped to what the parent has left after naming the helper, and no helper when nothing is left;
 - deadline: the tree's one deadline, and none of its lanes starts after it;
 - tools and scope: the parent's runtime options (the same tools, `memberApproval`, tenant and shared memory) and its `authorityScope`.

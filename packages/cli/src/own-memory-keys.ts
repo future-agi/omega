@@ -65,7 +65,9 @@ function ownKeysPath(env: NodeJS.ProcessEnv): string {
 const notedHere = new Set<string>();
 /** Whether this user's Omega made the key in `keyFile`; with `folder`, whether it was noted for that project ({@link noteOwnMemoryKey}). */
 export function isOwnMemoryKey(keyFile: string, env: NodeJS.ProcessEnv, folder?: string): boolean {
-  const line = keyLine(keyFile, folder);
+  return isNoted(keyLine(keyFile, folder), env);
+}
+function isNoted(line: string | undefined, env: NodeJS.ProcessEnv): boolean {
   if (line === undefined) return false;
   if (notedHere.has(`${ownKeysPath(env)}\0${line}`)) return true;
   try {
@@ -77,8 +79,10 @@ export function isOwnMemoryKey(keyFile: string, env: NodeJS.ProcessEnv, folder?:
 
 /** Writes down that this user's Omega made the key in `keyFile`. Never throws: a key that cannot be written down is known to this process only, and the next one waits for the trust of its folder. With `folder`, only for the project there: a key that git tracks also comes with every other copy. */
 export function noteOwnMemoryKey(keyFile: string, env: NodeJS.ProcessEnv, folder?: string): void {
-  const line = keyLine(keyFile, folder);
-  if (line === undefined || isOwnMemoryKey(keyFile, env, folder)) return;
+  note(keyLine(keyFile, folder), env);
+}
+function note(line: string | undefined, env: NodeJS.ProcessEnv): void {
+  if (line === undefined || isNoted(line, env)) return;
   try {
     const file = ownKeysPath(env);
     mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
@@ -88,6 +92,24 @@ export function noteOwnMemoryKey(keyFile: string, env: NodeJS.ProcessEnv, folder
     // Not written down, then.
   }
   notedHere.add(`${ownKeysPath(env)}\0${line}`);
+}
+/** The line for a memory file that lies at `place`, outside the project in `folder` that names it. */
+function placeLine(place: string, folder: string): string | undefined {
+  try {
+    return createHash("sha256")
+      .update(`omega memory place\0${realpathSync(folder)}\0${place}`)
+      .digest("hex");
+  } catch {
+    return undefined;
+  }
+}
+/** Whether this person shared the memory at `place` with the project in `folder` ({@link noteOwnMemoryPlace}). */
+export function isOwnMemoryPlace(place: string, env: NodeJS.ProcessEnv, folder: string): boolean {
+  return isNoted(placeLine(place, folder), env);
+}
+/** Writes down that they did, in the same list and with the same limits as {@link noteOwnMemoryKey}. */
+export function noteOwnMemoryPlace(place: string, env: NodeJS.ProcessEnv, folder: string): void {
+  note(placeLine(place, folder), env);
 }
 /** Whether the list can be written: when it cannot, a key that is not in it may still be the person's own. */
 export function ownMemoryKeysCanBeNoted(env: NodeJS.ProcessEnv): boolean {

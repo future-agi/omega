@@ -187,6 +187,11 @@ export interface SwarmHubClient {
   answers(workerId: string, lease: SwarmWorkLease, from: number, signal?: AbortSignal): Promise<readonly string[]>;
   complete(workerId: string, lease: SwarmWorkLease, result: JsonObject): Promise<void>;
   fail(workerId: string, lease: SwarmWorkLease, error: string, retryable: boolean): Promise<void>;
+  /**
+   * Give back a member this worker could not run: no run is counted, and it goes to another worker first. With
+   * `otherWorker` only another one can run it. False when there is none: the hub failed the member with this error.
+   */
+  handBack(workerId: string, lease: SwarmWorkLease, error: string, otherWorker: boolean): Promise<boolean>;
 }
 
 /**
@@ -263,6 +268,10 @@ export function createSwarmHubClient(input: {
     },
     async fail(workerId, lease, error, retryable) {
       await post("/swarm/v1/fail", { ...held(workerId, lease), error, retryable });
+    },
+    async handBack(workerId, lease, error, otherWorker) {
+      const { item } = await post("/swarm/v1/fail", { ...held(workerId, lease), error, notRun: true, otherWorker });
+      return !isJsonObject(item) || item.state !== "failed";
     }
   };
 }

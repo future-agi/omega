@@ -757,8 +757,10 @@ describe("a model typed by a shorthand", () => {
     const full = canonicalizeModelAlias("anthropic", "sonnet");
     for (const rule of ["sonnet", "anthropic:sonnet", "anthropic/sonnet", full]) {
       expect(run({ allowlist: [rule] }, "anthropic", "sonnet", full), rule).toBeUndefined();
-      // Claude Code is handed the short name itself.
-      expect(run({ allowlist: [rule] }, "claude-code", "sonnet", "sonnet"), rule).toBeUndefined();
+      // Claude Code is handed the short name itself, and decides which model that is.
+      const refusal = run({ allowlist: [rule] }, "claude-code", "sonnet", "sonnet");
+      if (rule === full) expect(refusal, rule).toMatch(/allowed/u);
+      else expect(refusal, rule).toBeUndefined();
       expect(run({ denylist: [rule] }, "anthropic", "sonnet", full), rule).toMatch(/denylist/u);
       expect(run({ denylist: [rule] }, "claude-code", "sonnet", "sonnet"), rule).toMatch(
         /denylist/u,

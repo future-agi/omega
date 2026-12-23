@@ -30,7 +30,7 @@ vi.mock("./turn-cost.js", async (importOriginal) => {
       const side = input.usage.inputTokens === 7;
       return (side ? fixture.sidePriced : fixture.leadPriced)
         ? { usd: side ? 0.00177 : 0.0023 }
-        : { unpricedReason: "price unknown for this model" };
+        : { unpricedReason: "no list price known for some-model" };
     },
     createChatSessionSpend: (input: Parameters<typeof actual.createChatSessionSpend>[0]) => {
       const spend = actual.createChatSessionSpend(input);
@@ -40,7 +40,7 @@ vi.mock("./turn-cost.js", async (importOriginal) => {
   };
 });
 
-const UNKNOWN = "price unknown for this model";
+const UNKNOWN = "no list price known for some-model";
 const roots: string[] = [];
 const controllers: ChatTuiController[] = [];
 afterEach(async () => {

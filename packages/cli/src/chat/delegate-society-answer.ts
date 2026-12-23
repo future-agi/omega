@@ -64,6 +64,7 @@ const KEPT: ReadonlySet<string> = new Set([
   "roleFormation",
   "message",
   "summary",
+  "budgetNote",
 ]);
 
 /** A member that did its part needs only its name; one that did not keeps its reason. */

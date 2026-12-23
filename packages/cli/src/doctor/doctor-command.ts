@@ -163,7 +163,7 @@ export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: strin
       } : {})
     };
   }), userMcpEntries, env);
-  return { results: withInitFindings(results, workspaceRoot), chatConfigPath };
+  return { results: withInitFindings(results, workspaceRoot, env), chatConfigPath };
 }
 
 /** The machine-readable report (`--json`, support bundles, and the chat `/doctor --json` receipt). */
@@ -369,12 +369,12 @@ function warningsFooter(results: readonly DoctorCheckResult[]): string {
  * whose `omega.agent.json` names the echo model says it needs none, and a sandbox `.omega/first-run.json` records as
  * not ready gets a project row. A missing or unreadable file changes nothing. Never throws.
  */
-function withInitFindings(results: readonly DoctorCheckResult[], workspaceRoot: string): readonly DoctorCheckResult[] {
+function withInitFindings(results: readonly DoctorCheckResult[], workspaceRoot: string, env: NodeJS.ProcessEnv): readonly DoctorCheckResult[] {
   const spec = readJsonFile(path.join(workspaceRoot, "omega.agent.json")).parsed;
   const specModel = spec === undefined ? undefined : ownField(spec, "model");
   const shown = results.map((result) => withEchoProjectConnection(result, specModel));
   const sandbox = checkInitSandbox(initPostureItems(workspaceRoot));
-  const featureRows = [
+  const featureRows = [checkModelRegistry(loadModelRegistry({ env, projectRoot: workspaceRoot }).files),
     checkProjectMemoryStore(readJsonFile(path.join(workspaceRoot, ".omega", "memory.json"))),
     checkProjectHooksConfig(readJsonFile(path.join(workspaceRoot, ".omega", "hooks.json"))),
     checkProjectSkillPacks(readJsonFile(path.join(workspaceRoot, ".omega", "skillpacks", "installations.json")))
@@ -398,7 +398,7 @@ function initPostureItems(workspaceRoot: string): readonly { readonly kind: stri
   }
 }
 
-import { checkInitSandbox, withEchoProjectConnection } from "./checks.js";
+import { checkInitSandbox, checkModelRegistry, withEchoProjectConnection } from "./checks.js";
 import { parseFirstRunProof } from "../first-run-command.js";
 
 // `omega doctor sandbox`, last so the lines the docs cite above stay where they are.
@@ -618,3 +618,4 @@ export function chosenShell(env: NodeJS.ProcessEnv): DoctorShell {
     return { fixHint: "set OMEGA_SHELL to the path of bash.exe, or unset it to use bash", error: `OMEGA_SHELL is ${error.candidate}, which ${error.code === "unsupported" ? "is not bash or zsh" : "was not found"}` };
   }
 }
+import { loadModelRegistry } from "../connect/model-registry-overlay.js";

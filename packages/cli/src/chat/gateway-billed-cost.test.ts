@@ -26,7 +26,7 @@ import {
   withGatewayRunBilling
 } from "./gateway-billed-cost.js";
 import { createChatReasoningEffortProvider } from "./reasoning-effort-provider.js";
-import { addChatTurnCost, CHAT_NO_LIST_PRICE_REASON, CHAT_PLAN_BILLED_REASON, priceChatTurn, type ChatSessionCost } from "./turn-cost.js";
+import { addChatTurnCost, CHAT_PLAN_BILLED_REASON, priceChatTurn, type ChatSessionCost } from "./turn-cost.js";
 
 const MILLION_EACH = { inputTokens: 1_000_000, outputTokens: 1_000_000 };
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -53,7 +53,7 @@ describe("priceChatTurn — a plan route is unpriced, the gateway at its billed 
     expect(priceChatTurn({ providerId: "gpt-4o", usage: MILLION_EACH, model: "gpt-4o", route: codex })).toEqual({ unpricedReason: CHAT_PLAN_BILLED_REASON });
     expect(priceChatTurn({ providerId: "gpt-4o", usage: MILLION_EACH, model: "gpt-4o", route: { ...codex, endpointId: "api" } })).toEqual({ usd: 12.5 });
     expect(priceChatTurn({ providerId: "claude-opus-4-8", usage: MILLION_EACH, route: { providerId: "anthropic", endpointId: "api", modelId: "claude-opus-4-8" } })).toEqual({ usd: 30 });
-    expect(priceChatTurn({ providerId: "gpt-5.5", usage: MILLION_EACH, route: { ...codex, endpointId: "api", modelId: "gpt-5.5" } })).toEqual({ unpricedReason: CHAT_NO_LIST_PRICE_REASON });
+    expect(priceChatTurn({ providerId: "gpt-5.5-pro", usage: MILLION_EACH, route: { ...codex, endpointId: "api", modelId: "gpt-5.5-pro" } })).toEqual({ unpricedReason: "no list price known for gpt-5.5-pro, your own models.json can set one" });
     expect(priceChatTurn({ providerId: "gpt-4o", usage: undefined, route: codex })).toBeUndefined();
   });
 

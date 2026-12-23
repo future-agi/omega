@@ -1661,8 +1661,8 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ]
 ],
 [
-"society/run-society.ts",
-"successCriteria: [goal.slice(0, 120)],",
+"society/text-start.ts",
+"return text.slice(0, last >= 0xd800 && last <= 0xdbff ? units - 1 : units);",
 "not-display",
 1,
 [
@@ -2125,8 +2125,8 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ["eval-history-command.ts", "const equals = token.indexOf(\"=\"), flag = equals > 0 ? token.slice(0, equals) : token; // --flag=value or --flag value", "not-display", 1, ["BC-310"]],
 // memory-erase-command.ts:193: packages/cli/src/memory-erase-command.ts:193 slices the array of record ids to SHOWN (3, packages/cli/src/memory-erase-command.ts:71), so whole ids are listed and the rest counted by moreLine at :196; no id text is cut (fbb43f19).
 ["memory-erase-command.ts", "const shown = verbose ? ids : ids.slice(0, SHOWN);", "not-display", 1, ["BC-311"]],
-// memory-erase-command.ts:373: packages/cli/src/memory-erase-command.ts:373 slices the array of holder record ids to SHOWN_HOLDERS (3, packages/cli/src/memory-erase-command.ts:270) before joining them; whole ids are kept and no id text is cut (046a098c).
-["memory-erase-command.ts", "const named = holders.slice(0, SHOWN_HOLDERS).join(\", \");", "not-display", 1, ["BC-312"]],
+// memory-erase-command.ts:405: names the first three whole record ids and counts the others; slices an array to whole items; no text is cut.
+["memory-erase-command.ts", "const named = (ids: readonly string[]) => `${ids.slice(0, SHOWN_HOLDERS).join(\", \")}${ids.length > SHOWN_HOLDERS ? ` and ${ids.length - SHOWN_HOLDERS} more` : \"\"}`;", "not-display", 1, ["BC-312"]],
 // runs-command.ts:428: packages/cli/src/runs-command.ts:428 slices the array `dated` of `{ name, modified }` session entries to CHAT_SESSION_ROWS (10, packages/cli/src/runs-command.ts:384); whole entries are kept and no text is cut (505c6059).
 ["runs-command.ts", "for (const { name } of dated.slice(0, CHAT_SESSION_ROWS)) {", "not-display", 1, ["BC-313"]],
 // runs-list-table.ts:41: packages/cli/src/runs-list-table.ts:41 cuts the run id to 8 characters inside shortRunId, whose only caller (packages/cli/src/runs-list-table.ts:58) receives ids already masked whole: packages/cli/src/runs-command.ts:100 uses printable, which calls maskEchoedValue at packages/cli/src/runs-command.ts:91, and packages/cli/src/runs-remote.ts:771 uses human, which calls maskForDisplay at packages/cli/src/runs-remote.ts:481 (62f65f0b).
@@ -2281,10 +2281,10 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ["society/member-output-check.ts", "const opening = text.slice(0, OPENING_CHARS);", "not-display", 1, ["BC-407"]],
 // society/member-output-check.ts:121: bounds the goal text the workspace check reads; only a yes or no comes out.
 ["society/member-output-check.ts", "if (goalSentences(goal.slice(0, 20_000)).some((sentence) => WORKSPACE_ASK.test(sentence)))", "not-display", 1, ["BC-408"]],
-// society/member-output-check.ts:125: bounds the goal text the path check reads; only a yes or no comes out.
-["society/member-output-check.ts", ".slice(0, 20_000)", "not-display", 1, ["BC-409"]],
-// society/member-output-check.ts:127: bounds how many goal words the path check reads; slices an array to whole items; no text is cut.
-["society/member-output-check.ts", ".slice(0, 2_000);", "not-display", 1, ["BC-410"]],
+// society/member-output-check.ts:123: bounds the goal text the path check reads; only a yes or no comes out.
+["society/member-output-check.ts", "for (const _ of workspacePathsNamed(goal.slice(0, 20_000), root)) return true;", "not-display", 1, ["BC-409"]],
+// society/member-output-check.ts:130: bounds how many goal words the path check reads; slices an array to whole items; no text is cut.
+["society/member-output-check.ts", "const tokens = text.split(/[\\s\"'`()[\\]{}<>,;|*]+/u).slice(0, 2_000);", "not-display", 1, ["BC-410"]],
 // web-command.ts:1141: bounds the recording's MIME type before the speech provider gets it; never shown.
 ["web-command.ts", "? parsed.mimeType.slice(0, 120)", "not-display", 1, ["BC-411"]],
 // web-command.ts:1405: the web page's own notification cuts the finished answer at 160 characters with no ellipsis; the page shows the whole answer. Browser script, so no helper here.
@@ -2343,8 +2343,8 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ["run-spec-file.ts", "const lead = model.slice(0, backend.length + 1).toLowerCase();", "not-display", 1, ["BC-439"]],
 // society/final-answer.ts:86: asks about one whole sentence of the answer; the answer keeps every other one.
 ["society/final-answer.ts", "if (end === 1 || !isStatusPreambleSentence(text.slice(0, end))) break;", "not-display", 1, ["BC-440"]],
-// society/member-copies.ts:471: names three paths and counts the rest; slices an array to whole items; no text is cut.
-["society/member-copies.ts", "+ (neverMerged.length > 0 ? ` Never merged, so not brought in: ${neverMerged.slice(0, 3).map(shownName).join(\", \")}${neverMerged.length > 3 ? ` and ${neverMerged.length - 3} more` : \"\"}.` : \"\");", "not-display", 1, ["BC-441"]],
+// society/member-copies.ts:484: names three paths and counts the rest; slices an array to whole items; no text is cut.
+["society/member-copies.ts", "+ (neverMerged.length > 0 ? ` Never merged, so not brought in: ${neverMerged.slice(0, 3).map(shownName).join(\", \")}${neverMerged.length > 3 ? ` and ${neverMerged.length - 3} more` : \"\"}.` : \"\")", "not-display", 1, ["BC-441"]],
 // society/member-copies.ts:590: names ten paths and counts the rest; slices an array to whole items; no text is cut.
 ["society/member-copies.ts", "return `${failures.slice(0, 10).map((failure) => `${shownName(failure.path)} (${shownName(failure.reason)})`).join(\", \")}${more > 0 ? ` and ${more} more` : \"\"}`;", "not-display", 1, ["BC-442"]],
 // startup-progress.ts:67: looks for a flag before a bare --; slices an array to whole items; no text is cut.
@@ -2436,7 +2436,23 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 // model-provider-failure.ts:206: reads the provider in `provider:model`; it is compared with the known names and is whole.
 ["model-provider-failure.ts", "const prefix = colon > 0 ? id.slice(0, colon) : undefined;", "not-display", 1, ["BC-487"]],
 // welcome.ts:42: bounds the first word of a saved model name, which is no secret; it is read as terminal text first.
-["welcome.ts", ".slice(0, 80);", "internal-ncr", 1, ["BC-488"]]
+["welcome.ts", ".slice(0, 80);", "internal-ncr", 1, ["BC-488"]],
+// cli-main.ts:9499: splits a `--labels key=value` pair; the key is checked and sent whole.
+["cli-main.ts", "const key = pair.slice(0, separator).trim();", "not-display", 1, ["BC-489"]],
+// memory-erase-command.ts:606: names the first three whole ids and counts the others; slices an array to whole items; no text is cut.
+["memory-erase-command.ts", "const named = `${ids.slice(0, SHOWN_HOLDERS).join(\", \")}${ids.length > SHOWN_HOLDERS ? ` and ${ids.length - SHOWN_HOLDERS} more` : \"\"}`;", "not-display", 1, ["BC-490"]],
+// model-policy.ts:135: shows the first five refusal reasons and counts the others; slices an array to whole items; no text is cut.
+["model-policy.ts", ".slice(0, REFUSED_MODELS_SHOWN)", "not-display", 1, ["BC-491"]],
+// society/member-copies.ts:633: names the first five kept paths and counts the others; slices an array to whole items; no text is cut.
+["society/member-copies.ts", "return ` Not merged, and kept for you to look at: ${keptWork.slice(0, 5).map(shownName).join(\", \")}${more}.`;", "not-display", 1, ["BC-501"]],
+// society/unfinished-parts.ts:215: names the first parts that were not done and counts the others; slices an array to whole items; no text is cut.
+["society/unfinished-parts.ts", "const said = parts.slice(0, SAID_PARTS).map(({ team, part, reason }) => {", "not-display", 1, ["BC-502"]],
+// swarm-worker.ts:145: shortLine cuts text whose known credential values are masked whole first (withoutKnownValues, swarm-worker.ts:128, called at :141 and again at :140 after the folding); a mask that fails withholds the text.
+["swarm-worker.ts", ").slice(0, chars);", "masked-before-cut", 1, ["BC-492"]],
+// swarm-worker.ts:661: clipTranscript reads the head and an edge of twice the longest known value, then masks it; a value the edge's end cuts lies in that edge, which :663 and :664 never keep.
+["swarm-worker.ts", "const masked = withoutKnownValues(transcript.slice(0, TRANSCRIPT_CHARS + edge));", "masker-internal", 1, ["BC-493"]],
+// swarm-worker.ts:664: cuts `masked`, the text masked at swarm-worker.ts:661.
+["swarm-worker.ts", "return `${masked.slice(0, Math.max(0, end))}\\n[transcript cut at ${TRANSCRIPT_CHARS} characters]`;", "masked-before-cut", 1, ["BC-494"]]
 ];
 /** Census sites bound to the helpers, with the helper calls each file holds (cutForDisplay/cutShaped/maskCutText/maskCapturedCut/maskForDisplay/displayText). */
 const HELPER_CALLS: Readonly<Record<string, number>> = {"deploy-agents-output.ts": 1, "bench-repair-artifacts-command.ts": 2, "update/checkout-rollback.ts": 1, "account-command.ts": 2, "bench-readiness-command.ts": 2, "capability-packs-command.ts": 2, "chat-command/run-turn.ts": 1, "chat-plan.ts": 1, "cli-main.ts": 3, "code-worker-case-file-read-model.ts": 1, "code-worker-chat-run-receipt.ts": 1, "code-worker-continuity-next-commands.ts": 1, "code-worker-delegated-session-persistence.ts": 1, "code-worker-interactive-session.ts": 1, "code-worker-mailbox-bridge.ts": 1, "code-worker-patch-capture-persistence.ts": 1, "code-worker-proof-learning-feedback.ts": 1, "code-worker-repl-command.ts": 1, "code-worker-supervisor-answer-response.ts": 1, "code-worker-tool-results.ts": 1, "hub/hub-command.ts": 1, "hub/registry/blocklist.ts": 2, "hub/registry/login.ts": 1, "hub/registry/outdated.ts": 3, "hub/registry/publish.ts": 2, "hub/registry/read.ts": 3, "hub/registry/resolve.ts": 1, "hub/registry/submissions.ts": 2, "plugin-command.ts": 3, "society-run-command.ts": 2, "society/elastic-turn.ts": 3, "society/execution-verifier.ts": 1, "society/fold-tree.ts": 6, "society/society-turn.ts": 3, "web-command.ts": 3, "web-turn-failure.ts": 1,

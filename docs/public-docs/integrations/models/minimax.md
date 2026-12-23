@@ -228,7 +228,7 @@ Pass the returned provider in `providers`. `defaultHeaders` adds headers; `think
 > **Limits.**
 > - CI replays a fake server and never calls MiniMax, so a change in MiniMax's API is not caught by these tests.
 > - For custom headers use `AnthropicMessagesProvider` with `defaultHeaders`, preserving the Messages URL and `authMode: "apiKey"`; thinking compatibility requires vendor verification.
-> - Omega has no price for MiniMax models, and no client-side rate limiter. A request the vendor refused (a `429` that is not a spent quota, `408`, `409`, `502`, `503`, `504` or `529`) is sent again up to three times; `retry: false` turns that off ([Retry failed calls](../../components/models-and-providers.md#retry-failed-calls)).
+> - Omega has no built-in price for MiniMax models, and no client-side rate limiter. A request the vendor refused (a `429` that is not a spent quota, `408`, `409`, `502`, `503`, `504` or `529`) is sent again up to three times; `retry: false` turns that off ([Retry failed calls](../../components/models-and-providers.md#retry-failed-calls)).
 > - `top_p`, stop sequences, seeds, log probabilities, a vendor's JSON mode and its server-side tools are not sent; the output schema goes as `output_config.format` unless `nativeStructuredOutput` is `false`, and a call the one-key gateway routes sends none unless `nativeStructuredOutput: true`.
 
 ## Related

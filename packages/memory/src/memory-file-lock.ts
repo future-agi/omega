@@ -47,7 +47,7 @@
 import { registerInProcessFileTurn } from "./stores/memory-erasure-sync.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { constants } from "node:fs";
-import { open, readFile, rename, rm, stat, utimes } from "node:fs/promises"; import { onceFileIsFree } from "./windows-open-file.js";
+import { lstat, open, readFile, rename, rm, stat, utimes } from "node:fs/promises"; import { onceFileIsFree } from "./windows-open-file.js";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { notifyDocumentPublished, notifyDocumentReplacing, refuseLinkedTarget, resolveStorePath, resolveStoreTarget, sweepOrphanedTempFiles, syncDirectory } from "./memory-file-durability.js";
@@ -286,7 +286,7 @@ export async function writeFileExclusively(
       let createdTemp: string | undefined;
       try {
         // A null-prototype options object: Node reads `signal` from it, and an inherited one must not abort the lock write.
-        await handle.writeFile(token, Object.freeze(Object.assign(Object.create(null) as { encoding?: "utf8" }, { encoding: "utf8" as const })));
+        await handle.writeFile(token, Object.freeze(Object.assign(Object.create(null) as { encoding?: "utf8" }, { encoding: "utf8" as const }))).catch((error: unknown) => dropUnwrittenLock(lockPath, handle!, error));
         await handle.close();
         handle = undefined;
         stopHeartbeat = startHeartbeat(lockPath);
@@ -426,3 +426,13 @@ registerInProcessFileTurn(async (filePath, fn) => {
   const key = await resolveStorePath(filePath);
   return withInProcessTurn(key, fn, undefined, filePath);
 });
+
+/**
+ * The lock file was created but its token could not be written (the disk is full): take the file away again. Left behind
+ * empty it belongs to nobody, and every later write would wait {@link MEMORY_FILE_LOCK_STALE_MS} for it.
+ */
+async function dropUnwrittenLock(lockPath: string, handle: Awaited<ReturnType<typeof open>>, error: unknown): Promise<never> {
+  const [own, there] = await Promise.all([handle.stat(), lstat(lockPath)]).catch(() => [undefined, undefined]);
+  if (own !== undefined && there !== undefined && own.dev === there.dev && own.ino === there.ino) await rm(lockPath, { force: true }).catch(() => undefined);
+  throw error;
+}

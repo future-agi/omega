@@ -563,7 +563,7 @@ Docs tests cover these cases with the offline backend or scripted model.
 >
 >   Review lanes and merge review are how results are checked.
 >
-> - Past a chat budget, no further society-route or task-tree member starts; `delegate_to_society`, `plan_task_tree` and `wide_research` are unbound.
+> - Past a chat budget, no further member of a society route, task tree or `delegate_to_society` starts; `plan_task_tree` and `wide_research` are unbound.
 >
 > - Kernel read confinement of secret paths is macOS Seatbelt (or an optional Linux mount namespace); on Linux 5.13+ Landlock confines shell writes, and hosts without Landlock fall back to the [command-line check](approvals-and-safety.md).
 >

@@ -1204,9 +1204,13 @@ function wholeVendorNote(rule: string, modelId: string, providerId: string | und
   return ` The rule "${rule}" covers it because ${providerId} can pass the request on to ${vendor}. To permit it, an administrator replaces that rule with rules for the models meant ("${vendor}:<model>").`;
 }
 type NamedModel = readonly [id: string, providerId: string | undefined];
-/** The short name typed, when it is one Omega itself has for `modelId` at this provider (`sonnet` at Anthropic). */
+/**
+ * The short name typed, when it is one Omega itself has for `modelId` at this provider (`sonnet` at Anthropic). One that
+ * is a model of its own is none: a rule for `gpt-5` does not permit `gpt-5.5`, which that name sends.
+ */
 function ownShortName(typed: string, modelId: string, providerId: string): string | undefined {
   const name = withoutProviderName(typed, providerId).trim();
+  if (/\d|^sonar-reasoning$/iu.test(name)) return undefined;
   const vendor = (chatProviderCatalogEntryForBackend(providerId.trim().toLowerCase())?.backend ?? providerId) as ConnectVendor;
   return name.toLowerCase() !== modelId.toLowerCase() && canonicalizeModelAlias(vendor, name) === modelId ? name : undefined;
 }
@@ -1243,12 +1247,17 @@ export function checkManagedModelPolicy(
     const rule = denylist.find((each) => covers([each], name, false));
     if (rule !== undefined) return { allowed: false, reason: `${deniedModelReason(name[0])}${wholeVendorNote(rule, ...name)}` };
   }
-  // A rule for the name as it was typed (`claude-code/*` for `claude-code/sonnet`) permits it, as in 1.9.0.
-  if (claudeCode && allowlist?.some((rule) => matchesPolicyPattern(rule, modelId)) === true) return { allowed: true };
+  // A rule for the name as it was typed (`claude-code/*` for `claude-code/sonnet`) permits it, as in 1.9.0, and a rule
+  // for Claude Code the model Omega starts it with when none is named.
+  const standard = claudeCode && modelId === chatProviderCatalogEntryForBackend("claude-code")?.defaultModel;
+  const permitsOwn = (rule: string): boolean => matchesPolicyPattern(rule, modelId) || (standard && covers([rule], [modelId, providerId], true));
+  if (claudeCode && allowlist?.some(permitsOwn) === true) return { allowed: true };
   const outside = allowlist === undefined ? undefined : sent.find((name) => !covers(allowlist, name, true));
   if (allowlist === undefined || outside === undefined) return { allowed: true };
   const short = vendor === undefined ? undefined : ownShortName(claudeCode ? modelId : (typed ?? modelId), id, vendor);
-  const permitted = short !== undefined && [...sent, [short, vendor] as const].some((name) => covers(allowlist, name, true));
+  // The installed Claude Code decides which model its short name runs, so there a rule for a full ID does not permit it.
+  const names: NamedModel[] = [...(claudeCode ? sent.slice(0, 1) : sent), [short ?? "", vendor]];
+  const permitted = short !== undefined && names.some((name) => covers(allowlist, name, true));
   return permitted ? { allowed: true } : { allowed: false, reason: modelNotPermittedReason(outside[0], allowlist) };
 }
 /** Whether `rule` names another endpoint of the vendor: `moonshot:*` for `moonshotai-cn`, which is another host. */

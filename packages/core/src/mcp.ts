@@ -1992,7 +1992,7 @@ export class McpStdioClient implements McpClient {
     clearTimeout(pending.timeout);
     const error = mcpSamplingField(message, "error");
     if (isObject(error)) {
-      pending.reject(new Error(boundedMcpStdioErrorText(mcpSamplingField(error, "message") ?? `MCP request failed: ${id}`, this.options, [pending.known, mcpStdioSpawnEnv.get(child)])));
+      pending.reject(withMcpRpcCode(new Error(boundedMcpStdioErrorText(mcpSamplingField(error, "message") ?? `MCP request failed: ${id}`, this.options, [pending.known, mcpStdioSpawnEnv.get(child)])), error));
       return;
     }
     pending.resolve((mcpSamplingField(message, "result") as JsonValue | undefined) ?? null);
@@ -3006,7 +3006,7 @@ export class McpHttpClient implements McpClient {
         throw new McpHttpTransportError(`MCP HTTP server returned a malformed JSON-RPC error for ${method}.`);
       }
       const remoteMessage = typeof err.message === "string" ? sanitizeMcpHttpErrorText(err.message, this.secretValues) : "remote JSON-RPC error";
-      throw new McpHttpTransportError(`MCP HTTP error (${method}): ${remoteMessage}`);
+      throw withMcpRpcCode(new McpHttpTransportError(`MCP HTTP error (${method}): ${remoteMessage}`), err);
     }
     return { result: (response.result ?? null) as JsonValue, generation: postOutcome.generation, epoch: postOutcome.epoch };
   }
@@ -6153,7 +6153,7 @@ export class McpSseClient implements McpClient {
       const remoteMessage = typeof err.message === "string"
         ? sanitizeMcpHttpErrorText(err.message, new Set([...this.secretValues, ...this.failureHeaderValues]))
         : "remote JSON-RPC error";
-      throw new McpHttpTransportError(`MCP HTTP error (${method}): ${remoteMessage}`);
+      throw withMcpRpcCode(new McpHttpTransportError(`MCP HTTP error (${method}): ${remoteMessage}`), err);
     }
     return (response.result ?? null) as JsonValue;
   }
@@ -6681,7 +6681,7 @@ export class McpWebSocketClient implements McpClient {
       const err = response.error;
       if (!isObject(err)) throw new McpHttpTransportError(`MCP WebSocket server returned a malformed JSON-RPC error for ${method}.`, { server: this.serverLabel });
       const remoteMessage = typeof err.message === "string" ? sanitizeMcpHttpErrorText(err.message, new Set([...this.secretValues, ...this.failureHeaderValues])) : "remote JSON-RPC error";
-      throw new McpHttpTransportError(`MCP WebSocket error (${method}): ${remoteMessage}`, { server: this.serverLabel });
+      throw withMcpRpcCode(new McpHttpTransportError(`MCP WebSocket error (${method}): ${remoteMessage}`, { server: this.serverLabel }), err);
     }
     return (response.result ?? null) as JsonValue;
   }
@@ -6966,4 +6966,13 @@ function isMcpAcknowledgement(body: string): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * Keeps the JSON-RPC code of a server's refusal on its error, as `rpcCode`. Not enumerable, so logs and stored errors
+ * stay as they are; `code` is taken, it says that the transport failed.
+ */
+function withMcpRpcCode<E extends Error>(error: E, refusal: object): E {
+  const code = mcpSamplingField(refusal, "code");
+  return Number.isSafeInteger(code) ? Object.defineProperty(error, "rpcCode", { value: code }) : error;
 }
