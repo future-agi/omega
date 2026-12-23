@@ -47374,6 +47374,9 @@ export interface ManagedModelSpendReservation {
 
 // @public
 export interface ManagedModelSpendSettlement {
+    readonly cacheReadInputTokens?: number;
+    readonly cacheWrite1hInputTokens?: number;
+    readonly cacheWriteInputTokens?: number;
     // (undocumented)
     readonly conservative: boolean;
     // (undocumented)
@@ -47401,6 +47404,9 @@ export function managedModelUsageComponentTotal(usage: {
 // @public
 export interface ManagedModelUsageRecord {
     readonly accountingStatus: "reported" | "missing" | "invalid";
+    readonly cacheReadInputTokens?: number;
+    readonly cacheWrite1hInputTokens?: number;
+    readonly cacheWriteInputTokens?: number;
     readonly costUsd?: number;
     // (undocumented)
     readonly inputTokens?: number;
@@ -68571,6 +68577,7 @@ export interface OmegaSpend {
 
 // @public (undocumented)
 export interface OmegaSpendAttemptSettlement {
+    readonly cachedInput?: Pick<ModelUsage, "cacheReadInputTokens" | "cacheWriteInputTokens" | "cacheWrite1hInputTokens">;
     // (undocumented)
     readonly chargedSpend: OmegaSpend;
     // (undocumented)

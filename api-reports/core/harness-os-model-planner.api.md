@@ -787,6 +787,9 @@ interface ManagedModelSpendReservation {
 
 // @public
 interface ManagedModelSpendSettlement {
+    readonly cacheReadInputTokens?: number;
+    readonly cacheWrite1hInputTokens?: number;
+    readonly cacheWriteInputTokens?: number;
     // (undocumented)
     readonly conservative: boolean;
     // (undocumented)
@@ -807,6 +810,9 @@ interface ManagedModelSpendSettlement {
 // @public
 interface ManagedModelUsageRecord {
     readonly accountingStatus: "reported" | "missing" | "invalid";
+    readonly cacheReadInputTokens?: number;
+    readonly cacheWrite1hInputTokens?: number;
+    readonly cacheWriteInputTokens?: number;
     readonly costUsd?: number;
     // (undocumented)
     readonly inputTokens?: number;

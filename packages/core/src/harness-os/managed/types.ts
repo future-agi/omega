@@ -1137,6 +1137,12 @@ export interface ManagedModelSpendSettlement {
   readonly totalTokens: number;
   readonly costUsd: number;
   readonly conservative: boolean;
+  /** Part of {@link inputTokens} the provider read from its prompt cache, as in {@link ManagedModelUsageRecord}. */
+  readonly cacheReadInputTokens?: number;
+  /** Part of {@link inputTokens} the provider wrote to its prompt cache. */
+  readonly cacheWriteInputTokens?: number;
+  /** Part of {@link cacheWriteInputTokens} written with a one-hour lifetime. */
+  readonly cacheWrite1hInputTokens?: number;
 }
 
 /** Provider-reported usage for one completed unreserved model response. */
@@ -1162,6 +1168,16 @@ export interface ManagedModelUsageRecord {
   readonly totalTokens: number;
   /** Present only when the provider supplied an authoritative monetary charge. */
   readonly costUsd?: number;
+  /**
+   * Part of {@link inputTokens} the provider read from its prompt cache. The three cache counts are a breakdown
+   * of the input, never added to it or to {@link totalTokens}. They are absent when the provider reported none,
+   * and when its counts do not fit the input. A record written before they existed has none.
+   */
+  readonly cacheReadInputTokens?: number;
+  /** Part of {@link inputTokens} the provider wrote to its prompt cache. */
+  readonly cacheWriteInputTokens?: number;
+  /** Part of {@link cacheWriteInputTokens} written with a one-hour lifetime. */
+  readonly cacheWrite1hInputTokens?: number;
 }
 
 /**

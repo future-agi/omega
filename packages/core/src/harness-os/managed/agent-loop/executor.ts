@@ -80,7 +80,7 @@ import {
   OMEGA_NESTED_MODEL_PROVIDER_METADATA_KEY,
   type OmegaModelPrice,
   type OmegaSpendBudgetPolicy
-} from "../../../spend-budget.js";
+} from "../../../spend-budget.js"; import { cachedInputUsage } from "../../../spend-usage.js";
 import { ToolRegistry } from "../../../tools.js";
 import { SkillRegistry } from "../../../skills.js";
 import { InMemoryTraceSink } from "../../../tracing.js";
@@ -1918,7 +1918,7 @@ async function runAgentGoal(
               outputTokens: settlement.chargedUsage.outputTokens,
               totalTokens: settlement.chargedUsage.totalTokens,
               costUsd: settlement.chargedSpend.usd,
-              conservative: settlement.conservative
+              conservative: settlement.conservative, ...settlement.cachedInput
             },
             {
               costUsd: settlement.reservationAdjustment.usd,
@@ -3147,7 +3147,7 @@ function inspectReportedModelUsage(
       ...(outputTokens !== undefined ? { outputTokens } : {}),
       ...(reasoningTokens !== undefined ? { reasoningTokens } : {}),
       totalTokens,
-      ...(costUsd !== undefined ? { costUsd } : {})
+      ...(costUsd !== undefined ? { costUsd } : {}), ...cachedInputUsage(usage, inputTokens)
     }
   };
 }

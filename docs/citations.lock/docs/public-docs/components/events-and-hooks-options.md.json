@@ -124,7 +124,7 @@
       "packages/core/src/harness-os/managed/spec.ts:458-500": [{ "text": "function requireText(value: string | undefined, field: string): string {", "sha": "6ef63fa49a91" }],
       "packages/core/src/harness-os/managed/spec.ts:478-500": [{ "text": "function nonNegativeNumber(value: number | undefined, field: string, code: ManagedAgentErrorCode): number | undefined {", "sha": "8afcb6fbe47f" }],
       "packages/core/src/harness-os/managed/task-tenancy.ts:186-199": [{ "text": "if (tenancy === undefined) {", "sha": "cca2909788ea" }],
-      "packages/core/src/harness-os/managed/types.ts:1287-1302": [{ "text": "export type ApprovalOutcome =", "sha": "6e1174bf13b1" }],
+      "packages/core/src/harness-os/managed/types.ts:1303-1318": [{ "text": "export type ApprovalOutcome =", "sha": "6e1174bf13b1" }],
       "packages/core/src/harness-os/managed/types.ts:136-169": [{ "text": "export interface ManagedBudgetLimit {", "sha": "93d5b8e0d369" }],
       "packages/core/src/harness-os/managed/types.ts:172-187": [{ "text": "export interface ManagedSandboxPolicy {", "sha": "20719768ff2b" }],
       "packages/core/src/harness-os/managed/types.ts:190-206": [{ "text": "export interface ManagedApprovalPolicy {", "sha": "059d3f915d57" }],

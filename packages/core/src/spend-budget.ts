@@ -36,7 +36,7 @@ import { carryPhysicalRouteUncertainty, physicalProviderMap } from "./model-prov
 import { carryAppliedDefaultsReader, modelServerEndpoints } from "./trace-context/embedding-telemetry-fields.js";
 import { withModelRequestOptionScope } from "./model-request-option-snapshot.js";
 import { createId } from "./id.js"; import { modelListPrice, OMEGA_MODEL_LIST_PRICES, VERTEX_REGION_PLACEHOLDER } from "./model-list-prices.js";
-import { billedUsd, normalizeUsageForSettlement, outputAgainstCap, reportedBilledOutput, tokenCount } from "./spend-usage.js";
+import { billedUsd, cachedInputUsage, normalizeUsageForSettlement, outputAgainstCap, reportedBilledOutput, tokenCount } from "./spend-usage.js";
 
 export const OMEGA_SPEND_BUDGET_PROTOCOL = "omega-spend-budget/v0" as const;
 export const OMEGA_SPEND_BUDGET_LEDGER_PROTOCOL = "omega-spend-budget/v1" as const;
@@ -703,6 +703,8 @@ export interface OmegaSpendAttemptSettlement {
   readonly reservationAdjustment: OmegaSpend;
   readonly conservative: boolean;
   readonly spend: OmegaSpend; readonly unpriced?: boolean;
+  /** The cached part of `chargedUsage.inputTokens`, when the provider reported one that fits it. `chargedSpend` already prices it. */
+  readonly cachedInput?: Pick<ModelUsage, "cacheReadInputTokens" | "cacheWriteInputTokens" | "cacheWrite1hInputTokens">;
 }
 
 export type OmegaSpendLedgerEvent =
@@ -1008,12 +1010,12 @@ export class OmegaSpendBudgetLedger {
         usd: chargedUsd, ...(isUnpriced && outcome !== "not_dispatched" ? { unpricedCalls: 1 } : {})
       };
       const nextSpend = addSpend(this.committed, chargedSpend);
-      const adjustment = subtractSpend(chargedSpend, reservation.reservedSpend);
+      const adjustment = subtractSpend(chargedSpend, reservation.reservedSpend); const cachedInput = outcome === "completed" ? cachedInputUsage(usage, normalized.usage.inputTokens) : undefined;
       const providerReportedUsd = outcome === "completed" && !isUnpriced ? billedUsd(usage) : undefined;
       const settlement: OmegaSpendAttemptSettlement = {
         reservation,
         outcome,
-        chargedUsage: normalized.usage,
+        chargedUsage: normalized.usage, ...(cachedInput !== undefined ? { cachedInput } : {}),
         chargedSpend,
         ...(providerReportedUsd !== undefined ? { providerReportedUsd } : {}),
         reservationAdjustment: adjustment,

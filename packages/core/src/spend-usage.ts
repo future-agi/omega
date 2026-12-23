@@ -136,3 +136,27 @@ function settlementUsd(
 function oneHourWriteRate(price: OmegaModelPrice): number {
   return price.cacheWrite1hPerMillionUsd ?? price.inputPerMillionUsd * 2;
 }
+
+/**
+ * The cache counts the provider reported, for a record that carries `inputTokens` as its input count. They are a
+ * breakdown of that count: a report that is not (more cached than input, negative, not a whole number) gives
+ * undefined, as does one with no cache count. A caller never fails the call over it.
+ */
+export function cachedInputUsage(
+  usage: ModelUsage | undefined,
+  inputTokens: number | undefined
+): Pick<ModelUsage, "cacheReadInputTokens" | "cacheWriteInputTokens" | "cacheWrite1hInputTokens"> | undefined {
+  const read = usage?.cacheReadInputTokens;
+  const write = usage?.cacheWriteInputTokens;
+  const write1h = usage?.cacheWrite1hInputTokens;
+  const reported = [read, write, write1h].filter((count) => count !== undefined);
+  if (reported.length === 0 || inputTokens === undefined || !reported.every((count) => Number.isSafeInteger(count) && count >= 0) ||
+    (read ?? 0) + (write ?? 0) > inputTokens || (write1h ?? 0) > (write ?? 0)) {
+    return undefined;
+  }
+  return {
+    ...(read !== undefined ? { cacheReadInputTokens: read } : {}),
+    ...(write !== undefined ? { cacheWriteInputTokens: write } : {}),
+    ...(write1h !== undefined ? { cacheWrite1hInputTokens: write1h } : {})
+  };
+}
