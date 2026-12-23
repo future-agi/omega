@@ -2211,10 +2211,6 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 // census sync: living-memory-hook.ts non-display/bounded cut.
 ["living-memory-hook.ts", "goal: options.task.slice(0, 400),", "not-display", 1, ["BC-334"]],
 // census sync: memory-living-command.ts non-display/bounded cut.
-["memory-living-command.ts", "const headerBlock = cursor.slice(0, headerEnd);", "not-display", 1, ["BC-335"]],
-// census sync: memory-living-command.ts non-display/bounded cut.
-["memory-living-command.ts", "const line = cursor.slice(0, newlineIdx).trim();", "not-display", 1, ["BC-336"]],
-// census sync: memory-living-command.ts non-display/bounded cut.
 ["memory-living-command.ts", "cycleId: `evolve_${proposal.fingerprint.slice(0, 12)}`,", "not-display", 1, ["BC-337"]],
 // census sync: memory-multimodal.ts non-display/bounded cut.
 ["memory-multimodal.ts", "`${idx + 1}. [${h.modality}] ${h.citation} (score=${h.fusedScore.toFixed(4)})\\n   ${h.record.content.replace(/\\s+/g, \" \").slice(0, 180)}`", "not-display", 1, ["BC-338"]],

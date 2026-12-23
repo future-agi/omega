@@ -5124,7 +5124,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/memory-living-command.ts:383"
+        "packages/cli/src/memory-living-command.ts:375"
       ],
       "named": [],
       "literals": []
