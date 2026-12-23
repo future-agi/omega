@@ -214,6 +214,52 @@ describe("a memory tool shows the id a record is found by", () => {
     expect(text).not.toContain("ada@example.com");
   });
 
+  it("masks an id that is a secret only beside its key id, and shows the others", async () => {
+    const secret = ["wJalrXUtnFEM4111111111111111", "bPxRfiCYabcd"].join("");
+    const keyId = ["AKIA", "IOSFODNN7EXAMPLE"].join("");
+    expect(scanSecretsAndPii(secret).map(({ detector }) => detector)).toEqual(["pii.credit-card"]);
+    const store = new InMemoryMemoryStore();
+    await saveExact(store, [record(secret), record(IDS[3]!), record(IDS[6]!)]);
+    const found = await memoryTools(store)("omega_recall", {
+      query: `deploy staging lane ${keyId}`,
+      limit: 20,
+    });
+    expect(JSON.stringify(found)).not.toContain(secret);
+    expect(JSON.stringify(found)).not.toContain(keyId);
+    expect((found.results as { id: string }[]).map((hit) => hit.id).sort()).toEqual(
+      [IDS[3]!, IDS[6]!, "[REDACTED:secret.aws-secret-access-key]"].sort(),
+    );
+  });
+
+  it("puts many ids back in one pass over the answer", async () => {
+    const answerOf = async (count: number): Promise<number> => {
+      const ids = Array.from({ length: count * 10 }, (_, at) =>
+        String(4_000_000_000_000_000 + at),
+      ).filter(luhnValid);
+      expect(ids).toHaveLength(count);
+      const store = new InMemoryMemoryStore({ embedder: null });
+      await saveExact(
+        store,
+        ids.map((id) => record(id, "Harbor uses the staging lane.")),
+      );
+      const replaceAll = String.prototype.replaceAll;
+      let read = 0;
+      String.prototype.replaceAll = function (this: string, ...args: [string, string]): string {
+        read += this.length;
+        return replaceAll.apply(this, args);
+      } as typeof replaceAll;
+      try {
+        const { profile } = await memoryTools(store)("omega_profile");
+        expect([...profile.sourceRecordIds].sort()).toEqual(ids);
+      } finally {
+        String.prototype.replaceAll = replaceAll;
+      }
+      return read;
+    };
+    // Characters read by a replaceAll over the answer: with one for each id it grew with the square of the count.
+    expect(await answerOf(400)).toBeLessThanOrEqual(4 * (await answerOf(200)) * 0.75);
+  });
+
   it("does not show again a card number given in place of an id", async () => {
     const answer = await memoryTools(new InMemoryMemoryStore())("omega_forget", {
       recordId: "4242424242424242",

@@ -6,7 +6,7 @@
  * looked for in an id too, and a field named `id` in a person's own free data is not one of these fields.
  */
 import type { MemoryWriteGate } from "./gate.js";
-import type { GuardFinding, MemoryWriteCandidate } from "./types.js";
+import type { GuardFinding, GuardSpan, MemoryWriteCandidate } from "./types.js";
 
 /** The names of fields that point to another record: in a lesson's metadata, a memory tool's answer and a trajectory episode. */
 export const RECORD_LINK_FIELDS: ReadonlySet<string> = new Set([
@@ -70,6 +70,26 @@ export function onlyDigitShapes(findings: readonly GuardFinding[]): boolean {
 }
 
 /**
+ * The findings of a text without those that are nothing but digits in the shape of a card or phone number inside an id.
+ *
+ * @param ids - Where the ids stand in the text, from first to last.
+ */
+export function withoutDigitShapesInIds(
+  findings: readonly GuardFinding[],
+  ids: readonly GuardSpan[],
+): readonly GuardFinding[] {
+  let next = 0;
+  return [...findings]
+    .sort((a, b) => (a.span?.start ?? 0) - (b.span?.start ?? 0))
+    .filter(({ detector, span }) => {
+      if (span === undefined || !DIGIT_SHAPE_DETECTORS.has(detector)) return true;
+      while (next < ids.length && ids[next]!.end <= span.start) next += 1;
+      const id = ids[next];
+      return id === undefined || span.start < id.start || span.end > id.end;
+    });
+}
+
+/**
  * Whether a scan of one field of a conversation fact found only the digits of an id in it: the `id` of a participant, and
  * in `subjectId` and `canonicalKey`, two lists written as JSON, the ids of the conversation, participant, session, turn
  * and record. The words of the fact that stand in the same list are scanned again without the ids.
@@ -105,7 +125,10 @@ function subjectWords(text: unknown): readonly unknown[] | undefined {
   return list[1] === "mention" ? [list[2]] : undefined;
 }
 
-/** The person's words in a fact's `canonicalKey`: all of it but the ids in its subject and in the event it names. */
+/**
+ * The words in a fact's `canonicalKey`: all of it but the ids in its subject and in the event it names. The version, status,
+ * negation and kind are fixed words when Omega writes them, but a program can bring a key of its own.
+ */
 function keyWords(text: string): readonly unknown[] | undefined {
   const list = jsonList(text);
   const subject = subjectWords(list?.[1]);
@@ -120,7 +143,7 @@ function keyWords(text: string): readonly unknown[] | undefined {
         : event.length === 2
           ? []
           : event.slice(0, 2);
-  return [...subject, list[2], list[3], ...words];
+  return [list[0], ...subject, list[2], list[3], ...words, ...list.slice(5)];
 }
 
 /** The list a text holds as JSON, or `undefined`. */

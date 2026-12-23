@@ -132,6 +132,22 @@ describe("the ids in a conversation fact", () => {
     }
   });
 
+  it.each([0, 5, 6, 7])(
+    "still masks a card number a program puts in place %i of a key, and refuses its exact import",
+    async (place) => {
+      const id = IDS[3]!;
+      const fact = factOf([id, "participant", id], JSON.stringify([id, id]));
+      const key = JSON.parse(fact.canonicalKey as string) as unknown[];
+      for (const card of [CARD, Number(CARD), `card ${CARD}`]) {
+        key[place] = card;
+        const stored = await storedFact({ ...fact, canonicalKey: JSON.stringify(key) });
+        expect(stored.fact.canonicalKey).not.toContain(CARD);
+        expect(stored.masked).toEqual(["metadata.fact.canonicalKey"]);
+        expect(stored.imported).toBe(false);
+      }
+    },
+  );
+
   it("still masks the digits in a subject or key that is not in the extractor's form", async () => {
     const id = IDS[3]!;
     for (const subjectId of [

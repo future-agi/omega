@@ -20,8 +20,9 @@ import { randomUUID } from "node:crypto";
 import http from "node:http";
 import { DEFAULT_RECALL_RETRIEVAL } from "../default-recall-retrieval.js";
 import { scanPoison } from "../guards/poison-heuristics.js";
-import { RECORD_LINK_FIELDS, onlyDigitShapes } from "../guards/record-id-fields.js";
-import { scanSecretsAndPii } from "../guards/secret-scan.js";
+import { RECORD_LINK_FIELDS, onlyDigitShapes, withoutDigitShapesInIds } from "../guards/record-id-fields.js";
+import { redactFindings, scanSecretsAndPii } from "../guards/secret-scan.js";
+import type { GuardSpan } from "../guards/types.js";
 import {
   ActionEpisodeLedger,
   redactLivingText,
@@ -312,35 +313,43 @@ export const OMEGA_MCP_TOOLS: readonly McpToolDescriptor[] = [
 /** The parts of an answer that are built here and hold ids of the store. An `id` in any other part is somebody's data. */
 const ANSWER_PARTS_WITH_IDS: ReadonlySet<string> = new Set(["results", "playbook", "profile", "page", "timeline", "issues", "remediated"]);
 
-/** An id field's value, with each id that is only taken for a card or phone number replaced by a stand-in kept in `held`. */
-function holdDigitIds(value: unknown, held: Map<string, string>): unknown {
-  if (Array.isArray(value)) return value.map((entry) => holdDigitIds(entry, held));
+/** An id field's value, with `mark` in place of each id that is only taken for a card or phone number; `held` gets the ids in order. */
+function holdDigitIds(value: unknown, mark: string, held: string[]): unknown {
+  if (Array.isArray(value)) return value.map((entry) => holdDigitIds(entry, mark, held));
   if (typeof value !== "string" || !onlyDigitShapes(scanSecretsAndPii(value))) return value;
-  const standIn = `mem_${randomUUID()}`;
-  held.set(standIn, value);
-  return standIn;
+  held.push(value);
+  return mark;
 }
 
 /** A copy of an answer whose id fields went through {@link holdDigitIds}. */
-function holdAnswerIds(part: unknown, held: Map<string, string>): unknown {
-  if (Array.isArray(part)) return part.map((entry) => holdAnswerIds(entry, held));
+function holdAnswerIds(part: unknown, mark: string, held: string[]): unknown {
+  if (Array.isArray(part)) return part.map((entry) => holdAnswerIds(entry, mark, held));
   if (part === null || typeof part !== "object") return part;
   return Object.fromEntries(Object.entries(part).map(([name, value]) => [
     name,
     name === "id" || name === "fingerprint" || RECORD_LINK_FIELDS.has(name)
-      ? holdDigitIds(value, held)
-      : ANSWER_PARTS_WITH_IDS.has(name) ? holdAnswerIds(value, held) : value
+      ? holdDigitIds(value, mark, held)
+      : ANSWER_PARTS_WITH_IDS.has(name) ? holdAnswerIds(value, mark, held) : value
   ]));
 }
 
 /** `storeIds` is false for an answer whose id is only the caller's own word, not the id of a record. */
 function toolSuccess(payload: unknown, storeIds = true): { readonly content: readonly [{ readonly type: "text"; readonly text: string }]; readonly isError: false } {
   // Final defense-in-depth screen: never leak raw secrets in MCP responses. The ids of records come back as they are,
-  // so the caller can get, change and forget a record by the id it was shown.
-  const held = new Map<string, string>();
-  const rawJson = JSON.stringify(storeIds ? holdAnswerIds(payload, held) : payload, null, 2);
-  let screened = redactLivingText(rawJson).text;
-  for (const [standIn, id] of held) screened = screened.replaceAll(standIn, () => JSON.stringify(id).slice(1, -1));
+  // so the caller can get, change and forget a record by the id it was shown. The answer is written with a mark for each
+  // of these ids and put together once, which tells where they stand. It is then screened whole, with the ids in it: what
+  // is a secret only beside another text (an AWS secret after its key id) is masked in an id as well.
+  const mark = randomUUID(), held: string[] = [];
+  const [first = "", ...rest] = JSON.stringify(storeIds ? holdAnswerIds(payload, mark, held) : payload, null, 2).split(mark);
+  let rawJson = first;
+  const ids: GuardSpan[] = rest.map((text, index) => {
+    const start = rawJson.length;
+    rawJson += JSON.stringify(held[index]).slice(1, -1);
+    const end = rawJson.length;
+    rawJson += text;
+    return { start, end };
+  });
+  const screened = redactFindings(rawJson, withoutDigitShapesInIds(scanSecretsAndPii(rawJson), ids));
   return {
     content: [{ type: "text", text: screened }],
     isError: false
