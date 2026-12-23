@@ -335,6 +335,33 @@ describe("omega memory erase and the shared brain", () => {
     },
   );
 
+  it.skipIf(process.getuid?.() === 0)(
+    "counts nothing as erased in a brain file that cannot be read afterwards",
+    async () => {
+      const society = await import("./society/brain-store.js");
+      vi.doMock("./society/brain-store.js", () => ({
+        ...society,
+        eraseBrainNotes: async (found: Parameters<typeof society.eraseBrainNotes>[0]) => {
+          const failed = await society.eraseBrainNotes(found);
+          await chmod(shared, 0o000);
+          return failed;
+        },
+      }));
+      await remember(FACT, "s1");
+      try {
+        const result = await erase("--workspace-id", "shop", "--transcripts");
+        expect(result.code).toBe(3);
+        expect(result.stdout).not.toMatch(/of the shared brain erased/u);
+        expect(result.stdout).toContain("the shared brain in ");
+        expect(result.stdout).toContain("which cannot be read or changed (EACCES)");
+      } finally {
+        vi.doUnmock("./society/brain-store.js");
+        await chmod(shared, 0o600);
+      }
+      expect(await kept()).toEqual([]);
+    },
+  );
+
   it("looks in the project's --solo brain and in OMEGA_BRAIN_DIR", async () => {
     const mine = path.join(home, "mine");
     vi.spyOn(process, "cwd").mockReturnValue(folder);

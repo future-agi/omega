@@ -546,6 +546,8 @@ export interface BrainFileFailure {
 export interface BrainTraces {
   /** Entries that go: copies of the facts, and notes of a session whose request holds words of that session. */
   readonly matched: number;
+  /** The same count by file, for each file that could be read. */
+  readonly matchedIn: ReadonlyMap<string, number>;
   /** The notes among them, by file: {@link eraseRememberedCopies} takes the copies of facts. */
   readonly notes: readonly { readonly file: string; readonly ids: readonly string[] }[];
   /** Entries that name an erased session and match nothing erased. */
@@ -568,8 +570,8 @@ const MESSAGE_IN_REQUEST_CHARS = 16;
  * not as an empty brain. It writes nothing.
  */
 export async function findBrainTraces(dirs: readonly string[], erased: ErasedFromChats): Promise<BrainTraces> {
-  const notes: { file: string; ids: string[] }[] = [], failed: BrainFileFailure[] = [], files = new Set<string>();
-  let matched = 0, ofSessions = 0, unnamed = 0, hashed = 0;
+  const notes: { file: string; ids: string[] }[] = [], failed: BrainFileFailure[] = [], files = new Set<string>(), matchedIn = new Map<string, number>();
+  let ofSessions = 0, unnamed = 0, hashed = 0;
   let verdictOf: ReturnType<typeof brainTraceMatcher> | undefined;
   const look = async (file: string, read: () => Promise<void>): Promise<void> => {
     try {
@@ -582,12 +584,12 @@ export async function findBrainTraces(dirs: readonly string[], erased: ErasedFro
     const insights = path.join(dir, "insights-brain.json");
     await look(insights, async () => {
       const state = await readBrainState(insights);
-      if (state === undefined || state.entries.length === 0) return;
+      if (state === undefined || state.entries.length === 0) return void matchedIn.set(insights, 0);
       verdictOf ??= brainTraceMatcher(erased, await valuesToMaskWhenSaving());
       const verdicts = verdictOf(state), count = (wanted: BrainTraceVerdict): number => verdicts.filter((verdict) => verdict === wanted).length;
       const ids = state.entries.filter((_, at) => verdicts[at] === "note").map((entry) => entry.record.id);
       if (ids.length > 0) notes.push({ file: insights, ids });
-      matched += ids.length + count("fact"); ofSessions += count("session"); unnamed += count("words");
+      matchedIn.set(insights, ids.length + count("fact")); ofSessions += count("session"); unnamed += count("words");
       if (count("session") + count("words") > 0) files.add(insights);
     });
     for (const name of ["verified-tree.json", "decompositions-tree.json"]) {
@@ -599,7 +601,7 @@ export async function findBrainTraces(dirs: readonly string[], erased: ErasedFro
       });
     }
   }
-  return { matched, notes, ofSessions, unnamed, hashed, files: [...files], failed };
+  return { matched: [...matchedIn.values()].reduce((sum, count) => sum + count, 0), matchedIn, notes, ofSessions, unnamed, hashed, files: [...files], failed };
 }
 
 /** Removes the notes {@link findBrainTraces} found. The answer names each file that could not be changed. */
