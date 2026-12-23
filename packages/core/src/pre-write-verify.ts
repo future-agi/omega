@@ -163,7 +163,7 @@ function parseVerdict(text: string): { readonly allowed: boolean; readonly reaso
   // Scan from the last non-empty line backwards so reasoning preambles never mask the final verdict.
   for (let i = nonEmptyLines.length - 1; i >= 0; i -= 1) {
     const line = nonEmptyLines[i]!;
-    const blockMatch = /^BLOCK\s*:\s*(.+)$/iu.exec(line);
+    const blockMatch = /^BLOCK\s*:\s*(?!\s)(.+)$/iu.exec(line);
     if (blockMatch && blockMatch[1]?.trim()) {
       return { allowed: false, reason: blockMatch[1].trim().slice(0, 500) };
     }
@@ -320,7 +320,7 @@ function parseCompletenessVerdict(text: string): { readonly accept: boolean; rea
     .filter((line) => line.length > 0);
   for (let i = lines.length - 1; i >= 0; i -= 1) {
     const line = lines[i]!;
-    const refMatch = /^REFUTE\s*:\s*(.+)$/iu.exec(line);
+    const refMatch = /^REFUTE\s*:\s*(?!\s)(.+)$/iu.exec(line);
     if (refMatch && refMatch[1]?.trim()) {
       return { accept: false, refutation: refMatch[1].trim().slice(0, 600) };
     }

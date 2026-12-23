@@ -142,7 +142,7 @@ export function* workspacePathsNamed(text: string, root: string): Generator<stri
 function isEmptyResult(text: string): boolean {
   const body = text
     .replace(/^```[a-z]*\s*/iu, "")
-    .replace(/\s*```$/u, "")
+    .replace(/```$/u, "")
     .trim();
   if (!/^[[{"n]/u.test(body)) return false;
   try {

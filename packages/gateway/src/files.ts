@@ -142,7 +142,7 @@ const PRESENTS = /^\s*here(?:\s+is|\s+are|['\u2019]s)\s+(?:the|your|this|these|t
  */
 export function dropAttachedClaim(text: string, refused: readonly Pick<FileNotSent, "filename">[]): string {
   if (refused.length === 0 || text === "") return text;
-  const sentences = text.split(/(?<=\n)/).flatMap(line => line.match(/[\s\S]+?(?:[.!?]+(?=\s|$)|$)\s*/g) ?? [line]);
+  const sentences = text.split(/(?<=\n)/).flatMap(line => line.match(/[\s\S](?:[.!?]+(?=\s|$)|[\s\S]*?(?:[.!?](?<![.!?][.!?])[.!?]*(?=\s|$)|$))\s*/g) ?? [line]);
   const claims = sentences.map((sentence, index) => ({ sentence, index })).filter(entry => /\battach(?:ed|ment|ments)?\b/i.test(entry.sentence) || PRESENTS.test(entry.sentence));
   const names = refused.map(item => item.filename).filter(name => name !== "").flatMap(name => {
     const title = name.replace(/\.[A-Za-z0-9]{1,5}$/, "");

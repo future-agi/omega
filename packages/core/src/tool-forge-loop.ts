@@ -269,9 +269,9 @@ export function runCreatorLint(
   // Must contain at least one function declaration with formal parameters.
   // Accepts: `function foo(param)`, `(param) =>`, `param =>`, async variants.
   const hasFunctionWithParams =
-    /function\s+\w+\s*\([^)]+\)/.test(code) ||
-    /\([^)]+\)\s*=>/.test(code) ||
-    /\w+\s*=>/.test(code);
+    /function\s+\w+\s*\([^)]/.test(code.slice(0, Math.max(0, code.lastIndexOf(")")))) ||
+    /\((?:[^()]+|[^()]*\()\)\s*=>/.test(code) ||
+    /\w\s*=>/.test(code);
 
   if (!hasFunctionWithParams) {
     return {

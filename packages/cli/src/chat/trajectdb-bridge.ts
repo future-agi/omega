@@ -357,7 +357,7 @@ export function tokenizeTrajectoryText(text: string): string[] {
   return text
     .toLowerCase()
     .split(/[^a-z0-9_./-]+/u)
-    .map((t) => t.replace(/^[./-]+|[./-]+$/gu, ""))
+    .map((t) => t.replace(/^[./-]+|(?<![./-])[./-]+$/gu, ""))
     .filter((t) => t.length >= 2 && !STOPWORDS.has(t));
 }
 

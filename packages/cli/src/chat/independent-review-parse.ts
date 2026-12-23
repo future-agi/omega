@@ -20,9 +20,9 @@ export function parseIndependentReviewText(text: string): {
     if (line.length === 0) {
       continue;
     }
-    const summaryMatch = summary === undefined ? /^[*_`#\s]*summary[*_`]*\s*[:\-]\s*[*_`]*\s*(.+)$/iu.exec(line) : null;
-    if (summaryMatch?.[1] !== undefined) {
-      summary = summaryMatch[1].trim();
+    const said = summary === undefined ? summaryOf(line) : undefined;
+    if (said !== undefined) {
+      summary = said.trim();
       continue;
     }
     const finding = parseFindingLine(line);
@@ -34,6 +34,15 @@ export function parseIndependentReviewText(text: string): {
     findings,
     ...(summary !== undefined ? { summary } : {})
   };
+}
+
+/** What stands after `Summary:` in a trimmed line, without the markup around it. */
+function summaryOf(line: string): string | undefined {
+  const head = /^[*_`#\s]*summary[*_`]*\s*[:\-]/iu.exec(line);
+  if (head === null) return undefined;
+  const rest = line.slice(head[0].length).trimStart();
+  const text = rest.replace(/^[*_`]+\s*/u, "") || rest.slice(-1);
+  return text.length === 0 || /[\r\u2028\u2029]/u.test(text) ? undefined : text;
 }
 
 /**
@@ -85,9 +94,9 @@ export function hasUnclearBlocking(text: string): boolean {
 }
 
 function parseFindingLine(line: string): IndependentReviewFinding | undefined {
-  const bullet = /^[>\s]*(?:[-*•+–]|\d+[.)])\s+(?:\[[ x]?\]\s+)?(.*)$/iu.exec(line);
+  const bullet = /^[>\s]*(?:[-*•+–]|\d+[.)])\s+(?!\s)(?:\[[ x]?\]\s+(?!\s))?(.*)$/iu.exec(line);
   const unmarked = (bullet?.[1] ?? line).replace(/^[*_`#>\s]+/u, "").replace(/^(\[?\w+\]?)[*_`]+(\s*[:\-–—]?)[*_`]*/u, "$1$2");
-  const tagMatch = /^(?:\[(blocking|critical|high|warning|medium|info|low|minor|nit)\]\s*[:\-–—]?|(blocking|critical|high|warning|medium|info|low|minor|nit)\s*[:\-–—])\s*(.*)$/iu.exec(unmarked);
+  const tagMatch = /^(?:\[(blocking|critical|high|warning|medium|info|low|minor|nit)\]\s*(?!\s)[:\-–—]?|(blocking|critical|high|warning|medium|info|low|minor|nit)\s*[:\-–—])\s*(?!\s)(.*)$/iu.exec(unmarked);
   if (tagMatch === null) {
     return undefined;
   }

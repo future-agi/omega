@@ -72,7 +72,7 @@ export interface SocietyCandidateResolutionReceipt {
   readonly reason?: string;
 }
 
-const FINAL_ANSWER_RE = /(?:^|\n)\s*FINAL\s+ANSWER\s*:\s*([^\n]+)/giu;
+const FINAL_ANSWER_RE = /(?:^|\n)[^\S\n]*FINAL\s+ANSWER\s*:\s*([^\n]+)/giu;
 const UNRESOLVED_RE = /^(?:unresolved|unknown|none|n\/a|cannot\s+(?:be\s+)?determined|insufficient\s+evidence)$/iu;
 
 function terminalCandidate(text: string): string | undefined {
@@ -89,9 +89,9 @@ export function normalizeSocietyCandidate(value: string): string {
     .normalize("NFKC")
     .trim()
     .toLowerCase()
-    .replace(/\s*,\s*/gu, ",")
+    .replace(/(?:(?<!\s)\s+)?,\s*/gu, ",")
     .replace(/\s+/gu, " ")
-    .replace(/[.!?;:]+$/gu, "");
+    .replace(/(?<![.!?;:])[.!?;:]+$/gu, "");
 }
 
 function concreteCandidate(normalized: string): boolean {

@@ -45,8 +45,8 @@ export const CANDIDATE_RESOLUTION_VALIDATOR_REASON_CLASSES = [
   "other",
 ] as const;
 
-const FINAL_ANSWER_RE = /(?:^|\n)\s*FINAL\s+ANSWER\s*:\s*([^\n]+)/giu;
-const HAS_FINAL_ANSWER_RE = /(?:^|\n)\s*FINAL\s+ANSWER\s*:/iu;
+const FINAL_ANSWER_RE = /(?:^|\n)[^\S\n]*FINAL\s+ANSWER\s*:\s*([^\n]+)/giu;
+const HAS_FINAL_ANSWER_RE = /(?:^|\n)[^\S\n]*FINAL\s+ANSWER\s*:/iu;
 const UNRESOLVED_RE = /^(?:unresolved|unknown|none|n\/a|cannot\s+(?:be\s+)?determined|insufficient\s+evidence)$/iu;
 const COMPUTE_TOOL_RE = /(?:^|:)(?:shell|terminal_exec|python|code(?:_execute|_interpreter)?|local_executor|browser_table_aggregate|extract_spreadsheet)$/iu;
 const HOST_COMMAND_TOOL_RE = /(?:^|:)(?:shell|terminal_exec|python|code(?:_execute|_interpreter)?|local_executor)$/iu;
@@ -472,7 +472,7 @@ export function parseCandidateResolutionOutput(text: string): ParsedCandidateRes
   const payload = raw.slice(markerIndex + SOCIETY_CANDIDATE_RESOLUTION_MARKER.length)
     .trim()
     .replace(/^```(?:json)?\s*/iu, "")
-    .replace(/\s*```$/u, "")
+    .replace(/```$/u, "")
     .trim();
   try {
     const receipt = parseReceipt(JSON.parse(payload));

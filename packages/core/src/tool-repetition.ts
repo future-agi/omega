@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { regExpExec } from "./own-fields.js";
 import { OMEGA_WEB_FETCH_ARTIFACT_PROTOCOL } from "./web-research.js";
 
 /**
@@ -174,7 +175,7 @@ const SHELL_STDIN_HEREDOC_TOKEN_RE = /^(?:0)?<<-?[a-z_][a-z0-9_]*$/iu;
 /** Executables that perform actual interpretation/aggregation, rather than bare cat/ls/echo. */
 const LOCAL_COMPUTE_EXECUTABLE_RE = /^(?:python(?:\d(?:\.\d+)?)?|node|deno|bun|ruby|perl|php|lua|rscript|sqlite3|jq|[gnm]?awk|bc|dc)$/iu;
 const URL_RE = /https?:\/\/[^\s"'\\)\]}>]+/giu;
-const ARTIFACT_PATH_RE = /(?:^|[\s"'=(\[])(\.?\/?[^\s"'`,;:)\]>]*\.omega-artifacts\/[^\s"'`,;:)\]>]+)/giu;
+const ARTIFACT_PATH_RE = /(?:^|[\s"'=(\[])(\.?\/?[^\s"'`,;:)\]>]*\.omega-artifacts\/[^\s"'`,;:)\]>]+)|(?:^|[\s"'=(\[])[^\s"'`,;:)\]>]+/iu;
 const RESOURCE_KEYS: ReadonlySet<string> = new Set([
   "url", "uri", "href", "path", "file", "filepath", "file_path", "filename", "target",
   "ref", "ref_id", "refid", "reference", "query", "q", "pattern", "resource", "resource_id",
@@ -441,8 +442,8 @@ function resourceHashes(args: unknown): readonly string[] {
       const normalized = canonicalUrl(match[0]);
       if (normalized !== undefined) resources.add(`url:${normalized}`);
     }
-    for (const match of item.value.matchAll(ARTIFACT_PATH_RE)) {
-      const normalized = canonicalPath(match[1] ?? "");
+    for (const path of artifactPaths(item.value)) {
+      const normalized = canonicalPath(path);
       if (normalized !== undefined) resources.add(`path:${normalized}`);
     }
   }
@@ -1465,4 +1466,19 @@ export function createToolRepetitionTracker(): ToolRepetitionTracker {
       clear(outerTurnId, outerTurnId !== undefined);
     },
   };
+}
+
+/** The artifact paths `value` names. Only the pieces around the folder name are read, each with the character before it; a piece holds one path at most. */
+function artifactPaths(value: string): readonly string[] {
+  const paths: string[] = [], folder = /\.omega-artifacts\//giu;
+  for (let at = folder.exec(value), from = 0; at !== null; at = folder.exec(value)) {
+    let start = at.index;
+    while (start > from && !/[\s"'`,;:)\]>]/u.test(value[start - 1]!)) start -= 1;
+    const length = value.slice(folder.lastIndex).search(/[\s"'`,;:)\]>]/u);
+    from = length < 0 ? value.length : folder.lastIndex + length;
+    const path = regExpExec(ARTIFACT_PATH_RE, value.slice(Math.max(0, start - 1), from))?.[1];
+    if (path !== undefined) paths.push(path);
+    folder.lastIndex = from;
+  }
+  return paths;
 }
