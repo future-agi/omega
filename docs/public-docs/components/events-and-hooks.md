@@ -159,7 +159,7 @@ Every hook except `onSelectedToolPlan` and `onBeforeCompact` gets the run's cont
 
 `onToolExecutionStarted` does not fire for a call that was refused, blocked or replayed from a journal: it marks the moment the tool's own code starts. `onModelResponse` fires once per completed response, including each call a `dualProcess` executor makes. Which hooks may throw without failing the run is under [How it behaves under failure](#how-it-behaves-under-failure).
 
-When a [`beforeTool` middleware](middleware-and-wrappers.md#run-middleware) edits a call's arguments, `onToolExecutionStarted` and `onToolExecutionSettled` get the edited call, while `onToolPlan`, `onToolResult` and the transcript keep the call the model made. When an `afterTool` middleware replaces a result, `onToolExecutionSettled` gets the tool's own result, while `onToolResult` and the run's `toolResults` get the replacement.
+When a [`beforeTool` middleware](middleware-and-wrappers.md#run-middleware) edits a call's arguments, `onToolExecutionStarted` and `onToolExecutionSettled` get the edited call, while `onToolPlan`, `onToolResult` and the transcript keep the call the model made. When a person [changes the arguments while approving](approvals-and-hitl.md#edit-a-call-before-it-runs), `onToolResult` gets the call that ran too, also when a journal answers it later; `onToolPlan` and the transcript keep the model's. When an `afterTool` middleware replaces a result, `onToolExecutionSettled` gets the tool's own result, while `onToolResult` and the run's `toolResults` get the replacement.
 
 <details><summary>Source</summary>
 

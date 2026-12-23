@@ -7193,7 +7193,7 @@ export class OmegaRuntime {
         // observable behavior is byte-identical to the original sequential loop.
         // The calls a `beforeTool` middleware edited, by plan index, so completion evidence pairs each
         // result with the arguments that actually ran.
-        const editedCalls: (ToolCall | undefined)[] = [];
+        const editedCalls: (ToolCall | undefined)[] = [], approvedCalls: (ToolCall | undefined)[] = []; // approvedCalls: only the edits made at the approval, which `onToolResult` reports
         // Completion audit: the plan indexes of second and later mutating calls in this turn
         // (disabled in headless autonomous mode so frontier models can batch parallel mutations).
         const auditDeferred = shouldDeferParallelMutations({
@@ -7855,7 +7855,7 @@ export class OmegaRuntime {
                 ) {
                   writeRepeatResults.set(writeRepeatMemoryKey, call.id);
                 }
-                const replayedContent = existing.result ?? null;
+                const replayedContent = existing.result ?? null, replayedEdit = journaledApprovalEdit(existing.metadata); if (replayedEdit !== undefined) editedCalls[callIndex] = approvedCalls[callIndex] = { ...call, arguments: replayedEdit.arguments };
                 const replayedResult: ToolResult = {
                   id: call.id,
                   name: call.name,
@@ -8302,7 +8302,7 @@ export class OmegaRuntime {
           }
           // Approve with edits: from here on the call runs with the approver's arguments, already checked against the
           // tool's schema (approval-arguments.ts); afterTool and the completion evidence see them as the call that ran.
-          let runCall: ToolCall = ownField(approval, "arguments") === undefined ? call : (editedCalls[callIndex] = { ...call, arguments: ownField(approval, "arguments")! }); // never Object.prototype.arguments
+          let runCall: ToolCall = ownField(approval, "arguments") === undefined ? call : (editedCalls[callIndex] = approvedCalls[callIndex] = { ...call, arguments: ownField(approval, "arguments")! }); // never Object.prototype.arguments
 
           // Guardrail `tool_call` stage: the arguments the call will run with, after approval edits. A block-severity block
           // denies the call (it never executes) and the run goes on; a redaction replaces the arguments the tool runs with.
@@ -8326,7 +8326,7 @@ export class OmegaRuntime {
               toolResult: blocked
             };
           }
-          if (callGuard.value !== runCall.arguments) runCall = editedCalls[callIndex] = { ...call, arguments: callGuard.value as JsonObject };
+          if (callGuard.value !== runCall.arguments) { runCall = editedCalls[callIndex] = { ...call, arguments: callGuard.value as JsonObject }; if (approvedCalls[callIndex] !== undefined) approvedCalls[callIndex] = runCall; }
 
           // Pre-action authorization (default-OFF). A default-deny lease decided BEFORE the tool runs —
           // distinct from catching a sandbox violation AFTER. A deny blocks the tool (it never executes)
@@ -9260,7 +9260,7 @@ export class OmegaRuntime {
             if (compactLongRunToolResults) compactOlderToolResults(toolResults);
             const hookOutput = call === undefined
               ? undefined
-              : await options.onToolResult?.(outcome.toolResult, { ...context, turn, call });
+              : await options.onToolResult?.(outcome.toolResult, { ...context, turn, call: approvedCalls[outcomeIndex] ?? call });
             const directive = isRuntimeToolResultDirective(hookOutput) ? hookOutput : undefined;
             if (directive?.action === "finalize" && !finalizationAttempted) {
               // Sticky across siblings: a later continue result cannot revoke an earlier request.
