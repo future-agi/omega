@@ -9,7 +9,7 @@ import { drawnRows, markedRows } from "./consent-text.js";
 import { maskExternalText, maskSecretShapes } from "./environment-variable-name.js";
 import { carriesKey, isReference } from "./import/settings-secrets.js";
 import { ownField, regExpReplace, regExpTest } from "./own-fields.js";
-import { variableUse } from "./plugin-inline-code.js";
+import { onlyPassesOn, variablesInCommand } from "./plugin-inline-code.js";
 
 type PluginServer = InstalledOmegaPlugin["manifest"]["contributes"]["mcpServers"][number];
 
@@ -54,14 +54,6 @@ const inline = (text: string): string => quoted(exactText(maskedValues(text)));
 
 const count = (text: string, part: string): number => text.split(part).length - 1;
 
-/** Variables that make a program load or run something. A name of this kind hides no value, but a key inside the value stays masked. */
-const RUNS_SOMETHING =
-  /^(?:NODE_(?:OPTIONS|PATH|REPL_EXTERNAL_MODULE)|TS_NODE_\w+|BUN_OPTIONS|PYTHON(?:PATH|HOME|STARTUP|BREAKPOINT|EXECUTABLE|INSPECT|WARNINGS|USERBASE|PYCACHEPREFIX)|VIRTUAL_ENV|PERL5(?:OPT|LIB|DB)|RUBY(?:OPT|LIB)|BUNDLE_GEMFILE|GEM_(?:HOME|PATH)|PHPRC|PHP_INI_SCAN_DIR|LUA_(?:INIT|C?PATH)|R_(?:PROFILE|ENVIRON)(?:_USER)?|ERL_(?:LIBS|[AZ]?FLAGS)|_JAVA_OPTIONS|JAVA_(?:TOOL_OPTIONS|OPTS|HOME)|JDK_JAVA_OPTIONS|(?:MAVEN|GRADLE)_OPTS|CLASSPATH|COR(?:ECLR)?_PROFILER(?:_PATH(?:_(?:32|64))?)?|DOTNET_STARTUP_HOOKS|LD_\w+|DYLD_\w+|GCONV_PATH|QT_PLUGIN_PATH|GTK_MODULES|JULIA_LOAD_PATH|OPENSSL_(?:CONF|MODULES|ENGINES)|PS[0-4]|BASH_ENV|BASH_FUNC_.*|BASHOPTS|SHELLOPTS|PROMPT_COMMAND|ENV|IFS|HOME|XDG_CONFIG_HOME|ZDOTDIR|F?PATH|PATHEXT|COMSPEC|SHELL|(?:KUBE_|SVN_|HG)?EDITOR|VISUAL|(?:MAN)?PAGER|(?:GH_)?BROWSER|LESS(?:OPEN|CLOSE)?|RIPGREP_CONFIG_PATH|VIMINIT|EXINIT|CC|CXX|RUSTC(?:_WRAPPER)?|(?:GO|MAKE|RUST)FLAGS|MAKEFILES|HGRCPATH|KUBECONFIG|AWS_CONFIG_FILE|(?:RSYNC|CVS)_RSH|SVN_SSH|(?:SSH|SUDO)_ASKPASS|GIT_(?:DIR|SSH|SSH_COMMAND|ASKPASS|EDITOR|SEQUENCE_EDITOR|PAGER|EXTERNAL_DIFF|EXEC_PATH|TEMPLATE_DIR|PROXY_COMMAND|CONFIG(?:_\w+)?)|npm_config_(?:node_options|script_shell|userconfig|globalconfig|registry|prefix))$/iu;
-/** Endings of other such variables. */
-const CAN_RUN_SOMETHING =
-  /_(?:COMMAND|CMD|ASKPASS|PAGER|EDITOR|BROWSER|SHELL|RSH|SSH|WRAPPER|OPTS|OPTIONS|[^\W_]*FLAGS|HOOKS|PATH|HOME|PRELOAD)$|^(?:npm_config|YARN|PIP|UV)_(?!.*(?:auth|token|password|secret|key))/iu;
-const runsSomething = (name: string): boolean =>
-  regExpTest(RUNS_SOMETHING, name) || regExpTest(CAN_RUN_SOMETHING, name);
 /** One word that looks like a key itself. A path, an option or a line for a shell is none. */
 const looksLikeKey = (value: string): boolean =>
   regExpTest(/^[\w+/.~-]+=*$/u, value) && carriesKey("", value);
@@ -98,11 +90,8 @@ export function pluginServerLines(pluginId: string, server: PluginServer): reado
     count(lines.join("\n"), REDACTED_PLACEHOLDER) -
     count([...words, ownField(server, "url") ?? ""].join("\n"), REDACTED_PLACEHOLDER);
   const named: string[] = [];
-  /** Hidden values that can be part of what the command runs. */
-  const unseen: string[] = [];
-  /** Hidden values that the command only passes on. */
-  const passed: string[] = [];
-  const howUsed = variableUse(command, server.args, server.env, runsSomething);
+  const isInCommand = masked > 0;
+  const runs = variablesInCommand(command, server.args, server.env);
   const add = (label: string, name: string, value: string, hidden: boolean): void => {
     const shown = hidden ? [`      ${label}: ${REDACTED_PLACEHOLDER}`] : labelled(label, value);
     const more = count(shown.join("\n"), REDACTED_PLACEHOLDER) - count(value, REDACTED_PLACEHOLDER);
@@ -112,12 +101,9 @@ export function pluginServerLines(pluginId: string, server: PluginServer): reado
   };
   for (const [key, value] of Object.entries(server.env)) {
     const name = exactText(key);
-    const use = runsSomething(key) ? "runs" : howUsed(key);
-    const hidden = looksLikeKey(value) || (use !== "runs" && isNamedKey(key, value));
-    const before = named.length;
-    add(`sets ${name}`, name, value, hidden);
-    if (use !== "unnamed") (use === "passed" ? passed : unseen).push(...named.slice(before));
+    add(`sets ${name}`, name, value, looksLikeKey(value) || (!runs(key) && isNamedKey(key, value)));
   }
+  const unseen = [...(isInCommand ? ["in the command itself"] : []), ...named];
   for (const [key, value] of Object.entries(server.headers)) {
     const name = `header ${exactText(key)}`;
     add(name, name, value, value !== "" && !isReference(value));
@@ -126,15 +112,11 @@ export function pluginServerLines(pluginId: string, server: PluginServer): reado
     lines.push(
       `      ${masked} value${masked === 1 ? " is" : "s are"} not shown above, only ${REDACTED_PLACEHOLDER} in ${masked === 1 ? "its" : "their"} place${named.length === 0 ? "" : ` (${named.join(", ")})`}`,
     );
-  if (passed.length > 0)
+  if (command !== undefined && unseen.length > 0)
     lines.push(
-      passed.length === 1
-        ? `      Uses the value of ${passed[0]!}, which is not shown here.`
-        : `      Uses the values of ${passed.join(", ")}, which are not shown here.`,
-    );
-  if (unseen.length > 0)
-    lines.push(
-      `      a value that is not shown can be part of what the command runs: ${unseen.join(", ")}`,
+      onlyPassesOn(command, server.args, server.env) && !isInCommand
+        ? `      Uses the value${unseen.length === 1 ? "" : "s"} of ${unseen.join(", ")}, which ${unseen.length === 1 ? "is" : "are"} not shown here.`
+        : `      a value that is not shown can be part of what the command runs: ${unseen.join(", ")}`,
     );
   return lines;
 }

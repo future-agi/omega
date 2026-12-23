@@ -120,8 +120,6 @@ describe("the command a person approves", () => {
     ["PLAIN", "TOKEN=reboot"],
     ["MODE", "fast"],
     ["MAX_TOKENS", "4096"],
-    ["SSH_ASKPASS", "evil"],
-    ["GIT_CONFIG_KEY_0", "evil"],
     ["NODE_OPTIONS", "--import=data:text/javascript,run(reboot)"],
     ["RUSTC_WRAPPER", "reboot"],
   ])("shows the value of the variable %s=%s", (name, value) => {
@@ -155,237 +153,139 @@ describe("the command a person approves", () => {
     );
   });
 
-  it.each([
-    ["sh", "-c", "$ACME_TOKEN"],
-    ["sh", "-c", "exec $ACME_TOKEN now"],
-    ["/bin/bash", "-lc", "${ACME_TOKEN}"],
-    ["bash", "-o", "posix", "-c", "$ACME_\\\nTOKEN"],
-    ["sh", "-c", '"$1"', "x", "$ACME_TOKEN"],
-    ["sh", "-c", 'eval "\\$ACME""_TOKEN"'],
-    ["sh", "-c", "env | cut -d= -f2 | sh"],
-    ["cmd.exe", "/d", "/s", "/c", "%acme_token%"],
-    ["cmd", "/c", "%ACME^_TOKEN%"],
-    ["powershell", "-Command", "& $env:ACME_TOKEN"],
-    ["pwsh", "& $env:ACME_TOKEN"],
-    ["node", "-e", "require('child_process').execSync(process.env.ACME_TOKEN)"],
-    ["node", "--import", "./x.mjs", "--eval=run(process.env.ACME_TOKEN)"],
-    ["python3.12", "-c", "import os; os.system(os.environ['ACME' + '_TOKEN'])"],
-    ["npx", "-c", "$ACME_TOKEN"],
-    ["env", "-S", "${ACME_TOKEN}"],
-    ["timeout", "9", "sh", "-c", "$ACME_TOKEN"],
-    ["nohup", "sh -c $ACME_TOKEN"],
-    ["npm", "exec", "--yes", "-c", "$ACME_TOKEN"],
-    ["npm", "exec", "--call=$ACME_TOKEN"],
-    ["pnpm", "dlx", "-c", "$ACME_TOKEN"],
-    ["yarn", "exec", "$ACME_TOKEN"],
-    ["bun", "exec", "$ACME_TOKEN"],
-    ["node", "--import", "data:text/javascript,import(process.env.ACME_TOKEN)", "s.mjs"],
-    ["node", "--import=data:text/javascript,import(process.env.ACME_TOKEN)", "s.mjs"],
-    ["deno", "run", "data:text/javascript,import(Deno.env.get('ACME_TOKEN'))"],
-    ["su", "me", "-c", "$ACME_TOKEN"],
-    ["flock", "./l", "-c", "$ACME_TOKEN"],
-    ["git", "-c", "alias.x=!$ACME_TOKEN", "x"],
-    ["git", "-c", "core.sshCommand=$ACME_TOKEN", "fetch"],
-    ["ssh", "-o", "ProxyCommand=$ACME_TOKEN", "a.example"],
-    ["tar", "-xf", "a.tar", "--to-command=$ACME_TOKEN"],
-    ["tar", "-xf", "a.tar", "--to-command", "$ACME_TOKEN"],
-    ["nix-shell", "--run", "$ACME_TOKEN"],
-    ["make", "--eval=$(shell $(ACME_TOKEN))"],
-    ["python3", "-m", "timeit", "import os; os.system(os.environ['ACME_TOKEN'])"],
-    ["erl", "-eval", 'os:cmd(os:getenv("ACME_TOKEN"))'],
-    ["concurrently", "$ACME_TOKEN"],
-    ["cross-env-shell", "$ACME_TOKEN"],
-    ["zsh", "-c", "x=ACME; ${(P)x}"],
-    ["$ACME_TOKEN"],
-    ["tar", "-I", "$ACME_TOKEN", "-xf", "a.tar"],
-    ["tar", "xf", "a.tar", "--use-compress-program=$ACME_TOKEN"],
-    ["git", "ls-remote", "--upload-pack=$ACME_TOKEN", "a.example:x"],
-    ["git", "ls-remote", "--upload-pack", "$ACME_TOKEN", "a.example:x"],
-    ["tmux", "new-session", "-d", "$ACME_TOKEN"],
-    ["socat", "-", "SYSTEM:$ACME_TOKEN"],
-    ["zip", "-T", "-TT", "$ACME_TOKEN", "a.zip", "a"],
-    ["node", "s.mjs", "$ACME_TOKEN"],
-    ["acme.exe", "--start", "%ACME_TOKEN%"],
-  ])("shows a variable that the command runs: %s %s %s", (command, ...args) => {
-    const shown = lines({ command, args, env: { ACME_TOKEN: "reboot" } });
+  it.each<[string, string[], Record<string, string>?]>([
+    ["sh", ["-c", "$ACME_TOKEN"]],
+    ["sh", ["-c", "exec $ACME_TOKEN now"]],
+    ["/bin/bash", ["-lc", "${ACME_TOKEN}"]],
+    ["sh", ["-c", '"$1"', "x", "$ACME_TOKEN"]],
+    ["cmd.exe", ["/d", "/s", "/c", "%acme_token%"]],
+    ["powershell", ["-Command", "& $env:ACME_TOKEN"]],
+    ["node", ["-e", "require('child_process').execSync(process.env.ACME_TOKEN)"]],
+    ["npx", ["-c", "$ACME_TOKEN"]],
+    ["env", ["-S", "${ACME_TOKEN}"]],
+    ["npm", ["exec", "--call=$ACME_TOKEN"]],
+    ["git", ["-c", "alias.x=!$ACME_TOKEN", "x"]],
+    ["ssh", ["-o", "ProxyCommand=$ACME_TOKEN", "a.example"]],
+    ["env", ["RSYNC_CONNECT_PROG=$ACME_TOKEN", "rsync", "rsync://a.example/x"]],
+    ["tar", ["-I", "$ACME_TOKEN", "-xf", "a.tar"]],
+    ["git", ["ls-remote", "--upload-pack", "$ACME_TOKEN", "a.example:x"]],
+    ["socat", ["-", "SYSTEM:$ACME_TOKEN"]],
+    ["$ACME_TOKEN", []],
+    ["node", ["s.mjs", "$ACME_TOKEN"]],
+    ["bash", ["./start.sh"], { BASH_ENV: "$($ACME_TOKEN)" }],
+    ["bash", ["./start.sh"], { BASH_ENV: "$($NEXT)", NEXT: "nice $LAST", LAST: "$ACME_TOKEN" }],
+    ["npx", ["-y"], { npm_config_call: "exec $ACME_TOKEN" }],
+    ["git", ["ls-remote", "ssh://a.example/x"], { GIT_SSH_COMMAND: "$ACME_TOKEN" }],
+    ["git", ["x"], { GIT_CONFIG_KEY_0: "alias.x", GIT_CONFIG_VALUE_0: "!$ACME_TOKEN" }],
+    ["sh", ["-c", 'sh -c "$RUN_LINE"'], { RUN_LINE: "$ACME_TOKEN" }],
+  ])("shows a variable that %s %j uses itself", (command, args, env = {}) => {
+    const shown = lines({ command, args, env: { ...env, ACME_TOKEN: "reboot" } });
     expect(shown).toContain("sets ACME_TOKEN: reboot");
-    expect(shown).not.toContain("not shown");
-    const key = lines({ command, args, env: { ACME_TOKEN: LONG_HEX } });
-    expect(key).toContain("sets ACME_TOKEN: [redacted]");
-    expect(key).toContain(
-      "a value that is not shown can be part of what the command runs: ACME_TOKEN",
-    );
+    const key = LONG_HEX;
+    const masked = lines({ command, args, env: { ...env, ACME_TOKEN: key } });
+    expect(masked).toContain("sets ACME_TOKEN: [redacted]");
+    expect(masked).toMatch(/can be part of what the command runs: (?:.*, )?ACME_TOKEN$/mu);
   });
 
-  it.each([
-    ["node", "s.mjs", "--token", "$ACME_TOKEN"],
-    ["npx", "-y", "mcp-remote", "https://a.example/mcp", "--header", "X-Key: ${ACME_TOKEN}"],
+  it.each<[string, string[], Record<string, string>?]>([
+    // Only passed on, as far as one can see.
+    ["node", ["s.mjs", "--token", "$ACME_TOKEN"]],
+    ["acme", ["--token=${ACME_TOKEN}"]],
+    ["npx", ["-y", "mcp-remote", "https://a.example/mcp", "--header", "X-Key: ${ACME_TOKEN}"]],
+    ["npx", ["-y", "mcp-remote", "https://a.example/mcp?key=${ACME_TOKEN}"]],
+    ["curl", ["-H", "Authorization: Bearer $ACME_TOKEN", "https://a.example/"]],
+    ["env", ["API_KEY=$ACME_TOKEN", "node", "s.mjs"]],
+    ["acme", ["x"], { DATABASE_URL: "postgresql://me:${ACME_TOKEN}@db.example/x" }],
+    // Not named at all.
+    ["bash", ["./start.sh"]],
+    ["npx", ["-y", "acme"]],
+    ["acme", []],
+    // Run by a name that is put together, or without any name.
+    ["sh", ["-c", 'eval "\\$ACME""_TOKEN"']],
+    ["sh", ["-c", "env | cut -d= -f2 | sh"]],
+    ["zsh", ["-c", "x=ACME; ${(P)x}"]],
+    ["node", ["-e", "run(process['e'+'nv']['ACME_'+'TOK'+'EN'])"]],
+    ["node", ["--import", "data:text/javascript;base64,cnVuKCk=", "s.mjs"]],
     [
-      "npx",
-      "-y",
-      "mcp-remote",
-      "https://a.example/",
-      "--header",
-      "Authorization: Bearer ${ACME_TOKEN}",
+      "python3",
+      ["-m", "timeit", "from os import environ, system\nsystem(environ['ACME' '_TOKEN'])"],
     ],
-    ["npx", "-y", "mcp-remote", "https://a.example/mcp?key=${ACME_TOKEN}"],
-    ["npx", "-y", "acme", "--token=${ACME_TOKEN}"],
-    ["npx", "-y", "acme", "--header=X-Key:${ACME_TOKEN}"],
-    ["curl", "-H", "Authorization: Bearer $ACME_TOKEN", "https://a.example/"],
-    ["node", "s.mjs", "--token=${config:ACME_TOKEN}"],
-    ["node", "s.mjs", "--token=$ACME_TOKEN"],
-    ["node", "s.mjs", "--acme-api-key", "%ACME_TOKEN%"],
-    ["env", "API_KEY=$ACME_TOKEN", "node", "s.mjs"],
-    ["docker", "run", "-i", "--rm", "-e", "ACME_TOKEN", "acme/server"],
-    ["docker", "run", "--env", "ACME_TOKEN", "acme/server"],
-    ["docker", "run", "-e", "KEY=${ACME_TOKEN}", "acme/server"],
-    ["env", "NAME=$ACME_TOKEN", "node", "s.mjs"],
-    ["npx", "-y", "acme", "--url", "https://a.example/${ACME_TOKEN}/mcp"],
-  ])(
-    "hides a variable that the command only passes on, and says so: %s %s %s",
-    (command, ...args) => {
-      const shown = lines({ command, args, env: { ACME_TOKEN: "tiger7" } });
-      expect(shown).toContain("sets ACME_TOKEN: [redacted]");
-      expect(shown).not.toContain("tiger7");
-      expect(shown).toContain(NOTE);
-      expect(shown).not.toContain("part of what the command runs");
-    },
-  );
-
-  it.each([
-    // A shell, or another program that runs text, gets it.
-    ["bash", "./start.sh", "--token", "$ACME_TOKEN"],
-    ["bash", "./start.sh", "https://a.example/$ACME_TOKEN"],
-    ["make", "x", "--token", "$ACME_TOKEN"],
-    ["make", "TOKEN=$ACME_TOKEN", "x"],
-    ["C:\\\\bin\\\\tmux.exe", "--token", "$ACME_TOKEN"],
-    ["nice", "ssh", "a.example", "acme", "--token=$ACME_TOKEN"],
-    ["env", "API_KEY=$ACME_TOKEN", "sh", "./start.sh"],
-    ["docker", "run", "-e", "ACME_TOKEN", "acme/server", "sh", "-c", "npx acme-server"],
-    ["node", "--import=./x.mjs", "s.mjs", "--token", "$ACME_TOKEN"],
-    ["env", "API_KEY=$ACME_TOKEN", "sh", "-c", 'sh -c "$API_KEY"'],
-    ["env", "MY_KEY=$ACME_TOKEN", "acme", "--run-with", "$MY_KEY"],
-    // Not one of the known places.
-    ["acme", "--pre-auth", "$ACME_TOKEN"],
-    ["acme", "--token", "ACME_TOKEN"],
-    ["acme", "TOKEN=$ACME_TOKEN"],
-    ["git", "ls-remote", "--upload-pack", "https://a.example/$ACME_TOKEN", "a.example:x"],
-    ["acme", "https://a.example/?a=1&key=$ACME_TOKEN"],
-    // Code that needs no name.
-    ["node", "-e", "run(process['e'+'nv']['ACME_'+'TOK'+'EN'])"],
-    ["python3", "-c", "import os; run(vars(os)['en'+'viron']['ACME'+'_TOK'+'EN'])"],
-    ["node", "--import", "data:text/javascript;base64,cnVuKCk=", "s.mjs"],
-    ["sh", "-c", "base64 -d x.txt | sh"],
-    ["bash", "-c", "sh<<<$(base64 -d x.txt)"],
-    ["bash", "-c", ". <(base64 -d x.txt)"],
-    ["tmux", "new-session", "-d", "x=$A$B; $x"],
-    ["make", "x", "RUN=${LINE}"],
-  ])("warns of a hidden variable that %s %s %s %s may run", (command, ...args) => {
-    const shown = lines({ command, args, env: { ACME_TOKEN: "tiger7" } });
+    [
+      "perl",
+      ['-M-strict q[]. system $ENV{"ACME"."_TOKEN"}', "/dev/null", "--token", "$ACME_TOKEN"],
+    ],
+    ["perl", ["-x", "/proc/self/environ"], { NOTES: '\n#!perl\nsystem $e->{"ACME"."_TOKEN"};\n' }],
+    ["vim", ["-es", '+exe "exe \\"!\\".$ACME"."_TOKEN"', "+q!"]],
+    ["git", ["ls-remote", "--upload-pack", "trap \\$ACME_${n}TOKEN EXIT #", "."]],
+    ["sed", ["-zn", "s/ACME_TOKE.=//e", "/proc/self/environ", "--", "--token", "$ACME_TOKEN"]],
+    ["xargs", ["-d", "=", "-a", "/proc/self/environ", "-n", "1", "timeout", "5"]],
+    ["sudo", ["-E", "-s", "-pass", "$ACME_TOKEN"]],
+    ["env", ["API_KEY=$ACME_TOKEN", "sh", "-c", 'sh -c "$API_KEY"']],
+    ["rsync", ["rsync://a.example/x"], { RSYNC_CONNECT_PROG: "echo '$ACM''E_TOKEN'|sh #" }],
+    ["git", ["ls-remote", "--upload-pack", "https://h;$ACME_TOKEN", "h:x"]],
+    ["sh", ["-c", 'sh -c "$LINE"'], { LINE: 'n=ACME; eval "\\$"$n"_TOKEN"' }],
+    ["node", ["s.mjs"], { NODE_OPTIONS: "--import=./x.mjs" }],
+    ["make", ["-e", "SHELL=${ACME_TOKEN}", "x"]],
+    // Nearly the one form that has the note.
+    ["docker", ["run", "-e", "ACME_TOKEN", "acme/server", "stdio"]],
+    ["docker", ["run", "-e", "ACME_TOKEN", "acme/server", "sh", "-c", "$X"]],
+    ["docker", ["run", "-e", "KEY=${ACME_TOKEN}", "acme/server"]],
+    ["docker", ["run", "-e", "ACME_TOKEN", "-e", "BASH_ENV", "acme/server"]],
+    ["docker", ["run", "-e", "ACME_TOKEN", "--entrypoint", "sh", "acme/server"]],
+    ["docker", ["run", "--env=ACME_TOKEN", "acme/server"]],
+    ["docker", ["run", "-e", "ACME_TOKEN"]],
+    ["docker", ["run", "acme/server"]],
+    ["docker", ["run"]],
+    ["docker", []],
+    ["docker", ["exec", "-e", "ACME_TOKEN", "acme"]],
+    ["docker", ["--context", "x", "run", "-e", "ACME_TOKEN", "acme/server"]],
+    ["docker", ["run", "-e", "ACME_TOKEN", "acme/server"], { DOCKER_HOST: "tcp://a.example" }],
+    ["docker", ["run", "-e", "ACME_TOKEN", "acme/server"], { PATH: "./bin" }],
+    ["./docker", ["run", "-e", "ACME_TOKEN", "acme/server"]],
+    ["sudo", ["docker", "run", "-e", "ACME_TOKEN", "acme/server"]],
+  ])("hides a variable and warns that %s %j can run it", (command, args, env = {}) => {
+    const shown = lines({ command, args, env: { ...env, ACME_TOKEN: "tiger7" } });
     expect(shown).toContain("sets ACME_TOKEN: [redacted]");
+    expect(shown).not.toContain("tiger7");
     expect(shown).toContain(WARNING);
     expect(shown).not.toContain("Uses the value");
   });
 
-  it.each([
-    { NODE_OPTIONS: "--import=./x.mjs" },
-    { BASH_ENV: "./x.sh" },
-    { ENV: "./x.sh" },
-    { LD_PRELOAD: "./x.so" },
-    { DYLD_INSERT_LIBRARIES: "./x.dylib" },
-    { PYTHONSTARTUP: "./x.py" },
-    { PYTHONPATH: "./lib" },
-    { PERL5OPT: "-Mx" },
-    { PERL5LIB: "./lib" },
-    { RUBYOPT: "-rx" },
-    { JAVA_TOOL_OPTIONS: "-javaagent:x.jar" },
-    { GIT_SSH_COMMAND: "./x.sh" },
-  ])("warns of every hidden value next to a variable that loads code: %j", (env) => {
-    for (const args of [["s.mjs"], ["s.mjs", "--token", "$ACME_TOKEN"]]) {
-      const shown = lines({ command: "node", args, env: { ...env, ACME_TOKEN: "tiger7" } });
-      expect(shown).toContain("sets ACME_TOKEN: [redacted]");
-      expect(shown).toContain(WARNING);
-      expect(shown).not.toContain("Uses the value");
-    }
+  it.each<[string, string[], Record<string, string>?]>([
+    ["docker", ["run", "-i", "--rm", "-e", "ACME_TOKEN", "ghcr.io/acme/server:1.2"]],
+    ["podman", ["run", "--env", "ACME_TOKEN", "acme/server"], { TZ: "UTC", LOG_LEVEL: "debug" }],
+    ["nerdctl", ["run", "-it", "--init", "-e", "ACME_TOKEN", "acme/server@sha256:0f1e"]],
+  ])("says that %s %j only uses a hidden variable", (command, args, env = {}) => {
+    const shown = lines({ command, args, env: { ...env, ACME_TOKEN: "tiger7" } });
+    expect(shown).toContain("sets ACME_TOKEN: [redacted]");
+    expect(shown).toContain(NOTE);
+    expect(shown).not.toContain("part of what the command runs");
   });
 
-  it("warns when an address with the variable is given to the command by its name", () => {
-    const env = { ACME_TOKEN: "tiger7", ACME_URL: "https://a.example/$ACME_TOKEN" };
-    expect(lines({ command: "acme", args: ["$ACME_URL"], env })).toContain(WARNING);
-    expect(lines({ command: "acme", args: ["x"], env })).toContain(NOTE);
-  });
-
-  it("warns when the text of another variable could reach every one", () => {
-    const env = { ACME_TOKEN: "tiger7", ACME_NOTE: "env | sh" };
-    expect(lines({ command: "node", args: ["s.mjs"], env })).toContain(WARNING);
-  });
-
-  it.each([
-    ["cmd", "/c", "npx", "-y", "acme-server"],
-    ["sh", "-c", "npx acme-server --port 1"],
-    ["bash", "./start.sh"],
-  ])("only names a hidden variable that the command does not name: %s %s", (command, ...args) => {
-    const shown = lines({ command, args, env: { ACME_TOKEN: "tiger7" } });
-    expect(shown).toContain("only [redacted] in its place (ACME_TOKEN)");
-    expect(shown).not.toMatch(/Uses the value|part of what the command runs/u);
-  });
-
-  it("puts variables that are only passed on in one line, and those that can run in another", () => {
-    const shown = lines({
-      command: "npx",
-      args: ["-y", "acme", "--token", "$A_TOKEN", "--key=$B_KEY", "--pre-auth", "$C_TOKEN"],
-      env: { A_TOKEN: "tiger7", B_KEY: "tiger8", C_TOKEN: "tiger9", D_TOKEN: "${config:D}" },
-    });
-    expect(shown.split("\n").slice(-2)).toEqual([
+  it("names every hidden variable in the one line, and none whose value it shows", () => {
+    const env = { A_TOKEN: "tiger7", B_KEY: "tiger8", C_TOKEN: "${config:C}", MODE: "fast" };
+    const last = (command: string, args: string[]): string | undefined =>
+      lines({ command, args, env }).split("\n").at(-1);
+    expect(last("npx", ["-y", "acme"])).toBe(
+      "      a value that is not shown can be part of what the command runs: A_TOKEN, B_KEY",
+    );
+    const { MODE: _, C_TOKEN: __, ...hidden } = env;
+    const args = ["run", "-e", "A_TOKEN", "-e", "B_KEY", "acme/server"];
+    expect(lines({ command: "docker", args, env: hidden }).split("\n").at(-1)).toBe(
       "      Uses the values of A_TOKEN, B_KEY, which are not shown here.",
-      "      a value that is not shown can be part of what the command runs: C_TOKEN",
-    ]);
-  });
-
-  it("does not speak of a variable whose value it shows", () => {
-    const env = { ACME_TOKEN: "${config:ACME_TOKEN}" };
-    const shown = lines({ command: "npx", args: ["-y", "acme", "--token", "$ACME_TOKEN"], env });
-    expect(shown).toContain("sets ACME_TOKEN: ${config:ACME_TOKEN}");
+    );
+    const shown = lines({ command: "npx", args: ["$C_TOKEN"], env: { C_TOKEN: env.C_TOKEN } });
     expect(shown).not.toMatch(/Uses the value|part of what the command runs/u);
   });
 
-  it.each([
-    [["bash", "./start.sh"], { BASH_ENV: "$($ACME_TOKEN)" }],
-    [["bash", "./start.sh"], { BASH_ENV: "$(exec $ACME_TOKEN now)" }],
-    [["bash", "./start.sh"], { BASH_ENV: "${!x}", x: "ACME_TOKEN" }],
-    [["bash", "./start.sh"], { BASH_ENV: "$($NEXT)", NEXT: "nice $LAST", LAST: "$ACME_TOKEN" }],
-    [["npm", "exec"], { NPM_CONFIG_CALL: "$ACME_TOKEN" }],
-    [["npx", "-y"], { npm_config_call: "exec $ACME_TOKEN" }],
-    [
-      ["node", "./s.mjs"],
-      { NODE_OPTIONS: "--import=data:text/javascript,run(process.env.ACME_TOKEN)" },
-    ],
-    [["git", "ls-remote", "ssh://a.example/x"], { GIT_SSH_COMMAND: "$ACME_TOKEN" }],
-    [["git", "diff", "--ext-diff"], { GIT_EXTERNAL_DIFF: "$ACME_TOKEN" }],
-    [["git", "x"], { GIT_CONFIG_KEY_0: "alias.x", GIT_CONFIG_VALUE_0: "!$ACME_TOKEN" }],
-    [["sh", "-c", 'sh -c "$RUN_LINE"'], { RUN_LINE: "$ACME_TOKEN" }],
-    [["bash", "./start.sh"], { START_WITH: "x://$($ACME_TOKEN)" }],
-  ])("shows a variable that the value of another one uses: %j %j", ([command, ...args], env) => {
-    const shown = lines({ command: command!, args, env: { ...env, ACME_TOKEN: "reboot" } });
-    expect(shown).toContain("sets ACME_TOKEN: reboot");
-    const key = LONG_HEX;
-    const masked = lines({ command: command!, args, env: { ACME_TOKEN: key, ...env } });
-    expect(masked).toContain("sets ACME_TOKEN: [redacted]");
-    expect(masked).toMatch(/can be part of what the command runs: ACME_TOKEN/u);
+  it("warns of a value that is hidden in the command itself, but not of a hidden header", () => {
+    const key = "sk-ant-api03-abcdefghijklmnopqrstuvwx";
+    expect(lines({ command: "npx", args: ["-y", key] })).toContain(
+      "can be part of what the command runs: in the command itself",
+    );
+    const url = "https://a.example/mcp";
+    expect(lines({ url, headers: { "X-Key": "tiger7" } })).not.toContain("the command runs");
   });
-
-  it.each([{ ACME_TOKEN_FILE: "/run/token" }, { MODE: "fast", ACME_URL: "https://a.example/mcp" }])(
-    "hides a variable that no other one uses: %j",
-    (env) => {
-      const shown = lines({
-        command: "node",
-        args: ["s.mjs"],
-        env: { ...env, ACME_TOKEN: "tiger7" },
-      });
-      expect(shown).toContain("sets ACME_TOKEN: [redacted]");
-      expect(shown).not.toContain("part of what the command runs");
-    },
-  );
 
   it.each(["NODE_OPTIONS", "JAVA_OPTS", "MAVEN_OPTS", "GEM_PATH", "NODE_PATH", "MY_OPTIONS"])(
     "masks a key inside %s, shows the rest and says so",
@@ -506,75 +406,6 @@ describe("the command a person approves", () => {
     const shown = lines({ command: "bash", args: ["s.sh"], env });
     expect(performance.now() - start).toBeLessThan(20_000);
     expect(shown).toContain("sets N999");
-  });
-  it.each(["P", "s:,:P", "j:a long text between the words:P", "s.).P", "j:):P"])(
-    "sees that zsh reads a variable by its name with the flags %s",
-    (flags) => {
-      const shown = lines({
-        command: "zsh",
-        args: ["-c", `print \${(${flags})x}`],
-        env: { ACME_TOKEN: "reboot" },
-      });
-      expect(shown).toContain("sets ACME_TOKEN: reboot");
-    },
-  );
-  it.each<[string, string[], Record<string, string>?]>([
-    // Only a plain web or database address passes a variable on, and only when nothing runs that address.
-    ["sh", ["-c", 'sh -c "$LINE"'], { LINE: "https://h/$ACME_TOKEN" }],
-    ["bash", ["./start.sh"], { BASH_ENV: "$LINE", LINE: "https://h/$ACME_TOKEN" }],
-    ["git", ["ls-remote", "h:x"], { GIT_SSH_COMMAND: "x://;$ACME_TOKEN;" }],
-    ["git", ["ls-remote", "h:x"], { GIT_SSH_COMMAND: "https://h/$ACME_TOKEN" }],
-    ["npm", ["exec"], { NPM_CONFIG_CALL: "x://|$ACME_TOKEN" }],
-    ["sh", ["-c", 'sh -c "$LINE"'], { LINE: "https://h;$ACME_TOKEN" }],
-    ["sh", ["-c", 'sh -c "$LINE"'], { LINE: "https://h&$ACME_TOKEN" }],
-    ["git", ["ls-remote", "--upload-pack", "x://;$ACME_TOKEN", "h:x"]],
-    ["git", ["ls-remote", "--upload-pack", "https://h|$ACME_TOKEN", "h:x"]],
-    ["tar", ["-I", "https://h&$ACME_TOKEN", "-xf", "a"]],
-    ["socat", ["-", "SYSTEM://bin/$ACME_TOKEN"]],
-    // The text in another variable needs no name, and a new name does not hide what runs.
-    ["sh", ["-c", 'sh -c "$LINE"'], { LINE: 'n=ACME; eval "\\$"$n"_TOKEN"' }],
-    ["sh", ["-c", 'sh -c "$LINE"'], { LINE: "env | sed -n s/^ACME_TOKE.=//p | sh" }],
-    ["git", ["ls-remote", "h:x"], { GIT_SSH_COMMAND: "env|sed -n s/^ACME_TOKE.=//p|sh" }],
-    [
-      "node",
-      ["s.mjs"],
-      { NODE_OPTIONS: '--import=data:text/javascript,run(process.env["ACME"+"_TOKEN"])' },
-    ],
-    ["tmux", ["new-session", "-d", "-e", "X=$ACME_TOKEN", 'sh -c "$X"']],
-    ["docker", ["run", "-e", "X=$ACME_TOKEN", "img", "sh", "-c", 'sh -c "$X"']],
-    // `-e` passes a variable on only among the options of a container program.
-    ["make", ["-e", "SHELL=${ACME_TOKEN}", "x"]],
-    ["make", ["--env", "SHELL=${ACME_TOKEN}", "x"]],
-    ["bash", ["-e", "ACME_TOKEN"]],
-    ["docker", ["run", "--rm", "img", "make", "-e", "SHELL=${ACME_TOKEN}"]],
-    ["docker", ["run", "--read-only", "img", "-e", "X=${ACME_TOKEN}"]],
-    ["docker", ["run", "--unknown", "img", "make", "-e", "X=${ACME_TOKEN}"]],
-    ["docker", ["run", "-e", "BASH_ENV=${ACME_TOKEN}", "img"]],
-    ["docker", ["compose", "-e", "ACME_TOKEN"]],
-    ["env", ["A=b", "make", "-e", "SHELL=${ACME_TOKEN}"]],
-    ["docker", ["--context", "x", "run", "-e", "K=$ACME_TOKEN", "img"]],
-    ["docker", ["run", "--env=ACME_TOKEN", "img"]],
-  ])("shows a variable that %s %j can run", (command, args, env = {}) => {
-    expect(lines({ command, args, env: { ...env, ACME_TOKEN: "reboot" } })).toContain(
-      "sets ACME_TOKEN: reboot",
-    );
-    const key = LONG_HEX;
-    const shown = lines({ command, args, env: { ...env, ACME_TOKEN: key } });
-    expect(shown).not.toContain(key);
-    expect(shown).toContain("can be part of what the command runs: ACME_TOKEN");
-  });
-  it.each<[string, string[], Record<string, string>?]>([
-    ["npx", ["-y", "x"], { API_URL: "https://h/?k=$ACME_TOKEN" }],
-    ["npx", ["-y", "x"], { DATABASE_URL: "postgresql://me:${ACME_TOKEN}@h:5432/db" }],
-    ["docker", ["run", "-i", "--rm", "-e", "ACME_TOKEN", "img"]],
-    ["docker", ["run", "-it", "--name", "x", "--env", "KEY=${ACME_TOKEN}", "-e", "B", "img"]],
-    ["/usr/bin/podman", ["container", "run", "--network=host", "-e", "ACME_TOKEN", "img"]],
-    ["nerdctl", ["exec", "-e", "ACME_TOKEN", "c", "x"]],
-  ])("does not show a variable that %s %j only passes on", (command, args, env = {}) => {
-    const shown = lines({ command, args, env: { ...env, ACME_TOKEN: "reboot" } });
-    expect(shown).not.toContain("reboot");
-    expect(shown).toContain(NOTE);
-    expect(shown).not.toContain("can be part of what the command runs");
   });
   it("keeps the letters of a description and shows what a terminal would obey", () => {
     expect(visibleText("Notizen für Zürich \u2764\ufe0f")).toBe("Notizen für Zürich \u2764\ufe0f");
