@@ -579,6 +579,26 @@ describe("a limit that cuts something says so", () => {
       "p240.",
     ],
     [
+      "research",
+      {
+        title: "R",
+        sections: list(25, (i) => ({ heading: `Part ${i}.`, findings: [{ claim: "c" }] })),
+      },
+      ["1 of 25 sections (the limit is 24)"],
+      "Part 23.",
+      "Part 24.",
+    ],
+    [
+      "research",
+      {
+        title: "R",
+        sections: [{ heading: "H", findings: list(41, (i) => ({ claim: `Claim ${i}.` })) }],
+      },
+      ['1 of 41 findings under "H" (the limit is 40)'],
+      "Claim 39.",
+      "Claim 40.",
+    ],
+    [
       "viz",
       viz({ series: [{ name: "s", points: list(520, point) }] }),
       ['20 of 520 points of "Days" (the limit is 500)'],
