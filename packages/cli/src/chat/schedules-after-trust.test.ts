@@ -94,6 +94,30 @@ it("a run that was at its card when the folder was trusted does not run again in
   expect(ran).toEqual(["one"]);
 });
 
+it("the scheduler goes on as before while the file of the folder it now trusts cannot be read", () => {
+  const before = scheduler();
+  before.add(once("one"));
+  before.add(once("two", 60_000));
+  before.tick();
+  mkdirSync(file, { recursive: true }); // a folder in the place of the file
+  decide("trusted");
+  expect(() => scheduler(before)).toThrow("the scheduled tasks can not be read");
+  vi.setSystemTime(START + 60_000);
+  before.tick();
+  before.settle(none);
+  rmdirSync(file);
+  const after = scheduler(before);
+  after.tick();
+  expect(ran).toEqual(["one", "two"]);
+  vi.setSystemTime(START + 120_000);
+  after.add(once("three", 60_000));
+  expect(inFile().map((task) => [task.prompt, task.status, task.takenBy])).toEqual([
+    ["one", "fired", undefined],
+    ["two", "fired", undefined],
+    ["three", "pending", undefined],
+  ]);
+});
+
 it("a run that was at its card when the folder was no longer trusted does not run again in the next window", () => {
   decide("trusted");
   const before = scheduler();
