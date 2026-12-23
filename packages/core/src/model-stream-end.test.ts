@@ -864,6 +864,48 @@ describe("a finish reason alone does not cut an answer that goes on", { timeout:
     },
   );
 
+  it.each([completions, sapCore, vertex].map((wire) => [wire.name, wire] as const))(
+    "%s: without a finish reason, silence of any length is waited for",
+    async (_name, wire) => {
+      const { response } = await readOnClock(wire, [wire.text, 90_000, wire.end]);
+      expect(response.usage).toMatchObject({ inputTokens: 100, cacheReadInputTokens: 40 });
+    },
+  );
+
+  it.each([
+    [
+      "a refused prompt",
+      [sse({ promptFeedback: { blockReason: "SAFETY" }, ...geminiUsage })],
+      { content: "", decline: { kind: "content_blocked", providerReason: "SAFETY" } },
+    ] as const,
+    [
+      "an answer of only a function call",
+      [gemini([functionCall(1)]), gemini([], stop, geminiUsage)],
+      { content: "", toolCalls: [lookup(1, { q: 1 })] },
+    ] as const,
+    [
+      "an empty chunk after the end",
+      [vertex.text, gemini([], stop, geminiUsage), gemini([])],
+      { content: "Whole answer." },
+    ] as const,
+  ])("native Gemini: %s ends within the second", async (_name, steps, expected) => {
+    const { response, ms } = await readOnClock(vertex, [...steps, HOLD]);
+    expect(response).toMatchObject({ ...expected, usage: { inputTokens: 100 } });
+    expect(ms).toBeLessThan(1_200);
+  });
+
+  it("native Gemini: usage from before the answer is not the usage of the answer", async () => {
+    const { response } = await readOnClock(vertex, [
+      gemini([], {}, { usageMetadata: { promptTokenCount: 7, totalTokenCount: 7 } }),
+      vertex.text,
+      vertex.endNoUsage,
+      20_000,
+      vertex.lateUsage,
+      HOLD,
+    ]);
+    expect(response.usage).toMatchObject({ inputTokens: 100, cacheReadInputTokens: 40 });
+  });
+
   it("native Gemini: usage without a count on the chunks before the last one changes nothing", async () => {
     const { ms } = await readOnClock(vertex, [
       gemini([{ text: "Whole answer." }], {}, { usageMetadata: { trafficType: "ON_DEMAND" } }),

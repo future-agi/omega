@@ -193,8 +193,8 @@ export class ChatAnswerEnd {
 
 /**
  * Where a native Gemini answer stands. It is whole when the prompt was refused. Until its first text or function call it
- * goes on, whatever finish reason, usage or thoughts have come. After that it is whole when the usage has come with or
- * after its `finishReason`, in a chunk that holds nothing of the answer; with only a `finishReason` it is unsure.
+ * goes on, whatever finish reason, usage or thoughts have come. After that it is whole when its `finishReason` has come,
+ * and after its last piece the usage, in a chunk that holds nothing of it; with only a `finishReason` it is unsure.
  * Usage is no sign of the end on a server that has already sent some with a piece of the answer. Once more of the answer
  * follows its `finishReason`, only the end of the stream ends it.
  */
@@ -242,7 +242,7 @@ export class GeminiAnswerEnd {
       )
     )
       this.finished = true;
-    this.usage = !holdsAnswer && this.finished && (this.usage || usage);
+    this.usage = !holdsAnswer && (this.usage || usage);
     return candidates;
   }
 }
