@@ -4,13 +4,14 @@
  */
 import { createHash } from "node:crypto";
 import { redactSecretsInText, type DurableRunRecord } from "@omega/core";
+import { environmentSecretValues } from "../connect/known-secret-values.js";
 import { ownField } from "../own-fields.js";
 
 const CHAT_SESSION_ID = "chatSessionId";
 
 /** `name`, or the hash that stands for it when the session store would mask it. */
 export function storableSessionName(name: string): string {
-  return redactSecretsInText(name) === name
+  return redactSecretsInText(name, { values: environmentSecretValues() }) === name
     ? name
     : `session-${createHash("sha256").update(name).digest("hex").slice(0, 32)}`;
 }

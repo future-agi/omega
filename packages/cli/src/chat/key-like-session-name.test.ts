@@ -113,6 +113,18 @@ describe("two chats whose session names the store masks", () => {
     });
   }
 
+  it("a chat named by the value of a credential variable is opened again by that name", async () => {
+    const [name, other] = ["harbourproject42", "lighthouseproj77"];
+    vi.stubEnv("OMEGA_FIXTURE_API_KEY", name);
+    vi.stubEnv("OMEGA_FIXTURE_TOKEN", other);
+    await chat(name, [HARBOUR]);
+    await chat(other, [LIGHTHOUSE]);
+    const text = await chat(name, ["/history", "/delete confirm"]);
+    expect(text).toContain(HARBOUR);
+    expect(text).not.toContain(LIGHTHOUSE);
+    expect([saved(HARBOUR), saved(LIGHTHOUSE), saved(name)]).toEqual([0, 1, 0]);
+  });
+
   it("omega sessions rm erases the one it names", async () => {
     await twoChats();
     let text = "";
