@@ -150,6 +150,7 @@ describe("/delete --all with a memory file Omega does not change", () => {
         memory: open(),
         afterArchive: async () => undefined,
         afterDelete,
+        afterResume: async () => undefined,
       })
         .find(({ name }) => name === "/delete")!
         .run(line, {});
