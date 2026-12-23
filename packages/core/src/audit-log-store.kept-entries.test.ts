@@ -461,6 +461,17 @@ with open(sys.argv[1], "r+b") as file, mmap.mmap(file.fileno(), 0) as view:
     expect(await store.verifyChain()).toEqual({ ok: true, length: 3 });
   });
 
+  it("gives the error of the full read for a file with something added behind its end, and changes nothing", async () => {
+    const file = await ledgerPath();
+    const store = new FileOmegaAuditLogStore(file, KEY);
+    for (const id of ["amy", "bob"]) await store.record(allow(id), AT);
+    const longer = `${await readFile(file, "utf8")}{"added": true}\n`;
+    await writeFile(file, longer);
+    await expect(store.record(allow("cat"), AT)).rejects.toThrow(SyntaxError);
+    expect(await readFile(file, "utf8")).toBe(longer);
+    expect((await store.verifyChain()).ok).toBe(false);
+  });
+
   it("does not sign a shortened ledger as whole", async () => {
     const file = await ledgerPath();
     const store = new FileOmegaAuditLogStore(file, KEY);
