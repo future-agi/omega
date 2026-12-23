@@ -60,7 +60,9 @@ function otherOwnerBackend(mine: RegExp): HostedBackend {
   mkdirSync(tools);
   writeFileSync(uploads, "");
   const refusal = `for last; do :; done\nif grep -qxF -- "$last" '${uploads}'; then echo "chmod: Operation not permitted" >&2; exit 1; fi`;
-  writeFileSync(path.join(tools, "chmod"), `#!/bin/sh\n${refusal}\nexec /bin/chmod "$@"\n`, { mode: 0o755 });
+  writeFileSync(path.join(tools, "chmod"), `#!/bin/sh\n${refusal}\nexec /bin/chmod "$@"\n`, {
+    mode: 0o755,
+  });
   const backend = shellBackend(tools);
   return {
     ...backend,
@@ -160,11 +162,16 @@ describe.skipIf(process.platform !== "linux")("a hosted provider", () => {
     const provider = createHostedSandboxProvider({ backend: otherOwnerBackend(/mine/u) });
     // Paths so long that a script has room for some thirty. Refused files are the first, the last and in every script.
     const folder = Array.from({ length: 10 }, () => "d".repeat(200)).join("/");
-    const names = Array.from({ length: 100 }, (_, index) => `${folder}/${index}${index % 3 === 1 ? "-mine" : ""}`);
+    const names = Array.from(
+      { length: 100 },
+      (_, index) => `${folder}/${index}${index % 3 === 1 ? "-mine" : ""}`,
+    );
     const files = Object.fromEntries(names.map((name) => [name, "x"]));
     const fileModes = Object.fromEntries(names.map((name) => [name, 0o711]));
     const { rootDir } = await provider.createWorkspace({ files, fileModes });
-    const set = names.filter((name) => (lstatSync(path.join(rootDir, name)).mode & 0o777) === 0o711);
+    const set = names.filter(
+      (name) => (lstatSync(path.join(rootDir, name)).mode & 0o777) === 0o711,
+    );
     expect(set).toEqual(names.filter((name) => name.endsWith("mine")));
     expect(scripts.filter((script) => script.includes("chmod ")).length).toBeGreaterThan(1);
   }, 60_000);

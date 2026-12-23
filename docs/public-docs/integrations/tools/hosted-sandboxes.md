@@ -231,8 +231,6 @@ node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/inte
 
 With a key, `e2b.ts` prints the same line from a real sandbox.
 
-Commands run as the sandbox's `user`, and the files Omega writes belong to that user, also when your `template` names another default user.
-
 <details><summary>Source</summary>
 
 On the real E2B service the example printed `6 * 7 in the sandbox -> 42`. The key-gated conformance test (`packages/sandbox-hosted-provider/src/e2b.live.test.ts`) passed 10 of 10 cases: the sandbox was ready in 0.2 s to 0.3 s, the ten cases took 5.5 s, and a list by metadata afterwards showed no sandbox left.
@@ -303,7 +301,6 @@ The opt-in tests are `packages/sandbox-hosted-provider/src/network.live.test.ts`
 - **One machine per provider.** Workspaces are directories in it. They are not isolated from each other; use one provider for each tenant.
 - **`stderr` is separate.** Daytona's execute call returns one merged stream and has no stdin; the provider runs each command inside a small script that restores both, so the result is the same on both services.
 - **Timeouts kill the command.** The script runs the program under `timeout`, with the service's own deadline a few seconds later. A killed command reports `timedOut` and a signal.
-- **File permissions come back after a sleep, where the service allows it.** A managed sandbox sets each file's permissions again when it wakes. A service that writes files as another user than it runs commands as refuses that: the file is there, with the permissions of the upload. Start such a script with `sh script.sh`.
 - **Output is capped inside the machine.** `maxOutputBytes` cuts each stream there and sets `truncated`.
 - **Provider errors can echo credentials.** HTTP failure messages append service-provided detail.
 - **Errors keep Omega's types.** Every failure is a `HostedSandboxError`, a `SandboxError` with a `code` such as `path_escape`, a `reason` such as `unauthorized` or `rate_limited`, and the HTTP `status`.
@@ -326,7 +323,7 @@ Every machine the package makes is labelled `omega.owner=omega-sandbox-hosted` (
 | `apiKey` | `string` | `DAYTONA_API_KEY` or `E2B_API_KEY` | The key. |
 | `snapshot` | `string` | Daytona's default | Daytona: the image to boot, by snapshot name. |
 | `dockerfile` | `string` | none | Daytona: build the machine from this Dockerfile text. |
-| `template` | `string` | `base` | E2B: the template id or alias. |
+| `template` | `string` | `base` | E2B: the template id or alias. Commands run as `user`, which also owns the files Omega writes. |
 | `resources` | `{ cpu, memoryGiB, diskGiB }` | the service's | Daytona: size of the machine. |
 | `env` | `Record<string, string>` | none | Variables set in the machine at creation. |
 | `ttlMinutes` / `timeoutSec` | `number` | 60 / 1800 | The lifetime ceiling (Daytona / E2B). |
