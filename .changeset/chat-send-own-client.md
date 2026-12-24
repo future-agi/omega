@@ -1,0 +1,5 @@
+---
+"@omega/cli": patch
+---
+
+Fixed: a running chat takes a prompt from `omega chat send` only after that program has made a file in the Omega home, under a name the chat has just told it. The sandbox keeps the chat's own commands from writing there, so on a Linux host without user namespaces, and on macOS, a command can no longer connect to the chat that started it and send it a prompt. You do nothing for this, but the chat and `omega chat send` must both have this version: an older `omega chat send` gets the answer `not accepted`. Where the chat cannot tell its commands from you, `omega chat send` is refused with the reason: on a Linux host without user namespaces in a chat started in the folder that holds the Omega home, such as `~` (start the chat in a project folder), and on a Linux host that gives the shell no isolation (`omega doctor sandbox` says what is missing). With `OMEGA_SHELL_CONFINEMENT=off`, or in a chat started with full access in a Linux container, a command can still send prompts to the chat.

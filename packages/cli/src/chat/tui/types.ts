@@ -552,7 +552,7 @@ export interface ChatTuiController {
     readonly accepted: boolean;
     readonly turnId?: string;
     readonly error?: string;
-  };
+  }; /** Why this chat takes no prompt from another program, when it takes none; null until that is known. */ externalRefusal?(): string | null | undefined;
   /** Ctrl-C / interrupt the active turn. Remote controllers may wait for server acknowledgement. */
   interrupt(): void | Promise<void>;
   /** RESUME-AFTER-CANCEL: re-run the most-recently-cancelled turn (e.g. a society run stopped by Esc).

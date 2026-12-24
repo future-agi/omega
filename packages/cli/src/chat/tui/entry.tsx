@@ -1044,7 +1044,7 @@ export function trackTuiLiveSession(controller: ChatTuiController, workspaceRoot
     : createOperatorChannel({
         env,
         sessionId: () => controller.currentSessionId?.(),
-        submit: (text) => controller.submitExternal!(text)
+        submit: (text) => controller.submitExternal!(text), refusal: () => { const why = controller.externalRefusal?.(); return why === null ? "the TUI session is still starting" : why; }
       });
   // The text of a deleted session leaves the live entry too, where `omega sessions inspect` reads it.
   controller.subscribeSessionDeleted?.((event) => {

@@ -1,11 +1,12 @@
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { chatSendCommand } from "./operator-send.js";
 import { registerLiveSession } from "./live-sessions.js";
 import { storableSessionName } from "./session-name.js";
-import { createOperatorChannel } from "./tui/operator-channel.js";
+import { createOperatorChannel, operatorProofFile, operatorSocketPath } from "./tui/operator-channel.js";
 
 const roots: string[] = [];
 
@@ -108,6 +109,38 @@ describe("omega chat send", () => {
     });
     live.close();
     channel.close();
+  });
+
+  it("says why where it cannot make the file that the chat asks for", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-chat-send-"));
+    roots.push(root);
+    const env = { HOME: root, OMEGA_HOME: path.join(root, ".omega") };
+    const socketPath = operatorSocketPath(env);
+    const live = registerLiveSession({
+      sessionId: "chat-session-1",
+      workspace: root,
+      surface: "fullscreen",
+      env,
+      controlSocket: socketPath,
+    });
+    const proof = "a".repeat(32);
+    writeFileSync(operatorProofFile(socketPath, proof), "");
+    const server = createServer((socket) =>
+      socket.write(`${JSON.stringify({ ok: false, proof })}\n`),
+    );
+    await new Promise<void>((resolve) => server.listen(socketPath, resolve));
+    try {
+      const io = capture();
+      await expect(
+        chatSendCommand(["--session", "chat-session-1", "hello"], { ...io, env }),
+      ).resolves.toBe(1);
+      expect(io.err()).toContain(
+        `takes prompts only from a program that can write in ${path.dirname(socketPath)}`,
+      );
+    } finally {
+      server.close();
+      live.close();
+    }
   });
 
   it("refuses an empty prompt before opening a channel", async () => {

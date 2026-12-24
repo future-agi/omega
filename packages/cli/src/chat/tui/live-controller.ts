@@ -10562,7 +10562,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     notePastedText(payloads: readonly string[]) {
       pastedTexts = [...new Set([...pastedTexts.filter((text) => !payloads.includes(text)), ...payloads])].slice(-PASTED_TEXTS_MAX);
     },
-
+    externalRefusal: () => mentionSandbox === undefined ? null : chatSendRefusal(mentionSandbox, options.io.env ?? process.env),
     submitExternal(text: string): { readonly accepted: boolean; readonly turnId?: string; readonly error?: string } {
       if (stopped) return { accepted: false, error: "the TUI session is stopping" };
       const h = handlers;
@@ -16981,7 +16981,7 @@ import {
   rememberTurnBaseline,
   resolveVerifyTreeMode,
   type VerifyTreeController
-} from "../verify-tree.js"; import { readChangesBeforeTurn, type ChangesBeforeTurn } from "../changes-before-turn.js";
+} from "../verify-tree.js"; import { readChangesBeforeTurn, type ChangesBeforeTurn } from "../changes-before-turn.js"; import { chatSendRefusal } from "../chat-send-refusal.js";
 
 function tagSyntheticHistoryTurns(messages: readonly Message[]): Message[] {
   return messages.map((message) => {
