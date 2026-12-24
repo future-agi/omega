@@ -61,9 +61,9 @@ async function run(options: {
 }
 
 const SUMMARY_DEFAULT = {
-  provider: "openai", betas: [], contextManagement: [], serverTools: [], reasoningSummary: "auto", serviceTier: "priority", optedOut: [],
-  optOut: { reasoningSummary: "providerDefaults: { reasoningSummary: false }", serviceTier: "providerDefaults: { serviceTier: false }" },
-  costs: providerDefaultCosts(["reasoningSummary", "serviceTier"])
+  provider: "openai", betas: [], contextManagement: [], serverTools: [], reasoningSummary: "auto", optedOut: [],
+  optOut: { reasoningSummary: "providerDefaults: { reasoningSummary: false }" },
+  costs: providerDefaultCosts(["reasoningSummary"])
 };
 
 describe("OpenAI reasoning effort on the provider, the agent and the run", () => {

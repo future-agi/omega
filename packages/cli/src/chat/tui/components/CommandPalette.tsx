@@ -1,10 +1,9 @@
-import { Box, Text, useInput, useStdout } from "ink";
-import { useRef, useState } from "react";
+import { Box, Text, useStdout } from "ink";
 import type { WithTheme } from "../types.js";
-import type { TuiSlashCommandInfo } from "../slash.js";
+import { tuiSlashCommandSummary, type TuiSlashCommandInfo } from "../slash.js";
 import { searchCommands } from "../command-search.js";
-import { PASTE_STALE_MS } from "../terminal-input-guard.js";
-import { filterChunkText } from "./SessionPicker.js";
+import { useLiveState } from "../live-state.js";
+import { filterChunkText, usePickerInput } from "../picker-input.js";
 import {
   buildSlashCommandPreview,
   slashCommandOpensArgumentComposer,
@@ -79,24 +78,11 @@ export interface CommandPaletteProps extends WithTheme {
  */
 export function CommandPalette({ theme, commands, onSelect, onCancel, columns, rows }: CommandPaletteProps) {
   const { stdout } = useStdout();
-  const [query, setQuery] = useState("");
-  const [sel, setSel] = useState(0);
-  const [activeCategory, setActiveCategory] = useState<string | undefined>(undefined);
-  const allResults = searchCommands(query, commands, commands.length);
-  const categoryIds = slashMenuCategoryIds(allResults);
-  const activePaletteCategory = activeCategory !== undefined && categoryIds.includes(activeCategory)
-    ? activeCategory
-    : query.trim().length === 0 && categoryIds.length > 1
-      ? categoryIds[0]
-      : undefined;
-  const filteredResults = activePaletteCategory !== undefined
-    ? allResults.filter((entry) => slashMenuEntryTabId(entry, allResults) === activePaletteCategory)
-    : allResults;
-  // TUI-B09 verify: every result, not the first ten. The tab read "[Basics 12]" while /status and /stop could
-  // not be reached; the rows window below scrolls over the whole group or search instead.
-  const results = filteredResults;
-  const clamped = Math.min(sel, Math.max(0, results.length - 1));
-  const selected = results[clamped];
+  // The key handler works from the live copies: Enter can come before the screen shows what was typed.
+  const [query, setQuery, liveQuery] = useLiveState("");
+  const [sel, setSel, liveSel] = useLiveState(0);
+  const [activeCategory, setActiveCategory, liveActiveCategory] = useLiveState<string | undefined>(undefined);
+  const { allResults, activePaletteCategory, results, clamped, selected } = paletteRows(commands, query, activeCategory, sel);
   const selectedOpensArguments = selected !== undefined && slashCommandOpensArgumentComposer(selected);
   const tabs = slashMenuCategoryTabs(allResults, selected, activePaletteCategory);
   const tabWindow = slashMenuVisibleTabs(tabs, columns !== undefined ? Math.min(columns, PALETTE_MAX_WIDTH) : undefined);
@@ -105,31 +91,21 @@ export function CommandPalette({ theme, commands, onSelect, onCancel, columns, r
   const windowStart = Math.max(0, Math.min(clamped - layout.resultRows + 1, results.length - layout.resultRows));
   const visibleResults = results.slice(windowStart, windowStart + layout.resultRows);
   const selectedPreview = selected !== undefined && layout.showPreview ? buildSlashCommandPreview(selected) : undefined;
-  // TUI-B09: Ink re-subscribes useInput in a passive effect, so a key that arrives right after a tab switch reached
-  // the previous render's handler and Enter picked a row of the previous tab. The handler reads this render's state.
-  const live = useRef({ allResults, categoryIds, activePaletteCategory, results, clamped, selected });
-  live.current = { allResults, categoryIds, activePaletteCategory, results, clamped, selected };
 
-  const pasteEventAt = useRef<number | undefined>(undefined);
-  useInput((input, key) => {
-    // Framing belongs to the active input owner. Pasted keys are text, never palette actions.
-    const at = Date.now();
-    if (input === "[200~") { pasteEventAt.current = at; return; }
-    if (input === "[201~") { pasteEventAt.current = undefined; return; }
-    const pasting = pasteEventAt.current !== undefined && at - pasteEventAt.current <= PASTE_STALE_MS;
-    pasteEventAt.current = pasting ? at : undefined;
-    if (pasting) {
-      const text = !key.ctrl && !key.meta && !key.escape && !key.return ? filterChunkText(input) : undefined;
-      if (text !== undefined) {
-        setQuery((q) => q + text);
-        setActiveCategory(undefined);
-        setSel(0);
-      }
+  usePickerInput((input, key, pasted) => {
+    const { allResults, categoryIds, activePaletteCategory, results, clamped, selected } =
+      paletteRows(commands, liveQuery(), liveActiveCategory(), liveSel());
+    const search = (next: string): void => {
+      setQuery(next);
+      setActiveCategory(undefined);
+      setSel(0);
+    };
+    if (pasted) {
+      search(liveQuery() + (filterChunkText(input) ?? ""));
       return;
     }
-    const { allResults, categoryIds, activePaletteCategory, results, clamped, selected } = live.current;
     // Ctrl-C closes like Esc (Ink reports it as `c` + ctrl; exitOnCtrlC is off app-wide).
-    if (key.escape || (key.ctrl && input === "c")) { onCancel(); return; }
+    if (key.escape || (key.ctrl && input === "c")) { onCancel(); return "closed"; }
     if ((key.leftArrow || key.rightArrow) && categoryIds.length > 1) {
       const currentCategory = activePaletteCategory
         ?? (selected !== undefined ? slashMenuEntryTabId(selected, allResults) : undefined);
@@ -141,26 +117,16 @@ export function CommandPalette({ theme, commands, onSelect, onCancel, columns, r
       }
     }
     if (key.return) {
-      const picked = results[clamped];
-      if (picked !== undefined) {
-        onSelect(stripCommandPaletteScore(picked));
-      }
-      return;
+      if (selected === undefined) return;
+      onSelect(stripCommandPaletteScore(selected));
+      return "closed";
     }
-    if (key.upArrow) { setSel((s) => Math.max(0, s - 1)); return; }
-    if (key.downArrow) { setSel((s) => Math.min(results.length - 1, s + 1)); return; }
-    if (key.backspace || key.delete) {
-      setQuery((q) => q.slice(0, -1));
-      setActiveCategory(undefined);
-      setSel(0);
-      return;
-    }
-    if (!key.ctrl && !key.meta && input.length > 0 && !/[\r\n\t]/.test(input)) {
-      setQuery((q) => q + input);
-      setActiveCategory(undefined);
-      setSel(0);
-    }
-  });
+    if (key.upArrow) { setSel(Math.max(0, clamped - 1)); return; }
+    if (key.downArrow) { setSel(Math.min(Math.max(0, results.length - 1), clamped + 1)); return; }
+    if (key.backspace || key.delete) { search(liveQuery().slice(0, -1)); return; }
+    const text = !key.ctrl && !key.meta && !key.tab ? filterChunkText(input) : undefined;
+    if (text !== undefined) search(liveQuery() + text);
+  }, { breaksAreText: () => true }); // lines pasted without paste markers are a search, never a command to run
 
   const nameWidth = Math.min(Math.max(...visibleResults.map((r) => r.name.length), 8), 22);
   // The palette listed its rows as two unbudgeted sibling `Text` nodes. Ink wraps siblings
@@ -186,7 +152,7 @@ export function CommandPalette({ theme, commands, onSelect, onCancel, columns, r
         visibleResults.map((r, offset) => {
           const i = windowStart + offset;
           const name = r.name.length > nameWidth ? `${r.name.slice(0, nameWidth - 1)}…` : r.name.padEnd(nameWidth);
-          const summary = truncatePaletteText(r.summary, summaryWidth);
+          const summary = truncatePaletteText(tuiSlashCommandSummary(r), summaryWidth);
           return (
             <Box key={r.name}>
               <Text wrap="truncate" color={i === clamped ? theme.accent : theme.muted}>{i === clamped ? "▸ " : "  "}</Text>
@@ -211,6 +177,22 @@ export function CommandPalette({ theme, commands, onSelect, onCancel, columns, r
       </Box>
     </Box>
   );
+}
+
+/** The rows of the palette for one search, open group and selection. `results`: every one, not only those that fit. */
+function paletteRows(commands: readonly TuiSlashCommandInfo[], query: string, activeCategory: string | undefined, sel: number) {
+  const allResults = searchCommands(query, commands, commands.length);
+  const categoryIds = slashMenuCategoryIds(allResults);
+  const activePaletteCategory = activeCategory !== undefined && categoryIds.includes(activeCategory)
+    ? activeCategory
+    : query.trim().length === 0 && categoryIds.length > 1
+      ? categoryIds[0]
+      : undefined;
+  const results = activePaletteCategory !== undefined
+    ? allResults.filter((entry) => slashMenuEntryTabId(entry, allResults) === activePaletteCategory)
+    : allResults;
+  const clamped = Math.min(sel, Math.max(0, results.length - 1));
+  return { allResults, categoryIds, activePaletteCategory, results, clamped, selected: results[clamped] };
 }
 
 interface CommandPaletteTabsProps extends WithTheme {

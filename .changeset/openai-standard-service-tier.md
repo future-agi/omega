@@ -1,0 +1,12 @@
+---
+"@omega/core": minor
+"@omega/cli": minor
+---
+
+Changed: calls to OpenAI's own API now run at OpenAI's standard service tier unless you ask for a faster one. Before, a provider with no `serviceTier` sent `service_tier: "priority"` to `https://api.openai.com`, which OpenAI bills above the model's standard rate. This holds everywhere a call is made: `omega chat`, `omega run`, `omega web`, servers, agents and society members, and providers built from an `openai:` model string or by hand. A tier or speed you set yourself is sent as before. The ChatGPT account route of `omega login openai --oauth`, other base URLs and other vendors do not change. The `openai-chatgpt` sign-in calls `https://api.openai.com`, so it sends no tier now either. `providerDefaults` now also takes `serviceTier: "priority"`, so a model string can ask for the faster tier; `/fast on` turns it on for a chat session. `omega contract`, `modelProviderDefaults` and a trace's `appliedDefaults.optOut` and `costs` no longer list a service tier, because none is a default. A tier you set is never dropped: when OpenAI refuses it, the call fails with OpenAI's error. A request with `speed: "standard"` on a provider with no tier set now names the standard tier (`service_tier: "default"`) under a hard spend budget too.
+
+Upgrade: to keep the old speed, at OpenAI's higher priority rate, set `providerDefaults: { serviceTier: "priority" }` on the agent, on `runAgent` or on `createProviderFromModel`. For a provider you build with `structuredResponsesModel` or `StructuredResponsesProvider`, set `serviceTier: "priority"` on it. In `omega chat` with an OpenAI API key, type `/fast on`; the choice lasts for that session. Other commands that build the provider for you, such as `omega run --backend openai`, and the `openai-chatgpt` sign-in have no setting for the faster tier. A hard spend budget refuses the priority tier, as before. Otherwise there is nothing to do; `serviceTier: false` still sends no tier.
+
+<!-- api-compatible: @omega/core#ProviderDefaultsOptOut.serviceTier - it also accepts "priority"; every caller that sets false or leaves it out still compiles and works -->
+<!-- api-compatible: @omega/core/framework#ProviderDefaultsOptOut.serviceTier - it also accepts "priority"; every caller that sets false or leaves it out still compiles and works -->
+<!-- api-compatible: @omega/core/evolution#ProviderDefaultsOptOut.serviceTier - it also accepts "priority"; every caller that sets false or leaves it out still compiles and works -->

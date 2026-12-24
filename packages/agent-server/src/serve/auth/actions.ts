@@ -204,6 +204,8 @@ export const SERVE_ACTION_TABLE: Readonly<Record<string, ServeOperationRow>> = {
   getInterrupt: { resource: "runs", action: "read" }, getApproval: { resource: "runs", action: "read" },
   resolveInterrupt: { resource: "runs", action: "update" },
   resolveInterrupts: { resource: "runs", action: "update" }, decideApproval: { resource: "runs", action: "update" },
+  // A society control (pause, resume, stop or steer one member; hold or release new work) changes how its run goes on, like decideApproval.
+  controlSocietyMember: { resource: "runs", action: "update" }, controlSociety: { resource: "runs", action: "update" },
   listReceipts: { resource: "receipts", action: "search" },
   verifyReceipts: { resource: "receipts", action: "read" },
   listDatasets: { resource: "datasets", action: "search" },
@@ -613,10 +615,10 @@ export function serveHasRunAnalyticsHandler(handlers: ServeAuthHandlers | undefi
 }
 
 // Every resource and action a handler key can name (the ServeResource and ServeAction unions, kept whole by these record types).
-const SERVE_KEY_RESOURCES: Readonly<Record<ServeResource, true>> = { server: true, entries: true, assistants: true, threads: true, runs: true,
+export const SERVE_KEY_RESOURCES: Readonly<Record<ServeResource, true>> = { server: true, entries: true, assistants: true, threads: true, runs: true,
   receipts: true, datasets: true, evaluators: true, experiments: true, dev: true, docs: true, store: true, metrics: true, deployment: true, crons: true,
   prices: true, prompts: true, projects: true, annotationQueues: true };
-const SERVE_KEY_ACTIONS: Readonly<Record<ServeAction, true>> = { read: true, search: true, create: true, update: true, delete: true, create_run: true,
+export const SERVE_KEY_ACTIONS: Readonly<Record<ServeAction, true>> = { read: true, search: true, create: true, update: true, delete: true, create_run: true,
   cancel: true, stream: true, write: true, share: true };
 
 /**

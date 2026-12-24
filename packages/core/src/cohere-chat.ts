@@ -30,7 +30,7 @@ import { globalModelFetch } from "./model-http-fetch.js";
 import { modelServerEndpoints, parseGenAiServerEndpoint } from "./trace-context/active-embedding-recorder.js";
 import { rejectNamedToolChoice } from "./named-tool-choice.js";
 import { modelCall, modelCallDeadlineOptions, type ModelCall, type ModelCallDeadlineOptions } from "./model-call-deadline.js";
-import { ModelStreamInterruptedError } from "./model-stream-integrity.js";
+import { ModelStreamInterruptedError } from "./model-stream-integrity.js"; import { isLocalModelBaseUrl } from "./model-stream-stall.js";
 import { toolResultMessageToSafeText } from "./model-provider-media.js";
 import { estimateSerializedInputTokensUpperBound } from "./spend-budget.js";
 import { CohereChatStreamState, cohereResponse } from "./cohere-chat-stream.js";
@@ -144,7 +144,7 @@ export class CohereChatProvider implements ModelProvider {
     this.options = withHiddenSecretFields(options, ["apiKey"]);
     declareToolWireAliasRoute(this, "cohere", nativeToolAliasRules);
     modelServerEndpoints.set(this, parseGenAiServerEndpoint(this.baseUrl()));
-    this.fetchImpl = options.fetch ?? globalModelFetch();
+    this.fetchImpl = keepModelFetchOnHost(options.fetch ?? globalModelFetch());
     this.hardBudget = {
       estimateInputTokens: (request: ModelRequest) =>
         estimateSerializedInputTokensUpperBound(this.body(request, true, nativeToolNames(request.tools, `cohere:${this.id}`)), nativeFramingAllowance(request))
@@ -168,7 +168,7 @@ export class CohereChatProvider implements ModelProvider {
   async *stream(unmaskedRequest: ModelRequest): AsyncIterable<ModelStreamEvent> { const request = maskModelRequestSecrets(unmaskedRequest);
     const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
     const names = nativeToolNames(providerRequest.tools, `cohere:${this.id}`, true);
-    const call = modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, { providerId: this.id });
+    const call = modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, { providerId: this.id, local: isLocalModelBaseUrl(this.baseUrl()) });
     const signal = call.signal;
     const response = await this.post(providerRequest, true, names, call);
     if (!response.body) throw new Error(`Model provider ${this.id} did not return a stream body.`);
@@ -335,3 +335,4 @@ function textOf(message: Message): string {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { refuseProviderFileReference } from "./provider-file-reference.js";
+import { keepModelFetchOnHost } from "./model-no-send.js";

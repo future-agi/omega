@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const implementations = vi.hoisted(() => ({ doctor: vi.fn(), update: vi.fn() }));
@@ -11,8 +14,12 @@ import { main } from "./index.js";
 describe("effectful command help stops before diagnostics or updates", () => {
   let output: string;
   let previousExitCode: typeof process.exitCode;
+  let home: string;
 
   beforeEach(() => {
+    // A home of its own: the first start of a release leaves a record in the Omega home.
+    home = mkdtempSync(path.join(tmpdir(), "omega-effect-help-"));
+    vi.stubEnv("OMEGA_HOME", home);
     output = "";
     previousExitCode = process.exitCode;
     process.exitCode = undefined;
@@ -26,6 +33,8 @@ describe("effectful command help stops before diagnostics or updates", () => {
   afterEach(() => {
     process.exitCode = previousExitCode;
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    rmSync(home, { recursive: true, force: true });
   });
 
   const requests = [

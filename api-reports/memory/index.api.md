@@ -4661,6 +4661,7 @@ export interface DreamCycleOptions {
     readonly minClusterSize?: number;
     readonly minSessionsForLesson?: number;
     readonly now?: () => string;
+    readonly requireUndo?: boolean;
     readonly scope?: MemoryScope;
     readonly signals?: ReadonlyMap<string, ReconciliationSignal>;
     readonly stateDir?: string;
@@ -4773,7 +4774,7 @@ export class DreamingError extends Error {
 }
 
 // @public
-export type DreamingErrorCode = "DREAM_LOCKED" | "DREAM_RECEIPT_NOT_FOUND" | "DREAM_ALREADY_ROLLED_BACK" | "DREAM_NOT_REVERSIBLE" | "DREAM_INVALID_SCHEDULE" | "DREAM_INVALID_OPTIONS" | "DREAM_ROLLBACK_FAILED";
+export type DreamingErrorCode = "DREAM_LOCKED" | "DREAM_RECEIPT_NOT_FOUND" | "DREAM_ALREADY_ROLLED_BACK" | "DREAM_NOT_REVERSIBLE" | "DREAM_UNDO_TOO_LARGE" | "DREAM_INVALID_SCHEDULE" | "DREAM_INVALID_OPTIONS" | "DREAM_ROLLBACK_FAILED";
 
 // @public
 export interface DreamMetrics {
@@ -4969,7 +4970,11 @@ interface DreamRollbackStorePatch {
         readonly userId?: string;
     };
     // (undocumented)
+    readonly deleteAfterSha256?: Readonly<Record<string, string>>;
+    // (undocumented)
     readonly deleteIds: readonly string[];
+    // (undocumented)
+    readonly erasuresOfDream?: Readonly<Record<string, number>>;
     // (undocumented)
     readonly restorePurged: readonly MemoryRecord[];
     // (undocumented)
@@ -6110,7 +6115,7 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
     save(receipt: DreamReceipt): Promise<void>;
 }
 
-// @public (undocumented)
+// @public
 export interface FileDreamReceiptStoreOptions {
     readonly key?: string | Uint8Array;
     readonly keyFile?: string;
@@ -6238,7 +6243,7 @@ export interface FileMemoryStore extends MemoryTombstoneStore {
 }
 
 // @public
-export interface FileMemoryStoreOptions extends MemoryStoreEmbeddingOptions {
+export interface FileMemoryStoreOptions extends MemoryStoreEmbeddingOptions, MemoryAutomaticRecordOptions {
     readonly encryption?: FileMemoryEncryption;
     readonly migratePlaintext?: boolean;
 }
@@ -7390,7 +7395,7 @@ export class InMemoryMemoryConsolidationRollbackApplyStore implements MemoryCons
     save(result: MemoryConsolidationRollbackApplyResult): Promise<MemoryConsolidationRollbackApplyResult>;
 }
 
-// @public (undocumented)
+// @public
 export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableStateImporter {
     // (undocumented)
     [MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL](patch: DreamRollbackStorePatch): Promise<{
@@ -9035,6 +9040,7 @@ export interface MediaVaultCascadeEraseResult {
     readonly erasedArtifactRefs: readonly string[];
     // (undocumented)
     readonly retainedArtifactRefs: readonly string[];
+    readonly unerasedArtifactRefs?: readonly string[];
 }
 
 // @public
@@ -9499,6 +9505,12 @@ export interface MemoryAssociationExplanation {
 
 // @public
 export function memoryAuditedDeleteCall(options: MemoryDeleteOptions | undefined, tenancy?: MemoryTenancy, id?: unknown): MemoryDeleteCall;
+
+// @public
+export interface MemoryAutomaticRecordOptions {
+    readonly automaticRecordLimit?: number;
+    readonly automaticRecordLogText?: boolean;
+}
 
 // @public
 export type MemoryBackendForTenant = (tenant: string) => OmegaMemoryBackend | Promise<OmegaMemoryBackend>;
@@ -13304,7 +13316,9 @@ export interface MemoryPolicy {
 
 // @public (undocumented)
 export interface MemoryPolicy {
+    readonly alwaysKinds?: MemoryKind[];
     readonly extractionModel?: string;
+    readonly recallPlacement?: "system" | "turn";
 }
 
 // @public
@@ -16274,7 +16288,6 @@ export interface MultimodalEmbeddingInput {
 
 // @public
 export interface MultimodalErasureReceipt {
-    // (undocumented)
     readonly allVerified: boolean;
     // (undocumented)
     readonly deletionReceipts: readonly MemoryDeletionReceipt[];

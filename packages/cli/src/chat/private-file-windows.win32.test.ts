@@ -7,10 +7,16 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { RedactedSecret } from "../connect/redacted-secret.js";
 import { getMcpSecret, mcpSecretNames, mcpSecretsPath, setMcpSecret } from "./mcp-secrets.js";
 import { getMcpToken, mcpTokenStorePath, removeMcpToken, setMcpToken } from "./mcp-token-store.js";
+import { readPrivateFile } from "./private-file-write.js";
+import { isSealed, sealOnWindows } from "./windows-encryption.js";
 
 // Real rights, links and processes: only on Windows. The CI job that runs it builds the CLI first, for the processes.
 const system32 = path.win32.join(process.env.SystemRoot ?? "C:\\Windows", "System32");
 const dist = fileURLToPath(new URL("../../dist/chat/", import.meta.url));
+
+// Windows does not encrypt everywhere: not in a remote login with a key, for example. Both ways are right.
+const encrypts =
+  process.platform === "win32" && sealOnWindows(Buffer.from("fixture")) !== undefined;
 
 /**
  * Owner and rights as .NET reads them, a second opinion next to icacls. Not with Get-Acl: below PowerShell 7 (the shell
@@ -109,9 +115,42 @@ describe.runIf(process.platform === "win32")(
       expect(getMcpToken("a", env)).toBeUndefined();
     });
 
-    it("refuses a folder others can read and writes nothing there", () => {
+    it("encrypts for this person when Windows does it here", () => {
+      setMcpSecret("FIXTURE", "one", env);
+      expect(isSealed(fs.readFileSync(mcpSecretsPath(env)))).toBe(encrypts);
+      expect(fs.readFileSync(mcpSecretsPath(env), "latin1").includes("FIXTURE")).toBe(!encrypts);
+      expect(getMcpSecret("FIXTURE", env)).toBe("one");
+    });
+
+    it("does not use or replace a file that any account of the computer could have made", () => {
+      const made = spawnSync(
+        path.win32.join(system32, "WindowsPowerShell\\v1.0\\powershell.exe"),
+        [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "Add-Type -AssemblyName System.Security; $b = [Text.Encoding]::UTF8.GetBytes('{\"FIXTURE\":\"planted\"}'); [Convert]::ToBase64String([System.Security.Cryptography.ProtectedData]::Protect($b, $null, 'LocalMachine'))",
+        ],
+        { encoding: "utf8" },
+      );
+      const planted = Buffer.from(made.stdout.trim(), "base64");
+      expect(isSealed(planted)).toBe(true);
+      setMcpSecret("FIXTURE", "one", env);
+      fs.writeFileSync(mcpSecretsPath(env), planted);
+      expect(() => getMcpSecret("FIXTURE", env)).toThrow(/Windows did not decrypt/u);
+      expect(() => setMcpSecret("OTHER", "two", env)).toThrow(/Windows did not decrypt/u);
+      expect(fs.readFileSync(mcpSecretsPath(env))).toEqual(planted);
+    });
+
+    it("saves in a folder others can read only what is encrypted", () => {
       fs.mkdirSync(home);
       icacls(home, "/grant", "*S-1-5-32-545:(OI)(CI)R");
+      if (encrypts) {
+        setMcpToken(token("a"), env);
+        expect(getMcpToken("a", env)?.accessToken.reveal()).toBe("fixture-a");
+        expect(isSealed(fs.readFileSync(mcpTokenStorePath(env)))).toBe(true);
+        return;
+      }
       expect(() => setMcpToken(token("a"), env)).toThrow(
         /other people may be able to open Omega's home folder/u,
       );
@@ -130,16 +169,23 @@ describe.runIf(process.platform === "win32")(
       expect(getMcpToken("a", env)?.accessToken.reveal()).toBe("fixture-a");
     });
 
-    it("does not use a file that was opened to others", () => {
+    it("does not use a text file that was opened to others", () => {
       setMcpSecret("FIXTURE", "one", env);
+      fs.writeFileSync(mcpSecretsPath(env), '{"FIXTURE":"one"}');
       icacls(mcpSecretsPath(env), "/grant", "*S-1-1-0:R");
       expect(() => getMcpSecret("FIXTURE", env)).toThrow(
         /other people may be able to open the file/u,
       );
     });
 
-    it("refuses a network folder before it is touched", () => {
+    it("uses a network folder only for what is encrypted", () => {
       const share = `\\\\localhost\\${home[0]}$${home.slice(2)}`;
+      if (encrypts) {
+        setMcpSecret("FIXTURE", "one", { OMEGA_HOME: share });
+        expect(getMcpSecret("FIXTURE", { OMEGA_HOME: share })).toBe("one");
+        expect(isSealed(fs.readFileSync(path.join(home, "mcp-secrets.json")))).toBe(true);
+        return;
+      }
       expect(() => setMcpSecret("FIXTURE", "one", { OMEGA_HOME: share })).toThrow(
         /home folder is on a network drive/u,
       );
@@ -204,9 +250,7 @@ describe.runIf(process.platform === "win32")(
         });
         child.kill();
         await ended(child);
-        expect((JSON.parse(fs.readFileSync(file, "utf8")) as { pad: string }).pad).toHaveLength(
-          200000,
-        );
+        expect((JSON.parse(readPrivateFile(file)!) as { pad: string }).pad).toHaveLength(200000);
       }
     });
   },

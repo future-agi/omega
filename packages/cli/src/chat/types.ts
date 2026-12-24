@@ -18,10 +18,18 @@ import type {
 } from "@omega/core";
 import type { SentinelStatus } from "../chat-sentinel.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
+import type { ChatInitiator } from "./run-initiator.js";
 
 export type ChatOutputStream = Pick<NodeJS.WriteStream, "write"> & {
   readonly isTTY?: boolean;
   readonly columns?: number;
+};
+
+export type ChatProfileSource = "project" | "environment" | "saved" | "default";
+
+export interface ChatProfileSelection {
+  readonly name: string;
+  readonly source: ChatProfileSource;
 };
 
 export interface ChatCommandIo {
@@ -35,9 +43,11 @@ export interface ChatCommandIo {
    * (chat-command.ts); every surface that would suggest a slash command or a key to press prints a shell
    * command instead, or nothing.
    */
-  readonly oneShot?: boolean;
+  readonly oneShot?: boolean; /** A lane's own gate cannot ask, but a person is at the chat's terminal: not a headless run. */ readonly operatorOutOfReach?: boolean;
   /** A message typed before a model was connected: the restarted line-mode chat sends it first (chat-command.ts). */
   readonly firstMessage?: string;
+  /** `--resume <words>` was typed: the words name a saved chat, also at a terminal, and are never a prompt. */
+  readonly resumeNamed?: boolean;
   readonly isTty?: boolean;
   /**
    * Whether a person types stdin at a terminal. Unset: `process.stdin.isTTY` when `stdin` is not injected, else `isTty`.
@@ -45,8 +55,12 @@ export interface ChatCommandIo {
    * script on stdin under a terminal on stdout is such a run.
    */
   readonly stdinIsTty?: boolean;
+  /** The full-screen chat hands on a line its person typed: not a script, although the stdin of this run is one. */
+  readonly personTyped?: boolean;
   readonly color?: boolean;
   readonly env?: NodeJS.ProcessEnv;
+  /** The profile snapshot selected for this chat; background lanes and relaunches reuse it. */
+  readonly profile?: ChatProfileSelection;
   readonly fetch?: typeof fetch;
   readonly mcpClientFactory?: (server: { readonly name: string; readonly command?: string; readonly args?: readonly string[]; readonly env?: Record<string, string>; readonly url?: string; readonly authTokenEnv?: string; readonly headers?: Record<string, string>; readonly trusted?: boolean }) => McpClient;
   readonly provider?: ModelProvider;
@@ -57,6 +71,8 @@ export interface ChatCommandIo {
   readonly onActiveTurnLine?: (handler: (line: string) => void) => () => void;
   readonly sleep?: (ms: number) => Promise<void>;
   readonly confirm?: (request: ChatConfirmRequest) => Promise<boolean>;
+  /** Optional editor approval transport for file edits. Undefined keeps the terminal-only flow. */
+  readonly ideBridgeApproval?: (request: ChatConfirmRequest) => Promise<boolean | undefined>;
   /** Source adapter consumed by the control prompt transport. */
   readonly readControlLine?: () => Promise<string | undefined>;
   readonly withControlPrompt?: WithControlPrompt;
@@ -76,6 +92,8 @@ export interface ChatCommandIo {
   readonly getPermissionProfile?: () => import("./permission-profiles.js").PermissionProfile | undefined;
   /** Optional observer invoked on each tool approval decision for per-turn metrics. */
   readonly onToolApprovalDecision?: (event: { readonly toolName: string; readonly asked: boolean; readonly approved: boolean; readonly riskLevel?: string; readonly reason?: string }) => void;
+  /** Optional observer invoked when an interactive approval prompt is shown (e.g. for line-mode notifications). */
+  readonly onApprovalPrompt?: (request: ChatConfirmRequest) => void;
 }
 
 export interface ChatConfirmRequest extends K1DisplayCarrier {
@@ -105,11 +123,18 @@ export interface ChatConfirmRequest extends K1DisplayCarrier {
    * What KIND of action this card is about, for surfaces that render one (the TUI headline and body).
    * Omitted ⇒ a command line. `orchestration` = Omega planning/dispatching a task tree (`command` is a
    * plain-language sentence); `file_edit` = a file change (`command` names the file, `detail` is the diff);
-   * `orchestration-script` = a `run_orchestration_script` call (`detail` is the card: every script line, escaped).
+   * `orchestration-script` = a `run_orchestration_script` call (`detail` is the card: every script line, escaped);
+   * `paid-route` = moving the chat from a subscription to a route that is billed per token.
    */
-  readonly kind?: "orchestration" | "file_edit" | "orchestration-script";
+  readonly kind?: "orchestration" | "file_edit" | "orchestration-script" | "paid-route";
   /** The reviewable body under `command` — for `file_edit`, a compact unified diff. */
   readonly detail?: string;
+  /** Exact edit bytes used by an optional editor approval surface; never rendered or persisted. */
+  readonly edit?: {
+    readonly filePath: string;
+    readonly originalContent: string;
+    readonly proposedContent: string;
+  };
   /** A gate refusal to display instead of the reviewable body, with no approval option. */
   readonly refusalReason?: string;
   /**
@@ -161,6 +186,22 @@ export interface ChatToolResultRecord {
   readonly error?: string;
   /** A refusal with a stable code (directory trust withheld a project skill from `load_skill`). */
   readonly refusal?: { readonly code: string; readonly cause: string; readonly next: string };
+}
+
+/** What a turn ran after its last file edit: each shell command with its exit code, oldest first. */
+export interface ChatCommandsAfterEdit {
+  /** The last file-tool call that changed a file, and its path when arguments were recorded. */
+  readonly lastEdit: { readonly tool: string; readonly path?: string };
+  readonly commands: readonly {
+    readonly command: string;
+    /** Absent when the result carried none (a background job) or the command was not run. */
+    readonly exitCode?: number;
+    readonly timedOut?: true;
+    /** The call was refused or failed before the command ran. */
+    readonly notRun?: true;
+  }[];
+  /** How many earlier commands were left off; the list keeps the last 10. */
+  readonly omitted?: number;
 }
 
 export interface ChatLearnedRecord {
@@ -221,6 +262,10 @@ export interface ChatResumeRecord {
   readonly summarizedTurns?: number;
   /** Summary rows saved without a turn count; present only when there is one. */
   readonly uncountedSummaries?: number;
+  /** The restored turns that ended in a failure instead of an answer; present only when there is one. */
+  readonly failedTurns?: number;
+  /** Why the last turn failed; present only when it did. */
+  readonly lastFailure?: string;
   readonly durableRunId: string;
 }
 
@@ -249,17 +294,38 @@ export interface ChatSentinelRecord {
   readonly costBudgetNotice?: string;
 }
 
+export type ChatTurnStopReason = "completed" | "interrupted" | "failed" | NonNullable<RunOutput["stopReason"]>;
+
 export interface ChatTurnRecord {
   readonly outputTruncation?: OutputTruncation;
+  /** The human or automation identity that triggered this turn, when the launch supplied one. */
+  readonly initiator?: ChatInitiator;
   readonly turn: number;
   readonly input: string;
   readonly events: readonly JsonObject[];
   readonly content: string;
+  /** The session this turn belongs to: `omega chat --session <id>` continues it. */
+  readonly sessionId?: string;
+  readonly completionFileCheck?: {
+    readonly protocol: "omega-chat-completion-file-check/v1";
+    readonly written: readonly string[];
+    readonly missing: readonly string[];
+    readonly unchecked: readonly string[];
+    readonly notice?: string;
+  };
   readonly runId: string;
   readonly traceId: string;
   readonly toolCalls: readonly ChatToolCallRecord[];
   readonly toolResults: readonly ChatToolResultRecord[];
+  /** Cumulative request ledger, split between the lead model and Omega side work. */
+  readonly sessionUsage?: import("./turn-cost.js").ChatSessionUsageBreakdown;
   readonly interrupted?: boolean;
+  /**
+   * Why the turn ended, as the runtime saw it (never the model's own account): `completed` when the model
+   * answered, `interrupted` on Ctrl+C, SIGTERM or SIGINT, `failed` beside an `error`, else the run's `RunOutput.stopReason`
+   * (`turn_limit` when `--max-turns` ran out).
+   */
+  readonly stopReason?: ChatTurnStopReason;
   readonly sentinel?: ChatSentinelRecord;
   readonly learned?: ChatLearnedRecord;
   readonly workflow?: ChatWorkflowTurnReceipt;
@@ -272,6 +338,8 @@ export interface ChatTurnRecord {
   readonly memoriesMasked?: RunOutput["memoriesMasked"];
   /** The run's verify gate counters (`RunOutput.verifyGate`): present only when a one-shot run passed the gate (chat/headless-verify-gate.ts). */
   readonly verifyGate?: RunOutput["verifyGate"];
+  /** The shell commands run after the turn's last file-tool edit, from the tool log (chat/commands-after-edit.ts); absent when no file was edited. */
+  readonly commandsAfterLastEdit?: ChatCommandsAfterEdit;
   /** CLTH v3.5 cross-family fusion telemetry when `OMEGA_FUSION_MODEL` is configured on a headless run. */
   readonly fusion?: ClthFusionTelemetry;
   /** Set when remote TrajectDB span ingest for this turn failed after retries. */
@@ -285,5 +353,10 @@ export interface ChatTurnRecord {
 export interface ChatEditDelta {
   readonly path: string;
   readonly before: string | null;
-  readonly after: string;
+  readonly after: string; /** The file_write call that asked for it: its entry is dropped when the tool refuses the write. */ readonly callId?: string;
+  /** `before` is null because the file could not be read, not because it was new: /undo leaves it alone. */
+  readonly beforeUnknown?: true;
+  /** The bytes /undo and /redo write, for a side whose bytes its text does not give back (not UTF-8, or sent as base64). */
+  readonly beforeBytes?: Uint8Array;
+  readonly afterBytes?: Uint8Array;
 }

@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { InMemoryDurableRunStore, registerKnownSecretValuesSource, resetKnownSecretValuesSourcesForTests, secretValueSpellingsOf, type AgentSpec, type JsonObject, type Message, type ModelRequest, type ToolDefinition } from "@omega/core";
+import { InMemoryDurableRunStore, OMEGA_PLUGIN_MANIFEST_FILE, OMEGA_PLUGIN_MANIFEST_PROTOCOL, registerKnownSecretValuesSource, resetKnownSecretValuesSourcesForTests, secretValueSpellingsOf, type AgentSpec, type JsonObject, type Message, type ModelRequest, type ToolDefinition } from "@omega/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createBrowserToolsForProvider } from "@omega/browser-tools-provider";
 import { BROWSER_DRIVER_TOOLS } from "./browser-driver-status.js";
@@ -32,12 +32,16 @@ import {
   createChatSlashComposition,
   type ChatSlashCompositionInput
 } from "./slash-command-composition.js";
-import { allSlashCommandEntries, resolveTuiSlash, TUI_NATIVE_COMMANDS, tuiNativeHelpCommands } from "./tui/slash.js";
+import { allSlashCommandEntries, resolveTuiSlash, TUI_NATIVE_COMMANDS, tuiNativeHelpCommands, unlistedSlashTokens } from "./tui/slash.js";
+import { resolveSlashMenuEnter } from "./tui/slash-menu-enter.js";
+import { computeSlashMenus } from "./tui/slash-menu-state.js";
+import { SLASH_NAMES_AFTER_1_9_0, SLASH_NAMES_THAT_RAN_ANOTHER } from "./tui/slash-newer-commands.js";
 import { restoreTranscript } from "./session-controls.js";
 import { liveChatSessionRef } from "./session-switch.js";
 import type { ChatWorkflowRouteOverride } from "./workflow-route-override.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 import { BACKGROUND_LANE_PROTOCOL } from "./background-tasks.js";
+import { pluginRegistryPath, readPluginRegistry, sessionPluginRecords, writePluginRegistry } from "../plugin-store.js";
 import { createChatSessionSpend, SESSION_TOKEN_BUDGET_REASON } from "./turn-cost.js";
 
 const tempRoots: string[] = [];
@@ -66,6 +70,80 @@ describe("/browser shows the policy the tool runtime resolved", () => {
     expect(text).toContain("IP literals: allowed");
     expect(text).not.toContain("b.example.test");
     expect(text).not.toContain("IP literals: blocked");
+  });
+});
+
+describe("prompt commands of a --plugin-dir plugin", () => {
+  function pluginDir(name: string, commands: readonly { name: string; prompt: string }[]): string {
+    const root = tempWorkspace();
+    writeFileSync(path.join(root, OMEGA_PLUGIN_MANIFEST_FILE), JSON.stringify({
+      manifest: OMEGA_PLUGIN_MANIFEST_PROTOCOL,
+      id: "acme.notes",
+      name,
+      version: "1.0.0",
+      description: "notes",
+      engines: { omega: "*" },
+      contributes: { commands: commands.map((command) => ({ ...command, summary: `run ${command.name}` })) }
+    }));
+    return root;
+  }
+  const session = (args: readonly string[], env: NodeJS.ProcessEnv, out = capture()) => {
+    const fixture = fixtureInput({ out });
+    return { out, runtime: createChatSlashComposition({ ...fixture, args, io: { ...fixture.io, env } }) };
+  };
+
+  it("runs in this session only, and never writes the registry", async () => {
+    const env = { ...process.env, OMEGA_HOME: tempWorkspace() };
+    const dir = pluginDir("dev", [{ name: "triage", prompt: "Triage the note." }]);
+    const { runtime } = session(["--plugin-dir", dir], env);
+    expect(await runtime.registry.dispatch("/plugin:acme.notes:triage crash on boot", runtime.context)).toBe(true);
+    expect(runtime.context.pendingTurnInput).toBe("Triage the note.\n\ncrash on boot");
+    expect(existsSync(pluginRegistryPath(env))).toBe(false);
+    expect(session([], env).runtime.registry.has("/plugin:acme.notes:triage")).toBe(false);
+  });
+
+  it("replaces the installed copy of the same plugin, with every command it had", async () => {
+    const env = { ...process.env, OMEGA_HOME: tempWorkspace() };
+    const installed = pluginDir("installed", [{ name: "triage", prompt: "Old prompt." }, { name: "retired", prompt: "Gone." }]);
+    const record = sessionPluginRecords([installed]).plugins[0]!;
+    writePluginRegistry({ ...readPluginRegistry(env), plugins: [record] }, env);
+    expect(session([], env).runtime.registry.has("/plugin:acme.notes:retired")).toBe(true);
+
+    const { runtime } = session([`--plugin-dir=${pluginDir("dev", [{ name: "triage", prompt: "New prompt." }])}`], env);
+    await runtime.registry.dispatch("/plugin:acme.notes:triage", runtime.context);
+    expect(runtime.context.pendingTurnInput).toBe("New prompt.");
+    expect(runtime.registry.has("/plugin:acme.notes:retired")).toBe(false);
+  });
+
+});
+describe("the composer and the command registry agree", () => {
+  it("Enter on any name the chat answers, typed in full, runs that name and no other", async () => {
+    const { registry } = createChatSlashComposition(fixtureInput({ out: capture() }));
+    const commandEntries = await allSlashCommandEntries();
+    const listed = commandEntries.flatMap((entry) => [entry.name, ...(entry.aliases ?? [])]);
+    const known = new Set([...listed, ...(await unlistedSlashTokens())].map((name) => name.toLowerCase()));
+    const answered = new Set([...registry.reservedNames(), ...hostedBackendUnavailableTokens(), ...known]);
+    answered.delete("/skill-dispatch"); // the internal route of the skills, not a name anyone types
+    const wrong: string[] = [];
+    for (const name of [...answered].filter((token) => token.startsWith("/"))) {
+      const menus = computeSlashMenus({
+        value: name, commandEntries, knownCommandTokens: known,
+        menuDismissed: false, slashCategory: undefined, slashArgDismissed: false
+      });
+      if (menus.slashNoMatchToken !== undefined) wrong.push(`${name}: the card says there is no such command`);
+      const picked = menus.menuMatches[0];
+      if (picked === undefined) continue;
+      const enter = resolveSlashMenuEnter({ typed: name, picked, fromEnter: true, navigated: false, knownTokens: known });
+      // A new name that used to run another command is filled in first; the next Enter runs it.
+      if (SLASH_NAMES_THAT_RAN_ANOTHER.has(name) && enter.kind === "complete" && enter.name === name) continue;
+      if (enter.kind !== "run" || enter.text.toLowerCase() !== name) wrong.push(`${name}: ${enter.kind} ${enter.kind === "run" ? enter.text : enter.name}`);
+    }
+    expect(wrong, "add the name to NAMES_OUTSIDE_THE_CATALOG in tui/slash.ts").toEqual([]);
+    expect(answered.size).toBeGreaterThan(300);
+    const recorded = JSON.parse(readFileSync(new URL("./tui/__fixtures__/slash-short-forms-1.9.0.json", import.meta.url), "utf8")) as { names: string };
+    const before = new Set(recorded.names.split(" "));
+    const newer = [...answered].map((name) => name.split(" ")[0] ?? name).filter((name) => name.startsWith("/") && !before.has(name));
+    expect([...new Set(newer)].sort(), "add a new name to SLASH_NAMES_AFTER_1_9_0").toEqual([...SLASH_NAMES_AFTER_1_9_0].sort());
   });
 });
 
@@ -228,7 +306,7 @@ describe("catalog and registry agree (GATE-TUI-001..004)", () => {
     const runtime = createChatSlashComposition(fixtureInput({ out }));
     const paletteNames = new Set(runtime.registry.palette().map((entry) => entry.name));
     const completion = new Set(runtime.registry.completionNames());
-    for (const command of ["/yolo", "/stickers", "/tui", "/experimental", "/claude-api", "/setup-bedrock", "/upgrade", "/heapdump", "/voice"]) {
+    for (const command of ["/yolo", "/stickers", "/tui", "/experimental", "/claude-api", "/setup-bedrock", "/upgrade", "/heapdump"]) {
       expect(paletteNames.has(command), `${command} in the registry palette`).toBe(false);
       expect(completion.has(command), `${command} completes`).toBe(false);
       const before = out.text().length;
@@ -326,22 +404,26 @@ describe("true status: chat surfaces state their true status", () => {
     const out = capture();
     const runtime = createChatSlashComposition(fixtureInput({ out }));
     const receipt = await parity(runtime, out, "/platforms --parity --include-compat --json");
-    // The one row Omega does another way: it runs here, and it is counted apart from `covered`.
+    // The rows Omega does another way: they run here, and they are counted apart from `covered`.
     const equivalentRows = receipt.rows.filter((row) => row.coverage === "workflow-equivalent");
-    expect(equivalentRows.map((row) => row.externalCommand)).toEqual(["/background"]);
+    expect(equivalentRows.map((row) => row.externalCommand)).toEqual(["/background", "/deep-research"]);
     expect(dispatchBehaviour(runtime, "/background")).toBe("runs");
-    expect(receipt.workflowEquivalent).toBe(1);
-    expect(receipt.equivalents).toEqual([{ externalCommand: "/background", servedBy: "/background [researcher|coder] <task>" }]);
-    expect([receipt.covered, receipt.total, receipt.missing]).toEqual([67, 108, 40]); // /cd is native now
+    expect(dispatchBehaviour(runtime, "/deep-research")).toBe("runs");
+    expect(receipt.workflowEquivalent).toBe(2);
+    expect(receipt.equivalents).toEqual([
+      { externalCommand: "/background", servedBy: "/background [researcher|coder] <task>" },
+      { externalCommand: "/deep-research", servedBy: "/deep-research <question>" }
+    ]);
+    expect([receipt.covered, receipt.total, receipt.missing]).toEqual([67, 108, 39]); // /cd is native now
     expect(receipt.coverageRule).toBe(
       "covered counts native and native-alias rows whose command runs in this chat; a workflow-equivalent row is counted apart, as an equivalent, never as covered; guidance-only and not-available rows are missing"
     );
-    const equivalent = "1 equivalent (/background, served by /background [researcher|coder] <task>)";
+    const equivalent = "2 equivalent (/background, served by /background [researcher|coder] <task>; /deep-research, served by /deep-research <question>)";
     await runtime.registry.dispatch("/platforms --parity", runtime.context);
     await runtime.registry.dispatch("/platforms", runtime.context);
     const text = out.text();
-    expect(text).toContain(`    coverage    : 67/108 covered · ${equivalent} · missing=40 (26 guidance-only, 14 not available in this release) · visible=`);
-    expect(text).toContain(`    parity      : Claude Code Commands 67/108 covered · ${equivalent} · missing=40 (26 guidance-only, 14 not available in this release)\n`);
+    expect(text).toContain(`    coverage    : 67/108 covered · ${equivalent} · missing=39 (26 guidance-only, 13 not available in this release) · visible=`);
+    expect(text).toContain(`    parity      : Claude Code Commands 67/108 covered · ${equivalent} · missing=39 (26 guidance-only, 13 not available in this release)\n`);
     expect(text).not.toContain("workflow-equivalent=");
     expect(text).not.toContain("68/108 covered"); // the workflow-equivalent row is never counted as covered
   });
@@ -1058,7 +1140,7 @@ describe("chat slash-command composition", () => {
       "/bug",
 	      "/report-bug"
 	    ]));
-    for (const retired of ["/unarchive", "/setup-bedrock", "/setup-vertex", "/extra-usage", "/reload-plugins", "/reload-skills", "/claude-api", "/experimental", "/enable", "/disable", "/profile", "/image", "/fewer-permission-prompts", "/yolo", "/heapdump", "/powerup", "/passes", "/stickers", "/chrome", "/plugin", "/tui", "/color", "/focus", "/scroll-speed"]) {
+    for (const retired of ["/unarchive", "/setup-bedrock", "/setup-vertex", "/extra-usage", "/reload-plugins", "/reload-skills", "/claude-api", "/experimental", "/enable", "/disable", "/profile", "/image", "/fewer-permission-prompts", "/yolo", "/heapdump", "/powerup", "/passes", "/stickers", "/chrome", "/plugin", "/tui", "/color", "/scroll-speed"]) {
       expect(runtime.completionNames, `${retired} completes`).not.toContain(retired);
     }
     // TUI-B09 (X19): a maintainer command, and each alias of one, completes only for OMEGA_MAINTAINER=1; typed, it runs.
@@ -1162,7 +1244,7 @@ describe("chat slash-command composition", () => {
     expect(runtime.registry.resolve("/presence --json")?.command.name).toBe("/notifications");
     expect(runtime.registry.resolve("/passes --json")?.command.name).toBe("/passes");
     expect(runtime.registry.resolve("/stickers --json")?.command.name).toBe("/stickers");
-	    expect(runtime.registry.resolve("/cloud fix ci --json")).toBeUndefined();
+	    expect(runtime.registry.resolve("/cloud fix ci --json")?.command.name).toBe("/offload");
 	    expect(runtime.registry.resolve("/web-setup --json")).toBeUndefined();
 	    expect(runtime.registry.resolve("/remote-env --json")).toBeUndefined();
 	    expect(runtime.registry.resolve("/install-github-app --json")).toBeUndefined();
@@ -6536,6 +6618,11 @@ function fixtureInput(input: {
           ? `${JSON.stringify({ background: { protocol: BACKGROUND_LANE_PROTOCOL, ok: true, id: "bg-fixture", agent, task, status: "running", artifactOnly: true, scope: agent === "coder" ? "all" : "read-only" } })}\n`
           : `\n  background started: ${args}\n`);
       },
+      startDeepResearchTask: async (task: string, commandJson: boolean) => {
+        input.out.stdout.write(commandJson
+          ? `${JSON.stringify({ background: { protocol: BACKGROUND_LANE_PROTOCOL, ok: true, id: "bg-fixture", agent: "researcher", task, status: "running", artifactOnly: true, scope: "read-only" } })}\n`
+          : `\n  background started: ${task}\n`);
+      },
       resumeBackgroundTask: async (id: string, commandJson: boolean) => {
         input.out.stdout.write(commandJson
           ? `${JSON.stringify({ resumeTask: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, id, reason: "not-resumed" } })}\n`
@@ -6740,6 +6827,23 @@ describe("slash commands honour the dispatching command's stop signal (Esc / Ctr
     // the size before and after in one plain clause ... No internal names ... field names (summaryUsage, input=)".
     expect(out.text()).toContain("Why: stopped before anything was folded");
     expect(input.history).toEqual(before);
+  });
+
+  it("/compact folds an older image turn using a bounded placeholder", async () => {
+    const out = capture();
+    const input = withRuntime(foldable(fixtureInput({ out })), async (runInput) => {
+      const text = runInput.history?.map((message) => String(message.content)).join("\n") ?? "";
+      expect(text).toContain("[image:image/png attachment 2 omitted from compacted history]");
+      expect(text).not.toContain("AAAA");
+      return { id: "run-image-summary", content: "SUMMARY-TEXT" };
+    });
+    input.history[0] = {
+      role: "user",
+      content: [{ type: "text", text: "inspect this" }, { type: "image", mimeType: "image/png", data: "A".repeat(100_000) }]
+    };
+    const runtime = createChatSlashComposition(input);
+    await expect(runtime.registry.dispatch("/compact --keep 0", runtime.context)).resolves.toBe(true);
+    expect(input.history.map((message) => String(message.content)).join("\n")).toContain("SUMMARY-TEXT");
   });
 
   it("/compact refuses to fold an EMPTY summary — the conversation is never replaced by nothing", async () => {
@@ -7141,12 +7245,12 @@ describe("chat automatic fold helper spend reaches /cost and the session budget"
     expect(cost.inputTokens).toBe(912);
   });
 
-  it("leaves the session cost of a manual /compact as at K", async () => {
+  it("adds the usage of a manual /compact to the session cost", async () => {
     const out = capture();
     const { input, cost } = foldInput(out, async () => ({ id: "run-summary", traceId: "trace-summary", content: "SUMMARY-TEXT", usage: { inputTokens: 900, outputTokens: 150 } }));
     const runtime = createChatSlashComposition(input);
     await expect(runtime.registry.dispatch("/compact --keep 1", runtime.context)).resolves.toBe(true);
-    expect({ inputTokens: cost.inputTokens, outputTokens: cost.outputTokens }).toEqual({ inputTokens: 12, outputTokens: 8 });
+    expect({ inputTokens: cost.inputTokens, outputTokens: cost.outputTokens }).toEqual({ inputTokens: 912, outputTokens: 158 });
   });
 });
 

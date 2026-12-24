@@ -1,5 +1,6 @@
 import path from "node:path";
-import { realpathSync } from "node:fs";
+import { lstatSync, realpathSync } from "node:fs";
+import { isPathStrictlyInsideRoot } from "@omega/core";
 
 /**
  * Does the path a file-edit card writes land INSIDE the workspace? The answer rides the approval
@@ -16,26 +17,22 @@ export function writeTargetInsideWorkspace(root: string | undefined, target: str
   if (root === undefined || root.trim().length === 0 || target.trim().length === 0) return false;
   const base = path.resolve(root);
   const resolved = path.resolve(base, target);
-  if (!isStrictlyInside(base, resolved)) return false;
+  if (!isPathStrictlyInsideRoot(base, resolved)) return false;
   try {
     const realBase = realpathSync.native(base);
     const realTarget = realExistingPrefix(resolved);
-    return realTarget === undefined || isStrictlyInside(realBase, realTarget);
+    return realTarget === undefined || isPathStrictlyInsideRoot(realBase, realTarget);
   } catch {
     return false;
   }
 }
 
-function isStrictlyInside(base: string, candidate: string): boolean {
-  const rel = path.relative(base, candidate);
-  return rel.length > 0 && !rel.startsWith("..") && !path.isAbsolute(rel);
-}
-
 /**
  * The real path of `target`, or — for a file that does not exist yet — of its nearest existing
  * ancestor with the remaining segments re-attached. Undefined when nothing on the way exists.
+ * Throws for a link that leads nowhere: a write would create what it names, wherever that is.
  */
-function realExistingPrefix(target: string): string | undefined {
+export function realExistingPrefix(target: string): string | undefined {
   const rest: string[] = [];
   let current = target;
   for (;;) {
@@ -44,6 +41,7 @@ function realExistingPrefix(target: string): string | undefined {
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
       if (code !== "ENOENT" && code !== "ENOTDIR") throw error;
+      if (lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink() === true) throw error;
     }
     const parent = path.dirname(current);
     if (parent === current) return undefined;

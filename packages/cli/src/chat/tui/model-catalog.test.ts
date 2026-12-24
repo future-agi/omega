@@ -6,6 +6,7 @@ import { forgetLocalServerProbes, probeLocalServer } from "../../connect/local-s
 import { CONNECT_VENDORS, VENDOR_PROFILES } from "../../connect/backend.js";
 import { canonicalizeModelAlias, modelAliasNames } from "../../connect/model-aliases.js";
 import { catalogModelsForVendor, modelsForVendor, modelRowsForVendor, isCustomModelEntry, CUSTOM_MODEL_ENTRY } from "./model-catalog.js";
+import { resetProviderListedModels, setProviderListedModels } from "../../connect/models-dev.js";
 import type { UsageVolume } from "../model-cost.js";
 
 describe("modelsForVendor (derived from the connect tables — no hand-written list)", () => {
@@ -99,6 +100,39 @@ describe("catalogModelsForVendor (agreement with /model by construction)", () =>
   });
 });
 
+describe("modelRowsForVendor (provider entitlement)", () => {
+  afterEach(() => resetProviderListedModels());
+
+  it("marks models missing from an authenticated provider list, but not from a public list", () => {
+    setProviderListedModels({ openai: ["gpt-5.5"] }, {});
+
+    const openai = modelRowsForVendor("openai", "gpt-5.5");
+    expect(openai.find((row) => row.id === "gpt-5.5")?.unavailableReason).toBeUndefined();
+    expect(openai.find((row) => row.id === "gpt-5.5-pro")?.unavailableReason).toBe("not listed for this account");
+
+    const openrouter = modelRowsForVendor("openrouter", "openai/gpt-4o");
+    expect(openrouter[0]?.unavailableReason).toBeUndefined();
+  });
+
+  it("counts an alias as listed when the provider lists a dated release of it", () => {
+    const aliases = catalogModelsForVendor("anthropic").filter((id) => !/-\d{8}$/u.test(id));
+    expect(aliases.length).toBeGreaterThan(0);
+    setProviderListedModels({ anthropic: aliases.map((id) => `${id}-20250929`) }, {});
+    const rows = modelRowsForVendor("anthropic", aliases[0]!, undefined, undefined, "apiKey", {});
+    for (const id of aliases) {
+      expect(rows.find((row) => row.id === id)?.unavailableReason, id).toBeUndefined();
+    }
+  });
+
+  it("never applies a cached list to a sign-in route or a custom base URL", () => {
+    setProviderListedModels({ anthropic: ["claude-haiku-4-5-20251001"], openai: ["gpt-5.5"] }, {});
+    const oauth = modelRowsForVendor("anthropic", "claude-sonnet-4-5", undefined, undefined, "oauth", {});
+    expect(oauth.every((row) => row.unavailableReason === undefined)).toBe(true);
+    const routed = modelRowsForVendor("openai", "gpt-5.5", undefined, undefined, "apiKey", { OPENAI_BASE_URL: "https://proxy.example/v1" });
+    expect(routed.every((row) => row.unavailableReason === undefined)).toBe(true);
+  });
+});
+
 describe("modelRowsForVendor (cost column from the operator's meter — W3-10)", () => {
   const volume: UsageVolume = { totalTokens: 100_000_000 };
 
@@ -129,12 +163,12 @@ describe("modelRowsForVendor (cost column from the operator's meter — W3-10)",
   });
 
   it("now prices a models.dev-listed model the vendor list prices don't cover (cost guard fires across vendors)", () => {
-    // o3 has no vendor list price in Omega's cited list; models.dev prices it ($2/$8 per M), so the
+    // gpt-5.4-pro has no vendor list price in Omega's cited list; models.dev prices it ($30/$180 per M), so the
     // picker can still quote it at the operator's volume, marked provisional.
-    const rows = modelRowsForVendor("openai", "o3", volume);
-    const o3 = rows.find((r) => r.id === "o3");
-    expect(o3?.cost?.label).toMatch(/^≈ \$\d/);
-    expect(o3?.cost?.provisional).toBe(true);
+    const rows = modelRowsForVendor("openai", "gpt-5.4-pro", volume);
+    const pro = rows.find((r) => r.id === "gpt-5.4-pro");
+    expect(pro?.cost?.label).toMatch(/^≈ \$\d/);
+    expect(pro?.cost?.provisional).toBe(true);
     // gpt-4o has one: OpenAI's own page wins over the catalog, and is not provisional.
     expect(modelRowsForVendor("openai", "gpt-4o", volume).find((r) => r.id === "gpt-4o")?.cost?.provisional).toBe(false);
   });

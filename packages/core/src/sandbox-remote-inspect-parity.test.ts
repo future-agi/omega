@@ -116,17 +116,28 @@ describe("RemoteSandbox.inspectCommand parity with run", () => {
       refusal: /^Sandbox command-approval requires_approval \(risk [a-z]+\): /
     },
     {
-      // run's line checks match commandAllowlist on the program name only and never walk the line for it, so neither does
-      // inspectCommand: with commandAllowlist alone, run sends this line.
-      name: "a line under commandAllowlist alone, matched on the program name only (no line walk), which run sends",
+      // run's line checks walk the line for commandAllowlist alone, as Docker does: every program it starts must be listed.
+      name: "a line under commandAllowlist alone, walked by run's line checks",
       policy: { commandAllowlist: ["sh"] },
       command: { command: "sh", args: ["-c", "curl x"] },
+      refusal: /^Sandbox command is not in commandAllowlist: curl/
+    },
+    {
+      name: "a line under commandDenylist alone, walked by run's line checks",
+      policy: { commandDenylist: ["rm"] },
+      command: { command: "sh", args: ["-c", "rm -rf project"] },
+      refusal: "Sandbox command is denied by policy: rm"
+    },
+    {
+      name: "a listed line under commandAllowlist alone, which run sends",
+      policy: { commandAllowlist: ["sh", "echo"] },
+      command: { command: "sh", args: ["-c", "echo hi"] },
       refusal: undefined
     },
     {
       // With commandApproval set, run's line checks walk the line and grade every program it starts.
       name: "a line under commandAllowlist and commandApproval, walked by run's line checks",
-      policy: { commandAllowlist: ["sh"], commandApproval: { deny: ["curl"] } },
+      policy: { commandAllowlist: ["sh", "curl"], commandApproval: { deny: ["curl"] } },
       command: { command: "sh", args: ["-c", "curl x"] },
       refusal: /^Sandbox command-approval denied \(risk [a-z]+\): /
     },
@@ -227,5 +238,37 @@ describe("RemoteSandbox.inspectCommand parity with run", () => {
       expect(gateCalls).toBe(1);
       expect(sent()).toBe(1);
     });
+  });
+
+  // `run` sends a line with a part its checks cannot read. inspectCommand lists that part, as the Docker sandbox does with the
+  // same policy, so a caller that asks a person first can see that a program was not identified.
+  for (const [part, line] of [
+    ["a program named by a variable", "$TOOL notes.txt"],
+    ["eval", 'eval "$X"'],
+    ["a shell that reads its commands from its input", "cat run.sh | sh"]
+  ] as const) it(`lists ${part} in unresolved, as Docker's inspection does, and run still sends the line`, async () => {
+    for (const policy of [{ commandDenylist: ["rm"] }, { antiLeak: { forbiddenPaths: ["solutions"] } }]) {
+      const { sandbox, created, sent } = remote(policy);
+      const command = { command: "bash", args: ["-lc", line] };
+      const inspection = await sandbox.inspectCommand!(command);
+      expect(inspection.refusal).toBeUndefined();
+      expect(inspection.unresolved[0]?.factor).toBe("unresolvable_shell_construct");
+      expect(inspection).toEqual(await createSandbox({ mode: "docker", image: "unused", root: "/workspace", ...policy }).inspectCommand!(command));
+      expect(created()).toBe(0);
+      await sandbox.run(command);
+      expect(sent()).toBe(1);
+    }
+  });
+
+  it("lists the unread part beside requiresApproval, and nothing when no list or path made it read the line", async () => {
+    const command = { command: "bash", args: ["-lc", "$TOOL x; touch a.txt"] };
+    const commandApproval = { requireApprovalFor: ["touch"], ask: "approveTool" };
+    await withSandboxCommandApprovalGate(async () => ({ approved: true }), async () => {
+      const inspection = await remote({ commandDenylist: ["rm"], commandApproval }).sandbox.inspectCommand!(command);
+      expect(inspection.requiresApproval).toMatch(/^The run's approval gate asks about this command first /);
+      expect(inspection.unresolved.map((entry) => entry.detail)).toEqual(["the program name is decided only when the line runs"]);
+      expect((await remote({ commandApproval }).sandbox.inspectCommand!(command)).unresolved).toEqual([]);
+    });
+    expect(await remote({}).sandbox.inspectCommand!(command)).toEqual({ unresolved: [] });
   });
 });

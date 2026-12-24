@@ -24,7 +24,11 @@ export interface ScrubbedCrashReport {
 const UNIX_HOME_RE = /\/(?:Users|home)\/[^\s/:'")]+/gu;
 const WIN_HOME_RE = /[A-Za-z]:\\Users\\[^\s\\:'")]+/gu;
 const FILE_URL_RE = /file:\/\/[^\s)'"]+/gu;
-const ABS_PATH_RE = /(?:^|[\s(:'"])((?:\/[A-Za-z0-9._-]+){2,}(?::\d+(?::\d+)?)?)/gu;
+// A dot starts a path only after a name ("$.tools./srv/x"), so a relative path ("./a/b", "../a/b") stays as it is.
+const ABS_PATH_RE =
+  /(?:^|[\s(:'"=,;[{`|]|(?<=[\p{L}\p{N}_$\])}>-])\.)((?:\/[A-Za-z0-9._-]+){2,}(?::\d+(?::\d+)?)?)/gu;
+// A sandbox refusal that names a path of this host after " Cause: " (core's linuxSocketCensusRefusal, linuxClosedFolderRefusal): the name stays here.
+const SANDBOX_REFUSAL_CAUSE_RE = /(Sandbox command is refused: [^\n]*?\.) Cause: [^\n]*/gu;
 const LOC_SUFFIX_RE = /:(\d+(?::\d+)?)$/u;
 // One path segment: anything but a separator, whitespace, a quote, a bracket or a list delimiter, so folder names with
 // non-ASCII letters (café, 文档) are whole segments. A segment that a separator follows may hold single spaces
@@ -47,12 +51,33 @@ const LOCAL_PATH_RE = new RegExp(
   "gu",
 );
 const HTTP_URL_RE = /https?:\/\/[^\s)'"]+/giu;
-const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/gu;
+// An address starts where a run of local-part characters starts (EMAIL_RE) or exactly where the previous address ended
+// (EMAIL_AT_RE): "a@b.com%2Cc@d.org" holds two. No other start can match, and trying each one would rescan a long run
+// with no "@" from every position.
+const EMAIL_RE = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/gu;
+const EMAIL_AT_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/uy;
 const AUTH_HDR_RE = /\b(?:Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{8,}\b/giu;
 const SECRET_TOK_RE =
   /\b(?:sk-(?:ant-|proj-)?[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{8,}|xox[bpas]-[A-Za-z0-9-]{8,}|phc_[A-Za-z0-9]{8,}|AIza[0-9A-Za-z_-]{16,}|AKIA[0-9A-Z]{16})\b/gu;
 const KV_SECRET_RE =
   /\b(api[_-]?key|secret|token|password|passwd|authorization)\s*[:=]\s*['"]?[^\s'",;]{4,}['"]?/giu;
+
+/** Every address `/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g` would replace, in linear time. */
+function redactEmails(text: string): string {
+  let out = "";
+  let last = 0;
+  for (;;) {
+    EMAIL_AT_RE.lastIndex = last;
+    let match = regExpExec(EMAIL_AT_RE, text);
+    if (match === null) {
+      EMAIL_RE.lastIndex = last;
+      match = regExpExec(EMAIL_RE, text);
+    }
+    if (match === null) return out + text.slice(last);
+    out += `${text.slice(last, match.index)}<email>`;
+    last = match.index + match[0].length;
+  }
+}
 
 function replaceLiteralAll(input: string, needle: string, replacement: string): string {
   if (needle.length === 0) return input;
@@ -63,7 +88,7 @@ function replaceLiteralAll(input: string, needle: string, replacement: string): 
  * Scrub secrets, credentials, emails, URLs, home directories, and local paths from arbitrary error text.
  */
 export function scrubCrashText(text: string, options: CrashScrubOptions = {}): string {
-  let out = text;
+  let out = regExpReplace(text, SANDBOX_REFUSAL_CAUSE_RE, "$1");
 
   const homeDir = options.homeDir ?? os.homedir();
   const workspaceRoot = options.workspaceRoot;
@@ -120,7 +145,7 @@ export function scrubCrashText(text: string, options: CrashScrubOptions = {}): s
   });
 
   out = regExpReplace(out, HTTP_URL_RE, "<url>");
-  out = regExpReplace(out, EMAIL_RE, "<email>");
+  out = redactEmails(out);
   out = regExpReplace(out, AUTH_HDR_RE, "[REDACTED_AUTH]");
   out = regExpReplace(out, SECRET_TOK_RE, "[REDACTED_SECRET]");
   out = regExpReplace(out, KV_SECRET_RE, "$1=[REDACTED]");

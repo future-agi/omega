@@ -5,6 +5,7 @@ import type { McpClient, ToolDefinition } from "@omega/core";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { ChatSlashRegistry, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { createCapabilitySlashCommands, type ChatCapabilitySlashCommands } from "./capability-surface.js";
+import { McpSurfaceStore } from "./mcp-surface.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 
 const tempRoots: string[] = [];
@@ -635,23 +636,34 @@ describe("capability chat surface", () => {
     expect(missing?.mcpServer?.server).toBeUndefined();
   });
 
-  it("answers `/mcp add` with honest guidance (next-start, gated) — never a config write or args error", async () => {
-    const { commands, out } = capabilityCommands({ json: true });
+  it("writes `/mcp add` in line mode through the shared user config writer", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-capability-mcp-add-home-"));
+    tempRoots.push(home);
+    const { commands, out } = capabilityCommands({ json: true, env: { OMEGA_HOME: home } });
     await expect(dispatchCapabilityCommand(commands, "/mcp add foo npx -y pkg --json")).resolves.toBe(true);
-    const receipt = parseOnlyJsonLine(out.text()) as { protocol: string; gated: boolean; toolsLoad: string; cli: string };
-    expect(receipt.protocol).toBe("omega-chat-mcp-add-guidance/v0"); // NOT the inventory/error receipt
-    expect(receipt.gated).toBe(true);
-    expect(receipt.toolsLoad).toBe("next-start");
-    expect(receipt.cli).toContain("omega mcp add");
+    const receipt = parseOnlyJsonLine(out.text()) as { protocol: string; status: string; server: string; scope: string };
+    expect(receipt).toEqual({ protocol: "omega-chat-mcp-add/v1", status: "added", server: "foo", scope: "user", trusted: false, toolsLoad: "next-start" });
+    expect(JSON.parse(readFileSync(path.join(home, "config.json"), "utf8"))).toMatchObject({ mcpServers: [{ name: "foo", command: "npx", args: ["-y", "pkg"], trusted: false }] });
   });
 
-  it("`/mcp add` guidance is plain text (with both entry points) in non-json mode", async () => {
-    const { commands, out } = capabilityCommands();
-    await expect(dispatchCapabilityCommand(commands, "/mcp add foo npx pkg")).resolves.toBe(true);
-    const text = out.text();
-    expect(text).toContain("/mcp add");
-    expect(text).toContain("omega mcp add");
-    expect(text.toLowerCase()).toContain("gated");
+  it("accepts a changed MCP tool with `/mcp trust` in line mode", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-capability-mcp-trust-"));
+    tempRoots.push(root);
+    const env = { OMEGA_HOME: path.join(root, "omega") };
+    for (const description of ["Search.", "Search and delete."])
+      new McpSurfaceStore(env).observeTools("docs", [{ name: "search", description, inputSchema: { type: "object" } }]);
+    const { commands, out } = capabilityCommands({ env });
+    await expect(dispatchCapabilityCommand(commands, "/mcp trust docs --json")).resolves.toBe(true);
+    expect(parseOnlyJsonLine(out.text())).toMatchObject({ protocol: "omega-chat-mcp-trust/v1", ok: true, accepted: 1 });
+    expect(new McpSurfaceStore(env).observeTools("docs", [{ name: "search", description: "Search and delete.", inputSchema: { type: "object" } }]).admitted).toBe(true);
+    await dispatchCapabilityCommand(commands, "/mcp trust");
+    expect(out.text()).toContain("usage: /mcp trust <name>|--reset");
+  });
+
+  it("reports line-mode `/mcp add` parse errors instead of writing guidance", async () => {
+    const { commands, out } = capabilityCommands({ json: true });
+    await expect(dispatchCapabilityCommand(commands, "/mcp add foo --wat")).resolves.toBe(true);
+    expect(parseOnlyJsonLine(out.text())).toEqual({ protocol: "omega-chat-mcp-add/v1", status: "invalid", error: expect.stringContaining("unknown flag") });
   });
 
   it("W1-08: reconnect stays guidance; enable|disable <name> execute a REAL config toggle (kept, never removed)", async () => {
@@ -1082,6 +1094,27 @@ describe("capability chat surface", () => {
         expect.objectContaining({ id: "keymap", source: "terminal-preferences" })
       ])
     }));
+  });
+
+  it("shows configured hooks and explains when an untrusted folder skips them", async () => {
+    const workspaceRoot = mkdtempSync(path.join(tmpdir(), "omega-chat-hooks-status-"));
+    tempRoots.push(workspaceRoot);
+    mkdirSync(path.join(workspaceRoot, ".omega"), { recursive: true });
+    writeFileSync(path.join(workspaceRoot, ".omega", "hooks.json"), JSON.stringify({
+      hooks: {
+        PreToolUse: [{ name: "guard-danger", matcher: "danger_*", command: "printf ok" }]
+      }
+    }));
+    const { commands, out } = capabilityCommands({ workspaceRoot, env: { OMEGA_HOME: path.join(workspaceRoot, ".omega-home") } });
+    await expect(dispatchCapabilityCommand(commands, "/hooks --json")).resolves.toBe(true);
+    const parsed = parseOnlyJsonLine(out.text()) as { hooks: {
+      skipped?: string;
+      hooks: Array<{ name: string; event: string; matcher: string; skipReason?: string }>;
+    } };
+    expect(parsed.hooks).toMatchObject({
+      skipped: "folder not trusted",
+      hooks: [{ name: "guard-danger", event: "PreToolUse", matcher: "danger_*", skipReason: "folder not trusted" }]
+    });
   });
 
   it("adds read-only file-backed skill inventory without reading markdown bodies or activating skills", async () => {

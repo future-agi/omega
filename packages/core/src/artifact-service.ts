@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { closeSync, constants, fstatSync, linkSync, lstatSync, openSync, readSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { lstat, mkdir, open, realpath, rm, writeFile, type FileHandle } from "node:fs/promises";
+import { renameSyncWithRetry } from "./harness-os/runtime/persistence.js";
 import { hostname } from "node:os";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
@@ -8,6 +9,7 @@ import { isUint8Array } from "node:util/types";
 import { OMEGA_ARTIFACT_REF_PROTOCOL, type ArtifactRef } from "./harness-os-contracts.js";
 import { ArtifactFsError, type ArtifactFS } from "./harness-os-artifact-fs.js";
 import { ownField, ownJsonCopy, regExpTest } from "./own-fields.js";
+import { detectMimeType } from "./run-output-files.js";
 import type { BinaryPart, JsonObject, TextPart } from "./types.js";
 
 /**
@@ -45,8 +47,16 @@ export interface LoadedArtifact {
   readonly version: number;
   /** The content, read from the blob store and re-verified by it; a fresh copy on every load. */
   readonly bytes: Uint8Array;
-  /** The MIME type recorded when this version was saved. */
+  /** The MIME type recorded when this version was saved, as the caller gave it. */
   readonly mimeType: string;
+  /** The same as `mimeType`. Set like {@link LoadedArtifact.detectedMimeType}. */
+  readonly declaredMimeType?: string;
+  /**
+   * The MIME type found in the bytes, which can differ from what the caller gave. Go by this one before showing or
+   * serving content from someone you do not trust. {@link ArtifactService.load} always sets it; optional so other
+   * producers of this type still fit.
+   */
+  readonly detectedMimeType?: string;
   /** The existing content-addressed blob, not a filename-based copy. */
   readonly ref: ArtifactRef;
 }
@@ -78,7 +88,7 @@ export interface ScopedArtifactService {
   delete(filename: string): Promise<void>;
 }
 
-type CatalogVersion = Omit<LoadedArtifact, "bytes">;
+type CatalogVersion = Omit<LoadedArtifact, "bytes" | "declaredMimeType" | "detectedMimeType">;
 interface CatalogEntry {
   readonly partition: string;
   readonly filename: string;
@@ -154,8 +164,9 @@ export class ArtifactService {
       return version === undefined ? versions?.at(-1) : versions?.find((entry) => entry.version === version);
     });
     if (item === undefined) return undefined;
-    const ref = { ...item.ref };
-    return { version: item.version, mimeType: item.mimeType, ref, bytes: await this.store.get(ref) };
+    const ref = { ...item.ref }, { mimeType } = item;
+    const bytes = await this.store.get(ref);
+    return { version: item.version, mimeType, declaredMimeType: mimeType, detectedMimeType: detectMimeType(bytes, mimeType), ref, bytes };
   }
 
   /** Sorted filenames visible to this session, including this user's `user:` names. */
@@ -409,7 +420,7 @@ function tryCatalogLease(filePath: string, token: string, deadline = performance
       const temporary = writeLeaseTemporary(filePath, replacement);
       try {
         if (!checkGuard() || current.expiresAt > Date.now() || replacement.expiresAt <= Date.now()) return false;
-        renameSync(temporary, filePath);
+        renameSyncWithRetry(temporary, filePath);
         return ownsCatalogLease(filePath, token);
       } finally { removeLeaseTemporary(temporary); }
     })) return false;
@@ -442,7 +453,7 @@ async function withCatalogLease<T>(
       const current = check();
       if (!withCatalogLeaseGuard(filePath, current, (checkGuard) => {
         if (!checkGuard() || current.expiresAt <= Date.now() || replacement.expiresAt <= Date.now()) return false;
-        renameSync(temporary, filePath);
+        renameSyncWithRetry(temporary, filePath);
         return true;
       })) throw lostCatalogLease();
       check();
@@ -459,7 +470,7 @@ async function withCatalogLease<T>(
       // no awaited filesystem request can resume later and publish after ownership was lost.
       renew();
       check();
-      renameSync(temporary, destination);
+      renameSyncWithRetry(temporary, destination);
     });
     check();
     return result;
@@ -672,10 +683,13 @@ async function readCatalog(filePath: string): Promise<Catalog> {
       for (const item of versions) {
         if (!isObject(item)) throw new Error();
         const version = ownField(item, "version"), ref = ownField(item, "ref");
-        const mimeType = requiredText(ownField(item, "mimeType"), "mimeType");
+        const recorded = requiredText(ownField(item, "mimeType"), "mimeType");
+        // Some builds before a release recorded the type found in the bytes, in the ref too, with the given one beside it.
+        const mimeType = requiredText(ownField(item, "declaredMimeType") ?? recorded, "declaredMimeType");
         if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 0 || version >= nextVersion
           || version <= (parsed.at(-1)?.version ?? -1) || !isObject(ref)) throw new Error();
-        parsed.push({ version, mimeType, ref: checkedRef(ref, mimeType, undefined, true) });
+        const kept = checkedRef(ref, recorded, undefined, true);
+        parsed.push({ version, mimeType, ref: kept.contentType === recorded ? { ...kept, contentType: mimeType } : kept });
       }
       const key = entryKey(partition, filename);
       if (entries.has(key)) throw new Error();

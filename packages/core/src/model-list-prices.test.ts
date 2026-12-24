@@ -4,8 +4,8 @@
  * own column (`model-list-prices.fixture.ts`, MA-N6-b LOW-1).
  */
 import { describe, expect, it } from "vitest";
-import { VENDOR_PRICE_PAGES, type VendorPriceField, type VendorPricePageSnapshot, type VendorPriceRowSnapshot } from "./model-list-prices.fixture.js";
-import { modelListPrice, OMEGA_MODEL_LIST_PRICES, VERTEX_REGION_PLACEHOLDER, type OmegaModelListPrice } from "./model-list-prices.js";
+import { OPENAI_CALL_RATE_ROWS, OPENROUTER_GEMINI_CACHE_STORAGE, OPENROUTER_LONG_PROMPT_OVERRIDES, VENDOR_PRICE_PAGES, type VendorPriceField, type VendorPricePageSnapshot, type VendorPriceRowSnapshot } from "./model-list-prices.fixture.js";
+import { modelCallPrice, modelListPrice, OMEGA_MODEL_CALL_RATES, OMEGA_MODEL_LIST_PRICES, VERTEX_REGION_PLACEHOLDER, type OmegaModelListPrice } from "./model-list-prices.js";
 import { knownModelPrice, OMEGA_KNOWN_MODEL_PRICES, type OmegaModelPrice } from "./spend-budget.js";
 
 function snapshotPrice(row: VendorPriceRowSnapshot): OmegaModelPrice {
@@ -44,7 +44,7 @@ function printedAtItsPlace(page: VendorPricePageSnapshot, row: VendorPriceRowSna
 function snapshotOf(listed: OmegaModelListPrice): { readonly page: VendorPricePageSnapshot; readonly row: VendorPriceRowSnapshot } | undefined {
   for (const page of VENDOR_PRICE_PAGES.filter((candidate) => candidate.url === listed.source.url)) {
     const row = page.rows.find((candidate) => candidate.row === listed.source.row);
-    if (row !== undefined) return { page, row: withAnthropicWriteRate(listed, row) };
+    if (row !== undefined) return { page, row: withGeminiWriteRate(listed, withAnthropicWriteRate(listed, row)) };
   }
   return undefined;
 }
@@ -179,11 +179,11 @@ describe("the two readers of the list", () => {
     expect(knownModelPrice("google:gemini-3.5-flash-lite")).toEqual({ inputPerMillionUsd: 0.3, outputPerMillionUsd: 2.5, cacheReadPerMillionUsd: 0.03 });
     expect(knownModelPrice("anthropic:claude-opus-5-5")).toEqual({ inputPerMillionUsd: 4, outputPerMillionUsd: 20, cacheWritePerMillionUsd: 5, cacheReadPerMillionUsd: 0.2 });
     expect(knownModelPrice("anthropic:claude-sonnet-5-5")).toEqual({ inputPerMillionUsd: 2, outputPerMillionUsd: 10, cacheWritePerMillionUsd: 2.5, cacheReadPerMillionUsd: 0.1 });
-    expect(knownModelPrice("openai:gpt-6.2")).toEqual({ inputPerMillionUsd: 3, outputPerMillionUsd: 18, cacheReadPerMillionUsd: 0.3 });
+    expect(knownModelPrice("openai:gpt-6.2-astra")).toEqual({ inputPerMillionUsd: 8, outputPerMillionUsd: 40, cacheReadPerMillionUsd: 0.4, cacheWritePerMillionUsd: 10 });
     expect(knownModelPrice("google:gemini-4")).toEqual({ inputPerMillionUsd: 2, outputPerMillionUsd: 12, cacheReadPerMillionUsd: 0.2 });
     expect(knownModelPrice("vertex:gemini-4@us-central1")).toEqual({ inputPerMillionUsd: 2.2, outputPerMillionUsd: 13.2, cacheReadPerMillionUsd: 0.22 });
     expect(knownModelPrice("openrouter:anthropic/claude-opus-5-5")?.inputPerMillionUsd).toBe(4);
-    expect(knownModelPrice("openrouter:openai/gpt-6.2")?.inputPerMillionUsd).toBe(3);
+    for (const id of ["openai:gpt-6.2", "openrouter:openai/gpt-6.2", "openrouter:openai/gpt-6.2-astra"]) expect(knownModelPrice(id)?.inputPerMillionUsd, id).toBe(8); // 1.9.0 priced the short name too
     expect(knownModelPrice("openrouter:google/gemini-4")?.inputPerMillionUsd).toBe(2);
     expect(knownModelPrice("deepseek:deepseek-chat")?.inputPerMillionUsd).toBe(0.28);
     expect(knownModelPrice("openrouter:openai/gpt-4o-mini")).toEqual({ inputPerMillionUsd: 0.15, outputPerMillionUsd: 0.6, cacheReadPerMillionUsd: 0.075 });
@@ -198,7 +198,7 @@ describe("the two readers of the list", () => {
   });
 
   it("modelListPrice reads every entry, and prices nothing the list does not name", () => {
-    expect(modelListPrice("openrouter:google/gemini-3.5-flash")).toEqual({ inputPerMillionUsd: 1.5, outputPerMillionUsd: 9, cacheReadPerMillionUsd: 0.15, cacheWritePerMillionUsd: 0.08333 });
+    expect(modelListPrice("openrouter:google/gemini-3.5-flash")).toEqual({ inputPerMillionUsd: 1.5, outputPerMillionUsd: 9, cacheReadPerMillionUsd: 0.15, cacheWritePerMillionUsd: 1.58333 });
     expect(modelListPrice("claude:claude-sonnet-4-6")).toEqual(modelListPrice("anthropic:claude-sonnet-4-6"));
     expect(modelListPrice("vertex:gemini-3.5-flash@us-central1")?.inputPerMillionUsd).toBe(1.65);
     expect(modelListPrice("vertex:gemini-3.5-flash@<region>")).toBeUndefined();
@@ -244,6 +244,141 @@ describe("OpenRouter Anthropic cache writes", () => {
     expect(knownModelPrice("openrouter:anthropic/claude-sonnet-4.5")).toEqual({ inputPerMillionUsd: 3, outputPerMillionUsd: 15, cacheReadPerMillionUsd: 0.3, cacheWritePerMillionUsd: 3.75 });
     // Every other OpenRouter entry keeps the catalog's three rates.
     expect(modelListPrice("openrouter:openai/gpt-4o")?.cacheWritePerMillionUsd).toBeUndefined();
-    expect(modelListPrice("openrouter:google/gemini-2.5-pro")?.cacheWritePerMillionUsd).toBeUndefined();
+    expect(modelListPrice("openrouter:deepseek/deepseek-chat")?.cacheWritePerMillionUsd).toBeUndefined();
+  });
+});
+
+/**
+ * The whole cache-write rate of an `openrouter:google/gemini*` entry by OpenRouter's formula: its input rate plus the
+ * storage price the model list prints for it, or, for a model listed as `notPublished`, the highest one printed for its kind.
+ * Undefined when the snapshot says nothing about the model.
+ */
+function geminiWriteRate(listed: OmegaModelListPrice): number | undefined {
+  const { published, notPublished } = OPENROUTER_GEMINI_CACHE_STORAGE;
+  const names = listed.ids.map((id) => id.slice("openrouter:".length));
+  const own = names.find((name) => published[name] !== undefined);
+  const kind = names.map((name) => notPublished[name]).find((value) => value !== undefined);
+  const perToken = own !== undefined
+    ? Number(published[own])
+    : kind !== undefined
+      ? Math.max(...Object.entries(published).filter(([name]) => name.includes(`-${kind}`)).map(([, price]) => Number(price)))
+      : undefined;
+  return perToken === undefined ? undefined : Number((listed.price.inputPerMillionUsd + perToken * 1_000_000).toFixed(5));
+}
+
+function isOpenRouterGemini(listed: OmegaModelListPrice): boolean {
+  return listed.ids.some((id) => id.startsWith("openrouter:google/gemini"));
+}
+
+/** An OpenRouter Gemini row read with its whole write rate: the pages print none, or only the storage part. */
+function withGeminiWriteRate(listed: OmegaModelListPrice, row: VendorPriceRowSnapshot): VendorPriceRowSnapshot {
+  const rate = isOpenRouterGemini(listed) ? geminiWriteRate(listed) : undefined;
+  return rate === undefined ? row : { ...row, cacheWritePerMillionUsd: rate };
+}
+
+describe("OpenRouter Gemini cache writes", () => {
+  it("every openrouter:google/gemini* entry charges a write at input plus storage, by OpenRouter's formula", () => {
+    const entries = OMEGA_MODEL_LIST_PRICES.filter(isOpenRouterGemini);
+    expect(entries.length).toBeGreaterThan(0);
+    for (const listed of entries) {
+      const rate = geminiWriteRate(listed);
+      expect(rate, `${listed.ids[0]}: add its storage price to OPENROUTER_GEMINI_CACHE_STORAGE (published, or notPublished with its kind)`).toBeDefined();
+      expect(listed.price.cacheWritePerMillionUsd, listed.ids[0]).toBe(rate);
+      expect(listed.price.cacheWritePerMillionUsd!, listed.ids[0]).toBeGreaterThan(listed.price.inputPerMillionUsd);
+    }
+  });
+
+  it("calls a storage price unpublished only for a model the list prints none for", () => {
+    const { published, notPublished } = OPENROUTER_GEMINI_CACHE_STORAGE;
+    for (const name of Object.keys(notPublished)) expect(published[name], name).toBeUndefined();
+  });
+});
+
+describe("the price of one call", () => {
+  /** The rates a table row prints from `first` on: input, output, cached input and, in a wide row, the 30-minute cache write. */
+  const printed = (row: string, first: number): OmegaModelPrice | undefined => {
+    const cells = tableCells(row);
+    const at = (index: number): number | undefined => (cells[index]?.startsWith("$") ? Number(cells[index]!.slice(1)) : undefined);
+    if (at(first) === undefined) return undefined;
+    const [cacheRead, cacheWrite] = [at(first + 2), at(first + 3)];
+    return {
+      inputPerMillionUsd: at(first)!, outputPerMillionUsd: at(first + 1)!,
+      ...(cacheRead !== undefined ? { cacheReadPerMillionUsd: cacheRead } : {}), ...(cacheWrite !== undefined ? { cacheWritePerMillionUsd: cacheWrite } : {})
+    };
+  };
+  const rowOf = (rows: readonly string[], id: string): string | undefined =>
+    rows.find((row) => tableCells(row)[0]!.split(" ")[0] === id.slice("openai:".length));
+
+  it("carries every long-prompt and Fast rate the pages print for a listed model, and no other", () => {
+    const expected: Record<string, unknown> = {};
+    for (const id of OMEGA_MODEL_LIST_PRICES.map((listed) => listed.ids[0]!).filter((id) => id.startsWith("openai:"))) {
+      const [standard, fast] = [rowOf(OPENAI_CALL_RATE_ROWS.long, id), rowOf(OPENAI_CALL_RATE_ROWS.fast, id)];
+      const rates = {
+        long: standard === undefined ? undefined : printed(standard, 6),
+        fast: fast === undefined ? undefined : printed(fast, 1),
+        fastLong: fast === undefined ? undefined : printed(fast, 6)
+      };
+      if (standard !== undefined) expect(printed(standard, 1), `${id}: the short-prompt rate is the list price`).toEqual(modelListPrice(id));
+      if (Object.values(rates).some((rate) => rate !== undefined)) expected[id] = rates;
+    }
+    for (const { model, overrides } of OPENROUTER_LONG_PROMPT_OVERRIDES) {
+      const [row, ...others] = JSON.parse(overrides) as { min_prompt_tokens: number; prompt: string; completion: string; input_cache_read: string; input_cache_write?: string }[];
+      expect([row!.min_prompt_tokens, others.length], model).toEqual([272_000, 0]);
+      const million = (perToken: string): number => Number((Number(perToken) * 1_000_000).toFixed(9));
+      expected[`openrouter:${model}`] = { long: {
+        inputPerMillionUsd: million(row!.prompt), outputPerMillionUsd: million(row!.completion), cacheReadPerMillionUsd: million(row!.input_cache_read),
+        ...(row!.input_cache_write !== undefined ? { cacheWritePerMillionUsd: million(row!.input_cache_write) } : {})
+      } };
+    }
+    expect(OMEGA_MODEL_CALL_RATES).toEqual(expected);
+  });
+
+  const rate = (id: string, call: { readonly serviceTier?: string; readonly inputTokens?: number }): number[] => {
+    const price = modelCallPrice(modelListPrice(id)!, call);
+    return [price.inputPerMillionUsd, price.outputPerMillionUsd];
+  };
+
+  it.each([
+    ["no tier named", {}, [8, 40]],
+    ["served at the standard tier", { serviceTier: "default" }, [8, 40]],
+    ["a server that names no real tier", { serviceTier: "auto" }, [8, 40]],
+    ["served at the priority tier", { serviceTier: "priority" }, [16, 80]],
+    ["the same tier under its newer name", { serviceTier: "fast" }, [16, 80]],
+    ["a tier with an unknown name counts as the dearer one", { serviceTier: "warp" }, [16, 80]],
+    ["272,000 input tokens is still a short prompt", { serviceTier: "default", inputTokens: 272_000 }, [8, 40]],
+    ["a long prompt", { serviceTier: "default", inputTokens: 272_001 }, [16, 60]],
+    ["a long prompt at the priority tier", { serviceTier: "priority", inputTokens: 300_000 }, [32, 120]]
+  ])("gpt-6.3-astra: %s", (_name, call, expected) => {
+    expect(rate("openai:gpt-6.3-astra", call)).toEqual(expected);
+  });
+
+  it("prices the default OpenAI model, gpt-6.2-sol, by its long-prompt and Fast rows", () => {
+    const [id, long] = ["openai:gpt-6.2-sol", { inputTokens: 272_001 }];
+    expect([rate(id, { inputTokens: 272_000 }), rate(id, long), rate(id, { serviceTier: "priority" }), rate(id, { serviceTier: "priority", ...long })]).toEqual([[2, 10], [4, 15], [4, 20], [8, 30]]);
+  });
+
+  it("takes the dearer guess where OpenAI prints no rate, and leaves every other vendor's price alone", () => {
+    // No Fast row: twice the standard price. No long-prompt Fast rate: twice the long-prompt price.
+    expect(modelCallPrice(modelListPrice("openai:gpt-5.4-nano")!, { serviceTier: "priority" })).toEqual({ inputPerMillionUsd: 0.4, outputPerMillionUsd: 2.5, cacheReadPerMillionUsd: 0.04 });
+    expect(modelCallPrice(modelListPrice("openai:gpt-5.4")!, { serviceTier: "priority", inputTokens: 300_000 })).toEqual({ inputPerMillionUsd: 10, outputPerMillionUsd: 45, cacheReadPerMillionUsd: 1 });
+    expect(rate("openai:gpt-6.2", { serviceTier: "priority" })).toEqual([16, 80]);
+    expect(rate("openrouter:openai/gpt-5.4", { serviceTier: "priority" })).toEqual([2.5, 15]);
+    expect(rate("openrouter:openai/gpt-5.4", { inputTokens: 300_000 })).toEqual([5, 22.5]);
+    expect(rate("openrouter:openai/gpt-5.4", { serviceTier: "priority", inputTokens: 300_000 })).toEqual([5, 22.5]);
+    expect(rate("openai:gpt-4o", { serviceTier: "priority", inputTokens: 300_000 })).toEqual([4.25, 17]);
+    for (const listed of OMEGA_MODEL_LIST_PRICES.filter((candidate) => !/openai/.test(candidate.ids[0]!))) {
+      expect(modelCallPrice(listed.price, { serviceTier: "priority", inputTokens: 900_000 }), listed.ids[0]).toBe(listed.price);
+    }
+    const own: OmegaModelPrice = { inputPerMillionUsd: 1, outputPerMillionUsd: 2 };
+    expect(modelCallPrice(own, { serviceTier: "priority", inputTokens: 300_000 })).toBe(own);
+  });
+
+  it("never costs less than the list price", () => {
+    for (const listed of OMEGA_MODEL_LIST_PRICES) {
+      for (const call of [{ serviceTier: "priority" }, { inputTokens: 300_000 }, { serviceTier: "priority", inputTokens: 300_000 }]) {
+        const price = modelCallPrice(listed.price, call);
+        for (const field of Object.keys(listed.price) as (keyof OmegaModelPrice)[]) expect(price[field], `${listed.ids[0]} ${field}`).toBeGreaterThanOrEqual(listed.price[field]!);
+      }
+    }
   });
 });

@@ -147,7 +147,7 @@ Each specialist is shown its own instructions as the system prompt and only the 
 
 <details><summary>Source</summary>
 
-A decision step outputs its resolved input (`packages/core/src/workflow.ts:2551-2553`); `inputFrom` and `input` templates (`packages/core/src/workflow.ts:3652-3684`); every matching non-fallback edge is taken, and fallback edges only when none matched (`packages/core/src/workflow-scheduling.ts:90-112`); `tools: []` on an agent step (`packages/core/src/workflow.ts:2650-2658`); the provider id an agent's `model` must match (`packages/core/src/types.ts:1108-1113`).
+A decision step outputs its resolved input (`packages/core/src/workflow.ts:2551-2553`); `inputFrom` and `input` templates (`packages/core/src/workflow.ts:3652-3684`); every matching non-fallback edge is taken, and fallback edges only when none matched (`packages/core/src/workflow-scheduling.ts:90-112`); `tools: []` on an agent step (`packages/core/src/workflow.ts:2650-2658`); the provider id an agent's `model` must match (`packages/core/src/types.ts:1114-1119`).
 
 </details>
 
@@ -262,7 +262,7 @@ More errors are listed under [Workflows and durable runs](../../help/troubleshoo
 
 <details><summary>Source</summary>
 
-The contract check that names the missing provider: `packages/core/src/agent-contract.ts:1006-1013`. The failed step and its error: `examples/docs/how-to/multi-agent/hma2/route-to-specialists.test.ts:91-97`.
+The contract check that names the missing provider: `packages/core/src/agent-contract.ts:1007-1014`. The failed step and its error: `examples/docs/how-to/multi-agent/hma2/route-to-specialists.test.ts:91-97`.
 
 </details>
 

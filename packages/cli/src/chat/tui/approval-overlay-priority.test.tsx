@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
 import { ChatApp } from "./App.js";
 import { COMPOSER_ALT_ENTER_MS } from "./terminal-input.js";
+import { promptTakesEnter } from "./prompt-ready.test-helper.js";
 import { APPROVAL_ARRIVAL_BARRIER_MS } from "./components/ApprovalOverlay.js";
 import { MOUSE_DISABLE, MOUSE_ENABLE } from "./mouse.js";
 import type {
@@ -158,6 +159,25 @@ describe("approval overlay priority", () => {
     expect(h.resolveApproval).toHaveBeenCalledWith("ap-1", "deny");
   });
 
+  it("a card that takes over from /manage opens behind the arrival barrier — ↓⏎ meant for the manager still denies", async () => {
+    const h = harness();
+    const { lastFrame, stdin } = render(<ChatApp controller={h.controller} initialStatus={STATUS} columns={110} rows={30} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/manage");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("manage your Omega"));
+    h.setBusy(true);
+    h.emit(REQUEST);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("rm -rf tmp"));
+    await settleKey();
+
+    stdin.write(DOWN);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("that key was not used"));
+    await settleKey();
+    stdin.write("\r");
+    await vi.waitFor(() => expect(h.resolveApproval).toHaveBeenCalledTimes(1));
+    expect(h.resolveApproval).toHaveBeenCalledWith("ap-1", "deny");
+  });
+
   it("an approval over the plain composer has no arrival barrier (↓⏎ reaches once)", async () => {
     const h = harness();
     const { lastFrame, stdin } = render(<ChatApp controller={h.controller} initialStatus={STATUS} columns={110} rows={30} />);
@@ -165,7 +185,7 @@ describe("approval overlay priority", () => {
     h.setBusy(true);
     h.emit(REQUEST);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("rm -rf tmp"));
-    await settleKey();
+    await promptTakesEnter();
     stdin.write(DOWN);
     await settleKey();
     stdin.write("\r");
@@ -330,7 +350,7 @@ describe("approval overlay priority", () => {
     stdin.write(ESC); // deny the first card
     await vi.waitFor(() => expect(h.resolveApproval).toHaveBeenCalledWith("ap-1", "deny"));
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pnpm publish"));
-    await settleKey();
+    await promptTakesEnter();
 
     stdin.write(DOWN);
     await settleKey();
@@ -346,12 +366,12 @@ describe("approval overlay priority", () => {
     const { lastFrame, stdin } = render(<ChatApp controller={h.controller} initialStatus={STATUS} columns={110} rows={30} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitSlashLine(stdin, lastFrame, "/mcp key NOTION_TOKEN");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("enter the secret for NOTION_TOKEN"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("enter the MCP secret for NOTION_TOKEN"));
 
     h.setBusy(true);
     h.emit(REQUEST);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Omega is blocked — an approval is waiting: rm -rf tmp"));
-    expect(lastFrame() ?? "").toContain("enter the secret for NOTION_TOKEN");
+    expect(lastFrame() ?? "").toContain("enter the MCP secret for NOTION_TOKEN");
 
     stdin.write("sk-secret-9");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("•"));

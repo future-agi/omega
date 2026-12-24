@@ -40,9 +40,8 @@ test("show-trace.ts: one line per default, with its cost and its own switch", as
     const solver = agent({ name: "Solver", instructions: "Answer briefly.", model: "openai:o4-mini", tools: [] });
     await runAgent(solver, "What is two plus two?", { providers: [provider], trace: new FileTraceSink(file), autoTracing: false, streaming: "off", run: { modelSettings: { reasoningEffort: "low" } } });
     assert.deepEqual(under(await printed(file)), [
-      "Provider defaults: reasoning summary auto, priority tier; effort low (run)",
-      "- Reasoning summary: auto. A little more output text. Turn off: providerDefaults: { reasoningSummary: false }",
-      "- Service tier: priority. Billed at OpenAI's priority rate, above the model's standard rate. Turn off: providerDefaults: { serviceTier: false }"
+      "Provider defaults: reasoning summary auto; effort low (run)",
+      "- Reasoning summary: auto. A little more output text. Turn off: providerDefaults: { reasoningSummary: false }"
     ]);
   } finally {
     rmSync(dir, { recursive: true, force: true });

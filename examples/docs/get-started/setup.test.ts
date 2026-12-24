@@ -178,7 +178,9 @@ test("one omega chat turn on echo answers offline, and keeps its state in the wo
   // `.gitignore` keeps the directory out of git: it ignores every entry except the shareable ones.
   // host sandbox warning (fi-security ruling 12-01): the chat's memory is sealed, so it keeps no read log (no chat-memory.json.reads.jsonl).
   assert.deepEqual(readdirSync(join(project, ".omega")).sort(), [".gitignore", "chat-memory.json", "chat-memory.json.key", "chat-memory.json.tombstones.json", "chat-sessions.v2"]);
-  assert.deepEqual(readdirSync(home), [], "nothing under ~/.omega");
+  // The home gets when this release first ran there and the folder for hashes of the memory keys it made, nothing of the chat.
+  assert.deepEqual(readdirSync(home), [".omega"]);
+  assert.deepEqual(readdirSync(join(home, ".omega")).sort(), ["first-start.json", "memory-keys"]);
 });
 
 test("a file of your own imports @omega/core by name inside the checkout, and by path outside it", (t) => {
@@ -235,4 +237,21 @@ test("Installation's npm-prefix steps put a global pnpm on PATH for a user who o
   const run = spawnSync("bash", ["-c", steps], { cwd: home, encoding: "utf8", env: { PATH: path, HOME: home } });
   assert.equal(run.status, 0, run.stderr);
   assert.equal(run.stdout.trim(), "10.12.1");
+});
+
+test("The installation and support matrix link the Termux path and its no-sandbox boundary", () => {
+  const installation = readFileSync(new URL("../../../docs/public-docs/get-started/installation.md", import.meta.url), "utf8");
+  assert.match(installation, /^## \[Android\/Termux\]\(termux\.md\)$/m);
+
+  const support = readFileSync(new URL("../../../docs/public-docs/reference/supported-environments.md", import.meta.url), "utf8");
+  assert.match(support, /\| Android\/Termux arm64 \| Not tested \| None; see \[Termux install steps\]\(\.\.\/get-started\/termux\.md\) \|/);
+
+  const termux = readFileSync(new URL("../../../docs/public-docs/get-started/termux.md", import.meta.url), "utf8");
+  assert.match(termux, /pkg update/);
+  assert.match(termux, /pkg install nodejs/);
+  assert.match(termux, /npm install --global @future-agi\/omega/);
+  assert.match(termux, /omega doctor sandbox/);
+  assert.match(termux, /omega init --sandbox none/);
+  assert.match(termux, /not tested in CI/);
+  assert.match(termux, /untrusted code/);
 });

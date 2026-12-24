@@ -20,6 +20,9 @@ export function buildSessionKey(source: MessageSource): string;
 export function chunkMessage(text: string, max: number): string[];
 
 // @public
+export function createFsGatewayDedupeStore(env?: NodeJS.ProcessEnv, options?: GatewayDedupeStoreOptions): GatewayDedupeStore;
+
+// @public
 export function createFsIdentityPersistence(env?: NodeJS.ProcessEnv): IdentityPersistence;
 
 // @public
@@ -226,6 +229,7 @@ export const GATEWAY_TIMESTAMP_HEADER = "x-omega-gateway-timestamp";
 
 // @public
 export interface GatewayBrain {
+    readonly queuesTurns?: boolean;
     runTurn(input: {
         readonly sessionKey: string;
         readonly source: MessageSource;
@@ -233,6 +237,7 @@ export interface GatewayBrain {
         readonly accountId?: string;
         readonly dedupeKey?: string;
         readonly onProgress?: (partial: string) => void;
+        readonly onStart?: () => boolean;
     }): Promise<string>;
 }
 
@@ -242,7 +247,27 @@ export interface GatewayConfig {
 }
 
 // @public
+export type GatewayDedupeState = "started" | "running" | "answered" | "given-up";
+
+// @public
+export interface GatewayDedupeStore {
+    begin?(key: string): GatewayDedupeState;
+    claim(key: string): boolean;
+    finish?(key: string): void;
+    release?(key: string): void;
+}
+
+// @public
+export interface GatewayDedupeStoreOptions {
+    readonly cap?: number;
+    readonly now?: () => number;
+    readonly scope?: string;
+}
+
+// @public
 export interface GatewayHandleOptions {
+    readonly again?: boolean;
+    readonly confirms?: boolean;
     readonly onAdmitted?: () => void;
     readonly onProgress?: (partial: string) => void;
 }
@@ -302,7 +327,9 @@ export interface GatewayPlatformConfig {
 
 // @public
 export interface GatewayRunner {
+    finish?(event: MessageEvent_2): void;
     handle(event: MessageEvent_2, opts?: GatewayHandleOptions): Promise<TurnResult>;
+    release?(event: MessageEvent_2): void;
 }
 
 // @public
@@ -310,6 +337,7 @@ export interface GatewayRunnerOptions {
     readonly authorize?: Authorize;
     readonly brain: GatewayBrain;
     readonly dedupeCap?: number;
+    readonly dedupeStore?: GatewayDedupeStore;
     readonly gate?: Gate;
     readonly onEvent?: (event: GatewayLogEvent) => void;
     readonly resolveAccount?: (event: MessageEvent_2) => string | undefined | Promise<string | undefined>;
@@ -832,8 +860,9 @@ export function telegramPlainText(html: string): string;
 
 // @public
 export interface TelegramPoller {
+    abandon?(): void;
     start(): Promise<boolean>;
-    stop(): void;
+    stop(graceMs?: number): Promise<number>;
 }
 
 // @public
@@ -843,10 +872,31 @@ export interface TelegramPollerOptions {
     readonly errorBackoffMs?: number;
     readonly fetch?: typeof fetch;
     readonly onDispatchError?: (event: MessageEvent_2, error: unknown) => void;
+    readonly onStatus?: (status: TelegramPollerStatus) => void;
     readonly runner: GatewayRunner;
     readonly sleep?: (ms: number) => Promise<void>;
+    readonly startupRetries?: number;
+    readonly statusIntervalMs?: number;
     readonly timeoutSec?: number;
 }
+
+// @public
+export type TelegramPollerStatus = {
+    readonly state: "connecting";
+    readonly attempt: number;
+} | {
+    readonly state: "connected";
+} | {
+    readonly state: "reconnecting";
+    readonly phase: "startup" | "poll";
+    readonly error: string;
+    readonly retryInMs: number;
+    readonly retryAt: number;
+    readonly failures: number;
+} | {
+    readonly state: "failed";
+    readonly error: string;
+};
 
 // @public
 interface TelegramPollOnceDeps {
@@ -897,6 +947,7 @@ export function toWhatsAppText(markdown: string): string;
 // @public
 export interface TurnResult {
     readonly reply?: string;
+    readonly running?: true;
     readonly sessionKey: string;
     readonly status: TurnStatus;
 }

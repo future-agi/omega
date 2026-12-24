@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, readdirSync, unlinkSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -38,9 +38,11 @@ describe("baseline-bash-tools (the ready-to-hand floor, real execution)", () => 
   let root: string;
   let ctx: ToolExecutionContext;
   let tools: Map<string, ToolDefinition>;
+  const originalOmegaShell = process.env.OMEGA_SHELL;
   const call = (name: string, input: JsonObject) => tools.get(name)!.execute(input, ctx);
 
   beforeAll(() => {
+    process.env.OMEGA_SHELL = "bash";
     root = mkdtempSync(join(tmpdir(), "omega-bash-tools-"));
     mkdirSync(join(root, "src"));
     writeFileSync(join(root, "src", "a.py"), "import os\ndef hello():\n    return 'world'\n");
@@ -49,7 +51,11 @@ describe("baseline-bash-tools (the ready-to-hand floor, real execution)", () => 
     ctx = { sandbox: localSandbox(root) } as unknown as ToolExecutionContext;
     tools = new Map(createBaselineBashTools().map((t) => [t.name, t]));
   });
-  afterAll(() => rmSync(root, { recursive: true, force: true }));
+  afterAll(() => {
+    rmSync(root, { recursive: true, force: true });
+    if (originalOmegaShell === undefined) delete process.env.OMEGA_SHELL;
+    else process.env.OMEGA_SHELL = originalOmegaShell;
+  });
 
   it("shell: runs a full pipeline (pipe + glob) that structured terminal_exec cannot express", async () => {
     const command = "ls src/*.py | wc -l | tr -d ' '";
@@ -62,7 +68,7 @@ describe("baseline-bash-tools (the ready-to-hand floor, real execution)", () => 
     expect(res.stdout.trim()).toBe("1");
     expect(res.evidence.commandLine).toEqual(["bash", "-lc", command]);
     const commandSchema = (tools.get("shell")!.inputSchema.properties as JsonObject).command as JsonObject;
-    expect(commandSchema.description).toContain("bash -lc");
+    expect(commandSchema.description).toBe("The bash command line to run (evaluated by `bash -lc`).");
   });
 
   it("shell: non-login mode preserves an injected PATH and reports bash -c honestly", async () => {
@@ -80,8 +86,33 @@ describe("baseline-bash-tools (the ready-to-hand floor, real execution)", () => 
     expect(res.stdout).toBe(`${injectedPath}\nswebench-python`);
     expect(res.evidence.commandLine).toEqual(["bash", "-c", command]);
     const commandSchema = (shell.inputSchema.properties as JsonObject).command as JsonObject;
-    expect(commandSchema.description).toContain("bash -c");
-    expect(commandSchema.description).not.toContain("bash -lc");
+    expect(commandSchema.description).toBe("The bash command line to run (evaluated by `bash -c`).");
+  });
+
+  it.skipIf(process.platform === "win32")("shell: runs in bash when only the sandbox's own PATH leads to it", async () => {
+    const path = process.env.PATH ?? "/usr/bin:/bin";
+    vi.stubEnv("OMEGA_SHELL", "");
+    vi.stubEnv("PATH", join(root, "no-programs-here"));
+    try {
+      const shell = createBaselineBashTools({ loginShell: false }).find((tool) => tool.name === "shell")!;
+      const result = await shell.execute({ command: "echo hi" }, { sandbox: localSandbox(root, { PATH: path }) } as unknown as ToolExecutionContext) as { stdout: string };
+      expect(result.stdout).toBe("hi\n");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("shell: tells the model bash whatever the login shell is, and zsh only when OMEGA_SHELL chose it", () => {
+    const described = () => createBaselineBashTools().find((tool) => tool.name === "shell")!.description;
+    vi.stubEnv("OMEGA_SHELL", "");
+    vi.stubEnv("SHELL", "/bin/zsh");
+    try {
+      expect(described()).toMatch(/^Run a full bash command line in the sandbox/u);
+      vi.stubEnv("OMEGA_SHELL", "/bin/zsh");
+      expect(described()).toMatch(/^Run a full zsh command line in the sandbox/u);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("shell: honors stdin and chaining", async () => {

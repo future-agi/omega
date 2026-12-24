@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import { filterSlashEntries } from "./components/SlashMenu.js";
+import { allSlashCommandEntries, unlistedSlashTokens } from "./slash.js";
 import {
   SLASH_ENTER_GUARDED,
   describeSlashArgEnter,
@@ -8,6 +10,14 @@ import {
 } from "./slash-menu-enter.js";
 
 const connect = { name: "/connect", aliases: [] as readonly string[] };
+
+// The menu loads every command once; that takes longer than one test may on a busy machine.
+let entries: Awaited<ReturnType<typeof allSlashCommandEntries>>;
+let knownTokens: ReadonlySet<string>;
+beforeAll(async () => {
+  entries = await allSlashCommandEntries();
+  knownTokens = new Set(await unlistedSlashTokens());
+}, 60_000);
 
 describe("slash menu Enter (OMEGA-QA-041)", () => {
   it("runs the token the user typed instead of the fuzzy neighbour the menu highlighted", () => {
@@ -100,6 +110,18 @@ describe("slash menu Enter (OMEGA-QA-041)", () => {
       .toEqual({ kind: "complete", name: "/continue" });
     expect(resolveSlashMenuEnter({ typed: "/continue", picked: { name: "/continue" }, fromEnter: true, navigated: false }))
       .toEqual({ kind: "run", text: "/continue" });
+  });
+
+  it("from a partial query, Enter only fills /checkpoint-fresh, which leaves the session for a new one", () => {
+    // On the menu as people see it. `/fre` keeps its older meaning, /features.
+    expect(filterSlashEntries("/fre", entries)[0]!.name).toBe("/features");
+    const picked = filterSlashEntries("/checkpoint-f", entries)[0]!;
+    expect(picked.name).toBe("/checkpoint-fresh");
+    expect(resolveSlashMenuEnter({ typed: "/checkpoint-f", picked, fromEnter: true, navigated: false, knownTokens }))
+      .toEqual({ kind: "complete", name: "/checkpoint-fresh" });
+    for (const typed of ["/checkpoint-fresh", "/fresh-start"]) {
+      expect(resolveSlashMenuEnter({ typed, picked, fromEnter: true, navigated: false, knownTokens })).toEqual({ kind: "run", text: typed });
+    }
   });
 
   it("fills a command that needs an argument first, even after the arrows chose it", () => {

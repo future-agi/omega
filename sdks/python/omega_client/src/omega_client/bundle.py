@@ -27,7 +27,7 @@ class ProjectBundle:
     content_sha256: str
 
 
-# These tables and rules follow packages/agent-server/src/deploy/bundle.ts, so both clients send
+# These tables and rules follow packages/agent-server/src/deploy/bundle.ts and secret-shapes.ts, so both clients send
 # the same files and refuse the same projects. tests/bundle-vector-cases.json holds the shared cases; both clients run them.
 _DIRECTORIES = {
     ".omega": "local-state", ".omega-artifacts": "local-state",
@@ -37,38 +37,34 @@ _DIRECTORIES = {
     ".git": "version-control", ".hg": "version-control", ".svn": "version-control",
     "secrets": "secret", ".secrets": "secret", ".ssh": "secret", ".aws": "secret", ".kube": "secret",
 }
-_EXCLUDED_FILES = {
-    "os": [".DS_Store", "Thumbs.db"],
-    "kept": [".env.example"],
-    "names": [
-        ".env", ".envrc", ".dev.vars", ".npmrc", ".netrc", ".pypirc", ".htpasswd",
-        "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519",
-        "credentials.json", "token.json", "secrets.json", "secrets.yaml", "secrets.yml",
-        "kubeconfig", "kubeconfig.yaml", "kubeconfig.yml",
-    ],
-    "startsWith": [".env.", ".dev.vars."],
-    "patterns": [
-        [r"^credentials[^/]*\.json$", "i"],
-        [r"(?:^|[-_.])service[-_]?account(?:[-_.][^/]*)?\.json$", "i"],
-        [r"\.tfstate(?:\.backup)?$", "i"],
-        [r"\.tfvars(?:\.json)?$", "i"],
-        [r"\.(?:pem|key|p12|pfx|jks|keystore)$", "i"],
-    ],
-}
+_SECRET_NAMES = frozenset((
+    ".npmrc", ".netrc", ".pypirc", ".htpasswd", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519",
+    "credentials.json", "token.json", "secrets.json", "secrets.yaml", "secrets.yml",
+    "kubeconfig", "kubeconfig.yaml", "kubeconfig.yml",
+))
 # JS /i (without /u) folds ASCII only here; its $ does not allow a final newline.
-_FILE_PATTERNS = tuple(re.compile(source.replace("$", r"\Z"), re.ASCII | (re.IGNORECASE if "i" in flags else 0))
-                       for source, flags in _EXCLUDED_FILES["patterns"])
+_SECRET_PATTERNS = tuple(re.compile(pattern, re.IGNORECASE | re.ASCII) for pattern in (
+    r"^credentials[^/]*\.json\Z",
+    r"\.tfstate(?:\.backup)?\Z",
+    r"\.tfvars(?:\.json)?\Z",
+    r"\.(?:pem|key|p12|pfx|jks|keystore)\Z",
+))
+_JSON_NAME = re.compile(r"\.json\Z", re.IGNORECASE | re.ASCII)
+_SERVICE_ACCOUNT = re.compile(r"(?:^|[-_.])service[-_]?account(?:[-_.]|\Z)", re.IGNORECASE | re.ASCII)
 
 
 def file_exclusion(name):
     """Why a file is never bundled, or None when it is."""
-    if name in _EXCLUDED_FILES["os"]:
+    if name in (".DS_Store", "Thumbs.db"):
         return "os"
     lower = name.lower()
-    if lower in _EXCLUDED_FILES["kept"]:
-        return None
-    if (lower in _EXCLUDED_FILES["names"] or lower.startswith(tuple(_EXCLUDED_FILES["startsWith"]))
-            or any(pattern.search(name) for pattern in _FILE_PATTERNS)):
+    if (lower in (".env", ".envrc") or lower.startswith(".env.")) and lower != ".env.example":
+        return "secret"
+    if lower == ".dev.vars" or lower.startswith(".dev.vars."):
+        return "secret"
+    if lower in _SECRET_NAMES or any(pattern.search(name) for pattern in _SECRET_PATTERNS):
+        return "secret"
+    if _JSON_NAME.search(name) and _SERVICE_ACCOUNT.search(name[:-5]):
         return "secret"
     return None
 
@@ -174,15 +170,34 @@ _CONTENT_PATTERNS = tuple((re.compile(source.replace(r"\s", _JS_SPACE), re.ASCII
                           for source, flags, label in _CONTENT_RULES)
 
 
+def _decoded_text(content):
+    """The text of a file: UTF-8, or UTF-16 with a byte-order mark or the NUL bytes of UTF-16 text in its first 8 KiB.
+    None for other binary data."""
+    head = content[:8192]
+    if b"\0" not in head:
+        return content.decode("utf-8", "replace")
+    even = content[:len(content) - len(content) % 2]
+    if head.startswith(b"\xff\xfe"):
+        return even.decode("utf-16-le", "surrogatepass")
+    if head.startswith(b"\xfe\xff"):
+        return even.decode("utf-16-be", "surrogatepass")
+    # ASCII in UTF-16 puts a NUL in every other byte: after the character (little endian) or before it (big endian).
+    units = len(head) // 2
+    first, second = head[:units * 2:2].count(0), head[1:units * 2:2].count(0)
+    if second * 2 > units and first * 8 < units:
+        return even.decode("utf-16-le", "surrogatepass")
+    if first * 2 > units and second * 8 < units:
+        return even.decode("utf-16-be", "surrogatepass")
+    return None
+
+
 def _content_secret(path, content):
     """The words for the first secret shape in a bundled file's text, or None. Example files are not read."""
     name = path.rsplit("/", 1)[-1].lower()
     if name.endswith((".example", ".sample", ".template")):
         return None
-    if b"\0" in content[:8192]:
-        return None
-    text = content.decode("utf-8", "replace")
-    return next((label for pattern, label in _CONTENT_PATTERNS if pattern.search(text)), None)
+    text = _decoded_text(content)
+    return None if text is None else next((label for pattern, label in _CONTENT_PATTERNS if pattern.search(text)), None)
 
 
 def _allowed_path(path):
@@ -198,8 +213,40 @@ def _code_units(text):
     return "".join(chr(data[at] | data[at + 1] << 8) for at in range(0, len(data), 2))
 
 
+def _character_class(pattern, start):
+    """The class that opens at `start` (one path character, never `/`) and its end, or None when it never closes."""
+    index = start + 1
+    negated = pattern[index:index + 1] in ("!", "^")
+    if negated:
+        index += 1
+    members = []
+    first = True
+    while index < len(pattern):
+        char = pattern[index]
+        if char == "]" and not first:
+            body = "".join(members)
+            return (f"[^/{body}]" if negated else f"(?!/)[{body}]"), index
+        first = False
+        if char == "\\" and index + 1 < len(pattern):
+            index += 1
+            char = pattern[index]
+        if pattern[index + 1:index + 2] == "-" and index + 2 < len(pattern) and pattern[index + 2] != "]":
+            high = pattern[index + 2]
+            index += 2
+            if high == "\\" and index + 1 < len(pattern):
+                index += 1
+                high = pattern[index]
+            if high < char:
+                raise BundleError(f"An ignore pattern has the range {char}-{high}, which runs backwards; fix .dockerignore or .omegaignore.")
+            members.append(f"{re.escape(char)}-{re.escape(high)}")
+        else:
+            members.append(re.escape(char))
+        index += 1
+    return None
+
+
 def _glob_source(pattern):
-    """One ignore line as a regular expression body: `*`, `**` and `?`; every other character stands for itself."""
+    """One ignore line as a regular expression body: `*`, `**`, `?`, classes and backslash escapes."""
     out = []
     index = 0
     while index < len(pattern):
@@ -214,6 +261,12 @@ def _glob_source(pattern):
             out.append("[^/]*")
         elif char == "?":
             out.append("[^/]")
+        elif char == "\\" and index + 1 < len(pattern):
+            index += 1
+            out.append(re.escape(pattern[index]))
+        elif char == "[" and (parsed := _character_class(pattern, index)) is not None:
+            out.append(parsed[0])
+            index = parsed[1]
         else:
             out.append(re.escape(char))
         index += 1
@@ -242,7 +295,8 @@ def _ignore_rules(root):
                 continue
             directory_only = body.endswith("/")
             body = body.rstrip("/")
-            anchored = "/" in body
+            # A re-include matches from the project root only: it never re-includes a file in a folder.
+            anchored = negated or "/" in body
             body = body.lstrip("/")
             if body == "":
                 continue

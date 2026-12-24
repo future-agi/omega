@@ -1,5 +1,6 @@
 import { lineSource } from "./input-source.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
+import { writeOut } from "./utils.js";
 
 export interface ControlPromptOptions {
   readonly origin?: string | undefined;
@@ -184,7 +185,7 @@ export function withControlPrompt<T>(
     // An older scripted read may be impossible to cancel. Drain it before opening a new reader.
     await pendingFallbackReads.get(key)?.catch(() => undefined);
     if (liveSignal.aborted) return undefined;
-    const iterator = lineSource(io, undefined, { multiline: false, deferBufferedLines: true })[Symbol.asyncIterator]();
+    const iterator = lineSource(io, undefined, { multiline: false, deferBufferedLines: true, answersOnly: true })[Symbol.asyncIterator]();
     const read: ControlLineTransport = async (render) => {
       render();
       if (liveSignal.aborted) return undefined;
@@ -248,7 +249,11 @@ export interface ChatInputCoordinator {
   readonly promptIo: ChatCommandIo;
   stampPhysicalSubmission(result: IteratorYieldResult<string>): void;
   setActiveIterator(iterator: ChatPhysicalIterator, dequeueComposerLine?: () => string | undefined): void;
+  /** Add a trusted local-session message as the next model input without touching stdin. */
+  inject(line: string): void;
   activeLineIterable(): AsyncIterable<string>;
+  /** Why the input ended, when reading it failed; undefined after an ordinary end of input. */
+  inputError(): unknown;
   close(): void;
 }
 
@@ -272,6 +277,7 @@ export function createChatInputCoordinator(io: ChatCommandIo): ChatInputCoordina
   let activeIterator: ChatPhysicalIterator | undefined;
   let dequeueComposerLine: (() => string | undefined) | undefined;
   let inputEnded = false;
+  let inputError: unknown;
   let stopped = false;
   let sessionLive = false;
   let restoreDraft: (() => void) | undefined;
@@ -315,10 +321,14 @@ export function createChatInputCoordinator(io: ChatCommandIo): ChatInputCoordina
       }
       pump();
     };
-    try {
-      void Promise.resolve(activeIterator.next()).then(finish, () => finish(eof));
-    } catch {
+    const failed = (error: unknown): void => {
+      if (physical === read && !stopped) inputError = error;
       finish(eof);
+    };
+    try {
+      void Promise.resolve(activeIterator.next()).then(finish, failed);
+    } catch (error) {
+      failed(error);
     }
   };
 
@@ -397,6 +407,12 @@ export function createChatInputCoordinator(io: ChatCommandIo): ChatInputCoordina
     setActiveIterator(iterator, dequeue) {
       activeIterator = iterator;
       dequeueComposerLine = dequeue;
+      pump();
+    },
+    inject(line) {
+      if (stopped || inputEnded) return;
+      heldComposerLines.push(line);
+      pump();
     },
     activeLineIterable() {
       return {
@@ -406,6 +422,7 @@ export function createChatInputCoordinator(io: ChatCommandIo): ChatInputCoordina
         })
       };
     },
+    inputError: () => inputError,
     close
   };
   function close(): void {
@@ -466,4 +483,35 @@ export function isRichChatMode(io: ChatCommandIo, json: boolean): boolean {
 
 export function indentSubsequentLines(text: string, prefix: string): string {
   return text.split("\n").join(`\n${prefix}`);
+}
+
+/** Says that reading the piped input failed, on stderr and, with `--json`, in a record on stdout. */
+export function reportUnreadableInput(io: ChatCommandIo, json: boolean, failure: unknown): void {
+  const reason = failure instanceof Error ? failure.message : String(failure);
+  const message = `omega chat stopped reading its input: ${reason}\nThat line and everything after it were not run.`;
+  (io.stderr ?? process.stderr).write(`${message}\n`);
+  if (json) writeOut(io, `${JSON.stringify({ ok: false, code: "OMEGA_INPUT_UNREADABLE", error: message })}\n`);
+}
+
+/**
+ * True when a person types the chat's input at a terminal and sees its output there, false for a pipe, a script, a prompt
+ * argument or a captured stdout: what 1.x did there must not change. An injected `stdin` that does not say what it is
+ * counts as typed only under a terminal the caller declares.
+ */
+export function isTypedAtTerminal(
+  io: Pick<ChatCommandIo, "isTty" | "oneShot" | "stdin" | "stdinIsTty" | "stdout">,
+): boolean {
+  if (io.oneShot === true || !isInteractiveChatIo(io as ChatCommandIo)) return false;
+  return (
+    io.stdinIsTty ?? (io.stdin !== undefined ? io.isTty === true : process.stdin.isTTY === true)
+  );
+}
+
+/**
+ * A line about the turn that is not part of the answer. A person's line chat shows it on screen; for `-p` and every other
+ * script it goes to stderr, because what 1.x prints on stdout for the same answer must not change.
+ */
+export function writeBesideAnswer(io: ChatCommandIo, text: string): void {
+  if (io.oneShot !== true && isInteractiveChatIo(io)) writeOut(io, text);
+  else (io.stderr ?? process.stderr).write(text);
 }

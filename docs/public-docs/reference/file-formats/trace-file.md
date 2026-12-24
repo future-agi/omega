@@ -16,7 +16,7 @@ The file and its parent directories are created on the first write. Each run add
 
 <details><summary>Source</summary>
 
-`OMEGA_TRACE_FILE` selects a `FileTraceSink`: `packages/core/src/default-trace-sink.ts:281`. The sink, its layout and its lock: `packages/core/src/file-trace-sink.ts:29-45`.
+`OMEGA_TRACE_FILE` selects a `FileTraceSink`: `packages/core/src/default-trace-sink.ts:281`. The sink, its layout and its lock: `packages/core/src/file-trace-sink.ts:31-47`.
 
 </details>
 
@@ -44,7 +44,7 @@ Two `data` fields are read by every command: `parentId` (or `parent_id`) places 
 
 <details><summary>Source</summary>
 
-The accepted layouts and the defaults: `packages/cli/src/trace-command.ts:163-196`. The event type: `packages/core/src/types.ts:2686-2693`.
+The accepted layouts and the defaults: `packages/cli/src/trace-command.ts:163-196`. The event type: `packages/core/src/types.ts:2724-2731`.
 
 </details>
 
@@ -65,13 +65,13 @@ The accepted layouts and the defaults: `packages/cli/src/trace-command.ts:163-19
 
 The keyless run above writes these kinds, 33 events in all: `run.started`, `agent.contract.evaluated`, `run.checkpointed`, `model.requested`, `model.stream.started`, `model.stream.raw`, `model.stream.tool_call_delta`, `model.stream.tool_call`, `model.stream.completed`, `model.responded`, `tool.started`, `tool.finished`, `model.stream.delta` and `run.finished`. The fields of the main kinds are in [See your run](../../get-started/see-your-run.md#2-read-an-event).
 
-On `model.requested`, `data.appliedDefaults.costs` describes the [billed defaults](../../get-started/first-real-model.md#billed-defaults) used for that request. Its keys are default names, such as `reasoningSummary` and `serviceTier`. Its values are text, not measured charges. The field is absent if no billed default applies.
+On `model.requested`, `data.appliedDefaults.costs` describes the [billed defaults](../../get-started/first-real-model.md#billed-defaults) used for that request. Its keys are default names, such as `reasoningSummary` and `serverTools`. Its values are text, not measured charges. The field is absent if no billed default applies.
 
 A kind or an event with `error` or `failed` as a part of the kind name, a truthy `data.error`, or a `data.status` of `error` or `failed` (any letter case) counts as an error: `omega trace list` shows `error=true` for the trace, and an OTLP export gives the span status code 2.
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:2459`. The error test: `packages/cli/src/trace-command.ts:612-614`.
+`packages/core/src/types.ts:2496`. The error test: `packages/cli/src/trace-command.ts:612-614`.
 
 </details>
 
@@ -91,7 +91,7 @@ Some kinds carry text, such as a memory query, so read a file before you share i
 
 <details><summary>Source</summary>
 
-The execution duration and trace details: `packages/core/src/tools.ts:900-911`, `packages/core/src/runtime.ts:8552-8562`, and `packages/core/src/trace-detail.ts:82-98`. The tool output that the model receives is checked in `examples/docs/get-started/hello.test.ts:38`. See the source in the [withdrawal runbook](../../help/troubleshooting/tools-and-mcp.md#if-a-tool-call-returns-tool-withdrawn) for the refusal fields.
+The execution duration and trace details: `packages/core/src/tools.ts:900-911`, `packages/core/src/runtime.ts:8591-8601`, and `packages/core/src/trace-detail.ts:82-98`. The tool output that the model receives is checked in `examples/docs/get-started/hello.test.ts:38`. See the source in the [withdrawal runbook](../../help/troubleshooting/tools-and-mcp.md#if-a-tool-call-returns-tool-withdrawn) for the refusal fields.
 
 </details>
 
@@ -110,14 +110,10 @@ run.started               agent weather-helper
 agent.contract.evaluated
 run.checkpointed
 model.requested           turn 0, 1 tool
-                          Provider defaults: priority tier
-                          - Service tier: priority. Billed at OpenAI's priority rate, above the model's standard rate. Turn off: providerDefaults: { serviceTier: false }
 model.responded           asks for a tool
 tool.started              get_weather
 tool.finished             get_weather ok=true
 model.requested           turn 1, 1 tool
-                          Provider defaults: priority tier
-                          - Service tier: priority. Billed at OpenAI's priority rate, above the model's standard rate. Turn off: providerDefaults: { serviceTier: false }
 model.responded           answers
 run.finished              1 tool result(s)
 ```

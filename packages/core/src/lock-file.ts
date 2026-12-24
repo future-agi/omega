@@ -48,8 +48,8 @@ export function createLockFile(lockPath: string, content: string): boolean {
 
 function publishLockFile(lockPath: string, content: string): boolean {
   const temporary = `${lockPath}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
-  writeFileSync(temporary, content, { flag: "wx" });
   try {
+    writeFileSync(temporary, content, { flag: "wx" });
     linkSync(temporary, lockPath);
     return true;
   } catch (error) {

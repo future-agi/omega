@@ -521,6 +521,9 @@ describe("GATE-CMP-019 — no assembly may build the chat approval gate without 
       "chat/omega-runtime.ts": "forwards",
       "chat/tui/live-controller.ts": "forwards",
       "chat/tui/tui-surface-binding.ts": "forwards",
+      // The rule for sending data out after untrusted and sensitive reads: takes a handler in and returns one that asks it with
+      // the reason added; the decision is the handler's own.
+      "chat/approval-gate.ts": "forwards",
       // The declined-write wrapper takes a handler in and returns a handler out.
       "chat/declined-write-gate.ts": "forwards",
       // The run stop takes a handler in and returns one that stops a REDUCED run nobody can answer before it.

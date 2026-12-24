@@ -108,7 +108,7 @@ export function decodeTeamsActivity(rawBody: string, appId?: string): MessageEve
     const userId = nonempty(from.aadObjectId) ? from.aadObjectId : from.id;
     if (!nonempty(userId)) return undefined;
     const attachments = teamsAttachments(activity.attachments);
-    const text = (activity.text ?? "").replace(/<at\b[^>]*>[\s\S]*?<\/at>/gi, "").trim();
+    const text = (activity.text ?? "").replace(/<at\b(?<!<at\b(?:(?!<\/at>)[\s\S])*?<at)[^>]*>[\s\S]*?<\/at>/gi, "").trim();
     if (!text && attachments.length === 0) return undefined;
     const replyTo = nonempty(activity.replyToId) ? activity.replyToId : undefined;
     const chatType = conversation.conversationType === "personal" ? "dm" : conversation.conversationType === "channel" ? "channel" : "group";
@@ -226,8 +226,8 @@ export function createTeamsAdapter(options: TeamsAdapterOptions): PlatformAdapte
   const activity = async (method: "POST" | "PUT" | "DELETE", chatId: string, activityId: string | undefined, body?: Record<string, unknown>): Promise<SendResult> => {
     try {
       if (!chatId || !activityId) throw new Error("Teams delivery failed");
+      const url = new URL(`v3/conversations/${pathSegment(chatId)}/activities/${pathSegment(activityId)}`, base);
       const token = await getToken();
-      const url = new URL(`v3/conversations/${encodeURIComponent(chatId)}/activities/${encodeURIComponent(activityId)}`, base);
       const response = await doFetch(url.href, { method, redirect: "error", signal: AbortSignal.timeout(60_000),
         headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, ...(method === "DELETE" ? {} : { body: JSON.stringify(body) }) });
       if (!response.ok) {
@@ -246,8 +246,8 @@ export function createTeamsAdapter(options: TeamsAdapterOptions): PlatformAdapte
   const streamActivity = async (chatId: string, body: Record<string, unknown>): Promise<SendResult> => {
     try {
       if (!chatId) throw new Error("Teams delivery failed");
+      const url = new URL(`v3/conversations/${pathSegment(chatId)}/activities`, base);
       const token = await getToken();
-      const url = new URL(`v3/conversations/${encodeURIComponent(chatId)}/activities`, base);
       const response = await doFetch(url.href, { method: "POST", redirect: "error", signal: AbortSignal.timeout(60_000),
         headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
       if (!response.ok) {
@@ -264,8 +264,8 @@ export function createTeamsAdapter(options: TeamsAdapterOptions): PlatformAdapte
   const showTyping = async (chatId: string): Promise<boolean> => {
     try {
       if (!chatId) return false;
+      const url = new URL(`v3/conversations/${pathSegment(chatId)}/activities`, base);
       const token = await getToken();
-      const url = new URL(`v3/conversations/${encodeURIComponent(chatId)}/activities`, base);
       const response = await doFetch(url.href, { method: "POST", redirect: "error", signal: AbortSignal.timeout(5_000),
         headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify({ type: "typing" }) });
       if (response.status === 401) cached = undefined;
@@ -296,3 +296,6 @@ export function createTeamsAdapter(options: TeamsAdapterOptions): PlatformAdapte
     updateCard: (chatId, messageId, card) => activity("PUT", chatId, messageId, { type: "message", id: messageId, attachments: attachments(card) })
   };
 }
+
+// At the end so that no line above it moves (the docs cite this file by line number).
+import { pathSegment } from "./path-segment.js";

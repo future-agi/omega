@@ -43,6 +43,20 @@ describe("delegated-work lane runner under crashing, killed and hung workers", (
     expect(result.failure).toBe(true);
   });
 
+  it("a crash after a failure that lets the queue go on still stops new lanes, and the failure is kept", async () => {
+    const result = await runDelegatedWorkWorkerPoolJobs([job("crash"), job("never")], {
+      concurrency: 1,
+      continueOnFailure: false,
+      executeJob: async (_job, onDeliveryFailed) => {
+        onDeliveryFailed({ stops: false, lasts: true, delivered: true });
+        throw new Error("boom");
+      }
+    });
+    expect(result.workerRuns.map((r) => [r.workerId, r.exitCode])).toEqual([["crash", 1]]);
+    expect(result.lastingFailures).toEqual(["crash"]);
+    expect(result.failedWorkers).toEqual(["crash"]); // it delivered one job's work, and then threw
+  });
+
   it("a non-Error throw is still recorded, as text", async () => {
     const result = await runDelegatedWorkWorkerPoolJobs([job("x")], {
       concurrency: 1,

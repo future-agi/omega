@@ -150,6 +150,13 @@ in `pnpm docs:generated-check`, fails until it has run).
    `WARN notes-links: the notes keep <N> relative links because <why>, ...` names the first three.
    Step 2's publish refuses such notes, so set `publish.repository` before this step (owner step 1
    in `docs/maintainers/CI-SECURITY.md`).
+   GitHub takes at most 125,000 characters as the text of a release. GitHub's own list of pull
+   requests counts too, so notes longer than 115,000 go out in a short form: the first sentence of each
+   change, with every Breaking and Security change whole. When that is too long as well, the fixes are
+   counted and not listed. The dry-run then prints a `notes-length` check. Write the full text with
+   `--full-notes release-notes.md` and attach it once the release is there:
+   `gh release upload v<x.y.z> release-notes.md`. A shortest form over the limit fails the dry-run and
+   the publish guard, before anything is published.
 2. Build and publish the release as that same version, from the commit the dry-run passed on: the
    owner dispatches `.github/workflows/publish.yml` on the tag `v<version>` and approves each
    environment (`docs/maintainers/CI-SECURITY.md`, "The owner-approved publish";

@@ -70,4 +70,44 @@ describe("memory write-gate secret detector precision & recall", () => {
     );
     expect(findings.length).toBe(1);
   });
+
+  // Each id holds 13 to 19 digits in a row (dashes aside) that pass the Luhn check.
+  const cardLikeIds = [
+    "trace_3b340882-6418-487f-9c0b-c1405779cab2",
+    "run_7513d7cd-169d-4a48-9530-9638835848fd",
+    "TRACE_3B340882-6418-487F-9C0B-C1405779CAB2",
+    "trace99692928-3608-4c4c-9c5a-c9e2354034b3",
+  ];
+
+  it("keeps an id made from a UUID, whose digits can look like a card number", () => {
+    for (const id of cardLikeIds) {
+      expect([id, scanSecretsAndPii(`after ${id} failed`)]).toEqual([id, []]);
+    }
+  });
+
+  it("finds a card number joined to a UUID by a dash, and keeps an id, a counter or a time joined that way", () => {
+    for (const id of cardLikeIds) {
+      for (const card of ["4111111111111111", "4111-1111-1111-1111", "5555 5555 5555 4444", "378282246310005"]) {
+        const text = `after ${id}-${card} failed`;
+        const found = scanSecretsAndPii(text).map((f) => [f.detector, text.slice(f.span?.start, f.span?.end)]);
+        expect([text, found]).toEqual([text, [["pii.credit-card", card]]]);
+      }
+      // Every one passes the Luhn check, or holds a run that does.
+      for (const tail of ["1733990400009", "1733990400000000", "1733990400000000009", "20261212093003", "0000000000000018", "37234567-8901-421a-8b4c-0123456789ab"]) {
+        expect([tail, scanSecretsAndPii(`after ${id}-${tail} failed`)]).toEqual([tail, []]);
+      }
+    }
+  });
+
+  it("still finds a card number beside a UUID, or glued to letters", () => {
+    const card = "4111-1111-1111-1111";
+    for (const text of [
+      `${cardLikeIds[0]} ${card}`,
+      `${card} ${cardLikeIds[0]}`,
+      `ref${card}x`,
+    ]) {
+      const found = scanSecretsAndPii(text).filter((f) => f.detector === "pii.credit-card");
+      expect([text, found.map((f) => text.slice(f.span?.start, f.span?.end))]).toEqual([text, [card]]);
+    }
+  });
 });

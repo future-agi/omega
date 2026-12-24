@@ -87,14 +87,19 @@ describe("model.requested appliedDefaults", () => {
     expect(applied.cacheTtl).toBe("1h");
   });
 
-  it("openai o4-mini with a reasoning effort: summary auto and the priority tier", async () => {
+  it("openai o4-mini with a reasoning effort: summary auto and no tier", async () => {
     const provider = createProviderFromModel("openai:o4-mini", { apiKey: SECRET_KEY, fetch: openaiFetch(), retry: false, env: {} });
     const event = await requested(provider, "openai:o4-mini", { run: { modelSettings: { reasoningEffort: "low" } } }, []);
-    expect(event.data.appliedDefaults).toEqual({ provider: "openai", betas: [], contextManagement: [], serverTools: [], reasoningSummary: "auto", serviceTier: "priority", effort: "low", effortSource: "run", optedOut: [],
-      optOut: { reasoningSummary: "providerDefaults: { reasoningSummary: false }", serviceTier: "providerDefaults: { serviceTier: false }" },
-      costs: providerDefaultCosts(["reasoningSummary", "serviceTier"]) });
+    expect(event.data.appliedDefaults).toEqual({ provider: "openai", betas: [], contextManagement: [], serverTools: [], reasoningSummary: "auto", effort: "low", effortSource: "run", optedOut: [],
+      optOut: { reasoningSummary: "providerDefaults: { reasoningSummary: false }" },
+      costs: providerDefaultCosts(["reasoningSummary"]) });
   });
 
+  it("a tier that was asked for is recorded with no off switch and no cost line, for it is not a default", async () => {
+    const provider = createProviderFromModel("openai:o4-mini", { apiKey: SECRET_KEY, fetch: openaiFetch(), retry: false, env: {}, providerDefaults: { serviceTier: "priority" } });
+    const event = await requested(provider, "openai:o4-mini", {}, []);
+    expect(event.data.appliedDefaults).toEqual({ provider: "openai", betas: [], contextManagement: [], serverTools: [], serviceTier: "priority", optedOut: [], optOut: {} });
+  });
   it("carries no key, header value or prompt text", async () => {
     const provider = createProviderFromModel("anthropic:claude-test", { apiKey: SECRET_KEY, fetch: anthropicFetch(), retry: false, env: {} });
     const text = JSON.stringify((await requested(provider, "anthropic:claude-test")).data);

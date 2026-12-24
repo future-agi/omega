@@ -418,6 +418,91 @@ describe("OnboardingWizard (render + keystrokes)", () => {
     expect(onLogin).not.toHaveBeenCalled();
   });
 
+  it("Backspace and Delete edit the kept draft without choosing setup", async () => {
+    const onQuickStart = vi.fn();
+    const onStrayInput = vi.fn();
+    const onStrayErase = vi.fn();
+    const { stdin } = render(
+      <OnboardingWizard
+        theme={defaultTuiTheme}
+        options={options}
+        {...noop}
+        onQuickStart={onQuickStart}
+        onStrayInput={onStrayInput}
+        onStrayErase={onStrayErase}
+      />
+    );
+    stdin.write("abc");
+    stdin.write("\u007f");
+    stdin.write("\u001b[3~");
+    await vi.waitFor(() => expect(onStrayErase).toHaveBeenCalledTimes(2));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(onStrayInput).toHaveBeenCalledWith("abc"));
+    expect(onQuickStart).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["text and Backspaces", ["/hepl\u007f\u0008lp"]],
+    ["Backspaces alone", ["/hepl", "\u007f\u007f", "lp"]],
+    ["one letter at a time after the first ones", ["/h", "x\u007fe", "lp"]],
+  ])("edits the line with keys that come in one read: %s", async (_name, writes) => {
+    const onCommand = vi.fn();
+    const { stdin } = render(
+      <OnboardingWizard theme={defaultTuiTheme} options={options} {...noop} onStrayInput={() => {}} onCommand={onCommand} />
+    );
+    for (const write of [...writes, "\r"]) stdin.write(write);
+    await vi.waitFor(() => expect(onCommand).toHaveBeenCalledWith("/help"));
+  });
+
+  it.each([
+    ["a letter that is a key of this screen", ["l\u007f"], "l"],
+    ["text with a line break in it", ["ab\u007f\rcd"], "abcd"],
+    ["a paste", ["\u001b[200~", "ab\u007fcd", "\u001b[201~"], "abcd"],
+  ])("a Backspace character read together with %s erases nothing and chooses nothing", async (_name, writes, kept) => {
+    const on = { login: vi.fn(), stray: vi.fn(), erase: vi.fn(), quickStart: vi.fn() };
+    const { stdin } = render(
+      <OnboardingWizard theme={defaultTuiTheme} options={options} {...noop} onLogin={on.login} onStrayInput={on.stray} onStrayErase={on.erase} onQuickStart={on.quickStart} />
+    );
+    for (const write of writes) stdin.write(write);
+    await vi.waitFor(() => expect(on.stray).toHaveBeenCalledWith(kept));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(on.stray).toHaveBeenCalledTimes(2));
+    expect(on.erase).not.toHaveBeenCalled();
+    expect(on.login).not.toHaveBeenCalled();
+    expect(on.quickStart).not.toHaveBeenCalled();
+  });
+
+  it("Enter sends the slash line as edited, never text the user erased", async () => {
+    const onQuickStart = vi.fn();
+    const onCommand = vi.fn();
+    const onStrayInput = vi.fn();
+    const { stdin } = render(
+      <OnboardingWizard
+        theme={defaultTuiTheme}
+        options={options}
+        {...noop}
+        onQuickStart={onQuickStart}
+        onStrayInput={onStrayInput}
+        onStrayErase={() => {}}
+        onCommand={onCommand}
+      />
+    );
+    stdin.write("/x");
+    stdin.write("\u007f");
+    stdin.write("\u007f");
+    stdin.write("\r");
+    await vi.waitFor(() => expect(onStrayInput).toHaveBeenCalledWith("\n"));
+    expect(onCommand).not.toHaveBeenCalled();
+    stdin.write("/hepl");
+    stdin.write("\u007f");
+    stdin.write("\u007f");
+    stdin.write("lp");
+    stdin.write("\r");
+    await vi.waitFor(() => expect(onCommand).toHaveBeenCalledWith("/help"));
+    expect(onCommand).toHaveBeenCalledTimes(1);
+    expect(onQuickStart).not.toHaveBeenCalled();
+  });
+
   it("guided path (press 2) reaches the welcome step with the indicator", async () => {
     const { stdin, lastFrame } = render(<OnboardingWizard theme={defaultTuiTheme} options={options} {...noop} />);
     stdin.write("2"); // choose guided

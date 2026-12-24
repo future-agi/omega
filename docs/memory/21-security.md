@@ -28,7 +28,7 @@ covers six attack classes, each with a named mechanism:
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:11138-11190`.
+`packages/memory/src/stores/memory.ts:10147-10199`.
 
 </details>
 
@@ -75,7 +75,7 @@ widens access. The write path drawn above is the event log's (§21.4).
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:11138-11190`, `packages/memory/src/stores/memory.ts:11102-11121`.
+`packages/memory/src/stores/memory.ts:10147-10199`, `packages/memory/src/stores/memory.ts:10111-10130`.
 
 </details>
 
@@ -166,7 +166,7 @@ a user types into a conversation with `writeUserMessages` on is refused, and the
 | `secret.basic-auth-url` | secret | Credentials embedded in URLs (`scheme://user:pass@host`) |
 | `pii.email` | pii | Email addresses |
 | `pii.phone-e164` | pii | E.164 phone numbers |
-| `pii.credit-card` | pii | 13–19 digit runs passing the Luhn checksum |
+| `pii.credit-card` | pii | 13–19 digit runs passing the Luhn checksum, unless they start inside a UUID. Right after `<uuid>-`, only a 15 or 16 digit run that starts like a card number |
 
 ### Behaviour on detection
 
@@ -372,7 +372,7 @@ audit log.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:3081-3083`, `packages/memory/src/stores/memory.ts:3744-3755`, `packages/memory/src/stores/memory.ts:2712-2725`.
+`packages/memory/src/stores/memory.ts:2090-2092`, `packages/memory/src/stores/memory.ts:2753-2764`, `packages/memory/src/stores/memory-consolidation-types.ts:762-775`.
 
 </details>
 

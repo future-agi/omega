@@ -51,7 +51,7 @@ export function describeApprovalFactor(factor: string): string | undefined {
     case "confined_file_delete":
       return "deletes files (rm / find -delete) — asked every time: the shell is kernel-confined to the workspace and .git is write-protected, so committed work can be restored, but untracked or uncommitted files it deletes cannot";
     case "unresolvable_path_shape":
-      return "a path here is settled only when the shell runs the line (a variable the guard cannot follow, a ${…} it cannot evaluate, a quoted pattern under a protected path), so the protected-path check cannot see it in advance";
+      return "a path here is settled only when the shell runs the line (a variable the guard cannot follow, a ${…} it cannot evaluate, a quoted pattern under a protected path) or it names a protected path without showing what is in it, so the protected-path check cannot see it in advance";
     case "writes_workspace_file":
       return "this command line writes a file, so it is asked the way a file edit is";
     case "file_edit":
@@ -79,6 +79,8 @@ export function describeApprovalFactor(factor: string): string | undefined {
       return "fetches a public URL on a host not in this session's allowlist";
     case "web_fetch_high_entropy_egress":
       return "fetches a public URL carrying a sensitive or high-entropy query/path payload";
+    case "trifecta_egress":
+      return "this turn combined untrusted content with sensitive data before a shell or network action";
     case "tool_risk_high":
       return "the tool is annotated as high risk";
     case "tool_risk_critical":
@@ -87,6 +89,10 @@ export function describeApprovalFactor(factor: string): string | undefined {
       return "the tool approval lacks enough safety metadata, so it is gated conservatively";
     case "unconfined_shell":
       return "this host gives the shell no filesystem isolation, so no command runs unasked (see omega doctor sandbox)";
+    case "line_not_fully_checked":
+      return "Omega could not finish checking this line, so deny rules and protected paths were not applied to it";
+    case "env_command_injection":
+      return "sets a variable, such as PATH, that can make a known name start another program";
     default:
       return undefined;
   }

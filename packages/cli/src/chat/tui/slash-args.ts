@@ -23,6 +23,7 @@ import { SPINNER_STYLE_NAMES, TUI_THEME_NAMES } from "./theme.js";
 import { TUI_THEME_OPERATOR_GLOSSES } from "./theme-operator-copy.js";
 import { SKIN_NAMES } from "./skin.js";
 import { MOTION_LEVELS } from "./motion.js";
+import { isOwnSlashCommand } from "./slash-newer-commands.js";
 import { fuzzyMatch, prefixPositions } from "./slash-fuzzy.js";
 
 export interface SlashArgChoice {
@@ -149,6 +150,13 @@ const ACCESS_CHOICES: readonly SlashArgChoice[] = [
   { value: "status", summary: "show whether the calm profile is on" }
 ];
 
+// slash.ts `/ime`: on / off / status.
+const IME_CHOICES: readonly SlashArgChoice[] = [
+  { value: "on", summary: "keep IME candidate windows at the input caret" },
+  { value: "off", summary: "hide the terminal cursor at the input caret" },
+  { value: "status", summary: "show whether the IME cursor is on" }
+];
+
 // slash.ts `resolveTuiClearWords`: the canonical word of each form (synonyms still work when typed).
 const CLEAR_CHOICES: readonly SlashArgChoice[] = [
   { value: "screen", summary: "clear this view; the conversation is kept (the default)" },
@@ -164,6 +172,7 @@ const SLASH_ARG_CHOICES: Record<string, readonly SlashArgChoice[]> = {
   // The whole ladder, for a surface that does not know the model. The full-screen terminal replaces it with
   // the CURRENT model's own levels (effort-slash-args.ts), so it never offers a level the model lacks.
   "/effort": [
+    { value: "off", summary: "disable reasoning; send no effort setting" },
     { value: "low", summary: "least native reasoning" },
     { value: "medium", summary: "default native reasoning" },
     { value: "high", summary: "strong native reasoning" },
@@ -195,6 +204,8 @@ const SLASH_ARG_CHOICES: Record<string, readonly SlashArgChoice[]> = {
   "/motion": MOTION_CHOICES,
   "/animation": MOTION_CHOICES,
   "/vim": VIM_CHOICES,
+  "/ime": IME_CHOICES,
+  "/hardware-cursor": IME_CHOICES,
   "/access": ACCESS_CHOICES,
   "/accessibility": ACCESS_CHOICES,
   "/clear": CLEAR_CHOICES,
@@ -270,6 +281,7 @@ export function slashArgSourcesWithOverrides(
 /** All choices for a command (empty when the command has no picker). */
 export function slashArgChoices(command: string, sources?: SlashArgSources): readonly SlashArgChoice[] {
   const key = command.toLowerCase();
+  if (isOwnSlashCommand(key)) return []; // the values are the built-in's
   return sources?.(key) ?? SLASH_ARG_CHOICES[key] ?? [];
 }
 

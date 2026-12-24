@@ -476,7 +476,7 @@ function own(value: unknown, key: string): unknown {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { displayText, maskForDisplay } from "./display-cut.js";
-import { saysKeyRefused } from "./chat/auth-error-hint.js";
+import { saysKeyRefused } from "./chat/key-refused-words.js";
 
 /**
  * `text` with a `[redacted]` placeholder extended over the masked echo of a key right after it (`[redacted]****…0000`):

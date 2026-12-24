@@ -72,7 +72,7 @@ describe("held-stream turn activity", () => {
     const controller = new AbortController(), model = vi.fn();
     const turn = await turnRuntime.runChatCommandTurnRuntime({
       ...options, ...capture(80, true), json: true, controller,
-      eventStream: { beginAttempt: vi.fn(), trace: vi.fn(), model, close: vi.fn() },
+      eventStream: { beginAttempt: vi.fn(), retried: vi.fn(), askedAgain: vi.fn(), trace: vi.fn(), model, heldBack: vi.fn(), close: vi.fn() },
       run: async hooks => {
         hooks.onTraceEvent(traceEvent("trace", "run", "run.started", {}));
         hooks.onModelStreamEvent({ kind: "model.stream.delta", content: "private draft" },
@@ -86,7 +86,7 @@ describe("held-stream turn activity", () => {
   });
 
   it("does not project late callbacks from a failed attempt sharing the retry's run ID", async () => {
-    const eventStream = { beginAttempt: vi.fn(), trace: vi.fn(), model: vi.fn(), close: vi.fn() };
+    const eventStream = { beginAttempt: vi.fn(), retried: vi.fn(), askedAgain: vi.fn(), trace: vi.fn(), model: vi.fn(), heldBack: vi.fn(), close: vi.fn() };
     let first: turnRuntime.ChatCommandTurnRuntimeHooks | undefined;
     const context = { runId: "run", streaming: true };
     const turn = await turnRuntime.runChatCommandTurnRuntime({

@@ -44,23 +44,43 @@ const TIMER_ALLOWLIST: readonly string[] = [
   // Non-animation: the offline slash-command bridge's time-out and "still running" notice
   // (TUI-BRIDGE-003) — a deadline on a boot that can hang, which must fire with motion off.
   "backend-bridge.ts",
+  // Non-animation: one wake-up when the prompt cache expires, so the status bar's cold-cache warning shows on time.
+  "cache-expiry-clock.ts",
   "entry.tsx",
+  // Non-animation: the last characters of an answer show after a short pause. It must fire with motion off too, or
+  // they show only when the next words come.
+  "error-safety.ts",
   "live-controller.ts",
+  // Non-animation: one event-loop turn between two parts of the app's load, so waiting keys are read and drawn.
+  // It must run with motion off too, or typed text shows late.
+  "load-app.ts",
   "managed-stream.ts",
   "mock-controller.ts",
   "terminal-background.ts",
   // Non-animation: an Esc read together with the next key delivers that key after the Esc deadline
   // (COMPOSER_ALT_ENTER_MS), so it must fire with motion off or the typed key is lost.
   "terminal-input-guard.ts",
+  // Non-animation: the Ctrl-Z suspend restores the TUI when the stop was dropped (an orphaned process
+  // group), so the screen and raw mode come back with motion off too.
+  "suspend-to-shell.ts",
   // Non-animation: the live society tree's rate limit. Its trailing flush forwards the newest tree
   // (a member that just started) and must fire with motion off, or Society Watch shows 0 members.
   "society-tree-throttle.ts",
+  // Non-animation: the society wait line's rate limit. Forty refused calls are one update, which must also come with
+  // motion off, or the screen says nothing about the wait.
+  "society-retry-wait.ts",
   // Non-animation: the terminal title's rate limit (one write a second). Its trailing write carries the
   // newest title (a turn that just ended) and must fire with motion off, or the tab keeps a stale title.
   "terminal-title.ts",
   // Non-animation: the deadline on a turn's pre-model waits (@file reads, memory recall), which must
   // fire with motion off so a slow backend cannot hold the turn before the model is asked.
   "turn-await.ts",
+  // Non-animation: how long a client that sends a prompt to an open chat has to prove that it is the user's own
+  // (OPERATOR_PROOF_MS). The connection must also close with motion off.
+  "operator-channel.ts",
+  // Non-animation: counts the time in which the app was reading keys, for the prompts and for the trust card's
+  // Enter. The motion clock ticks slower at reduced and off, which would refuse an Enter the person meant.
+  "reading-clock.ts",
   "turn-retry.ts",
   // Non-animation: when a card or menu was first drawn. It must run with motion off, or the card never takes a key.
   "use-shown-at.ts",
@@ -71,6 +91,9 @@ const TIMER_ALLOWLIST: readonly string[] = [
   "components/ActivityLane.tsx",
   "components/Composer.tsx",
   "components/StreamingAssistant.tsx",
+  // Non-animation: how long a trust card that just opened takes no answer, so a key pressed for the screen
+  // before it does not answer it. It must run with motion off too.
+  "components/TrustPrompt.tsx",
   // Calm 35s idle footer tip rotation (self-disabled when motion === "off", isolated leaf component).
   "components/TipsBar.tsx",
   // The approval card's auto-deny deadline. A SECURITY timer, not an animation: it must fire even when

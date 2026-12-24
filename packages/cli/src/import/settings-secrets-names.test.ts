@@ -12,6 +12,20 @@ describe("carriesKey", () => {
     },
   );
 
+  it("reads a reference to one of the plugin settings as a name, unless other text stands next to it", () => {
+    expect(carriesKey("--token", "${config:ACME_TOKEN}")).toBe(false);
+    expect(carriesKey("", "--token=${config:ACME_TOKEN}")).toBe(false);
+    expect(carriesKey("", "https://mcp.example.com/${config:ACME_TOKEN}/mcp")).toBe(false);
+    expect(carriesKey("", "--token=${config:ACME_TOKEN}tiger7")).toBe(true);
+    expect(carriesKey("", "--token=${config:ACME_TOKEN:-tiger7}")).toBe(true);
+    expect(carriesKey("", "--token=tiger7${config:ACME_TOKEN}")).toBe(true);
+    expect(carriesKey("", "--x=${config:ACME_TOKEN}sk-abcdefghij")).toBe(true);
+    expect(carriesKey("", "--x=${env:OTHER_NAME}sk-abcdefghij")).toBe(true);
+    expect(carriesKey("", "https://h.example/${config:ACME_TOKEN}ghp_abcdefghijkl")).toBe(true);
+    expect(carriesKey("", "--token=${env:OTHER_NAME}tiger7")).toBe(true);
+    expect(carriesKey("", "https://user:${OTHER_NAME}tiger7@mcp.example.com/mcp")).toBe(true);
+    expect(carriesKey("", "https://user:tiger7@mcp.example.com/${config:ACME_TOKEN}")).toBe(true);
+  });
   it("leaves names and lines for a shell alone", () => {
     expect(carriesKey("PASSES", "3 of 4")).toBe(false);
     expect(carriesKey("", 'curl -H "Authorization: Bearer $MY_TOKEN" https://a.example')).toBe(

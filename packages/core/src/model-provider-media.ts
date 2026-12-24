@@ -1,3 +1,4 @@
+import { withoutRefusedRunCap } from "./model-chain-output-cap.js";
 import { composeProviderText, carryProviderRequestMask } from "./provider-secret-mask.js"; import type {
   ContentPart,
   JsonObject,
@@ -33,6 +34,7 @@ export function projectModelRequestForProviderToolResultMedia(
   provider: ModelProvider,
   request: ModelRequest
 ): ModelRequest {
+  request = withoutRefusedRunCap(provider, request);
   let messagesChanged = false;
   const messages = request.messages.map((message) => {
     if (message.role !== "tool" || typeof message.content === "string") return message;

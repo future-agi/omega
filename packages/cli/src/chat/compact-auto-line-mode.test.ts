@@ -69,12 +69,12 @@ it.each([
 
   if (format === "json") {
     expect(parseJsonLines(output.text(), '{"autoCompact":')).toEqual([{ autoCompact: {
-      protocol: "omega-chat-auto-compact/v1", action, available: true, optedIn: false,
+      protocol: "omega-chat-auto-compact/v1", action, available: true, optedIn: false, effective: false, disabledForInvocation: true,
       ...(action === "status" ? {} : { saved: false }), storePath
     } }]);
   } else {
     const receipt = {
-      status: 'auto-compact: off — 90% context pressure asks "compact now?" in the TUI (answer with /compact) · /compact --auto on saves the auto-yes opt-in',
+      status: `auto-compact: off for this session (--no-auto-compact overrides the saved opt-in) — 90% context pressure asks "compact now?" (answer with /compact) · saved preference: off (${storePath})`,
       on: `couldn't save the auto-compact opt-in (write to ${storePath} failed) — the TUI keeps asking at 90%.`,
       off: `couldn't update ${storePath} — the saved opt-in is unchanged.`
     }[action];

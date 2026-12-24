@@ -220,6 +220,29 @@ describe("omega --help and a family's --help load none of the heavy subgraphs", 
   }, TIMEOUT_MS);
 });
 
+/** The chat's MCP client, and the connector, `omega mcp` and sign-in modules behind it. */
+const MCP_CLIENT = ["/packages/cli/dist/chat/mcp-bridge.js", "/packages/cli/dist/chat/connectors.js", "/packages/cli/dist/mcp-command.js", "/packages/cli/dist/auth-command.js"];
+
+describe("a command that asks no MCP server does not load the chat's MCP client", () => {
+  function expectNoMcpClient(args: readonly string[]): SpawnSyncReturns<string> {
+    const { run, edges } = recorded(args);
+    expect([...loadedFiles(edges)].some((url) => url.endsWith("/cli-main.js")), "the recorder saw no cli-main.js").toBe(true);
+    expect(offenders(edges, MCP_CLIENT).map((url) => chainOf(edges, url)), `omega ${args.join(" ")}`).toEqual([]);
+    return run;
+  }
+
+  it("omega doctor", () => {
+    expect(expectNoMcpClient(["doctor"]).stdout).toContain("checking your setup");
+  }, TIMEOUT_MS);
+
+  it("omega run with a spec that names no missing tool", () => {
+    writeFileSync(path.join(dir, "plain.agent.json"), JSON.stringify({ id: "plain", name: "Plain", instructions: "Answer.", model: "echo" }), "utf8");
+    const run = expectNoMcpClient(["run", "--spec", "plain.agent.json", "--input", "hi"]);
+    expect(run.status, run.stderr).toBe(0);
+    expect(run.stdout).toContain("hi");
+  }, TIMEOUT_MS);
+});
+
 /**
  * A REGRESSION GUARD against the BASE, not a target. The rig's own timing loop measured `omega --help` at a median of
  * 1988 ms before slice 2 and 1292 ms after it (Linux, node 22.18). Inside vitest the same spawns run slower, because other

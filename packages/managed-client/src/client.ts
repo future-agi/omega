@@ -63,6 +63,7 @@ import {
   OmegaSocietiesResource,
   COORDINATION_CLIENT_SURFACE
 } from "./coordination.js";
+import { seg } from "./path-segment.js";
 
 /** The HTTP methods the client emits — the same closed set `ApiPeek` documents. */
 export type OmegaHttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -1917,11 +1918,6 @@ function buildQuery(query: OmegaRequestInit["query"]): string {
     parts.push(`${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`);
   }
   return parts.length > 0 ? `?${parts.join("&")}` : "";
-}
-
-/** Percent-encode a single path segment (an id/name) so it is safe to interpolate into a route. */
-function seg(value: string): string {
-  return encodeURIComponent(value);
 }
 
 function conversationBrowserPath(conversationId: string, suffix: string): string {
@@ -11237,7 +11233,7 @@ export class OmegaClient implements OmegaTransport, OmegaSessionController {
     if (typeof injected !== "function") {
       throw new Error("OmegaClient: no `fetch` available — pass options.fetch on a runtime without a global fetch.");
     }
-    this.doFetch = injected;
+    this.doFetch = keepCallerHeadersOnHost(injected);
     this.extraHeaders = options.headers ?? {};
     this.maxRetries = options.maxRetries ?? DEFAULT_MAX_RETRIES;
     this.timeout = options.timeout;
@@ -11417,7 +11413,7 @@ export class OmegaClient implements OmegaTransport, OmegaSessionController {
       } catch (error) {
         cleanup();
         // A caller-initiated abort is terminal; a timeout / network blip is retryable while budget remains.
-        if (init.signal?.aborted === true || attempt >= maxRetries) {
+        if (init.signal?.aborted === true || attempt >= maxRetries || error instanceof RedirectRefusedError) {
           throw error;
         }
         await sleep(backoffMs(attempt));
@@ -11452,3 +11448,18 @@ export class OmegaClient implements OmegaTransport, OmegaSessionController {
     };
   }
 }
+
+/** The client's own headers. Any other is the caller's. */
+const OWN_REQUEST_HEADERS = new Set(["authorization", "accept", "content-type", IDEMPOTENCY_KEY_HEADER, OMEGA_ORG_HEADER]);
+
+/** `injected`, following a redirect only on the same host when it is not the runtime's own or the request has headers of the caller's. */
+function keepCallerHeadersOnHost(injected: typeof fetch): typeof fetch {
+  const onHost = sameHostFetch(injected);
+  return ((input: string | URL | Request, init?: RequestInit) => {
+    let callers = !showsEveryKey(injected);
+    new Headers(init?.headers).forEach((_value, name) => { if (!OWN_REQUEST_HEADERS.has(name)) callers = true; });
+    return callers ? onHost(input, init) : injected(input, init);
+  }) as typeof fetch;
+}
+
+import { RedirectRefusedError, sameHostFetch, showsEveryKey } from "./same-host-fetch.js";

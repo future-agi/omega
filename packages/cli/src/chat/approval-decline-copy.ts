@@ -33,9 +33,9 @@ export const SANDBOX_REFUSED_BEFORE_PROMPT =
 /**
  * The model-facing reason for a confirmation that came back "no". `subject` names the action
  * ("the edit to a.ts", "this high-risk command (recursive_force_remove)"); `legacy` is the gate's
- * neutral sentence, kept for a surface that never says why (`reportDecline` not called).
+ * neutral sentence, kept for a surface that never says why (`reportDecline` not called). `namesProtected`: the command names a protected path it may change, so a script is told the flag that runs it; `startsPowerShell`: the same for a command that starts PowerShell. `factor`: why the command is asked about; a script is told the flag for a write to a file and a recursive delete too.
  */
-export function approvalDeclineReason(subject: string, cause: ChatConfirmDeclineCause | undefined, legacy: string): string {
+export function approvalDeclineReason(subject: string, cause: ChatConfirmDeclineCause | undefined, legacy: string, namesProtected = false, startsPowerShell = false, factor?: string): string {
   switch (cause) {
     case "denied":
       return `Declined: ${APPROVAL_CHOSE_DENY_MARK} on the approval prompt for ${subject}.${scriptDeniedNextStep(subject)}`;
@@ -47,11 +47,39 @@ export function approvalDeclineReason(subject: string, cause: ChatConfirmDecline
       const recovery = /^the orchestration script(?: \(sha256 [a-f0-9]{12}\))?$/u.test(subject)
         ? "Rerun the same omega chat command (for example, `omega chat --orchestration-scripts`)"
         : "Rerun `omega chat`";
-      return `${NO_INTERACTIVE_CHANNEL_REFUSAL}no interactive channel was available to approve ${subject}.\n${recovery} in an interactive terminal (TTY) and ask again to see the approval card.`;
+      const script = [
+        ...(startsPowerShell ? [SCRIPT_POWERSHELL] : []),
+        ...(namesProtected ? [SCRIPT_PROTECTED_PATH] : !startsPowerShell && FILE_CHANGE_FACTORS.has(factor ?? "") ? [SCRIPT_FILE_CHANGE] : []),
+        ...(factor === "too_large_to_grade" ? [SCRIPT_TOO_LARGE] : [])
+      ];
+      return `${NO_INTERACTIVE_CHANNEL_REFUSAL}no interactive channel was available to approve ${subject}.\n${recovery} in an interactive terminal (TTY) and ask again to see the approval card.${script.map((line) => `\n${line}`).join("")}`;
     }
     default:
       return legacy;
   }
+}
+
+/** The command risks a script meets most: a line that writes to a file, and a recursive delete that is not of `/`. */
+const FILE_CHANGE_FACTORS: ReadonlySet<string> = new Set(["writes_workspace_file", "file_write", "recursive_remove", "recursive_force_remove"]);
+
+/** What a refusal says to a script, each on its own line with the flag early: a terminal shows about 100 characters of a line. */
+const SCRIPT_POWERSHELL = "In a script, PowerShell runs only with `--dangerously-allow-all-tools`, which approves every tool call.";
+const SCRIPT_PROTECTED_PATH =
+  "In a script, the command runs only with `--dangerously-allow-all-tools`, which approves every tool call: it names a protected path.";
+const SCRIPT_FILE_CHANGE =
+  "In a script, start `omega chat` with `--dangerously-allow-all-tools`: every tool call then runs without a question, file writes and deletes too. Deny rules still hold.";
+const SCRIPT_TOO_LARGE =
+  "In a script, pass the text in a file, or use `--dangerously-allow-all-tools`, which approves every tool call: this command is too large to be checked.";
+const SCRIPT_LINES = [SCRIPT_POWERSHELL, SCRIPT_PROTECTED_PATH, SCRIPT_FILE_CHANGE, SCRIPT_TOO_LARGE];
+
+/**
+ * A refusal without its lines for a script, and those lines. The model reads them in the tool result, and a person at a
+ * terminal on the card. Where a program reads stdout it keeps the text it had, and the lines go to stderr. They are looked
+ * for anywhere: core puts a sentence before and after the refusal of a write (`declineReasonForModel`).
+ */
+export function withoutScriptLines(refusal: string): { readonly refusal: string; readonly script: readonly string[] } {
+  const script = SCRIPT_LINES.filter((line) => refusal.includes(`\n${line}`));
+  return { refusal: script.reduce((rest, line) => rest.split(`\n${line}`).join(""), refusal), script };
 }
 
 /** The metadata a decision carries so the runtime can label the tool result (`refusedBy`). */

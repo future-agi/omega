@@ -243,6 +243,29 @@ describe("chat status formatters", () => {
     expect(human).toContain("recovery: /retry | /retry --json | /history --json | /last | /rewind 1 --json | /status --json | /activity --json | /now --json");
     expect(human).not.toContain("/connect messaging");
     expect(human).not.toContain("handoff:");
+    // The host's Unix sockets are open to commands: said only where they are.
+    const withSockets = (unixSockets: "open" | "blocked"): string =>
+      formatSessionStatus({ ...baseStatus, sandbox: { shell: { writeConfinement: "enforced", mechanism: "linux-landlock", unixSockets } } as never }, false);
+    expect(withSockets("open")).toContain("the host's Unix sockets are open to commands");
+    expect(withSockets("blocked")).not.toContain("Unix sockets");
+  });
+
+  it("shows the lead versus side request ledger in text and JSON usage", () => {
+    const usage = {
+      protocol: "omega-chat-usage/v1" as const,
+      lead: { requests: 2, inputTokens: 100, outputTokens: 20 },
+      side: {
+        lanes: { requests: 1, inputTokens: 30, outputTokens: 4 },
+        compaction: { requests: 1, inputTokens: 40, outputTokens: 5 },
+        recovery: { requests: 0, inputTokens: 0, outputTokens: 0 },
+        failover: { requests: 0, inputTokens: 0, outputTokens: 0 },
+        society: { requests: 0, inputTokens: 0, outputTokens: 0 },
+        other: { requests: 0, inputTokens: 0, outputTokens: 0 }
+      }
+    };
+    const input = { turn: 2, historyMessages: 4, cost: { inputTokens: 170, outputTokens: 29, usd: 0, priced: false, usage }, sentinel, backgroundTasks: [] };
+    expect(formatUsageStatus({ ...input, json: false })).toContain("model calls       : lead 2 (100 in · 20 out) · side 2 (70 in · 9 out; lanes 1, compaction 1)");
+    expect(JSON.parse(formatUsageStatus({ ...input, json: true })).usage.calls).toEqual(usage);
   });
 
   it("reports cancelled background lanes in usage and agent surfaces", () => {
@@ -255,6 +278,35 @@ describe("chat status formatters", () => {
       backgroundTasks: [cancelledTask]
     });
     expect(usage).toContain("1 cancelled");
+
+    const providerUsage = formatUsageStatus({
+      json: false,
+      turn: 1,
+      historyMessages: 2,
+      cost: { inputTokens: 10, outputTokens: 5, usd: 0, priced: false },
+      sentinel,
+      backgroundTasks: [],
+      providerUsage: {
+        limitRequests: 100,
+        remainingRequests: 7,
+        limitTokens: 10000,
+        remainingTokens: 250,
+        resetAtMs: Date.parse("2026-10-08T10:02:00Z")
+      }
+    });
+    expect(providerUsage).toContain("provider allowance");
+    expect(providerUsage).toContain("7 of 100 requests");
+    expect(providerUsage).toContain("250 of 10000 tokens");
+    const providerJson = JSON.parse(formatUsageStatus({
+      json: true,
+      turn: 1,
+      historyMessages: 2,
+      cost: { inputTokens: 10, outputTokens: 5, usd: 0, priced: false },
+      sentinel,
+      backgroundTasks: [],
+      providerUsage: { remainingRequests: 7, resetAtMs: Date.parse("2026-10-08T10:02:00Z") }
+    })) as { usage: { providerUsage: { remainingRequests: number } } };
+    expect(providerJson.usage.providerUsage.remainingRequests).toBe(7);
 
     const agentsHuman = formatAgentsStatus({
       json: false,

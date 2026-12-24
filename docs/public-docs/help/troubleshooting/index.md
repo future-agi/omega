@@ -19,6 +19,7 @@ Start with `omega doctor`, which checks Node.js, keys, MCP servers and configura
 - [Evals and releases](evals-and-releases.md): suites, judges and release gates.
 - [Channels and gateway](channels-and-gateway.md): Slack, Telegram, WhatsApp and webhooks.
 - [Sandbox and shell](sandbox-and-shell.md): commands and workspaces.
+- [Windows and WSL](windows-and-wsl.md): run Omega from Windows against a WSL repository.
 - [Deploy](deploy.md): containers and servers.
 - [Diagnostics](diagnostics.md): `omega doctor` and the other checks.
 <!-- /cards -->
@@ -52,6 +53,7 @@ Start with `omega doctor`, which checks Node.js, keys, MCP servers and configura
 | `context_length_exceeded` or `prompt is too long` | [Model provider errors](model-provider-errors.md#model-provider-openaigpt-4o-mini-failed-400-context_length_exceeded) | [what-you-see.test.ts](../../../../examples/docs/help/troubleshooting/hl1/model-provider-errors/what-you-see.test.ts) |
 | `Model provider … failed: 429` | [Model provider errors](model-provider-errors.md#model-provider-openaigpt-4o-mini-failed-429-rate_limit_exceeded) | [retry.test.ts](../../../../examples/docs/help/troubleshooting/hl1/model-provider-errors/retry.test.ts) |
 | `TimeoutError: The operation was aborted due to timeout` | [Model provider errors](model-provider-errors.md#timeouterror-the-operation-was-aborted-due-to-timeout) | [timeout.test.ts](../../../../examples/docs/help/troubleshooting/hl1/model-provider-errors/timeout.test.ts) |
+| `The connection dropped before the answer was complete.` | [Model provider errors](model-provider-errors.md#the-connection-dropped-before-the-answer-was-complete) | [CLI regression](../../../../packages/cli/src/chat/chat-model-retry.test.ts) |
 | `TypeError: fetch failed` | [Model provider errors](model-provider-errors.md#typeerror-fetch-failed) | [what-you-see.test.ts](../../../../examples/docs/help/troubleshooting/hl1/model-provider-errors/what-you-see.test.ts) |
 | `OmegaFinalResponseRequiredError` | [Running agents](running-agents.md#omegafinalresponserequirederror-the-model-returned-no-user-visible-content-during-turn-1) | [turns.test.ts](../../../../examples/docs/help/troubleshooting/hl1/running-agents/turns.test.ts) |
 | `Structured output failed validation` or `Structured output expected JSON` | [Running agents](running-agents.md#structured-output-failed-validation-capital-is-required) | [typed-reply.test.ts](../../../../examples/docs/help/troubleshooting/hl1/running-agents/typed-reply.test.ts) |

@@ -7,18 +7,23 @@ import type { ChatSubAgentDescriptor } from "./subagents.js";
 import { taskTreeBackgroundRetryEligible } from "./task-tree-background-retry.js";
 import type { ChatBackgroundWorkflowRunRef } from "./background-workflow-ref.js";
 import type { ChatBackgroundScriptLaneRef, ScriptLaneRefusalReason } from "./background-script-lane.js";
+import type { ChatBackgroundRecoveryPatch } from "./background-worktrees.js";
 import { escapeOrchestrationScriptText } from "./orchestration-script-escape.js";
+import { laneAttention, type LaneAttention } from "./lane-attention.js";
 import { workflowApprovalDisplayText } from "../workflow-approval-display.js";
 import { workflowLaneApprovalCommand } from "./workflow-lane-approval-label.js";
 import { formatWorkflowLaneProgress } from "./workflow-lane-progress.js";
 import { workflowLaneProgressChip } from "./tui/workflow-live-chip.js";
-import { stringifyTerminalSafeJson } from "./terminal-text-sanitizer.js";
+import { sanitizeExternalTerminalText, stringifyTerminalSafeJson } from "./terminal-text-sanitizer.js";
 import { formatWorkflowCockpitSummary, type ChatWorkflowCockpitSummary } from "./workflow-cockpit-summary.js";
+import { CHAT_TASK_SOURCE_PROTOCOL, taskSourceItemSnapshot, type ChatTaskSourceError, type ChatTaskSourceItem } from "./task-source.js";
+import { backgroundTaskMergeReview } from "./background-merge-review.js";
 import {
   CHAT_BACKGROUND_ARTIFACT_PROVENANCE_PROTOCOL,
   type ChatSessionBackgroundArtifactProvenance,
   type ChatSessionBackgroundTaskRecord
-} from "./session-controls.js";
+} from "./session-controls.js"; import { CHAT_DIFF_LEFT_OUT } from "./diff-exclusions.js";
+import type { BackgroundBestOfMetadata } from "./background-best-of-n.js";
 
 export const BACKGROUND_LANE_PROTOCOL = "omega-chat-background-lane/v0";
 
@@ -46,6 +51,10 @@ export interface ChatBackgroundArtifact {
    * Only set for environmental blocks — never for by-design read-only agents.
    */
   readonly worktreeUnavailableReason?: string;
+  /** Best-of-N evidence: a group artifact carries the one mergeable winner. */
+  readonly bestOf?: BackgroundBestOfMetadata;
+  /** A durable patch saved before the isolated checkout was deleted. */
+  readonly recoveryPatch?: ChatBackgroundRecoveryPatch;
 }
 
 export type ChatBackgroundArtifactProvenance = ChatSessionBackgroundArtifactProvenance;
@@ -58,6 +67,9 @@ export interface ChatBackgroundWorktreeArtifact {
   readonly status?: string;
   readonly diffStat?: string;
   readonly diffSummary?: string;
+  /** The branch tip and paths captured when the lane settled, for merge coordination. */
+  readonly commit?: string;
+  readonly changedPaths?: readonly string[];
   /** The dependency work the checkout started from (F-TREE-08), e.g. `bg-1 (draft)`; absent when it started from `HEAD`. */
   readonly baseFrom?: string;
 }
@@ -83,6 +95,14 @@ export interface ChatBackgroundMergeEditDelta {
   readonly path: string;
   readonly before: string | null;
   readonly after: string;
+}
+
+export interface ChatBackgroundBaseBehind {
+  readonly mergedLaneId: string;
+  readonly branch: string;
+  readonly commit: string;
+  readonly paths: readonly string[];
+  readonly overlaps: boolean;
 }
 
 export interface ChatTeamProtocol {
@@ -167,10 +187,19 @@ export interface ChatBackgroundTask {
   completedAt?: string;
   result?: string;
   error?: string;
+  /** Path/resource claims held while this lane is active. */
+  worktreeScope?: {
+    readonly writeScope?: readonly string[];
+    readonly resourceClaims?: readonly string[];
+  };
   executionReceipt?: BackgroundExecutionReceipt;
   worktree?: ChatBackgroundWorktreeArtifact;
+  /** Set when a merge lands after this lane's checkout was created. */
+  baseBehind?: ChatBackgroundBaseBehind;
   artifact?: ChatBackgroundArtifact;
   origin?: ChatBackgroundTaskOrigin;
+  /** In-process approval/question provenance; never persisted into a durable task record. */
+  approvalOrigin?: string;
   /**
    * The isolated-worktree lane's own surface parity attestation, sealed against the controller it
    * built at launch (`background-surface-attestation.ts`). Absent on artifact-only lanes, which
@@ -182,14 +211,32 @@ export interface ChatBackgroundTask {
   artifactOnly?: boolean;
   /** Environmental reason a write-scoped lane had no worktree (e.g. `not_git_workspace`). */
   worktreeUnavailableReason?: string;
+  /** A durable patch saved before the isolated checkout was deleted. */
+  recoveryPatch?: ChatBackgroundRecoveryPatch;
   /** The lane's own conversation (prompt, turns, tool calls and results), persisted for /continue-task. */
   transcript?: import("./lane-transcript.js").ChatBackgroundLaneTranscript;
+  /** The question a /deep-research lane still owes a brief for; removed once the brief is on disk. */
+  briefQuestion?: string;
   /** Set on a saved-workflow lane: which workflow run it drives, and its step progress. */
   workflowRun?: import("./background-workflow-ref.js").ChatBackgroundWorkflowRunRef;
   /** Set on a lane an orchestration script started: its run and step (see background-script-lane.ts). */
   scriptLane?: ChatBackgroundScriptLaneRef;
   /** In-process script refusal reported by the background admission gate. */
   scriptLaneRefusal?: { readonly reason: ScriptLaneRefusalReason; readonly error: string; readonly dispatchAdmitted: boolean };
+  /** Best-of-N group or hidden attempt metadata. */
+  bestOf?: BackgroundBestOfMetadata;
+}
+
+/** Derive the shared attention state from the facts held by a background lane. */
+export function backgroundTaskAttention(task: ChatBackgroundTask): LaneAttention {
+  const review = backgroundTaskMergeReview(task);
+  const workflowNeedsYou = task.workflowRun?.phase === "waiting" && (task.workflowRun.approvals?.length ?? 0) > 0;
+  return laneAttention({
+    status: task.status,
+    ...(task.approvalOrigin !== undefined ? { approvalOrigin: task.approvalOrigin } : {}),
+    ...(workflowNeedsYou ? { needsYou: true } : {}),
+    ...(review !== undefined ? { mergeRequired: review.mergeRequired, mergeReviewed: review.mergeReviewed } : {}),
+  });
 }
 
 export interface ChatBackgroundArtifactProvenanceInput {
@@ -205,29 +252,71 @@ export interface ChatBackgroundArtifactProvenanceInput {
   readonly resumed: boolean;
 }
 
-type ParsedBackgroundCommand =
-  | { readonly ok: true; readonly agent: ChatSubAgentDescriptor; readonly task: string }
+export type ParsedBackgroundCommand =
+  | { readonly ok: true; readonly agent: ChatSubAgentDescriptor; readonly task: string; readonly tries: number; readonly baseRef?: string }
   | { readonly ok: false; readonly reason: string };
 
 export function parseBackgroundCommand(
   raw: string,
   agents: readonly ChatSubAgentDescriptor[]
 ): ParsedBackgroundCommand {
-  const trimmed = raw.trim();
-  if (trimmed.length === 0) {
+  const tokens = raw.trim().split(/\s+/u).filter(Boolean);
+  if (tokens.length === 0) {
     return { ok: false, reason: "missing_task" };
   }
-  const [first = "", ...rest] = trimmed.split(/\s+/);
-  const explicit = agents.find((agent) => agent.id === first);
-  if (explicit !== undefined) {
-    const task = rest.join(" ").trim();
-    return task.length > 0 ? { ok: true, agent: explicit, task } : { ok: false, reason: "missing_task" };
+  let baseRef: string | undefined;
+  const taskTokens: string[] = [];
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index]!;
+    if (token === "--from" || token === "--base" || token === "--base-ref") {
+      const value = tokens[index + 1];
+      if (value === undefined || value.startsWith("--")) return { ok: false, reason: `${token}_needs_ref` };
+      baseRef = value;
+      index += 1;
+      continue;
+    }
+    if (token.startsWith("--from=") || token.startsWith("--base=") || token.startsWith("--base-ref=")) {
+      const value = token.slice(token.indexOf("=") + 1);
+      if (value.length === 0) return { ok: false, reason: `${token.slice(0, token.indexOf("="))}_needs_ref` };
+      baseRef = value;
+      continue;
+    }
+    taskTokens.push(token);
   }
+  if (taskTokens.length === 0) {
+    return { ok: false, reason: "missing_task" };
+  }
+  const [first = "", ...rest] = taskTokens;
+  const explicit = agents.find((agent) => agent.id === first);
   const fallback = agents.find((agent) => agent.id === "researcher") ?? agents[0];
-  if (fallback === undefined) {
+  const agent = explicit ?? fallback;
+  if (agent === undefined) {
     return { ok: false, reason: "no_agents" };
   }
-  return { ok: true, agent: fallback, task: trimmed };
+  const body = explicit === undefined ? [first, ...rest] : rest;
+  let tries = 1;
+  const words: string[] = [];
+  for (let index = 0; index < body.length; index += 1) {
+    const token = body[index] ?? "";
+    const inline = /^--tries=(\d+)$/u.exec(token);
+    if (token === "--tries" || inline !== null) {
+      const rawTries = inline?.[1] ?? body[++index];
+      if (rawTries === undefined || !/^\d+$/u.test(rawTries)) {
+        return { ok: false, reason: "invalid_tries" };
+      }
+      tries = Number(rawTries);
+      if (!Number.isSafeInteger(tries) || tries < 1 || tries > 3) {
+        return { ok: false, reason: "tries_must_be_between_1_and_3" };
+      }
+      continue;
+    }
+    words.push(token);
+  }
+  if (tries > 1 && agent.id !== "coder") {
+    return { ok: false, reason: "tries_requires_coder" };
+  }
+  const task = words.join(" ").trim();
+  return task.length > 0 ? { ok: true, agent, task, tries, ...(baseRef !== undefined ? { baseRef } : {}) } : { ok: false, reason: "missing_task" };
 }
 
 export function formatBackgroundUsage(
@@ -236,10 +325,16 @@ export function formatBackgroundUsage(
   reason: string
 ): string {
   const roster = agents.map((agent) => agent.id).join("|");
+  const usage = `/background [${roster}] [--from <ref>] [--tries 1..3] <task>`;
   if (json) {
-    return `${JSON.stringify({ background: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, reason, usage: `/background [${roster}] <task>` } })}\n`;
+    return `${JSON.stringify({ background: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, reason, usage } })}\n`;
   }
-  return `\n  /background [${roster}] <task> — start a background lane. Then use /tasks to inspect results.\n`;
+  const detail = reason === "best_of_requires_verification_command"
+    ? "Best-of-N coding needs a configured project test command; set setup.commands.test first."
+    : reason === "best_of_requires_trusted_directory"
+    ? "Best-of-N coding runs the project's test command on each attempt's edits; trust this directory first (/trust)."
+    : reason.startsWith("tries_") ? "Best-of-N is limited to coder lanes with 1–3 attempts." : "";
+  return `\n  ${usage} — start a background lane from the current commit or a chosen git ref. ${detail}${detail.length > 0 ? " " : ""}Then use /tasks to inspect results.\n`;
 }
 
 /**
@@ -296,6 +391,7 @@ export function formatBackgroundStarted(
     ...(task.worktree !== undefined
       ? [
           `    branch   : ${task.worktree.branch}`,
+          `    base     : ${task.worktree.baseRef}`,
           `    worktree : ${task.worktree.path}`
         ]
       : []),
@@ -305,21 +401,105 @@ export function formatBackgroundStarted(
   ].join("\n");
 }
 
+/**
+ * Make process-exit behavior explicit before a live lane is detached. Running lanes cannot survive
+ * this process yet. In line mode the durable record remains resumable (`resumable`) and the next session gets a
+ * concrete command; the full-screen chat cancels its lanes when it ends, so there the work can only be started again.
+ */
+export function formatBackgroundExitNotice(
+  tasks: readonly Pick<ChatBackgroundTask, "id" | "target" | "task" | "status">[],
+  json: boolean, resumable = true
+): string {
+  const running = tasks.filter((task) => task.status === "running");
+  if (running.length === 0) return "";
+  if (json) {
+    return `${JSON.stringify({
+      backgroundExit: {
+        protocol: BACKGROUND_LANE_PROTOCOL,
+        action: "detach",
+        resumable,
+        tasks: running.map((task) => ({ id: task.id, agent: task.target, task: task.task, ...(resumable ? { resume: `/resume-task ${task.id}` } : {}) }))
+      }
+    })}\n`;
+  }
+  return [
+    "",
+    `  background ${running.length === 1 ? "lane" : "lanes"} still running: ${running.map((task) => task.id).join(", ")}`,
+    resumable ? "  Exiting stops the live work; each lane stays saved and resumes as stale in the next session." : "  Exiting stops this work, and it cannot be resumed. Start it again in the next session, for example with /background.",
+    ...running.map((task) => `    ${task.id} · ${truncateOneLine(task.task, 120)}${resumable ? ` · resume: /resume-task ${task.id}` : ""}`),
+    ""
+  ].join("\n");
+}
+
+export function formatBackgroundBestOfStarted(
+  task: ChatBackgroundTask,
+  descriptor: ChatSubAgentDescriptor,
+  tries: number,
+  verifyCommand: string,
+  json: boolean
+): string {
+  if (json) {
+    return `${JSON.stringify({ background: {
+      protocol: BACKGROUND_LANE_PROTOCOL,
+      ok: true,
+      id: task.id,
+      agent: task.target,
+      task: task.task,
+      status: task.status,
+      mode: "best-of",
+      tries,
+      verifyCommand,
+      scope: descriptor.scope,
+      inspectCommand: `/task ${task.id}`,
+      mergeCommand: `/merge-task ${task.id}`
+    } })}\n`;
+  }
+  return [
+    "",
+    `  background best-of-${tries} ${task.id} started → ${descriptor.name}`,
+    `    task     : ${task.task}`,
+    `    verify   : ${verifyCommand}`,
+    "    attempts : same task and check in isolated worktrees",
+    "    inspect  : /tasks · /task <id>",
+    "    merge    : /merge-task <id> routes the winning diff through the main governed turn",
+    ""
+  ].join("\n");
+}
+
 export function formatBackgroundTasks(
   tasks: readonly ChatBackgroundTask[],
   json: boolean,
-  options: { readonly workflow?: ChatWorkflowCockpitSummary } = {}
+  options: {
+    readonly workflow?: ChatWorkflowCockpitSummary;
+    readonly externalTasks?: readonly ChatTaskSourceItem[];
+    readonly taskSourceErrors?: readonly ChatTaskSourceError[];
+  } = {}
 ): string {
-  const counts = backgroundTaskCounts(tasks);
+  const visibleTasks = tasks.filter((task) => task.bestOf?.hidden !== true);
+  const counts = backgroundTaskCounts(visibleTasks);
+  const orderedTasks = visibleTasks
+    .map((task, index) => ({ task, index, attention: backgroundTaskAttention(task) }))
+    .sort((a, b) => a.attention.priority - b.attention.priority || a.index - b.index)
+    .map(({ task }) => task);
+  const externalTasks = options.externalTasks ?? [];
+  const taskSourceErrors = options.taskSourceErrors ?? [];
+  const sourcePayload = externalTasks.length > 0 || taskSourceErrors.length > 0
+    ? {
+        taskSourceProtocol: CHAT_TASK_SOURCE_PROTOCOL,
+        externalTasks: externalTasks.map(taskSourceItemSnapshot),
+        ...(taskSourceErrors.length > 0 ? { taskSourceErrors } : {})
+      }
+    : {};
   if (json) {
     return `${stringifyTerminalSafeJson({
-      tasks: tasks.map((task) => {
+      tasks: orderedTasks.map((task) => {
         const scriptLane = backgroundObjectField(task, "scriptLane");
-        return { ...taskSnapshot(task), ...(scriptLane !== undefined ? { scriptLane } : {}) };
+        return { ...taskSnapshot(task), attention: backgroundTaskAttention(task).state, ...(scriptLane !== undefined ? { scriptLane } : {}) };
       }),
       counts,
+      ...sourcePayload,
       ...(options.workflow !== undefined ? { workflow: options.workflow } : {}),
-      team: buildTeamProtocol(tasks)
+      team: buildTeamProtocol(orderedTasks)
     })}\n`;
   }
   // GATE-CT-005 — the cockpit row carries a LABEL, like every other row this receipt prints
@@ -331,10 +511,11 @@ export function formatBackgroundTasks(
   const workflowLine = options.workflow !== undefined
     ? `  workflow: ${formatWorkflowCockpitSummary(options.workflow)}\n`
     : "";
-  if (tasks.length === 0) {
+  if (orderedTasks.length === 0 && externalTasks.length === 0 && taskSourceErrors.length === 0) {
     return `\n${workflowLine}  No background tasks in this session. Start one with /background <task>.\n`;
   }
-  const rows = tasks.map((task) => {
+  const rows = orderedTasks.map((task) => {
+    const attention = backgroundTaskAttention(task);
     const retry = taskTreeRetryInstruction(task);
     const tail = task.status === "done"
       ? `\n      result  : ${truncateOneLine(task.result ?? "", 180)}` +
@@ -344,6 +525,7 @@ export function formatBackgroundTasks(
           : `\n      artifact: ${task.artifact?.id ?? "pending"} (${task.artifact !== undefined ? `/task ${task.id} · /merge-task ${task.id}` : "not ready"})`)
       : task.status === "failed"
         ? `\n      error   : ${task.error ?? "unknown"}` +
+          (task.recoveryPatch !== undefined && task.recoveryPatch.files > 0 ? `\n      patch   : ${task.recoveryPatch.path} (${task.recoveryPatch.files} file${task.recoveryPatch.files === 1 ? "" : "s"})` : "") +
           (retry !== undefined
             ? `\n      inspect : /task ${task.id}\n      retry   : ${retry}`
             : `\n      retry   : ${scriptLaneRetryHint(task) ?? `/resume-task ${task.id}`}`)
@@ -354,14 +536,38 @@ export function formatBackgroundTasks(
             `\n      resume  : ${scriptLaneRetryHint(task) ?? `/resume-task ${task.id}`}` +
             `\n      cancel  : /cancel-task ${task.id}`
           : `\n      cancel  : /cancel-task ${task.id}`;
+    const baseBehind = task.baseBehind === undefined
+      ? ""
+      : `\n      base    : behind ${task.baseBehind.branch} @ ${task.baseBehind.commit.slice(0, 12)}${task.baseBehind.overlaps ? " · overlapping paths — rebase or stop" : " · rebase or stop"}`;
     const scriptLane = backgroundObjectField(task, "scriptLane");
     const source = scriptLane === undefined ? "" : `\n      source  : ${formatScriptLaneOrigin(scriptLane)}`;
     const execution = backgroundObjectField(task, "executionReceipt")
       ?? backgroundObjectField(backgroundObjectField(task, "workflowRun"), "executionReceipt");
     const receipt = execution !== undefined ? `\n      execution: ${executionReceiptSummary(execution)}` : "";
-    return `    ${task.id.padEnd(6)} ${task.status.padEnd(7)} ${task.target.padEnd(10)} ${truncateOneLine(task.task, 76)}${tail}${source}${receipt}${workflowLaneRows(task)}`;
+    const bestOf = task.bestOf?.role === "group"
+      ? `\n      best-of : ${task.bestOf.tries} attempts · winner ${task.bestOf.winnerId ?? "pending"} · ${task.bestOf.attempts?.filter((attempt) => attempt.passed).length ?? 0} passed`
+      : "";
+    return `    ${task.id.padEnd(6)} ${task.status.padEnd(7)} ${task.target.padEnd(10)} ${truncateOneLine(task.task, 76)}\n      attention: ${attention.state}${tail}${baseBehind}${bestOf}${source}${receipt}${workflowLaneRows(task)}`;
   }).join("\n");
-  return `\n  background tasks: ${counts.running} running · ${counts.done} done · ${counts.failed} failed · ${counts.stale} stale · ${counts.cancelled} cancelled\n${workflowLine}${rows}\n`;
+  const externalRows = externalTasks.map((task) => {
+    const id = sanitizeExternalTerminalText(taskSourceItemSnapshot(task).id as string);
+    const source = sanitizeExternalTerminalText(task.sourceId);
+    const status = sanitizeExternalTerminalText(task.status);
+    const title = sanitizeExternalTerminalText(truncateOneLine(task.title, 76));
+    const taskUrl = ownField(task, "url");
+    const url = taskUrl === undefined ? "" : `\n      url     : ${sanitizeExternalTerminalText(taskUrl)}`;
+    return `    ${id.padEnd(18)} ${status.padEnd(11)} ${source.padEnd(12)} ${title}${url}`;
+  }).join("\n");
+  const sourceErrors = taskSourceErrors.map((error) =>
+    `    ${sanitizeExternalTerminalText(error.sourceId).padEnd(18)} unavailable ${sanitizeExternalTerminalText(truncateOneLine(error.message, 180))}`
+  ).join("\n");
+  const externalSection = externalRows.length > 0 || sourceErrors.length > 0
+    ? `\n  tracker tasks: ${externalTasks.length} available${sourceErrors.length > 0 ? ` · ${taskSourceErrors.length} source error${taskSourceErrors.length === 1 ? "" : "s"}` : ""}\n${externalRows}${sourceErrors.length > 0 ? `${externalRows.length > 0 ? "\n" : ""}${sourceErrors}` : ""}`
+    : "";
+  const backgroundSection = rows.length > 0
+    ? `\n  background tasks: ${counts.running} running · ${counts.done} done · ${counts.failed} failed · ${counts.stale} stale · ${counts.cancelled} cancelled\n${workflowLine}${rows}`
+    : workflowLine;
+  return `${backgroundSection}${externalSection}\n`;
 }
 
 function formatScriptLaneOrigin(ref: ChatBackgroundScriptLaneRef): string {
@@ -469,7 +675,9 @@ export function backgroundTaskFromArtifact(artifact: ChatBackgroundArtifact): Ch
     ...(artifact.artifactOnly === true ? { artifactOnly: true } : {}),
     ...(artifact.worktreeUnavailableReason !== undefined
       ? { worktreeUnavailableReason: artifact.worktreeUnavailableReason }
-      : {})
+      : {}),
+    ...(artifact.bestOf !== undefined ? { bestOf: artifact.bestOf } : {}),
+    ...(artifact.recoveryPatch !== undefined ? { recoveryPatch: artifact.recoveryPatch } : {})
   };
   const worktree = backgroundObjectField(artifact, "worktree");
   if (worktree !== undefined) {
@@ -488,9 +696,11 @@ export function backgroundTaskFromRecord(
     JSON.stringify(record.origin) === JSON.stringify(candidateArtifact.origin)
     ? candidateArtifact : undefined;
   const worktree = backgroundObjectField(record, "worktree");
+  const recoveryPatch = backgroundObjectField(record, "recoveryPatch");
   const transcript = backgroundObjectField(record, "transcript");
   const workflowRun = backgroundObjectField(record, "workflowRun");
   const scriptLane = backgroundObjectField(record, "scriptLane");
+  const briefQuestion = ownField(record, "briefQuestion");
   const task: ChatBackgroundTask = {
     id: record.id,
     target: record.target,
@@ -509,6 +719,8 @@ export function backgroundTaskFromRecord(
     ...(record.executionReceipt !== undefined ? { executionReceipt: record.executionReceipt } : {}),
     ...(record.origin !== undefined ? { origin: record.origin } : artifact?.origin !== undefined ? { origin: artifact.origin } : {}),
     ...(worktree !== undefined ? { worktree } : {}),
+    ...(recoveryPatch !== undefined ? { recoveryPatch } : {}),
+    ...(record.baseBehind !== undefined ? { baseBehind: record.baseBehind } : {}),
     ...(artifact !== undefined ? { artifact, result: artifact.result, completedAt: artifact.createdAt } : {}),
     ...(record.artifactOnly === true || artifact?.artifactOnly === true ? { artifactOnly: true } : {}),
     ...(record.worktreeUnavailableReason !== undefined
@@ -517,8 +729,11 @@ export function backgroundTaskFromRecord(
         ? { worktreeUnavailableReason: artifact.worktreeUnavailableReason }
         : {}),
     ...(transcript !== undefined ? { transcript } : {}),
+    // A committed artifact already carries the brief's receipt.
+    ...(briefQuestion !== undefined && artifact === undefined ? { briefQuestion } : {}),
     ...(workflowRun !== undefined ? { workflowRun } : {}),
-    ...(scriptLane !== undefined ? { scriptLane } : {})
+    ...(scriptLane !== undefined ? { scriptLane } : {}),
+    ...(record.bestOf !== undefined ? { bestOf: record.bestOf } : artifact?.bestOf !== undefined ? { bestOf: artifact.bestOf } : {})
   };
   return task;
 }
@@ -533,10 +748,12 @@ function backgroundArtifactExecutionStatus(artifact: ChatBackgroundArtifact): "d
 
 export function backgroundTaskToRecord(task: ChatBackgroundTask): ChatSessionBackgroundTaskRecord {
   const worktree = backgroundObjectField(task, "worktree");
+  const recoveryPatch = backgroundObjectField(task, "recoveryPatch");
   const artifact = backgroundObjectField(task, "artifact");
   const transcript = backgroundObjectField(task, "transcript");
   const workflowRun = backgroundObjectField(task, "workflowRun");
   const scriptLane = backgroundObjectField(task, "scriptLane");
+  const briefQuestion = ownField(task, "briefQuestion");
   return {
     id: task.id,
     target: task.target,
@@ -551,13 +768,17 @@ export function backgroundTaskToRecord(task: ChatBackgroundTask): ChatSessionBac
     ...(artifact !== undefined ? { artifactId: artifact.id } : {}),
     ...(task.origin !== undefined ? { origin: task.origin } : {}),
     ...(worktree !== undefined ? { worktree } : {}),
+    ...(recoveryPatch !== undefined ? { recoveryPatch } : {}),
+    ...(task.baseBehind !== undefined ? { baseBehind: task.baseBehind } : {}),
     ...(task.artifactOnly === true ? { artifactOnly: true } : {}),
     ...(task.worktreeUnavailableReason !== undefined
       ? { worktreeUnavailableReason: task.worktreeUnavailableReason }
       : {}),
     ...(transcript !== undefined ? { transcript } : {}),
+    ...(briefQuestion !== undefined ? { briefQuestion } : {}),
     ...(workflowRun !== undefined ? { workflowRun } : {}),
-    ...(scriptLane !== undefined ? { scriptLane } : {})
+    ...(scriptLane !== undefined ? { scriptLane } : {}),
+    ...(task.bestOf !== undefined ? { bestOf: task.bestOf } : {})
   };
 }
 
@@ -653,8 +874,17 @@ export function formatBackgroundArtifact(task: ChatBackgroundTask | undefined, j
   const executionTail = executionRows.length > 0 ? `${executionRows.join("\n")}\n` : "";
   if (task.status === "running") {
     return json
-      ? `${stringifyTerminalSafeJson({ task: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, id: task.id, status: task.status, reason: "running", ...scriptFields, ...execution } })}\n`
-      : `\n  ${task.id} is still running. Try /tasks again shortly.\n${sourceLine}${executionTail}`;
+      ? `${stringifyTerminalSafeJson({ task: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, id: task.id, status: task.status, reason: "running", ...scriptFields, ...execution, ...(task.worktree !== undefined ? { worktree: task.worktree } : {}) } })}\n`
+      : [
+          "",
+          `  ${task.id} is still running. Try /tasks again shortly.`,
+          ...(source !== undefined ? [source] : []),
+          ...(task.worktree !== undefined
+            ? [`    branch    : ${task.worktree.branch}`, `    base      : ${task.worktree.baseRef}`, `    worktree  : ${task.worktree.path}`]
+            : []),
+          executionTail.trimEnd(),
+          ""
+        ].filter((line) => line.length > 0).join("\n") + "\n";
   }
   if (task.status === "stale") {
     return json
@@ -663,13 +893,17 @@ export function formatBackgroundArtifact(task: ChatBackgroundTask | undefined, j
   }
   if (task.status === "cancelled") {
     return json
-      ? `${stringifyTerminalSafeJson({ task: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, id: task.id, status: task.status, reason: "cancelled", error: task.error ?? "cancelled by operator", ...scriptFields, ...execution } })}\n`
-      : `\n  ${task.id} was cancelled (${task.error ?? "cancelled by operator"}).\n${sourceLine}${executionTail}`;
+      ? `${stringifyTerminalSafeJson({ task: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, id: task.id, status: task.status, reason: "cancelled", error: task.error ?? "cancelled by operator", ...(task.recoveryPatch !== undefined ? { recoveryPatch: task.recoveryPatch } : {}), ...scriptFields, ...execution } })}\n`
+      : `\n  ${task.id} was cancelled (${task.error ?? "cancelled by operator"}).` +
+        (task.recoveryPatch !== undefined && task.recoveryPatch.files > 0 ? `\n  recovery patch: ${task.recoveryPatch.path} (${task.recoveryPatch.files} file${task.recoveryPatch.files === 1 ? "" : "s"})` : "") +
+        `\n${sourceLine}${executionTail}`;
   }
   if (task.status === "failed" || task.artifact === undefined) {
     return json
-      ? `${stringifyTerminalSafeJson({ task: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, id: task.id, status: task.status, error: task.error ?? "no_artifact", ...scriptFields, ...execution } })}\n`
-      : `\n  ${task.id} has no mergeable artifact (${task.error ?? "no artifact was produced"}).\n${sourceLine}${executionTail}`;
+      ? `${stringifyTerminalSafeJson({ task: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, id: task.id, status: task.status, error: task.error ?? "no_artifact", ...(task.recoveryPatch !== undefined ? { recoveryPatch: task.recoveryPatch } : {}), ...scriptFields, ...execution } })}\n`
+      : `\n  ${task.id} has no mergeable artifact (${task.error ?? "no artifact was produced"}).` +
+        (task.recoveryPatch !== undefined && task.recoveryPatch.files > 0 ? `\n  recovery patch: ${task.recoveryPatch.path} (${task.recoveryPatch.files} file${task.recoveryPatch.files === 1 ? "" : "s"})` : "") +
+        `\n${sourceLine}${executionTail}`;
   }
   const artifact = task.artifact;
   const liveWorktree = backgroundObjectField(task, "worktree");
@@ -682,11 +916,16 @@ export function formatBackgroundArtifact(task: ChatBackgroundTask | undefined, j
     `    agent     : ${artifact.agent}`,
     `    scope     : ${artifact.scope} · ${liveWorktree !== undefined || artifact.worktree !== undefined ? "isolated worktree" : "artifact-only"}`,
     `    task      : ${artifact.task}`,
+    ...(artifact.bestOf?.role === "group"
+      ? [`    best-of   : ${artifact.bestOf.tries} attempts · winner ${artifact.bestOf.winnerId ?? "pending"}`,
+         `    verify    : ${artifact.bestOf.verifyCommand}`,
+         ...(artifact.bestOf.attempts ?? []).map((attempt) => `      attempt ${attempt.attempt}: ${attempt.passed ? "passed" : "failed"} · ${attempt.id}${attempt.diffSize === null ? "" : ` · diff ${attempt.diffSize} lines`}`)]
+      : []),
     ...(source !== undefined ? [source] : []),
     `    created   : ${artifact.createdAt}`,
     ...(liveWorktree !== undefined
-      ? [`    branch    : ${liveWorktree.branch}`, `    worktree  : ${liveWorktree.path}`]
-      : artifact.worktree !== undefined ? ["    worktree: released"] : []),
+      ? [`    branch    : ${liveWorktree.branch}`, `    base      : ${liveWorktree.baseRef}`, `    worktree  : ${liveWorktree.path}`]
+      : artifact.worktree !== undefined ? [`    worktree: released (base ${artifact.worktree.baseRef})`] : []),
     ...(artifact.worktree !== undefined
       ? [
           ...(artifact.worktree.status !== undefined && artifact.worktree.status.length > 0
@@ -762,6 +1001,7 @@ export function formatBackgroundResumed(
     ...(task.worktree !== undefined
       ? [
           `    branch   : ${task.worktree.branch}`,
+          `    base     : ${task.worktree.baseRef}`,
           `    worktree : ${task.worktree.path}`
         ]
       : []),
@@ -810,8 +1050,14 @@ export function formatWorktreeSweepFailureNote(
 export interface ChatBackgroundCancelOutcome {
   /** True when a live in-flight `runtime.run` was actually aborted by this cancel. */
   readonly abortedInFlight: boolean;
+  /** True when the cancelled lane's promise settled before the bounded wait ended. */
+  readonly settled?: boolean;
+  /** How long the cancel waited for a running lane to settle, in milliseconds. */
+  readonly waitedMs?: number;
   /** True when the cancel released the lane's isolated worktree checkout. */
   readonly worktreeReleased: boolean;
+  /** True when the checkout was kept because its recovery patch could not be written. */
+  readonly worktreeKeptForRecovery?: boolean;
 }
 
 export function formatBackgroundCancelled(
@@ -820,7 +1066,7 @@ export function formatBackgroundCancelled(
   json: boolean,
   // W1-10 — abort is per-cancel truth: a running lane's model fetch dies with the signal
   // (abortedInFlight: true); a stale lane has no live run, so nothing was aborted.
-  outcome: ChatBackgroundCancelOutcome = { abortedInFlight: false, worktreeReleased: false }
+  outcome: ChatBackgroundCancelOutcome = { abortedInFlight: false, settled: true, worktreeReleased: false }
 ): string {
   const receipt = {
     protocol: BACKGROUND_LANE_PROTOCOL,
@@ -834,7 +1080,10 @@ export function formatBackgroundCancelled(
     reason: task.error ?? "cancelled by operator",
     runtimeAbortSupported: true,
     abortedInFlight: outcome.abortedInFlight,
+    settled: outcome.settled !== false,
+    ...(outcome.waitedMs !== undefined ? { waitedMs: outcome.waitedMs } : {}),
     worktreeReleased: outcome.worktreeReleased,
+    ...(outcome.worktreeKeptForRecovery === true ? { worktreeKept: "recovery_patch_unavailable" } : {}),
     // A worktree still on the task means the release attempt FAILED (a released one is deleted
     // from the record) — surface the leaked checkout so the operator can find it.
     ...(task.worktree !== undefined ? { worktree: task.worktree } : {}),
@@ -849,12 +1098,19 @@ export function formatBackgroundCancelled(
   if (json) {
     return `${JSON.stringify({ cancelTask: receipt })}\n`;
   }
+  const waitNote = outcome.settled !== false
+    ? undefined
+    : `still stopping after ${Math.max(1, Math.ceil((outcome.waitedMs ?? 0) / 1_000))} s`;
   const headline = outcome.abortedInFlight
-    ? `✓ cancelled ${task.id} — runtime aborted; the lane stopped spending.`
+    ? waitNote === undefined
+      ? `✓ cancelled ${task.id} — runtime aborted; the lane stopped spending.`
+      : `✓ cancelled ${task.id} — ${waitNote}; runtime aborted; the lane may still be stopping.`
     : `✓ cancelled ${task.id} — no run was in flight; the durable record is closed.`;
   const worktreeNote = outcome.worktreeReleased
     ? " worktree released."
-    : task.worktree !== undefined
+    : outcome.worktreeKeptForRecovery === true && task.worktree !== undefined
+      ? " worktree kept — its recovery patch could not be written, so the checkout stays on disk with the lane's work."
+      : task.worktree !== undefined
       ? " worktree not released — checkout still on disk; the startup sweep retries."
       : "";
   return [
@@ -976,6 +1232,13 @@ export function buildMergeBackgroundArtifactPrompt(artifact: ChatBackgroundArtif
     `Background task: ${artifact.taskId}`,
     `Agent: ${artifact.agent}`,
     `Scope: ${artifact.scope}${artifact.worktree !== undefined ? " isolated-worktree" : " artifact-only"}`,
+    ...(artifact.bestOf?.role === "group"
+      ? [
+          `Best-of-${artifact.bestOf.tries} selection: ${artifact.bestOf.winnerId ?? "no winner"}`,
+          `Verification command: ${artifact.bestOf.verifyCommand}`,
+          `Verification attempts: ${(artifact.bestOf.attempts ?? []).map((attempt) => `${attempt.id}=${attempt.passed ? "pass" : "fail"}`).join(", ")}`
+        ]
+      : []),
     `Original request to answer before this turn ends: ${artifact.task}`,
     ...(artifact.worktree !== undefined
       ? [
@@ -989,7 +1252,7 @@ export function buildMergeBackgroundArtifactPrompt(artifact: ChatBackgroundArtif
             : []),
           `Status:\n${artifact.worktree.status ?? "(clean)"}`,
           `Diff stat:\n${artifact.worktree.diffStat ?? "(none)"}`,
-          `Diff excerpt:\n${artifact.worktree.diffSummary ?? "(none)"}`
+          `Diff excerpt (changes under protected paths are left out: ${CHAT_DIFF_LEFT_OUT}):\n${artifact.worktree.diffSummary ?? "(none)"}`
         ]
       : []),
     "",

@@ -137,6 +137,13 @@ describe("crash scrubbing of local paths", () => {
     );
   });
 
+  it("removes a path that follows a name and a dot, or other punctuation", () => {
+    for (const lead of ["$.tools.", "$.", "root=", "a,", "a;", "[", "{", "`", "|"]) {
+      const out = scrubCrashText(`bad ${lead}/srv/acme/notes.md`, { homeDir: "/home/alice" });
+      expect(out).toBe(`bad ${lead}<path>`);
+    }
+  });
+
   it("leaves text that is not a path alone", () => {
     for (const text of [
       "Expected ',' or ']' after array element in JSON at position 7583 (line 304 column 1)",
@@ -146,6 +153,8 @@ describe("crash scrubbing of local paths", () => {
       "Model provider gemini-2.5-flash failed: 404",
       "bad escape \\\\u0000 in JSON and pattern /\\\\d+/",
       "google:gemini-3.5-flash at 12:30 on drive C: today",
+      "Cannot find module './dist/chunks/a.js' or ../dist/chunks/b.js",
+      "one of and/or/else, <repo>/node_modules/a/b.js",
     ]) {
       expect(scrubCrashText(text, { homeDir: "/home/alice" })).toBe(text);
     }
@@ -164,5 +173,50 @@ describe("crash scrubbing of local paths", () => {
     for (const secret of ["acme-payroll", "alice", "clients", "run.mjs", "omega.agent.json"])
       expect(payload).not.toContain(secret);
     expect(payload).toContain("Error\\n    (2 other frames)");
+  });
+
+  it("leaves out the folder that a sandbox refusal names, whatever its name holds, and counts the frames", () => {
+    const refusals: readonly (readonly [string, (folder: string) => string])[] = [
+      [
+        "Sandbox command is refused: a folder of your own is closed to you, so what is below it can be neither used nor hidden.",
+        (folder) => `'${folder}'. Open it again with: chmod u+rwx '${folder}'`,
+      ],
+      [
+        "Sandbox command is refused: the folder that held a credential store was moved or removed since this session started, so what was in it cannot be hidden from the command. If you did that yourself, start Omega again.",
+        (folder) => `'${folder}' is gone.`,
+      ],
+      [
+        "Sandbox command is refused: Omega could not find out what is at a path that it may have to hide. If another command is changing the permissions on the way there, try again when it has ended.",
+        (folder) => `EACCES for '${folder}'.`,
+      ],
+    ];
+    for (const [refusal, cause] of refusals) {
+      for (const name of ["Acme Merger 2027/q3 plan", "文档", "café-projekt", "acme-client"]) {
+        const error = new Error(`${refusal} Cause: ${cause(`/srv/${name}`)}`);
+        error.stack = `Error: ${error.message}\n    at run (/srv/app/node_modules/@omega/core/dist/sandbox.js:1:2)`;
+        const report = buildScrubbedCrashReport(error, { homeDir: "/home/alice" });
+        for (const part of ["Acme", "Merger", "q3", "文档", "projekt", "acme-client", "Cause"])
+          expect(JSON.stringify(report)).not.toContain(part);
+        expect(report.errorMessage).toBe("message not sent");
+        expect(report.stackTrace).toBe("Error\n    (1 other frame)"); // the file of the frame does not exist here
+      }
+    }
+  });
+
+  it("leaves out the directory that the sandbox's socket search names, whatever its name holds, and counts the frames", () => {
+    const refusal =
+      "Sandbox command is refused: the Linux mount namespace's socket census of /run, /var/run and /tmp could not be completed, so a host socket could be left reachable.";
+    for (const name of ["Acme Merger 2027/q3 plan", "文档", "café-projekt", "acme-client"]) {
+      const error = new Error(
+        `${refusal} Cause: "/tmp/${name}": the directory cannot be listed by this user, and a command could still reach a socket in it.`,
+      );
+      error.stack = `Error: ${error.message}\n    at run (/srv/app/node_modules/@omega/core/dist/sandbox.js:1:2)`;
+      const report = buildScrubbedCrashReport(error, { homeDir: "/home/alice" });
+      const sent = JSON.stringify(report);
+      for (const part of ["Acme", "Merger", "q3", "文档", "projekt", "acme-client", "Cause"])
+        expect(sent).not.toContain(part);
+      expect(report.errorMessage).toBe("message not sent");
+      expect(report.stackTrace).toBe("Error\n    (1 other frame)"); // the file of the frame does not exist here
+    }
   });
 });

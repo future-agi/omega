@@ -8,7 +8,7 @@
  *      the env var; else `<omega home>/<provider>.key`; else a stored API-KEY account; else keyless
  *      (see the precedence note in `bindCredential` — runtime-set raw keys rank above a persisted
  *      copy that may have drifted stale)
- *   3. bind the credential as a CLOSURE (never a stored string) and build the transport
+ *   3. bind the credential as a CLOSURE (never a stored string; Azure's provider takes its key itself) and build the transport
  *   4. stamp the resolved capabilities onto the returned `ModelProvider`
  *
  * Step 4 is what makes the whole program worth anything: from here on, *any* consumer of a
@@ -41,6 +41,7 @@ import { RedactedSecret } from "../connect/redacted-secret.js";
 import { readProviderKeyFile } from "../connect/key-file.js";
 import { isConnectVendor, isUnusedClaudeToken } from "../connect/store.js";
 import { OLLAMA_LOCAL_BASE_URL, ollamaHostBaseUrl } from "../connect/ollama-host.js";
+import { azureApiKeyProvider, azureOpenAIEndpoint, hasUnfilledPart, snowflakeBaseUrl } from "../connect/configured-endpoint.js";
 import { anthropicBaseUrlFromEnv } from "../connect/vendor-metadata.js";
 import { createCopilotOAuthFetch, type CopilotGitHubTokenSource } from "../connect/copilot-token-exchange.js";
 import { createGitLabOAuthFetch } from "../connect/gitlab-token-exchange.js";
@@ -55,6 +56,7 @@ export type SelectionFailureCode =
   | "model_not_allowed"
   | "model_retired"
   | "no_credential"
+  | "endpoint_not_configured"
   | "unsupported_transport";
 
 export type SelectionResolution =
@@ -91,7 +93,6 @@ export async function resolveModelSelection(
 ): Promise<SelectionResolution> {
   const registry = options.registry ?? builtinModelRegistry();
   const env = options.env ?? process.env;
-  const store = options.store ?? new OmegaProviderStore({ env });
 
   const routing = registry.resolveRoute({
     ref: options.selection.ref,
@@ -104,7 +105,7 @@ export async function resolveModelSelection(
     return { ok: false, code: routing.code, message: routing.message };
   }
   const route = routing.route;
-
+  const store = options.store ?? (await import("../chat/key-stores.js")).providerStoreFor(route.provider.id, env);
   const binding = await bindCredential({ route, selection: options.selection, store, env });
   if (!binding.ok) return binding;
   // F-L04-03: OAuth material on an Anthropic account came from a Claude subscription login (no other path
@@ -118,8 +119,24 @@ export async function resolveModelSelection(
   const verbosity = route.provider.id === "openai" && route.endpoint.id === "codex"
     ? codexModelVerbosity(route.ref.modelId, env)
     : undefined;
-  const provider = buildTransport({
-    route: withOllamaHost(route, env),
+  if (route.provider.id === "azure" && binding.material.kind === "oauth") {
+    return { ok: false, code: "unsupported_transport", message: azureSignInMessage(route.ref.modelId) };
+  }
+  const meta = binding.account?.meta;
+  const effort = route.capabilities.reasoningEffort.value === "yes" ? options.selection.reasoningEffort : undefined;
+  let addressed: ResolvedRoute;
+  let azure: ModelProvider | undefined;
+  try {
+    addressed = withConfiguredAddress(route, env, meta);
+    // Azure's own request, as `--backend azure` sends it: the deployment in the path, the key in `api-key`.
+    if (route.provider.id === "azure" && binding.material.kind === "api-key") {
+      azure = azureApiKeyProvider(route.ref.modelId, env, meta?.["resourceName"], { ...options, ...(effort !== undefined ? { reasoningEffort: effort } : {}) }, binding.material.secret.reveal());
+    }
+  } catch (error) {
+    return { ok: false, code: "endpoint_not_configured", message: error instanceof Error ? error.message : String(error) };
+  }
+  const provider = azure ?? buildTransport({
+    route: addressed,
     material: binding.material,
     env,
     ...(binding.account?.meta !== undefined ? { meta: binding.account.meta } : {}),
@@ -151,7 +168,7 @@ export async function resolveModelSelection(
 
   return {
     ok: true,
-    provider: withRouteIdentity(provider, route, binding.account?.id, binding.material.kind),
+    provider: withProviderCredential(withRouteIdentity(provider, route, binding.account?.id, binding.material.kind), boundCredential(binding, route, store)),
     route,
     ...(binding.account !== undefined ? { account: binding.account } : {}),
     credentialSource: binding.credentialSource
@@ -167,12 +184,12 @@ export async function resolveModelSelection(
 export async function boundApiKeyForLiveCheck(options: ResolveSelectionOptions): Promise<(() => string) | undefined> {
   const registry = options.registry ?? builtinModelRegistry();
   const env = options.env ?? process.env;
-  const store = options.store ?? new OmegaProviderStore({ env });
   const routing = registry.resolveRoute({
     ref: options.selection.ref,
     ...(options.allowDeprecated !== undefined ? { allowDeprecated: options.allowDeprecated } : {})
   });
   if (!routing.ok) return undefined;
+  const store = options.store ?? (await import("../chat/key-stores.js")).providerStoreFor(routing.route.provider.id, env);
   const binding = await bindCredential({ route: routing.route, selection: options.selection, store, env });
   if (!binding.ok || binding.credentialSource === "keyless" || binding.material.kind !== "api-key") return undefined;
   const secret = binding.material.secret;
@@ -319,6 +336,14 @@ function serviceAccountEndpointMessage(route: ResolvedRoute): string {
     `and this resolver does not build its ${route.transport} transport. Use \`omega chat --backend vertex\` with ` +
     `one of ${VERTEX_CREDENTIAL_ENV_KEYS.join(", ")} set to the service-account JSON key path ` +
     `(plus GOOGLE_CLOUD_PROJECT when the key has no project_id).`
+  );
+}
+
+/** Why a stored Azure sign-in is not used here (its token comes from the Azure CLI, connect/backend.ts), and the form that uses it. */
+function azureSignInMessage(deployment: string): string {
+  return (
+    "azure/api takes an Azure OpenAI API key here, and the azure account in use is an Azure CLI sign-in. " +
+    `Use the sign-in with \`omega chat --backend azure --model ${deployment}\`.`
   );
 }
 
@@ -620,6 +645,21 @@ export function routeBilling(route: ModelRouteIdentity | undefined): ModelRouteB
 }
 
 /**
+ * The route at the address the user configured; throws, naming what to set, when there is none. Every credential this
+ * resolver binds goes to this address, so a route whose catalog address still has a part to fill in (`{resource}`) never
+ * gets as far as a request. A service-account route (google/vertex) passes: nothing is built for it, and its refusal says why.
+ */
+function withConfiguredAddress(route: ResolvedRoute, env: NodeJS.ProcessEnv, meta: Readonly<Record<string, string>> | undefined): ResolvedRoute {
+  const at = (baseUrl: string): ResolvedRoute => ({ ...route, endpoint: { ...route.endpoint, baseUrl } });
+  if (route.provider.id === "azure") return at(azureOpenAIEndpoint(env, meta?.["resourceName"]));
+  if (route.provider.id === "snowflake-cortex") return at(snowflakeBaseUrl(route.endpoint.baseUrl, env, meta?.["snowflakeAccount"]));
+  if (hasUnfilledPart(route.endpoint.baseUrl) && !isServiceAccountEndpoint(route)) {
+    throw new Error(`The address of ${route.provider.id}/${route.endpoint.id}, ${route.endpoint.baseUrl}, has a part to fill in, and no setting fills it.`);
+  }
+  return withOllamaHost(route, env);
+}
+
+/**
  * The route with Ollama's address read from OLLAMA_HOST, as `--backend ollama` reads it (connect/ollama-host.ts), so
  * `--model ollama/<model>` reaches the same server. Only the built-in local address is replaced: an endpoint a user
  * configured elsewhere keeps its own.
@@ -628,3 +668,18 @@ function withOllamaHost(route: ResolvedRoute, env: NodeJS.ProcessEnv): ResolvedR
   const host = route.provider.id === "ollama" && route.endpoint.baseUrl === OLLAMA_LOCAL_BASE_URL ? ollamaHostBaseUrl(env) : undefined;
   return host === undefined ? route : { ...route, endpoint: { ...route.endpoint, baseUrl: host } };
 }
+
+/** Where the credential of `binding` was read, so a chat can tell when it was removed. */
+function boundCredential(binding: Extract<BindResult, { readonly ok: true }>, route: ResolvedRoute, store: OmegaProviderStore): ProviderCredential | undefined {
+  const { material, account, credentialSource } = binding;
+  const vendor = route.provider.id;
+  const key = material.kind === "api-key" ? material.secret.reveal() : undefined;
+  if (credentialSource === "env") return { vendor, source: "env", authMode: "apiKey", place: "env", held: async () => true };
+  if (credentialSource === "key-file") {
+    return { vendor, source: "key-file", authMode: "apiKey", place: "key-file", held: async () => (await readProviderKeyFile(store.dir, vendor, route.provider.aliases)) === key };
+  }
+  return account === undefined ? undefined : { vendor, source: "store", authMode: key === undefined ? "oauth" : "apiKey", place: account.provenance === "connect-v1" ? "connect" : account.id, held: () => providerAccountHeld(store, account.id, key) };
+}
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { providerAccountHeld, withProviderCredential, type ProviderCredential } from "../connect/provider-credential.js";

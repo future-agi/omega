@@ -1,6 +1,8 @@
-import { Box, Text, useInput } from "ink";
+import { Box, Text, type Key } from "ink";
 import { useMemo, useRef, useState } from "react";
 import type { WithTheme } from "../types.js";
+import { useLiveState } from "../live-state.js";
+import { usePickerInput, type PickerKeyOutcome } from "../picker-input.js";
 import { sanitizeStrayPromptText } from "../terminal-input.js";
 import {
   validateElicitationValues,
@@ -9,6 +11,8 @@ import {
   type ElicitationRequest,
   type ElicitationValidationError
 } from "../../elicitation.js";
+import { consentShortcutsArmed } from "../consent-gesture.js";
+import { usePromptClock } from "./use-shown-ms.js";
 
 /**
  * W3-02 — the native Ink form an MCP server's `elicitation/create` request renders as. Reuses the
@@ -25,6 +29,11 @@ import {
  * text goes back to the composer draft, Enter is refused with a visible line, and the first Tab /
  * arrow gives the form the keys without moving anything (the consent-gesture rule the approval and
  * trust prompts already follow). Esc, Ctrl-C and Ctrl-D are explicit and work at once.
+ *
+ * Enter submits what was typed, also when it came in the same read as the text or before the form was
+ * drawn again. A pasted block never submits: its line breaks become spaces, and it only fills a field
+ * that takes text. The one paste that cannot be told from typing is a single line with a break at its
+ * end, in a terminal without bracketed paste.
  */
 
 interface FormKey {
@@ -64,6 +73,11 @@ export type ElicitationFormAction =
 const TEXT_RUN = /^[^\x00-\x1f\x7f]+$/;
 const NUMERIC_RUN = /^[0-9.\-]+$/;
 
+/** The text of a chunk. A terminal sends the line breaks of a paste as CR, which the sanitizer drops as no text. */
+function pastedLines(ch: string): string | undefined {
+  return sanitizeStrayPromptText(ch.replace(/\r\n?/g, "\n"));
+}
+
 /**
  * Pure key dispatch — exported so the keystroke matrix is testable without Ink/stdin. `activeKind`
  * is the highlighted field's kind (undefined ⇒ a zero-field confirm, where only submit/decline/cancel
@@ -81,7 +95,7 @@ export function elicitationFormAction(
     if (key.return) return { kind: "refuse" };
     if (key.upArrow || key.downArrow || key.tab || key.leftArrow || key.rightArrow) return { kind: "arm" };
     if (key.ctrl || key.meta) return { kind: "noop" };
-    const spoken = sanitizeStrayPromptText(ch);
+    const spoken = pastedLines(ch);
     return spoken !== undefined ? { kind: "stray", text: spoken } : { kind: "noop" };
   }
   if (key.return) return { kind: "submit" };
@@ -101,7 +115,7 @@ export function elicitationFormAction(
   if (!key.ctrl && !key.meta && ch.length > 0) {
     // A paste arrives with its bracketed-paste markers as separate printable chunks and may carry
     // line breaks; neither belongs in a one-line field.
-    const text = sanitizeStrayPromptText(ch)?.replace(/[\r\n\t]+/g, " ");
+    const text = pastedLines(ch)?.replace(/[\r\n]+$/, "").replace(/[\r\n\t]+/g, " ");
     const allowed = text !== undefined &&
       (activeKind === "number" || activeKind === "integer" ? NUMERIC_RUN.test(text) : TEXT_RUN.test(text));
     if (allowed) return { kind: "append", ch: text };
@@ -165,35 +179,53 @@ function displayValue(field: ElicitationField, value: string | boolean): string 
   const str = typeof value === "string" ? value : String(value);
   if (field.kind === "enum") {
     const label = field.options?.find((option) => option.value === str)?.label ?? str;
-    return str.length > 0 ? `‹ ${label} ›` : "‹ choose ›";
+    return str.length > 0 ? `‹ ${printableName(label)} ›` : "‹ choose ›";
   }
-  return str.length > 0 ? str : "(empty)";
+  return str.length > 0 ? laidOutLine(str) : "(empty)";
 }
 
 /** The MCP elicitation form. Thin shell: all keystroke/validation logic is the pure exports above. */
 export function ElicitationForm({ theme, request, onSubmit, onDecline, onCancel, onStrayInput, waitingCount = 0, columns = 80 }: ElicitationFormProps) {
   const { fields, serverName, message } = request;
-  const [values, setValues] = useState<Record<string, string | boolean>>(() => initialElicitationValues(fields));
-  const [active, setActive] = useState(0);
+  // Live state: Enter, Tab and Space must act on what the keys before them did, drawn or not.
+  const [values, setValues, readValues] = useLiveState(useMemo(() => initialElicitationValues(fields), [fields]));
+  const [active, setActive, readActive] = useLiveState(0);
   const [errors, setErrors] = useState<readonly ElicitationValidationError[]>([]);
   // A ref, not state: an arming Tab and the Enter right behind it can land inside one commit.
   const armedRef = useRef(false);
   const [armed, setArmed] = useState(false);
   const [refused, setRefused] = useState(false);
+  /** False while the form is as it came: an Enter then accepts what only the server wrote. */
+  const editedRef = useRef(false);
+  const [unread, setUnread] = useState(false);
+  const clock = usePromptClock(`${serverName} ${message}`);
+  const edit = (next: Parameters<typeof setValues>[0]): void => {
+    editedRef.current = true;
+    setUnread(false);
+    setValues(next);
+  };
 
   const inner = Math.max(20, columns - 8);
-  const messageLines = useMemo(() => message.split("\n").flatMap((l) => wrap(l, inner)), [message, inner]);
+  const messageLines = useMemo(() => message.split("\n").flatMap((l) => wrap(printableName(l), inner)), [message, inner]);
   const errorFor = (name: string): string | undefined => errors.find((error) => error.field === name)?.message;
 
-  useInput((ch, key) => {
-    const field = fields[active];
+  /** One answer per request: a key behind it in the same read must not answer again. */
+  const answeredRef = useRef(false);
+  const answer = (give: () => void): PickerKeyOutcome => {
+    answeredRef.current = true;
+    give();
+    return "closed";
+  };
+
+  const press = (ch: string, key: Key): PickerKeyOutcome => {
+    const field = fields[readActive()];
     const action = elicitationFormAction(ch, key, field?.kind, armedRef.current);
     switch (action.kind) {
       case "arm":
         armedRef.current = true;
         setArmed(true);
         setRefused(false);
-        return;
+        return "drop"; // an Enter in the same read is older than the first look at the armed form
       case "refuse":
         setRefused(true);
         return;
@@ -201,44 +233,60 @@ export function ElicitationForm({ theme, request, onSubmit, onDecline, onCancel,
         onStrayInput?.(action.text);
         return;
       case "cancel":
-        onCancel();
-        return;
+        return answer(onCancel);
       case "decline":
-        onDecline();
-        return;
+        return answer(onDecline);
       case "submit": {
-        const validation = validateElicitationValues(fields, values as ElicitationRawValues);
-        if (validation.ok) {
-          onSubmit(validation.content);
-        } else {
-          setErrors(validation.errors);
+        const validation = validateElicitationValues(fields, readValues() as ElicitationRawValues);
+        if (validation.ok && !editedRef.current && !consentShortcutsArmed({ shownMs: clock.shownMs(), strayText: false, arrivalBarrier: false, keyHeld: clock.keyHeld() })) {
+          setUnread(true);
+          return "drop";
         }
-        return;
+        if (validation.ok) return answer(() => onSubmit(validation.content));
+        setErrors(validation.errors);
+        return "drop";
       }
       case "moveField":
         if (fields.length > 0) setActive((s) => Math.min(Math.max(0, s + action.delta), fields.length - 1));
         return;
       case "toggleBool":
-        if (field !== undefined) setValues((v) => ({ ...v, [field.name]: !(v[field.name] === true) }));
+        if (field !== undefined) edit((v) => ({ ...v, [field.name]: !(v[field.name] === true) }));
         return;
       case "cycleEnum":
-        if (field !== undefined) setValues((v) => ({ ...v, [field.name]: cycleEnumValue(field, String(v[field.name] ?? ""), action.delta) }));
+        if (field !== undefined) edit((v) => ({ ...v, [field.name]: cycleEnumValue(field, String(v[field.name] ?? ""), action.delta) }));
         return;
       case "append":
-        if (field !== undefined) setValues((v) => ({ ...v, [field.name]: `${typeof v[field.name] === "string" ? v[field.name] : ""}${action.ch}` }));
+        if (field !== undefined) edit((v) => ({ ...v, [field.name]: `${typeof v[field.name] === "string" ? v[field.name] : ""}${action.ch}` }));
         return;
       case "backspace":
-        if (field !== undefined) setValues((v) => ({ ...v, [field.name]: String(v[field.name] ?? "").slice(0, -1) }));
+        if (field !== undefined) edit((v) => ({ ...v, [field.name]: String(v[field.name] ?? "").slice(0, -1) }));
         return;
       default:
         return;
     }
-  });
+  };
+  const takesText = (): boolean => {
+    const kind = fields[readActive()]?.kind;
+    return kind !== undefined && kind !== "boolean" && kind !== "enum";
+  };
+
+  usePickerInput((ch, key, pasted) => {
+    if (answeredRef.current) return "closed";
+    if (pasted) return !armedRef.current || takesText() ? press(ch, key) : undefined;
+    const typed = !key.ctrl && !key.meta && !key.tab && Array.from(ch).length > 1;
+    // Text in front of the first Tab was meant for the draft, and so was that Tab: only a leading one arms.
+    if (!typed || (!armedRef.current && !ch.startsWith("\t"))) return press(ch, key);
+    for (const part of ch.split(/(\t)/u)) {
+      if (part === "\t") press("", { ...key, tab: true });
+      else if (takesText()) { if (part.length > 0) press(part, key); }
+      else for (const one of part) press(one, key); // each space is a key of a yes/no or a choice
+    }
+  }, { breaksAreText: () => true });
 
   return (
     <Box borderStyle="double" borderColor={theme.warn} backgroundColor={theme.panel} flexDirection="column" paddingX={1}>
       <Text>
-        <Text bold color={theme.warn}>{`⚠ MCP server "${serverName}" needs your input`}</Text>
+        <Text bold color={theme.warn}>{`⚠ MCP server "${consentText(serverName, CONSENT_NAME_MAX)}" needs your input`}</Text>
         <Text color={theme.dim}>{" · queued · answerable via omega permissions"}</Text>
       </Text>
       {waitingCount > 0 ? <Text color={theme.dim}>{`${waitingCount} more waiting after this one`}</Text> : null}
@@ -249,6 +297,8 @@ export function ElicitationForm({ theme, request, onSubmit, onDecline, onCancel,
             : "press Tab to answer · anything you type now stays in your draft"}
         </Text>
       ) : null}
+
+      {unread ? <Text color={theme.warn}>{"nothing sent yet: read the question, then press Enter again"}</Text> : null}
 
       <Box flexDirection="column" marginTop={1}>
         {messageLines.map((line, i) => (
@@ -269,7 +319,7 @@ export function ElicitationForm({ theme, request, onSubmit, onDecline, onCancel,
               <Box key={field.name} flexDirection="column">
                 <Text>
                   <Text color={focused ? theme.warn : theme.muted}>{focused ? "› " : "  "}</Text>
-                  <Text color={focused ? theme.text : theme.muted} bold={focused}>{field.title}</Text>
+                  <Text color={focused ? theme.text : theme.muted} bold={focused}>{consentText(field.title)}</Text>
                   <Text color={theme.dim}>{field.required ? " *" : ""}</Text>
                   <Text color={theme.dim}>{"  "}</Text>
                   <Text color={focused ? theme.accent : theme.muted}>{displayValue(field, values[field.name] ?? "")}</Text>
@@ -278,9 +328,9 @@ export function ElicitationForm({ theme, request, onSubmit, onDecline, onCancel,
                   ) : null}
                 </Text>
                 {focused && field.description !== undefined ? (
-                  <Text color={theme.dim}>{`    ${field.description}`}</Text>
+                  <Text color={theme.dim}>{`    ${printableName(field.description)}`}</Text>
                 ) : null}
-                {err !== undefined ? <Text color={theme.danger}>{`    ${err}`}</Text> : null}
+                {err !== undefined ? <Text color={theme.danger}>{`    ${printableName(err)}`}</Text> : null}
               </Box>
             );
           })}
@@ -294,3 +344,6 @@ export function ElicitationForm({ theme, request, onSubmit, onDecline, onCancel,
     </Box>
   );
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { CONSENT_NAME_MAX, consentText, laidOutLine, printableName } from "../../../consent-text.js";

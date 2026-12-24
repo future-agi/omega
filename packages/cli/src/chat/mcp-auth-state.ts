@@ -114,3 +114,8 @@ export function mcpAuthStateTag(result: McpAuthStateResult): string {
   }
 }
 import { toolServerVariable } from "./taken-env-keys.js"; // last, so the documented line numbers above stay
+
+/** The terminal command that signs in to a remote MCP server. */
+export function mcpSignInCommand(name: string): string {
+  return `omega mcp login ${name}`;
+}

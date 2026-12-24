@@ -129,7 +129,7 @@ The message holds only the code or the status. It does not hold the key, the que
 
 ## Order
 
-A key alone selects Serper eighth and SerpApi ninth in `SEARCH_PROVIDER_AUTO_ORDER`, after Parallel, Brave, Tavily, Exa, Firecrawl, You.com and Perplexity. With several keys set, the first in that order wins; set `OMEGA_SEARCH_PROVIDER=serper` or `serpapi` to choose one. [How the provider is chosen](web-search.md#how-the-provider-is-chosen) shows the whole chain.
+A key alone selects Serper eighth and SerpApi ninth in `SEARCH_PROVIDER_AUTO_ORDER`, after Parallel, Brave, Tavily, Exa, Firecrawl, You.com and Perplexity; Context.dev is last. With several keys set, the first in that order wins; set `OMEGA_SEARCH_PROVIDER=serper` or `serpapi` to choose one. [How the provider is chosen](web-search.md#how-the-provider-is-chosen) shows the whole chain.
 
 ## Limits
 

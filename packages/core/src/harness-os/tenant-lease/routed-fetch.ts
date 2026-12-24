@@ -52,12 +52,13 @@ export async function routedFetch(
   tenantId: string,
   init: RoutedFetchInit = {}
 ): Promise<RoutedFetchResult> {
+  const tenantSegment = pathSegment(tenantId, "routedFetch: tenantId");
   const endpoints = normalizeUpstreams(baseUrls);
   const nodeNames = [...endpoints.keys()];
   if (nodeNames.length === 0) {
     throw new Error("routedFetch: baseUrls must name at least one node");
   }
-  const fetchImpl = init.fetchImpl ?? fetch;
+  const fetchImpl = sameHostFetch(init.fetchImpl ?? fetch);
   const choose = init.chooseInitialNode ?? defaultInitialTenantNode;
   const chosen = choose(tenantId, nodeNames);
   const firstName = endpoints.has(chosen) ? chosen : defaultInitialTenantNode(tenantId, nodeNames);
@@ -67,7 +68,7 @@ export async function routedFetch(
     if (base === undefined) {
       throw new Error(`routedFetch: no endpoint for node ${name}`);
     }
-    const target = `${base.href.replace(/\/+$/u, "")}/tenants/${encodeURIComponent(tenantId)}/${init.path ?? "work"}`;
+    const target = `${base.href.replace(/\/+$/u, "")}/tenants/${tenantSegment}/${init.path ?? "work"}`;
     return fetchImpl(target, {
       method: init.method ?? "POST",
       ...(init.headers !== undefined ? { headers: { ...init.headers } } : {}),
@@ -137,3 +138,7 @@ async function refusedOwner(response: Response): Promise<string | undefined> {
     return undefined;
   }
 }
+
+// At the end so that no line above it moves (the docs cite this file by line number).
+import { pathSegment } from "../../path-segment.js";
+import { sameHostFetch } from "../../same-host-fetch.js";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createGatewayRunner } from "./runner.js";
+import { createGatewayRunner, type GatewayDedupeStore } from "./runner.js";
 import { signHmacHeader } from "./signature.js";
 import { createGatewayWebhookRegistry, GATEWAY_SIGNATURE_HEADER, type PlatformWebhookEntry } from "./webhook-registry.js";
 import type { MessageEvent, PlatformAdapter } from "./types.js";
@@ -59,5 +59,35 @@ describe("webhook registry ackFirst", () => {
     const result = await registry.handle(request());
     expect(result.body).toMatchObject({ status: "delivered" });
     expect(sent).toEqual(["answer"]);
+  });
+
+  it.each([["ackFirst: false", true], ["no adapter", false]])("with %s a retry runs the message again when the process answering it crashed, and only then", async (_name, withAdapter) => {
+    const record = new Map<string, "running" | "answered">();
+    // What the processes share, as `createFsGatewayDedupeStore` keeps it.
+    const dedupeStore: GatewayDedupeStore = {
+      claim: (key) => !record.has(key) && record.set(key, "answered") !== undefined,
+      begin: (key) => record.get(key) ?? (record.set(key, "running"), "started"),
+      finish: (key) => { record.set(key, "answered"); }
+    };
+    const sent: string[] = [];
+    const adapter: PlatformAdapter = { platform: "async", maxMessageLength: 100, async send(_c, text) { sent.push(text); return { success: true }; } };
+    const start = (runTurn: () => Promise<string>, events = [event]) => {
+      const registry = createGatewayWebhookRegistry({ runner: createGatewayRunner({ brain: { runTurn }, authorize: () => true, dedupeStore }) });
+      registry.register({ platform: "async", secret: SECRET, decode: () => events, ...(withAdapter ? { adapter, ackFirst: false } : {}) });
+      return registry;
+    };
+    const started = deferred();
+    void start(() => { started.resolve(""); return new Promise(() => {}); }).handle(request());
+    await started.promise;
+
+    const other = start(async () => "answer");
+    expect(await other.handle(request())).toEqual({ status: 503, body: { ok: false, reason: "running" } });
+    const batch = await start(async () => "answer", [event, { ...event, messageId: "m2" }]).handle(request());
+    expect(batch).toMatchObject({ status: 503, body: { ok: false, messages: [{ ok: false, reason: "running" }, { ok: true }] } });
+
+    record.delete("async:c1:m1"); // that process is gone
+    expect((await other.handle(request())).body).toMatchObject({ ok: true, status: withAdapter ? "delivered" : "ok" });
+    expect(sent).toEqual(withAdapter ? ["answer", "answer"] : []);
+    expect((await start(async () => "answer").handle(request())).body).toMatchObject({ status: "duplicate" });
   });
 });

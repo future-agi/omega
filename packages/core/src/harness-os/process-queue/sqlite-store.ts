@@ -83,7 +83,7 @@ class WorkQueueSqliteEventStore implements WorkQueueEventStore {
     });
     db.exec("PRAGMA foreign_keys = ON;");
     if (databasePath !== ":memory:") {
-      db.exec("PRAGMA journal_mode = WAL;");
+      switchToWal(db, "work-queue", options.timeoutMs ?? 5_000, (message) => new WorkQueueError("lock_timeout", message, { databasePath, timeoutMs: options.timeoutMs ?? 5_000 }));
     }
     setupWorkQueueEventSchema(db);
     return new WorkQueueSqliteEventStore(db, databasePath);
@@ -224,3 +224,4 @@ function errorSummary(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 import { ownField } from "../../own-fields.js";
+import { switchToWal } from "../../sqlite-wal.js";

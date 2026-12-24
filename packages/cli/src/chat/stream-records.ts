@@ -27,7 +27,7 @@ import {
 } from "./workflow-task-tree-execution-capabilities.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { forgeToolCardSummary } from "./forge-surface.js"; import { loadSkillTrustRefusal } from "./load-skill-trust-refusal.js"; import { toolAllowlistRefusal } from "./tool-allowlist-refusal.js";
-import { releasedWorktreeContinuation } from "./background-continue-presentation.js";
+import { releasedWorktreeContinuation } from "./background-continue-presentation.js"; import { withoutScriptLines } from "./approval-decline-copy.js";
 
 export function handleStreamRender(
   event: ModelStreamEvent,
@@ -125,7 +125,7 @@ export function renderToolResultCard(result: ToolResult, options: ToolResultRend
   if (continuationRefusal !== undefined) return `${renderBoundedLine("\n  ↳ ", continuationRefusal)}\n`;
   const forgeCard = forgeToolCardSummary(result.name, content); if (forgeCard !== undefined) return `${renderBoundedLine("\n  ↳ ", `${result.name} ${forgeCard}`)}\n`; // forge-surface.ts: "not adopted: <reason>", never "ok"
   if (result.name === "file_write") {
-    const bytes = numberField(content, "bytes");
+    if (content.ok === false) return renderBoxedResult(`refused, nothing written: ${(stringField(content, "error") ?? "no reason given").replace(/^Not written: /u, "")}`); const bytes = numberField(content, "bytes");
     return renderBoxedResult(`applied${bytes !== undefined ? ` · ${bytes} bytes` : ""}`);
   }
   if (result.name === "file_delete") {
@@ -267,6 +267,25 @@ export function renderToolResultCard(result: ToolResult, options: ToolResultRend
   return `${renderBoundedLine("\n  ↳ ", `${result.name} ok`)}\n`;
 }
 
+const toldOnStderr = new WeakMap<ChatCommandIo, Set<string>>();
+
+/**
+ * The result as stdout shows it. Where a program reads stdout (it is no terminal, or prints JSON), a refusal keeps the text
+ * it had, and what it says to a script goes to stderr, each line once.
+ */
+export function toolResultForStdout(io: ChatCommandIo, result: ToolResult, json: boolean): ToolResult {
+  const { refusal, script } = withoutScriptLines(result.error ?? "");
+  if (script.length === 0 || (!json && (io.stdout ?? process.stdout).isTTY === true)) return result;
+  const told = toldOnStderr.get(io) ?? new Set<string>();
+  toldOnStderr.set(io, told);
+  for (const line of script) {
+    if (told.has(line)) continue;
+    told.add(line);
+    (io.stderr ?? process.stderr).write(`${line}\n`);
+  }
+  return { ...result, error: refusal };
+}
+
 /** Longest string argument a tool-call record keeps; the digest still covers the full value. */
 const RECORDED_ARGUMENT_MAX_CHARS = 1_000;
 
@@ -339,7 +358,7 @@ function screenAndBoundToolError(text: string): string {
 
 export function toToolResultRecord(result: ToolResult): ChatToolResultRecord {
   const reported = reportedFailure(result);
-  const rawError = result.error ?? reported;
+  const rawError = result.error !== undefined ? withoutScriptLines(result.error).refusal : reported;
   const error = rawError !== undefined ? screenAndBoundToolError(rawError) : undefined;
   const rawSummary = toolResultSummary(
     error !== undefined && result.error !== undefined ? { ...result, error } : result,

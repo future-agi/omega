@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Box, Text, renderToString } from "ink";
 import { Markdown } from "./components/Markdown.js";
+import { StreamingAssistant } from "./components/StreamingAssistant.js";
 import { plainTuiTheme } from "./theme.js";
 import {
   MIN_LIVE_BLOCK_ROWS,
@@ -13,6 +14,12 @@ import {
   textRowCount,
   wrapTextRows
 } from "./live-viewport.js";
+
+const wraps = vi.hoisted(() => ({ count: 0 }));
+vi.mock("wrap-ansi", async (importOriginal) => {
+  const { default: wrapAnsi } = await importOriginal<typeof import("wrap-ansi")>();
+  return { default: (...args: Parameters<typeof wrapAnsi>) => ((wraps.count += 1), wrapAnsi(...args)) };
+});
 
 /** What Ink actually paints: the body sits in the live block's 2-cell indent, like StreamingAssistant. */
 function paintedRows(text: string, columns: number): number {
@@ -39,11 +46,30 @@ const CORPUS: readonly string[] = [
   "```\n\n```\nstray empty fence above\n\n```diff\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n```",
   '{\n  "json": true,\n  "list": [1, 2, 3]\n}',
   "wide glyphs: 日本語のテキストが折り返されるかどうかを確認するための長い文章です。さらに続きます。",
-  "exact fit edge " + "x".repeat(60) + " y " + "z".repeat(15)
+  "exact fit edge " + "x".repeat(60) + " y " + "z".repeat(15),
+  `![chart](./charts/${"quarter/".repeat(30)}total.png)`,
+  `Before ![a ${"long ".repeat(60)}description](a.png) after, with enough words behind the picture to wrap again at the narrow width.`,
+  `# ![logo](logo.png) Title\n> quoted ![q](${"q".repeat(200)}.png)\n- item ![i](${"i".repeat(200)}.png)\n  - [x] ![t](${"t".repeat(200)}.png) done`,
+  `![inline](data:image/png;base64,${"QUJD".repeat(500)})\n\n![cut](data:image/png;base64,${"QUJD".repeat(500)}`,
+  `| plot | notes |\n|---|---|\n| ![p](data:image/png;base64,${"QUJD".repeat(500)}) | ${"note ".repeat(20)}|\n| ![p](${"deep/".repeat(60)}p.png) | short |`,
+  "[![build](https://example.com/build.svg)](https://example.com/ci) `![not](a-picture.png)`",
+  "emoji 🚀 ✅ and joined 👩‍💻 marks e\u0301 ไทย wrap too: " + "🚀 ".repeat(45),
+  // Code lines wrap in the box: wide characters, tabs, one long word, an empty line.
+  "```ts\nconst label = \"地域ごとの請求書の合計を通貨と丸め方を指定して計算する\"; // 日本語のコメントも折り返される\n\n\tif (ready) return await computeInvoiceTotal(customer, orders, { currency, rounding });\n" + "全角".repeat(60) + "\n" + "x".repeat(230) + "\nlog(\"🚀 ✅ 👩‍💻 e\u0301\", \"" + "🚀".repeat(50) + "\");\n```\nDone.",
+  // A diff and a box-drawing diagram keep one row a line, however long.
+  "```diff\n@@ -1 +1 @@\n-" + "old ".repeat(70) + "\n+" + "新しい ".repeat(50) + "\n```",
+  "```\n┌" + "─".repeat(230) + "┐\n" + "a line of the diagram with 全角 text ".repeat(8) + "\n```",
+  // Only a line of the opening mark, as long and with nothing after it, closes a block.
+  "````md\n```js\nconst inner = 1;\n```\n````\nafter\n\n~~~\n```\n~~~\nend",
+  "```a``` is code in a sentence\n\nnext"
 ];
 
+/** Long code lines with wide characters: `count` of them, each on several rows of a narrow terminal. */
+const longCode = (count: number): string[] => Array.from({ length: count }, (_, i) =>
+  `  const total${i} = await computeInvoiceTotal(customer, orders.filter((o) => o.region === "地域-${i}"), { currency: "EUR", rounding: "half-even" });`);
+
 describe("live-viewport: row estimates match what Ink paints", () => {
-  for (const columns of [40, 60, 80, 100, 120]) {
+  for (const columns of [20, 40, 60, 80, 100, 120, 200]) {
     it(`markdown bodies at ${columns} columns`, () => {
       for (const text of CORPUS) {
         expect({ text: text.slice(0, 40), rows: estimateMarkdownRows(text, columns - 2, columns) })
@@ -63,6 +89,23 @@ describe("live-viewport: row estimates match what Ink paints", () => {
       }
     }
   });
+
+  it("a live body with a very long picture path keeps its text, and the picture is one row", () => {
+    const stable = `Intro.\n![chart](data:image/png;base64,${"QUJD".repeat(2000)})`;
+    const fit = fitLiveBody({ stable, pending: [], width: 38, columns: 40, maxRows: 5 });
+    expect(fit).toMatchObject({ stable, hiddenLines: 0, rows: 2 });
+  });
+
+  it("wraps mixed scripts, emoji and marks where Ink does", () => {
+    const words = ["plain", "words", "", "日本語の文章", "한국어", "Привет", "“quoted”", "—", "🚀", "✅✅", "👩‍💻", "👍🏽", "🇫🇷🇯🇵", "e\u0301te\u0301", "ไทยน้ำ", "हिन्दी", "ｶﾅ", "①②", "┌──┐", "x".repeat(45), "全".repeat(30), "🚀".repeat(25), "👩‍💻".repeat(12), "\t", "a\u200bb", "\u1112\u1161\u11ab"];
+    let seed = 7;
+    const pick = (): string => words[(seed = (seed * 1103515245 + 12345) % 2147483648) % words.length] ?? "";
+    for (let sample = 0; sample < 100; sample += 1) {
+      const text = `a${Array.from({ length: 12 }, pick).join(" ")}z`;
+      const width = 12 + (sample % 60);
+      expect({ text, width, rows: textRowCount(text, width) }).toEqual({ text, width, rows: paintedTextRows(text, width) });
+    }
+  }, 60_000);
 
   it("a tail of wrapped rows re-wraps to exactly those rows", () => {
     const text = Array.from({ length: 80 }, (_, i) => `word${i}`).join(" ");
@@ -97,6 +140,52 @@ describe("live-viewport: fitting the body", () => {
     expect(fit.rows).toBe(9);
     expect(paintedRows(fit.stable, 80)).toBe(fit.rows);
   });
+
+  it.each([40, 60, 80, 100, 200])("cuts a block of long code lines by the rows they paint at %i columns", (columns) => {
+    const stable = ["Here is code:", "", "```ts", ...longCode(12), "```", "Done."].join("\n");
+    for (let maxRows = 6; maxRows <= 30; maxRows += 1) {
+      const fit = fitLiveBody({ stable, pending: [], width: columns - 2, columns, maxRows });
+      expect({ maxRows, rows: fit.rows }).toEqual({ maxRows, rows: paintedRows(fit.stable, columns) });
+      expect(fit.rows + (fit.hiddenLines > 0 ? 1 : 0)).toBeLessThanOrEqual(maxRows);
+      if (fit.hiddenLines > 0) expect(fit.rows).toBe(maxRows - 1); // the last rows of a code line fill what is left
+      expect(fit.stable.endsWith("```\nDone.")).toBe(true);
+    }
+  }, 60_000);
+
+  it("counts only about as many lines as the screen has rows, however long the reply", () => {
+    const marks = (count: number): string[] => Array.from({ length: count }, (_, i) => `// ${i} e\u0301te\u0301 ${"wide 全角 ".repeat(6)}`);
+    const replies = {
+      oneBlock: ["```ts", ...marks(3000), "```", "The reply goes on."],
+      manyBlocks: Array.from({ length: 300 }, () => ["```ts", ...marks(10), "```", ""]).flat(),
+      prose: marks(3000)
+    };
+    for (const [name, lines] of Object.entries(replies)) {
+      const before = wraps.count;
+      const fit = fitLiveBody({ stable: lines.join("\n"), pending: [], width: 78, columns: 80, maxRows: 14 });
+      expect({ name, few: wraps.count - before <= 60 }).toEqual({ name, few: true });
+      expect({ name, rows: fit.rows }).toEqual({ name, rows: paintedRows(fit.stable, 80) });
+      expect(fit.rows).toBeLessThanOrEqual(13);
+      expect(fit.hiddenLines).toBeGreaterThan(2900);
+    }
+  }, 60_000);
+
+  it("counts the end of a diagram as code when no box character is left in it", () => {
+    const stable = ["```", "┌────┐", ...longCode(6), "```"].join("\n");
+    const fit = fitLiveBody({ stable, pending: [], width: 38, columns: 40, maxRows: 7 });
+    expect(fit.rows).toBe(6);
+    expect(paintedRows(fit.stable, 40)).toBe(6);
+  });
+
+  it.each([40, 60, 80, 100, 200])("the whole live block stays in its rows while long code streams at %i columns", (columns) => {
+    const lines = ["Here is the change:", "", "```ts", ...longCode(6), "```", "First part done.", "", "```ts", ...longCode(6), "```", "Second part done."];
+    for (let n = 1; n <= lines.length; n += 1) {
+      const frame = renderToString(
+        <StreamingAssistant theme={plainTuiTheme} streamingText={`${lines.slice(0, n).join("\n")}\n`} tools={[]} columns={columns} maxRows={14} />,
+        { columns }
+      );
+      expect({ n, fits: frame.split("\n").length <= 14 }).toEqual({ n, fits: true });
+    }
+  }, 60_000);
 
   it("shows the last rows of one block that alone is taller than the budget", () => {
     const paragraph = Array.from({ length: 200 }, (_, i) => `w${i}`).join(" ");

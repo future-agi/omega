@@ -4,7 +4,8 @@
  */
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, type Stats } from "node:fs";
 import { ownField } from "../own-fields.js";
-import { connectStorePath } from "./store.js";
+import path from "node:path";
+import { connectStorePath, savedProfileHomeDir } from "./store.js";
 
 /** A stored value under 16 characters is never masked by its exact value. */
 const STORED_VALUE_FLOOR = 16;
@@ -17,8 +18,8 @@ const STORE_MAX_BYTES = 1024 * 1024;
  */
 const STORED_VALUES_MAX = 512;
 
-/** The last store read: its identity (path, inode, size, times) and what was taken from it. */
-let lastRead: { readonly identity: string; readonly result: StoredSecretValuesRead } | undefined;
+/** The last read of each store: its identity (path, inode, size, times) and what was taken from it. */
+const lastReads = new Map<string, { readonly identity: string; readonly result: StoredSecretValuesRead }>();
 
 /**
  * Every key, OAuth access token and refresh token of 16 characters or more saved in the connect store `env` points at
@@ -58,12 +59,23 @@ export type StoredSecretValuesUnreadableReason = "not a regular file" | "larger 
  * the home variable (`HOME`, or `USERPROFILE` on Windows) both unset or blank there is no store. Never throws.
  */
 export function readStoredSecretValues(env: NodeJS.ProcessEnv = process.env): StoredSecretValuesRead {
+  const [first = NO_STORE, second] = storeFiles(env).map(readStoreFile);
+  if (second === undefined) return first;
+  const reason = first.reason ?? second.reason;
+  return { values: [...new Set([...first.values, ...second.values])], unreadable: first.unreadable || second.unreadable, ...(reason !== undefined ? { reason } : {}) };
+}
+
+/** The stores whose keys Omega sends: the one `env` points at, and the one of a profile saved with `omega profiles use`. */
+function storeFiles(env: NodeJS.ProcessEnv): string[] {
   const home = process.platform === "win32" ? env.USERPROFILE : env.HOME;
-  if (!env.OMEGA_HOME?.trim() && !home?.trim()) return NO_STORE;
-  let file: string;
+  if (!env.OMEGA_HOME?.trim() && !home?.trim()) return [];
+  const file = connectStorePath(env), saved = savedProfileHomeDir(env);
+  return saved === undefined ? [file] : [file, path.join(saved, path.basename(file))];
+}
+
+function readStoreFile(file: string): StoredSecretValuesRead {
   let info: Stats;
   try {
-    file = connectStorePath(env);
     info = lstatSync(file);
   } catch (error) {
     const code = (error as NodeJS.ErrnoException | undefined)?.code;
@@ -75,7 +87,7 @@ export function readStoredSecretValues(env: NodeJS.ProcessEnv = process.env): St
     if (info.isSymbolicLink() || !info.isFile()) return unreadable("not a regular file");
     if (info.size > STORE_MAX_BYTES) return unreadable("larger than 1 MiB");
     identity = storeIdentityOf(file, info);
-    if (lastRead?.identity === identity) return lastRead.result;
+    const last = lastReads.get(file); if (last?.identity === identity) return last.result;
     const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
     let fd: number;
     try {
@@ -100,7 +112,7 @@ export function readStoredSecretValues(env: NodeJS.ProcessEnv = process.env): St
   }
   try {
     const credentials = typeof parsed === "object" && parsed !== null ? ownField(parsed, "credentials") : undefined;
-    if (credentials === undefined) return remember(identity, { values: [], unreadable: false });
+    if (credentials === undefined) return remember(file, identity, { values: [], unreadable: false });
     if (typeof credentials !== "object" || credentials === null) return unreadable("unexpected contents");
     const values = new Set<string>();
     let truncated = false;
@@ -112,7 +124,7 @@ export function readStoredSecretValues(env: NodeJS.ProcessEnv = process.env): St
         else values.add(value);
       }
     }
-    return remember(identity, truncated ? { values: [...values], unreadable: true, reason: "too many or too long saved values" } : { values: [...values], unreadable: false });
+    return remember(file, identity, truncated ? { values: [...values], unreadable: true, reason: "too many or too long saved values" } : { values: [...values], unreadable: false });
   } catch {
     return unreadable("unexpected contents");
   }
@@ -134,18 +146,18 @@ function storeIdentityOf(file: string, info: Stats): string {
  * again before the next text is masked (fi-security: no freshness claimed beyond what this stat detects).
  */
 export function connectStoreIdentity(env: NodeJS.ProcessEnv = process.env): string {
-  const home = process.platform === "win32" ? env.USERPROFILE : env.HOME;
-  if (!env.OMEGA_HOME?.trim() && !home?.trim()) return "none";
-  try {
-    const file = connectStorePath(env);
-    return storeIdentityOf(file, lstatSync(file));
-  } catch (error) {
-    return `none:${(error as NodeJS.ErrnoException | undefined)?.code ?? "error"}`;
-  }
+  const identities = storeFiles(env).map((file) => {
+    try {
+      return storeIdentityOf(file, lstatSync(file));
+    } catch (error) {
+      return `none:${(error as NodeJS.ErrnoException | undefined)?.code ?? "error"}`;
+    }
+  });
+  return identities.length === 0 ? "none" : identities.join("\0\0");
 }
 
-function remember(identity: string, result: StoredSecretValuesRead): StoredSecretValuesRead {
-  lastRead = { identity, result };
+function remember(file: string, identity: string, result: StoredSecretValuesRead): StoredSecretValuesRead {
+  lastReads.set(file, { identity, result });
   return result;
 }
 

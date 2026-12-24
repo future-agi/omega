@@ -1,8 +1,14 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { resolveVertexCredentialsPath } from "@omega/core";
+import { resolveVertexCredentialsPath, type ModelProvider } from "@omega/core";
 import { getProviderCredential, normalizeProviderId } from "../auth/keyring.js";
-import { isUnusedClaudeToken, type ConnectAuthMode, type ConnectVendor } from "../connect/store.js";
+import {
+  DEFAULT_PROFILE_NAME,
+  isUnusedClaudeToken,
+  OMEGA_PROFILE_ENV,
+  type ConnectAuthMode,
+  type ConnectVendor,
+} from "../connect/store.js";
 import {
   CONNECT_VENDORS,
   VENDOR_PROFILES,
@@ -11,12 +17,23 @@ import {
   vendorForBackend,
 } from "../connect/vendor-metadata.js";
 import { readProviderKeyFile } from "../connect/key-file.js";
+import { providerCredential } from "../connect/provider-credential.js";
 import { resolveVertexServiceAccount } from "../connect/vertex-service-account.js";
 import { loadGatewayAuth } from "../gateway-auth-store.js";
-import { OmegaProviderStore } from "../providers/provider-store.js";
+import { savedProfileHomes, savedProviderStore } from "./key-stores.js";
 import { writeChatConfigFileAtomically } from "./config.js";
 import { profileConnectStore, profileHome } from "./profiles.js";
 import { ciEnvironment } from "./directory-trust-line-card.js";
+import {
+  checkManagedLoginPolicy,
+  inferActiveManagedLoginMethod,
+  loadManagedSettings,
+  type ManagedLoginMethod,
+} from "./managed-settings.js";
+import {
+  chatProviderBackendId,
+  chatProviderCatalogEntryForBackend,
+} from "./provider-catalog-data.js";
 import { takeEnvKey } from "./taken-env-keys.js";
 import type { ChatCommandIo } from "./types.js";
 import { valueAfter } from "./utils.js";
@@ -39,7 +56,7 @@ export interface StoredChatChoice {
   readonly other?: ConnectVendor;
 }
 
-/** The value of `--backend=openai`: the chat's launch check lets this form through, and the resolver does not read it. */
+/** The value in `--backend=openai`, also one that starts with `--`, which `valueAfter` leaves out. */
 function gluedFlagValue(args: readonly string[], flag: string): string | undefined {
   return args
     .find((arg) => arg.startsWith(`${flag}=`))
@@ -53,7 +70,7 @@ export function chatRouteNamed(args: readonly string[], env: NodeJS.ProcessEnv):
     return true;
   // `--demo` is the offline show, also without a full screen.
   if (args.includes("--demo") || gluedFlagValue(args, "--model") === "echo") return true;
-  if (loadGatewayAuth(env) !== undefined || Boolean(env["OMEGA_CHAT_LIVE"]?.trim())) return true;
+  if (loadGatewayAuth(env) !== undefined || env["OMEGA_CHAT_LIVE"]?.trim()) return true;
   // Only a readable Vertex key routes the chat; one that can not be read does not hide a saved provider.
   const vertexKey = resolveVertexCredentialsPath(env);
   return vertexKey !== undefined && resolveVertexServiceAccount(vertexKey).ok;
@@ -68,7 +85,7 @@ export async function storedChatVendors(
     .load()
     .then((config) => config.credentials)
     .catch(() => undefined);
-  const accounts = await new OmegaProviderStore({ env })
+  const accounts = await savedProviderStore(env)
     .list()
     .then((view) => view.accounts)
     .catch(() => []);
@@ -124,6 +141,39 @@ export function rememberEnvKey(env: NodeJS.ProcessEnv, envVar: string): boolean 
   );
 }
 
+/**
+ * A sign-out takes back the yes for the key variables of `vendor`, or for all of them, and with a saved profile then in
+ * both homes, as the keys. `line` says so. `error` says why the yes still counts.
+ */
+export function takeBackEnvKeys(
+  env: NodeJS.ProcessEnv,
+  vendor?: string,
+): { readonly line?: string; readonly error?: string } {
+  const named = CONNECT_VENDORS.find((each) => each === vendor);
+  if (vendor !== undefined && named === undefined) return {};
+  const names = named === undefined ? undefined : vendorApiKeyEnvNames(named);
+  const taken = new Set<string>();
+  const both = vendor === undefined && savedProfileHomes(env) !== undefined;
+  for (const home of both ? [env, { ...env, [OMEGA_PROFILE_ENV]: DEFAULT_PROFILE_NAME }] : [env]) {
+    const memory = readChatModelMemory(home);
+    const gone = memory.envKeys.filter((name) => names?.includes(name) !== false);
+    if (gone.length === 0) continue;
+    const envKeys = memory.envKeys.filter((name) => !gone.includes(name));
+    if (!writeChatModelMemory(home, { ...memory, envKeys })) {
+      const file = path.join(profileHome(home), CHAT_MODEL_MEMORY_FILE);
+      return {
+        error: `Could not take back your yes to the key in ${gone.join(" and ")}: ${file} can not be written.`,
+      };
+    }
+    for (const name of gone) taken.add(name);
+  }
+  return taken.size === 0
+    ? {}
+    : {
+        line: `Your yes to the key in ${[...taken].join(" and ")} is taken back: a chat that names no provider no longer uses it.`,
+      };
+}
+
 /** Remembers the no for this variable's name, so the question is asked once. */
 export function refuseEnvKey(env: NodeJS.ProcessEnv, envVar: string): void {
   const memory = readChatModelMemory(env);
@@ -139,8 +189,8 @@ export function withoutRefusedEnvKeys(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv
 }
 
 /**
- * {@link storedChatChoice}, and for a person at a terminal also the environment key they said yes to. A script never
- * gets the second: its answer must not depend on what somebody pressed in another window.
+ * {@link storedChatChoice}, else the environment key the person said yes to in this home. The yes counts like a saved
+ * provider, so for a script too. Without one, a key that is only in the environment is never used.
  */
 export async function personChatChoice(
   args: readonly string[],
@@ -149,7 +199,8 @@ export async function personChatChoice(
   const stored = await storedChatChoice(args, env);
   if (stored !== undefined || chatRouteNamed(args, env)) return stored;
   const key = agreedEnvKey(env);
-  return key === undefined
+  const glued = gluedFlagValue(args, "--backend"); // as in storedChatChoice: a name nobody read is not another provider
+  return key === undefined || (glued !== undefined && glued !== key.vendor)
     ? undefined
     : {
         vendor: key.vendor,
@@ -157,6 +208,65 @@ export async function personChatChoice(
         credential: { envVar: key.envVar },
         usedLast: false,
       };
+}
+
+/** What {@link signInRuleRefusal} reads of a resolved backend. */
+interface ResolvedSignIn {
+  readonly provider: ModelProvider;
+  readonly model?: string;
+}
+
+/** The ways the credential of `provider` may count as signed in, for the rules on login methods. */
+function loginMethods(
+  provider: ModelProvider,
+  backend: string | undefined,
+  env: NodeJS.ProcessEnv,
+): readonly (ManagedLoginMethod | undefined)[] {
+  const credential = providerCredential(provider);
+  // A saved sign-in does not say whether it was made in the browser or with a device code.
+  if (credential?.authMode === "oauth") return ["oauth-browser", "oauth-device"];
+  if (credential?.authMode === "apiKey") return ["api-key"];
+  const inferred = inferActiveManagedLoginMethod({
+    ...(backend !== undefined ? { backend } : {}),
+    env,
+  });
+  if (credential?.vendor === "gateway") return ["gateway", inferred];
+  if (credential !== undefined) return ["api-key", "custom", inferred]; // the key of a custom provider
+  // The gateway's one key stands in for a vendor without a credential of its own.
+  return inferred !== "custom" && env["AGENTCC_API_KEY"]?.trim()
+    ? [inferred, "gateway"]
+    : [inferred];
+}
+
+/**
+ * Why the company's sign-in rules (providers, login methods, organization) refuse a resolved backend, or undefined when
+ * they allow it. `omega chat` applies them at its launch; a command that takes the same saved choice without that launch
+ * asks here, before it sends anything. `backend` is the saved one, or the vendor of {@link personChatChoice}.
+ */
+export function signInRuleRefusal(
+  env: NodeJS.ProcessEnv,
+  resolved: ResolvedSignIn,
+  backend: string | undefined,
+): string | undefined {
+  const { settings } = loadManagedSettings(env);
+  if (settings.auth === undefined) return undefined;
+  if (resolved.provider.id === "echo" && resolved.model === undefined) return undefined; // offline
+  if (chatProviderBackendId(backend) === "claude-code") return undefined; // asked where it is resolved
+  const provider = [providerCredential(resolved.provider)?.vendor, backend]
+    .map((name) => chatProviderCatalogEntryForBackend(name)?.vendor)
+    .find((vendor) => vendor !== undefined);
+  const orgId = env["OMEGA_ORG_ID"]?.trim();
+  const checks = loginMethods(resolved.provider, backend, env).map((method) =>
+    checkManagedLoginPolicy(settings, {
+      ...(method !== undefined ? { method } : {}),
+      ...(provider !== undefined ? { provider } : {}),
+      ...(orgId ? { orgId } : {}),
+    }),
+  );
+  const [first] = checks;
+  return first === undefined || first.allowed || checks.some((check) => check.allowed)
+    ? undefined
+    : `Blocked by managed settings: ${first.reason}`;
 }
 
 /** The saved provider a plain launch uses, or `undefined` when something names a route or nothing is saved. */
@@ -167,7 +277,9 @@ export async function storedChatChoice(
   if (chatRouteNamed(args, env)) return undefined;
   await dropRefusedEnvKeys(env);
   const stored = await storedChatVendors(env);
-  const vendors = [...stored.keys()];
+  // A `--backend=` that `chatRouteNamed` does not count as a name never turns into a saved provider.
+  const glued = gluedFlagValue(args, "--backend");
+  const vendors = [...stored.keys()].filter((vendor) => glued === undefined || vendor === glued);
   const last = readChatModelMemory(env).lastVendor;
   const usedLast = vendors.length > 1 && vendors.some((vendor) => vendor === last);
   const vendor = vendors.find((candidate) => usedLast && candidate === last) ?? vendors[0];

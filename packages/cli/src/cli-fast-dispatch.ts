@@ -143,13 +143,22 @@ export async function tryRunFastCommand(args: readonly string[]): Promise<boolea
   const command = args[0];
   if (command === undefined || asksInsteadOfRunning(args)) return false; // `omega logout --version` is cli-main's to answer
   const rest = args.slice(1);
-  const interactive = process.stdin.isTTY === true;
+  const interactive = process.stdin.isTTY === true; if (!args.some((arg) => arg === "--help" || arg === "-h" || arg === "help")) (await import("./first-start.js")).noteFirstStart(process.env);
 
   const stderrProxy = {
     write(chunk: string): boolean {
       return process.stderr.write(redactFastStderr(chunk));
     }
   };
+
+  // An OMEGA_PROFILE that is no profile name (profile-name.ts), before anything reads or writes the home.
+  if (process.env.OMEGA_PROFILE !== undefined) {
+    const { settleProfileName } = await import("./profile-name.js");
+    if (!(await settleProfileName(args, process.env, stderrProxy))) {
+      process.exitCode = 2;
+      return true;
+    }
+  }
 
   if (
     (args.length === 1 && (command === "--help" || command === "-h" || command === "help")) ||
@@ -206,8 +215,10 @@ export async function tryRunFastCommand(args: readonly string[]): Promise<boolea
 
   if (command === "logout") {
     hardenIntrinsicsFast();
-    const { gatewayLogoutCommand, logoutNamesVendor } = await import("./gateway-cli-commands.js");
-    if (logoutNamesVendor(rest)) return false;
+    const { gatewayLogoutCommand, shouldRouteLogoutToAuth } = await import("./gateway-cli-commands.js");
+    if (shouldRouteLogoutToAuth(rest)) {
+      return false;
+    }
     process.exitCode = await gatewayLogoutCommand(rest, {
       stdout: process.stdout,
       stderr: stderrProxy,
@@ -296,6 +307,18 @@ export async function tryRunFastCommand(args: readonly string[]): Promise<boolea
     return true;
   }
 
+  if (command === "config") {
+    hardenIntrinsicsFast();
+    const { configCommand } = await import("./config-command.js");
+    process.exitCode = await configCommand(rest, {
+      stdout: process.stdout,
+      stderr: stderrProxy,
+      env: process.env,
+      workspaceRoot: process.cwd()
+    });
+    return true;
+  }
+
   if (command === "model" || command === "models") {
     const hasSubcommand = rest.some((arg) => !arg.startsWith("-"));
     if (!hasSubcommand && rest.some((arg) => arg === "--help" || arg === "-h") && !rest.includes("--json")) {
@@ -315,6 +338,7 @@ export async function tryRunFastCommand(args: readonly string[]): Promise<boolea
   }
 
   if (command === "chat") {
+    if (rest.includes("--")) return false; // a prompt follows, which may spell any flag
     if (rest.some((arg) => arg === "--help" || arg === "-h") && !rest.includes("--json")) {
       hardenIntrinsicsFast();
       const { chatHelpText } = await import("./chat/help-text.js");

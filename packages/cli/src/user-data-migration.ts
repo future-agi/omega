@@ -11,7 +11,8 @@
  * - Preserves anti-downgrade security: never seals a plaintext memory file if a
  *   `.key` file already exists beside it, never follows symlinks, never relaxes
  *   `0600` permission checks on `connect.json`, and never re-signs HMAC chains.
- * - Emits at most one clean summary line to stderr when files were migrated.
+ * - Emits at most one summary line to stderr when files were migrated, and none for a config that only got its version stamp.
+ * - Changes a project file only in a trusted folder, and never encrypts a memory file git tracks unasked (project-data-gate.ts).
  */
 import { randomUUID } from "node:crypto";
 import {
@@ -31,7 +32,7 @@ import { FileMemoryStore, isSealedMemoryFile, MemoryFileCipher } from "@omega/co
 import { connectBaseHomeDir, connectHomeDir } from "./connect/store.js";
 import { applyConfigMigrations } from "./chat/config-migrations.js";
 import { appendConfigHistory } from "./chat/config-forensics.js";
-import { cliVersion, isNewerRelease } from "./cli-version.js";
+import { cliVersion, isNewerRelease } from "./cli-version.js"; import { closedMemoryNotice, foreignMemoryHold, foreignMemoryNotice, memoryEncryptionHold, memoryEncryptionHoldNotice, projectConfigHold, type HeldMemoryUse, type ProjectDataHold } from "./project-data-gate.js"; import { noteOwnMemoryKey, projectCannotBeOpened } from "./own-memory-keys.js";
 
 /** Current `~/.omega/` state schema version. */
 export const OMEGA_USER_DATA_SCHEMA_VERSION = 2;
@@ -45,6 +46,8 @@ export interface MigratedUserDataItem {
   readonly path: string;
   readonly backupPath: string;
   readonly detail: string;
+  /** The file only got its schema version: no value changed, so nothing is announced. */
+  readonly stampOnly?: true;
 }
 
 export interface OmegaUserDataMigrationResult {
@@ -255,6 +258,7 @@ export async function migratePlaintextMemoryStoreFile(
     return { status: "skipped", reason: "not-legacy-memory-document" };
   }
 
+  const hold = memoryEncryptionHold(resolved, env); if (hold !== undefined) return { status: "skipped", reason: hold };
   // Validate that FileMemoryStore can read the legacy plaintext store cleanly before modifying it.
   let priorCount = 0;
   try {
@@ -278,7 +282,7 @@ export async function migratePlaintextMemoryStoreFile(
       throw new Error(
         `Record count mismatch after sealing (${verifiedRecords.length} !== ${priorCount})`
       );
-    }
+    } noteOwnMemoryKey(keyFile, env);
     return {
       status: "migrated",
       item: {
@@ -305,7 +309,7 @@ export async function migratePlaintextMemoryStoreFile(
 function migrateConfigJsonFile(
   filePath: string,
   backupSession: BackupSession,
-  options: { readonly workspaceRoot?: string; readonly now: Date }
+  options: { readonly workspaceRoot?: string; readonly now: Date; readonly env: NodeJS.ProcessEnv }
 ):
   | { readonly status: "migrated"; readonly item: MigratedUserDataItem }
   | { readonly status: "skipped"; readonly reason: string } {
@@ -337,6 +341,7 @@ function migrateConfigJsonFile(
   if (!outcome.changed) {
     return { status: "skipped", reason: "already-current" };
   }
+  const hold = projectConfigHold(resolved, options.env); if (hold !== undefined) return { status: "skipped", reason: hold };
 
   const backupPath = backupSession.backup(resolved, path.basename(resolved));
   const nextRaw = nested ? { ...rawObj, chat: outcome.target } : outcome.target;
@@ -368,7 +373,8 @@ function migrateConfigJsonFile(
       kind: "config-version",
       path: resolved,
       backupPath,
-      detail: `upgraded config schema v${outcome.fromVersion} -> v${outcome.toVersion}`
+      detail: `upgraded config schema v${outcome.fromVersion} -> v${outcome.toVersion}`,
+      ...(outcome.applied.every((step) => step.keys.length === 0) ? { stampOnly: true as const } : {})
     }
   };
 }
@@ -484,9 +490,12 @@ export async function ensureMemoryStoreMigrated(
     readonly now?: () => Date;
     readonly notice?: (line: string) => void;
     readonly release?: string;
+    /** What the caller does with a file that is left as it is. Default: a chat's use, which reads none before the folder is trusted. */
+    readonly heldUse?: (hold: ProjectDataHold) => HeldMemoryUse; /** The person named the file, so one that came with the project is used. */ readonly named?: boolean;
   } = {}
 ): Promise<OmegaUserDataMigrationResult> {
   const env = options.env ?? process.env;
+  if (chatHasNoProjectMemory(filePath, env, options.notice)) return { migrated: false, schemaVersion: OMEGA_USER_DATA_SCHEMA_VERSION, items: [], skipped: [] };
   const now = (options.now ?? (() => new Date()))();
   const release = options.release ?? cliVersion();
   const omegaHome = connectHomeDir(env);
@@ -504,6 +513,10 @@ export async function ensureMemoryStoreMigrated(
       notice: noticeLine
     };
   }
+  if (res.reason === "folder-not-trusted" || res.reason === "tracked-by-git" || res.reason === "git-cannot-tell") {
+    const use = options.heldUse ?? ((hold) => chatUseOf(filePath, hold));
+    options.notice?.(memoryEncryptionHoldNotice(filePath, res.reason, use(res.reason), env));
+  } else if (foreignMemoryHold(filePath, env) !== undefined) options.notice?.(foreignMemoryNotice(filePath, options.named === true ? "used-as-asked" : "not-used", env, "start the chat with `--trust-directory trusted`"));
   return {
     migrated: false,
     schemaVersion: OMEGA_USER_DATA_SCHEMA_VERSION,
@@ -532,6 +545,51 @@ export function newerUserDataWarning(
   const schema = newerSchema ? ` (state schema ${receipt.schemaVersion}; this CLI reads ${OMEGA_USER_DATA_SCHEMA_VERSION})` : "";
   const backup = receipt.backupDir !== undefined ? `; the pre-upgrade backup is ${receipt.backupDir}` : "";
   return `[omega] Warning: ${omegaHome} was upgraded by ${writer}${schema}, newer than this CLI (v${release}). Update omega if something looks wrong${backup}.`;
+}
+
+/** The memory files a chat of this process opened before their folder was trusted: it reads nothing from them until it opens them again. */
+const openedBeforeTrust = new Set<string>();
+
+function chatUseOf(filePath: string, hold: ProjectDataHold): HeldMemoryUse {
+  if (hold === "folder-not-trusted") return "not-used";
+  return openedBeforeTrust.has(path.resolve(filePath)) ? "read-only-from-next-start" : "read-only";
+}
+
+/** Notes how a chat opens its memory file, for the line that says what is done with it. */
+export function noteChatMemoryOpened(filePath: string, hold: ProjectDataHold | undefined): void {
+  if (hold === "folder-not-trusted") openedBeforeTrust.add(path.resolve(filePath));
+  else openedBeforeTrust.delete(path.resolve(filePath));
+}
+
+/** The memory files that could not be opened when they were first asked for, each with the line about it until that is said. */
+const withoutProjectMemory = new Map<string, string | undefined>();
+
+/**
+ * Whether a chat goes without its project's memory, because the project folder is none or may not be opened (own-memory-keys.ts), which the chat has
+ * said by then, or because the memory in it cannot be opened, which `say` gets once. Decided once: a yes holds until the process ends, so nothing is
+ * read or written there later either, also when it opens: no key is made beside one that could not be read.
+ */
+export function chatHasNoProjectMemory(filePath: string, env: NodeJS.ProcessEnv = process.env, say?: (line: string) => void): boolean {
+  const file = path.resolve(filePath);
+  if (!withoutProjectMemory.has(file)) {
+    const noProject = projectCannotBeOpened(file);
+    const line = noProject ? undefined : closedMemoryNotice(file, env);
+    if (!noProject && line === undefined) return false;
+    withoutProjectMemory.set(file, line);
+  }
+  const line = withoutProjectMemory.get(file);
+  if (line !== undefined && say !== undefined) {
+    withoutProjectMemory.set(file, undefined);
+    say(line);
+  }
+  return true;
+}
+
+/** The chat's memory file, upgraded when it may be; `say` gets the line that tells what was done, or why it was left as it is. Never throws. */
+export async function upgradeChatMemoryFile(filePath: string, env: NodeJS.ProcessEnv, say: (line: string) => void, named = false): Promise<void> {
+  const tell = (line: string): void => { say(line.replace(/^\[omega\] /u, "")); };
+  if (chatHasNoProjectMemory(filePath, env, tell) || (!needsPlaintextMemoryMigration(filePath, env) && foreignMemoryHold(filePath, env) === undefined)) return;
+  await ensureMemoryStoreMigrated(filePath, { env, named, notice: tell }).catch(() => undefined);
 }
 
 /**
@@ -624,7 +682,7 @@ export async function ensureOmegaUserDataMigrated(
   // 2. Migrate user-scope ~/.omega/config.json and ~/.omega/connect.json if home is pre-v2.
   if (!homeAlreadyCurrent && homeExists) {
     const userConfig = path.join(omegaHome, "config.json");
-    const cfgRes = migrateConfigJsonFile(userConfig, backupSession, { now });
+    const cfgRes = migrateConfigJsonFile(userConfig, backupSession, { now, env });
     if (cfgRes.status === "migrated") {
       items.push(cfgRes.item);
     } else if (cfgRes.reason !== "missing-or-symlink") {
@@ -645,7 +703,8 @@ export async function ensureOmegaUserDataMigrated(
     const projectConfig = path.join(options.workspaceRoot, ".omega", "chat.config.json");
     const projRes = migrateConfigJsonFile(projectConfig, backupSession, {
       workspaceRoot: options.workspaceRoot,
-      now
+      now,
+      env
     });
     if (projRes.status === "migrated") {
       items.push(projRes.item);
@@ -665,14 +724,15 @@ export async function ensureOmegaUserDataMigrated(
 
   if (items.length > 0) {
     const noticeLine = `[omega] Upgraded local user data to v${release} (${items.length} file${items.length === 1 ? "" : "s"} migrated; backup: ${backupSession.dir}).`;
-    options.notice?.(noticeLine);
+    const announced = !items.every((item) => item.stampOnly === true); // a new install writes its config without a version, too: that is no upgrade
+    if (announced) options.notice?.(noticeLine);
     return {
       migrated: true,
       schemaVersion: OMEGA_USER_DATA_SCHEMA_VERSION,
       ...(backupSession.dir !== undefined ? { backupDir: backupSession.dir } : {}),
       items,
       skipped,
-      notice: noticeLine,
+      ...(announced ? { notice: noticeLine } : {}),
       ...warned
     };
   }
@@ -684,6 +744,76 @@ export async function ensureOmegaUserDataMigrated(
     skipped,
     ...warned
   };
+}
+
+/**
+ * Scrub cleared credentials from any pre-upgrade `connect.json` backups under `<omegaHome>/backups/upgrade-*`.
+ * When `vendor` is given, only that vendor's credential is removed (and the backup file is unlinked if no
+ * credentials remain); when omitted, every credential backup copy is removed.
+ */
+export function scrubConnectBackups(omegaHome: string, vendor?: string): number {
+  const backupsRoot = path.join(omegaHome, BACKUPS_DIR_NAME);
+  if (!existsSync(backupsRoot)) return 0;
+  let scrubbed = 0;
+  try {
+    for (const dirEntry of readdirSync(backupsRoot, { withFileTypes: true })) {
+      if (!dirEntry.isDirectory() || dirEntry.isSymbolicLink() || !dirEntry.name.startsWith("upgrade-")) continue;
+      const upgradeDir = path.join(backupsRoot, dirEntry.name);
+      for (const fileEntry of readdirSync(upgradeDir, { withFileTypes: true })) {
+        if (!fileEntry.isFile() || fileEntry.isSymbolicLink() || !fileEntry.name.endsWith("-connect.json")) continue;
+        const target = path.join(upgradeDir, fileEntry.name);
+        if (vendor === undefined) {
+          try {
+            unlinkSync(target);
+            scrubbed += 1;
+          } catch {
+            // Best-effort cleanup.
+          }
+          continue;
+        }
+        try {
+          const parsed = JSON.parse(readFileSync(target, "utf8")) as Record<string, unknown>;
+          const creds =
+            parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) &&
+            parsed.credentials !== null && typeof parsed.credentials === "object" && !Array.isArray(parsed.credentials)
+              ? { ...(parsed.credentials as Record<string, unknown>) }
+              : undefined;
+          if (creds === undefined) continue;
+          if (vendor === "anthropic-claude-token") {
+            const anth = creds["anthropic"];
+            if (
+              anth === null ||
+              typeof anth !== "object" ||
+              Array.isArray(anth) ||
+              (anth as Record<string, unknown>)["authMode"] !== "oauth"
+            ) {
+              continue;
+            }
+            delete creds["anthropic"];
+          } else {
+            if (!Object.hasOwn(creds, vendor)) continue;
+            delete creds[vendor];
+          }
+          if (Object.keys(creds).length === 0) {
+            unlinkSync(target);
+          } else {
+            writePrivateAtomic(target, `${JSON.stringify({ ...parsed, credentials: creds }, null, 2)}\n`);
+          }
+          scrubbed += 1;
+        } catch {
+          try {
+            unlinkSync(target);
+            scrubbed += 1;
+          } catch {
+            // Best-effort cleanup.
+          }
+        }
+      }
+    }
+  } catch {
+    return scrubbed;
+  }
+  return scrubbed;
 }
 
 // Imported last (hoisted) so the lines above keep their numbers.

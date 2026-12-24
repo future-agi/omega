@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { InMemoryMemoryStore } from "@omega/core";
@@ -87,6 +87,10 @@ it("lists a loaded MCP server whose transport failed during a turn, and names th
     onSocietyTree: () => {},
     onExit: () => {},
   });
+  expect(
+    JSON.parse(await readFile(path.join(home, "mcp-servers.json"), "utf8")),
+    "it was set up before this version first ran",
+  ).toMatchObject({ earlier: ["flaky"], accepted: [] });
   live.setWorkflowMode!("direct");
   const server = () => live.listProcesses!().find((row) => row.kind === "mcp");
   expect(server()).toMatchObject({ id: "mcp:Flaky", status: "running" });

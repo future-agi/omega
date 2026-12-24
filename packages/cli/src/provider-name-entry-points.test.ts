@@ -195,6 +195,22 @@ describe("lead ruling 309 (1): omega login, auth login/logout and connect refuse
     expect(existsSync(path.join(home, ".omega", "connect.json"))).toBe(false);
   }, 60_000);
 
+  it("omega login --provider: a name only this form takes is suggested, a vendor it does not take is pointed to omega login <vendor>, and no name is a usage error too", async () => {
+    const near = await omega(["login", "--provider", "futur-agi"]);
+    expect([near.exit, near.stdout, near.network]).toEqual([2, "", []]);
+    expect(near.stderr).toMatch(/\nClosest: future-agi\.\nSupported vendors: .* \u00b7 future-agi \u00b7 custom\n/);
+    const other = await omega(["login", "--provider", "mistral", "--api-key", "--key", "placeholder"]);
+    expect([other.exit, other.stdout, other.network]).toEqual([2, "", []]);
+    expect(other.stderr).toBe("omega login --provider does not take mistral. Nothing was written; your stored credentials are unchanged.\nUse: omega login mistral\n");
+    const none = await omega(["login", "--provider="]);
+    expect([none.exit, none.stdout, none.network]).toEqual([2, "", []]);
+    expect(none.stderr).toContain("Missing provider value.");
+    const json = await omega(["login", "--provider", "opneai", "--json"]);
+    expect([json.exit, json.stderr, json.network]).toEqual([2, "", []]);
+    expect(JSON.parse(json.stdout)).toEqual({ ok: false, error: expect.stringMatching(/^Unsupported vendor 'opneai'\.[^]*\nClosest: openai\.\n/) });
+    expect(existsSync(path.join(home, ".omega", "connect.json")) || existsSync(path.join(home, ".omega", "auth.json"))).toBe(false);
+  }, 60_000);
+
   it("omega auth logout opneai: exit 2, the closest vendor, nothing removed (at 92d9de5ac: exit 1)", async () => {
     const ran = await omega(["auth", "logout", "opneai"]);
     expect([ran.exit, ran.network]).toEqual([2, []]);
@@ -278,6 +294,7 @@ describe("lead ruling 309 (1): an interactive or piped omega chat with an unknow
     }));
     const { chatUnknownBackendText } = await import("./chat-command/unknown-backend-refusal.js");
     expect(chatUnknownBackendText(["--backend", "team-llm"], { env: process.env, workspace: home })).toBeUndefined();
+    expect(chatUnknownBackendText(["--backend", "bedrock", "--model", "amazon.nova-lite-v1:0"], { env: process.env, workspace: home })).toBeUndefined();
     expect(chatUnknownBackendText(["--backend", "opneai"], { env: process.env, workspace: home, oneShot: true })).toBeUndefined();
     const oneShot = await omega(["chat", "--backend", "opneai", "say hi"]);
     expect([oneShot.exit, oneShot.network]).toEqual([2, []]);
@@ -316,9 +333,14 @@ describe("lead ruling 309 (1): --backend <unknown> of omega run, web and mcp ser
   it("controls: a vendor only @omega/core routes keeps its own message and exit 1, a vendor with no key exit 1, and echo runs", async () => {
     const cohere = await omega(["run", "--spec", "agent.json", "--backend", "cohere", "--input", "hi"]);
     expect([cohere.exit, cohere.stderr]).toEqual([1, "Provider unavailable: unknown custom provider: cohere. If it is a vendor Omega routes natively (cohere, bedrock, azure, ...), also pass --model <id>.\n"]);
+    const bedrockRun = await omega(["run", "--spec", "agent.json", "--backend", "bedrock", "--input", "hi"]);
+    expect([bedrockRun.exit, bedrockRun.stderr]).toEqual([1, "Provider unavailable: --backend bedrock needs a model: pass --model <id>, such as amazon.nova-lite-v1:0.\n"]);
+    const cohereWeb = await omega(["web", "--backend", "cohere", "--port", "0"]);
+    expect(cohereWeb.exit).toBe(1);
+    expect(cohereWeb.stderr).toContain("(cohere, bedrock, azure, ... also need --model <id>)");
     const bedrock = await omega(["web", "--backend", "bedrock", "--port", "0"]);
     expect(bedrock.exit).toBe(1);
-    expect(bedrock.stderr).toContain("(cohere, bedrock, azure, ... also need --model <id>)");
+    expect(bedrock.stderr).toContain("--backend bedrock needs a model: pass --model <id>");
     const openai = await omega(["run", "--spec", "agent.json", "--backend", "openai", "--input", "hi"]);
     expect(openai.exit).toBe(1);
     expect(openai.stderr).toContain("No API key for openai. Set OPENAI_API_KEY and run again.");

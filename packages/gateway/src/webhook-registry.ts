@@ -198,6 +198,10 @@ export function createGatewayWebhookRegistry(options: GatewayWebhookRegistryOpti
     throw new TypeError("maxInFlight must be a positive integer");
   }
   const overloaded = (): GatewayWebhookResult => ({ status: 503, body: { ok: false, reason: "overloaded" } });
+  /** Another process is answering this message. A 200 would end the platform's retries, also when that process has crashed. */
+  const running = (): GatewayWebhookResult => ({ status: 503, body: { ok: false, reason: "running" } });
+  /** For a request held open: a crash before the answer makes the platform send the message again, so it is not on record as answered before that. */
+  const held: GatewayRunner = runner.finish === undefined ? runner : { handle: (event, opts) => runner.handle(event, { ...opts, confirms: true }) };
   const reportError = (error: unknown, platform: string, event: MessageEvent): void => {
     try {
       if (options.onDeliveryError !== undefined) {
@@ -264,7 +268,8 @@ export function createGatewayWebhookRegistry(options: GatewayWebhookRegistryOpti
       return { status: 202, body: { ok: true, status: "accepted" } };
     }
     if (adapter !== undefined) {
-      const result = await deliverStreaming({ adapter, runner, event });
+      const result = await deliverStreaming({ adapter, runner: held, event }).finally(() => runner.finish?.(event));
+      if (result.running === true) { return running(); }
       if (result.status === "duplicate") {
         return { status: 200, body: { ok: true, status: "duplicate", sessionKey: result.sessionKey } };
       }
@@ -278,7 +283,8 @@ export function createGatewayWebhookRegistry(options: GatewayWebhookRegistryOpti
       return { status: 202, body: { ok: result.status !== "denied", status, sessionKey: result.sessionKey } };
     }
 
-    const result = await runner.handle(event);
+    const result = await held.handle(event).finally(() => runner.finish?.(event));
+    if (result.running === true) { return running(); }
     if (result.status === "duplicate") {
       return { status: 200, body: { ok: true, status: "duplicate", sessionKey: result.sessionKey } };
     }
@@ -371,7 +377,7 @@ export function createGatewayWebhookRegistry(options: GatewayWebhookRegistryOpti
       }
       const bodies = results.map((result) => result.body as { readonly ok?: boolean });
       return {
-        status: entry.adapter !== undefined ? 202 : 200,
+        status: results.find((result) => result.status === 503)?.status ?? (entry.adapter !== undefined ? 202 : 200),
         body: { ok: bodies.every((body) => body.ok !== false), messages: bodies }
       };
     },

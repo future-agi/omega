@@ -63,7 +63,9 @@ describe("omega mcp list, get and test show no key", () => {
       "flag  →  npx thing --password [redacted] --api-key=[redacted] --port 8080",
     );
     expect(text).toContain("zap  →  https://mcp.example.com/[redacted] (auto)");
-    expect(text).toContain("plain  →  npx -y @modelcontextprotocol/server-filesystem /tmp/my docs");
+    expect(text).toContain(
+      "plain  →  npx -y @modelcontextprotocol/server-filesystem '/tmp/my docs'",
+    );
     expect(text).toContain("docs  →  https://mcp.example.com/v1/mcp (http)");
   });
 

@@ -149,7 +149,7 @@ export async function sendSigned(url: string, secret: string, message: object) {
 
 <details><summary>Source</summary>
 
-The brain is called once per accepted message, and a brain that throws becomes a fixed error reply: `packages/gateway/src/runner.ts:119-133`. Without `authorize` every sender is denied: `packages/gateway/src/runner.ts:100`. The registry's checks and answers: `packages/gateway/src/webhook-registry.ts:274-329`; the callbacks that reject `handle`: `packages/gateway/src/webhook-registry.ts:14-16`. The signature helpers: `packages/gateway/src/signature.ts:46-76`. The `echo` body: `packages/gateway/src/adapters/echo.ts:33-53`.
+The brain is called once per accepted message, and a brain that throws becomes a fixed error reply: `packages/gateway/src/runner.ts:176-207`. Without `authorize` every sender is denied: `packages/gateway/src/runner.ts:151`. The registry's checks and answers: `packages/gateway/src/webhook-registry.ts:279-335`; the callbacks that reject `handle`: `packages/gateway/src/webhook-registry.ts:14-16`. The signature helpers: `packages/gateway/src/signature.ts:46-76`. The `echo` body: `packages/gateway/src/adapters/echo.ts:33-53`.
 
 </details>
 
@@ -242,7 +242,7 @@ The test sends a fresh request (200), one ten minutes old (401), one signed over
 
 <details><summary>Source</summary>
 
-`register` replaces an entry with the same platform: `packages/gateway/src/webhook-registry.ts:261-266`. A custom `verify` receives the registered secret, the raw body and a header reader: `packages/gateway/src/webhook-registry.ts:69`, `packages/gateway/src/webhook-registry.ts:283-290`. The default check signs the body only: `packages/gateway/src/signature.ts:43-44`.
+`register` replaces an entry with the same platform: `packages/gateway/src/webhook-registry.ts:265-270`. A custom `verify` receives the registered secret, the raw body and a header reader: `packages/gateway/src/webhook-registry.ts:69`, `packages/gateway/src/webhook-registry.ts:289-296`. The default check signs the body only: `packages/gateway/src/signature.ts:43-44`.
 
 </details>
 
@@ -257,7 +257,7 @@ The test sends a fresh request (200), one ten minutes old (401), one signed over
 
 <details><summary>Source</summary>
 
-The dedupe ring and its size: `packages/gateway/src/runner.ts:20-21`, `packages/gateway/src/runner.ts:144-159`. The registry waits for the turn before it answers: `packages/gateway/src/webhook-registry.ts:249-257`.
+The dedupe ring and its size: `packages/gateway/src/runner.ts:23-24`, `packages/gateway/src/runner.ts:242-257`. The registry waits for the turn before it answers: `packages/gateway/src/webhook-registry.ts:253-261`.
 
 </details>
 

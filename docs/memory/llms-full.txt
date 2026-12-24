@@ -134,7 +134,7 @@ a bare string in `content` has no `text`, so nothing is scanned and the verdict 
 "clean" (docs/memory/19-cookbook.md §19.11).
 
 ### Tenant isolation
-- matchesScopedIdentity (packages/memory/src/stores/memory.ts:9361) — fail-closed recall gate
+- matchesScopedIdentity (packages/memory/src/stores/memory.ts:8398) — fail-closed recall gate
 - Per-tenant BM25 corpus (N, df, avgdl computed per admitted set)
 - Admission-gated graph traversal (foreign memories cannot be traversed through)
 - Managed task tenancy (single-account vs per-caller modes)

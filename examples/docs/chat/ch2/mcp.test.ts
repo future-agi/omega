@@ -129,13 +129,13 @@ test("a server that cannot start is reported, and the other servers still load",
   }
 });
 
-test("line mode: /mcp add prints how to add a server instead of adding one", () => {
+test("line mode: /mcp add writes an untrusted entry whose tools load at the next start", () => {
   const ws = makeWorkspace();
   try {
     const run = pipeChat(ws, ["--backend", "echo"], "/mcp add tracker node tracker-server.ts\n/mcp\n");
     assert.equal(run.status, 0, run.stderr);
-    assert.match(JSON.stringify(run.records[0]), /omega mcp add/);
-    assert.deepEqual(at(run.records[1], "mcp.servers"), [], "nothing was added");
+    assert.deepEqual(run.records[0], { protocol: "omega-chat-mcp-add/v1", status: "added", server: "tracker", scope: "user", trusted: false, toolsLoad: "next-start" });
+    assert.deepEqual(at(run.records[1], "mcp.servers"), [], "this session keeps the servers it started with");
   } finally {
     ws.cleanup();
   }

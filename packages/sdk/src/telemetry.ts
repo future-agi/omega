@@ -5,7 +5,7 @@ import {
   type OssTelemetryFetch
 } from "@omega/core/oss-telemetry";
 
-const SDK_VERSION = "1.9.2";
+const SDK_VERSION = "1.9.3";
 const EXIT_FLUSH_TIMEOUT_MS = 500;
 
 let sharedClient: OssTelemetryClient | undefined;

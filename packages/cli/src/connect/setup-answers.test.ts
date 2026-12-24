@@ -88,7 +88,7 @@ describe("omega setup asks again after a mistake", () => {
   it("an answer that is no vendor: says so, asks again, and stores the key given then", async () => {
     const run = await setup(["1", "groq", "good-key"]);
     expect(run.code).toBe(0);
-    expect(run.text).toContain('Unknown vendor "1"');
+    expect(run.text).toContain("Unknown vendor. ");
     expect(run.text).toContain("Next: omega chat");
     expect(storedVendors()).toEqual(["groq"]);
   });
@@ -249,9 +249,11 @@ describe("what people answer", () => {
   });
 
   it("a typo names the vendor meant, and a pasted key is never printed", () => {
-    expect(unknownSetupAnswer("antropic", "antropic")).toContain("Did you mean anthropic?");
+    const typo = unknownSetupAnswer("antropic");
+    expect(typo).toContain("Did you mean anthropic?");
+    expect(typo).not.toContain("antropic"); // what was typed is never repeated: it can be a secret of any shape
     const key = `sk-${"proj"}-${"a1B2".repeat(10)}`;
-    expect(unknownSetupAnswer(key, "[masked]")).toBe(
+    expect(unknownSetupAnswer(key)).toBe(
       "That looks like an API key. Type the name of its vendor first (for example openai); the key is asked for next.\n",
     );
   });

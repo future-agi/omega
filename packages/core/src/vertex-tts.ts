@@ -41,14 +41,14 @@ function languageCodeOf(voice: string): string {
 
 /** Build the house audio provider. Construction only — no network until `generateAudio` is called. */
 export function createVertexTtsProvider(options: VertexTtsProviderOptions): AudioPort {
-  const fetchImpl = options.fetch ?? fetch;
+  const fetchImpl = sameHostFetch(options.fetch ?? fetch);
   const apiVersion = options.apiVersion ?? "v1";
   const token = guardVertexTokenSource(options.tokenSource ?? createServiceAccountTokenSource(options.serviceAccount, options.fetch !== undefined ? { fetch: options.fetch } : {}), options.tokenSource !== undefined ? "tokenSource" : "serviceAccount", "createVertexTtsProvider");
   const defaultVoice = options.voice ?? DEFAULT_VOICE;
   const encoding = options.audioEncoding ?? "MP3";
   const musicModel = options.musicModel ?? "lyria-002";
   const musicHost = `${options.location}-aiplatform.googleapis.com`;
-  const musicUrl = `https://${musicHost}/${apiVersion}/projects/${options.project}/locations/${options.location}/publishers/google/models/${musicModel}:predict`;
+  const musicUrl = `https://${musicHost}/${apiVersion}/${vertexPath(options.project, options.location)}/publishers/google/models/${musicModel}:predict`;
 
   return {
     id: `vertex-tts:${defaultVoice}`,
@@ -99,3 +99,5 @@ export function createVertexTtsProvider(options: VertexTtsProviderOptions): Audi
   };
 }
 import { guardVertexTokenSource, maskSentBearerTokens } from "./vertex-token-guard.js";
+import { vertexPath } from "./path-segment.js";
+import { sameHostFetch } from "./same-host-fetch.js";

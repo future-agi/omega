@@ -50,22 +50,27 @@ async function serverFrames(dev: DevServer, runId: string): Promise<Array<{ id: 
 }
 
 /**
- * The society after the first `n` frames, folded independently: each member's lane is its role in the latest roster
- * naming it; tasks are counted from delegations and completions; nodes come from expansions and rosters.
+ * The society after the first `n` frames, folded independently: each member's team is its role in the latest roster naming
+ * it, and its status is its last task's, or what it waits for when it never had one; nodes come from expansions and rosters.
  */
 function foldFirst(frames: readonly Wire[], n: number): SocietyOnPage {
-  const members = new Map<string, { role: string; holding: string[]; given: number; completed: number; bids: number; messages: number }>();
+  const members = new Map<string, { name: string; role: string; task: string }>();
   const nodes = new Map<string, { parentId: string; status: string; verified: string; members: string }>();
-  const roles: string[] = [];
   let root: string | null = null;
-  const member = (id: string) => members.get(id) ?? members.set(id, { role: "", holding: [], given: 0, completed: 0, bids: 0, messages: 0 }).get(id)!;
+  let ended = false;
+  const member = (id: string) => members.get(id) ?? members.set(id, { name: id, role: "", task: "" }).get(id)!;
   const node = (id: string) => nodes.get(id) ?? nodes.set(id, { parentId: "", status: "active", verified: "", members: "" }).get(id)!;
   for (const frame of frames.slice(0, n)) {
-    if (frame.type === "start") { root = frame.rootNodeId ?? null; if (root !== null) node(root); frame.candidates!.forEach((c) => member(c.id)); }
-    if (frame.type === "bid") member(frame.memberId!).bids += 1;
+    if (frame.type === "start") {
+      root = frame.rootNodeId ?? null;
+      if (root !== null) node(root);
+      for (const { id, name } of frame.candidates!) member(id).name = name;
+    }
+    if (frame.type === "end") ended = true;
+    if (frame.type === "bid") member(frame.memberId!);
     if (frame.type === "formed") {
       node(frame.nodeId!).members = String(frame.members!.length);
-      for (const { memberId, role } of frame.members!) { member(memberId).role = role; if (!roles.includes(role)) roles.push(role); }
+      for (const { memberId, role } of frame.members!) member(memberId).role = role;
     }
     if (frame.type !== "event") continue;
     const meta = frame.metadata ?? {};
@@ -74,22 +79,24 @@ function foldFirst(frames: readonly Wire[], n: number): SocietyOnPage {
     if (frame.kind === "agent.society.expanded" && typeof meta.parentId === "string") at.parentId = meta.parentId;
     if (frame.kind === "agent.society.contracted") at.status = "contracted";
     if (frame.kind === "agent.negotiation.updated" && typeof meta.verifiedOk === "boolean") at.verified = String(meta.verifiedOk);
-    const who = typeof meta.memberId === "string" ? member(meta.memberId) : undefined;
-    const task = `${frame.nodeId}/${String(meta.subtaskId ?? "")}`;
-    if (frame.kind === "agent.task.delegated" && who !== undefined) { who.given += 1; who.holding = [...who.holding, task]; who.messages += 1; }
-    if (frame.kind === "agent.task.delegated" && who === undefined && typeof meta.fromId === "string") member(meta.fromId).messages += 1;
-    if (frame.kind === "agent.task.progress" && who !== undefined) who.messages += 1;
-    if (frame.kind === "agent.task.completed" && who !== undefined) {
-      who.messages += 1;
-      if (meta.ok !== false) who.completed += 1;
-      who.holding = who.holding.filter((held) => held !== task);
-    }
+    if (typeof meta.memberId !== "string") continue;
+    if (frame.kind === "agent.task.delegated" || frame.kind === "agent.task.progress") member(meta.memberId).task = "running";
+    if (frame.kind === "agent.task.completed") member(meta.memberId).task = meta.ok === false ? "failed" : "ok";
   }
-  const lanes = [...roles, ...([...members.values()].some((item) => item.role === "") ? [""] : [])];
+  const status = ({ role, task }: { role: string; task: string }) =>
+    task !== "" ? task : role !== "" ? "No task yet" : ended ? "Not chosen" : "Waiting";
+  const teams = new Map<string, Map<string, number>>();
+  for (const item of members.values()) {
+    const counts = teams.get(item.role || "unassigned") ?? new Map<string, number>();
+    const word = status(item).toLowerCase();
+    teams.set(item.role || "unassigned", counts.set(word, (counts.get(word) ?? 0) + 1));
+  }
   return {
-    lanes,
-    members: lanes.flatMap((lane) => [...members].filter(([, item]) => item.role === lane)
-      .map(([memberId, item]) => ({ memberId, ...item, holding: item.holding.join(" ") }))),
+    teams: [...teams].map(([team, counts]) => ({
+      team, size: `${[...counts.values()].reduce((sum, count) => sum + count, 0)} members`,
+      statuses: [...counts].map(([word, count]) => `${count} ${word}`).join(" · ")
+    })),
+    members: [...members].map(([memberId, item]) => ({ memberId, name: item.name, status: status(item), team: item.role || "Unassigned" })),
     nodes: [...nodes].map(([nodeId, item]) => ({ nodeId, ...item }))
       .sort((a, b) => (a.nodeId === root ? -1 : b.nodeId === root ? 1 : 0))
   };
@@ -213,8 +220,33 @@ describe.each(e2eEngines())("Society view in %s (built omega dev; scripted biddi
     expect(events.some((frame) => frame.kind === "agent.society.expanded" && frame.metadata?.trigger === "grow-on-struggle")).toBe(true);
     live = await societyOnPage(page);
     expect(live).toEqual(foldFirst(frames, frames.length));
-    expect(live.lanes).toEqual(["researcher", "implementer", "critic", ""]);
-    expect(live.members.find((item) => item.memberId === "dee")).toMatchObject({ role: "", given: 0 });
+    // Dee only bid and Ada had a seat but no task: neither is running once the society finished.
+    expect((await societyScrubberOnPage(page)).position).toBe(frames.length);
+    expect(live.members.map(({ memberId, status, team }) => [memberId, status, team])).toEqual([
+      ["ada", "No task yet", "implementer"], ["ben", "ok", "critic"], ["cy", "ok", "researcher"], ["dee", "Not chosen", "Unassigned"]
+    ]);
+    expect(await page.locator(S.canvas).innerText()).not.toMatch(/running/iu);
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const { memberId, name } of live.members) {
+        const cell = page.locator(`${S.memberId(memberId)} td`).first();
+        await cell.scrollIntoViewIfNeeded();
+        expect(await cell.innerText()).toBe(name);
+        const box = (await cell.boundingBox())!;
+        expect(box.x, `${name} at ${width} px`).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width, `${name} at ${width} px`).toBeLessThanOrEqual(width);
+      }
+      // Beside "Needs you" on a wide screen, under it and as wide as it on a phone.
+      const needs = (await page.locator(S.needsYou).boundingBox())!;
+      const table = (await page.locator(S.memberTable).boundingBox())!;
+      if (width === 1280) expect(table.x).toBeGreaterThan(needs.x + needs.width);
+      else {
+        expect(table.y).toBeGreaterThan(needs.y + needs.height);
+        expect([table.x, table.width]).toEqual([needs.x, needs.width]);
+      }
+      await page.screenshot({ path: path.join(artifactsDir(), `society-${engine}-done-${width}.png`), caret: "initial" });
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
     expect(await calmViolations(page)).toEqual([]);
     expectClean(watched);
     await page.screenshot({ path: path.join(artifactsDir(), `society-${engine}-done.png`), caret: "initial" });
@@ -256,12 +288,11 @@ describe.each(e2eEngines())("Society view in %s (built omega dev; scripted biddi
     expect(sequences.length).toBeGreaterThan(0);
     expect(sequences.length).toBeLessThanOrEqual(20);
     expect(sequences).toEqual([...sequences].sort((a, b) => b - a));
-    expect(await page.locator(S.edge).count()).toBeGreaterThan(0);
-    expect(await page.locator(S.edge).evaluateAll((lines) => lines.every((line) => (line as SVGElement).dataset.from === "cy"))).toBe(true);
     await page.locator(S.tab("cost")).click();
     expect(await page.locator('[data-testid="society-tasks"]').textContent()).toMatch(/^\d+ given · \d+ done$/);
     expect(new URL(page.url()).hash).toContain("tab=cost");
-    expect(await calmViolations(page)).toEqual([]);
+    // Steer waits for a note, so it is the one disabled control.
+    expect(await calmViolations(page)).toEqual(["disabled controls on screen: Steer"]);
     for (const theme of ["light", "dark"] as const) {
       await setTheme(page, theme);
       expect(await axeSerious(page), `axe on the society with a member's panel (${theme})`).toEqual([]);

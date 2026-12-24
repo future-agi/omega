@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { routeWslProcess } from "@omega/core";
 
 /**
  * Run `git` OFF the event loop, with a hard deadline.
@@ -22,6 +23,8 @@ export interface GitExecOptions {
   readonly maxBufferBytes?: number;
   /** Extra environment for this git call only, such as `GIT_INDEX_FILE` for a scratch index. */
   readonly env?: Readonly<Record<string, string>>;
+  /** Exit codes that still return stdout, such as `git diff --no-index` returning 1 for differences. */
+  readonly allowedExitCodes?: readonly number[];
 }
 
 export class GitExecError extends Error {
@@ -43,12 +46,16 @@ export function execGit(args: readonly string[], options: GitExecOptions): Promi
   return new Promise((resolve, reject) => {
     const detached = process.platform !== "win32";
     const maxBufferBytes = options.maxBufferBytes ?? DEFAULT_MAX_BUFFER_BYTES;
-    const child = spawn("git", [...args], {
-      cwd: options.cwd,
+    // Windows cannot give a Linux process a `\\wsl$` cwd. Route Git through the matching
+    // distribution and translate path arguments at the process boundary instead.
+    const env = { ...process.env, ...options.env, GIT_TERMINAL_PROMPT: "0" };
+    const routed = routeWslProcess("git", args, options.cwd, env);
+    const child = spawn(routed?.command ?? "git", routed === undefined ? [...args] : [...routed.args], {
+      cwd: routed?.cwd ?? options.cwd,
       stdio: ["ignore", "pipe", "pipe"],
       detached,
       // Never stop to ask for credentials: nobody can answer a prompt from here.
-      env: { ...process.env, ...options.env, GIT_TERMINAL_PROMPT: "0" }
+      env: routed?.env ?? env
     });
     const stdout: Buffer[] = [];
     let stdoutBytes = 0;
@@ -95,7 +102,7 @@ export function execGit(args: readonly string[], options: GitExecOptions): Promi
     });
     child.on("error", (error) => settle(error));
     child.on("close", (code, signal) => {
-      if (code === 0) {
+      if (code === 0 || (code !== null && options.allowedExitCodes?.includes(code) === true)) {
         settle(undefined);
         return;
       }
@@ -109,4 +116,31 @@ export function execGit(args: readonly string[], options: GitExecOptions): Promi
       ));
     });
   });
+}
+
+/** Git processes that may run at the same time where one is needed for each file. */
+const GIT_PROCESSES_AT_ONCE = 8;
+
+/**
+ * `run`, which starts one git process, for every item: a few at a time, however many items there are. The results are in
+ * the order of the items. After a result that `stop` accepts nothing more is started, and the later results are missing.
+ */
+export async function eachWithGit<T, R>(
+  items: readonly T[],
+  run: (item: T) => Promise<R>,
+  stop: (result: R) => boolean = () => false
+): Promise<R[]> {
+  const results: R[] = [];
+  let next = 0;
+  let stopped = false;
+  const lane = async (): Promise<void> => {
+    while (!stopped && next < items.length) {
+      const index = next++;
+      const result = await run(items[index]!);
+      results[index] = result;
+      if (stop(result)) stopped = true;
+    }
+  };
+  await Promise.all(Array.from({ length: GIT_PROCESSES_AT_ONCE }, lane));
+  return results;
 }

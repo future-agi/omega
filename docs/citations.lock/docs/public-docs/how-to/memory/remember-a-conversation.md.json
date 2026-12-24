@@ -4,20 +4,20 @@
   "docs": {
     "docs/public-docs/how-to/memory/remember-a-conversation.md": {
       "packages/core/src/contexts.ts:215-218": [{ "text": "const searchLimit = () => {", "sha": "e4c0f5d81602" }],
-      "packages/core/src/contexts.ts:243-255": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/contexts.ts:332-333": [{ "text": "const build = (blocks: ContextPackBlockEntry[]) => {", "sha": "6c0a823aa4a3" }],
-      "packages/core/src/contexts.ts:332-337": [{ "text": "const build = (blocks: ContextPackBlockEntry[]) => {", "sha": "b8875560060b" }],
+      "packages/core/src/contexts.ts:242-254": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
+      "packages/core/src/contexts.ts:331-332": [{ "text": "const build = (blocks: ContextPackBlockEntry[]) => {", "sha": "6c0a823aa4a3" }],
+      "packages/core/src/contexts.ts:331-336": [{ "text": "const build = (blocks: ContextPackBlockEntry[]) => {", "sha": "c6a7b3ace25d" }],
       "packages/core/src/framework.ts:2991-2995": [{ "text": "*/", "sha": "c8ccdbd4c28b" }],
       "packages/core/src/framework.ts:2996-3002": [{ "text": "): Promise<RunOutput> {", "sha": "682f64ee7b57" }],
-      "packages/core/src/runtime.ts:2417": [{ "text": "this.memory = options.memory ?? new InMemoryMemoryStore({ writeGate: resolveRuntimeMemoryWriteGate(options.memoryWriteGate) ?? false });", "sha": "6ebfce41cdae" }],
-      "packages/core/src/runtime.ts:2754": [{ "text": "...(subagentModel === undefined ? {} : { subagentModel: subagentModelJson(subagentModel) })", "sha": "e97f44f9a67d" }],
-      "packages/core/src/runtime.ts:9724-9773": [{ "text": "}", "sha": "062e5467b22d" }],
-      "packages/memory/src/stores/memory.ts:13189-13200": [{ "text": "", "sha": "749aced4c94a" }],
-      "packages/memory/src/stores/memory.ts:13236-13246": [{ "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "ada36efe792f" }],
-      "packages/memory/src/stores/memory.ts:13267-13277": [{ "text": "case \"session\":", "sha": "8951765e4e7f" }],
-      "packages/memory/src/stores/memory.ts:4231-4235": [{ "text": "this.recordOperation(\"record.put\", {", "sha": "7d29066c03f2" }],
-      "packages/memory/src/stores/memory.ts:4612-4618": [{ "text": "this.recordOperation(\"record.delete\", {", "sha": "3ece00b0f320" }],
-      "packages/memory/src/stores/memory.ts:5106-5113": [{ "text": "const document = {", "sha": "b989e274d116" }]
+      "packages/core/src/runtime.ts:2423": [{ "text": "this.memory = options.memory ?? new InMemoryMemoryStore({ writeGate: resolveRuntimeMemoryWriteGate(options.memoryWriteGate) ?? false });", "sha": "6ebfce41cdae" }],
+      "packages/core/src/runtime.ts:2763": [{ "text": "...(subagentModel === undefined ? {} : { subagentModel: subagentModelJson(subagentModel) })", "sha": "e97f44f9a67d" }],
+      "packages/core/src/runtime.ts:9763-9812": [{ "text": "}", "sha": "062e5467b22d" }],
+      "packages/memory/src/stores/memory.ts:12198-12209": [{ "text": "", "sha": "749aced4c94a" }],
+      "packages/memory/src/stores/memory.ts:12245-12255": [{ "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "ada36efe792f" }],
+      "packages/memory/src/stores/memory.ts:12276-12286": [{ "text": "case \"session\":", "sha": "8951765e4e7f" }],
+      "packages/memory/src/stores/memory.ts:3240-3244": [{ "text": "this.recordOperation(\"record.put\", {", "sha": "cf91afc01211" }],
+      "packages/memory/src/stores/memory.ts:3621-3627": [{ "text": "this.recordOperation(\"record.delete\", {", "sha": "3ece00b0f320" }],
+      "packages/memory/src/stores/memory.ts:4115-4122": [{ "text": "const document = {", "sha": "b989e274d116" }]
     }
   }
 }

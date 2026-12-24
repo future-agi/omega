@@ -7,6 +7,7 @@ import {
   assertPrivateDirectory, keepUnreadableOnWindows,
   PrivateFileWriteError, readPrivateFile, takeTurnsOnWindows, writePrivateFileAtomic
 } from "./private-file-write.js";
+import { prepareSecretsHome } from "./mcp-secrets.js";
 
 /**
  * W3-01 — the durable side of MCP OAuth: the 0600 token store AND its hash-chained receipt ledger.
@@ -215,7 +216,12 @@ interface McpTokenState {
 
 function loadTokenState(env: NodeJS.ProcessEnv, forSave = false): McpTokenState {
   const empty = (): McpTokenState => ({ records: new Map(), generation: 0 });
-  const raw = readPrivateFile(mcpTokenStorePath(env));
+  const file = mcpTokenStorePath(env);
+  if (process.platform !== "win32" && lstatSync(file, { throwIfNoEntry: false }) === undefined) {
+    prepareSecretsHome(file);
+    return empty();
+  }
+  const raw = readPrivateFile(file);
   if (raw === undefined) return empty();
   let parsed: { servers?: unknown; generation?: unknown } | null;
   try { parsed = JSON.parse(raw); } catch { keepUnreadableOnWindows(forSave); return empty(); }
@@ -417,6 +423,10 @@ export function loadMcpOAuthReceipts(env: NodeJS.ProcessEnv = process.env): McpO
 
 function readReceipts(env: NodeJS.ProcessEnv, forSave: boolean): McpOAuthReceipt[] {
   const file = mcpOAuthReceiptsPath(env);
+  if (process.platform !== "win32" && lstatSync(file, { throwIfNoEntry: false }) === undefined) {
+    prepareSecretsHome(file);
+    return [];
+  }
   const raw = readPrivateFile(file);
   if (raw === undefined) return [];
   let parsed: unknown;

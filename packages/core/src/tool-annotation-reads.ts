@@ -226,3 +226,10 @@ export function syscallAnnotations(tool: ToolDefinition | undefined): ToolAnnota
   const annotations = toolAnnotationsRead(tool);
   return annotations === UNDETERMINED ? tool!.annotations : annotations;
 }
+
+/**
+ * The `executionOrder` the command line gives the tools it imports from MCP servers. A read-only call then runs alone,
+ * in the model's order, as with `serial`. Unlike `serial` it does not count as a change of state: the answer after such
+ * a read is streamed and checked like the answer after any other read.
+ */
+export const TOOL_EXECUTION_ORDER_IN_TURN = "in-turn";

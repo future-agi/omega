@@ -6,9 +6,11 @@ import { foundLoginName, foundLoginRows } from "../found-login-rows.js";
 import type { ReusableLoginVendor } from "../../reusable-login.js";
 import type { TuiModelOption, WithTheme } from "../types.js";
 import { ModelPickerRow } from "./ModelPicker.js";
+import { gettingStartedChecklist } from "../../getting-started-checklist.js";
 import { recommendedModelVendor } from "../../onboarding-model-picker.js";
 import { CONSENT_SHORTCUT_ARM_MS } from "../consent-gesture.js";
 import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.js";
+import { splitPickerChunk } from "../picker-input.js";
 import { terminalQuietBefore } from "../terminal-input-guard.js";
 import { TYPING_PAUSE_MS } from "../typing-pause.js";
 
@@ -410,6 +412,8 @@ export interface OnboardingWizardProps extends WithTheme {
   readonly onSkip: () => void;
   /** Text typed at the chooser that this overlay does not own — handed to the composer draft. */
   readonly onStrayInput?: (text: string) => void;
+  /** Backspace/Delete while the wizard is up: remove the last character of the kept draft. */
+  readonly onStrayErase?: () => void;
   readonly onCommand?: (line: string) => void;
   readonly initialState?: WizardState;
   /** The guide opened with the chat: a key in its first {@link CONSENT_SHORTCUT_ARM_MS} was pressed before it was on screen. */
@@ -463,7 +467,7 @@ export function onboardingModelStepWindow(
  * every screen; the model step reuses `ModelPickerRow` purely for display so no
  * second handler competes for keys.
  */
-export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin, onPickModel, onAddConnector, onInit, onFinish, onQuickStart, onSkip, onLogin, notice, onStepChange, columns, rows, onStrayInput, onCommand, initialState, onStateChange, openedItself = false, foundLogins = [], onStartWithLogin, messageWaits }: OnboardingWizardProps) {
+export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin, onPickModel, onAddConnector, onInit, onFinish, onQuickStart, onSkip, onLogin, notice, onStepChange, columns, rows, onStrayInput, onStrayErase, onCommand, initialState, onStateChange, openedItself = false, foundLogins = [], onStartWithLogin, messageWaits }: OnboardingWizardProps) {
   const [state, setRenderedState] = useState<WizardState>(initialState !== undefined ? { ...initialState, modeSel: ownRow(initialState) } : { mode: "choose", modeSel: 0, step: 0, modelSel: 0, connectorSel: 0 });
   // The key handler reads the LIVE state from a ref. `useInput` re-subscribes in a passive effect, so a
   // key arriving before that effect flushes (fast typing, a loaded machine) ran against the previous
@@ -504,7 +508,7 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
   loginRowsRef.current = foundLoginRows(loginRowsRef.current, onStartWithLogin !== undefined ? foundLogins : [], options);
   for (const login of loginRowsRef.current) if (!loginRowsShownAtRef.current.has(login)) loginRowsShownAtRef.current.set(login, Date.now());
 
-  useInput((ch, key) => {
+  const onKey = (ch: string, key: WizardKey): void => {
     const marker = carriesPasteMarker(ch);
     const pastePayload = pastingRef.current || marker;
     if (marker && /\[200~/.test(ch)) { pastingRef.current = true; }
@@ -516,6 +520,15 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
       return;
     }
     const current = stateRef.current;
+    // Ink reports terminal Backspace as `backspace` (and Delete as `delete`). These keys edit the
+    // draft the wizard has been keeping for the composer; they are never wizard actions. Preserve
+    // the typing barrier so erasing cannot turn a sentence into an accidental setup decision.
+    if ((key.backspace === true || key.delete === true) && key.meta !== true) {
+      // Erase the same character the composer drops, so Enter never sends text the user removed.
+      setState({ ...current, strayLine: Array.from(current.strayLine ?? "").slice(0, -1).join("") });
+      onStrayErase?.();
+      return;
+    }
     const currentMode: WizardMode = current.mode ?? "guided";
     const providerConfigured = currentMode === "choose"
       ? chooseConfiguredOption !== undefined
@@ -584,6 +597,20 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
       onSkip();
     } else if (effect.kind === "stray") {
       onStrayInput?.(effect.text);
+    }
+  };
+  useInput((ch, key) => {
+    // Backspace read together with other text erases the character in front of it. A single letter that
+    // starts the text may be a key of the wizard, so such text is read whole, and so is a paste.
+    const steps = pastingRef.current || carriesPasteMarker(ch) || /[\r\n]/u.test(ch) ? undefined : splitPickerChunk(ch);
+    const first = steps?.[0];
+    if (steps === undefined || (stateRef.current.typed !== true && first?.kind === "text" && first.text.length < 2)) {
+      onKey(ch, key);
+      return;
+    }
+    for (const step of steps) {
+      if (step.kind === "text") onKey(step.text, {});
+      else onKey("", { backspace: true });
     }
   });
 
@@ -903,28 +930,37 @@ function IndexStep({ theme }: WithTheme) {
 function ReadyStep({ theme, options }: WithTheme & { readonly options: readonly TuiModelOption[] }) {
   // S14: the step TITLE already carries the state — don't repeat it in the body. Lead with the action.
   const configured = options.some((o) => o.configured && o.vendor !== "echo");
-  if (!configured) {
-    // Onboarding never lies: without a model, the wrap-up says what remains, not "you're set".
-    return (
-      <Box flexDirection="column">
-        <Text color={theme.text}>{"one thing left: no AI model is connected yet."}</Text>
-        <Text color={theme.muted}>{"press "}
-          <Text color={theme.accentBright} bold>{"L"}</Text>
-          <Text color={theme.muted}>{" to log in now — or finish and type "}</Text>
-          <Text color={theme.accent}>{"/login"}</Text>
-          <Text color={theme.muted}>{" later."}</Text>
-        </Text>
-      </Box>
-    );
-  }
   return (
     <Box flexDirection="column">
-      <Box flexDirection="column">
-        <Text color={theme.text}>{"ask for anything — a fix, a feature, an investigation."}</Text>
-        <Text color={theme.muted}>{"type "}
-          <Text color={theme.accent}>{"/help"}</Text>
-          <Text color={theme.muted}>{" anytime to see commands."}</Text>
-        </Text>
+      {configured ? (
+        <Box flexDirection="column">
+          <Text color={theme.text}>{"ask for anything — a fix, a feature, an investigation."}</Text>
+          <Text color={theme.muted}>{"type "}
+            <Text color={theme.accent}>{"/help"}</Text>
+            <Text color={theme.muted}>{" anytime to see commands."}</Text>
+          </Text>
+        </Box>
+      ) : (
+        <Box flexDirection="column">
+          <Text color={theme.text}>{"one thing left: no AI model is connected yet."}</Text>
+          <Text color={theme.muted}>{"press "}
+            <Text color={theme.accentBright} bold>{"L"}</Text>
+            <Text color={theme.muted}>{" to log in now — or finish and type "}</Text>
+            <Text color={theme.accent}>{"/login"}</Text>
+            <Text color={theme.muted}>{" later."}</Text>
+          </Text>
+        </Box>
+      )}
+      <Box marginTop={1} flexDirection="column">
+        <Text color={theme.text}>{"getting started"}</Text>
+        {gettingStartedChecklist(configured).map((item) => (
+          <Text key={item.label} color={theme.muted}>
+            <Text color={item.complete ? theme.success : theme.dim}>{item.complete ? "✓" : "○"}</Text>
+            {` ${item.label} — `}
+            <Text color={theme.accent}>{item.command}</Text>
+          </Text>
+        ))}
+        <Text color={theme.dim}>{"Esc closes this checklist · /tour walks through it again."}</Text>
       </Box>
     </Box>
   );

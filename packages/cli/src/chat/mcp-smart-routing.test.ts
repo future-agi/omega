@@ -7,6 +7,7 @@ import { shapeChatToolSurfaceRequest } from "./deferred-tools-provider.js";
 import { discoverSkillFileInventory } from "./file-backed-inventory.js";
 import { loadChatMcpTools } from "./mcp-bridge.js";
 import {
+  chatSurfaceOperatorToolNames,
   computeMcpSmartRoutingPlan,
   MCP_SMART_ROUTING_TOOL_THRESHOLD
 } from "./mcp-tool-selection.js";
@@ -110,6 +111,52 @@ describe("Omega MCP v3.1 Smart Tool Routing (>12 tools progressive deferLoading)
     );
     expect(disabled.smartRouting?.active).toBe(false);
     expect(disabled.smartRouting?.eagerCount).toBe(20);
+  });
+
+  it("keeps the servers' own tools in the request, and defers the resource and prompt tools when all together pass the limit", async () => {
+    const load = (count: number, ownTools = 1) => loadChatMcpTools(
+      Array.from({ length: count }, (_, index) => ({ name: `srv${index + 1}`, command: "stub" })),
+      {
+        mcpClientFactory: () => ({
+          ...fakeMcpClient(ownTools),
+          async getServerCapabilities() { return { resources: {}, prompts: {} }; },
+          async listResources() { return [{ uri: "memo://a", name: "a" }]; },
+          async listPrompts() { return [{ name: "p" }]; }
+        })
+      }
+    );
+    const four = await load(4);
+    expect(four.smartRouting).toMatchObject({ active: false, countedMcpTools: 4, deferredCount: 0, eagerCount: 12 });
+    const five = await load(5, 2);
+    expect(five.tools).toHaveLength(20);
+    expect(five.smartRouting).toMatchObject({ active: true, countedMcpTools: 10, deferredCount: 10, eagerCount: 10 });
+    expect(five.smartRouting!.deferredToolNames.every((name) => /_mcp_(?:resources|prompts)$/u.test(name))).toBe(true);
+    expect(chatSurfaceOperatorToolNames({
+      mcpToolNames: five.tools.map((tool) => tool.name),
+      forgedToolNames: ["saved_workspace_tool"],
+      smartRouting: five.smartRouting!
+    })).toContain("saved_workspace_tool");
+    const thirteen = await load(13);
+    expect(thirteen.smartRouting).toMatchObject({ active: true, countedMcpTools: 13, deferredCount: 39, eagerCount: 0 });
+    // Servers with nothing but resources and prompts: none of it goes into every request.
+    const noOwnTools = await load(13, 0);
+    expect(noOwnTools.smartRouting).toMatchObject({ active: true, countedMcpTools: 0, deferredCount: 26, eagerCount: 0 });
+  });
+
+  it("defers persisted forged tools when the external catalog crosses the same threshold", () => {
+    const mcpNames = Array.from({ length: 13 }, (_, index) => `crm_tool_${index + 1}`);
+    const visible = chatSurfaceOperatorToolNames({
+      mcpToolNames: mcpNames,
+      forgedToolNames: ["saved_workspace_tool"],
+      smartRouting: { active: true, eagerToolNames: [] }
+    });
+    expect(visible).toEqual([]);
+
+    const small = chatSurfaceOperatorToolNames({
+      mcpToolNames: ["crm_search"],
+      forgedToolNames: ["saved_workspace_tool"]
+    });
+    expect(small).toEqual(["crm_search", "saved_workspace_tool"]);
   });
 
   it("reduces turn-1 prompt schema payload via deferred-tools-provider and loads deferred MCP tools on demand after tool_search", () => {

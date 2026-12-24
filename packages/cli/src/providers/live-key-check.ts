@@ -7,9 +7,10 @@
  * (key shapes taken out, the key it sent taken out by value); the caller masks them again before printing.
  */
 import { ANTHROPIC_MESSAGES_VERSION, globalModelFetch, normalizeOpenAIBaseUrl } from "@omega/core";
+import { hasUnfilledPart } from "../connect/configured-endpoint.js";
 import { VENDOR_PROFILES, normalizeAnthropicBaseUrl } from "../connect/vendor-metadata.js";
 import type { ConnectVendor } from "../connect/store.js";
-import { saysKeyRefused } from "../chat/auth-error-hint.js";
+import { saysKeyRefused } from "../chat/key-refused-words.js";
 import { keyRefusedSentence, MODEL_NETWORK_ERROR_DOCS, modelNetworkErrorSentence, vendorLabel, vendorReplyReason } from "../model-network-error.js";
 
 /** The vendors `--live` checks, each with its own endpoint: the only URL its key is sent to. */
@@ -154,7 +155,7 @@ export type VendorApiKeyVerification =
   | { readonly status: "verified"; readonly httpStatus: number; readonly url: string }
   | { readonly status: "rejected"; readonly httpStatus: number; readonly reason?: string; readonly url: string }
   | { readonly status: "offline"; readonly reason: string; readonly url?: string }
-  | { readonly status: "unsupported"; readonly reason: string };
+  | { readonly status: "unsupported"; readonly reason: string; readonly note?: string };
 
 /** Verification endpoint for a vendor's API key (OpenRouter uses /api/v1/key; others use their models endpoint). */
 export function vendorApiKeyCheckEndpoint(vendor: ConnectVendor): { readonly url: string; readonly authHeader: "anthropic" | "bearer" } | undefined {
@@ -171,6 +172,8 @@ export function vendorApiKeyCheckEndpoint(vendor: ConnectVendor): { readonly url
   if (profile === undefined || profile.keyless === true || profile.baseUrl === undefined || vendor === "gitlab") {
     return undefined; // GitLab: this address takes only a token exchanged at gitlab.com and would refuse a valid personal one
   }
+  // `https://{resource}.openai.azure.com` names no host: the key is not sent until the user's own address is known.
+  if (hasUnfilledPart(profile.baseUrl)) return undefined;
   return { url: `${normalizeOpenAIBaseUrl(profile.baseUrl)}/models`, authHeader: "bearer" };
 }
 
@@ -207,7 +210,9 @@ export async function verifyVendorApiKey(
 ): Promise<VendorApiKeyVerification> {
   const endpoint = vendorApiKeyCheckEndpoint(vendor);
   if (endpoint === undefined) {
-    return { status: "unsupported", reason: `${vendor} does not use a hosted API-key verification endpoint` };
+    const reason = `${vendor} has no fixed address its API key can be checked at`;
+    // A local server has none either, but a key is optional there; here the user should know the key was only stored.
+    return { status: "unsupported", reason, ...(hasUnfilledPart(VENDOR_PROFILES[vendor]?.baseUrl) ? { note: `The ${vendor} API key was not checked: ${reason}.` } : {}) };
   }
   const override = vendorBaseUrlOverride(vendor, options.env);
   if (override !== undefined) {
@@ -261,6 +266,6 @@ export async function verifyVendorApiKey(
 }
 
 /** Vendors whose `/models` answers 200 to a request without any key: there a 2xx says nothing about the key. */
-const PUBLIC_MODEL_LIST_VENDORS: ReadonlySet<ConnectVendor> = new Set<ConnectVendor>([
+export const PUBLIC_MODEL_LIST_VENDORS: ReadonlySet<ConnectVendor> = new Set<ConnectVendor>([
   "ai21", "aimlapi", "deepinfra", "featherless", "huggingface", "nvidia", "opencode", "poe", "sambanova", "sarvam"
 ]);

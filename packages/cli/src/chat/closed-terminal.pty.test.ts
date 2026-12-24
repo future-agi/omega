@@ -122,7 +122,8 @@ describe.skipIf(process.platform === "win32" || !existsSync(CLI))(
         expect(run.found).toBe(true);
         expect(run.ended).toBe(true);
         expect(run.stderr).not.toMatch(/EIO|Unhandled|\bat .*node:/u);
-        expect(run.code).toBe(0);
+        // The full screen sees that its input ended and leaves as for a hangup; the line prompt just ends.
+        expect(input.args.length === 0 ? [0, 129] : [0]).toContain(run.code);
       },
       180_000,
     );

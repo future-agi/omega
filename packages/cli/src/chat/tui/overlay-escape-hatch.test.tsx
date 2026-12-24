@@ -79,7 +79,7 @@ describe("terminal input escape hatch", () => {
     await vi.waitFor(() => expect(stopSpy).toHaveBeenCalledTimes(1));
   });
 
-  it("Ctrl-C twice exits while a turn is running: the first press interrupts, the second exits", async () => {
+  it("Ctrl-C stops a running turn and keeps the session; two more at the idle prompt exit", async () => {
     const queue: Array<() => void> = [];
     const controller = createMockTuiController({ schedule: (fn) => { queue.push(fn); } });
     const stopSpy = spyStop(controller);
@@ -93,6 +93,10 @@ describe("terminal input escape hatch", () => {
 
     stdin.write("\x03");
     await vi.waitFor(() => expect(interruptSpy).toHaveBeenCalledTimes(1));
+    expect(stopSpy).not.toHaveBeenCalled();
+    await tick();
+    stdin.write("\x03");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("press Ctrl-C again to exit"));
     expect(stopSpy).not.toHaveBeenCalled();
     stdin.write("\x03");
     await vi.waitFor(() => expect(stopSpy).toHaveBeenCalledTimes(1));

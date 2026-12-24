@@ -52,6 +52,7 @@ export const COMMAND_ALIASES: readonly string[] = [
   "speech-providers",
   "speech",
   "traces",
+  "receipts",
   "proofs",
   "pcl",
   "runtime-adapters",
@@ -191,7 +192,7 @@ export const WORD_HINTS: ReadonlyMap<string, string> = new Map(
     ["start begin tui cli repl shell interactive talk code open launch", CHAT],
     ["ask question query say tell hi hello hey what how why explain -p --print --prompt -q", ASK],
     [
-      "config configure configuration settings setting preferences set getstarted get-started getting-started quickstart",
+      "configure configuration settings setting preferences set getstarted get-started getting-started quickstart",
       SETUP,
     ],
     ["switch use select model-name", "To connect a model or choose another one, type: omega setup"],

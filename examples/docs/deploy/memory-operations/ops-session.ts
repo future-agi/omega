@@ -33,12 +33,16 @@ export class OpsSession {
   private readonly aliases = new Map<string, string>();
   private readonly counters = new Map<string, number>();
   private readonly bin: string;
+  private readonly home: string;
 
-  constructor() {
+  /** `ownHome`: HOME is a folder of its own, as on a real computer, so Omega's home files stay out of the session directory. */
+  constructor(options: { readonly ownHome?: boolean } = {}) {
     this.dir = mkdtempSync(path.join(tmpdir(), "omega-memory-ops-"));
     // `omega` on the PATH is this checkout's CLI, as the Installation page's shell function makes it.
     this.bin = path.join(this.dir, ".bin");
     mkdirSync(this.bin);
+    this.home = options.ownHome === true ? path.join(this.dir, ".home") : this.dir;
+    mkdirSync(this.home, { recursive: true });
     const shim = path.join(this.bin, "omega");
     writeFileSync(shim, `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(OMEGA_CLI)} "$@"\n`);
     chmodSync(shim, 0o755);
@@ -66,7 +70,7 @@ export class OpsSession {
       encoding: "utf8",
       env: {
         PATH: `${this.bin}${path.delimiter}${process.env.PATH ?? "/usr/bin:/bin"}`,
-        HOME: this.dir,
+        HOME: this.home,
         OMEGA_NO_UPDATE_CHECK: "1",
         OMEGA_TELEMETRY: "0",
         NO_COLOR: "1",

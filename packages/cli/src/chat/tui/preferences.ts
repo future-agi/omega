@@ -13,7 +13,7 @@ import {
 } from "./theme.js";
 import { applySkin, DEFAULT_SKIN_NAME, resolveSkin, SKIN_NAMES } from "./skin.js";
 import { DEFAULT_MOTION_LEVEL, MOTION_LEVELS, resolveMotionLevel, type MotionLevel } from "./motion.js";
-import { loadPersistedThemeFromConfig, savePersistedThemeToConfig } from "./themes.js";
+import { loadPersistedThemeFromConfig } from "./themes.js"; import { savePersistedThemeToConfig } from "./theme-config-write.js";
 
 /**
  * W1-06 — durable terminal preferences. `/theme`, `/skin`, `/indicator`, `/vim`, and `/verbose`
@@ -40,6 +40,8 @@ export interface TuiPreferences {
   readonly vim?: boolean;
   /** `/verbose` output mode (full tool output + thinking). */
   readonly verbose?: boolean;
+  /** `/focus` answer-first transcript projection. */
+  readonly focus?: boolean;
   /** W2-12 — animation motion level (one of {@link MOTION_LEVELS}). `off` = the `/access` calm surface. */
   readonly motion?: string;
   /** Compact grouped tool progress blocks in the TUI (default true). */
@@ -47,8 +49,9 @@ export interface TuiPreferences {
   /** Rotating footer tips strip in interactive chat (default true). */
   readonly tips?: boolean;
   /**
-   * Keep the terminal's own (hardware) cursor visible at the composer's insertion point, so screen
-   * magnifiers and readers that follow the cursor can track typing. `/access on` turns it on.
+   * Keep the terminal's own (hardware) cursor visible at the composer's insertion point, so IME
+   * candidate windows, screen magnifiers and readers that follow the cursor track typing. It is on
+   * by default; `/ime off` turns it off and `/access on` still turns it on as part of that profile.
    */
   readonly hardwareCursor?: boolean;
   /**
@@ -91,7 +94,7 @@ export function sanitizeTuiPreferences(raw: unknown): TuiPreferences {
   }
   const input = raw as Record<string, unknown>;
   const out: {
-    theme?: string; skin?: string; indicator?: string; vim?: boolean; verbose?: boolean; motion?: string; progressGrouping?: boolean; tips?: boolean;
+    theme?: string; skin?: string; indicator?: string; vim?: boolean; verbose?: boolean; focus?: boolean; motion?: string; progressGrouping?: boolean; tips?: boolean;
     hardwareCursor?: boolean; backgrounds?: Record<string, "light" | "dark">;
   } = {};
   if (typeof input.theme === "string" && TUI_THEME_NAMES.includes(input.theme.toLowerCase())) {
@@ -108,6 +111,9 @@ export function sanitizeTuiPreferences(raw: unknown): TuiPreferences {
   }
   if (typeof input.verbose === "boolean") {
     out.verbose = input.verbose;
+  }
+  if (typeof input.focus === "boolean") {
+    out.focus = input.focus;
   }
   if (typeof input.motion === "string" && MOTION_LEVELS.includes(input.motion.toLowerCase() as MotionLevel)) {
     out.motion = input.motion.toLowerCase();
@@ -136,8 +142,17 @@ export function sanitizeTuiPreferences(raw: unknown): TuiPreferences {
 }
 
 /** The real store: a small owner-only JSON file. Missing/corrupt file → defaults, never an error. */
-export function fileTuiPreferencesStore(filePath = tuiPreferencesFilePath()): TuiPreferencesStore {
-  const omegaDirEnv: NodeJS.ProcessEnv = { OMEGA_HOME: path.dirname(filePath) };
+export function fileTuiPreferencesStore(
+  filePath = tuiPreferencesFilePath(),
+  env: NodeJS.ProcessEnv = process.env,
+): TuiPreferencesStore {
+  // OMEGA_THEME is a launch-only override. Keep the rest of env for config resolution, but anchor
+  // the persisted config beside the preferences file when callers provide an explicit path.
+  const omegaDirEnv: NodeJS.ProcessEnv = { ...env, OMEGA_HOME: path.dirname(filePath) };
+  const launchTheme = env["OMEGA_THEME"]?.trim().toLowerCase();
+  const launchThemeOverride = launchTheme !== undefined && TUI_THEME_NAMES.includes(launchTheme)
+    ? launchTheme
+    : undefined;
   // The raw on-disk object (not sanitized): unknown keys a newer binary wrote must survive a save.
   const readRaw = (): Record<string, unknown> => {
     try {
@@ -154,6 +169,11 @@ export function fileTuiPreferencesStore(filePath = tuiPreferencesFilePath()): Tu
     persistent: true,
     load: () => {
       const sanitized = sanitizeTuiPreferences(readRaw());
+      // An environment override must win over a saved TUI choice, otherwise separate sessions
+      // cannot be visually distinguished. It is intentionally not written back by save below.
+      if (launchThemeOverride !== undefined) {
+        return { ...sanitized, theme: launchThemeOverride };
+      }
       if (sanitized.theme === undefined) {
         const configTheme = loadPersistedThemeFromConfig(omegaDirEnv);
         if (configTheme !== undefined && TUI_THEME_NAMES.includes(configTheme)) {
@@ -167,11 +187,16 @@ export function fileTuiPreferencesStore(filePath = tuiPreferencesFilePath()): Tu
         // Read-merge-write: re-read the CURRENT file so another session's save between this
         // session's mount and now is kept — only the keys being saved are overwritten.
         const sanitized = sanitizeTuiPreferences(prefs);
-        const next = { ...readRaw(), ...sanitized };
+        // App persistence passes the complete in-memory preference set. Do not turn a launch-only
+        // OMEGA_THEME value into a durable choice when another preference is saved.
+        const persisted = launchThemeOverride !== undefined && sanitized.theme === launchThemeOverride
+          ? Object.fromEntries(Object.entries(sanitized).filter(([key]) => key !== "theme")) as TuiPreferences
+          : sanitized;
+        const next = { ...readRaw(), ...persisted };
         ensurePrivateOmegaDir(path.dirname(filePath));
         writeFileSync(filePath, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
-        if (sanitized.theme !== undefined) {
-          savePersistedThemeToConfig(sanitized.theme, omegaDirEnv);
+        if (persisted.theme !== undefined) {
+          savePersistedThemeToConfig(persisted.theme, omegaDirEnv);
         }
         return true;
       } catch {
@@ -204,11 +229,13 @@ export interface SeededTuiAppearance {
   readonly spinnerFrames: readonly string[];
   readonly vimEnabled: boolean;
   readonly verbose: boolean;
+  /** Whether `/focus` keeps the answer-first projection across launches (absent means off). */
+  readonly focus?: boolean;
   /** W2-12 — the saved animation motion level (default full). */
   readonly motionLevel: MotionLevel;
   readonly progressGrouping: boolean;
   readonly tips: boolean;
-  /** Whether the hardware cursor is kept visible at the composer's insertion point (default off). */
+  /** Whether the hardware cursor is kept visible at the composer's insertion point (default on for IME support). */
   readonly hardwareCursor: boolean;
 }
 
@@ -248,10 +275,11 @@ export function seedTuiAppearance(
     spinnerFrames: sane.indicator !== undefined ? resolveSpinnerFrames(sane.indicator) : TUI_SPINNER_FRAMES,
     vimEnabled: (sane.vim ?? options.configVim?.()) === true,
     verbose: sane.verbose === true,
+    ...(sane.focus === true ? { focus: true } : {}),
     motionLevel: sane.motion !== undefined ? resolveMotionLevel(sane.motion) : DEFAULT_MOTION_LEVEL,
     progressGrouping: sane.progressGrouping !== false,
     tips: sane.tips !== false,
-    hardwareCursor: sane.hardwareCursor === true,
+    hardwareCursor: sane.hardwareCursor !== false,
   };
 }
 

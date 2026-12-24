@@ -9,6 +9,7 @@ import {
   newerUserDataWarning,
   OMEGA_USER_DATA_SCHEMA_VERSION
 } from "./user-data-migration.js";
+import { recordDirectoryTrustDecision } from "./chat/directory-trust.js";
 import { cliVersion, isNewerRelease } from "./cli-version.js";
 import { OmegaConnectStore } from "./connect/store.js";
 import { createTrajectDbBridge } from "./chat/trajectdb-bridge.js";
@@ -117,6 +118,7 @@ describe("automatic ~/.omega/ and workspace .omega/ user-data migration (v1.0.0/
     // Run automatic migration (first invocation)
     const env: NodeJS.ProcessEnv = { ...process.env, OMEGA_HOME: omegaHome };
     const notices: string[] = [];
+    recordDirectoryTrustDecision({ workspaceRoot: workspace, decision: "trusted", sessionId: "test", env }); // project files change only in a trusted folder
     const first = await ensureOmegaUserDataMigrated({
       env,
       workspaceRoot: workspace,
@@ -263,6 +265,24 @@ describe("automatic ~/.omega/ and workspace .omega/ user-data migration (v1.0.0/
       const list = Array.isArray(parsed) ? parsed : (parsed.records ?? []);
       expect(list.map((r) => r.id)).toContain(cliMemId);
       expect(list.map((r) => r.content)).toContain("Remembered from Omega v1.0.1");
+    } finally {
+      if (prevHome === undefined) delete process.env.OMEGA_HOME;
+      else process.env.OMEGA_HOME = prevHome;
+    }
+  });
+
+  it("migrates before a flag-first run and skips a first word no command spells, which is refused as unknown", async () => {
+    const root = mkTemp("omega-upgrade-first-word-");
+    const prevHome = process.env.OMEGA_HOME;
+    try {
+      for (const [first, migrates] of [["--continue", true], ["-p", true], ["9lives", false], ["Chat", false], ["./agent.ts", false]] as const) {
+        const omegaHome = path.join(root, `home-${encodeURIComponent(first)}`);
+        mkdirSync(omegaHome, { recursive: true, mode: 0o700 });
+        writeFileSync(path.join(omegaHome, "config.json"), JSON.stringify({ backend: "openai" }), { mode: 0o600 });
+        process.env.OMEGA_HOME = omegaHome;
+        await expect(main([first])).rejects.toThrow(`Unknown command: ${first}`);
+        expect(existsSync(path.join(omegaHome, "state-version.json")), first).toBe(migrates);
+      }
     } finally {
       if (prevHome === undefined) delete process.env.OMEGA_HOME;
       else process.env.OMEGA_HOME = prevHome;

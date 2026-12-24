@@ -5,11 +5,13 @@
  * construction. `--json` emits an `omega-doctor-report/v1` document for support bundles.
  */
 import { existsSync } from "node:fs";
-import path from "node:path";
+import path from "node:path"; import { ShellResolutionError, resolveShell } from "@omega/core";
 import { CONNECT_VENDORS, vendorEnvApiKey } from "../connect/vendor-metadata.js";
-import { connectStorePath } from "../connect/store.js";
+import { noteSavedProfileHome, savedKeyStore } from "../chat/key-stores.js";
+import { resolveGatewayAuthPath } from "../gateway-auth-store.js";
+import { providerStorePath } from "../providers/provider-store.js";
 import { updateCheckCachePath } from "../update/start-notice.js";
-import { mergeChatConfigs, pickChatConfig, projectChatConfigPath, userChatConfigPath } from "../chat/config.js";
+import { projectChatConfigPath, readChatConfigScopes, resolveChatProfileEnvironment, userChatConfigPath } from "../chat/config.js";
 import { hasFlag, writeOut } from "../chat/utils.js";
 import type { ChatCommandIo } from "../chat/types.js";
 import {
@@ -22,7 +24,7 @@ import {
   type DoctorChatConfig,
   type DoctorChatConfigSources,
   type DoctorJsonFile,
-  type DoctorMcpEntry,
+  type DoctorMcpEntry, type DoctorShell,
   type DoctorStatus
 } from "./checks.js";
 import { applyChatBackendFix } from "./fixes.js";
@@ -48,7 +50,7 @@ function readJsonFile(file: string): DoctorJsonFile {
     }
     return { exists: true, parseError: "not a JSON object" };
   } catch (error) {
-    return { exists: true, parseError: error instanceof Error ? error.message : String(error) };
+    return { exists: true, parseError: jsonReadErrorText(error) };
   }
 }
 
@@ -66,16 +68,16 @@ function rawMcpServers(parsed: Record<string, unknown> | undefined): readonly Do
 }
 
 /** Is `command` resolvable — an existing path, or a bare name found on PATH? */
-function commandOnPath(command: string, env: NodeJS.ProcessEnv): boolean {
+export function commandOnPath(command: string, env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform, exists: (file: string) => boolean = existsSync): boolean {
   const trimmed = command.trim();
-  if (trimmed.length === 0) {
-    return false;
-  }
+  if (trimmed.length === 0) return false;
+  // Windows programs have an extension that people leave out: `node` is node.exe, `npx` is npx.cmd.
+  if (platform === "win32") return onWindowsPath(trimmed, env, exists);
   if (trimmed.includes("/") || trimmed.includes(path.sep)) {
-    return existsSync(trimmed);
+    return exists(trimmed);
   }
   const dirs = (env.PATH ?? "").split(path.delimiter).filter((dir) => dir.length > 0);
-  return dirs.some((dir) => existsSync(path.join(dir, trimmed)));
+  return dirs.some((dir) => exists(path.join(dir, trimmed)));
 }
 
 export interface CollectedDoctorChecks {
@@ -96,16 +98,19 @@ export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: strin
   // W2-16 moved the update-notice cache to the per-user `~/.omega/update-check.json` (start-notice
   // owns the path); measuring the old workspace copy would always report "none yet".
   const updateCacheFile = readJsonFile(updateCheckCachePath(env));
-  const connectStore = readJsonFile(connectStorePath(env));
+  const connectPath = savedKeyStore(env).file;
+  const connectStore = readJsonFile(connectPath);
+  const providerPath = env["OMEGA_PROVIDERS_FILE"]?.trim() ? providerStorePath(env) : path.join(path.dirname(connectPath), "providers.json");
+  const providerStore = readJsonFile(providerPath);
+  const authPath = resolveGatewayAuthPath(env);
+  const authStore = readJsonFile(authPath);
   const creds = connectStore.parsed?.["credentials"];
   const configuredVendors = creds !== null && typeof creds === "object" ? Object.keys(creds as Record<string, unknown>) : [];
   const envFallbackVendors = CONNECT_VENDORS.filter((vendor) => vendorEnvApiKey(vendor, env) !== undefined);
-  // Match chat/config.ts's loader: validate each scope, then merge user followed by project.
-  // Reuse the pure merge rather than the startup loader, which can migrate/write project files.
-  const user = pickChatConfig(userConfigFile.parsed);
-  const project = pickChatConfig(chatConfigFile.parsed);
+  // What the chat reads, with its warnings. Not the startup loader, which can migrate/write project files.
+  const { user, project, config: mergedChatConfig, diagnostics: configWarnings } = readChatConfigScopes(workspaceRoot, env);
   const chatConfig: DoctorChatConfig | undefined = userConfigFile.parsed !== undefined || chatConfigFile.parsed !== undefined
-    ? mergeChatConfigs(user, project).config
+    ? mergedChatConfig
     : undefined;
   // Backend/model are scalar overrides in mergeChatConfigs. Attribute the selected value, not
   // the last file read or a truthy fallback: even an explicit empty string belongs to its file.
@@ -120,18 +125,24 @@ export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: strin
   const userMcpEntries = rawMcpServers(userConfigFile.parsed);
   const results = applyDoctorMcpRemoteState(runDoctorChecks({
     nodeVersion: process.version,
+    platform: process.platform,
     configuredVendors,
     envFallbackVendors,
     ...(chatConfig !== undefined ? { chatConfig } : {}),
     chatConfigFile,
     userConfigFile,
+    configWarnings: [...resolveChatProfileEnvironment(workspaceRoot, env).diagnostics, ...configWarnings].filter((warning) => warning.path !== "mcpServers"), // the MCP config row says it
     updateCacheFile,
     connectStoreFile: connectStore,
+    additionalCredentialStores: [
+      { path: providerPath, file: providerStore },
+      { path: authPath, file: authStore }
+    ],
     mcp: {
       ...(userMcpEntries !== undefined ? { entries: userMcpEntries } : {}),
       projectDeclared: rawMcpServers(chatConfigFile.parsed)?.length ?? 0
     },
-    commandOnPath: (command) => commandOnPath(command, env),
+    commandOnPath: (command) => commandOnPath(command, env), shell: chosenShell(env),
     now: Date.now(), ...(browser !== undefined ? { browser } : {})
   }).map((result): DoctorCheckResult => {
     if (result.id !== "chat-backend" && result.id !== "backend-vendor") {
@@ -213,6 +224,7 @@ export async function runDoctorCommand(
   const online = hasFlag(args, "--online");
   const json = hasFlag(args, "--json");
 
+  noteSavedProfileHome(env, io.stderr ?? process.stderr);
   let { results, chatConfigPath } = collectMachineDoctorChecks(env, workspaceRoot, io, await doctorBrowserProbe(env));
   const fixable = results.filter((r): r is DoctorCheckResult & { fix: NonNullable<DoctorCheckResult["fix"]> } => r.fix !== undefined);
 
@@ -319,7 +331,7 @@ async function runDoctorMachineOrServer(
 
 const TOKEN_FILE_VARIABLE = "OMEGA_RUNS_TOKEN_FILE";
 
-import { ownField } from "../own-fields.js";
+import { ownField } from "../own-fields.js"; import { jsonReadErrorText } from "../json-read-error.js";
 import { UsageError } from "../runs-remote.js";
 import { formatServerReport, runServerChecks, splitServerArguments, timeoutSeconds, type ServerArguments } from "./server-checks.js";
 
@@ -401,7 +413,7 @@ export async function runDoctorCli(
   return args[0] === "sandbox" ? runDoctorSandboxCommand(args.slice(1), io) : runDoctorMachineOrServer(args, io);
 }
 
-import { OmegaConnectStore, type ConnectVendor } from "../connect/store.js";
+import type { ConnectVendor } from "../connect/store.js";
 import { verifyVendorApiKey } from "../providers/live-key-check.js";
 
 /** Verify configured/env API keys online for `omega doctor --online` without leaking secrets. */
@@ -415,7 +427,7 @@ async function applyDoctorOnlineCredentialChecks(
   const current = results[idx]!;
   if (current.status === "fail" || current.measured === "none connected") return results;
 
-  const store = new OmegaConnectStore({ env });
+  const store = savedKeyStore(env);
   const loaded = await store.load().catch(() => undefined);
   const candidates: Array<{ readonly vendor: ConnectVendor; readonly key: string }> = [];
   const seen = new Set<string>();
@@ -506,7 +518,7 @@ function collectMachineDoctorChecks(
       fixHint: "omega doctor sandbox"
     };
   }
-  return row === undefined ? collected : { ...collected, results: [...collected.results, row] };
+  const extraRows = [row, collectGatewayAccessDoctorCheck(env)].filter((r): r is DoctorCheckResult => r !== undefined); return extraRows.length === 0 ? collected : { ...collected, results: [...collected.results, ...extraRows] };
 }
 
 /**
@@ -534,7 +546,33 @@ function withFoundLoginLine(rows: readonly string[], env: NodeJS.ProcessEnv): re
 // Imported last (imports are hoisted) so the line numbers the docs cite above are unchanged.
 import { foundLoginDoctorLine } from "../found-logins.js";
 import type { DoctorBrowserProbe } from "./checks.js";
+import { collectGatewayAccessDoctorCheck } from "./access-control.js";
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { readJsonFileSync } from "../json-file.js";
 import { applyDoctorMcpRemoteState, applyDoctorOnlineMcpChecks } from "./mcp-sign-in.js";
+
+/**
+ * Whether Windows finds `command`: the name with each PATHEXT extension, and as it is when it already has one, in the
+ * PATH folders. Only full folder paths count, so a file in the current folder is never taken for an installed program.
+ */
+function onWindowsPath(command: string, env: NodeJS.ProcessEnv, exists: (file: string) => boolean): boolean {
+  // Windows writes it `Path`, and a copied environment object no longer ignores the case.
+  const read = (name: string): string => Object.entries(env).find(([key]) => key.toUpperCase() === name)?.[1] ?? "";
+  const extensions = (read("PATHEXT") || ".COM;.EXE;.BAT;.CMD").split(";").filter((extension) => extension.length > 0);
+  const extended = extensions.map((extension) => `${command}${extension}`);
+  if (/[\\/:]/.test(command)) return [command, ...extended].some(exists);
+  const names = path.win32.extname(command).length > 0 ? [command, ...extended] : extended;
+  return read("PATH").split(";").filter((dir) => path.win32.isAbsolute(dir)).some((dir) => names.some((name) => exists(path.win32.join(dir, name))));
+}
+
+/** The shell chat runs command lines with, found by chat's own lookup. */
+export function chosenShell(env: NodeJS.ProcessEnv): DoctorShell {
+  try {
+    return { executable: resolveShell({ env }).executable };
+  } catch (error) {
+    if (!(error instanceof ShellResolutionError)) throw error;
+    if (error.source === "default") return { error: "bash was not found", fixHint: "install Git for Windows (winget install --id Git.Git)" };
+    return { fixHint: "set OMEGA_SHELL to the path of bash.exe, or unset it to use bash", error: `OMEGA_SHELL is ${error.candidate}, which ${error.code === "unsupported" ? "is not bash or zsh" : "was not found"}` };
+  }
+}

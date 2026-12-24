@@ -472,7 +472,7 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
     });
     try {
       const refusalMsg =
-        "Sandbox command is refused: the Linux mount namespace's socket census of /run, /var/run and /tmp stopped at its entry limit, so a host socket could be left reachable.";
+        "Sandbox command is refused: the Linux mount namespace's socket census of /run, /var/run and /tmp could not be completed, so a host socket could be left reachable. Cause: \"/tmp\": the socket census stopped after 100000 entries, so a socket beyond them is not hidden.";
       expect(toolRt.getShellReadinessFailure?.()).toBeUndefined();
       const failure = {
         reason: refusalMsg,
@@ -590,6 +590,7 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
 
       const doctorSandboxReport: DoctorSandboxReport = {
         protocol: "omega-doctor-sandbox/v1",
+        shell: { available: true, description: "bash (bash, from default)" },
         networkNone: {
           enforceable: true,
           mechanism: "unshare",
@@ -815,6 +816,7 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
       storePath: path.join(ws, "trajectories.jsonl"),
       env: {
         OMEGA_TRAJECTDB_URL: `http://127.0.0.1:${port}`,
+        OMEGA_HOME: ws,
       },
     });
 
@@ -844,6 +846,7 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
       storePath: path.join(deadWs, "trajectories.jsonl"),
       env: {
         OMEGA_TRAJECTDB_URL: "http://127.0.0.1:1",
+        OMEGA_HOME: deadWs,
       },
     });
     await deadBridge.recordTurn({

@@ -52,7 +52,7 @@ The most human-shaped code, the activation store, is used by the embodied-memory
 
 <details><summary>Source</summary>
 
-The hybrid ranking law: `packages/memory/src/stores/memory.ts:15031-15047`. The team-memory gate's recall: `packages/memory/src/service/gate.ts:1-20`. The activation store's own description: `packages/core/src/brain-memory.ts:1-35`.
+The hybrid ranking law: `packages/memory/src/stores/memory.ts:14040-14056`. The team-memory gate's recall: `packages/memory/src/service/gate.ts:1-20`. The activation store's own description: `packages/core/src/brain-memory.ts:1-35`.
 
 </details>
 
@@ -117,7 +117,7 @@ The embedding side travels with the text: `packages/memory/src/embedding.ts:40-6
 
 <details><summary>Source</summary>
 
-`MemoryKind`: `packages/memory/src/types.ts:281`. The event kinds: `packages/memory/src/event-log/types.ts:17-25`. The kind boost defaults to 0: `packages/memory/src/stores/memory.ts:15031`.
+`MemoryKind`: `packages/memory/src/types.ts:281`. The event kinds: `packages/memory/src/event-log/types.ts:17-25`. The kind boost defaults to 0: `packages/memory/src/stores/memory.ts:14040`.
 
 </details>
 
@@ -141,7 +141,7 @@ Recorded on 2026-08-08: HUMAN-MEMORY-GIST-2026-08-08.md.
 
 <details><summary>Source</summary>
 
-The gist text and rescue: `packages/memory/src/memory-gist.ts:81`, `packages/memory/src/memory-gist.ts:162`, `packages/memory/src/memory-gist.ts:200`, `packages/memory/src/memory-gist.ts:291`; the side index: `packages/memory/src/stores/memory.ts:529-543`. The evidence classes and weights: `packages/memory/src/read/decay.ts:51-56`, `packages/memory/src/read/decay.ts:71-82`.
+The gist text and rescue: `packages/memory/src/memory-gist.ts:81`, `packages/memory/src/memory-gist.ts:162`, `packages/memory/src/memory-gist.ts:200`, `packages/memory/src/memory-gist.ts:291`; the side index: `packages/memory/src/stores/memory.ts:581-595`. The evidence classes and weights: `packages/memory/src/read/decay.ts:51-56`, `packages/memory/src/read/decay.ts:71-82`.
 
 </details>
 

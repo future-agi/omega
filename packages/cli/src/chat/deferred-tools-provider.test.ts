@@ -4,13 +4,15 @@ import { CHAT_AGENT_ID } from "./agent-runtime.js";
 import {
   CHAT_TOOL_SURFACE_AGENT_ID,
   chatToolSurfaceLoad,
+  promptSectionHash,
+  withLoadedInstructions,
   compactConversationalSystemPrompt,
   createDeferredToolsProvider,
   shapeChatToolSurfaceRequest,
   toolSearchResultNames,
 } from "./deferred-tools-provider.js";
 import { decideOrganismWorkflowChoice } from "./organism-workflow-choice.js";
-import { resolveChatToolSurface, CHAT_ORGANISM_FAMILY_TOOL_NAMES } from "./tool-surface.js";
+import { resolveChatToolSurface, CHAT_ORGANISM_FAMILY_TOOL_NAMES, updateMcpToolDeferral } from "./tool-surface.js";
 import { chatWorkflowStatusInspectionControlMessage } from "./workflow-status-inspection-control.js";
 import {
   chatWorkflowTurnRouteControlMessage,
@@ -28,6 +30,7 @@ const DEFERRED = [
   "safety_status",
   "extract_pdf",
   "file_search",
+  "video_transcript",
 ];
 const MCP = ["github_create_issue"];
 const INVENTORY = [...CORE, ...DEFERRED, ...MCP];
@@ -67,6 +70,43 @@ const loadedGuidanceText = (req: ModelRequest): string =>
     .map((m) => String(m.content))
     .join("\n");
 
+describe("prompt section reuse", () => {
+  it("hashes exact section bytes deterministically", () => {
+    expect(promptSectionHash("# Tools\nUse `safety_status`."))
+      .toBe(promptSectionHash("# Tools\nUse `safety_status`."));
+    expect(promptSectionHash("# Tools\nUse `safety_status`."))
+      .not.toBe(promptSectionHash("# Tools\nUse `workflow_status`."));
+  });
+
+  it("deduplicates repeated lines and replaces superseded loaded-tool guidance", () => {
+    const first = withLoadedInstructions([
+      { role: "system", content: "SYSTEM" },
+      { role: "developer", content: "# Loaded tools\nold guidance" },
+      { role: "developer", content: "# Loaded tools\nold guidance" },
+      { role: "user", content: "status" },
+    ], ["new guidance", "new guidance"]);
+
+    expect(first).toHaveLength(3);
+    const loaded = first[1]!;
+    expect(loaded.role).toBe("developer");
+    expect(loaded.content).toBe("# Loaded tools\nnew guidance");
+    expect(loaded.metadata).toMatchObject({
+      omegaPromptSections: {
+        protocol: "omega-prompt-sections/v0",
+        hashes: [promptSectionHash("new guidance")],
+        sizes: ["new guidance".length],
+      },
+    });
+
+    const same = withLoadedInstructions(first, ["new guidance", "new guidance"]);
+    expect(same).toEqual(first);
+    expect(withLoadedInstructions(first, [])).toEqual([
+      { role: "system", content: "SYSTEM" },
+      { role: "user", content: "status" },
+    ]);
+  });
+});
+
 describe("chat tool surface: default request", () => {
   it("keeps a trivial first turn lean while retaining tool discovery", () => {
     const shaped = shapeChatToolSurfaceRequest(request([{ role: "user", content: "hello" }]), surface);
@@ -99,12 +139,26 @@ describe("chat tool surface: default request", () => {
     expect(names(trivial)).toEqual(["tool_search", ...MCP, "omega_expand"]);
   });
 
+  it("loads video_transcript when the user supplies a YouTube URL", () => {
+    const shaped = shapeChatToolSurfaceRequest(request([
+      { role: "user", content: "Summarize https://www.youtube.com/watch?v=dQw4w9WgXcQ" },
+    ]), surface);
+    expect(names(shaped)).toContain("video_transcript");
+  });
+
   it("agrees with the agent id the chat agent is built with", () => {
     expect(CHAT_TOOL_SURFACE_AGENT_ID).toBe(CHAT_AGENT_ID);
   });
 });
 
 describe("chat tool surface: discovery", () => {
+  it("sends create_visualization only once it was found, and never in a one-shot run", () => {
+    const tools = ["shell", "tool_search", "create_visualization"].map((name) => ({ name }));
+    for (const oneShot of [false, true]) {
+      expect(resolveChatToolSurface({ env: {}, tools, oneShot }).deferred.has("create_visualization")).toBe(true);
+    }
+  });
+
   it("loads a tool a tool_search result offered and adds its operating guidance", () => {
     const shaped = shapeChatToolSurfaceRequest(request([
       { role: "user", content: "What is the approval posture?" },
@@ -185,6 +239,15 @@ describe("chat tool surface: discovery", () => {
     const base = shapeChatToolSurfaceRequest(request([{ role: "user", content: "Fix the off-by-one in src/range.ts" }]), surface);
     const loaded = shapeChatToolSurfaceRequest(request([{ role: "user", content: "run safety_status first" }]), surface);
     expect(names(loaded)).toEqual([...names(base), "safety_status"]);
+  });
+
+  it("is idempotent when a provider wrapper shapes an already-shaped request", () => {
+    const once = shapeChatToolSurfaceRequest(request([{ role: "user", content: "run safety_status first" }]), surface);
+    const twice = shapeChatToolSurfaceRequest(once, surface);
+    expect(twice.messages).toEqual(once.messages);
+    expect(twice.messages.filter((message) =>
+      message.role === "developer" && typeof message.content === "string" && message.content.startsWith("# Loaded tools")
+    )).toHaveLength(1);
   });
 
   it("does not pull the task-tree family in because a read-only status tool was used", () => {
@@ -307,6 +370,63 @@ describe("chat tool surface: pass-through", () => {
   it("leaves a pass the host narrowed on purpose alone", () => {
     const narrowed = request(plain, { agent: { id: CHAT_AGENT_ID, name: "c", instructions: "", model: "f", tools: ["browser_open", "file_read"] } });
     expect(shapeChatToolSurfaceRequest(narrowed, surface)).toBe(narrowed);
+  });
+
+  it("follows MCP servers that join and leave, also in a turn that began before", () => {
+    const late = ["late_a", "late_b"];
+    const live = resolveChatToolSurface({
+      env: {},
+      tools: INVENTORY.map((name) => ({ name })),
+      alwaysVisibleToolNames: MCP,
+    });
+    const shown = (inventory: readonly string[], messages: ModelRequest["messages"] = plain) =>
+      shapeChatToolSurfaceRequest(
+        request(messages, {
+          agent: { id: CHAT_AGENT_ID, name: "c", instructions: "", model: "f", tools: [...inventory] },
+          tools: inventory.map(schema),
+        }),
+        live,
+      ).tools.map((tool) => tool.name);
+    const list = [{ role: "user" as const, content: "list the files" }];
+    const usual = shown(INVENTORY, list);
+    expect(usual).not.toContain("browser_open");
+
+    updateMcpToolDeferral(live, late, { active: true, deferredToolNames: late });
+    expect(shown([...INVENTORY, ...late], list)).toEqual(usual);
+    expect(shown(INVENTORY, list), "a turn that began before they joined").toEqual(usual);
+    const searched = [
+      ...list,
+      { role: "assistant" as const, content: "", toolCalls: [{ id: "s", name: "tool_search", arguments: {} }] },
+      { role: "tool" as const, toolCallId: "s", name: "tool_search", content: JSON.stringify({ results: [{ name: "late_b" }] }) },
+    ];
+    expect(shown([...INVENTORY, ...late], searched)).toEqual([...usual, "late_b"]);
+
+    updateMcpToolDeferral(live, [], undefined);
+    expect(shown(INVENTORY, list), "after they left").toEqual(usual);
+    updateMcpToolDeferral(live, late, { active: false, deferredToolNames: [] });
+    expect(shown([...INVENTORY, ...late], list)).toEqual([...usual, ...late]);
+  });
+
+  it("withholds late tools when nothing was withheld at the start", async () => {
+    let seen: readonly string[] = [];
+    const provider: ModelProvider = {
+      id: "p",
+      supports: ["text"],
+      generate: async (sent) => {
+        seen = sent.tools.map((tool) => tool.name);
+        return { content: "" };
+      },
+    };
+    const live = resolveChatToolSurface({ env: {}, tools: [{ name: "file_read" }] });
+    expect(live.deferred.size).toBe(0);
+    const wrapped = createDeferredToolsProvider(provider, live);
+    updateMcpToolDeferral(live, ["late_a"], { active: true, deferredToolNames: ["late_a"] });
+    const tools = ["file_read", "late_a"];
+    await wrapped.generate(request([{ role: "user", content: "read it" }], {
+      agent: { id: CHAT_AGENT_ID, name: "c", instructions: "", model: "f", tools },
+      tools: tools.map(schema),
+    }));
+    expect(seen).toEqual(["file_read"]);
   });
 
   it("returns the provider unchanged on the full surface", () => {

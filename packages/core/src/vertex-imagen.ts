@@ -55,12 +55,12 @@ export interface ImageProvider {
 
 /** Build the Vertex Imagen provider. Construction only — no network until `generateImages` is called. */
 export function createVertexImagenProvider(options: VertexImagenProviderOptions): ImageProvider {
-  const fetchImpl = options.fetch ?? fetch;
+  const fetchImpl = sameHostFetch(options.fetch ?? fetch);
   const apiVersion = options.apiVersion ?? "v1";
   const token = guardVertexTokenSource(options.tokenSource ?? createServiceAccountTokenSource(options.serviceAccount, options.fetch !== undefined ? { fetch: options.fetch } : {}), options.tokenSource !== undefined ? "tokenSource" : "serviceAccount", "createVertexImagenProvider");
   // Imagen is served per region: a `location` of "global" gets a 404 from this endpoint.
   const host = `${options.location}-aiplatform.googleapis.com`;
-  const url = `https://${host}/${apiVersion}/projects/${options.project}/locations/${options.location}/publishers/google/models/${options.model}:predict`;
+  const url = `https://${host}/${apiVersion}/${vertexPath(options.project, options.location)}/publishers/google/models/${options.model}:predict`;
 
   return {
     id: `vertex-imagen:${options.model}`,
@@ -92,3 +92,5 @@ export function createVertexImagenProvider(options: VertexImagenProviderOptions)
   };
 }
 import { guardVertexTokenSource, maskSentBearerTokens } from "./vertex-token-guard.js";
+import { vertexPath } from "./path-segment.js";
+import { sameHostFetch } from "./same-host-fetch.js";

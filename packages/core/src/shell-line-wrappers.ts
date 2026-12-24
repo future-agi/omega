@@ -11,6 +11,7 @@
  * argument is ALSO reported, so the guard checks it against the denylist too; an option the model
  * does not know makes the scan `uncertain`, and the guard then checks every remaining word.
  */
+import { regExpTest } from "./own-fields.js";
 
 export interface WrapperSpec {
   /** Single-letter options without an argument. */
@@ -50,8 +51,9 @@ export const COMMAND_WRAPPERS: Readonly<Record<string, WrapperSpec>> = {
   nice: { withArg: "n", numericFlag: true, longWithArg: ["adjustment"] },
   time: { flags: "pvqa", withArg: "fo", longWithArg: ["format", "output"], longFlags: ["portability", "verbose", "append", "quiet"] },
   timeout: { flags: "v", withArg: "sk", operands: 1, longWithArg: ["signal", "kill-after"], longFlags: ["preserve-status", "foreground", "verbose"] },
+  // `sudo NAME=value prog` sets the variable like `env` does.
   sudo: {
-    flags: "AbEeHiKklnPSsVv", withArg: "CDghpRrTtUu",
+    flags: "AbEeHiKklnPSsVv", withArg: "CDghpRrTtUu", assignments: true,
     longWithArg: ["user", "group", "host", "prompt", "role", "type", "close-from", "chdir", "command-timeout", "other-user", "chroot"],
     longFlags: ["askpass", "background", "edit", "preserve-env", "set-home", "login", "remove-timestamp", "reset-timestamp", "list", "non-interactive", "preserve-groups", "stdin", "shell", "validate", "version", "help"]
   },
@@ -70,8 +72,43 @@ export const COMMAND_WRAPPERS: Readonly<Record<string, WrapperSpec>> = {
   taskset: { flags: "pac", operands: 1 }
 };
 
+/**
+ * The shell a program word names: its basename after either kind of slash, lower-cased, without a
+ * Windows `.exe`, `.cmd` or `.bat` (`C:\\Git\\bin\\bash.exe` is `bash`, `/bin/zsh` is `zsh`), for
+ * {@link SHELL_PROGRAMS}. Shell resolution names shells with this same function, so every shell the
+ * shell tool can be configured to spawn is one the guard reads as a shell.
+ */
+export function shellProgramName(program: string): string {
+  const base = program.slice(Math.max(program.lastIndexOf("/"), program.lastIndexOf("\\")) + 1);
+  return base.toLowerCase().replace(/\.(?:exe|cmd|bat)$/u, "");
+}
+
+/**
+ * The shell a tool description names, from the program chosen for it (an `OMEGA_SHELL` value, say): `zsh` for a zsh,
+ * else `bash`. It never throws: a choice that cannot run is reported by the call that needs it.
+ */
+export function describedShellName(program: string | undefined): "bash" | "zsh" {
+  return shellProgramName(program?.trim() ?? "") === "zsh" ? "zsh" : "bash";
+}
+
 /** Shells: `-c STRING` runs a command line; with no script operand they read commands from stdin. */
 export const SHELL_PROGRAMS: ReadonlySet<string> = new Set(["bash", "sh", "zsh", "dash", "ksh", "mksh", "yash", "ash", "posh", "csh", "tcsh", "fish"]);
+
+/** The same families under their other names and versioned spellings: `rbash`, `ksh93`, `pdksh`, `bash5.2`, `zsh-5.9`, `pwsh`. */
+const SHELL_NAME = /^(?:(?:r?ba|da|a|z|(?:m|pd|o|lo|l)?k|ya|po|t?c|)sh|fish|pwsh|powershell|nu|elvish|xonsh)(?:-?\d+(?:\.\d+)*)?$/u;
+
+/** Whether a program name (a basename) is a shell, which runs the command line or script it is given. */
+export function isShellProgram(name: string): boolean {
+  return SHELL_PROGRAMS.has(name) || regExpTest(SHELL_NAME, name);
+}
+
+/** Shells that quote and split a line the way bash does, under any version: `bash5.2`, `rbash`, `sh`, `dash`, `ash`. */
+const BASH_READING_SHELL_NAME = /^(?:r?ba|da|a|)sh(?:-?\d+(?:\.\d+)*)?$/u;
+
+/** Whether the commands this reader finds in a script given to the shell `name` are the commands that shell runs. */
+export function readsLinesLikeBash(name: string): boolean {
+  return regExpTest(BASH_READING_SHELL_NAME, name);
+}
 
 /**
  * Launchers whose argument grammar is not modelled: every word after them is treated as a possible
@@ -79,7 +116,9 @@ export const SHELL_PROGRAMS: ReadonlySet<string> = new Set(["bash", "sh", "zsh",
  */
 export const GENERIC_LAUNCHERS: ReadonlySet<string> = new Set([
   "strace", "ltrace", "valgrind", "unbuffer", "entr", "parallel", "chrt", "nsenter", "unshare", "firejail", "bwrap",
-  "sandbox-exec", "arch", "flock", "script", "su", "runuser", "watch", "pkexec", "busybox", "toybox", "gdb", "lldb"
+  "sandbox-exec", "arch", "flock", "script", "su", "runuser", "watch", "pkexec", "busybox", "toybox", "gdb", "lldb",
+  "eatmydata", "faketime", "prlimit", "systemd-run", "xvfb-run", "dbus-run-session", "dbus-launch", "fakeroot", "fakechroot",
+  "torsocks", "proxychains", "proxychains4", "catchsegv", "setpriv", "numactl", "cpulimit", "trickle", "rlwrap", "chronic", "nocache"
 ]);
 
 export interface WrapperScan {
@@ -97,21 +136,38 @@ export interface WrapperScan {
   readonly split?: string;
 }
 
-/** Scan a wrapper's options. `words[k]` is the literal word, or undefined when not statically known. */
-export function scanWrapper(spec: WrapperSpec, words: readonly (string | undefined)[], start: number): WrapperScan {
+/**
+ * Scan a wrapper's options. `words[k]` is the literal word, or undefined when not statically known. `known` holds scans of
+ * the same words that started later: from there on this one finds the same program, so it ends there. The words such a
+ * scan consumed are then its own; a caller that reads only the program and `uncertain` passes it.
+ */
+export function scanWrapper(
+  spec: WrapperSpec,
+  words: readonly (string | undefined)[],
+  start: number,
+  known?: ReadonlyMap<number, WrapperScan>
+): WrapperScan {
   const consumed: number[] = [];
   const assignments: number[] = [];
   let split: string | undefined;
   let operands = spec.operands ?? 0;
   let i = start;
+  // `--` ends the OPTIONS only: `env -- A=1 rm`, `timeout -- 5 rm` still take assignments and operands after it.
+  let optionsEnded = false;
   const result = (program: number, uncertain: boolean, stopped = false): WrapperScan =>
     ({ program, uncertain, consumed, assignments, stopped, ...(split !== undefined ? { split } : {}) });
   while (i < words.length) {
     const word = words[i];
+    const ahead = optionsEnded || operands !== (spec.operands ?? 0) ? undefined : known?.get(i);
+    if (ahead !== undefined) return result(ahead.program, ahead.uncertain, ahead.stopped);
     if (word === undefined) return result(i, true);
-    if (word === "--") { i += 1; break; }
     // `env` takes ANY leading word containing `=` as an assignment — names bash itself would reject too.
-    if (spec.assignments === true && !word.startsWith("-") && word.includes("=")) { assignments.push(i); i += 1; continue; }
+    if (spec.assignments === true && (optionsEnded || !word.startsWith("-")) && word.includes("=")) { assignments.push(i); i += 1; continue; }
+    if (optionsEnded) {
+      if (operands > 0) { operands -= 1; consumed.push(i); i += 1; continue; }
+      break;
+    }
+    if (word === "--") { optionsEnded = true; i += 1; continue; }
     if (word.startsWith("--") && word.length > 2) {
       const [name = "", value] = splitLong(word.slice(2));
       if (spec.longWithArg?.includes(name) === true) {
@@ -166,10 +222,13 @@ export interface ShellInvocationScan {
   /** The shell reads its commands from stdin (no operand, or `-s`). */
   readonly stdin: boolean;
   readonly uncertain: boolean;
+  /** With `stdin`: nothing in the words hands the shell a command, so without input it runs none (PowerShell). */
+  readonly idle?: boolean;
 }
 
-/** Scan a shell's options (`bash -lc`, `sh -e -c`, `bash -o pipefail -c`, `bash --rcfile f script`). */
+/** Scan a shell's options (`bash -lc`, `sh -e -c`, `bash -o pipefail -c`, `bash --rcfile f script`). `words[start - 1]` names it. */
 export function scanShellInvocation(words: readonly (string | undefined)[], start: number): ShellInvocationScan {
+  if (isPowerShell(shellProgramName(words[start - 1] ?? ""))) return scanPowerShellInvocation(words, start);
   let command = false;
   let stdinFlag = false;
   let i = start;
@@ -266,7 +325,7 @@ export function stdinProgramGrammar(program: string): StdinProgramGrammar | unde
   if (/^python\d*(?:\.\d+)*$/.test(program)) return PYTHON_GRAMMAR;
   if (/^node\d+$/.test(program)) return NODE_GRAMMAR;
   if (/^(?:perl|ruby|php|lua)\d+(?:\.\d+)*$/.test(program)) return STDIN_PROGRAM_GRAMMARS.get(program.replace(/[\d.]+$/, ""));
-  return undefined;
+  return isShellProgram(program) ? SHELL_GRAMMAR : undefined;
 }
 
 /** Whether a program with this grammar, run with `args`, reads its program text from stdin (else stdin is data). */
@@ -299,4 +358,74 @@ export function argsReadProgramFromStdin(grammar: StdinProgramGrammar, args: rea
   }
   // No operand: the program reads its code from stdin, except awk/jq (no program text: usage error, or jq's `.` filter).
   return !firstOperandIsProgram;
+}
+
+/** Whether a program name (a basename) is PowerShell, under either name and any version. */
+export function isPowerShell(name: string): boolean {
+  return regExpTest(/^(?:powershell|pwsh)(?:-?\d+(?:\.\d+)*)?$/u, name);
+}
+
+/**
+ * Whether a line, or a word of one, is plain enough to show that it hands no program input: its commands follow each other with
+ * `;`, `&&` or a new line, and hold no pipe, input redirection, group, function, expansion, background command or `coproc`.
+ */
+export function givesNoInput(text: string): boolean {
+  return regExpTest(/^(?:[\p{L}\p{N}\p{Pd}\s_.,:;/\\=+@%~?*!#"'>]|&&|(?<=>)&[12](?!\d))*$/u, text) && !regExpTest(/\bcoproc\b/u, text);
+}
+
+/** What PowerShell does after an option: runs the text or the script file that follows, takes one value, only informs, or goes on. */
+type PowerShellOption = "text" | "script" | "value" | "informs" | "flag";
+
+/**
+ * PowerShell's options with the shortest spelling of each, in the order in which PowerShell tries them: `-f`, `-fi` and
+ * `-file` are `-File`, and `-e` is `-EncodedCommand` because `-ExecutionPolicy` starts at `-ex`.
+ */
+const POWERSHELL_OPTIONS: readonly (readonly [name: string, shortest: string, does: PowerShellOption])[] = [
+  ["help", "h", "informs"], ["?", "?", "informs"], ["login", "l", "flag"], ["noexit", "noe", "flag"], ["noprofile", "nop", "flag"],
+  ["noprofileloadtime", "noprofilel", "flag"], ["nologo", "nol", "flag"], ["noninteractive", "noni", "flag"], ["interactive", "i", "flag"],
+  ["sta", "sta", "flag"], ["mta", "mta", "flag"], ["configurationname", "config", "value"], ["configurationfile", "configurationf", "value"],
+  ["custompipename", "cus", "value"], ["commandwithargs", "commandw", "text"], ["cwa", "cwa", "text"], ["command", "c", "text"],
+  ["windowstyle", "w", "value"], ["file", "f", "script"], ["executionpolicy", "ex", "value"], ["ep", "ep", "value"],
+  ["encodedcommand", "e", "text"], ["ec", "ec", "text"], ["encodedarguments", "encodeda", "value"], ["ea", "ea", "value"],
+  ["outputformat", "o", "value"], ["of", "of", "value"], ["inputformat", "inp", "value"], ["if", "if", "value"],
+  ["settingsfile", "settings", "value"], ["psconsolefile", "psc", "value"], ["workingdirectory", "wo", "value"], ["wd", "wd", "value"]
+];
+
+/** The option a word is, with any dash PowerShell knows or a `/`; undefined for a word that is none. */
+const POWERSHELL_OPTION_WORD = /^(?:--|[-\u2013-\u2015]|\/(?=[a-z?]+$))(?=.)/iu;
+const POWERSHELL_SCRIPT = /^[\p{L}\p{N}_.~:/\\][\p{L}\p{N}_.~:/\\+-]*\.ps1$/iu;
+/** A word that holds no PowerShell syntax. */
+const POWERSHELL_SCRIPT_ARGUMENT = /^[\p{L}\p{N}_.~:/\\=+, -]*$/u;
+
+/**
+ * Scan PowerShell's words. The first word that is no option, and everything after it, is a command, as after `-Command`; only
+ * the bare path of a `.ps1` file is a script, given arguments without PowerShell syntax. An unknown option counts as text.
+ */
+function scanPowerShellInvocation(words: readonly (string | undefined)[], start: number): ShellInvocationScan {
+  const text = (at: number): ShellInvocationScan => (at < words.length ? { command: at, stdin: false, uncertain: false } : { stdin: false, uncertain: true });
+  for (let i = start; i < words.length; i += 1) {
+    const word = words[i];
+    if (word === undefined) return { stdin: false, uncertain: true };
+    if (word === "-") return { stdin: true, uncertain: false };
+    const mark = POWERSHELL_OPTION_WORD.exec(word);
+    if (mark === null) {
+      const isScript = regExpTest(POWERSHELL_SCRIPT, word) && words.slice(i + 1).every((next) => next !== undefined && regExpTest(POWERSHELL_SCRIPT_ARGUMENT, next));
+      return isScript ? { script: i, stdin: false, uncertain: false } : text(i);
+    }
+    const key = word.slice(mark[0].length).toLowerCase();
+    if ("version".startsWith(key)) {
+      if (regExpTest(/^\d+(?:\.\d+)*$/u, words[i + 1] ?? "")) i += 1; // Windows PowerShell starts that version of itself
+      continue;
+    }
+    const does = POWERSHELL_OPTIONS.find(([name, shortest]) => name.startsWith(key) && key.startsWith(shortest))?.[2];
+    if (does === "informs") return { stdin: false, uncertain: false };
+    if (does === "script") return words[i + 1] === "-" ? { stdin: true, uncertain: false } : { ...(i + 1 < words.length ? { script: i + 1 } : {}), stdin: false, uncertain: false };
+    if (does === undefined) return text(i);
+    if (does === "text") return text(i + 1);
+    if (does === "value") {
+      i += 1;
+      if (words[i] !== undefined && !regExpTest(POWERSHELL_SCRIPT_ARGUMENT, words[i]!)) return text(i); // no value of an option holds syntax
+    }
+  }
+  return { stdin: true, uncertain: false, idle: true };
 }

@@ -10,7 +10,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import * as core from "./index.js";
 import { chatCompletionsModel } from "./framework.js";
-import { createRetryingModelProvider, isModelTransportFinal, modelErrorHttpStatus, type ModelRetryInfo, type ModelRetryOptions } from "./model-retry.js";
+import { createRetryingModelProvider, isModelTransportFinal, modelErrorHttpStatus, namedModelRetries, type ModelRetryInfo, type ModelRetryOptions } from "./model-retry.js";
 import { ModelProviderHttpError } from "./model-provider-http-error.js";
 import { withStreamCutResendRun } from "./model-stream-cut-resend.js";
 import { createSpendBudgetedModelProvider, createSpendBudgetLedger, type OmegaSpendLedgerEvent } from "./spend-budget.js";
@@ -149,6 +149,20 @@ describe.each(["stream", "generate"] as const)("gateway-status resend grant thro
     expect(isModelTransportFinal(error)).toBe(true);
     expect(attempts(log)).toEqual([1, 2, 3]);
     expect(wire.sent()).toBe(4);
+  });
+
+  it("a count a person named goes past the cap of 3, and a wrapper around it keeps that within its own count", async () => {
+    for (const [named, sent] of [[0, 1], [1, 2], [5, 6], [12, 13]] as const) {
+      const wire = scripted(502);
+      await inGatewayRun({}, () => call(retrying(customProvider(trackModelFetch(wire.fetch)), [], namedModelRetries(named)), mode));
+      expect(wire.sent(), `named ${named}`).toBe(sent);
+    }
+    for (const [outer, sent] of [[2, 3], [5, 6], [9, 6]] as const) {
+      const wire = scripted(502);
+      const inner = retrying(customProvider(trackModelFetch(wire.fetch)), [], namedModelRetries(5));
+      await call(retrying(inner, [], { maxRetries: outer }), mode);
+      expect(wire.sent(), `within ${outer}`).toBe(sent);
+    }
   });
 
   it("502, a reset, 429: resends attempts 1 and 2, then stops on the 429", async () => {

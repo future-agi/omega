@@ -33,24 +33,36 @@ import {
 } from "./operator-state.js";
 import { CHAT_CONFINED_DELETE_PROGRAMS, CHAT_HOME_SECRET_DIRS, CHAT_SHELL_KERNEL_READABLE_ENV_VAR, chatConfinedDeletePosture, chatSandboxReceipt, ignoredChatKernelReadablePaths } from "./sandbox-policy.js";
 import { normalizeChatEffortMode } from "./operator-effort.js";
-import { applyFastModePosture, readEffortPosture, writeEffortPosture } from "./operator-effort-posture.js";
+import { applyExplicitEffortPosture, applyFastModePosture, readEffortPosture, writeEffortPosture } from "./operator-effort-posture.js";
 import { applyChatEffortSelection, applyChatFastSelection } from "./operator-effort-selection.js";
 import type { ChatEffortRoute } from "./model-effort-profile.js";
 import {
-  mergeChatConfigs,
-  pickChatConfig,
   projectChatConfigPath,
-  readJsonFileSafely,
+  readChatConfigScopes,
+  readJsonFileSafely, resolveChatProfileEnvironment,
   userChatConfigPath
 } from "./config.js";
 import { CURRENT_CONFIG_VERSION, readConfigVersion } from "./config-migrations.js";
+import { runFeaturesCommand } from "../features/feature-slash.js";
 import {
   computeConfigForensics,
+  configKeyValue,
+  formatConfigWhy,
   formatDebugConfig,
-  loadConfigHistory
+  loadConfigHistory,
+  type ConfigKeyLayer,
+  type ConfigKeyProvenance
 } from "./config-forensics.js";
 import type { ChatCommandIo } from "./types.js";
+import {
+  CHAT_LOCALE_PREFERENCES,
+  chatLocaleMessages,
+  normalizeChatLocale,
+  resolveChatLocale,
+  type ChatLocale
+} from "./locale.js";
 import { writeOut } from "./utils.js";
+import { resolveChatStateDirectory } from "./state-directory.js";
 
 const PERMISSIONS_READONLY_PROTOCOL = "omega-chat-permissions-readonly/v0";
 const PERMISSIONS_BRIDGE_PROTOCOL = "omega-chat-permissions-bridge/v0";
@@ -65,6 +77,8 @@ export interface ConfigSafetySlashCommandInput {
   readonly operatorState?: ChatOperatorState;
   readonly rich?: boolean;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
+  /** Original launch arguments, used only to name flag sources in `/config why`. */
+  readonly launchArgs?: readonly string[];
   /** The model the session is on, so `effort=` and `fast=` land exactly what `/effort` and `/fast` would. */
   readonly getEffortRoute?: () => ChatEffortRoute | undefined;
 }
@@ -86,6 +100,26 @@ export function createConfigSafetySlashCommands<Ctx>(
       }
       if (parsed.mode === "help") {
         writeOut(input.io, formatConfigHelp(name, parsed.json));
+        return;
+      }
+      if (parsed.mode === "why") {
+        writeOut(input.io, formatConfigWhy(buildConfigProvenance(input), parsed.key, parsed.json));
+        return;
+      }
+      if (parsed.mode === "reset") {
+        const result = runFeaturesCommand(["reset", ...parsed.args, ...(parsed.json ? ["--json"] : [])], {
+          ...(input.io.env !== undefined ? { env: input.io.env } : {}),
+          workspaceRoot: input.buildConfigStatus().workspaceRoot
+        });
+        writeOut(input.io, result.output);
+        return;
+      }
+      if (parsed.mode === "undo") {
+        const result = runFeaturesCommand(["undo", ...(parsed.json ? ["--json"] : [])], {
+          ...(input.io.env !== undefined ? { env: input.io.env } : {}),
+          workspaceRoot: input.buildConfigStatus().workspaceRoot
+        });
+        writeOut(input.io, result.output);
         return;
       }
       if (parsed.mode === "set") {
@@ -116,6 +150,7 @@ export function createConfigSafetySlashCommands<Ctx>(
       writeOut(input.io, formatConfigStatus({
         ...input.buildConfigStatus(),
         json: parsed.json,
+        provenance: buildConfigProvenance(input),
         ...configSafetyWorkflowCockpit(input)
       }));
     }
@@ -125,6 +160,40 @@ export function createConfigSafetySlashCommands<Ctx>(
     configCommand("/config", "show effective non-secret chat config"),
     configCommand("/settings", "show effective settings (alias of /config)"),
     configCommand("/debug-config", "structured config/debug settings snapshot"),
+    {
+      name: "/language",
+      aliases: ["/lang", "/locale"],
+      summary: "choose the chat language — /language auto|en|es|fr|de|pt-BR|ja|zh-CN",
+      source: "builtin",
+      acceptsArgs: true,
+      match: (line) => ["/language", "/lang", "/locale"].includes(slashToken(line)),
+      run: (line) => {
+        const parsed = parseLanguageArgs(line, input.json);
+        if (!parsed.ok) {
+          writeOut(input.io, formatLanguageError(line, parsed, input.json));
+          return;
+        }
+        if (parsed.mode === "help") {
+          writeOut(input.io, formatLanguageHelp(parsed.json));
+          return;
+        }
+        const preference = input.operatorState?.locale ?? "auto";
+        if (parsed.mode === "set") {
+          if (input.operatorState === undefined) {
+            writeOut(input.io, formatConfigSetError(line, "/language", parsed.preference, parsed.json, "setting-unavailable"));
+            return;
+          }
+          input.operatorState.locale = parsed.preference;
+        }
+        writeOut(input.io, formatLanguageReceipt({
+          command: line.trim(),
+          invokedAs: slashToken(line) || "/language",
+          json: parsed.json,
+          preference: parsed.mode === "set" ? parsed.preference : preference,
+          env: input.io.env ?? process.env
+        }));
+      }
+    },
     {
       name: "/permissions",
       aliases: ["/allowed-tools"],
@@ -204,10 +273,129 @@ function collectConfigEnv(env: NodeJS.ProcessEnv): Record<string, string> {
 
 /**
  * W3-09 — build the `/debug-config` provenance view from the same files/merge the loader uses.
- * Read-only: re-reads user + project config, replays `mergeChatConfigs` to recover safety-floor
+ * Read-only: re-reads user + project config, merges them as the chat does to recover safety-floor
  * clamps, treats the running effective values (which already reflect launch flags/env) as the top
  * layer, and joins the recorded change history. No model turn, no writes, no secret reads.
  */
+function buildConfigProvenance(input: Pick<ConfigSafetySlashCommandInput, "io" | "buildConfigStatus" | "launchArgs">): readonly ConfigKeyProvenance[] {
+  const status = input.buildConfigStatus();
+  const env = input.io.env ?? process.env;
+  const workspaceRoot = status.workspaceRoot;
+  const userConfigPath = userChatConfigPath(env);
+  const projectConfigPath = projectChatConfigPath(workspaceRoot);
+  const projectRaw = readJsonFileSafely(projectConfigPath);
+  const { user, project, ...merged } = readChatConfigScopes(workspaceRoot, env);
+  const floorKeys = new Set(
+    merged.diagnostics
+      .filter((diagnostic) => diagnostic.code === "safety-floor" && diagnostic.path !== undefined)
+      .map((diagnostic) => diagnostic.path as string)
+  );
+  const operator = status.operator;
+  const effective: Record<string, unknown> = {
+    model: status.model,
+    backend: status.backend,
+    maxRetries: status.maxRetries,
+    plain: status.config.plain,
+    learning: status.learningEnabled,
+    memoryBlocks: status.config.memoryBlocks,
+    verifyGate: status.config.verifyGate,
+    verifyMode: status.config.verifyMode,
+    mcpDeferLoading: status.config.mcpDeferLoading,
+    telemetry: status.config.telemetry,
+    societyAuto: status.config.societyAuto,
+    preactionDeny: status.preactionDeny,
+    tokenBudget: status.sentinelTokenBudget ?? status.config.tokenBudget,
+    costBudgetUsd: status.sentinelCostBudgetUsd ?? status.config.costBudgetUsd,
+    thinking: operator.effort,
+    permissionMode: operator.permissionMode,
+    theme: operator.theme,
+    statusline: operator.statusline,
+    keymap: operator.keymap,
+    vim: operator.vimMode,
+    verbose: operator.verboseMode,
+    raw: operator.rawMode,
+    fast: operator.fastMode,
+    effort: operator.effort,
+    personality: operator.personality,
+    style: operator.outputStyle,
+    title: operator.title,
+    goal: operator.goal,
+    "instructions.maxFileChars": status.config.instructions?.maxFileChars,
+    "instructions.maxTotalChars": status.config.instructions?.maxTotalChars
+  };
+  const effectiveSources: Record<string, ConfigKeyLayer | readonly ConfigKeyLayer[]> = {};
+  const args = input.launchArgs ?? [];
+  const flagValue = (flag: string): string | undefined => {
+    const index = args.indexOf(flag);
+    return index >= 0 ? args[index + 1] : undefined;
+  };
+  const runtimeSources = (key: string): readonly ConfigKeyLayer[] => {
+    const layers: ConfigKeyLayer[] = [];
+    const addEnv = (name: string): void => {
+      const envValue = env[name];
+      if (envValue !== undefined && envValue !== "") layers.push({ layer: "flags/env", value: envValue, source: name });
+    };
+    const addFlag = (flag: string): void => {
+      const flagValueForKey = flagValue(flag);
+      if (flagValueForKey !== undefined) layers.push({ layer: "flags/env", value: flagValueForKey, source: flag });
+    };
+    if (key === "model") {
+      addEnv("OMEGA_MODEL");
+      addFlag("--model");
+    } else if (key === "backend") {
+      addEnv("OMEGA_CHAT_LIVE");
+      addFlag("--backend");
+    } else if (key === "maxRetries") {
+      addFlag("--max-retries");
+    } else if (key === "tokenBudget") {
+      addFlag("--token-budget");
+    } else if (key === "costBudgetUsd") {
+      addEnv("OMEGA_CHAT_COST_BUDGET_USD");
+      addEnv("OMEGA_COST_BUDGET_USD");
+    } else if (key === "thinking" || key === "effort") {
+      addEnv("OMEGA_MODEL_EFFORT");
+      addFlag("--effort");
+    }
+    return layers;
+  };
+  const defaults: Readonly<Record<string, unknown>> = {
+    theme: "auto", statusline: true, keymap: "default", vim: false, verbose: false, raw: false,
+    fast: false, effort: "medium", thinking: "medium", permissionMode: "default",
+    personality: "default", style: "default", title: undefined, goal: undefined
+  };
+  const sessionKeys = new Set(["theme", "statusline", "keymap", "vim", "verbose", "raw", "fast", "effort", "thinking", "permissionMode", "personality", "style", "title", "goal"]);
+  for (const [key, value] of Object.entries(effective)) {
+    if (value === undefined) continue;
+    const configured = configKeyValue(status.config, key);
+    if (sessionKeys.has(key)) {
+      if (value !== defaults[key] && value !== configured) {
+        effectiveSources[key] = { layer: "session", value: String(value), source: `/${key === "effort" ? "effort" : "config"}` };
+      }
+      continue;
+    }
+    if (value !== configured) {
+      const sources = runtimeSources(key);
+      if (sources.length > 0) {
+        effectiveSources[key] = sources;
+      } else if (configured !== undefined) {
+        effectiveSources[key] = { layer: "flags/env", value: String(value), source: "runtime override" };
+      }
+    }
+  }
+  const history = loadConfigHistory(workspaceRoot);
+  return computeConfigForensics({
+    user,
+    project,
+    merged: merged.config,
+    floorKeys,
+    effective,
+    effectiveSources,
+    userSource: userConfigPath,
+    projectSource: projectConfigPath,
+    history: history.entries
+  });
+}
+
 function renderDebugConfigForensics(
   input: Pick<ConfigSafetySlashCommandInput, "io" | "buildConfigStatus" | "getLastWorkflowReceipt">,
   json: boolean
@@ -218,32 +406,9 @@ function renderDebugConfigForensics(
   const userConfigPath = userChatConfigPath(env);
   const projectConfigPath = projectChatConfigPath(workspaceRoot);
   const projectRaw = readJsonFileSafely(projectConfigPath);
-  const user = pickChatConfig(readJsonFileSafely(userConfigPath));
-  const project = pickChatConfig(projectRaw);
-  const merged = mergeChatConfigs(user, project);
-  const floorKeys = new Set(
-    merged.diagnostics
-      .filter((diagnostic) => diagnostic.code === "safety-floor" && diagnostic.path !== undefined)
-      .map((diagnostic) => diagnostic.path as string)
-  );
-  const effective: Record<string, unknown> = {
-    model: status.model,
-    backend: status.backend,
-    maxRetries: status.maxRetries,
-    learning: status.learningEnabled,
-    preactionDeny: status.preactionDeny,
-    ...(status.sentinelTokenBudget !== undefined ? { tokenBudget: status.sentinelTokenBudget } : {}),
-    ...(status.sentinelCostBudgetUsd !== undefined ? { costBudgetUsd: status.sentinelCostBudgetUsd } : {})
-  };
+  const { diagnostics } = readChatConfigScopes(workspaceRoot, env);
   const historySnapshot = loadConfigHistory(workspaceRoot);
-  const provenance = computeConfigForensics({
-    user,
-    project,
-    merged: merged.config,
-    floorKeys,
-    effective,
-    history: historySnapshot.entries
-  });
+  const provenance = buildConfigProvenance(input);
   const projectTarget = projectRaw !== undefined && !Array.isArray(projectRaw)
     && projectRaw.chat !== null && typeof projectRaw.chat === "object" && !Array.isArray(projectRaw.chat)
     ? (projectRaw.chat as Record<string, unknown>)
@@ -255,7 +420,8 @@ function renderDebugConfigForensics(
     configVersion: readConfigVersion(projectTarget),
     currentVersion: CURRENT_CONFIG_VERSION,
     historyChainOk: historySnapshot.chainOk,
-    envLayer: collectConfigEnv(env)
+    envLayer: collectConfigEnv(env),
+    warnings: [...resolveChatProfileEnvironment(workspaceRoot, env).diagnostics, ...diagnostics].map((diagnostic) => diagnostic.message)
   }, json);
 }
 
@@ -299,7 +465,10 @@ interface ConfigAssignment {
 
 type ParsedConfigArgs =
   | { readonly ok: true; readonly json: boolean; readonly mode: "status" | "help" }
+  | { readonly ok: true; readonly json: boolean; readonly mode: "why"; readonly key: string }
   | { readonly ok: true; readonly json: boolean; readonly mode: "set"; readonly assignments: readonly ConfigAssignment[] }
+  | { readonly ok: true; readonly json: boolean; readonly mode: "reset"; readonly args: readonly string[] }
+  | { readonly ok: true; readonly json: boolean; readonly mode: "undo" }
   | { readonly ok: false; readonly json: boolean; readonly token: string; readonly args: string };
 
 function parseConfigArgs(
@@ -316,7 +485,19 @@ function parseConfigArgs(
   if (extras.length === 1 && (extras[0] === "--help" || extras[0] === "help")) {
     return { ok: true, json, mode: "help" };
   }
+  if ((fallbackToken === "/config" || fallbackToken === "/settings") && extras[0]?.toLowerCase() === "why" && extras.length === 2) {
+    return { ok: true, json, mode: "why", key: extras[1]! };
+  }
   if (fallbackToken === "/config" || fallbackToken === "/settings") {
+    if (extras[0] === "reset") {
+      const args = extras.slice(1);
+      return args.length > 0
+        ? { ok: true, json, mode: "reset", args }
+        : { ok: false, json, token: fallbackToken, args: extras.join(" ") };
+    }
+    if (extras[0] === "undo" && extras.length === 1) {
+      return { ok: true, json, mode: "undo" };
+    }
     const assignments = extras.map(parseConfigAssignment);
     if (assignments.every((assignment): assignment is ConfigAssignment => assignment !== undefined)) {
       return { ok: true, json, mode: "set", assignments };
@@ -340,6 +521,90 @@ function parseConfigAssignment(raw: string): ConfigAssignment | undefined {
   return key.length > 0 && value.length > 0 ? { raw, key, value } : undefined;
 }
 
+type ParsedLanguageArgs =
+  | { readonly ok: true; readonly json: boolean; readonly mode: "status" | "help" }
+  | { readonly ok: true; readonly json: boolean; readonly mode: "set"; readonly preference: ChatLocale }
+  | { readonly ok: false; readonly json: boolean; readonly args: string };
+
+function parseLanguageArgs(line: string, globalJson: boolean): ParsedLanguageArgs {
+  const args = line.trim().split(/\s+/u).slice(1);
+  const json = globalJson || args.includes("--json");
+  const extras = args.filter((arg) => arg !== "--json");
+  if (extras.length === 0) return { ok: true, json, mode: "status" };
+  if (extras.length === 1 && (extras[0] === "help" || extras[0] === "--help")) {
+    return { ok: true, json, mode: "help" };
+  }
+  if (extras.length === 1) {
+    const preference = normalizeChatLocale(extras[0]!);
+    if (preference !== undefined) return { ok: true, json, mode: "set", preference };
+  }
+  return { ok: false, json, args: args.join(" ") };
+}
+
+function formatLanguageHelp(json: boolean): string {
+  const payload = {
+    protocol: "omega-chat-language-help/v0",
+    command: "/language --help",
+    values: CHAT_LOCALE_PREFERENCES,
+    examples: ["/language --json", "/language es", "/language auto"]
+  };
+  if (json) return `${JSON.stringify({ languageHelp: payload })}\n`;
+  return [
+    "",
+    "  Chat language",
+    `  Values: ${CHAT_LOCALE_PREFERENCES.join(", ")}`,
+    `  Try: ${payload.examples.join(" | ")}`,
+    "  The setting is session-local; use terminalPreferences.locale in chat.config.json for a default.",
+    ""
+  ].join("\n");
+}
+
+function formatLanguageError(line: string, parsed: Extract<ParsedLanguageArgs, { readonly ok: false }>, globalJson: boolean): string {
+  const error = {
+    protocol: "omega-chat-command-error/v0",
+    input: line.trim(),
+    token: slashToken(line) || "/language",
+    reason: "invalid-language",
+    args: parsed.args,
+    valid: ["--json", "--help", ...CHAT_LOCALE_PREFERENCES],
+    examples: ["/language --help", "/language auto", "/language es --json"]
+  };
+  if (globalJson || parsed.json) return `${JSON.stringify({ commandError: error })}\n`;
+  return [
+    "",
+    `  Command not run: ${error.token} ${chatLocaleMessages(undefined).languageInvalid}.`,
+    `  Arguments: ${parsed.args}`,
+    `  Try: ${error.examples.join(" | ")}`,
+    ""
+  ].join("\n");
+}
+
+function formatLanguageReceipt(input: {
+  readonly command: string;
+  readonly invokedAs: string;
+  readonly json: boolean;
+  readonly preference: ChatLocale;
+  readonly env: NodeJS.ProcessEnv;
+}): string {
+  const effective = resolveChatLocale(input.preference, input.env);
+  const messages = chatLocaleMessages(effective);
+  const payload = {
+    protocol: "omega-chat-language/v0",
+    command: input.command,
+    invokedAs: input.invokedAs,
+    ok: true,
+    preference: input.preference,
+    effective,
+    available: CHAT_LOCALE_PREFERENCES,
+    safety: configSetSafety()
+  };
+  if (input.json) return `${JSON.stringify({ language: payload })}\n`;
+  const detail = input.preference === "auto"
+    ? `${messages.languageAuto} (${effective})`
+    : `${messages.languageSet} ${effective}`;
+  return `\n  ${messages.language}: ${detail}.\n`;
+}
+
 const CONFIG_HELP_PROTOCOL = "omega-chat-config-help/v0";
 const CONFIG_SET_PROTOCOL = "omega-chat-config-set/v0";
 const CONFIG_SET_KEYS = [
@@ -355,7 +620,8 @@ const CONFIG_SET_KEYS = [
   "style",
   "output-style",
   "title",
-  "goal"
+  "goal",
+  "locale"
 ] as const;
 
 type ConfigSetReason =
@@ -445,12 +711,19 @@ function applyConfigAssignment(
       };
     }
     case "thinking": {
-      const parsed = parseBooleanToggle(lower, state.effort !== "fast");
+      const parsed = parseBooleanToggle(lower, state.effort !== "off");
       if (parsed === undefined) return { ok: false, assignment, reason: "invalid-value" };
-      // `thinking=off` IS fast mode by another name, so it goes through the same hold/restore.
-      writeEffortPosture(state, applyFastModePosture(readEffortPosture(state), !parsed));
-      if (parsed) delete state.fastSteering;
-      else state.fastSteering = true;
+      // `thinking=false` is an explicit no-reasoning posture, not low effort. Turning it back on
+      // returns to the normal medium posture; `/effort` remains available for an exact level.
+      if (!parsed) {
+        writeEffortPosture(state, applyExplicitEffortPosture("off"));
+        delete state.fastSteering;
+      } else if (state.effort === "off") {
+        writeEffortPosture(state, applyExplicitEffortPosture("medium"));
+      } else {
+        writeEffortPosture(state, applyFastModePosture(readEffortPosture(state), false));
+        delete state.fastSteering;
+      }
       return { ok: true, applied: { thinking: parsed, fastMode: state.fastMode, effort: state.effort } };
     }
     case "personality":
@@ -467,6 +740,12 @@ function applyConfigAssignment(
     case "goal":
       state.goal = /^(clear|reset|none|off|cancel)$/iu.test(value) ? undefined : value.slice(0, 500);
       return { ok: true, applied: { goal: state.goal ?? "none" } };
+    case "locale": {
+      const locale = normalizeChatLocale(value);
+      if (locale === undefined) return { ok: false, assignment, reason: "invalid-value" };
+      state.locale = locale;
+      return { ok: true, applied: { locale: state.locale } };
+    }
     default:
       return { ok: false, assignment, reason: "unknown-key" };
   }
@@ -479,6 +758,7 @@ function normalizeConfigEffort(value: string): ChatOperatorState["effort"] | und
 function formatConfigHelp(command: string, json: boolean): string {
   const examples = [
     `${command} --json`,
+    `${command} why model`,
     `${command} theme=plain statusline=false --json`,
     `${command} thinking=false effort=low --json`,
     "/theme auto",
@@ -500,7 +780,8 @@ function formatConfigHelp(command: string, json: boolean): string {
     "",
     "  Config settings",
     `  Settable: ${CONFIG_SET_KEYS.join(", ")}`,
-    `  Try: ${examples.slice(0, 3).join(" | ")}`,
+    `  Try: ${examples.slice(0, 4).join(" | ")}`,
+    "  Why: /config why <key> explains the winning source and overridden layers",
     "  Safety: session-local, no model turn, no shell, no network, no secret read",
     ""
   ].join("\n");
@@ -640,12 +921,12 @@ function formatConfigSafetyArgumentError(
     valid: isPermissionsToken(command)
       ? ["--json", "status --json", "queue --json", "grants --json"]
       : isConfigToken(command)
-        ? ["--json", "--help", "key=value"]
+        ? ["--json", "--help", "why <key>", "key=value", "reset <key|--all> [--project|--user]", "undo"]
         : ["--json"],
     examples: isPermissionsToken(command)
       ? permissionsExamples(command)
       : isConfigToken(command)
-        ? [`${command} --json`, `${command} --help`, `${command} theme=plain statusline=false --json`]
+        ? [`${command} --json`, `${command} --help`, `${command} why model`, `${command} theme=plain statusline=false --json`, `${command} reset --all --project --json`, `${command} undo --json`]
         : [`${fallbackToken} --json`]
   };
   if (json) {
@@ -656,13 +937,13 @@ function formatConfigSafetyArgumentError(
     isPermissionsToken(command)
       ? `  Command not run: ${command} only accepts --json, status --json, queue --json, or grants --json.`
       : isConfigToken(command)
-        ? `  Command not run: ${command} only accepts --json, --help, or key=value settings.`
+        ? `  Command not run: ${command} only accepts --json, --help, why <key>, key=value, reset, or undo.`
         : `  Command not run: ${command} only accepts --json.`,
     `  Extra arguments: ${args}`,
     isPermissionsToken(command)
       ? `  Try: ${permissionsExamples(command).join(" | ")}`
       : isConfigToken(command)
-        ? `  Try: ${command} --json | ${command} --help | ${command} theme=plain statusline=false --json`
+        ? `  Try: ${command} --json | ${command} --help | ${command} why model | ${command} theme=plain statusline=false --json`
         : `  Try: ${fallbackToken} --json`,
     `  Search: /help ${helpToken}`,
     ""
@@ -899,7 +1180,7 @@ async function formatPermissionsReadOnlyBridge(
   action: PermissionsReadOnlyAction,
   sourceCommand: string
 ): Promise<string> {
-  const path = permissionStorePath(input.workspaceRoot);
+  const path = permissionStorePath(input.workspaceRoot, input.env);
   const store = new FilePermissionStore(path);
   const safety = permissionsBridgeSafety(input);
   const commands = permissionBridgeCommands(path);
@@ -951,8 +1232,8 @@ async function formatPermissionsReadOnlyBridge(
   return formatPermissionsReadOnlyHuman("grants", receipt);
 }
 
-function permissionStorePath(workspaceRoot: string): string {
-  return path.join(workspaceRoot, PERMISSIONS_STORE_DEFAULT);
+function permissionStorePath(workspaceRoot: string, env?: Readonly<Record<string, string | undefined>>): string {
+  return path.join(resolveChatStateDirectory(workspaceRoot, env as NodeJS.ProcessEnv | undefined), path.basename(PERMISSIONS_STORE_DEFAULT));
 }
 
 function permissionBridgeCommands(storePath: string): {

@@ -161,9 +161,8 @@ describe("files written by Windows PowerShell or Notepad", () => {
       [],
     );
     writeFileSync(configFile, "[]");
-    await expect(mcpCommand(["add", "two", "node", "server.js"], io)).rejects.toThrow(
-      /refusing to overwrite/u,
-    );
+    expect(await mcpCommand(["add", "two", "node", "server.js"], io)).toBe(1);
+    expect(out).toMatch(/refusing to overwrite/u);
     expect(readFileSync(configFile, "utf8")).toBe("[]");
   });
 

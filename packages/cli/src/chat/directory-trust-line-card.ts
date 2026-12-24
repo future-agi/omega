@@ -1,4 +1,5 @@
-import { createInterface } from "node:readline"; import { endWithClosedTerminal } from "../broken-pipe.js";
+import { createInterface } from "node:readline"; import { confirmProjectProviders, projectProviderEntries, projectProviderLine } from "../connect/project-provider-boundary.js";
+import { endWithClosedTerminal } from "../broken-pipe.js";
 import {
   adoptDirectoryTrustDecision,
   buildTrustCeremony,
@@ -8,6 +9,7 @@ import {
   type DirectoryTrustDecision
 } from "./directory-trust.js";
 import { directoryTrustPreview, printableName } from "./directory-trust-preview.js";
+import { attachPasteInput, insertPaste } from "./pasted-input.js";
 import type { ChatCommandIo } from "./types.js";
 
 /**
@@ -41,25 +43,27 @@ export const LINE_MODE_TRUST_SHORT_T_NOTE = "Type trust to trust this folder; t 
 
 /** Printed when the card is left unanswered. */
 export const LINE_MODE_TRUST_LATER_NOTE =
-  "Not decided: this folder stays undecided, so this session runs reduced (nothing saved). The next launch here asks again.";
+  "Not decided: this folder stays undecided, so this session runs reduced (answer not saved). The next launch here asks again.";
 
 /** Ask, apply and report. Resolves with the decision made, or `undefined` when the card was left unanswered. */
 export async function runLineModeTrustCard(input: LineModeTrustCardInput): Promise<DirectoryTrustDecision | undefined> {
   const ceremony = buildTrustCeremony({ workspaceRoot: input.workspaceRoot, ...(input.gitRoot !== undefined ? { gitRoot: input.gitRoot } : {}) });
-  input.write([
-    `Trust this folder? ${ceremony.directory}`,
-    `  ${ceremony.escalation.scopeNote}`,
-    ...(ceremony.escalation.escalated && ceremony.escalation.reason !== undefined ? [`  ${ceremony.escalation.reason}`] : []),
+  const providers = projectProviderEntries(input.workspaceRoot, input.env); // read before the question: the answer covers what it shows
+  input.write(wrapOutside([
+    `Trust this folder? ${printableName(ceremony.directory)}`,
+    `  ${printableName(ceremony.escalation.scopeNote)}`,
+    ...(ceremony.escalation.escalated && ceremony.escalation.reason !== undefined ? [`  ${printableName(ceremony.escalation.reason)}`] : []),
     "  Chat uses this folder's instruction files, agents, skills, project settings and saved approvals only if you trust it.",
     ...ceremony.threatModel.map((line) => `  - ${line}`),
-    "  Enter: run reduced — this session only, nothing saved; asks next launch.",
+    ...(providers.length > 0 ? ["  Its .omega/models.json connects to:", ...providers.map((entry) => `    ${printableName(projectProviderLine(entry))}`)] : []),
+    "  Enter: run reduced — this session only, answer not saved; asks next launch.",
     ""
-  ].join("\n"));
+  ].join("\n"), terminalColumns()));
   let reaskedShortTrust = false;
   for (;;) {
     const answer = (await input.readAnswer(LINE_MODE_TRUST_QUESTION))?.trim().toLowerCase();
     if (answer === "p" || answer === "preview") {
-      input.write(["Would load if trusted (names only; nothing runs):", ...directoryTrustPreview(input.workspaceRoot).map((line) => `  ${line}`), ""].join("\n"));
+      input.write(wrapOutside(["Would load if trusted (names only; nothing runs):", ...directoryTrustPreview(input.workspaceRoot, input.env).map((line) => `  ${line}`), ""].join("\n"), terminalColumns()));
       continue;
     }
     if (answer === "t" && !reaskedShortTrust) {
@@ -79,6 +83,7 @@ export async function runLineModeTrustCard(input: LineModeTrustCardInput): Promi
       ...(input.gitRoot !== undefined ? { gitRoot: input.gitRoot } : {}),
       env: input.env
     });
+    if (decision === "trusted") confirmProjectProviders({ workspaceRoot: input.workspaceRoot, entries: providers, save: adopted.recorded, env: input.env });
     input.write(`${adopted.recorded ? (decision === "trusted" ? DIRECTORY_TRUST_TRUSTED_NOTE : DIRECTORY_TRUST_REDUCED_NOTE) : directoryTrustUnsavedNote(decision, adopted.error)}\n`);
     return decision;
   }
@@ -95,17 +100,46 @@ export function lineModeTrustCardAsks(io: ChatCommandIo, input: { readonly json:
   return io.stdin === undefined && io.isTty !== false && process.stdin.isTTY === true && process.stdout.isTTY === true;
 }
 
+/** How long the terminal must stay quiet before a question is shown, and the longest wait for that. */
+const QUIET_INPUT_MS = 60;
+const QUIET_INPUT_LIMIT_MS = 1_000;
 /**
- * A CI run (`CI` set to anything but empty, `0` or `false`) is not asked the trust question, terminal or not: it is a
- * headless run, so the directory stays undecided (reduced) unless `--trust-directory trusted` answered in advance.
+ * Drop what was typed before a question is on the screen: it cannot be an answer to it. Resolves `false` when Ctrl-C or
+ * Ctrl-D was among it, which answers nothing. `keepRaw` leaves the terminal in raw mode for the question that follows at
+ * once: in line mode a Ctrl-D typed between the two would be lost, and a Ctrl-C would end the process without its last words.
  */
-export function ciEnvironment(env: NodeJS.ProcessEnv): boolean {
-  const value = env["CI"];
-  return value !== undefined && value !== "" && value !== "0" && value.toLowerCase() !== "false";
+export async function typedNothingToStop(input: NodeJS.ReadStream, quietMs: number = QUIET_INPUT_MS, keepRaw = false): Promise<boolean> {
+  if (input.isTTY !== true) return true;
+  let stopped = false;
+  await new Promise<void>((resolve) => {
+    let quiet = setTimeout(finish, quietMs);
+    const limit = setTimeout(finish, QUIET_INPUT_LIMIT_MS);
+    function drop(chunk: Buffer | string): void {
+      if (/[\u0003\u0004]/u.test(chunk.toString())) stopped = true;
+      clearTimeout(quiet);
+      quiet = setTimeout(finish, quietMs);
+    }
+    function finish(): void {
+      clearTimeout(quiet);
+      clearTimeout(limit);
+      input.off("data", drop);
+      input.pause();
+      if (stopped || !keepRaw) input.setRawMode(false);
+      resolve();
+    }
+    // Raw mode also hands over a line that has no Enter yet, which would otherwise be the start of the answer.
+    input.setRawMode(true);
+    input.on("data", drop);
+    input.resume();
+  });
+  return !stopped;
 }
-
-/** The card's answer line: `io.readControlLine` when given, else one readline question on the terminal. */
-export function lineModeTrustAnswerReader(io: ChatCommandIo, write: (text: string) => void): (question: string) => Promise<string | undefined> {
+/**
+ * The card's answer line: `io.readControlLine` when given, else one readline question on the terminal. `freshOnly` is
+ * for a question that comes up while the chat starts: only what is typed after it is shown counts. `signal` withdraws the
+ * question: it has no answer then.
+ */
+export function lineModeTrustAnswerReader(io: ChatCommandIo, write: (text: string) => void, options: { readonly freshOnly?: boolean; readonly signal?: AbortSignal } = {}): (question: string) => Promise<string | undefined> {
   const readControlLine = io.readControlLine;
   if (readControlLine !== undefined) {
     return async (question) => {
@@ -117,7 +151,7 @@ export function lineModeTrustAnswerReader(io: ChatCommandIo, write: (text: strin
       }
     };
   }
-  return (question) => new Promise<string | undefined>((resolve) => {
+  return async (question) => options.freshOnly === true && !(await typedNothingToStop(process.stdin, QUIET_INPUT_MS, true)) ? undefined : await new Promise<string | undefined>((resolve) => {
     const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true }); endWithClosedTerminal(rl);
     let settled = false;
     const settle = (answer: string | undefined): void => {
@@ -126,8 +160,27 @@ export function lineModeTrustAnswerReader(io: ChatCommandIo, write: (text: strin
       rl.close();
       resolve(answer);
     };
+    if (options.signal?.aborted === true) {
+      settle(undefined);
+      return;
+    }
+    options.signal?.addEventListener("abort", () => settle(undefined), { once: true });
     rl.once("close", () => settle(undefined)); // end of input, or the window closed
     rl.once("SIGINT", () => settle(undefined)); // Ctrl-C decides nothing
+    const open = {};
+    attachPasteInput(rl, {
+      openQuestion: () => open,
+      onPaste: ({ text }) => insertPaste(rl, text),
+      onRefused: () => {
+        write("  Pasted lines are not used as an answer.\n");
+        rl.prompt(true);
+      }
+    });
     rl.question(question, (answer) => settle(answer));
   });
 }
+import { terminalColumns, wrapOutside } from "../consent-text.js";
+import { ciEnvironment } from "../cli-headless-exit.js";
+
+// Beside the other headless check, so a command that asks only this does not load the trust question.
+export { ciEnvironment };

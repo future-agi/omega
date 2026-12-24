@@ -86,11 +86,7 @@ export function sanitizeExternalTerminalText(text: string): string {
   if (text.length === 0 || !NEEDS_SANITIZING_PATTERN.test(text)) {
     return text;
   }
-  return regExpReplace(
-    stripTerminalSequences(regExpReplace(text, /\r\n/g, "\n")),
-    TERMINAL_UNSAFE_TEXT_PATTERN,
-    ""
-  );
+  return withoutTerminalSequences(text, "");
 }
 
 /**
@@ -114,6 +110,14 @@ export function stringifyTerminalSafeJson(value: unknown, space?: string | numbe
   return serialized.replace(JSON_TERMINAL_UNSAFE_PATTERN, (char) =>
     `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`
   );
+}
+
+/** A stdout for commands that print text Omega did not write: each write is made safe for a terminal, and JSON keeps its values. */
+export function terminalSafeStdout(stdout: { write(chunk: string): unknown }, json: boolean): { write(chunk: string): unknown } {
+  const safe = json
+    ? (chunk: string) => chunk.replace(JSON_TERMINAL_UNSAFE_PATTERN, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`)
+    : sanitizeExternalTerminalText;
+  return { write: (chunk: string) => stdout.write(safe(chunk)) };
 }
 
 /** Approval display provenance: inspect before escaping, redaction, folding or clipping. */
@@ -160,10 +164,70 @@ export function formatApprovalMaskedNotice(maskedSpanCount: number): string {
 
 export const APPROVAL_HIDDEN_TEXT_WARNING = "Hidden characters found. View hides unsafe types; you approve the original.";
 
+function withoutTerminalSequences(text: string, unsafe: string | ((character: string) => string)): string {
+  return regExpReplace(stripTerminalSequences(regExpReplace(text, /\r\n/g, "\n")), TERMINAL_UNSAFE_TEXT_PATTERN, unsafe);
+}
+
+/** {@link sanitizeExternalTerminalText}, but direction controls and line separators are written out as codes. */
+export function sanitizeTerminalTextShowingDirection(text: string): string {
+  return NEEDS_SANITIZING_PATTERN.test(text)
+    ? withoutTerminalSequences(text, (character) => character > "\u009f" ? characterCode(character) : "") : text;
+}
+
+/** `\u200b` or `\u{e0041}`: how a card writes a character that cannot be seen. */
+export function characterCode(character: string): string {
+  const code = character.codePointAt(0)!;
+  const digits = code >= 0xd800 && code <= 0xdfff ? code.toString(16).toUpperCase() : code.toString(16);
+  return code <= 0xffff ? `\\u${digits.padStart(4, "0")}` : `\\u{${code.toString(16)}}`;
+}
+
 /** The shared sanitizer strips terminal controls; visible escapes also close format and row-spoofing gaps. */
 export function workflowApprovalTerminalText(value: string): string {
-  return regExpReplace(sanitizeExternalTerminalText(value), /[\p{Cf}\n\t\uD800-\uDFFF]/gu, (character) => {
-    const code = character.codePointAt(0)!; const digits = code >= 0xd800 && code <= 0xdfff ? code.toString(16).toUpperCase() : code.toString(16);
-    return code <= 0xffff ? `\\u${digits.padStart(4, "0")}` : `\\u{${code.toString(16)}}`;
+  return regExpReplace(sanitizeExternalTerminalText(value), /[\p{Cf}\n\t\uD800-\uDFFF]/gu, characterCode);
+}
+
+/** `invisible` with a letter or mark of `script` on each side. */
+const between = (script: string, invisible: string): string => {
+  const letter = `(?=[\\p{L}\\p{M}])\\p{scx=${script}}`;
+  return `(?<=${letter})${invisible}(?=${letter})`;
+};
+
+/**
+ * Characters that are drawn as nothing but are spelling: without them the text around them is drawn differently. Each one
+ * counts only next to the characters it belongs to, so a second one in a row, or one in Latin text, does not.
+ */
+const SPELLING = [
+  // An emoji's own form, a key cap, and emoji joined into one.
+  "(?<=\\p{Extended_Pictographic})[\\ufe0e\\ufe0f]",
+  "(?<=[0-9#*])\\ufe0f(?=\\u20e3)",
+  "(?<=\\p{Extended_Pictographic}\\ufe0f?|\\p{Emoji_Modifier})\\u200d(?=\\p{Extended_Pictographic})",
+  // Joiners in scripts whose letters join, also after the sign that ends a syllable at the end of a word.
+  ...["Arab", "Syrc", "Deva", "Beng", "Guru", "Gujr", "Orya", "Taml", "Telu", "Knda", "Mlym", "Sinh"].map(
+    (script) => between(script, "[\\u200c\\u200d]"),
+  ),
+  "(?<=[\\u094d\\u09cd\\u0a4d\\u0acd\\u0b4d\\u0bcd\\u0c4d\\u0ccd\\u0d4d\\u0dca])[\\u200c\\u200d](?![A-Za-z0-9])",
+  // The break between words in scripts written without spaces.
+  ...["Khmr", "Thai", "Laoo", "Mymr"].map((script) => between(script, "\\u200b")),
+  // The form of a Chinese or Japanese character, or of a Mongolian letter.
+  "(?<=\\p{Script=Han})[\\ufe00-\\ufe02\\u{e0100}-\\u{e01ef}]",
+  "(?<=\\p{Script=Mong})[\\u180b-\\u180e]",
+].join("|");
+
+const UNSEEN_CHARACTER = new RegExp(
+  `(?!${SPELLING})[\\p{Cc}\\p{Cf}\\p{Cs}\\p{Zl}\\p{Zp}\\p{Default_Ignorable_Code_Point}\\u2800]`,
+  "gu",
+);
+
+/**
+ * Outside text as one printable line with nothing dropped: a control character (escape sequences and line breaks included),
+ * a bidi control, a lone surrogate and any character a terminal draws as nothing is written as `\uXXXX`, except where it is
+ * part of how a word or an emoji is written ({@link SPELLING}). It cannot move the
+ * cursor, clear a line, reorder or hide text. Unlike {@link sanitizeExternalTerminalText} it removes nothing, so a command
+ * shown through it is the whole command. Screens use it through `printableName` and `laidOutLine` (consent-text.ts).
+ */
+export function printableLine(name: string): string {
+  return regExpReplace(name, UNSEEN_CHARACTER, (character) => {
+    const code = character.codePointAt(0)!.toString(16);
+    return code.length <= 4 ? `\\u${code.padStart(4, "0")}` : `\\u{${code}}`;
   });
 }

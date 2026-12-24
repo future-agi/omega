@@ -89,6 +89,14 @@ describe("/effort with the model known", () => {
     });
   });
 
+  it("/effort off is kept and reported instead of being remapped to low", () => {
+    const h = harness(opus55);
+    expect(h.run("/effort off")).toContain("reasoning off on claude-opus-5-5 (no effort is sent).");
+    expect(h.state.effort).toBe("off");
+    expect(h.state.effortByModel).toEqual({ "claude-opus-5-5": "off" });
+    expect(h.run("/effort")).toContain("reasoning off: no effort is sent to claude-opus-5-5");
+  });
+
   it("a model with no effort setting says so, and keeps the level for reasoning models", () => {
     const h = harness(gpt4o);
     expect(h.run("/effort")).toContain("gpt-4o takes no reasoning-effort setting.");
@@ -144,13 +152,16 @@ describe("/fast with the model known", () => {
     expect(h.state.fastTier).toBeUndefined();
   });
 
-  it("OpenAI's API reports priority as the route default until the operator chooses", () => {
+  it("OpenAI's API runs at the standard tier until the operator turns priority on", () => {
     const h = harness({ model: "gpt-5.5", vendor: "openai", authMode: "apiKey" });
     const status = JSON.parse(h.run("/fast status --json")) as { fast: Record<string, unknown> };
     expect(status.fast).toMatchObject({
-      status: "on",
-      fastTier: { label: "priority processing", on: true, source: "route-default" },
+      status: "off",
+      fastTier: { label: "priority processing", on: false, source: "route-default" },
     });
+    expect(h.state.fastTier).toBeUndefined();
+    expect(h.run("/fast on")).toContain("priority processing");
+    expect(h.state.fastTier).toBe(true);
     expect(h.run("/fast off")).toContain(
       "priority processing off for gpt-5.5: standard speed and price.",
     );

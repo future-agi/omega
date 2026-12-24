@@ -17,7 +17,11 @@ import {
 } from "./SlashMenu.js";
 import { defaultTuiTheme, plainTuiTheme } from "../theme.js";
 import { allSlashCommandEntries, unlistedSlashTokens } from "../slash.js";
+// Loaded here, because the command list loads them on first use and a test's time limit should not cover that.
+import "../../command-palette.js";
+import "../../external-platform-surface.js";
 import { resolveSlashMenuEnter } from "../slash-menu-enter.js";
+import { SLASH_NAMES_THAT_RAN_ANOTHER } from "../slash-newer-commands.js";
 import { slashRecency } from "../slash-fuzzy.js";
 import { slashDiscoveryVisibility } from "../slash-discovery.js";
 import { computeSlashMenus } from "../slash-menu-state.js";
@@ -141,7 +145,12 @@ describe("Enter never swaps a command typed in full for another (live catalog)",
       const ranItself =
         outcome.kind === "run" &&
         (outcome.text.toLowerCase() === token || top.name.toLowerCase() === token);
-      if (!ranItself) offenders.push(`${token} → ${JSON.stringify(outcome)}`);
+      // A new name that used to run another command is filled in, never swapped: the next Enter runs it.
+      const filledIn =
+        SLASH_NAMES_THAT_RAN_ANOTHER.has(token) &&
+        outcome.kind === "complete" &&
+        outcome.name === token;
+      if (!ranItself && !filledIn) offenders.push(`${token} → ${JSON.stringify(outcome)}`);
     }
     expect(offenders).toEqual([]);
   }, 30_000);
@@ -155,7 +164,7 @@ describe("SlashMenu rows — argument hints and highlighted matches", () => {
     expect(
       slashMenuArgHint({ name: "/background", summary: "", usage: "/background <agent> <task>" }),
     ).toBe("<agent> <task>");
-    expect(slashMenuArgHint({ name: "/effort", summary: "" })).toBe("<low|medium|high|xhigh|max>");
+    expect(slashMenuArgHint({ name: "/effort", summary: "" })).toBe("<off|low|medium|high|xhigh|max>");
     expect(slashMenuArgHint({ name: "/help", summary: "" })).toBeUndefined();
     const frame = plain(
       render(

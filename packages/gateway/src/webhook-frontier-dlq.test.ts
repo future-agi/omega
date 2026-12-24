@@ -145,6 +145,45 @@ describe("gateway webhook frontier: ack-first + retry + DLQ + ingress replay gua
     expect(dlq.list({ includeReplayed: true })).toHaveLength(1);
   });
 
+  it.each([["the same runner", true], ["a new runner that shares its record", false]])("replays a message that has an id once, with %s, and marks it only when the reply is out", async (_name, same) => {
+    const record = new Set<string>();
+    const dedupeStore = { claim: (key: string) => !record.has(key) && record.add(key) !== undefined };
+    const event: MessageEvent = { messageId: "m1", text: "hi", source: { platform: "demo", chatId: "c1", userId: "u1" } };
+    let up = false;
+    let allowed = true;
+    const sent: string[] = [];
+    const adapter: PlatformAdapter = {
+      platform: "demo",
+      maxMessageLength: 4_000,
+      send: async (_chatId, text) => (up ? { success: sent.push(text) > 0 } : { success: false, error: "down" })
+    };
+    const start = () => createGatewayRunner({ brain: { runTurn: async ({ text }) => `re:${text}` }, authorize: () => allowed, dedupeStore });
+    const first = start();
+    const dlq = createMemoryWebhookDlq();
+    const registry = createGatewayWebhookRegistry({ runner: first, dlq, onDeliveryError: () => {} });
+    registry.register({ platform: "demo", secret: "k", verify: () => true, adapter, decode: () => event });
+    await registry.handle({ platform: "demo", rawBody: "{}", header: () => undefined });
+    await registry.settled();
+    const { id } = dlq.list()[0]!;
+    const runner = same ? first : start();
+    const replay = (by = runner) => replayWebhookDeadLetter({ dlq, id, adapter, runner: by });
+
+    expect(await replay()).toMatchObject({ ok: false, error: "down" });
+    up = true;
+    allowed = false;
+    expect(await replay()).toMatchObject({ ok: false, error: "no reply was sent: denied" });
+    allowed = true;
+    // A runner of your own that does not know `again`.
+    expect(await replay({ handle: async () => ({ status: "duplicate", sessionKey: "s" }) })).toMatchObject({ ok: false, error: "no reply was sent: duplicate" });
+    expect([sent, dlq.list()[0]?.replayed]).toEqual([[], false]);
+
+    const both = await Promise.all([replay(), replay()]);
+    expect(both.map(({ ok, record: marked }) => [ok, marked?.replayed])).toEqual([[true, true], [true, true]]);
+    expect((await replay()).ok).toBe(true);
+    expect(sent).toEqual(["re:hi"]);
+    expect((await runner.handle({ ...event })).status).toBe("duplicate"); // the platform's own retry is still one
+  });
+
   it("refuses replayed signed webhook deliveries at ingress even when payload has no messageId", async () => {
     let clockMs = 1_700_000_000_000;
     const secret = ["whsec", "replay", "guard", "abcdef0123456789"].join("_");

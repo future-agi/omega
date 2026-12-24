@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const benchMocks = vi.hoisted(() => ({
   importSelfImprovementBenchmarkRunEvidence: vi.fn(),
@@ -19,6 +19,9 @@ vi.mock("@omega/bench", async (importOriginal) => {
     ...benchMocks
   };
 });
+
+// The first load of the CLI takes about as long as one test may, longer on a busy machine.
+beforeAll(async () => { await import("./index.js"); }, 180_000);
 
 describe("self-improvement benchmark CLI commands", () => {
   beforeEach(() => {

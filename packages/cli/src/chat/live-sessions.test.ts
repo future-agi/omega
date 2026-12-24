@@ -1,8 +1,9 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { LIVE_SESSION_PROTOCOL, formatLiveSessions, listLiveSessions, liveSessionsDir, registerLiveSession } from "./live-sessions.js";
+import { sessionsCommand } from "../sessions-command.js";
+import { LIVE_SESSION_PROTOCOL, anotherChatNotice, formatLiveSessions, listLiveSessions, liveSessionsDir, registerLiveSession, sendLiveSessionMessage } from "./live-sessions.js";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -40,6 +41,48 @@ describe("live sessions registry", () => {
     expect(formatLiveSessions([])).toBe("No Omega chat sessions are running on this machine.\n");
   });
 
+  it("delivers opted-in messages and bounds recent prompt/reply text", async () => {
+    const e = env();
+    const receiver = registerLiveSession({ sessionId: "receiver", workspace: "/work/shared", surface: "line", env: e, pid: process.pid, messaging: true });
+    const seen: string[] = [];
+    receiver.onMessage((message) => seen.push(message.text));
+    const sender = registerLiveSession({ sessionId: "sender", workspace: "/work/shared", surface: "line", env: e, pid: 4242 });
+    const target = listLiveSessions({ env: e, isAlive: (pid) => pid === process.pid || pid === 4242 }).find((entry) => entry.sessionId === "receiver")!;
+    sendLiveSessionMessage({ target, workspace: "/work/shared", text: "hello", fromSessionId: "sender", env: e });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(seen).toEqual(["hello"]);
+    receiver.update({ lastPrompt: "x".repeat(9_000), lastReply: "y".repeat(9_000) });
+    expect(listLiveSessions({ env: e })[0]).toMatchObject({ lastPrompt: expect.stringContaining("[truncated]"), lastReply: expect.stringContaining("[truncated]") });
+    sender.close();
+    receiver.close();
+  });
+
+  it("keeps prompt and reply text only for an opted-in chat, masked, and out of the --live listing", async () => {
+    const e = { ...env(), ANTHROPIC_API_KEY: "sk-ant-live-session-held-value" };
+    const quiet = registerLiveSession({ sessionId: "quiet", workspace: "/work/q", surface: "line", env: e, pid: process.pid });
+    quiet.update({ lastPrompt: "private prompt text", lastReply: "private reply text" });
+    expect(readFileSync(quiet.file, "utf8")).not.toContain("private");
+    quiet.close();
+
+    const open = registerLiveSession({ sessionId: "open", workspace: "/work/q", surface: "line", env: e, pid: process.pid, messaging: true });
+    open.update({ lastPrompt: "use sk-ant-live-session-held-value here", lastReply: "shared reply text" });
+    expect(listLiveSessions({ env: e })[0]?.lastPrompt).not.toContain("sk-ant-live-session-held-value");
+    expect(listLiveSessions({ env: e })[0]?.lastReply).toBe("shared reply text");
+    let out = "";
+    expect(await sessionsCommand(["--live", "--json"], { env: e, stdout: { write: (text: string) => { out += text; return true; } } })).toBe(0);
+    expect(out).toContain("\"open\"");
+    expect(out).not.toContain("shared reply text");
+    open.close();
+  });
+
+  it("rejects messages to a chat that did not opt in or lives in another workspace", () => {
+    const e = env();
+    const receiver = registerLiveSession({ sessionId: "receiver", workspace: "/work/shared", surface: "line", env: e, pid: process.pid });
+    const target = listLiveSessions({ env: e })[0]!;
+    expect(() => sendLiveSessionMessage({ target, workspace: "/work/shared", text: "nope", env: e })).toThrow(/opted in/);
+    receiver.close();
+  });
+
   it("drops and deletes an entry whose process is gone (a crashed chat)", () => {
     const e = env();
     const dir = liveSessionsDir(e);
@@ -53,5 +96,84 @@ describe("live sessions registry", () => {
     expect(listed.map((entry) => entry.sessionId)).toEqual(["chat-live"]);
     expect(existsSync(stale)).toBe(false);
     alive.close();
+  });
+});
+
+describe("the notice that another chat can change the same files", () => {
+  const COPY = " To give a chat its own copy, start it with omega chat --worktree <name>.";
+  const HERE = "Another chat is open in this folder. Both can change the same files.";
+  const ABOVE = "Another chat is open in a folder above this one. Both can change the same files.";
+  const running = { isAlive: () => true, processStartedAt: () => undefined };
+
+  /** A project folder, with a `.git` unless told otherwise, and a chat of another process in each of `chats`. */
+  function project(chats: readonly string[], git = true): { readonly e: NodeJS.ProcessEnv; readonly folder: string } {
+    const e = env();
+    const folder = path.join(e.HOME!, "project");
+    mkdirSync(path.join(folder, "sub"), { recursive: true });
+    mkdirSync(path.join(folder, "other"));
+    if (git) mkdirSync(path.join(folder, ".git"));
+    chats.forEach((chat, index) => registerLiveSession({ sessionId: `other-${index}`, workspace: path.join(folder, chat), surface: "line", env: e, pid: process.pid + 10_000 + index }));
+    return { e, folder };
+  }
+
+  it("speaks for a chat in this folder, in one inside it and in one that holds it, and for no other", () => {
+    const same = project([""]);
+    expect(anotherChatNotice(same.folder, { env: same.e, ...running })).toBe(HERE + COPY);
+    expect(anotherChatNotice(path.join(same.folder, "sub"), { env: same.e, ...running })).toBe(ABOVE + COPY);
+    const inside = project(["sub"]);
+    expect(anotherChatNotice(inside.folder, { env: inside.e, ...running })).toBe(HERE + COPY);
+    expect(anotherChatNotice(path.join(inside.folder, "other"), { env: inside.e, ...running })).toBeUndefined();
+    expect(anotherChatNotice(path.dirname(inside.folder), { env: env(), ...running })).toBeUndefined();
+    // Another Omega home does not know this one's chats.
+    expect(anotherChatNotice(same.folder, { env: env(), ...running })).toBeUndefined();
+  });
+
+  it("does not count this chat itself, and finds the other one through a linked path", () => {
+    const { e, folder } = project([""]);
+    const own = registerLiveSession({ sessionId: "own", workspace: path.join(folder, "other"), surface: "line", env: e, pid: process.pid });
+    expect(anotherChatNotice(path.join(folder, "other"), { env: { ...e }, ...running })).toBe(ABOVE + COPY);
+    own.close();
+    const link = path.join(e.HOME!, "link");
+    symlinkSync(folder, link);
+    expect(anotherChatNotice(link, { env: e, ...running })).toBe(HERE + COPY);
+    const alone = project([]);
+    registerLiveSession({ sessionId: "own", workspace: alone.folder, surface: "line", env: alone.e, pid: process.pid });
+    expect(anotherChatNotice(alone.folder, { env: alone.e, ...running })).toBeUndefined();
+  });
+
+  it("takes a worktree for a folder of its own, and speaks for a second chat in the same worktree", () => {
+    const tree = path.join(".omega", "worktrees", "lane");
+    const { e, folder } = project([]);
+    mkdirSync(path.join(folder, tree), { recursive: true });
+    writeFileSync(path.join(folder, tree, ".git"), "gitdir: elsewhere\n");
+    registerLiveSession({ sessionId: "in-tree", workspace: path.join(folder, tree), surface: "line", env: e, pid: process.pid + 10_000 });
+    expect(anotherChatNotice(folder, { env: e, ...running })).toBeUndefined();
+    expect(anotherChatNotice(path.join(folder, tree), { env: e, ...running })).toBe(HERE + COPY);
+  });
+
+  it("names no worktree where there is no git project to make one of", () => {
+    const { e, folder } = project([""], false);
+    expect(anotherChatNotice(folder, { env: e, ...running })).toBe(HERE);
+  });
+
+  it("says nothing for a chat whose process is gone, or whose pid another program has now", () => {
+    const { e, folder } = project([""]);
+    const entry = listLiveSessions({ env: e, isAlive: () => true })[0]!;
+    const registered = Date.parse(entry.startedAt);
+    const at = (started: number | undefined) => anotherChatNotice(folder, { env: e, isAlive: () => true, processStartedAt: () => started });
+    expect(at(registered - 3_000)).toBe(HERE + COPY);
+    expect(at(registered + 60_000)).toBeUndefined();
+    expect(at(Infinity)).toBeUndefined(); // it has exited and nobody has collected it yet
+    expect(anotherChatNotice(folder, { env: e, isAlive: () => false })).toBeUndefined();
+  });
+
+  it.skipIf(process.platform === "win32")("reads when a real process started", () => {
+    const { e, folder } = project([]);
+    // This test's own process, under another chat's name: started before it registered, or long after.
+    const registerAt = (now: Date) => registerLiveSession({ sessionId: "real", workspace: folder, surface: "line", env: e, pid: process.pid, now: () => now });
+    registerAt(new Date());
+    expect(anotherChatNotice(folder, { env: e, pid: -1 })).toBe(HERE + COPY);
+    registerAt(new Date(Date.now() - 30 * 24 * 3_600_000));
+    expect(anotherChatNotice(folder, { env: e, pid: -1 })).toBeUndefined();
   });
 });

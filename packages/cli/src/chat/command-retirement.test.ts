@@ -22,11 +22,23 @@ describe("retired commands answer in one line with the real way", () => {
     expect(formatRetiredChatCommandLine("/desktop", "/app")).toBe(
       "  /app → there is no desktop app; /export saves this chat as markdown\n"
     );
+    expect(formatRetiredChatCommandLine("/mobile")).toBe(
+      "  /mobile → phone chat uses a Telegram, Slack or WhatsApp gateway bot; start it with `omega gateway` after setup\n"
+    );
     expect(formatRetiredChatCommandLine("/model")).toBeUndefined();
     for (const name of Object.keys(CHAT_RETIRED_COMMANDS)) {
       const line = formatRetiredChatCommandLine(name)!;
       expect(line.split("\n")).toEqual([expect.stringMatching(/^ {2}\/\S+ → \S/u), ""]);
     }
+  });
+
+  it("uses the shared locale catalog for human guidance while keeping the command token stable", () => {
+    expect(formatRetiredChatCommandLine("/yolo", "/yolo", "es")).toBe(
+      "  /yolo → /mode full-access permite que Omega actúe sin preguntar; o inicia omega chat --yolo\n"
+    );
+    expect(formatRetiredChatCommandLine("/yolo", "/yolo", "fr")).toBe(
+      "  /yolo → /mode full-access lets Omega act without asking; or start it with omega chat --yolo\n"
+    );
   });
 
   it("every command a pointer names is one the menus offer, and every launch flag is in omega chat --help", async () => {
@@ -46,6 +58,12 @@ describe("retired commands answer in one line with the real way", () => {
     expect(unknown, `pointers name things that are not offered: ${unknown.join("; ")}`).toEqual([]);
   });
 
+  it("line mode points /focus at the full-screen layout, and the terminal menu lists it", async () => {
+    expect(formatRetiredChatCommandLine("/focus")).toBe(
+      "  /focus → the focus view needs the full-screen layout: omega chat --fullscreen; /verbose sets how much detail replies show\n"
+    );
+    expect((await allSlashCommandEntries()).filter((entry) => entry.name === "/focus")).toHaveLength(1);
+  });
   it("a retired command is never in the catalog and never discoverable", () => {
     const cataloged = new Set(CHAT_COMMAND_PALETTE.map(([name]) => name));
     for (const name of Object.keys(CHAT_RETIRED_COMMANDS)) {

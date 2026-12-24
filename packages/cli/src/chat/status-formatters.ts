@@ -1,4 +1,5 @@
-import { describeKernelRules, type JsonObject, type MemoryBlock, type Message, type SandboxNetworkNoneHostInput, type ToolDefinition } from "@omega/core";
+import { describeKernelRules, type JsonObject, type MemoryBlock, type Message, type ModelContextWindow, type SandboxConfinementReport, type SandboxNetworkNoneHostInput, type ToolDefinition } from "@omega/core";
+import type { GatewayMonthlyQuota } from "../gateway-auth-store.js";
 import { ownField } from "../own-fields.js";
 import type { BackgroundExecutionReceipt } from "./background-execution-receipt.js";
 import { outcomeLine, type TurnOutcomes } from "./turn-outcomes.js";
@@ -10,6 +11,9 @@ import { formatSocietyLaneTreeLine, type SocietyLaneTreeSummary } from "./societ
 import type { CognitionClassification } from "../chat-cognition-header.js";
 import type { SentinelStatus } from "../chat-sentinel.js";
 import type { ChatConfig, ChatMcpServerConfig } from "./config.js";
+import type { ConfigKeyProvenance } from "./config-forensics.js";
+import type { ChatSessionUsageBreakdown, ChatUsageBucket } from "./turn-cost.js";
+import type { ChatProfileSelection } from "./types.js";
 import { mcpServerToolPrefix, type ChatMcpBridgeDiagnostic, type ChatMcpToolOutage } from "./mcp-bridge.js";
 import { computeMcpSmartRoutingPlan, type McpSmartRoutingPlan } from "./mcp-tool-selection.js";
 import { formatLivingMemoryStatusLine, type LivingMemoryTelemetry } from "./living-memory-bridge.js";
@@ -68,6 +72,7 @@ import { isMaintainerCommandHidden } from "./command-retirement.js";
 import type { ChatTeamCommandReference } from "./subagents.js";
 import type { ChatBackgroundTaskOrigin } from "./background-task-origin.js";
 import { buildChatSharedHealthRef } from "./shared-health.js";
+import type { DiagnosticPerfReport } from "./local-diagnostics.js";
 import { CHAT_FAILURE_RECOVERY_COMMANDS } from "./retry-surface.js";
 import { confinementReportUnconfined } from "./shell-confinement-posture.js";
 import {
@@ -85,8 +90,16 @@ export interface ChatStatusBackgroundTask {
   readonly completedAt?: string;
   readonly result?: string;
   readonly error?: string;
+  readonly recoveryPatch?: { readonly path: string; readonly createdAt: string; readonly files: number; readonly bytes: number };
   readonly executionReceipt?: BackgroundExecutionReceipt;
   readonly origin?: ChatBackgroundTaskOrigin;
+  readonly baseBehind?: {
+    readonly mergedLaneId: string;
+    readonly branch: string;
+    readonly commit: string;
+    readonly paths: readonly string[];
+    readonly overlaps: boolean;
+  };
   /** Only its size reaches `/tasks --json`; the transcript itself never does. */
   readonly transcript?: { readonly messages: readonly unknown[] };
   readonly workflowRun?: import("./background-workflow-ref.js").ChatBackgroundWorkflowRunRef;
@@ -1951,13 +1964,19 @@ export interface ChatSessionStatus {
   readonly provider: string;
   readonly projectId: string;
   readonly workspaceRoot: string;
+  readonly profile?: ChatProfileSelection;
+  /** Directory containing transcripts, memory, and local chat state. */
+  readonly stateDirectory?: string;
   readonly turns: number;
-  readonly cost: { readonly outcomes?: TurnOutcomes; readonly inputTokens: number; readonly outputTokens: number; readonly usd: number; readonly priced: boolean; readonly unpricedReasons?: readonly string[] };
+  readonly cost: { readonly outcomes?: TurnOutcomes; readonly inputTokens: number; readonly outputTokens: number; readonly usd: number; readonly priced: boolean; readonly unpricedReasons?: readonly string[]; readonly usage?: ChatSessionUsageBreakdown | undefined };
   readonly operator: ChatOperatorSnapshot;
   readonly mcpSmartRouting?: McpSmartRoutingPlan;
   readonly verifyTree?: { readonly mode: VerifyTreeMode; readonly lastVerdict?: string; readonly totalRuns?: number; readonly totalRollbacks?: number };
   readonly trajectDb?: Pick<TrajectDbBridgeStatus, "mode" | "connected" | "url" | "recallEnabled" | "totalTrajectories">;
   readonly livingMemory?: LivingMemoryTelemetry;
+  /** Live shell/file-tool enforcement, so /status names unavailable shell confinement. */
+  readonly sandbox?: SandboxConfinementReport;
+  readonly monthlyQuota?: GatewayMonthlyQuota;
 }
 
 export interface ChatStatusOperatorLoop {
@@ -2068,6 +2087,8 @@ export function formatSessionStatus(
         provider: status.provider,
         project: status.projectId,
         workspace: status.workspaceRoot,
+        ...(status.profile !== undefined ? { profile: status.profile } : {}),
+        ...(status.stateDirectory !== undefined ? { stateDirectory: status.stateDirectory } : {}),
         turns: status.cost.outcomes?.submitted ?? status.turns,
         ...(status.cost.outcomes ? { outcomes: status.cost.outcomes } : {}),
         cost: {
@@ -2079,6 +2100,8 @@ export function formatSessionStatus(
         ...(status.verifyTree !== undefined ? { verifyTree: status.verifyTree } : {}),
         ...(status.trajectDb !== undefined ? { trajectDb: status.trajectDb } : {}),
         ...(status.livingMemory !== undefined ? { livingMemory: status.livingMemory } : {}),
+        ...(status.sandbox !== undefined ? { sandbox: status.sandbox } : {}),
+        ...(status.monthlyQuota !== undefined ? { monthlyQuota: status.monthlyQuota } : {}),
         ...(status.mcpSmartRouting?.active === true ? { mcpSmartRouting: status.mcpSmartRouting } : {}),
         operatorLoop,
         liveTerminalUx
@@ -2092,6 +2115,8 @@ export function formatSessionStatus(
     `  session: ${status.sessionId}   (resume later with --session ${status.sessionId})`,
     `  agent: ${status.agentId} · model: ${formatChatModelLabel(status.model, requestedModel)} · provider: ${status.provider}`,
     `  project: ${status.projectId} · sandbox: ${status.workspaceRoot}`,
+    ...(status.profile !== undefined ? [`  profile: ${status.profile.name} · source: ${status.profile.source}`] : []),
+    ...(status.stateDirectory !== undefined ? [`  state: ${status.stateDirectory}`] : []),
     status.cost.outcomes ? `  ${outcomeLine(status.cost.outcomes)}\n  ${costLine}` : `  turns this session: ${status.turns} · ${costLine}`,
     `  operator: ${formatOperatorOneLine(status.operator)}`,
     ...(status.verifyTree !== undefined
@@ -2105,6 +2130,12 @@ export function formatSessionStatus(
       : []),
     ...(status.livingMemory !== undefined
       ? [`  ${formatLivingMemoryStatusLine(status.livingMemory)}`]
+      : []),
+    ...(status.sandbox !== undefined
+      ? [`  sandbox: ${status.sandbox.shell.writeConfinement === "enforced" ? `shell writes confined by ${status.sandbox.shell.mechanism}` : "shell confinement unavailable — shell reads and writes can leave the workspace"}; shell reads not confined${status.sandbox.shell.unixSockets === "open" ? "; the host's Unix sockets are open to commands" : ""}`]
+      : []),
+    ...(status.monthlyQuota !== undefined
+      ? [`  monthly headroom: $${status.monthlyQuota.remainingUsd.toFixed(2)} of $${status.monthlyQuota.ceilingUsd.toFixed(2)} remaining · ${status.monthlyQuota.source}${status.monthlyQuota.warning ? " · warning" : ""}`]
       : []),
     ...(status.mcpSmartRouting?.active === true
       ? [`  mcp routing: ${status.mcpSmartRouting.receipt}`]
@@ -2153,6 +2184,13 @@ export interface ChatConfigStatusInput {
   readonly workflow?: ChatWorkflowCockpitSummary;
   /** The model registry overlay's view for the active model (context window, compaction, files). */
   readonly modelRegistry?: ChatModelRegistryConfigView;
+  /** Per-key provenance rendered as a source badge in human config output and exposed in JSON. */
+  readonly provenance?: readonly ConfigKeyProvenance[];
+}
+
+function configSourceBadge(input: ChatConfigStatusInput, key: string): string {
+  const entry = ownField(input, "provenance")?.find((candidate) => candidate.key === key);
+  return entry === undefined ? "" : ` [source: ${entry.winner}]`;
 }
 
 export function formatConfigStatus(input: ChatConfigStatusInput): string {
@@ -2167,6 +2205,7 @@ export function formatConfigStatus(input: ChatConfigStatusInput): string {
     costBudgetUsd: input.config.costBudgetUsd,
     terminalPreferences: input.config.terminalPreferences,
     setupCompletedAt: input.config.setup?.completedAt,
+    shellEnvironment: input.config.setup?.shellEnvironment,
     mcpServers: (input.config.mcpServers ?? []).map((server) => ({
       name: server.name,
       transport: server.url !== undefined ? (server.transport === "sse" || server.transport === "auto" ? server.transport : "http") : "stdio",
@@ -2191,40 +2230,45 @@ export function formatConfigStatus(input: ChatConfigStatusInput): string {
     },
     ...(input.modelRegistry !== undefined ? { modelRegistry: input.modelRegistry } : {})
   };
+  const provenance = ownField(input, "provenance");
   if (input.json) {
     return `${JSON.stringify({
       config: {
         effective,
         configured,
+        ...(provenance !== undefined ? { provenance } : {}),
         ...(input.workflow !== undefined ? { workflow: input.workflow } : {})
       }
     })}\n`;
   }
   const configuredLines = [
-    input.config.backend !== undefined ? `    config backend     : ${input.config.backend}` : undefined,
-    input.config.model !== undefined ? `    config model       : ${input.config.model}` : undefined,
-    input.config.maxRetries !== undefined ? `    config retries     : ${input.config.maxRetries}` : undefined,
-    input.config.plain !== undefined ? `    config plain       : ${input.config.plain ? "on" : "off"}` : undefined,
-    input.config.learning !== undefined ? `    config learning    : ${input.config.learning ? "on" : "off"}` : undefined,
-    input.config.preactionDeny !== undefined ? `    config safety      : preaction-deny=${input.config.preactionDeny ? "on" : "off"}` : undefined,
-    input.config.tokenBudget !== undefined ? `    config token budget: ${input.config.tokenBudget}` : undefined,
-    input.config.costBudgetUsd !== undefined ? `    config USD budget  : ${input.config.costBudgetUsd}` : undefined,
-    input.config.terminalPreferences !== undefined ? `    config terminal    : ${formatTerminalPreferencesOneLine(input.config.terminalPreferences)}` : undefined,
+    input.config.backend !== undefined ? `    config backend     : ${input.config.backend}${configSourceBadge(input, "backend")}` : undefined,
+    input.config.model !== undefined ? `    config model       : ${input.config.model}${configSourceBadge(input, "model")}` : undefined,
+    input.config.maxRetries !== undefined ? `    config retries     : ${input.config.maxRetries}${configSourceBadge(input, "maxRetries")}` : undefined,
+    input.config.plain !== undefined ? `    config plain       : ${input.config.plain ? "on" : "off"}${configSourceBadge(input, "plain")}` : undefined,
+    input.config.learning !== undefined ? `    config learning    : ${input.config.learning ? "on" : "off"}${configSourceBadge(input, "learning")}` : undefined,
+    input.config.preactionDeny !== undefined ? `    config safety      : preaction-deny=${input.config.preactionDeny ? "on" : "off"}${configSourceBadge(input, "preactionDeny")}` : undefined,
+    input.config.tokenBudget !== undefined ? `    config token budget: ${input.config.tokenBudget}${configSourceBadge(input, "tokenBudget")}` : undefined,
+    input.config.costBudgetUsd !== undefined ? `    config USD budget  : ${input.config.costBudgetUsd}${configSourceBadge(input, "costBudgetUsd")}` : undefined,
+    input.config.terminalPreferences !== undefined ? `    config terminal    : ${formatTerminalPreferencesOneLine(input.config.terminalPreferences)}${configSourceBadge(input, "theme")}` : undefined,
     input.config.setup?.completedAt !== undefined ? `    config setup       : completed ${input.config.setup.completedAt}` : undefined,
+    input.config.setup?.shellEnvironment !== undefined
+      ? `    config shell env  : ${input.config.setup.shellEnvironment.kind}${input.config.setup.shellEnvironment.path !== undefined ? ` (${input.config.setup.shellEnvironment.path})` : ""}`
+      : undefined,
     input.mcpServerCount > 0 ? `    config MCP servers : ${input.mcpServerCount}` : undefined
   ].filter((line): line is string => line !== undefined);
   return [
     "",
     "  config:",
-    `    model/provider     : ${input.model} / ${input.providerId}`,
-    `    backend            : ${input.backend}`,
+    `    model/provider     : ${input.model} / ${input.providerId}${configSourceBadge(input, "model")}`,
+    `    backend            : ${input.backend}${configSourceBadge(input, "backend")}`,
     `    project/workspace  : ${input.projectId} / ${input.workspaceRoot}`,
-    `    render/retry       : ${input.rich ? "rich" : "plain"} / maxRetries=${input.maxRetries}`,
-    `    memory/learning    : project memory on / learning=${input.learningEnabled ? "on" : "off"}`,
-    `    operator           : ${formatOperatorOneLine(input.operator)}`,
+    `    render/retry       : ${input.rich ? "rich" : "plain"} / maxRetries=${input.maxRetries}${configSourceBadge(input, "maxRetries")}`,
+    `    memory/learning    : project memory on / learning=${input.learningEnabled ? "on" : "off"}${configSourceBadge(input, "learning")}`,
+    `    operator           : ${formatOperatorOneLine(input.operator)}${configSourceBadge(input, "permissionMode")}`,
     `    MCP                : ${input.mcpServerCount} server(s), ${input.mcpToolCount} bridged tool(s)`,
     ...(input.workflow !== undefined ? [`    workflow           : ${formatWorkflowCockpitSummary(input.workflow)}`] : []),
-    `    safety             : preaction-deny=${input.preactionDeny ? "on" : "off"} · secrets never read from config`,
+    `    safety             : preaction-deny=${input.preactionDeny ? "on" : "off"}${configSourceBadge(input, "preactionDeny")} · secrets never read from config`,
     input.sentinelTokenBudget !== undefined || input.sentinelCostBudgetUsd !== undefined
       ? `    budgets            : ${input.sentinelTokenBudget !== undefined ? `${input.sentinelTokenBudget} tokens` : "no token budget"} · ${input.sentinelCostBudgetUsd !== undefined ? `$${input.sentinelCostBudgetUsd}` : "no USD budget"}`
       : "    budgets            : none configured",
@@ -2486,7 +2530,7 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
       ? `writes confined by ${confinement.shell.mechanism}; kernel-enforced (${describeKernelRules(confinement.shell.kernelRules, input.workspaceRoot)}); other reads NOT confined`
       : confinement.shell.writeConfinement === "enforced"
         ? `writes confined by ${confinement.shell.mechanism}; other reads NOT confined`
-        : "NOT confined — a command can read AND write outside the workspace; protected paths are checked by the text guard only"} · /sandbox for the rules`,
+        : "NOT confined — a command can read AND write outside the workspace; protected paths are checked by the text guard only"}${confinement.shell.unixSockets === "open" ? "; the host's Unix sockets are open to a command" : ""} · /sandbox for the rules`,
     ...(networkNone.enforceable ? [] : [`    Network "none": ${networkNone.summary.replace(/^network "none": /u, "")}`]),
     `    Allowed without asking this session: ${sessionAllows}`,
     ...egressLine,
@@ -2901,10 +2945,35 @@ export interface ChatUsageStatusInput {
   readonly json: boolean;
   readonly turn: number;
   readonly historyMessages: number;
-  readonly cost: { readonly outcomes?: TurnOutcomes; readonly inputTokens: number; readonly outputTokens: number; readonly usd: number; readonly priced: boolean; readonly unpricedReasons?: readonly string[] };
+  readonly cost: { readonly outcomes?: TurnOutcomes; readonly inputTokens: number; readonly outputTokens: number; readonly usd: number; readonly priced: boolean; readonly unpricedReasons?: readonly string[]; readonly usage?: ChatSessionUsageBreakdown | undefined };
   readonly sentinel: SentinelStatus;
   readonly backgroundTasks: readonly ChatStatusBackgroundTask[];
+  readonly providerUsage?: {
+    readonly limitRequests?: number;
+    readonly remainingRequests?: number;
+    readonly limitTokens?: number;
+    readonly remainingTokens?: number;
+    readonly resetAtMs?: number;
+  };
+  readonly monthlyQuota?: GatewayMonthlyQuota;
   readonly health?: ChatHealthSnapshot;
+}
+
+function sumUsageBuckets(buckets: readonly ChatUsageBucket[]): ChatUsageBucket {
+  return buckets.reduce((sum, bucket) => ({
+    requests: sum.requests + bucket.requests,
+    inputTokens: sum.inputTokens + bucket.inputTokens,
+    outputTokens: sum.outputTokens + bucket.outputTokens
+  }), { requests: 0, inputTokens: 0, outputTokens: 0 });
+}
+
+function usageCallLine(ledger: ChatSessionUsageBreakdown): string {
+  const side = sumUsageBuckets(Object.values(ledger.side));
+  const categories = Object.entries(ledger.side)
+    .filter(([, bucket]) => bucket.requests > 0)
+    .map(([name, bucket]) => `${name} ${bucket.requests}`)
+    .join(", ");
+  return `lead ${ledger.lead.requests} (${ledger.lead.inputTokens} in · ${ledger.lead.outputTokens} out) · side ${side.requests} (${side.inputTokens} in · ${side.outputTokens} out${categories.length > 0 ? `; ${categories}` : ""})`;
 }
 
 export function formatUsageStatus(input: ChatUsageStatusInput): string {
@@ -2916,12 +2985,15 @@ export function formatUsageStatus(input: ChatUsageStatusInput): string {
     inputTokens: input.cost.inputTokens,
     outputTokens: input.cost.outputTokens,
     ...(input.cost.priced ? { usd: Number(input.cost.usd.toFixed(4)) } : {}),
+    ...(input.cost.usage !== undefined ? { calls: input.cost.usage } : {}),
     sentinel: {
       level: input.sentinel.level,
       totalTokens: input.sentinel.totalTokens,
       totalCostUsd: Number(input.sentinel.totalCostUsd.toFixed(6))
     },
     backgroundTasks: background,
+    ...(input.providerUsage !== undefined ? { providerUsage: input.providerUsage } : {}),
+    ...(input.monthlyQuota !== undefined ? { monthlyQuota: input.monthlyQuota } : {}),
     ...(input.health !== undefined ? {
       health: input.health,
       sharedHealth: buildChatSharedHealthRef(input.health)
@@ -2937,8 +3009,17 @@ export function formatUsageStatus(input: ChatUsageStatusInput): string {
     "  usage:",
     input.cost.outcomes ? `    ${outcomeLine(input.cost.outcomes)} · ${input.historyMessages} messages` : `    turns/messages    : ${input.turn} / ${input.historyMessages}`,
     `    tokens/cost       : ${cost}`,
+    ...(input.cost.usage !== undefined ? [`    model calls       : ${usageCallLine(input.cost.usage)}`] : []),
     `    sentinel          : ${input.sentinel.level} · ${input.sentinel.summary}`,
     `    background tasks  : ${background.running} running · ${background.done} done · ${background.failed} failed · ${background.stale} stale · ${background.cancelled} cancelled`,
+    ...(input.providerUsage !== undefined ? [
+      `    provider allowance: ${input.providerUsage.remainingRequests !== undefined ? `${input.providerUsage.remainingRequests}${input.providerUsage.limitRequests !== undefined ? ` of ${input.providerUsage.limitRequests}` : ""} requests` : "unknown requests"}` +
+      `${input.providerUsage.remainingTokens !== undefined ? ` · ${input.providerUsage.remainingTokens}${input.providerUsage.limitTokens !== undefined ? ` of ${input.providerUsage.limitTokens}` : ""} tokens` : ""}` +
+      `${input.providerUsage.resetAtMs !== undefined ? ` · resets ${new Date(input.providerUsage.resetAtMs).toISOString()}` : ""}`
+    ] : []),
+    ...(input.monthlyQuota !== undefined
+      ? [`    monthly headroom  : $${input.monthlyQuota.remainingUsd.toFixed(2)} of $${input.monthlyQuota.ceilingUsd.toFixed(2)} remaining · ${input.monthlyQuota.source}${input.monthlyQuota.warning ? " · warning" : ""}`]
+      : []),
     ...(input.health !== undefined ? [`    health            : ${input.health.status} · ${input.health.healthId}`] : []),
     ""
   ].join("\n");
@@ -2950,6 +3031,8 @@ export interface ChatModelsStatusInput {
   readonly providerId: string;
   readonly backend: string;
   readonly switchable: boolean;
+  readonly contextWindow?: number;
+  readonly contextWindowSource?: string;
 }
 
 export function formatModelsStatus(input: ChatModelsStatusInput): string {
@@ -2958,7 +3041,9 @@ export function formatModelsStatus(input: ChatModelsStatusInput): string {
     provider: input.providerId,
     backend: input.backend,
     switchable: input.switchable,
-    switchCommand: input.switchable ? "/model <name>" : undefined
+    switchCommand: input.switchable ? "/model <name>" : undefined,
+    ...(input.contextWindow !== undefined ? { contextWindow: input.contextWindow } : {}),
+    ...(input.contextWindowSource !== undefined ? { contextWindowSource: input.contextWindowSource } : {})
   };
   if (input.json) {
     return `${JSON.stringify({ models: status })}\n`;
@@ -2970,6 +3055,7 @@ export function formatModelsStatus(input: ChatModelsStatusInput): string {
     `    provider  : ${input.providerId}`,
     `    backend   : ${input.backend}`,
     `    switch    : ${input.switchable ? "/model <name>" : "needs a Connect backend"}`,
+    ...(input.contextWindow !== undefined ? [`    context  : ${input.contextWindow} tokens${input.contextWindowSource !== undefined ? ` (${input.contextWindowSource})` : ""}`] : []),
     ""
   ].join("\n");
 }
@@ -2980,11 +3066,14 @@ export interface ChatContextSnapshotInput {
   readonly workspaceRoot: string;
   readonly model: string;
   readonly providerId: string;
+  readonly contextWindow?: ModelContextWindow;
   readonly history: readonly Message[];
   readonly pinnedContexts: readonly ChatPinnedContextStatus[];
   readonly backgroundTasks: readonly ChatStatusBackgroundTask[];
   readonly tools: readonly ToolDefinition[];
   readonly mcpToolNames: ReadonlySet<string>;
+  /** The exact system instructions carried by the next request, when the host can provide them. */
+  readonly systemPrompt?: string;
   readonly operator: ChatOperatorSnapshot;
 }
 
@@ -2999,6 +3088,7 @@ export interface ChatContextSnapshot {
   readonly workspace: string;
   readonly model: string;
   readonly provider: string;
+  readonly contextWindow?: ModelContextWindow;
   readonly historyMessages: number;
   readonly userTurns: number;
   readonly assistantTurns: number;
@@ -3037,6 +3127,10 @@ export interface ChatContextBudget {
   readonly historyMessages: number;
   readonly historyChars: number;
   readonly estimatedHistoryTokens: number;
+  readonly systemPromptChars?: number;
+  readonly estimatedSystemPromptTokens?: number;
+  readonly toolSchemaChars?: number;
+  readonly estimatedToolSchemaTokens?: number;
   readonly pinnedContexts: number;
   readonly sourceRefs: number;
   readonly toolDefinitions: number;
@@ -3071,6 +3165,14 @@ export interface ChatContextRepairLink {
   readonly path?: string;
 }
 
+function estimatedContextTokens(chars: number): number {
+  return chars <= 0 ? 0 : Math.ceil(chars / 4);
+}
+
+function toolSchemaCharCount(tool: ToolDefinition): number {
+  return tool.name.length + tool.description.length + String(JSON.stringify(tool.inputSchema) ?? "").length;
+}
+
 export function buildContextSnapshot(input: ChatContextSnapshotInput): ChatContextSnapshot {
   const userMessages = input.history.filter((message) => message.role === "user");
   const assistantMessages = input.history.filter((message) => message.role === "assistant");
@@ -3094,6 +3196,8 @@ export function buildContextSnapshot(input: ChatContextSnapshotInput): ChatConte
   });
   const snapshotPreviewChars = [lastUser, lastAssistant].reduce((total, preview) => total + (preview?.length ?? 0), 0);
   const historyChars = input.history.reduce((total, message) => total + contentCharLength(message.content), 0);
+  const systemPromptChars = input.systemPrompt?.length ?? 0;
+  const toolSchemaChars = input.tools.reduce((total, tool) => total + toolSchemaCharCount(tool), 0);
   return {
     [CONTEXT_TRANSCRIPT_TURNS]: countTranscriptTurns(input.history),
     protocol: "omega-chat-context/v0",
@@ -3102,6 +3206,7 @@ export function buildContextSnapshot(input: ChatContextSnapshotInput): ChatConte
     workspace: input.workspaceRoot,
     model: input.model,
     provider: input.providerId,
+    ...(input.contextWindow !== undefined ? { contextWindow: input.contextWindow } : {}),
     historyMessages: input.history.length,
     userTurns: userMessages.length,
     assistantTurns: assistantMessages.length,
@@ -3112,7 +3217,11 @@ export function buildContextSnapshot(input: ChatContextSnapshotInput): ChatConte
     budget: {
       historyMessages: input.history.length,
       historyChars,
-      estimatedHistoryTokens: Math.ceil(historyChars / 4),
+      estimatedHistoryTokens: estimatedContextTokens(historyChars),
+      systemPromptChars,
+      estimatedSystemPromptTokens: estimatedContextTokens(systemPromptChars),
+      toolSchemaChars,
+      estimatedToolSchemaTokens: estimatedContextTokens(toolSchemaChars),
       pinnedContexts: input.pinnedContexts.length,
       sourceRefs: sourceRefs.length,
       toolDefinitions: input.tools.length,
@@ -3243,11 +3352,15 @@ export function renderContextSnapshotText(snapshot: ChatContextSnapshot, memoryB
     `    session/project  : ${snapshot.sessionId} / ${snapshot.projectId}`,
     `    workspace        : ${snapshot.workspace}`,
     `    model/provider   : ${snapshot.model} / ${snapshot.provider}`,
+    ...(snapshot.contextWindow !== undefined
+      ? [`    context window  : ${snapshot.contextWindow.tokens} tokens (${snapshot.contextWindow.source})`]
+      : []),
     contextHistoryLine(snapshot),
     `    pinned context   : ${snapshot.pinnedContexts.length} item(s)`,
     ...(memoryBlocks !== undefined ? renderContextMemoryBlockLines(memoryBlocks) : []),
     `    source refs      : ${snapshot.sourceRefs.length} ref(s), ${snapshot.budget.omittedItems} omitted preview item(s)`,
-    `    budget estimate  : ~${snapshot.budget.estimatedHistoryTokens} history token(s), ${snapshot.budget.historyChars} char(s)`,
+    `    budget estimate  : ~${snapshot.budget.estimatedHistoryTokens} history · ~${snapshot.budget.estimatedSystemPromptTokens ?? 0} system prompt · ~${snapshot.budget.estimatedToolSchemaTokens ?? 0} tool schema token(s)`,
+    `    budget chars     : ${snapshot.budget.historyChars} history · ${snapshot.budget.systemPromptChars ?? 0} system prompt · ${snapshot.budget.toolSchemaChars ?? 0} tool schema`,
     `    context pack     : ${snapshot.contextPack.status} · ${snapshot.contextPack.next}`,
     ...(snapshot.workflow !== undefined ? [`    last turn        : ${formatWorkflowCockpitSummaryForUser(snapshot.workflow)}`] : []),
     `    tools            : ${snapshot.tools.total} total · ${snapshot.tools.readOnly} read-only · ${snapshot.tools.mcp} MCP`,
@@ -3793,12 +3906,34 @@ export function formatIntegrationStatus(kind: "apps" | "plugins", input: {
   ].join("\n");
 }
 
+export interface ChatHookStatusRow {
+  readonly event: string;
+  readonly name: string;
+  readonly matcher: string;
+  readonly enabled: boolean;
+  readonly skipReason?: string;
+}
+
 export function formatHooksStatus(input: {
   readonly json: boolean;
   readonly preactionDeny: boolean;
   readonly approvals: readonly string[];
   readonly extraReadDirs: readonly string[];
   readonly statusline: boolean;
+  readonly workspaceRoot?: string;
+  readonly hooks?: readonly ChatHookStatusRow[];
+  readonly skipped?: string;
+  readonly lastAudit?: {
+    readonly event: string;
+    readonly blocked: boolean;
+    readonly hooksExecuted: number;
+    readonly lastOutcome?: {
+      readonly outcome: string;
+      readonly elapsedMs: number;
+      readonly decision?: string;
+      readonly reason?: string;
+    };
+  };
   readonly color?: boolean;
   readonly width?: number;
 }): string {
@@ -3819,6 +3954,10 @@ export function formatHooksStatus(input: {
     sessionApprovals: input.approvals,
     extraReadDirs: input.extraReadDirs,
     statusline: input.statusline,
+    workspace: input.workspaceRoot,
+    hooks: input.hooks ?? [],
+    ...(input.skipped !== undefined ? { skipped: input.skipped } : {}),
+    ...(input.lastAudit !== undefined ? { lastAudit: input.lastAudit } : {}),
     posture,
     surfaces,
     safety: {
@@ -3846,6 +3985,14 @@ export function formatHooksStatus(input: {
     styledKv(s, "approvals", input.approvals.length > 0 ? input.approvals.join(", ") : s.muted("none"), kw),
     styledKv(s, "extra read dirs", input.extraReadDirs.length > 0 ? input.extraReadDirs.join(", ") : s.muted("none"), kw),
     styledKv(s, "statusline", onOff(s, input.statusline), kw),
+    ...(input.workspaceRoot !== undefined ? [styledKv(s, "workspace", s.muted(input.workspaceRoot), kw)] : []),
+    ...(input.skipped !== undefined ? [styledKv(s, "workspace hooks", s.warn(`skipped · ${input.skipped}`), kw)] : []),
+    ...(input.lastAudit?.lastOutcome !== undefined
+      ? [styledKv(s, "last decision", `${input.lastAudit.lastOutcome.outcome} · ${input.lastAudit.lastOutcome.elapsedMs}ms${input.lastAudit.lastOutcome.reason !== undefined ? ` · ${input.lastAudit.lastOutcome.reason}` : ""}`, kw)]
+      : []),
+    ...(input.hooks !== undefined && input.hooks.length > 0
+      ? ["", ...input.hooks.map((hook) => `    ${s.accent(hook.name)}  ${s.muted(hook.event)}  ${s.muted(hook.matcher)}  ${hook.enabled ? s.success("enabled") : s.muted("disabled")}${hook.skipReason !== undefined ? `  ${s.warn(`skipped · ${hook.skipReason}`)}` : ""}`)]
+      : ["", `    ${s.muted("No workspace hooks configured.")}`]),
     "",
     ...surfaces.map((row) => formatPostureRowStyled(row, s)),
     ""
@@ -4003,6 +4150,51 @@ export function formatDoctorStatus(input: ChatDoctorStatusInput): string {
     ...(input.health !== undefined ? [`    health      ${input.health.status} · ${input.health.healthId}`] : []),
     ...checks.map((check) => `    ${check.ok ? "✓" : "⚠"} ${check.name.padEnd(11)} ${check.detail}`),
     ...(mcpWarnings.length > 0 ? ["    MCP warnings:", ...mcpWarnings.map((note) => `      ${note.trim()}`)] : []),
+    ""
+  ].join("\n");
+}
+
+function formatPerfMillis(value: number | undefined): string {
+  return value === undefined ? "n/a" : `${value}ms`;
+}
+
+/** Format the opt-in, machine-local timing receipt. No provider or prompt data is shown. */
+export function formatDiagnosticPerfStatus(report: DiagnosticPerfReport, json: boolean): string {
+  const payload = {
+    protocol: "omega-chat-perf/v1",
+    enabled: report.enabled,
+    chainOk: report.chainOk,
+    recentSamples: report.samples,
+    currentSession: report.currentSession,
+    baseline: report.baseline,
+    ...(report.p95DeltaMs !== undefined ? { p95DeltaMs: report.p95DeltaMs } : {}),
+    contextHigh: report.contextHigh,
+    ...(report.hint !== undefined ? { hint: report.hint } : {})
+  };
+  if (json) return `${JSON.stringify({ perf: payload })}\n`;
+  if (!report.enabled) {
+    return ["", "  perf:", "    diagnostics  off — run /privacy diagnostics on to record local turn timings", ""].join("\n");
+  }
+  if (!report.chainOk) {
+    return ["", "  perf:", "    diagnostics  history is untrusted; no samples shown", ""].join("\n");
+  }
+  const samples = report.samples.length === 0
+    ? ["    recent       no settled turns recorded yet"]
+    : [
+        `    recent       ${report.samples.length} sample(s), newest first`,
+        ...report.samples.map((sample) => [
+          `      ${sample.createdAt} · ${sample.version} · ${sample.durationMs}ms`,
+          `        tools=${sample.toolCount} (${sample.toolTimeMs}ms observed) · context=${sample.context.pct}%${sample.context.estimated ? " estimated" : ""}${sample.ttftMs !== undefined ? ` · ttft=${sample.ttftMs}ms` : ""}`
+        ].join("\n"))
+      ];
+  return [
+    "",
+    "  perf:",
+    `    session      ${report.currentSession.count} sample(s) · median ${formatPerfMillis(report.currentSession.medianMs)} · p95 ${formatPerfMillis(report.currentSession.p95Ms)}`,
+    `    baseline     ${report.baseline.count} sample(s) · median ${formatPerfMillis(report.baseline.medianMs)} · p95 ${formatPerfMillis(report.baseline.p95Ms)}`,
+    ...(report.p95DeltaMs !== undefined ? [`    comparison   p95 ${report.p95DeltaMs >= 0 ? "+" : ""}${report.p95DeltaMs}ms versus baseline`] : []),
+    ...samples,
+    ...(report.hint !== undefined ? [`    hint         ${report.hint}`] : []),
     ""
   ].join("\n");
 }
@@ -4188,8 +4380,10 @@ export function taskSnapshot(task: ChatStatusBackgroundTask): JsonObject {
     ...(task.completedAt !== undefined ? { completedAt: task.completedAt } : {}),
     ...(task.result !== undefined ? { result: task.result } : {}),
     ...(task.error !== undefined ? { error: task.error } : {}),
+    ...(task.recoveryPatch !== undefined ? { recoveryPatch: task.recoveryPatch as unknown as JsonObject } : {}),
     ...(task.executionReceipt !== undefined ? { executionReceipt: task.executionReceipt as unknown as JsonObject } : {}),
     ...(task.origin !== undefined ? { origin: task.origin as unknown as JsonObject } : {}),
+    ...(task.baseBehind !== undefined ? { baseBehind: task.baseBehind as unknown as JsonObject } : {}),
     ...(task.artifact !== undefined ? { artifact: task.artifact as unknown as JsonObject } : {}),
     ...(task.transcript !== undefined ? { transcriptMessages: task.transcript.messages.length } : {}),
     ...(task.workflowRun !== undefined ? { workflowRun: workflowRunSnapshot(task.workflowRun) } : {})

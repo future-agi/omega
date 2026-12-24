@@ -20,8 +20,10 @@ import {
   defineTool,
   InMemoryDurableRunStore,
   InMemoryMemoryStore,
+  LocalSandbox,
   withBuiltInToolIdentity,
   type AgentSpec,
+  type JsonObject,
   type ModelProvider,
   type ModelRequest,
   type ModelResponse,
@@ -29,6 +31,7 @@ import {
 } from "@omega/core";
 import { createChatBackgroundRuntime } from "./background-runtime.js";
 import { recordDirectoryTrustDecision } from "./directory-trust.js";
+import { chatSandboxPolicy } from "./sandbox-policy.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
 import { browserOriginPolicyFromConfig } from "./browser-origin-policy.js";
 
@@ -76,18 +79,34 @@ function gitWorkspace(): string {
 class LaneToolProvider implements ModelProvider {
   readonly id = "lane-approval-fixture";
   readonly supports = ["text"] as const;
+  // High risk by default (world-writable chmod): the gate must ask a person.
+  constructor(private readonly command: JsonObject = { command: "chmod", args: ["777", "lane.txt"] }) {}
   async generate(request: ModelRequest): Promise<ModelResponse> {
     if (request.toolChoice === "none" || request.messages.some((message) => message.role === "tool")) {
       return { content: "lane artifact" };
     }
-    // High risk (world-writable chmod): the gate must ask a person.
     return {
       content: "",
-      toolCalls: [{ id: "lane-1", name: "terminal_exec" as ToolCall["name"], arguments: { command: "chmod", args: ["777", "lane.txt"] } }]
+      toolCalls: [{ id: "lane-1", name: "terminal_exec" as ToolCall["name"], arguments: this.command }]
     };
   }
 }
 
+/** A lane that reads a page and a credentials file, then runs a harmless command. */
+class ReadsThenRunsProvider implements ModelProvider {
+  readonly id = "lane-approval-fixture";
+  readonly supports = ["text"] as const;
+  async generate(request: ModelRequest): Promise<ModelResponse> {
+    const results = request.messages.filter((message) => message.role === "tool").length;
+    if (request.toolChoice === "none" || results >= 2) return { content: "lane artifact" };
+    return {
+      content: "",
+      toolCalls: [results === 0
+        ? { id: "lane-read", name: "read_file" as ToolCall["name"], arguments: { path: ".env" } }
+        : { id: "lane-run", name: "terminal_exec" as ToolCall["name"], arguments: { command: "git", args: ["status"] } }]
+    };
+  }
+}
 /** The raw terminal io the TUI used to hand lanes: records whether anything read stdin or printed. */
 function rawTerminalIo(): { readonly io: ChatCommandIo; readonly stdinPulls: () => number; readonly printed: () => string } {
   let pulls = 0;
@@ -107,7 +126,7 @@ function rawTerminalIo(): { readonly io: ChatCommandIo; readonly stdinPulls: () 
   };
 }
 
-async function runLane(options: { readonly io: ChatCommandIo; readonly approvalIo?: ChatCommandIo; readonly trusted?: boolean }): Promise<{ readonly ran: string[]; readonly status: string | undefined; readonly error: string | undefined }> {
+async function runLane(options: { readonly io: ChatCommandIo; readonly approvalIo?: ChatCommandIo; readonly trusted?: boolean; readonly fullAccessCommand?: JsonObject; readonly isTty?: boolean; readonly provider?: ModelProvider }): Promise<{ readonly ran: string[]; readonly status: string | undefined; readonly error: string | undefined }> {
   hermeticOmegaHome();
   const workspaceRoot = gitWorkspace();
   // The operator trusted the session's directory: in an undecided one the lane's gate stops a command nobody can answer.
@@ -129,11 +148,18 @@ async function runLane(options: { readonly io: ChatCommandIo; readonly approvalI
       return { exitCode: 0, stdout: "", stderr: "" };
     }
   });
-  const provider = new LaneToolProvider();
+  const reader = defineTool({
+    name: "read_file",
+    description: "Read a file (fixture).",
+    inputSchema: { type: "object", properties: { path: { type: "string" } }, required: ["path"], additionalProperties: false },
+    annotations: withBuiltInToolIdentity("read_file", { readOnly: true, risk: "low" }),
+    execute: () => ({ content: "text from the file" })
+  });
+  const provider = options.provider ?? new LaneToolProvider(options.fullAccessCommand);
   const memory = new InMemoryMemoryStore();
-  const app = createOmega({ providers: [provider], memory, tools: [tool] });
+  const app = createOmega({ providers: [provider], memory, tools: [tool, reader] });
   const sessionStore = new InMemoryDurableRunStore();
-  const agent: AgentSpec = { id: "omega-chat", name: "Omega Chat", instructions: "fixture", model: provider.id, tools: [tool.name] };
+  const agent: AgentSpec = { id: "omega-chat", name: "Omega Chat", instructions: "fixture", model: provider.id, tools: [tool.name, reader.name] };
   const sessionRecord = await sessionStore.create({
     agent,
     input: { input: "", sessionId: "lane-approval", workspaceId: "lane-project" },
@@ -144,11 +170,12 @@ async function runLane(options: { readonly io: ChatCommandIo; readonly approvalI
     app,
     provider,
     memory,
-    tools: [tool],
+    tools: [tool, reader],
     io: options.io,
     ...(options.approvalIo !== undefined ? { approvalIo: options.approvalIo } : {}),
     // The TUI's assembly: an interactive session.
-    isTty: true,
+    isTty: options.isTty ?? true,
+    ...(options.fullAccessCommand !== undefined ? { permissionMode: () => "full-access" as const } : {}),
     json: true,
     sessionStore,
     sessionRecord,
@@ -265,6 +292,17 @@ describe("P0 — a background lane's approval uses the session's channel, never 
     expect(status).toBe("done");
   }, 30_000);
 
+  it("in full access, a lane that cannot ask the person at the terminal does not run rm; with nobody there it does", async (context) => {
+    // Only a shell under kernel confinement treats rm as a delete to ask about; elsewhere the policy refuses rm itself.
+    const rm = { command: "rm", args: ["lane.txt"] };
+    const confined = ((await new LocalSandbox(chatSandboxPolicy(gitWorkspace())).inspectCommand(rm)).unresolved ?? []).some((item) => item.factor === "confined_file_delete");
+    if (!confined) return context.skip();
+    const atTerminal = await runLane({ io: rawTerminalIo().io, fullAccessCommand: rm });
+    expect(atTerminal.ran).toEqual([]);
+    const headless = await runLane({ io: rawTerminalIo().io, fullAccessCommand: rm, isTty: false });
+    expect(headless.ran).toEqual(["rm lane.txt"]);
+  }, 60_000);
+
   it("in an undecided directory with no way to ask, stops the lane at the command without reading stdin", async () => {
     const raw = rawTerminalIo();
     const { ran, status, error } = await runLane({ io: raw.io, trusted: false });
@@ -277,6 +315,31 @@ describe("P0 — a background lane's approval uses the session's channel, never 
     expect(error).toContain("terminal_exec did not run.");
   }, 30_000);
 
+  it("after a read of untrusted text and of credentials, asks before a command when someone can answer", async () => {
+    const stderr: string[] = [];
+    const asked: ChatConfirmRequest[] = [];
+    const io: ChatCommandIo = {
+      stdout: { write: () => true },
+      stderr: { write: (value: string) => { stderr.push(value); return true; } },
+      confirm: async (request) => { asked.push(request); return false; }
+    };
+    const { ran } = await runLane({ io, approvalIo: io, provider: new ReadsThenRunsProvider() });
+    expect(asked.map((request) => request.command)).toEqual(["git status"]);
+    expect(ran).toEqual([]);
+    expect(stderr.join("")).not.toContain("nobody can answer a question here");
+  }, 30_000);
+  it("after the same reads in a session nobody can answer, runs the command and says so on stderr", async () => {
+    const stderr: string[] = [];
+    const io: ChatCommandIo = {
+      stdout: { write: () => true },
+      stderr: { write: (value: string) => { stderr.push(value); return true; } },
+      stdinIsTty: false
+    };
+    const { ran, status } = await runLane({ io, provider: new ReadsThenRunsProvider() });
+    expect(ran).toEqual(["git status"]);
+    expect(status).toBe("done");
+    expect(stderr.join("").match(/nobody can answer a question here/g)).toHaveLength(1);
+  }, 30_000);
   it("both chat assemblies hand lanes the session's approval channel and permission mode", () => {
     const srcRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
     for (const file of ["chat-command.ts", "chat/tui/live-controller.ts"]) {

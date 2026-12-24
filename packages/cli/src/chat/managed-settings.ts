@@ -22,9 +22,11 @@
 import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import type { SandboxNetworkPolicy, SandboxShellConfinementMode } from "@omega/core";
+import { canonicalizeModelAlias } from "../connect/model-aliases.js";
 import { ownField } from "../own-fields.js";
 import type { ChatMcpServerConfig } from "./config.js";
 import type { ChatPermissionMode } from "./operator-state.js";
+import { chatProviderCatalogEntryForBackend } from "./provider-catalog-data.js";
 
 export const MANAGED_SETTINGS_PROTOCOL = "omega-managed-settings/v1";
 export const MANAGED_SETTINGS_ENV_VAR = "OMEGA_MANAGED_SETTINGS_PATH";
@@ -53,6 +55,8 @@ export interface ManagedMcpPolicy {
   readonly denylist?: readonly string[];
   readonly allowedTransports?: readonly ("stdio" | "http" | "sse")[];
   readonly allowManagedOnly?: boolean;
+  /** Pin MCP tool/prompt surfaces and refuse discovery when the HMAC ledger is unavailable. */
+  readonly pinSurface?: boolean;
   readonly servers?: readonly ChatMcpServerConfig[];
 }
 
@@ -82,6 +86,8 @@ export interface ManagedModePolicy {
 
 export interface ManagedSandboxPolicy {
   readonly confineShell?: SandboxShellConfinementMode;
+  /** Force installed plugin stdio servers through LocalSandbox, including manifest opt-outs. */
+  readonly confineMcp?: boolean;
   readonly network?: SandboxNetworkPolicy;
   readonly egressAllowlist?: readonly string[];
 }
@@ -280,7 +286,7 @@ export function managedSettingsCandidatePaths(
 }
 
 function stripForbiddenKeys(raw: string): unknown {
-  return JSON.parse(raw, (key, value: unknown) => (FORBIDDEN_KEYS.has(key) ? undefined : value));
+  return parseJsonText(raw, (key, value) => (FORBIDDEN_KEYS.has(key) ? undefined : value));
 }
 
 export function parseManagedSettingsObject(raw: unknown): {
@@ -309,6 +315,7 @@ export function parseManagedSettingsObject(raw: unknown): {
       (t): t is "stdio" | "http" | "sse" => t === "stdio" || t === "http" || t === "sse",
     );
     const allowManagedOnly = readBool(rawMcp, "allowManagedOnly");
+    const pinSurface = readBool(rawMcp, "pinSurface");
     const rawServers = ownField(rawMcp, "servers");
     const servers = Array.isArray(rawServers)
       ? (rawServers.filter((s) => isPlainObject(s)) as unknown as ChatMcpServerConfig[])
@@ -318,6 +325,7 @@ export function parseManagedSettingsObject(raw: unknown): {
       ...(denylist !== undefined ? { denylist } : {}),
       ...(allowedTransports !== undefined ? { allowedTransports } : {}),
       ...(allowManagedOnly !== undefined ? { allowManagedOnly } : {}),
+      ...(pinSurface !== undefined ? { pinSurface } : {}),
       ...(servers !== undefined ? { servers } : {}),
     };
   }
@@ -389,10 +397,12 @@ export function parseManagedSettingsObject(raw: unknown): {
       rawConfine === "auto" || rawConfine === "required" || rawConfine === "off"
         ? rawConfine
         : undefined;
+    const confineMcp = readBool(rawSandbox, "confineMcp");
     const network = normalizeSandboxNetworkPolicy(readString(rawSandbox, "network"));
     const egressAllowlist = readStringArray(rawSandbox, "egressAllowlist");
     sandbox = {
       ...(confineShell !== undefined ? { confineShell } : {}),
+      ...(confineMcp !== undefined ? { confineMcp } : {}),
       ...(network !== undefined ? { network } : {}),
       ...(egressAllowlist !== undefined ? { egressAllowlist } : {}),
     };
@@ -533,18 +543,21 @@ function mergeManagedSettingsRestrictive(
     base.mcp?.allowedTransports !== undefined && extra.mcp?.allowedTransports !== undefined
       ? base.mcp.allowedTransports.filter((t) => extra.mcp!.allowedTransports!.includes(t))
       : (base.mcp?.allowedTransports ?? extra.mcp?.allowedTransports);
+  const mcpPinSurface = base.mcp?.pinSurface === true || extra.mcp?.pinSurface === true ? true : undefined;
   const mcpServers = base.mcp?.servers ?? extra.mcp?.servers;
   const mcp: ManagedMcpPolicy | undefined =
     mcpAllow !== undefined ||
     mcpDeny !== undefined ||
     mcpManagedOnly !== undefined ||
     mcpTransports !== undefined ||
+    mcpPinSurface !== undefined ||
     mcpServers !== undefined
       ? {
           ...(mcpAllow !== undefined ? { allowlist: mcpAllow } : {}),
           ...(mcpDeny !== undefined ? { denylist: mcpDeny } : {}),
           ...(mcpTransports !== undefined ? { allowedTransports: mcpTransports } : {}),
           ...(mcpManagedOnly !== undefined ? { allowManagedOnly: mcpManagedOnly } : {}),
+          ...(mcpPinSurface !== undefined ? { pinSurface: mcpPinSurface } : {}),
           ...(mcpServers !== undefined ? { servers: mcpServers } : {}),
         }
       : undefined;
@@ -616,11 +629,13 @@ function mergeManagedSettingsRestrictive(
     extra.sandbox ? ownField(extra.sandbox, "network") : undefined,
   );
   const sbxConfine = stricterConfine(base.sandbox?.confineShell, extra.sandbox?.confineShell);
+  const sbxConfineMcp = base.sandbox?.confineMcp === true || extra.sandbox?.confineMcp === true ? true : undefined;
   const sbxEgress = intersectStrings(base.sandbox?.egressAllowlist, extra.sandbox?.egressAllowlist);
   const sandbox: ManagedSandboxPolicy | undefined =
-    sbxNet !== undefined || sbxConfine !== undefined || sbxEgress !== undefined
+    sbxNet !== undefined || sbxConfine !== undefined || sbxConfineMcp !== undefined || sbxEgress !== undefined
       ? {
           ...(sbxConfine !== undefined ? { confineShell: sbxConfine } : {}),
+          ...(sbxConfineMcp !== undefined ? { confineMcp: sbxConfineMcp } : {}),
           ...(sbxNet !== undefined ? { network: sbxNet } : {}),
           ...(sbxEgress !== undefined ? { egressAllowlist: sbxEgress } : {}),
         }
@@ -877,7 +892,10 @@ export function inferActiveManagedLoginMethod(input: {
           if (isPlainObject(creds)) {
             const entry = ownField(creds, backend);
             if (isPlainObject(entry)) {
-              const kind = readString(entry, "kind") ?? readString(entry, "type");
+              const kind =
+                readString(entry, "authMode") ??
+                readString(entry, "kind") ??
+                readString(entry, "type");
               if (kind === "oauth" || kind === "oauth-browser") return "oauth-browser";
               if (kind === "oauth-device") return "oauth-device";
               if (kind === "apiKey" || kind === "api-key") return "api-key";
@@ -1113,7 +1131,78 @@ export function checkManagedLoginPolicy(
   return { allowed: true };
 }
 
-/** Enforce managed model allowlist and denylist. */
+/** `together/model` also as `together:model`; the settings guide writes its rules with a colon. */
+function modelRuleForms(id: string): readonly string[] {
+  return id.includes("/") ? [id, id.replace("/", ":")] : [id];
+}
+
+function isLocalServerProvider(providerId: string | undefined): boolean {
+  if (providerId === undefined || providerId.trim().length === 0) return false;
+  return LOCAL_SERVER_VENDORS.some((vendor) => sameProvider(providerId, vendor));
+}
+
+function denyColonForms(candidates: readonly string[]): readonly string[] {
+  const out = new Set<string>(candidates);
+  for (const c of candidates) {
+    if (c.includes(":")) out.add(c.replaceAll(":", "/"));
+  }
+  return [...out];
+}
+
+/** One provider, whichever of its names is written (`gemini` is `google`, `fireworks-ai` is `fireworks`). */
+function sameProvider(name: string, providerId: string): boolean {
+  const [a, b] = [name, providerId].map((id) => {
+    const key = id.trim().toLowerCase();
+    return (chatProviderCatalogEntryForBackend(key) ?? chatProviderCatalogEntryForBackend(key.replaceAll("-", "")))?.backend ?? key;
+  });
+  return a === b;
+}
+/** `id` without the name of `providerId` in front (`together/meta-llama/x` on together is `meta-llama/x`). */
+function withoutProviderName(id: string, providerId: string): string {
+  // The name starts with a character that is not a space, so a long run of spaces is read once.
+  const named = /^\s*([^\s*/:][^*/:]*)[/:]/u.exec(id);
+  return named !== null && sameProvider(named[1]!, providerId) ? id.slice(named[0].length) : id;
+}
+/** A denylist rule that names the provider by another of its names (`gemini:*` on google), under the name asked about. */
+function ruleForProvider(rule: string, providerId: string): string {
+  const bare = withoutProviderName(rule, providerId);
+  return bare === rule ? rule : `${providerId}/${bare}`;
+}
+
+/** The id an allowlist rule names this provider by: its own (`google` when it was asked for as `gemini`). */
+function ownProviderId(providerId: string): string {
+  return chatProviderCatalogEntryForBackend(providerId)?.backend ?? providerId.trim();
+}
+
+/**
+ * Whether an allowlist rule permits the model on this provider. A rule is about the model's id as it is written, wherever
+ * the model runs (`gpt-*`, `openai/*`), or it names this provider in front: `openrouter:openai/*`, `together/*`. So
+ * `openai:*` permits the models of OpenAI's own service and not `openai/gpt-5` on OpenRouter. Here a provider goes by its
+ * own id only: a denylist rule may reach further than its author meant, a rule that permits may not.
+ */
+function allowRulePermits(rule: string, modelId: string, providerId: string | undefined): boolean {
+  if (providerId === undefined || providerId.length === 0) {
+    return matchesPolicyPattern(rule, modelId);
+  }
+  const bareId = withoutProviderName(modelId, providerId);
+  const own = ownProviderId(providerId);
+  return [modelId, bareId, `${own}/${bareId}`, `${own}:${bareId}`].some((id) => matchesPolicyPattern(rule, id));
+}
+/** For a refusal: the id a rule needs, when one names this provider in another way. */
+function ownIdHint(allowlist: readonly string[], providerId: string | undefined): string {
+  if (providerId === undefined || providerId.length === 0) return "";
+  const own = ownProviderId(providerId);
+  const otherName = allowlist.some((rule) => {
+    const name = /^\s*([^\s*/:][^*/:]*)[/:]/u.exec(rule)?.[1]?.trim().toLowerCase();
+    return name !== undefined && name !== own.toLowerCase() && sameProvider(name, providerId);
+  });
+  return otherName ? ` A rule in models.allowlist must name this provider "${own}".` : "";
+}
+
+/**
+ * Enforce managed model allowlist and denylist. With `providerId`, a rule can also name the model as
+ * `provider/model` or `provider:model`, whatever the model id holds: `together/*` covers `meta-llama/Llama-3.3-70B`.
+ */
 export function checkManagedModelPolicy(
   settings: ManagedSettings,
   modelId: string,
@@ -1121,40 +1210,90 @@ export function checkManagedModelPolicy(
 ): ManagedCheckResult {
   const models = settings.models;
   if (models === undefined) return { allowed: true };
-  const candidates =
-    providerId !== undefined && providerId.length > 0 && !modelId.includes("/")
-      ? [modelId, `${providerId}/${modelId}`]
-      : [modelId];
-  if (
-    models.denylist !== undefined &&
-    models.denylist.some((pat) => [...candidates, ...idAfterProviderName(modelId, providerId)].some((c) => matchesPolicyPattern(pat, c)))
-  ) {
+  if (providerId !== undefined && sameProvider(providerId, "claude-code")) {
+    // Claude Code runs Anthropic's models, by their ids or its own short names. A denylist rule for either refuses. A
+    // short name on the allowlist permits the model it stands for, and an id must be permitted under both providers.
+    const denies: typeof models = models.denylist === undefined ? {} : { denylist: models.denylist };
+    const meant = canonicalizeModelAlias("anthropic", modelId);
+    const asClaudeCode = checkModelRules(models, modelId, providerId);
+    if (!asClaudeCode.allowed) return asClaudeCode;
+    const asAnthropic = checkModelRules(meant === modelId ? models : denies, modelId, "anthropic");
+    if (!asAnthropic.allowed) return asAnthropic;
+    // The rule can also name the model meant under Claude Code: `claude-code/claude-sonnet-5-5` for `sonnet`.
+    const id = canonicalizeModelAlias("anthropic", withoutProviderName(modelId, providerId));
+    const denied = checkModelRules(denies, id, providerId);
+    return denied.allowed ? checkModelRules(denies, meant, "anthropic") : denied;
+  }
+  return checkModelRules(models, modelId, providerId);
+}
+function checkModelRules(
+  models: NonNullable<ManagedSettings["models"]>,
+  modelId: string,
+  providerId: string | undefined,
+): ManagedCheckResult {
+  const candidates = [...modelRuleForms(modelId)];
+  if (providerId !== undefined && providerId.length > 0) {
+    const bareId = withoutProviderName(modelId, providerId);
+    candidates.push(...modelRuleForms(bareId), ...modelRuleForms(`${providerId}/${bareId}`));
+  }
+  const denyCandidates = isLocalServerProvider(providerId) ? candidates : denyColonForms(candidates);
+  const denies = (rule: string): boolean => {
+    const named = providerId !== undefined && providerId.length > 0 ? ruleForProvider(rule, providerId) : rule;
+    return denyCandidates.some((candidate) => matchesPolicyPattern(named, candidate));
+  };
+  if (models.denylist?.some(denies) === true) {
     return {
       allowed: false,
       reason: `Model "${modelId}" is blocked by managed policy (models.denylist).`,
     };
   }
-  if (models.allowlist !== undefined) {
-    const matched = models.allowlist.some((pat) =>
-      candidates.some((c) => matchesPolicyPattern(pat, c)),
-    );
-    if (!matched) {
-      return {
-        allowed: false,
-        reason: `Model "${modelId}" is not permitted by managed policy (allowed models: ${models.allowlist.join(", ")}).`,
-      };
-    }
+  if (models.allowlist !== undefined && !models.allowlist.some((rule) => allowRulePermits(rule, modelId, providerId))) {
+    return {
+      allowed: false,
+      reason: `Model "${modelId}" is not permitted by managed policy (allowed models: ${models.allowlist.join(", ")}).${ownIdHint(models.allowlist, providerId)}`,
+    };
   }
   return { allowed: true };
 }
 
+/** {@link checkLoadedModelPolicy} against the settings on disk now. */
+export function checkCurrentModelPolicy(
+  env: NodeJS.ProcessEnv,
+  modelId: string,
+  providerId?: string,
+  action?: string,
+): ManagedCheckResult {
+  return checkLoadedModelPolicy(loadManagedSettings(env), modelId, providerId, action);
+}
 /**
- * `free` for `openrouter/free` on openrouter: a deny rule may name a model without the provider's name that its id starts
- * with, so the short name is judged beside the id that is sent.
+ * {@link checkManagedModelPolicy} for settings as they loaded: settings that failed closed refuse every model.
+ * `action` is what that refusal says is blocked (the model itself by default).
  */
-function idAfterProviderName(modelId: string, providerId: string | undefined): readonly string[] {
-  const prefix = `${providerId ?? ""}/`;
-  return prefix !== "/" && modelId.toLowerCase().startsWith(prefix.toLowerCase()) ? [modelId.slice(prefix.length)] : [];
+export function checkLoadedModelPolicy(
+  managed: LoadedManagedSettings,
+  modelId: string,
+  providerId?: string,
+  action = `Model "${modelId}"`,
+): ManagedCheckResult {
+  return managed.failClosed
+    ? {
+        allowed: false,
+        reason: `${action} is blocked because managed settings failed closed.`,
+      }
+    : checkManagedModelPolicy(managed.settings, modelId, providerId);
+}
+
+/** A resolved backend, or the policy's refusal when its model is not permitted. */
+export function permittedBackend<
+  T extends { readonly ok: true; readonly model: string } | { readonly ok: false },
+>(
+  resolution: T,
+  env: NodeJS.ProcessEnv,
+  providerId: string,
+): T | { readonly ok: false; readonly reason: string } {
+  if (!resolution.ok) return resolution;
+  const check = checkCurrentModelPolicy(env, resolution.model, providerId);
+  return check.allowed ? resolution : { ok: false, reason: check.reason };
 }
 
 /** Enforce managed permission mode locks (e.g. disableBypassMode / disableAutoMode / allowedModes). */
@@ -1191,5 +1330,112 @@ export function checkManagedModePolicy(
   return { allowed: true };
 }
 
+/**
+ * What to do about a refusal by the managed settings, read from its words, or undefined when `message` is not one.
+ * A connection advice would send the user to check something that works.
+ */
+export function managedRefusalAdvice(message: string): string | undefined {
+  if (/managed settings failed closed/u.test(message)) return "Ask your administrator to repair the managed settings file, then retry.";
+  return /\bmanaged (?:policy|settings)\b/iu.test(message) ? "Choose a permitted model with /model, or ask your administrator." : undefined;
+}
+
+/**
+ * Why the managed policy refuses this resolved model/vendor pair, or undefined when it may be used. Reads the policy
+ * afresh and refuses every model when it failed closed. Every path that binds or calls another model asks this.
+ */
+export function managedModelRefusal(
+  env: NodeJS.ProcessEnv,
+  modelId: string,
+  providerId?: string,
+  action?: string,
+): string | undefined {
+  const check = checkCurrentModelPolicy(env, modelId, providerId, action);
+  return check.allowed ? undefined : check.reason;
+}
+
+const VENDOR_DENY_PROBE_MODEL = "__omega_managed_vendor_probe__";
+const MULTI_VENDOR_ROUTERS = new Set(["openrouter", "future-agi", "gateway", "custom"]);
+
+function isKnownPolicyProvider(name: string): boolean {
+  const lc = name.trim().toLowerCase();
+  if (lc.length === 0) return false;
+  return (
+    chatProviderCatalogEntryForBackend(lc) !== undefined ||
+    chatProviderCatalogEntryForBackend(lc.replaceAll("-", "")) !== undefined ||
+    lc === "future-agi" ||
+    lc === "futureagi" ||
+    lc === "gateway" ||
+    lc === "claude-code"
+  );
+}
+
+/**
+ * Check whether a provider can serve at least one permitted model under `settings.models`.
+ * Refuses only when certain: a vendor-wide denylist (e.g. `openai/*`, `*`), an empty allowlist,
+ * or an allowlist in which every rule either names another known provider (for single-vendor
+ * providers) or is itself denied by `models.denylist`. Bare model ids (e.g. `gpt-5.6-terra`,
+ * `gpt-4.1`, `claude-opus-5`, `gemini-2.5-flash`) do not exclude a vendor here; live launch and
+ * model switches enforce the exact model.
+ */
+export function checkManagedProviderHasPermittedModel(
+  settings: ManagedSettings,
+  providerId: string,
+): ManagedCheckResult {
+  const models = settings.models;
+  if (models === undefined) return { allowed: true };
+  const provider = providerId.trim();
+  const providerLc = provider.toLowerCase();
+
+  const probeCandidates = [
+    ...modelRuleForms(VENDOR_DENY_PROBE_MODEL),
+    ...modelRuleForms(`${provider}/${VENDOR_DENY_PROBE_MODEL}`),
+  ];
+  if (
+    models.denylist !== undefined &&
+    models.denylist.some((pat) => {
+      const named = provider.length > 0 ? ruleForProvider(pat, provider) : pat;
+      return probeCandidates.some((c) => matchesPolicyPattern(named, c));
+    })
+  ) {
+    return {
+      allowed: false,
+      reason: `Provider "${provider}" is blocked by managed policy (models.denylist).`,
+    };
+  }
+
+  if (models.allowlist !== undefined) {
+    if (models.allowlist.length === 0) {
+      return {
+        allowed: false,
+        reason: `Provider "${provider}" has no permitted models under managed policy (models.allowlist is empty).`,
+      };
+    }
+    const isRouter = MULTI_VENDOR_ROUTERS.has(providerLc);
+    for (const pat of models.allowlist) {
+      const trimmed = pat.trim();
+      if (trimmed.length === 0) continue;
+      const prefixMatch = /^([^*/:]+)[/:](.+)$/u.exec(trimmed);
+      if (prefixMatch !== null) {
+        const ruleProvider = prefixMatch[1]!.trim();
+        if (isKnownPolicyProvider(ruleProvider) && !sameProvider(ruleProvider, provider) && !isRouter) {
+          continue;
+        }
+      }
+      const witness = trimmed.replace(/\*/gu, "probe");
+      if (witness.length > 0 && checkManagedModelPolicy(settings, witness, provider).allowed) {
+        return { allowed: true };
+      }
+    }
+    return {
+      allowed: false,
+      reason: `Provider "${provider}" has no permitted models under managed policy (allowed models: ${models.allowlist.join(", ")}).`,
+    };
+  }
+
+  return { allowed: true };
+}
+
+import { LOCAL_SERVER_VENDORS } from "../connect/vendor-argument.js";
+
 // Imported last (hoisted) so the lines above keep their numbers.
-import { readTextFileSync } from "../json-file.js";
+import { parseJsonText, readTextFileSync } from "../json-file.js";

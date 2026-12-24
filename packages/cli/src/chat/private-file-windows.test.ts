@@ -3,7 +3,17 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RedactedSecret } from "../connect/redacted-secret.js";
-import { loadChatMcpTools, resolveMcpHttpAuthToken } from "./mcp-bridge.js";
+import {
+  pluginSecretsPath,
+  readPluginSecretValuesSync,
+  removePluginSecrets,
+  setPluginSecrets,
+} from "../plugin-secrets.js";
+import {
+  loadChatMcpTools,
+  McpCredentialStoreError,
+  resolveMcpHttpAuthToken,
+} from "./mcp-bridge.js";
 import { logoutMcpServer, refreshMcpServerToken } from "./mcp-oauth.js";
 import { describeMcpProbeAuth } from "./mcp-probe.js";
 import { applyDoctorMcpRemoteState } from "../doctor/mcp-sign-in.js";
@@ -35,6 +45,22 @@ import {
 
 // The Windows code on any system: real files, with stand-in answers for the rights that only Windows knows.
 // private-file-windows.win32.test.ts runs the same code against real rights.
+const encryption = vi.hoisted(() => ({ works: false, seals: 0, opens: 0 }));
+vi.mock("./windows-encryption.js", async (original) => {
+  const head = Buffer.from("01000000d08c9ddf0115d1118c7a00c04fc297eb", "hex");
+  const turned = (bytes: Uint8Array) => Buffer.from(bytes.map((byte) => byte ^ 0x5a));
+  return {
+    ...(await original<typeof import("./windows-encryption.js")>()),
+    sealOnWindows: (bytes: Uint8Array) => {
+      encryption.seals += 1;
+      return encryption.works ? Buffer.concat([head, turned(bytes)]) : undefined;
+    },
+    openSealedOnWindows: (sealed: Uint8Array) => {
+      encryption.opens += 1;
+      return encryption.works ? turned(sealed.subarray(head.length)) : undefined;
+    },
+  };
+});
 const rights = vi.hoisted(() => ({
   shared: new Set<string>(),
   stubborn: false,
@@ -101,6 +127,7 @@ describe.skipIf(process.platform === "win32")("private files on Windows", () => 
       order: [],
       renameErrors: [],
     });
+    Object.assign(encryption, { works: false, seals: 0, opens: 0 });
     rights.shared.clear();
     Object.defineProperty(process, "platform", { ...platform, value: "win32" });
   });
@@ -170,7 +197,7 @@ describe.skipIf(process.platform === "win32")("private files on Windows", () => 
     rights.shared.add(other);
     const otherEnv = { OMEGA_HOME: other };
     expect(message(() => setMcpToken(token("a"), otherEnv))).toMatch(
-      /^other people may be able to open Omega's home folder.*Set OMEGA_HOME/u,
+      /^Windows could not encrypt the credentials, and other people may be able to open Omega's home folder.*Set OMEGA_HOME/u,
     );
     expect(message(() => assertMcpTokensCanBeSaved(otherEnv))).toMatch(/Set OMEGA_HOME/u);
     expect(fs.readdirSync(other)).toEqual([]);
@@ -235,8 +262,7 @@ describe.skipIf(process.platform === "win32")("private files on Windows", () => 
   });
 
   it("keeps a file it cannot read when it should save, and says why", () => {
-    const sealed = Buffer.from("01000000d08c9ddf0115d1118c7a00c04fc297eb0100000000ff", "hex"); // Windows' own encryption
-    const contents = [sealed, "", "\0\0\0", "{ cut of", "null", "[]", '{"future":1}'];
+    const contents = ["", "\0\0\0", "{ cut of", "null", "[]", '{"future":1}'];
     fs.mkdirSync(home, { recursive: true });
     const refused = (file: string, content: string | Buffer, operations: (() => unknown)[]) => {
       fs.writeFileSync(file, content);
@@ -269,6 +295,33 @@ describe.skipIf(process.platform === "win32")("private files on Windows", () => 
         () => deleteMcpSecret("FIXTURE", env),
       ]);
     expect(fs.readdirSync(home).filter((name) => name.endsWith(".tmp"))).toEqual([]);
+  });
+
+  it("keeps plugin secrets it does not know", () => {
+    removePluginSecrets("one", env);
+    expect(fs.existsSync(home)).toBe(false);
+    fs.mkdirSync(home, { recursive: true });
+    const file = pluginSecretsPath(env);
+    for (const content of [
+      "{ cut of",
+      "[]",
+      '{"version":2}',
+      '{"one@root":{"KEY":{"future":1}}}',
+    ]) {
+      fs.writeFileSync(file, content);
+      expect(readPluginSecretValuesSync(env)).toEqual({});
+      for (const operation of [
+        () => setPluginSecrets("two@root", { KEY: "fixture" }, env),
+        () => removePluginSecrets("one", env),
+      ])
+        expect(operation).toThrow(/enter the plugins' secrets again\.$/u);
+      expect(fs.readFileSync(file, "utf8")).toBe(content);
+    }
+    fs.unlinkSync(file);
+    setPluginSecrets("one@root", { KEY: "fixture" }, env);
+    setPluginSecrets("two@root", { KEY: "fixture" }, env);
+    removePluginSecrets("one", env);
+    expect(readPluginSecretValuesSync(env)).toEqual({ "two@root": { KEY: "fixture" } });
   });
 
   it("goes on without a damaged file when it only reads", async () => {
@@ -352,6 +405,102 @@ describe.skipIf(process.platform === "win32")("private files on Windows", () => 
       }),
     ).toThrow(/screening/u);
     expect(fs.existsSync(home)).toBe(false);
+  });
+
+  it("encrypts what it saves, reads it back and asks Windows once for the same content", () => {
+    encryption.works = true;
+    setMcpToken(token("a"), env);
+    setMcpSecret("FIXTURE", "one", env);
+    appendMcpOAuthReceipt({ event: "grant", server: "a", env });
+    for (const file of [mcpTokenStorePath(env), mcpSecretsPath(env), mcpOAuthReceiptsPath(env)])
+      expect(fs.readFileSync(file).toString("latin1")).not.toMatch(/fixture|FIXTURE|server/u);
+    expect(getMcpToken("a", env)?.accessToken.reveal()).toBe("fixture-a");
+    expect(getMcpSecret("FIXTURE", env)).toBe("one");
+    expect(encryption.opens).toBe(0); // this process saved it
+    const other = path.join(root, "copy");
+    fs.cpSync(home, other, { recursive: true });
+    for (let i = 0; i < 5; i += 1)
+      expect(getMcpSecret("FIXTURE", { OMEGA_HOME: other })).toBe("one");
+    expect(encryption.opens).toBe(1);
+  });
+
+  it("reads the text file of an Omega that did not encrypt, and encrypts it with the next save", () => {
+    setMcpToken(token("a"), env);
+    expect(fs.readFileSync(mcpTokenStorePath(env), "utf8")).toContain("fixture-a");
+    encryption.works = true;
+    expect(getMcpToken("a", env)?.accessToken.reveal()).toBe("fixture-a");
+    setMcpToken(token("b"), env);
+    expect(fs.readFileSync(mcpTokenStorePath(env), "latin1")).not.toContain("fixture");
+    expect(getMcpToken("a", env)?.accessToken.reveal()).toBe("fixture-a");
+    expect(getMcpToken("b", env)?.accessToken.reveal()).toBe("fixture-b");
+  });
+
+  it("keeps an encrypted file that Windows does not open, for reading, saving and removing", () => {
+    encryption.works = true;
+    setMcpToken(token("a"), env);
+    setMcpSecret("FIXTURE", "one", env);
+    const files = [mcpTokenStorePath(env), mcpSecretsPath(env)];
+    // The same files on another computer: this process has not seen what is in them.
+    const other = path.join(root, "copy");
+    fs.cpSync(home, other, { recursive: true });
+    const otherEnv = { OMEGA_HOME: other };
+    encryption.works = false;
+    for (const operation of [
+      () => assertMcpTokensCanBeSaved(otherEnv),
+      () => getMcpToken("a", otherEnv),
+      () => setMcpToken(token("b"), otherEnv),
+      () => removeMcpToken("a", otherEnv),
+      () => getMcpSecret("FIXTURE", otherEnv),
+      () => setMcpSecret("OTHER", "two", otherEnv),
+      () => deleteMcpSecret("FIXTURE", otherEnv),
+    ])
+      expect(message(operation)).toMatch(
+        /^Windows did not decrypt .*not changed.*, delete the mcp-/u,
+      );
+    for (const file of files)
+      expect(fs.readFileSync(path.join(other, path.basename(file)))).toEqual(fs.readFileSync(file));
+    // A server without a login and a key still connects. Whatever could be sent instead of a login is not.
+    const server = { name: "plain", url: "http://127.0.0.1:9/mcp" };
+    const authorize = (more: object) => () =>
+      resolveMcpHttpAuthToken(
+        { ...server, ...more },
+        { ...otherEnv, KEY: "fixture-key" },
+        () => undefined,
+      );
+    expect(authorize({})()).toBeUndefined();
+    expect(authorize({ authTokenEnv: "KEY" })).toThrow(McpCredentialStoreError);
+    expect(authorize({ authTokenEnv: "KEY" })).toThrow(/unreadable: Windows did not decrypt/u);
+    const oauth = { authorizeUrl: server.url, tokenUrl: server.url, clientId: "fixture" };
+    expect(authorize({ oauth })).toThrow(McpCredentialStoreError);
+    encryption.works = true;
+    expect(getMcpToken("a", otherEnv)?.accessToken.reveal()).toBe("fixture-a");
+  });
+
+  it("saves encrypted in a folder others can open, but uses no text from there", () => {
+    const other = path.join(root, "team");
+    fs.mkdirSync(other);
+    rights.shared.add(other);
+    const otherEnv = { OMEGA_HOME: other };
+    encryption.works = true;
+    assertMcpTokensCanBeSaved(otherEnv);
+    setMcpToken(token("a"), otherEnv);
+    expect(getMcpToken("a", otherEnv)?.accessToken.reveal()).toBe("fixture-a");
+    expect(rights.shared.has(other)).toBe(true);
+    expect(rights.takeovers).toBe(0); // the folder stays as it is
+    fs.writeFileSync(mcpTokenStorePath(otherEnv), '{"servers":[]}');
+    expect(message(() => getMcpToken("a", otherEnv))).toMatch(/^other people may be able/u);
+    expect(message(() => setMcpToken(token("b"), otherEnv))).toMatch(/^other people may be able/u);
+    expect(fs.readFileSync(mcpTokenStorePath(otherEnv), "utf8")).toBe('{"servers":[]}');
+  });
+
+  it("follows no link for encrypted files either", () => {
+    encryption.works = true;
+    const target = path.join(root, "target");
+    fs.mkdirSync(target);
+    fs.mkdirSync(path.dirname(home));
+    fs.symlinkSync(target, home);
+    expect(message(() => setMcpSecret("FIXTURE", "one", env))).toMatch(/is a link/u);
+    expect(fs.readdirSync(target)).toEqual([]);
   });
 
   it("reports an untrusted folder or file as an unsafe path", () => {

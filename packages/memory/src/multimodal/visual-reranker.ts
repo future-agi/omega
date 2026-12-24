@@ -197,7 +197,7 @@ function parseListwiseScoreJson(
   candidates: readonly VisualRerankCandidate[]
 ): VisualRerankScore[] {
   const trimmed = rawText.trim();
-  const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(trimmed);
+  const fenced = /```(?:json)?\s*(?!\s)([\s\S]*?)```/i.exec(trimmed);
   const body = fenced?.[1]?.trim() ?? trimmed;
 
   let parsed: unknown;
@@ -322,7 +322,7 @@ export function createGeminiVisualListwiseScorer(options: GeminiVisualRerankerOp
   const model = (options.model ?? DEFAULT_GEMINI_VISUAL_RERANK_MODEL).trim();
   const baseUrl = (options.baseUrl ?? "https://generativelanguage.googleapis.com/v1beta").replace(/\/+$/, "");
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const fetchImpl: MultimodalFetch = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
+  const fetchImpl: MultimodalFetch = sameHostFetch<MultimodalFetch>(options.fetch ?? sendsAsIs<MultimodalFetch>((input, init) => globalThis.fetch(input, init), globalThis.fetch));
 
   return {
     id: `gemini-visual-reranker:${model}`,
@@ -414,7 +414,7 @@ export function createOpenRouterVisualListwiseScorer(options: OpenRouterVisualRe
   const model = (options.model ?? DEFAULT_OPENROUTER_VISUAL_RERANK_MODEL).trim();
   const baseUrl = (options.baseUrl ?? "https://openrouter.ai/api/v1").replace(/\/+$/, "");
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const fetchImpl: MultimodalFetch = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
+  const fetchImpl: MultimodalFetch = sameHostFetch<MultimodalFetch>(options.fetch ?? sendsAsIs<MultimodalFetch>((input, init) => globalThis.fetch(input, init), globalThis.fetch));
 
   return {
     id: `openrouter-visual-reranker:${model}`,
@@ -727,3 +727,4 @@ export async function rerankVisualCandidates(
     warnings
   };
 }
+import { sameHostFetch, sendsAsIs } from "../same-host-fetch.js";

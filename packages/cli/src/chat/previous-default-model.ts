@@ -208,7 +208,7 @@ function pairDefaults(primary: ModelProvider, previous: ModelProvider, pair: Pai
   }
   carryModelProviderDefaults(active(), both); // so the trace still tells which defaults and settings a request has
   pairs.set(both, { primary, previous, pair });
-  return both;
+  return withProviderCredential(both, providerCredential(primary));
 }
 
 /** The vendor's own words: when both models are refused, those about the default. */
@@ -306,3 +306,4 @@ export async function resolveDefaultConnectBackend(
   });
   return { ...resolved, provider };
 }
+import { providerCredential, withProviderCredential } from "../connect/provider-credential.js";

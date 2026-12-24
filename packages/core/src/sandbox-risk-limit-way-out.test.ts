@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -161,6 +161,31 @@ describe("the refusal of a line above the risk limit", () => {
     }
   });
 
+  const HERE_DOCUMENT =
+    /\. To write a long text, such as JSON or source code, to a file, use one here-document in place of quotes: `cat > FILE <<'EOF'`\. .* as a command of its own\.$/;
+  const TOO_LARGE = bash(`${"env ".repeat(4_000)}true`);
+  const POLICIES = [
+    {},
+    { deny: ["sudo *"] },
+    { allow: ["ls"], defaultDecision: "denied" },
+  ] as const;
+
+  it.skipIf(process.platform === "win32")(
+    "names a here-document where the line is too large to be checked, and that one runs",
+    async () => {
+      for (const commandApproval of POLICIES)
+        expect(await refusal(local({ commandApproval }).run(TOO_LARGE))).toMatch(HERE_DOCUMENT);
+      const table = JSON.stringify(
+        Array.from({ length: 8 }, (_, id) => ({ id, title: "water the plants, call the bank" })),
+      );
+      for (const commandApproval of [{}, { deny: ["sudo *"] }]) {
+        const line = bash(`cat > table.json <<'EOF'\n${table}\nEOF`);
+        expect((await local({ commandApproval }).run(line)).exitCode).toBe(0);
+        expect(readFileSync(path.join(root, "table.json"), "utf8")).toBe(`${table}\n`);
+      }
+    },
+  );
+
   it("is the same in a container sandbox, before a container starts", async () => {
     // The Docker executable is never created, and its check is the first step after the checks of the command.
     const docker = (commandApproval: LocalSandboxPolicy["commandApproval"]): DockerSandbox =>
@@ -171,6 +196,8 @@ describe("the refusal of a line above the risk limit", () => {
         dockerExecutable: path.join(root, "docker"),
         ...(commandApproval !== undefined ? { commandApproval } : {}),
       });
+    for (const policy of POLICIES)
+      expect(await refusal(docker(policy).run(TOO_LARGE))).toMatch(HERE_DOCUMENT);
     const text = await refusal(docker({}).run(LINES[0]![1]));
     expect(text).toMatch(LIMIT);
     expect(

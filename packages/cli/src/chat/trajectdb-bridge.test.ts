@@ -245,7 +245,7 @@ describe("TrajectDB bridge zero-config fallback, secret redaction, and remote sy
 
     // Bridge recall skips trivial turns and respects recall toggle
     const storeFile = path.join(makeTempDir("omega-tdb-recall-"), "trajectories.jsonl");
-    const bridge = createTrajectDbBridge({ workspaceRoot: wsA, storePath: storeFile, autoDetect: false });
+    const bridge = createTrajectDbBridge({ workspaceRoot: wsA, storePath: storeFile, autoDetect: false, env: { OMEGA_HOME: path.dirname(storeFile) } });
     await bridge.recordTurn({
       workspace: wsA,
       goal: "Fix streaming parser timeout in websocket handler",
