@@ -55,7 +55,7 @@ async function seeded(name: string, count = 6) {
   } as never);
   return { file, store, ids, bo: bo.id };
 }
-/** Without the ids and times, and with the names of the owner marks: each store has its own key. The count of redacted entries is lower in one write: the entry of a removed link never holds its text. */
+/** Without the ids and times, and with the names of the owner marks: each store has its own key. */
 const plain = (receipts: readonly MemoryDeletionReceipt[]) =>
   receipts.map(
     ({
@@ -63,13 +63,11 @@ const plain = (receipts: readonly MemoryDeletionReceipt[]) =>
       deletedAt: _at,
       recordId: _id,
       cascadedLinkIds,
-      auditEntriesRedacted,
       ownerMark,
       ...rest
     }) => ({
       ...rest,
       links: cascadedLinkIds.length,
-      redacted: auditEntriesRedacted > 0,
       digest: contentSha256 !== undefined,
       marks: Object.keys(ownerMark ?? {}),
     }),
@@ -94,6 +92,7 @@ describe("verifiablyDeleteMemories on a file store", () => {
     expect(receipts.every(({ verified }) => verified)).toBe(true);
     expect(receipts[0]).toMatchObject({ setErase: true });
     expect(receipts[1]).not.toHaveProperty("setErase");
+    expect(receipts[0]?.auditEntriesRedacted).toBe(single[0]?.auditEntriesRedacted);
     // The first of the two alike is verified here, and not when the other one is still there.
     expect(plain(receipts.slice(1, -1))).toEqual(plain(single.slice(1)));
     const reopened = new FileMemoryStore(all.file, OPTIONS);
@@ -149,6 +148,25 @@ describe("verifiablyDeleteMemories on a file store", () => {
       ]);
       expect(receipts.at(-1)?.cascadedLinkIds).toEqual([ofGone]);
       expect(await store.listLinks()).toEqual([]);
+    }
+  });
+
+  it("counts the log entries of a link with the link, in either order of the records", async () => {
+    for (const turned of [false, true]) {
+      const counts = [];
+      for (const inOneWrite of [false, true]) {
+        const { store, ids } = await seeded(`${turned}-${inOneWrite}.json`);
+        const order = turned ? [...ids].reverse() : ids;
+        const receipts = inOneWrite ? await verifiablyDeleteMemories(store, order) : [];
+        if (!inOneWrite)
+          for (const id of order) receipts.push(await verifiablyDeleteMemory(store, id));
+        counts.push(
+          receipts.map((one) => [one.cascadedLinkIds.length, one.auditEntriesRedacted]),
+        );
+      }
+      expect(counts[1]).toEqual(counts[0]);
+      // Two entries for each link, its making and its removal, beside that of the record.
+      expect(counts[1]).toContainEqual([turned ? 1 : 2, turned ? 3 : 5]);
     }
   });
 

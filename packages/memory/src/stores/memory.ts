@@ -18538,7 +18538,7 @@ async function eraseFileMemoryRecords(this: FileMemoryStore, ids: readonly strin
     if (!ids.some((id) => this["records"].has(id))) return [];
     const key = await memoryFileAnchorKey(this["cipher"]);
     let erased: string[] = [];
-    const linkEntries = new Map<string, number>(); // per erased id: the redacted entries of its links
+    const linkEntries = new Map<string, number>(); // per erased id: the entries of its links, each link with the id that comes first in `ids`, as one delete after another counts them
     await this["flush"](() => {
       const records = this["records"], links = this["links"], operations = this["operations"], at = new Date().toISOString();
       const gone = new Set<string>();
@@ -18553,10 +18553,10 @@ async function eraseFileMemoryRecords(this: FileMemoryStore, ids: readonly strin
           ...memoryDeleteAuditEntry(call), memoryId: id, loggedOrg: memoryLoggedOrg(existing), ...redactMemoryOperationContent({ before: memoryRecordToJson(existing) })
         });
       }
-      const cut = new Map([...links.values()].filter((link) => gone.has(link.sourceId) || gone.has(link.targetId)).map(({ id, sourceId, targetId }) => [id, gone.has(sourceId) ? sourceId : targetId]));
+      const order = new Map([...gone].map((id, index) => [id, index])), cut = new Map([...links.values()].filter((link) => gone.has(link.sourceId) || gone.has(link.targetId)).map(({ id, sourceId, targetId }) => [id, (order.get(sourceId) ?? Infinity) <= (order.get(targetId) ?? Infinity) ? sourceId : targetId]));
       if (cut.size > 0) {
-        for (const linkId of cut.keys()) {
-          this["recordOperation"]("link.delete", { linkId, ...redactMemoryOperationContent({ before: memoryLinkToJson(links.get(linkId)!) }, memoryErasedDigester(key)) });
+        for (const [linkId, owner] of cut) {
+          linkEntries.set(owner, (linkEntries.get(owner) ?? 0) + 1); this["recordOperation"]("link.delete", { linkId, ...redactMemoryOperationContent({ before: memoryLinkToJson(links.get(linkId)!) }, memoryErasedDigester(key)) });
           links.delete(linkId);
         }
         redactAndReanchor(operations, () => {
