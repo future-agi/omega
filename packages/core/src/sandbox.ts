@@ -416,7 +416,7 @@ function gitIgnoredPath(root: string, resolved: string): string | undefined {
 
 /** {@link gitIgnoredPath} for several paths, asked in one Git process. */
 function matchIgnoredPaths(root: string, candidates: readonly string[]): GitIgnoredPaths {
-  const inside = candidates.filter((resolved) => resolved !== root && isPathInsideRoot(root, resolved));
+  const inside = candidates.filter((resolved) => resolved !== root && isNamedInsideRoot(root, resolved));
   if (inside.length === 0) return { paths: [] };
   const result = queryGit(root, ["check-ignore", "-z", "--stdin", "--no-index"], {
     timeout: 2_000,
@@ -2024,7 +2024,7 @@ export class LocalSandbox implements Sandbox {
       return undefined;
     }
     const resolved = path.isAbsolute(candidate) ? path.resolve(candidate) : path.resolve(cwd, candidate);
-    if (!isPathInsideRoot(this.root, resolved)) {
+    if (!isNamedInsideRoot(this.root, resolved)) {
       return undefined;
     }
     return resolved;
@@ -2043,12 +2043,12 @@ export class LocalSandbox implements Sandbox {
     const mutationExemptPaths = new Set(
       (ownFieldOf(this.antiLeak, "commandMutationExemptPaths") ?? [])
         .map((entry) => path.resolve(this.root, entry))
-        .filter((resolved) => isPathInsideRoot(this.root, resolved))
+        .filter((resolved) => hasNameInsideRoot(this.root, resolved))
     );
     const exemptPaths = [...mutationExemptPaths];
     const metadataOnlyPaths = (ownFieldOf(this.antiLeak, "commandMutationMetadataOnlyPaths") ?? [])
       .map((entry) => path.resolve(this.root, entry))
-      .filter((resolved) => isPathInsideRoot(this.root, resolved));
+      .filter((resolved) => hasNameInsideRoot(this.root, resolved));
     const protectedPaths = [
       ...this.resolveAntiLeakProtectedPaths(ownFieldOf(this.antiLeak, "forbiddenPaths"), "forbidden-path"),
       ...this.resolveAntiLeakProtectedPaths(ownFieldOf(this.antiLeak, "readOnlyPaths"), "read-only-write")
@@ -2083,7 +2083,7 @@ export class LocalSandbox implements Sandbox {
         continue;
       }
       const resolved = path.resolve(this.root, entry);
-      if (!isPathInsideRoot(this.root, resolved)) {
+      if (!isNamedInsideRoot(this.root, resolved)) {
         continue;
       }
       const matched = relativeToRoot(this.root, resolved);
@@ -6276,14 +6276,14 @@ async function snapshotReadOnlyPaths(root: string, antiLeak: SandboxAntiLeakPoli
   const exempt = new Set((ownFieldOf(antiLeak, "commandMutationExemptPaths") ?? []).map((entry) => path.resolve(resolvedRoot, entry)));
   const metadataOnlyPaths = (ownFieldOf(antiLeak, "commandMutationMetadataOnlyPaths") ?? [])
     .map((entry) => path.resolve(resolvedRoot, entry))
-    .filter((resolved) => isPathInsideRoot(resolvedRoot, resolved));
+    .filter((resolved) => hasNameInsideRoot(resolvedRoot, resolved));
   const budget = { remaining: SANDBOX_READ_ONLY_COPY_LIMIT_BYTES };
   const snapshots: AntiLeakProtectedPathSnapshot[] = [];
   const seen = new Set<string>();
   for (const entry of ownFieldOf(antiLeak, "readOnlyPaths") ?? []) {
     if (!entry) continue;
     const resolved = path.resolve(resolvedRoot, entry);
-    if (!isPathInsideRoot(resolvedRoot, resolved) || exempt.has(resolved) || seen.has(resolved)) continue;
+    if (!isNamedInsideRoot(resolvedRoot, resolved) || exempt.has(resolved) || seen.has(resolved)) continue;
     seen.add(resolved);
     snapshots.push({
       rule: "read-only-write",
@@ -7765,8 +7765,8 @@ async function matchAntiLeakPath(
     const protectedCandidates = await antiLeakResolvedPathCandidates(root, protectedAbsolute);
     for (const resolvedCandidate of resolvedCandidates) {
       for (const protectedCandidate of protectedCandidates) {
-        if ((isPathInsideRoot(protectedCandidate, resolvedCandidate) && !allowedPath(allowed, protectedCandidate, resolvedCandidate))
-          || (includeDescendants && isPathInsideRoot(resolvedCandidate, protectedCandidate))) {
+        if ((isNamedInsideRoot(protectedCandidate, resolvedCandidate) && !allowedPath(allowed, protectedCandidate, resolvedCandidate))
+          || (includeDescendants && isNamedInsideRoot(resolvedCandidate, protectedCandidate))) {
           return relativeToRoot(root, protectedAbsolute);
         }
       }
@@ -7828,7 +7828,7 @@ async function antiLeakResolvedPathCandidates(root: string, resolved: string, re
 async function realpathWithNearestExistingAncestor(root: string, resolved: string, realPath: PathLookup<string>): Promise<string | undefined> {
   let current = resolved;
   const suffix: string[] = [];
-  if (isPathInsideRoot(root, resolved) && resolved.slice(root.length).split(path.sep).length > 16) {
+  if (isNamedInsideRoot(root, resolved) && resolved.slice(root.length).split(path.sep).length > 16) {
     // Many directories, such as the slashes of an inline script or a file in a very deep folder: start from the first
     // missing one, so that not each of them is read. Reading one costs more the deeper it is.
     const end = await endOfFirstMissingDirectory(root, resolved, realPath);
@@ -7838,7 +7838,7 @@ async function realpathWithNearestExistingAncestor(root: string, resolved: strin
       suffix.push(resolved.slice(end + 1));
     }
   }
-  while (isPathInsideRoot(root, current)) {
+  while (isNamedInsideRoot(root, current)) {
     const real = await realPath(current);
     if (real !== undefined) {
       return path.join(real, ...suffix);
@@ -8357,7 +8357,7 @@ async function searchProtectionOf(root: string, searchRoot: string, forbiddenPat
     // As written and as it is on disk: a link's target, and the stored case on a case-insensitive disk.
     for (const candidate of await antiLeakResolvedPathCandidates(root, absolute)) {
       for (const base of searchRoots) {
-        if (candidate === base || !isPathInsideRoot(base, candidate) || allowsBelow(allowed, candidate)) continue;
+        if (candidate === base || !isNamedInsideRoot(base, candidate) || allowsBelow(allowed, candidate)) continue;
         const fromSearch = path.relative(base, candidate).split(path.sep).join("/");
         const fromRoot = path.relative(root, path.join(searchRoot, fromSearch)).split(path.sep).join("/");
         excluded.set(fromSearch, { name: relativeToRoot(root, absolute), fromSearch, fromRoot });
@@ -8403,7 +8403,7 @@ function protectedNamesOf(antiLeak: SandboxAntiLeakPolicy | undefined): readonly
 function protectedNameOf(roots: readonly string[], candidates: readonly string[], forbidden: (name: string) => boolean, allowed?: AllowedReads): string | undefined {
   for (const candidate of candidates) {
     for (const root of roots) {
-      if (!isPathInsideRoot(root, candidate)) continue;
+      if (!isNamedInsideRoot(root, candidate)) continue;
       const inside = path.relative(root, candidate), parts = path.isAbsolute(inside) ? [] : inside.split(path.sep); // absolute: another name of the disk; the real path is compared as well
       const at = parts.findIndex((part, index) => forbidden(part) && allowed?.name(part) !== true && !allowedPath(allowed, path.join(root, ...parts.slice(0, index + 1)), candidate));
       if (at !== -1) return parts.slice(0, at + 1).join(path.sep);
@@ -8530,7 +8530,7 @@ function assertIgnoredPathsMountable(root: string, ignored: readonly string[]): 
 
 /** The entries below `root` as absolute paths, each once and without those inside another. */
 function outermostPathsInside(root: string, entries: readonly string[]): string[] {
-  const inside = new Set(entries.filter((entry) => entry).map((entry) => path.resolve(root, entry)).filter((entry) => entry !== root && isPathInsideRoot(root, entry)));
+  const inside = new Set(entries.filter((entry) => entry).map((entry) => path.resolve(root, entry)).filter((entry) => entry !== root && isNamedInsideRoot(root, entry)));
   return [...inside].filter((entry) => !isAtOrBelowOneOf(inside, path.dirname(entry), root));
 }
 
@@ -8670,12 +8670,12 @@ async function allowedReadsOf(root: string, antiLeak: SandboxAntiLeakPolicy | un
 
 /** Whether a listed path is `protectedPath`, or lies in it, and holds `candidate`. */
 function allowedPath(allowed: AllowedReads | undefined, protectedPath: string, candidate: string): boolean {
-  return allowed?.paths.some((listed) => isPathInsideRoot(protectedPath, listed) && isPathInsideRoot(listed, candidate)) === true;
+  return allowed?.paths.some((listed) => liesBelowByName(protectedPath, listed) && liesBelowByName(listed, candidate)) === true;
 }
 
 /** Whether a listed path is `protectedPath` or lies in it, so a search has to look there; every result is still checked. */
 function allowsBelow(allowed: AllowedReads | undefined, protectedPath: string): boolean {
-  return allowed?.paths.some((listed) => isPathInsideRoot(protectedPath, listed)) === true;
+  return allowed?.paths.some((listed) => isNamedInsideRoot(protectedPath, listed)) === true;
 }
 
 /** Whether a `forbiddenNames` entry covers something listed, so a search cannot leave the whole entry out. */
@@ -8836,4 +8836,24 @@ class AntiLeakContentWalk {
       next.start();
     }
   }
+}
+
+/**
+ * Whether `resolved` is `root` or below it, by its name or by the place it leads to: for what a policy protects. A protected
+ * entry that is a link to a place outside is still an entry of the workspace; on Windows {@link isPathInsideRoot} follows
+ * the link and says no.
+ */
+function isNamedInsideRoot(root: string, resolved: string): boolean {
+  return liesBelowByName(root, resolved) || isPathInsideRoot(root, resolved);
+}
+
+/** Whether `resolved` is `root` or below it as the two are written; no link is followed, and Windows does not tell upper and lower case apart. */
+function liesBelowByName(root: string, resolved: string): boolean {
+  const relative = path.relative(root, resolved);
+  return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+}
+
+/** Whether `resolved` is `root` or below it by its name alone: for what a policy exempts, which another name of a place must not widen. */
+function hasNameInsideRoot(root: string, resolved: string): boolean {
+  return resolved === root || resolved.startsWith(root.endsWith(path.sep) ? root : `${root}${path.sep}`);
 }
