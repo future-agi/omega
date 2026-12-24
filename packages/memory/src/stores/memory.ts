@@ -16228,7 +16228,7 @@ import { memoryRecordCanonicalDigest } from "./memory-store-write-gate.js";
 import { installMemoryTombstones, validateMemoryTombstoneRetention, type MemoryTombstoneRetentionOptions, type MemoryTombstoneStore } from "./memory-tombstones.js";
 export interface InMemoryMemoryStore extends MemoryTombstoneStore {}
 export interface FileMemoryStore extends MemoryTombstoneStore {}
-installMemoryTombstones(InMemoryMemoryStore, FileMemoryStore, { forgetRollbackRecord: forgetConsolidationRollbackRecord, redactOperationAt: (operations, index, id, audit, digester) => redactOperationContentAt(operations as MemoryOperation[], index, id, audit, digester) });
+const { aroundSetErase } = installMemoryTombstones(InMemoryMemoryStore, FileMemoryStore, { forgetRollbackRecord: forgetConsolidationRollbackRecord, redactOperationAt: (operations, index, id, audit, digester) => redactOperationContentAt(operations as MemoryOperation[], index, id, audit, digester) });
 export { DEFAULT_MEMORY_TOMBSTONE_RETENTION_MS, MEMORY_TOMBSTONE_SIDECAR_SUFFIX, MemoryTombstoneErasedError, MemoryTombstoneParkedConflictError, MemoryTombstoneRestorePartialError, MemoryTombstoneUnsupportedError, supportsMemoryTombstones, clearDamagedSidecars, damagedSidecarsPresent } from "./memory-tombstones.js";
 export type { MemoryRecordTombstone, MemoryTombstoneOptions, MemoryTombstonePurgeOptions, MemoryTombstoneRetentionOptions, MemoryTombstoneStore } from "./memory-tombstones.js";
 
@@ -18477,43 +18477,41 @@ import { PinnedStoreFile } from "../pinned-store-file.js"; import { HeldStoreDir
 
 // ---- many records erased in one change (appended, so that no line above moves) ----
 
-const ERASE_RECORDS: unique symbol = Symbol.for("omega.memory.erase-records") as never;
-
 /**
  * Erases the records `ids` from `store` with their operation-log text and their links, as `delete(id, { redactContent: true })` and
  * `redactMemoryOperations(id, { includeLinks: true })` do for one, and answers the ids that were there. A `FileMemoryStore` makes it one
- * change: it writes its file once, so a process that is stopped leaves every record or none. A store that has no such call deletes
- * them one at a time.
+ * change: it writes its file once, so a process that is stopped leaves every record or none. Another store, and a file store with
+ * a `delete` of the caller's own in front of it, deletes them one at a time.
  */
 export async function eraseMemoryRecords(store: MemoryStore, ids: readonly string[]): Promise<readonly string[]> {
   const wanted = [...new Set(ids)];
   if (wanted.length === 0) return [];
-  const together = (store as { readonly [ERASE_RECORDS]?: unknown })[ERASE_RECORDS];
-  if (typeof together === "function") return await (together as (this: MemoryStore, ids: readonly string[]) => Promise<readonly string[]>).call(store, wanted);
+  const deletes = new CallsForRecords(store, "delete", wanted.length, memoryEraseTogether);
+  if (deletes.known) return [...await memoryEraseTogether.get(deletes.first as object)!(store, wanted)];
   const erased: string[] = [];
   for (const id of wanted) {
-    if (await store.delete(id, { redactContent: true })) erased.push(id);
+    if (await deletes.next(id, { redactContent: true })) erased.push(id);
     if (supportsMemoryOperationRedaction(store)) await store.redactMemoryOperations(id, { includeLinks: true });
   }
   return erased;
 }
 
-/** {@link eraseMemoryRecords} for a file store: everything in one locked write. */
-async function eraseFileMemoryRecords(this: FileMemoryStore, ids: readonly string[]): Promise<readonly string[]> {
+/** {@link eraseMemoryRecords} for a file store: everything in one locked write. An id with no live record is left to its own `delete`. `links: "keep"` leaves the links that name them. */
+async function eraseFileMemoryRecords(this: FileMemoryStore, ids: readonly string[], links: "cut" | "keep"): Promise<ReadonlySet<string>> {
   const calls = new Map(ids.map((id) => [id, memoryAuditedDeleteCall(undefined, this["tenancy"], id)]));
-  return await runMemoryErasureCall(async () => {
+  return await runMemoryErasureCall(() => aroundSetErase(this, async () => {
     await this["load"]();
-    if (!ids.some((id) => this["records"].has(id))) return [];
+    if (!ids.some((id) => this["records"].has(id))) return new Set();
     const key = await memoryFileAnchorKey(this["cipher"]);
-    let erased: string[] = [];
+    let erased: ReadonlySet<string> = new Set();
     const linkEntries = new Map<string, number>(); // per erased id: the entries of its links, each link with the id that comes first in `ids`, as one delete after another counts them
     await this["flush"](() => {
-      const records = this["records"], links = this["links"], operations = this["operations"], at = new Date().toISOString();
+      const records = this["records"], operations = this["operations"], at = new Date().toISOString();
       const gone = new Set<string>();
       linkEntries.clear();
       for (const [id, call] of calls) {
         const existing = records.get(id);
-        if (existing === undefined || !memoryDeleteCallMayDelete(call, existing)) continue;
+        if (existing === undefined || !memoryDeleteCallMayDelete(call, existing) || !dreamMayChange("erase", existing, undefined, records)) continue;
         records.delete(id); this["recallPool"].remove(id); gone.add(id);
         // On the erased list, the text of the id leaves the whole operation log in this same write.
         this["erased"].set(id, at); noteErasedRecordPlace(this, existing, true); noteFileErasureCount(this, id);
@@ -18521,11 +18519,12 @@ async function eraseFileMemoryRecords(this: FileMemoryStore, ids: readonly strin
           ...memoryDeleteAuditEntry(call), memoryId: id, loggedOrg: memoryLoggedOrg(existing), ...redactMemoryOperationContent({ before: memoryRecordToJson(existing) })
         });
       }
-      const order = new Map([...gone].map((id, index) => [id, index])), cut = new Map([...links.values()].filter((link) => gone.has(link.sourceId) || gone.has(link.targetId)).map(({ id, sourceId, targetId }) => [id, (order.get(sourceId) ?? Infinity) <= (order.get(targetId) ?? Infinity) ? sourceId : targetId]));
+      const order = new Map([...gone].map((id, index) => [id, index])), held = this["links"], naming = links === "keep" ? [] : [...held.values()].filter((link) => gone.has(link.sourceId) || gone.has(link.targetId));
+      const cut = new Map(naming.map(({ id, sourceId, targetId }) => [id, (order.get(sourceId) ?? Infinity) <= (order.get(targetId) ?? Infinity) ? sourceId : targetId]));
       if (cut.size > 0) {
         for (const [linkId, owner] of cut) {
-          linkEntries.set(owner, (linkEntries.get(owner) ?? 0) + 1); this["recordOperation"]("link.delete", { linkId, ...redactMemoryOperationContent({ before: memoryLinkToJson(links.get(linkId)!) }, memoryErasedDigester(key)) });
-          links.delete(linkId);
+          linkEntries.set(owner, (linkEntries.get(owner) ?? 0) + 1); this["recordOperation"]("link.delete", { linkId, ...redactMemoryOperationContent({ before: memoryLinkToJson(held.get(linkId)!) }, memoryErasedDigester(key)) });
+          held.delete(linkId);
         }
         redactAndReanchor(operations, () => {
           let redacted = 0;
@@ -18537,18 +18536,17 @@ async function eraseFileMemoryRecords(this: FileMemoryStore, ids: readonly strin
           return redacted;
         }, (metadata) => this["recordOperation"]("record.delete", { metadata }), chainReanchorReasonOf(undefined), key);
       }
-      erased = [...gone];
+      erased = gone;
     });
     for (const [id, count] of linkEntries) countErasureRedactions(this, id, count);
     // After the write, as one delete does it: the rollback before-images, the read log, then the receipts that quote a record.
     for (const id of erased) forgetErasedRollbackRecord(this, id);
-    if (erased.length > 0) await this["readLog"]?.erase(new Set(erased));
+    if (erased.size > 0) await this["readLog"]?.erase(erased);
     for (const id of erased) await notifyMemoryErasureListeners(this, id, this["filePath"], this);
     return erased;
-  });
+  }));
 }
 
-Object.defineProperty(FileMemoryStore.prototype, ERASE_RECORDS, { configurable: true, writable: true, value: eraseFileMemoryRecords });
 import { countErasureRedactions, runMemoryErasureCall } from "./memory-tombstones.js";
 /** Whether the text holds a model control marker: `<|`, then any characters but `>`, then `|>`. */
 function holdsControlMarker(content: string): boolean {
@@ -18627,3 +18625,9 @@ export function memoryRestoredSnapshotToJson(bundle: MemorySnapshotBundle): Json
 
 /** The fields of a record that name it and say whose it is: what a restore's log entry keeps of each record. */
 const MEMORY_PLACE_FIELDS = ["id", "scope", "orgId", "ownerId", "workspaceId", "agentId", "sessionId"] as const;
+
+// Several records erased in one write of the file (eraseFileMemoryRecords).
+import { CallsForRecords } from "../internal/calls-for-records.js";
+import { memoryEraseSteps, memoryEraseTogether } from "./memory-shared-puts.js";
+memoryEraseTogether.set(FileMemoryStore.prototype.delete, async (store, ids, links = "cut") => await eraseFileMemoryRecords.call(store as FileMemoryStore, ids, links));
+memoryEraseSteps.add(FileMemoryStore.prototype.deleteLink).add(FileMemoryStore.prototype.redactMemoryOperations);

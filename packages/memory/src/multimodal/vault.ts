@@ -31,7 +31,7 @@ import path from "node:path";
 import type { MemorySourceModality } from "../ingest/connector-types.js";
 import type { MemoryDocumentBinding } from "../ingest/types.js";
 import { ownField, regExpTester } from "../internal/own-fields.js";
-import { verifiablyDeleteMemory, type MemoryDeletionReceipt, type VerifiableDeleteOptions } from "../memory-deletion.js";
+import { eraseWithReceipts } from "../internal/erase-with-receipts.js"; import { verifiablyDeleteMemories, type MemoryDeletionReceipt, type VerifiableDeleteOptions } from "../memory-deletion.js";
 import { PinnedStoreDirectory, RememberedFolders } from "../pinned-store-file.js";
 import { HeldStoreDirectory, replaceInHeldDirectorySync, StoreFileRefusedError } from "../store-file-write.js";
 import type { MemoryStore } from "../stores/memory.js";
@@ -883,10 +883,7 @@ export async function verifiablyEraseMultimodalMemory(
 ): Promise<MultimodalErasureReceipt> {
   // Validate tenant upfront so invalid tenants fail before mutating the store.
   normalizeMediaVaultTenant(tenant);
-  const deletionReceipts: MemoryDeletionReceipt[] = [];
-  for (const recordId of recordIds) {
-    deletionReceipts.push(await verifiablyDeleteMemory(store, recordId, options));
-  }
+  const deletionReceipts = await eraseWithReceipts.get(verifiablyDeleteMemories)!(store, recordIds, options);
   const vaultErasure = await vault.eraseForRecords(recordIds, tenant);
   return {
     deletionReceipts,
