@@ -377,7 +377,7 @@ The full-screen terminal (`omega chat` in a terminal, or `omega chat --tui`) han
 | `/society-config` | `/societyconfig`, `/society-settings` | set how many agents the team can use and how deeply it splits work | TUI only |
 | `/overview` | `/glance` | session at a glance — model · memory · skills · tasks (also `/glance`) | TUI only |
 | `/schedule` | `/schedules` | run a prompt later or on a schedule — `in 5m <p> \| every 1h <p> \| at <iso> <p> \| list \| cancel <id>` | same name |
-| `/import` |  | bring another AI CLI in — `/import agents` scans Claude Code/Codex/Gemini/Cursor for MCP + instructions (apply is reversible); `/import <tool>` for chats/world import; `/import <path>` or status runs the line-mode `/import` | same name |
+| `/import` |  | bring another AI CLI in — `/import agents` scans Claude Code/Desktop, Codex, Gemini, Cursor, VS Code, Windsurf, OpenCode for MCP + instructions; `/import <tool>` for chats/world import; `/import <path>` or status runs the line-mode `/import` | same name |
 | `/diff` |  | see what files were changed — `/diff` · `/diff --staged` · `/diff --base [ref]` | same name |
 | `/undo` |  | undo the file changes from the last reply | same name |
 | `/redo` |  | re-apply the last undone file changes | same name |

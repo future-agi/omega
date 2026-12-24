@@ -793,7 +793,7 @@ async function projectDependencyNamespaces(
   try {
     const url = new URL(fromEntryUrl);
     if (url.protocol !== "file:" || url.host !== "" || url.username !== "" || url.password !== "" || url.search !== "" || url.hash !== "") throw new Error();
-    const file = realpathSync.native(fileURLToPath(url)); // native on both sides: on Windows a typed c: and a junction that says C: are one folder
+    const file = realpathSync.native(path.resolve(fileURLToPath(url))); // native on both sides: on Windows a typed c: and a junction that says C: are one folder; resolve: below a hidden folder new URL can keep `/dir/..`
     const root = admittedProjectCoreRoot(pathToFileURL(file).href);
     if (root === undefined || !inside(root, file) || !lstatSync(file).isFile()) throw new Error();
     // After admission: Studio's tsx pair is recomputed from this root and entry. Never throws; undefined refuses

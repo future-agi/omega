@@ -273,6 +273,7 @@ const COLD_CLI_CORE_FILES = [
   "id.ts",
   "own-fields.ts",
   "types.ts",
+  "windows-open-file.ts",
   "harness-os/runtime/jsonl-append-async.ts",
   "harness-os/runtime/jsonl-append-boundary.ts",
 ] as const;

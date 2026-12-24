@@ -10,7 +10,7 @@ Errors when you run an agent with `omega run`, `omega worker` or `runAgent`: a s
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl1/running-agents/cli.ts no-spec -->
 ```text
 $ omega run --input "How do I install Omega?"
-omega run: cannot read the agent spec omega.agent.json: no such file. Pass --spec <file> (default omega.agent.json).
+omega run: cannot read the agent spec omega.agent.json: no such file. Pass --spec <file> (default omega.agent.json). This folder has no agent project. To create one, type: omega init my-agent. To chat without one, type: omega chat
 (exit status 1)
 ```
 
@@ -43,6 +43,7 @@ mcp: no user-scope server in ~/.omega/config.json provides the tool the spec nam
 mcp: no user-scope servers in ~/.omega/config.json (add one with `omega mcp add`)
 Agent contract blocked:
 $.tools[0]: No tool is registered for 'search_docs'.
+Next: declare these tools in omega.capabilities.json next to the agent spec, as omega init does, or take them out of "tools" in the spec.
 (exit status 1)
 
 $ cat omega.capabilities.json
