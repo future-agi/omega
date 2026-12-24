@@ -194,7 +194,7 @@ Every option of the table is in [CreateSyscallTableOptions](../../components/age
 
 <details><summary>Source</summary>
 
-The three capability sets (`packages/core/src/harness-os/syscall/capabilities.ts:19-50`); the in-memory store and its optional key (`packages/core/src/audit-log-store.ts:200-211`).
+The three capability sets (`packages/core/src/harness-os/syscall/capabilities.ts:19-50`); the in-memory store and its optional key (`packages/core/src/audit-log-store.ts:201-212`).
 
 </details>
 
