@@ -1,7 +1,7 @@
 /** A desktop in a caller-owned sandbox, driven through an injected command executor. */
 import { parseComputerAction, type ComputerAction, type ComputerPoint, type ComputerScreen, type ComputerZoomRegion } from "./actions.js";
 import { ComputerDesktopError } from "./desktop-error.js";
-import { checkDesktopPath, DEFAULT_COMPUTER_USE_APPS, isPng, type ComputerDesktop, type ComputerFrame, type ComputerFramesOptions, type ComputerViewerEndpoint } from "./desktop.js";
+import { checkDesktopPath, DEFAULT_COMPUTER_USE_APPS, isPng, type ComputerDesktop, type ComputerFrame, type ComputerFramesOptions, type ComputerPerformOptions, type ComputerViewerEndpoint } from "./desktop.js";
 import { DEFAULT_COMPUTER_USE_SCREEN } from "./docker-desktop.js";
 import { checkAppCommands, checkBrowserApp } from "./app-commands.js";
 import { ownOption } from "./own-options.js";
@@ -39,7 +39,7 @@ export interface SandboxComputerDesktopOptions {
   readonly display?: string;
   /** Absolute screenshot file path inside the sandbox. @default "/tmp/omega-screen.png" */
   readonly screenshotPath?: string;
-  /** Explicit deadline for every command, never increased for typing. Default: 20000 ms, or typing duration plus 5000 ms. */
+  /** Explicit deadline for every command, never increased for typing; an app start gets up to 3 s more, for the look for its window. Default: 20000 ms, or typing duration plus 5000 ms. */
   readonly timeoutMs?: number;
   /**
    * The apps `open_app` can start, by id, each as a fixed program and argument vector (run without a shell).
@@ -123,6 +123,8 @@ export class SandboxComputerDesktop implements ComputerDesktop {
   /** The file root, or empty for `$HOME/Downloads` resolved in the sandbox. */
   private readonly fileRoot: string;
   private running = false;
+  /** The apps whose program the desktop has, as far as it said; see {@link openableApps}. */
+  private installedApps: readonly string[] | undefined;
   private captures: Promise<void> = Promise.resolve();
   private starting: Promise<void> | undefined;
   /** The shared frame capture; absent when the sandbox cannot stream a command. */
@@ -240,6 +242,11 @@ export class SandboxComputerDesktop implements ComputerDesktop {
     return this.currentScreen;
   }
 
+  /** The ids of the apps whose program the sandbox has, looked up at each start; all of `apps` before it, or when the sandbox gives no answer. */
+  get openableApps(): readonly string[] {
+    return this.installedApps ?? this.apps;
+  }
+
   isRunning(): boolean {
     return this.running;
   }
@@ -292,9 +299,9 @@ export class SandboxComputerDesktop implements ComputerDesktop {
 
   async perform(
     action: Exclude<ComputerAction, { readonly type: "screenshot" | "cursor_position" | "zoom" }>,
-    options?: { readonly signal?: AbortSignal }
+    options?: ComputerPerformOptions
   ): Promise<void> {
-    await this.performInput(action, options?.signal);
+    await this.performInput(action, options?.signal, undefined, options?.onNote);
   }
 
   /**
@@ -305,14 +312,14 @@ export class SandboxComputerDesktop implements ComputerDesktop {
    */
   async performAndCapture(
     action: Exclude<ComputerAction, { readonly type: "screenshot" | "cursor_position" | "zoom" }>,
-    options?: { readonly signal?: AbortSignal }
+    options?: ComputerPerformOptions
   ): Promise<Uint8Array> {
     this.requireRunning();
     const slot: { frame?: Uint8Array } = {};
     let combined = false;
     try { combined = oneInputCommand(parseComputerAction(action, this.screen), options?.signal); } catch { /* perform reports the invalid action */ }
     if (!combined) {
-      await this.performInput(action, options?.signal);
+      await this.performInput(action, options?.signal, undefined, options?.onNote);
       return this.screenshot();
     }
     await this.capture(() => this.performInput(action, options?.signal, slot));
@@ -323,7 +330,8 @@ export class SandboxComputerDesktop implements ComputerDesktop {
   private async performInput(
     action: Exclude<ComputerAction, { readonly type: "screenshot" | "cursor_position" | "zoom" }>,
     optionsSignal: AbortSignal | undefined,
-    slot?: { frame?: Uint8Array }
+    slot?: { frame?: Uint8Array },
+    onNote?: (note: string) => void
   ): Promise<void> {
     this.requireRunning();
     await this.gate.run(async signal => {
@@ -336,8 +344,7 @@ export class SandboxComputerDesktop implements ComputerDesktop {
       if (action.type === "open_app") {
         const command = this.appCommands.get(action.app);
         if (command === undefined) throw new Error(`'${action.app}' is not an allowed app; allowed: ${this.apps.join(", ")}`);
-        // xdotool exec starts the app asynchronously unless --sync is supplied; no shell or sandbox teardown.
-        await this.openApp(["exec", ...command], signal);
+        await this.openApp(action.app, command, signal, onNote);
         return;
       }
       if (action.type === "open_url") {
@@ -345,7 +352,7 @@ export class SandboxComputerDesktop implements ComputerDesktop {
         const command = this.appCommands.get(this.browserApp);
         if (command === undefined) throw new Error("open_url needs a browser app: set the 'browserApp' option to the id of an app in 'apps'");
         // The URL is one argument after the browser's own; it starts with http: or https:, so it cannot read as an option.
-        await this.openApp(["exec", ...command, url], signal);
+        await this.openApp(this.browserApp, [...command, url], signal, onNote);
         return;
       }
       let captureNext = slot !== undefined;
@@ -379,21 +386,33 @@ export class SandboxComputerDesktop implements ComputerDesktop {
   }
 
   /**
-   * Starts an app with the xdotool arguments `args` (`exec` and the app's argv). While a viewer is open and the input runs under a
+   * Opens the app `app` with `argv` ({@link openDesktopApp}). While a viewer is open and the input runs under a
    * {@link PersonControl} (the machine desktop's), the person can take over, and the app's window may map after Take over and take the
    * keyboard: {@link startKeepingFocus} starts nothing once Take over has come, and hands the keyboard back when the window maps after it.
    */
-  private async openApp(args: readonly string[], signal: AbortSignal): Promise<void> {
-    if (!this.viewerSlotTaken || !typesInPieces(signal)) {
-      await this.run("xdotool", args);
-      return;
-    }
+  private async openApp(app: string, argv: readonly string[], signal: AbortSignal, onNote?: (note: string) => void): Promise<void> {
+    const guarded = this.viewerSlotTaken && typesInPieces(signal);
+    const start = async (): Promise<void> => {
+      const note = await openDesktopApp(app, argv, {
+        shell: (args) => this.shell(args, APP_START_EXTRA_MS),
+        xdotool: "xdotool",
+        waitMs: windowWaitMs(this.timeoutMs, guarded),
+        listed: this.openableApps.includes(app),
+        ...(guarded ? {} : { signal }), // startKeepingFocus bounds a guarded start itself
+        openable: async () => {
+          await this.lookUpApps();
+          return this.openableApps;
+        }
+      });
+      if (note !== undefined) onNote?.(note);
+    };
+    if (!guarded) return start();
     await startKeepingFocus({
       active: async () => {
         const result = await this.run("xdotool", ["getactivewindow"], undefined, undefined, { allowFailure: true });
         return activeWindow(result.exitCode, result.stdout);
       },
-      start: () => this.run("xdotool", args),
+      start,
       // Report the xdotool exit code so the guard can clear X input focus after a failed restore.
       restore: async (window) => ({ code: (await this.run("xdotool", focusArguments(window), undefined, undefined, { allowFailure: true })).exitCode }),
       windows: async () => {
@@ -405,6 +424,14 @@ export class SandboxComputerDesktop implements ComputerDesktop {
         return windowPid(result.exitCode, result.stdout);
       }
     }, signal, this.focusGuards.host());
+  }
+
+  private async shell(args: readonly string[], extraMs = 0): Promise<Uint8Array> {
+    return (await this.run("sh", args, undefined, undefined, { extraMs })).stdout;
+  }
+
+  private async lookUpApps(): Promise<void> {
+    this.installedApps = await openableApps(this.appCommands, (args) => this.shell(args));
   }
 
   /**
@@ -558,6 +585,7 @@ export class SandboxComputerDesktop implements ComputerDesktop {
       throw new Error("xdotool returned invalid display geometry for the sandbox desktop");
     }
     this.currentScreen = Object.freeze({ width, height });
+    await this.lookUpApps();
     // The desktop attaches to a display it did not start, and stopping detaches: the pointer may be anywhere (another program, an earlier
     // run, a person moved it). Assumed at the centre, a click where it is would keep `--sync` and wait out xdotool's sync timeout (about
     // 15 s), so it is unknown at each start and the first pointer action reads it once.
@@ -597,13 +625,13 @@ export class SandboxComputerDesktop implements ComputerDesktop {
   private async run(
     command: string, args: readonly string[], stdin?: Uint8Array, timeoutMs = 20_000,
     /** Called when the executor rejects (termination unconfirmed), or when the command exits nonzero. */
-    blocks: { readonly rejected?: () => void; readonly exited?: () => void; readonly allowFailure?: boolean } = {}
+    blocks: { readonly rejected?: () => void; readonly exited?: () => void; readonly allowFailure?: boolean; /** Added to the deadline, also to the caller's own. */ readonly extraMs?: number } = {}
   ): Promise<Awaited<ReturnType<SandboxExec>>> {
     let result: Awaited<ReturnType<SandboxExec>>;
     try {
       result = await this.executor(command, args, {
         env: { DISPLAY: this.display },
-        timeoutMs: this.timeoutMs ?? timeoutMs,
+        timeoutMs: withExtraTime(this.timeoutMs ?? timeoutMs, blocks.extraMs),
         ...(stdin !== undefined ? { stdin } : {})
       });
     } catch (error) {
@@ -637,3 +665,4 @@ export class SandboxComputerDesktop implements ComputerDesktop {
 
 // Imports are hoisted; this one sits here so the change leaves every cited line above where it was.
 import { activeWindow, focusArguments, FocusGuards, pointerAfter, startKeepingFocus, VISIBLE_WINDOWS_ARGUMENTS, visibleWindows, windowPid } from "./desktop-state.js";
+import { APP_START_EXTRA_MS, openableApps, openDesktopApp, windowWaitMs, withExtraTime } from "./app-start.js";

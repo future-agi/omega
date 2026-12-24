@@ -5,7 +5,7 @@ Give an agent a sandboxed Linux desktop when it needs to operate an app by looki
 
 <details><summary>Source</summary>
 
-The desktop and agent exports (`packages/computer-use-provider/src/index.ts:10-17`); the desktop tools (`packages/computer-use-provider/src/tools.ts:23-40`).
+The desktop and agent exports (`packages/computer-use-provider/src/index.ts:10-17`); the desktop tools (`packages/computer-use-provider/src/tools.ts:24-41`).
 
 </details>
 
@@ -74,7 +74,7 @@ The [Browser tools](../../integrations/tools/browser.md) are a separate Playwrig
 
 <details><summary>Source</summary>
 
-Packages in the stock image (`docker/computer-use/Dockerfile:66-81`); browser app configuration and launch (`packages/computer-use-provider/src/sandbox-desktop.ts:44-56`, `packages/computer-use-provider/src/sandbox-desktop.ts:155-173`, `packages/computer-use-provider/src/sandbox-desktop.ts:343-349`, `packages/computer-use-provider/src/sandbox-desktop.ts:597-608`); tool registration and launch policy (`packages/computer-use-provider/src/tools.ts:251-260`, `packages/computer-use-provider/src/policy.ts:125-139`). The visible Chromium helper (`packages/browser-tools-provider/src/sandbox-chromium.ts:23-27`, `packages/browser-tools-provider/src/sandbox-chromium.ts:44-68`); the viewer (`packages/computer-use-provider/src/viewer-bridge.ts:1-14`).
+Packages in the stock image (`docker/computer-use/Dockerfile:66-81`); browser app configuration and launch (`packages/computer-use-provider/src/sandbox-desktop.ts:44-56`, `packages/computer-use-provider/src/sandbox-desktop.ts:157-175`, `packages/computer-use-provider/src/sandbox-desktop.ts:350-356`, `packages/computer-use-provider/src/sandbox-desktop.ts:625-636`); tool registration and launch policy (`packages/computer-use-provider/src/tools.ts:262-274`, `packages/computer-use-provider/src/policy.ts:125-139`). The visible Chromium helper (`packages/browser-tools-provider/src/sandbox-chromium.ts:23-27`, `packages/browser-tools-provider/src/sandbox-chromium.ts:44-68`); the viewer (`packages/computer-use-provider/src/viewer-bridge.ts:1-14`).
 
 </details>
 
@@ -85,7 +85,7 @@ Packages in the stock image (`docker/computer-use/Dockerfile:66-81`); browser ap
 
 <details><summary>Source</summary>
 
-Local-only startup and the missing-image error (`packages/computer-use-provider/src/docker-desktop.ts:88-94`, `packages/computer-use-provider/src/docker-desktop.ts:786-792`); provider validation (`packages/computer-use-provider/src/agent.ts:138-155`).
+Local-only startup and the missing-image error (`packages/computer-use-provider/src/docker-desktop.ts:88-94`, `packages/computer-use-provider/src/docker-desktop.ts:806-812`); provider validation (`packages/computer-use-provider/src/agent.ts:138-155`).
 
 </details>
 
