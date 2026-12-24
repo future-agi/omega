@@ -55,6 +55,8 @@ describe("a word after omega setup", () => {
     expect(run.code, run.err).toBe(0);
     expect(run.out).toBe(plain.out);
     expect(run.err).toMatch(/^omega setup: .* was not used\. .*--answers <json-or-file>.*\n$/u);
+    // A key typed on the command line stays in the shell's history, so the line names the pipe.
+    expect(run.err).toMatch(/pipe it in to: omega login <vendor> --api-key --key-stdin\n$/u);
   });
 
   it("keeps stdout one JSON object with --json", async () => {

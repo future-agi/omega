@@ -87,7 +87,7 @@ export function setupWordNotUsed(named: SetupProviderFlag, args: readonly string
     `omega setup: ${shown === undefined ? "the word given (not shown)" : `'${shown}'`} was not used. ` +
     (closest.length > 0 ? `Did you mean ${closest.join(" or ")}? ` : "") +
     "Setup reads the name of a vendor at a terminal (omega setup openai), and --answers <json-or-file> in a script. " +
-    "To store a key in a script run: omega login <vendor> --api-key --key <key>\n"
+    "To store a key in a script, pipe it in to: omega login <vendor> --api-key --key-stdin\n"
   );
 }
 
