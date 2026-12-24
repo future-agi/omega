@@ -79,6 +79,18 @@ describe("notification text is masked before it leaves the chat", () => {
     for (const named of [`deploy --password ${id}`, `API_TOKEN=${id} deploy`]) {
       for (const text of both(named)) expect(text).not.toContain(id);
     }
+    const password = ["myLong", "PassWord12"].join("");
+    for (const place of [
+      "mysql -p X", "mysql -pX", "sshpass -p 'X' ssh host", "docker login -u me -p X", "redis-cli -a X", "curl -u me:X https://x.example",
+      "echo the password is X", 'curl -H "Cookie: theme=dark; session=X"', 'curl -H "X-Auth: X"', "curl https://x.example/?code=X", "curl 'https://x.example/?a=1&sig=X'",
+      "echo your sign-in code is X", "echo code: X",
+    ]) {
+      for (const hidden of [id, password]) {
+        // `-p` written together with an id is no id any more, and is hidden as a generated-looking run.
+        for (const text of both(place.replace(/X(?!-)/, hidden))) expect(text, place).not.toContain(hidden);
+      }
+    }
+    for (const text of both(`grep -rn the code ${name} src`)) expect(text).toContain(name);
     // Only the whole id: longer, in lower case, or with a letter that such ids never use, it reads as a key. So does a
     // name with a long number that is no date.
     for (const run of [`${id}C`, id.toLowerCase(), id.replace("Q", "U"), "billingRefactor48213977"]) {
