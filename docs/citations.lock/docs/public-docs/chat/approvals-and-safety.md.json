@@ -70,8 +70,8 @@
       "packages/core/src/sandbox-shell-confinement.ts:451-462": [{ "text": "const platform = input.platform ?? process.platform;", "sha": "e39d88e29594" }],
       "packages/core/src/tool-source.ts:1-49": [{ "text": "/**", "sha": "1a429e91bf4d" }, { "text": "/**", "sha": "1a429e91bf4d" }],
       "packages/core/src/tool-source.ts:51-91": [{ "text": "/** A tool as a read-only tool set sees it: its name and its annotations. */", "sha": "3063afcb7052" }],
-      "packages/core/src/worker-command-approval.ts:46-583": [{ "text": "const BUILTIN_RISK_RULES: readonly RiskRule[] = [", "sha": "01887c7183fb" }],
-      "packages/core/src/worker-command-approval.ts:532-555": [{ "text": "export function classifyOmegaCommandRisk(rawCommand: string): OmegaCommandRiskAssessment {", "sha": "61c641152f4e" }]
+      "packages/core/src/worker-command-approval.ts:46-588": [{ "text": "const BUILTIN_RISK_RULES: readonly RiskRule[] = [", "sha": "301ce7b2b186" }],
+      "packages/core/src/worker-command-approval.ts:532-560": [{ "text": "export function classifyOmegaCommandRisk(rawCommand: string): OmegaCommandRiskAssessment {", "sha": "06ed69a9a438" }]
     }
   }
 }
