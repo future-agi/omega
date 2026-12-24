@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { resolveVertexCredentialsPath } from "@omega/core";
+import { resolveVertexCredentialsPath, type ModelProvider } from "@omega/core";
 import { getProviderCredential, normalizeProviderId } from "../auth/keyring.js";
 import {
   DEFAULT_PROFILE_NAME,
@@ -18,13 +18,23 @@ import {
   vendorForBackend,
 } from "../connect/vendor-metadata.js";
 import { readProviderKeyFile } from "../connect/key-file.js";
+import { providerCredential } from "../connect/provider-credential.js";
 import { resolveVertexServiceAccount } from "../connect/vertex-service-account.js";
 import { loadGatewayAuth } from "../gateway-auth-store.js";
 import { savedProfileHomes, savedProviderStore } from "./key-stores.js";
 import { writeChatConfigFileAtomically } from "./config.js";
 import { profileConnectStore, profileHome } from "./profiles.js";
 import { ciEnvironment } from "./ci-environment.js";
-import { checkManagedLoginPolicy, loadManagedSettings } from "./managed-settings.js";
+import {
+  checkManagedLoginPolicy,
+  inferActiveManagedLoginMethod,
+  loadManagedSettings,
+  type ManagedLoginMethod,
+} from "./managed-settings.js";
+import {
+  chatProviderBackendId,
+  chatProviderCatalogEntryForBackend,
+} from "./provider-catalog-data.js";
 import { takeEnvKey } from "./taken-env-keys.js";
 import type { ChatCommandIo } from "./types.js";
 import { valueAfter } from "./utils.js";
@@ -201,22 +211,63 @@ export async function personChatChoice(
       };
 }
 
-/**
- * Why the company's sign-in rules refuse the environment key of `choice`. `omega chat` applies them at its launch; a
- * command that takes the same choice without that launch asks here, before it sends anything.
- */
-export function envKeyChoiceRefusal(
-  choice: StoredChatChoice | undefined,
+/** What {@link signInRuleRefusal} reads of a resolved backend. */
+interface ResolvedSignIn {
+  readonly provider: ModelProvider;
+  readonly model?: string;
+}
+
+/** The ways the credential of `provider` may count as signed in, for the rules on login methods. */
+function loginMethods(
+  provider: ModelProvider,
+  backend: string | undefined,
   env: NodeJS.ProcessEnv,
-): string | undefined {
-  if (choice === undefined || typeof choice.credential !== "object") return undefined;
-  const orgId = env["OMEGA_ORG_ID"]?.trim();
-  const check = checkManagedLoginPolicy(loadManagedSettings(env).settings, {
-    method: "api-key",
-    provider: choice.vendor,
-    ...(orgId ? { orgId } : {}),
+): readonly (ManagedLoginMethod | undefined)[] {
+  const credential = providerCredential(provider);
+  // A saved sign-in does not say whether it was made in the browser or with a device code.
+  if (credential?.authMode === "oauth") return ["oauth-browser", "oauth-device"];
+  if (credential?.authMode === "apiKey") return ["api-key"];
+  const inferred = inferActiveManagedLoginMethod({
+    ...(backend !== undefined ? { backend } : {}),
+    env,
   });
-  return check.allowed ? undefined : `Blocked by managed settings: ${check.reason}`;
+  if (credential?.vendor === "gateway") return ["gateway", inferred];
+  if (credential !== undefined) return ["api-key", "custom", inferred]; // the key of a custom provider
+  // The gateway's one key stands in for a vendor without a credential of its own.
+  return inferred !== "custom" && env["AGENTCC_API_KEY"]?.trim()
+    ? [inferred, "gateway"]
+    : [inferred];
+}
+
+/**
+ * Why the company's sign-in rules (providers, login methods, organization) refuse a resolved backend, or undefined when
+ * they allow it. `omega chat` applies them at its launch; a command that takes the same saved choice without that launch
+ * asks here, before it sends anything. `backend` is the saved one, or the vendor of {@link personChatChoice}.
+ */
+export function signInRuleRefusal(
+  env: NodeJS.ProcessEnv,
+  resolved: ResolvedSignIn,
+  backend: string | undefined,
+): string | undefined {
+  const { settings } = loadManagedSettings(env);
+  if (settings.auth === undefined) return undefined;
+  if (resolved.provider.id === "echo" && resolved.model === undefined) return undefined; // offline
+  if (chatProviderBackendId(backend) === "claude-code") return undefined; // asked where it is resolved
+  const provider = [providerCredential(resolved.provider)?.vendor, backend]
+    .map((name) => chatProviderCatalogEntryForBackend(name)?.vendor)
+    .find((vendor) => vendor !== undefined);
+  const orgId = env["OMEGA_ORG_ID"]?.trim();
+  const checks = loginMethods(resolved.provider, backend, env).map((method) =>
+    checkManagedLoginPolicy(settings, {
+      ...(method !== undefined ? { method } : {}),
+      ...(provider !== undefined ? { provider } : {}),
+      ...(orgId ? { orgId } : {}),
+    }),
+  );
+  const [first] = checks;
+  return first === undefined || first.allowed || checks.some((check) => check.allowed)
+    ? undefined
+    : `Blocked by managed settings: ${first.reason}`;
 }
 
 /** The saved provider a plain launch uses, or `undefined` when something names a route or nothing is saved. */

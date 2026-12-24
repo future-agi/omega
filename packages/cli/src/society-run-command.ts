@@ -120,7 +120,7 @@ export async function resolveSocietyModel(
   env: NodeJS.ProcessEnv,
   workspace: string = process.cwd()
 ): Promise<SocietyModelResolution> {
-  const [{ resolveChatBackend }, { augmentArgsWithConfig, loadChatConfig }, { envKeyChoiceRefusal, personChatChoice }] = await Promise.all([
+  const [{ resolveChatBackend }, { augmentArgsWithConfig, loadChatConfig }, { personChatChoice, signInRuleRefusal }] = await Promise.all([
     import("./chat/backend-resolution.js"),
     import("./chat/config.js"),
     import("./chat/unnamed-model.js")
@@ -131,10 +131,10 @@ export async function resolveSocietyModel(
   if (spec === undefined) {
     // As omega chat with no flags (chat/startup-runtime.ts): the saved config becomes its --backend/--model.
     const savedArgs = augmentArgsWithConfig([], config, env);
-    const choice = await personChatChoice(savedArgs, env), forbidden = envKeyChoiceRefusal(choice, env); if (forbidden !== undefined) return { ok: false, message: forbidden };
+    const choice = await personChatChoice(savedArgs, env);
     const chat = await resolveChatBackend({ env }, choice === undefined ? savedArgs : [...savedArgs, "--backend", choice.vendor], { config: saved }); // as loaded: a note about its model belongs to it
     if (!chat.ok) return { ok: false, message: chat.message };
-    if (chat.keylessFallback === true) return { ok: false, message: NO_MODEL }; const refusal = resolvedModelRefusal(env, chat, config); if (refusal !== undefined) return { ok: false, message: refusal };
+    if (chat.keylessFallback === true) return { ok: false, message: NO_MODEL }; const refusal = resolvedModelRefusal(env, chat, config) ?? signInRuleRefusal(env, chat, choice?.vendor ?? config.backend); if (refusal !== undefined) return { ok: false, message: refusal };
     const { wrapCliModelRetry } = await import("./backend-provider.js");
     return { ok: true, provider: wrapCliModelRetry(chat.provider, env, config.maxRetries), ...(chat.model !== undefined ? { model: chat.model } : {}) };
   }

@@ -74,14 +74,23 @@ describe("omega runs search --ai (stub provider, no network)", () => {
       writeFileSync(path.join(home, "chat-model-choice.json"), JSON.stringify({ envKeys: ["OPENAI_API_KEY"] }));
       expect((await run(["--ai", "refund", "--json"])).code).toBe(0);
       expect(stubs.resolve.mock.lastCall?.[1]).toEqual(["--backend", "openai"]);
-      const calls = stubs.resolve.mock.calls.length;
+      const calls = stubs.generate.mock.calls.length;
       const rules = path.join(home, "rules.json");
       writeFileSync(rules, JSON.stringify({ auth: { allowedProviders: ["anthropic"] } }));
       setManagedSettingsSystemPathForTests(rules);
       const refused = await run(["--ai", "refund", "--json"]);
       expect(refused.code).toBe(2);
       expect(refused.text).toContain('Provider "openai" is not permitted by managed policy');
-      expect(stubs.resolve).toHaveBeenCalledTimes(calls);
+      // The same rule for a backend saved in the chat config, and one that allows it.
+      stubs.augment.mockReturnValue(["--backend", "openai"]);
+      stubs.load.mockReturnValue({ backend: "openai" });
+      const saved = await run(["--ai", "refund", "--json"]);
+      expect(saved).toEqual(refused);
+      expect(saved.text).toMatch(/^Blocked by managed settings: /u);
+      expect(stubs.generate).toHaveBeenCalledTimes(calls);
+      writeFileSync(rules, JSON.stringify({ auth: { allowedProviders: ["openai"], allowedLoginMethods: ["api-key"] } }));
+      expect((await run(["--ai", "refund", "--json"])).code).toBe(0);
+      expect(stubs.generate).toHaveBeenCalledTimes(calls + 1);
     } finally { setManagedSettingsSystemPathForTests(undefined); rmSync(home, { recursive: true, force: true }); }
   });
 
