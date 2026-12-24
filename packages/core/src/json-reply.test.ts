@@ -64,6 +64,16 @@ describe("extractJsonFromReply", () => {
     });
   });
 
+  it("finds a JSON object after repeated half-open intervals in long prose", () => {
+    const isObject = (value: unknown) => typeof value === "object" && value !== null && !Array.isArray(value);
+    const reply = "The range is [0, 1). ".repeat(12) + "word ".repeat(4_000) + '{"verdict": "fail"}';
+    expect(extractJsonFromReply(reply, { accept: isObject })).toEqual({
+      ok: true,
+      value: { verdict: "fail" },
+      source: "span"
+    });
+  });
+
   it("stays bounded on adversarial replies full of unclosed brackets", () => {
     const reply = "[".repeat(20_000) + " no json here";
     const result = extractJsonFromReply(reply);

@@ -30,7 +30,7 @@ const ANY_FENCE = /```(?:json)?[^\S\n]*(?![^\S\n])\n?([\s\S]*?)```/gi;
 // Bounds total characters scanned across span attempts so a reply full of unclosed brackets stays
 // linear in reply length, without capping the number of short balanced spans (e.g. `[1]` citations).
 const MIN_SCAN_BUDGET = 65_536;
-const SCAN_BUDGET_FACTOR = 8;
+const SCAN_BUDGET_FACTOR = 64;
 
 export function extractJsonFromReply(reply: string, options: JsonReplyExtractionOptions = {}): JsonReplyExtraction {
   const trimmed = reply.trim();
