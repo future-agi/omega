@@ -191,6 +191,9 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
     writeOut(io, setupHelp());
     return 0;
   }
+  const names = withPlainNames([], io.env ?? process.env); // a model variable is shown in several lines below
+  if (names.env !== (io.env ?? process.env)) io = { ...io, env: names.env };
+  if (names.changed.length > 0) (io.stderr ?? process.stderr).write(plainNamesNotice(names.changed, "setup"));
   const interactive = io.prompt !== undefined || io.isTty !== false;
   const typed = setupProviderFlag(args);
   const notUsed = setupWordNotUsed(typed, args, interactive && !isHeadlessSetupCommand(args) && !args.includes("--json"));
@@ -1747,3 +1750,4 @@ import { startModel } from "./chat/start-default-model.js";
 import { incompleteApiKeyReason, pastedApiKey } from "./auth/pasted-api-key.js";
 import { noteSavedProfileHome, savedKeyStore } from "./chat/key-stores.js"; // appended so no line above moves
 import { chatConfigHome } from "./chat/config.js";
+import { plainNamesNotice, withPlainNames } from "./chat-command/plain-names.js";

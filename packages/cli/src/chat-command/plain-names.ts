@@ -41,6 +41,6 @@ export function withPlainNames(args: readonly string[], env: NodeJS.ProcessEnv):
   };
 }
 
-export function plainNamesNotice(changed: readonly string[]): string {
-  return `omega chat: control characters were removed from the name in ${changed.join(" and ")}.\n`;
+export function plainNamesNotice(changed: readonly string[], command = "chat"): string {
+  return `omega ${command}: control characters were removed from the name in ${changed.join(" and ")}.\n`;
 }

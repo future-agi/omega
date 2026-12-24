@@ -522,7 +522,10 @@ export async function chatCommand(
   const typedFlags = splitAtPromptText(args).flags; const { flags, promptText } = splitAtPromptText(separateFlagValues(args)); args = flags;
   const names = withPlainNames(args, io.env ?? process.env); args = names.args;
   if (names.env !== (io.env ?? process.env)) io = { ...io, env: names.env };
-  if (names.changed.length > 0) (io.stderr ?? process.stderr).write(plainNamesNotice(names.changed));
+  if (names.changed.length > 0) {
+    stopStartupProgress(); // or the notice lands on the end of its line
+    (io.stderr ?? process.stderr).write(plainNamesNotice(names.changed));
+  }
   // Set while setup holds the signal listeners and the tool runtime, before the loop's own cleanup takes
   // them over: a throw in setup releases them here.
   const setup: ChatSetupRelease = {};
