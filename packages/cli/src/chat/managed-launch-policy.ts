@@ -461,13 +461,16 @@ export function evaluateChatManagedLaunchPolicy(
     ...launchNetwork.rule,
     ...(profile?.confineShell !== undefined ? { confineShell: profile.confineShell } : {}),
   };
-  const variable: ReturnType<typeof checkNetworkVariable> = isDecidedLater
+  // The scripted demo of the full screen has no sandbox. In line mode the check after this one counts.
+  const isNetworkDecidedLater =
+    isDecidedLater || (input.preflightOnly === true && input.args.includes("--demo"));
+  const variable: ReturnType<typeof checkNetworkVariable> = isNetworkDecidedLater
     ? {}
     : checkNetworkVariable(sandboxPolicyOptions, input.env);
   if (variable.refusal !== undefined)
     return { ok: false, blockedByManagedSettings: false, reason: variable.refusal };
   if (variable.note !== undefined) notes.push(variable.note);
-  const sandboxNetworkError = isDecidedLater
+  const sandboxNetworkError = isNetworkDecidedLater
     ? undefined
     : sandboxNetworkErrorOf(sandboxPolicyOptions, {
         isExplained: launchNetwork.isClash === true,
@@ -568,7 +571,8 @@ function sandboxNetworkErrorOf(
     // The option does not lift the network of a profile of others, so it is no way out of that one.
     const isOfOthers =
       from.profile !== undefined &&
-      ownField(from.profile, "sandboxNetwork") === network &&
+      (ownField(from.profile, "sandboxNetwork") === network ||
+        (network === "egress" && (from.profile.egressAllowlist?.length ?? 0) > 0)) &&
       profileRuleOwner(from.profile, from.typedProfile) !== undefined;
     if (network !== "egress")
       return `${said} It is the list of hosts in ${source}. ${isOfOthers && network === "none" ? "Remove" : "Use --sandbox-network allowlist, or remove"} the list.`;

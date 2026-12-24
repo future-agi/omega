@@ -69,9 +69,18 @@ it("shows what has no effect, and starts", async () => {
   expect(told).not.toContain("not started");
 }, 45_000);
 
+it("shows the way out of a network the sandbox refuses", async () => {
+  const told = await start({ mode: "default", sandboxNetwork: "allowlist" });
+  expect(told).toContain("needs a non-empty egressAllowlist");
+  expect(told).toContain(
+    "Add --sandbox-egress-allowlist <host,host>, or use --sandbox-network off",
+  );
+}, 45_000);
+
 it("shows a key of the managed settings that is not in force once, and starts", async () => {
   const told = await start({ mode: "plan" }, { tools: { deny: "terminal_exec" } });
   expect(told.split("tools.deny is not a list")).toHaveLength(2);
-  expect(told).toContain(`managed settings in ${path.join(root, "managed.json")}: tools.deny`);
+  // The screen writes `~` for the home folder, and the folder for temporary files may be in it.
+  expect(told).toMatch(/managed settings in [^ ]*managed\.json: tools\.deny/);
   expect(told).toContain("so it is NOT in force");
 }, 45_000);

@@ -6802,6 +6802,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           h.onStatus({ busy: false, statusLabel: tuiLaunchPolicy.blockedByManagedSettings ? "blocked by managed settings" : "not started" });
           return;
         }
+        if (tuiLaunchPolicy.sandboxNetworkError !== undefined) throw new Error(tuiLaunchPolicy.sandboxNetworkError);
         for (const text of tuiLaunchPolicy.notes) h.onMessage({ id: `launch-policy-${createIdentifierSuffix()}`, role: "system", text }); const tuiSandboxPolicyOptions = {
           ...tuiLaunchPolicy.sandboxPolicyOptions,
           ...(rt.config.sandbox?.protectIgnoredPaths === true ? { protectIgnoredPaths: true } : {})

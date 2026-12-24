@@ -742,6 +742,7 @@ async function runChatCommand(
       return 2;
     }
     const confinementNotice = unknownShellConfinementNotice(resolveEffectiveChatShellConfinement(preflight.sandboxPolicyOptions), preflightEnv);
+    if (preflight.notes.length > 0 || [preflight.sandboxNetworkNotice, preflight.sandboxNetworkError, confinementNotice].some((text) => text !== undefined)) stopStartupProgress(); // or they land on the end of its line
     for (const note of (saidLaunchNotes = preflight.notes)) (io.stderr ?? process.stderr).write(`omega chat: ${note}\n`);
     if (preflight.sandboxNetworkNotice !== undefined) (io.stderr ?? process.stderr).write(`omega chat: ${preflight.sandboxNetworkNotice}\n`);
     if (confinementNotice !== undefined) (io.stderr ?? process.stderr).write(`omega chat: ${confinementNotice}\n`);
@@ -880,7 +881,9 @@ async function runChatCommand(
     if (json) {
       writeOut(io, `${JSON.stringify({ ok: false, ...(managed ? { blockedByManagedSettings: true } : {}), error: reason })}\n`);
     } else {
-      writeOut(io, `${managed ? "Blocked by managed settings: " : ""}${reason}\n`);
+      const said = `${managed ? "Blocked by managed settings: " : ""}${reason}\n`;
+      writeOut(io, said);
+      if (io.stdout === undefined && process.stdout.isTTY !== true) process.stderr.write(said); // stdout is a file or a pipe
     }
     return 2;
   };
@@ -899,7 +902,10 @@ async function runChatCommand(
     if (isInteractiveChatIo(io)) writeOut(io, `  ${payerLine}\n`);
     else (io.stderr ?? process.stderr).write(`omega: ${payerLine}\n`);
   }
-  const managedStartup = launchPolicy.managed; for (const note of launchPolicy.notes) if (!saidLaunchNotes.includes(note)) (io.stderr ?? process.stderr).write(`omega chat: ${note}\n`); // a folder trusted in this start
+  const managedStartup = launchPolicy.managed;
+  const newNotes = launchPolicy.notes.filter((note) => !saidLaunchNotes.includes(note)); // a folder trusted in this start
+  if (newNotes.length > 0 || launchPolicy.sandboxNetworkError !== undefined) stopStartupProgress();
+  for (const note of newNotes) (io.stderr ?? process.stderr).write(`omega chat: ${note}\n`);
   if (launchPolicy.sandboxNetworkError !== undefined) throw new Error(launchPolicy.sandboxNetworkError);
   const envEffort = normalizeChatEffortMode((chatEnv.OMEGA_MODEL_EFFORT ?? "").trim());
   const operatorState = applyLaunchBrowserAutonomy(

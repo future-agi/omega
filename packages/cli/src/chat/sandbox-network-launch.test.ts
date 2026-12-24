@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chatCommand } from "../chat-command.js";
+import { startStartupProgress, stopStartupProgress } from "../startup-progress.js";
 import { evaluateChatManagedLaunchPolicy } from "./managed-launch-policy.js";
 import {
   parseManagedSettingsObject,
@@ -134,6 +135,15 @@ describe("the sandbox network and its host list, before anything starts", () => 
         [hosts, off!].map((more) => ["--permission-profile", "corp", ...more]),
       ],
       [
+        {
+          sandbox: { egressAllowlist: [] },
+          permissionProfiles: { corp: { mode: "default", egressAllowlist: ["example.com"] } },
+        },
+        ["--permission-profile", "corp", ...full!],
+        `${NO_HOSTS} Add hosts to sandbox.egressAllowlist in the managed settings, or use --sandbox-network off.`,
+        [["--permission-profile", "corp", ...off!]],
+      ],
+      [
         { permissionProfiles: { corp: { mode: "default", sandboxNetwork: "off" } } },
         ["--permission-profile", "corp", ...hosts],
         `${PAIR} It is the list of hosts in --sandbox-egress-allowlist. Remove the list.`,
@@ -209,6 +219,57 @@ describe("the sandbox network and its host list, before anything starts", () => 
       const result = evaluate(args, extra);
       expect(result, JSON.stringify([args, extra])).toMatchObject({ ok: true, notes: [] });
       expect(result, JSON.stringify([args, extra])).not.toHaveProperty("sandboxNetworkError");
+    }
+  });
+
+  it("does not stop the scripted demo, which has no sandbox", () => {
+    const start = { args: ["--demo", "--no-alt"], workspaceRoot: dir };
+    for (const extra of [
+      { OMEGA_SANDBOX_EGRESS_ALLOWLIST: "example.com" },
+      { OMEGA_SANDBOX_NETWORK: "offf" },
+    ]) {
+      const input = { ...start, env: { ...env, ...extra } };
+      const first = evaluateChatManagedLaunchPolicy({ ...input, preflightOnly: true });
+      expect(first).toMatchObject({ ok: true, notes: [] });
+      expect(first).not.toHaveProperty("sandboxNetworkError");
+      // Line mode has no scripted demo, and looks again.
+      const second = evaluateChatManagedLaunchPolicy(input);
+      expect(second.ok ? second.sandboxNetworkError : second.reason).toBeDefined();
+    }
+  });
+
+  it("clears the line of the start before it says something", async () => {
+    let screen = "";
+    const spy = vi
+      .spyOn(process.stderr, "write")
+      .mockImplementation((chunk) => ((screen += String(chunk)), true));
+    try {
+      for (const extra of [
+        { OMEGA_SANDBOX_NETWORK: "on" },
+        { OMEGA_SANDBOX_EGRESS_ALLOWLIST: "example.com" },
+      ]) {
+        screen = "";
+        startStartupProgress(Date.now());
+        await chatCommand(["say hi"], {
+          env: { ...env, ...extra },
+          workspace: dir,
+          provider: {
+            id: "stub",
+            supports: ["text"],
+            generate: async () => ({ content: "ok", toolCalls: [] }),
+          },
+          stdout: { write: () => true },
+          stderr: { write: (chunk: string) => ((screen += chunk), true) },
+        }).catch((error: Error) => void (screen += error.message));
+        const said = screen.search(
+          /omega chat: OMEGA_SANDBOX_NETWORK is not|Sandbox egressAllowlist/,
+        );
+        expect(said).toBeGreaterThan(0);
+        expect(screen.slice(0, said)).toMatch(/\r\u001b\[2K$/);
+      }
+    } finally {
+      stopStartupProgress();
+      spy.mockRestore();
     }
   });
 
