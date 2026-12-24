@@ -604,6 +604,9 @@ describe("a tool that did not run", () => {
 
     expect(text).toContain("was blocked by the sandbox");
     expect(text).toContain("[TUI-TOOL-004]");
+    // The sandbox refuses here after any card was answered, so the card must not say that nobody was asked.
+    expect(text).toContain("a policy rule refused it, which an approval cannot change, and it did not run");
+    expect(text).not.toContain("not asked");
     // The rule that fired, and the path it fired on, are kept.
     expect(text).toContain("Sandbox path escapes root: ../state/chat-input-history.jsonl");
     // The two commands that can actually change this outcome.

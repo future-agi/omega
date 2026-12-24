@@ -305,7 +305,7 @@ import {
   buildChatSetupRequiredGuidance,
   formatChatSetupRequiredGuidance
 } from "./chat/setup-surface.js";
-import { chatOwnShell, chatSandboxNetworkHost, chatSessionSandboxStartLine } from "./chat/sandbox-policy.js";
+import { chatOwnShell, chatSandboxNetworkHost, chatSessionSandboxStartLine, resolveEffectiveChatShellConfinement, unknownShellConfinementNotice } from "./chat/sandbox-policy.js";
 import { chatProviderBackendId } from "./chat/provider-catalog.js";
 import { buildLineModeAutoModelCandidates, formatAutoModelTurnReceipt, selectAutoModelForTurn } from "./chat/auto-model-selector.js";
 import { catalogModelsForVendor } from "./chat/tui/model-catalog.js";
@@ -741,6 +741,9 @@ async function runChatCommand(
       }
       return 2;
     }
+    const confinementNotice = unknownShellConfinementNotice(resolveEffectiveChatShellConfinement(preflight.sandboxPolicyOptions), preflightEnv);
+    if (preflight.sandboxNetworkNotice !== undefined) (io.stderr ?? process.stderr).write(`omega chat: ${preflight.sandboxNetworkNotice}\n`);
+    if (confinementNotice !== undefined) (io.stderr ?? process.stderr).write(`omega chat: ${confinementNotice}\n`);
   }
 
   // No look at other running chats here: scripts pass this point too.
@@ -1997,7 +2000,7 @@ async function runChatCommand(
     // Fresh startup, before the first command: one Sandbox: line, only where chat's own shell runs here without a mount
     // namespace or the workspace's project asks for a network-none sandbox this host cannot confine (chatSandboxStartLine);
     // detail: omega doctor sandbox.
-    const networkNoneNotice = await chatSessionSandboxStartLine(workspaceRoot, (project) => chatSandboxNetworkHost(project, io.sandboxNetworkHost), chatOwnShell(workspaceRoot, toolRuntime, io), chatOrchestrationScriptsRequested(args, io.env ?? process.env));
+    const networkNoneNotice = await chatSessionSandboxStartLine(workspaceRoot, (project) => chatSandboxNetworkHost(project, io.sandboxNetworkHost), chatOwnShell(workspaceRoot, toolRuntime, io, operatorState.permissionMode), chatOrchestrationScriptsRequested(args, io.env ?? process.env));
     if (networkNoneNotice !== undefined) writeOut(io, `  ${networkNoneNotice}\n`);
   }
   if (!json && isTty && restoredTurns === 0 && !setupCompleted && io.oneShot !== true) {
@@ -2209,6 +2212,7 @@ async function runChatCommand(
     trajectDb: trajectDbBridge,
     livingMemory: livingMemoryCoordinator,
     mentionSandbox,
+    sandboxPolicyOptions: launchSandboxPolicyOptions,
     previewInputCost: (input) => {
       const { price, reason } = chatPreviewPrice(activeProviderId, activeProvider.route);
       return estimateInputPreview(input, mentionSandbox, price, reason);

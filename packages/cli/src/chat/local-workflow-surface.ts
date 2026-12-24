@@ -15,7 +15,8 @@ export interface LocalWorkflowSlashCommandsInput {
   readonly io: ChatCommandIo;
   readonly json: boolean;
   readonly workspaceRoot: string;
-  readonly runShell: (command: string, json: boolean) => Promise<void>;
+  /** `agentRule` runs the line under the rule of the agent's own commands where the shell is not isolated: it asks first. */
+  readonly runShell: (command: string, json: boolean, agentRule?: "/test" | "/lint") => Promise<void>;
   readonly listFiles: (path: string, json: boolean) => Promise<void>;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
 }
@@ -59,7 +60,7 @@ export function createLocalWorkflowSlashCommands<Ctx>(
     },
     {
       name: "/test",
-      summary: "run tests through the sandbox \u2014 /test [command]",
+      summary: "run tests; asks first where the sandbox cannot isolate the shell \u2014 /test [command]",
       acceptsArgs: true,
       source: "builtin",
       run: async (line) => {
@@ -77,12 +78,12 @@ export function createLocalWorkflowSlashCommands<Ctx>(
           return;
         }
         emitLocalWorkflowPreflight(input, parsed, testJson, { kind: "shell", command: cmd });
-        await input.runShell(cmd, testJson);
+        await input.runShell(cmd, testJson, "/test");
       }
     },
     {
       name: "/lint",
-      summary: "run lint through the sandbox \u2014 /lint [command]",
+      summary: "run lint; asks first where the sandbox cannot isolate the shell \u2014 /lint [command]",
       acceptsArgs: true,
       source: "builtin",
       run: async (line) => {
@@ -100,7 +101,7 @@ export function createLocalWorkflowSlashCommands<Ctx>(
           return;
         }
         emitLocalWorkflowPreflight(input, parsed, lintJson, { kind: "shell", command: cmd });
-        await input.runShell(cmd, lintJson);
+        await input.runShell(cmd, lintJson, "/lint");
       }
     },
     {

@@ -9145,6 +9145,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             historyCharCount.clear();
             contextLedger.invalidateReportedPromptTokens();
           },
+          sandboxPolicyOptions: tuiSandboxPolicyOptions,
           previewInputCost: async (input) => {
             const { price, reason } = chatPreviewPrice(activeProviderId, liveProvider?.route);
             return estimateInputPreview(input, toolRuntime.mentionSandbox, price, reason);
@@ -10483,7 +10484,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         }
         const payerLine = rt.payerLine ?? (activeBootArgs === options.args && options.typedOver !== undefined ? typedOverSignInLine(options.typedOver, rt.provider, rt.resolvedCredentialVendor, options.io.env ?? process.env) : undefined); if (payerLine !== undefined) h.onMessage({ id: "sys-payer", role: "system", text: payerLine });
         if (resumedTranscript.length === 0) {
-          const networkNoneNotice = await chatSessionSandboxStartLine(options.workspaceRoot, (project) => chatSandboxNetworkHost(project, options.io.sandboxNetworkHost), chatOwnShell(options.workspaceRoot, toolRuntime, options.io), chatOrchestrationScriptsRequested(options.args, options.io.env ?? process.env));
+          const networkNoneNotice = await chatSessionSandboxStartLine(options.workspaceRoot, (project) => chatSandboxNetworkHost(project, options.io.sandboxNetworkHost), chatOwnShell(options.workspaceRoot, toolRuntime, options.io, operatorState.permissionMode), chatOrchestrationScriptsRequested(options.args, options.io.env ?? process.env));
           if (networkNoneNotice !== undefined) {
             h.onMessage({ id: "sys-network-none", role: "system", text: networkNoneNotice });
           }

@@ -4,7 +4,7 @@ import { ownField } from "../own-fields.js";
 import type { BackgroundExecutionReceipt } from "./background-execution-receipt.js";
 import { outcomeLine, type TurnOutcomes } from "./turn-outcomes.js";
 import { chatStyle, sectionRule, type ChatStyle } from "./theme.js"; import { countTranscriptTurns, type TranscriptTurnCount } from "./transcript-turns.js";
-import { chatSandboxReceipt } from "./sandbox-policy.js";
+import { chatSandboxReceipt, type ChatSandboxPolicyOptions } from "./sandbox-policy.js";
 import { parseWebFetchAllowedDomains } from "./web-fetch-egress-gate.js";
 import { formatChatModelLabel, requestedModelName, type ChatRequestedModel } from "./session-model-label.js";
 import { formatSocietyLaneTreeLine, type SocietyLaneTreeSummary } from "./society-lane-tree.js";
@@ -76,7 +76,7 @@ import type { ChatMemoryMode } from "./memory-mode.js";
 import { buildChatSharedHealthRef } from "./shared-health.js";
 import type { DiagnosticPerfReport } from "./local-diagnostics.js";
 import { CHAT_FAILURE_RECOVERY_COMMANDS } from "./retry-surface.js";
-import { confinementReportUnconfined } from "./shell-confinement-posture.js";
+import { confinementReportRefusesCommands, confinementReportUnconfined } from "./shell-confinement-posture.js";
 import {
   formatWorkflowCockpitSummary, formatWorkflowCockpitSummaryForUser,
   type ChatWorkflowCockpitSummary
@@ -2362,6 +2362,8 @@ export interface ChatPermissionsStatusInput {
   readonly mcpToolNames: ReadonlySet<string>;
   readonly operator: ChatOperatorSnapshot;
   readonly workflow?: ChatWorkflowCockpitSummary;
+  /** The options the session's sandbox was made with. Unset, the receipt shows the defaults of a chat. */
+  readonly sandboxPolicyOptions?: ChatSandboxPolicyOptions;
   /** Test seam: the network-"none" host probes behind the receipt's `networkNone`. Unset, this host is asked. */
   readonly networkHost?: SandboxNetworkNoneHostInput;
   /** Session-granted or contacted `web_fetch` / `web_fetch_many` egress hosts (AC3). */
@@ -2388,6 +2390,9 @@ export function permissionModeHeadline(mode: ChatPermissionMode): string {
 
 /** the shell gate where this host gives chat's shell no Linux mount namespace (default and auto-edit modes). */
 export const UNCONFINED_SHELL_GATE = "every command asks: this host gives the shell no filesystem isolation (omega doctor sandbox)";
+
+/** The shell gate where the session's sandbox starts no command: this host cannot keep its network rule or `required` confinement. */
+export const REFUSED_SHELL_GATE = "every command is refused: this host cannot keep the confinement or the network rule of this session (/sandbox says which)";
 
 function permissionGatesForMode(mode: ChatPermissionMode): {
   readonly shell: string;
@@ -2439,10 +2444,13 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
   const { enforcement: confinement, tempDirectory, networkNone } = chatSandboxReceipt(
     input.workspaceRoot,
     input.operator.extraReadDirs,
-    input.networkHost !== undefined ? { networkHost: input.networkHost } : {}
+    { ...input.sandboxPolicyOptions, ...(input.networkHost !== undefined ? { networkHost: input.networkHost } : {}) }
   );
+  const network = ownField(confinement, "network");
   // without the mount namespace the approval gate holds back even a low-risk command, so say so.
-  const shellGate = (mode === "default" || mode === "auto-edit") && confinementReportUnconfined(confinement) ? UNCONFINED_SHELL_GATE : gates.shell;
+  const shellGate = confinementReportRefusesCommands(confinement)
+    ? REFUSED_SHELL_GATE
+    : (mode === "default" || mode === "auto-edit") && confinementReportUnconfined(confinement) ? UNCONFINED_SHELL_GATE : gates.shell;
   const envAllowlistedEgress = parseWebFetchAllowedDomains(input.env ?? process.env);
   const mergedEgress = new Map<string, Set<EgressHostSource>>();
   const addEgressSource = (host: string, source: EgressHostSource): void => {
@@ -2532,13 +2540,14 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
     "",
     "  permissions:",
     `    ${permissionModeHeadline(mode)}`,
-    ...(shellGate === UNCONFINED_SHELL_GATE ? [`    Shell commands: ${UNCONFINED_SHELL_GATE}`] : []),
+    ...(shellGate === gates.shell ? [] : [`    Shell commands: ${shellGate}`]),
     `    Workspace: ${input.workspaceRoot} — file-tool writes stay inside it (${input.forbiddenPaths.length} protected path(s), ${input.deniedCommands.length} blocked command(s))`,
     `    Shell: ${confinement.shell.writeConfinement === "enforced" && confinement.shell.kernelRules !== undefined
       ? `writes confined by ${confinement.shell.mechanism}; kernel-enforced (${describeKernelRules(confinement.shell.kernelRules, input.workspaceRoot)}); other reads NOT confined`
       : confinement.shell.writeConfinement === "enforced"
         ? `writes confined by ${confinement.shell.mechanism}; ${protectedPathWords(confinement)}; reads NOT confined`
         : "NOT confined — a command can read AND write outside the workspace; "}${confinement.shell.writeConfinement === "enforced" ? "" : protectedPathWords(confinement)}${confinement.shell.unixSockets === "open" ? "; the host's Unix sockets are open to a command" : ""} · /sandbox for the rules`,
+    ...(network === undefined || network.enforcement === "unrestricted" ? [] : [`    Network: ${network.summary.replace(/^network: /u, "")}`]),
     ...(networkNone.enforceable ? [] : [`    Network "none": ${networkNone.summary.replace(/^network "none": /u, "")}`]),
     `    Allowed without asking this session: ${sessionAllows}`,
     ...egressLine,

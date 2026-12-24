@@ -6,7 +6,8 @@
  * across both surfaces before a session starts.
  */
 import { existsSync } from "node:fs";
-import type { ModelProvider } from "@omega/core";
+import { isIP } from "node:net";
+import type { ModelProvider, SandboxNetworkPolicy } from "@omega/core";
 import { loadGatewayAuth } from "../gateway-auth-store.js";
 import { loadChatConfig, projectChatConfigPath } from "./config.js";
 import {
@@ -16,16 +17,19 @@ import {
   inferActiveManagedLoginMethod,
   loadManagedSettings,
   normalizeSandboxNetworkPolicy,
+  stricterNetwork,
   type LoadedManagedSettings,
+  type ManagedSettings,
   type ManagedLoginMethod,
 } from "./managed-settings.js";
 import { shortNameModels } from "../connect/model-aliases.js";
 import type { ConnectVendor } from "../connect/store.js";
+import { ownField } from "../own-fields.js";
 import { launchRequestsFullAccess, type ChatPermissionMode } from "./operator-state.js";
 import { chatProviderBackendId } from "./provider-catalog.js";
 import { requestedChatBackend } from "./requested-backend.js";
 import { resolvePermissionProfile, type PermissionProfile } from "./permission-profiles.js";
-import type { ChatSandboxPolicyOptions } from "./sandbox-policy.js";
+import { CHAT_SANDBOX_EGRESS_ALLOWLIST_ENV_VAR, type ChatSandboxPolicyOptions } from "./sandbox-policy.js";
 
 export interface ManagedLaunchEvaluationInput {
   readonly args: readonly string[];
@@ -73,6 +77,8 @@ export type ManagedLaunchEvaluationResult =
       readonly managed: LoadedManagedSettings;
       readonly profile?: PermissionProfile;
       readonly sandboxPolicyOptions: ChatSandboxPolicyOptions;
+      /** One line where two network rules of the launch disagree: which one is used, and whose it is. */
+      readonly sandboxNetworkNotice?: string;
       readonly requestedMode?: ChatPermissionMode;
     }
   | {
@@ -109,6 +115,119 @@ function savedRouteMayAnswer({ env, workspaceRoot }: ManagedLaunchEvaluationInpu
     loadChatConfig(workspaceRoot, env).backend !== undefined ||
     loadGatewayAuth(env) !== undefined
   );
+}
+
+type LaunchNetworkRule = Pick<ChatSandboxPolicyOptions, "network" | "egressAllowlist">;
+
+/** A network rule in the words `--sandbox-network` takes. */
+function networkRuleWords(rule: LaunchNetworkRule): string {
+  const network = ownField(rule, "network");
+  if (network === "none") return "off";
+  if (network === "full") return "full";
+  return rule.egressAllowlist !== undefined && rule.egressAllowlist.length > 0
+    ? `allowlist: ${rule.egressAllowlist.join(", ")}`
+    : "allowlist";
+}
+
+/** Whether an entry of a list of hosts admits all that `host` names: the same entry, or a name under its `*.` wildcard. */
+function hostEntryAdmits(entry: string, host: string): boolean {
+  const [pattern, name] = [entry.toLowerCase(), host.toLowerCase()];
+  return pattern === name || (pattern.startsWith("*.") && isIP(name) === 0 && name.endsWith(pattern.slice(1)));
+}
+
+/** Whose rule a profile's is: undefined for the person's own, a user or built-in profile that this command line names. */
+function profileRuleOwner(profile: PermissionProfile, typedProfile: boolean): string | undefined {
+  if (!typedProfile) return "managed settings, which choose it";
+  if (profile.source === "user" || profile.source === "builtin") return undefined;
+  if (profile.source === "project") return "this project (.omega/permission-profiles.json)";
+  return "managed settings";
+}
+
+/**
+ * The network rule a launch asks the sandbox for. A typed `--sandbox-network` wins over a profile of the person's own,
+ * the profile's hosts included. Over a profile of the company or the project it can only be stricter: a wider network
+ * leaves the profile's rule as it is, and a typed host that the profile's list does not admit is left out. The network of the managed settings is used
+ * whatever is typed. Where it takes no list of hosts, the chat does not start with typed hosts.
+ */
+function resolveLaunchNetwork(input: {
+  readonly network: SandboxNetworkPolicy | undefined;
+  readonly hosts: readonly string[] | undefined;
+  readonly profile: PermissionProfile | undefined;
+  readonly typedProfile: boolean;
+  readonly managed: ManagedSettings["sandbox"];
+  readonly env: NodeJS.ProcessEnv;
+}): { readonly rule: LaunchNetworkRule; readonly notice?: string } {
+  const { network, hosts, profile, managed } = input;
+  const managedNetwork = managed === undefined ? undefined : ownField(managed, "network");
+  const owner = profile === undefined ? undefined : profileRuleOwner(profile, input.typedProfile);
+  // An empty list is no list, as for the sandbox.
+  const profileHosts = profile?.egressAllowlist?.length === 0 ? undefined : profile?.egressAllowlist;
+  // A profile that lists hosts limits the network to them, whether or not its `sandboxNetwork` says so. Where neither the
+  // option nor managed settings name a network, the profile is passed on as written, and the sandbox refuses it.
+  const profileNetwork = profileHosts !== undefined && (network ?? managedNetwork) !== undefined ? stricterNetwork("egress", profile?.sandboxNetwork) : profile?.sandboxNetwork;
+  // The empty list with "none" also leaves out a list from the variable or from managed settings, which the sandbox would refuse.
+  const profileRule = launchNetworkRule(profileNetwork, profileNetwork === "none" ? [] : profileHosts);
+  const otherHosts = owner === undefined || profileHosts === undefined ? [] : (hosts ?? []).filter((host) => !profileHosts.some((entry) => hostEntryAdmits(entry, host)));
+  const hasOtherHosts = otherHosts.length > 0;
+  // Where the profile's list admits none of the typed hosts, it is used itself.
+  const allowedHosts = hosts === undefined || otherHosts.length === hosts.length ? profileHosts : hosts.filter((host) => !otherHosts.includes(host));
+  const typed = `--sandbox-network ${networkRuleWords(launchNetworkRule(network, undefined))}`;
+  const ofProfile = `the network rule of the permission profile "${profile?.name}" (${networkRuleWords(profileRule)})`;
+  // The list of hosts of the managed settings takes the place of any other list, also when it is empty.
+  const managedHosts = managed?.egressAllowlist;
+  const managedHostWords = managedHosts === undefined || managedHosts.length === 0 ? "an empty list" : managedHosts.join(", ");
+  const replacedList = [
+    { name: "--sandbox-egress-allowlist", list: hosts },
+    { name: `the list of hosts of the permission profile "${profile?.name}"`, list: profileHosts },
+  ].find(({ list }) => list !== undefined && managedHosts !== undefined && !(managedHosts.length > 0 && managedHosts.every((host) => list.some((entry) => hostEntryAdmits(entry, host)))));
+  const profileStays = (option: string) => {
+    const start = `${option} is not used: the permission profile "${profile?.name}" sets the network of the sandbox to`;
+    return managedHosts !== undefined && profileNetwork === "egress"
+      ? `${start} allowlist, and that rule comes from ${owner}. Managed settings set the list of hosts to ${managedHostWords}.`
+      : `${start} ${networkRuleWords(profileRule)}, and that rule comes from ${owner}.`;
+  };
+  const typedHostsStay = hasOtherHosts && (managedHosts === undefined || profileNetwork === "none") ? profileStays(`--sandbox-egress-allowlist ${otherHosts.join(",")}`) : undefined;
+  const listNotice = replacedList === undefined ? undefined : `${replacedList.name} is not used: managed settings set the list of hosts to ${managedHostWords}.`;
+  /** The rule with its line. Where nothing else is to be said, that is the one about a list that managed settings replace. */
+  const withLine = (rule: LaunchNetworkRule, notice = ownField(rule, "network") === "none" ? undefined : listNotice) => ({ rule, ...(notice !== undefined ? { notice } : {}) });
+
+  if (managedNetwork !== undefined) {
+    // Typed hosts stay in the rule: `full` and `off` take no list, so the sandbox refuses the start.
+    const rule = launchNetworkRule(managedNetwork, managedNetwork === "egress" ? allowedHosts : hosts);
+    const hostList = managedNetwork === "egress" ? undefined : hostListSource(managed, hosts, input.env);
+    if (hostList !== undefined) {
+      return { rule, notice: `the network that managed settings set for the sandbox (${networkRuleWords({ network: managedNetwork })}) does not go together with the list of hosts in ${hostList}. To start with that network, remove the list.` };
+    }
+    const managedStays = (other: string) => `${other} is not used: managed settings set the network of the sandbox to ${networkRuleWords(launchNetworkRule(managedNetwork, managedHosts))}.`;
+    if (network !== undefined && network !== managedNetwork) return withLine(rule, managedStays(typed));
+    if (profileNetwork !== undefined && profileNetwork !== managedNetwork) return withLine(rule, managedStays(ofProfile));
+    return withLine(rule, typedHostsStay);
+  }
+  const isWider = network !== undefined && stricterNetwork(profileNetwork, network) !== network;
+  if (owner !== undefined && (isWider || (hasOtherHosts && network !== "none"))) {
+    return withLine(launchNetworkRule(profileNetwork, profileNetwork === "none" ? [] : allowedHosts), isWider ? profileStays(typed) : typedHostsStay);
+  }
+  const rule = launchNetworkRule(network ?? profileNetwork, network === undefined || network === "egress" ? allowedHosts : hosts);
+  if (network === undefined) return withLine(rule);
+  const hostList = network === "egress" ? undefined : hostListSource(managed, hosts, input.env);
+  if (hostList !== undefined) {
+    return { rule, notice: `${typed} does not go together with the list of hosts in ${hostList}. Use --sandbox-network allowlist, or remove the list.` };
+  }
+  return withLine(rule, profileNetwork === undefined || profileNetwork === network ? undefined : `${typed} is used instead of ${ofProfile}.`);
+}
+
+function launchNetworkRule(network: SandboxNetworkPolicy | undefined, egressAllowlist: readonly string[] | undefined): LaunchNetworkRule {
+  return {
+    ...(network !== undefined ? { network } : {}),
+    ...(egressAllowlist !== undefined ? { egressAllowlist } : {}),
+  };
+}
+
+/** Where the list of hosts that the sandbox would use comes from, when no profile gives it. */
+function hostListSource(managed: ManagedSettings["sandbox"], hosts: readonly string[] | undefined, env: NodeJS.ProcessEnv): string | undefined {
+  if (managed?.egressAllowlist !== undefined) return managed.egressAllowlist.length > 0 ? "managed settings (sandbox.egressAllowlist)" : undefined;
+  if (hosts !== undefined) return "--sandbox-egress-allowlist";
+  return (env[CHAT_SANDBOX_EGRESS_ALLOWLIST_ENV_VAR] ?? "").trim().length > 0 ? CHAT_SANDBOX_EGRESS_ALLOWLIST_ENV_VAR : undefined;
 }
 
 export function evaluateChatManagedLaunchPolicy(
@@ -253,18 +372,17 @@ export function evaluateChatManagedLaunchPolicy(
     }
   }
 
+  const launchNetwork = resolveLaunchNetwork({
+    network: parsedSandboxNetwork,
+    hosts: parsedEgressAllowlist !== undefined && parsedEgressAllowlist.length > 0 ? parsedEgressAllowlist : undefined,
+    profile,
+    typedProfile: launchArgValue(input.args, "--permission-profile") !== undefined,
+    managed: managed.settings.sandbox,
+    env: input.env,
+  });
   const sandboxPolicyOptions: ChatSandboxPolicyOptions = {
     env: input.env,
-    ...(parsedSandboxNetwork !== undefined
-      ? { network: parsedSandboxNetwork }
-      : profile?.sandboxNetwork !== undefined
-        ? { network: profile.sandboxNetwork }
-        : {}),
-    ...(parsedEgressAllowlist !== undefined && parsedEgressAllowlist.length > 0
-      ? { egressAllowlist: parsedEgressAllowlist }
-      : profile?.egressAllowlist !== undefined
-        ? { egressAllowlist: profile.egressAllowlist }
-        : {}),
+    ...launchNetwork.rule,
     ...(profile?.confineShell !== undefined ? { confineShell: profile.confineShell } : {}),
   };
 
@@ -273,6 +391,7 @@ export function evaluateChatManagedLaunchPolicy(
     managed,
     ...(profile !== undefined ? { profile } : {}),
     sandboxPolicyOptions,
+    ...(launchNetwork.notice !== undefined ? { sandboxNetworkNotice: launchNetwork.notice } : {}),
     ...(requestedMode !== undefined ? { requestedMode } : {}),
   };
 }

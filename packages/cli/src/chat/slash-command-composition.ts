@@ -164,7 +164,7 @@ import type {
 import type { ChatActiveTurnQueueMutationReceipt, ChatActiveTurnQueueSnapshot } from "./active-turn-command-queue.js";
 import { emptyChatActiveTurnQueueSnapshot } from "./active-turn-command-queue.js";
 import { chatSubagentsFor } from "./workspace-subagents.js";
-import { CHAT_DENIED_COMMANDS, CHAT_FORBIDDEN_PATHS } from "./sandbox-policy.js";
+import { CHAT_DENIED_COMMANDS, CHAT_FORBIDDEN_PATHS, type ChatSandboxPolicyOptions } from "./sandbox-policy.js";
 import type { ChatConfig, ChatMcpServerConfig } from "./config.js";
 import type { ChatPinnedContext } from "./context-files.js";
 import { handleListCommand } from "./context-files.js";
@@ -193,7 +193,8 @@ import { createChatSlashRuntime, savedWorkflowTokenReserved, type ChatSlashRunti
 import type { ChatBuiltinSlashCommandRegistrationInput } from "./slash-command-registration.js";
 import type { ChatCommandIo, ChatEditDelta, ChatOutputStream } from "./types.js";
 import { contentToText, valueAfter, writeOut } from "./utils.js";
-import { hasInteractiveApprovalInput, quickShellEscalation, requestChatConfirmation } from "./approval-gate.js";
+import { canAsk, hasInteractiveApprovalInput, quickShellEscalation, requestChatConfirmation, UNCONFINED_SHELL_COMMAND_FACTOR } from "./approval-gate.js";
+import { chatShellRefusesCommands, chatShellUnconfined } from "./shell-confinement-posture.js";
 import { createDirectoryTrustLineCommand } from "./directory-trust-line-command.js";
 import { createCdSlashCommand } from "./cd-surface.js";
 import { createRestartSlashCommand } from "./restart-surface.js";
@@ -282,6 +283,8 @@ export interface ChatSlashCompositionInput {
   /** Persistent browser profile controls, when configured for this session. */
   readonly getBrowserProfile?: () => ChatBrowserProfileControl | undefined;
   readonly mentionSandbox: LocalSandbox;
+  /** The options the session's sandbox was made with, so `/sandbox` and `/permissions` report its rules. */
+  readonly sandboxPolicyOptions?: ChatSandboxPolicyOptions;
   readonly previewInputCost?: (input: string) => Promise<ChatInputCostPreview | undefined>;
   readonly memory: MemoryStore;
   readonly operatorState: ChatOperatorState;
@@ -675,6 +678,7 @@ export function createChatSlashComposition(
       tools: input.tools,
       mcpToolNames: input.mcpToolNames,
       operator: operatorSnapshot(input.operatorState),
+      ...(input.sandboxPolicyOptions !== undefined ? { sandboxPolicyOptions: input.sandboxPolicyOptions } : {}),
       ...(input.getEgressHosts !== undefined ? { egressHosts: input.getEgressHosts() } : {}),
       ...(input.getEgressHostEntries !== undefined ? { egressHostEntries: input.getEgressHostEntries() } : {}),
       ...(io.env !== undefined ? { env: io.env } : {}),
@@ -866,7 +870,14 @@ export function createChatSlashComposition(
     io: io,
     json: input.json,
     workspaceRoot: input.workspaceRoot,
-    runShell: async (command, shellJson) => {
+    runShell: async (command, shellJson, agentRule) => {
+      // A sandbox that starts no command needs no question: running the line reports the refusal.
+      const asks = agentRule !== undefined && input.operatorState.permissionMode !== "full-access" &&
+        chatShellUnconfined(input.mentionSandbox) && !chatShellRefusesCommands(input.mentionSandbox);
+      const canAnswer = canAsk(input.promptIo, input.isTty && !input.json);
+      if (asks && !canAnswer) {
+        (io.stderr ?? process.stderr).write(`omega chat: ${agentRule} runs without a question, because nobody here can answer one. This host does not isolate shell commands fully; see omega doctor sandbox.\n`);
+      }
       // Esc reaches the spawned process group through this signal, exactly as it does for `!cmd`.
       const signal = input.getSignal?.();
       await handleQuickShell({
@@ -881,6 +892,7 @@ export function createChatSlashComposition(
         isTty: input.isTty && input.activityIndicatorEnabled !== false,
         escalation: quickShellEscalation,
         confirm: (request) => requestChatConfirmation(input.promptIo, input.isTty && !input.json, request),
+        ...(asks && canAnswer ? { askFactor: UNCONFINED_SHELL_COMMAND_FACTOR } : {}),
         ...(signal !== undefined ? { signal } : {})
       });
     },

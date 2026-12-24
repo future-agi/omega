@@ -2826,7 +2826,7 @@ export function chatApprovalRequirement(
 /** The factor a command card names when the only reason it asks is a REDUCED directory. */
 const REDUCED_DIRECTORY_COMMAND_FACTOR = "reduced_directory";
 /** a low-risk command asked only because this host gives chat's shell no filesystem isolation. */
-const UNCONFINED_SHELL_COMMAND_FACTOR = "unconfined_shell"; const STARTS_POWERSHELL = /(?:^|[\s;&|(/\\"'])(?:powershell|pwsh)(?:\.exe)?(?=["'\s;&|)]|$)/iu;
+export const UNCONFINED_SHELL_COMMAND_FACTOR = "unconfined_shell"; const STARTS_POWERSHELL = /(?:^|[\s;&|(/\\"'])(?:powershell|pwsh)(?:\.exe)?(?=["'\s;&|)]|$)/iu;
 
 
 /**
@@ -3579,7 +3579,7 @@ export function trifectaEgressGate(permissionMode: () => string, reads: TurnRead
 }
 
 /** Whether a question reaches someone who can answer: in a background lane, through the lane's own channel. */
-function canAsk(io: ChatCommandIo, isTty: boolean): boolean {
+export function canAsk(io: ChatCommandIo, isTty: boolean): boolean {
   const asker = currentLaneApprovalScope() ?? { io, isTty };
   return asker.io.confirm !== undefined || hasInteractiveApprovalInput(asker.io, asker.isTty);
 }

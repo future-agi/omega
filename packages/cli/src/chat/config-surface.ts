@@ -1007,7 +1007,7 @@ function formatSandboxStatus(input: ChatPermissionsStatusInput, parsed: ParsedSa
   const { enforcement: confinement, tempDirectory, networkNone } = chatSandboxReceipt(
     input.workspaceRoot,
     input.operator.extraReadDirs,
-    input.networkHost !== undefined ? { networkHost: input.networkHost } : {}
+    { ...input.sandboxPolicyOptions, ...(input.networkHost !== undefined ? { networkHost: input.networkHost } : {}) }
   );
   const receipt = {
     protocol: SANDBOX_STATUS_PROTOCOL,

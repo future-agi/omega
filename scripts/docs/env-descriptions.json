@@ -497,7 +497,7 @@
     },
     "OMEGA_SHELL_CONFINEMENT": {
       "group": "Sandbox and skills",
-      "description": "OS-level confinement of shell commands that `omega chat`, `omega code-worker chat` and `repl`, and `omega web` run: `auto` (the default), `required` or `off`. On the code worker and `omega web`, `--confine-shell` wins over it."
+      "description": "OS-level confinement of shell commands that `omega chat`, `omega code-worker chat` and `repl`, and `omega web` run: `auto` (the default), `required` or `off`. Any other word means `auto`, and one line on stderr says so. On the code worker and `omega web`, `--confine-shell` wins over it."
     },
     "OMEGA_SKILL_SIGNING_KEY": {
       "group": "Sandbox and skills",

@@ -218,8 +218,8 @@ In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys.
 | Command | Aliases | What it does | Effect |
 | --- | --- | --- | --- |
 | `/run` |  | run a governed shell command — `/run <command>` | instant |
-| `/test` |  | run tests through the sandbox — `/test [command]` | instant |
-| `/lint` |  | run lint through the sandbox — `/lint [command]` | instant |
+| `/test` |  | run tests; asks first where the sandbox cannot isolate the shell — `/test [command]` | instant |
+| `/lint` |  | run lint; asks first where the sandbox cannot isolate the shell — `/lint [command]` | instant |
 | `/git` |  | run a governed git command — `/git <args>` | instant |
 | `/commit` |  | ask agent to prepare a governed git commit — `/commit [message]` | asks the AI |
 | `/diff` |  | show recent agent edits from this session | instant |

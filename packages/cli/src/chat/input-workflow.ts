@@ -11,7 +11,7 @@ import {
   type LocalSandbox,
   type OmegaCommandRiskLevel
 } from "@omega/core";
-import type { ChatConfirmRequest, ChatCommandIo } from "./types.js"; import { chatShellConfined, rateLineWhereItRuns } from "./shell-confinement-posture.js";
+import type { ChatConfirmRequest, ChatCommandIo } from "./types.js"; import { chatShellConfined, chatShellUnconfined, rateLineWhereItRuns } from "./shell-confinement-posture.js";
 import { shellTerminationLabel } from "./tui/tool-result-summary.js";
 import { createChatActivityIndicator } from "./activity-indicator.js";
 import { writeOut } from "./utils.js";
@@ -59,6 +59,8 @@ export interface QuickShellInput {
    */
   readonly escalation: (command: string, evaluatedByShell: boolean) => string | undefined;
   readonly confirm: (request: ChatConfirmRequest) => Promise<boolean>;
+  /** Asks about the line even when its risk is low: the factor the card names. */
+  readonly askFactor?: string;
   /**
    * T5 — cancellation for a `!cmd` the user started. Handed to `sandbox.run`, which SIGTERMs the
    * spawned child's process group on abort (SIGKILL after its grace). Without it the TUI's Esc had
@@ -371,14 +373,15 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
       // sandbox has no line guard to report it.
       ?? (zshCommandLineDivergence(spawn.argv) !== undefined ? "unresolvable_shell_construct" : undefined)
     : undefined;
-  if (!autoApprovable || escalation !== undefined) {
+  const isAskedAnyway = autoApprovable && escalation === undefined && input.askFactor !== undefined;
+  if (!autoApprovable || escalation !== undefined || isAskedAnyway) {
     // Esc while the line was being inspected: never put a cancelled line to the operator as a question.
     if (input.signal?.aborted === true) {
       writeOut(input.io, json ? `${JSON.stringify({ bash: cmd, cancelled: true })}\n` : "\n  \u26a0 cancelled: not run.\n");
       return;
     }
     const level: OmegaCommandRiskLevel = escalation !== undefined ? "high" : assessment.level;
-    const factor = escalation ?? assessment.factors[0];
+    const factor = escalation ?? (isAskedAnyway ? input.askFactor : assessment.factors[0]);
     let approved = false;
     const sayYes = unfinished === undefined ? undefined : yesToUnfinishedLine(input.sandbox, { command: program, args, cwd: "." }, input.io);
     try {
@@ -386,7 +389,7 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
         command: cmd,
         risk: level,
         ...(factor !== undefined ? { factor } : {}),
-        grants: confinedDelete !== undefined || unfinished !== undefined ? [] : ["always"], // a `!` line keeps no session grant, so none is offered
+        grants: confinedDelete !== undefined || unfinished !== undefined || isAskedAnyway ? [] : ["always"], // a `!` line keeps no session grant, so none is offered
         ...(unfinished !== undefined ? { detail: whereTheCheckStopped(inspection).join("\n") } : {})
       }, input.command, spawn.argv);
       // Physical review/legend receipts belong to the confirmation consumer. A failed producer
@@ -408,7 +411,7 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
     io: input.io,
     enabled: !json && input.isTty === true,
     label: `running ${cmd}`,
-    hint: "sandboxed"
+    ...(chatShellUnconfined(input.sandbox) ? {} : { hint: "sandboxed" })
   });
   activity.start();
   try {

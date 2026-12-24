@@ -487,7 +487,7 @@ function intersectStrings(
   return [...new Set([...fromA, ...fromB])];
 }
 
-function stricterNetwork(
+export function stricterNetwork(
   a?: SandboxNetworkPolicy,
   b?: SandboxNetworkPolicy,
 ): SandboxNetworkPolicy | undefined {

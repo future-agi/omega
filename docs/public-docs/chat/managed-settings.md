@@ -185,6 +185,15 @@ omega chat --permission-profile corp-review
 omega chat --sandbox-network allowlist --sandbox-egress-allowlist api.github.com,registry.npmjs.org
 ```
 
+Where a typed `--sandbox-network`, the permission profile and `sandbox.network` in managed settings do not name the same network, one line on stderr names the rule that is used and where it comes from. The same goes for a typed host that the list of a managed or project profile does not admit:
+
+- The option wins over a profile of your own: a user or built-in profile that you name with `--permission-profile`. The profile's host list is then left out. Hosts that you type in `--sandbox-egress-allowlist` also take the place of its list, without a line.
+- The option does not win over `sandbox.network` in managed settings, nor over a managed profile, a project profile, or a profile that managed settings choose while you name none yourself. It can only make the rule of such a profile stricter, and of the hosts in `--sandbox-egress-allowlist` only those count that the profile's list admits: a name that it lists, or a name under one of its `*.` wildcards. Addresses and blocks are compared as written. Where the list admits none of the typed hosts, the whole list is used. A profile that asks for an allowlist and lists no hosts takes the hosts you type.
+- A profile with hosts in `egressAllowlist` counts as an allowlist rule in both cases, also where its `sandboxNetwork` is missing, misspelled or `full`. Give such a profile `"sandboxNetwork": "allowlist"`: without it, the chat does not start from the profile alone.
+- `sandbox.network` in managed settings also replaces the network rule of any profile when you type no option.
+- `sandbox.egressAllowlist` in managed settings takes the place of the hosts you type and of the profile's `egressAllowlist`, also where it is empty. The line comes where it is empty or has a host that the other list does not admit.
+- `full` and `off` take no list of hosts. With hosts in `--sandbox-egress-allowlist`, in `OMEGA_SANDBOX_EGRESS_ALLOWLIST` or in managed settings (`sandbox.egressAllowlist`), the chat does not start, and the line names the list. This also holds where `sandbox.network` in managed settings says `full` or `off`.
+
 Inside chat:
 
 - `/permission-profile list` — list available profiles and whether managed locks permit each mode.
