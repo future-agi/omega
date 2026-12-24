@@ -33,7 +33,7 @@ export const CODE_WORKER_DECLARED_FLAGS: ReadonlySet<string> = new Set(
 --context-window-max --continue --continuity-mailbox-store --continuity-session-id --continuity-store
 --conversation-id --cost-budget-usd --created-at --cwd --daemon --debug --deep-ports --delegated-record-id
 --delegated-session-id --delegated-work-dispatch-run-eval --delegated-work-release-evidence-out
---delegated-work-store --delivery-id --dispatch-run-eval --dry-run --echo --embodiment --embodiment-store
+--delegated-work-store --delivery-id --demo --dispatch-run-eval --dry-run --echo --embodiment --embodiment-store
 --emit-only --env-file --eval-id --eval-record-id --evaluated-at --evaluation-record-id --evidence-ref
 --executed-verify --executed-verify-retries --expected-response-by --expires-at --filter --fix --forever --forge-governed
 --forged-tool-store --fresh --from --from-id --from-kind --full --get-regexp --getstarted --grant-ttl --handoff-out --help
