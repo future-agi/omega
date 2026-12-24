@@ -7551,7 +7551,7 @@
   {"id":"typescript:omega-core/index/SocietyRoleSource","kind":"type","signature":"fa4feced913a4963","doc":"ab9ab0c8d59c8fde","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/SocietyRunLimiter","kind":"interface","signature":"be3d280b9bdb9b9f","doc":"7ba4677060a39e25","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/SocietyRunLimiterOptions","kind":"interface","signature":"a1102e2dbacebfe7","doc":"60c28f3d07e21a8f","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
-  {"id":"typescript:omega-core/index/SocietyRunResult","kind":"interface","signature":"b35701c5771e582d","doc":"8eff1e053c122993","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
+  {"id":"typescript:omega-core/index/SocietyRunResult","kind":"interface","signature":"b35701c5771e582d","doc":"714bd93be85bdef0","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/SocietyRunTelemetry","kind":"interface","signature":"076fabd74145d02e","doc":"72fac82a8073413b","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/SocietyRunWave","kind":"interface","signature":"d5846580d3a9557f","doc":"ed398c3dbcd54c6e","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/SocietyRuntimeCapabilityEvent","kind":"interface","signature":"4d26f86c559e18a3","doc":"97aa18718b27d522","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
