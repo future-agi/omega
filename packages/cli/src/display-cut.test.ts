@@ -2291,8 +2291,8 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ["web-command.ts", "try { new Notification(title, { body: String(body).slice(0, 160), tag: \"omega-turn\" }); } catch (e) {}", "browser-notification", 1, ["BC-412"]],
 // gateway/gateway-command.ts:156: reads the bot id, the token's public part before the colon, to scope the stored message claims; never printed.
 ["gateway/gateway-command.ts", "dedupeStore: createFsGatewayDedupeStore(env, { scope: `telegram:${botToken.slice(0, Math.max(0, botToken.indexOf(\":\")))}` }),", "not-display", 1, ["BC-413"]],
-// chat-command.ts:2836: leaves the last message out of the history given to the turn; slices an array to whole items; no text is cut.
-["chat-command.ts", "history: slashTurnReplacesLatestTurn && history.at(-1)?.role === \"user\" ? withCaveatsForModel(history.slice(0, -1)) : withCaveatsForModel(history),", "not-display", 1, ["BC-414"]],
+// chat-command.ts:2904: leaves the last message out of the history given to the turn; slices an array to whole items; no text is cut.
+["chat-command.ts", "history: slashTurnReplacesLatestTurn && history.at(-1)?.role === \"user\" ? modelHistory(history.slice(0, -1)) : modelHistory(history),", "not-display", 1, ["BC-414"]],
 // connect/local-server-probe.ts:115: asks a local server about its first hundred models; slices an array to whole items; no text is cut.
 ["connect/local-server-probe.ts", "for (const model of models.slice(0, 100)) {", "not-display", 1, ["BC-415"]],
 // connect/model-registry-overlay.ts:1754: takes the slashes off the end of a URL; nothing else is dropped.
@@ -2462,7 +2462,21 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 // permission-yes.ts:71: takes the folder's half of a signature, to compare it; no text comes out.
 ["permission-yes.ts", "const folder = signed.slice(0, 64);", "not-display", 1, ["BC-505"]],
 // memory-erase-command.ts:620: takes the ".json" off the names of the receipts; the ids are whole.
-["memory-erase-command.ts", "const checked: VerifiedReceiptFile[] = [], erasedIds = names.map((name) => name.slice(0, -\".json\".length)); // a record made from any of them counts as a copy", "not-display", 1, ["BC-506"]]
+["memory-erase-command.ts", "const checked: VerifiedReceiptFile[] = [], erasedIds = names.map((name) => name.slice(0, -\".json\".length)); // a record made from any of them counts as a copy", "not-display", 1, ["BC-506"]],
+// chat-command/joined-flags.ts:87: the dash and the letter of a short flag, compared with the known letters; not shown.
+["chat-command/joined-flags.ts", "const letter = token.slice(0, 2);", "not-display", 1, ["BC-507"]],
+// memory-erase-media.ts:142: the 64 hex digits of a stored file's name without its ending; the name was matched whole before.
+["memory-erase-media.ts", "const ref = `${path.basename(folder)}:${name.slice(0, 64)}`;", "not-display", 1, ["BC-508"]],
+// memory-erase-media.ts:163: a file path without its .blob ending, to find the .meta.json file beside it.
+["memory-erase-media.ts", "return `${file.slice(0, -\".blob\".length)}.meta.json`;", "not-display", 1, ["BC-509"]],
+// memory-erase-media.ts:202: names the first three whole ids and counts the others; slices an array to whole items; no text is cut.
+["memory-erase-media.ts", "? `memory ${named.slice(0, 3).join(\", \")}${named.length > 3 ? ` and ${named.length - 3} more` : \"\"} still uses it`", "not-display", 1, ["BC-510"]],
+// settings-not-sent.ts:13: an array slice: every setting name but the last, joined whole for a name list; no text is cut.
+["settings-not-sent.ts", "const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(\", \")} or ${names.at(-1)}`;", "not-display", 1, ["BC-511"]],
+// skill-export.ts:65: caps the folder name made from a skill's name at 64 characters; content that looks like a credential is refused before.
+["skill-export.ts", ".slice(0, 64);", "not-display", 1, ["BC-512"]],
+// skill-export.ts:74: shortens that folder name to make room for a number when two skills would share it.
+["skill-export.ts", "candidate = `${base.slice(0, Math.max(1, 64 - String(suffix).length - 1))}-${suffix++}`;", "not-display", 1, ["BC-513"]]
 ];
 /** Census sites bound to the helpers, with the helper calls each file holds (cutForDisplay/cutShaped/maskCutText/maskCapturedCut/maskForDisplay/displayText). */
 const HELPER_CALLS: Readonly<Record<string, number>> = {"deploy-agents-output.ts": 1, "bench-repair-artifacts-command.ts": 2, "update/checkout-rollback.ts": 1, "account-command.ts": 2, "bench-readiness-command.ts": 2, "capability-packs-command.ts": 2, "chat-command/run-turn.ts": 1, "chat-plan.ts": 1, "cli-main.ts": 3, "code-worker-case-file-read-model.ts": 1, "code-worker-chat-run-receipt.ts": 1, "code-worker-continuity-next-commands.ts": 1, "code-worker-delegated-session-persistence.ts": 1, "code-worker-interactive-session.ts": 1, "code-worker-mailbox-bridge.ts": 1, "code-worker-patch-capture-persistence.ts": 1, "code-worker-proof-learning-feedback.ts": 1, "code-worker-repl-command.ts": 1, "code-worker-supervisor-answer-response.ts": 1, "code-worker-tool-results.ts": 1, "hub/hub-command.ts": 1, "hub/registry/blocklist.ts": 2, "hub/registry/login.ts": 1, "hub/registry/outdated.ts": 3, "hub/registry/publish.ts": 2, "hub/registry/read.ts": 3, "hub/registry/resolve.ts": 1, "hub/registry/submissions.ts": 2, "plugin-command.ts": 3, "society-run-command.ts": 2, "society/elastic-turn.ts": 3, "society/execution-verifier.ts": 1, "society/fold-tree.ts": 6, "society/society-turn.ts": 3, "web-command.ts": 3, "web-turn-failure.ts": 1,
