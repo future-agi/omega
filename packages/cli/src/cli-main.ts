@@ -688,7 +688,7 @@ let { deploymentCommand } = {} as typeof import("./deployment-command.js");
 let { frameworkCommand } = {} as typeof import("./framework-command.js");
 let { prototypeCommand } = {} as typeof import("./prototype-command.js");
 let { firstRunCommand } = {} as typeof import("./first-run-command.js");
-import { initCommand, initFailureLines, INIT_DECLARED_COMMANDS } from "./init-command.js";
+import { initFailureLines, INIT_DECLARED_COMMANDS } from "./init-lines.js";
 // model-command (@omega/studio): imported by its dispatch branch in main() (startup slice 2, #12848).
 let { modelCatalogList } = {} as typeof import("./model-catalog-list.js");
 let { speechProviderCommand } = {} as typeof import("./speech-provider-command.js");
@@ -991,7 +991,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   }
 
   if (command === "init") {
-    process.exitCode = await initCommand(args.slice(1));
+    const { initCommand } = await import("./init-command.js"); process.exitCode = await initCommand(args.slice(1));
     return;
   }
 

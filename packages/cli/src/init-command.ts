@@ -28,6 +28,7 @@ import {
 
 import { chooseInitSandboxForHost } from "./init-sandbox-host.js";
 import { initModelEnvironment } from "./init-command-model.js";
+import { INIT_DECLARED_COMMANDS, initExplained } from "./init-lines.js";
 import { scaffoldCapabilitiesManifest } from "./scaffold-capabilities.js";
 import { scaffoldDependencyPlan, scaffoldOverrideFields, type ScaffoldDependencyPlan } from "./scaffold-dependencies.js";
 import {
@@ -38,6 +39,8 @@ import {
   toolDescription
 } from "./scaffold-tool-descriptors.js";
 import { autoSandbox, createSandboxRoot, defaultBrief, SCAFFOLD_SANDBOX_ROOT, toolSecretEnv, withExactSandbox } from "./scaffold-sandbox.js";
+
+export { INIT_DECLARED_COMMANDS, initFailureLines } from "./init-lines.js";
 
 const cliModuleDir = path.dirname(fileURLToPath(import.meta.url));
 
@@ -1531,17 +1534,6 @@ function initNeedsOmegaPackages(args: readonly string[], category: AgentBuilderB
   return valueAfter(args, "--brief") !== undefined || category !== undefined || sandboxMode === "remote";
 }
 
-/**
- * The next commands of a declared agent: one run of the spec in this terminal, Omega's terminal chat (which does not read
- * omega.agent.json), the spec served with Studio, and the spec deployed to local Docker.
- */
-export const INIT_DECLARED_COMMANDS = [
-  "omega run --spec omega.agent.json --input \"hello\"",
-  "omega chat",
-  "omega serve --token-file .omega/serve/token --create-token-file",
-  "omega deploy --local-docker"
-] as const;
-
 /** The one line after `Created ...` for a declared agent. */
 export const INIT_DECLARED_LINE = "Declared agent: omega.agent.json, with no npm packages to install (OMEGA_OFFLINE=1). Unset OMEGA_OFFLINE for @future-agi/omega* npm packages, or use a source checkout.";
 
@@ -1722,20 +1714,6 @@ Score: ${input.firstRun.score}%
 
 ${firstRunItems}${initSandboxReadmeSection(input.sandboxNote, input.sandboxFixParts, input.sandboxHost, input.rerunArgs, input.dockerSandbox)}
 `;
-}
-
-/** What the terminal shows for a failure of init instead of its message: what happened, then the command to run, line by line. */
-const initExplanations = new WeakMap<object, readonly string[]>();
-
-/** Keeps the lines beside the error, not in it: a program that calls init still gets the original error and its message. */
-function initExplained(error: unknown, lines: readonly string[] | undefined): unknown {
-  if (lines !== undefined && typeof error === "object" && error !== null) initExplanations.set(error, lines);
-  return error;
-}
-
-/** The lines for the failure writer; undefined for a failure whose own message is shown. */
-export function initFailureLines(error: unknown): readonly string[] | undefined {
-  return typeof error === "object" && error !== null ? initExplanations.get(error) : undefined;
 }
 
 /** One writing step of init: where the folder can't be made or written, the refusal says why and what to run instead. */
