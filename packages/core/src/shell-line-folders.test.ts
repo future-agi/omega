@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { ShellFolders } from "./shell-line-folders.js";
 import { guardShellCommand } from "./shell-line-guard.js";
 
 let top: string;
@@ -351,5 +352,25 @@ describe("a function that a line defines many times", () => {
     expect((await check(`${part.repeat(1_500)}cat a/../keys/k`)).answer).not.toBe("clean");
     expect((await check(`${part.repeat(1_500)}denied x`)).answer).toBe("refused");
     expect((await check(`${"f(){ ls;};f;".repeat(300)}denied x`)).answer).toBe("refused");
+  }, 30_000);
+
+  it("counts for more the more folders the line may stand in", async () => {
+    let folders = 0;
+    const follow = ShellFolders.prototype.call;
+    const calls = vi.spyOn(ShellFolders.prototype, "call").mockImplementation(function (
+      this: ShellFolders,
+      ...given
+    ) {
+      folders += this.places;
+      return follow.apply(this, given);
+    });
+    try {
+      const into = packages(60).map((name, i) => `ls x${i} && cd ${path.join(root, name)}; `);
+      await check(`${into.join("")}${"f(){ :; }; f;".repeat(700)}denied x`);
+      expect(folders).toBeGreaterThan(100_000);
+      expect(folders).toBeLessThan(5_000_000);
+    } finally {
+      calls.mockRestore();
+    }
   }, 30_000);
 });

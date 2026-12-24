@@ -341,6 +341,11 @@ export class ShellFolders {
     return false;
   }
 
+  /** In how many folders the shell may stand. */
+  get places(): number {
+    return this.at.size;
+  }
+
   /** From here on nothing is known about where the shell stands. */
   lose(): void {
     this.unknown = this.full = true;

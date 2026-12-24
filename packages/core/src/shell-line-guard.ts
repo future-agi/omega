@@ -178,8 +178,8 @@ const COMMAND_COST = 200;
  * read: about two seconds. One is a character of a value.
  */
 const MAX_READING_COST = 18_000_000;
-/** So many calls of functions are followed to see where they leave the shell. After them its place is unknown, and the line is read on. */
-const MAX_CALLS_FOLLOWED = 500_000;
+/** So many calls of functions are followed to see where they leave the shell; one counts for more in many folders. After them its place is unknown, and the line is read on. */
+const MAX_CALLS_FOLLOWED = 300_000;
 /** The same for the commands with very many values, which are counted apart. */
 const MAX_MANY_COST = 6_000_000;
 /**
@@ -971,7 +971,7 @@ class ShellLineWalk implements ShellProgramHost {
           folders.lose();
           break;
         }
-        this.callsFollowed += 1;
+        this.callsFollowed += 1 + folders.places / 10;
         await folders.call(body, sure && name === fields[0]?.literal && bodies?.size === 1);
       }
     }
