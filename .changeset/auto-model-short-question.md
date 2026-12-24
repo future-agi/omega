@@ -2,6 +2,6 @@
 "@omega/cli": patch
 ---
 
-Fixed: with `--model auto` and `/model auto`, a short question stays with the provider that answers the chat's other questions, and it no longer goes to a model that makes pictures, video or speech. Apart from that, the model inside a provider is chosen as before.
+Fixed: with `--model auto` and `/model auto`, a short question stays with the provider that answers the chat's other questions, and it no longer goes to a model that makes pictures, video or speech. The new default models do not change which provider gets your other questions.
 
-Upgrade: if you use a second key for short questions on purpose, name its provider with `--backend <provider>` or `/model <provider>/<model>`.
+Upgrade: you see this change if you have keys for two providers, such as Anthropic and DeepSeek: a short question no longer goes to the other provider by itself. To use that provider, name it with `--backend <provider>` or `/model <provider>/<model>`.

@@ -7,6 +7,7 @@ import {
   type AutoModelCandidate,
 } from "./auto-model-selector.js";
 import { VENDOR_PROFILES } from "../connect/vendor-metadata.js";
+import { defaultModelForVendor } from "../connect/backend.js";
 import type { ConnectVendor } from "../connect/store.js";
 import { catalogModelsForVendor } from "./tui/model-catalog.js";
 
@@ -71,6 +72,33 @@ describe("models that do not answer a chat", () => {
     const { vendor, model } = selectAutoModelForTurn({ prompt: "thanks", candidates, currentVendor: "xai", currentModel: "" });
     expect(vendor).toBe("xai");
     expect(model).not.toMatch(/imagine|image|video/u);
+  });
+});
+
+describe("an ordinary question when more than one provider is set up", () => {
+  const candidateOf = (vendor: ConnectVendor, authMode: "apiKey" | "oauth" = "apiKey"): AutoModelCandidate => ({
+    vendor,
+    configured: true,
+    authMode,
+    defaultModel: defaultModelForVendor(vendor, authMode),
+    models: catalogModelsForVendor(vendor, authMode),
+  });
+
+  it.each<[string, "apiKey" | "oauth", readonly ConnectVendor[]]>([
+    ["an OpenAI key", "apiKey", ["anthropic", "google", "openrouter", "poe", "github-copilot", "apertis"]],
+    ["a ChatGPT sign-in", "oauth", ["groq", "deepseek", "mistral", "together"]],
+  ])("goes to %s as in 1.9.2, whichever provider is in use, and there to the model of today", (_name, authMode, others) => {
+    const openai = candidateOf("openai", authMode);
+    const ask = (candidates: readonly AutoModelCandidate[], currentVendor: string) => {
+      const prompt = "please write a short note about the change we made to the parser yesterday";
+      const { vendor, model } = selectAutoModelForTurn({ prompt, candidates, currentVendor, currentModel: "" });
+      return { vendor, model };
+    };
+    const alone = ask([openai], "openai");
+    expect(alone.vendor).toBe("openai");
+    for (const other of others)
+      for (const inUse of ["openai", other])
+        expect(ask([openai, candidateOf(other)], inUse), `beside ${other}, ${inUse} in use`).toEqual(alone);
   });
 });
 

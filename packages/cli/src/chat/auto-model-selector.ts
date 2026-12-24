@@ -251,26 +251,26 @@ export function selectAutoModelForTurn(input: {
   const inUse = (classification.tier === "fast" ? [input.currentVendor, input.providerInUse] : [])
     .map((name) => pool.filter((candidate) => candidate.vendor.toLowerCase() === name?.toLowerCase()))
     .find((found) => found.length > 0);
-  let best: { vendor: string; model: string; score: number } | undefined;
-  for (const candidate of inUse ?? pool) {
-    const models = candidateModels(candidate);
-    const isCurrentVendor =
-      input.currentVendor !== undefined &&
-      candidate.vendor.toLowerCase() === input.currentVendor.toLowerCase();
-    for (const modelId of models) {
-      if (modelId !== candidate.defaultModel && NOT_FOR_CHAT_RE.test(modelId)) continue;
-      const score = scoreModelForTier(
-        candidate.vendor,
-        modelId,
-        candidate.defaultModel,
-        classification.tier,
-        isCurrentVendor,
-      );
-      if (best === undefined || score > best.score) {
-        best = { vendor: candidate.vendor, model: modelId, score };
+  const choose = (from: readonly AutoModelCandidate[], amongProviders: boolean) => {
+    let best: { candidate: AutoModelCandidate; vendor: string; model: string; score: number } | undefined;
+    for (const candidate of from) {
+      const preferred = amongProviders ? defaultAmongProviders(candidate) : candidate.defaultModel;
+      const isCurrentVendor =
+        input.currentVendor !== undefined &&
+        candidate.vendor.toLowerCase() === input.currentVendor.toLowerCase();
+      for (const modelId of candidateModels(candidate)) {
+        if (modelId !== candidate.defaultModel && NOT_FOR_CHAT_RE.test(modelId)) continue;
+        const name = modelId === candidate.defaultModel ? preferred : modelId;
+        const score = scoreModelForTier(candidate.vendor, name, preferred, classification.tier, isCurrentVendor);
+        if (best === undefined || score > best.score)
+          best = { candidate, vendor: candidate.vendor, model: modelId, score };
       }
     }
-  }
+    return best;
+  };
+  // First the provider, by the default models of 1.9.2, then the model inside it.
+  const provider = choose(inUse ?? pool, inUse === undefined)?.candidate;
+  const best = provider === undefined ? undefined : choose([provider], false);
 
   const chosenVendor = best?.vendor ?? input.currentVendor ?? pool[0]!.vendor;
   const chosenModel = best?.model ?? input.currentModel;
@@ -340,3 +340,19 @@ export function buildLineModeAutoModelCandidates(input: {
 export function formatAutoModelTurnReceipt(selection: AutoModelTurnSelection): string {
   return `auto model: ${selection.model} (${selection.vendor}) — ${selection.reason}`;
 }
+
+/** The providers that got a newer default model after 1.9.2. */
+const NEW_DEFAULT_SINCE_192: ReadonlySet<string> = new Set(["anthropic", "openai", "openai-chatgpt", "poe", "qwen", "zai"]);
+
+/**
+ * The name under which a provider's default model competes with the other providers: the default of 1.9.2, so a newer default
+ * does not move a question, and the chat with it, to another provider. A line chat gives a ChatGPT sign-in the default of a key.
+ */
+function defaultAmongProviders({ vendor, authMode, defaultModel }: AutoModelCandidate): string {
+  const backends = isCodexBackend(vendor as ConnectVendor, authMode) ? ["openai-chatgpt", vendor] : [vendor];
+  const known = backends.find((id) => NEW_DEFAULT_SINCE_192.has(id) && isOmegaDefaultModel(id, defaultModel));
+  return (known === undefined ? undefined : defaultModelIn190(known)) ?? defaultModel; // these six had the same default in both
+}
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { defaultModelIn190, isOmegaDefaultModel } from "./old-default-models.js";
