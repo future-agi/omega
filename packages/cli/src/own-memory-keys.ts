@@ -70,12 +70,16 @@ export function sealedKeyId(filePath: string): string | undefined {
     return undefined;
   }
 }
+/** Where the Omega home keeps the key that the memory at `filePath` is sealed with, whether it is there or not. */
+export function homeKeyPlace(filePath: string, env: NodeJS.ProcessEnv): string | undefined {
+  const id = sealedKeyId(filePath);
+  return id === undefined ? undefined : path.join(homeKeys(env), `${id}.key`);
+}
 /** The key in the Omega home that the memory at `filePath` is sealed with, or undefined. */
 export function homeKeyOfMemory(filePath: string, env: NodeJS.ProcessEnv): string | undefined {
   try {
-    const id = sealedKeyId(filePath);
-    if (id === undefined) return undefined;
-    const file = path.join(homeKeys(env), `${id}.key`);
+    const file = homeKeyPlace(filePath, env);
+    if (file === undefined) return undefined;
     return lstatSync(file, { throwIfNoEntry: false })?.isFile() === true ? file : undefined;
   } catch {
     return undefined;

@@ -33,6 +33,7 @@ import {
 import { ownField } from "./own-fields.js";
 import {
   homeKeyOfMemory,
+  homeKeyPlace,
   homeKeyStanding,
   isOwnMemoryKey,
   isSealedAs,
@@ -681,6 +682,20 @@ function cannotOpen(at: string): string | undefined {
     return code === "ENOENT" ? undefined : (CANNOT_OPEN[code] ?? code);
   }
 }
+/** Why the key at `key` of the memory at `file` cannot be read; undefined when it can, and when it is not there. */
+function keyCannotBeRead(key: string, file: string): string | undefined {
+  const folder = path.dirname(key);
+  const name = folder === path.dirname(file) ? path.basename(key) : key;
+  const why = cannotOpen(key);
+  try {
+    if (lstatSync(key, { throwIfNoEntry: false })?.isDirectory() === true)
+      return `a folder is in the place of its key ${name}`;
+    return why === undefined ? undefined : `${why} for its key ${name}`;
+  } catch {
+    // The key may well be there: nobody may take it for lost and start with a new one.
+    return `its key could not be read, because the folder ${folder} cannot be opened (${why ?? "unknown error"}). Check who owns that folder and its permissions`;
+  }
+}
 /**
  * The one line about a memory that cannot be opened, so that a chat, a run or a server goes on without it: its folder is closed to this user or is a file, or the memory
  * file or its key may not be read. Undefined when it opens or is not there yet. A key from the environment is used in place of the one beside the file or in the home.
@@ -692,14 +707,12 @@ export function closedMemoryNotice(
   const file = path.resolve(filePath);
   let why = cannotOpen(file);
   if (why === undefined && (ownField(env, "OMEGA_MEMORY_FILE_KEY") ?? "") === "") {
-    const key = memoryKeyFile(file, env);
-    const closed = key === undefined ? undefined : cannotOpen(key);
-    if (closed !== undefined)
-      why = `${closed} for its key ${path.dirname(key!) === path.dirname(file) ? path.basename(key!) : key}`;
+    const key = memoryKeyFile(file, env) ?? homeKeyPlace(file, env);
+    if (key !== undefined) why = keyCannotBeRead(key, file);
   }
   return why === undefined
     ? undefined
-    : `[omega] The memory in ${printableLine(path.dirname(file))} cannot be opened: ${printableLine(why)}. It is not used: nothing is read from it or saved in it.`;
+    : `[omega] The memory in ${printableLine(path.dirname(file))} cannot be opened: ${printableLine(why)}. The memory is not used: nothing is read from it or saved in it.`;
 }
 
 /**

@@ -927,7 +927,7 @@ describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
         const chat = createChatMemoryStore(file);
         await upgradeChatMemoryFile(file, process.env, say);
         expect(lines).toEqual([
-          `[omega] The memory in ${path.dirname(file)} cannot be opened: ${why} It is not used: nothing is read from it or saved in it.`,
+          `[omega] The memory in ${path.dirname(file)} cannot be opened: ${why} The memory is not used: nothing is read from it or saved in it.`,
         ]);
         for (const opened of [false, true]) {
           if (opened) open();
@@ -971,6 +971,40 @@ describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
       expect(state()).toEqual(before);
       expect(readdirSync(path.dirname(key))).toEqual([path.basename(key)]);
     });
+
+    it.each(["the folder of the home keys is closed", "a folder has the name of the key"])(
+      "says that its key cannot be read, never that it is missing, when %s",
+      async (name) => {
+        await memoryFromElsewhere();
+        trust();
+        const key = path.join(home, "memory-store-keys", `${sealedKeyId(file)}.key`);
+        const keys = path.dirname(key);
+        mkdirSync(keys, { mode: 0o700 });
+        const isClosed = name.includes("closed");
+        if (isClosed) renameSync(`${file}.key`, key);
+        else {
+          rmSync(`${file}.key`);
+          mkdirSync(key);
+        }
+        const before = state();
+        const lines: string[] = [];
+        if (isClosed) chmodSync(keys, 0o000);
+        await upgradeChatMemoryFile(file, process.env, (line) => lines.push(line));
+        openNamedMemoryFile(file);
+        await expect(openMemoryFile(file).list()).rejects.toThrow(isClosed ? /EACCES/u : /./u);
+        chmodSync(keys, 0o700);
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).toContain(
+          isClosed
+            ? `cannot be opened: its key could not be read, because the folder ${keys} cannot be opened (permission denied). Check who owns that folder and its permissions. The memory is not used`
+            : `cannot be opened: a folder is in the place of its key ${key}. The memory is not used`,
+        );
+        expect(said).toBe(`[omega] ${lines[0]}\n`);
+        expect(`${lines[0]}${said}`).not.toContain("missing");
+        expect(state()).toEqual(before);
+        expect(readdirSync(keys)).toEqual([path.basename(key)]);
+      },
+    );
 
     it("is not the case when the environment has the key", async () => {
       await memoryFromElsewhere();
