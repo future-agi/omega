@@ -6,6 +6,7 @@ import {
   modelRequestServiceTier,
   modelResponseServiceTier,
   MODEL_STREAM_STALLED_ERROR_CODE,
+  modelStreamStalledEnvelopeOf,
   normalizeModelUsage,
   OMEGA_MODEL_PROVIDER_PHYSICAL_MAP,
   OMEGA_MODEL_PROVIDER_SPEND_BINDING,
@@ -106,6 +107,8 @@ export interface ModelCallMeter {
  */
 export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallMeter {
   const metered = new WeakSet<ModelProvider>();
+  /** The messages of the gateway's requests that went silent and may be sent once more by a retry above the meter. */
+  const wentSilent = new WeakSet<object>();
 
   const admit = (leaf: ModelProvider, request: ModelRequest, again = false) =>
     options.admitCall?.(request, modelCallPricing(leaf, options.getContext(), request), again);
@@ -120,6 +123,7 @@ export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallM
     let finished = false;
     return {
       run: billing.run,
+      billed: billing.billed,
       finish(
         reported: ModelUsage | undefined,
         completed: boolean,
@@ -128,15 +132,18 @@ export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallM
       ): void {
         if (finished) return;
         finished = true;
-        // The Future AGI gateway charges for an answer that broke off: the prompt and what it had sent.
+        // The Future AGI gateway charges for an answer that broke off: the prompt and what it had sent. The Anthropic
+        // API has told the prompt's tokens by then, and not yet those of the answer.
+        const probable =
+          lost !== undefined && billing.billed() && isFutureAgiRoute(leaf)
+            ? probableUsage(request, lost.characters)
+            : undefined;
         const estimated =
-          reported === undefined &&
-          lost !== undefined &&
-          billing.billed() &&
-          isFutureAgiRoute(leaf);
+          probable !== undefined &&
+          (reported === undefined || (reported.outputTokens ?? 0) < probable.outputTokens);
         // A gateway can bill a call whose tokens it does not report: its cost still counts.
         const usage = estimated
-          ? probableUsage(request, lost.characters)
+          ? { ...probable, ...inputOf(reported) }
           : (reported ?? (billing.billed() ? {} : undefined));
         if (usage === undefined) {
           if (completed) options.onCall?.(undefined, pricing);
@@ -206,7 +213,7 @@ export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallM
       (wrapped as { stream?: ModelProvider["stream"] }).stream = async function* (
         request: ModelRequest,
       ): AsyncIterable<ModelStreamEvent> {
-        let admission = admit(leaf, request);
+        let admission = admit(leaf, request, wentSilent.delete(request.messages));
         let leave = admission instanceof Promise ? await admission : admission;
         try {
           let call = openCall(leaf, request);
@@ -216,13 +223,14 @@ export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallM
           try {
             const within = <T>(step: () => T): T => call.run(step);
             for await (const event of readWithin(within, () => innerStream(request))) {
-              if (isSecondRequest(event) && isFutureAgiRoute(leaf)) {
+              if (isSecondRequest(event, leaf)) {
                 // The gateway's own retry sends the next request once this event was read. The first one is a call of
                 // its own, and the budgets are asked for the second one.
+                const charged = call.billed();
                 call.finish(reading.usage(), false, undefined, { characters });
                 leave?.();
                 leave = undefined;
-                admission = admit(leaf, request, true);
+                admission = admit(leaf, request, charged);
                 leave = admission instanceof Promise ? await admission : admission;
                 call = openCall(leaf, request);
                 reading = createStreamUsageReading();
@@ -241,6 +249,8 @@ export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallM
           } catch (error) {
             const reported = tokensReported(errorUsage(error, request)) ?? reading.usage();
             const lost = request.signal?.aborted === true ? undefined : { characters };
+            if (lost && call.billed() && isFutureAgiRoute(leaf) && modelStreamStalledEnvelopeOf(error) !== undefined)
+              wentSilent.add(request.messages);
             call.finish(reported, false, undefined, lost);
             throw error;
           } finally {
@@ -274,16 +284,57 @@ export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallM
   };
 }
 
-/** Whether `event` says that a silent request is sent once more. */
-function isSecondRequest(event: ModelStreamEvent): boolean {
+/**
+ * Reads the events of one call from above every retry, for a budget or a sum there: `silentUsage` gives what the
+ * request that went silent probably used, at the event that says it is sent once more. The gateway charges for a
+ * request it had begun to answer; for any other one there is no usage to give.
+ */
+export function createSilenceReading(
+  provider: ModelProvider,
+  request: ModelRequest,
+): {
+  readonly run: <T>(step: () => T) => T;
+  readonly silentUsage: (event: ModelStreamEvent) => ReturnType<typeof probableUsage> | undefined;
+} {
+  let billing = openGatewayCallBilling();
+  let characters = 0;
+  return {
+    run: (step) => billing.run(step),
+    silentUsage(event) {
+      if (event.kind === "model.stream.raw") characters += partLength(event.raw);
+      if (!isSecondRequest(event, provider)) return undefined;
+      const usage = billing.billed() ? probableUsage(request, characters) : undefined;
+      billing = openGatewayCallBilling();
+      characters = 0;
+      return usage;
+    },
+  };
+}
+
+/** Whether `event` says that `provider`, a route of the gateway, sends a silent request once more. */
+function isSecondRequest(event: ModelStreamEvent, provider: ModelProvider): boolean {
   return (
+    isFutureAgiRoute(provider) &&
     event.kind === "model.stream.retracted" &&
     event.metadata?.code === MODEL_STREAM_STALLED_ERROR_CODE
   );
 }
 
+/** The input part of `usage`. */
+function inputOf(usage: ModelUsage | undefined): Partial<ModelUsage> {
+  const { inputTokens, cacheReadInputTokens, cacheWriteInputTokens } = usage ?? {};
+  return {
+    ...(inputTokens === undefined ? {} : { inputTokens }),
+    ...(cacheReadInputTokens === undefined ? {} : { cacheReadInputTokens }),
+    ...(cacheWriteInputTokens === undefined ? {} : { cacheWriteInputTokens }),
+  };
+}
+
 /** What an answer that broke off after `characters` probably used, at about four characters a token. */
-function probableUsage(request: ModelRequest, characters: number): ModelUsage {
+function probableUsage(
+  request: ModelRequest,
+  characters: number,
+): { readonly inputTokens: number; readonly outputTokens: number } {
   return {
     inputTokens: expectedInputTokens(request),
     outputTokens: Math.ceil(characters / 4),

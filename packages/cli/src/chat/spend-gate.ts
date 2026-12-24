@@ -174,10 +174,15 @@ export function createChatSpendGate(input: {
       settle();
       const tokens = usageTokenCount(call.usage) ?? 0;
       sinceTokens += tokens;
-      const usd = priceChatTurn({ ...pricing, usage: call.usage })?.usd;
+      const price = priceChatTurn({ ...pricing, usage: call.usage })?.usd;
+      // An answer that broke off comes without a cost: it is charged what this provider's finished calls cost on average.
+      // Before the first of them has finished nothing is known, and it is charged no dollars.
+      const usd = price ?? (call.estimated ? expectedUsd(call.usage, pricing) : undefined);
+      if (usd !== undefined) sinceUsd += usd;
+      // An estimate says nothing about what a call really costs.
+      if (call.estimated) return;
       counted = { outputTokens: call.usage.outputTokens ?? 0, tokens, usd };
       if (usd === undefined) return;
-      sinceUsd += usd;
       const known = priced.get(pricing.providerId) ?? { calls: 0, usd: 0 };
       priced.set(pricing.providerId, { calls: known.calls + 1, usd: known.usd + usd });
     },

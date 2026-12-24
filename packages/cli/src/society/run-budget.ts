@@ -32,6 +32,10 @@
  * the one that spends the budget is counted before the stop or refused: the route's usage counts the same calls as the
  * stop.
  *
+ * An answer of the gateway that goes silent is asked for once more. The first request may be charged and reports no
+ * usage, so it counts by estimate (its prompt and what came), and the second one asks for its own place. When what is
+ * left of the token budget does not cover that second request, it is not sent and the run stops.
+ *
  * The stop does not bound what a provider bills. The calls still running at the stop were already sent: aborting them
  * stops the run from waiting for them, not the provider from serving them, and providers bill an aborted request's
  * prompt (and often what they generated). On a route that runs its members at once, a run can therefore be billed for
@@ -54,7 +58,7 @@ import {
   type SpendLimit
 } from "@omega/core";
 import type { ModelCallTerms } from "../chat/model-call-account.js";
-import { chargedTerms } from "../chat/model-call-meter.js"; import { formatSessionUsd, priceChatTurn, type TurnUsageTokens } from "../chat/turn-cost.js";
+import { chargedTerms, createSilenceReading } from "../chat/model-call-meter.js"; import { formatSessionUsd, priceChatTurn, type TurnUsageTokens } from "../chat/turn-cost.js";
 
 /** The flags that set a society run's budget. */
 export type SocietyRunBudgetFlag = "--token-budget" | "--cost-budget-usd";
@@ -82,6 +86,8 @@ export interface SocietyRunBudgetStop {
   readonly flag: SocietyRunBudgetFlag;
   readonly used: number;
   readonly limit: number;
+  /** The budget is not spent: what is left does not cover asking again for an answer that went silent. */
+  readonly secondRequest?: true;
 }
 
 /**
@@ -91,7 +97,7 @@ export interface SocietyRunBudgetStop {
  */
 export function societyRunBudgetStopText(stop: SocietyRunBudgetStop): string {
   return stop.flag === "--token-budget"
-    ? `stopped at the token budget: ${stop.used} of ${stop.limit} tokens used (--token-budget)`
+    ? `stopped at the token budget: ${stop.used} of ${stop.limit} tokens used (--token-budget)${stop.secondRequest === true ? "; an answer went silent, and the rest does not cover asking for it again" : ""}`
     : `stopped at the cost budget: ${formatSessionUsd(stop.used)} of ${formatSessionUsd(stop.limit)} used (--cost-budget-usd)`;
 }
 
@@ -213,14 +219,15 @@ export function createSocietyRunBudget(limits: SocietyRunBudgetLimits, modelId: 
   const counted = new WeakSet<ModelProvider>();
   const listUsd = (provider: ModelProvider, usage: TurnUsageTokens, call: ModelCallTerms = {}): number =>
     priceChatTurn({ providerId: provider.id, usage, model: modelId, route: provider.route, call })?.usd ?? 0;
+  const expectedUsage = (request: ModelRequest) => ({
+    inputTokens: expectedInputTokens(request),
+    outputTokens: output.expected(request.maxOutputTokens)
+  });
   /** Asks for the call's place in the run's budgets; what it gives ends the call's hold. */
   const admit = (provider: ModelProvider, request: ModelRequest): (() => void) | Promise<() => void> => {
     refuseIfStopped();
     const free = provider.billing === "free";
-    const usage = free && !counted.has(provider) ? { inputTokens: 0, outputTokens: 0 } : {
-      inputTokens: expectedInputTokens(request),
-      outputTokens: output.expected(request.maxOutputTokens)
-    };
+    const usage = free && !counted.has(provider) ? { inputTokens: 0, outputTokens: 0 } : expectedUsage(request);
     const usd = costLimit === undefined || free ? 0 : listUsd(provider, usage, callTerms(provider, request));
     return queue.start({
       holds: [
@@ -262,10 +269,14 @@ export function createSocietyRunBudget(limits: SocietyRunBudgetLimits, modelId: 
     if (stop !== undefined) return;
     if (limits.tokens !== undefined && tokens >= limits.tokens) stop = { flag: "--token-budget", used: tokens, limit: limits.tokens };
     else if (limits.costUsd !== undefined && costUsd >= limits.costUsd) stop = { flag: "--cost-budget-usd", used: costUsd, limit: limits.costUsd };
-    if (stop === undefined) return;
+    if (stop !== undefined) endRun(stop);
+  };
+
+  const endRun = (reached: SocietyRunBudgetStop): void => {
+    stop = reached;
     // Taken before the abort settles anything: every call still in `running` was sent and is now stopped uncounted.
     inFlight = snapshotInFlight();
-    controller.abort(new SocietyRunBudgetSpentError(stop));
+    controller.abort(new SocietyRunBudgetSpentError(reached));
   };
 
   const refuseIfStopped = (): void => {
@@ -297,17 +308,18 @@ export function createSocietyRunBudget(limits: SocietyRunBudgetLimits, modelId: 
 
   async function* budgetedStream(inner: ModelProvider, request: ModelRequest): AsyncIterable<ModelStreamEvent> {
     const admission = admit(inner, request);
-    const leave = admission instanceof Promise ? await admission : admission;
+    let leave = admission instanceof Promise ? await admission : admission;
     const physical: ModelRequest = { ...request, signal: callSignal(request) };
     running.set(physical, inner);
     let streamed = "";
+    const reading = createSilenceReading(inner, request);
     let iterator: AsyncIterator<ModelStreamEvent> | undefined;
     try {
       iterator = inner.stream!(physical)[Symbol.asyncIterator]();
       for (;;) {
         // Counted as the step settles, as generate counts its answer: a stop another call makes before this generator
         // resumes cannot leave a finished call uncounted while its answer is still passed on.
-        const next = await beforeStop(iterator!.next(), (step) => {
+        const next = await beforeStop(reading.run(() => iterator!.next()), (step) => {
           if (step.done === true) count(inner, physical, { content: streamed });
           else if (step.value.kind === "model.stream.completed") count(inner, physical, step.value.response ?? { content: streamed });
           else return;
@@ -320,6 +332,20 @@ export function createSocietyRunBudget(limits: SocietyRunBudgetLimits, modelId: 
           return;
         }
         if (event.kind === "model.stream.delta") streamed += textOf(event.content);
+        const silent = reading.silentUsage(event);
+        if (silent !== undefined) {
+          // The second request is sent once this event was read.
+          running.delete(physical);
+          spend(silent.inputTokens + silent.outputTokens, 0); // no cost budget on the gateway
+          leave();
+          leave = await admit(inner, request);
+          const usage = expectedUsage(request);
+          const expected = tokenScale.scaled(usage.inputTokens + usage.outputTokens);
+          if (limits.tokens !== undefined && tokens + expected > limits.tokens) endRun({ flag: "--token-budget", used: tokens, limit: limits.tokens, secondRequest: true });
+          refuseIfStopped();
+          running.set(physical, inner);
+          streamed = "";
+        }
         yield event;
       }
     } finally {

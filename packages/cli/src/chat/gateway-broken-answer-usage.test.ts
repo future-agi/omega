@@ -5,7 +5,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ModelRequest } from "@omega/core";
 import { withSocietyModelRetry } from "../society/society-model-retry.js";
+import { createSocietyRunBudget, societyRunBudgetStopText } from "../society/run-budget.js";
+import { watchSocietyModel } from "../society/run-failure.js";
 import { SocietySpendBudgetError } from "../society/society-usage-ledger.js";
+import { sendOnceAfterText } from "./chat-model-retry.js";
 import { formatCostStatus } from "./cost-surface.js";
 import { createGatewayChatProvider } from "./gateway-billed-cost.js";
 import type { ModelCallRecord } from "./model-call-account.js";
@@ -30,12 +33,49 @@ const frame = (delta: object, finish: string | null = null, more: object = {}): 
     ...more,
   })}\n\n`;
 const usage = { prompt_tokens: 900, completion_tokens: 50, total_tokens: 950 };
-const WHOLE = [frame({ content: "All." }), frame({}, "stop", { usage }), "data: [DONE]\n\n"];
+const wholeAnswer = (usd: number | undefined): string[] => [
+  frame({ content: "All." }),
+  frame({}, "stop", { usage, ...(usd === undefined ? {} : { agentcc_metadata: { cost: usd } }) }),
+  "data: [DONE]\n\n",
+];
 type Reply = "silent" | "silent after text" | "cut after text" | "whole";
 
-function answer(reply: Reply, signal: AbortSignal | null | undefined): Response {
-  const frames = reply === "whole" ? [...WHOLE] : [frame({ role: "assistant", content: "" })];
-  if (reply.endsWith("after text")) frames.push(frame({ content: PART }));
+/** The same answers in the Anthropic API, which the gateway speaks too (`OMEGA_ANTHROPIC_NATIVE`). */
+const event = (type: string, more: object): string =>
+  `event: ${type}\ndata: ${JSON.stringify({ type, ...more })}\n\n`;
+const text = (value: string): string =>
+  event("content_block_delta", { index: 0, delta: { type: "text_delta", text: value } });
+const NATIVE = {
+  begin: [
+    event("message_start", {
+      message: { id: "m", role: "assistant", content: [], usage: { input_tokens: 900 } },
+    }),
+    event("content_block_start", { index: 0, content_block: { type: "text", text: "" } }),
+  ],
+  end: [
+    event("content_block_stop", { index: 0 }),
+    event("message_delta", { delta: { stop_reason: "end_turn" }, usage: { output_tokens: 50 } }),
+    event("message_stop", {}),
+  ],
+};
+
+function framesOf(reply: Reply, native: boolean, usd: number | undefined): string[] {
+  const part = reply.endsWith("after text");
+  if (native)
+    return reply === "whole"
+      ? [...NATIVE.begin, text("All."), ...NATIVE.end]
+      : [...NATIVE.begin, ...(part ? [text(PART)] : [])];
+  if (reply === "whole") return wholeAnswer(usd);
+  const begin = frame({ role: "assistant", content: "" });
+  return part ? [begin, frame({ content: PART })] : [begin];
+}
+
+function answer(
+  reply: Reply,
+  signal: AbortSignal | null | undefined,
+  { native = false, usd }: { native?: boolean | undefined; usd?: number | undefined } = {},
+): Response {
+  const frames = framesOf(reply, native, usd);
   const body = new ReadableStream<Uint8Array>({
     pull(controller) {
       const next = frames.shift();
@@ -57,20 +97,39 @@ afterEach(() => void vi.unstubAllEnvs());
 
 function gateway(
   replies: readonly Reply[],
-  { futureAgi = true, tokenBudget }: { futureAgi?: boolean; tokenBudget?: number } = {},
+  {
+    futureAgi = true,
+    native = false,
+    tokenBudget,
+    costBudgetUsd,
+    usd,
+  }: {
+    futureAgi?: boolean;
+    native?: boolean;
+    tokenBudget?: number;
+    costBudgetUsd?: number;
+    /** What the gateway says a whole answer cost. */
+    usd?: number;
+  } = {},
 ) {
   vi.stubEnv("OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS", "300");
   let sent = 0;
   const calls: ModelCallRecord[] = [];
   const gate = createChatSpendGate({
     tokenBudget,
+    costBudgetUsd,
     billed: () => ({ totalTokens: 0, totalCostUsd: 0 }),
   });
   const env = {
     OMEGA_MODEL_BASE_URL: "https://gateway.example/v1",
     OMEGA_MODEL_API_KEY: "stand-in",
     OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS: "300",
+    ...(native ? { OMEGA_ANTHROPIC_NATIVE: "1" } : {}),
   };
+  const physical = createGatewayChatProvider(env, "m", {
+    futureAgi,
+    fetch: async (_url, init) => answer(replies[sent++] ?? "whole", init?.signal, { native, usd }),
+  });
   const provider = createModelCallMeter({
     getContext: () => ({ providerId: "gateway", model: "m" }),
     admitCall: (...asked) => gate?.admitCall(...asked),
@@ -78,12 +137,8 @@ function gateway(
       if (call !== undefined) calls.push(call);
       gate?.recordCall(call, pricing);
     },
-  }).wrapProvider(
-    createGatewayChatProvider(env, "m", {
-      futureAgi,
-      fetch: async (_url, init) => answer(replies[sent++] ?? "whole", init?.signal),
-    }),
-  );
+    onLeaf: sendOnceAfterText,
+  }).wrapProvider(physical);
   const read = async (signal?: AbortSignal): Promise<string> => {
     let text = "";
     for await (const event of provider.stream!({ ...request, ...(signal ? { signal } : {}) })) {
@@ -91,7 +146,14 @@ function gateway(
     }
     return text;
   };
-  return { calls, read, spent: () => gate?.spent().totalTokens, sent: () => sent };
+  return {
+    calls,
+    physical,
+    read,
+    spent: () => gate?.spent().totalTokens,
+    spentUsd: () => gate?.spent().totalCostUsd,
+    sent: () => sent,
+  };
 }
 
 describe("an answer of the gateway that broke off", () => {
@@ -163,5 +225,95 @@ describe("a society that asks again for such an answer", () => {
     const chat = gateway(["silent after text"], { tokenBudget: 1_200 });
     expect(await chat.read()).toBe("All.");
     expect(chat.sent()).toBe(2);
+  });
+});
+
+describe("the gateway's Anthropic API in a line chat", () => {
+  it("asks once more after a silence, also when text had come, and counts both", async () => {
+    const chat = gateway(["silent after text"], { native: true, tokenBudget: 1_000_000 });
+    expect(await chat.read()).toBe("All.");
+    expect(chat.sent()).toBe(2);
+    expect(chat.calls).toMatchObject([
+      { completed: false, estimated: true, usage: { inputTokens: 900, outputTokens: 100 } },
+      { completed: true, usage: { inputTokens: 900, outputTokens: 50 } },
+    ]);
+  });
+
+  it("asks once after a cut, and no third time after two silences", async () => {
+    const cut = gateway(["cut after text"], { native: true });
+    await expect(cut.read()).rejects.toThrow();
+    expect(cut.sent()).toBe(1);
+    const silent = gateway(["silent after text", "silent after text"], { native: true });
+    await expect(silent.read()).rejects.toThrow();
+    expect(silent.sent()).toBe(2);
+  });
+
+  it("a team does not ask again when the rest of its budget does not cover it", async () => {
+    const team = gateway(["silent after text"], { native: true, tokenBudget: 2_000 });
+    await expect(withSocietyModelRetry(() => team.read(), true)).rejects.toBeInstanceOf(
+      SocietySpendBudgetError,
+    );
+    expect(team.sent()).toBe(1);
+  });
+});
+
+describe("the dollars of an answer that broke off", () => {
+  it("are what this provider's answers cost on average, and a team asks again only when the rest covers it", async () => {
+    const replies = ["whole", "silent after text"] as const;
+    const enough = gateway(replies, { costBudgetUsd: 1, usd: 0.04 });
+    await enough.read();
+    expect(await enough.read()).toBe("All.");
+    expect(enough.spentUsd()).toBeCloseTo(0.12, 10);
+
+    const short = gateway(replies, { costBudgetUsd: 0.1, usd: 0.04 });
+    await withSocietyModelRetry(async () => {
+      await short.read();
+      await expect(short.read()).rejects.toBeInstanceOf(SocietySpendBudgetError);
+    }, true);
+    expect(short.sent()).toBe(2);
+    expect(short.spentUsd()).toBeCloseTo(0.08, 10);
+  });
+});
+
+describe.each([false, true])("omega society run (Anthropic API: %s)", (native) => {
+  const run = async (replies: readonly Reply[], tokens: number) => {
+    const { physical, sent } = gateway(replies, { native });
+    const watched = watchSocietyModel(physical);
+    const budget = createSocietyRunBudget({ tokens }, "m");
+    let used = 0;
+    let error: unknown;
+    try {
+      for await (const event of budget.wrap(watched.provider).stream!({ ...request, maxOutputTokens: 100 })) {
+        if (event.kind !== "model.stream.completed") continue;
+        const { inputTokens = 0, outputTokens = 0 } = event.response?.usage ?? {};
+        used = inputTokens + outputTokens;
+      }
+    } catch (caught) {
+      error = caught;
+    }
+    const silent = watched.silentUsage();
+    return { budget, error, sent, total: used + silent.inputTokens + silent.outputTokens };
+  };
+
+  it("counts the silent request against the budget and in the usage", async () => {
+    const { budget, error, sent, total } = await run(["silent after text"], 2_500);
+    expect(error).toBeUndefined();
+    expect(sent()).toBe(2);
+    expect(total).toBeGreaterThan(1_900);
+    budget.charge(2_500 - total - 1);
+    expect(budget.stopped()).toBeUndefined();
+    budget.charge(1);
+    expect(budget.stopped()).toEqual({ flag: "--token-budget", used: 2_500, limit: 2_500 });
+  });
+
+  it("does not ask again when the rest does not cover it, and says so", async () => {
+    const { budget, error, sent, total } = await run(["silent after text"], 1_500);
+    expect(sent()).toBe(1);
+    const stop = { flag: "--token-budget", used: total, limit: 1_500, secondRequest: true } as const;
+    expect(budget.stopped()).toEqual(stop);
+    expect(error).toMatchObject({ name: "SocietyRunBudgetSpentError" });
+    expect(societyRunBudgetStopText(stop)).toBe(
+      `stopped at the token budget: ${total} of 1500 tokens used (--token-budget); an answer went silent, and the rest does not cover asking for it again`,
+    );
   });
 });

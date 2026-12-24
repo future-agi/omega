@@ -129,7 +129,11 @@ export function sendOnceAfterText(leaf: ModelProvider): void {
         call.cut = { error, silent };
         if (!silent) call.wasCut = true;
       }
-      throw begun || spent ? markModelTransportFinal(error, (call?.sends ?? 1) > 1) : error;
+      // The retry around a route of the gateway asks once more after a silence, also when a part had come, and rules itself
+      // when that one goes silent too.
+      const asksAgain = stalled && !spent && call === undefined && leaf.route?.providerId === "gateway";
+      const final = (begun && !asksAgain) || spent;
+      throw final ? markModelTransportFinal(error, (call?.sends ?? 1) > 1) : error;
     }
   };
 }
