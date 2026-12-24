@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -12,6 +12,7 @@ import {
   sanitizeTelemetryProperties,
   telemetryQueuePath,
 } from "./index.js";
+import { clearTelemetryQueue } from "./queue.js";
 
 /** Stands for whatever a person typed or named. */
 const MARKER = "zebrafinch";
@@ -162,15 +163,25 @@ describe("crash events in the offline queue", () => {
     const client = createTelemetryClient({ env, allowInTest: true });
     client.captureCrash("cli_crash", crash(TEXTS["several lines"], { code: "ENOENT" }));
     client.dispose();
-    const file = telemetryQueuePath(env);
-    const [today] = JSON.parse(readFileSync(file, "utf8")) as Record<string, never>[];
+    const queueText = () =>
+      readdirSync(dir)
+        .filter((name) => name.startsWith("telemetry-queue.json"))
+        .map((name) => readFileSync(path.join(dir, name), "utf8"))
+        .join("\n");
+    const [today] = JSON.parse(queueText()) as Record<string, never>[];
+    clearTelemetryQueue(env);
     expect(JSON.stringify(today)).not.toContain(MARKER);
-    const old = structuredClone(today) as unknown as { properties: Record<string, unknown> };
+    const old = {
+      ...structuredClone(today),
+      uuid: "00000000-0000-4000-8000-000000000001",
+    } as unknown as {
+      properties: Record<string, unknown>;
+    };
     old.properties["error_name"] = `${MARKER}Error`;
     old.properties["error_message"] = `Unsupported memory kind: ${MARKER}`;
     old.properties["stack_trace"] =
       `Error: Unsupported ${MARKER}\n${MARKER}\n    at put (<repo>/node_modules/@future-agi/omega/a.mjs:1:2)\n    at ${MARKER} (<path>:3:4)`;
-    writeFileSync(file, JSON.stringify([old, today]));
+    writeFileSync(telemetryQueuePath(env), JSON.stringify([old, today]));
 
     const [first, second] = loadTelemetryQueue(env);
     expect(JSON.stringify(first)).not.toContain(MARKER);
@@ -186,7 +197,8 @@ describe("crash events in the offline queue", () => {
 
     // A send that fails puts the events back, still without the texts.
     expect(await runTelemetryFlushChild({ env, allowInTest: true })).toBe(0);
-    expect(readFileSync(file, "utf8")).not.toContain(MARKER);
+    expect(queueText()).toContain("cli_crash");
+    expect(queueText()).not.toContain(MARKER);
   });
 });
 
