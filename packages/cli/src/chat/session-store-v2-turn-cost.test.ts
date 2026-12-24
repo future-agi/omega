@@ -247,7 +247,7 @@ describe("masking an opened chat before its first save", () => {
     return { id, messages };
   }
   const withoutTime = (text: string) =>
-    text.replace(/"(?:updatedAt|chatSavedAt)": "[^"]*"/g, "");
+    text.replace(/"(?:updatedAt|chatSavedAt|lastMessageAt)": "[^"]*"/g, "");
 
   it("leaves only the new strings to the first save, which writes the same bytes", async () => {
     const { id, messages } = await savedChat();
