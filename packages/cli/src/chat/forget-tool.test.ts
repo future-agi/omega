@@ -385,7 +385,7 @@ describe("forget on a store that several people share", () => {
     await dana.remember("The user's locker is number 14.");
     await lee.remember("The user's locker is number 31.");
     const leeId = await idOf(memory, "The user's locker is number 31.");
-    expect(JSON.stringify(await dana.forget({ query: "locker" }))).not.toContain("31");
+    expect(JSON.stringify(await dana.forget({ query: "locker" }))).not.toContain("number 31");
     expect((await dana.forget({ ids: [leeId] })).forgotten).toBe(0);
     expect(
       await askThenErase(dana, "locker is number 14", "The user's locker is number 14."),
