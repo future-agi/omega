@@ -35,7 +35,7 @@ import { ownField } from "./own-fields.js";
 import { ModelStreamInterruptedError, streamErrorChunk } from "./model-stream-integrity.js";
 import {
   normalizeModelUsage,
-  projectModelRequestForProviderToolResultMedia
+  projectModelRequestForProviderToolResultMedia, readServerSentEventData
 } from "./models.js";
 import { GeminiAnswerEnd, readAnswerEvents } from "./model-stream-end.js";
 import { createServiceAccountTokenSource, vertexGeminiProviderId, type ServiceAccount } from "./vertex-auth.js";
@@ -306,7 +306,7 @@ class VertexGeminiStreamingProvider implements ModelProvider {
     }
 
     const state = new NativeGeminiStreamState(names.reverse);
-    for await (const data of readAnswerEvents(response.body, signal, { providerId: this.id, api: "vertex.gemini.native", expected: "a candidate finishReason" }, () => state.answerEnd.reached)) {
+    for await (const data of readAnswerEvents(readServerSentEventData, response.body, signal, { providerId: this.id, api: "vertex.gemini.native", expected: "a candidate finishReason" }, () => state.answerEnd.reached)) {
       if (data === "[DONE]") {
         break;
       }

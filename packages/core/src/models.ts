@@ -2981,7 +2981,7 @@ export class StructuredResponsesProvider implements ModelProvider {
     const state = new ResponsesStreamState(providerRequest);
     const responsesNameReverse = chatCompletionsToolNameMaps(providerRequest.tools, `responses:${this.id}`).reverse;
     // The answer is whole at `response.completed`, or at the output cap's `response.incomplete`: not when the server closes.
-    for await (const data of readAnswerEvents(response.body, signal, { providerId: this.id, api: "responses", expected: "response.completed" }, () => state.ended)) {
+    for await (const data of readAnswerEvents(readServerSentEventData, response.body, signal, { providerId: this.id, api: "responses", expected: "response.completed" }, () => state.ended)) {
       if (data === "[DONE]") {
         if (!state.completed) {
           throw new ModelStreamInterruptedError(
@@ -4862,7 +4862,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
     }
     const state = new AnthropicMessagesStreamState(providerRequest);
     const { reverse: toolNameReverse, client: clientTools } = this.toolNameMaps(providerRequest.tools);
-    for await (const data of readAnswerEvents(response.body, signal, { providerId: this.id, api: "anthropic.messages", expected: "message_stop" }, () => state.ended)) {
+    for await (const data of readAnswerEvents(readServerSentEventData, response.body, signal, { providerId: this.id, api: "anthropic.messages", expected: "message_stop" }, () => state.ended)) {
       // Some gateways end the stream with a `[DONE]` of their own.
       if (data === "[DONE]" && state.stopped) break;
       const event = parseSseJson(data, undefined, anthropicFailureMask(response));
@@ -10711,7 +10711,7 @@ async function* readChatCompletionsSseData(
   ended: () => AnswerEnded
 ): AsyncIterable<string> {
   try {
-    yield* readAnswerEvents(body, signal, {
+    yield* readAnswerEvents(readServerSentEventData, body, signal, {
       providerId, api: "chat.completions",
       expected: "a finish_reason or [DONE]"
     }, ended);

@@ -14,8 +14,6 @@
  * several tool calls, with every piece of text, ahead of a tool call, or on an empty first chunk while the model still
  * thinks. {@link ChatAnswerEnd} and {@link GeminiAnswerEnd} say when one of them can be believed.
  */
-import { readServerSentEventData, type SseStreamContext } from "./models.js";
-import { isJsonObject } from "./native-provider-support.js";
 import type { JsonObject, JsonValue } from "./types.js";
 
 /** How long a whole answer waits for more, in milliseconds. */
@@ -31,18 +29,24 @@ const READY_BYTES_MS = 250;
 export type AnswerEnded = boolean | "unsure";
 
 /**
- * {@link readServerSentEventData}, but once `ended()` is true the stream is over one second later, or when it breaks
+ * The events that `read` finds in `body`, but once `ended()` is true the stream is over one second later, or when it breaks
  * off, whichever comes first. While `ended()` is `"unsure"` it is over after 30 seconds without an event, and a break
  * is a cut answer. `ended` is asked before each read, so after the caller has taken every event so far.
+ * `read` is an argument because the module that has it imports this one.
  */
-export async function* readAnswerEvents(
+export async function* readAnswerEvents<Context>(
+  read: (
+    body: ReadableStream<Uint8Array>,
+    signal: AbortSignal | undefined,
+    context: Context,
+  ) => AsyncIterable<string>,
   body: ReadableStream<Uint8Array>,
   signal: AbortSignal | undefined,
-  context: SseStreamContext,
+  context: Context,
   ended: () => AnswerEnded,
 ): AsyncIterable<string> {
   const answer = answerBody(body, ended);
-  for await (const data of readServerSentEventData(answer.body, signal, context)) {
+  for await (const data of read(answer.body, signal, context)) {
     // What the reader still holds when the answer is cut off here is an event without its closing blank line.
     if (answer.cutOff() && !isWholeJson(data)) return;
     yield data;
@@ -272,4 +276,8 @@ function countsTokens(usage: unknown): boolean {
 function holdsSomething(value: unknown): boolean {
   if (typeof value === "object" && value !== null) return Object.values(value).some(holdsSomething);
   return value !== undefined && value !== null && value !== "";
+}
+
+function isJsonObject(value: unknown): value is JsonObject {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
