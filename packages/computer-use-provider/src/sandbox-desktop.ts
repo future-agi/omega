@@ -39,7 +39,7 @@ export interface SandboxComputerDesktopOptions {
   readonly display?: string;
   /** Absolute screenshot file path inside the sandbox. @default "/tmp/omega-screen.png" */
   readonly screenshotPath?: string;
-  /** Explicit deadline for every command, never increased for typing; an app start gets up to 3 s more, for the look for its window. Default: 20000 ms, or typing duration plus 5000 ms. */
+  /** Explicit deadline for every command, never increased for typing; an app start gets up to 3 s more, for the look for its window, so leave room for it when your executor refuses a longer limit. Default: 20000 ms, or typing duration plus 5000 ms. */
   readonly timeoutMs?: number;
   /**
    * The apps `open_app` can start, by id, each as a fixed program and argument vector (run without a shell).

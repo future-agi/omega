@@ -631,6 +631,27 @@ it("waits for a start cancelled while a viewer is open, then rejects with the ca
   expect(started).toBe(true);
 });
 
+it.each(["docker", "sandbox"] as const)(
+  "waits for the answer of a start cancelled while a viewer is open on a %s desktop",
+  async (kind) => {
+    const outcome = { said: "window", after: Promise.resolve() };
+    const desktop = desktopWith(kind, new Set(["xterm"]), outcome);
+    if (desktop instanceof SandboxComputerDesktop)
+      guardInputWhilePersonInControl(desktop, new PersonControl());
+    await desktop.start();
+    // What an open viewer sets; opening one needs a real display.
+    const { instance } = desktop as unknown as { instance?: number };
+    Object.assign(desktop, kind === "docker" ? { viewerInstance: instance } : { viewerSlotTaken: true });
+    outcome.after = new Promise((resolve) => setTimeout(resolve, 900));
+    const action = new AbortController();
+    setTimeout(() => action.abort(new Error("enough")), 20);
+    const error = await caught(
+      desktop.perform({ type: "open_app", app: "editor" }, { signal: action.signal }),
+    );
+    expect(error).toMatchObject({ reason: "app_not_installed" });
+  },
+);
+
 it("counts a start's own wait for a window in the time a Take over waits for that start", async () => {
   const started = performance.now();
   await startKeepingFocus(
