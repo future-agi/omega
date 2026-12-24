@@ -13,13 +13,14 @@ import {
   FileMemoryStore,
   type OmegaUnifiedMind,
 } from "@omega/core";
+import { keepMemoryKeyInHome } from "./memory-home-key.js";
 import {
   MemoryFileHeldError,
   MemoryFileReadOnlyError,
   memoryFileRefusal,
   type MemoryFileHeldUntil,
 } from "./memory-file-problem.js";
-import { memoryKeyFile, noteOwnMemoryKey } from "./own-memory-keys.js";
+import { memoryKeyFile, noteOwnMemoryKey, ownMemoryKeysCanBeNoted } from "./own-memory-keys.js";
 import {
   closedMemoryNotice,
   dreamScheduleHeld,
@@ -29,6 +30,7 @@ import {
   foreignMemoryRefusal,
   memoryLeadsOutside,
   memoryPlace,
+  keyBelongsInHome,
   memoryEncryptionHold,
   memoryEncryptionHoldNotice,
   openMemoryKeyNotice,
@@ -97,6 +99,9 @@ export class ProjectMemoryFile extends FileMemoryStore {
     readonly filePath: string;
     readonly env: NodeJS.ProcessEnv;
     readonly named: boolean;
+    /** Takes the line about a key that was copied into the home; a chat says it itself, before this. */
+    readonly say: (line: string) => void;
+    keyLookedAt?: true;
     until?: MemoryFileHeldUntil | "open" | "no-key-yet";
     /** Where the file lay when the answer was "open": a link that leads elsewhere since then is a new question. */
     place?: string;
@@ -109,9 +114,10 @@ export class ProjectMemoryFile extends FileMemoryStore {
     env: NodeJS.ProcessEnv,
     options: FileMemoryStoreOptions = {},
     named = false,
+    say: (line: string) => void = () => undefined,
   ) {
     super(filePath, options);
-    this.held = { filePath, env, named };
+    this.held = { filePath, env, named, say };
     // An import, a restore or an erase makes the key before its write starts: it is written down then too.
     const { cipher } = this as unknown as {
       readonly cipher: { readyKey(create: boolean): Promise<unknown> };
@@ -125,6 +131,7 @@ export class ProjectMemoryFile extends FileMemoryStore {
     const { held } = this;
     if (held.makingKey) return undefined;
     const place = held.named ? undefined : memoryPlace(held.filePath);
+    if (held.place !== place) delete held.keyLookedAt; // another file, with a key of its own
     if (held.until === undefined || ASKED_AGAIN.has(held.until) || held.place !== place)
       held.until = heldUntil(held.filePath, held.env);
     if (place === undefined) delete held.place;
@@ -148,12 +155,17 @@ export class ProjectMemoryFile extends FileMemoryStore {
       delete held.hadNoKey; // waited for once
       throw refusal;
     }
+    if (held.keyLookedAt === undefined && !held.makingKey) {
+      held.keyLookedAt = true;
+      const line = await keepMemoryKeyInHome(held.filePath, held.env);
+      if (line !== undefined) held.say(line);
+    }
     if (use === "load" || held.makingKey || held.until !== "no-key-yet") return run();
     held.makingKey = true;
     try {
       return await run();
     } finally {
-      const key = memoryKeyFile(held.filePath);
+      const key = memoryKeyFile(held.filePath, held.env);
       if (key !== undefined) noteOwnMemoryKey(key, held.env);
       delete held.makingKey;
     }
@@ -227,8 +239,10 @@ function openForeignMemory(filePath: string, options?: FileMemoryStoreOptions): 
   saidUsed.add(file);
   return new FileMemoryStore(filePath, options);
 }
-/** Says once that a memory is not used because of its key file, for a command that would go on without a word. */
+const sayOnStderr = (line: string): void => void process.stderr.write(`${line}\n`);
+/** Says once that a memory is not used because of its key file, for a command that would go on without a word. Its key may be copied into the home when it is opened; that is said then. */
 function sayOpenKey(filePath: string): void {
+  if (ownMemoryKeysCanBeNoted(process.env) && keyBelongsInHome(filePath)) return;
   const line = openMemoryKeyNotice(filePath);
   if (line === undefined || saidUsed.has(path.resolve(filePath))) return;
   process.stderr.write(`${line}\n`);
@@ -253,7 +267,7 @@ export function openMemoryFile(
     return openForeignMemory(filePath, options);
   }
   return hold === undefined
-    ? new ProjectMemoryFile(filePath, process.env, options, asked)
+    ? new ProjectMemoryFile(filePath, process.env, options, asked, sayOnStderr)
     : new ReadOnlyMemoryFile(filePath, options);
 }
 
@@ -300,7 +314,7 @@ export function openMind(mindDir: string, named: boolean): OmegaUnifiedMind | un
   sayOpenKey(file);
   const memory = foreign
     ? openForeignMemory(file, { graph: true })
-    : new ProjectMemoryFile(file, process.env, { graph: true }, named);
+    : new ProjectMemoryFile(file, process.env, { graph: true }, named, sayOnStderr);
   return mindWith(mindDir, memory);
 }
 function mindWith(mindDir: string, memory: FileMemoryStore): OmegaUnifiedMind {
@@ -340,6 +354,18 @@ export function heldServeMemory(
   return { memoryDreaming: { enabled: false } };
 }
 
+/** {@link heldServeMemory}, after the key of the project's own memory was copied into the home when it belongs there: the server opens that file itself. */
+export async function serveMemory(
+  projectPath: string,
+  memoryStorePath: string | undefined,
+): Promise<ReturnType<typeof heldServeMemory>> {
+  const own = path.join(projectPath, ".omega", "memory.json");
+  if (memoryStorePath === undefined && existsSync(`${own}.dream-schedule.json`)) {
+    const line = await keepMemoryKeyInHome(own, process.env);
+    if (line !== undefined) sayOnStderr(line);
+  }
+  return heldServeMemory(projectPath, memoryStorePath);
+}
 /** Before work that starts outside the store (a receipt, an image, a whole-file restore): refuses when the file is only read. */
 export function requireWritableMemory(store: object): void {
   const refusal = memoryFileRefusal(store, "write");

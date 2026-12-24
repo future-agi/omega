@@ -1092,7 +1092,7 @@ This library-level threat model leaves TLS, key management and machine access to
 | PostgreSQL with pgvector | Disk or column encryption in the database | TLS, set in the connection |
 | Redis | Disk encryption, or the vendor's managed encryption | TLS |
 | Managed vector databases | The vendor's encryption | HTTPS |
-| `FileMemoryStore` | AES-256-GCM. Key sources, in order: `encryption: { key }`, `encryption: { keyFile }`, `OMEGA_MEMORY_FILE_KEY`, then `<file>.key` beside the store (created with mode 0600). An existing clear-text file needs `migratePlaintext: true` once | Not applicable: local |
+| `FileMemoryStore` | AES-256-GCM. Key sources, in order: `encryption: { key }`, `encryption: { keyFile }`, `OMEGA_MEMORY_FILE_KEY`, then `<file>.key` beside the store (created with mode 0600), or `memory-store-keys/<key id>.key` in the Omega home when the disk gives every file the same rights. An existing clear-text file needs `migratePlaintext: true` once | Not applicable: local |
 | SQLite stores | Disk encryption (FileVault, LUKS, BitLocker) | Not applicable: local |
 | In-memory stores | Not persisted | Not applicable: in-process |
 
