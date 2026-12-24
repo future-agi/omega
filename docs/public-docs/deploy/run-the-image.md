@@ -76,7 +76,7 @@ Stopping preserves `support-data`. Start the container again when you want to se
 
 ### A second token for the platform's own calls
 
-A platform that runs a customer's agent holds only the digest of the customer's token, so it cannot call the agent itself, for example from a cron or a Test button. Give the server a second token for those calls. `omega serve token --file <another file>` makes one and prints its digest; pass that printed digest (`sha256sum` of the file also counts the line end and gives a digest no token matches) as `OMEGA_SERVE_PLATFORM_TOKEN_DIGEST` beside `OMEGA_SERVE_TOKEN`, keep the token file on the platform's side, and send the token as `Authorization: Bearer <token>` (on the LangGraph routes `x-api-key` works too). Without the variable the server accepts the serve token only.
+A platform that runs a customer's agent holds only the digest of the customer's token, so it cannot call the agent itself, for example from a cron or a Test button. Give the server a second token. `omega serve token --file <another file>` makes one and prints its digest; pass that printed digest (`sha256sum` of the file also counts the line end and gives a digest no token matches) as `OMEGA_SERVE_PLATFORM_TOKEN_DIGEST` beside `OMEGA_SERVE_TOKEN`, keep the token file on the platform's side, and send the token as `Authorization: Bearer <token>` (on the LangGraph routes `x-api-key` works too). Without the variable the server accepts the serve token only.
 
 | Question | Answer |
 | --- | --- |
