@@ -12,6 +12,9 @@ import {
 
 vi.setConfig({ testTimeout: 30_000 }); // whole chat starts
 
+const runChatTui = vi.hoisted(() => vi.fn(async () => 0));
+vi.mock("./tui/entry.js", async (load) => ({ ...(await load<object>()), runChatTui }));
+
 let dir: string;
 let env: NodeJS.ProcessEnv;
 
@@ -238,6 +241,25 @@ describe("the sandbox network and its host list, before anything starts", () => 
     }
   });
 
+  it("leaves its lines to the full screen, which shows them itself", async () => {
+    const lines: string[] = [];
+    const io = {
+      env: { ...env, OMEGA_SANDBOX_NETWORK: "on" },
+      workspace: dir,
+      stderr: { write: (chunk: string) => (lines.push(chunk), true) },
+    };
+    const before = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
+    Object.defineProperty(process.stdin, "isTTY", { value: true, configurable: true });
+    try {
+      expect(await chatCommand(["--tui"], io)).toBe(0);
+      expect(runChatTui).toHaveBeenCalledTimes(1);
+      expect(lines.join("")).not.toContain("OMEGA_SANDBOX_NETWORK");
+    } finally {
+      if (before === undefined) Reflect.deleteProperty(process.stdin, "isTTY");
+      else Object.defineProperty(process.stdin, "isTTY", before);
+    }
+  });
+
   it("clears the line of the start before it says something", async () => {
     let screen = "";
     const spy = vi
@@ -273,11 +295,13 @@ describe("the sandbox network and its host list, before anything starts", () => 
     }
   });
 
+  let said = "";
   /** A chat start with one MCP server, which leaves a file when it is started. */
   async function run(home: string, ...args: string[]) {
     const started = path.join(dir, "mcp-started");
     const server = path.join(dir, "server.mjs");
     rmSync(started, { force: true });
+    said = "";
     writeFileSync(
       server,
       `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(started)}, "1"); process.exit(0);`,
@@ -298,7 +322,7 @@ describe("the sandbox network and its host list, before anything starts", () => 
         generate: async () => ({ content: "ok", toolCalls: [] }),
       },
       stdout: { write: () => true },
-      stderr: { write: () => true },
+      stderr: { write: (chunk: string) => ((said += chunk), true) },
     }).catch((error: Error) => error.message);
     return { ended, hasServer: existsSync(started) };
   }
@@ -320,6 +344,19 @@ describe("the sandbox network and its host list, before anything starts", () => 
     const args = ["--permission-profile", "readonly"];
     expect(await run("one", ...args)).toEqual({ ended, hasServer: false });
     expect(await run("two", ...args, "--json")).toEqual({ ended, hasServer: false });
+  });
+
+  it("says which network is used from the profile of a folder that is trusted in this start", async () => {
+    const mine = JSON.stringify({ profiles: { mine: { mode: "plan", sandboxNetwork: "off" } } });
+    writeFileSync(path.join(dir, ".omega", "permission-profiles.json"), mine);
+    mkdirSync(path.join(dir, "one"));
+    writeFileSync(path.join(dir, "one", "permission-profiles.json"), mine);
+    const args = ["--permission-profile", "mine", "--sandbox-network", "full"];
+    for (const _start of ["trusted in this start", "trusted already"]) {
+      expect((await run("one", ...args)).ended).toBe(0);
+      expect(said.split("--sandbox-network full is not used")).toHaveLength(2);
+      expect(said).not.toContain("is used instead of");
+    }
   });
 
   it("asks the profile of a folder that is trusted in this start before it stops", async () => {

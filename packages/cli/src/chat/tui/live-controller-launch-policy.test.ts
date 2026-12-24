@@ -20,7 +20,7 @@ afterEach(async () => {
 });
 
 /** Everything the screen was told while it started with this profile. */
-async function start(profile: unknown, managed?: unknown): Promise<string> {
+async function start(profile: unknown, managed?: unknown, ...args: string[]): Promise<string> {
   root = mkdtempSync(path.join(tmpdir(), "omega-launch-policy-"));
   const home = path.join(root, "home");
   mkdirSync(home);
@@ -39,7 +39,7 @@ async function start(profile: unknown, managed?: unknown): Promise<string> {
       env: { HOME: root, OMEGA_HOME: home },
       provider: { id: "stub", supports: ["text"], generate: async () => ({ content: "ok" }) },
     },
-    args: ["--no-society-auto", "--permission-profile", "mine"],
+    args: ["--no-society-auto", "--permission-profile", "mine", ...args],
     workspaceRoot: root,
   });
   await controller.start({
@@ -67,6 +67,12 @@ it("shows what has no effect, and starts", async () => {
   const told = await start({ mode: "plan", extends: "readonly" });
   expect(told).toContain('\\"extends\\" is not read');
   expect(told).not.toContain("not started");
+}, 45_000);
+
+it("shows which of two network rules is used, once", async () => {
+  const profile = { mode: "default", sandboxNetwork: "off" };
+  const told = await start(profile, undefined, "--sandbox-network", "full");
+  expect(told.split("--sandbox-network full is used instead of")).toHaveLength(2);
 }, 45_000);
 
 it("shows the way out of a network the sandbox refuses", async () => {

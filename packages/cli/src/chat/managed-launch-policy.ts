@@ -486,7 +486,7 @@ export function evaluateChatManagedLaunchPolicy(
     ...(profile !== undefined ? { profile } : {}),
     sandboxPolicyOptions,
     // The name and the hosts of a profile come from a file of the project: no control character of theirs reaches the terminal.
-    ...(launchNetwork.notice !== undefined ? { sandboxNetworkNotice: regExpReplace(launchNetwork.notice, /[\p{C}\p{Zl}\p{Zp}]/gu, "?") } : {}),
+    ...(launchNetwork.notice !== undefined && !isDecidedLater ? { sandboxNetworkNotice: regExpReplace(launchNetwork.notice, /[\p{C}\p{Zl}\p{Zp}]/gu, "?") } : {}),
     ...(sandboxNetworkError !== undefined ? { sandboxNetworkError } : {}),
     ...(requestedMode !== undefined ? { requestedMode } : {}),
     notes,

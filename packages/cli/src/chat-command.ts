@@ -743,8 +743,10 @@ async function runChatCommand(
     }
     const confinementNotice = unknownShellConfinementNotice(resolveEffectiveChatShellConfinement(preflight.sandboxPolicyOptions), preflightEnv);
     if (preflight.notes.length > 0 || [preflight.sandboxNetworkNotice, preflight.sandboxNetworkError, confinementNotice].some((text) => text !== undefined)) stopStartupProgress(); // or they land on the end of its line
-    for (const note of (saidLaunchNotes = preflight.notes)) (io.stderr ?? process.stderr).write(`omega chat: ${note}\n`);
-    if (preflight.sandboxNetworkNotice !== undefined) (io.stderr ?? process.stderr).write(`omega chat: ${preflight.sandboxNetworkNotice}\n`);
+    // The full screen shows them itself, once.
+    const isShownOnScreen = preflight.sandboxNetworkError === undefined && shouldRouteToChatTui(args, io);
+    saidLaunchNotes = isShownOnScreen ? [] : [...preflight.notes, preflight.sandboxNetworkNotice ?? []].flat();
+    for (const note of saidLaunchNotes) (io.stderr ?? process.stderr).write(`omega chat: ${note}\n`);
     if (confinementNotice !== undefined) (io.stderr ?? process.stderr).write(`omega chat: ${confinementNotice}\n`);
     if (preflight.sandboxNetworkError !== undefined) throw new Error(preflight.sandboxNetworkError); // the sandbox's own refusal, before an MCP server starts
   }
@@ -903,7 +905,7 @@ async function runChatCommand(
     else (io.stderr ?? process.stderr).write(`omega: ${payerLine}\n`);
   }
   const managedStartup = launchPolicy.managed;
-  const newNotes = launchPolicy.notes.filter((note) => !saidLaunchNotes.includes(note)); // a folder trusted in this start
+  const newNotes = [...launchPolicy.notes, launchPolicy.sandboxNetworkNotice ?? []].flat().filter((note) => !saidLaunchNotes.includes(note)); // a folder trusted in this start
   if (newNotes.length > 0 || launchPolicy.sandboxNetworkError !== undefined) stopStartupProgress();
   for (const note of newNotes) (io.stderr ?? process.stderr).write(`omega chat: ${note}\n`);
   if (launchPolicy.sandboxNetworkError !== undefined) throw new Error(launchPolicy.sandboxNetworkError);
