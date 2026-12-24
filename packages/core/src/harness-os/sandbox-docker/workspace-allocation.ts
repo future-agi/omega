@@ -62,10 +62,10 @@ export class ContainerWorkspaceAllocations {
       classify: (owner) => {
         const state = classifyProcessOwner(owner);
         // process-owner's legacy liveness helper is deliberately broader; here only ESRCH or Linux start identity
-        // constitutes positive death. Unexpected probe failures never authorize a takeover.
+        // constitutes positive death. EPERM proves only that the number is in use; other failures never authorize a takeover.
         if (state === "gone") {
           try { process.kill(owner.pid, 0); }
-          catch (error) { return ownField(error, "code") === "ESRCH" ? "gone" : "live"; }
+          catch (error) { const code = ownField(error, "code"); if (code !== "EPERM") return code === "ESRCH" ? "gone" : "live"; }
           const start = readProcessStart(owner.pid);
           return classifyAllocationProcessStart(ownField(owner, "processStart"), start);
         }
