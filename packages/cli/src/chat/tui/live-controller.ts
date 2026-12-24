@@ -630,7 +630,7 @@ import {
   isPostToolProviderContinuationError,
   runTurnWithRetry,
 } from "./turn-retry.js";
-import { createTransportRetryHud } from "./transport-retry-hud.js"; import { createTypedRetryCount } from "./typed-retry-count.js";
+import { createTransportRetryHud } from "./transport-retry-hud.js"; import { createTypedRetryCount } from "./typed-retry-count.js"; import { resendOnlyEmptyCuts } from "./empty-cut-resend.js";
 // W3-08 — durable turns: vendor-brownout provider failover (live) + resume-from-checkpoint scaffold.
 import {
   ALLOW_METERED_FAILOVER_FLAG,
@@ -6247,7 +6247,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               onRetry: transportRetryHud.onRetry,
               onRetryResume: transportRetryHud.onRetryResume,
             }),
-          ), { ...societyRetryWait, maxRetries: providerRetryMaxRetries });
+          ), { ...societyRetryWait, maxRetries: providerRetryMaxRetries }); if (callsFutureAgiGateway(given, options.io.env ?? process.env)) resendOnlyEmptyCuts(retrying);
     return providerDeadlinePolicy.providerOperationDeadlineMs === undefined
       ? retrying
       : withModelProviderOperationDeadline(retrying, providerDeadlinePolicy.providerOperationDeadlineMs);
@@ -9734,10 +9734,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // (core's opt-in post-output resend; replaceableStreamDraft below withdraws the cut text). Core still
             // refuses the resend for provider-side tools, approval grants and non-idempotent requests. Off when
             // the user turned retries off (`--max-retries 0`, OMEGA_MODEL_RETRY=off): the runtime default stands.
-            // The Future AGI gateway may already have charged for the cut answer, so there it is asked for once.
-            ...(liveInnerProvider !== undefined && callsFutureAgiGateway(liveInnerProvider, options.io.env ?? process.env)
-              ? { modelRetry: false }
-              : providerRetryMaxRetries !== 0 && modelRetryEnabled((options.io.env ?? process.env).OMEGA_MODEL_RETRY, true)
+            // The Future AGI gateway may already have charged for a part that came, so there only an answer that was
+            // cut before any of it came is sent once more (`resendOnlyEmptyCuts` in `guardLiveProvider`).
+            ...(providerRetryMaxRetries !== 0 && modelRetryEnabled((options.io.env ?? process.env).OMEGA_MODEL_RETRY, true)
               ? {
                   modelRetry: {
                     enabled: true,
@@ -9747,7 +9746,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                     resendStreamCutAfterOutput: true,
                   },
                 }
-              : {}),
+              : liveInnerProvider !== undefined && callsFutureAgiGateway(liveInnerProvider, options.io.env ?? process.env)
+              ? { modelRetry: false } : {}),
             ...(priorToolOffers.length > 0 ? { priorToolOffers } : {}), ...(turnPrompt.turnContext !== undefined ? { turnContext: turnPrompt.turnContext } : {}),
             // Own field (core reads it with ownField): this host honors `provisional` deltas and
             // `model.stream.retracted` below, so read-only verifier turns stream live instead of being held

@@ -1,7 +1,8 @@
 /**
- * An answer that the Future AGI gateway began and that was cut or went silent is asked for once in the full screen: the
- * gateway may already have charged for it. Requests are counted where they would leave the machine. The process is hardened as
- * `omega` hardens itself, because the runtime's own retry read errors differently there.
+ * An answer of the Future AGI gateway that was cut or went silent in the full screen. When a part of it had come, it is
+ * asked for once: the gateway may already have charged for the part. When nothing of it had come, a cut answer is asked
+ * for once more. Requests are counted where they would leave the machine. The process is hardened as `omega` hardens
+ * itself, because the runtime's own retry read errors differently there.
  */
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -18,7 +19,9 @@ const WHOLE = "All of it.";
 /** How long an answer may be silent here. */
 const SILENCE_MS = "1500";
 type Begun = "after start" | "after text";
-type Reply = 429 | 503 | "reset" | `cut ${Begun}` | `silent ${Begun}` | "no answer" | "whole";
+type Reply =
+  | (429 | 503 | "reset" | `cut ${Begun}` | `silent ${Begun}` | "no answer" | "whole")
+  | ("cut as thinking began" | "cut while thinking" | "cut in a tool call");
 
 interface Route {
   readonly args: readonly string[];
@@ -47,6 +50,12 @@ const OPENAI: Route = {
 };
 const VENDOR_THROUGH_GATEWAY: Route = { args: OPENAI.args, env: GATEWAY.env };
 
+/** The gateway, asked with the Responses API. */
+const GATEWAY_RESPONSES: Route = {
+  args: GATEWAY.args,
+  env: { ...GATEWAY.env, OMEGA_OPENAI_API_MODE: "responses" },
+};
+
 /** The events of one answer, as the Responses API or as Chat Completions sends them. */
 function events(url: string, reply: Reply): string[] {
   const text = reply === "whole" ? WHOLE : PART;
@@ -55,8 +64,31 @@ function events(url: string, reply: Reply): string[] {
     const content = [{ type: "output_text", text, annotations: [] }];
     const item = { id: "i", type: "message", role: "assistant", status: "completed", content };
     const usage = { input_tokens: 5, output_tokens: 5, total_tokens: 10 };
+    const thinks = {
+      type: "response.output_item.added",
+      output_index: 0,
+      item: { id: "rs", type: "reasoning", summary: [] },
+    };
+    const thought = {
+      type: "response.reasoning_summary_text.delta",
+      item_id: "rs",
+      output_index: 0,
+      summary_index: 0,
+      delta: PART,
+    };
+    const calls = {
+      type: "response.output_item.added",
+      output_index: 0,
+      item: { id: "fc", type: "function_call", call_id: "c", name: "read_file", arguments: "" },
+    };
+    const before: Partial<Record<Reply, { type: string }[]>> = {
+      "cut as thinking began": [thinks],
+      "cut while thinking": [thinks, thought],
+      "cut in a tool call": [calls],
+    };
     return [
       { type: "response.created", response },
+      ...(before[reply] ?? []),
       { type: "response.output_text.delta", item_id: "i", output_index: 0, delta: text },
       {
         type: "response.completed",
@@ -70,8 +102,11 @@ function events(url: string, reply: Reply): string[] {
       object: "chat.completion.chunk",
       choices: [{ index: 0, delta, finish_reason: finish }],
     })}\n\n`;
+  const call = { index: 0, id: "c", type: "function", function: { name: "read_file" } };
   return [
     chunk({ role: "assistant", content: "" }),
+    ...(reply === "cut while thinking" ? [chunk({ reasoning_content: PART })] : []),
+    ...(reply === "cut in a tool call" ? [chunk({ tool_calls: [call] })] : []),
     chunk({ content: text }),
     `${chunk({}, "stop")}data: [DONE]\n\n`,
   ];
@@ -85,8 +120,15 @@ function respond(url: string, reply: Reply, dispatched: string | undefined): Res
   if (typeof reply === "number")
     return Response.json({ error: { message: "refused" } }, { status: reply, headers: evidence });
   const all = events(url, reply);
-  const begun = reply === "no answer" ? 0 : reply.endsWith("after start") ? 1 : 2;
-  const pending = reply === "whole" ? all : all.slice(0, begun);
+  const thought = url.endsWith("/responses") ? 3 : 2;
+  const upTo: Partial<Record<Reply, number>> = {
+    "no answer": 0,
+    "cut after start": 1,
+    "silent after start": 1,
+    "cut while thinking": thought,
+    whole: all.length,
+  };
+  const pending = all.slice(0, upTo[reply] ?? 2);
   const body = new ReadableStream<Uint8Array>({
     pull(controller) {
       const next = pending.shift();
@@ -114,7 +156,12 @@ afterEach(async () => {
 }, 60_000);
 
 /** One message in the full screen: the requests it took, and what the screen kept. */
-async function ask(route: Route, replies: readonly Reply[], dispatched?: string) {
+async function ask(
+  route: Route,
+  replies: readonly Reply[],
+  dispatched?: string,
+  given: Partial<Route> = {},
+) {
   root = mkdtempSync(path.join(os.tmpdir(), "omega-gateway-cut-"));
   const workspace = path.join(root, "ws");
   const home = path.join(root, "home");
@@ -169,10 +216,11 @@ async function ask(route: Route, replies: readonly Reply[], dispatched?: string)
     OMEGA_MODELS_DEV_REFRESH: "0",
     OMEGA_NO_UPDATE_CHECK: "1",
     ...route.env,
+    ...given.env,
   } as NodeJS.ProcessEnv;
   controller = createLiveTuiController({
     io: { memory: new InMemoryMemoryStore(), workspace, fetch: fetchStub, env },
-    args: [...route.args, "--no-society-auto", "--lean"],
+    args: [...route.args, "--no-society-auto", "--lean", ...(given.args ?? [])],
     workspaceRoot: workspace,
   });
   await controller.start(handlers);
@@ -182,18 +230,68 @@ async function ask(route: Route, replies: readonly Reply[], dispatched?: string)
   return { requests: sent.length, hosts: [...new Set(sent)], out: shown.join("\n") };
 }
 
-const CUTS = ["cut after start", "cut after text"] as const;
-
 describe("full screen, a cut answer", { timeout: 90_000 }, () => {
-  for (const reply of CUTS) {
-    for (const dispatched of ["true", "false", undefined])
-      it(`the gateway, ${reply}, dispatched ${dispatched ?? "not said"}: asked for once`, async () => {
-        const { requests, hosts, out } = await ask(GATEWAY, [reply, "whole"], dispatched);
+  for (const [name, route] of [
+    ["the gateway", GATEWAY],
+    ["the gateway with the Responses API", GATEWAY_RESPONSES],
+  ] as const) {
+    for (const dispatched of ["true", "false", undefined]) {
+      const said = `dispatched ${dispatched ?? "not said"}`;
+      it(`${name}, cut after start, ${said}: asked once more`, async () => {
+        const { requests, hosts, out } = await ask(route, ["cut after start", "whole"], dispatched);
+        expect({ requests, hosts }).toEqual({ requests: 2, hosts: [GATEWAY_HOST] });
+        expect(out).toContain(WHOLE);
+      });
+      it(`${name}, cut after text, ${said}: asked for once`, async () => {
+        const { requests, hosts, out } = await ask(route, ["cut after text", "whole"], dispatched);
         expect({ requests, hosts }).toEqual({ requests: 1, hosts: [GATEWAY_HOST] });
         expect(out).toContain("the connection dropped before the answer was complete");
         expect(out).not.toContain(WHOLE);
-        if (reply === "cut after text") expect(out).toContain(PART);
+        expect(out).toContain(PART);
       });
+    }
+
+    it(`${name}, cut in a tool call: asked for once`, async () => {
+      const { requests, out } = await ask(route, ["cut in a tool call", "whole"]);
+      expect(requests).toBe(1);
+      expect(out).toContain("the connection dropped before the answer was complete");
+    });
+
+    // The gateway's own retry does this one, and nothing is added to it.
+    it(`${name}, cut while thinking: asked once more`, async () => {
+      const { requests, out } = await ask(route, ["cut while thinking", "whole"]);
+      expect(requests).toBe(2);
+      expect(out).toContain(WHOLE);
+      const again = await ask(route, ["cut while thinking", "cut while thinking", "whole"]);
+      expect(again.requests).toBe(2);
+    });
+
+    it.each([
+      [["cut after start", 503, "whole"], 3],
+      [["cut after start", "cut after start", "whole"], 2],
+      [["cut after start", "cut after text", "whole"], 2],
+    ] as const)(`${name}, %j: %i requests`, async (replies, count) => {
+      const { requests } = await ask(route, replies);
+      expect(requests).toBe(count);
+    });
+
+    it.each([
+      ["--max-retries 0", { args: ["--max-retries", "0"] }, 1],
+      ["--max-retries 1", { args: ["--max-retries", "1"] }, 2],
+      ["OMEGA_MODEL_RETRY=off", { env: { OMEGA_MODEL_RETRY: "off" } }, 1],
+    ] as const)(`${name} with %s`, async (_name, given, count) => {
+      const { requests } = await ask(route, ["cut after start", 503, "whole"], undefined, given);
+      expect(requests).toBe(count);
+    });
+  }
+
+  it("the gateway, cut when thinking had begun and no thought had come: asked once more", async () => {
+    const { requests, out } = await ask(GATEWAY_RESPONSES, ["cut as thinking began", "whole"]);
+    expect(requests).toBe(2);
+    expect(out).toContain(WHOLE);
+  });
+
+  for (const reply of ["cut after start", "cut after text"] as const) {
     it(`a vendor's model through the gateway, ${reply}: asked for once`, async () => {
       const { requests, hosts } = await ask(VENDOR_THROUGH_GATEWAY, [reply, "whole"], "true");
       expect({ requests, hosts }).toEqual({ requests: 1, hosts: [GATEWAY_HOST] });
