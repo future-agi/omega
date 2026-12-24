@@ -314,7 +314,7 @@ The recorded plan is the JSON a model writes when the society asks for one. Seve
 
 The test checks what each was sent. A member gets its subtask's objective, the subtask's contract and the results of the subtasks it depends on. It does not see the whole goal, so the planner has to write the facts a subtask needs into its objective. `pick` was sent the `cost` and `schedule` results.
 
-If a member's model call fails, the delegation reports it: `executionSucceeded` is `false`, and an `answerConstraint` names the failed subtask. The runtime itself puts one sentence in front of the lead's answer, `_Note: these parts were not finished: "…" (Schedule checker) and "…", so they may be missing from this answer._`, and the test checks it with a 429 from the `schedule` member.
+If a member's model call fails, the delegation reports it: `executionSucceeded` is `false`, and an `answerConstraint` names the failed subtask. The runtime puts one sentence in front of the lead's answer, `_Note: these parts were not finished: "…" (Schedule checker) and "…", so they may be missing from this answer._`, and the test checks it with a 429 from the `schedule` member.
 
 In Deep Agents, the supervisor's model calls `task()` for each piece of work it hands to a subagent. Several `task()` calls in one turn run in parallel, and the supervisor waits for the subagent to finish. Here the lead makes one call, and the society plans the subtasks, the order they need and which of them run at the same time.
 
@@ -408,7 +408,7 @@ When the lanes run, a quoted criterion is checked against the member's answer: `
 
 </details>
 
-A proposal admission rejects (3 and 5) counts as a delegation that did not succeed, and a `single` answer does not. So a sentence above the lead's answer counts three refused hand-offs, 2 included, although proposal 4 ran.
+A proposal admission rejects (3 and 5) counts as not succeeded, a `single` answer does not. So a sentence above the lead's answer counts three refused hand-offs, 2 included, although proposal 4 ran.
 
 <details><summary>Source</summary>
 
@@ -840,7 +840,7 @@ The tool's risk: `packages/core/src/delegate-society-tool.ts:595-598`. The defau
 
 - `handoffs` gives an agent the `omega_handoff` tool, and `app.run` follows up to `maxHandoffs` handoffs. A route with `returnToSource: true` brings the specialist's answer back to the lead.
 - `createDelegateSocietyTool` turns a whole team into one tool. A model plans the subtasks and their dependencies, independent subtasks run at the same time, and `executionSucceeded` says whether it worked.
-- By default the model may name the lanes in `children`, and the tool refuses a malformed proposal, or a repeat of one that succeeded, before any member runs; `fanOutAdmission: true` requires the lanes and `false` turns admission off.
+- By default the model may name the lanes in `children`, and the tool refuses a malformed or already successful proposal before any member runs; `fanOutAdmission: true` requires the lanes and `false` turns admission off.
 - One ledger, bound to the provider, pays for the lead, the planner and every member. Under a hard budget, a team whose members sit outside it does not start.
 - `runSocietyTree` nests teams, checks each one with your `verifyNode`, and grows a helper team that is told why a check failed.
 

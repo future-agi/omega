@@ -186,7 +186,7 @@ The lead is a normal agent with the tool in its `tools`, and whether it delegate
 
 The event stream is left out unless you build the tool with `includeReplayEvents: true`. For live progress, pass `onSocietyEvent`.
 
-When a lane fails, the result says `ok: false` and carries an `answerConstraint` that names the lane and its error, such as `1 member lane failed: limits (429 rate limited)`, and tells the model not to claim success. The runtime does not rely on the model to obey: it puts one sentence in front of the lead's final answer, such as `_Note: Explore did not finish the part "…", so it may be missing from this answer._`. A second delegation that was refused or not confirmed is named in the same sentence.
+When a lane fails, the result says `ok: false` and carries an `answerConstraint` that names the lane and its error, such as `1 member lane failed: limits (429 rate limited)`, and tells the model not to claim success. The runtime does not rely on the model to obey: it puts one sentence in front of the lead's final answer, such as `_Note: Explore did not finish the part "…", so it may be missing from this answer._`. A second delegation refused or not confirmed is named there too.
 
 <details><summary>Source</summary>
 
@@ -258,7 +258,7 @@ The fan-out input schema and the roles: `packages/core/src/delegate-society-tool
 
 - the lead is offered `delegate_to_society` with only `task` required, calls it once, and gets `executionSucceeded: true` with both lanes' artifacts merged;
 - there are two member calls, one per lane, each offered no tools, and the lead's answer is built from the tool result it was shown;
-- when one lane's model call fails with `429 rate limited`, the result says `ok: false`, lists that lane as `failed` with its error, and the lead's answer starts with one sentence that says which part is missing;
+- when one lane's model call fails with `429 rate limited`, the result says `ok: false`, lists that lane as `failed` with its error, and the lead's answer starts with one sentence naming the missing part;
 - a model that asks for `depth: 5` gets the schema refusal `input.depth must be <= 3`, and no member runs;
 - `defaultDepth: 4` and `maxConcurrentSubtasks: 0` throw when the tool is built, and `maxConcurrentSubtasks: 33` builds it;
 - the five proposals give `single`, a schema refusal, `uncheckable-criterion`, `fan_out` with both lanes run in parallel, and `delegation-limit`, and each admitted member is told its scope and that its lane is read-only.
