@@ -24,6 +24,7 @@ import {
   OMEGA_SWARM_LONG_POLL_MS,
   OmegaServerHttpError,
   type SwarmHubClient,
+  type SwarmModelAway,
   type SwarmProgressUpdate,
   type SwarmSteerNote,
   type SwarmWorkLease,
@@ -41,8 +42,6 @@ const MODEL_AWAY_MS = { first: 1_000, longest: 60_000 };
 const MODEL_AWAY_STATUS: ReadonlySet<number> = new Set([502, 503, 529]);
 /** No key, no credit or no such model: the member was not read either, and this worker is refused until someone acts. */
 const MODEL_REFUSES_STATUS: ReadonlySet<number> = new Set([401, 402, 404]);
-/** After this long the model answered others and not this member: only another worker may still do better. */
-const MEMBER_UNANSWERED_MS = 60_000;
 /** About the lease's length, a second apart: after that another worker has the member. */
 const HUB_TRIES = 30;
 
@@ -303,7 +302,7 @@ async function runLease(
             whole,
             member.signal,
             (update) => {
-              if (update.tokens !== undefined) model.answered();
+              if (update.tokens !== undefined) model.answered(trying);
               progress.report({ ...update, status: "running" });
             },
             () => steers.take(),
@@ -314,20 +313,21 @@ async function runLease(
     } catch (error) {
       if (member.signal.aborted) throw member.signal.reason;
       const reason = messageOf(error);
-      if (asked && modelAway(error) && model.away(base.taskId, reason, trying)) {
+      const away = asked ? modelAway(error) : undefined;
+      if (away !== undefined) {
+        model.away(reason, trying);
         await progress.close(); // the tokens it used so far
-        const refuses = model.refuses(base.taskId, modelErrorHttpStatus(error));
-        const waits = await hub.handBack(workerId, lease, reason, refuses);
-        if (!waits) model.nobodyElse();
+        const waits = await hub.handBack(workerId, lease, reason, away);
+        if (!waits) model.next();
         return { ...base, status: waits ? "handed-back" : "failed", error: reason };
       }
-      if (asked && modelErrorHttpStatus(error) !== undefined) model.answered();
+      if (asked && modelErrorHttpStatus(error) !== undefined) model.answered(trying);
       progress.report({ status: "failed", lastLine: reason });
       await progress.close();
       await hub.fail(workerId, lease, reason, false);
       return { ...base, status: "failed", error: reason };
     }
-    model.answered();
+    model.answered(trying);
     progress.report({ status: "completed" });
     await progress.close();
     let transcriptArtifactId: string | undefined;
@@ -379,18 +379,20 @@ async function runLease(
 }
 
 /**
- * Whether the model did not take a member's request: another worker, or this one later, may run the member. After a cut
- * connection or a gateway's timeout the model may have read it. Sending it again could be paid twice, so that member fails.
+ * Why the model did not take a member's request, if that is why it failed: another worker, or this one later, may run the
+ * member. After a cut connection or a gateway's timeout the model may have read it. Sending it again could be paid twice,
+ * so that member fails.
  */
-function modelAway(error: unknown): boolean {
-  if (error instanceof Error && mayBeRead.has(error)) return false;
+function modelAway(error: unknown): SwarmModelAway | undefined {
+  if (error instanceof Error && mayBeRead.has(error)) return undefined;
   const status = modelErrorHttpStatus(error);
-  if (status === 429 || (status !== undefined && MODEL_REFUSES_STATUS.has(status))) return true;
+  if (status !== undefined && MODEL_REFUSES_STATUS.has(status)) return "refused";
+  if (status === 429) return "unanswered";
   const sentOn = modelRequestDispatchState(error);
-  if (sentOn === true || sentOn === "unknown") return false;
+  if (sentOn === true || sentOn === "unknown") return undefined;
   const kind = transientModelErrorClass(error);
-  if (status === undefined) return kind === "connection_refused";
-  return MODEL_AWAY_STATUS.has(status) && kind !== "upstream_stalled";
+  if (status === undefined) return kind === "connection_refused" ? "unreachable" : undefined;
+  return MODEL_AWAY_STATUS.has(status) && kind !== "upstream_stalled" ? "unanswered" : undefined;
 }
 
 /**
@@ -399,9 +401,6 @@ function modelAway(error: unknown): boolean {
  */
 class WorkerModel {
   private outage: { waitMs: number; trying: boolean } | undefined;
-  /** For each member handed back, when that was first, and how many answers this worker had by then. */
-  private readonly handedBack = new Map<string, { at: number; answers: number }>();
-  private answers = 0;
   private readonly stopped = new AbortController();
   private changed = new AbortController();
 
@@ -421,23 +420,15 @@ class WorkerModel {
     return false;
   }
 
-  answered(): void {
-    this.answers += 1;
-    if (this.outage === undefined) return;
+  /** A member that began before the model went away may still be answered: only the one it is tried with counts. */
+  answered(trying: boolean): void {
+    if (this.outage === undefined || !trying) return;
     this.outage = undefined;
     this.change();
     this.say("The model answers again; this worker goes on.");
   }
 
-  /**
-   * The model did not answer a member. False when the member may be the reason: it was handed back before, and the model
-   * answered others since. It then fails like any other.
-   */
-  away(taskId: string, error: string, trying: boolean): boolean {
-    const before = this.handedBack.get(taskId);
-    if (before !== undefined && before.answers < this.answers) return false;
-    if (before === undefined)
-      this.handedBack.set(taskId, { at: Date.now(), answers: this.answers });
+  away(error: string, trying: boolean): void {
     if (this.outage === undefined) {
       this.outage = { waitMs: MODEL_AWAY_MS.first, trying: false };
       this.say(
@@ -447,23 +438,10 @@ class WorkerModel {
       const next = Math.max(2 * this.outage.waitMs, MODEL_AWAY_MS.first);
       this.outage.waitMs = Math.min(next, MODEL_AWAY_MS.longest);
     }
-    return true;
   }
 
-  /**
-   * Whether this worker would only be refused again with a member it hands back. Too many calls or a failing gateway can
-   * also be the member's own doing, and when it is the last one no other answer shows that. While others wait for an
-   * answer too, the model is away for all of them. A model that cannot be reached at all is never the member's doing.
-   */
-  refuses(taskId: string, status: number | undefined): boolean {
-    if (status === undefined || MODEL_REFUSES_STATUS.has(status)) return status !== undefined;
-    const waiting = [...this.handedBack].filter(([, back]) => back.answers === this.answers);
-    const alone = waiting.length === 1 && waiting[0]![0] === taskId;
-    return this.answers > 0 && alone && Date.now() - waiting[0]![1].at >= MEMBER_UNANSWERED_MS;
-  }
-
-  /** The hub knows no worker that could run the members this one is refused: they fail one by one, without a wait. */
-  nobodyElse(): void {
+  /** The hub failed the member, so the next one is tried without a wait. */
+  next(): void {
     if (this.outage !== undefined) this.outage.waitMs = 0;
   }
 
