@@ -17,6 +17,9 @@
 
 export const OMEGA_GLOB_MATCH_PROTOCOL = "omega-glob-match/v0" as const;
 
+/** Cap on concrete patterns from brace expansion; exceeding it fails soft to `[]`. */
+const MAX_BRACE_EXPANSIONS = 1024;
+
 /** Expand `{a,b}` brace alternations (top-level + nested) into concrete patterns. */
 function expandBraces(pattern: string): string[] {
   const idx = pattern.indexOf("{");
@@ -57,10 +60,17 @@ function expandBraces(pattern: string): string[] {
     }
   }
   parts.push(cur);
+  const rest = expandBraces(after);
+  if (rest.length === 0) return [];
   const results: string[] = [];
   for (const p of parts) {
-    for (const rest of expandBraces(after)) {
-      results.push(before + p + rest);
+    const expanded = expandBraces(p);
+    if (expanded.length === 0) return [];
+    for (const e of expanded) {
+      for (const r of rest) {
+        results.push(before + e + r);
+        if (results.length > MAX_BRACE_EXPANSIONS) return [];
+      }
     }
   }
   return results;
@@ -83,8 +93,16 @@ function compile(pattern: string): RegExp {
         while (pattern[j] === "*") j += 1;
         if (pattern[j] === "/") {
           // `a/**/b` -> `a/(?:.*/)?b` — `**` crosses `/`, zero segments allowed.
+          // Consecutive `**/` is the same as one `**/`; emitting `(?:.*/)?` per segment
+          // backtracks catastrophically on a non-matching deep path.
           re += "(?:.*/)?";
           i = j + 1;
+          while (i < n && pattern[i] === "*") {
+            let k = i;
+            while (k < n && pattern[k] === "*") k += 1;
+            if (k - i >= 2 && pattern[k] === "/") i = k + 1;
+            else break;
+          }
         } else {
           re += ".*";
           i = j;
