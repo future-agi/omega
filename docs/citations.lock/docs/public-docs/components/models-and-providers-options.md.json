@@ -187,7 +187,7 @@
       "packages/core/src/vertex-auth.ts:249-255": [{ "text": "export function createVertexGeminiProvider(options: VertexGeminiProviderOptions): ModelProvider {", "sha": "499efa998473" }],
       "packages/core/src/vertex-auth.ts:46-167": [{ "text": "/** Options for `createServiceAccountTokenSource`. */", "sha": "51f2db5c71b9" }],
       "packages/core/src/vertex-gemini-stream.ts:235-267": [{ "text": "constructor(private readonly options: VertexGeminiStreamingProviderOptions) {", "sha": "94669c09718c" }],
-      "packages/core/src/vertex-gemini-stream.ts:269-443": [{ "text": "async generate(unmaskedRequest: ModelRequest): Promise<ModelResponse> { const request = maskRequestWithReasoning(unmaskedRequest);", "sha": "570da2db20f6" }],
+      "packages/core/src/vertex-gemini-stream.ts:269-443": [{ "text": "async generate(unmaskedRequest: ModelRequest): Promise<ModelResponse> { const request = maskRequestWithReasoning(unmaskedRequest);", "sha": "e691ca8a65ce" }],
       "packages/core/src/vertex-gemini-stream.ts:419": [{ "text": "name: names.forward.get(tool.name) ?? sanitizeGeminiName(tool.name),", "sha": "d086140b638b" }],
       "packages/core/src/vertex-gemini-stream.ts:436": [{ "text": "...(named !== undefined ? { allowedFunctionNames: [names.forward.get(named) ?? sanitizeGeminiName(named)] } : {})", "sha": "be074155b1e9" }],
       "packages/core/src/vertex-gemini-stream.ts:505": [{ "text": "constructor(private readonly toolNames: ReadonlyMap<string, string>) {}", "sha": "57805cf02c5f" }],
