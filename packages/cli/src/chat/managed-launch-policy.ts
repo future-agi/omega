@@ -24,12 +24,12 @@ import {
 } from "./managed-settings.js";
 import { shortNameModels } from "../connect/model-aliases.js";
 import type { ConnectVendor } from "../connect/store.js";
-import { ownField } from "../own-fields.js";
+import { ownField, regExpReplace } from "../own-fields.js";
 import { launchRequestsFullAccess, type ChatPermissionMode } from "./operator-state.js";
 import { chatProviderBackendId } from "./provider-catalog.js";
 import { requestedChatBackend } from "./requested-backend.js";
 import { resolvePermissionProfile, type PermissionProfile } from "./permission-profiles.js";
-import { CHAT_SANDBOX_EGRESS_ALLOWLIST_ENV_VAR, type ChatSandboxPolicyOptions } from "./sandbox-policy.js";
+import { CHAT_SANDBOX_EGRESS_ALLOWLIST_ENV_VAR, resolveChatSandboxEgressAllowlist, type ChatSandboxPolicyOptions } from "./sandbox-policy.js";
 
 export interface ManagedLaunchEvaluationInput {
   readonly args: readonly string[];
@@ -227,7 +227,7 @@ function launchNetworkRule(network: SandboxNetworkPolicy | undefined, egressAllo
 function hostListSource(managed: ManagedSettings["sandbox"], hosts: readonly string[] | undefined, env: NodeJS.ProcessEnv): string | undefined {
   if (managed?.egressAllowlist !== undefined) return managed.egressAllowlist.length > 0 ? "managed settings (sandbox.egressAllowlist)" : undefined;
   if (hosts !== undefined) return "--sandbox-egress-allowlist";
-  return (env[CHAT_SANDBOX_EGRESS_ALLOWLIST_ENV_VAR] ?? "").trim().length > 0 ? CHAT_SANDBOX_EGRESS_ALLOWLIST_ENV_VAR : undefined;
+  return resolveChatSandboxEgressAllowlist(env) !== undefined ? CHAT_SANDBOX_EGRESS_ALLOWLIST_ENV_VAR : undefined;
 }
 
 export function evaluateChatManagedLaunchPolicy(
@@ -391,7 +391,8 @@ export function evaluateChatManagedLaunchPolicy(
     managed,
     ...(profile !== undefined ? { profile } : {}),
     sandboxPolicyOptions,
-    ...(launchNetwork.notice !== undefined ? { sandboxNetworkNotice: launchNetwork.notice } : {}),
+    // The name and the hosts of a profile come from a file of the project: no control character of theirs reaches the terminal.
+    ...(launchNetwork.notice !== undefined ? { sandboxNetworkNotice: regExpReplace(launchNetwork.notice, /[\p{C}\p{Zl}\p{Zp}]/gu, "?") } : {}),
     ...(requestedMode !== undefined ? { requestedMode } : {}),
   };
 }

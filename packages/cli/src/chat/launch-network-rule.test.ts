@@ -446,6 +446,34 @@ describe("a typed --sandbox-network and a rule of the project or the company", (
       clash("--sandbox-egress-allowlist"),
     );
   });
+
+  it("takes a variable that holds only commas or spaces for no list, as the sandbox does", async () => {
+    for (const list of [",", " , ,", " "]) {
+      const env = { OMEGA_SANDBOX_EGRESS_ALLOWLIST: list };
+      expect(await launch({ env }, ...FULL)).toEqual({ network: "full" });
+      const managed = { sandbox: { network: "full" } };
+      const both = await launch({ user: true, env, managed }, ...profile("list"));
+      expect(both.notice).toMatch(
+        /^the network rule of the permission profile "list" .* is not used: managed settings/u,
+      );
+    }
+  });
+
+  it("shows no control character of a project's profile file", async () => {
+    const name = "a\u001b[2Jb\nc\u202e";
+    const profiles = {
+      [name]: {
+        mode: "default",
+        sandboxNetwork: "allowlist",
+        egressAllowlist: ["x\u001b]0;t\u0007.example.com\u2028"],
+      },
+    };
+    const { notice } = await launch({ project: true, profiles }, ...profile(name), ...FULL);
+    expect(notice).toContain(
+      '"a?[2Jb?c?" sets the network of the sandbox to allowlist: x?]0;t?.example.com',
+    );
+    expect(notice).not.toMatch(/[\p{C}\p{Zl}\p{Zp}]/u);
+  });
 });
 
 describe("every combination of managed settings, profile and options", () => {
