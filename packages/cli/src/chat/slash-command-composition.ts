@@ -200,6 +200,7 @@ import { createRestartSlashCommand } from "./restart-surface.js";
 import { createShareSlashCommand } from "./share-surface.js";
 import { confirmAddressed, withControlPrompt } from "./terminal-io.js";
 import { chatEffortRouteFor, isEchoEffortRoute, type ChatEffortRoute } from "./model-effort-profile.js";
+import { withUnansweredNotes } from "./unanswered-message.js";
 
 export type ChatSlashContext = ChatSlashRuntimeContext;
 
@@ -1480,7 +1481,7 @@ export function createChatSlashComposition(
         sessionId: liveSessionId(),
         workspaceId: input.projectId,
         ...(compositionUserId !== undefined ? { userId: compositionUserId } : {}),
-        history: carriedHistory,
+        history: withUnansweredNotes(carriedHistory),
         ...(signal !== undefined ? { signal } : {})
       }), (run) => run.usage);
     },
@@ -1543,7 +1544,7 @@ export function createChatSlashComposition(
         sessionId: liveSessionId(),
         workspaceId: input.projectId,
         ...(compositionUserId !== undefined ? { userId: compositionUserId } : {}),
-        ...(carriedHistory.length > 0 ? { history: [...carriedHistory] } : {}),
+        ...(carriedHistory.length > 0 ? { history: withUnansweredNotes(carriedHistory) } : {}),
         ...(signal !== undefined ? { signal } : {})
       }), (run) => run.usage);
     },
