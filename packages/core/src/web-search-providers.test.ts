@@ -139,3 +139,74 @@ describe("firstKeyedSearchProvider", () => {
     expect(picked?.envVar).toBe("FIRECRAWL_API_KEY");
   });
 });
+
+describe("Keenable search provider (opt-in Google CSE replacement)", () => {
+  it("uses keyed /v1/search with X-API-Key and maps snippet when KEENABLE_API_KEY is set", async () => {
+    const calls: Array<{ url: string; init?: { method?: string; headers?: Record<string, string>; body?: string } }> = [];
+    const fetchImpl = async (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => {
+      calls.push({ url, init });
+      return {
+        ok: true,
+        status: 200,
+        async json() {
+          return {
+            results: [
+              { title: "Keenable Docs", url: "https://docs.keenable.ai", snippet: "Semantic search for agents." }
+            ]
+          };
+        },
+        async text() {
+          return "";
+        }
+      };
+    };
+
+    const resolved = resolveSearchProvider({
+      env: { OMEGA_SEARCH_PROVIDER: "keenable", KEENABLE_API_KEY: "kn_test_key" },
+      fetchImpl
+    });
+    expect(resolved.providerId).toBe("keenable");
+    expect(resolved.port?.id).toBe("keenable-search");
+
+    const results = await resolved.port!.search("agent search", { count: 3 });
+    expect(results).toEqual([
+      { title: "Keenable Docs", url: "https://docs.keenable.ai", snippet: "Semantic search for agents." }
+    ]);
+    expect(calls[0]?.url).toBe("https://api.keenable.ai/v1/search");
+    expect(calls[0]?.init?.headers?.["X-API-Key"]).toBe("kn_test_key");
+    expect(JSON.parse(calls[0]?.init?.body ?? "{}")).toEqual({ query: "agent search", max_results: 3 });
+  });
+
+  it("uses keyless /v1/search/public with X-Keenable-Title when OMEGA_SEARCH_PROVIDER=keenable without a key", async () => {
+    const calls: Array<{ url: string; init?: { method?: string; headers?: Record<string, string>; body?: string } }> = [];
+    const fetchImpl = async (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => {
+      calls.push({ url, init });
+      return {
+        ok: true,
+        status: 200,
+        async json() {
+          return {
+            results: [{ title: "Keenable", url: "https://keenable.ai", snippet: "Keyless web search." }]
+          };
+        },
+        async text() {
+          return "";
+        }
+      };
+    };
+
+    const resolved = resolveSearchProvider({
+      env: { OMEGA_SEARCH_PROVIDER: "keenable" },
+      fetchImpl
+    });
+    expect(resolved.providerId).toBe("keenable");
+    expect(resolved.fallback).toBeUndefined();
+
+    const results = await resolved.port!.search("keyless search", { count: 2 });
+    expect(results).toHaveLength(1);
+    expect(results[0]?.snippet).toBe("Keyless web search.");
+    expect(calls[0]?.url).toBe("https://api.keenable.ai/v1/search/public");
+    expect(calls[0]?.init?.headers?.["X-Keenable-Title"]).toBe("omega-web-search");
+    expect(calls[0]?.init?.headers?.["X-API-Key"]).toBeUndefined();
+  });
+});

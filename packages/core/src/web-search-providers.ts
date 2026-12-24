@@ -349,6 +349,61 @@ export function createTavilySearchPort(options: {
 }
 
 // ---------------------------------------------------------------------------
+// Keenable Search adapter (KEYED or KEYLESS, POST) — real WebSearchPort
+// ---------------------------------------------------------------------------
+
+const KEENABLE_ENDPOINT = "https://api.keenable.ai/v1/search";
+const KEENABLE_PUBLIC_ENDPOINT = "https://api.keenable.ai/v1/search/public";
+const KEENABLE_DEFAULT_TITLE = "omega-web-search";
+
+/**
+ * Keenable Search API adapter — semantic web search via POST JSON.
+ * Uses POST https://api.keenable.ai/v1/search with X-API-Key when apiKey is set, or
+ * POST https://api.keenable.ai/v1/search/public with X-Keenable-Title (rate limited per IP)
+ * when called without a key. Maps results[] ({title, url, snippet}) -> WebSearchResult.
+ */
+function createKeenableSearchPort(options: {
+  readonly apiKey?: string;
+  readonly appTitle?: string;
+  readonly fetchImpl?: SearchFetch;
+  readonly endpoint?: string;
+}): WebSearchPort {
+  const apiKey = options.apiKey?.trim() ?? "";
+  const appTitle = options.appTitle?.trim() || KEENABLE_DEFAULT_TITLE;
+  const endpoint = options.endpoint ?? (apiKey ? KEENABLE_ENDPOINT : KEENABLE_PUBLIC_ENDPOINT);
+  const fetchImpl: SearchFetch = options.fetchImpl ?? defaultFetch();
+  return {
+    id: "keenable-search",
+    async search(query, opts) {
+      const maxResults = Math.max(1, Math.min(20, opts?.count ?? 5));
+      const headers: Record<string, string> = {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        ...(apiKey ? { "X-API-Key": apiKey } : { "X-Keenable-Title": appTitle })
+      };
+      const res = await fetchImpl(endpoint, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ query, max_results: maxResults }),
+        ...webRequestSignal()
+      });
+      if (!res.ok) {
+        throw new Error(`Keenable search HTTP ${res.status}`);
+      }
+      const body = (await res.json()) as { results?: Array<Record<string, unknown>> };
+      return linkedResults(
+        resultRecords(body.results, "Keenable").map((r) => ({
+          title: String(r["title"] ?? ""),
+          url: String(r["url"] ?? ""),
+          snippet: String(r["snippet"] ?? "")
+        })),
+        maxResults
+      );
+    }
+  };
+}
+
+// ---------------------------------------------------------------------------
 // SearXNG adapter (NO API key — needs a self-hosted/community BASE URL) — real WebSearchPort
 // ---------------------------------------------------------------------------
 
@@ -641,6 +696,20 @@ export const SEARCH_PROVIDERS: readonly SearchProviderEntry[] = [
       const apiKey = readEnvKey(env, ["SERPAPI_API_KEY", "OMEGA_SERPAPI_API_KEY"]);
       if (apiKey.length === 0 || apiKey.length > 512) return null; // over the factory's key bound: fall back, do not throw
       return createSerpApiSearchPort({ apiKey, ...(fetchImpl ? { fetchImpl } : {}) });
+    }
+  },
+  {
+    id: "keenable",
+    label: "Keenable Search (optional key; keyless endpoint is rate limited per IP)",
+    needsKey: false,
+    keyEnvVars: ["KEENABLE_API_KEY", "OMEGA_KEENABLE_API_KEY"],
+    createPort({ env, fetchImpl }) {
+      const apiKey = readEnvKey(env, ["KEENABLE_API_KEY", "OMEGA_KEENABLE_API_KEY"]);
+      if (apiKey.length > 512) return null;
+      return createKeenableSearchPort({
+        ...(apiKey ? { apiKey } : {}),
+        ...(fetchImpl ? { fetchImpl } : {})
+      });
     }
   },
   {
