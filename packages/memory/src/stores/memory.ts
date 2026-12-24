@@ -18571,8 +18571,8 @@ let memorySearchTokensSlot: MemorySearchTokens | undefined;
 
 /**
  * Runs `passes` with one token memo shared by every scoring pass inside it, then restores the slot (also on a throw).
- * The aggregate expansion's two passes read the same records, so the second does not tokenize or stem a record the
- * first already read, or normalize its content again. The memo's values are pure functions of the text.
+ * The aggregate expansion's two passes read the same records, so the second reuses the keyword-leg tokens, tag tokens
+ * and normalized content the first built. It still builds its own query-variant BM25 index and extracts entities.
  */
 function withSharedMemorySearchTokens<T>(passes: () => T): T {
   const previous = memorySearchTokensSlot;

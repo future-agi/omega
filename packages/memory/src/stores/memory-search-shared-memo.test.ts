@@ -93,7 +93,7 @@ async function counted<T>(
   }
 }
 
-describe("one store search reads each record's tokens once", () => {
+describe("one store search shares one token memo across its passes", () => {
   it("the hybrid leg builds the query's exact phrase once per pass, not once per record", async () => {
     const text = "seat approvals for the budget";
     const tokenizedFor = async (records: number) => {
