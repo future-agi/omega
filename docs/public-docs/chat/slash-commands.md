@@ -108,7 +108,7 @@ The chat prints six JSON receipts, keyed `model`, `mode`, `permissions`, `privac
 
 ## Every command
 
-The tables list 162 commands in nine groups and use the registry's summaries. In a default chat session, `/help --json` reports `home.inventory.total: 177`, and each registered saved workflow adds one to that total. Some commands run when typed but are not listed:
+The tables list 166 commands in nine groups and use the registry's summaries. In a default chat session, `/help --json` reports `home.inventory.total: 177`, and each registered saved workflow adds one to that total. Some commands run when typed but are not listed:
 
 - The names below come from other terminal agents and do nothing in Omega's line mode, so no menu, palette, completion or `/help all` offers them. Typed, each prints one line that names what to use instead, for example `/yolo → /mode full-access lets Omega act without asking; or start it with omega chat --yolo`, and changes nothing. With `--json`, each prints a receipt with `status: "guidance-only"`.
   - Providers and your account: `/setup-vertex`, `/setup-bedrock`, `/claude-api`, `/usage-credits`, `/upgrade`, `/passes`, `/stickers`, `/privacy-settings`, `/profile`
@@ -187,6 +187,8 @@ In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys.
 | `/export` |  | export the current transcript as markdown — `/export [workspace-relative-file]` | instant |
 | `/fork` |  | fork this transcript into a new resumable session — `/fork [session-id]` | instant |
 | `/archive` |  | archive/checkpoint this session transcript | instant |
+| `/artifacts` | `/artifact` | list, open, attach or delete saved uploads — `/artifacts [list\|open\|attach\|delete] <name>` | instant |
+| `/incognito` |  | stop saving this chat's transcript, memory, and learning | instant |
 | `/state` |  | where this project's chats are stored — `/state move` copies the ones in its .omega folder there and says what it did not copy | instant |
 | `/delete` |  | clear this session transcript — requires `/delete confirm` | instant |
 | `/resume` | `/continue` | load another session transcript into this chat — `/resume <n\|session-id>` · `omega chat --continue` reopens the last | instant |
