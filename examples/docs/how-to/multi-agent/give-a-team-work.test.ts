@@ -231,7 +231,8 @@ test("truncated writing and declined integration keep their text as failed attem
   assert.deepEqual(Object.values(result.memberResults).map((row) =>
     [row.memberId, row.subtaskId, row.status, row.output]), [
     ["researcher", "research", "completed", research],
-    ["writer", "write", "failed", truncated],
+    // The three parts of the cut answer are kept as one whole answer.
+    ["writer", "write", "failed", truncated.repeat(3)],
     ["critic", "$integration", "failed", declined],
     ["researcher", "$integration", "failed", declined],
   ]);
