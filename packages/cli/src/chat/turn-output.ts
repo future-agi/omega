@@ -558,7 +558,7 @@ function renderCost(input: RenderSuccessfulTurnOutputInput): void {
     return;
   }
   const cardColor = input.io.color ?? (input.isTty && process.env.NO_COLOR === undefined);
-  writeOut(
+  if (!scriptWithoutUsage(input, usage)) writeOut(
     input.io,
     `  ${renderCostCard(usage, {
       color: cardColor,
@@ -578,6 +578,12 @@ function renderSentinel(input: RenderSuccessfulTurnOutputInput): void {
     writeOut(input.io, renderSentinelCard(input.sentinelRecord, { recommendation: input.io.oneShot !== true }));
   }
 }
+/** A script's turn whose model server reported no usage: 1.9.0 printed no usage line for it, and zeros would be made up. */
+function scriptWithoutUsage(input: RenderSuccessfulTurnOutputInput, usage: { readonly inputTokens?: number; readonly outputTokens?: number }): boolean {
+  const script = input.io.oneShot === true || !isInteractiveChatIo(input.io);
+  return script && input.run.usage === undefined && !usage.inputTokens && !usage.outputTokens;
+}
+
 /** 1.9.0 saved in a memory file that is held or only read now, so it never printed these. */
 const NOT_SAVED_NEW = /: the memory file is (?:held|only read)$/u;
 
