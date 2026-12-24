@@ -110,6 +110,13 @@ const places = [
   "\\\\server\\share\\project\\a",
   "\\\\?\\UNC\\server\\share\\project\\a",
   "\\\\.\\pipe\\a",
+  `${root}\\src\\${"b\\".repeat(40)}c`,
+  `${root}\\out\\${"b\\".repeat(41)}c`,
+  `${root}\\src\\a.txt\\${"b\\".repeat(42)}c`,
+  `${root}\\broken\\${"b\\".repeat(5)}c`,
+  `D:\\${"b\\".repeat(43)}c`,
+  `${root}\\src\\`,
+  `${root}\\not there\\`,
   `C:\\${"a".repeat(70_000)}`,
 ];
 
@@ -161,6 +168,12 @@ describe("what a check has read", () => {
 });
 
 describe("a command", () => {
+  it("with a script of many slashes asks about the first missing folder, not about each one", async () => {
+    const script = "ratio = 1/2 # see a/b/c\n".repeat(330);
+    expect((await inspect(`cd src && python3 -c "${script}"`)).refusal).toBeUndefined();
+    expect(host.looked.length).toBeLessThan(400);
+  });
+
   it.each(["ls", "git status", "cat src/a.txt | wc -l; pwd", "git push --force"])(
     "asks about each path a few times, not once for every comparison: %s",
     async (line) => {

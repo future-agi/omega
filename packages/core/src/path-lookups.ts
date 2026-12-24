@@ -6,13 +6,7 @@
  */
 import { realpath } from "node:fs/promises";
 import path from "node:path";
-import {
-  askedNow,
-  insideRootBy,
-  NOTHING_THERE,
-  readForContainment,
-  saysNothingIsThere,
-} from "./containment-lookup.js";
+import { isNormalizedInside, NOTHING_THERE, normalizedPlace } from "./containment-lookup.js";
 import { askDisk } from "./disk-paths.js";
 import { isPathInsideRoot } from "./path-containment.js";
 
@@ -96,19 +90,19 @@ export class PathReads {
   private readonly made: RememberingLookup<string>[] = [];
   /** Where a path really leads, or {@link NOTHING_THERE}, shared by the whole check. */
   private readonly disk: PathLookup<string>;
-  /** What {@link disk} said of each path {@link inside} compared. */
-  private readonly compared = new Map<string, string | undefined>();
+  /** What {@link inside} compares for a path, found once for the whole check. */
+  private readonly place: PathLookup<string>;
 
   constructor(private readonly remember: boolean) {
     this.disk = this.lookup(
       (absolute) =>
         realpath(absolute).catch((error: unknown) => {
-          if ((error as NodeJS.ErrnoException).code === "ENOENT" || !saysNothingIsThere(error))
-            throw error;
-          return NOTHING_THERE;
+          if ((error as NodeJS.ErrnoException).code === "ENOTDIR") return NOTHING_THERE;
+          throw error;
         }),
       NOTHING_THERE,
     );
+    this.place = this.once((value) => normalizedPlace(value, this.disk));
   }
 
   /** Where a path really leads, shared by the whole check. */
@@ -117,17 +111,16 @@ export class PathReads {
 
   /**
    * What `isPathInsideRoot` says, from the paths this check has read: on Windows it looks up both paths, and a check compares
-   * the same few hundreds of times. A spelling with `.` or `..` in it, or one on an opened share, is asked about each time
-   * instead, as `isPathInsideRoot` does, and is not among the paths read once more; a sandbox resolves its paths first.
+   * the same few hundreds of times. A spelling that {@link normalizedPlace} does not read is asked about each time instead, as
+   * `isPathInsideRoot` does, and is not among the paths read once more; a sandbox resolves its paths first.
    */
   async inside(root: string, candidate: string): Promise<boolean> {
     if (!this.remember || process.platform !== "win32") return isPathInsideRoot(root, candidate);
-    const { compared, disk } = this;
-    await readForContainment(root, disk, compared);
-    await readForContainment(candidate, disk, compared);
-    return insideRootBy(root, candidate, process.platform, (spelling) =>
-      compared.has(spelling) ? compared.get(spelling) : askedNow(spelling),
-    );
+    const at = await this.place(root);
+    const place = at === undefined ? undefined : await this.place(candidate);
+    return at === undefined || place === undefined
+      ? isPathInsideRoot(root, candidate)
+      : isNormalizedInside(at, place, process.platform);
   }
 
   /** {@link pathLookup}; without memory, a path that does not exist is `undefined` like any other failure. */

@@ -1,4 +1,7 @@
-import { askedNow, insideRootBy, normalizedForContainment } from "./containment-lookup.js";
+import { realpathSync } from "node:fs";
+import path from "node:path";
+import { isNormalizedInside } from "./containment-lookup.js";
+import { lookupSpelling, withoutDevicePrefix } from "./disk-paths.js";
 
 /**
  * Normalize a path for containment comparisons without changing the filesystem path used for I/O.
@@ -11,7 +14,14 @@ export function normalizePathForContainment(
   platform: NodeJS.Platform = process.platform,
   opened: readonly string[] = [],
 ): string {
-  return normalizedForContainment(value, platform, opened, askedNow);
+  if (platform !== "win32") return path.normalize(value);
+
+  const withoutPrefix = withoutDevicePrefix(value.replaceAll("/", "\\"));
+  const canonical =
+    platform === process.platform
+      ? realpathWithNearestExistingAncestor(withoutPrefix, opened)
+      : undefined;
+  return path.win32.normalize(canonical ?? withoutPrefix).toLowerCase();
 }
 
 /**
@@ -23,7 +33,10 @@ export function isPathInsideRoot(
   candidate: string,
   platform: NodeJS.Platform = process.platform,
 ): boolean {
-  return insideRootBy(root, candidate, platform, askedNow);
+  const normalizedRoot = normalizePathForContainment(root, platform, [root]);
+  const opened = [root, normalizedRoot];
+  const normalizedCandidate = normalizePathForContainment(candidate, platform, opened);
+  return isNormalizedInside(normalizedRoot, normalizedCandidate, platform);
 }
 
 /** Returns true only for a non-root descendant of root. */
@@ -36,4 +49,25 @@ export function isPathStrictlyInsideRoot(
   const normalizedRoot = normalizePathForContainment(root, platform, [root]);
   const opened = [root, normalizedRoot];
   return normalizedRoot !== normalizePathForContainment(candidate, platform, opened);
+}
+
+function realpathWithNearestExistingAncestor(
+  value: string,
+  opened: readonly string[],
+): string | undefined {
+  if (lookupSpelling(value, opened) === undefined) return undefined;
+  const suffix: string[] = [];
+  let current = value;
+  for (;;) {
+    try {
+      return path.win32.join(realpathSync.native(current), ...suffix.reverse());
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== "ENOENT" && code !== "ENOTDIR") return undefined;
+    }
+    const parent = path.win32.dirname(current);
+    if (parent === current) return undefined;
+    suffix.push(path.win32.basename(current));
+    current = parent;
+  }
 }

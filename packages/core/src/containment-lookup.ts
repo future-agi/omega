@@ -1,10 +1,8 @@
 /**
  * @module containment-lookup
  *
- * The comparison behind `isPathInsideRoot` (path-containment.ts), with the question to the disk handed in: a check of a command
- * line compares a few paths hundreds of times, and answers each from what it has read already (`PathReads.inside`).
+ * What `isPathInsideRoot` (path-containment.ts) compares on Windows, for a check that reads each path once (`PathReads.inside`).
  */
-import { realpathSync } from "node:fs";
 import path from "node:path";
 import { lookupSpelling, withoutDevicePrefix } from "./disk-paths.js";
 
@@ -12,50 +10,14 @@ import { lookupSpelling, withoutDevicePrefix } from "./disk-paths.js";
 export const NOTHING_THERE = "";
 
 /** Where a path really leads: {@link NOTHING_THERE} when it does not exist, `undefined` when the disk does not say. */
-export type DiskAnswer = (spelling: string) => string | undefined;
+export type DiskAnswer = (spelling: string) => Promise<string | undefined>;
 
-/** Whether an error of a lookup says that the path does not exist. */
-export function saysNothingIsThere(error: unknown): boolean {
-  const code = (error as NodeJS.ErrnoException).code;
-  return code === "ENOENT" || code === "ENOTDIR";
-}
-
-/** {@link DiskAnswer} from the disk as it is now. */
-export function askedNow(spelling: string): string | undefined {
-  try {
-    return realpathSync.native(spelling);
-  } catch (error) {
-    return saysNothingIsThere(error) ? NOTHING_THERE : undefined;
-  }
-}
-
-/** `normalizePathForContainment`, asking `disk` where a path leads. */
-export function normalizedForContainment(
-  value: string,
+/** Whether one normalized path is another one or lies below it. */
+export function isNormalizedInside(
+  normalizedRoot: string,
+  normalizedCandidate: string,
   platform: NodeJS.Platform,
-  opened: readonly string[],
-  disk: DiskAnswer,
-): string {
-  if (platform !== "win32") return path.normalize(value);
-
-  const withoutPrefix = comparedSpelling(value);
-  const canonical =
-    platform === process.platform
-      ? realpathWithNearestExistingAncestor(withoutPrefix, opened, disk)
-      : undefined;
-  return path.win32.normalize(canonical ?? withoutPrefix).toLowerCase();
-}
-
-/** `isPathInsideRoot`, asking `disk` where a path leads. */
-export function insideRootBy(
-  root: string,
-  candidate: string,
-  platform: NodeJS.Platform,
-  disk: DiskAnswer,
 ): boolean {
-  const normalizedRoot = normalizedForContainment(root, platform, [root], disk);
-  const opened = [root, normalizedRoot];
-  const normalizedCandidate = normalizedForContainment(candidate, platform, opened, disk);
   const pathApi = platform === "win32" ? path.win32 : path;
   const separator = platform === "win32" ? "\\" : path.sep;
   const rootName = pathApi.parse(normalizedRoot).root;
@@ -65,49 +27,51 @@ export function insideRootBy(
         normalizedCandidate.startsWith(`${normalizedRoot}${separator}`);
 }
 
-/** The spelling of a Windows path that is looked up and compared. */
-function comparedSpelling(value: string): string {
-  return withoutDevicePrefix(value.replaceAll("/", "\\"));
-}
+/** How many folders above a path that does not exist are asked about one by one, before the steps get longer. */
+const ONE_BY_ONE = 3;
 
-function realpathWithNearestExistingAncestor(
-  value: string,
-  opened: readonly string[],
-  disk: DiskAnswer,
-): string | undefined {
-  if (lookupSpelling(value, opened) === undefined) return undefined;
-  const suffix: string[] = [];
-  let current = value;
-  for (;;) {
-    const real = disk(current);
-    if (real === undefined) return undefined;
-    if (real !== NOTHING_THERE) return path.win32.join(real, ...suffix.reverse());
-    const parent = path.win32.dirname(current);
-    if (parent === current) return undefined;
-    suffix.push(path.win32.basename(current));
-    current = parent;
+/**
+ * What `normalizePathForContainment` gives for a Windows path, read through `ask`. `undefined` for a spelling that is not
+ * looked up as it stands (one with `.`, `..` or a separator at its end, another computer, a device): the caller then compares
+ * with `isPathInsideRoot`, which decides on it as it always does.
+ */
+export async function normalizedPlace(value: string, ask: DiskAnswer): Promise<string | undefined> {
+  const spelling = withoutDevicePrefix(value.replaceAll("/", "\\"));
+  if (path.win32.normalize(spelling) !== spelling || lookupSpelling(spelling) !== spelling)
+    return undefined;
+  if (spelling.endsWith("\\") && path.win32.dirname(spelling) !== spelling) return undefined;
+  let there = spelling;
+  let real = await ask(there);
+  for (let steps = 0; real === NOTHING_THERE; steps += 1) {
+    const above = steps < ONE_BY_ONE ? path.win32.dirname(there) : await nearestThere(there, ask);
+    real = above === there ? undefined : await ask(above);
+    there = above;
   }
+  const place = real === undefined ? spelling : path.win32.join(real, spelling.slice(there.length));
+  return path.win32.normalize(place).toLowerCase();
 }
 
 /**
- * The spellings the comparison will ask the disk about for `value`, read through `ask` into `answers`, from the path itself up
- * to the first one that exists. A spelling that is not looked up as it stands (another computer, a device, one that is not
- * normal) is left out: the comparison decides on it as it always does.
+ * The nearest folder above `missing` that is not missing, or `missing` when there is none. Below a folder that does not exist
+ * nothing exists, so it is found in steps: the slashes of an inline script are a path of a thousand folders.
  */
-export async function readForContainment(
-  value: string,
-  ask: (spelling: string) => Promise<string | undefined>,
-  answers: Map<string, string | undefined>,
-): Promise<void> {
-  let current = comparedSpelling(value);
-  for (;;) {
-    if (!answers.has(current)) {
-      if (lookupSpelling(current) !== current || path.win32.normalize(current) !== current) return;
-      answers.set(current, await ask(current));
-    }
-    if (answers.get(current) !== NOTHING_THERE) return;
-    const parent = path.win32.dirname(current);
-    if (parent === current) return;
-    current = parent;
+async function nearestThere(missing: string, ask: DiskAnswer): Promise<string> {
+  const ends = [path.win32.parse(missing).root.length];
+  for (let at = missing.indexOf("\\", ends[0]); at > 0; at = missing.indexOf("\\", at + 1))
+    ends.push(at);
+  const isThere = async (index: number): Promise<boolean> =>
+    (await ask(missing.slice(0, ends[index]))) !== NOTHING_THERE;
+  let gone = ends.length;
+  let there = Math.max(gone - 1, 0);
+  for (let step = 2; !(await isThere(there)); step *= 2) {
+    if (there === 0) return missing;
+    gone = there;
+    there = Math.max(gone - step, 0);
   }
+  while (gone - there > 1) {
+    const middle = (there + gone) >> 1;
+    if (await isThere(middle)) there = middle;
+    else gone = middle;
+  }
+  return missing.slice(0, ends[there]);
 }
