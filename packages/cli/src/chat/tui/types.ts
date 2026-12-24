@@ -28,6 +28,7 @@ import type { TuiOAuthLoginHooks } from "./oauth-login-relay.js";
 import type { PendingLoginInfo } from "./pending-login.js";
 import type { SocietyRetryWait } from "./society-retry-wait.js";
 import type { DiffSummary } from "./markdown-format.js";
+import type { TerminalPicture } from "./terminal-pictures.js";
 
 export type TuiRole = "user" | "assistant" | "system" | "tool";
 
@@ -49,6 +50,8 @@ export interface TuiToolCard {
   readonly diffTruncated?: boolean;
   /** Total line count of the full diff before truncation. */
   readonly diffTotalLines?: number;
+  /** The picture the tool returned, when the terminal draws pictures (terminal-pictures.ts). */
+  readonly picture?: TerminalPicture;
   /** Trusted controller-provided host where this tool executed. */
   readonly executionTarget?: string;
 }
@@ -84,6 +87,8 @@ export interface TuiMessage {
   readonly failedTurn?: ChatFailedTurnRecord;
   /** For a `tool` card: the tool that ran and its outcome (persisted into the transcript). */
   readonly tool?: TuiToolCard;
+  /** A picture the person attached, below the line of text that names it. */
+  readonly picture?: TerminalPicture;
   /** Consecutive successful read-only tools, coalesced into one transcript entry. */
   readonly toolGroup?: readonly TuiToolCard[];
   /** Immutable managed-workspace context recorded with this durable message. */
@@ -122,6 +127,8 @@ export interface TuiTool {
   readonly raw?: string;
   /** Short human-readable result summary for compact transcript rows. */
   readonly summary?: string;
+  /** See {@link TuiToolCard.picture}. */
+  readonly picture?: TerminalPicture;
   readonly elapsedMs?: number;
   /** Trusted controller-provided host where this tool executed. */
   readonly executionTarget?: string;

@@ -2006,7 +2006,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   useEffect(() => {
     const out = process.stdout;
     if (out.isTTY !== true) return;
-    switchPasteMarkersOn(out); enableKeyboardEnhance(out);
+    switchPasteMarkersOn(out); enableKeyboardEnhance(out); askForPictures(out, env);
     return () => { disableKeyboardEnhance(out); switchPasteMarkersOff(out); };
   }, []);
 
@@ -7339,3 +7339,4 @@ function schedulesForPanel(controller: ChatTuiController): readonly ScheduledTas
 }
 import type { ReactNode } from "react";
 import { usePlainScreen, type PlainScreenStart } from "./use-plain-screen.js";
+import { askForPictures } from "./terminal-pictures.js";

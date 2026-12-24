@@ -10010,7 +10010,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 ...(preview.output.length > 0 ? { output: preview.output } : {}),
                 ...(preview.raw !== undefined ? { raw: preview.raw } : {}),
                 ...(summary !== undefined ? { summary } : {}),
-                ...(elapsedMs !== undefined ? { elapsedMs } : {})
+                ...(elapsedMs !== undefined ? { elapsedMs } : {}), ...showToolPicture(result.media)
               }, complete));
               // A physically completed shell is no longer an interrupt kill target even if ordered
               // transcript application is still waiting on a slower read-only sibling.
@@ -10131,7 +10131,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   ...(preview.output.length > 0 ? { output: preview.output } : {}),
                   ...(preview.raw !== undefined ? { raw: preview.raw } : {}),
                   ...(summary !== undefined ? { summary } : {}),
-                  ...(elapsedMs !== undefined ? { elapsedMs } : {})
+                  ...(elapsedMs !== undefined ? { elapsedMs } : {}), ...showToolPicture(result.media)
                 }, complete));
               }
               // A task-tree dispatch can finish while the enclosing turn still waits on member
@@ -11122,6 +11122,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               attachmentHeld = true;
               return;
             }
+            showAttachedPictures(built.localFiles, h.onMessage);
             // Strip detected attachment tokens from the prompt regardless of load outcome, so a raw
             // path/URL never lingers in the prompt or gets re-expanded as a text file by @-mentions.
             // Never silently pass a modality the active model does not declare. Keep supported parts and
@@ -17186,3 +17187,4 @@ import { forkEndedFold } from "../compaction-fork.js";
 import { typedOverSignInLine, type TypedOverSignIn } from "../saved-payer.js";
 import { providerKeyFiles } from "../../connect/key-file.js";
 import { VENDOR_PROFILES } from "../../connect/vendor-metadata.js";
+import { showAttachedPictures, showToolPicture } from "./terminal-pictures.js";
