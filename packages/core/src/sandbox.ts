@@ -826,9 +826,7 @@ export class LocalSandbox implements Sandbox {
   describeConfinement(): SandboxConfinementReport {
     const directory = this.tempDirectory.describe().path;
     const mount = this.linuxMount();
-    const shell = directory !== undefined && directory === this.currentTempDirectory
-      ? this.shellConfinementByTempDirectory.get(directory) ?? this.latestShellPlan ?? this.shellConfinement
-      : this.latestShellPlan ?? this.shellConfinement;
+    const shell = this.reportedShellPlan(directory);
     return describeSandboxConfinement({
       sandboxMode: "local",
       root: this.root,
@@ -838,6 +836,25 @@ export class LocalSandbox implements Sandbox {
       network: describeSandboxNetwork(this.network, this.egressProxy?.url()),
       ...(mount === undefined ? {} : { mountNamespace: mount.report, unixSockets: shell.active && blocksUnixSockets(this.policy, mount.tools !== undefined) ? "blocked" as const : "open" as const })
     });
+  }
+
+  /** The shell plan the reports are about; `directory` is the private temp directory commands get now. */
+  private reportedShellPlan(directory: string | undefined): SandboxShellConfinement {
+    return (directory !== undefined && directory === this.currentTempDirectory ? this.shellConfinementByTempDirectory.get(directory) : undefined)
+      ?? this.latestShellPlan ?? this.shellConfinement;
+  }
+
+  /**
+   * Where the kernel lets a spawned command write: these fields of `describeConfinement().shell`, without a look at the Linux
+   * mount namespace, which starts programs. The namespace can protect single paths inside `writableRoots`; only
+   * `describeConfinement()` names those.
+   */
+  describeShellWrites(): Pick<SandboxConfinementReport["shell"], "writeConfinement" | "mechanism" | "writableRoots" | "kernelRules"> {
+    const { active, mechanism, writableRoots, kernelRules } = this.reportedShellPlan(this.tempDirectory.describe().path);
+    return {
+      writeConfinement: active ? "enforced" : "unenforced", mechanism, writableRoots: [...writableRoots],
+      ...(active && kernelRules !== undefined ? { kernelRules } : {})
+    };
   }
 
   /**

@@ -61,6 +61,9 @@ interface Shell {
 function sandboxAt(root: string, shell: Shell = {}): LocalSandbox {
   return {
     root,
+    describeShellWrites() {
+      return this.describeConfinement().shell;
+    },
     describeConfinement: () => ({
       shell: {
         writeConfinement: "enforced",
@@ -157,14 +160,31 @@ describe("whether a command can write to Omega's own folder", () => {
     expect(chatCanWriteOmegaFolder(own, { env: { HOME: home, OMEGA_HOME: data } })).toBe(true);
   });
 
-  it("is yes when the report cannot be read", () => {
-    expect(
-      answer({
-        describeConfinement() {
-          throw new Error("probe failed");
-        },
-      } as unknown as LocalSandbox),
-    ).toBe(true);
+  it("is yes when a report cannot be read", () => {
+    const fails = () => {
+      throw new Error("probe failed");
+    };
+    const failing = (root: string, report: string) =>
+      ({ ...sandboxAt(root), [report]: fails }) as unknown as LocalSandbox;
+    expect(answer(failing(project, "describeShellWrites"))).toBe(true);
+    expect(answer(failing(home, "describeConfinement"))).toBe(true);
+  });
+
+  it("looks at the mount namespace only for a folder in a writable root", () => {
+    const looks = (root: string, shell?: Shell): [boolean, number] => {
+      const sandbox = sandboxAt(root, shell);
+      const writes = sandbox.describeConfinement().shell;
+      const describeConfinement = vi.spyOn(sandbox, "describeConfinement");
+      sandbox.describeShellWrites = () => writes;
+      return [answer(sandbox), describeConfinement.mock.calls.length];
+    };
+    expect(looks(project)).toEqual([false, 0]);
+    expect(looks(project, { writeConfinement: "unenforced" })).toEqual([true, 0]);
+    expect(looks(path.join(own, "skills"))).toEqual([true, 0]);
+    expect(looks(home, { mountNamespace: { enforced: true, readOnlyPaths: [own] } })).toEqual([
+      false,
+      1,
+    ]);
   });
 });
 
@@ -263,7 +283,7 @@ describe("the question before a command", () => {
         mountNamespace: { enforced: true, readOnlyPaths },
       }).describeConfinement();
     };
-    return { root, describeConfinement } as unknown as LocalSandbox;
+    return { ...sandboxAt(root), describeConfinement } as unknown as LocalSandbox;
   };
   const cat = terminal("cat", ["hello.txt"]);
   const outside = (): string => {

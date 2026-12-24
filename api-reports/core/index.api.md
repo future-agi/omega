@@ -46299,6 +46299,7 @@ export class LocalSandbox implements Sandbox {
     deleteDirectory(dirPath: string, options?: SandboxDeleteDirectoryOptions): Promise<void>;
     deleteFile(filePath: string): Promise<void>;
     describeConfinement(): SandboxConfinementReport;
+    describeShellWrites(): Pick<SandboxConfinementReport["shell"], "writeConfinement" | "mechanism" | "writableRoots" | "kernelRules">;
     describeTempDirectory(): SandboxTempDirectoryReport;
     dispose(): Promise<void>;
     protected fileToolReadRoots(): readonly string[];

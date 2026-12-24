@@ -3,7 +3,7 @@ import { existsSync, realpathSync } from "node:fs";
 import { homedir, tmpdir, userInfo } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   LocalSandbox,
   MACOS_SEATBELT_EXECUTABLE,
@@ -324,6 +324,40 @@ describe("describeSandboxConfinement — which layer enforces the protected path
 });
 
 describe("LocalSandbox confinement reporting", () => {
+  it.each<[string, () => SandboxShellConfinement | undefined]>([
+    ["off", () => undefined],
+    ["auto", () => undefined],
+    ["required", () => undefined],
+    ["on macOS", () => ({
+      requested: "required", mechanism: "macos-seatbelt", active: true, writableRoots: ["/w"], readsConfined: false, profile: "",
+      kernelRules: resolveSandboxShellConfinement({ root: "/w", mode: "required", platform: "darwin", hasExecutable: () => true }).kernelRules!
+    })]
+  ])("describeShellWrites says what the whole report says, without a look at the mount namespace: %s", async (name, plan) => {
+    const { root } = await createFixture();
+    class Planned extends LocalSandbox {
+      protected override planShellConfinement(input: Parameters<typeof resolveSandboxShellConfinement>[0]) { return plan() ?? super.planShellConfinement(input); }
+    }
+    const sandbox = new Planned({ mode: "local", root, confineShell: name === "on macOS" ? "required" : name as "off", env: { TMPDIR: root } });
+    const mount = vi.spyOn(sandbox as unknown as { linuxMount: () => unknown }, "linuxMount");
+    const same = () => {
+      mount.mockClear();
+      const writes = sandbox.describeShellWrites();
+      expect(mount).not.toHaveBeenCalled();
+      const { shell } = sandbox.describeConfinement();
+      expect(shell).toMatchObject(writes);
+      expect("kernelRules" in writes).toBe("kernelRules" in shell);
+      return writes.writableRoots;
+    };
+    const before = same();
+    if (name === "on macOS") return;
+    // A command brings a private temp directory, which it may write.
+    if (await sandbox.run({ command: "true" }).then(() => true, () => false)) {
+      const after = same();
+      if (sandbox.describeShellWrites().writeConfinement === "enforced") expect(after.length).toBeGreaterThan(before.length);
+    }
+    await sandbox.dispose();
+  });
+
   it("reports shell as unconfined by default, while the file tools stay confined", async () => {
     const { root, outside } = await createFixture();
     const sandbox = new LocalSandbox({ mode: "local", root });

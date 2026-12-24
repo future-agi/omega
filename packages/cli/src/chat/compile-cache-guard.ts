@@ -12,7 +12,7 @@ const chats: (() => boolean)[] = [];
  * next start fills.
  *
  * A chat's sandbox does not change, so the question is asked once: after the first command, or at the end if the answer
- * counts there. It can take a tenth of a second, which would delay the first screen.
+ * counts there. It can take a tenth of a second where the workspace holds Omega's home.
  */
 export function guardCompileCache(
   commandsCanWrite: (omegaHome: string) => boolean,
