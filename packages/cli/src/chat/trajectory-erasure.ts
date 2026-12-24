@@ -7,6 +7,7 @@ import type { DurableRunRecord, DurableRunStore } from "@omega/core";
 import {
   appendFileSync,
   closeSync,
+  linkSync,
   lstatSync,
   openSync,
   readdirSync,
@@ -14,9 +15,10 @@ import {
   realpathSync,
   rmSync,
 } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import path from "node:path";
-import { writeFileAtomicSync } from "@omega/core";
+import { renameSyncWithRetry, writeFileAtomicSync } from "@omega/core";
 import { ownField } from "../own-fields.js";
 import { loadChatConfig } from "./config.js";
 import { storableSessionName } from "./session-name.js";
@@ -565,6 +567,7 @@ function onFile(file: string, work: (fd: number) => number): number {
     fd = openSync(file, "r");
     return work(fd);
   } catch (error) {
+    if (error instanceof TrajectoryFileError) throw error;
     const code: unknown =
       error instanceof Error ? ownField(error as NodeJS.ErrnoException, "code") : undefined;
     if (fd === undefined && code === "ENOENT") return 0;
@@ -582,6 +585,39 @@ function countRows(file: string, goes: RowRule): number {
 }
 
 /**
+ * `text` takes the place of what is in `file`, which the caller holds open. Windows refuses to rename another file over an open
+ * one, but lets the open one be moved: there it goes aside, the new text gets its name, and it is removed. The new text is
+ * written before anything moves, and never replaces a file that another chat has made meanwhile: that chat's rows stay in it.
+ * From the move on, an error names the file aside, which still has every row.
+ */
+export function replaceOpenFile(file: string, text: string, platform = process.platform): void {
+  if (platform !== "win32") return writeFileAtomicSync(file, text);
+  const old = `${file}.${randomUUID()}.old`,
+    next = `${old}.new`;
+  // Node tries a removal again only with `recursive`.
+  const remove = (name: string): void =>
+    rmSync(name, { force: true, recursive: true, maxRetries: 5, retryDelay: 50 });
+  writeFileAtomicSync(next, text);
+  try {
+    renameSyncWithRetry(file, old);
+  } catch (error) {
+    remove(next);
+    throw error;
+  }
+  try {
+    try {
+      linkSync(next, file); // refuses a name that is taken
+    } catch {
+      appendFileSync(file, text, { encoding: "utf8", mode: 0o600 });
+    }
+    remove(next);
+    remove(old);
+  } catch (error) {
+    throw new TrajectoryFileError(old, (error as NodeJS.ErrnoException).code ?? "unknown");
+  }
+}
+
+/**
  * Erase the rows of `file` that go; a file with no other row is removed. Other chats append to the file without a lock, so the
  * file is read here, directly before it is replaced, and what a chat appended to the replaced file in between, which the open
  * descriptor still reads, is moved to the new one. Returns how many rows are gone.
@@ -593,7 +629,7 @@ function eraseRows(file: string, goes: RowRule): number {
     const whole = read.lastIndexOf(0x0a) + 1,
       first = sift(read.subarray(0, whole), goes);
     if (first.kept.length === 0) rmSync(file, { force: true });
-    else writeFileAtomicSync(file, `${first.kept.join("\n")}\n`);
+    else replaceOpenFile(file, `${first.kept.join("\n")}\n`);
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, SETTLE_MS);
     const rest = sift(Buffer.concat([read.subarray(whole), readFileSync(fd)]), goes);
     if (rest.kept.length > 0)
