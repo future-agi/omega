@@ -58,6 +58,8 @@ export function holdAnswer(io: ChatCommandIo): HeldAnswer {
   let held = NOTHING;
   /** Where in `held` the reply of the current call begins. */
   let from = 0;
+  /** Where the lines about requests end that stand in front of what is held. */
+  let front = 0;
   let broken = NOTHING;
   let first: Held | undefined;
   /** What is held ends in a reply that broke off or was cut. */
@@ -66,7 +68,7 @@ export function holdAnswer(io: ChatCommandIo): HeldAnswer {
   const print = ({ text, cuts }: Held): void => {
     holding = false;
     held = broken = NOTHING;
-    from = 0;
+    from = front = 0;
     first = undefined;
     if (text.length > 0)
       out.write(
@@ -95,8 +97,12 @@ export function holdAnswer(io: ChatCommandIo): HeldAnswer {
         const { cuts } = heldNow();
         held = { text: held.text + text, cuts };
       } else {
-        held = { text: text + held.text, cuts: held.cuts.map((at) => at + text.length) };
+        held = {
+          text: held.text.slice(0, front) + text + held.text.slice(front),
+          cuts: held.cuts.map((at) => at + text.length),
+        };
         from += text.length;
+        front += text.length;
       }
     }),
     hold() {
@@ -126,7 +132,7 @@ export function holdAnswer(io: ChatCommandIo): HeldAnswer {
     replace() {
       if (!holding) return false;
       held = { text: held.text.slice(from), cuts: [] };
-      from = 0;
+      from = front = 0;
       return true;
     },
     drop() {
@@ -137,7 +143,7 @@ export function holdAnswer(io: ChatCommandIo): HeldAnswer {
     askAgain() {
       first = longer(heldNow(), broken);
       held = broken = NOTHING;
-      from = 0;
+      from = front = 0;
       holding = true;
     },
     accept() {

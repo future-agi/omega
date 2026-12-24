@@ -244,3 +244,20 @@ describe("omega chat --output-schema prints one answer", () => {
     });
   }
 });
+
+describe("the lines about requests that are sent again, while an answer is held", () => {
+  const start = '{"count":';
+  it.each<[string, readonly Reply[]]>([
+    ["behind an answer that was cut", [cut(start), "busy", "busy", "busy", "7}"]],
+    ["behind an answer that does not fit", [WRONG, "busy", "busy", GOOD]],
+    ["before any answer", ["busy", "busy", "busy", GOOD]],
+  ])("stand in their order and in front of the answer: %s", async (_, replies) => {
+    const { code, stdout, calls } = await ask(replies, { flags: ["--max-retries", "3"] });
+    expect({ code, calls }).toEqual({ code: 0, calls: replies.length });
+    const refused = replies.filter((reply) => reply === "busy");
+    const order = [...refused.map((_, index) => `retrying ${index + 1}/3`), GOOD];
+    expect(order.map((part) => times(stdout, part))).toEqual(order.map(() => 1));
+    const places = order.map((part) => stdout.indexOf(part));
+    expect(places).toEqual([...places].sort((a, b) => a - b));
+  });
+});
