@@ -69,9 +69,9 @@ function missingFolderTrouble(folder: string): FolderTrouble | undefined {
     };
   let above = path.dirname(folder);
   while (!existsSync(above) && path.dirname(above) !== above) above = path.dirname(above);
-  if (statSync(above, { throwIfNoEntry: false })?.isDirectory() === false)
-    return { cause: "a file is in the place of a folder above it" }; // Windows says only that the path is not there
   try {
+    if (statSync(above, { throwIfNoEntry: false })?.isDirectory() === false)
+      return { cause: "a file is in the place of a folder above it" }; // Windows says only that the path is not there
     accessSync(above, constants.W_OK | constants.X_OK);
     if (!isFull(above)) return undefined;
     return {
