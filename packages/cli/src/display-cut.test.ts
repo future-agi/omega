@@ -2471,8 +2471,8 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ["memory-erase-media.ts", "return `${file.slice(0, -\".blob\".length)}.meta.json`;", "not-display", 1, ["BC-509"]],
 // memory-erase-media.ts:202: names the first three whole ids and counts the others; slices an array to whole items; no text is cut.
 ["memory-erase-media.ts", "? `memory ${named.slice(0, 3).join(\", \")}${named.length > 3 ? ` and ${named.length - 3} more` : \"\"} still uses it`", "not-display", 1, ["BC-510"]],
-// settings-not-sent.ts:13: an array slice: every setting name but the last, joined whole for a name list; no text is cut.
-["settings-not-sent.ts", "const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(\", \")} or ${names.at(-1)}`;", "not-display", 1, ["BC-511"]],
+// settings-not-sent.ts:24: an array slice: every setting name but the last, joined whole for a name list; no text is cut.
+["settings-not-sent.ts", "names.length === 1 ? names[0] : `${names.slice(0, -1).join(\", \")} or ${names.at(-1)}`;", "not-display", 1, ["BC-511"]],
 // skill-export.ts:65: caps the folder name made from a skill's name at 64 characters; content that looks like a credential is refused before.
 ["skill-export.ts", ".slice(0, 64);", "not-display", 1, ["BC-512"]],
 // skill-export.ts:74: shortens that folder name to make room for a number when two skills would share it.
