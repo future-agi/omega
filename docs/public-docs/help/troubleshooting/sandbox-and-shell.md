@@ -455,7 +455,7 @@ Where npm's cache goes (`packages/core/src/sandbox-npm-cache.ts:55-77`), and the
 Sandbox network 'none' cannot be enforced for a local command on this host, so the command was refused: an unprivileged network namespace could not be created (`/usr/bin/unshare --user --map-current-user --net true`: unshare: write failed /proc/self/uid_map: Operation not permitted; …); this host sets kernel.apparmor_restrict_unprivileged_userns=1, which restricts unprivileged user namespaces. Fix: use a docker sandbox with network: "none" (install Docker if it is missing), or allow unprivileged user namespaces host-wide with sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0, or opt in to full network with network: "full".
 ```
 
-**Why.** A `local` sandbox with `network: "none"` or `"egress"` refuses every command on a host that cannot hold the setting. Linux holds `"none"` only where unprivileged user namespaces are allowed, and does not enforce `"egress"`. File tools keep working.
+**Why.** A `local` sandbox with `network: "none"` or `"egress"` refuses every command on a host that cannot hold the setting. Linux holds both only where unprivileged user namespaces are allowed. File tools keep working; on Linux, `grep` and `find_files` too.
 
 **Fix.** Use a `docker` sandbox with `network: "none"`, or `network: "full"`. This is the `local` sandbox; for orchestration scripts see [Sandbox refusals](../../reference/orchestration-script-sandbox.md#sandbox-refusals). [`describeSandboxNetworkNoneHost()`](../../components/sandbox-options.md#image-and-network) answers before the first command, and `describeConfinement().network` carries the `reason` and `fix`:
 

@@ -1396,7 +1396,7 @@ export interface SandboxPolicy {
    * other connection; `docker` refuses it because it cannot enforce an allow-list. Where a `local` host
    * has no mechanism for the setting (Windows, Linux without unprivileged user namespaces, `egress` on
    * Linux), `LocalSandbox.run` refuses every command rather than run it with the network
-   * (`describeConfinement().network` says which).
+   * (`describeConfinement().network` says which); on Linux the built-in `grep` and `find_files` still run.
    */
   readonly network?: "none" | "egress" | "full";
   /**

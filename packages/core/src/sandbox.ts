@@ -1140,8 +1140,8 @@ export class LocalSandbox implements Sandbox {
     const unconfined = this.shellConfinement.requested !== "required" ? undefined
       : this.shellConfinement.active ? requiredLinuxMountRefusal(this.shellConfinement) : sandboxShellConfinementUnavailableError(this.shellConfinement);
     if (unconfined !== undefined) throw unconfined;
-    // The same for the network: `none` or `egress` never runs with the network on a host that cannot hold it.
-    if (this.network.enforcement === "refused") {
+    // The same for the network: `none` or `egress` never runs with the network on a host that cannot hold it. Only a built-in search runs, and not on Windows, see below.
+    if (this.network.enforcement === "refused" && (process.platform === "win32" || !isBuiltInSearch(command))) {
       throw sandboxNetworkRefusedError(this.network);
     }
     const cwd = this.resolveInsideRoot(command.cwd ?? ".");
@@ -1158,7 +1158,7 @@ export class LocalSandbox implements Sandbox {
     // A confined command cannot create `$HOME/.npm`, so npm's cache goes in the private temp directory.
     if (shell.active && directory !== undefined) applySandboxNpmCache(env, { tempDirectory: directory, writableRoots: shell.writableRoots });
     this.currentTempDirectory = directory;
-    const proxyPort = await this.applyEgressProxy(env);
+    const proxyPort = await this.applyEgressProxy(env); if (this.network.enforcement === "refused" && !restrictSearchEnvironment(env, [this.root, ...this.fileToolReadRoots(), ...(ownField(this.policy, "extraWritablePaths") ?? [])])) throw sandboxNetworkRefusedError(this.network);
     const programs: (readonly (string | undefined)[])[] = [];
     const filled = new Map<string, ShellFilledIn>();
     const verdict = await this.guardCommandLine(command, cwd, env, (words) => programs.push(words), pathDirectories, tellFilledIn ? (each) => filled.set(JSON.stringify(each), each) : undefined);
@@ -1218,7 +1218,7 @@ export class LocalSandbox implements Sandbox {
     args: readonly string[],
     env: NodeJS.ProcessEnv
   ): { readonly command: string; readonly args: readonly string[]; readonly env?: NodeJS.ProcessEnv; readonly watchSockets?: readonly string[]; readonly unixSocketsBlocked?: boolean } {
-    refuseReplacedReadableDirectories(ownField(this.policy, "kernelReadableProtectedIdentities")); const networkRules = seatbeltNetworkRules(this.network, proxyPort);
+    refuseReplacedReadableDirectories(ownField(this.policy, "kernelReadableProtectedIdentities")); const networkRules = seatbeltNetworkRules(this.network, proxyPort); if (this.network.enforcement === "refused") args = withoutStartupFiles(args); // a built-in search
     if (shell.active && shell.mechanism === "macos-seatbelt") {
       if (networkRules.length === 0) return applySandboxShellConfinement(shell, command, args);
       return { command: MACOS_SEATBELT_EXECUTABLE, args: ["-p", `${shell.profile!}\n${networkRules.join("\n")}`, command, ...args] };
@@ -7921,7 +7921,7 @@ void executedVerificationAttemptOptionFieldsComplete;
 // PPOLL-SANDBOX: the request, the policy and the host variables are read as their owners hold them (sandbox-request.ts).
 // Imports are hoisted; they sit here so the change leaves every earlier line where it was.
 import { ownCopy, ownField } from "./own-fields.js";
-import { childEnvironment, hostVariable, ownFieldOf, ownOptionCopy, ownRunCommand, withoutSearchText, type EveryField } from "./sandbox-request.js";
+import { childEnvironment, hostVariable, isBuiltInSearch, ownFieldOf, ownOptionCopy, ownRunCommand, withoutSearchText, type EveryField } from "./sandbox-request.js"; import { restrictSearchEnvironment, withoutStartupFiles } from "./sandbox-search-process.js";
 import type { FileHandle } from "node:fs/promises";
 
 // Source-root lease parents. Another process that releases its last lease removes the shared parents once they are

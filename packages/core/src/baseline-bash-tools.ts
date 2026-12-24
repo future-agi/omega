@@ -522,7 +522,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           // Prune hidden entries (unless includeHidden) and large ignored directories (unless includeIgnored),
           // so `head` is not starved by `.git` / `node_modules` / `.venv` / `.cache` / build trees.
           engine = "find";
-          const findTarget = path.replace(/\/+$/u, "") || ".";
+          const findTarget = findStart(path);
           const root = searchPathArgument(protection, findTarget);
           // Unconditionally prune `.git` metadata in every search mode (using `[.]git` so no literal `.git`
           // token trips sandbox anti-leak rules) so find_files never traverses or leaks Git internals.
@@ -536,7 +536,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
               : 'cap="$1"; root="${@: -1}"; set -- "${@:2:$#-2}"; find "$root" \\( -name "[.]git" "$@" -o ! -path "$root" -name ".*" -o -name node_modules -o -name __pycache__ -o -name target -o -name dist -o -name build \\) -prune -o -type f -print 2>/dev/null | head -n "$cap"';
           result = await context.sandbox.run({
             command: "bash",
-            args: [bashCommandFlag, root.read + findScript, "find", String(cap * 40), ...(left === undefined ? [] : protectedFindTests(left, findTarget)), ...root.without([findTarget])],
+            args: withSearchText([bashCommandFlag, root.read + findScript, "find", String(cap * 40), ...(left === undefined ? [] : protectedFindTests(left, findTarget)), ...root.without([findTarget])]),
             cwd: baseCwd, ...root.input,
             timeoutMs: findFilesTimeoutMs,
             ...(context.signal !== undefined ? { signal: context.signal } : {}),
