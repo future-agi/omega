@@ -187,6 +187,7 @@ A key can come from four places, and the chat checks them in a fixed order (next
 With no terminal, a ready vendor exits 0, and so do `ollama` and `lmstudio`, with nothing stored. Any other vendor exits 2, naming `omega login <vendor> --api-key --key <key>`, which stores it, and so does every vendor that needs a key with `--add` or `--force`. With either flag, `ollama` and `lmstudio` exit 2 and say how to start their server. Checked first, `--json` or a headless flag such as `--answers` exits 2 and names the answers' `backend` instead. A `--provider` with no name after it exits 2 too.
 
 `OMEGA_MODEL_BASE_URL` and its two companions point `--backend gateway` at any server that speaks OpenAI Chat Completions. `OMEGA_PROVIDERS_FILE` names a file of such servers when you want several, each with its own id. An entry whose `kind` is neither `openai-compatible` nor `anthropic` is skipped as the file loads, with no warning, so its id is then an unknown backend. The Google Cloud variables are read only by `--backend vertex` and by the implicit Vertex AI default described below.
+
 `omega code-worker` reaches such a server with `--base-url`, `--api-key-env` and `--model`, and no `--provider`. Its `--provider` takes only `echo`, `claude-code`, `anthropic`, `openai`, `openai-responses` and `codex`, and any other name exits 2:
 
 <!-- verified-by: packages/cli/src/provider-name-entry-points.test.ts -->
@@ -435,7 +436,7 @@ export OMEGA_MODEL_BASE_URL=http://127.0.0.1:8000/v1 OMEGA_MODEL=qwen3 OMEGA_MOD
 omega chat --backend gateway
 ```
 
-The test runs a scripted model on a loopback port in place of your server, so the chat makes real HTTP requests. Asked to summarize the README, the model called `file_read`, then answered. The script prints the turn's tool results and reply, then what the endpoint received:
+The test runs a scripted model on a loopback port in place of your server, so the requests are real HTTP. Asked to summarize the README, the model called `file_read`, then answered. The script prints the turn's tool results and reply, then what the endpoint received:
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/chat/ch1/local-model.ts timeout=90 -->
 ```text
@@ -452,7 +453,7 @@ The endpoint gets streaming Chat Completions requests with the chat's system pro
 
 `/cost` gives a turn on this backend a dollar figure only when the endpoint reports each call's cost, as the Future AGI gateway does: the chat asks for it with an `x-agentcc-include-metadata: 1` header, and the gateway returns it in US dollars as `agentcc_metadata.cost` in a stream's final chunk, or in an `x-agentcc-cost` header on a reply that is not streamed.
 
-A cost of 0 counts as none, since the gateway writes 0 for a call it did not price. Other turns show `the gateway reported no cost for this call`, not a price looked up by the model's name ([Costs in the terminal chat](../production/cost-and-budgets.md#costs-in-the-terminal-chat); [additional interactive check calls and the `--lean` alternative](index.md#answer-display-and-check-calls)).
+A cost of 0 in a stream's final chunk counts as none: the gateway writes 0 there for a call it did not price. Other turns show `the gateway reported no cost for this call`, not a price looked up by the model's name ([Costs in the terminal chat](../production/cost-and-budgets.md#costs-in-the-terminal-chat); [additional interactive check calls and the `--lean` alternative](index.md#answer-display-and-check-calls)).
 
 To keep several endpoints, each with its own id, list them in a custom providers file named by `OMEGA_PROVIDERS_FILE`. Each entry's `kind` is `openai-compatible` or `anthropic`. Its `apiKeyEnv` names a variable that must be set, even to a dummy value for a server with no auth:
 

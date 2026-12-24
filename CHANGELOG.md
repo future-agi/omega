@@ -129,10 +129,6 @@ omega provider catalog --json
 
 ## Unreleased
 
-### Security
-
-- The Python client (`omega-client`) now bundles a folder by the same rules as `omega deploy`. Secret file names match in any letter case (`.ENV` is left out). The bundle also leaves out secret folders (`.ssh`, `.aws`, `.kube`, `secrets`), credential and Terraform state files, the dotenv file `langgraph.json` names, and paths `.dockerignore` or `.omegaignore` ignore. A bundled file that holds a literal secret stops the bundle unless it is passed in `allow_secret_files`, which `bundle_project` and `DeploymentClient.create_from_directory` now take. A symlinked excluded folder such as `.omega` is left out instead of refused.
-
 ### Docs
 
 - Future AGI tracing sends no prompts, answers or tool input and output unless `OMEGA_FI_CAPTURE_CONTENT=true`. Up to `v1.0.1` content was sent by default; the default is off from `v1.1.0` (`1.2.0` was the first npm release with it off). Upgrade: set `OMEGA_FI_CAPTURE_CONTENT=true` to keep sending content to Future AGI Observe. [Upgrading](docs/public-docs/help/upgrading.md#future-agi-traces-carry-no-content-unless-you-turn-it-on)

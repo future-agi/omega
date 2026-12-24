@@ -24,6 +24,8 @@
  * table (`<!-- fields: Type -->` … `<!-- /fields -->`, scripts/docs/generate-options-tables.mjs):
  * `VertexEmbedderOptions.model` defaults to `"text-embedding-004"` because the code does. The
  * Description cell is TSDoc prose someone wrote, so it is checked like any other text.
+ * Also exempt: CHANGELOG.md (the site's help/changelog), whose release notes name the ended
+ * models Omega moved away from; an ended id still fails on every other page.
  */
 
 import { findRegions } from "../generate-options-tables.mjs";
@@ -56,6 +58,7 @@ export function withoutGeneratedCells(lines) {
 }
 
 export const MODELS_FILE = "examples/docs/_shared/models.ts";
+const RELEASE_NOTES_FILE = "CHANGELOG.md";
 
 const VENDORS = "openai|anthropic|claude|google|gemini|groq|openrouter|xai|grok|deepseek|mistral|bedrock|vertex|ollama";
 export const VENDOR_MODEL = new RegExp(`(?<![\\w.-])(?:${VENDORS}):[A-Za-z0-9][\\w.:/-]*`, "g");
@@ -110,7 +113,7 @@ export const gate = {
     if (source === null) context.note(`${MODELS_FILE} does not exist yet: every model id a page shows is unlisted`);
     const allowed = allowedModelIds(source);
     for (const page of context.pages) {
-      if (page.generated) continue;
+      if (page.generated || page.file === RELEASE_NOTES_FILE) continue;
       const shown = withoutGeneratedCells(page.lines);
       shown.forEach((line, index) => {
         if (page.scan.inComment[index]) return;

@@ -27,6 +27,15 @@ test("model-ids: comments, URLs, link targets and generated pages are not checke
   assert.deepEqual(found(check(root, ["--only", "model-ids"]), "model-ids"), []);
 });
 
+test("model-ids: CHANGELOG.md may name an ended model; the same id still fails on any other page", (t) => {
+  const note = "The default was `deepseek:deepseek-chat`, which DeepSeek has ended; `grok-4` is retired.";
+  const root = tree(t, { [PAGE]: add([note]), "CHANGELOG.md": `# Changelog\n\n${note}\n` });
+  assert.deepEqual(found(check(root, ["--only", "model-ids"]), "model-ids"), [
+    [PAGE, "model-id-unlisted", "deepseek:deepseek-chat"],
+    [PAGE, "model-id-unlisted", "grok-4"]
+  ]);
+});
+
 test("model-ids: a generated fields table's Type and Default cells come from the code; its Description is checked", (t) => {
   const table = [
     "<!-- fields: EmbedderOptions -->",
