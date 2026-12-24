@@ -140,7 +140,7 @@ import { countTurns, listChatSessionSummaries, resolveSessionStorePath, persistT
 import { deleteChatSessionRecord } from "./session-store-v2.js";
 import { removeSessionPrompts } from "./tui/input-history-store.js";
 import { resolveChatStateDirectory } from "./state-directory.js";
-import { liveChatSessionRef, switchLiveChatSession } from "./session-switch.js"; import { saveFailureReason } from "./save-failure.js";
+import { liveChatSessionRef, switchLiveChatSession } from "./session-switch.js"; import { saveFailureReason } from "./save-failure.js"; import { sessionRecordWasDeleted } from "./session-record-recovery.js";
 import type { ChatTerminalInputLayer } from "./terminal-input-layer.js";
 import { resolveNewChatResetTarget, type NewChatResetTarget } from "./new-chat-reset-target.js";
 import type { ChatSessionRealtimeAttachment } from "./session-controls.js";
@@ -1295,7 +1295,7 @@ export function createChatSlashComposition(
       const turnRecords = eraseTurnRecords(event.sessions.map(({ id }) => id), { file: trajectDbBridge.storePath, workspaceRoot: input.workspaceRoot, userId: ownField(input, "userId"), env: io.env ?? process.env, projectId: input.projectId, all: event.all === true, otherSessions: await otherSessionNames({ store: input.sessionStore, projectId: input.projectId, userId: ownField(input, "userId"), workspaceRoot: input.workspaceRoot, env: io.env ?? process.env }), ...(event.openSessions !== undefined ? { openSessions: event.openSessions } : {}) });
       const { removed, ...prompts } = removeSessionPrompts(event.sessions, io.env ?? process.env);
       input.onSessionDeleted?.({ sessionId: event.sessionId, prompts: [...event.sessions.flatMap((session) => session.prompts), ...removed] });
-      if (deleted) {
+      if (deleted || (notRemoved === undefined && sessionRecordWasDeleted(input.sessionStore, deletedRecordId))) { // an id noted as deleted takes no turns, also when it had no record
         const startup = { sessionId: input.sessionId, recordId: input.sessionRecord.id };
         const target = await resolveNewChatResetTarget({
           store: input.sessionStore,

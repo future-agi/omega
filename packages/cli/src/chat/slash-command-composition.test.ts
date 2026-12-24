@@ -38,7 +38,9 @@ import { computeSlashMenus } from "./tui/slash-menu-state.js";
 import { SLASH_NAMES_AFTER_1_9_0, SLASH_NAMES_THAT_RAN_ANOTHER } from "./tui/slash-newer-commands.js";
 import { adoptSavedTranscript, CHAT_TRANSCRIPT_METADATA_KEY, restoreTranscript } from "./session-controls.js";
 import { buildReviewPrompt } from "./prompt-workflow-surface.js";
-import { liveChatSessionRef } from "./session-switch.js";
+import { liveChatSessionRef, switchLiveChatSession } from "./session-switch.js";
+import { ChatSessionStoreV2 } from "./session-store-v2.js";
+import { persistTranscript } from "./session-controls.js";
 import { pendingChatRelaunch, takeChatRelaunch } from "./chat-relaunch.js";
 import { createChatHardBudgetController } from "./hard-budget.js";
 import { CHAT_RESTART_ENV, readRestartNote } from "./restart-note.js";
@@ -3356,6 +3358,52 @@ describe("chat slash-command composition", () => {
         blocker: "needs setup: next action Inspect /fork --json before claiming forked session readiness.",
         last: { available: true },
       },
+    });
+  });
+
+  describe("/delete confirm in a chat that began on a full disk, and so has no record", () => {
+    const setup = async () => {
+      const workspaceRoot = tempWorkspace();
+      const store = new ChatSessionStoreV2(path.join(workspaceRoot, "chat-sessions.json"));
+      const agent = { id: "fixture-agent", name: "Fixture Agent", instructions: "", model: "fixture-model" };
+      const before = [{ role: "user", content: "before" }, { role: "assistant", content: "ok" }];
+      const first = await store.create({ agent, input: { input: "", sessionId: "chat-first", workspaceId: "project-fixture" }, metadata: { chatSessionId: "chat-first", projectId: "project-fixture", transcript: before } });
+      const out = capture();
+      const runtime = createChatSlashComposition({ ...fixtureInput({ out, workspaceRoot }), sessionStore: store, sessionId: "chat-first", sessionRecord: first });
+      switchLiveChatSession(store, { sessionId: "chat-second", recordId: "chat-unsaved-second" });
+      const nextTurnIsSaved = async () => {
+        expect(await persistTranscript(store, first.id, [{ role: "user", content: "after" }, { role: "assistant", content: "ok" }])).toMatchObject({ saved: true });
+        expect((await store.list()).map((record) => record.metadata?.["chatSessionId"]).sort()).toEqual(["chat-first", liveChatSessionRef(store)!.sessionId].sort());
+        expect(await store.get(first.id)).toMatchObject({ metadata: { transcript: before } });
+      };
+      return { store, out, runtime, nextTurnIsSaved };
+    };
+
+    it("saves the later turns in a new chat when there is room again", async () => {
+      const { store, runtime, nextTurnIsSaved } = await setup();
+      await expect(runtime.registry.dispatch("/delete confirm", runtime.context)).resolves.toBe(true);
+      expect(liveChatSessionRef(store)!.recordId).not.toBe("chat-unsaved-second");
+      await nextTurnIsSaved();
+    });
+
+    it("saves the later turns when the disk was still full at the delete", async () => {
+      const { runtime, nextTurnIsSaved } = await setup();
+      const hooks = globalThis as Record<symbol, unknown>, name = Symbol.for("omega.fileStoreLock.hooks");
+      hooks[name] = { beforeTake: () => Promise.reject(Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" })) };
+      try {
+        await expect(runtime.registry.dispatch("/delete confirm", runtime.context)).resolves.toBe(true);
+      } finally {
+        delete hooks[name];
+      }
+      await nextTurnIsSaved();
+    });
+
+    it("stays the same chat when the delete was refused", async () => {
+      const { store, out, runtime } = await setup();
+      store.deleteRecord = () => Promise.reject(Object.assign(new Error("EACCES: permission denied, mkdir"), { code: "EACCES" }));
+      await expect(runtime.registry.dispatch("/delete confirm", runtime.context)).resolves.toBe(true);
+      expect(out.text()).toContain("could not be removed: permission denied (EACCES)");
+      expect(liveChatSessionRef(store)).toEqual({ sessionId: "chat-second", recordId: "chat-unsaved-second" });
     });
   });
 
