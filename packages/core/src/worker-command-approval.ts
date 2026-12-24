@@ -249,10 +249,18 @@ function readsAsDeployment(command: string, depth: number, found?: LineFindings)
     return isDeploymentChange(text, depth + 1, found) || (spaced !== text && isDeploymentChange(spaced, depth + 1, found));
   };
   const assigned = new Map<string, string[]>();
-  const assign = (name: string, value: string): void => {
+  // What each variable holds as the line goes, read from left to right, and every such text put together from others (`x="$n $d"; x+=y`).
+  const latest = new Map<string, string | undefined>(), made = new Map<string, string[]>();
+  const assign = (name: string, value: string, appended?: string): void => {
     const values = assigned.get(name);
     if (values === undefined) assigned.set(name, [value]);
     else values.push(value);
+    const before = appended === undefined ? "" : latest.has(name) ? latest.get(name) : "", added = appended ?? value;
+    const text = /[$`]/.test(added) ? filledIn(added, (other) => [latest.get(other) ?? []].flat())[0] : added;
+    if (before !== undefined && text !== undefined) spendShellReading(before.length + text.length);
+    const whole = before === undefined || text === undefined || /[$`]/.test(text) ? undefined : before + text;
+    latest.set(name, whole);
+    if (whole !== undefined && whole !== value) made.set(name, [...(made.get(name) ?? []), whole]);
   };
   const fed = new Set<string>();
   for (const [, name, value] of command.matchAll(PLAIN_DEFAULT)) assign(name!, value!);
@@ -265,7 +273,8 @@ function readsAsDeployment(command: string, depth: number, found?: LineFindings)
       if (match === null) continue;
       const value = text.slice(match[0].length);
       if (script(value)) return true;
-      assign(match[1]!, match[2] !== undefined || match[3] === "+" ? "$" : value); // an element or an appended value is not the whole value
+      if (match[2] === undefined && match[3] === "+") assign(match[1]!, "$", value);
+      else assign(match[1]!, match[2] !== undefined ? "$" : value); // an element or an appended value is not the whole value
     }
     // `printf -v c FORMAT …` (or `-vc`) sets c to text the line spells, through the format's escapes and its arguments.
     const option = literals[0] === "printf" ? /^-v(.*)$/s.exec(literals[1] ?? "") : null;
@@ -325,10 +334,27 @@ function readsAsDeployment(command: string, depth: number, found?: LineFindings)
     return plain;
   };
   /** Each plain value the line shows for a variable, whatever else may set it. */
-  const shownValues = (name: string): string[] => (assigned.get(name) ?? []).flatMap((value) => {
+  const plainlyShown = (name: string): string[] => (assigned.get(name) ?? []).flatMap((value) => {
     const whole = /^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$/.exec(value)?.[1];
     return whole !== undefined ? plainValues(whole) ?? [] : /[$`]/.test(value) ? [] : [value];
   });
+  /** The same with the texts put together from other variables, in the line's order and, four deep, in any (a function, a loop). */
+  const shown = new Map<string, string[]>();
+  const shownValues = (name: string, seen = 0): string[] => {
+    const key = `${seen} ${name}`;
+    let values = shown.get(key);
+    if (values === undefined) {
+      const composed = seen > 3 ? [] : (assigned.get(name) ?? []).flatMap((value) => /[$`]/.test(value) ? filledIn(value, (other) => shownValues(other, seen + 1)) : []);
+      values = [...new Set([...plainlyShown(name), ...(made.get(name) ?? []), ...composed.filter((text) => !/[$`]/.test(text))])];
+      shown.set(key, values);
+    }
+    return values;
+  };
+  /** A text as each script it may be; past the limit of {@link filledIn}, by the plain values and by the last ones. */
+  const scriptsOf = (text: string): string[] => {
+    const all = filledIn(text, shownValues);
+    return all.length > 0 ? all : [...filledIn(text, plainlyShown), ...filledIn(text, (name) => [latest.get(name) ?? []].flat())];
+  };
   // The words a command runs for each value its variables may hold, when every word it does not spell is text and
   // `${NAME}` reads of plain values; an unquoted read splits on whitespace (`FLAGS='-v -x'; pytest $FLAGS`).
   const spelled = ({ texts, literals, splits }: OmegaShellCommandWordDetails): string[][] | undefined => {
@@ -357,7 +383,23 @@ function readsAsDeployment(command: string, depth: number, found?: LineFindings)
   const readsLine = (text: string): boolean => reads(text).some((name) => assigned.has(name));
   if (setsNamesItUses(command, commands, readsLine, (name) => assigned.get(name)?.some((value) => /[=`]|\$\(/.test(value)) === true, resolve)) return true;
   const renames = found?.renames;
-  const launches = (word: string | undefined, runtime: boolean): boolean => isOmegaLauncher(word, runtime) || (word !== undefined && renames?.launchers.has(word) === true);
+  const launches = (word: string | undefined, runtime: boolean): boolean => isOmegaLauncher(word, runtime) || (word !== undefined && renames !== undefined && (renames.launchers.has(word) || (renames.copies.size > 0 && renames.copies.has(baseName(word)))));
+  // The launcher's own file as a copy names it: by its path, by a variable's, or as what a lookup prints (`$(command -v omega)`).
+  let looksUp: boolean | undefined;
+  // A path as the line shows it. Only its end tells whose it is, so a value counts with what it leaves open (`o=$PWD/bin/omega; cp $o x`).
+  const pathsOf = (text: string): string[] => {
+    const paths = new Set([text]);
+    for (let round = 0, before = 0; round < 3 && paths.size > before && paths.size <= 64; round++) {
+      before = paths.size;
+      for (const path of [...paths]) for (const filled of filledIn(path, (name) => assigned.get(name) ?? [])) paths.add(filled);
+    }
+    return [...paths];
+  };
+  const isOwnFile = (text: string): boolean => {
+    const paths = pathsOf(text);
+    return paths.some((path) => isOwnProgram(path) || renames?.copies.has(baseName(path)) === true)
+      || ([...paths, ...reads(text).flatMap((name) => assigned.get(name) ?? [])].some((value) => /\$\(…\)|`/.test(value)) && (looksUp ??= commands.some(looksUpOwnProgram)));
+  };
   const deploys = (word: string | undefined): boolean => word?.toLowerCase() === "deploy" || (word !== undefined && renames?.words.has(word) === true);
   let exemptSeen = false;
   for (const lexed of commands) {
@@ -366,6 +408,7 @@ function readsAsDeployment(command: string, depth: number, found?: LineFindings)
     const literals = lexed.literals.map((literal, index) => literal ?? resolve(lexed.texts[index]!, lexed.splits[index] === true, prints ? false : hidden));
     const words = { ...lexed, literals };
     if (found !== undefined && noteRenames(words, found.renames, renameReader(readsLine))) found.programSearch = true;
+    if (found !== undefined) noteCopies(words, found.renames.copies, isOwnFile, pathsOf);
     const { texts, splits } = words;
     let spells: boolean | undefined; // a guess about unknown words holds unless the command's words, spelled out, show no deploy
     const spellsDeploy = (): boolean => spells ??= spelled(lexed)?.every((argv) => !isDeploymentChange(formatOmegaShellArgv(argv), depth + 1, found)) !== true;
@@ -389,7 +432,7 @@ function readsAsDeployment(command: string, depth: number, found?: LineFindings)
         if (literals[i] === undefined) {
           const glob = (index: number): boolean => literals[index] === undefined && !/[$`]|<\(/.test(texts[index] ?? "$");
           if (deploys(literals[sub])) return true;
-          if (INPUT_RUNNERS.has(program) && filledIn(texts[i]!, shownValues).some((filled) => isOmegaLauncher(filled, runtime))) return true;
+          if (INPUT_RUNNERS.has(program) && scriptsOf(texts[i]!).some((filled) => isOmegaLauncher(filled, runtime))) return true;
           if (((splits[i] === true && splitsLine(texts[i]!))
             || (unknownSub && (glob(i) || glob(sub) || fromLine(texts[i]) || fromLine(texts[sub])))) && spellsDeploy()) return true;
           continue;
@@ -410,9 +453,9 @@ function readsAsDeployment(command: string, depth: number, found?: LineFindings)
     if (texts.some((text) => spellsDeploymentChange(text) || script(text))) return true;
     // A script put together from values the line shows: `n=omega; d=deploy; sh -c "$n $d"`.
     const scripts = TEXT_PROGRAMS.has(program) && texts.length > 2 ? [...texts, texts.slice(1).join(" ")] : texts; // what it prints is one text
-    if (assigned.size > 0 && scripts.some((text, index) => lexed.literals[index] === undefined && filledIn(text, shownValues).some((filled) => script(filled)))) return true;
+    if (assigned.size > 0 && scripts.some((text, index) => lexed.literals[index] === undefined && scriptsOf(text).some((filled) => script(filled)))) return true;
   }
-  if (assigned.size > 0 && inputs.some((text) => filledIn(text, shownValues).some((filled) => script(filled)))) return true;
+  if (assigned.size > 0 && inputs.some((text) => scriptsOf(text).some((filled) => script(filled)))) return true;
   if (!spellsDeploymentChange(command)) return false;
   // On a plain line every `omega deploy` in the text is one of the commands read above.
   return !(exemptSeen && !anomalies && !/[`$]|[<>]\(|<</.test(command));
@@ -533,7 +576,7 @@ export function classifyOmegaCommandRisk(rawCommand: string): OmegaCommandRiskAs
   const command = stripQuotedDataHeredocBodies(rawCommand);
   const factors: string[] = [];
   let level: OmegaCommandRiskLevel = "low";
-  const found: LineFindings = { programSearch: false, renames: { launchers: new Set(), unknown: new Set(), words: new Set(), any: false } }, deployment = withinOwnShellReadBudget(new ShellReadBudget(command.length),
+  const found: LineFindings = { programSearch: false, renames: { launchers: new Set(), unknown: new Set(), copies: new Set(), words: new Set(), any: false } }, deployment = withinOwnShellReadBudget(new ShellReadBudget(command.length),
     () => isDeploymentWithRenames(command, found) ? "deployment_change" : undefined, () => TOO_LARGE_TO_GRADE);
   const movesSearch = found.programSearch && ratesStartedNames(); if (deployment !== undefined || movesSearch) {
     factors.push(...(deployment !== undefined ? [deployment] : []), ...(movesSearch ? ["env_command_injection"] : []));
@@ -1188,7 +1231,7 @@ function globMatches(glob: string, text: string): boolean {
 }
 // The readers of a line's raw text; at the end so that no line above moves (the docs cite this file by line number).
 import { ratesStartedNames } from "./confined-line.js";
-import { SHELL_DECLARATIONS, declarationWord, evalSets, noteRenames, setsUnseenNames, substitutesOnlyFiles, type ShellRenameReader, type ShellRenames } from "./shell-line-meanings.js";
+import { SHELL_DECLARATIONS, declarationWord, evalSets, noteCopies, noteRenames, setsUnseenNames, substitutesOnlyFiles, type ShellRenameReader, type ShellRenames } from "./shell-line-meanings.js";
 import { replaceInnermostExtglobs, spellsDeploymentChange } from "./shell-pattern-readers.js";
 
 /** Every character of a glob but `*` stands for one of the word's, so a glob with more of them than each word has matches none. */
@@ -1214,10 +1257,20 @@ function renameReader(readsLine: (text: string) => boolean): ShellRenameReader {
   };
 }
 
+/** Whether a path is the launcher's own program: `omega`, or a package's entry in a folder of that name. */
+function isOwnProgram(path: string): boolean {
+  return isOmegaLauncher(path, false) && (/^omega/.test(baseName(path)) || /(?:^|\/)@?omega\//i.test(path));
+}
+
+/** Whether a command prints where the launcher is: `command -v omega`, `which omega`, `realpath ./bin/omega`. */
+function looksUpOwnProgram({ literals }: OmegaShellCommandWordDetails): boolean {
+  return /^(?:command|which|type|whereis|realpath|readlink|hash)$/.test(literals[0] ?? "") && literals.some((word, index) => index > 0 && word !== undefined && isOwnProgram(word));
+}
+
 /** {@link isDeploymentChange}, read again while the line gives further names to other programs: a use may come first (a loop). */
 function isDeploymentWithRenames(command: string, found: LineFindings): boolean {
   const { renames } = found;
-  const known = (): number => renames.launchers.size + renames.unknown.size + renames.words.size + (renames.any ? 1 : 0);
+  const known = (): number => renames.launchers.size + renames.unknown.size + renames.copies.size + renames.words.size + (renames.any ? 1 : 0);
   for (let before = -1; before !== known();) {
     before = known();
     if (isDeploymentChange(command, 0, found)) return true;
@@ -1234,8 +1287,14 @@ function filledIn(text: string, shownValues: (name: string) => string[]): string
   for (const name of names) {
     const values = [...new Set(shownValues(name))];
     if (values.length === 0 || filled.length * values.length > 64) return [];
-    spendShellReading(filled.length * values.length * text.length);
-    filled = filled.flatMap((one) => values.map((value) => one.replaceAll(`\${${name}}`, () => value)));
+    const read = `\${${name}}`;
+    filled = filled.flatMap((one) => {
+      const parts = one.split(read);
+      return values.map((value) => {
+        spendShellReading(one.length + (parts.length - 1) * value.length); // before the text is made: values of values grow fast
+        return parts.join(value);
+      });
+    });
   }
   return filled;
 }

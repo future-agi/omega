@@ -1,5 +1,5 @@
 import { planTerminalExecCommand } from "@omega/core";
-import { hasHiddenApprovalText } from "./terminal-text-sanitizer.js";
+import { hasHiddenApprovalText } from "./terminal-text-sanitizer.js"; import { SessionToolApprovals } from "./session-tool-approvals.js";
 import { formatChatEmptyStateReceipt } from "./empty-state-next-steps.js";
 import {
   canonicalChatEffortMode,
@@ -157,7 +157,7 @@ export interface ChatOperatorState extends MutableChatEffortPosture {
   activeAgent: string | undefined;
   sideNotes: string[];
   feedbackItems: ChatFeedbackItem[];
-  approvedCommandPrefixes: string[];
+  approvedCommandPrefixes: string[]; approvedToolCalls: SessionToolApprovals; // the other tool calls allowed with "session"; never saved
   /**
    * GATE-CT-018 — the workspace paths this conversation has DECLINED a write to, absolute. It lives
    * on the session state rather than inside the approval handler's closure because the handler is
@@ -251,7 +251,7 @@ export function createDefaultChatOperatorState(): ChatOperatorState {
     activeAgent: undefined,
     sideNotes: [],
     feedbackItems: [],
-    approvedCommandPrefixes: [],
+    approvedCommandPrefixes: [], approvedToolCalls: new SessionToolApprovals(),
     declinedWritePaths: [],
     extraReadDirs: [],
     extraWritableDirs: [],

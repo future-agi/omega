@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,11 +10,11 @@ import {
   readChatModelMemory,
   refuseEnvKey,
   rememberEnvKey,
-  storedChatChoice,
   storedChatChoiceLine,
   withoutProviderKeys,
   withoutRefusedEnvKeys,
 } from "../chat/unnamed-model.js";
+import { chatCommand } from "../chat-command.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
 import { OmegaConnectStore } from "../connect/store.js";
 import {
@@ -24,6 +24,7 @@ import {
   ENV_KEY_UNSEEN_MS,
   envKeyQuestion,
   envKeyToAsk,
+  noteClosedSavedKeys,
 } from "./env-key-question.js";
 
 const scratch = mkdtempSync(path.join(tmpdir(), "omega-env-key-question-"));
@@ -100,15 +101,22 @@ describe("who is asked about a key in the environment", () => {
     expect(await ask(place({ OPENAI_API_KEY: " ", OLLAMA_API_KEY: "local" }))).toBeUndefined();
   });
 
-  it("a yes is remembered for that variable: not asked again, used at a terminal, and never by a script", async () => {
+  it("not when the saved keys can not be read: a yes would only end the start", async () => {
+    const at = place();
+    mkdirSync(path.join(at.home, "connect.json"));
+    expect(await ask(at)).toBeUndefined();
+    expect(await ask(at, ["--no-tui"])).toBeUndefined();
+  });
+
+  it("a yes is remembered for that variable: not asked again, and used where nothing else is named", async () => {
     const at = place();
     expect(rememberEnvKey(at.env, "OPENAI_API_KEY")).toBe(true);
     expect(await ask(at)).toBeUndefined();
     expect(storedChatChoiceLine((await personChatChoice([], at.env))!, "gpt")).toBe(
       "Using OpenAI (gpt) with the key in OPENAI_API_KEY.",
     );
-    expect(await storedChatChoice([], at.env)).toBeUndefined();
     expect(await personChatChoice(["--backend", "echo"], at.env)).toBeUndefined();
+    expect(await personChatChoice(["--backend=--groq"], at.env)).toBeUndefined();
     const other = {
       ...at,
       env: { ...at.env, OPENAI_API_KEY: undefined, GROQ_API_KEY: "fake-groq" },
@@ -139,10 +147,12 @@ describe("who is asked about a key in the environment", () => {
     refuseEnvKey(at.env, "OPENAI_API_KEY");
     refuseEnvKey(at.env, "ANTHROPIC_API_KEY");
     expect(optionsWithoutRefusedKeys(options, at.env)).toEqual([
-      { vendor: "openai", configured: false, via: "none" },
+      { vendor: "openai", configured: false, via: "none", keyRefused: true },
       options[1],
       options[2],
     ]);
+    // The provider that this chat runs on because it was named stays ready.
+    expect(optionsWithoutRefusedKeys(options, at.env, ["openai", undefined])).toEqual(options);
   });
 
   it("a launch on no provider fetches its model list without any provider key, and with everything else", () => {
@@ -156,6 +166,70 @@ describe("who is asked about a key in the environment", () => {
     expect(envKeyQuestion({ vendor: "openai", envVar: "OPENAI_API_KEY" }, env)).toContain(
       "Use OpenAI at proxy.example.com (",
     );
+  });
+});
+
+describe("a chat with no model whose saved keys can not be read", () => {
+  const note = async (at: ReturnType<typeof place>) => {
+    let stderr = "";
+    const closed = await noteClosedSavedKeys({
+      env: at.env,
+      stderr: { write: (text: string) => ((stderr += text), true) },
+    });
+    return { closed, stderr };
+  };
+
+  it("says nothing when the file is missing or can be read", async () => {
+    const at = place();
+    expect(await note(at)).toEqual({ closed: false, stderr: "" });
+    writeFileSync(path.join(at.home, "connect.json"), "{}", { mode: 0o600 });
+    expect(await note(at)).toEqual({ closed: false, stderr: "" });
+  });
+
+  it("names the file, the reason and the way out in one line", async () => {
+    const broken = place();
+    const file = path.join(broken.home, "connect.json");
+    writeFileSync(file, "{", { mode: 0o600 });
+    const { closed, stderr } = await note(broken);
+    expect(closed).toBe(true);
+    expect(stderr).toBe(
+      `omega chat: your saved keys in ${file} cannot be read, so no AI model can be connected. Could not read ${file}: it is not valid JSON. Fix or remove the file to recover.\n`,
+    );
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "also for a mode others can read, and a file in place of the home",
+    async () => {
+      const open = place();
+      writeFileSync(path.join(open.home, "connect.json"), "{}");
+      chmodSync(path.join(open.home, "connect.json"), 0o644);
+      expect((await note(open)).stderr).toMatch(/mode 644.*chmod 600 .*connect\.json`\n$/u);
+      const taken = place();
+      rmSync(taken.home, { recursive: true });
+      writeFileSync(taken.home, "");
+      expect((await note(taken)).stderr).toMatch(
+        /A file is in the place of a folder in this path: move it away\.\n$/u,
+      );
+    },
+  );
+
+  it("the chat goes on with the offline echo", async () => {
+    const at = place();
+    writeFileSync(path.join(at.home, "connect.json"), "{", { mode: 0o600 });
+    let stdout = "";
+    let stderr = "";
+    const exitCode = await chatCommand(["--workspace", at.workspace], {
+      env: at.env,
+      stdin: (async function* () {
+        yield "hello there";
+      })(),
+      stdout: { write: (text: string) => ((stdout += text), true) },
+      stderr: { write: (text: string) => ((stderr += text), true) },
+      isTty: false,
+    });
+    expect(exitCode).toBe(0);
+    expect(stdout).toContain("Echo: hello there");
+    expect(stderr.match(/your saved keys in/gu)).toHaveLength(1);
   });
 });
 

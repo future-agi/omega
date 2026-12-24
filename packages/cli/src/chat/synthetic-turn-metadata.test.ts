@@ -11,6 +11,7 @@ import {
   RuntimeContextManager,
   ToolRegistry,
   defineTool,
+  isPinnedSummaryMessage,
   type AgentSpec,
   type Message,
   type ModelProvider,
@@ -171,13 +172,12 @@ describe("CLI synthetic user rows carry omegaSyntheticTurn metadata", () => {
         stdin: scripted([...lines, "/exit"])
       });
     };
-    // The context manager keeps the first conversation turn as the goal when it leaves older turns out.
+    // The summary is pinned for the request, so it stays when the context manager leaves older turns out.
     const expectSummaryKept = (): void => {
       const messages = provider.turnRequests.at(-1)!.messages;
-      expect(textOf(messages[1]), buffer.join("")).toContain("[ANCHOR:GOAL] [Earlier conversation summary");
       const rows = messages.filter((message) => textOf(message).startsWith("[Earlier conversation summary"));
-      expect(rows).toHaveLength(1);
-      expect(rows[0]!.metadata?.omegaSyntheticTurn).toBeUndefined();
+      expect(rows, buffer.join("")).toHaveLength(1);
+      expect(isPinnedSummaryMessage(rows[0]!)).toBe(true);
     };
 
     await open([...TURNS, "/compact --keep-recent 2", "cobalt after"]);

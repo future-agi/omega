@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { createRedGreenEvidenceTracker, shellCommandMutates, type RedGreenToolResult } from "./red-green-evidence.js";
+import { isTestCommandPiece } from "./red-green-invocation.js";
+import { workspaceMutation } from "./red-green-mutation.js";
+import { shellCommandIsReadOnly } from "./red-green-shell.js";
 
 /** A `shell` result exactly as the baseline bash tool returns it (a failing command is still `ok`). */
 function shell(command: string, exitCode: number): RedGreenToolResult {
@@ -91,6 +94,25 @@ describe("red→green is withdrawn when the turn touches what the verdict rests 
     expect(turn("node calc.test.js", [shell("sed -i 's/5/6/' calc.test.js && node calc.test.js", 0)]).voided()?.reason).toBe("reproducer-file");
   });
 
+  it("a unified diff names its files however the header lines end, and no file when a path holds a space", () => {
+    const diff = (path: string, end: string): string => `--- a/${path}${end}\n+++ b/${path}${end}\n@@ -1 +1 @@\n-1\n+2\n`;
+    const patch = (text: string): RedGreenToolResult => ({ name: "apply_patch", ok: true, arguments: { patch: text }, content: {} });
+    for (const end of ["", " ", "\r"]) {
+      expect(turn("npm test", [patch(diff("src/a.ts", "") + diff("tests/x.test.ts", end))]).voided(), JSON.stringify(end)).toEqual({ reason: "test-file", path: "tests/x.test.ts" });
+    }
+    expect(turn("npm test", [patch(diff("src/a.ts", "").replaceAll("\n", "\r\n"))]).evidence()).toBeDefined();
+    expect(workspaceMutation(patch(diff("web app/tests/sum.test.ts", "")))).toEqual({ paths: [], unwitnessed: true });
+    expect(workspaceMutation(patch(`${diff("src/a.ts", "")}--- tests for this query\n`))?.paths).toEqual(["src/a.ts", "src/a.ts"]);
+  });
+
+  it("a find that deletes on its next line voids it", () => {
+    for (const writer of ["find src \\\n-delete", "find . -name '*.txt' \\\n-exec rm {} +"]) {
+      const tracker = turn("npm test", [editFile("calc.js"), shell(writer, 0)]);
+      expect(tracker.evidence(), writer).toBeUndefined();
+      expect(tracker.voided()?.reason, writer).toBe("unwitnessed-mutation");
+    }
+  });
+
   it("a mutation the turn could not see (a delegate, an MCP writer, an unnamed edit) voids it", () => {
     for (const unseen of [
       { name: "delegate_to_society", ok: true, readOnly: false, content: { summary: "done" } },
@@ -156,6 +178,35 @@ describe("red→green is withdrawn when the turn touches what the verdict rests 
 });
 
 describe("shellCommandMutates (post-test writers)", () => {
+  it("flags a find that deletes or runs a command after a path, a prefix or another find", () => {
+    for (const writer of [
+      "./findutils/bin/find . -name '*.snap' -delete",
+      "sudo /opt/findutils/find src -name '*.js' -exec rm {} +",
+      "time findx find src -delete",
+      "find src \\\n-delete",
+    ]) expect(shellCommandMutates(writer), writer).toBe(true);
+    for (const reader of ["shasum", "sha512sum"]) {
+      expect(shellCommandMutates(`find . -name '*.js' -exec ${reader} {} +`), reader).toBe(false);
+    }
+  });
+
+  it("reads a quoted `>` after an unmatched quote as text", () => {
+    for (const reader of ["# don't touch\ngrep \"a > b\" src", "echo it\\'s \"a > b\""]) {
+      expect(shellCommandMutates(reader), reader).toBe(false);
+    }
+  });
+
+  it("does not take two joined redirects for a read-only command", () => {
+    expect(shellCommandIsReadOnly("ls 2>/dev/null", () => false)).toBe(true);
+    expect(shellCommandIsReadOnly("ls 2>/dev/null1>&2", () => false)).toBe(false);
+  });
+
+  it("does not take a redirect joined to a word for a test run", () => {
+    expect(isTestCommandPiece("jest 2>&1")).toBe(true);
+    expect(isTestCommandPiece("jest2>&1")).toBe(false);
+    expect(isTestCommandPiece("pytest -k foo1>&2")).toBe(false);
+  });
+
   it("flags formatters, fixers and package managers, and leaves their check modes alone", () => {
     for (const writer of ["npx prettier --write src", "eslint --fix .", "black .", "isort src", "ruff format", "rustfmt src/main.rs", "npm install", "yarn add left-pad", "poetry add requests"]) {
       expect(shellCommandMutates(writer), writer).toBe(true);

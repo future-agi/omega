@@ -4,6 +4,10 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { execGit } from "./git-exec.js";
 
+vi.mock("./windows-access-rights.js", () => ({
+  windowsSystemDirectory: () => process.env.TEST_SYSTEM_DIRECTORY,
+}));
+
 describe("execGit", () => {
   const platform = process.platform;
   const root = mkdtempSync(path.join(tmpdir(), "omega-git-exec-"));
@@ -27,16 +31,16 @@ describe("execGit", () => {
         `#!/bin/sh\necho $$ > '${root}/started'\nexec sleep 60\n`,
         { mode: 0o755 },
       );
-      vi.stubEnv("SystemRoot", root);
+      vi.stubEnv("TEST_SYSTEM_DIRECTORY", path.join(root, "System32"));
       vi.stubEnv("PATH", `${root}:${process.env.PATH}`);
       Object.defineProperty(process, "platform", { value: "win32" });
       const stop = new AbortController();
-      const call = execGit(["status"], { cwd: root, timeoutMs: 30_000, signal: stop.signal });
+      const call = execGit(["version"], { cwd: root, timeoutMs: 30_000, signal: stop.signal });
       await vi.waitFor(() =>
         expect(readFileSync(path.join(root, "started"), "utf8")).toMatch(/^\d+\n$/u),
       );
       stop.abort();
-      await expect(call).rejects.toThrow("stopped — git status");
+      await expect(call).rejects.toThrow("stopped — git version");
       expect(readFileSync(path.join(root, "ended"), "utf8")).toBe(
         `/pid ${readFileSync(path.join(root, "started"), "utf8").trim()} /T /F\n`,
       );

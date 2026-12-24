@@ -79,6 +79,33 @@ describe("notification text is masked before it leaves the chat", () => {
     for (const named of [`deploy --password ${id}`, `API_TOKEN=${id} deploy`]) {
       for (const text of both(named)) expect(text).not.toContain(id);
     }
+    const password = ["myLong", "PassWord12"].join("");
+    for (const place of [
+      "mysql -p X", "mysql -pX", "sshpass -p 'X' ssh host", "docker login -u me -p X", "redis-cli -a X", "curl -u me:X https://x.example",
+      "echo the password is X", 'curl -H "Cookie: theme=dark; session=X"', 'curl -H "X-Auth: X"', "curl https://x.example/?code=X", "curl 'https://x.example/?a=1&sig=X'",
+      "echo your sign-in code is X", "echo code: X",
+    ]) {
+      for (const hidden of [id, password]) {
+        // `-p` written together with an id is no id any more, and is hidden as a generated-looking run.
+        for (const text of both(place.replace(/X(?!-)/, hidden))) expect(text, place).not.toContain(hidden);
+      }
+    }
+    // A key joined to an id, the usual form of a token.
+    const key = ["Hq4zN8wR2t", "Y6uP3sD7fG1"].join("");
+    for (const place of ["curl https://x.example/?code=", 'curl -H "X-Auth: ', 'curl -H "Cookie: session=', "mysql -p ", "curl -u me:", "echo the password is ", "echo your code is "]) {
+      for (const joiner of [".", "_", "-", "/"]) {
+        for (const text of both(`${place}${id}${joiner}${key}`)) {
+          expect(text, place + joiner).not.toContain(key);
+          expect(text, place + joiner).not.toContain(id);
+        }
+      }
+    }
+    for (const place of ["echo '**Password:** X'", "echo 'the password for the shop is `X`'", "echo api key: X", "openssl enc -k pass:X", 'curl -H "Cookie: X"', "echo sid=X"]) {
+      for (const text of both(place.replace("X", password))) expect(text, place).not.toContain(password);
+    }
+    for (const place of [`grep -rn the code ${name} src`, `echo exit code: ${name}`, `open https://x.example/log?run=${id}`]) {
+      for (const text of both(place)) expect(text).toContain(place);
+    }
     // Only the whole id: longer, in lower case, or with a letter that such ids never use, it reads as a key. So does a
     // name with a long number that is no date.
     for (const run of [`${id}C`, id.toLowerCase(), id.replace("Q", "U"), "billingRefactor48213977"]) {

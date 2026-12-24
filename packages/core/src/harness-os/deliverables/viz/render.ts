@@ -16,6 +16,7 @@
  * All spec text is escaped (model-derived, untrusted).
  */
 
+import { notesHtml } from "../facts.js";
 import { renderChartSvg } from "./charts.js";
 import { renderVizBoardSvg } from "./board-svg.js";
 import { escapeXml, formatValue } from "./format.js";
@@ -43,7 +44,7 @@ export function renderVizHtml(spec: VizSpec, options: VizRenderOptions = {}): st
 <main class="viz-root" role="main">
   <header class="viz-head">
     <h1 class="viz-title">${escapeXml(spec.title)}</h1>
-    ${spec.subtitle !== undefined ? `<p class="viz-sub">${escapeXml(spec.subtitle)}</p>` : ""}
+    ${spec.subtitle !== undefined ? `<p class="viz-sub">${escapeXml(spec.subtitle)}</p>` : ""}${notesHtml(spec)}
   </header>
   ${kpis}
   <section class="viz-grid" data-cols="${cols}">

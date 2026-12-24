@@ -5,7 +5,12 @@ import {
   type ModelCallContext,
   type ModelCallPricing,
 } from "./model-call-meter.js";
-import { ownModelPriceCommand, ownPriceTargets, type OwnPriceTarget } from "./own-model-price.js";
+import {
+  ownModelFileBroken,
+  ownModelPriceCommand,
+  ownPriceTargets,
+  type OwnPriceTarget,
+} from "./own-model-price.js";
 import {
   CHAT_NO_LIST_PRICE,
   chatListPricedModels,
@@ -151,7 +156,10 @@ function waysToAPrice(target: OwnPriceTarget | undefined, reason: string): strin
   const shown = priced.slice(0, 5).join(", ") + (priced.length > 5 ? ` and ${priced.length - 5} more` : "");
   return (
     `\n  ${target.vendor} models with a list price: ${priced.length === 0 ? "none" : shown}` +
-    `\n  Your own price: ${ownModelPriceCommand(target.vendor, target.model)}`
+    (ownModelFileBroken()
+      ? "\n  Correct your own models.json first: `omega models validate` names the error. Then set your own price:"
+      : "\n  Your own price:") +
+    ` ${ownModelPriceCommand(target.vendor, target.model)}`
   );
 }
 

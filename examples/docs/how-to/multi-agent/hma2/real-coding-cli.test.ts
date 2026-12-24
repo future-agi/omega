@@ -2,18 +2,22 @@
 // `exec --sandbox workspace-write -` and the task on stdin; secretEnv passes OPENAI_API_KEY and
 // nothing else from the parent; confineShell asks for OS confinement.
 import assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join, sep } from "node:path";
+import { delimiter, dirname, join, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { codex, confined, main } from "./real-coding-cli.ts";
 
-/** A stand-in for the real CLI: records its arguments, stdin and two variables, then edits a file. */
+/**
+ * A stand-in for the real CLI: records its arguments, stdin and two variables, then edits a file.
+ * It lies beside this file, because a confined command on Linux has a /tmp of its own.
+ */
 function standIn(): string {
-  const bin = realpathSync(mkdtempSync(join(tmpdir(), "omega-fake-codex-")));
+  const bin = realpathSync(mkdtempSync(join(dirname(fileURLToPath(import.meta.url)), ".omega-fake-codex-")));
   const script = [
     "#!/usr/bin/env node",
-    "const fs = require('node:fs');",
+    "import fs from 'node:fs';",
     "let task = '';",
     "process.stdin.on('data', (chunk) => (task += chunk));",
     "process.stdin.on('end', () => {",
@@ -61,7 +65,8 @@ test("a supervised run passes the task on stdin, the key, and none of the other 
     OPENAI_API_KEY: process.env.OPENAI_API_KEY,
     OTHER_TOKEN: process.env.OTHER_TOKEN
   };
-  process.env.PATH = `${standIn()}${delimiter}${saved.PATH ?? ""}`;
+  const bin = standIn();
+  process.env.PATH = `${bin}${delimiter}${saved.PATH ?? ""}`;
   process.env.OPENAI_API_KEY = "placeholder-key";
   process.env.OTHER_TOKEN = "must-not-leak";
   try {
@@ -75,6 +80,7 @@ test("a supervised run passes the task on stdin, the key, and none of the other 
       other: null
     });
   } finally {
+    rmSync(bin, { recursive: true, force: true });
     for (const [name, value] of Object.entries(saved)) {
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;

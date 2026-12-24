@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, readFileSync, rmdirSync, writeFileSync, rmSync }
 import path from "node:path";
 import type { JsonObject } from "@omega/core";
 import { afterEach, expect, it, vi } from "vitest";
+import { recordDirectoryTrustDecision } from "../directory-trust.js";
 import type { ScheduledTask } from "../scheduler.js";
 import { FileScheduledTaskStore, resolveScheduledTaskStorePath } from "../scheduler-store.js";
 import { ChatApp } from "./App.js";
@@ -65,11 +66,15 @@ async function workspaceWith(tasks: readonly ScheduledTask[]) {
   return { root, file, saved };
 }
 
-async function openWindow(root: string, prepare?: (provider: ContextPressureProvider) => void) {
+async function openWindow(
+  root: string,
+  prepare?: (provider: ContextPressureProvider) => void,
+  trusted = true,
+) {
   const { controller, provider } = await createPressureController({
     autoFold: false,
     workspaceRoot: root,
-    trusted: true,
+    trusted,
   });
   prepare?.(provider);
   controller.setWorkflowMode?.("direct");
@@ -401,4 +406,59 @@ it("does nothing on a yes that cannot be saved", async () => {
   rmdirSync(`${file}.lock`);
   await vi.waitFor(() => expect(window.sent().length).toBeGreaterThan(1), WAIT);
   expect(existsSync(path.join(root, "out.txt"))).toBe(false);
+}, 60_000);
+
+const decide = (workspaceRoot: string, decision: "trusted" | "reduced"): void =>
+  void recordDirectoryTrustDecision({
+    workspaceRoot,
+    decision,
+    sessionId: "test",
+    env: process.env,
+  });
+
+it.each([
+  ["trusted", false],
+  ["no longer trusted", true],
+] as const)(
+  "a task whose card was open when the folder was %s is not run again by the next window",
+  async (_name, trustedBefore) => {
+    const { root, saved } = await workspaceWith([]);
+    const window = await openWindow(root, writesFirst, trustedBefore);
+    const { id } = await window.controller.scheduleTask!({
+      prompt: "Write it once.",
+      trigger: { kind: "once", at: 1 },
+    });
+    await vi.waitFor(() => expect(cardOpen(window)).toBe(true), WAIT);
+    decide(root, trustedBefore ? "reduced" : "trusted");
+    await sleep(2_500); // the next tick goes on with another store
+    expect(saved(id)?.takenBy).toMatchObject([{ asking: true }]);
+    await sleep(1_500);
+    window.stdin.write("\u001b"); // no
+    await vi.waitFor(() => expect(saved(id)).not.toHaveProperty("takenBy"), WAIT);
+    window.controller.stop();
+    const next = await openWindow(root);
+    await sleep(8_000); // also after the pause for another window's task
+    expect(next.sent()).toEqual([]);
+    expect(next.screen()).not.toContain("scheduled task");
+    expect(existsSync(path.join(root, "out.txt"))).toBe(false);
+  },
+  60_000,
+);
+
+it("a task made before the folder was trusted still runs here, and says so, when it cannot be saved there", async () => {
+  const { root, file, saved } = await workspaceWith([]);
+  const window = await openWindow(root, undefined, false);
+  const { id } = await window.controller.scheduleTask!({
+    prompt: "Kept here.",
+    trigger: { kind: "once", at: Date.now() + 5_000 },
+  });
+  mkdirSync(`${file}.lock`);
+  decide(root, "trusted");
+  const notice = `scheduled task ${id} lives only until this window closes, unless it can be saved before then: Omega cannot save .omega/scheduled-tasks.json`;
+  await vi.waitFor(() => expect(window.screen()).toContain(notice), WAIT);
+  expect(window.controller.listScheduledTasks!()).toMatchObject([{ id }]);
+  await vi.waitFor(() => expect(window.sent()).toEqual(["Kept here."]), WAIT);
+  await sleep(4_500); // two more ticks
+  expect(window.sent()).toEqual(["Kept here."]);
+  expect(saved(id)).toBeUndefined();
 }, 60_000);

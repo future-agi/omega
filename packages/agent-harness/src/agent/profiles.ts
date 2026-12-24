@@ -825,6 +825,8 @@ export interface HarnessProfile {
     readonly maxBlocksPerCallSignature?: number;
     readonly maxBlocksPerRun?: number;
     readonly maxOutputTokens?: number;
+    /** A state-changing call the check gave no verdict on: `"allow"` (the default) lets it run, `"refuse"` blocks it, and then the block limits above do not apply: every such call is checked. */
+    readonly whenCheckFails?: "allow" | "refuse";
   };
   /**
    * Opt-in policy-respecting completeness check before final replies (`createPolicyCompletenessVerifier`).

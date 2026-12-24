@@ -59,15 +59,16 @@ function textProvesNonzeroExit(name: string, text: string): boolean {
 }
 
 /** Lookup refusals a memory tool returns as `ok: false` with a `reason`: a declined query, not a crash. */
-const REFUSED_LOOKUP_REASONS: ReadonlySet<string> = new Set(["query_too_broad", "empty_query"]);
+const REFUSED_LOOKUP_REASONS: ReadonlySet<string> = new Set(["query_too_broad", "empty_query", "which_memory"]);
 
 /**
- * True for a session_search or recall answer that refused the lookup (too broad or empty query).
+ * True for a session_search or recall answer that refused the lookup (too broad or empty query), and for a forget that asks
+ * which memory is meant.
  * Matches by tool leaf and named reason only, so other tools' `ok: false` stays a failure.
  */
 export function isRefusedLookup(name: string, content: unknown): boolean {
   if (!isRecord(content) || content.ok !== false) return false;
-  if (!/^(?:session_search|recall)$/u.test(normalizedToolLeaf(name))) return false;
+  if (!/^(?:session_search|recall|forget)$/u.test(normalizedToolLeaf(name))) return false;
   return typeof content.reason === "string" && REFUSED_LOOKUP_REASONS.has(content.reason);
 }
 

@@ -127,14 +127,35 @@ export function protectingFlagValueRefusal(args: readonly string[]): string | un
     : `omega chat did not start: ${refused[0]} has no value, because the word after it starts with "-". ${protectingFlagUsage(refused[0])!}\n`;
 }
 
-/** One stderr line for each limit whose value cannot be used. The first occurrence of a flag is the one chat reads. */
-export function limitsNotInForce(args: readonly string[]): readonly string[] {
+const OUTPUT_VARIABLE = "OMEGA_MAX_OUTPUT_TOKENS";
+
+/**
+ * One stderr line for each limit whose value cannot be used. The first occurrence of a flag is the one chat reads.
+ * `OMEGA_MAX_OUTPUT_TOKENS` counts where `--max-output-tokens` has no usable value; `off`, `none` and `0` are its ways to
+ * ask for no limit.
+ */
+export function limitsNotInForce(
+  args: readonly string[],
+  env: Readonly<Record<string, string | undefined>>,
+): readonly string[] {
   const first = new Map([...flagsWithValue(args)].reverse());
-  return [...LIMITS].flatMap(([flag, limit]) => {
+  const output = LIMITS.get("--max-output-tokens")!;
+  const flagInForce = output.usable(Number(first.get("--max-output-tokens")?.trim() || Number.NaN));
+  const variable = env[OUTPUT_VARIABLE]?.trim() ?? "";
+  const variableRead =
+    variable === "" ||
+    ["off", "none", "0"].includes(variable.toLowerCase()) ||
+    output.usable(Number(variable));
+  const lines = [...LIMITS].flatMap(([flag, limit]) => {
     const value = first.get(flag);
     if (value === undefined || value.trim() === "" || limit.usable(Number(value))) return [];
     return [
       `omega chat: ${flag} is NOT in force: it takes ${limit.takes}. Write it like this: ${limit.example}. Leave the flag out for ${limit.without}.\n`,
     ];
   });
+  if (flagInForce || variableRead) return lines;
+  return [
+    ...lines,
+    `omega chat: ${OUTPUT_VARIABLE} is NOT in force: it takes ${output.takes}, or off. Write it like this: ${OUTPUT_VARIABLE}=4096. Leave it out for ${output.without}.\n`,
+  ];
 }

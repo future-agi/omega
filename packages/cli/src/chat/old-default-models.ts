@@ -21,7 +21,7 @@ const OLD_DEFAULT_MODELS: readonly (readonly [backend: string, model: string, en
     ["zai", "glm-4.6"],
     ["poe", "Claude-Sonnet-4.5"],
     ["deepseek", "deepseek-chat", "2026-07-24"],
-    ["moonshot", "kimi-k2-0711-preview", "2026-12-31"],
+    ["moonshot", "kimi-k2-0711-preview", "2026-05-25"],
     ["nvidia", "meta/llama-3.3-70b-instruct", "2026-08-26"],
     ["together", "meta-llama/Llama-3.3-70B-Instruct-Turbo", "2026-10-22"],
     ["fireworks", "accounts/fireworks/models/gpt-oss-120b", "2026-11-30"],

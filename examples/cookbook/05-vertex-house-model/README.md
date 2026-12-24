@@ -179,7 +179,7 @@ Gemini signs only the first call of a parallel set. The provider fills each unsi
 
 <details><summary>Source</summary>
 
-The signature is captured from `extra_content` onto the tool call (`packages/core/src/models.ts:1345-1347`) and replayed, or replaced by the skip value when missing (`packages/core/src/models.ts:8216-8225`, `packages/core/src/models.ts:8248-8259`). The Vertex provider turns the fallback on (`packages/core/src/vertex-auth.ts:285`).
+The signature is captured from `extra_content` onto the tool call (`packages/core/src/models.ts:1328-1330`) and replayed, or replaced by the skip value when missing (`packages/core/src/models.ts:8216-8225`, `packages/core/src/models.ts:8248-8259`). The Vertex provider turns the fallback on (`packages/core/src/vertex-auth.ts:285`).
 
 </details>
 

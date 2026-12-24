@@ -1,7 +1,7 @@
 import { defaultOpenBrowser } from "./open-browser.js";
 import { CONNECT_VENDORS, vendorEnvApiKey, vendorForBackend } from "./connect/vendor-metadata.js";
 import { configuredOAuthProviderIds } from "./connect/providers.js";
-import { knownVendorTokens, looksLikePastedCredential } from "./connect/vendor-argument.js"; import { closestProviderNames } from "./provider-name-refusal.js";
+import { knownVendorTokens, looksLikePastedCredential, resolveVendorArgument } from "./connect/vendor-argument.js"; import { closestProviderNames } from "./provider-name-refusal.js";
 import { isUnusedClaudeToken } from "./connect/store.js";
 import { getProviderCredential, maskSecret, normalizeProviderId, removeGatewayCredentialOnly, scrubAuthKeyringBackup } from "./auth/keyring.js";
 import {
@@ -771,9 +771,36 @@ export async function gatewayCreditsCommand(args: readonly string[], io: Gateway
   }
 }
 
+/**
+ * What a script gets for `omega logout <vendor>` and `omega logout --all`: nothing is removed, and the commands that do
+ * either job are named. 1.9.0 signed out of the gateway there, so a script that means the gateway must not lose a saved
+ * key instead. Undefined for a person at a terminal, for the help, and for a word that `omega auth logout` refuses anyway.
+ */
+function scriptLogoutRefusal(args: readonly string[], io: GatewayCliIo): string | undefined {
+  const env = io.env ?? process.env;
+  const json = hasFlag(args, "--json");
+  const terminal = io.isTty === true && (io.stdout as { readonly isTTY?: boolean }).isTTY === true;
+  if ((terminal && !json && !ciEnvironment(env)) || hasFlag(args, "--help") || hasFlag(args, "-h")) return undefined;
+  const named = resolveVendorArgument(args, undefined, env);
+  let target: string | undefined;
+  if (hasFlag(args, "--all")) target = "--all";
+  else if (args.some((arg) => arg === "--claude-token" || arg.startsWith("--claude-token="))) target = "--claude-token";
+  else if (named.kind === "vendor") target = named.vendor;
+  else if (named.kind === "unknown" && named.token.trim().toLowerCase() === "custom") target = "custom";
+  if (target === undefined) return undefined;
+  const removes = target === "--all" ? "remove every saved key and sign-in, the gateway's too" : target === "--claude-token" ? "remove the saved Claude token" : `remove the saved ${target} key or sign-in`;
+  return `omega logout ${target} runs only for a person at a terminal, without --json. Nothing was removed or signed out.\nTo sign out of the Future AGI Gateway, run: omega logout gateway\nTo ${removes}, run: omega auth logout ${target}`;
+}
+
 /** Top-level `omega logout <args...>` dispatch: routes vendor/`--all`/`--claude-token` to `authCommand`, else gateway logout. */
 export async function runCliLogoutCommand(args: readonly string[], io: GatewayCliIo): Promise<number> {
   if (shouldRouteLogoutToAuth(args, io.env ?? process.env)) {
+    const refusal = scriptLogoutRefusal(args, io);
+    if (refusal !== undefined) {
+      if (hasFlag(args, "--json")) writeOut(io, `${JSON.stringify({ ok: false, loggedOut: false, error: refusal })}\n`);
+      else writeErr(io, `${refusal}\n`);
+      return 2;
+    }
     const { authCommand } = await import("./auth-command.js");
     return await authCommand(["logout", ...args], {
       stdout: io.stdout,
@@ -789,3 +816,4 @@ export async function runCliLogoutCommand(args: readonly string[], io: GatewayCl
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { interruptibleWait, pause } from "./connect/wait-interrupt.js";
 import { keyStores, noteSavedProfileHome, savedKeyStore, savedProfileHomes } from "./chat/key-stores.js"; // appended so no line above moves
+import { ciEnvironment } from "./chat/ci-environment.js";

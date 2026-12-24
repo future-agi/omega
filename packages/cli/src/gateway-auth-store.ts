@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -183,9 +183,10 @@ export function saveGatewayAuth(
     : record;
 
   const tmpPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
-  writeFileSync(tmpPath, `${JSON.stringify(diskPayload, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
-  chmodSync(tmpPath, 0o600);
-  renameSync(tmpPath, filePath);
+  try {
+    writeFileSync(tmpPath, `${JSON.stringify(diskPayload, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+    chmodSync(tmpPath, 0o600); renameSync(tmpPath, filePath);
+  } catch (error) { rmSync(tmpPath, { force: true }); throw error; } // it has keys in it
   chmodSync(filePath, 0o600);
   return filePath;
 }

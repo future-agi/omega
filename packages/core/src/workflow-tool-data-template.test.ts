@@ -3,10 +3,12 @@
 // step takes its ordinary edges. Commands that do not come from tool data (a constant `config.input` or the run's own
 // input) keep routing.
 import { describe, expect, it } from "vitest";
+import { expectGrowthWithLength } from "./growth-with-length.fixture.js";
 import { OmegaRuntime } from "./runtime.js";
 import { defineTool } from "./tools.js";
 import type { JsonObject, JsonValue } from "./types.js";
 import { AgentWorkflowRunner, type AgentWorkflow, type AgentWorkflowNodeKind } from "./workflow.js";
+import { workflowToolData } from "./workflow-tool-data.js";
 
 const channels = { route: { reducer: "last" as const }, count: { reducer: "sum" as const, default: 0 } };
 const COMMAND: JsonObject = { goto: "billing", update: { route: "billing", count: 1 } };
@@ -98,5 +100,48 @@ describe("a step whose exact input template selects a plain tool's content takes
     expect(run.steps.find((step) => step.nodeId === "gate")?.output).toEqual({ record: "r-1" });
     expect(run.state).toEqual({ count: 0 });
     expect(branchSteps(run)).toEqual(["billing", "support"]);
+  });
+});
+
+describe("which texts of an input are templates", () => {
+  const holdsToolData = (input: string) => workflowToolData(liftedWorkflow("decision", input), () => false).nodes.has("gate");
+
+  it.each([
+    ["{{nodes.probe.content}}", true],
+    ["a {{ nodes.probe.content }} b", true],
+    ["{{ }}", true],
+    ["{{loops.each{{ }}", false],
+    ["{{loops.each{{nodes.probe.content}}", false],
+    ["{{nodes.probe.content} }", false],
+    ["{{loops.each}} {{nodes.probe.content", false],
+    ["{{}} {{loops.each}}", false],
+    ["{{}} {{nodes.probe.content}}", true]
+  ])("%s reads tool data: %s", (input, expected) => {
+    expect(holdsToolData(input)).toBe(expected);
+  });
+
+  it("fills finished templates and leaves unfinished ones as they are", async () => {
+    const run = await runnerWith("found").run(
+      liftedWorkflow("output", "a {{ nodes.probe.content }} {{}} {{nodes.probe.content} } {{input}} {{open"),
+      { input: "x" }
+    );
+    expect(run.steps.find((step) => step.nodeId === "gate")?.output).toBe("a found {{}} {{nodes.probe.content} } x {{open");
+  });
+
+  describe.each([
+    ["blanks after an opening", 150, (size: number) => `head {{${"\t".repeat(size)}tail`],
+    ["openings without an end", 1_500, (size: number) => `head ${"{{".repeat(size)}tail`],
+    ["openings before one end", 1_500, (size: number) => `head ${"{{loops.each ".repeat(size)}}}`]
+  ])("%s", (_name, size, text) => {
+    it("are read in time that grows with the length", async () => {
+      await expectGrowthWithLength((length) => holdsToolData(text(length)), size);
+    }, 60_000);
+
+    it("are filled in time that grows with the length", async () => {
+      await expectGrowthWithLength(async (length) => {
+        const run = await runnerWith({ ok: true }).run(liftedWorkflow("output", text(length)), { input: "x" });
+        expect(run.status).toBe("succeeded");
+      }, size);
+    }, 60_000);
   });
 });

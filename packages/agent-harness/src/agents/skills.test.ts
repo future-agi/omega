@@ -125,3 +125,27 @@ describe("Omega Agents Phase 3 skills", () => {
     expect(emptyResult.output).toBe("Empty OK.");
   });
 });
+
+/** The best time of `run` for a short text and for one eight times as long: it grows with the length, not with its square. */
+async function expectGrowthWithLength(run: (size: number) => unknown, size: number): Promise<void> {
+  const time = async (length: number): Promise<number> => {
+    const started = performance.now();
+    await run(length);
+    return performance.now() - started;
+  };
+  const short = Math.min(await time(size), await time(size), await time(size));
+  // Another process can slow one try down; the growth has to show in one of three.
+  let long = await time(size * 8);
+  for (let tries = 1; tries < 3 && long >= short * 16 + 50; tries += 1) long = Math.min(long, await time(size * 8));
+  expect(long).toBeLessThan(short * 16 + 50);
+}
+
+describe("long skill front matter", () => {
+  it("reads a value after many blanks in time that grows with its length", async () => {
+    const root = await skillDir("long-value");
+    await expectGrowthWithLength(async (size) => {
+      await skill(root, "long", `---\nname: ${" ".repeat(size)}x\u2028y\n---\nbody`);
+      expect((await loadSkills({ directories: [root] })).report.skipped).toHaveLength(1);
+    }, 3_950);
+  }, 30_000);
+});

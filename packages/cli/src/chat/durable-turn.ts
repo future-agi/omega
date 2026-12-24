@@ -83,7 +83,7 @@ function errorText(error: unknown): string {
     .map((key) => error instanceof Error ? ownField(error, key) : undefined)
     .map((value) => typeof value === "number" || typeof value === "string" ? String(value) : "")
     .join(" ");
-  return `${error instanceof Error ? error.message : String(error)} ${statusText}`;
+  return `${withoutStreamCounts(error instanceof Error ? error.message : String(error))} ${statusText}`;
 }
 
 /**
@@ -599,7 +599,7 @@ import {
   isSafetyRefusalError,
   isStreamStallError,
   isUsageLimitError,
-} from "./auth-error-hint.js";
+} from "./auth-error-hint.js"; import { withoutStreamCounts } from "./stream-counts.js";
 
 /** What to type to put the chat back on `vendor`'s `model`: `/model` reads a vendor id, then a model id. */
 export function modelSwitchCommand(vendor: string, model: string): string {

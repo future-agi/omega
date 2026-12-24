@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { assessModelSwitchCost, modelSwitchedLine, startTuiModelSwitch, typedModelName } from "./model-switch-action.js";
+import { assessModelSwitchCost, modelSwitchedLine, parseTuiModelPickerQuery, startTuiModelSwitch, typedModelName } from "./model-switch-action.js";
 import type { UsageVolume } from "../model-cost.js";
 
 describe("startTuiModelSwitch", () => {
@@ -39,19 +39,30 @@ describe("startTuiModelSwitch", () => {
   });
 
   it("lead ruling 266: hands the controller the name typed, and only then", async () => {
-    const switchModel = vi.fn(async () => ({ ok: true as const, vendor: "anthropic", model: "claude-fable-5-1", providerId: "claude-fable-5-1" }));
-    const action = startTuiModelSwitch({ switchModel }, "anthropic", "claude-fable-5-1", {}, "fable");
+    const switchModel = vi.fn(async () => ({ ok: true as const, vendor: "anthropic", model: "claude-fable-5-2", providerId: "claude-fable-5-2" }));
+    const action = startTuiModelSwitch({ switchModel }, "anthropic", "claude-fable-5-2", {}, "fable");
     if (action.kind === "controller-switch") await action.result;
-    expect(switchModel).toHaveBeenCalledWith("anthropic", "claude-fable-5-1", "fable");
-    startTuiModelSwitch({ switchModel }, "anthropic", "claude-fable-5-1");
-    expect(switchModel).toHaveBeenLastCalledWith("anthropic", "claude-fable-5-1");
+    expect(switchModel).toHaveBeenCalledWith("anthropic", "claude-fable-5-2", "fable");
+    startTuiModelSwitch({ switchModel }, "anthropic", "claude-fable-5-2");
+    expect(switchModel).toHaveBeenLastCalledWith("anthropic", "claude-fable-5-2");
+  });
+});
+
+describe("parseTuiModelPickerQuery", () => {
+  it("removes the session-only flag while preserving a qualified model target", () => {
+    expect(parseTuiModelPickerQuery("openai gpt-4o --session")).toEqual({ target: "openai gpt-4o", sessionOnly: true });
+  });
+
+  it("leaves an ordinary model query project-scoped", () => {
+    expect(parseTuiModelPickerQuery("gpt-4o")).toEqual({ target: "gpt-4o", sessionOnly: false });
+    expect(parseTuiModelPickerQuery("--session")).toEqual({ sessionOnly: true });
   });
 });
 
 describe("typedModelName", () => {
   it("is the model name typed when the switch goes to another id", () => {
-    expect(typedModelName("fable", "claude-fable-5-1")).toBe("fable");
-    expect(typedModelName("  FABLE ", "claude-fable-5-1")).toBe("FABLE");
+    expect(typedModelName("fable", "claude-fable-5-2")).toBe("fable");
+    expect(typedModelName("  FABLE ", "claude-fable-5-2")).toBe("FABLE");
     expect(typedModelName("GPT-5.5-MINI", "gpt-5.5-mini")).toBe("GPT-5.5-MINI");
   });
 
@@ -108,6 +119,21 @@ describe("startTuiModelSwitch — durable project model choice (W1-06)", () => {
       const outcome = await action.result;
       expect(outcome.ok).toBe(true);
       expect(outcome.savedForProject).toBeUndefined();
+      expect(outcome.scope).toBe("session");
+    }
+    expect(persistModelChoice).not.toHaveBeenCalled();
+  });
+
+  it("honors an explicit session-only switch even when a workspace is available", async () => {
+    const persistModelChoice = vi.fn();
+    const action = startTuiModelSwitch({ switchModel: okSwitch }, "openai", "gpt-4o", {
+      workspaceRoot: "/ws/project",
+      sessionOnly: true,
+      persistModelChoice,
+    });
+
+    if (action.kind === "controller-switch") {
+      await expect(action.result).resolves.toMatchObject({ ok: true, scope: "session" });
     }
     expect(persistModelChoice).not.toHaveBeenCalled();
   });

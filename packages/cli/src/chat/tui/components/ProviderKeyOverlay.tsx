@@ -1,6 +1,6 @@
 import { Box, Text } from "ink";
 import type { WithTheme } from "../types.js";
-import { apiKeyOverlayAction } from "./ApiKeyOverlay.js";
+import { apiKeyOverlayAction, RefusedKeyText, useRefusedKeyText } from "./ApiKeyOverlay.js";
 import { useLiveState } from "../live-state.js";
 import { usePickerInput } from "../picker-input.js";
 import { truncateText } from "../../utils.js";
@@ -30,10 +30,12 @@ export function ProviderKeyOverlay({
   columns,
 }: ProviderKeyOverlayProps) {
   const [value, setValue, readValue] = useLiveState("");
+  const refusedText = useRefusedKeyText();
 
   usePickerInput(
     (ch, k) => {
       const action = apiKeyOverlayAction(ch, k);
+      refusedText.read(action, ch, k);
       if (action.kind === "submit") {
         const typed = readValue().trim();
         if (typed.length === 0) return undefined;
@@ -84,6 +86,7 @@ export function ProviderKeyOverlay({
         </Text>
         <Text color={theme.accent}>{"▍"}</Text>
       </Box>
+      {refusedText.refused ? <RefusedKeyText theme={theme} /> : null}
       <Box marginTop={1}>
         <Text color={theme.dim} wrap="truncate-end">
           {clip(

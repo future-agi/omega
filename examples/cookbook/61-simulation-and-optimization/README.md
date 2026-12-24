@@ -106,7 +106,7 @@ An optimizer needs candidates that behave differently. The built-in `echo` model
 
 <details><summary>Source</summary>
 
-`EchoModelProvider` returns `Echo: ` and the last user message (`packages/core/src/models.ts:611-620`). The test checks each rule fires only when the prompt states it, and that the endpoint saw the three candidates' instructions (`examples/cookbook/61-simulation-and-optimization/index.test.mjs:31-36`, `:73-79`).
+`EchoModelProvider` returns `Echo: ` and the last user message (`packages/core/src/models.ts:593-602`). The test checks each rule fires only when the prompt states it, and that the endpoint saw the three candidates' instructions (`examples/cookbook/61-simulation-and-optimization/index.test.mjs:31-36`, `:73-79`).
 
 </details>
 
@@ -152,7 +152,7 @@ Each command's exit code is its verdict. `omega simulate` exits 0 only when ever
 
 <details><summary>Source</summary>
 
-The provider flags (`packages/cli/src/cli-main.ts:7909-7987`); the missing-provider error (`packages/core/src/agent-contract.ts:1012`); `simulate` exits on `result.passed` (`packages/cli/src/cli-main.ts:6422`); `optimize` exits on `result.selected.passed` and writes `--selected-out` (`packages/cli/src/cli-main.ts:6458-6479`).
+The provider flags (`packages/cli/src/cli-main.ts:7916-7994`); the missing-provider error (`packages/core/src/agent-contract.ts:1012`); `simulate` exits on `result.passed` (`packages/cli/src/cli-main.ts:6429`); `optimize` exits on `result.selected.passed` and writes `--selected-out` (`packages/cli/src/cli-main.ts:6465-6486`).
 
 </details>
 
@@ -241,7 +241,7 @@ The plan's eval suite, `agent/omega.eval.json`, has two cases: a refund question
 
 <details><summary>Source</summary>
 
-`SimulationRunner.runTurn` (`packages/core/src/simulation.ts:130-154`), the scenario verdict (`packages/core/src/simulation.ts:95-98`) and the persona in the trace (`packages/core/src/simulation.ts:129`); plan paths (`packages/cli/src/cli-main.ts:6488`); candidate scores (`packages/core/src/optimization.ts:201-206`); constraint defaults (`packages/core/src/optimization.ts:328-336`) and checks (`packages/core/src/optimization.ts:350-374`); selection (`packages/core/src/optimization.ts:338-348`, `packages/core/src/optimization.ts:160-162`).
+`SimulationRunner.runTurn` (`packages/core/src/simulation.ts:130-154`), the scenario verdict (`packages/core/src/simulation.ts:95-98`) and the persona in the trace (`packages/core/src/simulation.ts:129`); plan paths (`packages/cli/src/cli-main.ts:6495`); candidate scores (`packages/core/src/optimization.ts:201-206`); constraint defaults (`packages/core/src/optimization.ts:328-336`) and checks (`packages/core/src/optimization.ts:350-374`); selection (`packages/core/src/optimization.ts:338-348`, `packages/core/src/optimization.ts:160-162`).
 
 </details>
 
@@ -336,7 +336,7 @@ The default scorer, `deterministicStringSimilarityScorer`, is exact match, else 
 
 <details><summary>Source</summary>
 
-A turn is one `runtime.run` (`packages/core/src/simulation.ts:130-143`); no tool list returns every tool (`packages/core/src/tools.ts:572-591`), and `"tools": []` turns on the strict allowlist (`packages/core/src/agent-tool-allowlist.ts:16-22`); the CLI's `remember` tool (`packages/cli/src/contract-registries.ts:30-33`); one provider for every candidate (`packages/cli/src/cli-main.ts:6407-6424`).
+A turn is one `runtime.run` (`packages/core/src/simulation.ts:130-143`); no tool list returns every tool (`packages/core/src/tools.ts:579-598`), and `"tools": []` turns on the strict allowlist (`packages/core/src/agent-tool-allowlist.ts:16-22`); the CLI's `remember` tool (`packages/cli/src/contract-registries.ts:30-33`); one provider for every candidate (`packages/cli/src/cli-main.ts:6414-6431`).
 
 </details>
 

@@ -374,7 +374,7 @@ import {
   runSwarmHarnessMember,
   runSwarmWorker,
   swarmMemberInput,
-  swarmProgressTrace,
+  swarmProgressTrace, swarmTranscript,
   type SwarmMemberOutput,
   type SwarmMemberRunner,
   type SwarmWorkerResult
@@ -688,7 +688,7 @@ let { deploymentCommand } = {} as typeof import("./deployment-command.js");
 let { frameworkCommand } = {} as typeof import("./framework-command.js");
 let { prototypeCommand } = {} as typeof import("./prototype-command.js");
 let { firstRunCommand } = {} as typeof import("./first-run-command.js");
-import { initCommand, initFailureLines, INIT_DECLARED_COMMANDS } from "./init-command.js";
+import { initFailureLines, INIT_DECLARED_COMMANDS } from "./init-lines.js";
 // model-command (@omega/studio): imported by its dispatch branch in main() (startup slice 2, #12848).
 let { modelCatalogList } = {} as typeof import("./model-catalog-list.js");
 let { speechProviderCommand } = {} as typeof import("./speech-provider-command.js");
@@ -991,7 +991,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   }
 
   if (command === "init") {
-    process.exitCode = await initCommand(args.slice(1));
+    const { initCommand } = await import("./init-command.js"); process.exitCode = await initCommand(args.slice(1));
     return;
   }
 
@@ -1855,7 +1855,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
     discloseRoutePolicies();
     const answer = withOutputTruncationNotice(renderContent(output.content), output);
     if (livingLearningEnabled && valueAfter(args, "--memory-store") !== undefined) {
-      const { deriveClosedLoopOutcome, recordClosedLoopActionEpisode } = await import("./living-memory-hook.js");
+      const { deriveClosedLoopOutcome, flushLivingReconciliations, recordClosedLoopActionEpisode } = await import("./living-memory-hook.js");
       await recordClosedLoopActionEpisode({
         memory: runMemory,
         tenant: livingTenant,
@@ -1867,6 +1867,8 @@ async function runSpec(rawArgs: string[]): Promise<void> {
         traceEvents: trace.events,
         toolResults: output.toolResults
       });
+      // One run, so nothing batches after it: reconcile its recovered episode before the process exits.
+      await flushLivingReconciliations(runMemory);
     }
     if (events !== undefined) {
       events.turn(output.usage, output.usage?.costUsd);
@@ -2108,14 +2110,14 @@ async function contractSpec(args: string[]): Promise<number> {
       // The model is the one a keyed run resolves: --model, then the vendor's OMEGA_<VENDOR>_MODEL, then its default. A native
       // vendor @omega/core routes (cohere, bedrock, ...) takes --model and names its key variables in NATIVE_PROTOCOL_VENDOR_INFO.
       const { chatProviderVendor } = await import("./chat/provider-catalog.js");
-      const { API_KEY_ENV, VENDOR_PROFILES, defaultModelForVendor } = await import("./connect/backend.js");
+      const { API_KEY_ENV } = await import("./connect/backend.js");
       const { canonicalizeModelAlias } = await import("./connect/model-aliases.js");
       const backend = valueAfter(args, "--backend");
       const vendor = chatProviderVendor(backend);
       const native = vendor === undefined ? NATIVE_PROTOCOL_VENDOR_INFO.find((entry) => entry.vendor === backend?.toLowerCase()) : undefined;
-      const envModel = vendor === undefined ? undefined : process.env[VENDOR_PROFILES[vendor].modelEnv]?.trim() || undefined;
+      const { startModel } = await import("./chat/start-default-model.js");
       const keyless = vendor !== undefined
-        ? keylessBackendProvider(vendor, canonicalizeModelAlias(vendor, valueAfter(args, "--model") ?? envModel ?? defaultModelForVendor(vendor)), resolved.message, API_KEY_ENV[vendor], undefined)
+        ? keylessBackendProvider(vendor, canonicalizeModelAlias(vendor, valueAfter(args, "--model") ?? startModel(vendor, undefined, process.env)), resolved.message, API_KEY_ENV[vendor], undefined)
         : native !== undefined && native.requiredEnv.length === 1
           ? keylessBackendProvider(native.vendor, valueAfter(args, "--model"), resolved.message, native.requiredEnv[0], undefined)
           : undefined;
@@ -6249,15 +6251,16 @@ async function swarmWorker(
   capabilities: Awaited<ReturnType<typeof projectRuntimeCapabilities>>,
   hubUrl: string
 ): Promise<number> {
-  const hub = createSwarmHubClient(swarmTargetFromArgs(args, hubUrl));
+  const target = swarmTargetFromArgs(args, hubUrl);
+  const hub = createSwarmHubClient(target);
   // A model the managed policy refuses stops the worker here, before it takes a member it could only fail.
-  if (hasFlag(args, "--code-worker")) await swarmCodeWorkerModel(args);
+  if (hasFlag(args, "--code-worker")) await swarmCodeWorkerModel(args, (line) => { process.stderr.write(`omega worker: ${line}\n`); });
   const specPath = valueAfter(args, "--spec");
   const spec = specPath === undefined ? undefined : parseAgentSpec(JSON.parse(await readFile(specPath, "utf8")));
   const runMember: SwarmMemberRunner = hasFlag(args, "--fake-executor")
     ? (lease, signal, report) => runSwarmFakeMember(lease, signal, report)
     : hasFlag(args, "--code-worker")
-      ? (lease, signal, report, takeSteers) => runSwarmCodeWorkerMember(args, lease, signal, report, takeSteers)
+      ? (lease, signal, report, takeSteers) => runSwarmCodeWorkerMember(args, target.token, lease, signal, report, takeSteers)
       : (lease, signal, report, takeSteers) => {
           const agent = spec ?? swarmMemberAgent(lease, provider);
           const trace = swarmProgressTrace(report);
@@ -6331,13 +6334,14 @@ async function runSwarmFakeMember(
 }
 
 /** The model `omega worker --swarm --code-worker` starts Claude Code on, checked against the managed model policy. */
-async function swarmCodeWorkerModel(args: string[]): Promise<string | undefined> {
+async function swarmCodeWorkerModel(args: string[], notice?: (line: string) => void): Promise<string | undefined> {
   const { permittedClaudeCodeModel } = await import("./code-worker-claude-code-route.js");
-  return permittedClaudeCodeModel(valueAfter(args, "--model"), process.env);
+  return permittedClaudeCodeModel(valueAfter(args, "--model"), process.env, notice);
 }
 
 async function runSwarmCodeWorkerMember(
   args: string[],
+  swarmToken: string,
   ...[lease, signal, report, takeSteers]: Parameters<SwarmMemberRunner>
 ): Promise<SwarmMemberOutput> {
   const claudeBin = valueAfter(args, "--claude-bin");
@@ -6346,19 +6350,22 @@ async function runSwarmCodeWorkerMember(
   report({ toolName: "claude-code", lastLine: "Claude Code started" });
   const maxTurns = optionalInt(args, "--max-turns");
   const model = await swarmCodeWorkerModel(args);
+  const { permittedClaudeCodeEnv, withCheckedModelNote } = await import("./code-worker-claude-code-route.js");
+  const { swarmCodeWorkerEnv } = await import("./swarm-code-worker-env.js");
   // The hub chooses the task, never the directory or the permission mode: both stay this worker's own.
   const run = await runClaudeCodeWorker({
     binary: lookup.path,
     task: swarmMemberInput(lease, takeSteers()),
     cwd: process.cwd(),
+    env: swarmCodeWorkerEnv(permittedClaudeCodeEnv(model, process.env), swarmToken),
     signal,
     ...(model !== undefined ? { model } : {}),
     ...(maxTurns !== undefined ? { maxTurns } : {})
   });
-  if (!run.ok) throw new Error(run.reason ?? `Claude Code ended ${run.status}.`);
+  if (!run.ok) throw new Error(withCheckedModelNote(run, valueAfter(args, "--model"), model).reason ?? `Claude Code ended ${run.status}.`);
   const text = run.result?.result ?? "";
   report({ lastLine: text });
-  return { output: text, transcript: JSON.stringify(run) };
+  return { output: text, transcript: await swarmTranscript([run]) };
 }
 
 async function remoteWorker(args: string[], provider: ProviderSetup, serverUrl: string): Promise<number> {
@@ -10496,6 +10503,7 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega chat --worktree <name>   start the chat in a git worktree of this repo (made on first use, reopened after)
   omega chat send --session <id> [--json] "<prompt>"   submit a prompt to a running local TUI session
   omega sessions import --from claude-code|codex [--all] [--dry-run] [--home <dir>] [--workspace <dir>] [--json]
+  omega sessions rm <session-id> --confirm [--user <id>] [--workspace <dir>] [--json]
   omega sessions --live [--json]   list the chat sessions running on this machine (state, cost, pending approvals)
   omega sessions inspect <session-id> [--workspace <dir>] [--json]
   omega sessions message <session-id> --text <message> [--workspace <dir>] [--json]

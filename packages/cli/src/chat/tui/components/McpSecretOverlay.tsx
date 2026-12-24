@@ -1,6 +1,6 @@
 import { Box, Text } from "ink";
 import type { WithTheme } from "../types.js";
-import { apiKeyOverlayAction } from "./ApiKeyOverlay.js";
+import { apiKeyOverlayAction, RefusedKeyText, useRefusedKeyText } from "./ApiKeyOverlay.js";
 import { useLiveState } from "../live-state.js";
 import { usePickerInput } from "../picker-input.js";
 import { truncateText } from "../../utils.js";
@@ -22,9 +22,11 @@ export interface McpSecretOverlayProps extends WithTheme {
  */
 export function McpSecretOverlay({ theme, envVarName, purpose = "mcp", onSubmit, onCancel, columns }: McpSecretOverlayProps) {
   const [value, setValue, readValue] = useLiveState("");
+  const refusedText = useRefusedKeyText();
 
   usePickerInput((ch, k) => {
     const action = apiKeyOverlayAction(ch, k);
+    refusedText.read(action, ch, k);
     if (action.kind === "submit") {
       const typed = readValue().trim();
       if (typed.length === 0) return undefined;
@@ -54,6 +56,7 @@ export function McpSecretOverlay({ theme, envVarName, purpose = "mcp", onSubmit,
         <Text color={theme.text}>{masked.length > 0 ? masked : "(paste it — the value stays hidden)"}</Text>
         <Text color={theme.accent}>{"▍"}</Text>
       </Box>
+      {refusedText.refused ? <RefusedKeyText theme={theme} /> : null}
       <Box marginTop={1}>
         <Text color={theme.dim} wrap="truncate-end">{clip(purpose === "chat"
           ? "saved privately; only this named value reaches the shell · Enter save · Esc cancel"

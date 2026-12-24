@@ -36,7 +36,7 @@ export function answerEvidence(prompt: string, answer: string, results: readonly
       : relevant.every(toolCallNeverRan) ? notRunNote(relevant)
       : "Tool ran but failed · no tool result");
   }
-  if (/^\s*(?:```|~~~|diff --git )/mu.test(answer)) {
+  if (/^[^\S\n\r\u2028\u2029]*(?:```|~~~|diff --git )/mu.test(answer)) {
     notes.push("Displayed code is a suggestion." + (changed.length ? ` Applied changes recorded in ${changed.length} file(s).` : " No applied edits recorded."));
   }
   return notes.join("\n");

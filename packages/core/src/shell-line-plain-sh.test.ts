@@ -112,7 +112,7 @@ describe("a line for an sh that is not Bash", () => {
       mode: "local",
       root,
       inheritEnv: false,
-      env: { PATH: "/usr/bin:/bin" },
+      env: { PATH: process.platform === "win32" ? "C:\\Windows\\System32" : "/usr/bin:/bin" },
       commandAllowlist: ["dash", "echo"],
     });
     expect(
@@ -149,11 +149,12 @@ describe("which shell sh is", () => {
     ["darwin", { "/bin/sh": "/bin/sh" }, false],
     ["linux", {}, false],
   ])("%s %j: Bash: %s", async (platform, files, expected) => {
-    expect(await shIsBash("sh", "/opt:/usr/bin:/bin", platform, links(files))).toBe(expected);
+    const searched = ["/opt", "/usr/bin", "/bin"].join(path.delimiter);
+    expect(await shIsBash("sh", searched, platform, links(files))).toBe(expected);
   });
   it("trusts no folder of the PATH that depends on where the command stands", async () => {
     const real = links({ "/bin/sh": "/bin/bash" });
-    expect(await shIsBash("sh", "bin:/bin", "linux", real)).toBe(false);
+    expect(await shIsBash("sh", ["bin", "/bin"].join(path.delimiter), "linux", real)).toBe(false);
     expect(await shIsBash("sh", ":/bin", "linux", real)).toBe(false);
     expect(await shIsBash("/bin/sh", "bin:/bin", "linux", real)).toBe(true);
     expect(await shIsBash("./sh", "/bin", "linux", real)).toBe(false);

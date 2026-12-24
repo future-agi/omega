@@ -82,6 +82,11 @@ export async function open({
     },
   });
   const controller: ChatTuiController = Object.assign(Object.create(base) as ChatTuiController, {
+    // The unsent text is kept under the saved record, so these tests see each text that would be kept.
+    start: (handlers: Parameters<ChatTuiController["start"]>[0]) => {
+      handlers.onSessionId?.("session", "rec-session");
+      return base.start(handlers);
+    },
     submit: (text: string) => {
       messages.push(text);
     },
@@ -98,6 +103,10 @@ export async function open({
     save: (...args: Parameters<typeof store.save>) => {
       saved.push(args[1].text);
       store.save(...args);
+    },
+    clear: (recordId: string) => {
+      saved.push(""); // an emptied box: its saved text is removed
+      store.clear(recordId);
     },
   };
   const folder = trust ? untrustedFolder() : undefined;

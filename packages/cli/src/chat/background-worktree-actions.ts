@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { splitEditorCommand } from "./input-source.js";
+import { splitEditorCommand } from "./split-editor-command.js";
 import type { ChatBackgroundWorktreeArtifact } from "./background-tasks.js";
 
 export type BackgroundWorktreeAction = "shell" | "open";

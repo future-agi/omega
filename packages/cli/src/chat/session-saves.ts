@@ -100,6 +100,13 @@ export function transcriptSaveIsOpen(recordId: string): boolean {
   return runningSaves.has(recordId) || savesByRecord.get(recordId)?.failure !== undefined;
 }
 
+/** Settles when no save of the record runs any more; undefined when none runs now. */
+export function runningTranscriptSaves(recordId: string): Promise<void> | undefined {
+  const running = runningSaves.get(recordId);
+  if (running === undefined) return undefined;
+  return Promise.allSettled(running).then(() => runningTranscriptSaves(recordId));
+}
+
 /**
  * The exit line of a chat that had a turn. `resume` is the command that reopens it. A record this process never read
  * or wrote (a remote controller's) keeps the plain line.
@@ -110,6 +117,8 @@ export function sessionExitLine(input: {
 }): string {
   if (input.recordId.startsWith("chat-ephemeral-")) return sessionNotSavedExitLine(input.recordId);
   const state = savesByRecord.get(input.recordId);
+  if (runningSaves.has(input.recordId) && state?.failure === undefined && state?.messages !== 0)
+    return `session saved only up to an earlier message (the last save did not finish before the chat closed) — ${input.resume}\n`;
   if (state === undefined || (state.failure === undefined && state.messages > 0))
     return `session saved — ${input.resume}\n`;
   if (state.messages === 0)

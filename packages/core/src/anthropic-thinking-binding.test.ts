@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { AnthropicMessagesProvider } from "./models.js";
+import { describe, expect, it, vi } from "vitest";
+import { ThinkingBinding, refusedThinkingFallbackFetch } from "./anthropic-thinking-binding.js";
+import { AnthropicMessagesProvider, ChatCompletionsCompatibleProvider } from "./models.js";
 import { BedrockConverseProvider } from "./bedrock-provider.js";
 import { createRetryingModelProvider } from "./model-retry.js";
 import {
@@ -328,5 +329,144 @@ describe("thinking blocks of a changed conversation", () => {
     ];
     await expect(provider.generate(request(messages))).resolves.toMatchObject({ content: "ok" });
     expect(bodies.map((body) => body.includes("sig-1"))).toEqual([true, false]);
+  });
+});
+
+describe("thinking a Chat Completions route hands on", () => {
+  const raw = {
+    error: {
+      message: "Provider returned error",
+      code: 400,
+      metadata: {
+        raw: JSON.stringify({
+          type: "error",
+          error: { type: "invalid_request_error", message: REFUSED },
+        }),
+      },
+    },
+  };
+  const details = (body: JsonObject): number =>
+    (body.messages as JsonObject[]).filter((message) => message.reasoning_details !== undefined)
+      .length;
+
+  /** A route that thinks before each of its first two tool calls, then answers; `refusal` may answer a request with a 400. */
+  function route(refusal: (body: JsonObject, index: number) => unknown): {
+    readonly provider: ChatCompletionsCompatibleProvider;
+    readonly bodies: JsonObject[];
+  } {
+    const bodies: JsonObject[] = [];
+    let steps = 0;
+    const provider = new ChatCompletionsCompatibleProvider({
+      id: "openrouter:c",
+      apiKey: "k",
+      baseUrl: "https://openrouter.ai/api/v1",
+      model: "anthropic/claude-opus-5.6",
+      fetch: (async (_url: unknown, init: RequestInit) => {
+        const body = JSON.parse(String(init.body)) as JsonObject;
+        bodies.push(body);
+        const refused = refusal(body, bodies.length - 1);
+        if (refused !== undefined) return Response.json(refused, { status: 400 });
+        steps += 1;
+        const call = {
+          id: `c${steps}`,
+          type: "function",
+          function: { name: "read", arguments: "{}" },
+        };
+        const thinking =
+          steps === 1
+            ? { type: "reasoning.text", text: "", signature: "sig-1" }
+            : { type: "reasoning.encrypted", data: "data-2" };
+        const message =
+          steps < 3
+            ? {
+                role: "assistant",
+                content: "",
+                reasoning_details: [{ type: "reasoning.text", text: "a part" }, thinking],
+                tool_calls: [call],
+              }
+            : { role: "assistant", content: "ok" };
+        return Response.json({
+          choices: [{ index: 0, finish_reason: steps < 3 ? "tool_calls" : "stop", message }],
+        });
+      }) as typeof fetch,
+    });
+    return { provider, bodies };
+  }
+  async function turn(provider: {
+    generate: ChatCompletionsCompatibleProvider["generate"];
+  }): Promise<unknown> {
+    const messages: Message[] = [];
+    for (;;) {
+      const answer = await provider.generate(request([...messages]));
+      const call = answer.toolCalls?.[0];
+      if (call === undefined) return answer.content;
+      messages.push(
+        { role: "assistant", content: "", toolCalls: answer.toolCalls! },
+        { role: "tool", content: "text", toolCallId: call.id, name: "read" },
+      );
+    }
+  }
+
+  it("is sent once more without it, and stays out", async () => {
+    const { provider, bodies } = route((body, index) =>
+      index === 2 && details(body) === 2 ? raw : undefined,
+    );
+    await expect(
+      turn(createRetryingModelProvider(provider, { maxRetries: 1, ...noWait })),
+    ).resolves.toBe("ok");
+    expect(bodies.map(details)).toEqual([0, 1, 2, 0]);
+    expect(
+      (bodies[3]!.messages as JsonObject[]).filter((message) => message.tool_calls !== undefined),
+    ).toHaveLength(2);
+  });
+
+  it("uses one of the caller's retries, so none is sent when there are none", async () => {
+    const { provider, bodies } = route((body) => (details(body) > 0 ? raw : undefined));
+    await expect(
+      turn(createRetryingModelProvider(provider, { maxRetries: 0, ...noWait })),
+    ).rejects.toThrow("400");
+    expect(bodies).toHaveLength(2);
+  });
+
+  it("remembers a refused block by a short name, however long its signature is", () => {
+    const binding = new ThinkingBinding(false);
+    const messages = [
+      {
+        role: "assistant",
+        content: "a",
+        reasoning_details: [{ type: "reasoning.text", signature: "s".repeat(1_000_000) }],
+      },
+    ];
+    expect(binding.learn(REFUSED, { messages })).toBe(true);
+    expect([...binding["refused"]].map((key) => key.length)).toEqual([44]);
+    expect(binding.withoutRefused(messages)).toEqual([{ role: "assistant", content: "a" }]);
+  });
+
+  it("does not read the request again while nothing was refused", async () => {
+    const messages = [{ role: "assistant", content: "a", reasoning_details: [] }];
+    const init = { method: "POST", body: JSON.stringify({ messages }) };
+    const send = vi.fn(async () => Response.json({}));
+    const parse = vi.spyOn(JSON, "parse");
+    try {
+      const wrapped = refusedThinkingFallbackFetch(
+        send as unknown as typeof fetch,
+        new ThinkingBinding(false),
+      );
+      await wrapped("https://route.test", init);
+      expect(parse).not.toHaveBeenCalled();
+    } finally {
+      parse.mockRestore();
+    }
+    expect(send.mock.calls).toEqual([["https://route.test", init]]);
+  });
+
+  it("leaves any other refusal and its thinking alone", async () => {
+    const { provider, bodies } = route((body) =>
+      details(body) > 0 ? { error: { message: "bad tool" } } : undefined,
+    );
+    await expect(
+      turn(createRetryingModelProvider(provider, { maxRetries: 1, ...noWait })),
+    ).rejects.toThrow("400");
+    expect(bodies.map(details)).toEqual([0, 1]);
   });
 });

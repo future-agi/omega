@@ -30,7 +30,7 @@ const SESSION_STORE_FIX =
  * message of an error the runtime already flattened into a trace event (`EACCES: permission denied, mkdir '/work/.omega'`).
  */
 export function saveFailureReason(error: unknown): string {
-  const held = heldMemoryFileReason(error);
+  const held = linkedFolderReason(error) ?? heldMemoryFileReason(error);
   if (held !== undefined) return held;
   let code: unknown;
   let failedPath: unknown;
@@ -50,16 +50,43 @@ export function saveFailureReason(error: unknown): string {
   return `${CAUSE_BY_CODE.get(code) ?? "write failed"} (${code})${where}`;
 }
 
+const LINKED = " is a symbolic link that may have come with this project";
+/** The chat store refuses a folder that is a link (`LinkedChatSessionStoreError`). Its message names the folder inside `.omega`. */
+function linkedFolderReason(error: unknown): string | undefined {
+  const text = error instanceof Error ? error.message : typeof error === "string" ? error : "";
+  const folder = /\bchat (?:session store )?folder (.+?) is a symbolic link/u.exec(text)?.[1];
+  if (folder === undefined) return undefined;
+  return `the chat folder ${replaceControlCharsWithSpaces(sanitizeExternalTerminalText(folder))}${LINKED}`;
+}
+
 /** Omega holds this memory file itself: git tracks it, or its folder is not trusted yet. No disk is at fault then. */
 function heldMemoryFileReason(error: unknown): string | undefined {
   const name = error instanceof Error ? error.name : "";
   const text = typeof error === "string" ? error : "";
   if (name === "MemoryFileReadOnlyError" || text.includes("memory file is read-only"))
     return "the memory file is only read";
-  if (name === "MemoryFileHeldError" || text.includes("memory file is held"))
+  if (
+    name === "MemoryFileHeldError" ||
+    /memory file is held|memory of this folder came with|nothing in it was changed/u.test(text)
+  )
     return "the memory file is held";
   if (memoryFolderRefused(error instanceof Error ? error.message : text))
     return "its folder is not writable";
+  // The store's own words when it cannot use the key of a memory: the cause and the way out, and no path.
+  const message = name === "MemoryFileKeyError" ? (error as Error).message : text;
+  const cause =
+    /(?:The memory (?:key )?file is |The key (?:file )?of this memory |The sealed memory file |This disk gives every file )[\s\S]+/u.exec(
+      message,
+    )?.[0];
+  // The start of the chat has named these with the way out (openMemoryKeyNotice).
+  if (cause?.startsWith("The key of this memory is not on") === true)
+    return "the key of this memory is not on this computer";
+  if (cause?.startsWith("The memory file is encrypted and its key file is missing") === true)
+    return "the key file of the memory is missing";
+  if (cause?.startsWith("The memory key file is ") === true)
+    return "other users can read the memory's key file, or it belongs to another user";
+  if (cause !== undefined)
+    return replaceControlCharsWithSpaces(sanitizeExternalTerminalText(cause)).replace(/\.$/u, "");
   return undefined;
 }
 
@@ -94,7 +121,7 @@ export function sessionNotSavedExitLine(recordId: string): string {
 
 /** The launch line for a session with no record: what is lost, why, and how to keep it. */
 export function sessionNotSavedNotice(reason: string): string {
-  return `This chat will not be saved and cannot be resumed: ${reason}. ${SESSION_STORE_FIX}`;
+  return `This chat will not be saved and cannot be resumed: ${reason}. ${waysOut(reason)}`;
 }
 
 /** The words after `not saved to ...:`; a busy store or project keeps its own wording at the caller. */
@@ -104,8 +131,19 @@ export function memoryWriteFailureReason(events: readonly { readonly data: unkno
       ? String(ownField(event.data as { error?: unknown }, "error") ?? "")
       : "",
   );
-  if (errors.some((error) => /lock|lease|busy/iu.test(error) && !/\bE[A-Z]{3,}: /u.test(error)))
-    return "the project is busy";
+  // The kind of the error first: a system error and the text about a held file name a path, and a folder may be called `blockchain`.
   const reasons = errors.map((error) => saveFailureReason(error));
-  return reasons.find((reason) => reason !== "write failed") ?? "write failed";
+  const known = reasons.find((reason) => reason !== "write failed");
+  if (known !== undefined) return known;
+  return errors.some((error) => /lock|lease|busy/iu.test(error) && !/\bE[A-Z]{3,}: /u.test(error))
+    ? "the project is busy"
+    : "write failed";
+}
+
+/** How to keep the chat. Trust does not open a linked `tool-output` folder. */
+function waysOut(reason: string): string {
+  if (!reason.endsWith(LINKED)) return SESSION_STORE_FIX;
+  return reason.endsWith(`tool-output${LINKED}`)
+    ? "Remove the link and start again."
+    : "Remove the link, or trust the folder with `omega permissions trust-directory trusted`, and start again.";
 }

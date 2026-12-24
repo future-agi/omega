@@ -1157,9 +1157,10 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
       const claudeTopOut = capture();
       expect(
         await runCliLogoutCommand(["--claude-token", "--yes"], {
-          stdout: claudeTopOut.stdout,
+          stdout: Object.assign(claudeTopOut.stdout, { isTTY: true }),
           stderr: claudeTopErr.stdout,
           env: subEnv,
+          isTty: true,
         }),
       ).toBe(1);
       assertNoLeak(`${claudeTopOut.text()}${claudeTopErr.text()}`, "connect.json");
@@ -1753,16 +1754,16 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
       expect(loadGatewayAuth(env)).toBeUndefined();
     }
 
-    // 3. `omega logout openai --json` (stored and empty) + non-JSON text mode unchanged.
+    // 3. `omega auth logout openai --json` (stored and empty) + non-JSON text mode unchanged.
     const vendorJsonOut = capture();
     const vendorJsonErr = capture();
     expect(
-      await runCliLogoutCommand(["openai", "--json"], {
+      await authCommand(["logout", "openai", "--json"], {
         stdout: vendorJsonOut.stdout,
         stderr: vendorJsonErr.stdout,
         env,
         isTty: false,
-        fetchImpl: stubFetch,
+        fetch: stubFetch,
       }),
     ).toBe(0);
     expect(vendorJsonErr.text()).toBe("");
@@ -1778,12 +1779,12 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
 
     const vendorEmptyJsonOut = capture();
     expect(
-      await runCliLogoutCommand(["openai", "--json"], {
+      await authCommand(["logout", "openai", "--json"], {
         stdout: vendorEmptyJsonOut.stdout,
         stderr: capture().stdout,
         env,
         isTty: false,
-        fetchImpl: stubFetch,
+        fetch: stubFetch,
       }),
     ).toBe(0);
     expect(JSON.parse(vendorEmptyJsonOut.text())).toEqual({
@@ -1799,28 +1800,28 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
     await seedOpenAi();
     const vendorTextOut = capture();
     expect(
-      await runCliLogoutCommand(["openai"], {
+      await authCommand(["logout", "openai"], {
         stdout: vendorTextOut.stdout,
         stderr: capture().stdout,
         env,
         isTty: false,
-        fetchImpl: stubFetch,
+        fetch: stubFetch,
       }),
     ).toBe(0);
     expect(vendorTextOut.text()).toContain("Removed openai credential");
 
-    // 4. `omega logout --all --json` (stored and empty).
+    // 4. `omega auth logout --all --json` (stored and empty).
     await seedOpenAi();
     seedGateway();
     const allJsonOut = capture();
     const allJsonErr = capture();
     expect(
-      await runCliLogoutCommand(["--all", "--json"], {
+      await authCommand(["logout", "--all", "--json"], {
         stdout: allJsonOut.stdout,
         stderr: allJsonErr.stdout,
         env,
         isTty: false,
-        fetchImpl: stubFetch,
+        fetch: stubFetch,
       }),
     ).toBe(0);
     expect(allJsonErr.text()).toBe("");
@@ -1840,12 +1841,12 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
 
     const allEmptyOut = capture();
     expect(
-      await runCliLogoutCommand(["--all", "--json"], {
+      await authCommand(["logout", "--all", "--json"], {
         stdout: allEmptyOut.stdout,
         stderr: capture().stdout,
         env,
         isTty: false,
-        fetchImpl: stubFetch,
+        fetch: stubFetch,
       }),
     ).toBe(0);
     expect(JSON.parse(allEmptyOut.text())).toEqual({
@@ -1882,12 +1883,12 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
     const badFlagOut = capture();
     const badFlagErr = capture();
     expect(
-      await runCliLogoutCommand(["--all", "--bogus", "--json"], {
+      await authCommand(["logout", "--all", "--bogus", "--json"], {
         stdout: badFlagOut.stdout,
         stderr: badFlagErr.stdout,
         env,
         isTty: false,
-        fetchImpl: stubFetch,
+        fetch: stubFetch,
       }),
     ).toBe(2);
     expect(badFlagErr.text()).toBe("");

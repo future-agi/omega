@@ -969,7 +969,7 @@ export async function resolveGitRootAsync(
 
 function defaultRunGit(workspaceRoot: string): string | undefined {
   try {
-    const out = execFileSync("git", ["rev-parse", "--show-toplevel"], {
+    const out = execFileSync("git", [...NO_GIT_PROGRAMS, "rev-parse", "--show-toplevel"], {
       cwd: workspaceRoot,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
@@ -985,7 +985,7 @@ function defaultRunGitAsync(workspaceRoot: string): Promise<string | undefined> 
   return new Promise((resolve) => {
     execFile(
       "git",
-      ["rev-parse", "--show-toplevel"],
+      [...NO_GIT_PROGRAMS, "rev-parse", "--show-toplevel"],
       {
         cwd: workspaceRoot,
         encoding: "utf8",
@@ -1097,3 +1097,4 @@ function brokenLogForgetRefusal(now: DirectoryTrustResolution): string {
 import { regExpTest } from "../own-fields.js";
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { replaceFileSync } from "../replace-file.js";
+import { NO_GIT_PROGRAMS } from "./git-programs.js";

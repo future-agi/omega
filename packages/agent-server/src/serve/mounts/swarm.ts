@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { chmodSync, closeSync, mkdirSync, mkdtempSync, openSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import type { IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -44,7 +44,11 @@ import {
   type SwarmParking,
   type SwarmSteerNote,
 } from "./swarm-control.js";
-import { createAgentMailboxRoutes, type AgentMailboxRoutesOptions } from "./swarm-mailbox.js";
+import {
+  createAgentMailboxRoutes,
+  keepPrivate,
+  type AgentMailboxRoutesOptions,
+} from "./swarm-mailbox.js";
 import { SwarmDatabase, SwarmResultStore, type SwarmSettledItem } from "./swarm-state.js";
 import type { ServeMount, ServeMountContext } from "./types.js";
 
@@ -87,6 +91,8 @@ const CHECKPOINT_MS = 60_000;
 const WORKER_HEARD_MS = 90_000;
 /** How long another worker may take to come before a member that only another one can run fails. */
 const OTHER_WORKER_MS = 30_000;
+/** How long the only member left is tried when a model that answered the others gives it no answer. */
+const LAST_MEMBER_MS = 120_000;
 
 /** One member to queue: whose it is, what a worker needs to run it, and how often it may be tried. */
 export interface SwarmDispatchInput {
@@ -276,6 +282,11 @@ export interface SwarmHub {
      * the member fails with this error instead of waiting for ever.
      */
     readonly otherWorker?: boolean;
+    /**
+     * With `notRun`: a rate limit or a gateway error, which can be the member's own doing. The member fails with this
+     * error when the hub sees that the model answers the others and not this one.
+     */
+    readonly unanswered?: boolean;
   }): WorkQueueItem;
   heartbeat(input: {
     readonly swarmId: string;
@@ -613,20 +624,29 @@ function resultOf({ item, sequence, at }: SwarmSettledItem): SwarmResult {
   };
 }
 
-/** The hub's file holds members' prompts, results and mail, so only the server's own user may read it. */
-function keepPrivate(file: string): void {
-  mkdirSync(path.dirname(file), { recursive: true });
+/** Creates a hub. With a `databasePath` it goes on with the swarms an earlier hub left there. */
+export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
+  return openSwarmHub(options).hub;
+}
+
+interface OpenSwarmHub {
+  readonly hub: SwarmHub;
+  /** Whether a swarm here has work that goes on without a request: a queued or running member, or an end not yet kept or shown. */
+  unfinished(): boolean;
+}
+
+function openSwarmHub(options: SwarmHubOptions): OpenSwarmHub {
+  const opened: (() => void)[] = [];
   try {
-    closeSync(openSync(file, "wx", 0o600));
+    return startSwarmHub(options, opened);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-    // By path: closing a descriptor on a file SQLite has open would drop this process's locks on it.
-    chmodSync(file, 0o600);
+    // A later request tries again, so what opened before the failure must not stay open.
+    for (const close of opened.reverse()) close();
+    throw error;
   }
 }
 
-/** Creates a hub. With a `databasePath` it goes on with the swarms an earlier hub left there. */
-export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
+function startSwarmHub(options: SwarmHubOptions, opened: (() => void)[]): OpenSwarmHub {
   const shardCount = Math.max(1, Math.min(10_000, Math.floor(options.shardCount ?? 1)));
   const now = options.now ?? Date.now;
   const ownerId = text(
@@ -640,23 +660,28 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     options.queue === undefined && databasePath !== undefined
       ? createWorkQueueSqliteEventStore({ databasePath })
       : undefined;
+  opened.push(() => queueStore?.close?.());
   const leaseStore =
     options.leaseStore ??
     (databasePath === undefined
       ? createTenantLeaseSqliteStore({ databasePath: ":memory:" })
       : createTenantLeaseSqliteStore({ databasePath }));
+  if (options.leaseStore === undefined) opened.push(() => leaseStore.close());
   const queue =
     options.queue ??
     createWorkQueue({
       takeoverGrace: true,
       ...(queueStore === undefined ? {} : { eventStore: queueStore }),
     });
+  if (options.queue === undefined) opened.push(() => queue.close?.());
   const manager: TenantLeaseManager = createTenantLeaseManager({
     store: leaseStore,
     ownerId,
     clock: now,
   });
+  opened.push(() => manager.close());
   const database = new SwarmDatabase(databasePath);
+  opened.push(() => database.close());
   const results = new SwarmResultStore(database);
   const tokens = new Map<string, string>();
   const authDigests = new Map<string, string>();
@@ -706,6 +731,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     ...(options.board?.queueSize === undefined ? {} : { queueSize: options.board.queueSize }),
     ...(boardDatabasePath === undefined ? {} : { databasePath: boardDatabasePath }),
   });
+  opened.push(() => board.close());
   // Control events are minted by the board, so they continue the swarm's one run and sequence with its task events.
   const ledger = new SwarmControlLedger(database, (input) => board.createEvent(input));
   const boardEvent = (
@@ -826,7 +852,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
    */
   const settle = (item: WorkQueueItem): void => {
     kept.add(item.id);
-    handedBackBy.delete(item.id);
+    handedBack.delete(item.id);
     const { meta } = decodeItem(item);
     const stopped = item.lastError === STOPPED;
     const added = results.add({ ...meta, squad: squadOf(meta) }, item, now(), stopped);
@@ -917,13 +943,24 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     if (settled || (now() - checkpointAt >= CHECKPOINT_MS && queue.listEvents().length > 0))
       checkpoint();
   };
-  /** The worker that last handed a member back unrun: it gets that member again only when it can have no other. */
-  const handedBackBy = new Map<string, string>();
-  /** By swarm, each worker heard from: when, its labels, and since when it can run nothing it takes. */
-  const heardWorkers = new Map<
+  /**
+   * The members handed back unrun. The worker that did so last gets the member again only when it can have no other.
+   * `unanswered` has the workers whose model gave it no answer, each since when.
+   */
+  const handedBack = new Map<
     string,
-    Map<string, { at: number; labels?: SwarmLeaseRequest["labels"]; refusedSince?: number }>
+    { readonly last: string; readonly unanswered: ReadonlyMap<string, number> }
   >();
+  interface HeardWorker {
+    at: number;
+    labels?: SwarmLeaseRequest["labels"];
+    /** Since when it can run nothing it takes. */
+    refusedSince?: number;
+    /** When the last member that its model answered was leased. */
+    answeredFrom?: number;
+  }
+  /** By swarm, each worker heard from. */
+  const heardWorkers = new Map<string, Map<string, HeardWorker>>();
   const heard = (swarm: string, workerId: string, labels?: SwarmLeaseRequest["labels"]): void => {
     const workers = heardWorkers.get(swarm) ?? new Map();
     heardWorkers.set(swarm, workers);
@@ -932,30 +969,57 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
         if (now() - worker.at > WORKER_HEARD_MS) workers.delete(id);
     workers.set(workerId, { ...workers.get(workerId), at: now(), ...(labels ? { labels } : {}) });
   };
-  /** Whether `workerId`, which can run nothing itself, had to wait long enough for another worker that can. */
-  const noOtherWorker = (meta: SwarmMeta, workerId: string): boolean => {
-    const workers = heardWorkers.get(meta.swarmId) ?? new Map();
-    const at = now();
-    const own = workers.get(workerId) ?? { at };
-    own.refusedSince ??= at;
-    workers.set(workerId, own);
+  /** The other workers that are there and may run the member: their labels fit, and their model does not refuse them. */
+  const otherWorkers = (meta: SwarmMeta, workerId: string): readonly string[] => {
+    const workers = heardWorkers.get(meta.swarmId) ?? new Map<string, HeardWorker>();
+    const others: string[] = [];
     for (const [id, worker] of workers) {
-      if (at - worker.at > WORKER_HEARD_MS) workers.delete(id);
+      if (id === workerId) continue;
+      if (now() - worker.at > WORKER_HEARD_MS) workers.delete(id);
       else if (
         worker.refusedSince === undefined &&
         labelsMatch(meta.labels, worker.labels ?? meta.labels)
       )
-        return false;
+        others.push(id);
     }
-    return at - own.refusedSince >= OTHER_WORKER_MS;
+    return others;
+  };
+  /** Whether `workerId`, which can run nothing itself, had to wait long enough for another worker that can. */
+  const noOtherWorker = (meta: SwarmMeta, workerId: string): boolean => {
+    const workers = heardWorkers.get(meta.swarmId) ?? new Map<string, HeardWorker>();
+    const own = workers.get(workerId) ?? { at: now() };
+    own.refusedSince ??= now();
+    workers.set(workerId, own);
+    return otherWorkers(meta, workerId).length === 0 && now() - own.refusedSince >= OTHER_WORKER_MS;
+  };
+  /**
+   * Whether the model answers the others and not this member. Shown by a member that this worker took after its model
+   * gave this one no answer, and that was answered. The last member has no such other: it is tried for a while, and by
+   * every worker that is there. While others are open too, the model may be away for all of them.
+   */
+  const onlyThisUnanswered = (
+    meta: SwarmMeta,
+    item: WorkQueueItem,
+    workerId: string,
+    unanswered: ReadonlyMap<string, number>,
+  ): boolean => {
+    const answeredFrom = heardWorkers.get(meta.swarmId)?.get(workerId)?.answeredFrom;
+    if (answeredFrom !== undefined && answeredFrom > unanswered.get(workerId)!) return true;
+    if (now() - Math.min(...unanswered.values()) < LAST_MEMBER_MS) return false;
+    if (liveMembers(meta.swarmId).some((other) => other.item.id !== item.id)) return false;
+    if (otherWorkers(meta, workerId).some((id) => !unanswered.has(id))) return false;
+    for (const { status } of eachResult(meta.swarmId)) if (status === "done") return true;
+    return false;
   };
   /** By swarm, why a member was last handed back unrun. */
   const modelErrors = new Map<string, string>();
   /** The worker's model read a member: whatever refused it before is over. */
-  const modelAnswered = (meta: SwarmMeta, holder: unknown): void => {
+  const modelAnswered = (meta: SwarmMeta, { leaseFence }: WorkQueueItem): void => {
     modelErrors.delete(meta.swarmId);
-    const worker = heardWorkers.get(meta.swarmId)?.get(String(holder));
-    if (worker !== undefined) delete worker.refusedSince;
+    const worker = heardWorkers.get(meta.swarmId)?.get(String(leaseFence?.worker));
+    if (worker === undefined) return;
+    delete worker.refusedSince;
+    worker.answeredFrom = Math.max(worker.answeredFrom ?? 0, Number(leaseFence?.at ?? 0));
   };
   const findCandidate = (
     request: SwarmLeaseRequest,
@@ -992,7 +1056,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
           parking.squads.has(squadOf(meta))
         )
           continue;
-        if (handedBackBy.get(item.id) !== request.workerId) return { item, shard, fence };
+        if (handedBack.get(item.id)?.last !== request.workerId) return { item, shard, fence };
         last ??= { item, shard, fence };
       }
     }
@@ -1222,6 +1286,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     }
   }, SWEEP_MS);
   tender.unref();
+  opened.push(() => clearInterval(tender));
 
   for (let shard = 0; shard < shardCount; shard += 1) {
     // A server starts by attempting every shard. A second server can still acquire a shard after its
@@ -1230,7 +1295,18 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
   }
   manager.startHeartbeat();
 
-  return {
+  const unfinished = (): boolean => {
+    queue.refresh();
+    return (
+      queue.list({ state: "queued" }).length > 0 ||
+      queue.list({ state: "leased" }).length > 0 ||
+      (["done", "failed", "dead"] as const).some((state) =>
+        queue.list({ state }).some((item) => !results.has(item.id)),
+      ) ||
+      results.unboarded().length > 0
+    );
+  };
+  const hub: SwarmHub = {
     shardCount,
     ownerId,
 
@@ -1343,6 +1419,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
               epoch: candidate.fence,
               shard: candidate.shard,
               worker: workerId,
+              at: now(),
               ...(request.steerable === false ? { steerable: false } : {}),
             }),
           });
@@ -1379,7 +1456,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
 
     complete(input): WorkQueueItem {
       const { item, meta } = heldLease(input);
-      modelAnswered(meta, item.leaseFence?.worker);
+      modelAnswered(meta, item);
       const done = queue.complete(item.leaseId!, {
         now: now(),
         ...(input.result === undefined ? {} : { result: input.result }),
@@ -1392,7 +1469,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     fail(input): WorkQueueItem {
       const error = text(input.error, "error", 4096);
       const { item, meta } = heldLease(input);
-      const holder = item.leaseFence?.worker;
+      const holder = String(item.leaseFence?.worker);
       const retryable =
         input.retryable === true &&
         ["lease_expired", "worker_lost", "worker_revoked"].some((reason) => error.includes(reason));
@@ -1400,17 +1477,22 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
         now: now(),
         ...(input.retryInMs === undefined ? {} : { retryInMs: input.retryInMs }),
       };
+      // A model that cannot be reached at all is never the member's doing, so that starts the count again.
+      const before = input.unanswered || input.otherWorker ? handedBack.get(item.id) : undefined;
+      const unanswered = new Map(before?.unanswered);
+      if (input.unanswered === true && !unanswered.has(holder)) unanswered.set(holder, now());
       const waits =
         input.notRun === true &&
-        !(input.otherWorker === true && noOtherWorker(meta, String(holder)));
+        !(input.otherWorker === true && noOtherWorker(meta, holder)) &&
+        !(input.unanswered === true && onlyThisUnanswered(meta, item, holder, unanswered));
       if (waits) modelErrors.set(meta.swarmId, error);
-      else if (input.notRun !== true && !retryable) modelAnswered(meta, holder);
+      else if (input.notRun !== true && !retryable) modelAnswered(meta, item);
       const failed = waits
         ? queue.defer(item.leaseId!, error, again)
         : queue.fail(item.leaseId!, error, { ...again, retryable });
       // A retried attempt is still running work; only a settled failure fails the member.
       if (failed.state === "queued") {
-        if (waits && typeof holder === "string") handedBackBy.set(failed.id, holder);
+        if (waits) handedBack.set(failed.id, { last: holder, unanswered });
         boardRetry(failed);
         wake(meta.swarmId);
       } else {
@@ -1755,6 +1837,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       if (artifactDir !== undefined) rmSync(artifactDir, { recursive: true, force: true });
     },
   };
+  return { hub, unfinished };
 }
 
 function jsonResponse(context: ServeMountContext, status: number, value: unknown): void {
@@ -1812,7 +1895,7 @@ function controlActor(
 
 async function handleSwarm(
   context: ServeMountContext,
-  hub: SwarmHub,
+  lazy: LazySwarmHub,
   operatorToken: string | undefined,
   approvers: readonly string[],
   publicOrigin: string | undefined,
@@ -1828,7 +1911,8 @@ async function handleSwarm(
     const demandMatch = /^\/swarm\/v1\/swarms\/([^/]+)\/demand$/u.exec(context.pathname);
     if (demandMatch !== null && context.method === "GET") {
       const id = pathId(demandMatch[1]!);
-      if (!hub.authorize(id, bearer(context.req)))
+      const hub = lazy.existing();
+      if (hub?.authorize(id, bearer(context.req)) !== true)
         throw new SwarmHubError("unauthorized", 401, "A swarm credential is required.");
       context.req.resume();
       jsonResponse(context, 200, { demand: hub.demand(id), busyWorkers: hub.busyWorkers(id) });
@@ -1839,10 +1923,9 @@ async function handleSwarm(
         throw new SwarmHubError("unauthorized", 401, "A hub operator credential is required.");
       const body = await readJson(context.req);
       const token = Object.hasOwn(body, "token") ? body.token : undefined;
-      const created = hub.createSwarm(
-        body.swarmId as string,
-        typeof token === "string" ? token : undefined,
-      );
+      const created = lazy
+        .open()
+        .createSwarm(body.swarmId as string, typeof token === "string" ? token : undefined);
       jsonResponse(context, 201, created);
       return;
     }
@@ -1868,7 +1951,7 @@ async function handleSwarm(
         Array.isArray(input.payload)
       )
         throw new SwarmHubError("invalid_request", 400, "payload must be an object.");
-      jsonResponse(context, 202, hub.enqueue(input));
+      jsonResponse(context, 202, lazy.open().enqueue(input));
       return;
     }
     const control = context.method === "POST" ? CONTROL_ROUTE.exec(context.pathname) : null;
@@ -1876,7 +1959,7 @@ async function handleSwarm(
       const actor = controlActor(context, operatorToken, approvers);
       const body = await readJson(context.req);
       const member = control[2] === undefined ? undefined : pathId(control[3]!);
-      const result = hub.control({
+      const result = lazy.open().control({
         swarmId: pathId(control[1]!),
         scope: control[2] === undefined ? "swarm" : control[2] === "members" ? "member" : "squad",
         action: (control[4] ?? control[5]) as SwarmControlAction,
@@ -1894,7 +1977,7 @@ async function handleSwarm(
     if (receipts !== null) {
       controlActor(context, operatorToken, approvers);
       context.req.resume();
-      jsonResponse(context, 200, { receipts: hub.receipts(pathId(receipts[1]!)) });
+      jsonResponse(context, 200, { receipts: lazy.open().receipts(pathId(receipts[1]!)) });
       return;
     }
     const match = /^\/swarm\/v1\/swarms\/([^/]+)\/results$/u.exec(context.pathname);
@@ -1905,6 +1988,7 @@ async function handleSwarm(
         throw new SwarmHubError("unauthorized", 401, "A hub operator credential is required.");
       context.req.resume();
       const after = new URLSearchParams(context.search ?? "").get("after");
+      const hub = lazy.open();
       const results = hub.eachResult(
         id,
         after === null || after.trim() === "" ? -1 : Number(after),
@@ -1933,7 +2017,8 @@ async function handleSwarm(
     const boardMatch = /^\/swarm\/v1\/swarms\/([^/]+)\/(events|members)$/u.exec(context.pathname);
     if (boardMatch !== null && context.method === "GET") {
       const id = pathId(boardMatch[1]!);
-      if (!hub.authorize(id, bearer(context.req)))
+      const hub = lazy.existing();
+      if (hub?.authorize(id, bearer(context.req)) !== true)
         throw new SwarmHubError("unauthorized", 401, "A swarm credential is required.");
       context.req.resume();
       const params = new URLSearchParams(context.search ?? "");
@@ -1955,7 +2040,8 @@ async function handleSwarm(
       return;
     }
     // A caller without any swarm's token is refused before its body is read; the body then names the swarm.
-    if (!hub.knowsToken(bearer(context.req)))
+    const hub = lazy.existing();
+    if (hub?.knowsToken(bearer(context.req)) !== true)
       throw new SwarmHubError("unauthorized", 401, "A swarm credential is required.");
     const body = await readJson(
       context.req,
@@ -2021,6 +2107,7 @@ async function handleSwarm(
         ...(body.retryInMs === undefined ? {} : { retryInMs: body.retryInMs as number }),
         ...(body.notRun === undefined ? {} : { notRun: body.notRun as boolean }),
         ...(body.otherWorker === undefined ? {} : { otherWorker: body.otherWorker as boolean }),
+        ...(body.unanswered === undefined ? {} : { unanswered: body.unanswered as boolean }),
       });
       jsonResponse(context, 200, { item: publicItem(item) });
       return;
@@ -2088,13 +2175,83 @@ export interface SwarmMountOptions extends SwarmHubOptions {
   readonly mailbox?: AgentMailboxRoutesOptions;
 }
 
-export function createSwarmMount(options: SwarmMountOptions = {}): {
+/** How long a caller without the operator's token gets the last failure again: each try may wait for a locked file. */
+const STORE_RETRY_MS = 5_000;
+
+/** The mount's one hub, opened when it is first needed. Opening is one synchronous step, so requests never open two. */
+interface LazySwarmHub {
+  open(): SwarmHub;
+  /** The hub, if there is one or its file is there. A swarm's token is known nowhere else, so a refused caller makes no file. */
+  existing(): SwarmHub | undefined;
+}
+
+/**
+ * The `/swarm/v1` and mailbox routes. A server where nobody uses a swarm has no file and no timer from them: the hub
+ * opens with the first request that needs it, or here when an earlier server left a swarm with work to finish. `warn`
+ * hears of a file that could not be read here; the server starts, and the swarm routes try again and answer the error.
+ *
+ * With two servers on one file, one without an open hub takes over nothing of the other: the take-back of a dead
+ * worker's member, and the board rows, wait there for the first swarm request that opens its hub.
+ */
+export function createSwarmMount(
+  options: SwarmMountOptions = {},
+  warn: (message: string) => void = () => undefined,
+): {
   readonly mount: ServeMount;
   readonly hub: SwarmHub;
   readonly mailbox: ReturnType<typeof createAgentMailboxRoutes>;
   close(): void;
 } {
-  const hub = createSwarmHub(options);
+  const file = options.databasePath === ":memory:" ? undefined : options.databasePath;
+  let hub: SwarmHub | undefined;
+  let closed = false;
+  const open = (): SwarmHub => {
+    if (hub === undefined && closed)
+      throw new SwarmHubError("closing", 503, "This server is stopping.");
+    return (hub ??= createSwarmHub(options));
+  };
+  // What a caller is told: the reason's code, never the path of the file.
+  const failed = (error: unknown): string => {
+    const code = (error as { readonly code?: unknown } | undefined)?.code;
+    return `The swarm store could not be opened${typeof code === "string" ? ` (${code})` : ""}.`;
+  };
+  let failure: { readonly at: number; readonly error: SwarmHubError } | undefined;
+  const refusal = (error: unknown): SwarmHubError => {
+    if (error instanceof SwarmHubError) return error;
+    const refused = new SwarmHubError("store_unavailable", 503, failed(error));
+    failure = { at: performance.now(), error: refused };
+    return refused;
+  };
+  const answering = (): SwarmHub => {
+    try {
+      return open();
+    } catch (error) {
+      throw refusal(error);
+    }
+  };
+  const lazy: LazySwarmHub = {
+    open: answering,
+    existing: () => {
+      if (hub !== undefined) return hub;
+      if (file === undefined || !existsSync(file)) return undefined;
+      if (failure !== undefined && performance.now() - failure.at < STORE_RETRY_MS)
+        throw failure.error;
+      return answering();
+    },
+  };
+  if (options.queue !== undefined || options.leaseStore !== undefined) {
+    open(); // the caller's own stores may hold work already
+  } else if (file !== undefined && existsSync(file)) {
+    let found: OpenSwarmHub | undefined;
+    try {
+      found = openSwarmHub(options);
+      if (found.unfinished()) hub = found.hub;
+    } catch (error) {
+      warn(refusal(error).message);
+    } finally {
+      if (hub === undefined) found?.hub.close();
+    }
+  }
   const mailbox = createAgentMailboxRoutes({
     ...(options.databasePath === undefined ? {} : { databasePath: options.databasePath }),
     ...options.mailbox,
@@ -2109,7 +2266,7 @@ export function createSwarmMount(options: SwarmMountOptions = {}): {
         ? mailbox.handle(context)
         : handleSwarm(
             context,
-            hub,
+            lazy,
             options.operatorToken,
             options.approvers ?? [],
             options.publicOrigin?.(),
@@ -2117,11 +2274,15 @@ export function createSwarmMount(options: SwarmMountOptions = {}): {
   };
   return {
     mount,
-    hub,
+    get hub() {
+      return open();
+    },
     mailbox,
     close: () => {
+      if (closed) return;
+      closed = true;
       mailbox.close();
-      hub.close();
+      hub?.close();
     },
   };
 }

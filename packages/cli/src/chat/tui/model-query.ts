@@ -1,4 +1,4 @@
-import { canonicalizeModelAlias, modelAliasNames } from "../../connect/model-aliases.js";
+import { canonicalizeModelAlias, modelAliasNames, namesTheDefault } from "../../connect/model-aliases.js";
 import { vendorForBackend } from "../../connect/vendor-metadata.js";
 import { isConnectVendor } from "../../connect/store.js";
 import { nameableModelsForVendor } from "./model-catalog.js";
@@ -22,7 +22,7 @@ import { modelIdTypedForBackend, wholeModelId } from "../../providers/typed-mode
  *                              vendor that is not connected lists it, and another provider is, the picker, with a
  *                              note that names both: a bare name never opens another vendor's key field
  *   /model <shorthand>       → switch the active backend to the id the shorthand names, as line mode does
- *                              (`/model fable` on anthropic is claude-fable-5-1; connect/model-aliases.ts)
+ *                              (`/model fable` on anthropic is claude-fable-5-2; connect/model-aliases.ts)
  *   anything else            → a switch when the chat is on Bedrock and it is a Bedrock id or ARN; else the picker, with a note that says why; a provider not in use → its reason and the step
  */
 export type TypedModelTarget =
@@ -160,7 +160,7 @@ function activeVendorShorthand(
   if (!isConnectVendor(aliasVendor) || !modelAliasNames(aliasVendor).includes(name.trim().toLowerCase())) {
     return undefined;
   }
-  return { kind: "switch", vendor, modelId: canonicalizeModelAlias(aliasVendor, name) };
+  return { kind: "switch", vendor, modelId: namesTheDefault(aliasVendor, name) ? "gpt" : canonicalizeModelAlias(aliasVendor, name) };
 }
 import { isBedrockModelId } from "../bedrock-backend.js"; // appended so no line above moves
 import { chatProviderCredentialRequired } from "../provider-catalog.js";

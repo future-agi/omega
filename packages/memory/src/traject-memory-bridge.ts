@@ -33,6 +33,7 @@ import {
   type CausalMemoryEstimate,
   type CausalObservationOutcome
 } from "./causal-credit.js";
+import { RECORD_LINK_FIELDS, onlyDigitShapes } from "./guards/record-id-fields.js";
 import { redactFindings, scanSecretsAndPii } from "./guards/secret-scan.js";
 import {
   registerRemoteMemoryMirror,
@@ -174,7 +175,8 @@ function luhnValid(digits: string): boolean {
   return sum % 10 === 0;
 }
 
-function scrubPiiString(text: string, customSensitive: readonly string[] = []): { text: string; redactions: number } {
+/** `id` is true for the id of a trajectory, run, agent or receipt: its digits are not read as a card, phone or social security number. */
+function scrubPiiString(text: string, customSensitive: readonly string[] = [], id = false): { text: string; redactions: number } {
   let redactions = 0;
   let out = text;
   const sub = (re: RegExp, replacement: string): void => {
@@ -203,17 +205,19 @@ function scrubPiiString(text: string, customSensitive: readonly string[] = []): 
     return `${prefix}[REDACTED_SECRET]`;
   });
   sub(EMAIL_RE, "[REDACTED_EMAIL]");
-  sub(SSN_RE, "[REDACTED_SSN]");
-  sub(PHONE_E164_RE, "[REDACTED_PHONE]");
-  sub(PHONE_US_RE, "[REDACTED_PHONE]");
-  out = out.replace(CARD_RE, (match) => {
-    const digits = match.replace(/[^0-9]/g, "");
-    if (luhnValid(digits)) {
-      redactions += 1;
-      return "[REDACTED_CARD]";
-    }
-    return match;
-  });
+  if (!id) {
+    sub(SSN_RE, "[REDACTED_SSN]");
+    sub(PHONE_E164_RE, "[REDACTED_PHONE]");
+    sub(PHONE_US_RE, "[REDACTED_PHONE]");
+    out = out.replace(CARD_RE, (match) => {
+      const digits = match.replace(/[^0-9]/g, "");
+      if (luhnValid(digits)) {
+        redactions += 1;
+        return "[REDACTED_CARD]";
+      }
+      return match;
+    });
+  }
   for (const s of customSensitive) {
     if (s.length > 0 && out.includes(s)) {
       const parts = out.split(s);
@@ -224,7 +228,7 @@ function scrubPiiString(text: string, customSensitive: readonly string[] = []): 
   // Defense-in-depth second pass with @omega/memory's own write-gate secret/PII scanner so
   // persisted episode text & metadata NEVER trip MemoryWriteBlockedError.
   const residualFindings = scanSecretsAndPii(out);
-  if (residualFindings.length > 0) {
+  if (residualFindings.length > 0 && !(id && onlyDigitShapes(residualFindings))) {
     out = redactFindings(out, residualFindings);
     redactions += residualFindings.length;
   }
@@ -237,9 +241,9 @@ function scrubPiiDeep<T>(
 ): { readonly scrubbed: T; readonly redactions: number } {
   let total = 0;
   const seen = new WeakSet<object>();
-  const walk = (v: unknown): unknown => {
+  const walk = (v: unknown, id = false): unknown => {
     if (typeof v === "string") {
-      const r = scrubPiiString(v, customSensitive);
+      const r = scrubPiiString(v, customSensitive, id);
       total += r.redactions;
       return r.text;
     }
@@ -247,7 +251,7 @@ function scrubPiiDeep<T>(
     if (seen.has(v)) return "[Circular]";
     seen.add(v);
     try {
-      if (Array.isArray(v)) return v.map((item) => walk(item));
+      if (Array.isArray(v)) return v.map((item) => walk(item, id));
       const rec = v as Record<string, unknown>;
       const next: Record<string, unknown> = {};
       for (const k of Object.keys(rec)) {
@@ -263,7 +267,7 @@ function scrubPiiDeep<T>(
           total += 1;
           next[keyRes.text] = "[REDACTED_SECRET]";
         } else {
-          next[keyRes.text] = walk(rawVal);
+          next[keyRes.text] = walk(rawVal, RECORD_LINK_FIELDS.has(k));
         }
       }
       return next;
@@ -992,8 +996,8 @@ export class TrajectMemoryBridge {
     const extra = options.customSensitiveStrings ?? [];
     let totalRedactions = 0;
 
-    const scrubText = (raw: string): string => {
-      const res = scrubPiiString(raw, extra);
+    const scrubText = (raw: string, id = false): string => {
+      const res = scrubPiiString(raw, extra, id);
       totalRedactions += res.redactions;
       return res.text;
     };
@@ -1002,7 +1006,7 @@ export class TrajectMemoryBridge {
       const cleanActionName = scrubText(step.action.name);
       const cleanActionKind = scrubText(step.action.kind);
       const cleanDomHash = step.domOrScreenHash !== undefined ? scrubText(step.domOrScreenHash) : undefined;
-      const cleanReceiptId = step.pcaeReceiptId !== undefined ? scrubText(step.pcaeReceiptId) : undefined;
+      const cleanReceiptId = step.pcaeReceiptId !== undefined ? scrubText(step.pcaeReceiptId, true) : undefined;
       return Object.freeze({
         stepIndex: step.stepIndex,
         actionKind: cleanActionKind,
@@ -1015,11 +1019,11 @@ export class TrajectMemoryBridge {
       });
     });
 
-    const cleanTrajectoryId = scrubText(trj.trajectoryId);
-    const cleanRunId = scrubText(trj.runId);
-    const cleanAgentId = scrubText(trj.agentId);
+    const cleanTrajectoryId = scrubText(trj.trajectoryId, true);
+    const cleanRunId = scrubText(trj.runId, true);
+    const cleanAgentId = scrubText(trj.agentId, true);
     const cleanSurface = scrubText(trj.surface);
-    const cleanPcaeReceiptIds = trj.pcaeReceiptIds.map((id) => scrubText(id));
+    const cleanPcaeReceiptIds = trj.pcaeReceiptIds.map((id) => scrubText(id, true));
 
     const actionSeq = stepPointers.map((p) => `${p.stepIndex}:${p.actionName}(${p.ok ? "ok" : "fail"})`).join(" -> ");
     const rawContent = [

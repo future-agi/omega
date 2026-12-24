@@ -80,7 +80,7 @@ describe("local TUI production composition entry", () => {
     expect(app).toContain("<TuiCrashBoundary\n      recoverOnce\n      {...(onRenderCrash !== undefined ? { onCrash: onRenderCrash } : {})}");
     expect(entry).toContain("onRenderCrash: exitOnCrash");
     expect(entry).toContain("if (recoverable)");
-    expect(fastBoot).toContain("<CrashBoundary onCrash={prepared.exitOnCrash}>");
+    expect(fastBoot).toContain("<CrashBoundary onCrash={prepared.exitOnCrash} exitText={prepared.exitText}>");
     expect(fastBoot).toContain("{...prepared.appProps}");
   });
 });
@@ -453,13 +453,15 @@ describe("managed TUI transport selection", () => {
 describe("TUI terminal lifecycle cleanup", () => {
   function lifecycleFixture(options: {
     readonly shutdown?: () => Promise<void>;
-    readonly shutdownTimeoutMs?: number;
+    readonly shutdownTimeoutMs?: number | (() => number | undefined);
+    readonly beforeTerminate?: () => void;
     readonly output?: { readonly fd?: number; readonly writableLength?: number; write(value: string, written?: () => void): unknown };
     readonly freezeRenderer?: () => void;
     readonly alternateScreen?: boolean;
     readonly restoreInputModes?: boolean;
     readonly restoreKeyboardEnhance?: () => boolean;
     readonly process?: EventEmitter;
+    readonly runningSaves?: () => Promise<void> | undefined;
   } = {}) {
     const listeners = new Map<string, () => void>();
     const removed: string[] = [];
@@ -490,8 +492,10 @@ describe("TUI terminal lifecycle cleanup", () => {
         removeListener: (signal) => { removed.push(signal); }
       },
       terminate: (code) => { exits.push(code); },
+      ...(options.runningSaves !== undefined ? { runningSaves: options.runningSaves, onSaveWait: () => { writes.push("saving"); } } : {}),
       ...(options.freezeRenderer !== undefined ? { freezeRenderer: options.freezeRenderer } : {}),
       ...(options.shutdownTimeoutMs !== undefined ? { shutdownTimeoutMs: options.shutdownTimeoutMs } : {}),
+      ...(options.beforeTerminate !== undefined ? { beforeTerminate: options.beforeTerminate } : {}),
       ...(options.restoreInputModes !== undefined ? { restoreInputModes: options.restoreInputModes } : {}),
       ...(options.restoreKeyboardEnhance !== undefined ? { restoreKeyboardEnhance: options.restoreKeyboardEnhance } : {})
     });
@@ -822,6 +826,46 @@ describe("TUI terminal lifecycle cleanup", () => {
       takeChatRelaunch();
       vi.useRealTimers();
     }
+  });
+
+  it("gives a save that still runs more time, and says so to a person", async () => {
+    vi.useFakeTimers();
+    try {
+      let saved = (): void => {};
+      const save = new Promise<void>((resolve) => { saved = resolve; });
+      const stuck = () => new Promise<void>(() => {});
+      const closing = lifecycleFixture({ shutdown: stuck, runningSaves: () => save });
+      closing.cleanup.exitProcess(0);
+      const hangUp = lifecycleFixture({ shutdown: stuck, runningSaves: () => save });
+      hangUp.listeners.get("SIGHUP")!();
+      const never = lifecycleFixture({ shutdown: stuck, runningSaves: stuck });
+      never.cleanup.exitProcess(0);
+      const done = lifecycleFixture({ shutdown: stuck, runningSaves: () => undefined });
+      done.cleanup.exitProcess(0);
+      await vi.advanceTimersByTimeAsync(TUI_SHUTDOWN_TIMEOUT_MS);
+      expect([closing.exits, hangUp.exits, never.exits, done.exits]).toEqual([[], [], [], [0]]);
+      expect([closing, hangUp, done].map(({ writes }) => writes.includes("saving"))).toEqual([true, false, false]);
+      saved();
+      await vi.advanceTimersByTimeAsync(0);
+      expect([closing.exits, hangUp.exits, never.exits]).toEqual([[0], [129], []]);
+      await vi.advanceTimersByTimeAsync(RESTART_SHUTDOWN_TIMEOUT_MS - TUI_SHUTDOWN_TIMEOUT_MS);
+      expect(never.exits).toEqual([0]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("asks for the limit once teardown has started, and calls beforeTerminate at its end", async () => {
+    const order: string[] = [];
+    const fixture = lifecycleFixture({
+      shutdown: () => { order.push("shutdown"); return new Promise<void>(() => {}); },
+      shutdownTimeoutMs: () => { order.push("limit"); return 0; },
+      beforeTerminate: () => { order.push(`end ${fixture.exits.length}`); }
+    });
+
+    fixture.cleanup.exitProcess(0);
+    await vi.waitFor(() => expect(fixture.exits).toEqual([0]));
+    expect(order).toEqual(["shutdown", "limit", "end 0"]);
   });
 
   it("/exit reuses the bounded teardown then terminates 0 (busy-turn sockets must not pin the process)", async () => {

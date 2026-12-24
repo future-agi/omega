@@ -218,7 +218,8 @@ export async function handleProjectInitCommand(input: ProjectInitSlashCommandInp
   const workflow = projectInitWorkflowCockpit(input);
   let entries: string[] = [];
   try {
-    entries = await input.sandbox.listFiles(".");
+    // Omega's own folder is no part of the project: git ignores it, and the start of a chat creates it.
+    entries = (await input.sandbox.listFiles(".")).filter((entry) => entry !== ".omega");
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     writeOut(

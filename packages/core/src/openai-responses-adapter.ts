@@ -21,7 +21,7 @@ import {
   type StructuredResponsesOptions
 } from "./models.js";
 import type { ModelLimits } from "./model-registry/capabilities.js";
-import { declareRequestServiceTier, modelRequestServiceTier } from "./model-request-reasoning.js"; import { ownField } from "./own-fields.js";
+import { declareRequestServiceTier, modelRequestServiceTier, readRequestReasoning } from "./model-request-reasoning.js"; import { ownField } from "./own-fields.js";
 import type {
   JsonObject,
   Modality,
@@ -187,11 +187,13 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
   private readonly responsesProvider: StructuredResponsesProvider;
   private readonly chatProvider: ChatCompletionsCompatibleProvider;
   private readonly preferResponses: boolean;
+  private readonly ownEffort: boolean;
   private fellBackToChat = false;
 
   constructor(options: OpenAIAdaptiveProviderOptions) {
     this.id = options.id;
     this.requestModel = options.model;
+    this.ownEffort = Boolean(options.reasoningEffort);
     this.normalizedBaseUrl = normalizeOpenAIBaseUrl(options.baseUrl);
     this.apiMode = options.apiMode ?? resolveOpenAIApiMode(options.env);
     this.preferResponses =
@@ -304,6 +306,15 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
     return this.activeTransport === "responses" ? this.responsesProvider : this.chatProvider;
   }
 
+  /**
+   * `request` for Chat Completions. OpenAI takes tools for GPT-6 Luna there only with reasoning off, so a request that names
+   * no effort says so: developers.openai.com/api/docs/models/gpt-6-luna.
+   */
+  private forChat(request: ModelRequest): ModelRequest {
+    if (!/(?:^|[/:])gpt-6-luna\b/iu.test(this.requestModel) || (request.tools?.length ?? 0) === 0) return request;
+    return readRequestReasoning(request).reasoningEffort || this.ownEffort ? request : { ...request, reasoningEffort: "none" };
+  }
+
   private withStickyPromptCache(request: ModelRequest): ModelRequest {
     const existingCache = Object.hasOwn(request, "promptCache") ? ownField(request, "promptCache") : undefined;
     const existingKey =
@@ -331,14 +342,14 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
   async generate(request: ModelRequest): Promise<ModelResponse> {
     const tagged = this.withStickyPromptCache(request);
     if (this.activeTransport === "chat") {
-      return this.chatProvider.generate(tagged);
+      return this.chatProvider.generate(this.forChat(tagged));
     }
     try {
       return await this.responsesProvider.generate(tagged);
     } catch (error) {
       if (this.apiMode === "auto" && isResponsesEndpointUnsupportedError(error)) {
         this.fellBackToChat = true;
-        return this.chatProvider.generate(tagged);
+        return this.chatProvider.generate(this.forChat(tagged));
       }
       throw error;
     }
@@ -347,7 +358,7 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
   async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
     const tagged = this.withStickyPromptCache(request);
     if (this.activeTransport === "chat") {
-      yield* this.chatProvider.stream(tagged);
+      yield* this.chatProvider.stream(this.forChat(tagged));
       return;
     }
     let yieldedAny = false;
@@ -359,7 +370,7 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
     } catch (error) {
       if (!yieldedAny && this.apiMode === "auto" && isResponsesEndpointUnsupportedError(error)) {
         this.fellBackToChat = true;
-        yield* this.chatProvider.stream(tagged);
+        yield* this.chatProvider.stream(this.forChat(tagged));
         return;
       }
       throw error;

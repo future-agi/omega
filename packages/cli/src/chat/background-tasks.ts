@@ -10,6 +10,7 @@ import { taskTreeBackgroundRetryEligible } from "./task-tree-background-retry.js
 import type { ChatBackgroundWorkflowRunRef } from "./background-workflow-ref.js";
 import type { ChatBackgroundScriptLaneRef, ScriptLaneRefusalReason } from "./background-script-lane.js";
 import type { ChatBackgroundRecoveryPatch } from "./background-worktrees.js";
+import { isBackgroundWorktreePath, isMadeByOmega } from "./worktree-sweep.js";
 import { escapeOrchestrationScriptText } from "./orchestration-script-escape.js";
 import { laneAttention, type LaneAttention } from "./lane-attention.js";
 import { workflowApprovalDisplayText } from "../workflow-approval-display.js";
@@ -18,6 +19,7 @@ import { formatWorkflowLaneProgress } from "./workflow-lane-progress.js";
 import { workflowLaneProgressChip } from "./tui/workflow-live-chip.js";
 import { sanitizeExternalTerminalText, stringifyTerminalSafeJson } from "./terminal-text-sanitizer.js";
 import { formatWorkflowCockpitSummary, type ChatWorkflowCockpitSummary } from "./workflow-cockpit-summary.js";
+import { isChatMemoryMode, type ChatMemoryMode } from "./memory-mode.js";
 import { CHAT_TASK_SOURCE_PROTOCOL, taskSourceItemSnapshot, type ChatTaskSourceError, type ChatTaskSourceItem } from "./task-source.js";
 import { backgroundTaskMergeReview } from "./background-merge-review.js";
 import {
@@ -145,6 +147,7 @@ export interface ChatTeamTask {
   readonly agent: string;
   readonly task: string;
   readonly carriedTurns: number;
+  readonly memoryMode?: ChatMemoryMode;
   readonly startedAt: string;
   readonly completedAt?: string;
   readonly artifactId?: string;
@@ -211,6 +214,7 @@ export interface ChatBackgroundTask {
   status: ChatBackgroundTaskStatus;
   startedAt: string;
   carriedTurns: number;
+  memoryMode?: ChatMemoryMode;
   promise: Promise<void>;
   completedAt?: string;
   result?: string;
@@ -281,7 +285,7 @@ export interface ChatBackgroundArtifactProvenanceInput {
 }
 
 export type ParsedBackgroundCommand =
-  | { readonly ok: true; readonly agent: ChatSubAgentDescriptor; readonly task: string; readonly tries: number; readonly baseRef?: string }
+  | { readonly ok: true; readonly agent: ChatSubAgentDescriptor; readonly task: string; readonly memory: ChatMemoryMode; readonly tries: number; readonly baseRef?: string }
   | { readonly ok: false; readonly reason: string };
 
 export function parseBackgroundCommand(
@@ -293,6 +297,7 @@ export function parseBackgroundCommand(
     return { ok: false, reason: "missing_task" };
   }
   let baseRef: string | undefined;
+  let memory: ChatMemoryMode = "inherit";
   const taskTokens: string[] = [];
   for (let index = 0; index < tokens.length; index += 1) {
     const token = tokens[index]!;
@@ -307,6 +312,19 @@ export function parseBackgroundCommand(
       const value = token.slice(token.indexOf("=") + 1);
       if (value.length === 0) return { ok: false, reason: `${token.slice(0, token.indexOf("="))}_needs_ref` };
       baseRef = value;
+      continue;
+    }
+    if (token === "--memory") {
+      const value = tokens[index + 1];
+      if (!isChatMemoryMode(value)) return { ok: false, reason: "invalid_memory_mode" };
+      memory = value;
+      index += 1;
+      continue;
+    }
+    if (token.startsWith("--memory=")) {
+      const value = token.slice("--memory=".length);
+      if (!isChatMemoryMode(value)) return { ok: false, reason: "invalid_memory_mode" };
+      memory = value;
       continue;
     }
     taskTokens.push(token);
@@ -344,7 +362,7 @@ export function parseBackgroundCommand(
     return { ok: false, reason: "tries_requires_coder" };
   }
   const task = words.join(" ").trim();
-  return task.length > 0 ? { ok: true, agent, task, tries, ...(baseRef !== undefined ? { baseRef } : {}) } : { ok: false, reason: "missing_task" };
+  return task.length > 0 ? { ok: true, agent, task, memory, tries, ...(baseRef !== undefined ? { baseRef } : {}) } : { ok: false, reason: "missing_task" };
 }
 
 export function formatBackgroundUsage(
@@ -353,7 +371,7 @@ export function formatBackgroundUsage(
   reason: string
 ): string {
   const roster = agents.map((agent) => agent.id).join("|");
-  const usage = `/background [${roster}] [--from <ref>] [--tries 1..3] <task>`;
+  const usage = `/background [${roster}] [--memory isolate|inherit|summary] [--from <ref>] [--tries 1..3] <task>`;
   if (json) {
     return `${JSON.stringify({ background: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, reason, usage } })}\n`;
   }
@@ -409,12 +427,13 @@ export function formatBackgroundStarted(
   if (json) {
     // W1-10 — artifactOnly is a per-lane fact, not a constant: a worktree lane WRITES files in its
     // isolated checkout, so claiming artifactOnly:true next to a worktree object was a contradiction.
-    return `${JSON.stringify({ background: { protocol: BACKGROUND_LANE_PROTOCOL, ok: true, id: task.id, agent: task.target, task: task.task, status: task.status, artifactOnly: task.worktree === undefined, scope: descriptor.scope, ...(task.worktree !== undefined ? { worktree: task.worktree } : {}) } })}\n`;
+    return `${JSON.stringify({ background: { protocol: BACKGROUND_LANE_PROTOCOL, ok: true, id: task.id, agent: task.target, task: task.task, status: task.status, artifactOnly: task.worktree === undefined, scope: descriptor.scope, ...(task.memoryMode !== undefined ? { memory: task.memoryMode } : {}), ...(task.worktree !== undefined ? { worktree: task.worktree } : {}) } })}\n`;
   }
   return [
     "",
     `  background task ${task.id} started → ${descriptor.name} (${descriptor.scope}${task.worktree !== undefined ? ", isolated worktree" : ", artifact-only"})`,
     `    task     : ${task.task}`,
+    `    memory   : ${task.memoryMode ?? "inherit"}`,
     `    carried  : ${task.carriedTurns} prior turn(s)`,
     ...(task.worktree !== undefined
       ? [
@@ -431,12 +450,12 @@ export function formatBackgroundStarted(
 
 /**
  * Make process-exit behavior explicit before a live lane is detached. Running lanes cannot survive
- * this process yet. In line mode the durable record remains resumable (`resumable`) and the next session gets a
- * concrete command; the full-screen chat cancels its lanes when it ends, so there the work can only be started again.
+ * this process yet. The durable record remains, and the next session gets a
+ * concrete command. `canResume` says for which lanes that is so: a script lane, for example, cannot be resumed.
  */
 export function formatBackgroundExitNotice(
   tasks: readonly Pick<ChatBackgroundTask, "id" | "target" | "task" | "status">[],
-  json: boolean, resumable = true
+  json: boolean, canResume: (id: string) => boolean
 ): string {
   const running = tasks.filter((task) => task.status === "running");
   if (running.length === 0) return "";
@@ -445,16 +464,18 @@ export function formatBackgroundExitNotice(
       backgroundExit: {
         protocol: BACKGROUND_LANE_PROTOCOL,
         action: "detach",
-        resumable,
-        tasks: running.map((task) => ({ id: task.id, agent: task.target, task: task.task, ...(resumable ? { resume: `/resume-task ${task.id}` } : {}) }))
+        resumable: running.every((task) => canResume(task.id)),
+        tasks: running.map((task) => ({ id: task.id, agent: task.target, task: task.task, ...(canResume(task.id) ? { resume: `/resume-task ${task.id}` } : {}) }))
       }
     })}\n`;
   }
   return [
     "",
     `  background ${running.length === 1 ? "lane" : "lanes"} still running: ${running.map((task) => task.id).join(", ")}`,
-    resumable ? "  Exiting stops the live work; each lane stays saved and resumes as stale in the next session." : "  Exiting stops this work, and it cannot be resumed. Start it again in the next session, for example with /background.",
-    ...running.map((task) => `    ${task.id} · ${truncateOneLine(task.task, 120)}${resumable ? ` · resume: /resume-task ${task.id}` : ""}`),
+    "  Exiting stops the live work." +
+      (running.some((task) => canResume(task.id)) ? " Open this chat again to go on with /resume-task <id>." : "") +
+      (running.every((task) => canResume(task.id)) ? "" : ` ${running.filter((task) => !canResume(task.id)).map((task) => task.id).join(", ")} cannot go on there: start that work again, for example with /background.`),
+    ...running.map((task) => `    ${task.id} · ${truncateOneLine(task.task, 120)}${canResume(task.id) ? ` · resume: /resume-task ${task.id}` : ""}`),
     ""
   ].join("\n");
 }
@@ -572,10 +593,11 @@ export function formatBackgroundTasks(
     const execution = backgroundObjectField(task, "executionReceipt")
       ?? backgroundObjectField(backgroundObjectField(task, "workflowRun"), "executionReceipt");
     const receipt = execution !== undefined ? `\n      execution: ${executionReceiptSummary(execution)}` : "";
+    const memory = task.memoryMode === undefined ? "" : `\n      memory  : ${task.memoryMode}`;
     const bestOf = task.bestOf?.role === "group"
       ? `\n      best-of : ${task.bestOf.tries} attempts · winner ${task.bestOf.winnerId ?? "pending"} · ${task.bestOf.attempts?.filter((attempt) => attempt.passed).length ?? 0} passed`
       : "";
-    return `    ${task.id.padEnd(6)} ${task.status.padEnd(7)} ${task.target.padEnd(10)} ${truncateOneLine(task.task, 76)}\n      attention: ${attention.state}${tail}${task.status === "running" ? "" : checkoutLine(task, "      checkout: ")}${baseBehind}${bestOf}${source}${receipt}${workflowLaneRows(task)}`;
+    return `    ${task.id.padEnd(6)} ${task.status.padEnd(7)} ${task.target.padEnd(10)} ${truncateOneLine(task.task, 76)}\n      attention: ${attention.state}${memory}${tail}${task.status === "running" ? "" : checkoutLine(task, "      checkout: ")}${baseBehind}${bestOf}${source}${receipt}${workflowLaneRows(task)}`;
   }).join("\n");
   const externalRows = externalTasks.map((task) => {
     const id = sanitizeExternalTerminalText(taskSourceItemSnapshot(task).id as string);
@@ -740,6 +762,7 @@ export function backgroundTaskFromRecord(
       : record.status,
     startedAt: record.startedAt,
     carriedTurns: record.carriedTurns,
+    ...(record.memoryMode !== undefined ? { memoryMode: record.memoryMode } : {}),
     promise: Promise.resolve(),
     ...(record.completedAt !== undefined ? { completedAt: record.completedAt } : {}),
     ...(record.result !== undefined ? { result: record.result } : {}),
@@ -789,6 +812,7 @@ export function backgroundTaskToRecord(task: ChatBackgroundTask): ChatSessionBac
     status: task.status,
     startedAt: task.startedAt,
     carriedTurns: task.carriedTurns,
+    ...(task.memoryMode !== undefined ? { memoryMode: task.memoryMode } : {}),
     ...(task.completedAt !== undefined ? { completedAt: task.completedAt } : {}),
     ...(task.result !== undefined ? { result: task.result } : {}),
     ...(task.error !== undefined ? { error: task.error } : {}),
@@ -1061,8 +1085,12 @@ export interface ChatWorktreeSweepReceipt {
   readonly saved?: readonly string[];
 }
 
-/** Git runs from the project the checkout belongs to (the sweep keeps those of other projects too): Windows does not let it remove the folder it stands in. */
-function removeCheckoutCommand(checkout: string): string {
+/**
+ * How to remove a checkout. Undefined for a folder that Omega did not make: a session record can name any. Git runs from the project the
+ * checkout belongs to (the sweep keeps those of other projects too): Windows does not let it remove the folder it stands in.
+ */
+function removeCheckoutCommand(checkout: string): string | undefined {
+  if (!isBackgroundWorktreePath(checkout)) return undefined;
   let link = "";
   try {
     link = readFileSync(path.join(checkout, ".git"), "utf8");
@@ -1071,11 +1099,28 @@ function removeCheckoutCommand(checkout: string): string {
   }
   const project = /^gitdir: (.+)[\\/]worktrees[\\/][^\\/]+$/u.exec(link.trim())?.[1];
   const folder = path.resolve(checkout, project ?? "").replace(/[\\/]\.git$/u, "");
-  const windows = process.platform === "win32";
   // The lane can write that file: a path that no quotes make safe to paste is not printed.
-  if (project === undefined || /[\p{Cc}\p{Cf}]/u.test(folder) || (windows && /["\u201c-\u201e$`%]/u.test(folder))) return "delete that folder";
-  const quoted = (name: string): string => /^[\w@%+=:,.\/-]+$/u.test(name) ? name : windows ? `"${name}"` : `'${name.replaceAll("'", "'\\''")}'`;
-  return `git -C ${quoted(folder)} worktree remove --force ${quoted(checkout)}`;
+  if (project === undefined || !safeToPaste(folder) || !safeToPaste(checkout) || (process.platform === "win32" && /^[\\/]{2}/u.test(project))) return "delete that folder";
+  return `git -C ${forShell(folder)} worktree remove --force ${forShell(checkout)}`;
+}
+
+function safeToPaste(name: string): boolean {
+  return !/[\p{Cc}\p{Cf}]/u.test(name) && (process.platform !== "win32" || !/["\u201c-\u201e$`%]/u.test(name));
+}
+
+function forShell(name: string): string {
+  return /^[\w@%+=:,.\/-]+$/u.test(name) ? name : process.platform === "win32" ? `"${name}"` : `'${name.replaceAll("'", "'\\''")}'`;
+}
+
+/**
+ * One command for several checkouts, or nothing: it deletes without a question from git, so Omega has to have made each of them, and
+ * each path has to be read as it is, on Windows by cmd and, on its way there, by PowerShell.
+ */
+function removeAllNote(checkouts: readonly string[]): string {
+  const windows = process.platform === "win32";
+  const plain = (checkout: string): boolean => windows ? /^[\w \\/:.~-]+$/u.test(checkout) : safeToPaste(checkout);
+  if (checkouts.length < 2 || !checkouts.every((checkout) => isMadeByOmega(checkout) && plain(checkout))) return "";
+  return ` To remove all ${checkouts.length}: ${windows ? "cmd /c rmdir /s /q" : "rm -rf"} ${checkouts.map(forShell).join(" ")}`;
 }
 
 /**
@@ -1101,14 +1146,29 @@ export function formatWorktreeSweepReceipt(receipt: ChatWorktreeSweepReceipt, js
     : `${swept}  kept ${kept.length} old lane checkouts with work that is saved nowhere else, in ${commonFolder(kept)}. To remove one: git -C <project> worktree remove --force <path>\n`;
 }
 
-/** The one line an exit writes on stderr when lanes leave work behind. Empty when none does. */
-export function formatKeptWorkAtExit(tasks: readonly ChatBackgroundTask[], sessionId: string | undefined, saved: readonly ChatBackgroundTask[]): string {
-  const paths = tasks.flatMap((task) => task.worktree === undefined ? [] : [task.worktree.path]);
-  const patches = saved.flatMap((task) => task.recoveryPatch === undefined || task.recoveryPatch.files === 0 ? [] : [`${task.recoveryPatch.path} (${task.id})`]);
+/**
+ * The one line an exit writes on stderr when lanes leave work behind. Empty when none does. `whyMoreThanPatch`: why the checkout
+ * holds, or may hold, more than its patch. Nobody may delete such a checkout because of the patch.
+ */
+export function formatKeptWorkAtExit(
+  tasks: readonly ChatBackgroundTask[], sessionId: string | undefined, saved: readonly ChatBackgroundTask[],
+  whyMoreThanPatch: (task: ChatBackgroundTask) => string | undefined
+): string {
+  const lanes = tasks.filter((task) => task.worktree !== undefined && isBackgroundWorktreePath(task.worktree.path));
+  const paths = lanes.map((task) => task.worktree!.path);
+  const patchesOf = (from: readonly ChatBackgroundTask[]): string[] =>
+    from.flatMap((task) => task.recoveryPatch === undefined || task.recoveryPatch.files === 0 ? [] : [`${task.recoveryPatch.path} (${task.id})`]);
+  const patches = patchesOf(saved);
+  const reasons = lanes.flatMap((task) => whyMoreThanPatch(task) === undefined ? [] : [`${task.id}: ${whyMoreThanPatch(task)}`]);
+  const copies = patchesOf(lanes.filter((task) => whyMoreThanPatch(task) === undefined));
+  const older = patchesOf(lanes.filter((task) => whyMoreThanPatch(task) !== undefined));
   const patchNote = patches.length === 0 ? "" : `omega chat: work that is not merged is saved in ${patches.join(", ")}. To take it: git apply <patch>.\n`;
   if (paths.length === 0) return patchNote;
-  return `${patchNote}omega chat: work of ${paths.length === 1 ? "a background lane" : `${paths.length} background lanes`} (${tasks.map((task) => task.id).join(", ")}) is not merged and stays in ${commonFolder(paths)}.` +
-    `${sessionId === undefined ? "" : ` To see or merge it: omega chat --session ${sessionId}, then /tasks.`}\n`;
+  return `${patchNote}omega chat: work of ${paths.length === 1 ? "a background lane" : `${paths.length} background lanes`} (${lanes.map((task) => task.id).join(", ")}) is not merged and stays in ${commonFolder(paths)}.${reasons.length === 0 ? "" : ` ${reasons.join("; ")}.`}` +
+    `${copies.length === 0 ? "" : ` ${copies.length === 1 ? "A patch made of its files" : "Patches made of their files"}: ${copies.join(", ")}.`}` +
+    `${older.length === 0 ? "" : ` ${older.length === 1 ? "An older or incomplete patch" : "Older or incomplete patches"}, which may not hold everything that is there: ${older.join(", ")}.`}` +
+    `${sessionId === undefined ? "" : ` To see or merge it: omega chat --session ${sessionId}, then /tasks.`}` +
+    `${lanes.every((task) => task.recoveryPatch !== undefined && whyMoreThanPatch(task) === undefined) ? removeAllNote(paths) : ""}\n`;
 }
 
 function commonFolder(paths: readonly string[]): string {
@@ -1125,7 +1185,9 @@ function patchLine(task: ChatBackgroundTask, label: string): string {
 /** A settled lane's checkout that is still on disk, with the way to remove it. */
 function checkoutLine(task: ChatBackgroundTask, label: string): string {
   const worktree = backgroundObjectField(task, "worktree");
-  return worktree === undefined || !existsSync(worktree.path) ? "" : `\n${label}${worktree.path} (remove it: ${removeCheckoutCommand(worktree.path)})`;
+  if (worktree === undefined || !existsSync(worktree.path)) return "";
+  const remove = removeCheckoutCommand(worktree.path);
+  return `\n${label}${worktree.path}${remove === undefined ? "" : ` (remove it: ${remove})`}`;
 }
 
 /**
@@ -1226,7 +1288,7 @@ export function formatBackgroundCancelled(
     ...((outcome.worktreeReleased || outcome.worktreeKept === undefined) && task.recoveryPatch !== undefined && task.recoveryPatch.files > 0 ? [`    saved    : ${task.recoveryPatch.path} (to take it: git apply <patch>)`] : []),
     ...(outcome.ignored !== undefined ? [`    not saved: ${outcome.ignored} (ignored by git, removed with the worktree)`] : []),
     ...(task.worktree !== undefined && outcome.worktreeKept !== undefined
-      ? [`    kept     : ${task.worktree.path}: ${outcome.worktreeKept}`, `    remove   : ${removeCheckoutCommand(task.worktree.path)}`] : []),
+      ? [`    kept     : ${task.worktree.path}: ${outcome.worktreeKept}`, ...[removeCheckoutCommand(task.worktree.path)].flatMap((remove) => remove === undefined ? [] : [`    remove   : ${remove}`])] : []),
     `    inspect  : /tasks · /task ${task.id}`,
     ""
   ].join("\n");
@@ -1457,6 +1519,7 @@ function toTeamTask(task: ChatBackgroundTask): ChatTeamTask {
     agent: task.target,
     task: task.task,
     carriedTurns: task.carriedTurns,
+    ...(task.memoryMode !== undefined ? { memoryMode: task.memoryMode } : {}),
     startedAt: task.startedAt,
     ...(task.completedAt !== undefined ? { completedAt: task.completedAt } : {}),
     ...(task.artifact?.id !== undefined ? { artifactId: task.artifact.id } : {}),

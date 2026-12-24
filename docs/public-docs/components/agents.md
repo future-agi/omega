@@ -118,7 +118,7 @@ The `tool()` call defines `lookup_order`: a name and a description the model rea
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:353-354`, `packages/core/src/types.ts:228-256`, `packages/core/src/types.ts:1169-1176`, `packages/core/src/runtime.ts:1132-1245`, `packages/core/src/runtime.ts:2713-2714`, `packages/core/src/runtime.ts:9201-9241`.
+`packages/core/src/framework.ts:353-354`, `packages/core/src/types.ts:228-256`, `packages/core/src/types.ts:1169-1176`, `packages/core/src/runtime.ts:1101-1214`, `packages/core/src/runtime.ts:2713-2714`, `packages/core/src/runtime.ts:9199-9239`.
 
 </details>
 
@@ -128,7 +128,7 @@ The `tool()` call defines `lookup_order`: a name and a description the model rea
 
 <details><summary>Source</summary>
 
-Declaration and copy: `packages/core/src/framework.ts:364-368`, `packages/core/src/framework.ts:3285-3300`; readers: `packages/core/src/models.ts:5262-5268`, `packages/core/src/models.ts:5491-5500`, `packages/core/src/models.ts:5217`, `packages/core/src/models.ts:5250-5252`, `packages/core/src/models.ts:7273-7293`, `packages/core/src/runtime.ts:12793-12802`; validation: `packages/core/src/schema.ts:1389-1397`, `packages/core/src/schema.ts:2630-2634`.
+Declaration and copy: `packages/core/src/framework.ts:364-368`, `packages/core/src/framework.ts:3285-3300`; readers: `packages/core/src/models.ts:5260-5266`, `packages/core/src/models.ts:5491-5500`, `packages/core/src/models.ts:5215`, `packages/core/src/models.ts:5248-5250`, `packages/core/src/models.ts:7273-7293`, `packages/core/src/runtime.ts:12793-12802`; validation: `packages/core/src/schema.ts:1389-1397`, `packages/core/src/schema.ts:2630-2634`.
 
 </details>
 
@@ -808,7 +808,7 @@ An unannotated tool asks only when the runtime option `unannotatedTools` is `"as
 
 <details><summary>Source</summary>
 
-The runtime's tool loop checks the agent's allowlist (`packages/core/src/runtime.ts:7197-7227`), then runs the registry's schema preflight (`packages/core/src/runtime.ts:7289-7307`, `packages/core/src/tools.ts:623-665`), then asks for approval (`packages/core/src/runtime.ts:7751-7755`), then the pre-action authorizer (`packages/core/src/runtime.ts:7859-7868`) and the syscall table (`packages/core/src/runtime.ts:7921-7931`).
+The runtime's tool loop checks the agent's allowlist (`packages/core/src/runtime.ts:7167-7197`), then runs the registry's schema preflight (`packages/core/src/runtime.ts:7259-7277`, `packages/core/src/tools.ts:630-672`), then asks for approval (`packages/core/src/runtime.ts:7721-7725`), then the pre-action authorizer (`packages/core/src/runtime.ts:7829-7838`) and the syscall table (`packages/core/src/runtime.ts:7891-7901`).
 
 </details>
 
@@ -1013,7 +1013,7 @@ Apart from the one retry of the final-response call, the agent loop retries noth
 
 <details><summary>Source</summary>
 
-`validateAgentSpec` checks the fields it names and lists any other top-level key under `warnings` (`packages/core/src/schema.ts`). The budget notice is one fixed string, added unless `unboundedTurns` is set (`packages/core/src/runtime.ts:4990-5004`). A workflow parks the target of a route that requires approval (`packages/core/src/workflow.ts:2900-2955`).
+`validateAgentSpec` checks the fields it names and lists any other top-level key under `warnings` (`packages/core/src/schema.ts`). The budget notice is one fixed string, added unless `unboundedTurns` is set (`packages/core/src/runtime.ts:4959-4973`). A workflow parks the target of a route that requires approval (`packages/core/src/workflow.ts:2900-2955`).
 
 </details>
 

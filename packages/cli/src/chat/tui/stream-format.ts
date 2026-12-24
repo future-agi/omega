@@ -29,7 +29,9 @@ export interface StreamSplit {
 }
 
 /** A delimiter row still being composed at the stream tail: only pipes/colons/dashes/spaces, ≥1 pipe. */
-const DELIMITER_FRAGMENT = /^[\s|:-]*\|[\s|:-]*$/;
+function isDelimiterFragment(line: string): boolean {
+  return line.includes("|") && /^[\s|:-]*$/.test(line);
+}
 
 /**
  * Index of the first line of an OPEN table at the tail of `lines`, or -1 when there is none.
@@ -49,13 +51,13 @@ function openTableStart(lines: readonly string[]): number {
     if (looksLikeTableRow(lines[j] ?? "") && isTableDelimiterRow(lines[j + 1] ?? "")) return j;
   }
   // Header + a delimiter row still being composed (`|`, `|:`, `|---|:` …) — hold both.
-  if (end - start >= 2 && DELIMITER_FRAGMENT.test(lines[end - 1] ?? "") && (lines[end - 2] ?? "").trimStart().startsWith("|")) {
+  if (end - start >= 2 && isDelimiterFragment(lines[end - 1] ?? "") && (lines[end - 2] ?? "").trimStart().startsWith("|")) {
     return end - 2;
   }
   // A lone trailing `|`-led line: a potential header awaiting its delimiter. Released (stable) the
   // moment the next line proves it is not a table.
   const last = (lines[end - 1] ?? "").trimStart();
-  if (last.startsWith("|") && !DELIMITER_FRAGMENT.test(last)) return end - 1;
+  if (last.startsWith("|") && !isDelimiterFragment(last)) return end - 1;
   return -1;
 }
 

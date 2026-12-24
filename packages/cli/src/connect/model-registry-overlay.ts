@@ -50,6 +50,7 @@ import { regExpTest } from "../own-fields.js";
 import { isEnvironmentVariableName } from "../environment-variable-name.js";
 import { isCredentialKeyName, looksLikeSecretValue } from "../chat/credential-value.js";
 import { directoryTrustAllowsRelaxations } from "../chat/directory-trust.js";
+import { plainNameText } from "../chat/terminal-text-sanitizer.js";
 
 /** The overlay format version a file may declare. */
 export const MODEL_REGISTRY_OVERLAY_VERSION = 1;
@@ -199,6 +200,8 @@ export type OverlayValidation =
 
 const PROVIDER_ID_SHAPE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const MODEL_ID_SHAPE = /^[^\s\u0000-\u001f\u007f]{1,200}$/;
+const isModelId = (id: string): boolean =>
+  regExpTest(MODEL_ID_SHAPE, id) && plainNameText(id) === id;
 /** Ids that would name an Object.prototype member when used as a record key. */
 const RESERVED_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 /**
@@ -544,7 +547,7 @@ function validateProvider(
   const defaultModel = own(raw, "defaultModel");
   if (
     defaultModel !== undefined &&
-    (typeof defaultModel !== "string" || !regExpTest(MODEL_ID_SHAPE, defaultModel))
+    (typeof defaultModel !== "string" || !isModelId(defaultModel))
   )
     errors.push(`${at}.defaultModel: must be a model id`);
   const auth = validateAuth(own(raw, "auth"), `${at}.auth`, errors);
@@ -552,7 +555,7 @@ function validateProvider(
   const capabilities = validateCapabilities(own(raw, "capabilities"), `${at}.capabilities`, errors);
   if (base === undefined) return undefined;
   return {
-    ...(typeof label === "string" ? { label: label.trim() } : {}),
+    ...(typeof label === "string" ? { label: plainNameText(label.trim()) } : {}),
     ...(kind !== undefined ? { kind: "openai-compatible" as const } : {}),
     baseUrl: base,
     ...(auth !== undefined ? { auth } : {}),
@@ -631,7 +634,7 @@ function validateCapabilities(
       const tier = own(fast, "tier");
       if (
         variant !== undefined &&
-        (typeof variant !== "string" || !regExpTest(MODEL_ID_SHAPE, variant))
+        (typeof variant !== "string" || !isModelId(variant))
       )
         errors.push(`${at}.fast.variant: must be a model id`);
       if (tier !== undefined && (typeof tier !== "string" || !regExpTest(TIER_SHAPE, tier)))
@@ -689,7 +692,7 @@ function validateModel(raw: unknown, at: string, errors: string[]): OverlayModel
   const id = own(raw, "id");
   const provider = own(raw, "provider");
   const before = errors.length;
-  if (typeof id !== "string" || !regExpTest(MODEL_ID_SHAPE, id) || RESERVED_KEYS.has(id))
+  if (typeof id !== "string" || !isModelId(id) || RESERVED_KEYS.has(id))
     errors.push(
       `${at}.id: is required (the model id the provider expects, at most 200 characters, no spaces)`,
     );
@@ -735,7 +738,7 @@ function validateModel(raw: unknown, at: string, errors: string[]): OverlayModel
   return {
     id: id as string,
     provider: provider as string,
-    ...(typeof name === "string" ? { name: name.trim() } : {}),
+    ...(typeof name === "string" ? { name: plainNameText(name.trim()) } : {}),
     ...(typeof contextWindow === "number" ? { contextWindow } : {}),
     ...(typeof maxOutputTokens === "number" ? { maxOutputTokens } : {}),
     ...(pricing !== undefined ? { pricing } : {}),
@@ -812,7 +815,7 @@ export function validateModelRegistryOverlay(raw: unknown): OverlayValidation {
       errors.push('hide: must be a list of "provider/model" or model ids ("*" matches anything)');
     else {
       rawHide.forEach((entry, index) => {
-        if (typeof entry !== "string" || !regExpTest(MODEL_ID_SHAPE, entry))
+        if (typeof entry !== "string" || !isModelId(entry))
           errors.push(`hide[${index}]: must be "provider/model" or a model id`);
         else hide.push(entry);
       });
@@ -1417,7 +1420,7 @@ export function overlaySessionVendor(provider: string | undefined, backend?: str
 
 /**
  * The overlay window a chat session measures against: the entry for its model, else the entry for the id its route
- * sends (`--model fable` sends `claude-fable-5-1`). Both are looked up under the session's `vendor`.
+ * sends (`--model fable` sends `claude-fable-5-2`). Both are looked up under the session's `vendor`.
  */
 export function overlaySessionContextWindow(
   model: string,

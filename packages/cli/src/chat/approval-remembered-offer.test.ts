@@ -229,21 +229,24 @@ describe("what an approval card offers", () => {
     ]);
   });
 
-  it("a destructive call of another tool is asked about each time, so `session` is not offered", async () => {
+  it("a destructive call of an MCP tool keeps `session` for the same call, so its card offers it", async () => {
     const { cards, approve } = sessionAnswers();
-    const call = {
-      id: "a",
-      toolName: "tickets_delete",
-      callId: "c",
-      arguments: { id: 7 },
-      reason: "test approval",
-      annotations: { destructive: true, provenance: { kind: "mcp", source: "tickets" } },
-    } as unknown as ToolApprovalRequest;
-    await approve(call);
-    await approve(call);
-    expect(cards.map((card) => [card.factor, card.grants, card.onApprovalScope])).toEqual([
-      ["destructive_tool", ["always"], undefined],
-      ["destructive_tool", ["always"], undefined],
+    const annotations = { destructive: true, provenance: { kind: "mcp", source: "tickets" } };
+    const call = (id: number) =>
+      ({
+        id: "a",
+        toolName: "tickets_delete",
+        callId: "c",
+        arguments: { id },
+        reason: "test approval",
+        annotations,
+      }) as unknown as ToolApprovalRequest;
+    await approve(call(7));
+    expect((await approve(call(7))).approved).toBe(true);
+    expect(cards.map((card) => [card.factor, card.grants])).toEqual([
+      ["destructive_tool", undefined],
     ]);
+    await approve(call(8));
+    expect(cards).toHaveLength(2);
   });
 });

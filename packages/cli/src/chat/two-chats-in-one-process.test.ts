@@ -227,6 +227,50 @@ describe("two chats in one process", () => {
     });
   });
 
+  it("keeps the run of one chat its own when the other chat is closed meanwhile", async () => {
+    let reachTool = () => {};
+    const inTool = new Promise<void>((resolve) => {
+      reachTool = resolve;
+    });
+    let goOn = () => {};
+    const closed = new Promise<void>((resolve) => {
+      goOn = resolve;
+    });
+    const busyInput = { input: "fix the long one" };
+    const busyStop = new AbortController();
+    const busyForge = new ChatForgeHealthLedger();
+    let busyTool: string | undefined;
+    const busy = chat("busy", async () => {
+      reachTool();
+      await closed;
+      busyTool = busyForge.selectedTool();
+    });
+    const running = busyForge.forTool("busy tool", () => busy.run(busyInput, busyStop.signal));
+    await inTool;
+
+    // The other chat runs from start to end meanwhile, is stopped and leaves work behind that runs on.
+    const otherInput = { input: "fix the short one" };
+    const otherStop = new AbortController();
+    const otherForge = new ChatForgeHealthLedger();
+    let late: Promise<unknown> | undefined;
+    const other = chat("other", async () => {
+      late = running.then(() => [otherForge.selectedTool(), busyForge.selectedTool()]);
+    });
+    await otherForge.forTool("other tool", () => other.run(otherInput, otherStop.signal));
+    otherStop.abort();
+    expect(busy.reviewed).toEqual([]);
+    goOn();
+
+    expect((await running).content).toBe("Done in busy.");
+    expect(busyTool).toBe("busy tool");
+    expect(busy.reviewed).toEqual([{ input: busyInput, signal: busyStop.signal }]);
+    expect(busy.reviewed[0]?.signal).toBe(busyStop.signal);
+    expect(busy.skepticSignals.map((signal) => signal?.aborted)).toEqual([false]);
+    expect(other.reviewed).toEqual([{ input: otherInput, signal: otherStop.signal }]);
+    expect(other.skepticSignals.map((signal) => signal?.aborted)).toEqual([true]);
+    expect(await late).toEqual(["other tool", undefined]);
+  });
+
   it("switches on no further AsyncLocalStorage for a further chat or turn", async () => {
     const storages = new Set<unknown>();
     const run = AsyncLocalStorage.prototype.run;

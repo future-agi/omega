@@ -40,6 +40,7 @@ import {
   type JsonObject,
   type ModelRequest,
   type Sandbox,
+  type SandboxCommandResult,
   type SandboxRunCommand,
   type ToolAnnotations,
   type ToolExecutionContext
@@ -463,6 +464,94 @@ describe("a forged node body in the sandbox starts with --disallow-code-generati
     for (let i = 0; i < 2; i++) expect(await executeForgedToolInSandbox(refusing, NODE_SPEC, "function tool(input) { return { ran: true }; }", {})).toEqual({ ran: true });
     expect(bodyRuns(runs)).toEqual([[FLAG, NO_WASM], [FLAG, NO_WASM]]);
     expect(asked).toBe(asksFirst ? 1 : 0);
+  });
+
+  /** `inner`, but the question that carries `flag` gets `answer` instead. */
+  const answering = (inner: Sandbox, flag: string, answer: (cmd: SandboxRunCommand) => Promise<SandboxCommandResult>): Sandbox => ({
+    ...inner,
+    run: (cmd) => (cmd.args?.includes("-e") === true && cmd.args.includes(flag) ? answer(cmd) : inner.run(cmd)),
+  });
+  const RAN = "function tool(input) { return { ran: true }; }";
+
+  it("a refusal is not kept: the next call asks again and runs the body", async () => {
+    const node = rejectingNode("undefined,undefined");
+    const warnings = vi.spyOn(process, "emitWarning").mockImplementation(() => undefined);
+    try {
+      let keeps = true;
+      const sandbox = answering(node.sandbox, "--jitless", (cmd) => (keeps ? Promise.resolve({ exitCode: 0, stdout: "object,object", stderr: "", timedOut: false }) : node.sandbox.run(cmd)));
+      await expect(executeForgedToolInSandbox(sandbox, NODE_SPEC, RAN, {})).rejects.toThrow(/^forge-sandbox: refused: .*the body did not run\./);
+      keeps = false;
+      expect(await executeForgedToolInSandbox(sandbox, NODE_SPEC, RAN, {})).toEqual({ ran: true });
+      expect(bodyRuns(node.runs).filter((args) => args[1] === "--jitless")).toHaveLength(1);
+    } finally {
+      warnings.mockRestore();
+    }
+  });
+
+  it.each([
+    ["was stopped with its call", { cancelled: true, timedOut: false }],
+    ["ran out of time", { timedOut: true }],
+  ])("a question that %s is no answer for the call beside it", async (_how, end) => {
+    const node = rejectingNode("undefined,undefined");
+    const stop = new AbortController();
+    let questions = 0;
+    let asked = (): void => {};
+    const isAsked = new Promise<void>((resolve) => { asked = resolve; });
+    // The first question about --jitless hangs until its call is stopped; every later one is answered.
+    const questioned = answering(node.sandbox, "--jitless", async (cmd) => {
+      if (++questions > 1) return node.sandbox.run(cmd);
+      asked();
+      await new Promise((resolve) => cmd.signal!.addEventListener("abort", resolve, { once: true }));
+      return { exitCode: null, stdout: "", stderr: "", ...end };
+    });
+    let starts = 0;
+    const sandbox: Sandbox = { ...questioned, async run(cmd) {
+      if (cmd.signal?.aborted === true) return { exitCode: null, stdout: "", stderr: "", timedOut: false, cancelled: true };
+      const result = await questioned.run(cmd);
+      // Where the body starts first, both calls start it before one of them asks.
+      if (cmd.args?.includes("-e") !== true && ++starts === 2) await isAsked;
+      return result;
+    } };
+    const runner = createSandboxCapabilityRunner(sandbox);
+    const code = { toolName: "t", description: "t", inputSchema: { type: "object" }, tests: [], code: "function run(){ return { ran: true }; }" };
+    const stopped = runner.run(code, {}, { signal: stop.signal }).then(() => "answered", () => "ended");
+    const beside = runner.run(code, {}, { signal: new AbortController().signal }).then(JSON.stringify, String);
+    await isAsked;
+    await new Promise((resolve) => setTimeout(resolve, 20)); // the call beside it now waits for the same question
+    expect(questions).toBe(1);
+    stop.abort();
+    expect(await beside).toBe('{"ran":true}');
+    expect(await stopped).toBe("ended");
+    // The call that goes on asked for itself, so there is no further start that node refuses.
+    expect(bodyRuns(node.runs)).toEqual([...(asksFirst ? [] : [[FLAG, NO_WASM], [FLAG, NO_WASM]]), [FLAG, "--jitless"]]);
+  });
+
+  it("node rejects --no-expose-wasm and the question about --jitless gets no answer: refused, and the body did not run", async () => {
+    const node = rejectingNode("undefined,undefined");
+    const warnings = vi.spyOn(process, "emitWarning").mockImplementation(() => undefined);
+    try {
+      const sandbox = answering(node.sandbox, "--jitless", () => Promise.reject(new Error("not allowed here")));
+      await expect(executeForgedToolInSandbox(sandbox, NODE_SPEC, RAN, {})).rejects.toThrow(/^forge-sandbox: refused: the sandbox's node rejects --no-expose-wasm .*and the body did not run\./);
+      expect(bodyRuns(node.runs)).toEqual([[FLAG, NO_WASM]]); // node refused this start
+    } finally {
+      warnings.mockRestore();
+    }
+  });
+
+  it("a start that ends like node's refusal, in a sandbox that answers no question: says that it is not known whether the body ran, and starts it once", async () => {
+    const node = rejectingNode("undefined,undefined");
+    const warnings = vi.spyOn(process, "emitWarning").mockImplementation(() => undefined);
+    try {
+      const silent = answering(answering(node.sandbox, "--jitless", () => Promise.reject(new Error("no"))), NO_WASM, () => Promise.reject(new Error("no")));
+      const message = await executeForgedToolInSandbox(silent, NODE_SPEC, RAN, {}).then(String, (error: Error) => error.message);
+      expect(message).toMatch(/^forge-sandbox: refused: .*it is not known whether the forged body ran\. It was not started again\./);
+      expect(message).not.toContain("did not run");
+      expect(warnings.mock.calls.map(([warning]) => warning)).toEqual([message]);
+      expect(bodyRuns(node.runs)).toEqual([[FLAG, NO_WASM]]);
+      expect(await runForgedTestInSandbox(silent, NODE_SPEC, RAN, { name: "throws", input: {}, assertion: "throws", expected: null })).toBe(false);
+    } finally {
+      warnings.mockRestore();
+    }
   });
 
   it("a body that ran and failed with node's flag words on stderr is its own failure: it runs once, never again with --jitless", async () => {

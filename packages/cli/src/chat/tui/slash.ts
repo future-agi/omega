@@ -602,7 +602,7 @@ function resolveBuiltinTuiSlash(line: string): TuiSlashAction {
         return {
           kind: "usage",
           command: "/forget",
-          text: "/forget <query> [--yes] | /forget confirm | /forget cancel | /forget undo — previews exact /recall matches and asks before erasing; --yes skips confirmation; /forget undo restores the last forget."
+          text: "/forget <query> [--yes] | /forget confirm | /forget cancel | /forget undo — previews the memories that hold every word and asks before erasing; --yes skips confirmation; /forget undo restores the last forget, but not the original file of an ingested document it erased."
         };
       }
       const hasArgs = parts.length > 1;
@@ -679,9 +679,10 @@ function resolveBuiltinTuiSlash(line: string): TuiSlashAction {
     case "/cancel":
       return { kind: "interrupt" };
     case "/sessions": {
-      // `/sessions live` lists the chats running on this machine (the backend command); any other form opens the picker.
+      // `/sessions live` lists the chats running on this machine and `/sessions prune` removes old sessions (backend commands);
+      // any other form opens the picker.
       const words = slashArgWords(trimmed);
-      return words.length === 1 && words[0]!.toLowerCase() === "live" ? { kind: "passthrough", text: trimmed } : { kind: "sessions" };
+      return (words.length === 1 && words[0]!.toLowerCase() === "live") || words.includes("prune") ? { kind: "passthrough", text: trimmed } : { kind: "sessions" };
     }
     case "/manage":
       return slashArgWords(trimmed).length === 0 ? { kind: "manage" } : usageAction("/manage", trimmed);

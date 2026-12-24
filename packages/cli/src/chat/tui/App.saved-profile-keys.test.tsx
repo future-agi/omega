@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { RedactedSecret } from "../../connect/redacted-secret.js";
 import { OmegaConnectStore } from "../../connect/store.js";
 import { createProfile, setActiveProfile } from "../profiles.js";
+import { readChatModelMemory, rememberEnvKey } from "../unnamed-model.js";
 import { ChatApp } from "./App.js";
 import type { ChatTuiController, TuiStatus } from "./types.js";
 
@@ -68,6 +69,7 @@ async function chat(
   submit: string,
   keys: readonly ("base" | "work")[] = ["base", "work"],
   readFrom?: "base" | "work",
+  agreed = false,
 ) {
   const base = folder();
   const env: NodeJS.ProcessEnv = { OMEGA_HOME: base };
@@ -88,6 +90,7 @@ async function chat(
       secret: new RedactedSecret(KEY(home)),
     });
   }
+  if (agreed) expect(rememberEnvKey(env, "OPENAI_API_KEY")).toBe(true);
   const inst = render(
     React.createElement(ChatApp, {
       controller: {
@@ -116,7 +119,7 @@ async function chat(
       { timeout: 15_000, interval: 500 },
     );
   };
-  return { inst, seen, yes, keyIn, project, ...homes };
+  return { inst, seen, yes, keyIn, project, env, ...homes };
 }
 
 // The screen is quick; on a busy machine the first load of what /logout needs is not.
@@ -205,6 +208,17 @@ describe("a chat with a profile saved by `omega profiles use`", { timeout: 60_00
     );
     expect(await keyIn("work")).toBe(KEY("work"));
     inst.unmount();
+  });
+
+  it("takes back the yes to a key variable at /logout, with and without a saved key", async () => {
+    const taken = packed("Your yes to the key in OPENAI_API_KEY is taken back");
+    for (const keys of [[], ["work"]] as const) {
+      const { inst, seen, yes, env, work } = await chat("/logout openai", keys, undefined, true);
+      if (keys.length > 0) await yes(`This deletes from the home ${work} of the profile "work".`);
+      await vi.waitFor(() => expect(seen()).toContain(taken), waits);
+      expect(readChatModelMemory(env).envKeys).toEqual([]);
+      inst.unmount();
+    }
   });
 
   it("deletes from both homes at /logout all", async () => {

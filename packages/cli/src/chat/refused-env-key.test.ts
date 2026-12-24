@@ -6,16 +6,21 @@ import type { ModelProvider } from "@omega/core";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RedactedSecret } from "../connect/redacted-secret.js";
 import { OmegaConnectStore, type ConnectVendor } from "../connect/store.js";
+import { OmegaProviderStore } from "../providers/provider-store.js";
 import { resolveSocietyModel } from "../society-run-command.js";
 import { resolveChatBackend } from "./backend-resolution.js";
 import { mcpServerAuthState } from "./mcp-auth-state.js";
 import { resolveMcpHttpAuthToken, resolvePlaceholderEnv } from "./mcp-bridge.js";
 import { describeMcpProbeAuth } from "./mcp-probe.js";
 import { resolveChatStartupRuntime } from "./startup-runtime.js";
+import { loadCustomProviders } from "./custom-providers.js";
+import { customProviderOptions } from "./custom-providers/options.js";
 import { envBeforeTaking } from "./taken-env-keys.js";
+import { checkLiveCredentialBeforeTurn } from "./tui/live-credential-guard.js";
 import { resolveTuiProviderRebind } from "./tui/provider-rebind.js";
 import {
   dropRefusedEnvKeys,
+  personAutoChoice,
   refuseEnvKey,
   rememberEnvKey,
   storedChatChoice,
@@ -26,11 +31,13 @@ import {
 
 const scratch = mkdtempSync(path.join(tmpdir(), "omega-refused-key-"));
 let sent: string[] = [];
+let hosts: string[] = [];
 
 /** Answers every request here, whatever its host is, and keeps the key it carried. */
 const answer = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
   const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : {}));
   sent.push(headers.get("authorization") ?? "");
+  hosts.push(new URL(input instanceof Request ? input.url : input).host);
   const message = { role: "assistant", content: "ok" };
   return Response.json({ choices: [{ index: 0, message, finish_reason: "stop" }] });
 }) as typeof fetch;
@@ -46,6 +53,7 @@ function terminal(stdin: boolean, stdout: boolean): void {
 }
 beforeEach(() => {
   sent = [];
+  hosts = [];
   vi.stubGlobal("fetch", answer);
   terminal(true, true);
 });
@@ -227,6 +235,168 @@ describe("a chat that still runs on a refused key variable", () => {
     expect(await start(env, ["--backend", "openai", "--model", "gpt-4o"])).toMatch(line);
     terminal(false, false);
     expect(await start(env, ["--backend", "openai", "--model", "gpt-4o"])).toBeUndefined();
+  });
+});
+
+describe("--model auto for a person who said no to a key variable", () => {
+  /** The one other way to save a key: `omega providers add <provider> --key-stdin`. */
+  const add = (env: NodeJS.ProcessEnv, vendor: ConnectVendor) =>
+    new OmegaProviderStore({ env }).addAccount({
+      providerId: vendor,
+      label: vendor,
+      authMethod: "api-key",
+      material: { kind: "api-key", secret: new RedactedSecret("fake-saved", "refused-key-test") },
+    });
+
+  it("starts on the provider they saved a key for, however it was saved", async () => {
+    for (const saveKey of [save, add])
+      for (const vendor of ["groq", "openai"] as const) {
+        const env = launch();
+        refuseEnvKey(env, "OPENAI_API_KEY");
+        await saveKey(env, vendor);
+        expect(await keySent(env, ["--model", "auto"]), `${saveKey.name} ${vendor}`).toBe(
+          "Bearer fake-saved",
+        );
+        expect(hosts.at(-1)).toBe(vendor === "groq" ? "api.groq.com" : "127.0.0.1:9");
+      }
+  });
+
+  it("starts with no model when nothing is saved, like a chat without it; with a pipe it names the way to connect", async () => {
+    const env = launch();
+    refuseEnvKey(env, "OPENAI_API_KEY");
+    const io = { env, fetch: answer };
+    const chat = await resolveChatBackend(io, ["--model", "auto"]);
+    expect(chat).toMatchObject({ ok: true, keylessFallback: true });
+    for (const [stdin, stdout] of [
+      [true, false],
+      [false, true],
+    ] as const) {
+      terminal(stdin, stdout);
+      expect(await resolveChatBackend(io, ["--model", "auto"])).toEqual({
+        ok: false,
+        message:
+          "--model auto found only a key you said no to, and nothing else is saved, so nothing was sent. Connect a provider with `omega login <vendor> --api-key`, or name the one to use with --backend.",
+      });
+    }
+    expect(sent).toEqual([]);
+  });
+
+  it("takes the next variable they did not say no to", async () => {
+    const env = launch({ GROQ_API_KEY: "fake-other" });
+    refuseEnvKey(env, "OPENAI_API_KEY");
+    expect(await keySent(env, ["--model", "auto"])).toBe("Bearer fake-other");
+  });
+
+  it("goes on with the next provider when a saved key can not start its own", async () => {
+    // Snowflake needs the name of an account beside the key, and here there is none.
+    const auto = ["--model", "auto"];
+    const env = launch({ SNOWFLAKE_CORTEX_PAT: "fake-pat" });
+    refuseEnvKey(env, "OPENAI_API_KEY");
+    await add(env, "snowflake-cortex");
+    expect(await resolveChatBackend({ env, fetch: answer }, auto)).toEqual({
+      ok: false,
+      message: expect.stringMatching(/^--model auto could not use .* "snowflake-cortex": /u),
+    });
+    expect(sent).toEqual([]);
+    env["OPENCODE_API_KEY"] = "fake-variable";
+    expect(await keySent(env, auto)).toBe("Bearer fake-variable");
+    Reflect.deleteProperty(env, "OPENCODE_API_KEY");
+    await add(env, "opencode");
+    expect(await keySent(env, auto)).toBe("Bearer fake-saved");
+    expect(hosts).toEqual(["opencode.ai", "opencode.ai"]);
+  });
+
+  it("stays on the provider that --backend names", async () => {
+    const env = launch();
+    refuseEnvKey(env, "OPENAI_API_KEY");
+    await save(env, "groq");
+    expect(await keySent(env, ["--backend", "openai", "--model", "auto"])).toBe(
+      "Bearer fake-refused",
+    );
+    expect((await personAutoChoice(env, "openai")).refused.has("openai")).toBe(false);
+  });
+
+  it("chooses in a script as before", async () => {
+    const env = launch();
+    refuseEnvKey(env, "OPENAI_API_KEY");
+    terminal(false, false);
+    expect(await keySent(env, ["--model", "auto"])).toBe("Bearer fake-refused");
+    await save(env, "groq");
+    const own = await personAutoChoice(env);
+    expect([own.saved.size, own.refused.size]).toEqual([0, 0]);
+    const broken = launch({ OPENAI_API_KEY: undefined, SNOWFLAKE_CORTEX_PAT: "fake-pat" });
+    await expect(
+      resolveChatBackend({ env: broken, fetch: answer }, ["--model", "auto"]),
+    ).rejects.toThrow("Snowflake Cortex needs SNOWFLAKE_ACCOUNT");
+  });
+
+  it("leaves out a custom provider and a variable's second name, but not a provider with a key of its own", async () => {
+    const env = launch({ ANTHROPIC_AUTH_TOKEN: "fake-b", GROQ_API_KEY: "fake-g" });
+    customProvider(env);
+    for (const name of ["OPENAI_API_KEY", "ANTHROPIC_AUTH_TOKEN", "GROQ_API_KEY"])
+      refuseEnvKey(env, name);
+    await save(env, "groq");
+    const headers = (name: string) => ({
+      baseUrl: "http://127.0.0.1:9/v1",
+      headers: { "x-api-key": { env: name }, "x-team": "OPENAI_API_KEY" },
+      defaultModel: "model-a",
+    });
+    const providers = { "by-header": headers("OPENAI_API_KEY"), "own-header": headers("TEAM_KEY") };
+    writeFileSync(path.join(env["OMEGA_HOME"]!, "models.json"), JSON.stringify({ providers }));
+    const { refused, saved } = await personAutoChoice(env);
+    expect(refused.has("my-proxy")).toBe(true);
+    expect(refused.has("by-header")).toBe(true);
+    expect(refused.has("own-header")).toBe(false);
+    expect((await personAutoChoice(env, "by-header")).refused.has("by-header")).toBe(false);
+    expect(refused.has("openai")).toBe(true);
+    expect(refused.has("anthropic")).toBe(true);
+    expect(refused.has("groq")).toBe(false);
+    expect([...saved.keys()]).toEqual(["groq"]);
+  });
+});
+
+function customProvider(env: NodeJS.ProcessEnv): void {
+  const file = path.join(env["OMEGA_HOME"]!, "custom.json");
+  const provider = {
+    id: "my-proxy",
+    kind: "openai-compatible",
+    label: "My proxy",
+    baseUrl: "http://127.0.0.1:9/v1",
+    apiKeyEnv: "OPENAI_API_KEY",
+    defaultModel: "model-a",
+  };
+  writeFileSync(file, JSON.stringify({ providers: [provider] }), { mode: 0o600 });
+  env["OMEGA_PROVIDERS_FILE"] = file;
+}
+
+describe("a custom provider that names a refused key variable", () => {
+  it("still gets it, while OpenAI itself runs on the saved key", async () => {
+    const env = launch();
+    customProvider(env);
+    refuseEnvKey(env, "OPENAI_API_KEY");
+    await save(env);
+    expect(await keySent(env, ["--backend", "openai"])).toBe("Bearer fake-saved");
+    expect(env["OPENAI_API_KEY"]).toBeUndefined();
+    expect(await keySent(env, ["--backend", "my-proxy"])).toBe("Bearer fake-refused");
+    expect(loadCustomProviders(env).map((provider) => provider.id)).toContain("my-proxy");
+    expect(customProviderOptions(env)).toContainEqual(
+      expect.objectContaining({ vendor: "my-proxy", configured: true }),
+    );
+  });
+
+  it("does not count as signed out before a turn in the full screen", async () => {
+    const env = launch();
+    customProvider(env);
+    refuseEnvKey(env, "OPENAI_API_KEY");
+    await save(env);
+    await dropRefusedEnvKeys(env, true);
+    expect(env["OPENAI_API_KEY"]).toBeUndefined();
+    const check = await checkLiveCredentialBeforeTurn({
+      vendor: "my-proxy",
+      previousSnapshot: undefined,
+      env,
+    });
+    expect(check).toMatchObject({ status: "unchanged", snapshot: { source: "custom" } });
   });
 });
 

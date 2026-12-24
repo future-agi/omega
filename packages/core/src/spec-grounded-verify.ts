@@ -1581,7 +1581,7 @@ function inferredGitCloneDestination(command: string): string | undefined {
  */
 const GRADER_PATH_PATTERNS: readonly RegExp[] = [
   /(?:^|[/\s])test_[^/\s]*\.py\b/i, // test_*.py  (e.g. test_outputs.py — the classic grader file)
-  /[^/\s]*_test\.py\b/i, //            *_test.py
+  /_test\.py\b/i, //                   *_test.py
   /(?:^|[/\s])tests\//i, //            a /tests/ or tests/ path segment
   /run-tests\.sh/i, //                 run-tests.sh
   /\bconftest\.py\b/i, //              pytest conftest.py

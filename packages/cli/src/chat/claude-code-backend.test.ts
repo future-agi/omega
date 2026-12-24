@@ -6,6 +6,7 @@ import { PassThrough } from "node:stream";
 import type { ChildProcess } from "node:child_process";
 import type { ModelRequest, ModelStreamEvent } from "@omega/core";
 import { describe, expect, it } from "vitest";
+import { canonicalizeModelAlias } from "../connect/model-aliases.js";
 import { routeBilling } from "../providers/resolve-selection.js";
 import {
   CLAUDE_CODE_BACKEND,
@@ -707,6 +708,144 @@ describe("createClaudeCodeChatProvider & resolveClaudeCodeChatBackend", () => {
     await expect(provider.generate(makeRequest([{ role: "user", content: "hi" }]))).rejects.toThrow(
       /without returning a response/iu,
     );
+  });
+
+  it("starts claude on the full name it checked when managed settings hold model rules, and says so when claude lacks it", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-claude-managed-"));
+    const managedFile = path.join(dir, "managed-settings.json");
+    const full = canonicalizeModelAlias("anthropic", "sonnet");
+    /** The model `claude` is started on for `model` under `models`, and what a turn ends with. */
+    const start = async (models: object | undefined, model: string, error?: string) => {
+      writeFileSync(managedFile, JSON.stringify(models === undefined ? {} : { models }), "utf8");
+      let started: string | undefined;
+      let keepsModel: string | undefined;
+      const resolved = await resolveClaudeCodeChatBackend({
+        model,
+        env: {} as NodeJS.ProcessEnv,
+        locateClaudeCode: () => ({ ok: true, path: "/usr/local/bin/claude" }),
+        spawnImpl: (_binary, args, { env }) => {
+          started = args[args.indexOf("--model") + 1];
+          keepsModel = env?.["CLAUDE_CODE_DISABLE_LEGACY_MODEL_REMAP"];
+          const result = { type: "result", subtype: "success", is_error: error !== undefined };
+          return makeFakeChild((proc) => {
+            proc.stdout.write(`${JSON.stringify({ ...result, result: error ?? "ok" })}\n`);
+            proc.finish(error === undefined ? 0 : 1);
+          }).child as unknown as ChildProcess;
+        },
+      });
+      if (!resolved.ok) return { refused: resolved.reason };
+      const request = makeRequest([{ role: "user", content: "hi" }]);
+      const ended = await resolved.provider.generate(request).then(
+        ({ content }) => content,
+        (reason: Error) => reason.message,
+      );
+      return { started, keepsModel, named: resolved.model, ended };
+    };
+    setManagedSettingsSystemPathForTests(managedFile);
+    try {
+      for (const model of ["sonnet", "anthropic/sonnet", "claude-code/sonnet"])
+        expect((await start({ denylist: ["claude-opus-4-1"] }, model)).started, model).toBe(full);
+      // The name the person chose stays the one the session goes by, so a rule for it holds when it is asked again.
+      expect(await start({ denylist: ["claude-opus-4-1"] }, "sonnet")).toEqual({ started: full, keepsModel: "1", named: "sonnet", ended: "ok" });
+      expect((await start({ allowlist: ["claude-*"] }, "sonnet")).started).toBe(full);
+      for (const model of ["sonnet", "anthropic/sonnet", "best"])
+        expect(await start(undefined, model)).toEqual({ started: model, keepsModel: undefined, named: model, ended: "ok" });
+      for (const model of [full, `anthropic/${full}`, "claude-unknown-9"])
+        expect((await start({ denylist: ["claude-opus-4-1"] }, model)).started).toBe(model);
+      // Rules that hold whichever model Claude Code has for the name leave it as it was typed, as in 1.9.0.
+      for (const rules of [{ defaultModel: "sonnet" }, { denylist: ["openai/*"] }, { allowlist: ["sonnet"] }])
+        expect(await start(rules, "sonnet"), JSON.stringify(rules)).toEqual({ started: "sonnet", keepsModel: undefined, named: "sonnet", ended: "ok" });
+      expect((await start({ denylist: [full] }, "anthropic/sonnet")).refused).toContain("models.denylist");
+      expect((await start({ denylist: ["claude-opus-*"] }, "best")).refused).toContain("Claude Code picks the model itself");
+
+      const lacks = (model: string) => `There's an issue with the selected model (${model}).`;
+      const told = (await start({ denylist: ["claude-opus-4-1"] }, "sonnet", lacks(full))).ended;
+      expect(told).toContain(lacks(full));
+      // At the start, because a chat shows only the first 240 characters of an error.
+      expect(told?.slice(0, 200)).toContain(`start Claude Code on "${full}" for "sonnet"`);
+      expect(told?.slice(0, 200)).toContain("update Claude Code or name another permitted model.");
+      expect((await start({ denylist: ["claude-opus-4-1"] }, "sonnet", "Overloaded")).ended).not.toContain("Omega start");
+      expect((await start(undefined, "sonnet", lacks(full))).ended).not.toContain("Omega start");
+    } finally {
+      setManagedSettingsSystemPathForTests(undefined);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("starts a chat for which nobody typed a model on one the managed model rules permit, and names it", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-claude-managed-"));
+    const managedFile = path.join(dir, "managed-settings.json");
+    const full = (name: string) => canonicalizeModelAlias("anthropic", name);
+    const start = async (models: object | undefined, saved?: string, env: NodeJS.ProcessEnv = {}, typed?: string) => {
+      writeFileSync(managedFile, JSON.stringify(models === undefined ? {} : { models }), "utf8");
+      const resolved = await resolveClaudeCodeChatBackend({
+        ...(saved === undefined ? {} : { model: saved, savedModel: true }),
+        ...(typed === undefined ? {} : { model: typed }),
+        env,
+        locateClaudeCode: () => ({ ok: true, path: "/usr/local/bin/claude" }),
+      });
+      return resolved.ok ? { model: resolved.model, notice: resolved.notice } : resolved.reason;
+    };
+    setManagedSettingsSystemPathForTests(managedFile);
+    try {
+      // A rule for another model, as in 1.9.0: the same model as without rules, and nothing to say.
+      for (const rule of ["claude-opus-4-1", "claude-sonnet-*", "openai/*"])
+        expect(await start({ denylist: [rule] }), rule).toEqual({ model: CLAUDE_CODE_DEFAULT_MODEL, notice: undefined });
+      // A rule for that model itself, or a list without it: another one that is permitted.
+      const others: readonly (readonly [object, string, string])[] = [
+        [{ denylist: ["*opus*"] }, full("sonnet"), full("sonnet")],
+        [{ allowlist: ["sonnet"] }, "sonnet", "sonnet"],
+        [{ allowlist: ["claude-opus-4-6"] }, "claude-opus-4-6", "claude-opus-4-6"],
+      ];
+      for (const [models, model, started] of others)
+        expect(await start(models), JSON.stringify(models)).toEqual({
+          model,
+          notice: `Claude Code's usual model "${CLAUDE_CODE_DEFAULT_MODEL}" is not permitted by your organization's model rules, so Claude Code starts on ${started}. To choose another permitted model, use --model.`,
+        });
+      // A saved name whose model Claude Code picks itself.
+      expect(await start(undefined, "best")).toEqual({ model: "best", notice: undefined });
+      expect(await start({ denylist: ["openai/*"] }, "best")).toEqual({ model: "best", notice: undefined });
+      expect(await start({ denylist: ["claude-opus-4-1"] }, "best")).toEqual({
+        model: CLAUDE_CODE_DEFAULT_MODEL,
+        notice: expect.stringContaining(`Claude Code starts on ${CLAUDE_CODE_DEFAULT_MODEL}`),
+      });
+      // A saved model that 1.9.0 started and the rules refuse now: another one, and the line says which and why.
+      const goesOn = [
+        [{ denylist: [`*${full("sonnet").slice(-4)}`] }, "sonnet"],
+        [{ denylist: [full("sonnet")] }, "claude-code/sonnet"],
+        [{ denylist: ["claude-sonnet-4-6"] }, "us.anthropic.claude-sonnet-4-6-v1:0"],
+        [{ denylist: ["claude-code/sonnet"] }, "sonnet"],
+      ] as const;
+      for (const [models, saved] of goesOn) {
+        const went = await start(models, saved);
+        expect(went, saved).toEqual({
+          model: expect.stringMatching(/^claude-opus-/u),
+          notice: expect.stringMatching(new RegExp(`^The saved model "${saved}" is not permitted by your organization's model rules, so Claude Code starts on claude-opus-`, "u")),
+        });
+        expect(await start(models, undefined, {}, saved), `${saved}, typed`).toContain("models.denylist");
+      }
+      const pinned = { ANTHROPIC_DEFAULT_SONNET_MODEL: "claude-opus-4-1" };
+      expect(await start({ denylist: ["claude-opus-4-1"] }, "sonnet", pinned)).toEqual({
+        model: CLAUDE_CODE_DEFAULT_MODEL,
+        notice: `ANTHROPIC_DEFAULT_SONNET_MODEL sets Claude Code's model for "sonnet" to "claude-opus-4-1", which your organization's model rules don't permit, so Claude Code starts on ${CLAUDE_CODE_DEFAULT_MODEL}. To choose another permitted model, use --model.`,
+      });
+      expect(await start({ denylist: ["claude-opus-4-1"] }, undefined, pinned, "sonnet")).toContain("change that variable");
+      // One that 1.9.0 refused as well stays refused, and so does a start with nothing permitted.
+      const refusedBefore = [
+        [{ denylist: ["sonnet"] }, "sonnet"],
+        [{ denylist: ["anthropic/sonnet"] }, "sonnet"],
+        [{ allowlist: ["claude-opus-5-6"] }, "sonnet"],
+        [{ allowlist: ["claude-opus-5-6", "anthropic/sonnet"], denylist: [full("sonnet")] }, "sonnet"],
+      ] as const;
+      for (const [models, saved] of refusedBefore)
+        expect(await start(models, saved), JSON.stringify(models)).toMatch(/; it is the saved model, and --model claude-opus-\S+ chooses a permitted one\.$/u);
+      expect(await start({ denylist: ["claude-*"] }, "sonnet")).toContain("models.denylist");
+      expect(await start({ denylist: ["claude-*"] })).toContain("models.denylist");
+      expect(await start({ allowlist: ["openai/*"] })).toContain("not permitted by managed policy");
+    } finally {
+      setManagedSettingsSystemPathForTests(undefined);
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("refuses resolveClaudeCodeChatBackend when managed settings block anthropic", async () => {

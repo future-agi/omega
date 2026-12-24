@@ -27,7 +27,7 @@ test("per-command overrides land on that command's run line only", async (t) => 
   assert.deepEqual(env, ["NPM_TOKEN=", "NPM_TOKEN=npm-demo-token"], "the CLI receives the passed-through value in its environment");
 
   for (const line of flags) {
-    for (const flag of ["--memory 1g", "--memory-swap 1g", "--cpus 2", "--pids-limit 128", "--read-only", "--tmpfs /tmp:rw,size=64m", "--cap-drop ALL", "--security-opt no-new-privileges", "--user 1000:1000"]) {
+    for (const flag of ["--memory 1g", "--memory-swap 1g", "--cpus 2", "--pids-limit 128", "--read-only", "--tmpfs /tmp:rw,size=64m", "--tmpfs /omega-build:rw,exec,nosuid,nodev,size=256m", "--cap-drop ALL", "--security-opt no-new-privileges", "--user 1000:1000"]) {
       assert.ok(line.includes(flag), `provider option ${flag} on every command`);
     }
   }

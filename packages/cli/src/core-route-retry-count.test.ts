@@ -1,13 +1,13 @@
 /**
  * The retry count of a vendor only Omega's own routes reach (`--backend bedrock`, `cohere`, ...). Each case builds the
  * provider the way a command does, sends one request that never succeeds to a local stand-in, and counts what arrived:
- * every resend can be billed, so `--max-retries` caps refused requests and dropped connections together.
- * Not covered by that count: the transport resends a stream whose first byte never comes once more, on every route.
+ * every resend can be billed, so `--max-retries` caps refused requests, dropped connections and silent requests together.
+ * Without a number a silent request is sent once more on top of the default count.
  */
 import { createServer, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ModelProvider, ModelRequest } from "@omega/core";
+import { type ModelProvider, type ModelRequest, streamModelResponse } from "@omega/core";
 import { resolveBackendProvider } from "./backend-provider.js";
 import { resolveChatBackend } from "./chat/backend-resolution.js";
 
@@ -19,6 +19,8 @@ const env = {
   AWS_BEARER_TOKEN_BEDROCK: FAKE_KEY,
   AWS_REGION: "us-east-1",
   COHERE_API_KEY: FAKE_KEY,
+  OPENAI_API_KEY: FAKE_KEY,
+  ANTHROPIC_API_KEY: FAKE_KEY,
   AGENTCC_API_KEY: ["sk", "agentcc", "placeholder"].join("-"),
 };
 const request = { messages: [{ role: "user", content: "hi" }] } as unknown as ModelRequest;
@@ -27,6 +29,7 @@ const realFetch = globalThis.fetch;
 const servers: Server[] = [];
 afterEach(async () => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   await Promise.all(
     servers.splice(0).map((server) => {
       server.closeAllConnections();
@@ -146,6 +149,37 @@ describe("--max-retries on a vendor only core routes", { timeout: 60_000 }, () =
       }
     }
   }
+});
+
+describe("omega run, a request that brings nothing at all", { timeout: 60_000 }, () => {
+  for (const route of [
+    BEDROCK,
+    COHERE,
+    ["--backend", "openai", "--model", "gpt-4o-mini"],
+    ["--backend", "anthropic", "--model", "claude-sonnet-4-6"],
+  ])
+    it(`${route[1]}: --max-retries counts it, and without a number it is sent once more`, async () => {
+      vi.stubEnv("OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS", "150");
+      // Anthropic's own web tools decide on their own whether a request may go out twice.
+      vi.stubEnv("OMEGA_ANTHROPIC_SERVER_TOOLS", "off");
+      for (const [answers, retries, hits] of [
+        [["silent"], 0, 1],
+        [["silent"], 1, 2],
+        [[503, "silent"], 1, 2],
+        [["silent", 503], 2, 3],
+        [["silent"], undefined, 2],
+      ] as const) {
+        const server = await standIn(answers);
+        const given = retries === undefined ? [] : ["--max-retries", String(retries)];
+        const provider = await runRoute([...route, ...given], server);
+        // As a run reads it: this layer sends a silent request again when the provider did not rule on it.
+        const read = async (): Promise<void> => {
+          for await (const event of streamModelResponse(provider, request)) void event;
+        };
+        await expect(read()).rejects.toThrow();
+        expect(server.hits(), `${answers.join(", ")} with ${retries}`).toBe(hits);
+      }
+    });
 });
 
 describe("--max-retries above 3 on a 503", { timeout: 60_000 }, () => {

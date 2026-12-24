@@ -87,6 +87,7 @@
 .society-facts dt { color: var(--text-2); }
 .society-facts dd { margin: 0; overflow-wrap: anywhere; }
 .society-subhead { margin: 4px 0 0; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.society-control-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
 .society-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 13px; }
 .society-item { padding-bottom: 8px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
 .society-item:last-child { border-bottom: 0; padding-bottom: 0; }

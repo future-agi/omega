@@ -4,14 +4,14 @@
 // deterministic fixtures through the public CLI entry (memoryCommand) on a FileMemoryStore and the chat's own session store
 // (ChatSessionStoreV2, written with resolveSessionRecord + persistTranscript, as the chat writes it) in a temp folder.
 // No network, no model. Synthetic data only.
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { FileMemoryStore, type AgentSpec, type Message } from "@omega/core";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { memoryCommand, type MemoryCommandIo } from "./memory-command.js";
 import { chatSessionSummaries, createForkedSession, loadSessionTranscript, persistTranscript, resolveSessionRecord } from "./chat/session-controls.js";
-import { ChatSessionStoreV2, chatSessionStoreV2Root } from "./chat/session-store-v2.js";
+import { ChatSessionStoreV2, chatSessionRecordFileName, chatSessionStoreV2Root } from "./chat/session-store-v2.js";
 import { earlierTrajectoryUserId, trajectoryUserId } from "./chat/trajectdb-bridge.js";
 
 const PROJECT = "synth-proj-1160";
@@ -174,6 +174,23 @@ describe("omega memory erase --transcripts", () => {
     expect(receipt).toMatchObject({ kind: "chat-session", sessionId: "dana-1", recordId: seeded.ids["dana-1"], turnsRemoved: 2, erased: true, loads: false, heldBy: [], verified: true });
     expect(JSON.stringify(receipt)).not.toContain("SYNTH-dana");
     expect((await readdir(seeded.receipts)).length).toBe(3);
+  });
+
+  it.runIf(process.getuid?.() !== 0)("erases nothing, and names the file, when a saved session cannot be read", async () => {
+    const seeded = await seed();
+    const name = chatSessionRecordFileName(seeded.ids["dana-1"]!);
+    const file = path.join(chatSessionStoreV2Root(seeded.sessions), "records", name);
+    await chmod(file, 0o000);
+    try {
+      const result = await erase(seeded, "--user", "dana", "--transcripts");
+      expect(result.code).toBe(1);
+      expect(result.stderr).toContain(`could not all be read (${name})`);
+      expect(result.stderr).toContain("Nothing was erased.");
+      expect(await new FileMemoryStore(seeded.memory).list(undefined, { allTenants: true })).toHaveLength(1);
+    } finally {
+      await chmod(file, 0o600);
+    }
+    expect(await listed(seeded.sessions, PROJECT, "dana")).toEqual(["dana-1", "dana-2"]);
   });
 
   it("--json carries the session counts and receipts", async () => {

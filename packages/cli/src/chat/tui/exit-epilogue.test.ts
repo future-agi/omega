@@ -38,6 +38,16 @@ it("says what is true after the last save", () => {
   expect(state.out).toBe("saved\n");
 });
 
+it("keeps the lines held at a crash when the renderer is gone by the time of the exit", () => {
+  const { state, lines, unregister } = exit();
+  expect(lines.hold()).toBe("saved\n");
+  unregister();
+  expect(lines.hold()).toBe("saved\n");
+  lines.printSettled();
+  lines.print();
+  expect(state.out).toBe("saved\n");
+});
+
 it("prints nothing for a restart, which holds no lines", () => {
   const { state, lines } = exit();
   lines.printSettled();

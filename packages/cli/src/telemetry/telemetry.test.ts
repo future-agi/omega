@@ -770,7 +770,7 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
       client.dispose();
       expect(server.requests).toHaveLength(0);
       expect(existsSync(path.join(dir, ".omega", "telemetry.json"))).toBe(false);
-      expect(existsSync(path.join(dir, ".omega", "telemetry-queue.json"))).toBe(false);
+      expect(existsSync(path.join(dir, ".omega"))).toBe(false); // nor a queue file, whatever its name
 
       // `omega telemetry status` says OFF, in text and JSON, rather than claiming ON.
       let text = "";

@@ -596,6 +596,9 @@ export interface DurableMemoryReadBack {
 export function erasedRecordPlace(store: unknown, id: string): ErasureIdentity | undefined;
 
 // @public
+export function eraseMemoryRecords(store: MemoryStore, ids: readonly string[]): Promise<readonly string[]>;
+
+// @public
 interface ErasureCopyScope {
     readonly identity: ErasureIdentity;
     // (undocumented)
@@ -2851,6 +2854,11 @@ export class MemoryFileCipher {
     // @internal
     ensureDocumentId(): string;
     exportKey(): Promise<string>;
+    // @internal
+    static keepKeyInHome(filePath: string): Promise<{
+        readonly beside: string;
+        readonly kept: string;
+    } | undefined>;
     get keyFilePath(): string | undefined;
     open(raw: string): Promise<string>;
     parse(raw: string): Promise<unknown>;

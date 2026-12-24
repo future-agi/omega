@@ -92,7 +92,7 @@ export function members(result: SocietyRunResult): string[] {
 | `roles` | `SocietyRole[]` | No | — | The roles required to solve this goal. Unset, and with a model (`workerProvider`, else a `decompositionProvider` that is not a `createMockDecompositionProvider` plan), one model call proposes the roles the goal needs, and the best bid fills each, one member per role. No role gets a second member: that needs a plan with parallel subtasks for the role, and the society forms before it plans. Without a model, when that call fails, when the proposed roles cannot be formed from the candidates (a required role gets no bid that reaches `roleMinimumFitScore`, or every bid for it fails), with `roleSource: "fixed"`, or when the plan is fixed (`decompositionAuthority: "fixed"`) or scripted (a `createMockDecompositionProvider`, whose lanes name their own kinds) and `roleSource` is unset, the fixed researcher / implementer / critic set is used. `SocietyRunResult.formation` says which happened and why. |
 | `roleSource` | `"goal"` \| `"fixed"` | No | — | Where roles come from when `roles` is unset: `"goal"` (default; proposed by the model, see `roles`) or `"fixed"` (the researcher / implementer / critic set, with no model call). Ignored when `roles` is set. |
 | `specialistRoles` | `SocietyRole[]` | No | — | Standing specialist roles added after the formed roles, each optional and filled only when a bid fills it: `runSocietyTree` passes the specialists admitted to `specialistAdmission.registry`. |
-| `checkExecutionClaims` | `boolean` | No | `true` | Degrade a subtask whose member, a model with no tool call that succeeded, reports results it says came from running something ("I ran the benchmark", "I measured 12,400 writes per second", "based on synthetic benchmarking"; an `ask_member` or `delegate_to_member` call backs nothing). The check is a phrase heuristic (`society-execution-claims.ts`), not a judgement: it misses a claim worded otherwise, and it also flags a sentence that puts a run object next to a verb of running, such as "I tested the hypothesis against the benchmark data". Default `true`; `false` turns it off. Never applied to a `workerExecutor`, which owns its own tools and evidence. |
+| `checkExecutionClaims` | `boolean` | No | `true` | Degrade a subtask whose member, a model with no successful call of a tool that can run something, reports results it says came from running something ("I ran the benchmark", "I measured 12,400 writes per second", "based on synthetic benchmarking"; an ask, or a call of a tool that only reads or writes files, backs nothing). It is a phrase heuristic (`society-execution-claims.ts`), not a judgement: it misses a claim worded otherwise, and it also flags a sentence that puts a run object next to a verb of running, such as "I tested the hypothesis against the benchmark data". Default `true`; `false` turns it off. Never applied to a `workerExecutor`, which owns its own tools and evidence. |
 | `emergenceProvider` | [`ModelProvider`](../components/models-and-providers-options.md#modelprovider) | No | — | Model provider used for formSociety bidding. Defaults to a model-backed bidder when `workerProvider` is set, else a role/capability scorer. |
 | `roleBiddingModel` | `RoleBiddingModel` | No | — | Optional role-bidding model for model-formed society creation. When supplied, runSociety forms roles through formSocietyWithModel instead of the default formSociety provider path. Default-off. |
 | `roleBiddingModelId` | `string` | No | — | Optional provider id label for the injected roleBiddingModel. |
@@ -463,7 +463,7 @@ A successful call backs the member's execution claims, and `workerCriterionVerif
 
 On a lane the planner marked `execution-dependent-subtask`, a member with `memberTools` is not told that nothing can be run. The planner is told members have no tools, so it plans no work that needs a tool; use a fixed plan (`decompositionAuthority: "fixed"`) for tool work.
 
-`checkExecutionClaims`, `true` unless set, degrades a model member's subtask whose answer reports results it says came from running something while none of that member's tool calls succeeded. The subtask ends `degraded`, the run is not `completed`, and `subtaskExecution[].failReason` quotes the phrase and names any tools the member tried to call. It does not apply to a `workerExecutor` in any case, since it owns its tools and evidence. To turn it off, pass `checkExecutionClaims: false`, as in `runSociety(goal, candidates, {}, { workerProvider, checkExecutionClaims: false })`.
+`checkExecutionClaims`, `true` unless set, degrades a model member's subtask whose answer reports results it says came from running something while no tool that can run something succeeded for that member. A tool marked `readOnly` only reads, so its result backs no such claim, unless its name says that it runs something (`run_tests`, `run_query`); neither does a write by Omega's own file tools. The subtask ends `degraded`, the run is not `completed`, and `subtaskExecution[].failReason` quotes the phrase and names the tools the member called. It does not apply to a `workerExecutor` in any case, since it owns its tools and evidence. To turn it off, pass `checkExecutionClaims: false`, as in `runSociety(goal, candidates, {}, { workerProvider, checkExecutionClaims: false })`.
 
 The check is a phrase heuristic: a fixed list of patterns, not a judgement of the answer. These are claims:
 
@@ -3262,7 +3262,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The limits (`packages/core/src/society-tree.ts:2594-2636`) and the seed rule (`packages/core/src/society-tree.ts:2737-2754`), the span and slot defaults (`packages/core/src/society-tree.ts:1240-1255`).
+The limits (`packages/core/src/society-tree.ts:2602-2644`) and the seed rule (`packages/core/src/society-tree.ts:2745-2762`), the span and slot defaults (`packages/core/src/society-tree.ts:1240-1255`).
 
 </details>
 
@@ -3533,7 +3533,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`childPolicy` and `verifyNode`'s `failedChildren` and `coveredChildren` (`packages/core/src/society-tree.ts:980-1009`); the failed teams, their cover and the partial reason (`packages/core/src/society-tree.ts:1928-1937`, `packages/core/src/society-tree.ts:2377-2395`, `packages/core/src/society-tree-child-policy.ts:41-88`); the helper's charter (`packages/core/src/society-tree.ts:2215-2260`). The tree's token ledger (`packages/core/src/society-tree-budget.ts:77-119`), each node's entry and its counted providers (`packages/core/src/society-tree.ts:1873-1874`, `packages/core/src/society-tree.ts:2043-2053`), and a helper's tokens (`packages/core/src/society-tree-budget.ts:122-129`). Tested in `packages/core/src/society-tree-child-policy.test.ts` and `packages/core/src/society-tree-budget-rollup.test.ts`.
+`childPolicy` and `verifyNode`'s `failedChildren` and `coveredChildren` (`packages/core/src/society-tree.ts:980-1009`); the failed teams, their cover and the partial reason (`packages/core/src/society-tree.ts:1928-1937`, `packages/core/src/society-tree.ts:2378-2396`, `packages/core/src/society-tree-child-policy.ts:41-88`); the helper's charter (`packages/core/src/society-tree.ts:2216-2261`). The tree's token ledger (`packages/core/src/society-tree-budget.ts:77-119`), each node's entry and its counted providers (`packages/core/src/society-tree.ts:1873-1874`, `packages/core/src/society-tree.ts:2043-2053`), and a helper's tokens (`packages/core/src/society-tree-budget.ts:122-129`). Tested in `packages/core/src/society-tree-child-policy.test.ts` and `packages/core/src/society-tree-budget-rollup.test.ts`.
 
 </details>
 
@@ -3728,7 +3728,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The defaults (`packages/core/src/society-tree.ts:2542-2609`, `:2623-2624`) and the tree's mesh bus (`packages/core/src/society-tree.ts:2648-2687`).
+The defaults (`packages/core/src/society-tree.ts:2550-2617`, `:2631-2632`) and the tree's mesh bus (`packages/core/src/society-tree.ts:2656-2695`).
 
 </details>
 
@@ -3977,7 +3977,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`runElasticSociety` and its defaults (`packages/core/src/elastic-society.ts:241-495`). The `omega chat` elastic team's whole-task answer: `packages/cli/src/society/elastic-turn.ts:594-653`.
+`runElasticSociety` and its defaults (`packages/core/src/elastic-society.ts:241-495`). The `omega chat` elastic team's whole-task answer: `packages/cli/src/society/elastic-turn.ts:600-659`.
 
 </details>
 

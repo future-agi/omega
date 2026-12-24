@@ -261,7 +261,7 @@ const GRADER_INSTRUCTIONS =
 
 /** Read the grader's reply: `{"score": n}` or a bare number, with n in [0, 1]. */
 export function parseGraderScore(reply: string): number | undefined {
-  const text = reply.trim().replace(/^```(?:json)?\s*|\s*```$/g, "");
+  const text = reply.trim().replace(/^```(?:json)?\s*/, "").replace(/```$/, "").trimEnd();
   let value: unknown;
   try {
     const parsed: unknown = JSON.parse(text);

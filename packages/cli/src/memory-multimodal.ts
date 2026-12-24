@@ -8,6 +8,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { ownField } from "./own-fields.js";
 import {
   DEFAULT_GEMINI_MULTIMODAL_MODEL,
   DEFAULT_OPENROUTER_MULTIMODAL_MODEL,
@@ -19,8 +20,10 @@ import {
   ingestMultimodalSource,
   searchMultimodalMemory,
   verifiablyEraseMultimodalMemory,
+  type MediaVault,
   type MediaVaultTenant,
   type MemoryScope,
+  type MemoryStore,
   type MultimodalAdapterBundle,
   type MultimodalIngestOptions
 } from "@omega/core";
@@ -51,6 +54,10 @@ export interface MemoryMultimodalCommandIo {
 export interface MemoryMultimodalCommandDeps {
   readonly adapters?: MultimodalAdapterBundle;
   readonly env?: Readonly<Record<string, string | undefined>>;
+  /** Inject the chat store and vault so in-chat ingestion shares chat's governed memory. */
+  readonly store?: MemoryStore;
+  readonly vault?: MediaVault;
+  readonly tenant?: MediaVaultTenant;
 }
 
 function flagValue(args: readonly string[], flag: string): string | undefined {
@@ -243,9 +250,9 @@ export async function memoryMultimodalCommand(
 
   const storePath = flagValue(rest, "--store") ?? DEFAULT_STORE_PATH;
   const vaultDir = flagValue(rest, "--vault") ?? DEFAULT_VAULT_DIR;
-  const store = openMemoryFile(storePath);
-  const vault = new FileSystemMediaVault(vaultDir);
-  const tenant = parseTenantFromArgs(rest);
+  const store = deps.store ?? openMemoryFile(storePath);
+  const vault = deps.vault ?? new FileSystemMediaVault(vaultDir);
+  const tenant = ownField(deps, "tenant") ?? parseTenantFromArgs(rest);
 
   if (subcommand === "ingest" || subcommand === "erase") requireWritableMemory(store);
   if (subcommand === "ingest") {

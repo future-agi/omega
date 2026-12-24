@@ -13,7 +13,7 @@
 import path from "node:path";
 import type { DurableRunStore } from "@omega/core";
 import { chatSessionSummaries, peekChatSessions } from "./chat/session-controls.js";
-import { resolveChatUserId, resolveProjectId } from "./chat/agent-runtime.js";
+import { readProjectId, resolveChatUserId } from "./chat/agent-runtime.js";
 import {
   COMPLETION_SHELLS,
   continueCompletionValues,
@@ -82,7 +82,7 @@ async function printContinueValues(args: readonly string[], out: Pick<NodeJS.Wri
     const workspaceRoot = path.resolve(valueAfter(args, "--workspace") ?? process.cwd());
     // Read-only: a TAB press must never create or migrate a session store in the folder it is pressed in.
     const records = io.sessionStore !== undefined ? await io.sessionStore.list() : await peekChatSessions(args, workspaceRoot);
-    const projectId = resolveProjectId(args, workspaceRoot);
+    const projectId = readProjectId(args, workspaceRoot);
     const summaries = chatSessionSummaries(records, projectId, "", resolveChatUserId(args));
     const values = continueCompletionValues(summaries.map((s) => s.title));
     if (values.length > 0) {

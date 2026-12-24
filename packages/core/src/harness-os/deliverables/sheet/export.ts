@@ -6,6 +6,7 @@
  * the content-addressed spec, not an opaque side artifact. Supported: `csv`, `xlsx`, `json`, `html`.
  */
 
+import { deliverableNotes } from "../facts.js";
 import { renderSheetHtml, canonicalizeSheetSpec } from "./render.js";
 import { sheetToCsv } from "./csv.js";
 import { sheetToXlsx } from "./xlsx.js";
@@ -32,7 +33,7 @@ export async function exportSheet(spec: SheetSpec, format: string): Promise<Shee
       return { bytes: encode(sheetToCsv(spec)), mime: "text/csv;charset=utf-8", filename: `${slug}.csv` };
     case "xlsx":
       return {
-        bytes: sheetToXlsx(spec),
+        bytes: sheetToXlsx(withNotesTab(spec)),
         mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         filename: `${slug}.xlsx`
       };
@@ -45,6 +46,20 @@ export async function exportSheet(spec: SheetSpec, format: string): Promise<Shee
         supported: [...SHEET_EXPORT_FORMATS]
       });
   }
+}
+
+/** An Excel file shows neither title nor subtitle, so what the workbook says about its data gets a tab of its own. */
+function withNotesTab(spec: SheetSpec): SheetSpec {
+  const notes = deliverableNotes(spec);
+  if (notes.length === 0) {
+    return spec;
+  }
+  const taken = new Set(spec.sheets.map((sheet) => sheet.name.trim().toLowerCase()));
+  let name = "Notes";
+  for (let n = 2; taken.has(name.toLowerCase()); n += 1) {
+    name = `Notes ${n}`;
+  }
+  return { ...spec, sheets: [...spec.sheets, { name, columns: [{ header: "Notes", type: "text" }], rows: notes.map((note) => [note]) }] };
 }
 
 function encode(text: string): Uint8Array {

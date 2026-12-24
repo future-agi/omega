@@ -302,7 +302,7 @@ The test checks what each model call was sent. Maya's Friday system prompt holds
 
 <details><summary>Source</summary>
 
-A tool's `context.remember` screens the record through the run's `memoryWriteGate`, applies its conflict policy when configured, and writes to the run's store (`packages/core/src/runtime.ts:8221-8278`, `packages/core/src/runtime.ts:10471-10490`). The screen is on by default (`packages/core/src/runtime-memory-write-screen.ts:24-35`). The `user` scope requires the query's owner to match the record's (`packages/memory/src/stores/memory.ts:12229-12230`), and recall sets the query's owner from the run's `userId` (`packages/core/src/contexts.ts:249`).
+A tool's `context.remember` screens the record through the run's `memoryWriteGate`, applies its conflict policy when configured, and writes to the run's store (`packages/core/src/runtime.ts:8192-8249`, `packages/core/src/runtime.ts:10471-10490`). The screen is on by default (`packages/core/src/runtime-memory-write-screen.ts:24-35`). The `user` scope requires the query's owner to match the record's (`packages/memory/src/stores/memory.ts:12229-12230`), and recall sets the query's owner from the run's `userId` (`packages/core/src/contexts.ts:249`).
 
 </details>
 
@@ -377,7 +377,7 @@ The tool returned the stored copy, so the model was shown the markers, and told 
 
 <details><summary>Source</summary>
 
-The gate's defaults: detected secrets block, detected secrets and personal data are redacted, poison is only recorded (`packages/memory/src/guards/gate.ts:245-252`). A detector that throws becomes a `detector-error` finding (`packages/memory/src/guards/gate.ts:119-139`), which blocks by default but is not redacted, since only secret and personal-data findings are (`packages/memory/src/guards/gate.ts:254-270`). The phone detector matches a `+`, then 8 to 15 digits (`packages/memory/src/guards/secret-scan.ts:460-461`). Automatic writes and `context.remember` screen the record through `memoryWriteGate`, on by default, before calling the store's `put` (`packages/core/src/runtime.ts:9731-9788`, `packages/core/src/runtime.ts:8221-8278`). Step 3 turns that screen off and wraps the store, so its own gate screens both paths.
+The gate's defaults: detected secrets block, detected secrets and personal data are redacted, poison is only recorded (`packages/memory/src/guards/gate.ts:245-252`). A detector that throws becomes a `detector-error` finding (`packages/memory/src/guards/gate.ts:119-139`), which blocks by default but is not redacted, since only secret and personal-data findings are (`packages/memory/src/guards/gate.ts:254-270`). The phone detector matches a `+`, then 8 to 15 digits (`packages/memory/src/guards/secret-scan.ts:460-461`). Automatic writes and `context.remember` screen the record through `memoryWriteGate`, on by default, before calling the store's `put` (`packages/core/src/runtime.ts:9730-9787`, `packages/core/src/runtime.ts:8192-8249`). Step 3 turns that screen off and wraps the store, so its own gate screens both paths.
 
 </details>
 
@@ -521,7 +521,7 @@ The test checks the receipts, and what each model call was sent: Maya's system p
 
 <details><summary>Source</summary>
 
-The erasure: `packages/memory/src/memory-deletion.ts:125-218`. On a store with a data key, a live record that holds the erased text keeps the receipt at `verified: false` when it has the erased record's owner, has no owner and is in the erased record's workspace or session, has no readable place, or has metadata that links it to the erased record or to another record of that owner; a record of another owner with no such link is not compared: `packages/memory/src/memory-deletion.ts:194`, `packages/memory/src/memory-deletion.ts:721-738`, `packages/memory/src/stores/memory-audit-erasure-copy.ts:1096-1101`. `auditContentResidual` is true when the store cannot scrub its operation log (`packages/memory/src/memory-deletion.ts:169-177`), and only a store with `redactMemoryOperations` can (`packages/memory/src/stores/memory.ts:2115-2117`). Without an `identity`, `list` filters by scope only in a `"single-org"` store (`packages/memory/src/stores/memory.ts:3553-3563`).
+The erasure: `packages/memory/src/memory-deletion.ts:125-218`. On a store with a data key, a live record that holds the erased text keeps the receipt at `verified: false` when it has the erased record's owner, has no owner and is in the erased record's workspace or session, has no readable place, or has metadata that links it to the erased record or to another record of that owner; a record of another owner with no such link is not compared: `packages/memory/src/memory-deletion.ts:194`, `packages/memory/src/memory-deletion.ts:723-740`, `packages/memory/src/stores/memory-audit-erasure-copy.ts:1099-1104`. `auditContentResidual` is true when the store cannot scrub its operation log (`packages/memory/src/memory-deletion.ts:169-177`), and only a store with `redactMemoryOperations` can (`packages/memory/src/stores/memory.ts:2115-2117`). Without an `identity`, `list` filters by scope only in a `"single-org"` store (`packages/memory/src/stores/memory.ts:3553-3563`).
 
 </details>
 

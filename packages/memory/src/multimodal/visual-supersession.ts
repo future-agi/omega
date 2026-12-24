@@ -283,7 +283,7 @@ function extractHeuristicAssertionsFromRecord(
 
   // Pattern 1: Explicit state-change / update statements ("now", "switched to", "changed to", "replaced with", "no longer").
   const changeRegex =
-    /\b(?:switched|changed|updated|moved|replaced|painted|renamed|upgraded)\s+(?:my|our|the|his|her|their)?\s*([a-z0-9][a-z0-9\s'-]{1,36}?)\s+(?:to|with|into)\s+([a-z0-9][a-z0-9\s'-]{1,42})/i;
+    /\b(?:switched|changed|updated|moved|replaced|painted|renamed|upgraded)\s+(?:(?:my|our|the|his|her|their)\s*)?([a-z0-9][a-z0-9\s'-]{1,36}?)\s+(?:to|with|into)\s+([a-z0-9][a-z0-9\s'-]{1,42})/i;
   // Pattern 2: Possession / identity / attribute statements ("X has a Y called Z", "X's Y is Z", "my Y is Z").
   const namedPetOrItemRegex =
     /\b([A-Z][a-z]+(?:'s)?)\s+(?:has|owns|adopted|bought)\s+(?:a|an)\s+([a-z0-9][a-z0-9\s'-]{2,32}?)\s+(?:named|called)\s+([A-Z][a-zA-Z0-9'-]{1,24})/;

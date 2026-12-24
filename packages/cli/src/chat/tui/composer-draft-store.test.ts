@@ -59,10 +59,10 @@ describe("composer draft persistence", () => {
     });
     expect(readFileSync(tuiComposerDraftFilePath("one", env), "utf8")).not.toContain("745d");
     expect(store.load("one")).toEqual({
-      text: others,
-      held: "before ",
-      boundary: "before ",
-      pastes: [{ placeholder: "[pasted 2 lines]", payload: "first second" }],
+      text: `[key left out] ${others}`,
+      held: "before [key left out]",
+      boundary: "before [key left out]",
+      pastes: [{ placeholder: "[pasted 2 lines]", payload: "first [key left out]\nsecond" }],
     });
   });
 
@@ -72,6 +72,7 @@ describe("composer draft persistence", () => {
     "packages/cli/src/chat/tui/App.form-command-unmarked.test.tsx",
     "https://github.com/example/repo/commit/0f8fad5bd9cb469fa16570867728950e12345678?diff=split",
     "sha256:0f8fad5bd9cb469fa16570867728950e0f8fad5bd9cb469fa16570867728950e",
+    "nginx@sha256:0f8fad5bd9cb469fa16570867728950e0f8fad5bd9cb469fa16570867728950e",
     "correcthorsebatterystaplecorrecthorse",
   ])("writes %s, alone and in a sentence", (word) => {
     const dir = mkdtempSync(path.join(tmpdir(), "omega-composer-draft-"));
@@ -83,13 +84,24 @@ describe("composer draft persistence", () => {
     }
   });
 
+  it("holds nothing when a key was all there was, or its beginning", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-composer-draft-"));
+    dirs.push(dir);
+    const store = fileComposerDraftStore({ OMEGA_HOME: dir } as NodeJS.ProcessEnv);
+    const key = ["sk", "fake", "745ddb889cd777e9"].join("-");
+    for (const text of [key, `${key}\n`, key.slice(0, 12)]) {
+      store.save("one", { text, pastes: [] });
+      expect(store.load("one")?.text).toBe("");
+    }
+  });
+
   it("leaves out only the key of an address", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "omega-composer-draft-"));
     dirs.push(dir);
     const store = fileComposerDraftStore({ OMEGA_HOME: dir } as NodeJS.ProcessEnv);
     const key = ["sk", "fake", "745ddb889cd777e9"].join("-");
     store.save("one", { text: `open https://example.com/a?id=7&k=${key} now`, pastes: [] });
-    expect(store.load("one")?.text).toBe("open https://example.com/a?id=7&k= now");
+    expect(store.load("one")?.text).toBe("open https://example.com/a?id=7&k=[key left out] now");
   });
 
   it("uses a private atomic file and clear removes only that session", () => {

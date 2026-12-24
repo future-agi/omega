@@ -14,8 +14,15 @@
  * Dedupe + citation matching share {@link sourceKey} (the trimmed lowercase `url`, else the trimmed lowercase
  * `title`), so a finding's citation always resolves to the same `[n]` the sources list shows. The output is
  * deterministic given the same input (no timestamps, no randomness), so a normalized spec is stable to hash.
+ *
+ * ## Only sources that were given
+ *
+ * When the request is known, a source stays only when its link or its title stands in the brief or in the source text:
+ * nothing in this engine opens a page, so any other source comes from the memory of the model. The same holds for a link
+ * in any text of the report. The gate reads the reply before the limits do, so what it takes out uses up no slot.
  */
 
+import { capped, factsTitle, normalizeFacts } from "../facts.js";
 import type {
   ResearchCitation,
   ResearchFinding,
@@ -32,6 +39,8 @@ export const MAX_SECTIONS = 24;
 export const MAX_FINDINGS_PER_SECTION = 40;
 export const MAX_CITATIONS_PER_FINDING = 16;
 export const MAX_SOURCES = 200;
+/** The title under which a report cites the source text of the request itself. */
+export const SOURCE_TEXT_TITLE = "Source text";
 /** Hard caps on free text so one pathological field cannot blow up the render/store. */
 const MAX_CLAIM_CHARS = 400;
 const MAX_DETAIL_CHARS = 4000;
@@ -82,8 +91,10 @@ export function buildCitationIndex(sources: readonly ResearchSource[]): Map<stri
  * consolidated, deduped sources list — so the renderer always has a real report to typeset.
  */
 export function normalizeResearchSpec(raw: unknown, options: NormalizeResearchOptions = {}): ResearchSpec {
-  const obj = isRecord(raw) ? raw : {};
   const input = options.input;
+  const reply = isRecord(raw) ? raw : {};
+  const gate = givenSourceGate(input, reply.example === true);
+  const obj = gate.clean(reply);
 
   const title: string =
     firstNonEmpty(
@@ -97,10 +108,11 @@ export function normalizeResearchSpec(raw: unknown, options: NormalizeResearchOp
     title;
 
   // Sections come first so we can fold their sources into the consolidated list.
-  let sections = normalizeSections(obj.sections ?? obj.parts ?? obj.themes ?? obj.body);
+  const cut: string[] = [];
+  let sections = normalizeSections(obj.sections ?? obj.parts ?? obj.themes ?? obj.body, gate, cut);
 
   // Consolidate sources: top-level (if any) first, then finding sources in document order, deduped by key.
-  const sources = consolidateSources(obj.sources ?? obj.references ?? obj.citations, sections);
+  const sources = consolidateSources(obj.sources ?? obj.references ?? obj.citations, sections, gate, cut);
 
   const summary: string =
     firstNonEmpty(
@@ -118,43 +130,155 @@ export function normalizeResearchSpec(raw: unknown, options: NormalizeResearchOp
   }
 
   const metadata = buildMetadata(obj.metadata, input, options.generator, question);
+  const removed = gate.removed();
+  if (removed > 0) {
+    cut.push(`${removed} ${removed === 1 ? "source or link" : "sources or links"} not found in the brief or the source text`);
+  }
+  // A report without sources says why: nobody gave one, or no finding names one of those that were given.
+  const uncited = input !== undefined && input.example !== true && obj.example !== true && sources.length === 0;
+  const noneGiven = input?.source === undefined && !/https?:\/\/|www\./i.test(input?.prompt ?? "");
+  if (uncited && !noneGiven) {
+    cut.push("the given sources (no finding names one)");
+  }
+  const named = normalizeFacts(obj, input, cut);
+  const facts = uncited && noneGiven ? { ...named, missing: [...new Set([...(named.missing ?? []), "sources"])] } : named;
 
   return {
     version: RESEARCH_SPEC_VERSION,
-    title,
+    title: factsTitle(title, facts),
     question,
     summary,
     sections,
     sources,
-    ...(metadata !== undefined ? { metadata } : {})
+    ...(metadata !== undefined ? { metadata } : {}),
+    ...facts
   };
 }
 
+/** What decides over the sources and links of a report. Without a request (a caller's own draft) everything stays. */
+interface SourceGate {
+  /** The source when it was given (without a link that was not given), else undefined. */
+  source<T extends ResearchSource>(source: T): T | undefined;
+  /** The reply without the links that nobody gave, in every text it holds; the label of a link stays. */
+  clean(reply: Record<string, unknown>): Record<string, unknown>;
+  /** How many different sources and links were taken out. */
+  removed(): number;
+}
+
+/** Scripts written without spaces, so that the next word can stand right behind a link. */
+const NO_SPACES = String.raw`\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}`;
+const SCHEME = String.raw`(?:https?:\/\/|(?<![\p{L}\p{N}_.\/-])www\.)`;
+const ENDS = String.raw`\s<>()[\]{}"|\\^${"`"}\u3000-\u303f\uff01-\uff20“”„«»…`;
+const PATH = String.raw`(?:[^${ENDS}${NO_SPACES}]|\([^\s<>()]*\))`;
+/**
+ * An address inside of a sentence, up to a blank, a quote or an East Asian mark or letter. Such a letter belongs to it
+ * only in a host that begins with one, and brackets only in pairs.
+ */
+const BARE = String.raw`${SCHEME}(?:(?=[${NO_SPACES}])[^${ENDS}/]+${PATH}*|${PATH}+)`;
+/** `[label](address "title")`, `(address)`, `<address>` and an address without anything around it. */
+const LINK = new RegExp(
+  [
+    String.raw`!?\[((?:[^[\]]|\[[^[\]]*\])*)\]\(\s*<?(${SCHEME}(?:[^\s<>()]|\([^\s<>()]*\))+)>?(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*\)`,
+    String.raw`[ \t]?\(\s*<?(${BARE})>?\s*\)`,
+    String.raw`[ \t]?<(${SCHEME}[^\s<>]+)>`,
+    String.raw`[ \t]?(${BARE})`
+  ].join("|"),
+  "giu"
+);
+
+function givenSourceGate(input: ResearchGenerationInput | undefined, example: boolean): SourceGate {
+  if (input === undefined || example || input.example === true) {
+    return { source: (entry) => entry, clean: (reply) => reply, removed: () => 0 };
+  }
+  const given = flat(`${input.prompt}\n${input.focus ?? ""}\n${input.source ?? ""}`);
+  const refused = new Set<string>();
+  const hasUrl = (url: string): boolean => {
+    const bare = flat(url).replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/^(?:dx\.)?doi\.org\/(?=10\.)/, "").replace(/\/+$/, "");
+    const end = String.raw`(?![\w/?&=%#~+-]|\.\w|(?![${NO_SPACES}])\p{L})`;
+    return new RegExp(String.raw`(?<![\w.@-])(?:www\.)?${escapeRegExp(bare)}/?${end}`, "u").test(given);
+  };
+  const hasTitle = (title: string): boolean =>
+    (input.source !== undefined && title === SOURCE_TEXT_TITLE) ||
+    new RegExp(`(?<![a-z0-9])${escapeRegExp(flat(title))}(?![a-z0-9])`).test(given);
+
+  const source = <T extends ResearchSource>(entry: T): T | undefined => {
+    const url = Object.hasOwn(entry, "url") ? entry.url : undefined;
+    if (url !== undefined && hasUrl(url)) return entry;
+    if (url !== undefined) refused.add(sourceKey({ url }));
+    if (isUrl(entry.title) ? hasUrl(entry.title) : hasTitle(entry.title)) {
+      return Object.fromEntries(Object.entries(entry).filter(([field]) => field !== "url")) as unknown as T;
+    }
+    refused.add(sourceKey(entry));
+    return undefined;
+  };
+  const text = (value: string): string =>
+    value.replace(LINK, (link: string, label?: string, target?: string, bracketed?: string, angled?: string, bare?: string) => {
+      const found = (target ?? bracketed ?? angled ?? bare)!;
+      // The point or comma behind a bare address belongs to the sentence.
+      const address = target === undefined ? found.replace(/[.,;:!?'*_~]+$/, "") : found;
+      const words = label === undefined ? undefined : text(label);
+      if (hasUrl(address)) return words === undefined ? link : link.replace(label!, () => words || address);
+      refused.add(sourceKey({ url: address }));
+      return words ?? (bare === undefined ? "" : found.slice(address.length));
+    });
+  const clean = (value: unknown): unknown => {
+    if (typeof value === "string") return text(value);
+    if (Array.isArray(value)) return value.map(clean);
+    // The address field of a source is not text: `source` decides over it.
+    return isRecord(value)
+      ? Object.fromEntries(Object.entries(value).map(([field, entry]) => [field, /^(?:url|href|link)$/.test(field) ? entry : clean(entry)]))
+      : value;
+  };
+  return { source, clean: (reply) => clean(reply) as Record<string, unknown>, removed: () => refused.size };
+}
+
+/**
+ * One line of lower case text, so that a title is found across line breaks, and a title or a link also when the two
+ * sides write an umlaut, a quote or an "&" in another way.
+ */
+function flat(text: string): string {
+  return text
+    .replace(/&amp;/gi, "&")
+    .replace(/(?:%[89a-f][0-9a-f])+/gi, (code) => {
+      try {
+        return decodeURIComponent(code);
+      } catch {
+        return code;
+      }
+    })
+    .normalize("NFC")
+    .replace(/[‘’]/g, "'")
+    .replace(/[“”„]/g, '"')
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 /** Coerce a loose list of sections into well-formed {@link ResearchSection}s, dropping empties + capping count. */
-function normalizeSections(raw: unknown): ResearchSection[] {
+function normalizeSections(raw: unknown, gate: SourceGate, cut: string[]): ResearchSection[] {
   if (!Array.isArray(raw)) {
     return [];
   }
-  const sections: ResearchSection[] = [];
-  for (const entry of raw) {
-    if (sections.length >= MAX_SECTIONS) {
-      break;
-    }
-    const section = normalizeSection(entry);
-    if (section !== undefined) {
-      sections.push(section);
-    }
-  }
-  return sections;
+  const sections = raw.map((entry) => normalizeSection(entry, gate, cut)).filter((section): section is ResearchSection => section !== undefined);
+  return capped(sections, MAX_SECTIONS, "sections", cut);
 }
 
-function normalizeSection(raw: unknown): ResearchSection | undefined {
+function normalizeSection(raw: unknown, gate: SourceGate, cut: string[]): ResearchSection | undefined {
   if (!isRecord(raw)) {
     return undefined;
   }
   const heading = cap(firstNonEmpty(str(raw.heading), str(raw.title), str(raw.theme), str(raw.name)), MAX_HEADING_CHARS);
   const summary = cap(str(raw.summary ?? raw.focus ?? raw.intro ?? raw.overview), MAX_DETAIL_CHARS);
-  const findings = normalizeFindings(raw.findings ?? raw.points ?? raw.items ?? raw.claims ?? raw.bullets);
+  const findings = capped(
+    normalizeFindings(raw.findings ?? raw.points ?? raw.items ?? raw.claims ?? raw.bullets, gate, cut),
+    MAX_FINDINGS_PER_SECTION,
+    `findings under "${heading ?? "Findings"}"`,
+    cut
+  );
   if (heading === undefined && findings.length === 0) {
     return undefined;
   }
@@ -165,17 +289,14 @@ function normalizeSection(raw: unknown): ResearchSection | undefined {
   };
 }
 
-/** Coerce a loose list of findings into well-formed {@link ResearchFinding}s, dropping empties + capping count. */
-function normalizeFindings(raw: unknown): ResearchFinding[] {
+/** Coerce a loose list of findings into well-formed {@link ResearchFinding}s, dropping empties. */
+function normalizeFindings(raw: unknown, gate: SourceGate, cut: string[]): ResearchFinding[] {
   if (!Array.isArray(raw)) {
     return [];
   }
   const findings: ResearchFinding[] = [];
   for (const entry of raw) {
-    if (findings.length >= MAX_FINDINGS_PER_SECTION) {
-      break;
-    }
-    const finding = normalizeFinding(entry);
+    const finding = normalizeFinding(entry, gate, cut);
     if (finding !== undefined) {
       findings.push(finding);
     }
@@ -183,7 +304,7 @@ function normalizeFindings(raw: unknown): ResearchFinding[] {
   return findings;
 }
 
-function normalizeFinding(raw: unknown): ResearchFinding | undefined {
+function normalizeFinding(raw: unknown, gate: SourceGate, cut: string[]): ResearchFinding | undefined {
   // A bare string is a claim with no separate detail.
   if (typeof raw === "string") {
     const claim = cap(str(raw), MAX_CLAIM_CHARS);
@@ -205,7 +326,12 @@ function normalizeFinding(raw: unknown): ResearchFinding | undefined {
   if (detail === undefined) {
     detail = "";
   }
-  const sources = normalizeCitations(raw.sources ?? raw.references ?? raw.citations ?? raw.evidence_sources);
+  const sources = capped(
+    normalizeCitations(raw.sources ?? raw.references ?? raw.citations ?? raw.evidence_sources, gate),
+    MAX_CITATIONS_PER_FINDING,
+    `sources of the finding "${cap(claim, 80)}"`,
+    cut
+  );
   return {
     claim,
     detail,
@@ -213,18 +339,16 @@ function normalizeFinding(raw: unknown): ResearchFinding | undefined {
   };
 }
 
-/** Coerce a loose list of finding citations into `{ title, url? }`, dropping empties + capping count. */
-function normalizeCitations(raw: unknown): ResearchCitation[] {
+/** Coerce a loose list of finding citations into `{ title, url? }`, dropping empties and what was not given. */
+function normalizeCitations(raw: unknown, gate: SourceGate): ResearchCitation[] {
   if (!Array.isArray(raw)) {
     return [];
   }
   const citations: ResearchCitation[] = [];
   const seen = new Set<string>();
   for (const entry of raw) {
-    if (citations.length >= MAX_CITATIONS_PER_FINDING) {
-      break;
-    }
-    const citation = normalizeCitation(entry);
+    const listed = normalizeCitation(entry);
+    const citation = listed !== undefined ? gate.source(listed) : undefined;
     if (citation === undefined) {
       continue;
     }
@@ -262,7 +386,12 @@ function normalizeCitation(raw: unknown): ResearchCitation | undefined {
  * document order, deduped by {@link sourceKey}. A later occurrence enriches a bare entry with a `note`/`url` it
  * lacked. This is the numbered list the citations index against.
  */
-function consolidateSources(topLevel: unknown, sections: readonly ResearchSection[]): ResearchSource[] {
+function consolidateSources(
+  topLevel: unknown,
+  sections: readonly ResearchSection[],
+  gate: SourceGate,
+  cut: string[]
+): ResearchSource[] {
   const byKey = new Map<string, { title: string; url?: string; note?: string }>();
   const order: string[] = [];
 
@@ -281,8 +410,8 @@ function consolidateSources(topLevel: unknown, sections: readonly ResearchSectio
 
   if (Array.isArray(topLevel)) {
     for (const entry of topLevel) {
-      if (order.length >= MAX_SOURCES) break;
-      const s = normalizeSource(entry);
+      const listed = normalizeSource(entry);
+      const s = listed !== undefined ? gate.source(listed) : undefined;
       if (s !== undefined) {
         add(s.title, s.url, s.note);
       }
@@ -291,13 +420,12 @@ function consolidateSources(topLevel: unknown, sections: readonly ResearchSectio
   for (const section of sections) {
     for (const finding of section.findings) {
       for (const citation of finding.sources ?? []) {
-        if (order.length >= MAX_SOURCES) break;
         add(citation.title, citation.url, undefined);
       }
     }
   }
 
-  return order.map((key) => {
+  return capped(order, MAX_SOURCES, "sources", cut).map((key) => {
     const s = byKey.get(key)!;
     return {
       title: s.title,

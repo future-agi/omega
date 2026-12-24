@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/tutorials/voice-agent.md": {
       "packages/core/src/framework.ts:2991-2995": [{ "text": "*/", "sha": "c8ccdbd4c28b" }],
-      "packages/core/src/models.ts:2389-2390": [{ "text": ".filter((text) => text !== \"\")", "sha": "a7600f46a7c9" }],
+      "packages/core/src/models.ts:2387-2388": [{ "text": ".filter((text) => text !== \"\")", "sha": "a7600f46a7c9" }],
       "packages/core/src/realtime-latency-governor.ts:200-256": [{ "text": "// Check per-stage caps — find the first offending stage in canonical order.", "sha": "bf4fe7a957c2" }],
       "packages/core/src/realtime.ts:2659-2672": [{ "text": "} else if (command.kind === \"realtime.response.interrupt\") {", "sha": "64033b80b946" }],
       "packages/core/src/realtime.ts:2817-2820": [{ "text": "onInterrupt: async (event, interruptOptions) => {", "sha": "814ecf671d48" }],
@@ -15,10 +15,10 @@
       "packages/core/src/realtime.ts:544-548": [{ "text": "export interface RealtimeRoomLike {", "sha": "ef7808b6c8a4" }],
       "packages/core/src/runtime.ts:10484-10516": [{ "text": "private async transcribeAudioInput(messages: Message[], signal?: AbortSignal): Promise<Message[]> {", "sha": "90832da3544b" }],
       "packages/core/src/runtime.ts:10567-10570": [{ "text": "const unsupported = unsupportedModalities(provider, requiredModalitiesForRequest(providerRequest));", "sha": "49cd2e114d4b" }],
-      "packages/core/src/runtime.ts:1699-1707": [{ "text": "readonly artifactAppName?: string;", "sha": "e1bf91208fa9" }],
-      "packages/core/src/runtime.ts:4004-4006": [{ "text": "const messages: Message[] = pendingToolTurn === undefined", "sha": "3874f846a84b" }],
-      "packages/core/src/runtime.ts:5334-5338": [{ "text": "turn,", "sha": "e504f7bf3d7e" }],
-      "packages/core/src/runtime.ts:6195-6207": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "1e087fdcf808" }],
+      "packages/core/src/runtime.ts:1668-1676": [{ "text": "readonly artifactAppName?: string;", "sha": "e1bf91208fa9" }],
+      "packages/core/src/runtime.ts:3972-3974": [{ "text": "const messages: Message[] = pendingToolTurn === undefined", "sha": "3874f846a84b" }],
+      "packages/core/src/runtime.ts:5303-5307": [{ "text": "turn,", "sha": "e504f7bf3d7e" }],
+      "packages/core/src/runtime.ts:6165-6177": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "1e087fdcf808" }],
       "packages/core/src/speech-segment-synthesis.ts:56-176": [{ "text": "export class OrderedSegmentSynthesis {", "sha": "81590f553aba" }],
       "packages/core/src/speech.ts:214-226": [{ "text": "export function createOmegaOpenAISpeechProvider(options: OmegaOpenAISpeechProviderOptions): OmegaSpeechProvider {", "sha": "81c47ecd6052" }],
       "packages/core/src/speech.ts:232-248": [{ "text": "async transcribe(input: OmegaSpeechTranscribeInput): Promise<OmegaSpeechTranscribeResult> {", "sha": "a798bd436fa7" }],

@@ -30,20 +30,17 @@ import { toolAllowlistRefusal } from "../tool-allowlist-refusal.js";
 import { safeTuiDetailText, safeTuiErrorDetail } from "./error-safety.js";
 import { isGatewayInsufficientCreditsError } from "../gateway-billed-cost.js";
 import { type ChatHardBudgetExceededError, findChatHardBudgetExceededError, formatBudgetUsd } from "../hard-budget.js";
+import { SANDBOX_TURN_HEADLINE, SPEND_CAP_TURN_HEADLINES, UNKNOWN_MODEL_TURN_HEADLINE, verificationExhaustedHeadline } from "./turn-headline-texts.js";
 
-export const UNKNOWN_MODEL_TURN_HEADLINE = "Message failed: that model isn't available.";
-export const SANDBOX_TURN_HEADLINE = "Message failed: the sandbox blocked this action.";
+export {
+  SANDBOX_TURN_HEADLINE,
+  SPEND_CAP_TURN_HEADLINES,
+  UNKNOWN_MODEL_TURN_HEADLINE,
+  VERIFICATION_EXHAUSTED_HEADLINE_RE,
+  verificationExhaustedHeadline,
+  type VerificationExhaustedHeadline,
+} from "./turn-headline-texts.js";
 export const CONTEXT_LENGTH_TURN_HEADLINE = "Message stopped: the model context is full.";
-
-// This template interpolates only the producer's digit-only repair count, never a provider detail.
-export const VERIFICATION_EXHAUSTED_HEADLINE_RE = Object.freeze(
-  /^Message stopped: an independent check rejected the final answer after (\d+) repair attempts?\.$/u,
-);
-export type VerificationExhaustedHeadline =
-  `Message stopped: an independent check rejected the final answer after ${number} repair ${"attempt" | "attempts"}.`;
-export function verificationExhaustedHeadline(retries: string): VerificationExhaustedHeadline {
-  return `Message stopped: an independent check rejected the final answer after ${retries} repair ${retries === "1" ? "attempt" : "attempts"}.` as VerificationExhaustedHeadline;
-}
 
 const TUI_TURN_CODE = "TUI-TURN-001";
 
@@ -79,13 +76,6 @@ function isContextLengthError(error: unknown, message: string): boolean {
     ? error.reason === "context_length"
     : /context_length_exceeded|maximum context length|prompt is too long|exceeds the context window|context window exceeded|model_context_window_exceeded/iu.test(message);
 }
-
-/** The first line of the card when `--max-budget-usd` stops a message. */
-export const SPEND_CAP_TURN_HEADLINES = Object.freeze({
-  "used-up": "Message stopped: this chat has reached its spend cap.",
-  "route-unpriced": "Message stopped: the spend cap cannot price this model.",
-  "cost-unknown": "Message stopped: the spend cap cannot count what this model costs.",
-} as const);
 
 /** What `--max-budget-usd` stopped, and how to go on. The cap lasts as long as this chat is open. */
 function spendCapCopy(cap: ChatHardBudgetExceededError): string {
@@ -584,3 +574,25 @@ function providerReason(error: unknown): string {
 // Last, so the documented line numbers above stay right.
 import { vendorReplyMessage } from "../../model-network-error.js";
 import { ownField, regExpExec, regExpMatchAll } from "../../own-fields.js";
+
+/** Whether the text printed on exit holds the command that opens this chat again. */
+export function namesResumeCommand(exitText: string): boolean {
+  return exitText.includes("resume: ");
+}
+
+/**
+ * The card (and, where the card goes away with the alternate screen, the printed text) of a chat that had to close
+ * because it could not be drawn. The command itself is printed right below by the exit text, on a line of its own, so
+ * no border or line break gets into a copy of it.
+ */
+export function formatChatClosedByCrash(detail: unknown, saved: boolean): string {
+  return [
+    "The chat screen hit an internal error, so Omega had to close this chat.",
+    `${saved ? "The chat is saved. " : ""}An answer that was still running has stopped.`,
+    saved
+      ? "To go on, run the resume command below. If the chat closes again, add --no-tui to that command and type /bug to report it."
+      : "Fix: start omega again. If it closes again, start it with --no-tui and type /bug to report it.",
+    `details: ${causeText(detail)}`,
+    `[${TUI_CRASH_CODE}]`
+  ].join("\n");
+}

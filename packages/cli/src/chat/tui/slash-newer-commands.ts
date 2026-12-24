@@ -6,13 +6,19 @@
 /** Names and aliases no command answered to in 1.9.0. */
 export const SLASH_NAMES_AFTER_1_9_0: ReadonlySet<string> = new Set([
   "/add-repo",
+  "/artifact",
+  "/artifacts",
   "/build",
   "/checkpoint-fresh",
   "/claims",
   "/continue-fresh",
+  "/failover",
   "/fresh-start",
+  "/guidance",
   "/hardware-cursor",
   "/ime",
+  "/incognito",
+  "/ingest",
   "/lang",
   "/language",
   "/locale",
@@ -33,7 +39,9 @@ export const SLASH_LISTED_AFTER_1_9_0: ReadonlySet<string> = new Set([
   ...SLASH_NAMES_AFTER_1_9_0,
   "/add-dir --write",
   "/deep-research",
+  "/focus",
   "/permission-profile",
+  "/voice",
 ]);
 
 /**

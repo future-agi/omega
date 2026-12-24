@@ -60,7 +60,7 @@ const FENCED_CODE_BLOCK = /```[\s\S]*?```/gu;
 
 /** Polite wrap-up offers appended to an already-complete answer ("Anything else I can help with?"). */
 const CLOSING_OFFER_QUESTION =
-  /(?:^|[.!\n]\s*)(?:(?:is\s+there|do\s+you\s+have|do\s+you\s+need|can\s+I\s+help(?:\s+you)?\s+with|would\s+you\s+like\s+(?:help|assistance)\s+with)\s+anything\s+else|anything\s+else\s+I\s+can\s+(?:help|assist|do))[^.!?\n]*\?\s*$/iu;
+  /(?:^|[.!\n][^\S\n]*)(?:(?:is\s+there|do\s+you\s+have|do\s+you\s+need|can\s+I\s+help(?:\s+you)?\s+with|would\s+you\s+like\s+(?:help|assistance)\s+with)\s+anything\s+else|anything\s+else\s+I\s+can\s+(?:help|assist|do))[^.!?\n]*\?\s*$/iu;
 
 /** Explicit generic requests asking the user to supply missing details or confirm before acting. */
 const USER_INPUT_REQUEST_PATTERN =

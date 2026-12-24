@@ -1,6 +1,6 @@
 /**
  * What happens to a terminal program whose terminal is gone (its window was closed): its input ends, and each write to
- * the terminal, sometimes a read too, fails with EIO on a later tick. A stream error nobody handles ends the process as
+ * the terminal, sometimes a read too, fails with EIO (EBADF once its descriptor is closed) on a later tick. A stream error nobody handles ends the process as
  * a crash, in the middle of the shutdown the hang-up signal started. No imports: the entry point and the fast command
  * path load this at startup.
  */
@@ -16,7 +16,12 @@ export function closedTerminalEndsProcess(
   stream: { readonly isTTY?: boolean },
   error: NodeJS.ErrnoException,
 ): boolean {
-  if (endProcess === undefined || stream.isTTY !== true || error.code !== "EIO") return false;
+  if (
+    endProcess === undefined ||
+    stream.isTTY !== true ||
+    (error.code !== "EIO" && error.code !== "EBADF")
+  )
+    return false;
   endProcess();
   return true;
 }

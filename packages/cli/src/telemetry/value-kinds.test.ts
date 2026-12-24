@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import os from "node:os";
@@ -51,6 +51,15 @@ afterEach(async () => {
   resetTelemetryClientForTests();
   while (cleanupDirs.length > 0) await rm(cleanupDirs.pop()!, { recursive: true, force: true });
 });
+
+/** The text of every queue file. */
+function queueText(env: NodeJS.ProcessEnv): string {
+  const folder = env["OMEGA_HOME"]!;
+  return readdirSync(folder)
+    .filter((name) => name.startsWith("telemetry-queue.json"))
+    .map((name) => readFileSync(path.join(folder, name), "utf8"))
+    .join("\n");
+}
 
 async function startStandIn(status = 200) {
   const bodies: string[] = [];
@@ -304,7 +313,7 @@ describe("no text of a chat leaves the machine or waits in the queue file", () =
         expect(code).toBe(0);
         expect(printed).toContain(MARKER); // the chat did hold it
 
-        const queued = readFileSync(telemetryQueuePath(env), "utf8");
+        const queued = queueText(env);
         expect(queued).toContain("tui_turn_completed");
         expect(queued).not.toContain(MARKER);
 
@@ -368,7 +377,7 @@ describe("events an older version left in the queue file", () => {
         $process_person_profile: false,
       });
       expect(second).toMatchObject({ uuid: INSTALL_ID });
-      expect(existsSync(telemetryQueuePath(env))).toBe(false);
+      expect(queueText(env)).toBe("");
     } finally {
       await standIn.close();
     }
@@ -380,8 +389,8 @@ describe("events an older version left in the queue file", () => {
       const failed = await withQueue(standIn.host, [old()]);
       expect(await runTelemetryFlushChild({ env: failed, allowInTest: true })).toBe(0);
       expect(standIn.bodies.join("\n")).not.toContain(MARKER);
-      expect(readFileSync(telemetryQueuePath(failed), "utf8")).toContain("tui_turn_completed");
-      expect(readFileSync(telemetryQueuePath(failed), "utf8")).not.toContain(MARKER);
+      expect(queueText(failed)).toContain("tui_turn_completed");
+      expect(queueText(failed)).not.toContain(MARKER);
 
       const joined = await withQueue(standIn.host, [old()]);
       appendToTelemetryQueue(
@@ -396,7 +405,7 @@ describe("events an older version left in the queue file", () => {
         joined,
       );
       expect(loadTelemetryQueue(joined)).toHaveLength(2);
-      expect(readFileSync(telemetryQueuePath(joined), "utf8")).not.toContain(MARKER);
+      expect(queueText(joined)).not.toContain(MARKER);
     } finally {
       await standIn.close();
     }

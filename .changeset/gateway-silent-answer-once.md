@@ -1,4 +1,5 @@
 ---
 "@omega/cli": patch
 ---
-Fixed: an answer from the Future AGI gateway (`--backend gateway`) that began and then went silent is asked for once. The gateway may already have charged for it, and until now `omega` asked for it a second time by itself. The part that came stays on screen and the message says how to go on. An answer of which nothing came is still asked for again, as are silent answers from OpenAI and from a server of your own.
+
+Fixed: when an answer from the Future AGI gateway (`--backend gateway`) breaks off or goes silent, `/cost` and the session budgets now count its tokens. The gateway reports none for such an answer, so they are an estimate, the prompt and the part that came, and `/cost` marks them `estimated`. The token numbers after such an answer are therefore higher than before. An answer that went silent is asked for once more, as before, and may be charged for as well. A team member asks again only when the rest of `--token-budget` or `--cost-budget-usd` covers it. The lost answer counts against `--cost-budget-usd` with what the gateway's finished answers in this chat cost on average, and with nothing before the first of them. `omega society run --token-budget` follows the same rule: its `Usage` line counts the silent request, and the run says so when it stops because the rest does not cover asking again.

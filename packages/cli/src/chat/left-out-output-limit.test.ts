@@ -10,7 +10,7 @@ import {
 } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chatCommand } from "../chat-command.js";
-import { createLeftOutOutputLimitNote } from "./left-out-output-limit.js";
+import { createLeftOutOutputLimitNote, openAiRouteOutputLimit } from "./left-out-output-limit.js";
 import { createLiveTuiController } from "./tui/live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage } from "./tui/types.js";
 
@@ -69,35 +69,40 @@ describe("an output limit on a service that takes none", () => {
       await (controller.shutdown?.() ?? controller.stop());
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
     rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
   });
 
   async function chat(
     args: readonly string[],
     options: {
-      provider: ModelProvider;
+      provider?: ModelProvider;
+      route?: readonly string[];
       env?: Record<string, string>;
       stdin?: AsyncIterable<string>;
     },
   ): Promise<{ code: number; stdout: string }> {
     let stdout = "";
-    const code = await chatCommand(["--backend", "openai", "--model", "fixture", ...args], {
-      stdout: { write: (value: string) => ((stdout += value), true) },
-      isTty: false,
-      color: false,
-      env: {
-        PATH: process.env.PATH ?? "",
-        HOME: root,
-        OMEGA_HOME: path.join(root, ".omega"),
-        OMEGA_NO_UPDATE_CHECK: "1",
-        ...options.env,
+    const code = await chatCommand(
+      [...(options.route ?? ["--backend", "openai", "--model", "fixture"]), ...args],
+      {
+        stdout: { write: (value: string) => ((stdout += value), true) },
+        isTty: false,
+        color: false,
+        env: {
+          PATH: process.env.PATH ?? "",
+          HOME: root,
+          OMEGA_HOME: path.join(root, ".omega"),
+          OMEGA_NO_UPDATE_CHECK: "1",
+          ...options.env,
+        },
+        workspace: root,
+        memory: new InMemoryMemoryStore(),
+        sessionStore: new InMemoryDurableRunStore(),
+        ...(options.provider !== undefined ? { provider: options.provider } : {}),
+        ...(options.stdin !== undefined ? { stdin: options.stdin } : {}),
       },
-      workspace: root,
-      memory: new InMemoryMemoryStore(),
-      sessionStore: new InMemoryDurableRunStore(),
-      provider: options.provider,
-      ...(options.stdin !== undefined ? { stdin: options.stdin } : {}),
-    });
+    );
     return { code, stdout };
   }
 
@@ -272,4 +277,79 @@ describe("an output limit on a service that takes none", () => {
     },
     60_000,
   );
+
+  it.each([
+    ["none chosen, gpt-5.5", "gpt-5.5", [], {}, 65_536, undefined],
+    ["none chosen, gpt-4o-mini", "gpt-4o-mini", [], {}, 65_536, undefined],
+    ["the flag", "gpt-4o-mini", ["--max-output-tokens", "4000"], {}, 4000, 4000],
+    ["the variable", "gpt-4o-mini", [], { OMEGA_MAX_OUTPUT_TOKENS: "4000" }, 4000, 4000],
+    ["turned off", "gpt-5.5", [], { OMEGA_MAX_OUTPUT_TOKENS: "off" }, undefined, undefined],
+  ])(
+    "gives a one-shot run on the OpenAI API its output limit: %s",
+    async (_name, model, args, env, backendLimit, slashLimit) => {
+      const sent: Record<string, unknown>[] = [];
+      vi.stubGlobal("fetch", async (_url: unknown, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        sent.push(body);
+        const output = [
+          {
+            id: "msg_1",
+            type: "message",
+            role: "assistant",
+            status: "completed",
+            content: [{ type: "output_text", text: "Hello there.", annotations: [] }],
+          },
+        ];
+        const response = { id: "resp_1", model: body.model, status: "completed", output };
+        if (body.stream !== true) return Response.json(response);
+        const events = [
+          {
+            type: "response.output_text.delta",
+            item_id: "msg_1",
+            output_index: 0,
+            content_index: 0,
+            delta: "Hello there.",
+          },
+          { type: "response.completed", response },
+        ];
+        return new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""), {
+          headers: { "content-type": "text/event-stream" },
+        });
+      });
+      for (const { route, limit } of [
+        { route: ["--backend", "openai", "--model", model], limit: backendLimit },
+        ...["openai", "OpenAI", "gpt", "Gpt", "codex"].map((name) => ({
+          route: ["--model", `${name}/${model}`],
+          limit: slashLimit,
+        })),
+      ]) {
+        sent.length = 0;
+        const result = await chat([...args, "hello"], {
+          route,
+          env: { ...env, OPENAI_API_KEY: "sk-test-not-real" },
+        });
+        expect(result.code, result.stdout).toBe(0);
+        expect(result.stdout).toContain("Hello there.");
+        expect(sent.length).toBeGreaterThan(0);
+        expect(sent[0]?.max_output_tokens, route.join(" ")).toBe(limit);
+        expect(stderr).not.toMatch(LINE);
+      }
+    },
+    60_000,
+  );
+
+  it("leaves the built-in limit out only for a model named with OpenAI before the slash", () => {
+    const route = { endpointId: "api", modelId: "gpt-5.5" };
+    const openai = { route: { ...route, providerId: "openai" } };
+    for (const name of ["openai", "OpenAI", "gpt", "Gpt", "codex"])
+      expect(openAiRouteOutputLimit(`${name}/gpt-5.5`, {}, openai), name).toEqual({
+        disableOutputTokenCap: true,
+      });
+    for (const name of ["gpt-5.5", "gpt", "groq/gpt-5.5", "ft:gpt-4o/mine"])
+      expect(openAiRouteOutputLimit(name, {}, openai), name).toEqual({});
+    expect(
+      openAiRouteOutputLimit("openai/gpt-5.5", {}, { route: { ...route, providerId: "gateway" } }),
+    ).toEqual({});
+    expect(openAiRouteOutputLimit("openai/gpt-5.5", {}, {})).toEqual({});
+  });
 });

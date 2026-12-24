@@ -1709,6 +1709,24 @@ describe("Composer — I7 reverse history search (rendered)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("(reverse-i-search)"));
     expect(lastFrame() ?? "").toContain("draft");
   });
+
+  it("Ctrl-D deletes the selected match without loading it", async () => {
+    let deleted: readonly [string, number] | undefined;
+    function DeleteHarness() {
+      const [value, setValue] = useState("");
+      return <Composer theme={defaultTuiTheme} value={value} onChange={setValue} onSubmit={() => {}}
+        history={["hello world", "other line"]} onHistoryDelete={(text, index) => { deleted = [text, index]; }} />;
+    }
+    const { stdin, lastFrame } = render(<DeleteHarness />);
+    stdin.write("\x12");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("(reverse-i-search)"));
+    stdin.write("hello");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("hello world"));
+    stdin.write("\x04"); // Ctrl-D
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("(reverse-i-search)"));
+    expect(deleted, "the line and its place in the history").toEqual(["hello world", 0]);
+    expect(lastFrame() ?? "").not.toContain("hello world");
+  });
 });
 
 describe("applyComposerKey — I5 paste chunks", () => {

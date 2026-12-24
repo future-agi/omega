@@ -147,7 +147,7 @@ describe("offline echo model UX", () => {
       form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     });
     expect(posted.some((call) => call.method === "POST" && call.path === "/studio/v1/model-keys")).toBe(true);
-    expect(onSwitched).toHaveBeenCalledWith("anthropic:claude-sonnet-5-5");
+    expect(onSwitched).toHaveBeenCalledWith("anthropic:claude-sonnet-5-6");
     expect(close).toHaveBeenCalledTimes(1);
   });
 });

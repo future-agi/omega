@@ -1,4 +1,4 @@
-import { carryModelProviderDefaults, createRetryingModelProvider, isRetryingModelProvider, modelRetryEnabled, withRefusedRetry, type ModelProvider } from "@omega/core";
+import { carryModelProviderDefaults, createRetryingModelProvider, isRetryingModelProvider, modelRetryEnabled, namedModelRetries, withRefusedRetry, type ModelProvider } from "@omega/core";
 import { resolveChatBackend } from "./chat/backend-resolution.js"; import { wrapEachDefault } from "./chat/previous-default-model.js";
 import { chatProviderVendor } from "./chat/provider-catalog.js";
 import { coreRouteProvider } from "./run-spec-file.js";
@@ -40,7 +40,7 @@ export async function resolveBackendProvider(
   if (!resolution.ok) return resolution;
   const refusal = resolvedModelRefusal(env, resolution, { backend: valueAfter(args, "--backend"), model: valueAfter(args, "--model") });
   if (refusal !== undefined) return { ok: false, message: refusal, exitCode: UNKNOWN_PROVIDER_EXIT_CODE };
-  const retrying = wrapCliModelRetry(resolution.provider, env, resolveExplicitMaxRetries(args)); // under the cap, which hides that a provider retries
+  const retrying = wrapCliModelRetry(resolution.provider, env, namedRetries(args)); // under the cap, which hides that a provider retries
   return { ...resolution, provider: cap.tokens !== undefined ? wrapEachDefault(retrying, (each) => withMaxOutputTokens(each, cap.tokens!)) : retrying };
 }
 
@@ -84,14 +84,20 @@ export function backendRefusalExitCode(error: unknown): 1 | 2 {
 }
 
 /** Wraps a CLI-resolved provider in a single jittered retrying layer (honoring Retry-After on 429) while preserving provider defaults. `maxRetries` replaces the default of 6; with 0 the layer sends nothing again and keeps the runtime's own retry from doing it. */
-export function wrapCliModelRetry(provider: ModelProvider, env: NodeJS.ProcessEnv, maxRetries = 6): ModelProvider {
+export function wrapCliModelRetry(provider: ModelProvider, env: NodeJS.ProcessEnv, maxRetries: number | ReturnType<typeof namedModelRetries> = 6): ModelProvider {
   if (provider.id === "echo" || isRetryingModelProvider(provider)) return provider;
   if (!modelRetryEnabled(env.OMEGA_MODEL_RETRY, true)) return provider;
   return wrapEachDefault(provider, (each) => {
-    const wrapped = createRetryingModelProvider(each, withRefusedRetry({ maxRetries, jitter: "full" }));
+    const wrapped = createRetryingModelProvider(each, withRefusedRetry({ ...(typeof maxRetries === "number" ? { maxRetries } : maxRetries), jitter: "full" }));
     carryModelProviderDefaults(each, wrapped);
     return wrapped;
   });
+}
+
+/** The number given with `--max-retries`, marked as a person's: it then also counts the resend of a silent request. */
+function namedRetries(args: readonly string[]): ReturnType<typeof namedModelRetries> | undefined {
+  const given = resolveExplicitMaxRetries(args);
+  return given === undefined ? undefined : namedModelRetries(given);
 }
 
 /** Why a given `--max-retries` is no retry count, or undefined when it is one (or is absent): it must not fall back to the default in silence. */

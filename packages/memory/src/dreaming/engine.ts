@@ -1434,13 +1434,14 @@ function extractFactKey(record: MemoryRecord): { readonly key: string; readonly 
   return undefined;
 }
 
+// Each tail reads as `\s+.+$`: the value starts after the last line end between the verb and it.
 const OPPOSING_CLAIM_PATTERNS: readonly RegExp[] = [
-  /^([a-z0-9 _-]{2,40}?)\s+(?:prefers|uses|lives in|works at|is set to|defaults to|runs on)\s+(.+)$/i,
-  /^([a-z0-9 _-]{2,40}?)\s+(?:is|are)\s+(not\s+)?(.+)$/i
+  /^([a-z0-9 _-]{2,40}?)\s+(?:prefers|uses|lives in|works at|is set to|defaults to|runs on)\s(?:\s*[\n\r\u2028\u2029])?.+$/i,
+  /^([a-z0-9 _-]{2,40}?)\s+(?:is|are)(?:\s+not)?\s(?:\s*[\n\r\u2028\u2029])?.+$/i
 ];
 
 function extractHeuristicClaim(record: MemoryRecord): { readonly key: string; readonly value: string } | undefined {
-  const normalized = record.content.trim().replace(/[.!?]+$/, "");
+  const normalized = record.content.trim().replace(/(?<![.!?])[.!?]+$/, "");
   for (const pattern of OPPOSING_CLAIM_PATTERNS) {
     const match = pattern.exec(normalized);
     if (!match) continue;

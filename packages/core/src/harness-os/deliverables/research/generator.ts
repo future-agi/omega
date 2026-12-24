@@ -12,6 +12,7 @@
  * `registry.register(researchGenerator)`; the research lane owns no registry/daemon/index edits.
  */
 
+import { readFacts } from "../facts.js";
 import type { DeliverableGenerator, GeminiPort } from "../types.js";
 import { exportResearch, type ResearchExportDeps } from "./export.js";
 import { generateResearchSpec } from "./spec.js";
@@ -30,7 +31,8 @@ export function researchInputFromOptions(prompt: string, options?: Record<string
     ...(focus !== undefined ? { focus } : {}),
     ...(audience !== undefined ? { audience } : {}),
     ...(depth !== undefined ? { depth } : {}),
-    ...(sections !== undefined ? { sections } : {})
+    ...(sections !== undefined ? { sections } : {}),
+    ...readFacts(opts)
   };
 }
 

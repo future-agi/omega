@@ -148,7 +148,10 @@ export interface OmegaDeliverableCompareRequest {
 export interface OmegaDeliverableCreateRequest {
   readonly kind: OmegaDeliverableKind;
   readonly prompt: string;
-  /** Kind-specific steering passed through to the engine (e.g. slideCount, theme, format). */
+  /**
+   * Kind-specific steering passed through to the engine (e.g. slideCount, theme, format). Every engine also reads
+   * `source` (the person's own data in full) and `example: true` (made-up values are allowed and marked).
+   */
   readonly options?: Record<string, unknown>;
   /** The task/chat this deliverable belongs to (recorded in meta; filters `list`). */
   readonly taskId?: string;

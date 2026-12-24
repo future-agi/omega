@@ -20,7 +20,7 @@
       "packages/core/src/runtime.ts:11232-11236": [{ "text": "initial.messages = [", "sha": "d0c5a6832206" }],
       "packages/core/src/runtime.ts:11911-11922": [{ "text": "if (cause === \"interrupted\" || cause === \"timed_out\") return { refusedBy: \"no_answer\", promptShown: true };", "sha": "f86b522f3964" }],
       "packages/core/src/runtime.ts:12102-12121": [{ "text": "// Conflict review over the union: existing records + the incoming candidate.", "sha": "b96e900d9386" }],
-      "packages/core/src/runtime.ts:9793-9807": [{ "text": "break;", "sha": "02e58260f3b7" }],
+      "packages/core/src/runtime.ts:9792-9806": [{ "text": "break;", "sha": "02e58260f3b7" }],
       "packages/memory/src/event-log/event-log.ts:376": [{ "text": "verifyChain(): MemoryChainVerification {", "sha": "e0384b8c9cf4" }],
       "packages/memory/src/event-log/hash-chain.ts:96-98": [{ "text": "export function sha256(text: string): string {", "sha": "610350d597d8" }],
       "packages/memory/src/event-log/types.ts:17-35": [{ "text": "/** Every kind of thing that can be recorded on the memory event log. */", "sha": "c277ab2b21be" }],

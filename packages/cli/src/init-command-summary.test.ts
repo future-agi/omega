@@ -250,6 +250,7 @@ const HELP_OPTIONS = [
   "  --sandbox-provider e2b|daytona           with --sandbox remote: the sandbox provider (default: e2b)",
   "  --template langgraph-python              a Python LangGraph starter instead (takes only --dir, --force and --json)",
   "  --force                                  replace files that already exist",
+  "  --yes, -y                                accepted for scripts that pass it; omega init asks nothing",
   "  --json                                   print the result as JSON instead of this summary"
 ];
 
@@ -275,7 +276,7 @@ describe("omega init --help: three lines, an Options block, then a Requirements 
     const lines = stdout.trimEnd().split("\n");
     expect(lines.slice(0, 3)).toEqual([
       "omega init [dir] [--model echo] [--category enterprise|personal|realtime|engineering|research] [--force] [--json]",
-      "Scaffold an agent project (agent spec, workflow, eval, quickstart) in [dir], or this folder, ready for pnpm install and omega dev.",
+      "Scaffold an agent project (agent spec, workflow, eval, quickstart) in [dir], or this folder, and print the commands that run it.",
       "Example: omega init demo --model echo"
     ]);
     expect(lines.indexOf("Options:")).toBe(3);
@@ -302,7 +303,7 @@ describe("omega init --help: three lines, an Options block, then a Requirements 
     const options = lines.slice(at + 1, lines.indexOf("Requirements:"));
     expect(options).toHaveLength(HELP_OPTIONS.length - 1);
     const flags = options.filter((line) => line.startsWith("  --")).map((line) => line.trim().split(/\s+/u)[0]);
-    expect(flags).toEqual(["--model", "--category", "--dir", "--name", "--id", "--brief", "--sandbox", "--sandbox-provider", "--template", "--force", "--json"]);
+    expect(flags).toEqual(["--model", "--category", "--dir", "--name", "--id", "--brief", "--sandbox", "--sandbox-provider", "--template", "--force", "--yes,", "--json"]);
     for (const line of options) {
       if (line.startsWith("  --") && line.trim().length > 40 && !/\s{2}/u.test(line.trim())) {
         // A flag longer than 40 characters sits alone; its description is on the next lines, in the same column as the

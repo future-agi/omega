@@ -24,7 +24,7 @@ import type { DiffLineKind } from "./markdown-format.js";
 const WORKING_TREE_DIFF_CARD = "diff";
 
 /** A delegated member's tool arrives lane-prefixed (`society:edit_file`); the lane is protocol, not the tool. */
-const LANE_PREFIX = /^(?:society|elastic):/u;
+const LANE_PREFIX = /^(?:society|elastic|reviewer):/u;
 
 function toolKey(name: string): string {
   return name.trim().toLowerCase().replace(LANE_PREFIX, "");

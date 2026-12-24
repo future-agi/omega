@@ -5,6 +5,7 @@ import { connectHomeDir } from "../connect/store.js";
 import { VENDOR_PROFILES } from "../connect/vendor-metadata.js";
 import type { ConnectVendor } from "../connect/store.js";
 import {
+  asksOwnServer,
   readJsonFileSafely,
   removeSavedOldDefault,
   writeChatConfigFileAtomically,
@@ -68,6 +69,9 @@ function refusedDefaults(env: NodeJS.ProcessEnv): Record<string, unknown> {
   return typeof refused === "object" && refused !== null ? { ...refused } : {};
 }
 
+/** The chat's model at the Future AGI gateway in 1.9.0 when nothing named one. */
+export const GATEWAY_DEFAULT_IN_190 = "openai/gpt-5-mini";
+
 /** The default this person's last chat could use: the remembered one, or that of 1.9.0, which remembered none. */
 function lastDefaultModel(key: string, env: NodeJS.ProcessEnv): string | undefined {
   const known = rememberedDefaults(env);
@@ -77,7 +81,7 @@ function lastDefaultModel(key: string, env: NodeJS.ProcessEnv): string | undefin
     path.join(connectHomeDir(env), "trajectories", "trajectories.jsonl"),
   );
   if (!usedBefore) return undefined;
-  return key === "gateway" ? "openai/gpt-5-mini" : defaultModelIn190(key);
+  return key === "gateway" ? GATEWAY_DEFAULT_IN_190 : defaultModelIn190(key);
 }
 
 /**
@@ -123,7 +127,8 @@ export function defaultModelNotice(input: {
     const keep = !chatGpt && oldDefaultModel(vendor, last)?.ended === false;
     return `Omega's default for ${label} is now ${standard}; ${keep ? `keep the old one with /model ${last}` : "/model changes it"}`;
   }
-  if (requested !== config?.model) return undefined;
+  // A server at an address of the person's own has its own models.
+  if (requested !== config?.model || asksOwnServer(vendor, input.env)) return undefined;
   if (oldDefaultModel(account ? key : vendor, requested)?.ended === true)
     return `${requested} has ended ${place}. To choose another: /model ${standard}`;
   if (

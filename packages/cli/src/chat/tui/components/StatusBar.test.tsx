@@ -566,22 +566,22 @@ describe("StatusBar — /statusline off (OMEGA-QA-020)", () => {
 
 
 describe("StatusBar names the resolved model with the name typed beside it", () => {
-  it("--model fable: the HUD reads `fable-5-1 (from fable)`, the compact id then the name typed", () => {
+  it("--model fable: the HUD reads `fable-5-2 (from fable)`, the compact id then the name typed", () => {
     const { lastFrame } = render(
       <StatusBar
         theme={defaultTuiTheme}
-        status={baseStatus({ model: "claude-fable-5-1", requestedModel: { name: "fable", model: "claude-fable-5-1" } })}
+        status={baseStatus({ model: "claude-fable-5-2", requestedModel: { name: "fable", model: "claude-fable-5-2" } })}
         columns={120}
       />
     );
-    expect(plain(lastFrame() ?? "")).toContain("fable-5-1 (from fable)");
+    expect(plain(lastFrame() ?? "")).toContain("fable-5-2 (from fable)");
   });
 
   it("control: a full id typed as itself, and a typed name another switch has replaced, show the compact id alone", () => {
     for (const status of [
-      baseStatus({ model: "claude-fable-5-1" }),
-      // The name typed named claude-fable-5-1; the session now runs claude-opus-4-8, so the suffix no longer applies.
-      baseStatus({ model: "claude-opus-4-8", requestedModel: { name: "fable", model: "claude-fable-5-1" } })
+      baseStatus({ model: "claude-fable-5-2" }),
+      // The name typed named claude-fable-5-2; the session now runs claude-opus-4-8, so the suffix no longer applies.
+      baseStatus({ model: "claude-opus-4-8", requestedModel: { name: "fable", model: "claude-fable-5-2" } })
     ]) {
       const { lastFrame } = render(<StatusBar theme={defaultTuiTheme} status={status} columns={120} />);
       const frame = plain(lastFrame() ?? "");

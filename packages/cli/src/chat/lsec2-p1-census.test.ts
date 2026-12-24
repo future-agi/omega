@@ -240,7 +240,7 @@ const permitted: readonly string[] = [
   ),
   ...routes(
     terminal,
-    "module | lineSource | ImportSpecifier lineSource",
+    "withControlPrompt | lineSource | lineSource",
     "module | injectedTransports | VariableDeclaration injectedTransports",
     'module | readControlLine | LiteralType "readControlLine"',
     "injectedTransport | injectedTransport | FunctionDeclaration injectedTransport",

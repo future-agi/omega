@@ -4,20 +4,20 @@
   "docs": {
     "docs/public-docs/how-to/production/export-traces-to-otlp.md": {
       "packages/cli/src/cli-main.ts:1591": [{ "text": "const { evaluatorsCommand } = await import(\"./evaluators-command.js\");", "sha": "f6253e3153d0" }],
-      "packages/cli/src/cli-main.ts:2283": [{ "text": "if (typeof value[key] !== \"string\" || !String(value[key]).trim()) {", "sha": "f23a620baf4a" }],
-      "packages/cli/src/cli-main.ts:2471": [{ "text": "...(valueAfter(args, \"--label\") !== undefined ? { label: valueAfter(args, \"--label\")! } : {}),", "sha": "6297f1bbd3fc" }],
-      "packages/cli/src/cli-main.ts:5272": [{ "text": "\"--model\",", "sha": "e517b7c43c99" }],
-      "packages/cli/src/cli-main.ts:6222": [{ "text": "", "sha": "e3b0c44298fc" }, { "text": "", "sha": "e3b0c44298fc" }],
-      "packages/cli/src/cli-main.ts:6441": [{ "text": "const endedAtMs = Date.now();", "sha": "0a4e77de4257" }],
+      "packages/cli/src/cli-main.ts:2285": [{ "text": "if (typeof value[key] !== \"string\" || !String(value[key]).trim()) {", "sha": "f23a620baf4a" }],
+      "packages/cli/src/cli-main.ts:2473": [{ "text": "...(valueAfter(args, \"--label\") !== undefined ? { label: valueAfter(args, \"--label\")! } : {}),", "sha": "6297f1bbd3fc" }],
+      "packages/cli/src/cli-main.ts:5274": [{ "text": "\"--model\",", "sha": "e517b7c43c99" }],
+      "packages/cli/src/cli-main.ts:6224": [{ "text": "", "sha": "e3b0c44298fc" }, { "text": "", "sha": "e3b0c44298fc" }],
+      "packages/cli/src/cli-main.ts:6448": [{ "text": "const endedAtMs = Date.now();", "sha": "0a4e77de4257" }],
       "packages/core/src/default-trace-sink.ts:271-309": [{ "text": "export function resolveDefaultTraceSinkDetail(", "sha": "581c124c645c" }],
       "packages/core/src/default-trace-sink.ts:317-337": [{ "text": "export async function closeDefaultTraceEgress(): Promise<void> {", "sha": "28cbd3df8b63" }],
       "packages/core/src/default-trace-sink.ts:407-422": [{ "text": "export function teeWithDefaultTraceEgress(", "sha": "288fb28c8ee9" }],
       "packages/core/src/otel-egress-delivery.ts:66-67": [{ "text": "/** The sink's default: two attempts, no delay, any failure retried. */", "sha": "9f27f4497412" }],
       "packages/core/src/otel-egress.ts:1095-1138": [{ "text": "export function resolveOtelEgressFromEnv(", "sha": "2c8275ada75f" }, { "text": "export function resolveOtelEgressFromEnv(", "sha": "2c8275ada75f" }],
       "packages/core/src/otel-egress.ts:510-519": [{ "text": "if (options.flushOnExit ?? true) {", "sha": "5f6f46e3daaa" }],
-      "packages/core/src/otel-egress.ts:581-587": [{ "text": "if (OTEL_RUN_TERMINAL_KINDS.has(event.kind) &&", "sha": "257cab96337e" }],
+      "packages/core/src/otel-egress.ts:581-587": [{ "text": "if ((OTEL_RUN_TERMINAL_KINDS.has(event.kind) || endsWorkflow(event)) && (this.encodeTrace !== undefined", "sha": "e5aaeac5532a" }],
       "packages/core/src/otel-genai-spans.ts:436": [{ "text": "name: `chat ${stringAttr(request.data.requestModel) ?? stringAttr(request.data.model) ?? \"model\"}`,", "sha": "126abed94f06" }],
-      "packages/core/src/runtime.ts:2382-2384": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "2206f93ce9e1" }]
+      "packages/core/src/runtime.ts:2361-2363": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "2206f93ce9e1" }]
     }
   }
 }

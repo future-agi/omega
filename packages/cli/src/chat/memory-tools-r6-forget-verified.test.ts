@@ -41,7 +41,7 @@ describe("R6 F-G: the model forget tool says verified absent only over verified 
     class Residual extends InMemoryMemoryStore {
       physicalErasureResidual(): boolean { return true; }
     }
-    const out = await rememberThenForget(new Residual(), ["The user's locker code is FORGET_CANARY_701"], "locker code FORGET_CANARY_701");
+    const out = await rememberThenForget(new Residual(), ["The user's locker code is FORGET_CANARY_701"], "The user's locker code is FORGET_CANARY_701");
     expectNotVerifiedNote(out, "file residual", []);
     expect(out.proof[0]!.verified, "the proof says unverified").toBe(false);
   });
@@ -49,7 +49,7 @@ describe("R6 F-G: the model forget tool says verified absent only over verified 
   it("a store that cannot redact its audit log gives 'not verified absent' with an audit residual cause", async () => {
     const memory = new InMemoryMemoryStore();
     (memory as unknown as { redactMemoryOperations?: unknown }).redactMemoryOperations = undefined;
-    const out = await rememberThenForget(memory, ["The user's bike lock is FORGET_CANARY_702"], "bike lock FORGET_CANARY_702");
+    const out = await rememberThenForget(memory, ["The user's bike lock is FORGET_CANARY_702"], "The user's bike lock is FORGET_CANARY_702");
     expectNotVerifiedNote(out, "audit residual", []);
   });
 
@@ -59,7 +59,11 @@ describe("R6 F-G: the model forget tool says verified absent only over verified 
       override async delete(...args: Parameters<InMemoryMemoryStore["delete"]>): Promise<boolean> { deletes += 1; return await super.delete(...args); }
       physicalErasureResidual(): boolean { return deletes >= 2; }
     }
-    const out = await rememberThenForget(new SecondLeaves(), ["The garden gate code is FORGET_CANARY_703 alpha", "The garden gate code is FORGET_CANARY_703 beta"], "garden gate code FORGET_CANARY_703");
+    const memory = new SecondLeaves(), tools = createChatMemoryTools({ memory, workspaceId: WS, agentId: AGENT });
+    for (const fact of ["The garden gate code is FORGET_CANARY_703 alpha", "The garden gate code is FORGET_CANARY_703 beta"]) await tools.find((t) => t.name === "remember")!.execute({ fact }, {} as never);
+    const forget = tools.find((t) => t.name === "forget")!;
+    const { closest } = (await forget.execute({ query: "garden gate code FORGET_CANARY_703" }, {} as never)) as { closest: { id: string }[] };
+    const out = (await forget.execute({ ids: closest.map((row) => row.id) }, {} as never)) as unknown as ForgetOut;
     expect(out.forgotten, "both facts were erased").toBe(2);
     expect(out.proof.map((item) => item.verified), "the first receipt verifies, the second does not").toEqual([true, false]);
     expectNotVerifiedNote(out, "file residual", []);
@@ -78,12 +82,12 @@ describe("R6 F-G: the model forget tool says verified absent only over verified 
     await tools.find((t) => t.name === "remember")!.execute({ fact: "The user's spare key is under FORGET_CANARY_704" }, {} as never);
     linkSync(file, path.join(outside, "backup.json"));
     expect(statSync(file).nlink, "the document has a second name").toBe(2);
-    const out = (await tools.find((t) => t.name === "forget")!.execute({ query: "spare key FORGET_CANARY_704" }, {} as never)) as unknown as ForgetOut;
+    const out = (await tools.find((t) => t.name === "forget")!.execute({ query: "The user's spare key is under FORGET_CANARY_704" }, {} as never)) as unknown as ForgetOut;
     expectNotVerifiedNote(out, "file residual", [dir, outside, "memory.json", "backup.json"]);
   });
 
   it("every receipt verified: the note says erased + verified absent", async () => {
-    const out = await rememberThenForget(new InMemoryMemoryStore(), ["The user's favourite tea is FORGET_CANARY_705"], "favourite tea FORGET_CANARY_705");
+    const out = await rememberThenForget(new InMemoryMemoryStore(), ["The user's favourite tea is FORGET_CANARY_705"], "The user's favourite tea is FORGET_CANARY_705");
     expect(out.proof.every((item) => item.verified), "every receipt verifies").toBe(true);
     expect(out.note).toBe("erased + verified absent");
   });
