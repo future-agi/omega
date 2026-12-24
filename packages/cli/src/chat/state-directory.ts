@@ -4,7 +4,15 @@ import { homedir } from "node:os";
 import path from "node:path";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import { slashToken } from "../chat-slash-registry.js";
+import { chatsPlace } from "./chats-place.js";
+import {
+  chatSessionStoreV2Root,
+  ChatSessionStoreV2,
+  peekChatSessionRecords,
+  type ChatSessionImport,
+} from "./session-store-v2.js";
 import type { ChatCommandIo } from "./types.js";
+import { printableLine } from "./terminal-text-sanitizer.js";
 import { writeOut } from "./utils.js";
 
 /** The state directory used by chat stores when state is not kept in the project. */
@@ -154,21 +162,51 @@ function copyStateEntry(
   copied.push(path.relative(path.dirname(source), source));
 }
 
+/** The store of the saved chats, as its old single file and as the folder beside it. Its chats are copied one by one. */
+const CHAT_STORE = "chat-sessions.json";
+const CHAT_STORE_NAMES = new Set([CHAT_STORE, path.basename(chatSessionStoreV2Root(CHAT_STORE))]);
+
+/**
+ * Copy the saved chats of `source` that the store in `target` does not have. The chat that asks for it has its own store there
+ * already, so the folder is never copied as a whole.
+ */
+async function copyChats(
+  source: string,
+  target: string,
+  env: NodeJS.ProcessEnv,
+): Promise<NonNullable<ChatStateMoveResult["chats"]>> {
+  let unreadable = 0;
+  const records = await peekChatSessionRecords(
+    chatsPlace(path.join(source, CHAT_STORE), env),
+    () => void (unreadable += 1),
+  );
+  const copied =
+    records.length === 0
+      ? { copied: 0, present: 0, deleted: 0, sameName: [] }
+      : await new ChatSessionStoreV2(chatsPlace(path.join(target, CHAT_STORE), env)).importRecords(
+          records,
+        );
+  return { ...copied, unreadable };
+}
+
 export interface ChatStateMoveResult {
   readonly ok: boolean;
   readonly source: string;
   readonly target: string;
   readonly copied: readonly string[];
+  /** Entries that stayed because `target` has one of that name. */
   readonly skipped: readonly string[];
+  /** The saved chats; `unreadable` counts the files of chats that could not be read. Not there when the copy did not come to them. */
+  readonly chats?: ChatSessionImport & { readonly unreadable: number };
   readonly error?: string;
 }
 
 /** Copy private project state to the configured user-level location without deleting the source. */
-export function copyWorkspaceChatState(
+export async function copyWorkspaceChatState(
   workspaceRoot: string,
   env: NodeJS.ProcessEnv = process.env,
   configuredStateDir?: string,
-): ChatStateMoveResult {
+): Promise<ChatStateMoveResult> {
   const source = path.join(path.resolve(workspaceRoot), ".omega");
   const target = resolveChatStateDirectory(workspaceRoot, env, configuredStateDir);
   const copied: string[] = [];
@@ -199,9 +237,11 @@ export function copyWorkspaceChatState(
   try {
     mkdirSync(target, { recursive: true, mode: 0o700 });
     for (const name of readdirSync(source)) {
+      if (CHAT_STORE_NAMES.has(name)) continue;
       copyStateEntry(path.join(source, name), path.join(target, name), "", copied, skipped);
     }
-    return { ok: true, source, target, copied, skipped };
+    const chats = await copyChats(source, target, env);
+    return { ok: true, source, target, copied, skipped, chats };
   } catch (error) {
     return {
       ok: false,
@@ -212,6 +252,62 @@ export function copyWorkspaceChatState(
       error: error instanceof Error ? error.message : String(error),
     };
   }
+}
+
+/** The first few names, and how many more there are. */
+function someNames(names: readonly string[]): string {
+  const shown = names.slice(0, 5).join(", ");
+  return names.length > 5 ? `${shown} and ${names.length - 5} more` : shown;
+}
+
+/** The answer of `/state move`: what was copied, and what was not and why. */
+function stateMoveLines({
+  source,
+  target,
+  copied,
+  skipped,
+  chats,
+  error,
+}: ChatStateMoveResult): string[] {
+  const count = (many: number, one: string, more = `${one}s`): string =>
+    `${many} ${many === 1 ? one : more}`;
+  const done = [
+    ...((chats?.copied ?? 0) > 0 ? [count(chats!.copied, "chat")] : []),
+    ...(copied.length > 0
+      ? [`${count(copied.length, "other entry", "other entries")} of the folder`]
+      : []),
+  ].join(" and ");
+  if (error !== undefined)
+    return [
+      `State copy to ${target} failed: ${error}`,
+      ...(done === "" ? [] : [`Copied before that: ${done}.`]),
+    ];
+  return [
+    done === ""
+      ? `Nothing was copied to ${target}.`
+      : `Copied ${done} to ${target}. The originals stay in ${source}.`,
+    ...((chats?.present ?? 0) > 0
+      ? [`${count(chats!.present, "chat was", "chats were")} there already.`]
+      : []),
+    ...((chats?.sameName.length ?? 0) > 0
+      ? [
+          `Not copied, because another chat there has the same name: ${someNames(chats!.sameName)}. To open one, start omega chat without the state folder.`,
+        ]
+      : []),
+    ...((chats?.deleted ?? 0) > 0
+      ? [
+          `${count(chats!.deleted, "chat was", "chats were")} not copied, because you deleted ${chats!.deleted === 1 ? "it" : "them"} there.`,
+        ]
+      : []),
+    ...((chats?.unreadable ?? 0) > 0
+      ? [
+          `${count(chats!.unreadable, "chat file")} in ${source} could not be read and ${chats!.unreadable === 1 ? "was" : "were"} not copied.`,
+        ]
+      : []),
+    ...(skipped.length > 0
+      ? [`Not copied, because the folder has its own: ${skipped.join(", ")}.`]
+      : []),
+  ];
 }
 
 export interface ChatStateSlashCommandInput {
@@ -230,7 +326,7 @@ export function createStateSlashCommand<Ctx>(
     source: "builtin",
     acceptsArgs: true,
     match: (line) => slashToken(line) === "/state",
-    run: (line) => {
+    run: async (line) => {
       const args = line.trim().split(/\s+/u).slice(1);
       const json = input.json || args.includes("--json");
       const extras = args.filter((arg) => arg !== "--json");
@@ -271,7 +367,7 @@ export function createStateSlashCommand<Ctx>(
         );
         return;
       }
-      const result = copyWorkspaceChatState(
+      const result = await copyWorkspaceChatState(
         input.workspaceRoot,
         input.io.env ?? process.env,
         input.configuredStateDir,
@@ -281,7 +377,9 @@ export function createStateSlashCommand<Ctx>(
         input.io,
         json
           ? `${JSON.stringify({ stateMove: record })}\n`
-          : `\n  ${result.ok ? "Copied" : "State copy failed"} chat state to ${result.target}.${result.error === undefined ? "" : ` ${result.error}`}\n\n`,
+          : `\n${stateMoveLines(result)
+              .map((text) => `  ${printableLine(text)}\n`)
+              .join("")}\n`,
       );
     },
   };

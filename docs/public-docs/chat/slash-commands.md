@@ -187,7 +187,7 @@ In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys.
 | `/export` |  | export the current transcript as markdown — `/export [workspace-relative-file]` | instant |
 | `/fork` |  | fork this transcript into a new resumable session — `/fork [session-id]` | instant |
 | `/archive` |  | archive/checkpoint this session transcript | instant |
-| `/state` |  | where this project's chats are stored — `/state move` copies the ones in its .omega folder there | instant |
+| `/state` |  | where this project's chats are stored — `/state move` copies the ones in its .omega folder there and says what it did not copy | instant |
 | `/delete` |  | clear this session transcript — requires `/delete confirm` | instant |
 | `/resume` | `/continue` | load another session transcript into this chat — `/resume <n\|session-id>` · `omega chat --continue` reopens the last | instant |
 | `/title` | `/rename` | set or show the session title — `/title <title\|clear>` | instant |

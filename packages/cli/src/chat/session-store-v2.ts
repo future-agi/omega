@@ -43,7 +43,8 @@ import { chatSessionFirstMessage } from "./session-first-message.js";
 import { countTranscriptTurns, validCompactedTurns } from "./transcript-turns.js";
 import { assertHeldSecretAdmission, sameSecretValues } from "../connect/known-secret-values.js";
 import { ownField } from "../own-fields.js";
-import { indexedSession, sessionMayBeOfProject, withSessionProjectKey } from "./session-project.js"; import { withOwnSessionName } from "./session-name.js";
+import { CHAT_SESSION_USER_METADATA_KEY } from "./chat-user-id.js";
+import { indexedSession, projectKeyOfRef, sessionMayBeOfProject, sessionProjectRefs, withSessionProjectKey } from "./session-project.js"; import { withOwnSessionName } from "./session-name.js";
 
 export const CHAT_SESSION_INDEX_PROTOCOL = "omega-chat-session-index/v1" as const;
 export const CHAT_SESSION_SEARCH_INDEX_PROTOCOL = "omega-chat-session-search-index/v3" as const;
@@ -120,6 +121,17 @@ export interface ChatSessionSearchCandidates {
 /** Capability probe (used by session-controls): resolve a chat session id in O(session), not O(store). */
 export interface ChatSessionRecordLookup {
   findBySessionId(sessionId: string): Promise<DurableRunRecord | undefined>;
+}
+
+/** What {@link ChatSessionStoreV2.importRecords} did with each record it was given. */
+export interface ChatSessionImport {
+  readonly copied: number;
+  /** Records this store has already; they stay as they are here. */
+  readonly present: number;
+  /** Records a person deleted from this store; they stay deleted. */
+  readonly deleted: number;
+  /** The names of sessions left out because another chat here has the same name, project and user: only one of the two could be opened by it. */
+  readonly sameName: readonly string[];
 }
 
 /** Capability used by destructive chat-session surfaces to remove a record and its index row. */
@@ -298,6 +310,27 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
       }
     }
     return records.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
+
+  /** Add records of another store, under one lock. Nothing here is replaced or brought back; the answer says what was left out. */
+  async importRecords(records: readonly DurableRunRecord[]): Promise<ChatSessionImport> {
+    await this.ensureReady();
+    return withFileStoreLock(this.indexPath, STORE_NAME, async () => {
+      const names = new Set((await this.list()).map(sessionIdentity)), sameName: string[] = [];
+      let copied = 0, present = 0, deleted = 0;
+      for (const record of records) {
+        const file = path.join(this.recordsDir, chatSessionRecordFileName(record.id));
+        if (await fileExists(file)) present += 1;
+        else if (recordWasDeleted(this.root, record.id)) deleted += 1;
+        else if (names.has(sessionIdentity(record))) sameName.push(sessionNameOf(record));
+        else {
+          await this.writeJsonAtomic(file, await this.withProjectKey(record));
+          copied += 1;
+        }
+      }
+      if (copied > 0) await this.reconcileIndexLocked();
+      return { copied, present, deleted, sameName };
+    });
   }
 
   /** Remove selected chat records, their index rows, and matching legacy rows under one lock. */
@@ -961,6 +994,14 @@ function isWordCharCode(code: number): boolean {
 }
 
 const SEARCH_GRAM_LENGTH = 3;
+
+/** What a chat is opened by: its name, its project and its user. A record without a name is only itself. */
+function sessionIdentity(record: DurableRunRecord): string {
+  const name = sessionNameOf(record);
+  if (name === "") return JSON.stringify([record.id]);
+  const user = ownField(record.metadata ?? {}, CHAT_SESSION_USER_METADATA_KEY);
+  return JSON.stringify([name, sessionProjectRefs(record).map(projectKeyOfRef).sort(), typeof user === "string" && user !== "" ? user : null]);
+}
 
 function sessionNameOf(record: DurableRunRecord): string {
   const name = ownField(record.metadata ?? {}, "chatSessionId");
