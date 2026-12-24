@@ -4,7 +4,7 @@
  * line say as much as `PATH=… program` does, which `hidesStartedCode` reads. A setting or a program that comes from a variable, a
  * function, an `eval`, a `trap` or the input of a shell is not shown. What this file does not know counts as not shown.
  */
-import { regExpTest } from "./own-fields.js";
+import { regExpExec, regExpTest } from "./own-fields.js";
 import { LOOKED_UP, SHELL_BUILTIN } from "./shell-line-code-variables.js";
 import { parseShellEvents, type ShellEvent } from "./shell-line-commands.js";
 import {
@@ -37,6 +37,7 @@ const SIMPLE_WRAPPER =
   /^(?:caffeinate|command|env|exec|ionice|nice|nohup|setsid|stdbuf|time|timeout)$/;
 const PRINTS = /^(?:cat|echo|printf)$/;
 const PATH_OF_PROGRAM = /^[\w.+@~/-]*\/[\w.+@~/-]*$/;
+const HOME_OR_PWD = /^(?:PWD|HOME)$/;
 /** Variables the shell sets as it runs the line. */
 const SET_BY_SHELL = /^(?:_.*|BASH.*|DIRSTACK|OLDPWD|OPTARG|REPLY)$/;
 
@@ -73,7 +74,7 @@ function isShown(event: ShellEvent, text: string, depth: number): boolean {
   const [first, ...rest] = event.words;
   if (first === undefined) return true;
   if (staticText(first) === "export")
-    return rest.every((word) => NAME.test(staticText(word) ?? "") || isSettingShown(word, text));
+    return rest.every((word) => regExpTest(NAME, staticText(word) ?? "") || isSettingShown(word, text));
   // Any other way to give `PATH` to a program stays with the rule that asks about the setting.
   return !event.words.some(setsPath) && isProgramShown(event.words, text, depth);
 }
@@ -88,7 +89,7 @@ const bodiesOf = (part: ShellPart): readonly (readonly ShellToken[])[] =>
 /** The name, and the sign after it, of a word that is written as `NAME=…`. */
 function settingOf(word: ShellWord): RegExpExecArray | null {
   const [first] = word.parts;
-  return first?.kind === "text" ? SETTING.exec(first.text) : null;
+  return first?.kind === "text" ? regExpExec(SETTING, first.text) : null;
 }
 const setsPath = (word: ShellWord): boolean => settingOf(word)?.[1] === "PATH";
 
@@ -110,7 +111,8 @@ function isValuePartShown(part: ShellPart, text: string): boolean {
     parseShellEvents(part.body).every(
       (event) =>
         event.kind === "command" &&
-        !PRINTS.test(
+        !regExpTest(
+          PRINTS,
           shellProgramName(staticText(event.words[0] ?? { kind: "word", parts: [] }) ?? ""),
         ),
     )
@@ -119,7 +121,7 @@ function isValuePartShown(part: ShellPart, text: string): boolean {
 
 /** Whether a variable has the value it had before the line: the line only reads it, as `$NAME` or `${NAME}`. */
 function isFromOutside(name: string, text: string): boolean {
-  if (!NAME.test(name) || SET_BY_SHELL.test(name)) return false;
+  if (!regExpTest(NAME, name) || regExpTest(SET_BY_SHELL, name)) return false;
   return !regExpTest(
     new RegExp(`(?<![\\w$])(?<!\\$\\{)${name}(?!\\w)|\\$\\{${name}(?![\\w}])`),
     text,
@@ -134,9 +136,9 @@ function isProgramShown(words: readonly ShellWord[], text: string, depth: number
     const word = texts[at];
     if (word === undefined) return isInKnownFolder(words[at]!, text);
     const name = shellProgramName(word);
-    if (HARMLESS_BUILTIN.test(word)) return word !== "printf" || texts[at + 1]?.[0] !== "-";
+    if (regExpTest(HARMLESS_BUILTIN, word)) return word !== "printf" || texts[at + 1]?.[0] !== "-";
     if (word === "hash") return texts.slice(at + 1).every((each) => each === "-r");
-    if (SIMPLE_WRAPPER.test(name)) {
+    if (regExpTest(SIMPLE_WRAPPER, name)) {
       const { program, uncertain, stopped, split } = scanWrapper(
         COMMAND_WRAPPERS[name]!,
         texts,
@@ -153,11 +155,11 @@ function isProgramShown(words: readonly ShellWord[], text: string, depth: number
       const { inlineCommand, command, script } = scanShellInvocation(texts, at + 1);
       const inner = inlineCommand ?? (command === undefined ? undefined : texts[command]);
       if (inner !== undefined) return isLineShown(inner, text, depth + 1);
-      return script !== undefined && PATH_OF_PROGRAM.test(texts[script] ?? "");
+      return script !== undefined && regExpTest(PATH_OF_PROGRAM, texts[script] ?? "");
     }
     if (Object.hasOwn(COMMAND_WRAPPERS, name) || GENERIC_LAUNCHERS.has(name)) return false;
-    if (SHELL_BUILTIN.test(word)) return false;
-    return LOOKED_UP.test(word) || PATH_OF_PROGRAM.test(word);
+    if (regExpTest(SHELL_BUILTIN, word)) return false;
+    return regExpTest(LOOKED_UP, word) || regExpTest(PATH_OF_PROGRAM, word);
   }
 }
 
@@ -166,7 +168,7 @@ function isInKnownFolder({ parts }: ShellWord, text: string): boolean {
   const [folder, rest, ...others] = parts;
   return (
     folder?.kind === "param" &&
-    /^(?:PWD|HOME)$/.test(folder.name) &&
+    regExpTest(HOME_OR_PWD, folder.name) &&
     isFromOutside(folder.name, text) &&
     rest?.kind === "text" &&
     rest.text.startsWith("/") &&

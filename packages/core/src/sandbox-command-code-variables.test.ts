@@ -10,6 +10,8 @@ import {
   rateConfinedLine,
   rateUnattendedLine,
 } from "./sandbox-command-risk.js";
+import { SHELL_BUILTIN } from "./shell-line-code-variables.js";
+import { writesOutItsPrograms } from "./shell-line-written-out.js";
 
 const unasked = (command: string) => classifyHardenedCommandRisk({ command });
 const risk = (command: string) => rateAskedLine(() => unasked(command));
@@ -341,6 +343,26 @@ describe("a line that nobody can be asked about", () => {
   ])("is not raised by a setting whose programs are written out: %s", (line) => {
     expect(unattended(line)).toEqual(unasked(line));
   });
+
+  it.each(["bash build", "source build", "alias g=git"])(
+    "is not read as written out after other code replaced RegExp.prototype.test: %s",
+    (command) => {
+      const line = `export ${T}; ${command}`;
+      expect(writesOutItsPrograms(line)).toBe(false);
+      const { test } = RegExp.prototype;
+      RegExp.prototype.test = function (this: RegExp, value: string) {
+        if (this === SHELL_BUILTIN) return false;
+        return value === "build" || Reflect.apply(test, this, [value]);
+      };
+      let isShown: boolean;
+      try {
+        isShown = writesOutItsPrograms(line);
+      } finally {
+        RegExp.prototype.test = test;
+      }
+      expect(isShown).toBe(false);
+    },
+  );
 
   it("is rated as before in a kernel sandbox, and only while it is rated", () => {
     const line = "export PATH=./bin:$PATH && git status";
