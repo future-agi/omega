@@ -113,10 +113,10 @@ describe("a trace row opened in place", () => {
     expect(html).not.toContain('data-testid="trace-output"');
   });
 
-  it("gives the step cost status and its explanation distinct visible text", () => {
+  it("says in a step's cost why it is missing, and says it once", () => {
     const model = "openrouter:google/gemini-3.5-flash";
     const cases = [
-      { reason: "no-price", status: `No price set for ${model}`, explanation: `No price set for ${model}` },
+      { reason: "no-price", status: `No price set for ${model}`, explanation: undefined },
       { reason: "no-usage", status: "not priced", explanation: `${model} reported no token counts for 1 call` }
     ] as const;
     for (const { reason, status, explanation } of cases) {
@@ -126,7 +126,7 @@ describe("a trace row opened in place", () => {
       const cost = Array.from(page.querySelectorAll("dt")).find((term) => term.textContent === "Cost")?.nextElementSibling;
       expect(cost?.firstChild?.nodeType).toBe(Node.TEXT_NODE);
       expect(cost?.firstChild?.textContent).toBe(status);
-      expect(cost?.querySelector('[data-testid="trace-unpriced"]')?.textContent).toBe(` (${explanation})`);
+      expect(cost?.querySelector('[data-testid="trace-unpriced"]')?.textContent).toBe(explanation === undefined ? undefined : ` (${explanation})`);
     }
   });
 

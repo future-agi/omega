@@ -424,11 +424,11 @@ function CallingParts({ run, node, nodeId, record, child, cancelled, openRunCall
   }, [onTry, last]);
   const list = (
     <div className="step-view-calls" ref={box} data-testid="step-view-calls">
-      <h3 className="step-view-part-title" data-testid="step-view-calls-heading">{callsHeading(node?.kind, rows)}</h3>
+      <h3 className="step-view-part-title" data-testid="step-view-calls-heading">{callsHeading(node?.kind, calls.calls?.calls)}</h3>
       {(onTry !== undefined || tryOff !== null) && tryShown && last !== undefined && (
         <TryCallButton onTry={() => onTry?.(last.call.callId)} refused={tryOff} refusal={tryRefusal} />
       )}
-      <NodeCalls run={run} nodeId={nodeId} openParent={openRunCalls} expanded inside={inside} />
+      <NodeCalls run={run} nodeId={nodeId} state={calls} openParent={openRunCalls} expanded inside={inside} />
     </div>
   );
   // Before the step has a record (it runs now, or has not run yet) its calls are listed all the same.
