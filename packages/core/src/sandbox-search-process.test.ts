@@ -297,6 +297,9 @@ describe.skipIf(process.platform === "win32")(
       await expect(search({ extraWritablePaths: [programs] })).rejects.toThrow(
         /cannot be enforced/u,
       );
+      const linked = path.join(base, "linked-programs"); // writable by the name of a link to it
+      symlinkSync(programs, linked);
+      await expect(search({ extraWritablePaths: [linked] })).rejects.toThrow(/cannot be enforced/u);
       system.folders = [root];
       await expect(search({})).rejects.toThrow(/cannot be enforced/u);
       system.folders = [path.join(base, "no-bash")]; // as on NixOS
