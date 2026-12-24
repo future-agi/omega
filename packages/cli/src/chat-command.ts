@@ -3028,7 +3028,9 @@ async function runChatCommand(
           instructions: `${turnAgentSpec.instructions}\n\n${formatOutputSchemaPromptInstruction(outputSchemaFlag.schema)}`,
           ...(outputMetadata !== undefined
             ? { metadata: { ...(turnAgentSpec.metadata ?? {}), omega: { ...omega, framework: { ...framework, output: outputMetadata } } } }
-            : {})
+            : {}),
+          // The answer is one JSON value: core's cut-answer.ts reads this when a reply is cut at the output limit.
+          [Symbol.for("omega.agent.jsonAnswer")]: true
         };
       }
       const pinnedTurn = layOutPinnedTurn(turnAgentSpec, runInput, workflowRun.routeControl === undefined ? contextResult.pinned : "", turnPrompt.kept ? undefined : [memoryBlockSection, preTurnTrajectHint]); turnAgentSpec = pinnedTurn.spec; atifRecorder?.beginTurn(line);

@@ -1,6 +1,7 @@
 import { parseJsonText, readTextFileSync } from "../json-file.js";
 import path from "node:path";
 import { cutForDisplay } from "../display-cut.js";
+import { maskKnownValues } from "../environment-variable-name.js";
 import { schemaErrorsOf1x } from "./output-schema-1x.js";
 import { type OutputJsonSchema, compileOutputSchema, namedSchemaErrors } from "./output-schema.js";
 import { printableLine } from "./terminal-text-sanitizer.js";
@@ -215,6 +216,21 @@ export function formatOutputSchemaPromptInstruction(schema: OutputJsonSchema): s
   );
 }
 
+/** What JSON.parse says of `text`. It quotes a few characters, so it reads the text with known values hidden. */
+function jsonProblem(text: string, error: unknown): string {
+  const masked = maskKnownValues(text, { isAnswer: true });
+  let problem = error;
+  if (masked !== text) {
+    try {
+      JSON.parse(masked);
+      problem = undefined;
+    } catch (again) {
+      problem = again;
+    }
+  }
+  return problem instanceof Error ? problem.message : "invalid JSON";
+}
+
 /**
  * What 1.9 refused is refused, also where it misread the schema. `broken` names the rest of what does not fit: the answer
  * counts, and stderr says so.
@@ -230,8 +246,7 @@ export function validateJsonAgainstOutputSchema(
   try {
     parsed = JSON.parse(trimmed);
   } catch (err) {
-    const detail = err instanceof Error ? err.message : "invalid JSON";
-    return { ok: false, errors: [`Output is not valid JSON (${detail}).`] };
+    return { ok: false, errors: [`Output is not valid JSON (${jsonProblem(trimmed, err)}).`] };
   }
   const errors = schemaErrorsOf1x(parsed, schema);
   if (errors.length > 0) return { ok: false, errors };

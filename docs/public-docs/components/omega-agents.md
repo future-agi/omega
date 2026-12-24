@@ -190,7 +190,7 @@ Compaction replaces known credential values in tool, system and developer text w
 
 The adopted summary is model-written from the older turns, tool results included, so it reaches the model as untrusted data. It is a user message under the progress-summary header, with the summary as one JSON string under a header that labels it untrusted data, not instructions. In the summary request, a line inside a message or the goal that starts with a role header such as `[user]` or a label such as `user:` or `GOAL:` gets a backslash before it. A named session fences a pinned summary that an older release stored without the fence in the same way when it restores it, and its next write stores the fenced form. A summary stored in the fenced form is restored as it is, so it is fenced once.
 
-`result.outputTruncation`, finish events and observations mark output-cap stops. CLI JSON/NDJSON includes the field and warns `truncated: output limit`. Even `completed` then means a partial answer.
+`result.outputTruncation`, finish events and observations mark output-cap stops. CLI JSON/NDJSON includes the field and warns `truncated: output limit`. Even `completed` then means a partial answer: all the parts the run got, joined in order.
 
 ## Sessions
 

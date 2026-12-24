@@ -456,6 +456,7 @@ import {
   createReplaceableStreamDraft,
   SCHEMA_FAILURE_REASON,
   STREAM_CUT_AFTER_OUTPUT_REASON,
+  streamRetractionCall,
   streamRetractionReason,
   type ProvisionalStreamWithdrawal,
 } from "./live-controller-stream-draft.js";
@@ -5279,7 +5280,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // flushes it back to the composer. Pure state machine (see steer-delivery.ts) — this file only
   // drives the register/deliver/flush lifecycle at the runtime-loop io seam.
   const steerRegistry = createSteerRegistry();
-  let turnAcc = ""; let withdrawnCutAnswer: WithdrawnCutAnswer | undefined; let announcedInput: string | undefined; let activeTurnAnswerEnded = false; /* the model has finished the answer that is on screen */ let activeTurnAnswerCommitted = false; // the running turn's accepted answer is already in `history`
+  let turnAcc = ""; let turnCuts = answerCuts(); let withdrawnCutAnswer: WithdrawnCutAnswer | undefined; let announcedInput: string | undefined; let activeTurnAnswerEnded = false; /* the model has finished the answer that is on screen */ let activeTurnAnswerCommitted = false; // the running turn's accepted answer is already in `history`
   // For the opt-in turn-timing sample: when this turn's first answer text streamed, and the run time
   // of its settled tools (approval waits excluded).
   let turnFirstStreamAtMs: number | undefined;
@@ -5347,13 +5348,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // A mid-answer stream cut the runtime resends (STREAM_CUT_AFTER_OUTPUT_REASON) withdraws the same way, with its
   // own notice: the half-shown reply is replaced by the resend's, never shown twice.
   const withdrawRetractedStreamDraft = (
-    draft: { withdraw(reason: string | undefined, accumulatedLength: number, settledLength: number): ProvisionalStreamWithdrawal | undefined },
+    draft: { withdraw(reason: string | undefined, accumulatedLength: number, settledLength: number, call: number | undefined): ProvisionalStreamWithdrawal | undefined },
     event: ModelStreamEvent,
     h: TuiEventHandlers,
     notice?: string,
   ): ProvisionalStreamWithdrawal | undefined => {
     const reason = streamRetractionReason(event.metadata);
-    const withdrawal = draft.withdraw(reason, turnAcc.length, uiSettledLen);
+    const withdrawal = draft.withdraw(reason, turnAcc.length, uiSettledLen, streamRetractionCall(event.metadata));
     if (withdrawal === undefined) return undefined;
     // A held candidate-resolution tail belonged to the withdrawn draft too; the next draft is screened afresh.
     candidateResolutionStreamTail = "";
@@ -9831,9 +9832,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 releaseRuntimeObservation!.recordToolPlan(runtimeRunIndex, calls, context.turn);
               }
             },
-            onModelStreamEvent: (event: ModelStreamEvent, streamContext?: { readonly provisional?: boolean; readonly turn?: number }) => {
+            onModelStreamEvent: (event: ModelStreamEvent, streamContext?: { readonly provisional?: boolean; readonly runId?: string; readonly turn?: number }) => {
               if (signal.aborted || ownerId !== turnEpoch) { return; }
-              if (event.kind === "model.stream.delta") {
+              turnCuts.observe(event, streamContext); if (event.kind === "model.stream.delta") {
                 const delta = textOf(event.content);
                 if (delta.length > 0) {
                   turnFirstTokenAtMs ??= Date.now();
@@ -9841,6 +9842,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                     turnAcc.length,
                     streamContext?.provisional === true,
                     !candidateResolutionStreamBoundaryActive,
+                    streamContext?.turn,
                   );
                   replaceableStreamDraft.noteDelta(
                     streamContext?.turn,
@@ -9858,7 +9860,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   const withdrawal = withdrawRetractedStreamDraft(
                     replaceableStreamDraft, event, h, `Claude's reply did not match the required format; it was withdrawn${again ? " and is being sent again" : ""}.`,
                   );
-                  provisionalStreamDraft.withdraw(retractionReason, turnAcc.length, uiSettledLen);
+                  provisionalStreamDraft.withdraw(retractionReason, turnAcc.length, uiSettledLen, streamContext?.turn);
                   if (outstandingForegroundToolCalls.size > 0) {
                     settleOutstandingForegroundToolCalls("Not run: the reply did not match the required format.");
                   }
@@ -9871,7 +9873,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                     replaceableStreamDraft, event, h, "Connection dropped mid-reply; the partial reply was withdrawn and is being sent again.",
                   );
                   // Any provisional draft of the cut attempt went with it; the resend anchors a new one.
-                  provisionalStreamDraft.withdraw(retractionReason, turnAcc.length, uiSettledLen);
+                  provisionalStreamDraft.withdraw(retractionReason, turnAcc.length, uiSettledLen, streamContext?.turn);
                   // A tool call the cut attempt streamed never ran (the runtime runs tools only after a complete
                   // response): its queued card says so now instead of waiting for the turn to end. Narration already
                   // settled above it stays; the resend may repeat it.
@@ -9926,7 +9928,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   && pendingUi.trim().length > 0
                   && splitStreamForRender(pendingUi).pending.length === 0
                 ) {
-                  h.onMessage({ id: `a-seg-${turn}-${uiSettledLen}-${createIdentifierSuffix()}`, role: "assistant", text: pendingUi });
+                  h.onMessage({ id: `a-seg-${turn}-${uiSettledLen}-${createIdentifierSuffix()}`, role: "assistant", text: turnCuts.masked(pendingUi) });
                   uiSettledLen = turnAcc.length;
                 }
                 const id = event.toolCall.id ?? event.toolCall.name;
@@ -10873,7 +10875,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       turnFirstStreamAtMs = undefined;
       turnToolTimeMs = 0;
       refreshSleepInhibitor(); // W4-09 — hold the machine awake for the duration of this turn
-      turnAcc = ""; withdrawnCutAnswer = undefined;
+      turnAcc = ""; turnCuts = answerCuts(); withdrawnCutAnswer = undefined;
       candidateResolutionStreamBoundaryActive = false;
       candidateResolutionStreamTail = "";
       candidateResolutionStreamHidden = false;
@@ -13881,7 +13883,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               text: capReceipt,
             });
           }
-          if (finalText.length > 0) {
+          finalText = turnCuts.masked(finalText, out?.outputTruncation !== undefined); if (finalText.length > 0) {
             if (permissionModeFn() === "plan" && !incognito) {
               const planFile = await saveChatPlanProposal(finalText, routeText, currentSessionId(), options.workspaceRoot);
               if (planFile !== undefined) ensureChatPlanContext(history, currentSessionId(), options.workspaceRoot);
@@ -15243,7 +15245,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // message steers from here" is false for anything referencing the visible half-reply.
       // Stopped while the answer that replaces a cut one was on its way: the longer part goes back on screen first.
       if (handlers !== undefined && !candidateResolutionStreamBoundaryActive) turnAcc = putBackCutAnswer(turnAcc, uiSettledLen, withdrawnCutAnswer, handlers, "The longer part of the two answers is shown.");
-      const interruptSafeAssistantText = candidateResolutionStreamBoundaryActive ? "" : turnAcc;
+      const interruptSafeAssistantText = candidateResolutionStreamBoundaryActive ? "" : turnCuts.masked(turnAcc, true);
       if (interruptSafeAssistantText.length > 0) {
         appendHistory({ role: "assistant", content: interruptSafeAssistantText }, { role: "system", content: "[the assistant reply above was cut off — the user interrupted the turn before it finished]" });
         lastAssistantMessage = interruptSafeAssistantText;
@@ -16702,7 +16704,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // lines, and the resumed chat has only the transcript. shutdown() waits for this write.
       if (modelTurnActive) {
         if (!activeTurnAnswerCommitted) {
-          const partialReply = candidateResolutionStreamBoundaryActive ? "" : turnAcc.trim();
+          const partialReply = candidateResolutionStreamBoundaryActive ? "" : turnCuts.masked(turnAcc.trim(), !activeTurnAnswerEnded);
           appendHistory({ role: "assistant", content: activeTurnAnswerEnded && partialReply.length > 0 ? partialReply : `${partialReply}\n\n[cut off: the chat closed before this turn finished]`.trim() });
         }
         checkpointUsageFn();
@@ -17202,3 +17204,4 @@ import { providerKeyFiles } from "../../connect/key-file.js";
 import { VENDOR_PROFILES } from "../../connect/vendor-metadata.js";
 import { showAttachedPictures, showToolPicture } from "./terminal-pictures.js";
 import { withOwnProviderKeyFix } from "../own-provider-key-refusal.js"; // imported last so the line numbers above are unchanged
+import { answerCuts } from "../answer-cuts.js";

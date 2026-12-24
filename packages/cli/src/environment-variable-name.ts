@@ -885,7 +885,21 @@ const isDisplayIgnorable = regExpTester(DISPLAY_IGNORABLE);
  * the exact masker masks it unsplit (r6).
  */
 function maskedAcrossIgnorable(text: string, spellings: readonly string[], remembered: ReadonlySet<string> = new Set(), rememberedMin = 8): string {
-  if (spellings.length === 0 || isPrintableAsciiOnly(text) || !isDisplayIgnorable(text)) return text;
+  const spans = wholesAcrossIgnorable(text, spellings, remembered, rememberedMin);
+  if (spans.length === 0) return text;
+  const covered = new Uint8Array(text.length);
+  for (const [from, to] of spans) covered.fill(1, from, to);
+  let out = "";
+  for (let index = 0; index < text.length; index += 1) {
+    if (covered[index] === 0) out += text.charAt(index);
+    else if (index === 0 || covered[index - 1] === 0) out += REDACTED_PLACEHOLDER; // one placeholder per merged span
+  }
+  return out;
+}
+
+/** Where {@link maskedAcrossIgnorable} finds a value. */
+function wholesAcrossIgnorable(text: string, spellings: readonly string[], remembered: ReadonlySet<string> = new Set(), rememberedMin = 8): Array<[number, number]> {
+  if (spellings.length === 0 || isPrintableAsciiOnly(text) || !isDisplayIgnorable(text)) return [];
   const skip = isDisplaySkippable; // by code point: a tag or a variation selector is a surrogate pair (r8 P2-5)
   const spans: Array<[number, number]> = [];
   for (const view of ignorableViews(text, skip)) {
@@ -907,15 +921,7 @@ function maskedAcrossIgnorable(text: string, spellings: readonly string[], remem
       for (let found = hay.indexOf(needle); found !== -1; found = hay.indexOf(needle, found + 1)) spans.push([at[found] ?? 0, (at[found + needle.length - 1] ?? 0) + 1]);
     }
   }
-  if (spans.length === 0) return text;
-  const covered = new Uint8Array(text.length);
-  for (const [from, to] of spans) covered.fill(1, from, to);
-  let out = "";
-  for (let index = 0; index < text.length; index += 1) {
-    if (covered[index] === 0) out += text.charAt(index);
-    else if (index === 0 || covered[index - 1] === 0) out += REDACTED_PLACEHOLDER; // one placeholder per merged span
-  }
-  return out;
+  return spans;
 }
 
 /**
@@ -1272,6 +1278,11 @@ function maskedWithHidden(text: string, spellings: readonly string[]): string {
   return maskedWhole(acrossHidden(text, spellings), spellings);
 }
 
+/** Every place where {@link maskedWithHidden} finds a whole value, in any of the forms it knows. */
+function wholesIn(text: string, spellings: readonly string[]): ReadonlyArray<readonly [number, number]> {
+  return [...wholesAcrossIgnorable(text, spellings), ...wholesAcrossEscapes(text, spellings), ...wholesAsWritten(text, spellings)];
+}
+
 /** `text` with each value hidden that has hidden characters inside, raw or as JSON escapes. */
 function acrossHidden(text: string, spellings: readonly string[]): string {
   return maskedAcrossEscapes(isPrintableAsciiOnly(text) ? text : maskedAcrossIgnorable(text, spellings), spellings);
@@ -1287,6 +1298,90 @@ export function maskKnownValues(text: string, options: Pick<MaskExternalTextOpti
     reportOutputMaskError();
     return REDACTED_PLACEHOLDER;
   }
+}
+
+/**
+ * {@link maskKnownValues} for an answer that was cut at each of `cuts`. The start of a known value directly before a cut is
+ * hidden too, also when the text after it does not go on with that value: a model can write the word or the sentence again.
+ * One or two characters stay, by the rule for every text that may be cut ({@link ECHO_PREFIX_FLOOR}).
+ */
+export function maskCutAnswer(text: string, cuts: readonly number[] = [text.length]): string {
+  if (text === "") return text;
+  try {
+    const { spellings } = knownSpellingsFor("", true, { isAnswer: true });
+    const masked = partsHidden(text, startsAtCuts(text, cuts, spellings));
+    return restHidden(knownStartsHidden(maskedWithHidden(masked, spellings), spellings, cuts.includes(text.length)));
+  } catch {
+    reportOutputMaskError();
+    return REDACTED_PLACEHOLDER;
+  }
+}
+
+/** The start of a known value that `text` ends in, when it is long enough to be hidden where a text is cut. */
+export function knownStartAtCut(text: string): string {
+  try {
+    const start = text.slice(knownStart(text, knownSpellingsFor("", true, { isAnswer: true }).spellings));
+    return start.length < ECHO_PREFIX_FLOOR ? "" : start;
+  } catch {
+    reportOutputMaskError();
+    return "";
+  }
+}
+
+interface TextPart {
+  readonly from: number;
+  readonly end: number;
+}
+
+/** `text` with each of `parts` hidden. Two parts that share a character are hidden as one. */
+function partsHidden(text: string, parts: readonly TextPart[]): string {
+  let masked = "";
+  let at = 0;
+  for (const { from, end } of [...parts].sort((a, b) => a.from - b.from)) {
+    if (from >= at) masked += text.slice(at, from) + REDACTED_PLACEHOLDER;
+    at = Math.max(at, end);
+  }
+  return masked + text.slice(at);
+}
+
+/** The parts of `text` to hide for the starts of known values that stand directly before one of `cuts`. */
+function startsAtCuts(text: string, cuts: readonly number[], spellings: readonly string[]): TextPart[] {
+  const parts = cuts.flatMap((cut) => startAtCut(text, cut, spellings) ?? []);
+  if (parts.length === 0) return parts;
+  const wholes = wholesIn(text, spellings);
+  return parts.map((part) => {
+    // A whole value is hidden whole, in every form it is found in, also when only a character of it is in the part.
+    let { from, end } = part;
+    for (let length = -1; length !== end - from; ) {
+      length = end - from;
+      for (const [start, stop] of wholes) if (start < end && stop > from) { from = Math.min(from, start); end = Math.max(end, stop); }
+    }
+    return { from, end };
+  });
+}
+
+/**
+ * The part of `text` to hide for a start of a known value directly before `cut`: as far as a value goes on after the cut.
+ * A value that is written again there keeps its own beginning, also when the first one could go on with it.
+ * Undefined when the start is too short to be hidden.
+ */
+function startAtCut(text: string, cut: number, spellings: readonly string[]): TextPart | undefined {
+  const start = knownStart(text.slice(0, cut), spellings);
+  if (cut - start < ECHO_PREFIX_FLOOR) return undefined;
+  /** How far a known value goes on that begins at `from`. */
+  const reach = (from: number): number => {
+    let end = from;
+    for (const spelling of spellings) {
+      let same = 0;
+      while (same < spelling.length && text.charCodeAt(from + same) === spelling.charCodeAt(same)) same += 1;
+      end = Math.max(end, from + same);
+    }
+    return end;
+  };
+  let end = cut;
+  for (let from = start; cut - from >= ECHO_PREFIX_FLOOR; from += 1) end = Math.max(end, reach(from));
+  if (!spellings.includes(text.slice(start, end))) for (let from = cut; from < end; from += 1) if (reach(from) > end) end = from;
+  return { from: start, end };
 }
 
 /** {@link maskKnownValues} on every string of a turn's JSON record; its keys and numbers are left to the output boundary. */
@@ -1308,8 +1403,12 @@ export interface KnownValueStream {
   push(piece: string): string;
   /** The end that waits now. It keeps waiting: `push` or `end` gives it, or what hides it. */
   waiting(): string;
-  /** The rest. Call it before anything else is written, and at the end. */
-  end(): string;
+  /** The rest. Call it before anything else is written, and at the end. With `cut` the text broke off here ({@link maskCutAnswer}). */
+  end(cut?: boolean): string;
+  /** The text was cut here and goes on with the next piece: a start of a known value here is hidden also when the text goes on differently. */
+  cut(): void;
+  /** Remembers this place in the text: the function it gives goes back to it, for a part that comes a second time. */
+  mark(): () => void;
 }
 
 /** How much of the shown text {@link knownValueStream} keeps, to see that a hidden value goes on in the next piece. */
@@ -1326,6 +1425,8 @@ export function knownValueStream(options: ScreenOption = {}): KnownValueStream {
   let spellings: readonly string[] | undefined;
   let heldCount = 0;
   let held = "";
+  /** The cuts in `held`, by the characters before them. */
+  let cuts: readonly number[] = [];
   let before = "";
   let open = "";
   /** `out` without the rest of a longer key whose start was hidden, in this piece or in an earlier one. */
@@ -1341,11 +1442,30 @@ export function knownValueStream(options: ScreenOption = {}): KnownValueStream {
   return {
     push(piece) {
       if (piece === "") return "";
+      if (cuts.length > 0 && piece.length > 1) {
+        // One character at a time, to see where the text stops to be the value's.
+        let out = "";
+        let at = 0;
+        while (cuts.length > 0 && at < piece.length) out += this.push(piece.charAt(at++));
+        return out + this.push(piece.slice(at));
+      }
       try {
         const count = currentHeldSecretValues().length;
         if (spellings === undefined || count !== heldCount) spellings = knownSpellingsFor("", true, { ...options, isAnswer: true }).spellings; // a key can be saved while the answer arrives
         heldCount = count;
-        const text = maskedWithHidden(held + piece, spellings);
+        let next = held + piece;
+        const lastCut = cuts.at(-1);
+        if (lastCut !== undefined) {
+          const open = knownStart(next, spellings);
+          const parts = open < lastCut ? [] : startsAtCuts(next, cuts, spellings);
+          if (open < lastCut || parts.some(({ end }) => open < end)) { // what is to hide can still change
+            held = next;
+            return "";
+          }
+          next = partsHidden(next, parts);
+          cuts = [];
+        }
+        const text = maskedWithHidden(next, spellings);
         const from = knownStart(text, spellings);
         held = text.slice(from);
         return shown(text.slice(0, from), false);
@@ -1358,11 +1478,20 @@ export function knownValueStream(options: ScreenOption = {}): KnownValueStream {
       }
     },
     waiting: () => textAfter(before, restHidden(before + open + held)),
-    end() {
+    end(cut = false) {
       const rest = held;
       held = "";
       spellings = undefined; // the next text can come after a new sign-in
-      return shown(withStartHidden(rest), true);
+      const wasCut = cut || cuts.length > 0;
+      cuts = [];
+      return shown(wasCut && rest.length >= ECHO_PREFIX_FLOOR ? REDACTED_PLACEHOLDER : withStartHidden(rest), true);
+    },
+    cut() {
+      if (held.length >= ECHO_PREFIX_FLOOR) cuts = [...cuts, held.length];
+    },
+    mark() {
+      const was = { held, before, open, cuts };
+      return () => ({ held, before, open, cuts } = was);
     }
   };
 }
@@ -1457,7 +1586,12 @@ function withoutSequencesView(text: string): Uint8Array {
  * escapes included, stays as it is.
  */
 function maskedAcrossEscapes(text: string, spellings: readonly string[]): string {
-  if (spellings.length === 0 || (!text.includes("\\") && text.search(ODD_BLANK) === -1)) return text;
+  return withSpansHidden(text, wholesAcrossEscapes(text, spellings));
+}
+
+/** Where {@link maskedAcrossEscapes} finds a value. */
+function wholesAcrossEscapes(text: string, spellings: readonly string[]): Array<readonly [number, number]> {
+  if (spellings.length === 0 || (!text.includes("\\") && text.search(ODD_BLANK) === -1)) return [];
   let plain = "";
   const from: number[] = [];
   const to: number[] = [];
@@ -1485,11 +1619,16 @@ function maskedAcrossEscapes(text: string, spellings: readonly string[]): string
       }
     }
   }
-  return withSpansHidden(text, spans);
+  return spans;
 }
 
 /** `text` with every whole occurrence of a spelling hidden, overlapping ones as one. */
 function maskedWhole(text: string, spellings: readonly string[]): string {
+  return withSpansHidden(text, wholesAsWritten(text, spellings));
+}
+
+/** Where {@link maskedWhole} finds a value. */
+function wholesAsWritten(text: string, spellings: readonly string[]): Array<readonly [number, number]> {
   const spans: Array<readonly [number, number]> = [];
   let lower: string | undefined;
   for (const spelling of spellings) {
@@ -1500,7 +1639,7 @@ function maskedWhole(text: string, spellings: readonly string[]): string {
     if (hay.length !== text.length) continue; // a character that grows in lower case: the exact spellings still match
     for (let found = hay.indexOf(needle); found !== -1; found = hay.indexOf(needle, found + 1)) spans.push([found, found + needle.length]);
   }
-  return withSpansHidden(text, spans);
+  return spans;
 }
 
 /** `text` with each span replaced by the placeholder, overlapping ones as one. */

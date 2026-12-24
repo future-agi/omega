@@ -104,7 +104,7 @@ describe("successful turn output", () => {
       expect(JSON.parse(out.text()).outputTruncation).toEqual(outputTruncation);
       expect(JSON.parse(out.text()).content).toBe("cut answer");
     } else {
-      expect(out.text()).toContain("truncated: output limit");
+      expect(out.text()).toContain("truncated: output limit\nThis answer is not complete.");
     }
   });
   it("emits the JSON turn record shape without human cards", () => {
