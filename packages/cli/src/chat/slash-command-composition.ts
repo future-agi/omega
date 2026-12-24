@@ -406,7 +406,7 @@ export interface ChatSlashCompositionInput {
    * or /stop; commands that spend real time (/compact, /plan, /delegate, /task-tree run|drive, the
    * /run family) forward it so the stop actually stops them. Absent (line mode) ⇒ not cancellable.
    */
-  readonly getSignal?: () => AbortSignal | undefined;
+  readonly getSignal?: () => AbortSignal | undefined; /** How the shell line of `/test`, `/lint` or `/run` ended: see `handleQuickShell`. */ readonly onShellEnd?: (end: string | undefined) => void;
   /** Live output sink used by `/task <id> --follow` on the interactive TUI. */
   readonly onBackgroundTaskFollowOutput?: (text: string) => void;
   /**
@@ -880,7 +880,7 @@ export function createChatSlashComposition(
       }
       // Esc reaches the spawned process group through this signal, exactly as it does for `!cmd`.
       const signal = input.getSignal?.();
-      await handleQuickShell({
+      const end = await handleQuickShell({
         command,
         sandbox: input.mentionSandbox,
         io: io,
@@ -894,7 +894,7 @@ export function createChatSlashComposition(
         confirm: (request) => requestChatConfirmation(input.promptIo, input.isTty && !input.json, request),
         ...(asks && canAnswer ? { askFactor: UNCONFINED_SHELL_COMMAND_FACTOR } : {}),
         ...(signal !== undefined ? { signal } : {})
-      });
+      }); input.onShellEnd?.(end);
     },
     listFiles: async (rel, listJson) => {
       await handleListCommand(rel, input.mentionSandbox, io, listJson);

@@ -9101,7 +9101,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }),
           // Esc / Ctrl-C / /stop: the dispatching command's own cancel, read from its scope at call
           // time — never a global, so a `/cost` beside a `/delegate` cannot pick up the other's stop.
-          getSignal: () => commandScopes.current()?.signal,
+          getSignal: () => commandScopes.current()?.signal, onShellEnd: (end) => { const scope = commandScopes.current(); if (scope !== undefined) { scope.commandEnd = end ?? "ok"; } },
           onBackgroundTaskFollowOutput: (text) => {
             if (text.trim().length > 0) handlers?.onMessage({ id: `bg-follow-${createIdentifierSuffix()}`, role: "system", text });
           },
@@ -14980,7 +14980,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // lands; beside another command or the fold, the HUD goes back to that owner's label —
           // `/cost` finishing beside a running `/delegate` must not declare the session ready and
           // drain the queue into a turn under it.
-          const outcome = emitOwnerFinished(h, { workflowReceipt: lastWorkflowReceipt }); if (pendingChatRelaunch() !== undefined) { moveWaitingMessages(turnQueue, currentLiveChatSessionRef()?.recordId, options.io.env ?? process.env); controller.stop(); return; } // /cd restarts the chat in its new folder
+          const outcome = emitOwnerFinished(h, { workflowReceipt: lastWorkflowReceipt, ...(scope.commandEnd !== undefined ? { commandEnd: scope.commandEnd } : {}) }); if (pendingChatRelaunch() !== undefined) { moveWaitingMessages(turnQueue, currentLiveChatSessionRef()?.recordId, options.io.env ?? process.env); controller.stop(); return; } // /cd restarts the chat in its new folder
           if (pendingTurnInput !== undefined && pendingTurnInput.trim().length === 0) {
             // `/load` of an empty file (or any command that produced an empty prompt): a blank model
             // turn is never what was meant — say so instead of sending nothing to the model.

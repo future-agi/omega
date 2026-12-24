@@ -1,6 +1,11 @@
 /** A `!` command that failed, was refused or was stopped must not look done: not in the status line, not in the list. */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { runSettleCleanups, startPressureController } from "./settle-fixture.test-helper.js";
+import {
+  collector,
+  createPressureController,
+  runSettleCleanups,
+  startPressureController,
+} from "./settle-fixture.test-helper.js";
 import { advanceTray, EMPTY_TRAY, trayEntriesFromProcesses, trayView } from "./background-tray.js";
 
 afterEach(runSettleCleanups);
@@ -58,4 +63,29 @@ describe.skipIf(process.platform === "win32")("how a ! command ended", () => {
     const end = await endOf(session, "sleep 20", () => session.controller.interrupt());
     expect(end).toMatchObject({ label: "interrupted", shown: ["✗ sleep 20 · stopped"] });
   }, 60_000);
+
+  it.each(["/test", "/lint", "/run"])(
+    "is on the frame that settles %s",
+    async (name) => {
+      // Full access, so that no host asks first: `/test` and `/lint` ask where the sandbox does not isolate the shell.
+      const { controller } = await createPressureController({
+        autoFold: false,
+        args: ["--dangerously-allow-all-tools"],
+      });
+      const c = collector();
+      await controller.start(c.handlers);
+      const settled = async (line: string) => {
+        const frames = c.status.length;
+        await controller.dispatchSlash!(line);
+        return c.status.slice(frames).find((frame) => frame.busy === false);
+      };
+
+      expect((await settled(`${name} true`))?.commandEnd).toBe("ok");
+      expect((await settled(`${name} true; exit 3`))?.commandEnd).toBe("exit 3");
+      expect((await settled(`${name} touch .git/config`))?.commandEnd).toBe("did not run");
+      // A command that runs no shell line has no end of one.
+      expect(await settled("/help")).not.toHaveProperty("commandEnd");
+    },
+    60_000,
+  );
 });

@@ -242,7 +242,7 @@ export interface TuiStatus {
    */
   readonly sessionReady?: boolean;
   /**
-   * TRANSIENT, on the frame that ends the busy period of a `!` command: "ok" when it ended well, otherwise how it
+   * TRANSIENT, on the frame that ends a `!` command, `/test`, `/lint` or `/run`: "ok" when it ended well, otherwise how it
    * ended (`exit 7`, `timed out`, `stopped`, `did not run`). The status line says that instead of "done".
    */
   readonly commandEnd?: string;
