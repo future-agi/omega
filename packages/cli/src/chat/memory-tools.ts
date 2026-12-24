@@ -30,7 +30,7 @@ import { isFixedMember } from "./fixed-member.js";
 import type { ChatMemoryPolicy } from "./config.js"; import { eraseForgottenFiles, type ChatFilesPlace } from "./forget-original-files.js";
 import { requiredStringArg } from "./utils.js"; import { memoryFileProblem } from "../memory-file-problem.js"; import { isTooBroadQuery, queryTooBroadRefusal } from "./query-terms.js";
 import type { SocietyBrain } from "../society/brain.js"; import { unfilteredChatMemory } from "./chat-user-memory.js";
-import { rememberToolMaskedFields } from "./memory-masked-notice.js"; import { rememberToolSecretsField } from "./tool-secret-notice.js";
+import { ALREADY_GONE, createShownMemories, FORGET_STILL_STORED_NOTE, forgetIdsOf, notDeletedReason, planForgetByIds, planForgetByQuery, stillStoredCopies, type ForgetPlan, type ForgetToolContext } from "./forget-tool.js"; import { rememberToolMaskedFields } from "./memory-masked-notice.js"; import { rememberToolSecretsField } from "./tool-secret-notice.js";
 export interface ChatMemoryToolsDeps {
   readonly memory: MemoryStore;
   /**
@@ -225,7 +225,7 @@ function resultId(r: unknown): string | undefined {
 }
 
 export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition[] {
-  let warnedUnrecognised = false;
+  let warnedUnrecognised = false; const shown = createShownMemories(() => activeSessionId(deps)); // what this chat's recall and forget showed
   return [
     defineTool({
       name: "remember",
@@ -391,22 +391,25 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
         // search types already gives them; the tool card and the model both read this, so "why did it
         // recall THAT?" has an answer at the surface rather than only in a core type. Absent when the
         // store reported none, so this can never invent an explanation for a ranking it did not see.
-        const law = recallLaw(results);
+        const law = recallLaw(results); ids.forEach((id, i) => shown.add(id, memories[i]!));
         return { ok: true, found: memories.length, memories, ...(memories.length > 0 ? { ids, correction: RECALL_CORRECTION_NOTE } : {}), ...(law !== undefined ? { law } : {}) };
       }
     }),
     defineTool({
       name: "forget",
       description:
-        "VERIFIABLY delete remembered facts that match a query, when the user asks you to forget something. Unlike a " +
-        "plain delete, this proves removal: it cascades the record's links, erases it, re-reads the store to confirm " +
-        "it's gone, and returns a content HASH as proof (the content itself is redacted from the audit). The copy Omega " +
-        "saved of an ingested document is erased with the last memory made from it; mediaFiles in the proof says when it was kept, and why. Use ONLY on " +
-        "an explicit 'forget …' / erasure request.",
+        "Erase remembered facts for good, ONLY when the user asks you to forget something. Best: call recall first, then pass in ids " +
+        "exactly the memories the user means (several for 'everything about X'). With only a query, one memory is erased when the query " +
+        "is its full text; otherwise NOTHING is erased and the closest memories come back with their ids: pass the ones the " +
+        "user really means, or ask the user. The answer names what was erased, with a content HASH as proof that it is gone, and what is " +
+        "still stored. The copy Omega saved of an ingested document is erased with the last memory made from it; mediaFiles in the proof " +
+        "says when it was kept, and why. Tell the user only that.",
       inputSchema: {
         type: "object",
-        properties: { query: { type: "string", description: "What to forget (matches stored facts by content)." } },
-        required: ["query"],
+        properties: {
+          ids: { type: "array", items: { type: "string" }, description: "Ids of the memories to erase, as recall or forget returned them in this chat." },
+          query: { type: "string", description: "Without ids: the full text of the memory to forget, or words to find it by." }
+        },
         additionalProperties: false
       },
       annotations: {
@@ -423,52 +426,50 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
         if (deps.isIncognito?.()) {
           return { ok: false, error: "NOT erased: memory writes are disabled while incognito chat is enabled." };
         }
-        const query = requiredStringArg(input, "query");
-        // `"off"` — PINNED, and the one call in this file that is. This is a DESTRUCTIVE selection made
-        // from a RANKING: the cap below erases the top 5 hits, so the law that orders them decides which
-        // of the user's facts are destroyed. Flipping the product default to a selected law is safe
-        // everywhere it only changes what a reader sees FIRST; here it would silently change what gets
-        // ERASED, on a path whose whole justification is that the user asked for something specific to
-        // go. So `forget` keeps the ranking it was written and tested against, and any future change to
-        // which records it destroys has to be made here, deliberately, rather than inherited from a
-        // constant in another package.
+        const ids = forgetIdsOf(input), query = ids === undefined ? requiredStringArg(input, "query") : `ids ${ids.join(", ")}`;
+        const userId = chatUserId(deps);
+        const context: ForgetToolContext = {
+          memory: deps.memory, shown, projectId: deps.workspaceId, agentId: deps.agentId, sessionId: activeSessionId(deps) ?? "", ...(userId !== undefined ? { userId } : {})
+        };
+        // `"off"` — PINNED ranking: the search only offers memories to choose from, it never decides what is erased (forget-tool.ts).
         // A search that fails (e.g. a refused read of a hard-linked document) is NOT an empty match list: the facts may
         // still be stored. The note is fixed and value-free (no error text, path or id).
-        let hits: unknown[];
+        let plan: ForgetPlan;
         try {
-          hits = (await deps.memory.search(scopedRecallQuery(deps, query, "off"))) as unknown[];
+          plan = ids !== undefined
+            ? await planForgetByIds(context, ids)
+            : await planForgetByQuery(context, query, (await deps.memory.search(scopedRecallQuery(deps, query, "off"))).map((hit) => hit.record));
         } catch (error) {
           return { ok: false, forgotten: 0, proof: [], note: memoryFileProblem(error)?.text ?? "could not read memory; nothing was forgotten" };
         }
-        // Cap at the top matches so a fuzzy query can't wipe the whole store in one call.
-        const matches = hits.flatMap((hit) => { const id = resultId(hit); return id !== undefined ? [{ id, record: resultRecord(hit, id) }] : []; }).slice(0, 5);
-        const deleted: MemoryRecord[] = []; let forgotten: { hash: string; verified: boolean; mediaFiles?: JsonObject[] }[] = []; const unverified = new Set<ForgetUnverifiedCause>(); // the value-free causes of the receipts that are not verified
-        const failed: { id: string; reason: string }[] = [];
-        for (const { id, record } of matches) {
+        if (plan.answer !== undefined) return plan.answer;
+        let forgotten: { hash: string; verified: boolean; mediaFiles?: JsonObject[] }[] = []; const unverified = new Set<ForgetUnverifiedCause>(); // the value-free causes of the receipts that are not verified
+        const failed: { id: string; reason: string }[] = [...plan.refused], erased: MemoryRecord[] = [];
+        for (const record of plan.targets) {
           try {
-            const receipt = await verifiablyDeleteMemory(unfilteredChatMemory(deps.memory), id, { reason: `user 'forget' request: ${query}` });
-            if (receipt.deleted) { deleted.push(record); forgotten.push({ hash: receipt.contentSha256 ?? "", verified: receipt.verified }); for (const cause of forgetUnverifiedCausesOf(receipt)) unverified.add(cause); }
-            else failed.push({ id, reason: "the store did not delete the record" });
+            const receipt = await verifiablyDeleteMemory(unfilteredChatMemory(deps.memory), record.id, { reason: `user 'forget' request: ${query}` });
+            if (receipt.deleted) { erased.push(record); forgotten.push({ hash: receipt.contentSha256 ?? "", verified: receipt.verified }); for (const cause of forgetUnverifiedCausesOf(receipt)) unverified.add(cause); }
+            else failed.push({ id: record.id, reason: await notDeletedReason(unfilteredChatMemory(deps.memory), record.id) });
           } catch (error) {
-            failed.push({ id, reason: error instanceof Error ? error.message : String(error) });
+            failed.push({ id: record.id, reason: error instanceof Error ? error.message : String(error) });
           }
         }
-        const files = await eraseForgottenFiles(deleted, deps.memory, deps.files);
+        const files = await eraseForgottenFiles(erased, deps.memory, deps.files);
         if ([...files.receipts.values()].flat().some((file) => file.erased !== true)) unverified.add("original file kept"); if (files.copyLines.length > 0) unverified.add("shared brain copy kept");
         forgotten = forgotten.map((item, index) => {
-          const { id } = deleted[index]!, mediaFiles = files.receipts.get(id);
+          const { id } = erased[index]!, mediaFiles = files.receipts.get(id);
           return { ...item, verified: item.verified && !files.kept.has(id), ...(mediaFiles !== undefined ? { mediaFiles } : {}) };
         });
+        const stillStored = await stillStoredCopies(context, erased), rest =
+          `${stillStored.length > 0 ? FORGET_STILL_STORED_NOTE : ""}${files.copyLines.length > 0 ? ` Tell them this too: ${files.copyLines.map((line) => line.trim()).join("; ")}` : ""}`;
+        const done = { forgotten: forgotten.length, erased: erased.map((record) => record.content), proof: forgotten, ...(stillStored.length > 0 ? { stillStored } : {}) };
         if (failed.length > 0) {
           return {
-            ok: false,
-            forgotten: forgotten.length,
-            proof: forgotten,
-            failed,
-            note: `${failed.length} matching fact(s) are STILL STORED: the delete failed. Do not say they were forgotten.`
+            ok: false, ...done, failed,
+            note: `${failed.every((item) => item.reason === ALREADY_GONE) ? `NOT erased by this call: ${failed.length}, no longer stored; something else has already erased it.` : `NOT erased: ${failed.length}. The reasons are in failed; unless a reason says that it is gone, that memory is STILL STORED. Only the texts in erased are forgotten.`}${rest}`
           };
         }
-        return { ok: true, forgotten: forgotten.length, proof: forgotten, note: forgotten.length > 0 ? `${forgetErasedNote(unverified)}${files.copyLines.length > 0 ? ` Tell them this too: ${files.copyLines.map((line) => line.trim()).join("; ")}` : ""}` : "nothing matched" };
+        return { ok: true, ...done, note: `${forgetErasedNote(unverified)}${rest}` };
       }
     })
   ];
@@ -518,7 +519,7 @@ import { MEMORY_SUPERSEDES_METADATA_KEY } from "@omega/core";
 import { localRefusal } from "./query-terms.js";
 
 /** What recall tells the model when it found facts: how to correct one (a tool result, not the system prompt). */
-export const RECALL_CORRECTION_NOTE = "To correct one of these facts, call remember with the new fact and its id in replaces.";
+export const RECALL_CORRECTION_NOTE = "To correct one of these facts, call remember with the new fact and its id in replaces. To forget one, call forget with its id in ids.";
 /** The refusal of a `replaces` id that names no fact of this user in this project. */
 export const MEMORY_REPLACES_NOT_FOUND = "MEMORY_REPLACES_NOT_FOUND" as const;
 

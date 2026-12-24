@@ -197,10 +197,10 @@ export interface ForgetRestoreReport {
 
 /**
  * Preview the exact records `/forget <query>` will erase without deleting anything.
- * Direct targets match `/recall`'s exact lexical predicate; derived records are included only when
- * at least one direct user-fact matched, the derived record references an erased fact id or carries
- * the fact's content (see {@link derivedRecordCarriesFact}), AND it matches the query under the same
- * recall matcher so `/forget` never deletes records `/recall` would not surface.
+ * Direct targets hold every word of the query (see {@link recordMatchesForgetQuery}); derived records are included
+ * only when at least one direct user-fact matched, the derived record references an erased fact id or carries
+ * the fact's content (see {@link derivedRecordCarriesFact}), AND it matches the query too, so `/forget` never
+ * deletes records `/recall` would not surface.
  */
 export async function planForgetTargets(
   store: MemoryStore,
@@ -211,13 +211,15 @@ export async function planForgetTargets(
   if (needle.length === 0) return { direct: [], derived: [], all: [] };
   const direct = await findForgetTargets(store, needle, ctx);
   const directIds = new Set(direct.map((record) => record.id));
+  // A lesson says the fact in its own words, so half of an English query is enough for it; the small words of other languages are not known.
+  const derivedMatches = /^[\x00-\x7f]*$/u.test(needle) ? recordMatchesRecallQuery : recordMatchesForgetQuery;
   const derived =
     direct.length === 0
       ? []
       : (await listProjectMemoryRecords(store, ctx)).filter((record) => {
           if (directIds.has(record.id) || isUserFactRecord(record)) return false;
           if (recordReferencesAnyId(record, directIds)) return true;
-          if (!recordMatchesRecallQuery(record, needle)) return false;
+          if (!derivedMatches(record, needle)) return false;
           return direct.some((erasedFact) => derivedRecordCarriesFact(record, erasedFact));
         });
   return { direct, derived, all: [...direct, ...derived] };
@@ -405,7 +407,7 @@ function contentTerms(text: string): string[] {
   return (text.match(/[a-z0-9]+/gu) ?? []).filter((term) => term.length >= 3 && !RECALL_STOPWORDS.has(term));
 }
 
-function recordReferencesAnyId(record: MemoryRecord, ids: ReadonlySet<string>): boolean {
+export function recordReferencesAnyId(record: MemoryRecord, ids: ReadonlySet<string>): boolean {
   if (ids.size === 0 || record.metadata === undefined || record.metadata === null) return false;
   const serialized = JSON.stringify(record.metadata);
   for (const id of ids) {
@@ -430,8 +432,8 @@ export async function findForgetTargets(
 ): Promise<readonly MemoryRecord[]> {
   const needle = query.trim();
   if (needle.length === 0) return [];
-  // Use the exact same lexical matcher as `/recall` (`recordMatchesRecallQuery`) so `/forget`
-  // never erases unrelated facts that `store.search` returned solely on recency or importance.
+  // `/recall` shows what holds half of the words; an erase takes only what holds them all, so `/forget`
+  // never erases facts about something else, nor ones `store.search` returned solely on recency or importance.
   if (typeof store.search === "function") {
     try {
       const hits = await store.search({
@@ -442,7 +444,7 @@ export async function findForgetTargets(
       });
       const matched = hits
         .map((hit) => hit.record)
-        .filter((record) => isUserFactRecord(record) && recordBelongsToProject(record, ctx) && !hasOtherOwner(record, ownField(ctx, "userId")) && recordMatchesRecallQuery(record, needle))
+        .filter((record) => isUserFactRecord(record) && recordBelongsToProject(record, ctx) && !hasOtherOwner(record, ownField(ctx, "userId")) && recordMatchesForgetQuery(record, needle))
         .slice(0, FORGET_MAX_MATCHES);
       if (matched.length > 0) {
         return matched;
@@ -452,7 +454,7 @@ export async function findForgetTargets(
     }
   }
   return (await listProjectMemoryRecords(store, ctx))
-    .filter((record) => isUserFactRecord(record) && !hasOtherOwner(record, ownField(ctx, "userId")) && recordMatchesRecallQuery(record, needle))
+    .filter((record) => isUserFactRecord(record) && !hasOtherOwner(record, ownField(ctx, "userId")) && recordMatchesForgetQuery(record, needle))
     .slice(0, FORGET_MAX_MATCHES);
 }
 
@@ -463,15 +465,15 @@ const RECALL_STOPWORDS = new Set([
 ]);
 
 /** SC-008 — require genuine lexical overlap so recency/importance-scored session rows never surface as false `/recall` matches. */
-function recordMatchesRecallQuery(record: MemoryRecord, query: string): boolean {
-  const lowerNeedle = query.trim().toLowerCase();
+export function recordMatchesRecallQuery(record: MemoryRecord, query: string): boolean {
+  const lowerNeedle = query.trim().normalize("NFC").toLowerCase();
   if (lowerNeedle.length === 0) return false;
   const tagText = Array.isArray(record.tags) ? record.tags.join(" ") : "";
-  const haystack = `${record.content} ${tagText}`.toLowerCase();
+  const haystack = `${record.content} ${tagText}`.normalize("NFC").toLowerCase();
   if (haystack.includes(lowerNeedle)) {
     return true;
   }
-  const rawTerms = lowerNeedle.match(/[a-z0-9]+/gu) ?? [];
+  const rawTerms = wordsOf(lowerNeedle);
   const terms = rawTerms.filter((term) => term.length >= 2 && !RECALL_STOPWORDS.has(term));
   const effective = terms.length > 0 ? terms : rawTerms;
   if (effective.length === 0) {
@@ -482,6 +484,31 @@ function recordMatchesRecallQuery(record: MemoryRecord, query: string): boolean 
     return matched === effective.length;
   }
   return matched >= Math.ceil(effective.length * 0.5);
+}
+
+/** Scripts written without spaces: a word there stands inside a longer run, so it has no edge to look for. */
+const UNSPACED = "[\\p{scx=Han}\\p{scx=Hira}\\p{scx=Kana}\\p{scx=Thai}\\p{scx=Laoo}\\p{scx=Khmr}\\p{scx=Mymr}]";
+const SPACED_CHARACTER = `(?!${UNSPACED})[\\p{L}\\p{M}\\p{N}]`;
+
+/**
+ * Whether an erase request means this record: it holds the query as one piece, or every word of it as a whole word, in any
+ * order. An English word also counts with a plural ending. Only the small English words of {@link RECALL_STOPWORDS}, "a", "I"
+ * and the "s" of "user's" may be missing: those of other languages are not known, so they must be there like any word.
+ */
+export function recordMatchesForgetQuery(record: MemoryRecord, query: string): boolean {
+  const piece = query.trim().normalize("NFC");
+  if (piece.length === 0) return false;
+  const haystack = `${record.content} ${Array.isArray(record.tags) ? record.tags.join(" ") : ""}`.normalize("NFC").toLowerCase();
+  if (haystack.includes(piece.toLowerCase())) return true;
+  const words = (piece.match(/[\p{L}\p{M}\p{N}]+/gu) ?? [])
+    .filter((word) => !["a", "i", "I", "s"].includes(word))
+    .map((word) => word.toLowerCase())
+    .filter((word) => !RECALL_STOPWORDS.has(word));
+  const unspaced = (character: string | undefined): boolean => new RegExp(UNSPACED, "u").test(character ?? "");
+  return words.length > 0 && words.every((word) => new RegExp(
+    (unspaced([...word][0]) ? "" : `(?<!${SPACED_CHARACTER})`) + word + (/^[a-z]{3,}$/u.test(word) ? "(?:e?s)?" : "")
+      + (unspaced([...word].at(-1)) ? "" : `(?!${SPACED_CHARACTER})`), "u"
+  ).test(haystack));
 }
 
 export async function searchProjectMemoryRecords(
@@ -598,5 +625,20 @@ export function userScopedQuery<S extends string>(
 export async function countForgetMatchesOfNamedUsers(store: MemoryStore, query: string, ctx: Pick<MemoryProjectScope, "projectId" | "userId">): Promise<number> {
   const needle = query.trim();
   if (needle.length === 0) return 0;
-  return countNamedUserRecords(store, ownField(ctx, "userId"), (record) => ownField(record, "workspaceId") === ctx.projectId && recordMatchesRecallQuery(record, needle));
+  return countNamedUserRecords(store, ownField(ctx, "userId"), (record) => ownField(record, "workspaceId") === ctx.projectId && recordMatchesForgetQuery(record, needle));
+}
+
+/** The words of a text in any script, in lower case: runs of letters, marks and digits. */
+function wordsOf(text: string): string[] {
+  return text.normalize("NFC").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+}
+
+/**
+ * Whether two texts say the same, letter by letter: only the case of the first letter, the spacing and one full stop at the end
+ * may differ. Every other sign counts: "C#" is not "C++", and "is allergic" is not "is not allergic".
+ */
+export function isSameText(left: string, right: string): boolean {
+  const plain = (text: string): string =>
+    text.normalize("NFC").replace(/\s+/gu, " ").trim().replace(/ ?[.。।۔｡．]$/u, "").replace(/^\p{L}/u, (letter) => letter.toLowerCase());
+  return plain(left) === plain(right);
 }

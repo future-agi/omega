@@ -12,7 +12,7 @@
 import type { JsonObject } from "@omega/core";
 import { taskTreeResultPresentation } from "./task-tree-result-presentation.js";
 import { forgeToolCardSummary } from "../forge-surface.js";
-import { isRefusedLookup } from "./tool-result-status.js";
+import { forgetCardSummary } from "../status-tool-card-summary.js"; import { isRefusedLookup } from "./tool-result-status.js";
 import { orchestrationScriptGateRefusal, orchestrationScriptOutcomeLines } from "../orchestration-script-outcome.js";
 import { releasedWorktreeContinuation } from "../background-continue-presentation.js";
 
@@ -89,7 +89,7 @@ export function summarizeToolResult(name: string, content: unknown, ok = true): 
     }
     if (ok && typeof content === "string" && content.length > 0) return firstLine(content, 50);
   }
-
+  if (n === "forget" && isObj(content)) { const line = forgetCardSummary(content as JsonObject); if (line !== undefined) return line; } // also of a failed call: a part may be erased
   if (ok === false) {
     // A script the approval gate refused records `{ approval: "rejected", reason: "<code>: <reason>" }`.
     const refusal = orchestrationScriptGateRefusal(name, content);

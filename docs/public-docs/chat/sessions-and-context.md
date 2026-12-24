@@ -100,6 +100,8 @@ The context options decide what else rides along. Files you pin with `/add` go w
 
 In the local full-screen TUI, `/learn` and `/correct` submit text as a model message, not a direct convention write. In line mode (`--no-tui`), `/learn` and `/correct` can save project conventions when learning is on; `--no-learning` disables that storage, not all memory. Later recall is not guaranteed. In both surfaces, `/audit <id>` inspects a record; `/rollback <id> --dry-run` previews convention removal without deleting it. Omit `--dry-run` to request removal.
 
+Ask the agent to forget something and it reads the closest memories, erases the ones it picks by id, or asks you which you mean. A search never decides what is erased. The card names each erased memory in its own words. This erase is final; `/forget <what>` shows a preview first and can be undone in the same session. `/forget` takes only memories that hold every word you name (small English words such as "the" do not count), or your words as one piece; `/recall` also shows those that hold half of them.
+
 <details><summary>Source</summary>
 
 The commands, aliases and usage lines are the chat's own registry, printed by `/commands --all --json` ([Slash commands](slash-commands.md)). `--continue` resolves before the surface starts, `packages/cli/src/chat-command.ts:664-690`. The pressure thresholds are in `packages/cli/src/chat/auto-compaction.ts`.

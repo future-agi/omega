@@ -192,7 +192,7 @@ describe("chat memory tools", () => {
     await remember.execute({ fact: "The user's API key hint is hunter2" }, ctx);
     expect((await memory.list("workspace")).some((r) => r.content.includes("hunter2"))).toBe(true);
 
-    const out = (await forget.execute({ query: "API key hint hunter2" }, ctx)) as { forgotten: number; proof: { hash: string; verified: boolean }[] };
+    const out = (await forget.execute({ query: "The user's API key hint is hunter2" }, ctx)) as { forgotten: number; proof: { hash: string; verified: boolean }[] };
     expect(out.forgotten).toBeGreaterThan(0);
     expect(out.proof[0]!.verified).toBe(true);      // re-read confirmed absent
     expect(out.proof[0]!.hash, "an in-memory store has no data key to key a digest with, so the proof carries none").toBe("");
@@ -213,7 +213,7 @@ describe("chat memory tools", () => {
     const remember = tools.find((t) => t.name === "remember")!;
     const forget = tools.find((t) => t.name === "forget")!;
     await remember.execute({ fact: "The user's locker code is 4417" }, {} as never);
-    const out = (await forget.execute({ query: "locker code 4417" }, {} as never)) as { ok: boolean; forgotten: number; failed: { reason: string }[]; note: string };
+    const out = (await forget.execute({ query: "The user's locker code is 4417" }, {} as never)) as { ok: boolean; forgotten: number; failed: { reason: string }[]; note: string };
     expect(out.ok).toBe(false);
     expect(out.forgotten).toBe(0);
     expect(out.failed[0]!.reason).toContain("backend offline");

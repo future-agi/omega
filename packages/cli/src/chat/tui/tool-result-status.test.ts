@@ -26,6 +26,14 @@ describe("deriveToolResultState", () => {
   });
 });
 
+describe("a forget that asks which memory is meant", () => {
+  it("is no failed card, while a forget that could not erase is one", () => {
+    const asks = { ok: false, forgotten: 0, proof: [], reason: "which_memory", closest: [] };
+    expect(deriveToolResultState({ name: "forget", ok: true, content: asks })).toBe("ok");
+    expect(deriveToolResultState({ name: "forget", ok: true, content: { ok: false, forgotten: 0, proof: [], failed: [{ id: "m1", reason: "offline" }] } })).toBe("failed");
+  });
+});
+
 describe("DX8-REVIEW-COR-01 structured receipt authority", () => {
   it.each(["shell", "terminal_exec", "mcp__shell"])("uses the %s exit code, not quoted stdout or its summary", (name) => {
     const tool: TuiToolCard = {
