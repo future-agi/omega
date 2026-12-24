@@ -1,5 +1,8 @@
+import { lstat } from "node:fs/promises";
+import path from "node:path";
 import { classifyGitRunFailure, type ReviewDiffFailureCause } from "./git-diff-failure.js";
-import { execGit } from "./git-exec.js";
+import { eachWithGit, execGit } from "./git-exec.js";
+import { CHANGED_NAMES_OPTIONS, type chatDiffPathspecs } from "./diff-exclusions.js";
 
 /**
  * Git-diff presets for `/review` (and `/code-review`). A premium code-review surface lets the operator
@@ -73,6 +76,8 @@ export interface ReviewDiffResult {
   readonly diff?: string;
   /** `git diff --stat` summary line count: files changed / insertions / deletions. */
   readonly stat?: { readonly files: number; readonly insertions: number; readonly deletions: number };
+  /** One line for the reader of the diff when it does not hold every new file. */
+  readonly leftOut?: string;
   readonly reason?: string;
 }
 
@@ -92,13 +97,102 @@ const defaultGitRunner: GitRunner = (args, cwd) =>
     timeoutMs: 5_000,
     // A real working-tree diff can be many MB; a 1 MB cap would wrongly trip the fail-soft fallback
     // (caught in dogfood: a 132k-line diff fell back to freeform).
-    maxBufferBytes: 64 * 1024 * 1024
+    maxBufferBytes: 64 * 1024 * 1024,
+    // `git diff --no-index` returns 1 when it finds differences, but stdout is still the diff we need.
+    ...(args.includes("--no-index") ? { allowedExitCodes: [1] } : {})
   });
+
+const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
+function uncommittedGitArgs(): readonly string[] {
+  return ["diff", "HEAD"];
+}
+
+function untrackedDiffArgs(path: string): readonly string[] {
+  return ["diff", "--no-index", "--no-ext-diff", "--", "/dev/null", path];
+}
+
+const UNTRACKED_FILES: readonly string[] = ["ls-files", "--others", "--exclude-standard", "-z"];
+
+/** New files git does not track are read one by one, so a diff takes at most this many, and this much of them. */
+const NEW_FILES_MAX = 200;
+const NEW_FILES_MAX_MB = 8;
+/** No further new file is read after this long. */
+const NEW_FILES_TIME_MS = 30_000;
+
+interface UncommittedDiff {
+  readonly diff: string;
+  readonly leftOut?: string;
+}
+
+/**
+ * Add the files Git has not tracked yet to a working-tree diff for the person's own screen; `leftOut` says how many are
+ * missing from it, and why. `pathspecs` marks a diff for a model: that one holds tracked changes only, and `leftOut`
+ * says how many new files, without the protected ones, are not in it.
+ */
+async function includeUntrackedDiffs(
+  workspaceRoot: string,
+  trackedDiff: string,
+  run: GitRunner,
+  pathspecs: typeof chatDiffPathspecs | undefined
+): Promise<UncommittedDiff> {
+  let rawPaths: string;
+  try {
+    const leftOut = await pathspecs?.(workspaceRoot, async (matching) => run([...UNTRACKED_FILES, "--full-name", "--", ...matching], workspaceRoot));
+    rawPaths = await run([...UNTRACKED_FILES, ...(leftOut === undefined ? [] : ["--", ...leftOut])], workspaceRoot);
+  } catch {
+    return { diff: trackedDiff, leftOut: pathspecs === undefined ? "New files left out: git could not list them." : "New files are not in this review: git could not list them." };
+  }
+  if (!rawPaths.includes("\0")) return { diff: trackedDiff };
+  const found = rawPaths.split("\0").filter((file) => file.length > 0);
+  if (pathspecs !== undefined) return { diff: trackedDiff, leftOut: newFilesNotReviewed(found.length) };
+  const chosen: string[] = [];
+  let bytes = 0;
+  for (const file of found) {
+    if (chosen.length >= NEW_FILES_MAX) break;
+    // Git says itself what is wrong with a file that has no size here.
+    const size = await lstat(path.join(workspaceRoot, file)).then((stats) => stats.size, () => 0);
+    if (bytes + size > NEW_FILES_MAX_MB * 1024 * 1024) continue;
+    bytes += size;
+    chosen.push(file);
+  }
+  const until = Date.now() + NEW_FILES_TIME_MS;
+  const diffs = await eachWithGit(chosen, async (file) => {
+    if (Date.now() > until) return "";
+    try {
+      return await run(untrackedDiffArgs(file), workspaceRoot);
+    } catch {
+      return "";
+    }
+  });
+  const shown = diffs.filter((diff) => diff.length > 0);
+  const leftOut = newFilesLeftOut(found.length - chosen.length, chosen.length - shown.length);
+  return {
+    diff: [trackedDiff, ...shown].filter((diff) => diff.length > 0).join(trackedDiff.length > 0 ? "\n" : ""),
+    ...(leftOut !== undefined ? { leftOut } : {})
+  };
+}
+
+function newFilesNotReviewed(count: number): string {
+  return count === 1
+    ? "1 new file is not in this review; `git add -N <file>` puts it in."
+    : `${count} new files are not in this review; \`git add -N <file>\` puts one in.`;
+}
+
+function newFilesLeftOut(overLimit: number, unread: number): string | undefined {
+  const total = overLimit + unread;
+  if (total === 0) return undefined;
+  const why = [
+    ...(overLimit > 0 ? [`${overLimit} over the limit of ${NEW_FILES_MAX} files or ${NEW_FILES_MAX_MB} MB`] : []),
+    ...(unread > 0 ? [`${unread} that git could not read`] : [])
+  ];
+  return `${total} new file${total === 1 ? "" : "s"} left out: ${why.join(", ")}.`;
+}
 
 function gitArgsForScope(scope: ReviewScope): readonly string[] | undefined {
   switch (scope.mode) {
     case "uncommitted":
-      return ["diff", "HEAD"];
+      return uncommittedGitArgs();
     case "staged":
       return ["diff", "--cached"];
     case "base":
@@ -114,12 +208,14 @@ function gitArgsForScope(scope: ReviewScope): readonly string[] | undefined {
 
 /**
  * Compute the diff for a preset scope. `base` mode with no ref resolves the repo's default branch
- * (origin/HEAD → main → master). Fail-soft: any error returns `{ ok: false, reason }`.
+ * (origin/HEAD → main → master). Fail-soft: any error returns `{ ok: false, reason }`. `pathspecs`
+ * gives the git pathspecs of a diff; one for a model prompt leaves out chat's protected paths and new files.
  */
 export async function computeReviewDiff(
   workspaceRoot: string,
   scope: ReviewScope,
-  run: GitRunner = defaultGitRunner
+  run: GitRunner = defaultGitRunner,
+  pathspecs?: typeof chatDiffPathspecs
 ): Promise<ReviewDiffResult> {
   if (scope.mode === "freeform") {
     return { ok: false, cause: "no-scope", reason: "no diff scope" };
@@ -132,14 +228,18 @@ export async function computeReviewDiff(
     }
     effectiveScope = { ...scope, ref: base };
   }
-  const args = gitArgsForScope(effectiveScope);
+  const withPathspecs = async (diffArgs: readonly string[]): Promise<readonly string[]> => pathspecs === undefined ? diffArgs : [...diffArgs, "--", ...await pathspecs(workspaceRoot, async (matching) => run([...diffArgs, ...CHANGED_NAMES_OPTIONS, ...matching], workspaceRoot))];
+  const scopeArgs = gitArgsForScope(effectiveScope), args = scopeArgs && await withPathspecs(scopeArgs);
   if (args === undefined) {
     return { ok: false, cause: "missing-ref", reason: `scope '${scope.mode}' needs a ref` };
   }
   try {
-    const diff = await run(args, workspaceRoot);
+    const tracked = await run(args, workspaceRoot);
+    const { diff, ...rest }: UncommittedDiff = effectiveScope.mode === "uncommitted"
+      ? await includeUntrackedDiffs(workspaceRoot, tracked, run, pathspecs)
+      : { diff: tracked };
     const stat = computeStat(diff);
-    return { ok: true, command: `git ${args.join(" ")}`, diff, stat };
+    return { ok: true, command: `git ${args.join(" ")}`, diff, stat, ...rest };
   } catch {
     // In a newly initialized repository with no commits yet, HEAD is unborn: diff against git's empty tree.
     if (effectiveScope.mode === "uncommitted") {
@@ -153,10 +253,10 @@ export async function computeReviewDiff(
       if (!hasHead) {
         try {
           await run(["rev-parse", "--is-inside-work-tree"], workspaceRoot);
-          const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
-          const diff = await run(["diff", EMPTY_TREE], workspaceRoot);
+          const tracked = await run(await withPathspecs(["diff", EMPTY_TREE]), workspaceRoot);
+          const { diff, ...rest } = await includeUntrackedDiffs(workspaceRoot, tracked, run, pathspecs);
           const stat = computeStat(diff);
-          return { ok: true, command: `git diff ${EMPTY_TREE}`, diff, stat };
+          return { ok: true, command: `git diff ${EMPTY_TREE}`, diff, stat, ...rest };
         } catch {
           // Fall through to normal failure classification.
         }

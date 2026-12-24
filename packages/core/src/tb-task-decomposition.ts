@@ -503,7 +503,7 @@ function parseDecompositionResponse(
   onDiagnostic?: DecompositionDiagnosticSink
 ): TbTaskDecomposition {
   // Extract JSON from the response (model might wrap it in backticks)
-  const jsonMatch = /\{[\s\S]*\}/.exec(text);
+  const jsonMatch = /\{(?<!\{[\s\S]*?\{)[\s\S]*\}/.exec(text);
   if (jsonMatch === null) {
     return { mode: "single" };
   }
@@ -741,7 +741,7 @@ export async function decomposeTbTask(input: DecomposeTbTaskInput): Promise<TbTa
   try {
     const response = await generateViaStream(input.model, request, { stream: spendBudgetLedgerForProvider(input.model) === undefined });
     responseText = extractText(response);
-  } catch {
+  } catch (error) { notePlannerCallFailure(input.onDiagnostic, error);
     // Model error → fail-closed.
     return { mode: "single" };
   }
@@ -904,3 +904,4 @@ export function planSocietyDispatch(decomposition: TbTaskDecompositionSociety): 
 // Imported last (imports are hoisted) so the cited line numbers above are unchanged.
 import { spendBudgetLedgerForProvider } from "./spend-budget.js";
 import { generateViaStream } from "./streaming.js";
+import { notePlannerCallFailure } from "./planner-call-failure.js";

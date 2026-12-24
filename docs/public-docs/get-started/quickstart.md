@@ -87,7 +87,7 @@ pnpm build
 
 <!-- output-of: node packages/cli/dist/index.js --version -->
 ```text
-1.9.2
+1.9.3
 ```
 
 ## 2. Run the agent with no API key
@@ -168,7 +168,7 @@ OMEGA_TRACE_FILE=.omega/hello-trace.json node --import tsx examples/docs/get-sta
 node --import tsx examples/docs/get-started/show-trace.ts
 ```
 
-`show-trace.ts` prints the newest run in the file, one line per event, without the per-chunk stream events. The `Provider defaults: priority tier` line and the `Service tier: priority. Billed at OpenAI's priority rate` line below describe the defaults a real call to `openai:gpt-4o-mini` would use; this keyless run makes no request and is not charged. **Checkpoint:**
+`show-trace.ts` prints the newest run in the file, one line per event, without the per-chunk stream events. This keyless run makes no request and is not charged. **Checkpoint:**
 
 <!-- output-of: OMEGA_TRACE_FILE=.omega/hello-trace.json node --import tsx examples/docs/get-started/hello-no-key.ts > /dev/null && node --import tsx examples/docs/get-started/show-trace.ts -->
 ```text
@@ -176,19 +176,15 @@ run.started               agent weather-helper
 agent.contract.evaluated
 run.checkpointed
 model.requested           turn 0, 1 tool
-                          Provider defaults: priority tier
-                          - Service tier: priority. Billed at OpenAI's priority rate, above the model's standard rate. Turn off: providerDefaults: { serviceTier: false }
 model.responded           asks for a tool
 tool.started              get_weather
 tool.finished             get_weather ok=true
 model.requested           turn 1, 1 tool
-                          Provider defaults: priority tier
-                          - Service tier: priority. Billed at OpenAI's priority rate, above the model's standard rate. Turn off: providerDefaults: { serviceTier: false }
 model.responded           answers
 run.finished              1 tool result(s)
 ```
 
-Two model calls with one tool call between them: the loop from step 2, as the runtime recorded it. The indented line under each model call names the defaults the provider turned on and the option that turns them off; on Anthropic the count reads `1 tool + 2 server tools`, the web search and fetch tools counted apart from yours. [See your run](see-your-run.md) reads the same events in more depth, and opens the local web console.
+Two model calls with one tool call between them: the loop from step 2, as the runtime recorded it. `openai:gpt-4o-mini` carries no provider defaults. For a model that does, an indented line under each model call names the defaults the provider turned on and the option that turns them off; on Anthropic the count reads `1 tool + 2 server tools`, the web search and fetch tools counted apart from yours. [See your run](see-your-run.md) reads the same events in more depth, and opens the local web console.
 
 ## Run it on a real model
 
@@ -199,10 +195,10 @@ The agent stays the same. Only the command changes: set the vendor's key, and pa
 >
 > A model string also turns on billed defaults:
 >
-> - OpenAI: the priority service tier, and a reasoning summary on a reasoning model with an effort set.
+> - OpenAI: a reasoning summary on a reasoning model with an effort set. Calls run at the standard service tier; the faster, higher-priced one is sent only when you ask for it.
 > - Anthropic: the web search and fetch tools, one-hour cache writes, and context management (clearing old tool results, and a compaction pass on long prompts).
 >
-> The keyless trace in step 3 shows what a real call would carry: it replays `openai:gpt-4o-mini`, so its `Provider defaults` lines name the priority tier; other models carry other defaults. To turn them all off, add `providerDefaults: false` to the agent object `hello.ts` passes to `runAgent`. [First real model](first-real-model.md#billed-defaults) lists each default, what it costs and how to turn it off, and shows how to cap what a run may spend.
+> The keyless trace in step 3 shows what a real call would carry: it replays `openai:gpt-4o-mini`, which carries no default, so it has no `Provider defaults` lines; other models carry some. To turn them all off, add `providerDefaults: false` to the agent object `hello.ts` passes to `runAgent`. [First real model](first-real-model.md#billed-defaults) lists each default, what it costs and how to turn it off, and shows how to cap what a run may spend.
 
 <!-- tabs sync=provider -->
 <!-- tab: OpenAI -->

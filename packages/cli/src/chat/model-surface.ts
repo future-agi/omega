@@ -1,5 +1,8 @@
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
-import { parseAutoModelArgument } from "./auto-model-selector.js";
+import {
+  parseAutoModelArgument,
+  type AutoModelPerformance,
+} from "./auto-model-selector.js";
 import {
   chatRequestedModel,
   formatChatModelLabel,
@@ -15,7 +18,7 @@ import {
   type ChatProviderCredentialMode
 } from "./provider-catalog.js";
 import type { ChatCommandIo } from "./types.js";
-import { checkManagedModelPolicy, loadManagedSettings } from "./managed-settings.js";
+import { checkLoadedModelPolicy, loadManagedSettings } from "./managed-settings.js";
 import { canonicalizeModelAlias } from "../connect/model-aliases.js";
 import { vendorForBackend } from "../connect/vendor-metadata.js";
 import { modelIdTypedForBackend } from "../providers/typed-model-id.js";
@@ -36,6 +39,8 @@ export interface ChatModelReceipt {
   readonly generatedAt: string;
   readonly status: ChatModelReceiptStatus;
   readonly autoMode?: boolean;
+  /** Recent closed-loop results, grouped by model; present when auto mode is wired to a live tracker. */
+  readonly autoPerformance?: readonly AutoModelPerformance[];
   readonly picker: {
     readonly title: "Model picker";
     readonly currentLabel: string;
@@ -53,6 +58,8 @@ export interface ChatModelReceipt {
     readonly providerId: string;
     readonly backend: string;
     readonly switchable: boolean;
+    readonly contextWindow?: number;
+    readonly contextWindowSource?: string;
   };
   readonly requested?: {
     readonly model: string;
@@ -61,7 +68,7 @@ export interface ChatModelReceipt {
     readonly model: string;
     readonly provider: string;
     /** The raw runtime provider id (additive; may equal the model string for custom providers). */
-    readonly providerId: string;
+    readonly providerId: string; /** True once the choice is kept for the project: the next chat there starts on it. */ readonly savedForProject?: boolean;
   };
   readonly reason?: string;
   readonly safety: {
@@ -107,7 +114,7 @@ export interface ChatModelCatalogRow extends ChatModelCatalogEntry {
 }
 
 export type ChatModelSwitchResult =
-  | { readonly ok: true; readonly model: string; readonly providerId: string }
+  | { readonly ok: true; readonly model: string; readonly providerId: string; readonly savedForProject?: boolean }
   | { readonly ok: false; readonly reason: string };
 
 /**
@@ -129,9 +136,11 @@ export interface ModelSlashCommandInput {
   readonly getBackend: () => string;
   readonly isSwitchable: () => boolean;
   readonly switchModel: (target: string) => Promise<ChatModelSwitchResult>;
+  readonly getContextWindow?: () => { readonly tokens: number; readonly source: string };
   readonly autoModel?: {
     readonly get: () => boolean;
     readonly set: (enabled: boolean) => void;
+    readonly getPerformance?: () => readonly AutoModelPerformance[];
   };
   readonly catalog?: readonly ChatModelCatalogEntry[];
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
@@ -208,9 +217,7 @@ export function createModelSlashCommands<Ctx>(
         }
         const managed = loadManagedSettings(input.io.env ?? process.env);
         const canonicalTarget = canonicalManagedModelTarget(parsed.target, input.getBackend());
-        const managedModelCheck = managed.failClosed
-          ? { allowed: false, reason: "Model switching is blocked because managed settings failed closed." }
-          : checkManagedModelPolicy(managed.settings, canonicalTarget.model, canonicalTarget.provider);
+        const managedModelCheck = checkLoadedModelPolicy(managed, canonicalTarget.model, canonicalTarget.provider);
         if (!managedModelCheck.allowed) {
           writeOut(input.io, formatModelReceipt(buildModelReceipt(input, "failed", {
             requestedModel: parsed.target,
@@ -227,7 +234,7 @@ export function createModelSlashCommands<Ctx>(
         writeOut(input.io, formatModelReceipt(buildModelReceipt(input, switched.ok ? "switched" : "failed", {
           requestedModel: parsed.target,
           ...(switched.ok
-            ? { result: { model: switched.model, providerId: switched.providerId } }
+            ? { result: { model: switched.model, providerId: switched.providerId, ...(switched.savedForProject === true ? { savedForProject: true } : {}) } }
             : { reason: switched.reason })
         }), input.json || parsed.json, "model"));
       }
@@ -274,7 +281,7 @@ function buildModelReceipt(
   status: ChatModelReceiptStatus,
   extra: {
     readonly requestedModel?: string;
-    readonly result?: { readonly model: string; readonly providerId: string };
+    readonly result?: { readonly model: string; readonly providerId: string; readonly savedForProject?: boolean };
     readonly reason?: string;
     readonly includeCatalog?: boolean;
   } = {}
@@ -293,6 +300,9 @@ function buildModelReceipt(
     generatedAt: new Date().toISOString(),
     status,
     ...(input.autoModel !== undefined ? { autoMode: input.autoModel.get() } : {}),
+    ...(input.autoModel?.getPerformance !== undefined
+      ? { autoPerformance: input.autoModel.getPerformance() }
+      : {}),
     picker: {
       title: "Model picker",
       currentLabel: `${currentLabel} via ${backend}`,
@@ -308,7 +318,11 @@ function buildModelReceipt(
       provider: displayProvider(input.getProviderId(), input.getModel(), backend),
       providerId: input.getProviderId(),
       backend,
-      switchable
+      switchable,
+      ...(input.getContextWindow !== undefined ? {
+        contextWindow: input.getContextWindow().tokens,
+        contextWindowSource: input.getContextWindow().source
+      } : {})
     },
     ...(extra.requestedModel !== undefined ? { requested: { model: truncateText(extra.requestedModel, 180) } } : {}),
     ...(extra.result !== undefined
@@ -316,7 +330,7 @@ function buildModelReceipt(
           result: {
             model: extra.result.model,
             provider: displayProvider(extra.result.providerId, extra.result.model, backend),
-            providerId: extra.result.providerId
+            providerId: extra.result.providerId, ...(extra.result.savedForProject === true ? { savedForProject: true } : {})
           }
         }
       : {}),
@@ -438,6 +452,16 @@ function modelCatalogEntryFromProvider(entry: ChatProviderCatalogEntry): ChatMod
   };
 }
 
+function autoPerformanceLines(performance: readonly AutoModelPerformance[] | undefined): readonly string[] {
+  if (performance === undefined || performance.length === 0) return [];
+  return [
+    "    auto outcomes:",
+    ...performance.map((row) =>
+      `      ${row.model} (${row.vendor}) · ${row.turns} turns · success ${row.successRate}% · failed-verify ${row.failedVerifyRate}% · retry ${row.retryRate}%`,
+    ),
+  ];
+}
+
 function formatModelReceipt(receipt: ChatModelReceipt, json: boolean, label: "model" | "models"): string {
   if (json) {
     return `${JSON.stringify({ model: receipt })}\n`;
@@ -463,6 +487,7 @@ function formatModelReceipt(receipt: ChatModelReceipt, json: boolean, label: "mo
       `    switch    : ${receipt.picker.switchHint}`,
       `    auth      : ${receipt.picker.authHint}`,
       ...(receipt.workflow !== undefined ? [`    workflow  : ${formatWorkflowCockpitSummary(receipt.workflow)}`] : []),
+      ...autoPerformanceLines(receipt.autoPerformance),
       `    safety    : no model turn | no network call | no credential mutation | no secret output`,
       ...catalogLines,
       ""
@@ -475,10 +500,12 @@ function formatModelReceipt(receipt: ChatModelReceipt, json: boolean, label: "mo
     `    current   : ${formatChatModelLabel(receipt.current.model, receipt.current.requestedModel)}`,
     `    provider  : ${receipt.current.provider}`,
     `    backend   : ${receipt.current.backend}`,
+    ...(receipt.current.contextWindow !== undefined ? [`    context  : ${receipt.current.contextWindow} tokens (${receipt.current.contextWindowSource})`] : []),
     ...(receipt.autoMode !== undefined ? [`    auto      : ${receipt.autoMode ? "on" : "off"}`] : []),
     ...(receipt.requested !== undefined ? [`    requested : ${receipt.requested.model}`] : []),
-    ...(receipt.result !== undefined ? [`    switched  : ${receipt.result.model} / ${receipt.result.provider}`] : []),
+    ...(receipt.result !== undefined ? [`    switched  : ${receipt.result.model} / ${receipt.result.provider}${receipt.result.savedForProject === true ? " (saved for this project)" : ""}`] : []),
     ...(receipt.reason !== undefined ? [`    reason    : ${receipt.reason}`] : []),
+    ...autoPerformanceLines(receipt.autoPerformance),
     `    switch    : ${receipt.picker.switchHint}`,
     `    auth      : ${receipt.picker.authHint}`,
     ...(receipt.workflow !== undefined ? [`    workflow  : ${formatWorkflowCockpitSummary(receipt.workflow)}`] : []),
@@ -495,7 +522,7 @@ function modelWorkflowCockpit(input: ModelSlashCommandInput): ChatWorkflowCockpi
 
 function canonicalManagedModelTarget(target: string, backend: string): { readonly model: string; readonly provider?: string } {
   const vendor = vendorForBackend(backend);
-  if (vendor === undefined) return { model: target };
+  if (vendor === undefined) return backend === "echo" ? { model: target } : { model: target, provider: backend };
   const named = modelIdTypedForBackend(vendor, target); // the id line mode sends for it
   if (named !== undefined) return { model: named, provider: vendor };
   const separator = target.search(/[/:]/u);

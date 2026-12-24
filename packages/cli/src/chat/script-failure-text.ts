@@ -1,0 +1,190 @@
+/**
+ * What a failed turn prints when stdout is not a terminal. Scripts look for the text 1.9.0 printed there, so stdout keeps
+ * it, byte for byte. What a later version says better about the failure goes to stderr.
+ *
+ * The code from `hasStatus` to `failureIn190` is 1.9.0's own, copied. Leave it as it is: a new cause, a better fix or a
+ * better reading of a reply belongs in one-shot-turn-failure.ts and auth-error-hint.ts, which must not reach stdout here.
+ * Only the masking of secrets is today's. script-failure-text.test.ts holds what 1.9.0 printed.
+ */
+import { VENDOR_PROFILES } from "../connect/backend.js";
+import { ownField } from "../own-fields.js";
+import { isAuthError } from "./auth-error-hint.js";
+import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-window-full.js";
+import { CUT_ANSWER_HEADLINE, CUT_ANSWER_KEPT } from "./cut-answer.js";
+import { buildOneShotTurnFailure, type OneShotTurnFailureInput } from "./one-shot-turn-failure.js";
+import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
+import { writeBesideAnswer } from "./terminal-io.js";
+import { safeTuiDetailText } from "./tui/error-safety.js";
+import type { ChatCommandIo } from "./types.js";
+import { oneLine, truncateText, writeOut } from "./utils.js";
+
+/** A retry can not help a refused or expired credential, so that failure names the sign-in instead of /retry. */
+export const TURN_CREDENTIAL_REFUSED = "The provider refused your sign-in or key.";
+export const TURN_SIGN_IN_AGAIN =
+  "/login shows how to sign in again. Then `omega chat --continue` picks this session up.";
+
+function hasStatus(message: string, code: string): boolean {
+  return new RegExp(`(^|[^0-9])${code}([^0-9]|$)`).test(message);
+}
+
+const CREDENTIAL = [
+  "authentication_error",
+  "invalid authentication",
+  "invalid api key",
+  "unauthorized",
+  "invalid x-api-key",
+];
+const QUOTA = [
+  "usage_limit_reached",
+  "usage limit reached",
+  "usage limit has been reached",
+  "plan usage limit",
+  "insufficient_quota",
+  "insufficient quota",
+  "exceeded your current quota",
+  "quota exhausted",
+  "quota_exhausted",
+  "out of credit",
+  "credit balance",
+  "billing",
+  "payment required",
+];
+const RATE_LIMIT = [
+  "rate limit",
+  "rate-limit",
+  "rate_limit",
+  "too many requests",
+  "overloaded",
+  "service unavailable",
+  "temporarily unavailable",
+];
+const UNREACHABLE = [
+  "stream stalled",
+  "stalled while",
+  "econnrefused",
+  "econnreset",
+  "etimedout",
+  "enotfound",
+  "eai_again",
+  "epipe",
+  "fetch failed",
+  "socket hang up",
+  "network error",
+  "network timeout",
+  "network failure",
+  "timed out",
+];
+const NOT_FOUND =
+  /(^|[^0-9])404([^0-9]|$)|not[_ ]found|unknown model|no such model|does not exist|invalid model/iu;
+
+function causeIn190(message: string) {
+  const m = message.toLowerCase();
+  const says = (words: readonly string[], ...codes: readonly string[]) =>
+    words.some((word) => m.includes(word)) || codes.some((code) => hasStatus(m, code));
+  if (says(CREDENTIAL, "401")) return "credential";
+  if (says(QUOTA, "402")) return "quota";
+  if (says(RATE_LIMIT, "429", "503", "529")) return "rate-limit";
+  if (says(UNREACHABLE)) return "unreachable";
+  return NOT_FOUND.test(message) ? "model-not-found" : "other";
+}
+
+/** The reply on one line, with every key masked. */
+function detailIn190(message: string): string {
+  const shown = (text: string) =>
+    truncateText(safeTuiDetailText(text, Number.MAX_SAFE_INTEGER), 300);
+  const flat = oneLine(message);
+  // Only a line that ends with `}` can match; asked first, a long text without one takes no time.
+  const body = flat.endsWith("}") ? /(?:^|\s)(\d{3})\s*(\{.*\})\s*$/u.exec(flat) : null;
+  if (body?.[2] !== undefined) {
+    try {
+      const parsed = JSON.parse(body[2]) as {
+        error?: { message?: unknown } | string;
+        message?: unknown;
+      };
+      const text =
+        typeof parsed.error === "string" ? parsed.error : (parsed.error?.message ?? parsed.message);
+      if (typeof text === "string" && text.trim().length > 0)
+        return shown(`${body[1]} ${oneLine(text)}`);
+    } catch {
+      // Not JSON after all: the whole line below.
+    }
+  }
+  const stripped = flat.replace(/^Model provider \S+ failed:\s*/u, "");
+  return shown(stripped.length > 0 ? stripped : "the provider returned an empty error");
+}
+
+function fixIn190(input: OneShotTurnFailureInput): string {
+  const entry = chatProviderCatalogEntryForBackend(input.backend);
+  const backend = entry?.backend ?? input.backend?.trim().toLowerCase();
+  const name = backend ?? "the model backend";
+  const again = "then run this command again";
+  switch (causeIn190(input.message)) {
+    case "credential":
+      if (entry?.credential === "omega-connect")
+        return `${name} refused the key. Store a working one with \`omega login ${entry.backend} --api-key\`${entry.apiKeyEnv !== undefined ? ` (or set ${entry.apiKeyEnv})` : ""}, ${again}.`;
+      return entry?.credential === "service-account" && entry.apiKeyEnv !== undefined
+        ? `${name} refused the credential. Point ${entry.apiKeyEnv} at a service-account key file that can use this model, ${again}.`
+        : `${name} refused the credential. Fix it, ${again}.`;
+    case "model-not-found":
+      return backend === "ollama"
+        ? `Ollama has no model named "${input.model}". Download it with \`ollama pull ${input.model}\`, or pick one that \`ollama list\` shows, ${again}.`
+        : `${name} has no model named "${input.model}". \`omega models\` lists the model ids this install knows; run this command again with one of them.`;
+    case "unreachable":
+      return entry?.vendor !== undefined && VENDOR_PROFILES[entry.vendor].keyless === true
+        ? `Omega could not reach the ${name} server. Start it${backend === "ollama" ? " (`ollama serve`), or point OLLAMA_HOST at it" : ""}, ${again}.`
+        : `Omega could not reach ${name}. Check the network connection, ${again}.`;
+    case "rate-limit":
+      return `${name} is rate-limiting or overloaded. Wait a minute, ${again}.`;
+    case "quota":
+      return `The ${name} account is out of credit or quota. Add credit with the provider, ${again}.`;
+    default:
+      return `Fix the cause above, ${again}.`;
+  }
+}
+
+/** The failure as 1.9.0 described it. */
+function failureIn190(input: OneShotTurnFailureInput) {
+  const detail = detailIn190(input.message);
+  const fix = fixIn190(input);
+  const sessionId = ownField(input, "sessionId");
+  const saved =
+    sessionId === undefined
+      ? "  The message was not saved."
+      : `  The message is saved in session ${sessionId}. After the fix, \`${input.resume ?? `omega chat --session ${sessionId}`}\` reopens it.`;
+  const text = ["", `  ✗ The message failed: ${detail}`, `  Fix: ${fix}`, saved, ""].join("\n");
+  return { detail, fix, text };
+}
+
+/** A failed `-p` run, or a prompt given as an argument. `notRunning` names a local model server that refused the call. */
+export function writeOneShotFailureForScript(
+  io: ChatCommandIo,
+  input: OneShotTurnFailureInput,
+  notRunning?: string,
+): void {
+  const before = failureIn190(input);
+  const now = buildOneShotTurnFailure(input);
+  writeOut(io, before.text);
+  if (now.cause.kind === "connection-dropped") {
+    writeBesideAnswer(io, `\n  ${now.summary}\n  Cause: ${now.cause.detail}\n  Next: ${now.fix}\n`);
+    return;
+  }
+  const cause = notRunning ?? now.cause.detail;
+  if (cause !== before.detail) writeBesideAnswer(io, `  Cause: ${cause}\n`);
+  if (now.fix !== before.fix) writeBesideAnswer(io, `  Fix: ${now.fix}\n`);
+}
+
+/** A failed turn of a piped chat: what stderr adds to the lines on stdout. */
+export function writeTurnFailureBesideOutput(
+  io: ChatCommandIo,
+  input: { readonly message: string; readonly answerCut?: boolean },
+): void {
+  if (input.answerCut === true)
+    writeBesideAnswer(io, `  ${CUT_ANSWER_HEADLINE} ${CUT_ANSWER_KEPT}\n`);
+  else if (isContextWindowFullError(input.message))
+    writeBesideAnswer(
+      io,
+      `  This chat is longer than the model can read at once.\n  ${CONTEXT_WINDOW_FULL_FIX}\n`,
+    );
+  else if (isAuthError(input.message))
+    writeBesideAnswer(io, `  ${TURN_CREDENTIAL_REFUSED}\n  ${TURN_SIGN_IN_AGAIN}\n`);
+}

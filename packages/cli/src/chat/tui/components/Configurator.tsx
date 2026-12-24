@@ -1,8 +1,9 @@
-import { Box, Text, useInput } from "ink";
-import { useState } from "react";
+import { Box, Text } from "ink";
 import type { WithTheme } from "../types.js";
 import { modelPickerAction } from "./ModelPicker.js";
 import { truncateText } from "../../utils.js";
+import { useLiveState } from "../live-state.js";
+import { isListKey, usePickerInput } from "../picker-input.js";
 import { boundedOverlayWidth } from "./overlay-width.js";
 
 /**
@@ -64,9 +65,11 @@ export function configuratorInitialIndex(
 }
 
 export function Configurator({ theme, title, options, currentName, onPreview, onCommit, onCancel, maxRows, columns }: ConfiguratorProps) {
-  const [sel, setSel] = useState(() => configuratorInitialIndex(options, currentName));
+  const [sel, setSel, liveSel] = useLiveState(configuratorInitialIndex(options, currentName));
 
-  useInput((ch, key) => {
+  usePickerInput((ch, key, pasted) => {
+    if (pasted) return;
+    const sel = liveSel();
     const action = modelPickerAction(ch, key, sel, options.length);
     if (action.kind === "select") {
       // Enter on the highlight, or a digit jumping straight to the n-th row. `onCommit` applies the
@@ -74,6 +77,7 @@ export function Configurator({ theme, title, options, currentName, onPreview, on
       const picked = options[action.index];
       if (picked !== undefined) {
         onCommit(picked.name);
+        return "closed";
       }
     } else if (action.kind === "move") {
       const next = Math.min(Math.max(0, sel + action.delta), options.length - 1);
@@ -86,6 +90,9 @@ export function Configurator({ theme, title, options, currentName, onPreview, on
       }
     } else if (action.kind === "cancel") {
       onCancel();
+      return "closed";
+    } else if (!isListKey(ch)) {
+      return "drop"; // typed text is not for this list, and neither is the Enter that ends it
     }
   });
 

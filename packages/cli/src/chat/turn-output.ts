@@ -1,7 +1,8 @@
 import type { ClthFusionTelemetry, JsonObject, MemoryRecord, RunOutput } from "@omega/core";
+import type { ChatCompletionFileCheck } from "./completion-contract-surface.js";
 import { outputTruncationNotice } from "../output-truncation.js";
 import { renderAssistant, renderCostCard, renderWeaveCard } from "../chat-render.js";
-import { formatSocietyBudgetStops } from "./turn-cost.js";
+import { formatSocietyBudgetStops, type ChatSessionUsageBreakdown } from "./turn-cost.js";
 import { renderRecallStrip } from "../chat-recall-strip.js";
 import { learnedConventionRecord, renderLearnedCard } from "./learning-workflow.js";
 import { formatMemoryMaskedNotice, withMaskedMemoryWrites } from "./memory-masked-notice.js"; import { formatRememberSecretsNotice, toolSecretNoticeLines, type ToolSecretTraceEvent } from "./tool-secret-notice.js";
@@ -13,7 +14,7 @@ import {
   renderSentinelCard,
   toToolResultRecord
 } from "./stream-records.js";
-import { chatOutputColumns, indentSubsequentLines } from "./terminal-io.js";
+import { chatOutputColumns, indentSubsequentLines, isInteractiveChatIo, writeBesideAnswer } from "./terminal-io.js";
 import type {
   ChatCommandIo,
   ChatLearnedRecord,
@@ -21,6 +22,7 @@ import type {
   ChatToolCallRecord,
   ChatTurnRecord
 } from "./types.js";
+import type { ChatInitiator } from "./run-initiator.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 import { formatPostTurnActionFooter } from "./turn-actions-surface.js";
 import {
@@ -30,8 +32,9 @@ import {
 } from "./utils.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { formatSessionSearchClause, sessionSearchRecall } from "./session-search-recall-line.js";
 import { chatStyleFor } from "./theme.js"; import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-window-full.js";
-import { wrapReceiptLine } from "./tui/receipt-layout.js";
+import { wrapReceiptLine } from "./tui/receipt-layout.js"; import { TURN_CREDENTIAL_REFUSED, TURN_SIGN_IN_AGAIN, writeOneShotFailureForScript, writeTurnFailureBesideOutput } from "./script-failure-text.js"; import { ownField } from "../own-fields.js";
 import { reducedRunRefusalLine, type ReducedRunRefusal } from "./reduced-run-stop.js";
+import { commandsAfterLastEdit, formatCommandsAfterEdit } from "./commands-after-edit.js";
 
 const CHAT_INTERRUPTED_TURN_RECOVERY_COMMANDS = [
   "/retry",
@@ -64,14 +67,16 @@ export const CHAT_TURN_SETTLED_STATE_GUIDE = [
 export interface ChatSuccessfulTurnCost {
   readonly priced: boolean;
   readonly usd: number;
+  readonly usage?: ChatSessionUsageBreakdown | undefined;
 }
 
 export interface RenderFailedTurnOutputInput {
   readonly io: ChatCommandIo;
   readonly json: boolean;
   readonly turn: number;
-  readonly line: string;
-  readonly message: string;
+  readonly line: string; readonly sessionId?: string;
+  readonly message: string; /** What refused the call, when that is a model server of this computer: "nothing is listening at …". */ readonly notRunning?: string | undefined;
+  readonly initiator?: ChatInitiator;
   readonly attempt?: number;
   readonly maxAttempts?: number;
   /**
@@ -79,6 +84,8 @@ export interface RenderFailedTurnOutputInput {
    * shell commands that work (one-shot-turn-failure.ts) instead of the session's /retry recovery.
    */
   readonly oneShot?: Omit<OneShotTurnFailureInput, "message">;
+  /** True when the connection dropped after part of the answer arrived; that part is kept in the session. */
+  readonly answerCut?: boolean;
 }
 
 export interface ChatTurnFailureRecovery {
@@ -127,10 +134,14 @@ export interface RenderSuccessfulTurnOutputInput {
   readonly streamed: string;
   readonly turn: number;
   readonly line: string;
+  /** The live session id the `--json` record carries, so a script can continue the session. */
+  readonly sessionId?: string;
   readonly events: readonly JsonObject[];
   readonly run: RunOutput;
   readonly content: string;
+  readonly completionFileCheck?: ChatCompletionFileCheck;
   readonly toolCalls: readonly ChatToolCallRecord[];
+  readonly initiator?: ChatInitiator;
   readonly learned?: ChatLearnedRecord;
   /**
    * The records the chat wrote to memory itself this turn, outside the run: the project note `checkpointCompletedTurn`
@@ -161,6 +172,7 @@ export function buildTurnFailureRecovery(input: {
   readonly message: string;
   readonly attempt?: number;
   readonly maxAttempts?: number;
+  readonly answerCut?: boolean;
 }): ChatTurnFailureRecovery {
   const attempts = normalizeAttempt(input.attempt);
   const maxAttempts = normalizeMaxAttempts(input.maxAttempts, attempts);
@@ -169,7 +181,7 @@ export function buildTurnFailureRecovery(input: {
   return {
     protocol: "omega-chat-turn-failure-recovery/v0",
     status: "failed",
-    summary: "The session is still alive. Use /retry --json to preview the latest user request, or /retry to start a fresh model turn. Nothing reruns automatically.",
+    summary: input.answerCut === true ? `${CUT_ANSWER_HEADLINE} The part that arrived is kept in the session. ${CUT_ANSWER_NEXT} Nothing reruns automatically.` : "The session is still alive. Use /retry --json to preview the latest user request, or /retry to start a fresh model turn. Nothing reruns automatically.",
     failure: {
       detail: boundedFailureDetail(input.message),
       attempts,
@@ -204,43 +216,41 @@ export function buildTurnFailureRecovery(input: {
   };
 }
 
-/** A retry can not help a refused or expired credential, so that failure names the sign-in instead of /retry. */
-const TURN_CREDENTIAL_REFUSED = "  Turn failed. The provider refused your sign-in or key.";
-const TURN_REPLY_FORMAT = "  Turn failed. Claude's reply did not match the required format, so nothing in it was used.";
-const TURN_SIGN_IN_AGAIN = "  /login shows how to sign in again. Then `omega chat --continue` picks this session up.";
+const TURN_REPLY_FORMAT = "Claude's reply did not match the required format, so nothing in it was used.";
 
 export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void {
   if (input.oneShot !== undefined) {
-    const failure = buildOneShotTurnFailure({ ...input.oneShot, message: input.message });
-    writeOut(input.io, input.json
-      ? `${JSON.stringify({ turn: input.turn, input: input.line, error: input.message, recovery: failure })}\n`
-      : formatOneShotTurnFailure(failure));
+    const failed: OneShotTurnFailureInput = { ...input.oneShot, message: input.message, ...(input.answerCut === true ? { answerCut: true } : {}) };
+    if (input.json) writeOut(input.io, `${JSON.stringify({ turn: input.turn, input: input.line, sessionId: ownField(input, "sessionId"), ...(input.initiator !== undefined ? { initiator: input.initiator } : {}), error: input.message, stopReason: "failed", recovery: buildOneShotTurnFailure(failed) })}\n`);
+    else if (isInteractiveChatIo(input.io)) writeOut(input.io, formatOneShotTurnFailure(buildOneShotTurnFailure(failed)));
+    else writeOneShotFailureForScript(input.io, failed, input.notRunning);
     return;
   }
   const recovery = buildTurnFailureRecovery(input);
   if (input.json) {
     writeOut(input.io, `${JSON.stringify({
       turn: input.turn,
-      input: input.line,
-      error: input.message,
+      input: input.line, sessionId: ownField(input, "sessionId"),
+      ...(input.initiator !== undefined ? { initiator: input.initiator } : {}),
+      error: input.message, stopReason: "failed",
       recovery
     })}\n`);
     return;
   }
   const style = chatStyleFor(input.io);
   const columns = chatOutputColumns(input.io) ?? 80;
-  const full = isContextWindowFullError(input.message); const refused = !full && isAuthError(input.message); const secondary = [ // a full chat is named, with what to do; every other cause stays withheld
+  const script = !isInteractiveChatIo(input.io), full = !script && isContextWindowFullError(input.message); const refused = !script && !full && isAuthError(input.message); const secondary = [ // a full chat is named, with what to do; every other cause stays withheld
     ...(full ? [] : ["  Details withheld."]),
     `  State: ${formatFailureState(recovery.failure)}`
   ].flatMap((line) => wrapReceiptLine(line, columns)).map((line) => style.muted(line));
   writeOut(input.io, [
     "",
-    ...(refused || isReplyFormatError(input.message) ? wrapReceiptLine(refused ? TURN_CREDENTIAL_REFUSED : TURN_REPLY_FORMAT, columns) : ["  Turn failed."]),
-    ...(full ? ["  This chat is longer than the model can read at once.", `  ${CONTEXT_WINDOW_FULL_FIX}`] : [refused ? TURN_SIGN_IN_AGAIN : `  Use ${recovery.commands.previewRetry} to preview the last request.`]).flatMap((line) => wrapReceiptLine(line, columns))
+    ...(refused || isReplyFormatError(input.message) ? wrapReceiptLine(`  Turn failed. ${refused ? TURN_CREDENTIAL_REFUSED : TURN_REPLY_FORMAT}`, columns) : ["  Turn failed."]),
+    ...(input.answerCut === true && !script ? [`  ${CUT_ANSWER_HEADLINE} ${CUT_ANSWER_KEPT}`] : full ? ["  This chat is longer than the model can read at once.", `  ${CONTEXT_WINDOW_FULL_FIX}`] : [refused ? `  ${TURN_SIGN_IN_AGAIN}` : `  Use ${recovery.commands.previewRetry} to preview the last request.`]).flatMap((line) => wrapReceiptLine(line, columns))
       .map((line) => style.bold(line)),
     ...secondary,
     ""
-  ].join("\n"));
+  ].join("\n")); if (script) writeTurnFailureBesideOutput(input.io, input);
 }
 
 function boundedFailureDetail(message: string): string {
@@ -303,24 +313,34 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
     event.data !== null && typeof event.data === "object" ? Object.getOwnPropertyDescriptor(event.data, key)?.value : undefined;
   const failedMemoryWrites = (input.traceEvents ?? []).filter((event) => event.kind === "memory.write.failed" && typeof eventDatum(event, "scope") === "string");
   const failedWriteReason = (events: readonly ToolSecretTraceEvent[]): string =>
-    events.some((event) => /lock|lease|busy/i.test(String(eventDatum(event, "error") ?? ""))) ? "the project is busy" : "write failed";
+    events.some((event) => memoryFolderRefused(String(eventDatum(event, "error") ?? ""))) ? "its folder is not writable" : events.some((event) => /lock|lease|busy/i.test(String(eventDatum(event, "error") ?? ""))) ? "the project is busy" : events.some((event) => String(eventDatum(event, "error") ?? "").includes("memory file is read-only")) ? "the memory file is only read" : events.some((event) => /memory file is held|nothing is saved in it|nothing in it was changed/u.test(String(eventDatum(event, "error") ?? ""))) ? "the memory file is held" : "write failed";
   const failedSessionWrites = failedMemoryWrites.filter((event) => eventDatum(event, "scope") === "session");
   const failedProjectWrites = failedMemoryWrites.filter((event) => eventDatum(event, "scope") !== "session");
   const effectiveMemoryWarning = input.memoryWarning ?? (failedProjectWrites.length > 0 ? `not saved to project memory: ${failedWriteReason(failedProjectWrites)}` : undefined);
   const sessionMemoryWarning = failedSessionWrites.length > 0 ? `not saved to session memory: ${failedWriteReason(failedSessionWrites)}` : undefined;
   const effectiveSessionWarning = [input.sessionWarning, sessionMemoryWarning].filter((text) => text !== undefined).join("; ") || undefined;
+  const afterEdit = commandsAfterLastEdit(input.run.toolResults, input.toolCalls); const sessionId = ownField(input, "sessionId");
   if (input.json) {
     const record: ChatTurnRecord = {
       turn: input.turn,
       input: input.line,
+      ...(input.initiator !== undefined ? { initiator: input.initiator } : {}),
       events: input.events,
       content: input.content,
+      ...(input.completionFileCheck !== undefined ? { completionFileCheck: input.completionFileCheck } : {}),
       ...(input.run.outputTruncation !== undefined ? { outputTruncation: input.run.outputTruncation } : {}),
       ...(input.run.verifyGate !== undefined ? { verifyGate: input.run.verifyGate } : {}),
+      ...(sessionId !== undefined ? { sessionId } : {}),
+      ...(afterEdit !== undefined ? { commandsAfterLastEdit: afterEdit } : {}),
       runId: input.run.id,
       traceId: input.run.traceId,
       toolCalls: input.toolCalls,
       toolResults: input.run.toolResults.map(toToolResultRecord),
+      // Lead-only sessions keep the turn record as it was; the breakdown appears once a side call ran.
+      ...(input.sessionCost.usage !== undefined && Object.values(input.sessionCost.usage.side).some((bucket) => bucket.requests > 0)
+        ? { sessionUsage: input.sessionCost.usage }
+        : {}),
+      stopReason: input.run.stopReason ?? "completed",
       ...(input.sentinelRecord !== undefined ? { sentinel: input.sentinelRecord } : {}),
       ...(input.learned !== undefined ? { learned: input.learned } : {}),
       ...(input.workflowReceipt !== undefined ? { workflow: input.workflowReceipt } : {}),
@@ -336,12 +356,17 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
   }
 
   renderAssistantReply(input);
+  if (input.completionFileCheck?.notice !== undefined) {
+    for (const line of input.completionFileCheck.notice.split("\n")) writeBesideAnswer(input.io, `  ${line}\n`);
+  }
   const truncationNotice = outputTruncationNotice(input.run);
   if (truncationNotice) writeOut(input.io, `\n${truncationNotice}\n`);
+  if (afterEdit !== undefined && input.io.oneShot === true) writeBesideAnswer(input.io, `  ${sanitizeExternalTerminalText(formatCommandsAfterEdit(afterEdit))}\n`);
+  if (input.run.stopReason === "turn_limit") writeBesideAnswer(input.io, "  stopped: the turn used every round --max-turns allows; raise --max-turns to give it more\n");
   if (input.refused !== undefined && input.refused.length > 0) writeOut(input.io, reducedRunRefusalLine(input.refused));
   for (const notice of toolSecretNoticeLines(input.run, input.traceEvents ?? [], 2)) writeOut(input.io, `  ${notice}\n`); renderMemoryMaskedNotice(input, memoriesMasked); const remembered = formatRememberSecretsNotice(input.run.toolResults); if (remembered !== undefined) writeOut(input.io, `  ${remembered}\n`);
-  if (effectiveMemoryWarning !== undefined) writeOut(input.io, `  ${effectiveMemoryWarning}\n`);
-  if (effectiveSessionWarning !== undefined) writeOut(input.io, `  ${effectiveSessionWarning}\n`);
+  writeNotSaved(input.io, effectiveMemoryWarning);
+  writeNotSaved(input.io, effectiveSessionWarning);
   renderRecallCards(input);
   renderRecoveryCard(input);
   renderContextRotCards(input);
@@ -500,7 +525,7 @@ function renderCost(input: RenderSuccessfulTurnOutputInput): void {
     return;
   }
   const cardColor = input.io.color ?? (input.isTty && process.env.NO_COLOR === undefined);
-  writeOut(
+  if (!scriptWithoutUsage(input, usage)) writeOut(
     input.io,
     `  ${renderCostCard(usage, {
       color: cardColor,
@@ -520,3 +545,24 @@ function renderSentinel(input: RenderSuccessfulTurnOutputInput): void {
     writeOut(input.io, renderSentinelCard(input.sentinelRecord, { recommendation: input.io.oneShot !== true }));
   }
 }
+/** A script's turn whose model server reported no usage: 1.9.0 printed no usage line for it, and zeros would be made up. */
+function scriptWithoutUsage(input: RenderSuccessfulTurnOutputInput, usage: { readonly inputTokens?: number; readonly outputTokens?: number }): boolean {
+  const script = input.io.oneShot === true || !isInteractiveChatIo(input.io);
+  return script && input.run.usage === undefined && !usage.inputTokens && !usage.outputTokens;
+}
+
+/** 1.9.0 saved in a memory file that is held or only read now, so it never printed these. */
+const NOT_SAVED_NEW = /: the memory file is (?:held|only read)$/u;
+
+/** The "not saved" line of a turn. In a script, stdout keeps what 1.9.0 printed there, and what is new goes to stderr. */
+function writeNotSaved(io: ChatCommandIo, warning: string | undefined): void {
+  if (warning === undefined) return;
+  if (io.oneShot !== true && isInteractiveChatIo(io)) return writeOut(io, `  ${warning}\n`);
+  const parts = warning.split("; ");
+  const before = parts.filter((part) => !NOT_SAVED_NEW.test(part));
+  const added = parts.filter((part) => NOT_SAVED_NEW.test(part));
+  if (before.length > 0) writeOut(io, `  ${before.join("; ")}\n`);
+  if (added.length > 0) writeBesideAnswer(io, `  ${added.join("; ")}\n`);
+}
+import { memoryFolderRefused } from "../memory-file-problem.js";
+import { CUT_ANSWER_HEADLINE, CUT_ANSWER_KEPT, CUT_ANSWER_NEXT } from "./cut-answer.js";

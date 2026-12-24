@@ -42,14 +42,13 @@ describe("omega contract provider defaults", { timeout: 30_000 }, () => {
     return stdout;
   }
 
-  it("--json: an OpenAI model sends no server tools and names the priority tier and the reasoning summary", async () => {
+  it("--json: an OpenAI model sends no server tools and names the reasoning summary and no tier", async () => {
     const json = JSON.parse(await contract({ model: "openai:o4-mini", toolAccess: "all" }, ["--json"]));
     expect(json.effectiveTools.serverTools).toEqual([]);
     expect(json.providerDefaults).toEqual({
       model: "openai:o4-mini",
       provider: "openai",
       defaults: [
-        { name: "serviceTier", value: { tier: "priority" }, text: "priority", optOut: { option: "providerDefaults.serviceTier", value: false }, cost: "Billed at OpenAI's priority rate, above the model's standard rate" },
         { name: "reasoningSummary", value: { mode: "auto" }, text: "auto", when: "a reasoning effort is set", optOut: { option: "providerDefaults.reasoningSummary", value: false }, cost: "A little more output text" }
       ],
       optedOut: []
@@ -93,7 +92,6 @@ describe("omega contract provider defaults", { timeout: 30_000 }, () => {
     expect(text).toContain("Effective server tools: none\n");
     expect(text).toContain([
       "Provider defaults for openai:o4-mini:",
-      "- Service tier: priority. Billed at OpenAI's priority rate, above the model's standard rate. Turn off: providerDefaults.serviceTier: false",
       "- Reasoning summary: auto, when a reasoning effort is set. A little more output text. Turn off: providerDefaults.reasoningSummary: false"
     ].join("\n"));
   });

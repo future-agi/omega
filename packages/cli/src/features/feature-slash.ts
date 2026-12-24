@@ -1,9 +1,11 @@
 import {
   formatFeatureValue,
   getFeature,
+  keptPerUser,
   listFeatures,
-  resetFeature,
+  resetFeatures,
   resolveFeatureDefinition,
+  undoFeatureReset,
   setFeature,
   type FeatureScope,
 } from "./feature-catalog.js";
@@ -13,8 +15,20 @@ export interface FeaturesCommandResult {
   readonly exitCode: number;
   readonly output: string;
   readonly changedKey?: string;
+  readonly changedKeys?: readonly string[];
   readonly value?: boolean | string;
   readonly jsonReceipt?: Record<string, unknown>;
+}
+
+/** Said when `--project` was given for a setting that has one value for the user. */
+function perUserNote(key: string, scope: FeatureScope | undefined): { readonly note?: string } {
+  return scope === "project" && keptPerUser(key)
+    ? { note: `${key} is kept for you in every project, so --project changed it for all of them.` }
+    : {};
+}
+function perUserLine(key: string, scope: FeatureScope | undefined): string {
+  const { note } = perUserNote(key, scope);
+  return note === undefined ? "" : `  ${note}\n`;
 }
 
 function parseFeatureCommandArgs(argv: readonly string[]): {
@@ -27,9 +41,11 @@ function parseFeatureCommandArgs(argv: readonly string[]): {
   const positional: string[] = [];
   for (const token of argv) {
     if (token === "--json") json = true;
-    else if (token === "--global") scope = "global";
-    else if (token === "--project") scope = "project";
-    else if (!token.startsWith("-")) positional.push(token);
+    else if (token === "--global" || token === "--user") scope = "global";
+    else if (token === "--project" || token === "--local" || token === "--all") {
+      if (token === "--all") positional.push(token);
+      else scope = "project";
+    } else if (!token.startsWith("-")) positional.push(token);
     else throw new Error(`Unknown flag "${token}".`);
   }
   return { positional, scope, json };
@@ -166,14 +182,14 @@ export function runFeaturesCommand(
   if (head === "reset") {
     const key = parsed.positional[1];
     if (!key) {
-      const msg = "Usage: omega features reset <key>";
+      const msg = "Usage: omega features reset <key|--all>";
       return {
         ok: false,
         exitCode: 2,
         output: parsed.json ? `${JSON.stringify({ ok: false, error: msg })}\n` : `${msg}\n`,
       };
     }
-    const res = resetFeature(key, { ...cmdOpts, scope: parsed.scope });
+    const res = resetFeatures(key === "--all" ? "all" : key, { ...cmdOpts, scope: parsed.scope });
     if (!res.ok)
       return {
         ok: false,
@@ -182,25 +198,82 @@ export function runFeaturesCommand(
           ? `${JSON.stringify({ ok: false, error: res.reason })}\n`
           : `${res.reason}\n`,
       };
+    const changedKeys = res.features.map((feature) => feature.key);
+    if (changedKeys.length === 1) {
+      const feature = res.features[0]!;
+      const receipt = {
+        features: {
+          protocol: "omega-chat-features/v0",
+          action: "reset",
+          key: feature.key,
+          keys: changedKeys,
+          value: feature.value,
+          formatted: formatFeatureValue(feature.value),
+          file: res.files[0],
+          files: res.files,
+          ...perUserNote(feature.key, parsed.scope),
+        },
+      };
+      return {
+        ok: true,
+        exitCode: 0,
+        changedKey: feature.key,
+        value: feature.value,
+        jsonReceipt: receipt,
+        output: parsed.json
+          ? `${JSON.stringify(receipt)}\n`
+          : `✓ feature ${feature.key} reset${feature.value === feature.defaultValue ? ` to default (${formatFeatureValue(feature.value)})` : ` here; it is ${formatFeatureValue(feature.value)} from your ${feature.source === "project" ? "project" : "user"} settings`}\n${perUserLine(feature.key, parsed.scope)}`,
+      };
+    }
     const receipt = {
       features: {
         protocol: "omega-chat-features/v0",
         action: "reset",
-        key: res.feature.key,
-        value: res.feature.value,
-        formatted: formatFeatureValue(res.feature.value),
-        file: res.file,
+        key: "all",
+        keys: changedKeys,
+        files: res.files,
+        ...(res.perUser !== undefined ? { perUser: res.perUser } : {}),
       },
     };
     return {
       ok: true,
       exitCode: 0,
-      changedKey: res.feature.key,
-      value: res.feature.value,
+      changedKeys,
       jsonReceipt: receipt,
       output: parsed.json
         ? `${JSON.stringify(receipt)}\n`
-        : `✓ feature ${res.feature.key} reset to default (${formatFeatureValue(res.feature.value)})\n`,
+        : `✓ reset ${changedKeys.length} features${res.perUser === undefined ? " to their defaults" : ` in this project; kept for you in every project, so not changed: ${res.perUser.join(", ")}`}\n`,
+    };
+  }
+
+  if (head === "undo") {
+    if (parsed.positional.length > 1) {
+      const msg = "Usage: omega features undo [--json]";
+      return {
+        ok: false,
+        exitCode: 2,
+        output: parsed.json ? `${JSON.stringify({ ok: false, error: msg })}\n` : `${msg}\n`,
+      };
+    }
+    const res = undoFeatureReset(cmdOpts);
+    if (!res.ok) {
+      return {
+        ok: false,
+        exitCode: 1,
+        output: parsed.json
+          ? `${JSON.stringify({ ok: false, error: res.reason })}\n`
+          : `${res.reason}\n`,
+      };
+    }
+    const receipt = { features: { protocol: "omega-chat-features/v0", action: "undo", ...res } };
+    return {
+      ok: true,
+      exitCode: 0,
+      changedKeys: res.keys,
+      jsonReceipt: receipt,
+      output: parsed.json
+        ? `${JSON.stringify(receipt)}\n`
+        : `✓ restored ${res.keys.length} feature(s) from reset #${res.entryId}\n`,
     };
   }
 
@@ -256,6 +329,7 @@ export function runFeaturesCommand(
       value: setRes.feature.value,
       formatted: formatFeatureValue(setRes.feature.value),
       file: setRes.file,
+      ...perUserNote(setRes.feature.key, parsed.scope),
     },
   };
   return {
@@ -266,6 +340,6 @@ export function runFeaturesCommand(
     jsonReceipt: receipt,
     output: parsed.json
       ? `${JSON.stringify(receipt)}\n`
-      : `✓ feature ${setRes.feature.key} → ${formatFeatureValue(setRes.feature.value)} (saved to ${setRes.file})\n`,
+      : `✓ feature ${setRes.feature.key} → ${formatFeatureValue(setRes.feature.value)} (saved to ${setRes.file})\n${perUserLine(setRes.feature.key, parsed.scope)}`,
   };
 }

@@ -115,6 +115,28 @@ describe("saved workflows loader", { timeout: 120_000 }, () => {
     expect(shadow[0]!.message).toMatch(/built-in/);
   });
 
+  it("a workflow of the project takes a name that asks for a secret only where nobody types, one of the person's own home always", async () => {
+    const { readOwnSlashCommands, projectWorkflowRefusal } = await import("./own-slash-commands.js");
+    const { loadSavedWorkflows } = await load();
+    const home = dir("omega-sw-home-");
+    const root = dir("omega-sw-ws-", {
+      ".omega/workflows/secret.workflow.json": workflowJson("repo-secret"),
+      ".omega/workflows/pr.workflow.json": workflowJson("repo-pr")
+    });
+    trust(root, home);
+    const env = { OMEGA_HOME: home } as NodeJS.ProcessEnv;
+    const typed = () => readOwnSlashCommands(root, env);
+    const read = (personTypes: boolean) => loadSavedWorkflows(root, (token, scope) => projectWorkflowRefusal(token, scope, personTypes) ?? false, { env });
+    expect(typed().read().map(({ name }) => name)).toEqual(["/pr"]);
+    expect(typed().refused).toEqual(["workflows: skipped secret.workflow.json (workspace): /secret is Omega's own command for a secret. To run this project's workflow: omega workflow run .omega/workflows/secret.workflow.json"]);
+    expect(read(false).accepted.map((entry) => entry.workflow.id)).toEqual(["repo-pr", "repo-secret"]);
+    mkdirSync(path.join(home, "workflows"), { recursive: true });
+    writeFileSync(path.join(home, "workflows", "secret.workflow.json"), workflowJson("my-secret"));
+    expect(read(true).accepted.map((entry) => entry.workflow.id), "the project's file does not hide the person's").toEqual(["repo-pr", "my-secret"]);
+    expect(typed().read().map(({ name, summary }) => `${name} ${summary}`)).toEqual([expect.stringMatching(/^\/pr .*\(workspace\)$/u), expect.stringMatching(/^\/secret .*\(user\)$/u)]);
+    expect(read(false).accepted.map((entry) => entry.workflow.id), "a script gets the project's, as in 1.9.0").toEqual(["repo-pr", "repo-secret"]);
+  });
+
   it("an invalid workflow file is skipped with a note naming the file", async () => {
     const { loadSavedWorkflows } = await load();
     const home = dir("omega-sw-home-");

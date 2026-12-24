@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { cleanup, render } from "ink-testing-library";
 import { ApprovalOverlay } from "./tui/components/ApprovalOverlay.js";
+import { promptTakesEnter } from "./tui/prompt-ready.test-helper.js";
 import { defaultTuiTheme } from "./tui/theme.js";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -270,6 +271,7 @@ describe("C26 repair background approval provenance", () => {
       expect(view.lastFrame()).toContain("chmod");
       expect(ran).toEqual([]); expect(decide).not.toHaveBeenCalled();
       // Deliberate navigation then Enter, through the real card's key handler.
+      await promptTakesEnter();
       view.stdin.write(`${String.fromCharCode(27)}[B`);
       await vi.waitFor(() => expect(view.lastFrame()).toContain("⏎ once"));
       expect(view.lastFrame()).toContain(`from · ${request.origin}`); expect(ran).toEqual([]);

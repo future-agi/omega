@@ -272,9 +272,3 @@ function maskStreamErrorDiagnostic(value: unknown, mask: (text: string) => strin
   }
   return value;
 }
-
-// Declared last so the lines above keep their numbers (docs cite them).
-/** True when a transport layer already gave `error` its own code and replay verdict; the stream reader keeps it as is. */
-export function carriesOwnTransportVerdict(error: unknown): boolean {
-  return typeof readOwnDescriptorValue(error, "code") === "string" && typeof readOwnDescriptorValue(error, "replaySafe") === "boolean";
-}

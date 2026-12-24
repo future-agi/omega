@@ -1,4 +1,5 @@
 import { CODE_WORKER_COMMANDS, renderFamilyHelp } from "./family-command-lines.js";
+import { readStdinBounded } from "./stdin-input.js";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import path from "node:path";
@@ -201,6 +202,7 @@ export { OMEGA_CODE_WORKER_PROTOTYPE_PROOF_PROTOCOL };
 
 export interface CodeWorkerCommandIo {
   readonly stdout?: Pick<NodeJS.WriteStream, "write">;
+  readonly stderr?: Pick<NodeJS.WriteStream, "write">;
   readonly stdin?: Pick<NodeJS.ReadStream, "on" | "once" | "resume" | "setEncoding">;
   readonly provider?: ModelProvider;
   readonly fetch?: typeof fetch;
@@ -1485,6 +1487,10 @@ async function codeWorkerChat(
   const workerControlResponder = preparedMailboxBridge !== undefined
     ? await codeWorkerMailboxBridgeResponderProfileFromArgs(args, sandboxRoot)
     : undefined;
+  const tellRefusedCommands = (run: RunOutput): void => {
+    const line = hasFlag(args, "--json") ? undefined : refusedCommandsLine(run);
+    if (line !== undefined) (io.stderr ?? process.stderr).write(`${line}\n`);
+  };
   let output: RunOutput;
   let traceEvents: readonly TraceEvent[];
   let agentTaskResult: Pick<
@@ -1536,6 +1542,7 @@ async function codeWorkerChat(
       error,
       aborted
     });
+    tellRefusedCommands(output);
     const artifact = createCodeWorkerChatFailedRunReceipt({
       now,
       baseTask,
@@ -1575,6 +1582,7 @@ async function codeWorkerChat(
     }
     return 1;
   }
+  tellRefusedCommands(output);
   if (hasFlag(args, "--require-final-content") && !runOutputHasFinalContent(output)) {
     const error = "Code-worker finished without final content.";
     const artifact = createCodeWorkerChatFailedRunReceipt({
@@ -2006,16 +2014,7 @@ async function readStdin(stdin: CodeWorkerCommandIo["stdin"]): Promise<string> {
   if (stdin === undefined) {
     return "";
   }
-  stdin.setEncoding("utf8");
-  stdin.resume();
-  return new Promise((resolve, reject) => {
-    let value = "";
-    stdin.on("data", (chunk) => {
-      value += String(chunk);
-    });
-    stdin.once("end", () => resolve(value));
-    stdin.once("error", reject);
-  });
+  return readStdinBounded(stdin);
 }
 
 function valueAfter(args: readonly string[], flag: string): string | undefined {
@@ -2297,6 +2296,7 @@ import { resolveSurfaceShellConfinement } from "./shell-confinement-flag.js";
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText, maskEchoedField, maskEchoedValue } from "./environment-variable-name.js";
+import { refusedCommandsLine } from "./code-worker-refused-command.js";
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { regExpReplace, splitLiteral } from "./own-fields.js";

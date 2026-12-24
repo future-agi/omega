@@ -15,6 +15,7 @@ import { gzipDeterministic, readTar, writeTar, type TarEntry } from "./tar.js";
 import { parseBuildOverrides, type BuildOverrides } from "./build-config.js";
 import { STUDIO_PROJECT_MANIFEST_FILE } from "@omega/studio-protocol";
 import { beginBundleWalk, bundleAllowedSecretFiles, bundleSecretFiles, readBundleInput } from "./bundle-secret-files.js";
+import { contentSecretShape } from "./secret-shapes.js";
 
 export type BundleExclusionReason = "local-state" | "dependencies" | "version-control" | "secret" | "os" | "earlier-bundle";
 
@@ -86,91 +87,48 @@ export const EXCLUDED_DIRECTORIES: Readonly<Record<string, BundleExclusionReason
   ".kube": "secret"
 };
 
-/** File names never bundled: an operating system's by exact name, the ones that commonly hold secrets in any letter case. */
-export const EXCLUDED_FILES: Readonly<Record<"os" | "kept" | "names" | "startsWith", readonly string[]>> & { readonly patterns: readonly RegExp[] } = {
-  os: [".DS_Store", "Thumbs.db"],
-  kept: [".env.example"],
-  names: [
-    ".env", ".envrc", ".dev.vars",
-    ".npmrc", ".netrc", ".pypirc", ".htpasswd",
-    "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519",
-    "credentials.json", "token.json", "secrets.json", "secrets.yaml", "secrets.yml",
-    "kubeconfig", "kubeconfig.yaml", "kubeconfig.yml"
-  ],
-  startsWith: [".env.", ".dev.vars."],
-  patterns: [
-    /^credentials[^/]*\.json$/i,
-    /(?:^|[-_.])service[-_]?account(?:[-_.][^/]*)?\.json$/i,
-    /\.tfstate(?:\.backup)?$/i,
-    /\.tfvars(?:\.json)?$/i,
-    /\.(?:pem|key|p12|pfx|jks|keystore)$/i
-  ]
-};
-
 /** Why a file is never bundled, or undefined when it is. */
 export function fileExclusion(name: string): BundleExclusionReason | undefined {
-  if (EXCLUDED_FILES.os.includes(name)) return "os";
+  if (name === ".DS_Store" || name === "Thumbs.db") return "os";
   const lower = name.toLowerCase();
-  if (EXCLUDED_FILES.kept.includes(lower)) return undefined;
-  return EXCLUDED_FILES.names.includes(lower) || EXCLUDED_FILES.startsWith.some((start) => lower.startsWith(start)) ||
-    EXCLUDED_FILES.patterns.some((pattern) => pattern.test(name))
-    ? "secret" : undefined;
+  if ((lower === ".env" || lower === ".envrc" || lower.startsWith(".env.")) && lower !== ".env.example") return "secret";
+  if (lower === ".dev.vars" || lower.startsWith(".dev.vars.")) return "secret";
+  if (/^credentials[^/]*\.json$/i.test(name)) return "secret";
+  if ([
+    ".npmrc",
+    ".netrc",
+    ".pypirc",
+    ".htpasswd",
+    "id_rsa",
+    "id_dsa",
+    "id_ecdsa",
+    "id_ed25519",
+    "credentials.json",
+    "token.json",
+    "secrets.json",
+    "secrets.yaml",
+    "secrets.yml",
+    "kubeconfig",
+    "kubeconfig.yaml",
+    "kubeconfig.yml"
+  ].includes(lower)) return "secret";
+  if (/\.json$/i.test(name) && /(?:^|[-_.])service[-_]?account(?:[-_.]|$)/i.test(name.slice(0, -5))) return "secret";
+  if (/\.tfstate(?:\.backup)?$/i.test(name) || /\.tfvars(?:\.json)?$/i.test(name)) return "secret";
+  if (/\.(pem|key|p12|pfx|jks|keystore)$/i.test(name)) return "secret";
+  return undefined;
 }
-
-// Code or a template that fills a value in, which is no value itself: `{pw}`, `{os.environ["PW"]}`, `${PW}`, `{{pw}}`,
-// `$PW`, `%s`, `%(pw)s`, `<password>` and `"+pw+"`. `${PW:-text}` is not one of them, since the text is a value.
-const NAME = String.raw`\\?["'][\w.-]{1,64}\\?["']`;
-const CODE = String.raw`(?:[\w$.?!()[\]]|\[${NAME}\]|(?:get|getenv|env)\(${NAME}\)){0,200}`;
-const PLACEHOLDERS = [
-  String.raw`\$?\{(?:\d{0,2}|[A-Za-z_$]${CODE}(?::?-|:\?[\w.-]{0,64})?)\}`,
-  String.raw`\$?\{\{[A-Za-z_$][\w$.]{0,200}\}\}`,
-  String.raw`\$[A-Za-z_]\w{0,200}`,
-  String.raw`%(?:\([\w.-]{1,64}\))?s`,
-  String.raw`<[A-Za-z_][\w.-]{0,64}>`,
-  String.raw`["'\x60]\+[A-Za-z_$]${CODE}\+["'\x60]`,
-].join("|");
-
-// A connection URI with a password, unless the password is placeholders only. The user name may be a shell variable with a
-// default (`${DB_USER:-app}`), and a second `@` means that the password goes on after the placeholders.
-const URI_USER = String.raw`(?:[^/\s:@]*\$\{\w{1,128}:[-?][^{}\s/:@]*\}){0,8}[^/\s:@]*`;
-const URI_PASSWORD = new RegExp(
-  String.raw`\b(?:postgres(?:ql)?|rediss?|mongodb(?:\+srv)?):\/\/(?!${URI_USER}(?::(?:${PLACEHOLDERS}){1,16})?@(?![^/\s@"'\x60]{0,1000}@))[^/\s:@]+:[^/\s@]+@`,
-  "i",
-);
-
-/** High-confidence literal secret shapes refused in bundled text files so real deploys match `--dry-run` safety. */
-export const BUNDLE_CONTENT_SECRET_RULES: readonly (readonly [RegExp, string])[] = [
-  [/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/, "an embedded private key"],
-  [/\bsk-(?:ant-|proj-|live-|test-)[A-Za-z0-9_-]{16,}/, "an API key"],
-  [/\b(?:sk|rk)_live_[A-Za-z0-9]{16,}/, "a live API key"],
-  [/\bwhsec_[A-Za-z0-9_-]{16,}/, "a webhook secret"],
-  [/\b(?:ghp|gho|ghs|ghu|ghr)_[A-Za-z0-9]{20,}/, "a GitHub token"],
-  [/\bgithub_pat_[A-Za-z0-9_]{20,}/, "a GitHub personal access token"],
-  [/\bglpat-[A-Za-z0-9_-]{16,}/, "a GitLab token"],
-  [/\bhf_[A-Za-z0-9]{20,}/, "a Hugging Face token"],
-  [/\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/, "an AWS access key id"],
-  [/\bAIza[0-9A-Za-z_-]{35}\b/, "a Google API key"],
-  [/\bxox[baprs]-[A-Za-z0-9-]{16,}/, "a Slack token"],
-  [/\bnpm_[A-Za-z0-9]{36}\b/, "an npm token"],
-  [URI_PASSWORD, "a connection URI with an embedded password"]
-];
 
 function bundledFileSecretProblem(rel: string, content: Buffer): string | undefined {
   const lower = path.basename(rel).toLowerCase();
   if ([".example", ".sample", ".template"].some((end) => lower.endsWith(end))) return undefined;
-  if (content.length === 0 || content.subarray(0, Math.min(content.length, 8192)).includes(0)) return undefined;
-  const text = content.toString("utf8");
-  for (const [pattern, label] of BUNDLE_CONTENT_SECRET_RULES) {
-    if (pattern.test(text)) {
-      return `Refusing to bundle ${rel}: it appears to contain ${label}. Remove the secret from project files and pass it with --secret NAME or --env-file instead.`;
-    }
-  }
-  return undefined;
+  const label = contentSecretShape(content);
+  return label === undefined ? undefined :
+    `Refusing to bundle ${rel}: it appears to contain ${label}. Remove the secret from project files and pass it with --secret NAME or --env-file instead.`;
 }
 
 /** Why a directory is never bundled, or undefined when it is. */
 export function directoryExclusion(name: string): BundleExclusionReason | undefined {
-  return EXCLUDED_DIRECTORIES[name];
+  return Object.hasOwn(EXCLUDED_DIRECTORIES, name) ? EXCLUDED_DIRECTORIES[name] : undefined;
 }
 
 /** True when a project-relative path would be left out of the bundle. */
@@ -221,6 +179,7 @@ interface IgnoreRule {
   readonly regex: RegExp;
 }
 
+/** One ignore line as a regular expression body: `*`, `**`, `?`, `[...]` / `[!...]` / `[^...]` classes and `\\` escapes, as Docker reads them. */
 function globToRegExpSource(pattern: string): string {
   let out = "";
   for (let i = 0; i < pattern.length; i += 1) {
@@ -239,13 +198,47 @@ function globToRegExpSource(pattern: string): string {
       }
     } else if (ch === "?") {
       out += "[^/]";
-    } else if (/[.+^$()|[\]{}\\]/.test(ch)) {
-      out += "\\" + ch;
+    } else if (ch === "\\" && i + 1 < pattern.length) {
+      i += 1;
+      out += literal(pattern[i]!);
+    } else if (ch === "[") {
+      const parsed = characterClass(pattern, i);
+      if (parsed === undefined) { out += "\\["; continue; }
+      out += parsed.source;
+      i = parsed.end;
     } else {
-      out += ch;
+      out += literal(ch);
     }
   }
   return out;
+}
+
+function literal(ch: string): string {
+  return /[.*+?^$()|[\]{}\\/-]/.test(ch) ? `\\${ch}` : ch;
+}
+
+/** The class that opens at `start` (one path character, never `/`), or undefined when it never closes (a literal `[`). */
+function characterClass(pattern: string, start: number): { readonly source: string; readonly end: number } | undefined {
+  let i = start + 1;
+  const negated = pattern[i] === "!" || pattern[i] === "^";
+  if (negated) i += 1;
+  const members: string[] = [];
+  for (let first = true; i < pattern.length; first = false) {
+    let ch = pattern[i]!;
+    if (ch === "]" && !first) return { source: negated ? `[^/${members.join("")}]` : `(?!/)[${members.join("")}]`, end: i };
+    if (ch === "\\" && i + 1 < pattern.length) ch = pattern[++i]!;
+    if (pattern[i + 1] === "-" && i + 2 < pattern.length && pattern[i + 2] !== "]") {
+      let high = pattern[i + 2]!;
+      i += 2;
+      if (high === "\\" && i + 1 < pattern.length) high = pattern[++i]!;
+      if (high < ch) throw new BundleError(`An ignore pattern has the range ${ch}-${high}, which runs backwards; fix .dockerignore or .omegaignore.`);
+      members.push(`${literal(ch)}-${literal(high)}`);
+    } else {
+      members.push(literal(ch));
+    }
+    i += 1;
+  }
+  return undefined;
 }
 
 function parseIgnoreRules(raw: string): IgnoreRule[] {
@@ -258,7 +251,8 @@ function parseIgnoreRules(raw: string): IgnoreRule[] {
     if (body.length === 0) continue;
     const dirOnly = body.endsWith("/");
     if (dirOnly) body = body.replace(/\/+$/, "");
-    const anchored = body.startsWith("/") || body.includes("/");
+    // A re-include matches from the project root only, as Docker reads it: it never re-includes a file in a folder.
+    const anchored = negated || body.startsWith("/") || body.includes("/");
     body = body.replace(/^\/+/, "");
     if (body.length === 0) continue;
     const src = globToRegExpSource(body);
@@ -281,11 +275,14 @@ function loadProjectIgnoreRules(rootAbsolute: string): { rules: readonly IgnoreR
       continue;
     }
     if (!stat.isFile() || stat.size > LANGGRAPH_CONFIG_MAX_BYTES) continue;
+    let raw: string;
     try {
-      rules.push(...parseIgnoreRules(readBundleInput(filePath)));
+      raw = readBundleInput(filePath);
     } catch {
       continue;
     }
+    // A pattern that cannot be read refuses the bundle: leaving the whole file out would bundle what it ignores.
+    rules.push(...parseIgnoreRules(raw));
   }
   return { rules, hasNegation: rules.some((r) => r.negated) };
 }
@@ -392,9 +389,10 @@ export function bundleProject(root: string, limits: BundleLimits = {}): ProjectB
         if (total > maxBytes) throw new BundleError(`The project is larger than ${Math.round(maxBytes / 1024 / 1024)} MB without its excluded files; a bundle holds source, not data.`);
         if (entries.length + 1 > maxFiles) throw new BundleError(`The project has more than ${maxFiles} files; a bundle holds source, not data.`);
         const content = data ?? readFileSync(fd);
-        const secretProblem = allowedSecretFiles.has(normalizeAllowSecretPath(rel)) ? undefined : bundledFileSecretProblem(rel, content);
-        if (secretProblem !== undefined) throw new BundleError(secretProblem);
+        // The scan reads the bytes that ship: a manifest carries the run's build overrides.
         const carried = overrideApplies && rel === STUDIO_PROJECT_MANIFEST_FILE ? withBuildOverrides(content, overrides!.overrides) : content;
+        const secretProblem = allowedSecretFiles.has(normalizeAllowSecretPath(rel)) ? undefined : bundledFileSecretProblem(rel, carried);
+        if (secretProblem !== undefined) throw new BundleError(secretProblem);
         entries.push({ path: rel, data: carried, executable: (opened.mode & 0o111) !== 0 });
       } finally { closeSync(fd); }
     }

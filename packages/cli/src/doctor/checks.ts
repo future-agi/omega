@@ -10,7 +10,7 @@
  * the side effect lives in fixes.ts so the checks stay unit-testable with no I/O.
  */
 import { CONNECT_VENDORS, VENDOR_PROFILES, vendorForBackend } from "../connect/backend.js";
-import { lifecycleHookErrorSummary, parseLifecycleHooksConfig } from "../chat/lifecycle-hooks.js";
+import { LIFECYCLE_HOOK_EVENTS, lifecycleHookErrorSummary, parseLifecycleHooksConfig } from "../chat/lifecycle-hooks.js";
 
 export type DoctorStatus = "ok" | "warn" | "fail";
 export type DoctorGroup = "core" | "model" | "mcp" | "project";
@@ -53,6 +53,7 @@ export interface DoctorCheckResult {
 /** The full registry contract: every run emits exactly these ids, in this order. */
 export const DOCTOR_CHECK_IDS = [
   "node",
+  "windows-prerequisites",
   "update-cache",
   "credentials",
   "chat-backend",
@@ -88,6 +89,33 @@ export function checkNodeVersion(version: string, min = NODE_FLOOR): DoctorCheck
     }
   }
   return { ...base, status: "ok", measured: `Node ${version}` };
+}
+
+/** The shell chat starts, or why it has none and what to do. */
+export type DoctorShell =
+  | { readonly executable: string }
+  | { readonly error: string; readonly fixHint: string };
+
+/** On Windows, chat runs command lines with bash and reads the project with Git. Both only warn: the rest works without them. */
+export function checkWindowsPrerequisites(
+  platform: NodeJS.Platform | undefined,
+  commandOnPath: (command: string) => boolean,
+  shell: DoctorShell
+): DoctorCheckResult | undefined {
+  const base = {
+    id: "windows-prerequisites",
+    group: "core" as const,
+    label: "Windows shell prerequisites",
+    expected: "Git on PATH, and a bash that chat finds"
+  };
+  if (platform !== "win32") return undefined; // no row: the report of 1.x counts its rows
+  const git = commandOnPath("git");
+  if (!("error" in shell)) {
+    if (!git) return { ...base, status: "warn", measured: "Git is not on PATH", fixHint: "install Git for Windows" };
+    return { ...base, status: "ok", measured: `Git and ${shell.executable} found` };
+  }
+  const why = `${shell.error}, so chat cannot run command lines${git ? "" : "; Git is not on PATH either"}`;
+  return { ...base, status: "warn", measured: why, fixHint: shell.fixHint };
 }
 
 /** A JSON file read result, injected by the command so the check stays pure. */
@@ -131,22 +159,39 @@ function describeAgo(ms: number): string {
 /** The vendors whose keys `omega provider check --live` checks with the vendor. */
 const LIVE_CHECK_VENDORS: readonly string[] = ["anthropic", "openai", "openrouter"];
 
+/** A credential file read by the doctor, with a stable user-facing path label. */
+export interface DoctorCredentialStoreFile {
+  readonly path: string;
+  readonly file: DoctorJsonFile;
+}
+
 /**
  * Is at least one AI provider's key found? The doctor reads the saved keys and the API-key variables and sends nothing,
  * so a found key is not checked with its vendor: the row says so, and names the `omega provider check --live` command
- * that checks one (for the first vendor it can check).
+ * that checks one (for the first vendor it can check). Every credential store is checked here so parse/read failures
+ * cannot silently turn into an apparent "no credentials" result.
  */
 export function checkCredentials(
   configuredVendors: readonly string[],
   envFallbackVendors: readonly string[] = [],
-  connectStoreFile?: DoctorJsonFile
+  connectStoreFile?: DoctorJsonFile,
+  additionalCredentialStores: readonly DoctorCredentialStoreFile[] = []
 ): DoctorCheckResult {
   const base = { id: "credentials", group: "model" as const, label: "AI connection", expected: "at least one vendor connected" };
-  if (connectStoreFile !== undefined && connectStoreFile.exists && (connectStoreFile.parseError !== undefined || connectStoreFile.parsed === undefined)) {
+  const brokenStores: DoctorCredentialStoreFile[] = [
+    ...(connectStoreFile !== undefined ? [{ path: "~/.omega/connect.json", file: connectStoreFile }] : []),
+    ...additionalCredentialStores
+  ].filter(({ file }) => file.exists && (file.parseError !== undefined || file.parsed === undefined));
+  if (brokenStores.length > 0) {
+    const first = brokenStores[0]!;
+    const detail = first.path === "~/.omega/connect.json"
+      ? "unreadable ~/.omega/connect.json (invalid JSON)"
+      : `unreadable ${first.path} (${(first.file.parseError ?? "invalid JSON").slice(0, 80)})`;
+    const more = brokenStores.length > 1 ? ` · +${brokenStores.length - 1} more credential store error(s)` : "";
     return {
       ...base,
       status: "fail",
-      measured: "unreadable ~/.omega/connect.json (invalid JSON) — saved credentials could not be loaded",
+      measured: `${detail}${more} — saved credentials could not be loaded`,
       fixCommand: "omega login"
     };
   }
@@ -296,23 +341,24 @@ export function checkMcpPlaceholders(entries: readonly DoctorMcpEntry[] | undefi
 // ── project ─────────────────────────────────────────────────────────────────────────────────────
 
 /** `.omega/chat.config.json` must parse when present (a corrupt file silently loses every setting in it). */
-export function checkChatConfigFile(file: DoctorJsonFile): DoctorCheckResult {
+export function checkChatConfigFile(file: DoctorJsonFile, warnings: readonly string[] = []): DoctorCheckResult {
   const base = { id: "chat-config", group: "project" as const, label: "project chat config", expected: "valid JSON object at .omega/chat.config.json — fix or delete the file" };
-  if (!file.exists) {
+  if (!file.exists && warnings.length === 0) {
     return { ...base, status: "ok", measured: "none — defaults apply" };
   }
-  if (file.parseError !== undefined || file.parsed === undefined) {
+  if (file.exists && (file.parseError !== undefined || file.parsed === undefined)) {
     return { ...base, status: "fail", measured: `unreadable: ${(file.parseError ?? "not a JSON object").slice(0, 80)} — every setting in it is being ignored` };
   }
-  const issues = findChatConfigSchemaIssues(file.parsed);
+  const issues = findChatConfigSchemaIssues(file.parsed ?? {});
   if (issues.length > 0) {
-    return { ...base, status: "fail", measured: `invalid field types: ${issues.slice(0, 4).join(", ")}${issues.length > 4 ? ` (+${issues.length - 4} more)` : ""}` };
+    return { ...base, status: "fail", measured: `invalid field types: ${issues.slice(0, 4).join(", ")}${issues.length > 4 ? ` (+${issues.length - 4} more)` : ""}${warnings.map((warning) => ` · ${warning}`).join("")}` };
   }
+  if (warnings.length > 0) return { ...base, status: "warn", measured: warnings.join(" · "), expected: "every setting in the file is used" };
   return { ...base, status: "ok", measured: "parses" };
 }
 
 /** `~/.omega/config.json` must parse when present (a corrupt file silently drops all MCP servers). */
-export function checkUserConfigFile(file: DoctorJsonFile): DoctorCheckResult {
+export function checkUserConfigFile(file: DoctorJsonFile, warnings: readonly string[] = []): DoctorCheckResult {
   const base = { id: "user-config", group: "project" as const, label: "user config", expected: "valid JSON object at ~/.omega/config.json — fix or delete the file" };
   if (!file.exists) {
     return { ...base, status: "ok", measured: "none — defaults apply" };
@@ -322,8 +368,9 @@ export function checkUserConfigFile(file: DoctorJsonFile): DoctorCheckResult {
   }
   const issues = findChatConfigSchemaIssues(file.parsed);
   if (issues.length > 0) {
-    return { ...base, status: "fail", measured: `invalid field types: ${issues.slice(0, 4).join(", ")}${issues.length > 4 ? ` (+${issues.length - 4} more)` : ""}` };
+    return { ...base, status: "fail", measured: `invalid field types: ${issues.slice(0, 4).join(", ")}${issues.length > 4 ? ` (+${issues.length - 4} more)` : ""}${warnings.map((warning) => ` · ${warning}`).join("")}` };
   }
+  if (warnings.length > 0) return { ...base, status: "warn", measured: warnings.join(" · "), expected: "every setting in the file is used" };
   return { ...base, status: "ok", measured: "parses" };
 }
 
@@ -332,22 +379,28 @@ export function checkUserConfigFile(file: DoctorJsonFile): DoctorCheckResult {
 /** Everything the checks need, injected — the command builds this from the filesystem, tests build it inline. */
 export interface DoctorContext {
   readonly nodeVersion: string;
+  /** Runtime platform; omitted by older callers/tests, which means non-Windows. */
+  readonly platform?: NodeJS.Platform;
   readonly configuredVendors: readonly string[];
   /** Vendors whose API-key env var is set (the fallback `omega auth status` reports). */
   readonly envFallbackVendors?: readonly string[];
   /**
-   * Effective backend/model, resolved by the chat loader's pickChatConfig + mergeChatConfigs:
+   * Effective backend/model, resolved by the chat's own reader, readChatConfigScopes:
    * nested `chat` wins within each file, then project settings override user settings per key.
    * Undefined when neither scope contains a readable config object.
    */
   readonly chatConfig?: DoctorChatConfig;
   readonly chatConfigFile: DoctorJsonFile;
   readonly userConfigFile: DoctorJsonFile;
+  /** What the chat warns about in the two files at startup. */
+  readonly configWarnings?: readonly { readonly source: "user" | "project"; readonly message: string }[];
   readonly updateCacheFile: DoctorJsonFile;
   /** Optional parsed status of `~/.omega/connect.json` so corrupt credential stores fail closed. */
   readonly connectStoreFile?: DoctorJsonFile;
+  /** Additional credential stores (`providers.json`, `auth.json`) checked for read/parse errors. */
+  readonly additionalCredentialStores?: readonly DoctorCredentialStoreFile[];
   readonly mcp: DoctorMcpInput;
-  readonly commandOnPath: (command: string) => boolean;
+  readonly commandOnPath: (command: string) => boolean; /** The shell chat runs command lines with. */ readonly shell: DoctorShell;
   readonly now: number;
   /** Browser-tools readiness; undefined reports the row as not checked. */
   readonly browser?: DoctorBrowserProbe;
@@ -355,19 +408,27 @@ export interface DoctorContext {
 
 /** Run every registered check, in `DOCTOR_CHECK_IDS` order. Pure. */
 export function runDoctorChecks(ctx: DoctorContext): readonly DoctorCheckResult[] {
+  const warningsOf = (source: "user" | "project"): string[] =>
+    (ctx.configWarnings ?? []).filter((warning) => warning.source === source).map((warning) => warning.message);
   return [
     checkNodeVersion(ctx.nodeVersion),
+    checkWindowsPrerequisites(ctx.platform, ctx.commandOnPath, ctx.shell),
     checkUpdateCache(ctx.updateCacheFile, ctx.now),
-    checkCredentials(ctx.configuredVendors, ctx.envFallbackVendors ?? [], ctx.connectStoreFile),
+    checkCredentials(
+      ctx.configuredVendors,
+      ctx.envFallbackVendors ?? [],
+      ctx.connectStoreFile,
+      ctx.additionalCredentialStores ?? []
+    ),
     checkChatBackend(ctx.chatConfig, ctx.configuredVendors[0] ?? ctx.envFallbackVendors?.[0]),
     checkBackendVendor(ctx.chatConfig),
     checkMcpConfig(ctx.mcp),
     checkMcpCommands(ctx.mcp.entries, ctx.commandOnPath),
     checkMcpPlaceholders(ctx.mcp.entries),
-    checkChatConfigFile(ctx.chatConfigFile),
-    checkUserConfigFile(ctx.userConfigFile),
+    checkChatConfigFile(ctx.chatConfigFile, warningsOf("project")),
+    checkUserConfigFile(ctx.userConfigFile, warningsOf("user")),
     checkBrowser(ctx.browser)
-  ];
+  ].filter((row) => row !== undefined);
 }
 
 // ── what `omega init` recorded for the project in the current directory (RC walk R8) ───────────
@@ -494,13 +555,13 @@ export function checkProjectHooksConfig(file: DoctorJsonFile): DoctorCheckResult
     id: DOCTOR_HOOKS_CONFIG_ID,
     group: "project" as const,
     label: "lifecycle hooks",
-    expected: "valid JSON object at .omega/hooks.json — fix or remove the malformed file"
+    expected: `valid JSON object at .omega/hooks.json · events: ${LIFECYCLE_HOOK_EVENTS.join(", ")}`
   };
   if (file.parseError !== undefined || file.parsed === undefined) {
     return {
       ...base,
       status: "fail",
-      measured: `unreadable: ${(file.parseError ?? "not a JSON object").slice(0, 80)} — lifecycle hooks are being ignored`
+      measured: `unreadable: ${(file.parseError ?? "not a JSON object").slice(0, 80)} — lifecycle hooks are being ignored · supported events: ${LIFECYCLE_HOOK_EVENTS.join(", ")}`
     };
   }
   const validated = parseLifecycleHooksConfig(file.parsed);
@@ -514,14 +575,14 @@ export function checkProjectHooksConfig(file: DoctorJsonFile): DoctorCheckResult
     return {
       ...base,
       status: "fail",
-      measured: `invalid (${validated.errors.length} error${validated.errors.length === 1 ? "" : "s"}): ${shown} — ${effect}`
+      measured: `invalid (${validated.errors.length} error${validated.errors.length === 1 ? "" : "s"}): ${shown} — ${effect} · supported events: ${LIFECYCLE_HOOK_EVENTS.join(", ")}`
     };
   }
   const count = validated.totalHooks;
   return {
     ...base,
     status: "ok",
-    measured: `${count} hook ${count === 1 ? "entry" : "entries"} configured and valid`
+    measured: `${count} hook ${count === 1 ? "entry" : "entries"} configured and valid · supported events: ${LIFECYCLE_HOOK_EVENTS.join(", ")}`
   };
 }
 

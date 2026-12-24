@@ -75,6 +75,7 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/debug", "structured chat runtime snapshot for debugging"],
   ["/config", "show effective non-secret chat config"],
   ["/settings", "show effective settings (alias of /config)"],
+  ["/language", "choose the chat language — /language auto|en|es|fr|de|pt-BR|ja|zh-CN"],
   ["/debug-config", "structured config/debug settings snapshot"],
   ["/permissions", "what Omega may do without asking — sandbox, approvals, and granted tools"],
   ["/setup", "first-run setup — check progress, verify, and finish onboarding"],
@@ -108,6 +109,7 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/git", "run a governed git command — /git <args>"],
   ["/commit", "ask agent to prepare a governed git commit — /commit [message]"],
   ["/diff", "show recent agent edits from this session"],
+  ["/run-summary", "review this run's edits, commits, background tasks, and extra files — /run-summary [--export <path>]"],
   ["/branch", "ask the agent to create/switch a governed git branch — /branch <name> (to branch this conversation, use /fork)"],
   ["/workflows", "list saved workflows and their last runs; /workflows help to save or fix one"],
   ["/simplify", "simplify code with a governed cleanup workflow — /simplify [target]"],
@@ -115,10 +117,12 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/todos", "to-do list built from this session's checks and tasks (maintainers)"],
   ["/copy", "copy the latest assistant reply — /copy <n> picks an earlier one (TUI: pager entry n); /copy code [n] copies one code block"],
   ["/paste", "paste clipboard contents into the next prompt"],
+  ["/voice", "set up voice prompt input — terminal system dictation; web microphone button with OMEGA_SPEECH_BASE_URL"],
   ["/last", "show the latest assistant response"],
   ["/review", "code-review a diff — /review [--uncommitted|--staged|--base [ref]|--commit <ref>|scope]"],
   ["/code-review", "code-review a diff — /code-review [--uncommitted|--staged|--base [ref]|--commit <ref>|scope]"],
   ["/pr-comments", "show PR review-comment inspection commands — /pr-comments [pr]"],
+  ["/pr", "push the current branch and open a draft pull request"],
   ["/security-review", "security-review a diff — /security-review [--uncommitted|--staged|--base|--commit <ref>|scope]"],
   ["/eval", "score the last reply against a deterministic judge — /eval <contains|exact|regex> <text>"],
   ["/forge", "show runtime tool-forge status + how to enable it (--forge-tools)"],
@@ -133,7 +137,7 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/route", "choose how the next task runs — quick answer or a team of agents"],
   ["/workflow", "show repeatable terminal workflow recipes — /workflow [context-diff|m1|list]"],
   ["/new", "start a fresh chat (memory stays)"],
-  ["/rewind", "remove recent conversation turns (files untouched) — /rewind [turns] [--conversation|--files|--both] [--dry-run]; file restores ask first, /redo re-applies"],
+  ["/rewind", "remove recent conversation turns (files untouched) — /rewind [turns] [--conversation|--files|--both] [--include-unscoped] [--dry-run]; file restores ask first, /redo re-applies"],
   ["/retry", "rerun the latest user request as a new model turn"],
   // OMEGA-QA-012 — the durable-task scheduler is a real TUI command (tui/slash.ts routes it to the
   // local scheduler), but it was absent from this palette and listed as discovery-hidden, so
@@ -162,6 +166,7 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/scripts", "code scripts: on, list, inspect or cancel runs — /scripts [on|list|inspect <runId|row number|last>|cancel <runId>]"],
   ["/ps", "process view of active chat/background work"],
   ["/background", "start an agent working in the background — /background [researcher|coder] <task>"],
+  ["/deep-research", "start a cited research brief in the background — /deep-research <question>"],
   ["/feedback", "record operator feedback for this session — /feedback <note>"],
   ["/share", "share this chat as a read-only, redacted local page and link — /share · /share list · /share revoke <id>"],
   ["/bug", "record a local bug report — /bug <summary>"],
@@ -178,6 +183,7 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/recap", "recap what happened this session"],
   ["/export", "export the current transcript as markdown — /export [workspace-relative-file]"],
   ["/fork", "fork this transcript into a new resumable session — /fork [session-id]"],
+  ["/checkpoint-fresh", "checkpoint this task and continue in a fresh session from a compact brief"],
   ["/archive", "archive/checkpoint this session transcript"],
   // GATE-TUI-001/004 — both commands are REGISTERED and answer correctly, but had no palette entry,
   // so the menu's entry list did not know them: typing either opened `No command /x — did you mean:`
@@ -189,7 +195,8 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   // words a first-day user reads.
   ["/privacy", "what Omega stores on this machine and where; toggle opt-in diagnostics (/privacy diagnostics on)"],
   ["/profiles", "named tenants — separate credentials, budget, memory (one local user; not a security boundary); /profiles [new|use|budget|connection|export]"],
-  ["/offload", "hand this session to the personal service to run without a terminal — /offload <task> | confirm | list | review [id]"],
+  ["/offload", "queue a task to run without a terminal; this version has no runner, so it stays queued — /offload <task> | confirm | list | review [id]"],
+  ["/cloud", "queue a task for an E2B or Daytona sandbox; this version has no runner, so it stays queued — /cloud <task>"],
   ["/delete", "clear this session transcript — requires /delete confirm"],
   ["/resume", "load another session transcript into this chat — /resume <n|session-id> · omega chat --continue reopens the last"],
   ["/title", "set or show the session title — /title <title|clear>"],
@@ -197,8 +204,11 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/theme", "set terminal theme mode — /theme auto|plain|color"],
   ["/features", "list or toggle Omega features — /features [list|show|set|reset]"],
   ["/sandbox", "active workspace sandbox status — /sandbox [status|on|off]"],
+  ["/permission-profile", "list, inspect, or switch reusable permission profiles — /permission-profile [list|show <name>|use <name>]"],
+  ["/state", "show or copy project chat state — /state [move]"],
   ["/statusline", "toggle compact statusline metadata — /statusline [on|off]"],
   ["/agent", "choose which agent handles your prompts — /agent [main|researcher|coder]"],
+  ["/build", "draft an agent from a brief, review the files and confirm before writing — /build <what the agent should do>"],
   ["/apps", "apps and integrations visible to this chat"],
   ["/plugins", "installed plugins and extensions"],
   ["/hooks", "active safety and runtime hooks"],
@@ -206,6 +216,7 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/keymap", "show the keymap preference — line mode has no vim editing; /keymap vim|default works in the full-screen terminal"],
   ["/vim", "show the vim-keys preference — line mode has no vim editing; /vim on|off works in the full-screen terminal"],
   ["/sandbox-add-read-dir", "record an extra read directory request — /sandbox-add-read-dir <path>"],
+  ["/add-dir --write", "grant an extra repository write root for this session — /add-dir --write <path>"],
   ["/approve", "approve a shell command prefix for this session — /approve <command>"],
   ["/logout", "how to log out of connected providers"],
   ["/import", "import a file, or copy settings from another AI CLI - /import <path|status>"],
@@ -217,7 +228,8 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/models", "show model/provider and how to switch"],
   ["/compact", "fold older turns into a summary — /compact [instructions]"],
   ["/delegate", "hand a task to a focused sub-agent — /delegate <researcher|coder> <task>"],
-  ["/plan", "typed, reviewable plan — /plan <goal> [--draft]; executes step-by-step with gates; marks unverified steps; saved as a file: /plan edit · /plan run · /plan show"],
+  ["/claims", "show which files and resources the active tasks have claimed"],
+  ["/plan", "dependency-aware, reviewable plan — /plan <goal> [--draft]; runs independent waves with gates; /plan resume · /plan retry [step] · /plan show"],
   ["/memory", "what Omega remembers in this project — search and audit (scoped, fail-closed)"],
   ["/learned", "saved project conventions, with provenance"],
   ["/correct", "submit a convention to the model"],
@@ -244,6 +256,7 @@ const CHAT_COMMAND_DEFAULT_DISCOVERY_TOKENS = [
   "/home",
   "/now",
   "/quickstart",
+  "/voice",
   "/help",
   "/actions",
   "/setup",
@@ -312,7 +325,6 @@ const CHAT_COMMAND_DISCOVERY_HIDDEN_TOKENS = new Set([
   "/android",
   "/remote",
   "/remotes",
-  "/deep-research",
   "/run-skill-generator",
   "/routines",
   "/ultraplan",
@@ -800,12 +812,6 @@ const HOSTED_BACKEND_UNAVAILABLE_COMMANDS: readonly HostedBackendUnavailableComm
     label: "remote app-server handoff",
     alternatives: ["/handoff --json", "/sessions --json", "/activity --json"],
     inspectCommand: "/platforms remote --json"
-  },
-  {
-    token: "/deep-research",
-    label: "hosted deep research workflow",
-    alternatives: ["/background researcher <question>", "/resources --json", "/prompts --json"],
-    inspectCommand: "/platforms deep-research --json"
   },
   {
     token: "/run-skill-generator",
@@ -2396,6 +2402,7 @@ const CHAT_COMMAND_CATEGORY_BY_NAME: Record<string, ChatCommandCategory> = {
   "/setup": "setup",
   "/config": "setup",
   "/settings": "setup",
+  "/language": "setup",
   "/debug-config": "setup",
   "/permissions": "setup",
   "/release": "setup",
@@ -2452,10 +2459,12 @@ const CHAT_COMMAND_CATEGORY_BY_NAME: Record<string, ChatCommandCategory> = {
   "/git": "workflow",
   "/commit": "workflow",
   "/diff": "workflow",
+  "/run-summary": "workflow",
   "/copy": "workflow",
   "/review": "workflow",
   "/code-review": "workflow",
   "/pr-comments": "workflow",
+  "/pr": "workflow",
   "/security-review": "workflow",
   "/ask": "workflow",
   "/code": "workflow",
@@ -2503,6 +2512,7 @@ const CHAT_COMMAND_CATEGORY_BY_NAME: Record<string, ChatCommandCategory> = {
   "/agents": "team",
   "/society": "team",
   "/background": "team",
+  "/deep-research": "team",
   "/tasks": "team",
   "/task-tree": "team",
   "/resume-task": "team",
@@ -2515,6 +2525,8 @@ const CHAT_COMMAND_CATEGORY_BY_NAME: Record<string, ChatCommandCategory> = {
   "/ps": "team",
   "/delegate": "team",
   "/agent": "team",
+  "/build": "team",
+  "/claims": "team",
 
   "/memory": "memory",
   "/learned": "memory",
@@ -2535,6 +2547,7 @@ const CHAT_COMMAND_CATEGORY_BY_NAME: Record<string, ChatCommandCategory> = {
   "/delete": "session",
   "/resume": "session",
   "/export": "session",
+  "/state": "session",
   "/recap": "session",
   "/title": "session",
 
@@ -2561,6 +2574,7 @@ const CHAT_COMMAND_CATEGORY_BY_NAME: Record<string, ChatCommandCategory> = {
   "/features": "operator",
   "/tui": "operator",
   "/sandbox": "operator",
+  "/permission-profile": "operator",
   "/color": "operator",
   "/focus": "operator",
   "/scroll-speed": "operator",
@@ -2582,7 +2596,7 @@ const CHAT_COMMAND_USAGE_BY_NAME: Partial<Record<string, string>> = {
   "/autonomy": "/autonomy [--json]",
   // `key <ENV_VAR>` exists only in the interactive UI (masked secret overlay) — the plain line-mode
   // /mcp rejects it, so the usage string says so instead of promising it everywhere (QA #12).
-  "/mcp": "/mcp [list|get <name>|add <name> <command…>|reconnect <name>|enable [name|all]|disable [name|all]] [--json] | /mcp key <ENV_VAR> (interactive UI only)",
+  "/mcp": "/mcp [list|get <name>|add <name> <command…>|reconnect <name>|enable [name|all]|disable [name|all]|trust <name>|trust --reset] [--json] | /mcp key <ENV_VAR> (interactive UI only)",
   "/apps": "/apps [--json]",
   "/plugins": "/plugins [--json]",
   "/hooks": "/hooks [--json]",
@@ -2597,7 +2611,7 @@ const CHAT_COMMAND_USAGE_BY_NAME: Partial<Record<string, string>> = {
   "/health": "/health [--json] | /reliability [--json]",
   "/framework": "/framework [--json]",
   "/platforms": "/platforms [query] [--category continue-session|account|cloud-workflow|integration|terminal] [--status local-alternative-available|external-action-required|workflow-equivalent-available] [--include-compat] [--parity] [--coverage native|native-alias|posture|workflow-equivalent] [--json] | /compat [query] [--category <category>] [--status <status>] [--include-compat] [--json] | /parity [query] [--category <category>] [--status <status>] [--json]",
-  "/doctor": "/doctor [--json]",
+  "/doctor": "/doctor [perf] [--json]",
   "/debug": "/debug [--json]",
   "/models": "/models [--json]",
   "/model": "/model [name] [--json]",
@@ -2605,6 +2619,7 @@ const CHAT_COMMAND_USAGE_BY_NAME: Partial<Record<string, string>> = {
   "/stop": "/stop | /cancel",
   "/config": "/config [key=value ...] [--help] [--json]",
   "/settings": "/settings [key=value ...] [--help] [--json]",
+  "/language": "/language [auto|en|es|fr|de|pt-BR|ja|zh-CN] [--json]",
   "/debug-config": "/debug-config [--json]",
   "/permissions": "/permissions [queue|grants|rules] [--json] | /permissions revoke <id> [--json]",
   "/sandbox-add-read-dir": "/sandbox-add-read-dir <path> [--json] | /add-dir <path> [--json]",
@@ -2630,6 +2645,12 @@ const CHAT_COMMAND_USAGE_BY_NAME: Partial<Record<string, string>> = {
     "/vim": "/vim [--json]",
     "/tui": "/tui [default|fullscreen] [--json]",
   "/sandbox": "/sandbox [status|on|off] [--json]",
+  "/permission-profile": "/permission-profile [list|show <name>|use <name>] [--json]",
+  "/state": "/state [move] [--json]",
+  "/build": "/build <what the agent should do> [--json]",
+  "/claims": "/claims [--json]",
+  "/pr": "/pr [--json]",
+  "/run-summary": "/run-summary [--json] [--export <path>]",
   "/color": "/color [default|red|blue|green|yellow|purple|orange|pink|cyan] [--json]",
   "/focus": "/focus [--json]",
   "/scroll-speed": "/scroll-speed [--json]",
@@ -2659,7 +2680,7 @@ const CHAT_COMMAND_USAGE_BY_NAME: Partial<Record<string, string>> = {
   "/map": "/map [query] [--json]",
   "/map-refresh": "/map-refresh [query] [--json]",
   "/new": "/new [--json] | /reset [--json]",
-  "/rewind": "/rewind [turns] [--conversation|--files|--both] [--dry-run] [--json]",
+  "/rewind": "/rewind [turns] [--conversation|--files|--both] [--include-unscoped] [--dry-run] [--yes] [--json]",
   "/last": "/last [--json] | /last-reply [--json] | /response [--json] | /answer [--json]",
   "/copy": "/copy [N] [--json] | /copy code [N] [--json]",
   "/retry": "/retry [--json] | /again [--json] | /rerun [--json] | /regenerate [--json]",
@@ -2764,6 +2785,7 @@ const CHAT_COMMAND_STATIC_ALIASES_BY_NAME: Partial<Record<string, readonly strin
   "/background": ["/bg"],
   "/cancel-task": ["/stop-task"],
   "/pr-comments": ["/pr_comments", "/review-comments"],
+  "/permission-profile": ["/perm-profile"],
   "/platforms": ["/compat", "/parity"],
   "/desktop": ["/app"],
   "/teleport": ["/tp"],
@@ -2807,6 +2829,7 @@ const CHAT_COMMAND_STATIC_ACCEPTS_ARGS_BY_NAME: Partial<Record<string, boolean>>
   "/resources": true,
   "/prompts": true,
   "/permissions": true,
+  "/language": true,
   "/route": true,
   "/sandbox-add-read-dir": true,
   "/approve": true,
@@ -2884,6 +2907,12 @@ const CHAT_COMMAND_STATIC_ACCEPTS_ARGS_BY_NAME: Partial<Record<string, boolean>>
   "/todos": true,
   "/team-onboarding": true,
   "/pr-comments": true,
+  "/pr": true,
+  "/build": true,
+  "/claims": true,
+  "/permission-profile": true,
+  "/run-summary": true,
+  "/state": true,
   "/recap": true,
   "/handoff": true,
   "/feedback": true,
@@ -3063,6 +3092,7 @@ const CHAT_COMMAND_TURN_EFFECT_BY_NAME: Partial<Record<string, ChatCommandTurnEf
   "/compact": "model-workflow",
   "/retry": "model-turn",
   "/background": "model-workflow",
+  "/deep-research": "model-workflow",
   "/task-tree": "model-workflow",
   "/resume-task": "model-workflow",
   "/continue-task": "model-workflow",
@@ -3253,11 +3283,14 @@ export function commandPaletteRecords(
   // `includeHidden` (/help all, --all) still leaves out the maintainer commands unless OMEGA_MAINTAINER=1 (TUI-B09);
   // `includeMaintainer` keeps them for code that reads a typed line (OT-FIX-TUI-1-d).
   const includeMaintainer = options.includeMaintainer === true;
+  // A person's own command that has the name of a newer built-in: the list names the built-in `/omega:<name>`.
+  const owned = new Set(palette.filter((entry) => entry.source === "extension" && SLASH_NAMES_AFTER_1_9_0.has(entry.name)).map((entry) => entry.name));
   const built = CHAT_COMMAND_PALETTE.filter(([name]) => (includeMaintainer && CHAT_MAINTAINER_COMMANDS.includes(name)) || (includeHidden
     ? !CHAT_MAINTAINER_COMMANDS.includes(name) || chatMaintainerCommandsListed()
     : isDiscoverableCommandToken(name))).map(([name, desc]) => {
-    const entry = paletteByName.get(name);
-    return commandRecord(
+    const listed = owned.has(name) ? `${BUILTIN_SLASH_PREFIX}${name.slice(1)}` : name;
+    const entry = paletteByName.get(listed);
+    const record = commandRecord(
       name,
       desc,
       "builtin",
@@ -3265,6 +3298,7 @@ export function commandPaletteRecords(
       entry?.acceptsArgs ?? CHAT_COMMAND_STATIC_ACCEPTS_ARGS_BY_NAME[name] ?? false,
       options
     );
+    return owned.size === 0 ? record : { ...record, name: listed, aliases: record.aliases.filter((alias) => !owned.has(alias)) };
   });
   const builtinNames = new Set(built.map((entry) => entry.name));
   const extensions = palette
@@ -4439,3 +4473,4 @@ function editDistance(a: string, b: string): number {
   }
   return rows[a.length]?.[b.length] ?? Math.max(a.length, b.length);
 }
+import { BUILTIN_SLASH_PREFIX, SLASH_NAMES_AFTER_1_9_0 } from "./tui/slash-newer-commands.js";

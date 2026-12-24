@@ -64,11 +64,11 @@ When `omega gateway --platform telegram` admits more than one user, each user ge
 
 Source:
 
-- `packages/cli/src/gateway/gateway-turn-policy.ts:62-77`
-- `packages/cli/src/gateway/gateway-turn-policy.ts:81-97`
-- `packages/cli/src/gateway/gateway-turn-policy.ts:116-138`
-- `packages/cli/src/gateway/gateway-command.ts:60-82`
-- `packages/cli/src/gateway/gateway-command.ts:114-137`
+- `packages/cli/src/gateway/gateway-turn-policy.ts:67-82`
+- `packages/cli/src/gateway/gateway-turn-policy.ts:91-107`
+- `packages/cli/src/gateway/gateway-turn-policy.ts:126-148`
+- `packages/cli/src/gateway/gateway-command.ts:61-83`
+- `packages/cli/src/gateway/gateway-command.ts:115-141`
 
 </details>
 
@@ -80,8 +80,8 @@ The local Telegram bot keeps a separate conversation for each sender, so two mem
 
 Source:
 
-- `packages/cli/src/gateway/gateway-sessions.ts:1-15`
-- `packages/cli/src/gateway/gateway-sessions.ts:28-38`
+- `packages/cli/src/gateway/gateway-sessions.ts:1-16`
+- `packages/cli/src/gateway/gateway-sessions.ts:29-39`
 
 </details>
 
@@ -112,8 +112,8 @@ Source:
 
 - `packages/browser-tools-provider/src/consequential-action.ts:11-14`
 - `packages/browser-tools-provider/src/consequential-action.ts:86-114`
-- `packages/browser-tools-provider/src/index.ts:9787-9827`
-- `packages/cli/src/agent-platform-tools.ts:167-167`
+- `packages/browser-tools-provider/src/index.ts:9948-9988`
+- `packages/cli/src/agent-platform-tools.ts:259-259`
 - `packages/agent-harness/src/agents/browser.ts:374-394`
 
 </details>
@@ -127,8 +127,8 @@ Set `deniedOrigins` to block exact http(s) origins or `*.example.com` subdomain 
 Source:
 
 - `packages/browser-tools-provider/src/index.ts:446-462`
-- `packages/browser-tools-provider/src/index.ts:7571-7595`
-- `packages/browser-tools-provider/src/index.ts:7898-7914`
+- `packages/browser-tools-provider/src/index.ts:7732-7756`
+- `packages/browser-tools-provider/src/index.ts:8059-8075`
 - `packages/agent-harness/src/agents/browser.ts:45-57`
 
 </details>
@@ -162,8 +162,8 @@ The Anthropic provider sends `strict: true` on each function tool whose schema t
 
 Source:
 
-- `packages/core/src/models.ts:5337-5346`
-- `packages/core/src/models.ts:10396-10401`
+- `packages/core/src/models.ts:5286-5295`
+- `packages/core/src/models.ts:10423-10428`
 - `packages/core/src/structured-output-native.ts:137-158`
 
 </details>
@@ -178,7 +178,7 @@ Source:
 
 - `packages/core/src/structured-output-native.ts:125-134`
 - `packages/core/src/structured-output-native-fallback.ts:102-132`
-- `packages/core/src/models.ts:4598-4598`
+- `packages/core/src/models.ts:4546-4546`
 
 </details>
 
@@ -221,8 +221,8 @@ Source:
 
 - `packages/memory/src/stores/memory-read-log.ts:1-11`
 - `packages/memory/src/stores/memory-read-log.ts:80-93`
-- `packages/memory/src/stores/memory.ts:3382-3383`
-- `packages/memory/src/stores/memory.ts:3455-3465`
+- `packages/memory/src/stores/memory.ts:2391-2392`
+- `packages/memory/src/stores/memory.ts:2464-2474`
 
 </details>
 
@@ -270,7 +270,7 @@ Source:
 
 - `packages/cli/src/society-run-command.ts:1-24`
 - `packages/cli/src/society-run-command.ts:46-55`
-- `packages/cli/src/society-run-command.ts:242-350`
+- `packages/cli/src/society-run-command.ts:242-377`
 
 </details>
 
@@ -284,7 +284,7 @@ Source:
 
 - `packages/cli/src/serve-token-command.ts:13-45`
 - `packages/cli/src/serve-token-command.ts:110-144`
-- `packages/cli/src/cli-main.ts:1330`
+- `packages/cli/src/cli-main.ts:1507`
 
 </details>
 
@@ -296,10 +296,10 @@ In the full-screen terminal chat, a local PNG, JPEG, GIF or WebP image you attac
 
 Source:
 
-- `packages/cli/src/agent-platform-tools.ts:201-228`
-- `packages/cli/src/chat/browser-upload-attachments.ts:155-182`
-- `packages/cli/src/chat/browser-upload-attachments.ts:74-90`
-- `packages/cli/src/chat/browser-upload-attachments.ts:122-148`
+- `packages/cli/src/agent-platform-tools.ts:329-368`
+- `packages/cli/src/chat/browser-upload-attachments.ts:206-233`
+- `packages/cli/src/chat/browser-upload-attachments.ts:84-100`
+- `packages/cli/src/chat/browser-upload-attachments.ts:173-199`
 
 </details>
 
@@ -313,8 +313,8 @@ A local sandbox gives its commands a private temp directory by default and point
 
 Source:
 
-- `packages/core/src/sandbox.ts:466-483`
-- `packages/core/src/sandbox.ts:628-638`
+- `packages/core/src/sandbox.ts:602-619`
+- `packages/core/src/sandbox.ts:769-779`
 - `packages/core/src/sandbox-temp-directory.ts:20-29`
 
 </details>
@@ -339,7 +339,7 @@ In local and Docker sandboxes, `commandAllowlist` is checked against every progr
 
 Source:
 
-- `packages/core/src/sandbox.ts:6771-6842`
+- `packages/core/src/sandbox.ts:7098-7172`
 
 </details>
 
@@ -353,11 +353,11 @@ MCP stdio and HTTP clients accept `cacheToolsList: true`, so callers that share 
 
 Source:
 
-- `packages/core/src/mcp.ts:61-65`
-- `packages/core/src/mcp.ts:755-768`
-- `packages/core/src/mcp.ts:1380-1392`
-- `packages/core/src/mcp.ts:2371`
-- `packages/core/src/mcp.ts:2420-2426`
+- `packages/core/src/mcp.ts:73-77`
+- `packages/core/src/mcp.ts:769-782`
+- `packages/core/src/mcp.ts:1440-1452`
+- `packages/core/src/mcp.ts:2511`
+- `packages/core/src/mcp.ts:2560-2566`
 - `packages/core/src/mcp-registry.ts:299-305`
 
 </details>
@@ -370,10 +370,10 @@ Source:
 
 Source:
 
-- `packages/core/src/mcp.ts:3474-3478`
-- `packages/core/src/mcp.ts:4238-4254`
-- `packages/core/src/mcp-config.ts:135-139`
-- `packages/core/src/mcp-config.ts:184-193`
+- `packages/core/src/mcp.ts:3633-3637`
+- `packages/core/src/mcp.ts:4397-4413`
+- `packages/core/src/mcp-config.ts:139-143`
+- `packages/core/src/mcp-config.ts:188-197`
 - `packages/core/src/mcp-registry.ts:254-267`
 
 </details>

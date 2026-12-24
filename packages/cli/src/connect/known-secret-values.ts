@@ -16,19 +16,42 @@ export function environmentSecretValues(env: NodeJS.ProcessEnv = process.env, pa
 }
 
 /**
- * {@link environmentSecretValues}, plus every key and OAuth token in the connect store `env` points at. A store
- * that cannot be read (missing, loose permissions) adds nothing.
+ * {@link environmentSecretValues}, plus every key and OAuth token in the connect store, provider store
+ * (`providers.json`), multi-provider keyring (`auth.json`), and gateway auth store `env` points at.
+ * A store that cannot be read (missing, loose permissions) adds nothing.
  */
 export async function knownSecretValues(env: NodeJS.ProcessEnv = process.env): Promise<string[]> {
-  const stored = await new OmegaConnectStore({ env }).load().then(
-    (config) => Object.values(config.credentials).flatMap((credential) => (credential === undefined ? [] : [credential.secret.reveal(), ...(credential.refreshToken !== undefined ? [credential.refreshToken.reveal()] : [])])),
-    () => [] as string[]
-  );
+  const saved = savedProfileHomeDir(env); // a chat reads and saves its keys there first (chat/key-homes.ts)
+  const ofSavedProfile = saved === undefined ? [] : await connectSecretValues(env, new OmegaConnectStore({ dir: saved }));
+  const ofHome = await connectSecretValues(env, new OmegaConnectStore({ env }));
+  const keyringSecrets = await import("../auth/keyring.js").then(({ loadAuthKeyring }) => {
+    const keyring = loadAuthKeyring(env);
+    const values: string[] = [];
+    for (const cred of Object.values(keyring.providers)) {
+      if (cred === undefined) continue;
+      if (cred.accessToken.length > 0) values.push(cred.accessToken);
+      if (cred.refreshToken !== undefined && cred.refreshToken.length > 0) values.push(cred.refreshToken);
+    }
+    if (keyring.legacyGateway !== undefined && keyring.legacyGateway.accessToken.length > 0) {
+      values.push(keyring.legacyGateway.accessToken);
+    }
+    return values;
+  }).catch(() => [] as string[]);
+  const gatewaySecrets = await import("../gateway-auth-store.js").then(({ loadGatewayAuth }) => {
+    const gw = loadGatewayAuth(env);
+    if (gw === undefined || gw.accessToken.length === 0) return [] as string[];
+    return [gw.accessToken];
+  }).catch(() => [] as string[]);
   const environment = environmentSecretValues(env);
+  const storeSecrets = [...ofSavedProfile, ...ofHome, ...keyringSecrets, ...gatewaySecrets];
   // Rotation/removal must not declassify content this process already handled. Reuse the
   // bounded held-value registry (including its trimmed forms and fail-closed capacity check).
-  registerHeldSecretValues([...environment, ...stored]);
-  return [...new Set([...environment, ...stored, ...heldSecretValues()])];
+  // Track Omega store secrets separately from ambient env vars so live terminal masking always
+  // hides Omega's own stored keys while leaving non-secret env paths/URLs/labels intact.
+  registerHeldSecretValues(storeSecrets);
+  registerAmbientEnvSecretValues(environment);
+  const collected = [...environment, ...storeSecrets];
+  return [...new Set([...collected, ...heldSecretValues()])];
 }
 
 /**
@@ -44,16 +67,20 @@ const capturedApply = Reflect.apply;
 const capturedTrim = String.prototype.trim;
 const capturedMapHas = Map.prototype.has;
 const capturedMapSet = Map.prototype.set;
+const capturedMapGet = Map.prototype.get;
 const capturedMapKeys = Map.prototype.keys;
 const capturedMapSize = Object.getOwnPropertyDescriptor(Map.prototype, "size")!.get!;
 const capturedArrayFrom = Array.from;
 const heldSecretValueMap = new Map<string, true>(); let heldAdmissionRefused = false; // NT03: set before every refusal below; never reset
+const heldStoreSecretValueMap = new Map<string, true>();
 
-/** Registers credential values the process holds outside env and the connect store (see {@link knownSecretValues}). */
-export function registerHeldSecretValues(values: Iterable<string>): void {
+function recordHeldValuesInto(values: Iterable<string>, markStoreOrigin: boolean): void {
   for (const value of values) {
     if (typeof value !== "string") { heldAdmissionRefused = true; const error = new TypeError("omega: a held credential value must be a string; it was not registered."); markMcpCredentialAdmissionError(error); throw error; }
     for (const held of heldForms(value)) {
+      if (markStoreOrigin) {
+        capturedApply(capturedMapSet, heldStoreSecretValueMap, [held, true]);
+      }
       if (capturedApply(capturedMapHas, heldSecretValueMap, [held]) === true) continue;
       if ((capturedApply(capturedMapSize, heldSecretValueMap, []) as number) >= MAX_HELD_SECRET_VALUES) {
         heldAdmissionRefused = true; const error = new Error(`omega: more than ${MAX_HELD_SECRET_VALUES} held credential values; refused rather than persist one unmasked.`); markMcpCredentialAdmissionError(error); throw error;
@@ -63,9 +90,43 @@ export function registerHeldSecretValues(values: Iterable<string>): void {
   }
 }
 
+function registerAmbientEnvSecretValues(values: Iterable<string>): void {
+  recordHeldValuesInto(values, false);
+}
+
+/** Registers credential values the process holds outside env and the connect store (see {@link knownSecretValues}). */
+export function registerHeldSecretValues(values: Iterable<string>): void {
+  recordHeldValuesInto(values, true);
+}
+
 /** The registered held values (see {@link registerHeldSecretValues}). */
 function heldSecretValues(): string[] {
   assertHeldSecretAdmission(); return capturedArrayFrom(capturedApply(capturedMapKeys, heldSecretValueMap, []) as Iterable<string>);
+}
+
+/**
+ * {@link knownSecretValues} without reading the connect store again, for a caller that cannot wait: the environment's
+ * values and every value registered so far (a session save registers the connect store's keys).
+ */
+export function heldSecretValuesNow(env: NodeJS.ProcessEnv = process.env): string[] {
+  return [...new Set([...environmentSecretValues(env), ...heldSecretValues()])];
+}
+
+/**
+ * Synchronous read-only snapshot of every held secret value already registered in this process, for
+ * live terminal output masking. Returns already-recorded values even if admission later latched, so
+ * live rendering still hides every secret previously loaded or pasted into this process.
+ */
+export function currentHeldSecretValues(): readonly string[] {
+  return capturedArrayFrom(capturedApply(capturedMapKeys, heldSecretValueMap, []) as Iterable<string>);
+}
+
+/**
+ * Synchronous read-only snapshot of held secret values sourced from Omega's own credential stores
+ * or explicitly registered via {@link registerHeldSecretValues} (excludes ambient environment values).
+ */
+export function currentHeldStoreSecretValues(): readonly string[] {
+  return capturedArrayFrom(capturedApply(capturedMapKeys, heldStoreSecretValueMap, []) as Iterable<string>);
 }
 
 /**
@@ -83,13 +144,63 @@ function heldForms(value: string): string[] {
 /**
  * `value` as JSON text with secrets masked in each string value (`values`, then the shape rules). Redacting the
  * serialized text instead would let a `name=value` rule eat the backslash that escapes a following quote, leaving
- * a file that no longer parses.
+ * a file that no longer parses. With a `memo`, a string an earlier write masked with the same `values` is not scanned again.
  */
-export function stringifyRedacted(value: unknown, values: readonly string[], space?: number): string {
+export function stringifyRedacted(value: unknown, values: readonly string[], space?: number, memo?: RedactionMemo): string {
   assertHeldSecretAdmission();
-  const text = stringifyWithPrivateKeyBodySweep(value, values, space); // fw111c: the per-string pass, then one key-body sweep of the final JSON
+  const redact = memo === undefined ? (text: string) => redactSecretsInText(text, { values }) : rememberingRedactor(memo, values);
+  const text = stringifyWithPrivateKeyBodySweep(value, redact, space); // fw111c: the per-string pass, then one key-body sweep of the final JSON
   assertHeldSecretAdmission();
   return text;
+}
+
+/**
+ * The masked form of each string of a document that is written again and again (a chat record), kept between writes so
+ * that a write scans only the strings that are new. A form depends on nothing but the string and the known values.
+ */
+export interface RedactionMemo {
+  /** The values every form in `forms` was masked with, in the order given. */
+  values: readonly string[];
+  forms: Map<string, string>;
+  /** Characters held as keys of `forms`, and characters of string values in the last document. */
+  heldChars: number;
+  documentChars: number;
+}
+
+export function createRedactionMemo(): RedactionMemo {
+  return { values: [], forms: new Map(), heldChars: 0, documentChars: 0 };
+}
+
+/** Whether two value lists hold the same values in the same order (each write appends newly learned values). */
+export function sameSecretValues(left: readonly string[], right: readonly string[]): boolean {
+  if (left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index += 1) if (left[index] !== right[index]) return false;
+  return true;
+}
+
+/** Forms of strings no longer in the document may take this many characters, or three documents' worth, before all are dropped. */
+const MEMO_SPARE_CHARS = 1_000_000;
+
+/**
+ * {@link redactSecretsInText} through `memo`. Every form is dropped when `values` differs in any way from the ones it was
+ * masked with, so a newly learned key is masked in old strings too, and when forms of strings that left the document pile up.
+ */
+function rememberingRedactor(memo: RedactionMemo, values: readonly string[]): (text: string) => string {
+  if (!sameSecretValues(memo.values, values) || memo.heldChars > 4 * memo.documentChars + MEMO_SPARE_CHARS) {
+    memo.values = [...values];
+    memo.forms = new Map();
+    memo.heldChars = 0;
+  }
+  memo.documentChars = 0;
+  return (text) => {
+    memo.documentChars += text.length;
+    const known = capturedApply(capturedMapGet, memo.forms, [text]) as string | undefined;
+    if (known !== undefined) return known;
+    const form = redactSecretsInText(text, { values });
+    capturedApply(capturedMapSet, memo.forms, [text, form]);
+    memo.heldChars += text.length;
+    return form;
+  };
 }
 
 /**
@@ -103,13 +214,13 @@ export function stringifyRedacted(value: unknown, values: readonly string[], spa
  * marker that no original member name and no other replacement uses, so no object loses a member when the record is read
  * back. The sweep only replaces and runs no other redactor on its result. Linear in the input.
  */
-function stringifyWithPrivateKeyBodySweep(value: unknown, values: readonly string[], space?: number): string {
+function stringifyWithPrivateKeyBodySweep(value: unknown, redact: (text: string) => string, space?: number): string {
   const originals: string[] = [];
   const out = JSON.stringify(value, (key, item: unknown) => {
     originals.push(key);
     if (typeof item !== "string") return item;
     originals.push(item);
-    return redactSecretsInText(item, { values });
+    return redact(item);
   }, space) as string | undefined;
   if (typeof out !== "string") return out as unknown as string; // JSON.stringify(undefined) and friends: unchanged
   const windows = new Set<string>();
@@ -286,3 +397,33 @@ export function isHeldSecretAdmissionRefused(): boolean {
 export function assertHeldSecretAdmission(): void {
   if (heldAdmissionRefused) throw heldAdmissionRefusal();
 }
+
+/** The keys and tokens in the connect store and in the provider store next to it. */
+async function connectSecretValues(env: NodeJS.ProcessEnv, connectStore: OmegaConnectStore): Promise<string[]> {
+  const stored = await connectStore.load().then(
+    (config) => Object.values(config.credentials).flatMap((credential) => (credential === undefined ? [] : [credential.secret.reveal(), ...(credential.refreshToken !== undefined ? [credential.refreshToken.reveal()] : [])])),
+    () => [] as string[]
+  );
+  const providerSecrets = await import("../providers/provider-store.js").then(async ({ OmegaProviderStore }) => {
+    const providerStore = env["OMEGA_PROVIDERS_FILE"]?.trim()
+      ? new OmegaProviderStore({ env })
+      : new OmegaProviderStore({ env, dir: connectStore.dir });
+    const view = await providerStore.list().catch(() => undefined);
+    if (view === undefined) return [] as string[];
+    const values: string[] = [];
+    for (const account of view.accounts) {
+      if (account.provenance === "connect-v1") continue;
+      const material = await providerStore.resolveSecret(account.id).catch(() => undefined);
+      if (material === undefined) continue;
+      if (material.kind === "api-key") {
+        values.push(material.secret.reveal());
+      } else if (material.kind === "oauth") {
+        values.push(material.access.reveal());
+        if (material.refresh !== undefined) values.push(material.refresh.reveal());
+      }
+    }
+    return values;
+  }).catch(() => [] as string[]);
+  return [...stored, ...providerSecrets];
+}
+import { savedProfileHomeDir } from "./store.js";

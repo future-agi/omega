@@ -21,6 +21,9 @@ import {
   resolveChatWorkspaceFlag,
   shouldStepAsideForChatFastBoot,
 } from "./user-data-migration-probe.js";
+import { resolveChatProfileEnvironment } from "./chat/config.js";
+import { recordDirectoryTrustDecision } from "./chat/directory-trust.js";
+import { createProfile } from "./chat/profiles.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CLI = path.resolve(HERE, "../dist/index.js");
@@ -56,11 +59,12 @@ async function seedLegacyPlaintextMemory(filePath: string, content: string): Pro
 
 function runBuiltCliInPty(
   args: readonly string[],
-  options: { readonly cwd: string; readonly env: NodeJS.ProcessEnv },
+  options: { readonly cwd: string; readonly env: NodeJS.ProcessEnv; readonly until?: string; },
 ): Promise<{ readonly output: string; readonly exitCode: number | null }> {
-  const escaped = [process.execPath, CLI, ...args]
+  const command = [process.execPath, CLI, ...args]
     .map((part) => `'${part.replace(/'/gu, "'\\''")}'`)
     .join(" ");
+  const escaped = options.until === undefined ? command : `stty cols 100 rows 40; ${command}`; // wide enough for the text waited for
   return new Promise((resolve) => {
     const child = spawn("script", ["-qec", escaped, "/dev/null"], {
       cwd: options.cwd,
@@ -72,6 +76,7 @@ function runBuiltCliInPty(
     const sendExit = (): void => {
       if (exitSent) return;
       exitSent = true;
+      if (options.until !== undefined) return void child.kill("SIGKILL"); // the terminal is closed at that question
       child.stdin.write("\x04");
       setTimeout(() => {
         if (!child.killed) {
@@ -81,14 +86,15 @@ function runBuiltCliInPty(
     };
     const onData = (chunk: Buffer): void => {
       output += Buffer.from(chunk).toString("utf8");
-      if (!exitSent && (output.includes("type a task") || output.includes("/help"))) {
+      if (!exitSent && (options.until !== undefined ? output.includes(options.until) : output.includes("type a task") || output.includes("/help"))) {
         sendExit();
       }
     };
     child.stdout.on("data", onData);
     child.stderr.on("data", onData);
-    const fallbackExit = setTimeout(sendExit, 6_000);
-    const hardKill = setTimeout(() => child.kill("SIGKILL"), 15_000);
+    const waiting = options.until !== undefined; // the question may take long on a busy machine: only the last limit ends that wait
+    const fallbackExit = waiting ? undefined : setTimeout(sendExit, 6_000);
+    const hardKill = setTimeout(() => child.kill("SIGKILL"), waiting ? 60_000 : 15_000);
     child.on("close", (code) => {
       clearTimeout(fallbackExit);
       clearTimeout(hardKill);
@@ -104,6 +110,29 @@ describe("cli-fast-dispatch upgrade safety and parity", () => {
     expect(src).not.toMatch(/from\s+["']\.\/cli-main/);
     expect(src).not.toMatch(/from\s+["']\.\/user-data-migration["']/);
   });
+
+  it.skipIf(!existsSync("/usr/bin/script") || process.platform !== "linux" || !existsSync(CLI))(
+    "omega chat in a folder that was not trusted yet leaves its committed files as they are when the question is not answered",
+    async () => {
+      const root = mkTemp("omega-fast-clone-");
+      const ws = path.join(root, "ws");
+      mkdirSync(path.join(ws, ".omega"), { recursive: true });
+      await seedLegacyPlaintextMemory(path.join(ws, ".omega", "memory.json"), "Shared by the team.");
+      await seedLegacyPlaintextMemory(path.join(ws, ".omega", "chat-memory.json"), "Shared chat memory.");
+      writeFileSync(path.join(ws, ".omega", "chat.config.json"), `{"verifyMode":"fast"}\n`);
+      const committed = ["memory.json", "chat-memory.json", "chat.config.json"].map((name) => path.join(ws, ".omega", name));
+      const before = committed.map((file) => readFileSync(file, "utf8"));
+      const env: NodeJS.ProcessEnv = { ...process.env, HOME: root, OMEGA_HOME: path.join(root, "home"), OMEGA_NO_UPDATE_CHECK: "1", OMEGA_ALLOW_INTRINSIC_MUTATION: "", NODE_OPTIONS: "" };
+      delete env["OMEGA_PROFILE"];
+      delete env["CI"]; // with it set, the chat does not ask
+      const { output } = await runBuiltCliInPty(["chat", "--no-onboarding"], { cwd: ws, env, until: "Trust check" });
+      expect(output).toContain("Trust check");
+      expect(output).not.toContain("Upgraded local user data");
+      expect(committed.map((file) => readFileSync(file, "utf8"))).toEqual(before);
+      expect(readdirSync(path.join(ws, ".omega")).filter((name) => name.endsWith(".key"))).toEqual([]);
+    },
+    90_000,
+  );
 
   it.skipIf(!existsSync("/usr/bin/script") || process.platform !== "linux" || !existsSync(CLI))(
     "migrates legacy clear-text <ws>/.omega/chat-memory.json before first paint on interactive TTY omega chat",
@@ -128,6 +157,7 @@ describe("cli-fast-dispatch upgrade safety and parity", () => {
       };
       delete env["OMEGA_PROFILE"];
 
+      recordDirectoryTrustDecision({ workspaceRoot: ws, decision: "trusted", sessionId: "test", env });
       // Before migration, probe detects the legacy store and steps aside.
       expect(shouldStepAsideForChatFastBoot(["--demo", "--no-onboarding"], env, ws)).toBe(true);
 
@@ -192,9 +222,11 @@ describe("cli-fast-dispatch upgrade safety and parity", () => {
     const otherMem = path.join(otherWs, ".omega", "chat-memory.json");
     await seedLegacyPlaintextMemory(otherMem, "Workspace passed via flag.");
     expect(resolveChatWorkspaceFlag(["--workspace", otherWs], freshWs)).toBe(path.resolve(otherWs));
-    expect(resolveChatWorkspaceFlag([`--workspace=${otherWs}`], freshWs)).toBe(
-      path.resolve(otherWs),
-    );
+    // Chat passes over the joined form and works in the current folder, so nothing in the other one is moved.
+    expect(resolveChatWorkspaceFlag([`--workspace=${otherWs}`], freshWs)).toBe(path.resolve(freshWs));
+    // Its files change only once it is trusted, so until then there is nothing to step aside for.
+    expect(shouldStepAsideForChatFastBoot(["--workspace", otherWs], env, freshWs)).toBe(false);
+    recordDirectoryTrustDecision({ workspaceRoot: otherWs, decision: "trusted", sessionId: "test", env });
     expect(shouldStepAsideForChatFastBoot(["--workspace", otherWs], env, freshWs)).toBe(true);
 
     // OMEGA_MEMORY_FILE_ENCRYPTION=false disables plaintext sealing, so fast-boot stays active.
@@ -234,6 +266,79 @@ describe("cli-fast-dispatch upgrade safety and parity", () => {
       { mode: 0o600 },
     );
     expect(shouldStepAsideForChatFastBoot([], env, freshWs)).toBe(false);
+  });
+
+  describe("a project that names a profile", () => {
+    const VERSION = { _configVersion: 1 }; // what the first chat of a trusted project leaves in its file
+    const project = (files: Record<string, unknown>, options: { readonly trusted?: boolean; readonly registered?: boolean } = {}) => {
+      const root = mkTemp("omega-fast-profile-");
+      const ws = path.join(root, "ws");
+      const env: NodeJS.ProcessEnv = { HOME: root, OMEGA_HOME: path.join(root, "home") };
+      mkdirSync(path.join(ws, ".omega"), { recursive: true });
+      for (const [name, value] of Object.entries(files)) {
+        writeFileSync(path.join(ws, ".omega", name), typeof value === "string" || Buffer.isBuffer(value) ? value : JSON.stringify(value));
+      }
+      if (options.registered !== false) createProfile({ name: "work", env });
+      if (options.trusted !== false) recordDirectoryTrustDecision({ workspaceRoot: ws, decision: "trusted", sessionId: "test", env });
+      return { ws, env };
+    };
+
+    it.each([
+      ["chat.config.json", { "chat.config.json": { ...VERSION, profile: "work" } }],
+      ["chat.config.json, under chat", { "chat.config.json": { chat: { ...VERSION, profile: "work" } } }],
+      ["chat.config.json, in capitals", { "chat.config.json": { ...VERSION, profile: " Work " } }],
+      ["chat.config.json with a byte order mark", { "chat.config.json": `\uFEFF${JSON.stringify({ ...VERSION, profile: "work" })}` }],
+      ["chat.config.json in UTF-16", { "chat.config.json": Buffer.from(`\uFEFF${JSON.stringify({ ...VERSION, profile: "work" })}`, "utf16le") }],
+      ["config.json", { "config.json": { profile: "work" } }],
+      ["config.json, under chat", { "config.json": { chat: { profile: "work" } } }],
+      ["config.json beside a chat.config.json without one", { "chat.config.json": { ...VERSION, plain: true }, "config.json": { profile: "work" } }],
+      ["config.json beside a damaged chat.config.json", { "chat.config.json": "{", "config.json": { profile: "work" } }],
+    ])("starts in it every time, not only the first (%s)", (_where, files) => {
+      const { ws, env } = project(files);
+      expect(resolveChatProfileEnvironment(ws, env).profile).toEqual({ name: "work", source: "project" });
+      expect(shouldStepAsideForChatFastBoot([], env, ws)).toBe(true);
+      expect(shouldStepAsideForChatFastBoot(["--workspace", ws], env, path.dirname(ws))).toBe(true);
+    });
+
+    it("reads a config file that is a link, as the chat does", () => {
+      const { ws, env } = project({});
+      const target = path.join(path.dirname(ws), "shared.json");
+      writeFileSync(target, JSON.stringify({ ...VERSION, profile: "work" }));
+      symlinkSync(target, path.join(ws, ".omega", "chat.config.json"));
+      expect(resolveChatProfileEnvironment(ws, env).profile.source).toBe("project");
+      expect(shouldStepAsideForChatFastBoot([], env, ws)).toBe(true);
+    });
+
+    it("leaves it to the full start to say that the profile does not count", () => {
+      const files = { "chat.config.json": { ...VERSION, profile: "work" } };
+      for (const { ws, env } of [project(files, { trusted: false }), project(files, { registered: false })]) {
+        const { profile, diagnostics } = resolveChatProfileEnvironment(ws, env);
+        expect(profile.source).toBe("default");
+        expect(diagnostics).toHaveLength(1);
+        expect(shouldStepAsideForChatFastBoot([], env, ws)).toBe(true);
+      }
+    });
+
+    it("keeps the fast start where the project's profile has no part in it", () => {
+      const named = project({ "chat.config.json": { ...VERSION, profile: "work" } });
+      const explicit = { ...named.env, OMEGA_PROFILE: "default" };
+      expect(resolveChatProfileEnvironment(named.ws, explicit).profile).toEqual({ name: "default", source: "environment" });
+      expect(shouldStepAsideForChatFastBoot([], explicit, named.ws)).toBe(false);
+      const outside = path.join(named.ws, "packages");
+      mkdirSync(outside);
+      for (const { ws, env } of [
+        { ws: outside, env: named.env }, // the chat reads no config of a folder above
+        project({}),
+        project({ "chat.config.json": { ...VERSION, plain: true }, "config.json": { mcp: {} } }),
+        project({ "chat.config.json": "{", "config.json": "[" }),
+        project({ "chat.config.json": { ...VERSION, profile: "not a name" } }),
+        project({ "chat.config.json": { ...VERSION, profile: 7 } }),
+        project({ "chat.config.json": { profile: "work", chat: { ...VERSION, plain: true } } }),
+      ]) {
+        expect(resolveChatProfileEnvironment(ws, env)).toMatchObject({ profile: { source: "default" }, diagnostics: [] });
+        expect(shouldStepAsideForChatFastBoot([], env, ws)).toBe(false);
+      }
+    });
   });
 
   it("leaves omega logout <vendor> to omega auth logout, which removes that vendor's key", async () => {

@@ -102,11 +102,11 @@ function freshEnv(extra: Readonly<Record<string, string>> = {}): NodeJS.ProcessE
 
 async function launch(
   args: readonly string[],
-  options: { readonly env?: Readonly<Record<string, string>>; readonly provider?: ModelProvider; readonly trusted?: boolean } = {}
+  options: { readonly env?: Readonly<Record<string, string>>; readonly provider?: ModelProvider; readonly trusted?: boolean; readonly sessionStore?: InMemoryDurableRunStore; readonly workspace?: string } = {}
 ): Promise<{ readonly code: number; readonly text: string }> {
   const chunks: string[] = [];
   const env = freshEnv(options.env);
-  const workspace = mkdtempSync(path.join(scratch, "ws-"));
+  const workspace = options.workspace ?? mkdtempSync(path.join(scratch, "ws-"));
   // `trusted`: the operator trusted the workspace. A directory with no decision is reduced, which withholds the
   // `/browser auto` waiver and stops a run nobody can answer at its first network tool.
   if (options.trusted === true) recordDirectoryTrustDecision({ workspaceRoot: workspace, decision: "trusted", sessionId: "fixture-trusted", env });
@@ -117,7 +117,7 @@ async function launch(
     env,
     workspace,
     memory: new InMemoryMemoryStore(),
-    sessionStore: new InMemoryDurableRunStore(),
+    sessionStore: options.sessionStore ?? new InMemoryDurableRunStore(),
     ...(options.provider !== undefined ? { provider: options.provider } : {})
   });
   return { code, text: chunks.join("") };
@@ -166,6 +166,68 @@ describe("flags only omega code-worker reads are refused by omega chat, naming t
     expect(code).toBe(1);
     expect(chunks.join("")).toContain("run omega code-worker chat --task \"<task>\" --context-window-max <value>.");
   });
+
+  it("a flag 1.9 passed over in one word is still passed over: the chat ends with 0 and stderr names the two-word form", async () => {
+    const sessionStore = new InMemoryDurableRunStore();
+    const sessions = async (): Promise<unknown[]> => [...new Set((await sessionStore.list()).map((record) => record.metadata?.chatSessionId))];
+    const err = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const workspace = mkdtempSync(path.join(scratch, "ws-"));
+    const database = path.join(scratch, "store.db");
+    writeFileSync(database, "SQLite format 3\0 and a damaged rest");
+    try {
+      expect((await launch(["--backend=echo", "--session", "s-one", "--json", "hello"], { sessionStore, workspace })).code).toBe(0);
+      for (const flag of [
+        "--project=p2", "--workspace-id=p2", "--session=s-two", "--workspace=/no/such/folder", `--memory-store=${path.join(workspace, "m.json")}`,
+        `--session-store=${path.join(workspace, "s.json")}`, `--context-store=${database}`, `--context-repair-policy-record-store=${database}`,
+        "--context-repair-policy-record-store=/no/such/store.json", "--effort=low", "--max-turns=5", "--max-turns=abc", "--max-output-tokens=999999999", "--preaction-deny=true", "--project=-1",
+      ]) {
+        // Beside --continue the flag keeps its place: "hello" is the prompt, not a title.
+        for (const args of [["--continue", flag, "hello"], [flag, "--continue", "-p", "hello"]]) {
+          err.mockClear();
+          const result = await launch(["--backend=echo", ...args, "--json"], { sessionStore, workspace });
+          expect(result.code, `${args.join(" ")}: ${result.text}`).toBe(0);
+          expect(result.text, args.join(" ")).toContain("Echo: hello");
+          expect(await sessions(), args.join(" ")).toEqual(["s-one"]);
+          const lines = err.mock.calls.map(([chunk]) => String(chunk)).filter((line) => line.startsWith("omega chat: --"));
+          const name = flag.slice(0, flag.indexOf("="));
+          expect(lines, args.join(" ")).toEqual([expect.stringContaining(`omega chat: ${name}=<value> `)]);
+          expect(lines[0], args.join(" ")).toContain(` Write ${name}`);
+        }
+      }
+    } finally {
+      err.mockRestore();
+    }
+  }, 120_000);
+
+  it("a value that starts with - ends as in 1.9.0: a protecting flag refuses it, the others run without it", async () => {
+    const err = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    try {
+      for (const [flag, exitCode] of [
+        ["--sandbox-network", 2], ["--permission-profile", 2], ["--sandbox-egress-allowlist", 1], ["--max-budget-usd", 2], ["--verify-gate", 2],
+      ] as const) {
+        for (const value of ["-1", "--json"]) {
+          // A bad egress list is refused with an error, which the CLI prints before it ends with 1.
+          const result = await launch(["--backend=echo", `${flag}=${value}`, "hello"]).catch((error: Error) => ({ code: 1, text: error.message }));
+          expect(result.code, `${flag}=${value}: ${result.text}`).toBe(exitCode);
+          expect(result.text).not.toContain("Echo: hello");
+        }
+      }
+      // The usage error comes before the search for the title, as in 1.9.0.
+      expect((await launch(["--verify-gate=bad", "--continue", "no such title"])).code).toBe(2);
+      for (const [flag, line] of [
+        ["--token-budget", "is NOT in force"], ["--cost-budget-usd", "is NOT in force"], ["--max-turns", "is NOT in force"],
+        ["--trust-directory", 'must be trusted or reduced, got "-1"'],
+      ] as const) {
+        err.mockClear();
+        const result = await launch(["--backend=echo", `${flag}=-1`, "hello"]);
+        expect(result.code, `${flag}: ${result.text}`).toBe(0);
+        expect(result.text).toContain("Echo: hello");
+        expect(err.mock.calls.map(([chunk]) => String(chunk)).join(""), flag).toContain(line);
+      }
+    } finally {
+      err.mockRestore();
+    }
+  }, 60_000);
 
   it("control: chat's own --max-retries and --lean still start a session", async () => {
     const result = await launch(["--backend", "echo", "--max-retries", "0", "--lean", "hello"]);

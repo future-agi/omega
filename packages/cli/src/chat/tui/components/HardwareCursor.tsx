@@ -11,6 +11,8 @@ export interface HardwareCursorProps {
   readonly anchor: RefObject<DOMElement | null>;
   /** Display cells from the row's left edge to the insertion point. */
   readonly column: number;
+  /** Set to true while the cursor is shown here. */
+  readonly shownRef?: RefObject<boolean> | undefined;
 }
 
 /**
@@ -18,13 +20,18 @@ export interface HardwareCursorProps {
  * after Ink lays the frame out; when it moved, one more render places the cursor on it. Unmounting
  * hides the cursor again.
  */
-export function HardwareCursor({ anchor, column }: HardwareCursorProps): null {
+export function HardwareCursor({ anchor, column, shownRef }: HardwareCursorProps): null {
   const { setCursorPosition } = useCursor();
   const [origin, setOrigin] = useState<CursorOrigin | undefined>(undefined);
   setCursorPosition(origin === undefined ? undefined : { x: origin.x + column, y: origin.y });
   useLayoutEffect(() => {
     const next = absoluteLayoutOrigin(anchor.current);
     if (cursorOriginChanged(next, origin)) setOrigin(next);
+    if (shownRef === undefined) return;
+    shownRef.current = origin !== undefined;
+    return () => {
+      shownRef.current = false;
+    };
   });
   return null;
 }

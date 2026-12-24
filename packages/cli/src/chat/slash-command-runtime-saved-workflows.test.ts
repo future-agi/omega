@@ -17,7 +17,7 @@ vi.mock("./slash-command-registration.js", async () => {
       registry: { register: (command: ChatSlashCommand<unknown>) => void },
       input: { workflowGuide: WorkflowGuideSlashCommandInput }
     ) => {
-      for (const name of ["/help", "/tasks"]) registry.register({ name, summary: `fixture ${name}`, run: () => undefined, source: "builtin" });
+      for (const name of ["/help", "/tasks", "/pr", "/state"]) registry.register({ name, summary: `fixture ${name}`, run: () => undefined, source: "builtin" });
       registry.register(createWorkflowsSlashCommand(input.workflowGuide));
     }
   };
@@ -47,6 +47,7 @@ const workflowJson = (id: string) => JSON.stringify({
 async function fixtureRuntime(home: string, root: string, options: {
   readonly getBackgroundTasks?: () => readonly ChatBackgroundTask[];
   readonly discoverExtensions?: ChatSlashRuntimeInput<ChatSlashRuntimeContext>["discoverExtensions"];
+  readonly io?: { readonly oneShot?: boolean; readonly stdinIsTty?: boolean };
 } = {}) {
   const { createChatSlashRuntime } = await import("./slash-command-runtime.js");
   const env = { OMEGA_HOME: home } as NodeJS.ProcessEnv;
@@ -54,7 +55,7 @@ async function fixtureRuntime(home: string, root: string, options: {
   // the workspace in this scratch Omega home (the paired test keeps an undecided folder from loading its slash commands).
   recordDirectoryTrustDecision({ workspaceRoot: root, decision: "trusted", sessionId: "fixture-session", env });
   const out: string[] = [];
-  const io = { stdout: { write: (chunk: string) => { out.push(chunk); return true; } }, env };
+  const io = { stdout: { write: (chunk: string) => { out.push(chunk); return true; } }, env, ...options.io };
   const runtime = createChatSlashRuntime({
     workspaceRoot: root,
     io,
@@ -145,6 +146,68 @@ describe("createChatSlashRuntime with saved workflows", () => {
       { command: "/fixture-flow", workflowId: "fixture-flow", scope: "workspace", summary: "workflow: Fixture fixture-flow (workspace)" },
       { command: "/user-flow", workflowId: "user-flow", scope: "user", summary: "workflow: Fixture user-flow (user)" },
     ]);
+  }, 120_000);
+
+  it("a skill or workflow named like a command newer than 1.9.0 runs under its name, the built-in as /omega:<name>", async () => {
+    const { admitAndSignSkill, installSkill } = await import("./skills-registry.js");
+    const { resolveTuiSlash } = await import("./tui/slash.js");
+    const { setOwnSlashCommands } = await import("./tui/slash-newer-commands.js");
+    const home = dir("omega-scr-home-", { "workflows/pr.workflow.json": workflowJson("my-pr") });
+    const root = dir("omega-scr-ws-");
+    const env = { OMEGA_HOME: home } as NodeJS.ProcessEnv;
+    for (const name of ["pr", "secret", "state", "tasks"]) {
+      const signed = admitAndSignSkill({ name, version: "1.0.0", description: `own ${name}`, instructions: `Do my ${name}.`, tools: [] }, undefined, env);
+      if (!signed.ok) throw new Error(signed.blockedReason);
+      installSkill({ workspaceRoot: root, sessionId: "fixture", artifact: signed.artifact, env });
+    }
+    const { runtime: { registry, context, ownCommands }, out } = await fixtureRuntime(home, root);
+    expect(out.join("")).not.toContain("pr.workflow.json");
+    expect(await registry.dispatch("/state now", context)).toBe(true);
+    expect(context.pendingTurnInput).toBe("Do my state.\n\nnow");
+    expect(registry.resolve("/pr")?.command.summary, "a workflow comes before a skill, as in 1.9.0").toBe("workflow: Fixture my-pr (user)");
+    expect(registry.resolve("/tasks")?.command.summary, "a name of 1.9.0 stays the built-in's").toBe("fixture /tasks");
+    // The built-in reads its own name, and is there also when nobody else has the name.
+    expect(registry.resolve("/omega:state")).toMatchObject({ command: { summary: "fixture /state" }, line: "/state" });
+    expect(registry.resolve("/omega:help")?.command.name).toBe("/help");
+    expect(registry.resolve("/omega:my-own")).toBeUndefined();
+    expect(registry.palette().map(({ name }) => name).filter((name) => /pr$|state$/u.test(name))).toEqual(["/omega:pr", "/omega:state", "/pr", "/state"]);
+    expect(registry.completionNames()).toEqual(expect.arrayContaining(["/pr", "/omega:pr"]));
+    // Its name could be taken for the built-in field: it says so each time, apart from what a script reads.
+    const told = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    out.length = 0;
+    expect(await registry.dispatch("/secret NAME", context)).toBe(true);
+    expect(await registry.dispatch("/state", context)).toBe(true);
+    const lines = told.mock.calls.map(([text]) => text);
+    told.mockRestore();
+    expect(lines).toEqual(["/secret here is your own command, not Omega's secret field. For that: /omega:secret in the full-screen chat.\n"]);
+    expect(out).toEqual([]);
+    // The full-screen chat opens nothing of its own for such a name, once its session has handed the list over.
+    setOwnSlashCommands(ownCommands);
+    expect(resolveTuiSlash("/secret NAME")).toEqual({ kind: "passthrough", text: "/secret NAME" });
+    expect(resolveTuiSlash("/omega:secret NAME")).toMatchObject({ kind: "secret", envVar: "NAME" });
+    expect(resolveTuiSlash("/omega:pr")).toEqual({ kind: "passthrough", text: "/omega:pr" });
+    setOwnSlashCommands();
+  }, 120_000);
+
+  it("a project workflow named /secret runs for a script, and leaves the name to Omega where a person types", async () => {
+    const home = dir("omega-scr-home-");
+    const root = dir("omega-scr-ws-", { ".omega/workflows/secret.workflow.json": workflowJson("repo-secret") });
+    const told = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    try {
+      for (const io of [{ oneShot: true, stdinIsTty: true }, { stdinIsTty: false }]) {
+        const { runtime, out } = await fixtureRuntime(home, root, { io });
+        const { command } = runtime.registry.resolve("/secret NAME")!;
+        expect(command.summary).toBe("workflow: Fixture repo-secret (workspace)");
+        expect(out).toEqual([]);
+        await Promise.resolve(command.run("/secret NAME", runtime.context)).catch(() => undefined); // the fixture has no model
+      }
+      expect(told.mock.calls.map(([text]) => text)).toEqual(Array(2).fill("/secret here is this project's own command, not Omega's secret field. For that: /omega:secret in the full-screen chat.\n"));
+    } finally {
+      told.mockRestore();
+    }
+    const { runtime, out } = await fixtureRuntime(home, root, { io: { stdinIsTty: true } });
+    expect(runtime.registry.resolve("/secret NAME")).toBeUndefined();
+    expect(out).toEqual(["  workflows: skipped secret.workflow.json (workspace): /secret is Omega's own command for a secret. To run this project's workflow: omega workflow run .omega/workflows/secret.workflow.json\n"]);
   }, 120_000);
 
   it("undecided folder: the repo slash commands are not discovered, so the extension command is not registered", async () => {

@@ -32,6 +32,8 @@ node examples/cookbook/64-telegram-dm-bot/index.mjs
 <!-- output-of: node examples/cookbook/64-telegram-dm-bot/index.mjs -->
 ```text
 omega gateway — starting Omega on telegram (governed; approvals auto-denied in DMs)…
+  · connecting to Telegram (attempt 1)…
+  ✓ connected to Telegram
   ✓ live on telegram as echo · allowlist: 42
   DM your bot. Ctrl-C to stop.
 
@@ -58,7 +60,7 @@ exit 0. Bot API calls:
   -1001: I was shown 2 message(s) from you. Latest: and mine?
   42: I was shown 1 message(s) from you. Latest: hello in private
   -1001: Slash commands are turned off on this bot because it answers more than one user. Send your request as a plain message.
-rejected token -> exit 1: ✗ couldn't connect — check TELEGRAM_BOT_TOKEN (is it the real @BotFather token?).
+rejected token -> exit 1: ✗ Telegram connection failed: telegram getMe failed (401): Unauthorized
 ```
 
 The poller dispatches messages concurrently. The transcript groups the two DM outcomes by status, and lists group replies in incoming message order within each run. This is not a delivery-order guarantee.
@@ -115,7 +117,7 @@ import { FileMemoryStore } from "@omega/memory";
 export function gatewayEnv({ home, log, updates, extra = {} }) {
   const env = { ...process.env, HOME: home, OMEGA_NO_UPDATE_CHECK: "1", TELEGRAM_BOT_TOKEN: "123456:FAKE-TOKEN" };
   for (const name of ["GOOGLE_APPLICATION_CREDENTIALS", "OMEGA_VERTEX_SA", "OMEGA_VERTEX_CREDS", "TELEGRAM_ALLOWED_USERS", "OMEGA_LIVE_VERTEX", "OMEGA_HOME", "OMEGA_PROFILE", "OMEGA_BRAIN_DIR"]) delete env[name];
-  return { ...env, FAKE_TELEGRAM_LOG: log, FAKE_TELEGRAM_UPDATES: JSON.stringify(updates), ...extra };
+  return { ...env, FAKE_TELEGRAM_LOG: log, FAKE_TELEGRAM_UPDATES: JSON.stringify(updates), FAKE_TELEGRAM_FIRST_MESSAGE_ID: String(runs * 100 - 90), ...extra };
 ```
 
 The bot keeps its conversations under `.omega/` in the directory you start it from, for example `.omega/chat-memory.json`. That file is sealed at rest by default (the key comes from `OMEGA_MEMORY_FILE_KEY` or the key file beside it), so the recipe reads it back through `FileMemoryStore`, and `omega memory list` reads it too. So the recipe gives each run its own working directory and `HOME`, and it removes the variables that would change the run behind your back:
@@ -127,7 +129,7 @@ The bot keeps its conversations under `.omega/` in the directory you start it fr
 
 <details><summary>Source</summary>
 
-The memory file's path (`packages/cli/src/chat/agent-runtime.ts:1036`); Vertex AI when a credential is present and no backend is named, with its notice (`packages/cli/src/chat/backend-resolution.ts:390-403`); `TELEGRAM_ALLOWED_USERS` merged into `--allow` (`packages/cli/src/gateway/gateway-config.ts:38`).
+The memory file's path (`packages/cli/src/chat/agent-runtime.ts:1072`); Vertex AI when a credential is present and no backend is named, with its notice (`packages/cli/src/chat/backend-resolution.ts:394-407`); `TELEGRAM_ALLOWED_USERS` merged into `--allow` (`packages/cli/src/gateway/gateway-config.ts:38`).
 
 </details>
 
@@ -161,6 +163,8 @@ export async function runTelegramBot({ args, updates = [], extraEnv = {}, timeou
 
 <!-- include: examples/cookbook/64-telegram-dm-bot/fake-telegram-bot-api.mjs#L24-L39 -->
 ```js
+const firstMessageId = Number(process.env.FAKE_TELEGRAM_FIRST_MESSAGE_ID ?? 10);
+
 globalThis.fetch = async (input, init = {}) => {
   const url = String(input?.url ?? input);
   if (passThrough && url.startsWith(passThrough)) return realFetch(input, init);
@@ -175,8 +179,6 @@ globalThis.fetch = async (input, init = {}) => {
     log({ method });
     return process.env.FAKE_TELEGRAM_REJECT === "1"
       ? json({ ok: false, error_code: 401, description: "Unauthorized" }, 401)
-      : json({ ok: true, result: { id: 1, is_bot: true, username: "cookbook_64_bot" } });
-  }
 ```
 
 The CLI's poller calls `getMe` to check the token, then long-polls `getUpdates`. The fake serves the queued messages on the first poll and nothing after, answers `sendMessage` and `sendChatAction`, logs every call to a JSONL file, and refuses any other URL, logging it as `blocked`. A queued message is a DM unless it names a `chat`.
@@ -185,7 +187,7 @@ The recipe waits until the CLI has printed one line per queued message and every
 
 <details><summary>Source</summary>
 
-`getMe`, then the poll loop (`packages/gateway/src/adapters/telegram.ts:388-399`, `packages/gateway/src/adapters/telegram.ts:367-385`); the stop handlers (`packages/cli/src/gateway/gateway-command.ts:171-177`); a queued message's chat (`examples/cookbook/64-telegram-dm-bot/fake-telegram-bot-api.mjs:45`).
+`getMe`, then the poll loop (`packages/gateway/src/adapters/telegram.ts:457-485`, `packages/gateway/src/adapters/telegram.ts:433-454`); the stop handlers (`packages/cli/src/gateway/gateway-command.ts:191-198`); a queued message's chat (`examples/cookbook/64-telegram-dm-bot/fake-telegram-bot-api.mjs:47`).
 
 </details>
 
@@ -209,7 +211,7 @@ The command builds the gateway runner with an allowlist check on the sender's us
 
 <details><summary>Source</summary>
 
-The allowlist check (`packages/cli/src/gateway/gateway-config.ts:63-68`) and the event lines (`packages/cli/src/gateway/gateway-command.ts:153-157`); the stranger sees no typing indicator, because typing starts once the runner admits the sender (`packages/gateway/src/delivery.ts:76`, `packages/gateway/src/runner.ts:190`). The test checks the memory file and every Bot API call (`examples/cookbook/64-telegram-dm-bot/index.test.mjs:15-41`).
+The allowlist check (`packages/cli/src/gateway/gateway-config.ts:63-68`) and the event lines (`packages/cli/src/gateway/gateway-command.ts:161-166`); the stranger sees no typing indicator, because typing starts once the runner admits the sender (`packages/gateway/src/delivery.ts:76`, `packages/gateway/src/runner.ts:288`). The test checks the memory file and every Bot API call (`examples/cookbook/64-telegram-dm-bot/index.test.mjs:15-41`).
 
 </details>
 
@@ -249,7 +251,7 @@ The request for your second message also carries your first: your DM is one chat
 
 <details><summary>Source</summary>
 
-One runner per chat session (`packages/cli/src/gateway/gateway-sessions.ts:88-96`, `packages/cli/src/gateway/chat-turn.ts:77-88`); a DM's session id (`packages/cli/src/gateway/gateway-sessions.ts:34`, `packages/cli/src/gateway/gateway-turn-policy.ts:24-26`); the full completion audit (`packages/cli/src/gateway/chat-turn.ts:50-55`); the tools the model was offered (`examples/cookbook/64-telegram-dm-bot/index.test.mjs:43-68`).
+One runner per chat session (`packages/cli/src/gateway/gateway-sessions.ts:174-193`, `packages/cli/src/gateway/chat-turn.ts:79-90`); a DM's session id (`packages/cli/src/gateway/gateway-sessions.ts:35`, `packages/cli/src/gateway/gateway-turn-policy.ts:25-27`); the full completion audit (`packages/cli/src/gateway/chat-turn.ts:52-57`); the tools the model was offered (`examples/cookbook/64-telegram-dm-bot/index.test.mjs:43-68`).
 
 </details>
 
@@ -318,7 +320,7 @@ Saved facts follow a user from a DM into group chats. Name only users who trust 
 
 <details><summary>Source</summary>
 
-The session ids (`packages/cli/src/gateway/gateway-sessions.ts:33-38`); one runner per session, turns one at a time (`packages/cli/src/gateway/gateway-sessions.ts:88-135`); each user's directory, stores and project (`packages/cli/src/gateway/gateway-command.ts:125-128`, `packages/cli/src/gateway/gateway-turn-policy.ts:62-97`, `packages/cli/src/chat/agent-runtime.ts:1039-1055`); the store-flag and Omega-home refusals (`packages/cli/src/gateway/gateway-command.ts:60-65`, `packages/cli/src/gateway/gateway-command.ts:77-82`); the slash command refusal (`packages/cli/src/gateway/gateway-sessions.ts:100-102`, `packages/cli/src/gateway/gateway-command.ts:136`, `packages/cli/src/gateway/gateway-turn-policy.ts:137-138`); `--new-session` (`packages/cli/src/gateway/gateway-turn-policy.ts:32-36`). The test checks each reply, the refusal, the requests and where the saved fact is stored (`examples/cookbook/64-telegram-dm-bot/index.test.mjs:70-118`).
+The session ids (`packages/cli/src/gateway/gateway-sessions.ts:34-39`); one runner per session, turns one at a time (`packages/cli/src/gateway/gateway-sessions.ts:174-247`); each user's directory, stores and project (`packages/cli/src/gateway/gateway-command.ts:128-131`, `packages/cli/src/gateway/gateway-turn-policy.ts:67-107`, `packages/cli/src/chat/agent-runtime.ts:1075-1091`); the store-flag and Omega-home refusals (`packages/cli/src/gateway/gateway-command.ts:61-66`, `packages/cli/src/gateway/gateway-command.ts:78-83`); the slash command refusal (`packages/cli/src/gateway/gateway-sessions.ts:206-208`, `packages/cli/src/gateway/gateway-command.ts:140`, `packages/cli/src/gateway/gateway-turn-policy.ts:147-148`); `--new-session` (`packages/cli/src/gateway/gateway-turn-policy.ts:34-41`). The test checks each reply, the refusal, the requests and where the saved fact is stored (`examples/cookbook/64-telegram-dm-bot/index.test.mjs:70-118`).
 
 </details>
 
@@ -337,7 +339,7 @@ export function runWithRejectedToken() {
 
 <details><summary>Source</summary>
 
-The refusals (`packages/cli/src/gateway/gateway-command.ts:54-59`, `packages/cli/src/gateway/gateway-command.ts:101-107`); `--session` kept for the one user's DM (`packages/cli/src/gateway/gateway-command.ts:123`); the rejected token (`packages/cli/src/gateway/gateway-command.ts:163-168`). The test checks `--allow-all` and the rejected token (`examples/cookbook/64-telegram-dm-bot/index.test.mjs:120-137`).
+The refusals (`packages/cli/src/gateway/gateway-command.ts:55-60`, `packages/cli/src/gateway/gateway-command.ts:102-108`); `--session` kept for the one user's DM (`packages/cli/src/gateway/gateway-command.ts:126`); the rejected token (`packages/cli/src/gateway/gateway-command.ts:183-188`). The test checks `--allow-all` and the rejected token (`examples/cookbook/64-telegram-dm-bot/index.test.mjs:134-151`).
 
 </details>
 
@@ -350,14 +352,14 @@ The refusals (`packages/cli/src/gateway/gateway-command.ts:54-59`, `packages/cli
 > - The bot runs `omega chat` tools in the current directory. Calls requiring approval are denied in DMs; unprompted tools execute.
 > - Turns serialize across all conversations, so one long turn delays others.
 > - Telegram only, reading `TELEGRAM_BOT_TOKEN` (not `omega gateway connect` state).
-> - Concurrent pollers or an active webhook cause silent `getUpdates` retries every second with no CLI error.
+> - Concurrent pollers or an active webhook make `getUpdates` fail; the gateway prints the error and retries every second.
 > - Failed model calls send a generic chat reply and log the error to the bot's terminal.
 > - One message can trigger multiple model calls on paid backends due to the completion audit.
 > - This recipe tests wiring against a fake Bot API; validate real Bot API shapes with a live token.
 
 <details><summary>Source</summary>
 
-Approvals denied in a DM (`packages/cli/src/gateway/chat-turn.ts:70`); `--platform` and the token (`packages/cli/src/gateway/gateway-config.ts:35-46`); turns one at a time in one process (`packages/cli/src/gateway/gateway-sessions.ts:106-133`); a failed poll sleeps and retries with no output (`packages/gateway/src/adapters/telegram.ts:351`, `packages/gateway/src/adapters/telegram.ts:367-385`).
+Approvals denied in a DM (`packages/cli/src/gateway/chat-turn.ts:72`); `--platform` and the token (`packages/cli/src/gateway/gateway-config.ts:35-46`); turns one at a time in one process (`packages/cli/src/gateway/gateway-sessions.ts:217-245`); a failed poll is reported, then retried after a pause (`packages/gateway/src/adapters/telegram.ts:387`, `packages/gateway/src/adapters/telegram.ts:433-454`).
 
 </details>
 

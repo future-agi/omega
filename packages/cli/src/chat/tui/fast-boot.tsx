@@ -2,11 +2,11 @@ import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createElement, useEffect, useRef, useState } from "react";
-import { Box, render, Text, useInput, useStdout } from "ink";
+import { Box, render, Text, useInput, useStdin, useStdout } from "ink";
 import { markBinOwnsProcess } from "../../bin-process.js";
 import { stopStartupProgress } from "../../startup-progress.js";
 import { chatLaunchError, shouldRouteToChatTui } from "../../chat-command/tui-routing.js";
-import { chatPromptArgument, expandBackendModelArgument } from "../../chat-command/launch-args.js";
+import { chatPromptArgument, expandBackendModelArgument, separateFlagValues, splitAtPromptText } from "../../chat-command/launch-args.js";
 import { maybeShowChatUpdateNotice } from "../../chat-command/update-notice.js";
 import { chatProviderCatalogEntryForBackend } from "../provider-catalog-data.js";
 import { CONNECT_VENDORS, DEFAULT_MODELS, vendorEnvApiKey } from "../../connect/vendor-metadata.js";
@@ -23,11 +23,39 @@ import {
   resolveTuiTheme,
   type TuiTheme,
 } from "./theme.js";
-import { resolveDesignerTheme } from "./themes.js";
+import { configureInstalledThemes, resolveDesignerTheme } from "./themes.js";
 import { cliVersion } from "../../cli-version.js";
 import { installCrashHook } from "../../telemetry/crash-hook.js";
 import type { PreparedChatTuiLaunch } from "./entry.js";
-import { formatTuiStartupException } from "./turn-error-copy.js";
+import { useTerminalInputGuard } from "./use-terminal-input-guard.js";
+import { inputTurn, loadChatApp } from "./load-app.js";
+import { openChatWorkspace } from "../workspace-root.js";
+
+/**
+ * Text for a failed start. The wording lives in turn-error-copy.ts, which loads `@omega/core`, so it is loaded
+ * here only when a start fails. If omega's own files cannot be loaded, that import fails too: then this says so,
+ * with the error's code and nothing else from it.
+ */
+export async function startupFailureText(
+  error: unknown,
+  load: () => Promise<Pick<typeof import("./turn-error-copy.js"), "formatTuiStartupException">> = () =>
+    import("./turn-error-copy.js"),
+): Promise<string> {
+  try {
+    return (await load()).formatTuiStartupException(error);
+  } catch {
+    const code =
+      typeof error === "object" && error !== null && Object.hasOwn(error, "code")
+        ? (error as { readonly code?: unknown }).code
+        : undefined;
+    return [
+      "Startup failed: omega could not load its own files.",
+      "Fix: start omega again; if it repeats, reinstall omega.",
+      ...(typeof code === "string" && /^[A-Z0-9_]{1,64}$/u.test(code) ? [`details: ${code}`] : []),
+      "[TUI-STARTUP-002]",
+    ].join("\n");
+  }
+}
 
 interface QueuedBootSubmit {
   readonly text: string;
@@ -332,6 +360,7 @@ function BootableChatRoot({
   seed,
   env,
   altScreen,
+  onAppLoaded,
   onReadyBind,
   onAbortEarly,
 }: {
@@ -339,6 +368,8 @@ function BootableChatRoot({
   readonly seed: FastBootSeed;
   readonly env: NodeJS.ProcessEnv;
   readonly altScreen: boolean;
+  /** The app's code is loaded; the first screen is still up. Runs again when a failed start is retried. */
+  readonly onAppLoaded: (writeAboveScreen: (text: string) => void) => void;
   readonly onReadyBind: (prepared: PreparedChatTuiLaunch) => void;
   readonly onAbortEarly: () => void;
 }) {
@@ -350,7 +381,7 @@ function BootableChatRoot({
   const lastCtrlCRef = useRef(0);
   const queuedRef = useRef<readonly QueuedBootSubmit[]>([]);
   const composerDraft = useComposerDraft({ subscribeToPaint: false });
-  const { stdout } = useStdout();
+  const { stdout, write: writeAboveScreen } = useStdout();
   const cols = stdout?.columns ?? 80;
   const rows = stdout?.rows ?? 24;
   const cancelledRef = useRef(false);
@@ -361,7 +392,8 @@ function BootableChatRoot({
     const handle = setImmediate(() => {
       void (async () => {
         try {
-          const { prepareChatTuiLaunch } = await import("./entry.js");
+          const { prepareChatTuiLaunch } = await loadChatApp();
+          if (active && !cancelledRef.current) onAppLoaded(writeAboveScreen);
           const result = await prepareChatTuiLaunch(
             args,
             {},
@@ -370,6 +402,8 @@ function BootableChatRoot({
               skipOsc11Probe: true,
             },
           );
+          // Starting the session and drawing the app each hold the event loop; what was typed meanwhile is shown between them.
+          await inputTurn();
           if (!active || cancelledRef.current) {
             result.disposeRejectionHandler();
             result.lifecycle.exitProcess(0);
@@ -379,8 +413,9 @@ function BootableChatRoot({
           setHydrationFailure(undefined);
           setPrepared(result);
         } catch (error) {
+          const text = await startupFailureText(error);
           if (!active || cancelledRef.current) return;
-          setHydrationFailure(formatTuiStartupException(error));
+          setHydrationFailure(text);
         }
       })();
     });
@@ -388,7 +423,53 @@ function BootableChatRoot({
       active = false;
       clearImmediate(handle);
     };
-  }, [args, altScreen, env, hydrationAttempt, onReadyBind, onAbortEarly, seed]);
+  }, [
+    args,
+    altScreen,
+    env,
+    hydrationAttempt,
+    onAppLoaded,
+    onReadyBind,
+    onAbortEarly,
+    seed,
+    writeAboveScreen,
+  ]);
+
+  // The app's key handlers turn raw mode on before this screen lets go of it. In line mode, one Ctrl-C ends the process.
+  const { setRawMode } = useStdin();
+  const releaseRawMode = useRef<() => void>(undefined);
+  useEffect(() => {
+    let held = true;
+    setRawMode(true);
+    releaseRawMode.current = () => {
+      if (held) setRawMode(false);
+      held = false;
+    };
+    return releaseRawMode.current;
+  }, [setRawMode]);
+  useEffect(() => {
+    if (prepared !== undefined) releaseRawMode.current?.();
+  }, [prepared]);
+
+  /** Ctrl-C on a draft clears the draft, and does not count as a first press. */
+  const clearDraftOnCtrlC = (): boolean => {
+    if (!composerDraft.hasNonWhitespace()) return false;
+    composerDraft.clear();
+    setCtrlCHint(false);
+    lastCtrlCRef.current = 0;
+    inputGuard.disarmCtrlCExit();
+    return true;
+  };
+  const inputGuard = useTerminalInputGuard({
+    isActive: prepared === undefined,
+    exitWindowMs: 1500,
+    takesText: () => hydrationFailure === undefined,
+    onExit: () => {
+      if (clearDraftOnCtrlC()) return;
+      cancelledRef.current = true;
+      onAbortEarly();
+    },
+  });
 
   useInput(
     (_input, key) => {
@@ -398,19 +479,8 @@ function BootableChatRoot({
         return;
       }
       if (key.ctrl && _input === "c") {
-        if (composerDraft.hasNonWhitespace()) {
-          composerDraft.clear();
-          setCtrlCHint(false);
-          lastCtrlCRef.current = 0;
-          return;
-        }
-        const now = Date.now();
-        if (now - lastCtrlCRef.current < 1500) {
-          cancelledRef.current = true;
-          onAbortEarly();
-          return;
-        }
-        lastCtrlCRef.current = now;
+        if (clearDraftOnCtrlC()) return;
+        lastCtrlCRef.current = Date.now();
         setCtrlCHint(true);
         return;
       }
@@ -434,8 +504,10 @@ function BootableChatRoot({
       <CrashBoundary onCrash={prepared.exitOnCrash}>
         <ChatAppComp
           {...prepared.appProps}
+          keysWereTaken
           {...(draftAtSwap.length > 0 ? { initialDraft: draftAtSwap } : {})}
           {...(submitsAtSwap.length > 0 ? { initialSubmits: submitsAtSwap } : {})}
+          {...(lastCtrlCRef.current > 0 ? { firstCtrlCAt: lastCtrlCRef.current } : {})}
         />
       </CrashBoundary>
     );
@@ -536,9 +608,11 @@ function BootableChatRoot({
  * Returns `true` when handled (setting `process.exitCode`), or `false` to fall back to `cli-main.js`.
  */
 export async function tryRunFastChatTui(
-  rawArgs: readonly string[],
+  typedArgs: readonly string[],
   hooks?: FastBootRuntimeHooks,
 ): Promise<boolean> {
+  const { flags: rawArgs, promptText } = splitAtPromptText(separateFlagValues(typedArgs));
+  if (promptText.length > 0) return false; // a prompt is one turn, which chatCommand runs
   const env = hooks?.env ?? process.env;
   const stdinIsTty = hooks?.stdinIsTty ?? process.stdin.isTTY === true;
   if (rawArgs.includes("--help") || rawArgs.includes("-h")) return false;
@@ -573,16 +647,23 @@ export async function tryRunFastChatTui(
     if (await envKeyToAsk(expandedArgs, { env }) !== undefined) return false;
   }
 
+  const workspaceNote = openChatWorkspace(expandedArgs);
+  if (workspaceNote !== undefined) {
+    stopStartupProgress(); // or the note lands on the end of its line
+    process.stderr.write(workspaceNote);
+  }
+
   // The fast path IS the bin: claim process ownership so `/cd` relaunch and `omega sessions --live`
   // behave identically to `chatCommand`, and kick off the non-blocking update check.
   (hooks?.markOwnsProcess ?? markBinOwnsProcess)();
 
+  await configureInstalledThemes(env);
   const seed = readFastBootSeed(expandedArgs, env);
   if (hooks?.startUpdateNotice !== undefined) {
     hooks.startUpdateNotice(expandedArgs, seed.workspaceRoot, env);
   }
-  // The default notice starts after render() below: on newer Node an un-awaited import() reads and
-  // compiles update-command's module graph before returning, which would otherwise delay Frame 0.
+  // The default notice starts once the app's code is loaded (onAppLoaded below): its import() loads most of
+  // `@omega/core` in one go, which would keep the first screen from showing what is typed.
   if (hooks?.renderBoot !== undefined) {
     process.exitCode = await hooks.renderBoot(expandedArgs, seed);
     return true;
@@ -597,6 +678,7 @@ export async function tryRunFastChatTui(
   let preparedRef: PreparedChatTuiLaunch | undefined;
   let unmountInstance: (() => void) | undefined;
   let abortedEarly = false;
+  let noticeStarted = hooks?.startUpdateNotice !== undefined;
 
   const abortEarly = (): void => {
     abortedEarly = true;
@@ -626,6 +708,15 @@ export async function tryRunFastChatTui(
       seed,
       env,
       altScreen,
+      onAppLoaded: (writeAboveScreen) => {
+        if (noticeStarted) return;
+        noticeStarted = true;
+        void maybeShowChatUpdateNotice(
+          expandedArgs,
+          { workspace: seed.workspaceRoot, env },
+          writeAboveScreen,
+        );
+      },
       onReadyBind: (prep) => {
         preparedRef = prep;
         prep.bindUnmount(unmount);
@@ -645,9 +736,6 @@ export async function tryRunFastChatTui(
       crashSender = loaded;
     }).catch(() => undefined);
   });
-  if (hooks?.startUpdateNotice === undefined) {
-    void maybeShowChatUpdateNotice(expandedArgs, { workspace: seed.workspaceRoot, env });
-  }
 
   let exitCode = 0;
   try {

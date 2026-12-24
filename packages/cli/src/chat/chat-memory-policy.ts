@@ -7,15 +7,31 @@
  */
 import { FileMemoryStore, type MemoryStore } from "@omega/core";
 import { createMemoryWriteGate, screenMemoryRecordFactWrite } from "@omega/memory";
+import { memoryFileHold, NoProjectMemory, ProjectMemoryFile, ReadOnlyMemoryFile } from "../project-memory-store.js";
+import { chatHasNoProjectMemory, noteChatMemoryOpened } from "../user-data-migration.js"; import { isFixedMember } from "./fixed-member.js";
 
 export const CHAT_MEMORY_STORE_OPTIONS = {
   graph: true,
+  // No `automaticRecordLimit`: a chat never removes what somebody wrote, and a turn typed in the full screen is kept nowhere else in memory.
+  // The file is rewritten as a whole on every write, so the log names a turn's records without a second copy of their text.
+  automaticRecordLogText: false,
   writeGate: { blockOn: { poison: true } },
 } as const;
 
-/** Default durable store used by both line-mode chat and the TUI. */
-export function createChatMemoryStore(filePath: string): FileMemoryStore {
-  return new FileMemoryStore(filePath, CHAT_MEMORY_STORE_OPTIONS);
+/**
+ * Default durable store used by both line-mode chat and the TUI. `readBeforeTrust`: a clear-text file is read in a folder that is not trusted too.
+ * `named`: the person gave the file with `--memory-store`, so one that came with the project is used.
+ * A memory that could not be opened as the chat started, or whose workspace could not, is not used to the chat's end, also when it opens later.
+ */
+export function createChatMemoryStore(filePath: string, env: NodeJS.ProcessEnv = process.env, readBeforeTrust = false, named = false): FileMemoryStore {
+  if (chatHasNoProjectMemory(filePath, env)) return new NoProjectMemory(filePath, CHAT_MEMORY_STORE_OPTIONS);
+  // A clear-text file git tracks is read, not written, in a trusted folder; before that a chat reads nothing from it.
+  const hold = memoryFileHold(filePath, env);
+  noteChatMemoryOpened(filePath, hold);
+  if (named && hold === "came-with-project") return new FileMemoryStore(filePath, CHAT_MEMORY_STORE_OPTIONS); // the upgrade says so, where the chat shows its lines
+  return hold === undefined || hold === "came-with-project" || (hold === "folder-not-trusted" && !readBeforeTrust)
+    ? new ProjectMemoryFile(filePath, env, CHAT_MEMORY_STORE_OPTIONS, named)
+    : new ReadOnlyMemoryFile(filePath, CHAT_MEMORY_STORE_OPTIONS);
 }
 
 /**
@@ -42,7 +58,7 @@ export function withChatMemoryWritePolicy<S extends MemoryStore>(inner: S): S {
           target.put(screenMemoryRecordFactWrite(gate, record), opts);
       }
       const value = Reflect.get(target, property, receiver);
-      return typeof value === "function"
+      return typeof value === "function" && !isFixedMember(target, property)
         ? (value as (...args: unknown[]) => unknown).bind(target)
         : value;
     },

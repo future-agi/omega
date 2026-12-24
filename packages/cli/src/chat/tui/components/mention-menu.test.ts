@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mentionEnterSends, mentionMenuAction } from "./mention-menu.js";
+import { keyBehindEnter, mentionEnterSends, mentionEnterWaits, mentionMenuAction } from "./mention-menu.js";
 import type { SlashMenuKey } from "./SlashMenu.js";
 
 const k = (partial: Partial<SlashMenuKey> = {}): SlashMenuKey => ({ ...partial });
@@ -38,6 +38,59 @@ describe("mentionMenuAction (pure reducer)", () => {
   it("ordinary letters fall through so the path keeps building (and the menu re-filters)", () => {
     expect(mentionMenuAction("a", k(), 0, 5).kind).toBe("none");
     expect(mentionMenuAction("/", k(), 0, 5).kind).toBe("none");
+  });
+});
+
+describe("mentionEnterWaits", () => {
+  it.each([
+    ["the start of a file", "@src/ma", ["@src/main.ts", "@src/map.ts"]],
+    ["the start of the only file", "@src/mai", ["@src/main.ts"]],
+    ["the start of a skill", "@read", ["@reader"]],
+    ["a bare @", "@", ["@app.ts", "@src/"]],
+  ])("waits for %s", (_name, token, matches) => {
+    expect(mentionEnterWaits(token, matches, false)).toBe(true);
+  });
+
+  it.each([
+    ["no file at all", "@types/node", []],
+    ["a file", "@src/main.ts", ["@src/main.ts", "@src/main.tsx"]],
+    ["lines of a file", "@src/main.ts:3-9", ["@src/main.ts:3-9"]],
+    ["a folder", "@src", ["@src/"]],
+    ["a folder whose name another one starts with", "@src", ["@src-gen/", "@src/"]],
+    ["a folder with its slash", "@src/", ["@src/main.ts"]],
+    ["a skill in another case", "@Reader", ["@reader"]],
+  ])("does not wait for %s", (_name, token, matches) => {
+    expect(mentionEnterWaits(token, matches, false)).toBe(false);
+  });
+
+  it("waits when an arrow walked the list, unless the list is empty", () => {
+    expect(mentionEnterWaits("@src/main.ts", ["@src/main.ts", "@src/main.tsx"], true)).toBe(true);
+    expect(mentionEnterWaits("@bob", [], true)).toBe(false);
+  });
+});
+
+describe("keyBehindEnter", () => {
+  it.each([
+    ["Esc", "", { escape: true }, false, "back"],
+    ["Ctrl-C", "c", { ctrl: true }, true, "back"],
+    ["Backspace", "", { backspace: true }, false, "back"],
+    ["Alt+Backspace", "", { backspace: true, meta: true }, false, "back"],
+    ["an arrow to the left", "", { leftArrow: true }, false, "back"],
+    ["Enter", "", { return: true }, false, "wait"],
+    ["Ctrl+Enter", "", { return: true, ctrl: true }, false, "wait"],
+    ["an arrow down", "", { downArrow: true }, false, "wait"],
+    ["Shift+Enter", "", { return: true, shift: true }, false, "send"],
+    ["Tab", "", { tab: true }, false, "send"],
+    ["Ctrl-R", "r", { ctrl: true }, true, "send"],
+    ["Alt+t", "t", { meta: true }, true, "send"],
+    ["text", "and", {}, true, "send"],
+  ] as const)("%s", (_name, input, key, typed, does) => {
+    expect(keyBehindEnter(input, key, typed)).toBe(does);
+  });
+
+  it("an Esc that ends vim INSERT does not take the message back", () => {
+    expect(keyBehindEnter("", { escape: true }, false, true)).toBe("send");
+    expect(keyBehindEnter("", { backspace: true }, false, true)).toBe("back");
   });
 });
 

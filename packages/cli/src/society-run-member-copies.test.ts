@@ -74,19 +74,19 @@ function scriptedMemberModel(): ModelProvider {
 interface CopiesReport { memberCopies?: { runId: string; approved: boolean; applied: string[]; conflicts: string[]; kept: string | null; status: string } }
 
 describe("omega society run --member-copies: help and refusals", () => {
-  it("help lists --member-copies and --max-concurrent-subtasks <n>, and the usage line shows them together", async () => {
+  it("help lists --member-copies and --max-concurrent-subtasks <n>, and the usage line shows both", async () => {
     const c = cap();
     expect(await societyCommand(["run", "--help"], c.io)).toBe(0);
     expect(c.out()).toContain("--member-copies");
     expect(c.out()).toContain("--max-concurrent-subtasks <n>");
-    expect(c.out()).toContain("[--member-copies [--max-concurrent-subtasks <n>]]");
+    expect(c.out()).toContain("[--max-concurrent-subtasks <n>] [--member-copies]");
   });
 
-  it("--max-concurrent-subtasks without --member-copies exits 2 before any model is resolved", async () => {
+  it("--max-concurrent-subtasks without --member-copies takes any width; a bad one exits 2 before any model is resolved", async () => {
     const resolveModel = vi.fn(async (): Promise<SocietyModelResolution> => ({ ok: true, provider: scriptedMemberModel() }));
     const c = cap({ resolveModel });
-    expect(await societyCommand(["run", "--goal", "x", "--max-concurrent-subtasks", "4"], c.io)).toBe(2);
-    expect(c.err()).toContain("--max-concurrent-subtasks needs --member-copies");
+    expect(await societyCommand(["run", "--goal", "x", "--max-concurrent-subtasks", "0"], c.io)).toBe(2);
+    expect(c.err()).toContain("--max-concurrent-subtasks needs a whole number of members at once of at least 1");
     expect(resolveModel).not.toHaveBeenCalled();
   });
 
@@ -153,6 +153,55 @@ describe("omega society run --member-copies: a fixed-route run in a temporary wo
     expect(typeof report.memberCopies?.kept).toBe("string");
     expect(existsSync(report.memberCopies!.kept!)).toBe(true);
     expect(report.memberCopies?.applied).toEqual([]);
+  });
+
+  it.each([
+    { deny: false, code: 0 },
+    { deny: true, code: 1 }
+  ])("after a planning call that failed, the end card decides the exit code: $code when denied is $deny", async ({ deny, code }) => {
+    let written = 0;
+    const base = scriptedMemberModel();
+    const provider: ModelProvider = {
+      ...base,
+      async generate(request) {
+        if (request.agent.id === SOCIETY_GOAL_PLANNER_AGENT_ID) throw Object.assign(new Error("the planner is not available"), { status: 400 });
+        if (request.tools.some((tool) => tool.name === "file_write") && !request.messages.some((m) => m.role === "tool")) {
+          written += 1;
+          return { content: "", toolCalls: [{ id: `call-${written}`, name: "file_write", arguments: { path: `note-${written}.txt`, content: "note\n" } }], usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15 } };
+        }
+        return await base.generate(request);
+      }
+    };
+    const rec = recorder(deny);
+    const c = cap({ resolveModel: async () => ({ ok: true, provider }), confirm: rec.confirm, workspaceRoot: workspace, isTty: false });
+    expect(await runSocietyRunSubcommand(args.slice(1), c.io), c.err()).toBe(code);
+    expect(written).toBeGreaterThan(0);
+    expect(rec.endCards()).toHaveLength(1);
+    expect(existsSync(path.join(workspace, "note-1.txt"))).toBe(!deny);
+    expect(JSON.parse(c.out())).toMatchObject({ deliverable: false });
+    expect(c.err().includes("society run: the result is not complete: no plan was made: the planning call failed")).toBe(!deny);
+  });
+
+  it("after a planning call that failed, a run with nobody to ask exits 0 and says what is missing", async () => {
+    let refusedWrites = 0;
+    const base = scriptedMemberModel();
+    const provider: ModelProvider = {
+      ...base,
+      async generate(request) {
+        if (request.agent.id === SOCIETY_GOAL_PLANNER_AGENT_ID) throw Object.assign(new Error("the planner is not available"), { status: 400 });
+        if (request.tools.some((tool) => tool.name === "file_write") && !request.messages.some((m) => m.role === "tool")) {
+          refusedWrites += 1;
+          return { content: "", toolCalls: [{ id: `call-${refusedWrites}`, name: "file_write", arguments: { path: `note-${refusedWrites}.txt`, content: "note\n" } }], usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15 } };
+        }
+        return await base.generate(request);
+      }
+    };
+    const c = cap({ resolveModel: async () => ({ ok: true, provider }), workspaceRoot: workspace, isTty: false });
+    expect(await runSocietyRunSubcommand(args.slice(1), c.io), c.err()).toBe(0);
+    expect(refusedWrites).toBeGreaterThan(0);
+    expect(existsSync(path.join(workspace, "note-1.txt"))).toBe(false);
+    expect(JSON.parse(c.out())).toMatchObject({ deliverable: false, memberCopies: { applied: [] } });
+    expect(c.err()).toContain("society run: the result is not complete: no plan was made: the planning call failed");
   });
 
   it("without --member-copies the --json report has no memberCopies key", async () => {

@@ -1,4 +1,4 @@
-import { parseStrictFlags, refuseStrictFlags } from "./strict-flags.js";
+import { terminalSafeStdout } from "./chat/terminal-text-sanitizer.js"; import { parseStrictFlags, refuseStrictFlags } from "./strict-flags.js";
 import * as strictFlagTables from "./strict-flag-tables.js";
 import {
   memoryScopeBindingRefusal,
@@ -174,12 +174,12 @@ export async function memoryCommand(args: string[], io: MemoryCommandIo = { stdo
     printMemoryHelp(io);
     return 0;
   }
-
+  if (!["key", "keys", "mcp", "proxy"].includes(command)) io = { ...io, stdout: terminalSafeStdout(io.stdout, commandArgs.includes("--json")) }; // a memory's text may come from someone else's project
   if (command !== "key" && command !== "keys" && !commandArgs.includes("--help") && !commandArgs.includes("-h")) {
     const targetStore = storePathFromArgs(commandArgs);
     if (needsPlaintextMemoryMigration(targetStore, process.env)) {
       await ensureMemoryStoreMigrated(targetStore, {
-        env: process.env,
+        env: process.env, heldUse: () => "read-only",
         notice: (line) => {
           process.stderr.write(`${line}\n`);
         }
@@ -476,7 +476,7 @@ ${renderCommandHelp(MEMORY_PUT_USAGE)}
   omega memory doctor [--store .omega/memory.json] [--fix] [--json]
   omega memory evolve [--store .omega/memory.json] [--dry-run] [--apply] [--json]
   omega memory ingest <file> [--store .omega/memory.json] [--org-id org] [--workspace-id ws] [--json]
-  omega memory mcp [--store .omega/memory.json] [--http [--port <n>]]
+  omega memory mcp [--store .omega/memory.json] [--scope <scope>] [--org <id>] [--workspace <id>] [--agent <id>] [--user <id>] [--list-tools] [--request <json>] [--json]
   omega memory multimodal <inspect|ingest|recall|erase> [options] [--json]
   omega memory proxy [--port <n>] [--upstream <url>] [--store .omega/memory.json]
 
@@ -492,7 +492,7 @@ const CLI_UNGATED_WARNING = "WARNING: --no-write-gate bypasses secret, personal-
 
 async function memoryPut(args: string[], io: MemoryCommandIo): Promise<void> {
   const ungated = args.includes("--no-write-gate");
-  const store = new FileMemoryStore(
+  const store = openMemoryFile(
     storePathFromArgs(args),
     ungated ? { writeGate: false } : args.includes("--no-redact-pii") ? { writeGate: KEEP_PERSONAL_DATA } : {}
   );
@@ -782,7 +782,7 @@ async function memoryDelete(args: string[], io: MemoryCommandIo): Promise<number
   if (!id) {
     throw new Error("Usage: omega memory delete <memoryId>");
   }
-  const rawStore = new FileMemoryStore(storePathFromArgs(args)); // the operator's: --tenancy rules the view and the check below
+  const rawStore = openMemoryFile(storePathFromArgs(args)); // the operator's: --tenancy rules the view and the check below
   if (args.includes("--all-tenants")) { await memoryDeleteAcrossTenants(rawStore, id, tenant, args, io); return 0; }
   // No tenant flag (single-org: multi-tenant refused it above): the administrator's delete, as for a record the tenant owns; else the view.
   let store: MemoryStore = rawStore;
@@ -2203,7 +2203,7 @@ function requiredImportanceFromArgs(args: string[]): number {
 }
 
 function memoryStoreFromArgs(args: string[]): FileMemoryStore {
-  return new FileMemoryStore(storePathFromArgs(args));
+  return openMemoryFile(storePathFromArgs(args));
 }
 
 function storePathFromArgs(args: string[]): string {
@@ -2921,11 +2921,7 @@ async function memoryConsolidationReceiptFromArgs(
 }
 
 async function readStdin(stdin: AsyncIterable<Buffer | string>): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of stdin) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
-  }
-  return Buffer.concat(chunks).toString("utf8");
+  return readStdinBounded(stdin);
 }
 
 function parseMemoryScope(value: string): MemoryScope {
@@ -3587,6 +3583,7 @@ function memoryReadTenancyFromArgs(args: readonly string[], command: "list" | "s
 import { memoryAuditGlobalCommand } from "./memory-audit-global-command.js";
 import { MEMORY_AUDIT_GLOBAL_USAGE } from "./memory-audit-global-usage.js";
 import { setOwn } from "./own-fields.js";
+import { readStdinBounded } from "./stdin-input.js";
 // `omega memory repair-tenant-ids` (S4c round 2): appended for the same reason.
 import { memoryRepairTenantIdsCommand } from "./memory-repair-tenant-ids-command.js";
 import { MEMORY_REPAIR_TENANT_IDS_USAGE } from "./memory-repair-tenant-ids-usage.js";
@@ -3917,7 +3914,7 @@ function ownDataFields(value: object): Readonly<Record<string, unknown>> {
 }
 
 // (Console memory step 10): `omega memory list` marks a corrected fact with the record that replaces it. Appended so no line above moves.
-import { memorySupersessionMarks, type MemorySupersessionMark } from "@omega/memory/machinery";
+import { memorySupersessionMarks, type MemorySupersessionMark } from "@omega/memory/machinery"; import { openMemoryFile } from "./project-memory-store.js";
 /** ` (replaced by <id>)` after a record a later record of its tenant corrects (memorySupersessionMarks); empty otherwise. */
 function replacedByText(mark: MemorySupersessionMark | undefined): string {
   return mark?.supersededBy === undefined ? "" : ` (replaced by ${maskEchoedValue(mark.supersededBy)})`;

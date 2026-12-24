@@ -7,6 +7,7 @@ import { ChatSessionStoreV2, chatSessionRecordFileName, chatSessionStoreV2Root }
 
 const fixture = vi.hoisted(() => ({ current: [] as string[], unreadable: false }));
 vi.mock("../connect/store.js", () => ({
+  savedProfileHomeDir: () => undefined, // never the profile saved on the machine of the test runner
   OmegaConnectStore: class {
     async load() {
       if (fixture.unreadable) throw new Error("synthetic store unavailable");
@@ -58,6 +59,22 @@ describe("J08-F03 dynamic session credential redaction", () => {
     expect(written).toContain("The deployment service uses");
     expect(await readFile(path.join(chatSessionStoreV2Root(legacyPath), "index.json"), "utf8")).not.toContain(FIRST);
     expect((await open().get(record.id))?.id).toBe(record.id);
+  });
+
+  it("masks a held credential before the index row's label is cut, so no part of it is kept", async () => {
+    const long = `${FIRST}${SECOND}${FIRST}`;
+    fixture.current = [long];
+    const store = open();
+    const record = await create(store);
+    await store.update(record.id, { metadata: {
+      sessionTitle: `${"why is this title refused ".repeat(4)}${long}`,
+      transcript: [{ role: "user", content: `${"why is this refused ".repeat(4)}${long}` }]
+    } });
+    const index = await readFile(path.join(chatSessionStoreV2Root(legacyPath), "index.json"), "utf8");
+    expect(index).not.toContain(long.slice(0, 12));
+    const [row] = await store.listSessionIndexEntries();
+    expect(row?.firstMessage).toContain("why is this refused");
+    expect(row?.title).toContain("why is this title refused");
   });
 
   it("keeps old credentials masked after rotation and removal, including in a new store instance", async () => {

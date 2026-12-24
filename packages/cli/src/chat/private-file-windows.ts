@@ -22,11 +22,15 @@ import {
   makePrivateOnWindows,
   takeOwnershipOnWindows,
 } from "./windows-access-rights.js";
+import { isSealed, openSealedOnWindows, sealOnWindows } from "./windows-encryption.js";
 
 /**
- * The Windows half of private-file-write.ts. There are no 0600/0700 modes on Windows, so the rights themselves are
- * read and judged: only this person, SYSTEM and the Administrators may open the folder and the file. No link or
- * junction is followed for either. Every message is fixed text without a path.
+ * The Windows half of private-file-write.ts. A file is encrypted by Windows for this person. Where Windows does not do
+ * that, it is kept as text, and then the rights decide, since Windows has no 0600/0700 modes: only this person, SYSTEM
+ * and the Administrators may open the folder and the file. Neither: nothing is saved, and the person is told.
+ * Both kinds are read, whichever Omega wrote them. A file that cannot be read is an error and never an empty one, so no
+ * save replaces it. No link or junction is followed for the folder or the file. Every message is fixed text without a
+ * path.
  */
 
 /** A refusal with a sentence for the person; `unsafe` when the folder or file cannot be trusted as it is. */
@@ -40,6 +44,9 @@ export class WindowsPrivateFileError extends Error {
   }
 }
 
+/** The rights of the folder are too wide or cannot be known. What Windows encrypts may be kept there all the same. */
+class WindowsFolderRightsError extends WindowsPrivateFileError {}
+
 /** What to tell the person, or undefined for an error that has nothing to do with files. */
 export function asWindowsPrivateFileError(error: unknown): WindowsPrivateFileError | undefined {
   if (error instanceof WindowsPrivateFileError) return error;
@@ -52,9 +59,13 @@ const CHOOSE_A_FOLDER =
 const FOLDER_SHARED = `other people may be able to open Omega's home folder, so Omega does not keep credentials there. ${CHOOSE_A_FOLDER}`;
 const FOLDER_NETWORK = `Omega's home folder is on a network drive, so Omega does not keep credentials there. ${CHOOSE_A_FOLDER}`;
 const FOLDER_LINK = `Omega's home folder is a link to another folder, so Omega does not keep credentials there. ${CHOOSE_A_FOLDER}`;
-const FILE_SHARED =
-  "other people may be able to open the file with the saved credentials, so Omega does not use it. " +
-  "Delete the mcp-*.json files in Omega's home folder and sign in again.";
+const START_AGAIN =
+  "Delete the mcp-*.json files (for a plugin: plugin-secrets.json) in Omega's home folder and sign in again.";
+const FILE_SHARED = `other people may be able to open the file with the saved credentials, so Omega does not use it. ${START_AGAIN}`;
+const FILE_SEALED =
+  "Windows did not decrypt the saved credentials. They were saved by another account or on another computer, or Windows " +
+  "does not decrypt in this session, for example in a remote login with a key. The file was not changed. Try again " +
+  `signed in to Windows with your password. ${START_AGAIN.replace("Delete", "If that does not help, delete")}`;
 const FILE_NOT_UNDERSTOOD =
   "Omega cannot read the file with the saved credentials: it is damaged, or another version of Omega saved it. " +
   "Omega left it as it is and saved nothing. Use the Omega that saved it, or delete the mcp-*.json files in Omega's " +
@@ -80,6 +91,15 @@ const checkedFolders = new Map<
   { readonly id: string; readonly at: number; readonly owned: boolean }
 >();
 const checkedFiles = new Map<string, string>();
+/** What Windows decrypted last for a file: asking again takes a quarter of a second. */
+const decrypted = new Map<string, { readonly sealed: Buffer; readonly text: string }>();
+let encryptionWorked = false;
+
+function seal(content: Uint8Array): Buffer | undefined {
+  const sealed = sealOnWindows(content);
+  if (sealed !== undefined) encryptionWorked = true;
+  return sealed;
+}
 
 function pause(): void {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, RETRY_MS);
@@ -131,13 +151,29 @@ function isOmegaFolder(directory: string): boolean {
   return samePath(directory, own) || samePath(path.dirname(directory), path.join(own, "profiles"));
 }
 
+/** The folder's real place, for encrypted files: no link is followed for it, and its rights are not asked. */
+function realFolder(requested: string, create: boolean): string | undefined {
+  const directory = path.resolve(requested);
+  if (create) mkdirSync(directory, { recursive: true });
+  const stats = info(directory);
+  if (stats === undefined) return undefined;
+  const real = realpathSync.native(directory);
+  if (
+    stats.isSymbolicLink() ||
+    !stats.isDirectory() ||
+    !samePath(path.dirname(real), realpathSync.native(path.dirname(directory)))
+  )
+    throw new WindowsPrivateFileError(FOLDER_LINK);
+  return real;
+}
+
 /**
  * The folder's real place, once it is proven private. Undefined when it does not exist and `create` is not set.
  * Rights that are too wide are tightened only on a folder that is Omega's own or was just made here.
  */
 function privateFolder(requested: string, create: boolean): string | undefined {
   const directory = path.resolve(requested);
-  if (directory.startsWith("\\\\")) throw new WindowsPrivateFileError(FOLDER_NETWORK);
+  if (directory.startsWith("\\\\")) throw new WindowsFolderRightsError(FOLDER_NETWORK);
   let made = false;
   if (create) made = mkdirSync(directory, { recursive: true }) !== undefined;
   const before = info(directory);
@@ -147,7 +183,7 @@ function privateFolder(requested: string, create: boolean): string | undefined {
   const known = checkedFolders.get(directory);
   // Folders above may be links (a profile moved to another drive). From here on only the real place is used.
   const real = realpathSync.native(directory);
-  if (real.startsWith("\\\\")) throw new WindowsPrivateFileError(FOLDER_NETWORK);
+  if (real.startsWith("\\\\")) throw new WindowsFolderRightsError(FOLDER_NETWORK);
   if (!samePath(path.dirname(real), realpathSync.native(path.dirname(directory))))
     throw new WindowsPrivateFileError(FOLDER_LINK);
   if (
@@ -160,11 +196,11 @@ function privateFolder(requested: string, create: boolean): string | undefined {
   const own = made || isOmegaFolder(directory);
   if (!isPrivateOnWindows(real)) {
     if (own) makePrivateOnWindows(real, "folder");
-    if (!own || !isPrivateOnWindows(real)) throw new WindowsPrivateFileError(FOLDER_SHARED);
+    if (!own || !isPrivateOnWindows(real)) throw new WindowsFolderRightsError(FOLDER_SHARED);
   }
   // A folder that is private now but belongs to somebody else could be opened again by its owner.
   if (create && !own && !(takeOwnershipOnWindows(real) && isPrivateOnWindows(real))) {
-    throw new WindowsPrivateFileError(FOLDER_SHARED);
+    throw new WindowsFolderRightsError(FOLDER_SHARED);
   }
   const after = info(directory);
   if (
@@ -184,7 +220,7 @@ function privateFolder(requested: string, create: boolean): string | undefined {
 }
 
 /** Undefined when another Omega replaced the file in the middle: read the new one. */
-function readOnce(file: string): { readonly text?: string } | undefined {
+function readOnce(file: string, folder: string): { readonly bytes?: Buffer } | undefined {
   const before = info(file);
   if (before === undefined) return {};
   if (before.isSymbolicLink() || !before.isFile()) throw new WindowsPrivateFileError(FILE_LINK);
@@ -198,13 +234,17 @@ function readOnce(file: string): { readonly text?: string } | undefined {
   try {
     const opened = fstatSync(fd, { bigint: true });
     if (identity(opened) !== identity(before)) return undefined;
-    const trusted = checkedFiles.get(file) === version(opened) || isPrivateOnWindows(file);
-    const text = readFileSync(fd, "utf8");
+    const bytes = readFileSync(fd);
+    // An encrypted file speaks for itself. Text is used only when nobody else can have written or read it.
+    const sealed = isSealed(bytes);
+    if (!sealed) privateFolder(folder, false);
+    const trusted =
+      sealed || checkedFiles.get(file) === version(opened) || isPrivateOnWindows(file);
     const after = info(file);
     if (after === undefined || version(after) !== version(opened)) return undefined;
     if (!trusted) throw new WindowsPrivateFileError(FILE_SHARED);
-    checkedFiles.set(file, version(opened));
-    return { text };
+    if (!sealed) checkedFiles.set(file, version(opened));
+    return { bytes };
   } finally {
     closeSync(fd);
   }
@@ -213,15 +253,15 @@ function readOnce(file: string): { readonly text?: string } | undefined {
 /** Undefined when there is no such file. That costs no process start. */
 export function readWindowsPrivateFile(file: string): string | undefined {
   const requested = path.resolve(file);
-  return waitWhileBusy(
+  const bytes = waitWhileBusy(
     () => {
       if (info(requested) === undefined) return undefined;
-      const folder = privateFolder(path.dirname(requested), false);
+      const folder = realFolder(path.dirname(requested), false);
       if (folder === undefined) return undefined;
       const real = path.join(folder, path.basename(requested));
       for (let attempt = 0; attempt < 50; attempt += 1) {
-        const result = readOnce(real);
-        if (result !== undefined) return result.text;
+        const result = readOnce(real, path.dirname(requested));
+        if (result !== undefined) return result.bytes;
         pause();
       }
       throw new WindowsPrivateFileError(IN_USE, false);
@@ -229,6 +269,13 @@ export function readWindowsPrivateFile(file: string): string | undefined {
     READ_WAIT_MS,
     IN_USE,
   );
+  if (bytes === undefined || !isSealed(bytes)) return bytes?.toString("utf8");
+  const known = decrypted.get(requested);
+  if (known !== undefined && known.sealed.equals(bytes)) return known.text;
+  const text = openSealedOnWindows(bytes)?.toString("utf8");
+  if (text === undefined) throw new WindowsPrivateFileError(FILE_SEALED);
+  decrypted.set(requested, { sealed: bytes, text });
+  return text;
 }
 
 /** For a store that cannot read what is in its file: taken for empty, the next save would replace the file. */
@@ -236,16 +283,31 @@ export function refuseNotUnderstood(): never {
   throw new WindowsPrivateFileError(FILE_NOT_UNDERSTOOD);
 }
 
-/** Check or make the folder private before anything is asked of the person or written. */
-export function prepareWindowsPrivateFolder(directory: string): string {
-  const folder = privateFolder(directory, true);
+/**
+ * Find or make a folder credentials can be saved in, before anything is asked of the person or written: a private one,
+ * or any real one when Windows encrypts the files.
+ */
+export function prepareWindowsPrivateFolder(directory: string, mayEncrypt = true): string {
+  let folder: string | undefined;
+  try {
+    folder = privateFolder(directory, true);
+  } catch (error) {
+    if (!(error instanceof WindowsFolderRightsError)) throw error;
+    if (!mayEncrypt || (!encryptionWorked && seal(Buffer.from("omega")) === undefined))
+      throw new WindowsPrivateFileError(
+        `Windows could not encrypt the credentials, and ${error.message}`,
+      );
+    folder = realFolder(directory, true);
+  }
   if (folder === undefined) throw new WindowsPrivateFileError(FAILED, false);
   return folder;
 }
 
 /** Replace the file in one step: whoever reads it, also after a crash, gets the whole old or the whole new one. */
 export function writeWindowsPrivateFile(file: string, content: Uint8Array): void {
-  const folder = prepareWindowsPrivateFolder(path.dirname(path.resolve(file)));
+  const requested = path.resolve(file);
+  const sealed = seal(content);
+  const folder = prepareWindowsPrivateFolder(path.dirname(requested), sealed !== undefined);
   const final = path.join(folder, path.basename(file));
   const existing = info(final);
   if (existing !== undefined && (existing.isSymbolicLink() || !existing.isFile()))
@@ -259,7 +321,8 @@ export function writeWindowsPrivateFile(file: string, content: Uint8Array): void
   try {
     // The rights belong to the file itself, so they stay when somebody shares the folder later.
     makePrivateOnWindows(temporary, "file");
-    if (!isPrivateOnWindows(temporary)) throw new WindowsPrivateFileError(FOLDER_SHARED);
+    if (sealed === undefined && !isPrivateOnWindows(temporary))
+      throw new WindowsPrivateFileError(FOLDER_SHARED);
     const opened = fstatSync(fd, { bigint: true });
     const named = info(temporary);
     if (
@@ -270,15 +333,17 @@ export function writeWindowsPrivateFile(file: string, content: Uint8Array): void
     ) {
       throw new WindowsPrivateFileError(FILE_LINK);
     }
-    // Only now the first secret byte.
-    writeFileSync(fd, content);
+    // Only now the first byte.
+    writeFileSync(fd, sealed ?? content);
     fsyncSync(fd);
     closeSync(fd);
     fd = undefined;
     waitWhileBusy(() => renameSync(temporary, final), BUSY_WAIT_MS, IN_USE);
     installed = true;
     const now = info(final);
-    if (now !== undefined && identity(now) === identity(opened))
+    if (sealed !== undefined)
+      decrypted.set(requested, { sealed, text: Buffer.from(content).toString("utf8") });
+    else if (now !== undefined && identity(now) === identity(opened))
       checkedFiles.set(final, version(now));
   } finally {
     if (fd !== undefined) {

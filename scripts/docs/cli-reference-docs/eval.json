@@ -41,6 +41,7 @@
     }
   },
   "flags": {
+    "--backend": "Give every agent this model vendor's model, such as `openai`, `anthropic`, `vertex` or `ollama`, resolved the way `omega run` resolves it. With `--provider` it has no effect.",
     "--eval-store": {
       "summary": "Read eval history from this JSON or SQLite registry file.",
       "default": ".omega/evals.json"
@@ -50,7 +51,6 @@
       "default": "omega.agent.json"
     },
     "--suite": "The eval suite to run.",
-    "--backend": "Run every agent against this model vendor, such as `openai`, `anthropic`, `vertex` or `ollama`, resolved the way `omega run` resolves it. `--provider` takes precedence when both are given.",
     "--regression-out": "Write the failed cases to this file as a regression eval suite.",
     "--repeats": {
       "summary": "Run each case this many times. A case passes only when every run passes, and its score is the mean.",

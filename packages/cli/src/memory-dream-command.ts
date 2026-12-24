@@ -1,7 +1,6 @@
 import {
   DreamingEngine,
   DreamScheduler,
-  FileMemoryStore,
   parseDreamDurationMs,
   type DreamReceipt,
   type DreamRollbackResult,
@@ -9,12 +8,13 @@ import {
   type MemoryScope
 } from "@omega/core";
 import {
-  MEMORY_DREAM_HISTORY_USAGE,
+  dreamState, leftAsTheyAre, NO_UNDO_LINE, WITHOUT_UNDO_FLAG, withoutUndoAdvice, MEMORY_DREAM_HISTORY_USAGE,
   MEMORY_DREAM_ROLLBACK_USAGE,
   MEMORY_DREAM_RUN_USAGE,
   MEMORY_DREAM_SCHEDULE_USAGE,
   MEMORY_DREAM_STATUS_USAGE
 } from "./memory-dream-usage.js";
+import { openMemoryFile, requireWritableMemory } from "./project-memory-store.js";
 
 const DEFAULT_MEMORY_STORE = ".omega/memory.json";
 const VALID_SCOPES = new Set<MemoryScope>(["global", "org", "workspace", "agent", "user", "session"]);
@@ -60,7 +60,7 @@ function formatReceiptSummary(receipt: DreamReceipt): string {
   ];
   if (receipt.reversible) {
     lines.push(`  Rollback: omega memory dream rollback ${receipt.dreamId}`);
-  }
+  } else if (!receipt.dryRun) lines.push(`  ${NO_UNDO_LINE}`);
   return `${lines.join("\n")}\n`;
 }
 
@@ -76,7 +76,7 @@ function formatStatusSummary(status: DreamStatus): string {
   if (status.lastReceipt !== undefined) {
     const lr = status.lastReceipt;
     lines.push(
-      `  Last run:  ${lr.dreamId} (${lr.status}) at ${lr.finishedAt} — merged=${lr.metrics.episodesMerged}, conflicts=${lr.metrics.conflictsResolved}, lessons=${lr.metrics.lessonsSynthesized}, pruned=${lr.metrics.recordsPruned}`
+      `  Last run:  ${lr.dreamId} (${dreamState(lr)}) at ${lr.finishedAt} — merged=${lr.metrics.episodesMerged}, conflicts=${lr.metrics.conflictsResolved}, lessons=${lr.metrics.lessonsSynthesized}, pruned=${lr.metrics.recordsPruned}`
     );
   }
   return `${lines.join("\n")}\n`;
@@ -90,18 +90,20 @@ function formatHistorySummary(items: readonly DreamReceipt[]): string {
   for (const r of items) {
     const m = r.metrics;
     lines.push(
-      `  ${r.dreamId}  [${r.status}]  ${r.finishedAt}  merged=${m.episodesMerged} conflicts=${m.conflictsResolved} lessons=${m.lessonsSynthesized} pruned=${m.recordsPruned} reclaimed=${m.tokensReclaimed}tok cost=$${m.costUsd.toFixed(5)}`
+      `  ${r.dreamId}  [${dreamState(r)}]  ${r.finishedAt}  merged=${m.episodesMerged} conflicts=${m.conflictsResolved} lessons=${m.lessonsSynthesized} pruned=${m.recordsPruned} reclaimed=${m.tokensReclaimed}tok cost=$${m.costUsd.toFixed(5)}`
     );
   }
   return `${lines.join("\n")}\n`;
 }
 
 function formatRollbackSummary(res: DreamRollbackResult): string {
+  const left = leftAsTheyAre(res.skippedRecordIds);
   return [
     `Rolled back dream cycle ${res.dreamId}`,
     `  Restored records: ${res.restoredRecordCount}`,
     `  Byte-exact:       ${res.byteExact ? "yes" : "no"}`,
-    `  State SHA-256:    ${res.actualStateSha256}`
+    `  State SHA-256:    ${res.actualStateSha256}`,
+    ...(left !== undefined ? [`  ${left}`] : [])
   ].join("\n") + "\n";
 }
 
@@ -130,13 +132,13 @@ export async function memoryDreamCommand(
 
   const json = rest.includes("--json");
   const storePath = storePathOf(rest);
-  const store = new FileMemoryStore(storePath);
+  const store = openMemoryFile(storePath);
   const engine = new DreamingEngine({ store, storeFilePath: storePath });
   const scheduler = new DreamScheduler({ engine });
   await scheduler.loadConfig();
 
   if (subcommand === "run") {
-    const dryRun = rest.includes("--dry-run");
+    const dryRun = rest.includes("--dry-run"); if (!dryRun) requireWritableMemory(store);
     const maxCostUsd = parseOptionalNumber(flagValue(rest, "--max-cost"), "--max-cost");
     const maxTokens = parseOptionalNumber(flagValue(rest, "--max-tokens"), "--max-tokens");
     const rawScope = flagValue(rest, "--scope");
@@ -153,8 +155,8 @@ export async function memoryDreamCommand(
       trigger: "cli",
       ...(maxCostUsd !== undefined ? { maxCostUsd } : {}),
       ...(maxTokens !== undefined ? { maxTokens } : {}),
-      ...(scope !== undefined ? { scope } : {})
-    });
+      ...(scope !== undefined ? { scope } : {}), requireUndo: !rest.includes(WITHOUT_UNDO_FLAG)
+    }).catch(withoutUndoAdvice);
     const { undo: _undo, ...printable } = receipt;
     if (json) {
       io.stdout.write(`${JSON.stringify(printable, null, 2)}\n`);
@@ -178,7 +180,7 @@ export async function memoryDreamCommand(
     const enabled =
       enableFlag ? true : disableFlag ? false : cron !== undefined || idleAfterMs !== undefined ? true : undefined;
 
-    const config = await scheduler.configure({
+    requireWritableMemory(store); const config = await scheduler.configure({
       ...(enabled !== undefined ? { enabled } : {}),
       ...(cron !== undefined ? { cron } : {}),
       ...(idleAfterMs !== undefined ? { idleAfterMs } : {}),
@@ -189,7 +191,7 @@ export async function memoryDreamCommand(
     if (json) {
       io.stdout.write(`${JSON.stringify({ schedule: config, status }, null, 2)}\n`);
     } else {
-      io.stdout.write(formatStatusSummary(status));
+      io.stdout.write(`${formatStatusSummary(status)}${config.enabled ? "  Note:      a scheduled dream that changes more memories than one undo can hold (4 MiB) runs without an undo\n" : ""}`);
     }
     return 0;
   }
@@ -220,7 +222,7 @@ export async function memoryDreamCommand(
     if (!dreamId) {
       throw new Error(`Missing <dreamId>. Usage: ${MEMORY_DREAM_ROLLBACK_USAGE}`);
     }
-    const result = await engine.rollbackDreamCycle(dreamId);
+    requireWritableMemory(store); const result = await engine.rollbackDreamCycle(dreamId);
     if (json) {
       io.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
     } else {

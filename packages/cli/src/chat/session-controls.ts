@@ -10,6 +10,8 @@ import type {
   MessageRole
 } from "@omega/core";
 import type { ChatPinnedContext } from "./context-files.js";
+import type { BackgroundBestOfAttemptSummary, BackgroundBestOfMetadata, BackgroundVerification } from "./background-best-of-n.js";
+import { resolveChatStateDirectory } from "./state-directory.js";
 import {
   parseBackgroundTaskOrigin,
   sanitizeBackgroundTaskOrigin,
@@ -29,10 +31,16 @@ import {
   type ChatWorkflowCockpitSummary
 } from "./workflow-cockpit-summary.js";
 import { chatStyle, sectionRule } from "./theme.js";
-import { replaceControlCharsWithSpaces, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
+import { chatSessionFirstMessage } from "./session-first-message.js";
 import { liveChatSessionRef, resolveLiveChatSessionRecordId } from "./session-switch.js";
-import { ChatSessionStoreV2, type ChatSessionRecordLookup } from "./session-store-v2.js";
-import { boundIdentifier, createBoundedPrefixedIdentifier } from "../identifiers.js";
+import {
+  ChatSessionStoreV2,
+  peekChatSessionRecords,
+  type ChatSessionIndexEntry,
+  type ChatSessionIndexLookup,
+  type ChatSessionRecordLookup
+} from "./session-store-v2.js";
+import { boundIdentifier, createBoundedPrefixedIdentifier, trimEdgeHyphens } from "../identifiers.js";
 import { ownField } from "../own-fields.js";
 import {
   COMPACTED_TURNS_METADATA_KEY,
@@ -40,13 +48,15 @@ import {
   countTranscriptTurns,
   formatTranscriptTurnCount,
   isCompactionSummaryMessage,
-  opensTranscriptTurn,
   validCompactedTurns,
   type TranscriptTurnCount
 } from "./transcript-turns.js";
 import { backgroundArrayField, backgroundObjectField } from "./background-own-fields.js"; import { CHAT_SESSION_USER_METADATA_KEY, sessionUserMatches } from "./chat-user-id.js";
+import type { ChatCacheTurn } from "./turn-cost.js";
 import { parseLaneTranscript, type ChatBackgroundLaneTranscript } from "./lane-transcript.js"; import { parseBackgroundWorkflowRunRef, type ChatBackgroundWorkflowRunRef } from "./background-workflow-ref.js";
 import { parseBackgroundScriptLaneRef, type ChatBackgroundScriptLaneRef } from "./background-script-lane.js";
+import { zeroChatSessionUsage, type ChatSessionUsageBreakdown } from "./turn-cost.js";
+import type { ChatBackgroundRecoveryPatch } from "./background-worktrees.js";
 import type { ChatFailedTurnRecord } from "./turn-checkpoint.js";
 export type { ChatFailedTurnRecord } from "./turn-checkpoint.js";
 
@@ -71,9 +81,17 @@ export interface ChatUsageAccounting {
   readonly priced: boolean;
   readonly unpricedTurns: number;
   readonly unpricedReasons: readonly string[];
+  readonly cacheReadInputTokens?: number;
+  readonly cacheWriteInputTokens?: number;
+  readonly cacheWrite1hInputTokens?: number;
+  readonly cacheSavingsUsd?: number;
+  readonly lastCacheTurn?: ChatCacheTurn;
+  readonly cacheMissNotice?: string;
+  readonly lastCacheModel?: string;
   /** ChatSentinel's cumulative billed totals, including thinking tokens where reported. */
   readonly billedTotalTokens: number;
   readonly billedTotalCostUsd: number;
+  readonly usage?: ChatSessionUsageBreakdown | undefined;
 }
 /** The metadata key under which the operator-set session title (`/title`) is persisted (QA #9). */
 const CHAT_SESSION_TITLE_METADATA_KEY = "sessionTitle";
@@ -93,6 +111,9 @@ const CHAT_PINNED_CONTEXTS_METADATA_KEY = "pinnedContexts";
 const CHAT_TASK_TREE_RECEIPTS_METADATA_KEY = "taskTreeReceipts";
 /** The metadata key under which the latest settled workflow receipt is persisted for resume. */
 const CHAT_WORKFLOW_RECEIPT_METADATA_KEY = "workflowReceipt";
+/** The TUI's held follow-up prompts, restored only as a visible local queue. */
+export const CHAT_TUI_TURN_QUEUE_METADATA_KEY = "tuiTurnQueue" as const;
+const tuiTurnQueueWrites = new WeakMap<DurableRunStore, Map<string, Promise<void>>>();
 /** The protocol tag stamped on a chat session's durable record (provenance; reuses the run store). */
 export const CHAT_SESSION_PROTOCOL = "omega-chat-session-transcript/v0";
 export const CHAT_BACKGROUND_ARTIFACT_PROVENANCE_PROTOCOL = "omega-chat-team-artifact-provenance/v0" as const;
@@ -107,7 +128,10 @@ interface PersistedTranscriptMessage {
   readonly role: MessageRole;
   readonly content: string;
   /** On a `/compact` summary row: the number of turns it folded (S7). */
-  readonly compactedTurns?: number; readonly author?: string;
+  readonly compactedTurns?: number;
+  readonly author?: string;
+  /** A controller-written user row is not a new user turn (for example `/new --carry`). */
+  readonly synthetic?: string;
   readonly failedTurn?: ChatFailedTurnRecord;
 }
 
@@ -126,10 +150,14 @@ export interface ChatSessionBackgroundArtifact {
   readonly origin?: ChatBackgroundTaskOrigin;
   readonly worktree?: ChatSessionBackgroundWorktree;
   readonly mergeReceipts?: readonly ChatSessionBackgroundMergeReceipt[];
+  /** Best-of-N selection evidence carried with the one mergeable artifact. */
+  readonly bestOf?: BackgroundBestOfMetadata;
   /** True when the lane ran without an isolated worktree and could only propose changes. */
   readonly artifactOnly?: boolean;
   /** Environmental reason a write-scoped lane had no worktree (e.g. `not_git_workspace`). */
   readonly worktreeUnavailableReason?: string;
+  /** A durable patch saved before the isolated checkout was deleted. */
+  readonly recoveryPatch?: ChatBackgroundRecoveryPatch;
 }
 
 export interface ChatSessionBackgroundArtifactProvenance {
@@ -156,6 +184,14 @@ export interface ChatSessionBackgroundArtifactProvenance {
   };
 }
 
+export interface ChatSessionBackgroundBaseBehind {
+  readonly mergedLaneId: string;
+  readonly branch: string;
+  readonly commit: string;
+  readonly paths: readonly string[];
+  readonly overlaps: boolean;
+}
+
 export interface ChatSessionBackgroundTaskRecord {
   readonly id: string;
   readonly target: string;
@@ -170,12 +206,19 @@ export interface ChatSessionBackgroundTaskRecord {
   readonly artifactId?: string;
   readonly origin?: ChatBackgroundTaskOrigin;
   readonly worktree?: ChatSessionBackgroundWorktree;
+  readonly baseBehind?: ChatSessionBackgroundBaseBehind;
   /** True when the lane ran without an isolated worktree and could only propose changes. */
   readonly artifactOnly?: boolean;
   /** Environmental reason a write-scoped lane had no worktree (e.g. `not_git_workspace`). */
   readonly worktreeUnavailableReason?: string;
+  /** Best-of-N group/attempt metadata used to recover the selected diff. */
+  readonly bestOf?: BackgroundBestOfMetadata;
+  /** A durable patch saved before the isolated checkout was deleted. */
+  readonly recoveryPatch?: ChatBackgroundRecoveryPatch;
   /** The lane's own capped conversation (lane-transcript.ts); never the parent chat history. */
   readonly transcript?: ChatBackgroundLaneTranscript;
+  /** The question a /deep-research lane still owes a brief for (deep-research.ts). */
+  readonly briefQuestion?: string;
   /** A saved-workflow lane's run reference (background-workflow-ref.ts). */
   readonly workflowRun?: ChatBackgroundWorkflowRunRef;
   /** The script run and journal step that own this lane's answer. */
@@ -190,6 +233,8 @@ export interface ChatSessionBackgroundWorktree {
   readonly status?: string;
   readonly diffStat?: string;
   readonly diffSummary?: string;
+  readonly commit?: string;
+  readonly changedPaths?: readonly string[];
   /** The dependency work the checkout started from (F-TREE-08); absent when it started from `HEAD`. */
   readonly baseFrom?: string;
 }
@@ -310,6 +355,33 @@ export function findChatSessionRecord(
 }
 
 /** Reconstruct the ordered user/assistant `Message[]` history from a durable record's transcript. */
+function restoreUsageBucket(value: unknown): { requests: number; inputTokens: number; outputTokens: number } | undefined {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const bucket = value as Record<string, unknown>;
+  return typeof bucket.requests === "number" && Number.isSafeInteger(bucket.requests) && bucket.requests >= 0 &&
+    typeof bucket.inputTokens === "number" && Number.isSafeInteger(bucket.inputTokens) && bucket.inputTokens >= 0 &&
+    typeof bucket.outputTokens === "number" && Number.isSafeInteger(bucket.outputTokens) && bucket.outputTokens >= 0
+    ? { requests: bucket.requests, inputTokens: bucket.inputTokens, outputTokens: bucket.outputTokens } : undefined;
+}
+
+function restoreSessionUsage(value: unknown): ChatSessionUsageBreakdown | undefined {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const raw = value as Record<string, unknown>;
+  if (raw.protocol !== "omega-chat-usage/v1") return undefined;
+  const lead = restoreUsageBucket(raw.lead);
+  const side = raw.side;
+  if (lead === undefined || side === null || typeof side !== "object" || Array.isArray(side)) return undefined;
+  const sideRaw = side as Record<string, unknown>;
+  const lanes = restoreUsageBucket(sideRaw.lanes);
+  const compaction = restoreUsageBucket(sideRaw.compaction);
+  const recovery = restoreUsageBucket(sideRaw.recovery);
+  const failover = restoreUsageBucket(sideRaw.failover);
+  const society = restoreUsageBucket(sideRaw.society);
+  const other = restoreUsageBucket(sideRaw.other);
+  if (lanes === undefined || compaction === undefined || recovery === undefined || failover === undefined || society === undefined || other === undefined) return undefined;
+  return { protocol: "omega-chat-usage/v1", lead, side: { lanes, compaction, recovery, failover, society, other } };
+}
+
 export function restoreChatUsageAccounting(record: DurableRunRecord): ChatUsageAccounting | undefined {
   const value = record.metadata?.[CHAT_USAGE_ACCOUNTING_METADATA_KEY];
   if (value === undefined || value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
@@ -326,6 +398,8 @@ export function restoreChatUsageAccounting(record: DurableRunRecord): ChatUsageA
     typeof raw.billedTotalTokens !== "number" || !Number.isSafeInteger(raw.billedTotalTokens) || raw.billedTotalTokens < 0 ||
     typeof raw.billedTotalCostUsd !== "number" || !Number.isFinite(raw.billedTotalCostUsd) || raw.billedTotalCostUsd < 0
   ) return undefined;
+  const usage = raw.usage === undefined ? undefined : restoreSessionUsage(raw.usage);
+  if (raw.usage !== undefined && usage === undefined) return undefined;
   return {
     protocol: CHAT_USAGE_ACCOUNTING_PROTOCOL,
     version: CHAT_USAGE_ACCOUNTING_VERSION,
@@ -335,8 +409,13 @@ export function restoreChatUsageAccounting(record: DurableRunRecord): ChatUsageA
     priced: raw.priced,
     unpricedTurns: raw.unpricedTurns,
     unpricedReasons: [...raw.unpricedReasons],
+    ...(typeof raw.cacheReadInputTokens === "number" && Number.isSafeInteger(raw.cacheReadInputTokens) && raw.cacheReadInputTokens >= 0 ? { cacheReadInputTokens: raw.cacheReadInputTokens } : {}),
+    ...(typeof raw.cacheWriteInputTokens === "number" && Number.isSafeInteger(raw.cacheWriteInputTokens) && raw.cacheWriteInputTokens >= 0 ? { cacheWriteInputTokens: raw.cacheWriteInputTokens } : {}),
+    ...(typeof raw.cacheWrite1hInputTokens === "number" && Number.isSafeInteger(raw.cacheWrite1hInputTokens) && raw.cacheWrite1hInputTokens >= 0 ? { cacheWrite1hInputTokens: raw.cacheWrite1hInputTokens } : {}),
+    ...(typeof raw.cacheSavingsUsd === "number" && Number.isFinite(raw.cacheSavingsUsd) && raw.cacheSavingsUsd >= 0 ? { cacheSavingsUsd: raw.cacheSavingsUsd } : {}),
     billedTotalTokens: raw.billedTotalTokens,
-    billedTotalCostUsd: raw.billedTotalCostUsd
+    billedTotalCostUsd: raw.billedTotalCostUsd,
+    ...(usage !== undefined ? { usage } : {})
   };
 }
 
@@ -350,8 +429,13 @@ export function zeroChatUsageAccounting(): ChatUsageAccounting {
     priced: false,
     unpricedTurns: 0,
     unpricedReasons: [],
+    cacheReadInputTokens: 0,
+    cacheWriteInputTokens: 0,
+    cacheWrite1hInputTokens: 0,
+    cacheSavingsUsd: 0,
     billedTotalTokens: 0,
-    billedTotalCostUsd: 0
+    billedTotalCostUsd: 0,
+    usage: zeroChatSessionUsage()
   };
 }
 
@@ -374,7 +458,10 @@ export function restoreTranscript(record: DurableRunRecord): Message[] {
       const failedTurn = parseFailedTurn(ownField(entryObj, "failedTurn"));
       messages.push(restoreTranscriptMessage(
         message,
-        compactedTurns, ownField(entryObj, "author"), failedTurn));
+        compactedTurns,
+        ownField(entryObj, "author"),
+        ownField(entryObj, "synthetic"),
+        failedTurn));
     }
   }
   return messages;
@@ -619,6 +706,28 @@ function serializeTaskTreeReceiptWrite<T>(
   return operation;
 }
 
+export function restoreTuiTurnQueue(record: DurableRunRecord): unknown {
+  return record.metadata?.[CHAT_TUI_TURN_QUEUE_METADATA_KEY];
+}
+
+export async function persistTuiTurnQueue(
+  store: DurableRunStore,
+  recordId: string,
+  queue: unknown
+): Promise<void> {
+  let byRecord = tuiTurnQueueWrites.get(store);
+  if (byRecord === undefined) {
+    byRecord = new Map();
+    tuiTurnQueueWrites.set(store, byRecord);
+  }
+  const previous = byRecord.get(recordId) ?? Promise.resolve();
+  const next = previous.then(async () => {
+    await store.update(recordId, { metadata: { [CHAT_TUI_TURN_QUEUE_METADATA_KEY]: queue as import("@omega/core").JsonValue } });
+  }).catch(() => undefined);
+  byRecord.set(recordId, next);
+  await next;
+}
+
 export function restoreWorkflowReceipt(record: DurableRunRecord): ChatWorkflowTurnReceipt | undefined {
   return parseWorkflowReceipt(record.metadata?.[CHAT_WORKFLOW_RECEIPT_METADATA_KEY]);
 }
@@ -661,13 +770,15 @@ export async function persistWorkflowReceipt(
     // own persisted workflow receipt.
     await serializeWorkflowReceiptWrite(store, recordId, async () => {
       if (options.isCurrent?.() === false) return;
-      await store.update(recordId, {
-        metadata: {
-          [CHAT_WORKFLOW_RECEIPT_METADATA_KEY]: normalized === undefined
-            ? null
-            : normalized as unknown as JsonValue
-        }
-      });
+      const metadata: JsonObject = {
+        [CHAT_WORKFLOW_RECEIPT_METADATA_KEY]: normalized === undefined
+          ? null
+          : normalized as unknown as JsonValue
+      };
+      // Most turns end with the receipt of the turn before: the record holds it already, so the whole chat is not written
+      // again for it. A fail-closed receipt authorizes an answer and is always written.
+      if (options.failClosed !== true && store instanceof ChatSessionStoreV2 && await store.holdsMetadata(recordId, metadata)) return;
+      await store.update(recordId, { metadata });
     });
   } catch (error) {
     if (options.failClosed === true) {
@@ -831,11 +942,7 @@ export function resolveSessionStorePath(
   if (override !== undefined) {
     return path.resolve(workspaceRoot, override);
   }
-  const chatStateDir = env.OMEGA_CHAT_STATE_DIR?.trim();
-  if (chatStateDir !== undefined && chatStateDir.length > 0) {
-    return path.join(path.resolve(chatStateDir), "chat-sessions.json");
-  }
-  return path.join(workspaceRoot, ".omega", "chat-sessions.json");
+  return path.join(resolveChatStateDirectory(workspaceRoot, env), "chat-sessions.json");
 }
 
 /**
@@ -856,10 +963,32 @@ export function openChatSessionStore(
   return new ChatSessionStoreV2(resolveSessionStorePath(args, workspaceRoot, env), options);
 }
 
+/**
+ * The saved sessions of this workspace for callers that only look (tab completion, `--continue`,
+ * pickers, exports). Unlike `openChatSessionStore(...).list()` it never creates `.omega/`, takes
+ * the store lock or migrates: a folder with no store reads as empty and stays untouched.
+ */
+export function peekChatSessions(
+  args: readonly string[],
+  workspaceRoot: string,
+  env: NodeJS.ProcessEnv = process.env, onUnreadable?: () => void
+): Promise<DurableRunRecord[]> {
+  return peekChatSessionRecords(resolveSessionStorePath(args, workspaceRoot, env), onUnreadable);
+}
+
+/** Usage reported by a remote session, when the server includes it in a list or detail response. */
+export interface ChatSessionUsageSummary {
+  readonly totalTokens?: number;
+  readonly costUsd?: number;
+  readonly costPriced?: boolean;
+}
+
 /** A typed, UI-friendly view of a persisted chat session (for the TUI session picker, SE1). */
 export interface ChatSessionSummary {
   readonly id: string;
   readonly turns: number;
+  /** Usage from a remote server; absent when that server does not report it. */
+  readonly usage?: ChatSessionUsageSummary;
   /**
    * True when the list this row came from carries no turn count (the hosted conversation lists):
    * `turns` is then a 0 placeholder, the picker shows no count, and the row is never taken for an
@@ -883,8 +1012,7 @@ export interface ChatSessionSummary {
   readonly firstMessage?: string;
 }
 
-/** The longest first user message a session summary carries (the picker shows about 60 of it). */
-export const CHAT_SESSION_FIRST_MESSAGE_MAX_LENGTH = 120;
+export { CHAT_SESSION_FIRST_MESSAGE_MAX_LENGTH } from "./session-first-message.js";
 
 /**
  * Derive session summaries for this project from durable run records — the same id/turn-count/current
@@ -903,16 +1031,9 @@ export function chatSessionSummaries(
       sessionRecordBelongsToUser(record, userId))
     .map((record) => {
       const id = metadataString(record.metadata, CHAT_SESSION_METADATA_KEY) ?? "";
-      const transcript = record.metadata?.[CHAT_TRANSCRIPT_METADATA_KEY];
-      const userEntries = Array.isArray(transcript)
-        ? transcript.filter((entry): entry is JsonObject => entry !== null && typeof entry === "object" && !Array.isArray(entry) &&
-            (entry as Record<string, unknown>).role === "user")
-        : [];
       const turns = countTurns(restoreTranscript(record)); // the resume count: a /compact summary counts its turns
       const title = restoreSessionTitle(record);
-      // the label is the first question asked: a `/compact` summary row or a steering row is not one.
-      const questions = userEntries.filter((entry) => typeof entry["content"] === "string" && opensTranscriptTurn({ role: "user", content: entry["content"] }));
-      const firstMessage = firstUserMessageLine(questions);
+      const firstMessage = chatSessionFirstMessage(record.metadata?.[CHAT_TRANSCRIPT_METADATA_KEY]);
       return {
         id,
         turns,
@@ -927,21 +1048,45 @@ export function chatSessionSummaries(
 }
 
 /**
- * The first user turn with text, as one display line: escape sequences and control characters
- * removed (the text is shown in the terminal), whitespace runs collapsed, bounded.
+ * Fast path for the v2 store: only the derived index is read, so opening a session picker does not
+ * parse every transcript. Stores without this capability retain the authoritative record path.
  */
-function firstUserMessageLine(userEntries: readonly JsonObject[]): string | undefined {
-  for (const entry of userEntries) {
-    const content = entry["content"];
-    if (typeof content !== "string") {
-      continue;
-    }
-    const line = replaceControlCharsWithSpaces(sanitizeExternalTerminalText(content)).replace(/\s+/gu, " ").trim();
-    if (line.length > 0) {
-      return Array.from(line).slice(0, CHAT_SESSION_FIRST_MESSAGE_MAX_LENGTH).join("");
+export async function listChatSessionSummaries(
+  store: DurableRunStore,
+  currentProjectId: string,
+  currentSessionId: string,
+  userId?: string
+): Promise<ChatSessionSummary[]> {
+  const lookup = store as Partial<ChatSessionIndexLookup>;
+  if (typeof lookup.listSessionIndexEntries === "function") {
+    try {
+      const entries = await lookup.listSessionIndexEntries.call(store);
+      return chatSessionSummariesFromIndex(entries, currentProjectId, currentSessionId, userId);
+    } catch {
+      // Fall through to the contract-preserving full record path.
     }
   }
-  return undefined;
+  return chatSessionSummaries(await store.list(), currentProjectId, currentSessionId, userId);
+}
+
+function chatSessionSummariesFromIndex(
+  entries: readonly ChatSessionIndexEntry[],
+  currentProjectId: string,
+  currentSessionId: string,
+  userId?: string
+): ChatSessionSummary[] {
+  return entries
+    .filter((entry) => entry.chatSessionId !== undefined && entry.projectId === currentProjectId && sessionUserMatches(Object.hasOwn(entry, "userId") ? entry.userId : undefined, userId))
+    .map((entry) => ({
+      id: entry.chatSessionId!,
+      turns: entry.turns,
+      createdAt: entry.createdAt,
+      current: entry.chatSessionId === currentSessionId,
+      ...(entry.title !== undefined ? { title: entry.title } : {}),
+      updatedAt: entry.updatedAt,
+      ...(entry.firstMessage !== "" ? { firstMessage: entry.firstMessage } : {})
+    }))
+    .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
 }
 
 export function formatSessionList(
@@ -959,7 +1104,27 @@ export function formatSessionList(
     readonly userId?: string;
   } = {}
 ): string {
-  const rows = chatSessionSummaries(records, currentProjectId, currentSessionId, options.userId);
+  return formatSessionSummaryList(
+    chatSessionSummaries(records, currentProjectId, currentSessionId, options.userId),
+    currentProjectId,
+    currentSessionId,
+    json,
+    options
+  );
+}
+
+export function formatSessionSummaryList(
+  rows: readonly ChatSessionSummary[],
+  currentProjectId: string,
+  currentSessionId: string,
+  json: boolean,
+  options: {
+    readonly color?: boolean;
+    readonly width?: number;
+    readonly workflow?: ChatWorkflowCockpitSummary;
+    readonly limit?: number;
+  } = {}
+): string {
   if (json) {
     return `${JSON.stringify({
       protocol: "omega-chat-sessions/v0",
@@ -1111,7 +1276,7 @@ function sanitizeChatSessionId(value: string): string | undefined {
   if (trimmed.length === 0) {
     return undefined;
   }
-  const safe = trimmed.replace(/[^a-zA-Z0-9._:-]+/g, "-").replace(/^-+|-+$/g, "");
+  const safe = trimEdgeHyphens(trimmed.replace(/[^a-zA-Z0-9._:-]+/g, "-"));
   return safe.length > 0 ? boundIdentifier(safe, 80) : undefined;
 }
 
@@ -1139,6 +1304,7 @@ function normalizeBackgroundArtifacts(
     seen.add(artifact.id);
     const worktree = parseBackgroundWorktree(ownField(artifact, "worktree"));
     const mergeReceipts = parseBackgroundMergeReceipts(backgroundArrayField(artifact, "mergeReceipts"));
+    const bestOf = parseBackgroundBestOfMetadata(ownField(artifact, "bestOf"));
     const normalizedArtifact: ChatSessionBackgroundArtifact = {
       id: artifact.id,
       taskId: artifact.taskId,
@@ -1162,6 +1328,7 @@ function normalizeBackgroundArtifacts(
       ...(origin !== undefined ? { origin } : {}),
       ...(worktree !== undefined ? { worktree } : {}),
       ...(mergeReceipts !== undefined ? { mergeReceipts } : {}),
+      ...(bestOf !== undefined ? { bestOf } : {}),
       ...(artifact.artifactOnly === true ? { artifactOnly: true } : {}),
       ...(artifact.worktreeUnavailableReason !== undefined
         ? { worktreeUnavailableReason: artifact.worktreeUnavailableReason }
@@ -1188,6 +1355,7 @@ function parseBackgroundArtifact(value: unknown): ChatSessionBackgroundArtifact 
   const origin = parseBackgroundTaskOrigin(entry.origin);
   const worktree = parseBackgroundWorktree(ownField(entry, "worktree"));
   const mergeReceipts = parseBackgroundMergeReceipts(backgroundArrayField(entry, "mergeReceipts"));
+  const bestOf = parseBackgroundBestOfMetadata(ownField(entry, "bestOf"));
   const worktreeUnavailableReason = stringField(entry, "worktreeUnavailableReason");
   const executionStatus = entry.executionStatus;
   if (
@@ -1217,8 +1385,68 @@ function parseBackgroundArtifact(value: unknown): ChatSessionBackgroundArtifact 
     ...(origin !== undefined ? { origin } : {}),
     ...(worktree !== undefined ? { worktree } : {}),
     ...(mergeReceipts !== undefined ? { mergeReceipts } : {}),
+    ...(bestOf !== undefined ? { bestOf } : {}),
     ...(booleanField(entry, "artifactOnly") === true ? { artifactOnly: true } : {}),
     ...(worktreeUnavailableReason !== undefined ? { worktreeUnavailableReason } : {})
+  };
+}
+
+function parseBackgroundBestOfMetadata(value: unknown): BackgroundBestOfMetadata | undefined {
+  const entry = objectRecord(value);
+  if (entry === undefined) return undefined;
+  const groupId = stringField(entry, "groupId");
+  const role = entry.role === "group" || entry.role === "attempt" ? entry.role : undefined;
+  const tries = numberField(entry, "tries");
+  const verifyCommand = stringField(entry, "verifyCommand");
+  if (groupId === undefined || role === undefined || tries === undefined || !Number.isSafeInteger(tries) || tries < 1 || tries > 3 || verifyCommand === undefined) {
+    return undefined;
+  }
+  const attempt = numberField(entry, "attempt");
+  const rank = numberField(entry, "rank");
+  const verificationEntry = objectRecord(entry.verification);
+  let verification: BackgroundVerification | undefined;
+  if (verificationEntry !== undefined) {
+    const command = stringField(verificationEntry, "command");
+    const passed = booleanField(verificationEntry, "passed");
+    const exitCode = verificationEntry.exitCode === null ? null : numberField(verificationEntry, "exitCode");
+    const durationMs = numberField(verificationEntry, "durationMs");
+    const output = stringField(verificationEntry, "output");
+    if (command === undefined || passed === undefined || exitCode === undefined || durationMs === undefined) return undefined;
+    verification = { command, passed, exitCode, durationMs, ...(output !== undefined ? { output } : {}) };
+  }
+  const rawAttempts = entry.attempts;
+  let attempts: readonly BackgroundBestOfAttemptSummary[] | undefined;
+  if (rawAttempts !== undefined) {
+    if (!Array.isArray(rawAttempts)) return undefined;
+    const parsed: BackgroundBestOfAttemptSummary[] = [];
+    for (const raw of rawAttempts) {
+      const candidate = objectRecord(raw);
+      const id = candidate === undefined ? undefined : stringField(candidate, "id");
+      const candidateAttempt = candidate === undefined ? undefined : numberField(candidate, "attempt");
+      const candidateStatus = candidate === undefined ? undefined : stringField(candidate, "status");
+      const status = candidateStatus === "done" || candidateStatus === "failed" || candidateStatus === "cancelled" ? candidateStatus : undefined;
+      const candidatePassed = candidate === undefined ? undefined : booleanField(candidate, "passed");
+      const diffSize = candidate?.diffSize === null ? null : candidate === undefined ? undefined : numberField(candidate, "diffSize");
+      if (id === undefined || candidateAttempt === undefined || status === undefined || candidatePassed === undefined || diffSize === undefined) return undefined;
+      parsed.push({ id, attempt: candidateAttempt, status, passed: candidatePassed, diffSize });
+    }
+    attempts = parsed;
+  }
+  const winnerId = stringField(entry, "winnerId");
+  const winner = booleanField(entry, "winner");
+  const hidden = booleanField(entry, "hidden");
+  return {
+    groupId,
+    role,
+    tries,
+    verifyCommand,
+    ...(attempt !== undefined ? { attempt } : {}),
+    ...(verification !== undefined ? { verification } : {}),
+    ...(winnerId !== undefined ? { winnerId } : {}),
+    ...(rank !== undefined ? { rank } : {}),
+    ...(winner !== undefined ? { winner } : {}),
+    ...(hidden !== undefined ? { hidden } : {}),
+    ...(attempts !== undefined ? { attempts } : {})
   };
 }
 
@@ -1298,9 +1526,13 @@ function normalizeBackgroundTaskRecords(
       : undefined;
     const executionReceipt = parseBackgroundExecutionReceipt(record.executionReceipt);
     const worktree = parseBackgroundWorktree(ownField(record, "worktree"));
+    const recoveryPatch = parseBackgroundRecoveryPatch(ownField(record, "recoveryPatch"));
+    const baseBehind = parseBackgroundBaseBehind(ownField(record, "baseBehind"));
     const transcript = parseLaneTranscript(ownField(record, "transcript"));
     const workflowRun = parseBackgroundWorkflowRunRef(ownField(record, "workflowRun"));
     const scriptLane = parseBackgroundScriptLaneRef(ownField(record, "scriptLane"));
+    const bestOf = parseBackgroundBestOfMetadata(ownField(record, "bestOf"));
+    const briefQuestion = ownField(record, "briefQuestion");
     normalized.push({
       id: record.id,
       target: record.target,
@@ -1315,13 +1547,17 @@ function normalizeBackgroundTaskRecords(
       ...(record.artifactId !== undefined ? { artifactId: record.artifactId } : {}),
       ...(origin !== undefined ? { origin } : {}),
       ...(worktree !== undefined ? { worktree } : {}),
+      ...(recoveryPatch !== undefined ? { recoveryPatch } : {}),
+      ...(baseBehind !== undefined ? { baseBehind } : {}),
       ...(record.artifactOnly === true ? { artifactOnly: true } : {}),
       ...(record.worktreeUnavailableReason !== undefined
         ? { worktreeUnavailableReason: record.worktreeUnavailableReason }
         : {}),
       ...(transcript !== undefined ? { transcript } : {}),
+      ...(briefQuestion !== undefined ? { briefQuestion } : {}),
       ...(workflowRun !== undefined ? { workflowRun } : {}),
-      ...(scriptLane !== undefined ? { scriptLane } : {})
+      ...(scriptLane !== undefined ? { scriptLane } : {}),
+      ...(bestOf !== undefined ? { bestOf } : {})
     });
   }
   return normalized;
@@ -1346,10 +1582,14 @@ function parseBackgroundTaskRecord(value: unknown): ChatSessionBackgroundTaskRec
   const origin = parseBackgroundTaskOrigin(entry.origin);
   const invalidOrigin = entry.origin !== undefined && origin === undefined;
   const worktree = parseBackgroundWorktree(ownField(entry, "worktree"));
+  const recoveryPatch = parseBackgroundRecoveryPatch(ownField(entry, "recoveryPatch"));
+  const baseBehind = parseBackgroundBaseBehind(ownField(entry, "baseBehind"));
   const worktreeUnavailableReason = stringField(entry, "worktreeUnavailableReason");
   const transcript = parseLaneTranscript(ownField(entry, "transcript"));
   const workflowRun = parseBackgroundWorkflowRunRef(ownField(entry, "workflowRun"));
   const scriptLane = parseBackgroundScriptLaneRef(ownField(entry, "scriptLane"));
+  const bestOf = parseBackgroundBestOfMetadata(ownField(entry, "bestOf"));
+  const briefQuestion = ownField(entry, "briefQuestion");
   if (
     id === undefined ||
     target === undefined ||
@@ -1374,11 +1614,15 @@ function parseBackgroundTaskRecord(value: unknown): ChatSessionBackgroundTaskRec
     ...(artifactId !== undefined ? { artifactId } : {}),
     ...(origin !== undefined ? { origin } : {}),
     ...(worktree !== undefined ? { worktree } : {}),
+    ...(recoveryPatch !== undefined ? { recoveryPatch } : {}),
+    ...(baseBehind !== undefined ? { baseBehind } : {}),
     ...(booleanField(entry, "artifactOnly") === true ? { artifactOnly: true } : {}),
     ...(worktreeUnavailableReason !== undefined ? { worktreeUnavailableReason } : {}),
     ...(transcript !== undefined ? { transcript } : {}),
+    ...(typeof briefQuestion === "string" ? { briefQuestion } : {}),
     ...(workflowRun !== undefined ? { workflowRun } : {}),
-    ...(scriptLane !== undefined ? { scriptLane } : {})
+    ...(scriptLane !== undefined ? { scriptLane } : {}),
+    ...(bestOf !== undefined ? { bestOf } : {})
   };
 }
 
@@ -1443,6 +1687,34 @@ function parseRealtimeAttachment(value: unknown): ChatSessionRealtimeAttachment 
   };
 }
 
+function parseBackgroundRecoveryPatch(value: unknown): ChatBackgroundRecoveryPatch | undefined {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return undefined;
+  }
+  const entry = value as Record<string, unknown>;
+  const patchPath = backgroundStringField(entry, "path");
+  const createdAt = backgroundStringField(entry, "createdAt");
+  const files = ownField(entry, "files");
+  const bytes = ownField(entry, "bytes");
+  if (patchPath === undefined || createdAt === undefined || typeof files !== "number" || !Number.isSafeInteger(files) || files < 0 ||
+    typeof bytes !== "number" || !Number.isSafeInteger(bytes) || bytes < 0) {
+    return undefined;
+  }
+  return { path: patchPath, createdAt, files, bytes };
+}
+
+function parseBackgroundBaseBehind(value: unknown): ChatSessionBackgroundBaseBehind | undefined {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const entry = value as Record<string, unknown>;
+  const mergedLaneId = backgroundStringField(entry, "mergedLaneId");
+  const branch = backgroundStringField(entry, "branch");
+  const commit = backgroundStringField(entry, "commit");
+  const paths = backgroundStringArrayField(entry, "paths");
+  const overlaps = booleanField(entry, "overlaps");
+  if (mergedLaneId === undefined || branch === undefined || commit === undefined || paths === undefined || overlaps === undefined) return undefined;
+  return { mergedLaneId, branch, commit, paths, overlaps };
+}
+
 function parseBackgroundWorktree(value: unknown): ChatSessionBackgroundWorktree | undefined {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     return undefined;
@@ -1458,6 +1730,8 @@ function parseBackgroundWorktree(value: unknown): ChatSessionBackgroundWorktree 
   const status = backgroundStringField(entry, "status");
   const diffStat = backgroundStringField(entry, "diffStat");
   const diffSummary = backgroundStringField(entry, "diffSummary");
+  const commit = backgroundStringField(entry, "commit");
+  const changedPaths = backgroundStringArrayField(entry, "changedPaths");
   const baseFrom = backgroundStringField(entry, "baseFrom");
   return {
     path: worktreePath,
@@ -1467,6 +1741,8 @@ function parseBackgroundWorktree(value: unknown): ChatSessionBackgroundWorktree 
     ...(status !== undefined ? { status } : {}),
     ...(diffStat !== undefined ? { diffStat } : {}),
     ...(diffSummary !== undefined ? { diffSummary } : {}),
+    ...(commit !== undefined ? { commit } : {}),
+    ...(changedPaths !== undefined ? { changedPaths } : {}),
     ...(baseFrom !== undefined ? { baseFrom } : {})
   };
 }
@@ -1551,6 +1827,12 @@ function normalizeNonNegativeInt(value: number): number {
 function backgroundStringField(entry: object, key: string): string | undefined {
   const value = ownField(entry, key);
   return typeof value === "string" ? value : undefined;
+}
+
+function backgroundStringArrayField(entry: object, key: string): readonly string[] | undefined {
+  const value = ownField(entry, key);
+  if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) return undefined;
+  return value as string[];
 }
 
 function stringField(entry: Record<string, unknown>, key: string): string | undefined {
@@ -1691,6 +1973,8 @@ export type ChatSessionLoadResult =
       readonly title?: string;
       /** Additive cumulative token/cost accounting; malformed or absent metadata is ignored. */
       readonly usage?: ChatUsageAccounting;
+      /** Held TUI follow-ups, restored as a visible queue. */
+      readonly tuiTurnQueue?: unknown;
     }
   | { readonly ok: false };
 
@@ -1716,6 +2000,7 @@ export async function loadSessionTranscript(
     history: restoreTranscript(record),
     recordId: record.id,
     taskTreeReceipts: restoreTaskTreeReceipts(record),
+    tuiTurnQueue: restoreTuiTurnQueue(record),
     ...(title !== undefined ? { title } : {}),
     ...(usage !== undefined ? { usage } : {})
   };
@@ -1819,16 +2104,22 @@ function restoreTranscriptMessage(
   message: Message,
   compactedTurns: number | undefined,
   rawAuthor: unknown,
+  rawSynthetic: unknown,
   failedTurn: ChatFailedTurnRecord | undefined
 ): Message {
-  const hasCompacted = compactedTurns !== undefined && isCompactionSummaryMessage(message);
+  const isSummary = isCompactionSummaryMessage(message);
+  const hasCompacted = compactedTurns !== undefined && isSummary;
   const author = validTurnAuthor(rawAuthor);
-  if (!hasCompacted && author === undefined && failedTurn === undefined) return message;
+  // A reopened chat starts from its summary, so the summary comes back as the conversation's first
+  // turn, which the context manager keeps in the request. With the mark it would be left out first.
+  const synthetic = !isSummary && typeof rawSynthetic === "string" && rawSynthetic.length > 0 ? rawSynthetic : undefined;
+  if (!hasCompacted && author === undefined && synthetic === undefined && failedTurn === undefined) return message;
   return {
     ...message,
     metadata: {
       ...(hasCompacted ? { [COMPACTED_TURNS_METADATA_KEY]: compactedTurns } : {}),
       ...(author !== undefined ? { [CHAT_TURN_AUTHOR_METADATA_KEY]: author } : {}),
+      ...(synthetic !== undefined ? { omegaSyntheticTurn: synthetic } : {}),
       ...(failedTurn !== undefined ? { [CHAT_FAILED_TURN_METADATA_KEY]: failedTurn as unknown as JsonValue } : {})
     }
   };
@@ -1839,12 +2130,16 @@ function persistedTranscriptMessage(
   compactedTurns: number | undefined
 ): PersistedTranscriptMessage {
   const author = chatTurnAuthorOf(message);
+  const synthetic = message.metadata !== undefined && typeof ownField(message.metadata, "omegaSyntheticTurn") === "string"
+    ? ownField(message.metadata, "omegaSyntheticTurn") as string
+    : undefined;
   const failedTurn = chatFailedTurnOf(message);
   return {
     role: message.role,
     content: message.content,
     ...(compactedTurns !== undefined ? { compactedTurns } : {}),
     ...(author !== undefined ? { author } : {}),
+    ...(synthetic !== undefined ? { synthetic } : {}),
     ...(failedTurn !== undefined ? { failedTurn } : {})
   };
 }

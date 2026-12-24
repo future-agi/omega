@@ -1,7 +1,9 @@
+import { randomUUID } from "node:crypto";
 import type { JsonObject } from "@omega/core";
 import { SseDecoder } from "../../permission-watch.js";
-import type { ChatSessionSummary } from "../session-controls.js";
+import type { ChatSessionSummary, ChatSessionUsageSummary } from "../session-controls.js";
 import { hasHiddenApprovalText, sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
+import { drawnApprovalText, hasUnseenText, sanitizeApprovalText } from "../approval-visible-text.js";
 import type { TuiEvent } from "./state.js";
 import type {
   ChatTuiController,
@@ -24,6 +26,43 @@ const C1_TERMINAL_SEQUENCE_PATTERN = /(?:\u0090|\u0098|\u009d|\u009e|\u009f)[\s\
 const BIDI_CONTROL_PATTERN = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu;
 
 type WorkspaceTuiConversationTerminalStatus = Exclude<WorkspaceTuiConversationStatus, "active" | "waiting_approval">;
+
+const WORKSPACE_STREAM_MAX_RECONNECTS = 3;
+const WORKSPACE_STREAM_INITIAL_BACKOFF_MS = 150;
+const WORKSPACE_STREAM_MAX_BACKOFF_MS = 1_000;
+
+class WorkspaceStreamReattachRequiredError extends Error {
+  readonly name = "WorkspaceStreamReattachRequiredError";
+
+  constructor(readonly status: number) {
+    super(`Remote workspace session is no longer available (HTTP ${status}); reattach the session after the workspace server upgrade.`);
+  }
+}
+
+class WorkspaceStreamDisconnectedError extends Error {
+  readonly name = "WorkspaceStreamDisconnectedError";
+
+  constructor() {
+    super("Remote workspace event stream disconnected before a terminal event.");
+  }
+}
+
+function waitForWorkspaceStreamRetry(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const finish = (): void => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, ms);
+    signal.addEventListener("abort", finish, { once: true });
+  });
+}
+
+function isWorkspaceTransportFailure(error: unknown): boolean {
+  return error instanceof WorkspaceStreamDisconnectedError || error instanceof TypeError || (error instanceof Error && error.name === "AbortError");
+}
 
 export type WorkspaceTuiMode = "agent" | "society";
 
@@ -50,6 +89,22 @@ export interface WorkspaceTuiControllerOptions {
  * still open behind it, which otherwise stayed in flight for as long as the server stalled.
  */
 export const REMOTE_APPROVAL_POST_TIMEOUT_MS = 30_000;
+
+const WORKSPACE_SCHEMA_VERSION = "omega-workspace/v1";
+
+type WorkspaceConnectionFailureKind = "unreachable" | "tls" | "authentication" | "not_found" | "version_mismatch" | "server_error";
+
+class WorkspaceConnectionError extends Error {
+  readonly kind: WorkspaceConnectionFailureKind;
+  readonly status: number | undefined;
+
+  constructor(kind: WorkspaceConnectionFailureKind, message: string, status?: number) {
+    super(message);
+    this.name = "WorkspaceConnectionError";
+    this.kind = kind;
+    this.status = status;
+  }
+}
 
 export interface WorkspaceTuiControllerSelection {
   readonly options: WorkspaceTuiControllerOptions;
@@ -218,12 +273,13 @@ function sanitizeWorkspaceTuiEvent(event: TuiEvent): TuiEvent {
           ...relayed,
           ...(hasHiddenApprovalText([event.request.command, event.request.executionTarget, event.request.risk, event.request.factor, event.request.detail, event.request.kind, event.request.takeover?.loginUrl])
             || hasHiddenApprovalText(event.request.takeover?.loginUrl, true)
+            || [event.request.command, event.request.executionTarget, event.request.detail].some((text) => text !== undefined && hasUnseenText(text))
             ? { hasHiddenControlCharacters: true } : {}),
-          command: terminalSafeSingleLine(event.request.command),
+          command: terminalSafeSingleLine(drawnApprovalText(sanitizeApprovalText(event.request.command))),
           risk: terminalSafeSingleLine(event.request.risk),
-          ...(event.request.executionTarget !== undefined ? { executionTarget: terminalSafeSingleLine(event.request.executionTarget) } : {}),
+          ...(event.request.executionTarget !== undefined ? { executionTarget: terminalSafeSingleLine(drawnApprovalText(sanitizeApprovalText(event.request.executionTarget))) } : {}),
           ...(event.request.factor !== undefined ? { factor: terminalSafeSingleLine(event.request.factor) } : {}),
-          ...(event.request.detail !== undefined ? { detail: sanitizeDaemonTerminalText(event.request.detail) } : {}),
+          ...(event.request.detail !== undefined ? { detail: sanitizeDaemonTerminalText(drawnApprovalText(sanitizeApprovalText(event.request.detail))) } : {}),
           ...(event.request.kind !== undefined ? { kind: terminalSafeSingleLine(event.request.kind) } : {}),
           ...(event.request.requestedAt !== undefined ? { requestedAt: terminalSafeSingleLine(event.request.requestedAt) } : {})
         }
@@ -263,10 +319,11 @@ function sanitizeWorkspaceMessage(message: TuiMessage): TuiMessage {
 }
 
 function sanitizeWorkspaceTool<
-  T extends { readonly name: string; readonly detail?: string; readonly output?: string; readonly summary?: string; readonly executionTarget?: string }
->(tool: T): T {
+  T extends { readonly name: string; readonly detail?: string; readonly output?: string; readonly outputPath?: string; readonly summary?: string; readonly executionTarget?: string }
+>(tool: T): Omit<T, "outputPath"> {
+  const { outputPath: _outputPath, ...withoutOutputPath } = tool;
   return {
-    ...tool,
+    ...withoutOutputPath,
     name: terminalSafeSingleLine(tool.name),
     ...(tool.detail !== undefined ? { detail: terminalSafeSingleLine(tool.detail) } : {}),
     ...(tool.output !== undefined ? { output: sanitizeDaemonTerminalText(tool.output) } : {}),
@@ -294,6 +351,9 @@ class WorkspaceBackedTuiController implements ChatTuiController {
   #streamSettled = false;
   #streamGeneration = 0;
   #restartAfterStream = false;
+  #streamRecovering = false;
+  #queuedInputs: Array<{ readonly conversationId: string; readonly input: string; readonly idempotencyKey: string }> = [];
+  #flushingQueuedInputs = false;
   #stopped = false;
   #submitChain: Promise<void> = Promise.resolve();
   #pendingCreate: Promise<string> | undefined;
@@ -339,7 +399,7 @@ class WorkspaceBackedTuiController implements ChatTuiController {
       },
       (error: unknown) => {
         if (superseded()) return;
-        const reason = error instanceof Error ? error.message : String(error);
+        const reason = formatWorkspaceConnectionFailure(error, this.#baseUrl);
         this.#emitError(new Error(`session list failed, so the remote workspace is not ready: ${reason}`));
       }
     );
@@ -428,9 +488,15 @@ class WorkspaceBackedTuiController implements ChatTuiController {
 
   async listSessions(): Promise<readonly ChatSessionSummary[]> {
     const response = await this.#getJson("/workspace/conversations");
+    if (typeof response.schemaVersion === "string" && response.schemaVersion !== WORKSPACE_SCHEMA_VERSION) {
+      throw new WorkspaceConnectionError(
+        "version_mismatch",
+        `remote workspace uses ${response.schemaVersion}, expected ${WORKSPACE_SCHEMA_VERSION}`
+      );
+    }
     const conversations = response.conversations;
     if (!Array.isArray(conversations)) {
-      throw new Error("Workspace conversation list did not include conversations.");
+      throw new WorkspaceConnectionError("version_mismatch", "remote server did not return workspace conversation data");
     }
     return conversations
       .map((value) => workspaceConversationSummary(value, this.#conversationId))
@@ -477,6 +543,16 @@ class WorkspaceBackedTuiController implements ChatTuiController {
   async #runManagedCommand(command: RemoteManagedCommand, signal: AbortSignal): Promise<string> {
     const origin = this.controllerIdentity.origin;
     switch (command.kind) {
+      case "cost":
+        if (this.#conversationId === undefined) {
+          return formatRemoteCost(await this.#getJson("/workspace/conversations"), undefined, command.json, origin);
+        }
+        return formatRemoteCost(
+          await this.#getJson(`/workspace/conversations/${segment(this.#conversationId)}`),
+          this.#conversationId,
+          command.json,
+          origin
+        );
       case "connectors":
         return formatRemoteConnectors(await this.#managedRequestJson("/os/connectors", { method: "GET", signal }), origin);
       case "connector":
@@ -699,9 +775,62 @@ class WorkspaceBackedTuiController implements ChatTuiController {
       return;
     }
 
-    await this.#postJson(`/workspace/conversations/${segment(this.#conversationId)}/messages`, { input });
+    const conversationId = this.#conversationId;
+    if (conversationId === undefined) {
+      return;
+    }
+    const idempotencyKey = workspaceInputIdempotencyKey(conversationId);
+    if (this.#streamRecovering || this.#flushingQueuedInputs || this.#queuedInputs.some((item) => item.conversationId === conversationId)) {
+      this.#queuedInputs.push({ conversationId, input, idempotencyKey });
+      this.#handlers?.onStatus({ busy: true, statusLabel: "queued while reconnecting remote workspace" });
+      // The reconnect budget may already be spent and the stream gone: start a recovering stream
+      // again, so the queue (this input included) is flushed instead of waiting forever.
+      if (!this.#streaming && !this.#flushingQueuedInputs) {
+        this.#openStream(conversationId, this.#adapter.snapshot().lastDurableSeq, true);
+        return;
+      }
+      // A live stream that is not recovering (a restart, reopen or switch back) will not flush on
+      // its own once connected: send the queue now, in order, this input last.
+      if (this.#streaming && !this.#streamRecovering && !this.#flushingQueuedInputs) {
+        this.#handlers?.onStatus({ busy: true, statusLabel: "sending queued guidance" });
+        try {
+          await this.#flushQueuedInputs(conversationId);
+        } catch (error) {
+          if (!isWorkspaceTransportFailure(error)) throw error;
+          this.#handlers?.onStatus({ busy: true, statusLabel: "reconnecting remote workspace" });
+          if (this.#streaming) this.#abortStream();
+          this.#openStream(conversationId, this.#adapter.snapshot().lastDurableSeq, true);
+          return;
+        }
+        this.#handlers?.onStatus({ busy: true, statusLabel: "queued guidance sent" });
+        this.#afterInputSent(conversationId);
+      }
+      return;
+    }
+
+    try {
+      await this.#postJson(
+        `/workspace/conversations/${segment(conversationId)}/messages`,
+        { input },
+        undefined,
+        idempotencyKey
+      );
+    } catch (error) {
+      if (!isWorkspaceTransportFailure(error)) throw error;
+      this.#queuedInputs.push({ conversationId, input, idempotencyKey });
+      this.#handlers?.onStatus({ busy: true, statusLabel: "reconnecting remote workspace" });
+      if (this.#streaming) this.#abortStream();
+      this.#openStream(conversationId, this.#adapter.snapshot().lastDurableSeq, true);
+      return;
+    }
+    this.#afterInputSent(conversationId);
+  }
+
+  /** After guidance is accepted, read the turn it starts: open the stream, or reopen it once a settled one ends. */
+  #afterInputSent(conversationId: string): void {
+    if (this.#stopped || conversationId !== this.#conversationId) return;
     if (!this.#streaming) {
-      this.#openStream(this.#conversationId, this.#adapter.snapshot().lastDurableSeq);
+      this.#openStream(conversationId, this.#adapter.snapshot().lastDurableSeq);
     } else if (this.#streamSettled) {
       this.#restartAfterStream = true;
     }
@@ -770,7 +899,7 @@ class WorkspaceBackedTuiController implements ChatTuiController {
     });
   }
 
-  #openStream(conversationId: string, afterSeq?: number): void {
+  #openStream(conversationId: string, afterSeq?: number, recovering = false): void {
     if (this.#streaming || this.#stopped) {
       return;
     }
@@ -779,6 +908,7 @@ class WorkspaceBackedTuiController implements ChatTuiController {
     this.#streamAbort = abort;
     this.#streaming = true;
     this.#streamSettled = false;
+    this.#streamRecovering = recovering;
     this.#adapter.resetLiveDeltas();
     void this.#readStream(conversationId, abort, generation, afterSeq).catch((error: unknown) => {
       if (!abort.signal.aborted && generation === this.#streamGeneration) {
@@ -788,6 +918,7 @@ class WorkspaceBackedTuiController implements ChatTuiController {
       if (this.#streamAbort === abort && generation === this.#streamGeneration) {
         this.#streamAbort = undefined;
         this.#streaming = false;
+        this.#streamRecovering = false;
         if (this.#restartAfterStream && conversationId === this.#conversationId && !this.#stopped) {
           this.#restartAfterStream = false;
           this.#openStream(conversationId, this.#adapter.snapshot().lastDurableSeq);
@@ -802,6 +933,44 @@ class WorkspaceBackedTuiController implements ChatTuiController {
     generation: number,
     afterSeq: number | undefined
   ): Promise<void> {
+    let reconnects = 0;
+    let cursor = afterSeq;
+    while (!abort.signal.aborted) {
+      try {
+        const settled = await this.#readStreamConnection(conversationId, abort, generation, cursor);
+        if (settled) return;
+        throw new WorkspaceStreamDisconnectedError();
+      } catch (error) {
+        if (abort.signal.aborted) return;
+        if (error instanceof WorkspaceStreamReattachRequiredError) {
+          throw error;
+        }
+        if (reconnects >= WORKSPACE_STREAM_MAX_RECONNECTS || !isWorkspaceTransportFailure(error)) {
+          throw error;
+        }
+        reconnects += 1;
+        const delayMs = Math.min(
+          WORKSPACE_STREAM_MAX_BACKOFF_MS,
+          WORKSPACE_STREAM_INITIAL_BACKOFF_MS * (2 ** (reconnects - 1))
+        );
+        this.#streamRecovering = true;
+        this.#handlers?.onStatus({
+          busy: true,
+          statusLabel: `reconnecting remote workspace (${reconnects}/${WORKSPACE_STREAM_MAX_RECONNECTS})`
+        });
+        await waitForWorkspaceStreamRetry(delayMs, abort.signal);
+        if (abort.signal.aborted) return;
+        cursor = this.#adapter.snapshot().lastDurableSeq;
+      }
+    }
+  }
+
+  async #readStreamConnection(
+    conversationId: string,
+    abort: AbortController,
+    generation: number,
+    afterSeq: number | undefined
+  ): Promise<boolean> {
     const headers = this.#headers("text/event-stream");
     if (afterSeq !== undefined && afterSeq > 0) {
       headers["last-event-id"] = String(afterSeq);
@@ -812,7 +981,25 @@ class WorkspaceBackedTuiController implements ChatTuiController {
       signal: abort.signal
     });
     if (!response.ok || response.body === null) {
+      if (response.status === 404 || response.status === 410) {
+        await response.body?.cancel().catch(() => undefined);
+        throw new WorkspaceStreamReattachRequiredError(response.status);
+      }
       throw new Error(`Workspace event stream failed with ${response.status}: ${terminalSafeSingleLine(await response.text())}`);
+    }
+
+    // Flush on every open that has input waiting, not only a recovering one: a restart, reopen or
+    // switch back can connect while earlier input is still queued for this conversation.
+    const recovering = this.#streamRecovering;
+    if (recovering || this.#queuedInputs.some((item) => item.conversationId === conversationId)) {
+      try {
+        await this.#flushQueuedInputs(conversationId);
+      } catch (error) {
+        await response.body.cancel().catch(() => undefined);
+        throw error;
+      }
+      this.#streamRecovering = false;
+      this.#handlers?.onStatus(recovering ? { statusLabel: "remote workspace reconnected" } : { busy: true, statusLabel: "queued guidance sent" });
     }
 
     const sse = new SseDecoder();
@@ -824,15 +1011,41 @@ class WorkspaceBackedTuiController implements ChatTuiController {
         const chunk = done ? decoder.decode() : decoder.decode(value, { stream: true });
         if (chunk.length > 0) {
           this.#consumeSseEvents(sse.push(chunk), conversationId, generation);
+          if (this.#streamSettled) return true;
         }
         if (done) {
-          break;
+          return false;
         }
       }
     } finally {
-      if (abort.signal.aborted) {
+      if (abort.signal.aborted || this.#streamSettled) {
         await reader.cancel().catch(() => undefined);
       }
+    }
+  }
+
+  async #flushQueuedInputs(conversationId: string): Promise<void> {
+    if (this.#flushingQueuedInputs) return;
+    this.#flushingQueuedInputs = true;
+    try {
+      for (;;) {
+        const index = this.#queuedInputs.findIndex((item) => item.conversationId === conversationId);
+        if (index < 0 || this.#stopped) return;
+        const pending = this.#queuedInputs.splice(index, 1)[0]!;
+        try {
+          await this.#postJson(
+            `/workspace/conversations/${segment(conversationId)}/messages`,
+            { input: pending.input },
+            undefined,
+            pending.idempotencyKey
+          );
+        } catch (error) {
+          this.#queuedInputs.splice(index, 0, pending);
+          throw error;
+        }
+      }
+    } finally {
+      this.#flushingQueuedInputs = false;
     }
   }
 
@@ -863,10 +1076,13 @@ class WorkspaceBackedTuiController implements ChatTuiController {
     }
   }
 
-  async #postJson(path: string, body: JsonObject, signal?: AbortSignal): Promise<JsonObject> {
+  async #postJson(path: string, body: JsonObject, signal?: AbortSignal, idempotencyKey?: string): Promise<JsonObject> {
     const response = await this.#fetch(`${this.#baseUrl}${path}`, {
       method: "POST",
-      headers: this.#headers("application/json"),
+      headers: {
+        ...this.#headers("application/json"),
+        ...(idempotencyKey !== undefined ? { "idempotency-key": idempotencyKey } : {})
+      },
       body: JSON.stringify(maskServerPostBody(path, body, this.#apiKey !== undefined ? [this.#apiKey] : [])),
       ...(signal !== undefined ? { signal } : {})
     });
@@ -882,20 +1098,31 @@ class WorkspaceBackedTuiController implements ChatTuiController {
   }
 
   async #getJson(path: string): Promise<JsonObject> {
-    const response = await this.#fetch(`${this.#baseUrl}${path}`, {
-      method: "GET",
-      headers: {
-        accept: "application/json",
-        ...(this.#apiKey !== undefined ? { authorization: `Bearer ${this.#apiKey}` } : {})
-      }
-    });
+    let response: Response;
+    try {
+      response = await this.#fetch(`${this.#baseUrl}${path}`, {
+        method: "GET",
+        headers: {
+          accept: "application/json",
+          ...(this.#apiKey !== undefined ? { authorization: `Bearer ${this.#apiKey}` } : {})
+        }
+      });
+    } catch (error) {
+      if (isAbortError(error)) throw error;
+      throw new WorkspaceConnectionError(workspaceTransportFailureKind(error), "remote workspace request could not be sent");
+    }
     const text = await response.text();
     if (!response.ok) {
-      throw new Error(`Workspace ${path} failed with ${response.status}: ${terminalSafeSingleLine(text)}`);
+      throw new WorkspaceConnectionError(workspaceHttpFailureKind(response.status), "remote workspace request was rejected", response.status);
     }
-    const parsed = text.length > 0 ? JSON.parse(text) as unknown : {};
+    let parsed: unknown;
+    try {
+      parsed = text.length > 0 ? JSON.parse(text) as unknown : {};
+    } catch {
+      throw new WorkspaceConnectionError("version_mismatch", "remote server returned a non-JSON response");
+    }
     if (!isJsonObject(parsed)) {
-      throw new Error(`Workspace ${path} returned a non-object response.`);
+      throw new WorkspaceConnectionError("version_mismatch", "remote server returned an unexpected response");
     }
     return parsed;
   }
@@ -903,6 +1130,7 @@ class WorkspaceBackedTuiController implements ChatTuiController {
   #abortStream(): void {
     this.#streamGeneration += 1;
     this.#restartAfterStream = false;
+    this.#streamRecovering = false;
     this.#streamAbort?.abort();
     this.#streamAbort = undefined;
     this.#streaming = false;
@@ -963,6 +1191,7 @@ type RemoteConnectorAuthCommand =
     };
 
 type RemoteManagedCommand =
+  | { readonly kind: "cost"; readonly json: boolean }
   | { readonly kind: "connectors" }
   | { readonly kind: "connector"; readonly id: string }
   | { readonly kind: "connectorTools"; readonly id: string }
@@ -1119,6 +1348,13 @@ function parseRemoteManagedCommand(line: string): RemoteManagedCommandResolution
   }
   if (trimmed.length > REMOTE_MANAGED_MAX_INPUT_CHARS) {
     return { kind: "usage", message: "managed command input is too long; no request was sent" };
+  }
+  if (token === "/cost" || token === "/tokens") {
+    const args = trimmed.slice(token.length).trim().split(/\s+/u).filter((arg) => arg.length > 0);
+    if (args.some((arg) => arg !== "--json")) {
+      return { kind: "usage", message: `usage: ${token} [--json]` };
+    }
+    return { kind: "cost", json: args.includes("--json") };
   }
   if (token === "/webhooks") {
     return parseRemoteWebhookCommand(trimmed.slice(token.length).trim());
@@ -1361,6 +1597,7 @@ function formatRemoteManagedError(
 }
 
 function remoteManagedTarget(command: RemoteManagedCommand): string {
+  if (command.kind === "cost") return "remote session cost";
   if (command.kind === "connectors") return "connector inventory";
   if (command.kind === "connector" || command.kind === "connectorTools") {
     return `connector "${safeField(command.id, REMOTE_INVENTORY_MAX_ID_CHARS)}"`;
@@ -2084,6 +2321,63 @@ function isTerminalWorkspaceConversationStatus(
   return status === "done" || status === "error" || status === "canceled";
 }
 
+function finiteNonNegative(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
+function workspaceUsageSummary(value: JsonObject): ChatSessionUsageSummary | undefined {
+  const usage = isJsonObject(value.usage) ? value.usage : value;
+  const inputTokens = nonNegativeInteger(usage.inputTokens ?? usage.input_tokens);
+  const outputTokens = nonNegativeInteger(usage.outputTokens ?? usage.output_tokens);
+  const reportedTokens = nonNegativeInteger(usage.totalTokens ?? usage.total_tokens ?? usage.tokens);
+  const totalTokens = reportedTokens ?? (inputTokens !== undefined && outputTokens !== undefined ? inputTokens + outputTokens : undefined);
+  const costUsd = finiteNonNegative(usage.costUsd ?? usage.cost_usd ?? usage.totalCostUsd ?? usage.total_cost_usd);
+  const explicitPriced = typeof usage.costPriced === "boolean" ? usage.costPriced : typeof usage.priced === "boolean" ? usage.priced : undefined;
+  if (totalTokens === undefined && costUsd === undefined && explicitPriced === undefined) return undefined;
+  return {
+    ...(totalTokens !== undefined ? { totalTokens } : {}),
+    ...(costUsd !== undefined ? { costUsd } : {}),
+    ...(explicitPriced !== undefined ? { costPriced: explicitPriced } : costUsd !== undefined ? { costPriced: costUsd > 0 } : {})
+  };
+}
+
+function formatRemoteCost(
+  response: JsonObject,
+  currentConversationId: string | undefined,
+  json: boolean,
+  origin: string
+): string {
+  const rawRows = Array.isArray(response.conversations)
+    ? response.conversations
+    : isJsonObject(response.conversation)
+      ? [{ ...response.conversation, ...(isJsonObject(response.usage) ? { usage: response.usage } : {}) }]
+      : [];
+  const rows = rawRows
+    .map((value) => workspaceConversationSummary(value, currentConversationId))
+    .filter((value): value is ChatSessionSummary => value !== undefined);
+  const current = rows.find((row) => row.current) ?? (currentConversationId === undefined ? undefined : rows.find((row) => row.id === currentConversationId));
+  const usage = current?.usage;
+  if (json) {
+    return `${JSON.stringify({
+      cost: {
+        protocol: "omega-chat-cost/v0",
+        remote: true,
+        origin,
+        ...(current !== undefined ? { sessionId: current.id } : {}),
+        ...(usage?.totalTokens !== undefined ? { totalTokens: usage.totalTokens } : {}),
+        ...(usage?.costPriced !== undefined ? { priced: usage.costPriced } : {}),
+        ...(usage?.costUsd !== undefined && usage.costPriced !== false ? { usd: Number(usage.costUsd.toFixed(4)) } : {})
+      }
+    })}\n`;
+  }
+  if (current === undefined) return `\n  remote ${origin}: no active session cost was reported.\n`;
+  const tokens = usage?.totalTokens !== undefined ? `${usage.totalTokens.toLocaleString("en-US")} tok` : "tokens unavailable";
+  const cost = usage?.costUsd !== undefined && usage.costPriced !== false
+    ? ` · ${usage.costUsd >= 1 ? `~$${usage.costUsd.toFixed(2)}` : `~$${usage.costUsd.toFixed(4)}`}`
+    : usage?.costPriced === false ? " · price unavailable" : "";
+  return `\n  remote session: ${tokens}${cost}\n`;
+}
+
 function workspaceConversationSummary(
   value: unknown,
   currentConversationId: string | undefined
@@ -2105,6 +2399,7 @@ function workspaceConversationSummary(
   const updatedAt = typeof value.updatedAt === "string" && !Number.isNaN(Date.parse(value.updatedAt))
     ? value.updatedAt
     : undefined;
+  const usage = workspaceUsageSummary(value);
   return {
     id,
     turns,
@@ -2112,7 +2407,8 @@ function workspaceConversationSummary(
     createdAt: value.createdAt,
     ...(updatedAt !== undefined ? { updatedAt } : {}),
     current: id === currentConversationId,
-    ...(title !== undefined ? { title } : {})
+    ...(title !== undefined ? { title } : {}),
+    ...(usage !== undefined ? { usage } : {})
   };
 }
 
@@ -2155,6 +2451,44 @@ function remoteReadyStatus(conversationId: string | undefined): Partial<TuiStatu
     busy: false,
     statusLabel: conversationId === undefined ? "remote workspace ready" : "remote workspace attached"
   };
+}
+
+function workspaceHttpFailureKind(status: number): WorkspaceConnectionFailureKind {
+  if (status === 401 || status === 403) return "authentication";
+  if (status === 404) return "not_found";
+  if (status === 426) return "version_mismatch";
+  if (status >= 500) return "server_error";
+  return "version_mismatch";
+}
+
+function workspaceTransportFailureKind(error: unknown): WorkspaceConnectionFailureKind {
+  const cause = error instanceof Error ? (error as Error & { readonly cause?: unknown }).cause : undefined;
+  const causeText = isJsonObject(cause)
+    ? Object.values(cause).map((value) => String(value)).join(" ")
+    : String(cause ?? "");
+  const detail = `${error instanceof Error ? error.message : String(error)} ${causeText}`;
+  return /certificate|tls|ssl|CERT_|ERR_TLS|UNABLE_TO_VERIFY|SELF_SIGNED/iu.test(detail) ? "tls" : "unreachable";
+}
+
+function formatWorkspaceConnectionFailure(error: unknown, baseUrl: string): string {
+  if (!(error instanceof WorkspaceConnectionError)) {
+    return terminalSafeSingleLine(error instanceof Error ? error.message : String(error));
+  }
+  const origin = displayRemoteOrigin(baseUrl);
+  switch (error.kind) {
+    case "unreachable":
+      return `cannot reach ${origin} (DNS, refused connection, or timeout). If this is an SSH host, run \`ssh -N -L 8787:127.0.0.1:8787 user@host\` and retry with \`--workspace-server http://127.0.0.1:8787\`.`;
+    case "tls":
+      return `TLS verification failed for ${origin}. Check the host certificate or trusted CA, then retry with the matching \`https://\` URL.`;
+    case "authentication":
+      return `the remote workspace rejected its API key${error.status === undefined ? "" : ` (HTTP ${error.status})`}. Set a valid \`--workspace-api-key\` or \`--workspace-api-key-env <NAME>\` and retry.`;
+    case "not_found":
+      return `the workspace endpoint was not found on ${origin} (HTTP 404). Omega may be missing or outdated on the host; install or upgrade it with \`npm i -g @future-agi/omega\` or \`npm i -g @future-agi/omega@latest\`, then retry.`;
+    case "version_mismatch":
+      return `the remote server speaks an incompatible workspace API. Upgrade Omega on the host with \`npm i -g @future-agi/omega@latest\` and retry (the TUI expects ${WORKSPACE_SCHEMA_VERSION}).`;
+    case "server_error":
+      return `the remote workspace returned HTTP ${error.status ?? "5xx"}. Check that Omega is running on the host and inspect its server logs, then retry.`;
+  }
 }
 
 let syntheticSeq = 0;
@@ -2208,7 +2542,11 @@ function normalizeServerUrl(value: string): string {
 }
 
 function segment(value: string): string {
-  return encodeURIComponent(value);
+  return pathSegment(value);
+}
+
+function workspaceInputIdempotencyKey(_conversationId: string): string {
+  return `omega-tui-message-${randomUUID()}`;
 }
 
 function nonEmpty(value: string | undefined): string | undefined {
@@ -2222,3 +2560,4 @@ function isJsonObject(value: unknown): value is JsonObject {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskServerPostBody } from "../../omega-server-client.js";
+import { pathSegment } from "../../path-segment.js";

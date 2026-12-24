@@ -1,9 +1,10 @@
 import { Box, Text, useStdout } from "ink";
-import { memo, type ReactNode } from "react";
+import { Fragment, memo, type ReactNode } from "react";
 import type { WithTheme } from "../types.js";
-import { parseTableAt, renderTableLines, fenceBareJson, unwrapMarkdownFence, tintCodeLine, parseFenceOpen, isMatchingFenceClose, type TintKind, type TableSegmentKind, diffLineKind, type DiffLineKind, annotateDiffLines, parseListItem, isThematicBreak, sanitizeLinkUrl, osc8Link } from "../markdown-format.js";
+import { parseTableAt, renderTableLines, fenceBareJson, unwrapMarkdownFence, tintCodeLine, parseFenceOpen, isMatchingFenceClose, BOX_DRAWING_RE, codeBlockWidth, codeLinesWrap, type TintKind, type TableSegmentKind, diffLineKind, type DiffLineKind, annotateDiffLines, parseListItem, isThematicBreak, sanitizeLinkUrl, osc8Link, splitPictures } from "../markdown-format.js";
 import { guessLanguage, highlightLines, type SyntaxKind, type SyntaxToken } from "../syntax-highlight.js";
 import { splitInlineMath, parseBlockMathAt, hasInlineMath } from "../math-format.js";
+import { bidiLtrText, bidiVisualText } from "../bidi.js";
 
 export interface MarkdownProps extends WithTheme {
   /** Markdown source. Rendered pragmatically: headings, bold/italic/code, fenced blocks, lists, quotes. */
@@ -29,7 +30,7 @@ function renderInline(theme: WithTheme["theme"], text: string): ReactNode {
   for (const m of text.matchAll(INLINE_RE)) {
     const i = m.index ?? 0;
     if (i > last) {
-      parts.push(<Text key={parts.length}>{text.slice(last, i)}</Text>);
+      parts.push(<Text key={parts.length}>{bidiVisualText(text.slice(last, i))}</Text>);
     }
 
     if (m[1] !== undefined && m[2] !== undefined) {
@@ -41,7 +42,7 @@ function renderInline(theme: WithTheme["theme"], text: string): ReactNode {
       const safeUrl = sanitizeLinkUrl(url);
       parts.push(
         <Text key={parts.length} color={theme.accent} underline>
-          {safeUrl !== null ? osc8Link(label, safeUrl) : label}
+          {safeUrl !== null ? osc8Link(bidiVisualText(label), safeUrl) : bidiVisualText(label)}
         </Text>
       );
       if (url !== label) {
@@ -55,19 +56,19 @@ function renderInline(theme: WithTheme["theme"], text: string): ReactNode {
       // Inline code is verbatim — a distinct color, never re-parsed.
       parts.push(
         <Text key={parts.length} color={theme.accentBright}>
-          {m[3]}
+          {bidiLtrText(m[3])}
         </Text>
       );
     } else if (m[4] !== undefined) {
       parts.push(
         <Text key={parts.length} bold>
-          {m[4]}
+          {bidiVisualText(m[4])}
         </Text>
       );
     } else if (m[5] !== undefined) {
       parts.push(
         <Text key={parts.length} italic>
-          {m[5]}
+          {bidiVisualText(m[5])}
         </Text>
       );
     }
@@ -76,7 +77,7 @@ function renderInline(theme: WithTheme["theme"], text: string): ReactNode {
   }
 
   if (last < text.length) {
-    parts.push(<Text key={parts.length}>{text.slice(last)}</Text>);
+    parts.push(<Text key={parts.length}>{bidiVisualText(text.slice(last))}</Text>);
   }
 
   // Empty input still needs a child so the row isn't collapsed.
@@ -97,12 +98,31 @@ function renderInlineMath(theme: WithTheme["theme"], text: string): ReactNode {
   }
   const parts: ReactNode[] = segments.map((seg, k) =>
     seg.kind === "math" ? (
-      <Text key={k} color={theme.accentBright}>{seg.value}</Text>
+      <Text key={k} color={theme.accentBright}>{bidiLtrText(seg.value)}</Text>
     ) : (
       <Text key={k}>{renderInline(theme, seg.value)}</Text>
     )
   );
   return parts;
+}
+
+/**
+ * A line's content: `prose` renders text, and each picture is a row of its own that never wraps. A picture is only
+ * its description and path: nothing is opened for it, in any terminal.
+ */
+function renderWithPictures(theme: WithTheme["theme"], line: string, width: number, prose: (text: string) => ReactNode, prefix = ""): ReactNode {
+  const segments = splitPictures(line, width - prefix.length);
+  if (segments === undefined) return prose(line);
+  return (
+    <Box flexDirection="column">
+      {segments.map((segment, k) => segment.kind === "text" ? <Fragment key={k}>{prose(segment.text)}</Fragment> : (
+        <Text key={k} color={theme.accentBright} wrap="truncate-end">
+          {prefix.length > 0 ? <Text color={theme.muted}>{prefix}</Text> : null}
+          {bidiLtrText(segment.text)}
+        </Text>
+      ))}
+    </Box>
+  );
 }
 
 /** Theme styling for a token-level syntax kind (W4-05). Every color is a theme role, so `plain`/NO_COLOR
@@ -183,7 +203,6 @@ function DiffLine({ theme, line, gutterWidth }: WithTheme & { readonly line: { t
 
 const HEADING_RE = /^\s{0,3}(#{1,6})\s+(.*)$/;
 const QUOTE_RE = /^\s*>\s?(.*)$/;
-const BOX_DRAWING_RE = /[─-▟]/u;
 
 /**
  * Pragmatic markdown → Ink. Each block renders on its own row inside a column Box.
@@ -191,14 +210,16 @@ const BOX_DRAWING_RE = /[─-▟]/u;
  * inside a <Text> (an Ink hard rule). Renders headings, emphasis/code, fenced blocks,
  * lists (bullet/numbered/task, nested with hanging indent), quotes, GitHub pipe tables,
  * hairline rules, and [label](url) links (styled label + an OSC-8 hyperlink for http/https
- * + the bare URL shown — nothing is fetched). Inline `$…$` and display `$$…$$` math render as
+ * + the bare URL shown — nothing is fetched), and pictures as one line of text. Inline `$…$` and display `$$…$$` math render as
  * LaTeX→unicode (W4-07); currency and other non-math `$` stay literal.
  */
 export const Markdown = memo(function Markdown({ theme, text, columns }: MarkdownProps) {
   const { stdout } = useStdout();
   // Width for responsive tables (W2-14). Floor of 20 keeps degenerate widths renderable.
   const cols = Math.max(20, columns ?? stdout?.columns ?? 80);
-  const blockWidth = Math.max(24, cols - 2);
+  const blockWidth = codeBlockWidth(cols);
+  // The live block passes the terminal width and indents by 2, so a picture leaves 2 cells too.
+  const pictureWidth = Math.max(1, (columns ?? stdout?.columns ?? 80) - 2);
   // W2-14: a whole-message ```md wrapper renders as markdown, not one giant code block.
   const lines = unwrapMarkdownFence(fenceBareJson(text)).split("\n");
   const rows: ReactNode[] = [];
@@ -253,9 +274,9 @@ export const Markdown = memo(function Markdown({ theme, text, columns }: Markdow
               // Keep ASCII/Unicode box-drawing diagrams unwrapped so diagrams never tear across rows;
               // wrap real code lines so long signatures are never silently chopped off with `…`.
               (() => {
-                const isDiagram = body.some((l) => BOX_DRAWING_RE.test(l));
+                const wrap = codeLinesWrap(lang, body);
                 const hl = highlightLines(body, guessLanguage(lang));
-                return body.map((_l, j) => <CodeLine key={j} theme={theme} tokens={hl[j] ?? []} wrap={!isDiagram} />);
+                return body.map((_l, j) => <CodeLine key={j} theme={theme} tokens={hl[j] ?? []} wrap={wrap} />);
               })()
             )
           ) : (
@@ -331,9 +352,13 @@ export const Markdown = memo(function Markdown({ theme, text, columns }: Markdow
     const heading = line.match(HEADING_RE);
     if (heading) {
       rows.push(
-        <Text key={`row-${rows.length}`} bold color={theme.accent} wrap="wrap">
-          {renderInlineMath(theme, heading[2] ?? "")}
-        </Text>
+        <Fragment key={`row-${rows.length}`}>
+          {renderWithPictures(theme, heading[2] ?? "", pictureWidth, (prose) => (
+            <Text bold color={theme.accent} wrap="wrap">
+              {renderInlineMath(theme, prose)}
+            </Text>
+          ))}
+        </Fragment>
       );
       i += 1;
       continue;
@@ -343,10 +368,14 @@ export const Markdown = memo(function Markdown({ theme, text, columns }: Markdow
     const quote = line.match(QUOTE_RE);
     if (quote) {
       rows.push(
-        <Text key={`row-${rows.length}`} color={theme.muted} wrap="wrap">
-          <Text color={theme.muted}>{"│ "}</Text>
-          {renderInlineMath(theme, quote[1] ?? "")}
-        </Text>
+        <Fragment key={`row-${rows.length}`}>
+          {renderWithPictures(theme, quote[1] ?? "", pictureWidth, (prose) => (
+            <Text color={theme.muted} wrap="wrap">
+              <Text color={theme.muted}>{"│ "}</Text>
+              {renderInlineMath(theme, prose)}
+            </Text>
+          ), "│ ")}
+        </Fragment>
       );
       i += 1;
       continue;
@@ -382,9 +411,11 @@ export const Markdown = memo(function Markdown({ theme, text, columns }: Markdow
           <Box flexShrink={0}>
             <Text color={done ? theme.dim : theme.accent}>{item.marker}</Text>
           </Box>
-          <Text wrap="wrap" {...(done ? { color: theme.dim } : {})}>
-            {renderInline(theme, item.text)}
-          </Text>
+          {renderWithPictures(theme, item.text, pictureWidth - item.indent - item.marker.length, (prose) => (
+            <Text wrap="wrap" {...(done ? { color: theme.dim } : {})}>
+              {renderInline(theme, prose)}
+            </Text>
+          ))}
         </Box>
       );
       i += 1;
@@ -393,9 +424,13 @@ export const Markdown = memo(function Markdown({ theme, text, columns }: Markdow
 
     // ── Paragraph ──────────────────────────────────────────────────────
     rows.push(
-      <Text key={`row-${rows.length}`} color={theme.text} wrap="wrap">
-        {renderInlineMath(theme, line)}
-      </Text>
+      <Fragment key={`row-${rows.length}`}>
+        {renderWithPictures(theme, line, pictureWidth, (prose) => (
+          <Text color={theme.text} wrap="wrap">
+            {renderInlineMath(theme, prose)}
+          </Text>
+        ))}
+      </Fragment>
     );
     i += 1;
   }

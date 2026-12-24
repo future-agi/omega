@@ -1,8 +1,9 @@
-import { Box, Text, useInput } from "ink";
+import { Box, Text } from "ink";
 import { useRef, useState } from "react";
 import type { AuthProviderId, PublicProviderSummary } from "../../../auth/keyring.js";
 import { asDesignerThemeTokens } from "../themes.js";
 import type { WithTheme } from "../types.js";
+import { usePickerInput } from "../picker-input.js";
 import { boundedOverlayWidth } from "./overlay-width.js";
 
 export interface AuthProvidersOverlayProps extends WithTheme {
@@ -57,11 +58,12 @@ export function AuthProvidersOverlay({
   const tokens = asDesignerThemeTokens(theme);
   const clampedIdx = providers.length === 0 ? 0 : Math.min(selectedIdx, providers.length - 1);
 
-  useInput(
-    (ch, key) => {
+  usePickerInput(
+    (ch, key, pasted) => {
+      if (pasted) return;
       if (key.escape || (key.ctrl && ch === "c")) {
         onClose?.();
-        return;
+        return "closed";
       }
       const last = Math.max(0, providers.length - 1);
       if (key.upArrow || ch === "k") {
@@ -85,7 +87,9 @@ export function AuthProvidersOverlay({
       }
       if ((ch === "d" || ch === "D") && selected) {
         onRemove?.(selected.provider);
+        return;
       }
+      if (ch.length > 0) return "drop"; // typed text, and the Enter that ends it, is not for this list
     },
     { isActive: onSwitch !== undefined || onRefresh !== undefined || onRemove !== undefined || onClose !== undefined }
   );

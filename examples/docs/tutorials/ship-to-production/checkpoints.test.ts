@@ -149,12 +149,14 @@ test("step 5: the server answers health checks, chats, bad bodies and unknown ro
       const chat = await fetch(`${desk.url}/chat`, { method: "POST", body: JSON.stringify({ message: STATUS }) });
       const huge = await fetch(`${desk.url}/chat`, { method: "POST", body: JSON.stringify({ message: "x".repeat(20_000) }) });
       const unknown = await fetch(`${desk.url}/`);
-      return [health.status, chat.status, (await chat.json()) as unknown, huge.status, unknown.status];
+      const page = { method: "POST", headers: { origin: "https://other.example" }, body: JSON.stringify({ message: STATUS }) };
+      const website = await fetch(`${desk.url}/chat`, page);
+      return [health.status, chat.status, (await chat.json()) as unknown, huge.status, unknown.status, website.status];
     } finally {
       await desk.stop();
     }
   });
-  assert.deepEqual(result, [200, 200, { reply: ANSWERS[STATUS] }, 400, 404]);
+  assert.deepEqual(result, [200, 200, { reply: ANSWERS[STATUS] }, 400, 404, 403]);
 });
 
 test("step 5: stopping the server flushes the traces still queued", async () => {
@@ -228,7 +230,7 @@ test("step 7: a failing eval blocks the release, nothing is promoted, and the jo
   const dir = await mkdtemp(join(tmpdir(), "omega-tutorial-gate-"));
   t.after(async () => { await desk.stop(); await rm(dir, { recursive: true, force: true }); });
   const { result } = await withReplay({ exchanges: skipsPolicyExchanges() }, () =>
-    step7(`${desk.url}/health`, "1.9.2", join(dir, "release.json")));
+    step7(`${desk.url}/health`, "1.9.3", join(dir, "release.json")));
   assert.equal(result.release.status, "blocked");
   assert.equal(result.release.gates.find((gate) => gate.id === "eval")?.status, "failed");
   assert.equal(result.promoted, undefined);

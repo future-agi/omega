@@ -10,6 +10,7 @@ import {
 import {
   chatSlashCompletionNames,
   registerChatSlashExtensions,
+  registerChatSlashPluginCommands,
   type ChatSlashRuntimeContext
 } from "./slash-command-runtime.js";
 
@@ -65,6 +66,50 @@ describe("slash-command runtime extension registration", () => {
     expect(await registry.dispatch("/user:triage crash on boot", ctx)).toBe(true);
     expect(ctx.pendingTurnInput).toBe("Triage this issue\n\ncrash on boot");
     expect(writes.join("")).toContain("slash-commands: loaded 1 user command");
+  });
+
+  it("registers an installed plugin command as a namespaced model-turn prompt", async () => {
+    const registry = new ChatSlashRegistry<TestContext>().register(cmd("/help"));
+    const writes: string[] = [];
+    registerChatSlashPluginCommands(registry, {
+      workspaceRoot: TRUSTED_ROOT,
+      json: false,
+      io: { env: TRUSTED_ENV, stdout: { write: (chunk: string | Uint8Array) => { writes.push(String(chunk)); return true; } } },
+      discoverPluginCommands: () => ({
+        accepted: [{
+          name: "/plugin:acme.wordcount:triage",
+          summary: "acme.wordcount: triage issue",
+          effect: { kind: "prompt", prompt: "Investigate the issue.", usage: "/plugin:acme.wordcount:triage <issue>" }
+        }],
+        notes: [{ level: "info", message: "plugins: loaded 1 command" }]
+      })
+    });
+
+    const ctx: TestContext = { pendingTurnInput: undefined, log: [] };
+    await expect(registry.dispatch("/plugin:acme.wordcount:triage crash on boot", ctx)).resolves.toBe(true);
+    expect(ctx.pendingTurnInput).toBe("Investigate the issue.\n\ncrash on boot");
+    expect(registry.resolve("/plugin:acme.wordcount:triage")?.command.source).toBe("extension");
+    expect(writes.join("")).toContain("plugins: loaded 1 command");
+  });
+
+  it("refreshes project commands after the registry is created", async () => {
+    const registry = new ChatSlashRegistry<TestContext>().register(cmd("/help"));
+    const writes: string[] = [];
+    let prompt = "first prompt";
+    registerChatSlashExtensions(registry, {
+      workspaceRoot: TRUSTED_ROOT,
+      json: false,
+      io: { env: TRUSTED_ENV, stdout: { write: (chunk: string | Uint8Array) => { writes.push(String(chunk)); return true; } } },
+      discoverExtensions: () => ({
+        accepted: [{ name: "/user:dynamic", summary: "dynamic command", effect: { kind: "prompt", prompt } }],
+        notes: [],
+      }),
+    });
+    prompt = "updated prompt";
+    const ctx: TestContext = { pendingTurnInput: undefined, log: [] };
+    expect(await registry.dispatch("/user:dynamic", ctx)).toBe(true);
+    expect(ctx.pendingTurnInput).toBe("updated prompt");
+    expect(writes).toEqual([]);
   });
 
   it("emits JSON preview receipts for extension commands without queuing a model turn", async () => {
@@ -141,6 +186,19 @@ describe("slash-command runtime extension registration", () => {
     expect(names).toContain("/user:triage");
     expect(names.filter((name) => name === "/help")).toHaveLength(1);
     expect(names.filter((name) => name === "/commands")).toHaveLength(1);
+  });
+
+  it("builds the commands of a dynamic source once for the whole list, not once per name", () => {
+    let built = 0;
+    let trusted = true;
+    const registry = new ChatSlashRegistry<TestContext>().register(cmd("/help", { aliases: ["/commands"] })).registerDynamic(() => {
+      built += 1;
+      return trusted ? [cmd("/user:one", { source: "extension" }), cmd("/user:two", { source: "extension" })] : [];
+    });
+    expect(chatSlashCompletionNames(registry, {})).toEqual(["/help", "/commands", "/user:one", "/user:two"]);
+    expect(built).toBe(1);
+    trusted = false;
+    expect(chatSlashCompletionNames(registry, {})).toEqual(["/help", "/commands"]);
   });
 
   // TUI-B09 (X19): line-mode Tab completes a maintainer command, or an alias of one, only for OMEGA_MAINTAINER=1.

@@ -1,6 +1,6 @@
 import { readdirSync } from "node:fs";
 import path from "node:path";
-
+import { installedPluginRoots } from "./plugin-runtime-roots.js";
 
 /**
  * The extensible slash-command registry for `omega chat`.
@@ -97,6 +97,8 @@ export interface ChatSlashPaletteEntry {
 /** The result of resolving a line against the registry. */
 export interface ChatSlashMatch<Ctx> {
   readonly command: ChatSlashCommand<Ctx>;
+  /** What the command reads in place of the typed line: `/pr` for `/omega:pr`. */
+  readonly line?: string;
 }
 
 const BRIDGE_COMMANDS_WITH_SUBCOMMANDS = new Set([
@@ -248,11 +250,11 @@ export function discoverExtensionCommands(
   const dir = path.join(workspaceRoot, ".omega", "slash-commands");
   const readDir = io.readDir ?? ((d: string) => readdirSync(d));
   const readFile = io.readFile ?? readTextFileSync;
-  let files: string[];
+  let files: string[] = [];
   try {
     files = readDir(dir).filter((name) => name.toLowerCase().endsWith(".json")).sort();
   } catch {
-    return { accepted: [], notes: [] };
+    // A workspace need not define extension commands. Installed plugins are discovered below.
   }
   const accepted: ExtensionCommandSpec[] = [];
   const notes: ExtensionLoadNote[] = [];
@@ -279,6 +281,27 @@ export function discoverExtensionCommands(
   if (accepted.length > 0) {
     notes.push({ level: "info", message: `slash-commands: loaded ${accepted.length} user command${accepted.length === 1 ? "" : "s"} from .omega/slash-commands` });
   }
+
+  // Claude Code and compatible plugins use commands/*.md. The file is a prompt-only contribution,
+  // so it enters the same governed extension path as `.omega/slash-commands/*.json`; executable hooks
+  // are never inferred from markdown.
+  for (const plugin of installedPluginRoots(process.env, { includeNeedsConfig: true })) {
+    const pluginDir = path.join(plugin.root, "commands");
+    let pluginFiles: string[];
+    try { pluginFiles = readDir(pluginDir).filter((name) => name.toLowerCase().endsWith(".md")).sort(); } catch { continue; }
+    for (const file of pluginFiles) {
+      const full = path.join(pluginDir, file);
+      let prompt: string;
+      try { prompt = readFile(full).trim(); } catch { notes.push({ level: "warn", message: `plugin commands: skipped ${plugin.id}/${file} (could not be read)` }); continue; }
+      if (!prompt) { notes.push({ level: "warn", message: `plugin commands: skipped ${plugin.id}/${file} (empty command)` }); continue; }
+      const rawName = path.basename(file, path.extname(file)).toLowerCase().replace(/[^a-z0-9-]/gu, "-").replace(/^-+|-+$/gu, "");
+      if (!rawName) { notes.push({ level: "warn", message: `plugin commands: skipped ${plugin.id}/${file} (invalid name)` }); continue; }
+      const name = `/plugin:${plugin.id}:${rawName}`;
+      if (reserved.has(name)) { notes.push({ level: "warn", message: `plugin commands: skipped ${plugin.id}/${file} (command conflicts with an existing command)` }); continue; }
+      reserved.add(name);
+      accepted.push({ name, summary: `Imported ${plugin.id} command: ${rawName}`, effect: { kind: "prompt", prompt } });
+    }
+  }
   return { accepted, notes };
 }
 
@@ -300,6 +323,19 @@ function truncate(text: string, max = 80): string {
 export class ChatSlashRegistry<Ctx> {
   private readonly commands: Array<ChatSlashCommand<Ctx>> = [];
   private readonly claimed = new Set<string>();
+  /** Each dynamic source keeps the position it was registered at, so its commands list in registration order. */
+  private readonly dynamicSources: Array<{ readonly at: number; readonly source: () => readonly ChatSlashCommand<Ctx>[] }> = [];
+
+  private ownSource: () => readonly ChatSlashCommand<Ctx>[] = () => [];
+
+  /**
+   * The person's own commands that have the name of a built-in newer than 1.9.0. They run under it, as they did
+   * before there was one; the built-in answers to `/omega:<name>`.
+   */
+  registerOwn(source: () => readonly ChatSlashCommand<Ctx>[]): this {
+    this.ownSource = source;
+    return this;
+  }
 
   /** Register one command. Throws on a duplicate name/alias so registration mistakes surface immediately. */
   register(command: ChatSlashCommand<Ctx>): this {
@@ -325,9 +361,16 @@ export class ChatSlashRegistry<Ctx> {
     return this;
   }
 
-  /** Is `token` (or alias) already claimed? Used to compute the reserved set for extension governance. */
+  /** Register a source whose commands are rebuilt when the registry is inspected or dispatched. */
+  registerDynamic(source: () => readonly ChatSlashCommand<Ctx>[]): this {
+    this.dynamicSources.push({ at: this.commands.length, source });
+    return this;
+  }
+
+  /** Is `token` (or alias) already claimed, by a registered or a dynamic command? Later registrations check it so they never shadow one. */
   has(token: string): boolean {
-    return this.claimed.has(token.toLowerCase());
+    const lower = token.toLowerCase();
+    return this.claimed.has(lower) || this.dynamicCommands().some(({ command }) => [command.name, ...(command.aliases ?? [])].some((name) => name.toLowerCase() === lower));
   }
 
   /** The set of every claimed token/alias (lower-case) — the reserved set for extension namespacing. */
@@ -341,12 +384,49 @@ export class ChatSlashRegistry<Ctx> {
    * therefore shadow extensions by construction.
    */
   resolve(line: string): ChatSlashMatch<Ctx> | undefined {
-    for (const command of this.commands) {
-      if (commandMatches(command, line)) {
-        return { command };
+    const registered = this.resolveRegistered(line);
+    if (registered !== undefined) return registered;
+    const dynamic = this.dynamicCommands().find(({ command }) => commandMatches(command, line));
+    return dynamic === undefined ? undefined : { command: dynamic.command };
+  }
+
+  /** {@link resolve} without the dynamic sources: those read their files anew each time, too slow for every key press. */
+  resolveRegistered(line: string): ChatSlashMatch<Ctx> | undefined {
+    const token = slashToken(line);
+    const builtin = this.claimed.has(token) ? undefined : builtinSlashLine(line);
+    if (builtin !== undefined) {
+      const command = this.commands.find((candidate) => candidate.source !== "extension" && commandMatches(candidate, builtin));
+      return command === undefined ? undefined : { command, line: builtin };
+    }
+    const own = SLASH_NAMES_AFTER_1_9_0.has(token) ? this.ownSource().find((candidate) => commandMatches(candidate, line)) : undefined;
+    const command = own ?? this.commands.find((candidate) => commandMatches(candidate, line));
+    return command === undefined ? undefined : { command };
+  }
+
+  private dynamicCommands(): readonly { readonly at: number; readonly command: ChatSlashCommand<Ctx> }[] {
+    const seen = new Set(this.claimed);
+    const commands: { readonly at: number; readonly command: ChatSlashCommand<Ctx> }[] = [];
+    for (const { at, source } of this.dynamicSources) {
+      for (const command of source()) {
+        const registered = withRegistryMetadata(command);
+        const tokens = [registered.name, ...(registered.aliases ?? [])].map((token) => token.toLowerCase());
+        if (tokens.some((token) => seen.has(token))) continue;
+        tokens.forEach((token) => seen.add(token));
+        commands.push({ at, command: registered });
       }
     }
-    return undefined;
+    return commands;
+  }
+
+  /** Every command in registration order, a dynamic source's commands where the source was registered. */
+  private ordered(): readonly ChatSlashCommand<Ctx>[] {
+    const dynamic = this.dynamicCommands();
+    const own = this.ownSource();
+    const owned = new Set(own.map((command) => command.name));
+    return [...[...this.commands, undefined].flatMap((command, index) => [
+      ...dynamic.filter((entry) => entry.at === index).map((entry) => entry.command),
+      ...(command === undefined ? [] : [owned.size === 0 ? command : besideOwn(command, owned)])
+    ]), ...own];
   }
 
   /** Run the command matching `line`, if any. Returns `true` when a command handled it. */
@@ -355,13 +435,13 @@ export class ChatSlashRegistry<Ctx> {
     if (match === undefined) {
       return false;
     }
-    await match.command.run(line, ctx);
+    await match.command.run(match.line ?? line, ctx);
     return true;
   }
 
   /** Palette entries (name + summary + source) for every non-hidden command, in registration order. */
   palette(): ChatSlashPaletteEntry[] {
-    return this.commands
+    return this.ordered()
       .filter((command) => command.hidden !== true)
       .map((command) => ({
         name: command.name,
@@ -372,10 +452,10 @@ export class ChatSlashRegistry<Ctx> {
       }));
   }
 
-  /** Every command name plus aliases for non-hidden commands — what the Tab-completer offers. */
-  completionNames(): string[] {
-    return this.commands
-      .filter((command) => command.hidden !== true)
+  /** Every name plus aliases of each non-hidden command whose name `listed` accepts — what the Tab-completer offers. */
+  completionNames(listed: (commandName: string) => boolean = () => true): string[] {
+    return this.ordered()
+      .filter((command) => command.hidden !== true && listed(command.name))
       .flatMap((command) => {
         const hiddenAliases = new Set((command.hiddenCompletionAliases ?? []).map((alias) => alias.toLowerCase()));
         return [
@@ -384,6 +464,14 @@ export class ChatSlashRegistry<Ctx> {
         ];
       });
   }
+}
+
+/** How the lists name a built-in while the person's own commands have the names in `owned`. */
+function besideOwn<Ctx>(command: ChatSlashCommand<Ctx>, owned: ReadonlySet<string>): ChatSlashCommand<Ctx> {
+  const aliases = (command.aliases ?? []).filter((alias) => !owned.has(alias));
+  return owned.has(command.name)
+    ? { ...command, name: `${BUILTIN_SLASH_PREFIX}${command.name.slice(1)}`, aliases }
+    : aliases.length === (command.aliases ?? []).length ? command : { ...command, aliases };
 }
 
 function withRegistryMetadata<Ctx>(command: ChatSlashCommand<Ctx>): ChatSlashCommand<Ctx> {
@@ -401,3 +489,4 @@ import { maskCaughtErrorText, maskEchoedSpan, maskEchoedValue } from "./environm
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { parseJsonText, readTextFileSync } from "./json-file.js";
+import { BUILTIN_SLASH_PREFIX, builtinSlashLine, SLASH_NAMES_AFTER_1_9_0 } from "./chat/tui/slash-newer-commands.js";

@@ -43,7 +43,7 @@ Run agents on a model you deployed in Azure OpenAI or Azure AI Foundry by writin
 
 <details><summary>Source</summary>
 
-The route and the variables it reads: `packages/core/src/models.ts:7252`, `packages/core/src/azure-openai-provider.ts:205-230`. The URL, the `api-version` default and the v1 endpoint: `packages/core/src/azure-openai-endpoint.ts:22`, `packages/core/src/azure-openai-endpoint.ts:84-122`. The `api-key` header and the bearer token: `packages/core/src/azure-openai-endpoint.ts:136-142`. What the provider supports and how it bills: `packages/core/src/azure-openai-provider.ts:118-125`. Temperature and the output cap: `packages/core/src/runtime.ts:5429-5431`, `packages/core/src/runtime.ts:5403-5410`, renamed at `packages/core/src/azure-openai-provider.ts:262-265`. The body, tool names, images, streaming and usage are the Chat Completions provider's: `packages/core/src/azure-openai-provider.ts:156-166`, `packages/core/src/models.ts:8250-8275`, `packages/core/src/models.ts:7841-7850`, `packages/core/src/models.ts:8984-9090`. Declines: `packages/core/src/models.ts:1309-1315`, `packages/core/src/models.ts:9139-9148`. The body fields Azure adds: `packages/core/src/azure-openai-provider.ts:259-268`. The rows are asserted by `packages/core/src/azure-openai.test.ts:1-405` and `examples/docs/integrations/models/im2/azure-openai.test.ts:1-96`.
+The route and the variables it reads: `packages/core/src/models.ts:7217`, `packages/core/src/azure-openai-provider.ts:205-230`. The URL, the `api-version` default and the v1 endpoint: `packages/core/src/azure-openai-endpoint.ts:24`, `packages/core/src/azure-openai-endpoint.ts:86-124`. The `api-key` header and the bearer token: `packages/core/src/azure-openai-endpoint.ts:138-144`. What the provider supports and how it bills: `packages/core/src/azure-openai-provider.ts:118-125`. Temperature and the output cap: `packages/core/src/runtime.ts:5443-5445`, `packages/core/src/runtime.ts:5419-5426`, renamed at `packages/core/src/azure-openai-provider.ts:262-265`. The body, tool names, images, streaming and usage are the Chat Completions provider's: `packages/core/src/azure-openai-provider.ts:156-166`, `packages/core/src/models.ts:8277-8302`, `packages/core/src/models.ts:7868-7877`, `packages/core/src/models.ts:9011-9117`. Declines: `packages/core/src/models.ts:1329-1335`, `packages/core/src/models.ts:9166-9175`. The body fields Azure adds: `packages/core/src/azure-openai-provider.ts:259-268`. The rows are asserted by `packages/core/src/azure-openai.test.ts:1-405` and `examples/docs/integrations/models/im2/azure-openai.test.ts:1-96`.
 
 </details>
 
@@ -83,7 +83,7 @@ Run the [live smoke test](#live-smoke-test). A pass means all three are right.
 
 <details><summary>Source</summary>
 
-The endpoint is required and read when the provider is built: `packages/core/src/azure-openai-provider.ts:212-217`. No header is sent without a key: `packages/core/src/azure-openai-endpoint.ts:136-142`. How the endpoint picks the API, and the refused endpoints: `packages/core/src/azure-openai-endpoint.ts:84-122`. `runAgent` builds the provider: `packages/core/src/framework.ts:2991-2995`.
+The endpoint is required and read when the provider is built: `packages/core/src/azure-openai-provider.ts:212-217`. No header is sent without a key: `packages/core/src/azure-openai-endpoint.ts:138-144`. How the endpoint picks the API, and the refused endpoints: `packages/core/src/azure-openai-endpoint.ts:86-124`. `runAgent` builds the provider: `packages/core/src/framework.ts:2991-2995`.
 
 </details>
 
@@ -177,7 +177,7 @@ AZURE_OPENAI_DEPLOYMENT=my-gpt-4o node --import tsx --test examples/docs/integra
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `providerDefaults` | `ProviderDefaultsOptOut` \| `false` | No | — | Opts out of the defaults a provider built from a model string turns on: `{ serverTools: false, serviceTier: false, promptCacheTtl: false, contextManagement: false, reasoningSummary: false }`. Each field is the provider option of the same name. Only `false` is accepted. `providerDefaults: false` turns every one of them off. `OMEGA_ANTHROPIC_SERVER_TOOLS=off` in the `env` (or the process environment) has the effect of `serverTools: false` for Anthropic models. |
+| `providerDefaults` | `ProviderDefaultsOptOut` \| `false` | No | — | Opts out of the defaults a provider built from a model string turns on: `{ serverTools: false, promptCacheTtl: false, contextManagement: false, reasoningSummary: false }`. Each field is the provider option of the same name and takes only `false`, and `serviceTier` also `"priority"`, which asks for OpenAI's faster, higher-priced tier; no tier is sent by default. `providerDefaults: false` turns every default off. `OMEGA_ANTHROPIC_SERVER_TOOLS=off` in the `env` (or the process environment) has the effect of `serverTools: false` for Anthropic models. |
 | `reasoningEffort` | `string` | No | — | The reasoning effort of every request this provider sends (for example `"low"`, `"medium"` or `"high"`), passed to the provider this builds: `reasoning: { effort }` for `openai:` models, `reasoning_effort` for `google:`, `gemini:`, `groq:`, `openrouter:`, `xai:`, `grok:`, `deepseek:` and `mistral:`. Every other prefix ignores it, as does a model the one-key gateway routes. An agent's `reasoningEffort` and a run's `modelSettings.reasoningEffort` win over it. On OpenAI's own API the reasoning summary (`reasoning.summary: "auto"`) follows it; `providerDefaults: { reasoningSummary: false }` leaves the summary out. A value that is not a non-empty string throws `TypeError`. |
 | `reasoningModel` | `boolean` | No | — | `true` when the `openai:` model reasons with no effort set: the request then asks for the reasoning summary on OpenAI's own API, and, with `store: false`, for the encrypted reasoning. See `StructuredResponsesOptions.reasoningModel`. Other prefixes ignore it. A value that is not `true` or `false` throws `TypeError`. |
 | `openRouter` | `ChatCompletionsCompatibleOptions["openRouter"]` | No | — | Native openrouter: controls require the direct route; gateway selection throws. Other vendors ignore them. |
@@ -199,17 +199,17 @@ AZURE_OPENAI_DEPLOYMENT=my-gpt-4o node --import tsx --test examples/docs/integra
 
 <!-- /fields -->
 
-`CreateProviderFromModelOptions.firstByteTimeoutMs` and `streamIdleTimeoutMs` bound a streamed answer. `firstByteTimeoutMs` aborts the call when no byte of the answer body has arrived that many milliseconds after the request was sent (60,000 by default, 300,000 on a local route); `streamIdleTimeoutMs` aborts it when the body goes silent for that long (180,000 by default, 300,000 on a local route). A stream that keeps sending bytes, however slowly, is not stalled. Set either to `0` to turn it off. When the option is absent the provider reads `OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS` or `OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS`. The first stall is retried once; a second fails the call with `MODEL_STREAM_STALLED`. A non-streaming call keeps the `timeoutMs` idle limit alone.
+`firstByteTimeoutMs` limits the wait for the first streamed answer byte and `streamIdleTimeoutMs` the silence between streamed answer bytes, both in milliseconds. A hosted endpoint gets 60 seconds to the first byte and 180 seconds of silence, and a local endpoint defaults each to 300 seconds; `0` turns a limit off. A run sends a stalled call once more before it fails. Set the limits higher for a slow model, or lower to give up sooner.
 
 `CreateProviderFromModelOptions.reasoningEffort` and `CreateProviderFromModelOptions.reasoningModel` are unset by default and set a provider-wide reasoning effort for `openai:` and the built-in Chat Completions prefixes. `azure:` ignores both, so leave them unset and set the effort on the agent (`agent({ reasoningEffort })`) or on the run (`modelSettings.reasoningEffort`) instead. A `reasoningEffort` that is not a non-empty string, or a `reasoningModel` that is not `true` or `false`, throws a `TypeError`.
 
-`providerDefaults` is unset by default, so a provider built from a model string keeps the defaults its route turns on. Set `serverTools`, `serviceTier`, `promptCacheTtl`, `contextManagement` or `reasoningSummary` to `false` to turn one off; a field this provider does not use is ignored, and any other value throws a `TypeError`.
+`providerDefaults` is unset by default, so a provider built from a model string keeps the defaults its route turns on. Set `serverTools`, `promptCacheTtl`, `contextManagement` or `reasoningSummary` to `false` to turn one off; a field this provider does not use is ignored. `serviceTier: "priority"` asks for OpenAI's faster, higher-priced tier on an `openai:` model; no tier is sent otherwise. Any other value throws a `TypeError`.
 
 `CreateProviderFromModelOptions.openRouter` is unset by default and configures provider selection and native model fallbacks only for direct `openrouter:` calls; leave it unset here, because this vendor ignores it rather than validating or applying it.
 
 <details><summary>Source</summary>
 
-`packages/core/src/azure-openai-provider.ts:205-230`, `packages/core/src/models.ts:7287-7292`, `packages/core/src/models.ts:7333-7346`.
+`packages/core/src/azure-openai-provider.ts:205-230`, `packages/core/src/models.ts:7252-7257`, `packages/core/src/models.ts:7298-7311`.
 
 </details>
 
@@ -224,7 +224,7 @@ AZURE_OPENAI_DEPLOYMENT=my-gpt-4o node --import tsx --test examples/docs/integra
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/models.ts:7036-7132`. What the route passes on: `packages/core/src/azure-openai-provider.ts:205-230`. The provider keeps the `fetch` it was built with: `packages/core/src/azure-openai-provider.ts:161`. The `oneKey` option: `packages/core/src/models.ts:10245-10256`. Azure's exclusion and the explicit gateway route: `packages/core/src/one-key-gateway.ts:518-579`.
+The options: `packages/core/src/models.ts:6986-7087`. What the route passes on: `packages/core/src/azure-openai-provider.ts:205-230`. The provider keeps the `fetch` it was built with: `packages/core/src/azure-openai-provider.ts:161`. The `oneKey` option: `packages/core/src/models.ts:10272-10283`. Azure's exclusion and the explicit gateway route: `packages/core/src/one-key-gateway.ts:518-579`.
 
 </details>
 
@@ -303,7 +303,7 @@ The test checks that the token reaches the request as a bearer with no `api-key`
 
 <details><summary>Source</summary>
 
-The options and the provider: `packages/core/src/azure-openai-provider.ts:45-100`, `packages/core/src/azure-openai-provider.ts:118-198`. `createAzureOpenAIProvider` builds it: `packages/core/src/azure-openai.ts:34-36`. A token wins over a key: `packages/core/src/azure-openai-endpoint.ts:136-142`. `response_format` and `max_completion_tokens`: `packages/core/src/azure-openai-provider.ts:259-268`. The hard-budget estimate counts both: `packages/core/src/azure-openai-provider.ts:169-181`. `runJson` checks the reply: `packages/core/src/framework.ts:7836-7867`.
+The options and the provider: `packages/core/src/azure-openai-provider.ts:45-100`, `packages/core/src/azure-openai-provider.ts:118-198`. `createAzureOpenAIProvider` builds it: `packages/core/src/azure-openai.ts:34-36`. A token wins over a key: `packages/core/src/azure-openai-endpoint.ts:138-144`. `response_format` and `max_completion_tokens`: `packages/core/src/azure-openai-provider.ts:259-268`. The hard-budget estimate counts both: `packages/core/src/azure-openai-provider.ts:169-181`. `runJson` checks the reply: `packages/core/src/framework.ts:7836-7867`.
 
 </details>
 
@@ -323,7 +323,7 @@ Azure's reasoning models accept only `max_completion_tokens`, and every current 
 
 <details><summary>Source</summary>
 
-The fields the provider passes on: `packages/core/src/azure-openai-provider.ts:156-166`. The cap field: `packages/core/src/azure-openai-provider.ts:259-268`. Temperature comes from the run's `modelSettings`, then the spec; the output cap comes from a spend budget, `modelSettings.maxOutputTokens` or `pidBudgetController`, the lowest when several are set: `packages/core/src/runtime.ts:5403-5440`. The idle limit and the wall clock: `packages/core/src/models.ts:303`, `packages/core/src/model-call-deadline.ts:78-329`. Each row is asserted by `packages/core/src/azure-openai.test.ts:1-405`.
+The fields the provider passes on: `packages/core/src/azure-openai-provider.ts:156-166`. The cap field: `packages/core/src/azure-openai-provider.ts:259-268`. Temperature comes from the run's `modelSettings`, then the spec; the output cap comes from a spend budget, `modelSettings.maxOutputTokens` or `pidBudgetController`, the lowest when several are set: `packages/core/src/runtime.ts:5419-5456`. The idle limit and the wall clock: `packages/core/src/models.ts:303`, `packages/core/src/model-call-deadline.ts:78-329`. Each row is asserted by `packages/core/src/azure-openai.test.ts:1-405`.
 
 </details>
 
@@ -422,7 +422,7 @@ HTTP errors are `ModelProviderHttpError`s carrying `status`, `retryAfterMs` and 
 
 <details><summary>Source</summary>
 
-The endpoint checks: `packages/core/src/azure-openai-provider.ts:212-217`, `packages/core/src/azure-openai-endpoint.ts:84-122`. The HTTP error: `packages/core/src/models.ts:1286-1288`, `packages/core/src/models.ts:1409-1411`. The retry: `packages/core/src/models.ts:7180`, `packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:68`. The decline: `packages/core/src/models.ts:1309-1315`, `packages/core/src/models.ts:9139-9148`. The idle limit and the wall clock: `packages/core/src/models.ts:303`, `packages/core/src/model-call-deadline.ts:78-329`. The budget: `packages/core/src/spend-budget.ts:1017-1025`. The modality check: `packages/core/src/runtime.ts:10497-10500`. What `isTransientModelError` counts as worth another attempt: `packages/core/src/model-retry.ts:109-110`, `packages/core/src/model-retry.ts:334-356`.
+The endpoint checks: `packages/core/src/azure-openai-provider.ts:212-217`, `packages/core/src/azure-openai-endpoint.ts:86-124`. The HTTP error: `packages/core/src/models.ts:1306-1308`, `packages/core/src/models.ts:1430-1432`. The retry: `packages/core/src/models.ts:7135`, `packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:90`. The decline: `packages/core/src/models.ts:1329-1335`, `packages/core/src/models.ts:9166-9175`. The idle limit and the wall clock: `packages/core/src/models.ts:303`, `packages/core/src/model-call-deadline.ts:78-329`. The budget: `packages/core/src/spend-budget.ts:1017-1025`. The modality check: `packages/core/src/runtime.ts:10536-10539`. What `isTransientModelError` counts as worth another attempt: `packages/core/src/model-retry.ts:109-110`, `packages/core/src/model-retry.ts:334-356`.
 
 </details>
 
@@ -441,7 +441,7 @@ The endpoint checks: `packages/core/src/azure-openai-provider.ts:212-217`, `pack
 
 <details><summary>Source</summary>
 
-What the route reads: `packages/core/src/azure-openai-provider.ts:205-230`. The body fields: `packages/core/src/azure-openai-provider.ts:259-268`, `packages/core/src/models.ts:1629-1685`. The run's output cap: `packages/core/src/runtime.ts:5403-5410`; the inner provider gets no `defaultMaxOutputTokens`: `packages/core/src/azure-openai-provider.ts:156-166`. What the provider reads from a reply: `packages/core/src/models.ts:1298-1356`, `packages/core/src/models.ts:8799-8867`.
+What the route reads: `packages/core/src/azure-openai-provider.ts:205-230`. The body fields: `packages/core/src/azure-openai-provider.ts:259-268`, `packages/core/src/models.ts:1654-1722`. The run's output cap: `packages/core/src/runtime.ts:5419-5426`; the inner provider gets no `defaultMaxOutputTokens`: `packages/core/src/azure-openai-provider.ts:156-166`. What the provider reads from a reply: `packages/core/src/models.ts:1318-1376`, `packages/core/src/models.ts:8826-8894`.
 
 </details>
 

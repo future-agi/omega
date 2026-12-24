@@ -20,6 +20,10 @@ export interface UpdateCheckState {
   readonly autoUpdatedFrom?: string; readonly autoUpdatedTo?: string;
   /** Version the user explicitly rolled back from; auto-update skips re-installing this version. */
   readonly skippedVersion?: string;
+  /** An optional package npm left out of `latestVersion`, so the background npm update did not install it. */
+  readonly missingPackage?: string;
+  /** The background update keeps the installed version: it cannot tell whether another Omega is open. "told" once a launch said so. */
+  readonly sessionsUnclear?: "new" | "told";
   /** The package manager that owns the install (package-manager-update.ts); it shapes the notice's command. */
   readonly installedBy?: "homebrew" | "npm";
 }
@@ -58,6 +62,8 @@ export function readUpdateCheckState(env: NodeJS.ProcessEnv = process.env): Upda
       ...(typeof record["autoUpdatedFrom"] === "string" && record["autoUpdatedFrom"].length > 0 ? { autoUpdatedFrom: record["autoUpdatedFrom"] } : {}),
       ...(typeof record["autoUpdatedTo"] === "string" && record["autoUpdatedTo"].length > 0 ? { autoUpdatedTo: record["autoUpdatedTo"] } : {}),
       ...(typeof record["skippedVersion"] === "string" && record["skippedVersion"].length > 0 ? { skippedVersion: record["skippedVersion"] } : {}),
+      ...(typeof record["missingPackage"] === "string" && record["missingPackage"].length > 0 ? { missingPackage: record["missingPackage"] } : {}),
+      ...(record["sessionsUnclear"] === "new" || record["sessionsUnclear"] === "told" ? { sessionsUnclear: record["sessionsUnclear"] } : {}),
       ...(record["installedBy"] === "homebrew" || record["installedBy"] === "npm" ? { installedBy: record["installedBy"] } : {})
     };
   } catch {
@@ -112,11 +118,12 @@ export function updateNoticeFor(behind: number | undefined): string | undefined 
  * A one-line notice for a BUNDLE install from the cached remote version. Distinct from the git notice
  * (which counts commits): a bundle install has a single named remote release, so we name the version. Pure.
  */
-export function bundleUpdateNoticeFor(latestVersion: string | undefined, updateAvailable: boolean | undefined): string | undefined {
+export function bundleUpdateNoticeFor(latestVersion: string | undefined, updateAvailable: boolean | undefined, sessionsUnclear?: UpdateCheckState["sessionsUnclear"]): string | undefined {
   if (updateAvailable !== true || latestVersion === undefined || latestVersion.length === 0) {
     return undefined;
   }
-  return `↑ omega ${latestVersion} is available — run \`omega update\``;
+  const why = sessionsUnclear === "new" ? " (it did not update itself: it cannot tell whether another omega is open, see auto-update.log)" : "";
+  return `↑ omega ${latestVersion} is available — run \`omega update\`${why}`;
 }
 
 /** A one-line notice confirming a completed background self-update, with its 1-command rollback hint. Pure. */
@@ -131,6 +138,11 @@ export function bundleAutoUpdatedNoticeFor(
   return `✓ omega auto-updated ${fromVersion} → ${toVersion} (\`omega update rollback\` to revert)`;
 }
 
+/** What an omega without the optional package `name` cannot do. */
+export function lossWithout(name: string): string {
+  return name === "playwright" ? "the browser tools do not work" : `what needs ${name} does not work`;
+}
+
 /**
  * The notice for an install a package manager owns (package-manager-update.ts). Homebrew updates only when asked,
  * so its notice names the brew command `omega update` runs; npm's background update names what it changed. Pure.
@@ -138,6 +150,10 @@ export function bundleAutoUpdatedNoticeFor(
 export function packageManagerNoticeFor(state: UpdateCheckState): string | undefined {
   const { latestVersion, updateAvailable, autoUpdatedFrom, autoUpdatedTo } = state;
   if (updateAvailable === true && latestVersion !== undefined && latestVersion.length > 0) {
+    if (state.installedBy === "npm" && state.sessionsUnclear === "new")
+      return bundleUpdateNoticeFor(latestVersion, true, "new");
+    if (state.installedBy === "npm" && state.missingPackage !== undefined)
+      return `↑ omega ${latestVersion} is available, but npm left out ${state.missingPackage} — run \`omega update\` to update without it (${lossWithout(state.missingPackage)} then)`;
     return state.installedBy === "homebrew"
       ? `↑ omega ${latestVersion} is available — run \`omega update\` (it runs \`brew upgrade future-agi/tap/omega\`)`
       : `↑ omega ${latestVersion} is available — run \`omega update\``;
@@ -158,7 +174,7 @@ export function cachedUpdateNotice(state: UpdateCheckState | undefined): string 
   }
   return (
     updateNoticeFor(state?.behind) ??
-    bundleUpdateNoticeFor(state?.latestVersion, state?.updateAvailable) ??
+    bundleUpdateNoticeFor(state?.latestVersion, state?.updateAvailable, state?.sessionsUnclear) ??
     bundleAutoUpdatedNoticeFor(state?.autoUpdatedFrom, state?.autoUpdatedTo, state?.updateAvailable)
   );
 }

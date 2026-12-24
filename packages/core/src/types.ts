@@ -453,9 +453,9 @@ export interface ModelRequest {
   /**
    * Per-request speed tier. `"fast"` asks for the route's faster, higher-priced tier: Anthropic Messages sends
    * `speed: "fast"`, and the OpenAI Responses provider sends `service_tier: "priority"`. `"standard"` asks for the
-   * standard tier: the Responses provider then sends `service_tier: "default"` where it would otherwise send a
-   * priority tier, and Anthropic sends no `speed`. Providers without a speed tier ignore it. Omit to keep the
-   * provider's own default. Any other value is a TypeError on the providers that read it.
+   * standard tier: the Responses provider then sends `service_tier: "default"` in place of a priority tier, and to
+   * OpenAI's own API in place of no tier, and Anthropic sends no `speed`. Providers without a speed tier ignore it.
+   * Omit to keep the provider's own setting. Any other value is a TypeError on the providers that read it.
    */
   readonly speed?: "fast" | "standard";
   /**
@@ -644,6 +644,12 @@ export interface VerifyGatePolicy {
    * of `entryPointsFound()` does.
    */
   testsRan?(call: ToolCall, result: ToolResult): boolean;
+  /**
+   * Whether the call only reads the workspace (such as `git status` or `ls`): `true` runs it without arming the gate, so
+   * it neither needs a check after it nor interrupts a check that is running. Any other value, or a throw, keeps the
+   * call a possible mutation. Absent: every shell, terminal and Python session call arms the gate.
+   */
+  readOnlyCall?(call: ToolCall): boolean;
   /**
    * Called once with the run's final counters when the run ends by throwing (a turn or call limit, a failed model call, an
    * abort), which has no output to carry them. A run that returns reports them on its output instead. A throw from this
@@ -1394,12 +1400,25 @@ export interface SandboxPolicy {
    */
   readonly network?: "none" | "egress" | "full";
   /**
+   * Docker-only named network to join instead of the default `bridge` network. It is off by default,
+   * and cannot be combined with `network: "none"` or `network: "egress"`.
+   */
+  readonly dockerNetwork?: string;
+  /**
+   * Docker-only opt-in access to the host Docker engine. `"host"` mounts `/var/run/docker.sock` and
+   * sets `DOCKER_HOST` inside the container. Every command then requires the normal sandbox approval
+   * gate or a `commandApprover`; without one it is refused before a container starts.
+   */
+  readonly dockerSocket?: "host";
+  /**
    * Default per-command timeout in milliseconds, used when a command sets none. When unset: 30 000 in
    * `local` mode, 60 000 in `docker` mode.
    */
   readonly timeoutMs?: number;
   /** Variables set for every command. A command's own `env` wins over them. */
   readonly env?: Record<string, string>;
+  /** Decodes local command output; by default UTF-8, and on Windows the console code page for output that is not UTF-8. */
+  readonly outputEncoding?: SandboxOutputEncoding;
   /**
    * Pass the whole host environment to commands. Off when unset, in `local` and `docker` mode alike: a local command then starts from `PATH`, `HOME` and the temp-directory variables, plus `env` and `secretEnv`, and a container gets only `env` and `secretEnv`.
    * A `remote` policy that sets it, even to `false`, is refused, whatever its provider: an agent spec with it fails validation, and the first operation that would reach the machine rejects,
@@ -1416,6 +1435,13 @@ export interface SandboxPolicy {
    * `*` is a wildcard, and arguments are never matched.
    */
   readonly commandAllowlist?: string[];
+  /**
+   * Exact shell command lines trusted by the operator. A matching line may contain constructs the
+   * allowlist cannot inspect (such as `bash -c`, `eval` or `$(...)`), but its visible programs still
+   * need to be in `commandAllowlist`. Lines are compared in the canonical form used in approval
+   * messages, for example `bash -lc 'npm run build'`.
+   */
+  readonly trustedCommandLines?: string[];
   /** Commands that may never run, matched like `commandAllowlist`. The denylist is checked first. */
   readonly commandDenylist?: string[];
   /**
@@ -1975,8 +2001,8 @@ export interface ToolAnnotations {
   /** A human-readable title for the tool. Descriptive; importers set it from the source. */
   readonly title?: string;
   /**
-   * The tool only reads. Read-only calls may run in parallel (see `toolConcurrency`), and a call to
-   * a tool without it counts as a change for `repeatPolicy`.
+   * The tool only reads, and its calls are safe to run in parallel (see `toolConcurrency`); a read that shares state
+   * sets `metadata.executionOrder: "serial"` to run alone. A call to a tool without `readOnly` counts as a change for `repeatPolicy`.
    */
   readonly readOnly?: boolean;
   /** The tool changes or deletes something. Without an `approval` policy, a destructive tool needs approval. */
@@ -2197,7 +2223,10 @@ export interface SkillManifest {
   readonly metadata?: JsonObject;
 }
 
-/** One command for `Sandbox.run`: the program, its arguments and how to run it. `LocalSandbox`, `DockerSandbox` and the managed runtime and verifier sandboxes never take a field only `Object.prototype` holds (a field the command does not hold, itself or through its own class or base object, is absent) and pass on only `env`'s own entries (the managed sandboxes hand a provider's `exec` a copy with no prototype); a `remote` sandbox reads `timeoutMs` that way and hands the command to the registered provider's sandbox as the caller passed it. */
+/** Encodings supported for bytes emitted by a local command's stdout and stderr. */
+export type SandboxOutputEncoding = "utf8" | "cp437" | "cp850" | "windows-1252";
+
+/** One command for `Sandbox.run`: the program, its arguments and how to run it. `LocalSandbox`, `DockerSandbox` and the managed runtime and verifier sandboxes never take a field only `Object.prototype` holds (the field the command does not hold, itself or through its own class or base object, is absent) and pass on only `env`'s own entries (the managed sandboxes hand a provider's `exec` a copy with no prototype); a `remote` sandbox reads `timeoutMs` that way and hands the command to the registered provider's sandbox as the caller passed it. */
 export interface SandboxRunCommand {
   /** The program to run, such as `"node"` or `"git"`. It is started directly, not through a shell. */
   readonly command: string;
@@ -2229,6 +2258,8 @@ export interface SandboxRunCommand {
    * chunk observers still see every byte.
    */
   readonly maxOutputBytes?: number;
+  /** Decodes local command output; by default UTF-8, and on Windows the console code page for output that is not UTF-8. */
+  readonly outputEncoding?: SandboxOutputEncoding;
 }
 
 /**
@@ -2238,11 +2269,13 @@ export interface SandboxRunCommand {
  * — a word or redirect target whose value is known only when bash expands it;
  * `confined_file_delete` — it runs a denylisted delete program (`rm`, `find -delete`) that the policy
  * asks about instead of refusing because the shell is kernel-confined (`confinedDeletePrograms`):
- * gates ask EVERY time — no remembered approval covers it.
+ * gates ask EVERY time — no remembered approval covers it. `line_not_fully_checked` — the check stopped before the end of the line (`detail` says why): asked EVERY time too.
  */
 export interface SandboxCommandUnresolved {
-  readonly factor: "unresolvable_shell_construct" | "unresolvable_path_shape" | "confined_file_delete";
+  readonly factor: "unresolvable_shell_construct" | "unresolvable_path_shape" | "confined_file_delete" | "line_not_fully_checked";
   readonly detail: string;
+  /** The protected path the command names, when it is known. */
+  readonly path?: string;
 }
 
 /** What `Sandbox.run` would do with a command, decided without spawning it. */
@@ -2276,6 +2309,8 @@ export interface SandboxCommandResult {
   readonly timedOut: boolean;
   /** The timeout that applied to the command, in milliseconds (`0` for none). */
   readonly timeoutMs?: number;
+  /** The OS signal that terminated the command, when it was killed (for example, `SIGKILL`). */
+  readonly signal?: string;
   /** `true` when the command's `signal` stopped it. */
   readonly cancelled?: boolean;
   /**
@@ -2423,6 +2458,8 @@ export interface SandboxDeleteDirectoryOptions {
 export interface Sandbox {
   /** Which kind of sandbox this is: `none`, `local`, `docker` or `remote`. */
   readonly mode: SandboxPolicy["mode"];
+  /** Absolute host workspace root when the sandbox has one. Used for platform-specific UX hints only. */
+  readonly root?: string;
   /**
    * Where tools save output too long to return, for the agent to read back: an absolute path, or one relative to the
    * root. Unset: `.tool-output` at the root. Set it when the root is itself graded or delivered, or when commands do
@@ -2478,10 +2515,10 @@ export interface Sandbox {
    * must return lexical first-N entries only after complete enumeration; a deadline receipt must
    * not present a partial sample as a complete listing.
    */
-  listEntriesBounded?(
-    path: string,
-    options: SandboxBoundedListEntriesOptions
-  ): Promise<SandboxBoundedDirectoryListing>;
+  listEntriesBounded?(path: string, options: SandboxBoundedListEntriesOptions): Promise<SandboxBoundedDirectoryListing>;
+  /** What a search under `path` must leave out, by the rules `readFile` is checked against; `undefined` when no path is protected. Throws when `path` itself is.
+   * `grep` and `find_files` ask it before every search and check every result with it. Optional: without it they filter nothing, so a sandbox that refuses some reads should implement it. */
+  searchProtection?(path: string): Promise<SandboxSearchProtection | undefined>;
   /** Rename/move within the sandbox, preserving bytes (a read+write round trip does not). */
   moveFile?(from: string, to: string, options?: SandboxMoveOptions): Promise<void>;
   /** Copy within the sandbox, preserving bytes. */
@@ -2615,6 +2652,7 @@ export type TraceEventKind =
   | "tool.reliability.applied"
   | "tool.preaction.authorized"
   | "tool.syscall.authorized"
+  | "agent.control"
   | "agent.message.sent"
   | "agent.task.delegated"
   | "agent.task.completed"
@@ -2929,4 +2967,49 @@ export interface VerifyGatePolicy {
    * mutation. Absent preserves accepting any exit-zero command in fallback mode.
    */
   readonly acceptsFallbackCall?: (call: ToolCall) => boolean;
+}
+
+/** One protected path below a search path. */
+export interface SandboxProtectedSearchPath {
+  /** The protected path as a refused read names it: relative to the sandbox root. */
+  readonly name: string;
+  /** Where it is, relative to the path searched, with `/` separators. */
+  readonly fromSearch: string;
+  /** Where the search meets it, relative to the sandbox root, with `/` separators. */
+  readonly fromRoot: string;
+}
+
+/** What a search must leave out so that it shows nothing a file read would refuse. See {@link Sandbox.searchProtection}. */
+export interface SandboxSearchProtection {
+  /** The protected paths below the search path that exist now, so the search need not walk them. */
+  readonly excluded: readonly SandboxProtectedSearchPath[];
+  /** `SandboxAntiLeakPolicy.forbiddenNames` entries, to leave out wherever they are below the search path. An engine need not apply an entry such as `.env.*`: `protectedPathOf` still decides each result. */
+  readonly excludedNames?: readonly string[];
+  /** The protected path that `path` (relative to the sandbox root, or absolute) is or is inside, links resolved; `undefined` when a read of it is allowed. */
+  readonly protectedPathOf: (path: string) => Promise<string | undefined>;
+  /** `true` when the path searched is protected and the user allowed reads of it. The search then gives the path to the engine as data, because a command that names it is refused. */
+  readonly readAllowed?: boolean;
+}
+
+// Declared last so the lines above keep their numbers (docs cite them).
+/** The per-call concurrency check, merged into the {@link ToolDefinition} declared above. */
+export interface ToolDefinition<TInput extends JsonObject = JsonObject, TOutput extends JsonValue = JsonValue> {
+  /**
+   * Whether this call may run in a parallel batch, decided from its arguments. It is separate from `readOnly`:
+   * `readOnly` says what the tool does, this says whether one call can run beside its siblings. Return `false` to keep
+   * a call out of a batch, such as a call to a source that takes one request at a time. `false` only orders the batch:
+   * a read that advances a cursor or a session still needs the serial execution-order marker.
+   *
+   * The runtime asks it once per call, while it plans the turn's tool calls, with the model's arguments as they
+   * arrived: before input validation and before `beforeTool` middleware. A call runs in a parallel batch only when
+   * this returns exactly `true`; `false`, any other value, a promise, a throw, or arguments that did not parse make
+   * the call a barrier that runs alone, in order. `true` stands in for `readOnly: true` and nothing else: a call that
+   * needs approval, has a `repeatPolicy`, is marked serial, is a handoff, may be edited by middleware, or is ordered
+   * by result screening still runs alone. While results are screened (`screenUntrustedToolResults`, on by default),
+   * that order covers every tool that is not `readOnly: true`, so such a tool runs alone whatever this answers.
+   *
+   * Absent, the tool is planned as before: in parallel only when it is `readOnly: true` and none of those apply. Set it
+   * as the tool's own property. It is not sent to the model, and a tool from MCP or another remote source has none.
+   */
+  readonly isConcurrencySafe?: (input: JsonObject) => boolean;
 }

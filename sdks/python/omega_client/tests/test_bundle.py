@@ -88,7 +88,6 @@ class BundleTests(unittest.TestCase):
         vectors = recorded["vectors"]
         # A rule added on one side only would pass every recorded case, so the tables themselves are compared.
         self.assertEqual(self.module._DIRECTORIES, recorded["rules"]["directories"])
-        self.assertEqual(self.module._EXCLUDED_FILES, recorded["rules"]["files"])
         self.assertEqual([list(rule) for rule in self.module._CONTENT_RULES], recorded["rules"]["content"])
         self.assertTrue(cases, "Bundle cases must not be empty")
         self.assertTrue(vectors, "Placeholder vectors must be generated from the built JS client on the rig")

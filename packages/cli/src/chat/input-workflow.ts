@@ -1,17 +1,25 @@
+import path from "node:path";
 import {
   classifyOmegaCommandRisk,
   planTerminalExecCommand,
+  resolveShellForTarget,
+  zshCommandLineDivergence,
+  shellExecutableForSandbox,
+  shellResolutionTarget,
+  splitWindowsCommandLine,
   terminalExecSpawnArgv,
   type LocalSandbox,
   type OmegaCommandRiskLevel
 } from "@omega/core";
-import type { ChatConfirmRequest, ChatCommandIo } from "./types.js";
+import type { ChatConfirmRequest, ChatCommandIo } from "./types.js"; import { chatShellConfined, rateLineWhereItRuns } from "./shell-confinement-posture.js";
+import { shellTerminationLabel } from "./tui/tool-result-summary.js";
 import { createChatActivityIndicator } from "./activity-indicator.js";
 import { writeOut } from "./utils.js";
 import {
   buildK1Display, createK1Identity, k1OriginalRedactions,
   type K1ByteDomain, type K1FieldInput, type K1Part, type K1Requirement, type K1Section
 } from "./decision-surface-envelope.js";
+import { UNFINISHED_LINE_FACTOR, unfinishedLine, unfinishedLineRefusal, yesToUnfinishedLine } from "./unfinished-line.js";
 
 const FILE_MENTION_MAX_LINES = 400;
 const DIR_MENTION_MAX_ENTRIES = 60;
@@ -22,6 +30,17 @@ const QUICK_SHELL_EXAMPLES = ["!git status --short", "! --json npm test"] as con
 export interface ResolveFileMentionsResult {
   readonly input: string;
   readonly notices: readonly string[];
+}
+
+export interface EditorSelectionMention {
+  readonly activeFile?: string | null;
+  readonly workspaceRoot?: string;
+  readonly selection?: {
+    readonly text: string;
+    readonly startLine: number;
+    readonly endLine: number;
+  } | null;
+  readonly error?: string;
 }
 
 export interface QuickShellInput {
@@ -49,7 +68,8 @@ export interface QuickShellInput {
 
 export async function resolveFileMentions(
   prompt: string,
-  sandbox: LocalSandbox
+  sandbox: LocalSandbox,
+  options: { readonly editorSelection?: EditorSelectionMention } = {}
 ): Promise<ResolveFileMentionsResult> {
   const mentions = [...prompt.matchAll(/(?:^|\s)@([^\s@]+)/g)]
     .map((m) => m[1])
@@ -72,6 +92,34 @@ export async function resolveFileMentions(
       continue;
     }
     seen.add(rel);
+    if (rel.toLowerCase() === "selection") {
+      const editorSelection = options.editorSelection;
+      if (editorSelection?.selection) {
+        const selectionLines = editorSelection.selection.text.split("\n");
+        const shownLines = selectionLines.slice(0, FILE_MENTION_MAX_LINES);
+        const endLine = Math.min(
+          editorSelection.selection.endLine,
+          editorSelection.selection.startLine + shownLines.length - 1
+        );
+        const relativePath = editorSelection.activeFile
+          ? editorSelection.workspaceRoot
+            ? path.relative(editorSelection.workspaceRoot, editorSelection.activeFile) || path.basename(editorSelection.activeFile)
+            : editorSelection.activeFile
+          : "active editor";
+        const truncated = selectionLines.length > shownLines.length;
+        blocks.push(
+          `<selection path="${relativePath}" lines="${editorSelection.selection.startLine}-${endLine}">\n${shownLines.join("\n")}\n</selection>`
+        );
+        notices.push(
+          truncated
+            ? `  \u21b3 included editor selection ${relativePath} (truncated to first ${FILE_MENTION_MAX_LINES} lines)`
+            : `  \u21b3 included editor selection ${relativePath} (lines ${editorSelection.selection.startLine}-${endLine})`
+        );
+      } else {
+        notices.push(`  \u21b3 could not include @selection: ${editorSelection?.error ?? "no active editor selection"}`);
+      }
+      continue;
+    }
     if (rel.endsWith("/")) {
       try {
         includeDir(rel, await sandbox.listFiles(rel));
@@ -254,7 +302,13 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
   // runs as `bash -lc <line>` — the SAME planner and spawn shape, in the same governed sandbox. It
   // used to split on whitespace and spawn the first word, so `! ls && git status` ran `ls` with `&&`
   // as a file name.
-  const spawn = quickShellSpawn(cmd);
+  let spawn: { readonly argv: readonly string[]; readonly shell: boolean };
+  try {
+    spawn = quickShellSpawn(cmd, input.sandbox);
+  } catch (error) {
+    writeQuickShellBlocked(input.io, cmd, error instanceof Error ? error.message : String(error), json);
+    return;
+  }
   const program = spawn.argv[0];
   if (program === undefined) {
     return;
@@ -267,13 +321,14 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
   const inspection = typeof (input.sandbox as Partial<LocalSandbox>).inspectCommand === "function"
     ? await input.sandbox.inspectCommand({ command: program, args, cwd: ".", ...(input.signal !== undefined ? { signal: input.signal } : {}) })
     : undefined;
-  if (inspection?.refusal !== undefined) {
-    writeQuickShellBlocked(input.io, cmd, inspection.refusal, json);
+  const refusal = inspection?.refusal ?? unfinishedLineRefusal(inspection, input.io);
+  if (refusal !== undefined) {
+    writeQuickShellBlocked(input.io, cmd, refusal, json);
     return;
   }
   // The classifier and the safety net are whole-string scans, so a destructive shape in ANY segment
   // of the line (after `&&`, `;`, `|`) is graded — never just the first command.
-  const assessment = classifyOmegaCommandRisk(cmd);
+  const isConfined = chatShellConfined(input.sandbox), assessment = rateLineWhereItRuns(isConfined, () => classifyOmegaCommandRisk(cmd));
   // `!cmd` is the operator's own action: moderate commands (a fetch, a package install) auto-run as
   // they always have; high/critical ones, every safety-net escalation, and anything the sandbox could
   // not check in advance (`$(…)`, `eval`, an unknown `$VAR` — `unresolvable_*`) go to `confirm`,
@@ -282,8 +337,12 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
   // `rm` under kernel confinement (`confined_file_delete`) is asked EVERY time — your own `!` line too —
   // named as itself on the card and once-or-deny: no session grant or saved rule answers it.
   const confinedDelete = inspection?.unresolved.find((entry) => entry.factor === "confined_file_delete");
-  const escalation = autoApprovable
-    ? confinedDelete?.factor ?? input.escalation(cmd, spawn.shell) ?? inspection?.unresolved[0]?.factor
+  const unfinished = unfinishedLine(inspection); // a line the sandbox could not check to its end: asked every time, too
+  const escalation = unfinished !== undefined ? UNFINISHED_LINE_FACTOR : autoApprovable
+    ? confinedDelete?.factor ?? rateLineWhereItRuns(isConfined, () => input.escalation(cmd, spawn.shell)) ?? inspection?.unresolved[0]?.factor
+      // A zsh line outside the subset both shells read the same way is asked about even when the
+      // sandbox has no line guard to report it.
+      ?? (zshCommandLineDivergence(spawn.argv) !== undefined ? "unresolvable_shell_construct" : undefined)
     : undefined;
   if (!autoApprovable || escalation !== undefined) {
     // Esc while the line was being inspected: never put a cancelled line to the operator as a question.
@@ -294,12 +353,13 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
     const level: OmegaCommandRiskLevel = escalation !== undefined ? "high" : assessment.level;
     const factor = escalation ?? assessment.factors[0];
     let approved = false;
+    const sayYes = unfinished === undefined ? undefined : yesToUnfinishedLine(input.sandbox, { command: program, args, cwd: "." }, input.io);
     try {
       const request = quickShellConfirmation({
         command: cmd,
         risk: level,
         ...(factor !== undefined ? { factor } : {}),
-        ...(confinedDelete !== undefined ? { grants: [] } : {})
+        ...(confinedDelete !== undefined || unfinished !== undefined ? { grants: [] } : {})
       }, input.command, spawn.argv);
       // Physical review/legend receipts belong to the confirmation consumer. A failed producer
       // can never turn an injected positive answer into execution; no raw-display fallback.
@@ -313,6 +373,7 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
       }
       return;
     }
+    sayYes?.();
   }
   const activity = createChatActivityIndicator({
     io: input.io,
@@ -330,7 +391,7 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
     });
     activity.stop();
     if (json) {
-      writeOut(input.io, `${JSON.stringify({ bash: cmd, exitCode: result.exitCode, timedOut: result.timedOut })}\n`);
+      writeOut(input.io, `${JSON.stringify({ bash: cmd, exitCode: result.exitCode, timedOut: result.timedOut, ...(result.signal !== undefined ? { signal: result.signal } : {}), ...(result.cancelled === true ? { cancelled: true } : {}) })}\n`);
       return;
     }
     writeOut(input.io, `\n  \u250c\u2500 ! $ ${cmd}\n`);
@@ -342,7 +403,9 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
     if (err.length > 0) {
       writeOut(input.io, `  \u2502 ${err.split("\n").join("\n  \u2502 ")}\n`);
     }
-    writeOut(input.io, `  \u2502 \u21b3 exit ${result.exitCode}${result.timedOut ? " (timed out)" : ""}\n  \u2514\u2500\n`);
+    const ended = shellTerminationLabel(result);
+    const termination = ended === undefined ? "" : ` (${ended})`;
+    writeOut(input.io, `  \u2502 \u21b3 exit ${result.exitCode}${termination}\n  \u2514\u2500\n`);
   } catch (error) {
     activity.stop();
     writeQuickShellBlocked(input.io, cmd, error instanceof Error ? error.message : String(error), json);
@@ -422,12 +485,12 @@ function parseLeadingJson(command: string, sessionJson: boolean): { readonly com
 }
 
 function parseLineRange(rel: string): { readonly path: string; readonly range?: { readonly start: number; readonly end: number } } {
-  const match = /^(.*):(\d+)(?:-(\d+))?$/.exec(rel);
+  const match = /^(.*?)(?::(\d+)(?:-(\d+))?|#L(\d+)(?:-L?(\d+))?)$/i.exec(rel);
   if (match === null) {
     return { path: rel };
   }
-  const start = Number(match[2]);
-  const end = match[3] !== undefined ? Number(match[3]) : start;
+  const start = Number(match[2] ?? match[4]);
+  const end = Number(match[3] ?? match[5] ?? start);
   if (start < 1 || end < start) {
     return { path: rel };
   }
@@ -450,25 +513,24 @@ function isExplicitPathMention(value: string): boolean {
 /**
  * What a `!` line spawns. POSIX hosts use `terminal_exec`'s own planner and spawn shape
  * (`planTerminalExecCommand` + `terminalExecSpawnArgv`), so a quick-shell line and the same line sent
- * by the model reach the sandbox as the same process. Windows has no `bash -lc` and the planner does
- * no word splitting there, so it keeps the quick shell's original quote-aware split (no shell).
+ * by the model reach the sandbox as the same process. Windows has no `bash -lc`; it uses the same
+ * native command-line splitter as `terminal_exec` (no shell).
  */
-function quickShellSpawn(line: string): { readonly argv: readonly string[]; readonly shell: boolean } {
+function quickShellSpawn(line: string, sandbox: LocalSandbox): { readonly argv: readonly string[]; readonly shell: boolean } {
   if (process.platform === "win32") {
-    return { argv: tokenizeCommand(line), shell: false };
+    return { argv: splitWindowsCommandLine(line), shell: false };
   }
   const plan = planTerminalExecCommand(line);
-  return { argv: terminalExecSpawnArgv(plan), shell: plan.kind === "shell" };
-}
-
-function tokenizeCommand(line: string): string[] {
-  const tokens: string[] = [];
-  const re = /"([^"]*)"|'([^']*)'|(\S+)/g;
-  let match: RegExpExecArray | null;
-  while ((match = re.exec(line)) !== null) {
-    tokens.push(match[1] ?? match[2] ?? match[3] ?? "");
-  }
-  return tokens;
+  const shell = plan.kind === "shell"
+    ? shellExecutableForSandbox(
+      resolveShellForTarget({}, shellResolutionTarget(sandbox)),
+      shellResolutionTarget(sandbox)
+    )
+    : undefined;
+  return {
+    argv: terminalExecSpawnArgv(plan, shell),
+    shell: plan.kind === "shell"
+  };
 }
 
 function errorDetail(error: unknown): string {

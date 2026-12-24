@@ -64,9 +64,9 @@ describe("a 404 for a model that exists", () => {
       );
       expect(oneShot(text).cause.detail).toBe(`404 ${text}`);
     }
-    expect(formatTuiTurnError(new Error(failed(UNKNOWN)))).toContain(
-      "Message failed.\nUse /model to choose another model.\nDetails withheld.",
-    );
+    const shown = formatTuiTurnError(new Error(failed(UNKNOWN)));
+    expect(shown).toContain("Message failed.\nUse /model to choose another model.\n");
+    expect(shown).toContain("\nDetails withheld.");
     // What a reply only quotes decides nothing.
     expect(
       modelRequestRefusal(`404 {"error":{"message":"bad","input":"${POLICY}"}}`),

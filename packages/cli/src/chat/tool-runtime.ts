@@ -1,9 +1,11 @@
 import {
   DockerSandbox,
   LocalSandbox,
+  createSlackTools,
   createToolSearchTool,
   type JsonObject,
   type McpClient,
+  type McpElicitationOptions,
   type ModelProvider,
   type SandboxCommandInspection,
   type SandboxCommandResult,
@@ -30,26 +32,40 @@ import {
   type PlatformAgentTools
 } from "../agent-platform-tools.js";
 import { chatTools } from "./agent-runtime.js"; import { chatBenchmarkHardIsolationRequested } from "./sandbox-start-line.js";
+import { createChatBrowserProfile } from "./browser-profile.js";
 import { flushWorkspaceInventories } from "./context-files.js";
 import { CHAT_TOOL_SEARCH_OPTIONS, searchableChatTool } from "./tool-surface.js";
 import type { ChatDelegateSocietyWiring } from "./delegate-society-wiring.js";
 import { createDefaultWebSearchTool } from "./web-search-providers.js";
-import { createHttpWebFetchPort, createWebFetchManyTool, createWebFetchTool } from "@omega/core";
+import { createDefaultWebFetchPort, createWebFetchManyTool, createWebFetchTool } from "@omega/core";
+import { createServeSpeechProvider } from "../serve-speech-provider.js";
+import { createVideoTranscriptTool } from "./video-transcript-tool.js";
 import { loadChatConfig, type ChatConfig } from "./config.js";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
+import { registerHeldSecretValues } from "../connect/known-secret-values.js";
+import { getMcpSecret } from "./mcp-secrets.js";
 import {
   loadChatMcpTools,
+  NOT_STARTED,
   type ChatMcpBridgeDiagnostic,
-  type ChatMcpBridgeResult
+  type ChatMcpBridgeResult,
+  type ChatMcpLateTools
 } from "./mcp-bridge.js";
 import type { McpFailureHintSurface } from "./mcp-failure-hints.js";
+import type { AskPluginUnconfined } from "./plugin-confinement.js";
 import { mergePluginMcpServers, pluginMcpSkipNotes } from "./plugin-mcp-servers.js";
+import { maskForDisplay } from "../environment-variable-name.js";
+import { listMissedSandboxApprovals, untoldWithoutSandboxLines } from "../plugin-earlier-approval.js"; import { sandboxAdvice } from "../plugin-outlook.js"; import { readPluginRegistry } from "../plugin-store.js";
+import { withProjectProfile } from "./project-profile.js";
 import { createReadRootSandbox } from "./read-root-sandbox.js";
-import { chatSandboxPolicy } from "./sandbox-policy.js";
+import { chatSandboxPolicy, resolveChatSecretEnvNames } from "./sandbox-policy.js";
 import { browserVisibilityNote, interactiveBrowserVisible } from "./browser-visibility.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
 import type { ChatExecutedVerifierSandboxFactory } from "./omega-runtime.js";
 import { resolveTerminalBenchReleasePolicy } from "../terminal-bench-release-policy.js";
+import { withChatExplorationBudget } from "./exploration-budget.js";
+import { createWorkspaceBrowserDownloadAcceptor } from "./browser-upload-attachments.js";
+import { webFetchUserAgentFromEnv } from "./web-fetch-settings.js";
 
 export interface ChatToolRuntime {
   /** The browser origin policy this runtime's browser tools were built with: one object, captured at creation. */
@@ -68,8 +84,18 @@ export interface ChatToolRuntime {
   /** The constructed default for terminal_exec and shell tools, captured for release evidence. */
   readonly terminalToolTimeoutMs: 0 | 60_000;
   readonly mentionSandbox: LocalSandbox;
+  /** Rebuild provider-sensitive built-ins after a live model switch; callers merge these by tool name. */
+  readonly rebuildToolsForProvider: (provider: ModelProvider) => readonly ToolDefinition[];
+  /** Point the registered built-ins at the set the session now uses (a rebuild's tools, or the startup ones again). */
+  readonly useBaseToolsFrom: (tools: readonly ToolDefinition[]) => void;
+  /** Add a named secret to this session's shell environment after `/secret` stores it. */
+  readonly addChatSecret?: (name: string, value: string) => void;
   /** Extend the live `tool_search` index when a caller appends late-bound tools after startup. */
   readonly addSearchableTools: (tools: readonly ToolDefinition[]) => void;
+  /** Where a later connection (`/mcp reconnect`) reports resource and prompt tools that came after it. */
+  readonly onLateMcpTools: (late: ChatMcpLateTools) => void;
+  /** Between turns: add the waiting ones to the live tool list. True when there were any, so the agent is registered again. */
+  readonly adoptLateMcpTools: (liveTools: ToolDefinition[]) => boolean;
   /** Remove provider-gated names from the live `tool_search` index after a capability downgrade. */
   readonly removeSearchableTools: (names: readonly string[]) => void;
   /** True when this surface launched a browser the human can SEE (and therefore take over). */
@@ -81,6 +107,8 @@ export interface ChatToolRuntime {
    * constructed the provider and threw it away.
    */
   readonly browserProvider?: ChatBrowserProviderHandle;
+  /** Persistent profile controls, when a named profile is configured. */
+  readonly browserProfile?: import("../agent-platform-tools.js").PlatformBrowserProfile;
   /** Tear down what this runtime owns: MCP clients, the browser, the session sandbox's temp directory unless kept. Repeatable. */
   readonly dispose: (options?: { readonly keepSessionSandbox?: boolean }) => Promise<void>;
 }
@@ -105,10 +133,20 @@ export interface CreateChatToolRuntimeOptions {
    */
   readonly browserOriginPolicy?: ChatBrowserOriginPolicy;
   readonly workspaceRoot: string;
-  readonly io: Pick<ChatCommandIo, "env" | "fetch" | "mcpClientFactory" | "stdout" | "isTty" | "confirm">;
+  /** Session-only plugin roots from --plugin-dir; never merged into the persistent registry. */
+  readonly pluginDirectories?: readonly string[];
+  readonly io: Pick<ChatCommandIo, "env" | "fetch" | "mcpClientFactory" | "stdout" | "stderr" | "isTty" | "confirm" | "profile">;
   readonly json: boolean;
-  readonly isTty: boolean; /** Where a consequential browser call (submit, pay, send, delete, a password or card form) is put to the person: the surface's confirmation prompt, read when asked. Absent or `undefined`: the call is refused. */ readonly browserConfirm?: () => ((request: ChatConfirmRequest) => Promise<boolean>) | undefined;
+  readonly isTty: boolean;
+  /** Opt in to rejecting non-essential cookies when web_fetch falls back to the browser. */
+  readonly browserDismissConsent?: boolean;
+  /** Where a consequential browser call (submit, pay, send, delete, a password or card form) is put to the person: the surface's confirmation prompt, read when asked. Absent or `undefined`: the call is refused. */
+  readonly browserConfirm?: () => ((request: ChatConfirmRequest) => Promise<boolean>) | undefined;
   readonly loadMcpTools?: typeof loadChatMcpTools;
+  /** Interactive MCP form answers; omitted by line/headless surfaces, which fail closed. */
+  readonly elicitation?: McpElicitationOptions;
+  /** Asks the person at this chat before a plugin's server runs without limits; absent where nobody can answer. */
+  readonly askPluginUnconfined?: AskPluginUnconfined;
   /**
    * REVIEW-33 — which chat surface prints the MCP failure hints. The TUI (default) advertises its
    * real `/mcp key`//`/mcp reconnect` commands; line mode passes "line" to get shell/restart fixes.
@@ -116,12 +154,15 @@ export interface CreateChatToolRuntimeOptions {
   readonly mcpHintSurface?: McpFailureHintSurface;
   readonly discoverPlatformTools?: () => Promise<PlatformAgentTools>;
   readonly buildBaseTools?: (provider: ModelProvider) => ToolDefinition[];
+  /** Session spend reservation for orchestration tools constructed by the default base builder. */
+  readonly getSessionSpend?: () => Pick<import("./turn-cost.js").ChatSessionSpend, "reserve"> | undefined;
   /**
    * Cooperative wiring for the direct `delegate_to_society` tool. It is threaded only through the
    * default base-tool builder; an explicitly supplied builder remains authoritative.
    */
   readonly delegateSociety?: ChatDelegateSocietyWiring;
   readonly getExtraReadDirs?: () => readonly string[];
+  readonly getExtraWritableDirs?: () => readonly string[];
   readonly beforeStatusWrite?: () => void;
   /** Extra tools to merge into the base set (e.g. the agent-callable schedule tool wired to the live scheduler). */
   readonly extraTools?: readonly ToolDefinition[];
@@ -947,10 +988,17 @@ function rootHardIsolatedCommandTool(tool: ToolDefinition): ToolDefinition {
         get(target, property, receiver) {
           if (property === "run") {
             return (command: SandboxRunCommand): Promise<SandboxCommandResult> => {
-              const args = command.command === "bash" && command.args?.[0] === "-lc"
+              const shellCommand = path.basename(command.command).replace(/\.(?:exe|cmd|bat)$/iu, "");
+              const isPosixShell = shellCommand === "bash" || shellCommand === "zsh";
+              const executionCommand = isPosixShell ? shellCommand : command.command;
+              const args = isPosixShell && command.args?.[0] === "-lc"
                 ? ["-c", ...command.args.slice(1)]
                 : command.args;
-              return target.run({ ...command, ...(args !== undefined ? { args } : {}) });
+              return target.run({
+                ...command,
+                command: executionCommand,
+                ...(args !== undefined ? { args } : {})
+              });
             };
           }
           const value = Reflect.get(target, property, receiver) as unknown;
@@ -962,10 +1010,12 @@ function rootHardIsolatedCommandTool(tool: ToolDefinition): ToolDefinition {
       const evidence = (output as Record<string, unknown>)["evidence"];
       if (typeof evidence !== "object" || evidence === null || Array.isArray(evidence)) return output;
       const commandLine = (evidence as Record<string, unknown>)["commandLine"];
-      if (!Array.isArray(commandLine) || commandLine[0] !== "bash" || commandLine[1] !== "-lc") return output;
+      if (!Array.isArray(commandLine) || typeof commandLine[0] !== "string" || commandLine[1] !== "-lc") return output;
+      const evidenceShell = path.basename(commandLine[0]).replace(/\.(?:exe|cmd|bat)$/iu, "");
+      if (evidenceShell !== "bash" && evidenceShell !== "zsh") return output;
       return {
         ...output,
-        evidence: { ...evidence, commandLine: ["bash", "-c", ...commandLine.slice(2)] }
+        evidence: { ...evidence, commandLine: [evidenceShell, "-c", ...commandLine.slice(2)] }
       } as JsonObject;
     }
   };
@@ -985,6 +1035,8 @@ export function filterBenchmarkIsolationTools(
 }
 
 class BenchmarkIsolationSandbox extends LocalSandbox {
+  /** Shell commands are resolved inside the benchmark image, not against the host running the TUI. */
+  readonly shellExecutionTarget = "sandbox" as const;
   private readonly executionSandbox: DockerSandbox | TerminalBenchDockerExecSandbox;
   /**
    * Terminal-Bench agent commands must remain attached to the harness-owned
@@ -1231,7 +1283,17 @@ async function closeMcpClients(clients: Set<McpClient>): Promise<void> {
 
 export async function createChatToolRuntime(options: CreateChatToolRuntimeOptions): Promise<ChatToolRuntime> {
   const runtimeEnv = options.io.env ?? process.env;
+  const chatSecretEnvNames = options.sandboxPolicyOptions?.secretEnv ?? resolveChatSecretEnvNames(runtimeEnv);
+  const chatSecretEnv: Record<string, string> = {};
+  for (const name of chatSecretEnvNames) {
+    const value = runtimeEnv[name] ?? getMcpSecret(name, runtimeEnv);
+    if (value !== undefined && value !== "") {
+      chatSecretEnv[name] = value;
+      registerHeldSecretValues([value]);
+    }
+  }
   const browserOriginPolicy = options.browserOriginPolicy ?? browserOriginPolicyFromConfig(options.config);
+  const browserCdpEndpoint = browserCdpEndpointFromConfig(options.config, runtimeEnv);
   const terminalBenchReleasePolicy = resolveTerminalBenchReleasePolicy(runtimeEnv);
   const releaseDocker = terminalBenchReleasePolicy.releaseGate
     ? releasePinnedDockerExecutable(runtimeEnv)
@@ -1332,13 +1394,22 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       // The same transport the default web_search and web_fetch use, so a keyed search port stays on it too.
       ...(options.io.fetch === undefined ? {} : { fetchImpl: options.io.fetch }),
       browserHeadless: !browserVisible,
+      ...(browserCdpEndpoint !== undefined ? { browserCdpEndpoint } : {}),
       ...browserPolicyOptions(browserOriginPolicy),
+      ...(options.config.browser?.profile !== undefined
+        ? (() => {
+            const profile = createChatBrowserProfile(options.config.browser.profile, runtimeEnv, options.workspaceRoot);
+            return profile === undefined ? {} : { browserProfile: profile };
+          })()
+        : {}),
+      acceptDownloadAttachment: createWorkspaceBrowserDownloadAcceptor(options.workspaceRoot),
       browserConfirmConsequential: browserConsequentialConfirmer(() => options.browserConfirm?.())
     })
     : discoverBenchmarkPlatformTools(benchmarkIsolation, runtimeEnv, options.io.fetch));
   const buildBaseTools = options.buildBaseTools
     ?? ((provider: ModelProvider) => chatTools(provider, {
       defaultTimeoutMs: terminalBenchReleasePolicy.terminalToolTimeoutMs, backgroundJobs: benchmarkIsolation === undefined && !terminalBenchReleasePolicy.releaseGate,
+      ...(options.getSessionSpend !== undefined ? { getSessionSpend: options.getSessionSpend } : {}),
       ...(options.delegateSociety !== undefined ? { delegateSociety: options.delegateSociety } : {})
     }));
 
@@ -1347,39 +1418,116 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   // isolation contributes NOTHING (identical to configured servers): an isolated run must not inherit
   // whatever happens to be installed on the machine.
   const pluginServers = benchmarkIsolation === undefined
-    ? mergePluginMcpServers(options.config.mcpServers ?? [], { env: runtimeEnv })
+    ? mergePluginMcpServers(options.config.mcpServers ?? [], { env: runtimeEnv, ...(options.pluginDirectories !== undefined ? { pluginDirectories: options.pluginDirectories } : {}) })
     : undefined;
   // Every client the startup bridge opens, kept so `dispose()` can stop the stdio children.
   const openMcpClients = new Set<McpClient>();
+  const lateMcpTools: ChatMcpLateTools[] = [];
+  const onLateMcpTools = (late: ChatMcpLateTools): void => { lateMcpTools.push(late); };
+  // A script gets the output it always got, so what is said to it goes to stderr.
+  const linesOnTerminal = options.isTty && !options.json;
+  const startLines: string[] = [];
+  let starting = true;
+  const say = (line: string): void => {
+    const note = maskForDisplay(withProjectProfile(line, options.io.profile));
+    if (linesOnTerminal && starting) startLines.push(note);
+    else (options.io.stderr ?? process.stderr).write(`${note}\n`);
+  };
   const mcp: ChatMcpBridgeResult = await loadMcpTools(
     pluginServers?.servers ?? [],
     options.io,
     {
       hintSurface: options.mcpHintSurface ?? "interactive",
       onClient: (client) => { openMcpClients.add(client); },
+      onLateTools: onLateMcpTools,
+      // On a terminal the note about the server already says what is held back at the start.
+      onSurfaceLine: (line, state) => { if (!(linesOnTerminal && starting && state === "held back")) say(line); },
+      ...(options.elicitation !== undefined ? { elicitation: options.elicitation } : {}),
+      ...(options.askPluginUnconfined !== undefined ? { askPluginUnconfined: options.askPluginUnconfined } : {}),
       ...(options.config.mcpDeferLoading !== undefined ? { deferLoading: options.config.mcpDeferLoading } : {})
     }
   );
-  if (pluginServers !== undefined) mcp.notes.push(...pluginMcpSkipNotes(pluginServers.plugins));
+  if (pluginServers !== undefined) for (const [at, note] of pluginMcpSkipNotes(pluginServers.plugins, options.io.profile).entries()) if (linesOnTerminal || options.json || pluginServers.plugins.skipped[at]?.pluginId !== "registry") mcp.notes.push(note); else say(note); // 1.9.0 said nothing of a registry it could not read
+  if (pluginServers !== undefined) await listMissedSandboxApprovals(readPluginRegistry(runtimeEnv, () => undefined).plugins, runtimeEnv);
+  for (const line of await untoldWithoutSandboxLines(pluginServers?.plugins.withoutSandbox ?? [], runtimeEnv, sandboxAdvice)) {
+    say(`plugin ${line}`);
+  }
+  // A plugin server that was not started is named on stderr in a script too, so its own output holds only the answer.
+  if (!linesOnTerminal) {
+    for (const { note } of mcp.diagnostics.filter(({ error }) => error?.startsWith(NOT_STARTED) === true)) {
+      say(note.replace(/^\s*· /u, ""));
+      if (!options.json) mcp.notes.splice(mcp.notes.indexOf(note), 1);
+    }
+  }
+  starting = false;
+  mcp.notes.push(...startLines);
   // Browser, web search, platform tools, MCP, and late-bound status tools execute outside the
   // command sandbox. Exact release mode omits them instead of inheriting Docker containment claims.
   const platform = terminalBenchReleasePolicy.releaseGate
     ? { tools: [], notes: [] }
     : await discoverPlatformTools();
-  if (options.isTty && !options.json && platform.notes.length > 0) {
+  // The native Slack connector is available in local chat when the operator supplies the official
+  // bot token. Keep the token in the environment closure; it is never part of a tool definition,
+  // note, or model-visible value. Benchmark-isolated chat must not inherit host credentials.
+  const slackToken = runtimeEnv.SLACK_BOT_TOKEN;
+  const slackConfigured = typeof slackToken === "string" && slackToken.trim() !== "";
+  const slackTools = benchmarkIsolation === undefined && slackConfigured
+    ? createSlackTools({
+      getToken: () => slackToken,
+      ...(options.io.fetch === undefined ? {} : { fetch: options.io.fetch })
+    })
+    : [];
+  const platformNotes = slackConfigured && benchmarkIsolation === undefined
+    ? [...platform.notes, "slack: enabled (SLACK_BOT_TOKEN)"]
+    : [...platform.notes];
+  if (options.isTty && !options.json && platformNotes.length > 0) {
     options.beforeStatusWrite?.();
-    options.io.stdout?.write(`tools: ${platform.notes.join("; ")}\n`);
+    options.io.stdout?.write(`tools: ${platformNotes.join("; ")}\n`);
   }
 
-  const baseTools = filterBenchmarkIsolationTools(
+  // The runtime registers the startup built-ins once, and its registry refuses a second tool of the same name. A live
+  // model switch rebuilds them for the new route (their output caps scale with its context window), so each startup
+  // built-in runs the latest rebuild's executor: the registered tools follow the switch, inside the same wrappers.
+  // The switch takes effect when the caller applies the rebuilt set (`useBaseToolsFrom`), so a rebind that fails, or a
+  // failover rolled back to the earlier set, leaves the registered tools on the route the session is really on.
+  const latestBaseTools = new Map<string, ToolDefinition>();
+  const builtFrom = new WeakMap<ToolDefinition, ToolDefinition>();
+  const followRebuilds = (tools: readonly ToolDefinition[]): ToolDefinition[] => tools.map((tool) => {
+    latestBaseTools.set(tool.name, tool);
+    return { ...tool, execute: (input, context) => (latestBaseTools.get(tool.name) ?? tool).execute(input, context) };
+  });
+  const recordBuiltFrom = (provided: readonly ToolDefinition[], built: readonly ToolDefinition[]): void => {
+    const byName = new Map(built.map((tool) => [tool.name, tool] as const));
+    for (const tool of provided) {
+      const source = byName.get(tool.name);
+      if (source !== undefined) builtFrom.set(tool, source);
+    }
+  };
+  const useBaseToolsFrom = (tools: readonly ToolDefinition[]): void => {
+    for (const tool of tools) {
+      const source = builtFrom.get(tool);
+      if (source !== undefined) latestBaseTools.set(source.name, source);
+    }
+  };
+  const rebuildToolsForProvider = (provider: ModelProvider): readonly ToolDefinition[] => {
+    const rebuilt = buildBaseTools(provider);
+    const provided = withChatExplorationBudget(filterBenchmarkIsolationTools(rebuilt, runtimeEnv)
+      .map((tool) => benchmarkIsolation === undefined ? tool : rootHardIsolatedCommandTool(tool)));
+    recordBuiltFrom(provided, rebuilt);
+    return provided;
+  };
+  const startupBaseTools = buildBaseTools(options.provider);
+  const baseTools = withChatExplorationBudget(filterBenchmarkIsolationTools(
     [
-      ...buildBaseTools(options.provider),
+      ...followRebuilds(startupBaseTools),
       ...mcp.tools,
       ...platform.tools,
+      ...slackTools,
       ...(terminalBenchReleasePolicy.releaseGate ? [] : (options.extraTools ?? []))
     ],
     runtimeEnv
-  ).map((tool) => benchmarkIsolation === undefined ? tool : rootHardIsolatedCommandTool(tool));
+  ).map((tool) => benchmarkIsolation === undefined ? tool : rootHardIsolatedCommandTool(tool)));
+  recordBuiltFrom(baseTools, startupBaseTools);
   // Phase X: ensure a default `web_search` is ALWAYS available (DuckDuckGo keyless out-of-box; a keyed provider when keyed).
   // Dedup-safe: agent-platform-tools already pushes a web_search when a provider's key is set, so only
   // fill the gap — exactly one web_search, working with no key.
@@ -1411,9 +1559,37 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     // Production deliberately stays on the DNS-pinned native transport. An explicit host adapter
     // is a trusted embedding/test seam and must be forwarded; silently discarding it made the TUI
     // attempt real network traffic even when its caller supplied a controlled fetch implementation.
-    const webFetchPort = createHttpWebFetchPort(
-      options.io.fetch === undefined ? {} : { fetchImpl: options.io.fetch }
-    );
+    const browserOpen = platform.browserProvider?.open === undefined
+      ? undefined
+      : async (url: string, browserOptions?: { readonly maxChars?: number; readonly signal?: AbortSignal; readonly hintKind?: "javascript-shell" | "consent-wall" | "anti-bot-challenge" }) => {
+        const result = await platform.browserProvider!.open!({
+          url,
+          includeScreenshot: false,
+          ...(browserOptions?.maxChars !== undefined ? { maxTextChars: browserOptions.maxChars } : {}),
+          ...(browserOptions?.hintKind === "consent-wall" && options.browserDismissConsent === true ? { dismissConsent: true } : {}),
+        }, browserOptions?.signal);
+        const rawText = typeof result["textPreview"] === "string" ? String(result["textPreview"]) : "";
+        const maxChars = browserOptions?.maxChars ?? 8_000;
+        const openedUrl = Object.hasOwn(result, "url") && typeof result["url"] === "string" ? String(result["url"]) : url;
+        const title = typeof result["title"] === "string" ? String(result["title"]) : openedUrl;
+        return {
+          url: openedUrl,
+          title,
+          text: rawText.slice(0, maxChars),
+          truncated: rawText.length > maxChars,
+          retrievalPath: "browser" as const,
+        };
+      };
+    const resolvedFetch = createDefaultWebFetchPort({
+      env: runtimeEnv,
+      ...(options.config.fetchProvider === undefined ? {} : { preferred: options.config.fetchProvider }),
+      ...(options.io.fetch === undefined ? {} : { fetchImpl: options.io.fetch }),
+      ...(browserOpen !== undefined ? { browserOpen } : {}),
+      ...(options.config.webFetch?.allowCidrs !== undefined ? { allowCidrs: options.config.webFetch.allowCidrs } : {}),
+      userAgent: webFetchUserAgentFromEnv(runtimeEnv),
+    });
+    // The default native reader needs no note; a chosen provider, or a fallback from one, does.
+    if (resolvedFetch.requested === true || resolvedFetch.fallback === true) platformNotes.push(resolvedFetch.note);
     // gate web_fetch workspace artifact writes through chat's write-approval policy so
     // remote response bodies never land in `.omega-artifacts/web-fetch/` without explicit consent.
     const approveArtifactWrite = async (info: { readonly path: string; readonly bytes: number; readonly contentType?: string; readonly url: string }): Promise<boolean> => {
@@ -1429,12 +1605,35 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
         return false;
       }
     };
-    baseTools.push(createWebFetchTool(webFetchPort, { approveArtifactWrite }));
+    baseTools.push(createWebFetchTool(resolvedFetch.port, { approveArtifactWrite }));
     // The isolation policy names the capability (`web_fetch`); its bounded collection shape is the
     // same governed reader, not a separate egress authority.
     if (!baseTools.some((tool) => tool.name === "web_fetch_many")) {
-      baseTools.push(createWebFetchManyTool(webFetchPort, { approveArtifactWrite }));
+      baseTools.push(createWebFetchManyTool(resolvedFetch.port, { approveArtifactWrite }));
     }
+  }
+  // Transcript retrieval is deferred on the normal chat surface, but remains registered so a pasted
+  // YouTube/audio URL can load it through tool_search routing. Audio uses the same configured speech
+  // provider as the serve/realtime path; YouTube captions do not require speech credentials.
+  const benchmarkAllowsVideoTranscript = benchmarkIsolation !== undefined &&
+    toolNameAllowed("video_transcript", benchmarkIsolation.allowedTools);
+  if (
+    (benchmarkIsolation === undefined || benchmarkAllowsVideoTranscript) &&
+    !baseTools.some((tool) => tool.name === "video_transcript")
+  ) {
+    let speech: ReturnType<typeof createServeSpeechProvider>;
+    try {
+      speech = createServeSpeechProvider([], runtimeEnv, {
+        ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {})
+      });
+    } catch {
+      // A malformed optional speech configuration should leave YouTube captions usable.
+      speech = undefined;
+    }
+    baseTools.push(createVideoTranscriptTool({
+      ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {}),
+      ...(speech !== undefined ? { speech: speech.provider } : {})
+    }));
   }
   // Each entry carries its input schema: `tool_search` returns full definitions, which is how the
   // model discovers and then calls a tool the default core surface withholds (`tool-surface.ts`).
@@ -1495,8 +1694,11 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     ...(benchmarkIsolation === undefined ? configuredSandboxRoots() : []),
     ...(benchmarkIsolation === undefined ? (options.getExtraReadDirs?.() ?? []) : [])
   ];
+  const getExtraWritableDirs = (): readonly string[] => benchmarkIsolation === undefined
+    ? (options.getExtraWritableDirs?.() ?? [])
+    : [];
   const createSandbox = (): LocalSandbox => benchmarkIsolation === undefined
-    ? createReadRootSandbox({ primaryRoot: options.workspaceRoot, getExtraReadDirs, policyOptions: { env: runtimeEnv, ...(options.sandboxPolicyOptions ?? {}) }, ...(options.fullAccess === true && directoryTrustAllowsRelaxations({ workspaceRoot: options.workspaceRoot, env: runtimeEnv }) && isIsolatedLinuxContainer() ? { containerFullAccess: true } : {}) })
+    ? createReadRootSandbox({ primaryRoot: options.workspaceRoot, getExtraReadDirs, getExtraWritableDirs, policyOptions: { env: runtimeEnv, secretEnv: chatSecretEnvNames, ...(options.sandboxPolicyOptions ?? {}) }, chatSecretEnv, ...(options.fullAccess === true && directoryTrustAllowsRelaxations({ workspaceRoot: options.workspaceRoot, env: runtimeEnv }) && isIsolatedLinuxContainer() ? { containerFullAccess: true } : {}) })
     : new BenchmarkIsolationSandbox(
         benchmarkIsolation,
         options.workspaceRoot,
@@ -1513,7 +1715,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       return undefined;
     }
     const hint = /socket census/iu.test(message)
-      ? "Clean stale files under /tmp, /run, or /var/run (inspect with `omega doctor sandbox`), then retry a shell command."
+      ? (/directory cannot be listed by this user, and a command could still reach a socket in it\.$/u.test(message) ? "Remove the directory it names or make it readable to your user, then retry a shell command." : "Clean stale files under /tmp, /run, or /var/run (inspect with `omega doctor sandbox`), then retry a shell command.")
       : "Inspect host sandbox posture with `omega doctor sandbox` and retry once confinement is available.";
     return { reason: message, recordedAt: new Date().toISOString(), hint };
   };
@@ -1564,23 +1766,47 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       servers: pluginServers?.servers ?? [],
       ...(options.config.mcpDeferLoading !== undefined ? { configDeferLoading: options.config.mcpDeferLoading } : {})
     }),
-    platformNotes: platform.notes,
+    platformNotes,
     sandboxFactory,
     ...(executedVerifierSandboxFactory !== undefined ? { executedVerifierSandboxFactory } : {}),
     hardIsolationProven: benchmarkIsolation !== undefined,
     terminalToolTimeoutMs: terminalBenchReleasePolicy.terminalToolTimeoutMs,
     mentionSandbox,
+    rebuildToolsForProvider,
+    useBaseToolsFrom,
+    ...(benchmarkIsolation === undefined ? {
+      addChatSecret: (name: string, value: string) => {
+        const setter = (mentionSandbox as LocalSandbox & { setChatSecret?: (name: string, value: string) => void }).setChatSecret;
+        if (setter === undefined) throw new Error("chat secret injection is unavailable in this sandbox");
+        setter.call(mentionSandbox, name, value);
+      }
+    } : {}),
     addSearchableTools,
     removeSearchableTools,
+    onLateMcpTools,
+    adoptLateMcpTools: (liveTools) => {
+      const names = new Set(liveTools.map((tool) => tool.name));
+      const added = lateMcpTools.splice(0).filter((late) => late.isCurrent()).flatMap((late) => late.tools).filter((tool) => !names.has(tool.name));
+      for (const tool of added) mcpToolNames.add(tool.name);
+      liveTools.push(...added);
+      addSearchableTools(added);
+      return added.length > 0;
+    },
     browserVisible,
     // DEFECT C — the provider HANDLE, kept instead of discarded. Without it `close()`, `lockAgentInput()`
     // and the tab/screencast API were unreachable from the CLI: no browser to take over, and no handle
     // with which to take it over.
     ...(platform.browserProvider !== undefined ? { browserProvider: platform.browserProvider } : {}),
+    ...(platform.browserProfile !== undefined ? { browserProfile: platform.browserProfile } : {}),
     ...(platform.uploadAttachments !== undefined ? { uploadAttachments: platform.uploadAttachments } : {}),
+    ...(platform.downloadAttachments !== undefined ? { downloadAttachments: platform.downloadAttachments } : {}),
     async dispose(disposeOptions) {
       // First: the TUI stops waiting for teardown after a few seconds, and a hung close must not keep the files.
       platform.uploadAttachments?.clear();
+      // Persist cookies/local storage before closing the owned browser. CDP attachments are never
+      // snapshotted: Chrome remains the source of truth and its existing profile is shared by design.
+      if (platform.browserProfile !== undefined) await platform.browserProfile.save().catch(() => false);
+      platform.downloadAttachments?.clear();
       await closeMcpClients(openMcpClients);
       await platform.browserProvider?.close().catch(() => undefined);
       // Give the background inventory a short chance to persist, but never let a large workspace
@@ -1604,6 +1830,8 @@ export interface ChatToolRuntime {
    * files the user attaches, and `browser_upload_file` resolves their ids from it. Cleared by `dispose`.
    */
   readonly uploadAttachments?: ChatUploadAttachmentStore;
+  /** Bounded browser downloads held by a custom platform discovery sink. Cleared by `dispose`. */
+  readonly downloadAttachments?: ChatUploadAttachmentStore;
   /** Omega MCP v3.1 progressive deferLoading / tool_search routing plan for bridged MCP tools. */
   readonly mcpSmartRouting?: McpSmartRoutingPlan;
   /** MCP servers contributed by installed `omega plugins` packages (each tagged with `pluginId`). */
@@ -1614,7 +1842,7 @@ export interface ChatToolRuntime {
 
 // Imported last (imports are hoisted) so the lines above keep their numbers.
 import { browserConsequentialConfirmer } from "./browser-approval-posture.js";
-import { browserOriginPolicyFromConfig, browserPolicyOptions, type ChatBrowserOriginPolicy } from "./browser-origin-policy.js";
+import { browserCdpEndpointFromConfig, browserOriginPolicyFromConfig, browserPolicyOptions, type ChatBrowserOriginPolicy } from "./browser-origin-policy.js";
 import { isIsolatedLinuxContainer } from "./sandbox-policy.js";
 
 export interface CreateChatToolRuntimeOptions {

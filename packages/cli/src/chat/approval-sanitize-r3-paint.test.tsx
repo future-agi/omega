@@ -9,6 +9,7 @@ import { directoryTrustAutoApprovalGate } from "./directory-trust.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
 import { cp, fixtureSandbox, producerInput, WARNING, type Producer } from "./approval-sanitize-test-support.js";
 import { ApprovalOverlay } from "./tui/components/ApprovalOverlay.js";
+import { ownPromptTime } from "./tui/prompt-ready.test-helper.js";
 import { defaultTuiTheme } from "./tui/theme.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
 import type { TuiApprovalDecision, TuiApprovalRequest } from "./tui/types.js";
@@ -21,7 +22,7 @@ beforeEach(async () => {
   vi.stubGlobal("fetch", async () => { throw new Error("AS3: network forbidden"); });
 });
 afterEach(async () => {
-  cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs();
+  cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs();
   await rm(directory, { recursive: true, force: true });
 });
 
@@ -55,12 +56,13 @@ async function writeRequest(id: string, content: string, current?: string): Prom
 }
 function mount(request: TuiApprovalRequest, columns: number, rows: number) {
   const decisions: TuiApprovalDecision[] = [];
+  ownPromptTime();
   const element = (width: number, height: number) => <ApprovalOverlay theme={defaultTuiTheme}
     request={request} columns={width} rows={height} onDecide={(decision) => { decisions.push(decision); }} />;
   const view = render(element(columns, rows));
   return { ...view, decisions, resize: (width: number, height: number) => view.rerender(element(width, height)) };
 }
-function arm() { vi.spyOn(Date, "now").mockReturnValue(Date.now() + 2_000); }
+function arm() { vi.advanceTimersByTime(2_000); }
 
 // Feed the actual Ink frame to a terminal at the card's available viewport size.
 // Count only terminal cells still on screen, never scrollback or raw string.length.

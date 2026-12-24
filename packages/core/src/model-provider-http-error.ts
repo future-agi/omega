@@ -20,11 +20,29 @@ export function isRetryableHttpStatus(status: number): boolean {
 }
 
 /** A 429 that waiting cannot cure: the account is out of quota or credit, not briefly over a rate. */
-const SPENT_QUOTA = /insufficient[_ ]quota|exceeded your current quota|plan and billing|out of credits?|insufficient (?:credits?|balance|funds)|can only afford|payment required/i;
+const SPENT_QUOTA = /insufficient[_ ]quota|out of credits?|insufficient (?:credits?|balance|funds)|can only afford|payment required|credit balance is too low|billing[_ ](?:hard[_ ]limit|not[_ ]active)|exceeded[_ ]current[_ ]quota|used all available credits|monthly spending limit/i;
+/** Gemini says this of its limit per minute too: with a wait of at most five minutes and no day named, it passes. */
+const UNCLEAR_QUOTA = /exceeded your current quota|plan and billing/i;
+const PER_DAY = /per[ _-]?(?:day|week|month)/i;
+const SHORT_WAIT_MS = 5 * 60 * 1000;
+function isSpentQuota(message: string, retryAfterMs: number | undefined): boolean {
+  if (SPENT_QUOTA.test(message)) return true;
+  const passes = retryAfterMs !== undefined && retryAfterMs <= SHORT_WAIT_MS && !PER_DAY.test(message);
+  return UNCLEAR_QUOTA.test(message) && !passes;
+}
 
 /** Header-derived dispatch state. A missing field on an explicit metadata object is unknown. */
 export interface ModelProviderDispatchMetadata {
   readonly dispatched: true | false | "unknown";
+}
+
+/** Value-free allowance evidence captured from provider response headers. */
+export interface ModelProviderRateLimitMetadata {
+  readonly limitRequests?: number;
+  readonly remainingRequests?: number;
+  readonly limitTokens?: number;
+  readonly remainingTokens?: number;
+  readonly resetAtMs?: number;
 }
 
 /** A model provider's non-2xx answer. */
@@ -42,6 +60,8 @@ export class ModelProviderHttpError extends Error {
   declare readonly admissionRefusal?: GatewayAdmissionRefusal;
   /** Present only for a captured one-key response; never inferred from body metadata or generic provider headers. */
   declare readonly gatewayEvidence?: OneKeyGatewayEvidence;
+  /** Value-free allowance/reset evidence captured from provider response headers. */
+  declare readonly rateLimit?: ModelProviderRateLimitMetadata;
   constructor(
     message: string,
     readonly status: number,
@@ -52,10 +72,12 @@ export class ModelProviderHttpError extends Error {
     /** Typed identity decoded from the HTTP body, never inferred from the message. */
     admissionRefusal?: GatewayAdmissionRefusal,
     gatewayEvidence?: OneKeyGatewayEvidence,
-    dispatchMetadata?: ModelProviderDispatchMetadata
+    dispatchMetadata?: ModelProviderDispatchMetadata,
+    rateLimit?: ModelProviderRateLimitMetadata
   ) {
     super(message);
     withOneKeyGatewayEvidence(this, gatewayEvidence);
+    if (rateLimit !== undefined) this.rateLimit = Object.freeze({ ...rateLimit });
     const dispatched = gatewayEvidence?.dispatched ?? dispatchMetadata?.dispatched;
     if (dispatched !== undefined) {
       Object.defineProperty(this, "metadata", {
@@ -65,7 +87,7 @@ export class ModelProviderHttpError extends Error {
     }
     const identity = readGatewayAdmissionRefusal(admissionRefusal);
     if (identity !== undefined && identity.httpStatus === status) this.admissionRefusal = Object.freeze(identity);
-    this.refused = isRetryableHttpStatus(status) && !(status === 429 && SPENT_QUOTA.test(message));
+    this.refused = isRetryableHttpStatus(status) && !(status === 429 && isSpentQuota(message, retryAfterMs));
   }
 }
 
@@ -126,13 +148,16 @@ export async function modelProviderHttpError(providerId: string, response: Respo
   let bodyCut = false; const body = maskSentBearerTokens(await response.text().catch(() => { bodyCut = true; return ""; })); // a reply that quotes a Vertex bearer token shows it masked (vertex-token-guard.ts)
   const retryAfterMs = retryAfterMsFromHeaders(response.headers);
   const errorType = response.headers.get("x-amzn-errortype")?.split(":")[0] || undefined;
+  const rateLimit = modelProviderRateLimitFromHeaders(response.headers, Date.now(), retryAfterMs);
   return withAnswerBodyCut(bodyCut, new ModelProviderHttpError(
     `Model provider ${providerId} failed: ${response.status} ${detail}${body}`,
     response.status,
     retryAfterMs,
     errorType,
     parseGatewayAdmissionRefusal(response.status, body),
-    gatewayEvidence
+    gatewayEvidence,
+    undefined,
+    rateLimit
   ));
 }
 
@@ -160,6 +185,72 @@ export function retryAfterMsFromHeaders(headers: Headers, now: number = Date.now
   });
   // Which limit tripped is unknown, so wait for the soonest reset: if that was not the one, the next 429 asks again.
   return resets.length > 0 ? Math.min(...resets) : undefined;
+}
+
+/** Capture only numeric allowance headers and reset timestamps; response bodies remain untrusted text. */
+export function modelProviderRateLimitFromHeaders(
+  headers: Headers,
+  now: number = Date.now(),
+  retryAfterMs: number | undefined = retryAfterMsFromHeaders(headers, now)
+): ModelProviderRateLimitMetadata | undefined {
+  const numberHeader = (names: readonly string[]): number | undefined => {
+    for (const name of names) {
+      const value = headers.get(name);
+      if (value === null || value.trim() === "") continue;
+      const parsed = Number(value);
+      if (Number.isFinite(parsed) && parsed >= 0) return parsed;
+    }
+    return undefined;
+  };
+  const limitRequests = numberHeader([
+    "x-ratelimit-limit-requests",
+    "anthropic-ratelimit-requests-limit",
+    "x-ratelimit-limit"
+  ]);
+  const remainingRequests = numberHeader([
+    "x-ratelimit-remaining-requests",
+    "anthropic-ratelimit-requests-remaining",
+    "x-ratelimit-remaining"
+  ]);
+  const limitTokens = numberHeader([
+    "x-ratelimit-limit-tokens",
+    "anthropic-ratelimit-tokens-limit"
+  ]);
+  const remainingTokens = numberHeader([
+    "x-ratelimit-remaining-tokens",
+    "anthropic-ratelimit-tokens-remaining"
+  ]);
+  const resetAtMs = resetAtMsFromHeaders(headers, now, retryAfterMs);
+  if (limitRequests === undefined && remainingRequests === undefined && limitTokens === undefined && remainingTokens === undefined && resetAtMs === undefined) {
+    return undefined;
+  }
+  return {
+    ...(limitRequests !== undefined ? { limitRequests } : {}),
+    ...(remainingRequests !== undefined ? { remainingRequests } : {}),
+    ...(limitTokens !== undefined ? { limitTokens } : {}),
+    ...(remainingTokens !== undefined ? { remainingTokens } : {}),
+    ...(resetAtMs !== undefined ? { resetAtMs } : {})
+  };
+}
+
+function resetAtMsFromHeaders(headers: Headers, now: number, retryAfterMs: number | undefined): number | undefined {
+  for (const name of [
+    "anthropic-ratelimit-requests-reset",
+    "anthropic-ratelimit-tokens-reset",
+    "x-ratelimit-reset-at",
+    "x-ratelimit-reset-requests",
+    "x-ratelimit-reset-tokens"
+  ]) {
+    const value = headers.get(name);
+    if (value === null || value.trim() === "") continue;
+    const seconds = Number(value);
+    if (Number.isFinite(seconds) && seconds >= 0) return seconds > 10_000_000_000 ? seconds : now + seconds * 1000;
+    const duration = durationMs(value);
+    if (duration !== undefined) return now + duration;
+    const date = Date.parse(value);
+    if (Number.isFinite(date)) return date;
+  }
+  return retryAfterMs !== undefined ? now + retryAfterMs : undefined;
 }
 
 function durationMs(value: string): number | undefined {

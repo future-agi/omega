@@ -571,7 +571,11 @@ interface DreamRollbackStorePatch {
         readonly userId?: string;
     };
     // (undocumented)
+    readonly deleteAfterSha256?: Readonly<Record<string, string>>;
+    // (undocumented)
     readonly deleteIds: readonly string[];
+    // (undocumented)
+    readonly erasuresOfDream?: Readonly<Record<string, number>>;
     // (undocumented)
     readonly restorePurged: readonly MemoryRecord[];
     // (undocumented)
@@ -766,7 +770,7 @@ export interface FileMemoryStore extends MemoryTombstoneStore {
 }
 
 // @public
-export interface FileMemoryStoreOptions extends MemoryStoreEmbeddingOptions {
+export interface FileMemoryStoreOptions extends MemoryStoreEmbeddingOptions, MemoryAutomaticRecordOptions {
     readonly encryption?: FileMemoryEncryption;
     readonly migratePlaintext?: boolean;
 }
@@ -995,7 +999,7 @@ export class InMemoryMemoryConsolidationRollbackApplyStore implements MemoryCons
     save(result: MemoryConsolidationRollbackApplyResult): Promise<MemoryConsolidationRollbackApplyResult>;
 }
 
-// @public (undocumented)
+// @public
 export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableStateImporter {
     // (undocumented)
     [MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL](patch: DreamRollbackStorePatch): Promise<{
@@ -1075,7 +1079,7 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
     vectorSearch(request: MemoryVectorSearchRequest): Promise<MemoryVectorSearchResponse | undefined>;
 }
 
-// @public
+// @public (undocumented)
 export interface InMemoryMemoryStore extends MemoryTombstoneStore {
 }
 
@@ -1254,6 +1258,12 @@ interface MemoryAsOf {
 
 // @public
 export function memoryAuditedDeleteCall(options: MemoryDeleteOptions | undefined, tenancy?: MemoryTenancy, id?: unknown): MemoryDeleteCall;
+
+// @public
+export interface MemoryAutomaticRecordOptions {
+    readonly automaticRecordLimit?: number;
+    readonly automaticRecordLogText?: boolean;
+}
 
 // @public
 export interface MemoryBlock {

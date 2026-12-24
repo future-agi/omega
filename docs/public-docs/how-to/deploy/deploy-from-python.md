@@ -17,7 +17,7 @@ Create, read and roll back deployments from Python, and choose their region, wit
 
 ## Before you start
 
-- Python 3.10 or newer with the client installed from a checkout: `pip install ./sdks/python/omega_client`. From PyPI, use `omega-client` 1.9.3 or newer, which applies the upload rules below.
+- Python 3.10 or newer with the client installed from a checkout: `pip install ./sdks/python/omega_client`. From PyPI, use `omega-client` 1.10.0 or newer, which applies the upload rules below.
 - A control plane URL and workspace token, read here from `CONTROL_PLANE` and `OMEGA_CONTROL_PLANE_TOKEN`.
 - A project folder that `omega deploy` accepts.
 
@@ -60,7 +60,7 @@ def deploy_folder(client, name, folder, save_access_token, poll_seconds=2.0):
 
 `create_from_directory` bundles the folder as the JavaScript bundler does, then sends one create. It leaves out local state (`.omega`), installed dependencies (`node_modules`, `.venv`), build output (`dist`), version control, files that commonly hold secrets (`.env`, keys, `secrets/`), the dotenv file `langgraph.json` names, and what `.dockerignore` and `.omegaignore` list. It logs those names as a warning; `bundle_project(folder).excluded` adds each reason.
 
-A file whose text looks like a private key, a provider key or a connection URI with a password raises `BundleError` before any request, as `omega deploy` refuses it. A placeholder password, such as `{pw}` or `${PW}`, is no secret. `*.example`, `*.sample` and `*.template` files are not checked; `allow_secret_files=["tests/fixture.txt"]` skips the files it names.
+A file whose text looks like a private key, a provider key or a connection URI with a password raises `BundleError` before any request, as in `omega deploy`. A placeholder password, such as `{pw}` or `${PW}`, is no secret. `*.example`, `*.sample` and `*.template` files are not checked; `allow_secret_files=["tests/fixture.txt"]` skips the files it names.
 
 Poll `get` until the status is `live` or `failed`. A new deployment's access token goes only to `on_access_token(token, deployment_id)`.
 
@@ -164,7 +164,7 @@ Messages do not repeat the token or the server's text; `endpoint` is set only wh
 
 <details><summary>Source</summary>
 
-The client's constructor and region selection: `sdks/python/omega_client/src/omega_client/deployments.py:235-261`, with the map's checks at `sdks/python/omega_client/src/omega_client/deployments.py:85-111`. Create, its access token and `create_from_directory`: `sdks/python/omega_client/src/omega_client/deployments.py:278-305`. `list`, `get` and `revisions`: `sdks/python/omega_client/src/omega_client/deployments.py:263-276`, `sdks/python/omega_client/src/omega_client/deployments.py:307-309`. The fenced rollback and its key: `sdks/python/omega_client/src/omega_client/deployments.py:311-330`. `delete` and `logs`: `sdks/python/omega_client/src/omega_client/deployments.py:332-359`. Refusal facts and messages: `sdks/python/omega_client/src/omega_client/deployments.py:66-83`, `sdks/python/omega_client/src/omega_client/deployments.py:417-428`. The bundler and its limits: `sdks/python/omega_client/src/omega_client/bundle.py:313-383`. What it leaves out by name: `sdks/python/omega_client/src/omega_client/bundle.py:32-85`; by the `langgraph.json` `env` file: `sdks/python/omega_client/src/omega_client/bundle.py:104-129`; by the ignore files: `sdks/python/omega_client/src/omega_client/bundle.py:223-263`. The check of a file's text: `sdks/python/omega_client/src/omega_client/bundle.py:138-185`.
+The client's constructor and region selection: `sdks/python/omega_client/src/omega_client/deployments.py:235-261`, with the map's checks at `sdks/python/omega_client/src/omega_client/deployments.py:85-111`. Create, its access token and `create_from_directory`: `sdks/python/omega_client/src/omega_client/deployments.py:278-305`. `list`, `get` and `revisions`: `sdks/python/omega_client/src/omega_client/deployments.py:263-276`, `sdks/python/omega_client/src/omega_client/deployments.py:307-309`. The fenced rollback and its key: `sdks/python/omega_client/src/omega_client/deployments.py:311-330`. `delete` and `logs`: `sdks/python/omega_client/src/omega_client/deployments.py:332-359`. Refusal facts and messages: `sdks/python/omega_client/src/omega_client/deployments.py:66-83`, `sdks/python/omega_client/src/omega_client/deployments.py:417-428`. The bundler and its limits: `sdks/python/omega_client/src/omega_client/bundle.py:367-437`. What it leaves out by name: `sdks/python/omega_client/src/omega_client/bundle.py:32-81`; by the `langgraph.json` `env` file: `sdks/python/omega_client/src/omega_client/bundle.py:100-125`; by the ignore files: `sdks/python/omega_client/src/omega_client/bundle.py:276-317`. The check of a file's text: `sdks/python/omega_client/src/omega_client/bundle.py:149-205`.
 
 </details>
 
@@ -191,7 +191,7 @@ node scripts/docs/run-snippets.mjs --only deploy-from-python
 ## If something goes wrong
 
 - **`invalid_request` before any request.** A malformed URL, token, timeout, region or map, or a region missing from the map; the message names which.
-- **`BundleError`.** A symbolic link, an empty folder, over 20,000 files or 100 MB, a `langgraph.json` that cannot be read as JSON, or a file that appears to hold a secret: move it out and name it in `secret_refs`, or allow the file.
+- **`BundleError`.** A symbolic link, an empty folder, over 20,000 files or 100 MB, an unreadable `langgraph.json` or ignore pattern, or a file that appears to hold a secret: move it out and name it in `secret_refs`, or allow the file.
 - **`revision_conflict`.** Another revision went live, or the target did not serve; read again first.
 - **`deployment_busy`.** Another change is running; try again shortly.
 - **`wrong_region`.** That region's mapped endpoint serves another; check `error.endpoint` before mapping it.

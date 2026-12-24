@@ -337,7 +337,7 @@ Recorded on 2026-10-06 (Ollama 0.32.0, `qwen2.5:0.5b`):
 
 <!-- /fields -->
 
-`OllamaChatProviderOptions.firstByteTimeoutMs` and `streamIdleTimeoutMs` bound a streamed answer. `firstByteTimeoutMs` aborts the call when no byte of the answer body has arrived that many milliseconds after the request was sent (60,000 by default, 300,000 on a local route); `streamIdleTimeoutMs` aborts it when the body goes silent for that long (180,000 by default, 300,000 on a local route). A stream that keeps sending bytes, however slowly, is not stalled. Set either to `0` to turn it off. When the option is absent the provider reads `OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS` or `OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS`. The first stall is retried once; a second fails the call with `MODEL_STREAM_STALLED`.
+`firstByteTimeoutMs` limits the wait for the first streamed answer byte and `streamIdleTimeoutMs` the silence between streamed answer bytes, both in milliseconds. A hosted endpoint gets 60 seconds to the first byte and 180 seconds of silence, and a local endpoint defaults each to 300 seconds; `0` turns a limit off. A run sends a stalled call once more before it fails. Set the limits higher for a slow model, or lower to give up sooner.
 
 - **`model`** is sent as you write it; a name the server has not pulled fails with Ollama's `404`.
 - **`id`** is `ollama/<model>` unless you set it. An agent names the provider by it.

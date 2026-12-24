@@ -38,6 +38,7 @@
  * rather than one string per token — the vocabulary of a memory log is far smaller than its length.
  */
 
+import { cutEnd } from "./cut-end.js";
 import type { MemoryEntityKind } from "./types.js";
 
 /**
@@ -87,7 +88,7 @@ export interface MemoryEntityResolver {
 export function resolutionTokens(text: string): string[] {
   const tokens: string[] = [];
   for (const raw of text.toLowerCase().split(/\s+/)) {
-    const token = raw.replace(/^[^a-z0-9_./:-]+/, "").replace(/[^a-z0-9_./:-]+$/, "");
+    const token = cutEnd(raw.replace(/^[^a-z0-9_./:-]+/, ""), /[^a-z0-9_./:-]/);
     if (token.length > 0) {
       tokens.push(token);
     }

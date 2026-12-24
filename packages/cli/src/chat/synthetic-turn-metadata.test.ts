@@ -20,6 +20,9 @@ import {
   type MonitorThresholds
 } from "@omega/core";
 import { chatCommand } from "../chat-command.js";
+import { COMPACT_SUMMARY_HEADER } from "./auto-compaction.js";
+import { CHAT_TRANSCRIPT_METADATA_KEY, restoreTranscript } from "./session-controls.js";
+import { COMPACTED_TURNS_METADATA_KEY, countTranscriptTurns } from "./transcript-turns.js";
 import { buildAutomaticContinuationContext } from "./tui/live-controller.js";
 
 const COMPACT_TRANSCRIPT_HEADER = "Older turns (reference material):";
@@ -151,6 +154,60 @@ describe("CLI synthetic user rows carry omegaSyntheticTurn metadata", () => {
     });
     expect(textOf(seen[0]?.messages[1])).toBe(`[ANCHOR:GOAL] ${FIRST_REAL_REQUEST}`);
   }, 60_000);
+
+  it("sends the summary first when a compacted chat is reopened, also after a second compaction", async () => {
+    const provider = new CompactCaptureProvider();
+    const sessionStore = new InMemoryDurableRunStore();
+    const buffer: string[] = [];
+    const open = async (lines: readonly string[]): Promise<void> => {
+      await chatCommand(["--no-tui", "--no-auto-compact", "--model", provider.id, "--session", "reopened-compact"], {
+        stdout: { write(value: string) { buffer.push(value); return true; } },
+        provider,
+        isTty: false,
+        workspace,
+        memory: new InMemoryMemoryStore(),
+        sessionStore,
+        env: { OMEGA_HOME: workspace },
+        stdin: scripted([...lines, "/exit"])
+      });
+    };
+    // The context manager keeps the first conversation turn as the goal when it leaves older turns out.
+    const expectSummaryKept = (): void => {
+      const messages = provider.turnRequests.at(-1)!.messages;
+      expect(textOf(messages[1]), buffer.join("")).toContain("[ANCHOR:GOAL] [Earlier conversation summary");
+      const rows = messages.filter((message) => textOf(message).startsWith("[Earlier conversation summary"));
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.metadata?.omegaSyntheticTurn).toBeUndefined();
+    };
+
+    await open([...TURNS, "/compact --keep-recent 2", "cobalt after"]);
+    await open(["cobalt reopened"]);
+    expectSummaryKept();
+    await open([...TURNS, "/compact --keep-recent 2"]);
+    await open(["cobalt reopened again"]);
+    expectSummaryKept();
+  }, 60_000);
+
+  it("restores a saved summary without its mark and keeps the marks of a carried brief and steering", () => {
+    const summary = `${COMPACT_SUMMARY_HEADER}\nSynthetic summary of the cobalt turns.`;
+    const later = [{ role: "user", content: "cobalt after" }, { role: "assistant", content: "ok" }];
+    const restore = (rows: readonly Record<string, string | number>[]): Message[] =>
+      restoreTranscript({ metadata: { [CHAT_TRANSCRIPT_METADATA_KEY]: rows } } as unknown as Parameters<typeof restoreTranscript>[0]);
+
+    const marked = restore([{ role: "user", content: summary, compactedTurns: 7, synthetic: "compact-summary" }, ...later]);
+    // The same chat as a version that did not save the mark wrote it.
+    const unmarked = restore([{ role: "user", content: summary, compactedTurns: 7 }, ...later]);
+    expect(marked).toEqual(unmarked);
+    expect(marked[0]!.metadata).toEqual({ [COMPACTED_TURNS_METADATA_KEY]: 7 });
+    expect(countTranscriptTurns(marked)).toMatchObject({ live: 1, summarized: 7 });
+
+    const others = restore([
+      { role: "user", content: "Brief of the previous chat.", synthetic: "new-carry" },
+      { role: "user", content: "[tool convergence guard]\nStop.", synthetic: "steering" },
+      ...later
+    ]);
+    expect(others.map((message) => message.metadata?.omegaSyntheticTurn)).toEqual(["new-carry", "steering", undefined, undefined]);
+  });
 
   it("preserves steering metadata through continuation history so a fresh start drops steering rows", async () => {
     const steeringRow: Message = {

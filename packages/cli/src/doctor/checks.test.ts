@@ -12,6 +12,7 @@ import {
   checkMcpConfig,
   checkMcpPlaceholders,
   checkNodeVersion,
+  checkWindowsPrerequisites,
   checkUpdateCache,
   checkUserConfigFile,
   runDoctorChecks,
@@ -36,6 +37,35 @@ describe("checkNodeVersion (floor 22.18.0, matching the installer)", () => {
   });
   it("warns on an unparseable version", () => {
     expect(checkNodeVersion("weird").status).toBe("warn");
+  });
+});
+
+describe("checkWindowsPrerequisites", () => {
+  const bash = { executable: "bash" };
+  const noBash = { error: "bash was not found", fixHint: "install Git for Windows" };
+  it("has no row away from Windows", () => {
+    for (const platform of ["linux", "darwin", undefined] as const) expect(checkWindowsPrerequisites(platform, () => false, noBash)).toBeUndefined();
+  });
+  it("passes when git is on PATH and chat finds a bash, on PATH or not", () => {
+    const row = checkWindowsPrerequisites("win32", (command) => command === "git", bash);
+    expect(row).toMatchObject({ status: "ok", measured: "Git and bash found" });
+  });
+  it("warns, and does not fail, when chat finds no bash", () => {
+    const row = checkWindowsPrerequisites("win32", (command) => command === "git", noBash);
+    expect(row).toMatchObject({ status: "warn", measured: "bash was not found, so chat cannot run command lines", fixHint: "install Git for Windows" });
+  });
+  it("warns when git, or both, are missing", () => {
+    expect(checkWindowsPrerequisites("win32", () => false, bash)).toMatchObject({ status: "warn", measured: "Git is not on PATH" });
+    const none = checkWindowsPrerequisites("win32", () => false, noBash);
+    expect(none?.status).toBe("warn");
+    expect(none?.measured).toContain("Git is not on PATH either");
+  });
+  it("reports the shell that OMEGA_SHELL names instead of bash", () => {
+    const executable = "D:\\tools\\bash.exe";
+    expect(checkWindowsPrerequisites("win32", (command) => command === "git", { executable })).toMatchObject({ status: "ok", measured: `Git and ${executable} found` });
+    expect(checkWindowsPrerequisites("win32", () => false, { executable })).toMatchObject({ status: "warn", measured: "Git is not on PATH" });
+    const refused = checkWindowsPrerequisites("win32", () => true, { error: "OMEGA_SHELL is pwsh, which is not bash or zsh", fixHint: "unset OMEGA_SHELL" });
+    expect(refused).toMatchObject({ status: "warn", measured: "OMEGA_SHELL is pwsh, which is not bash or zsh, so chat cannot run command lines", fixHint: "unset OMEGA_SHELL" });
   });
 });
 
@@ -82,6 +112,15 @@ describe("checkCredentials", () => {
     expect(checkCredentials([], ["openai"]).measured).toBe(
       "key found: openai (API-key env var, not stored), not checked with openai. Check it: omega provider check openai/gpt-6.2-sol --live"
     );
+  });
+  it("fails when a secondary credential store cannot be read", () => {
+    const result = checkCredentials([], [], undefined, [{
+      path: "/tmp/providers.json",
+      file: { exists: true, parseError: "invalid JSON" }
+    }]);
+    expect(result.status).toBe("fail");
+    expect(result.measured).toContain("/tmp/providers.json");
+    expect(result.fixCommand).toBe("omega login");
   });
   it("two vendors: not checked with either, and the check names the first one --live checks", () => {
     expect(checkCredentials(["google", "anthropic"]).measured).toBe(
@@ -211,10 +250,14 @@ describe("runDoctorChecks (the registry)", () => {
     updateCacheFile: { exists: false },
     mcp: { projectDeclared: 0 },
     commandOnPath: () => true,
+    shell: { executable: "bash" },
     now: 0
   };
   it("emits exactly DOCTOR_CHECK_IDS, in order — the contract both doctors share", () => {
-    expect(runDoctorChecks(ctx).map((r) => r.id)).toEqual([...DOCTOR_CHECK_IDS]);
+    expect(runDoctorChecks({ ...ctx, platform: "win32" }).map((r) => r.id)).toEqual([...DOCTOR_CHECK_IDS]);
+    for (const platform of ["linux", "darwin"] as const) {
+      expect(runDoctorChecks({ ...ctx, platform }).map((r) => r.id)).toEqual(DOCTOR_CHECK_IDS.filter((id) => id !== "windows-prerequisites"));
+    }
   });
   it("every result belongs to a known group, ordered core→model→mcp→project", () => {
     const groups = runDoctorChecks(ctx).map((r) => r.group);

@@ -13,6 +13,9 @@ const RELEASE = ["release"];
 
 export const OPTION_SOURCES: readonly OptionSource[] = [
   // Inputs the reader writes.
+  { options: ["--events-file"], families: ["receipt"], authored: "a session events JSON file whose commands, egress, approvals and models the receipt records; defaults to .omega/session-events.json" },
+  { options: ["--mcp-file"], families: ["receipt"], authored: "an MCP server config file to digest into the receipt; repeatable (OMEGA_RECEIPT_MCP_FILES)" },
+  { options: ["--skill-file"], families: ["receipt"], authored: "a skill file to digest into the receipt; repeatable (OMEGA_RECEIPT_SKILL_FILES)" },
   { options: ["--definition"], families: ["export"], authored: "an omega-agent.json manifest exported from a workspace agent archive" },
   { options: ["--out"], families: ["export"], authored: "an absent or empty output directory with existing non-symlink parents" },
   { options: ["--json"], families: ["export"], authored: "a request for machine-readable output paths and keyless model status" },
@@ -270,6 +273,8 @@ export const OPTION_SOURCES: readonly OptionSource[] = [
   { options: ["--openapi"], families: ["schema"], authored: "an OpenAPI document for the generated clients" },
   { options: ["--receipt"], families: ["workflow"], authored: "a dispatch-policy promotion receipt (save also builds one from flags)" },
   { options: ["--roster", "--roles"], families: ["society"], authored: "a society's candidate roster and its named roles (JSON arrays)" },
+  { options: ["--goal-file"], families: ["society"], authored: "run: the goal as a text file, for one too long for --goal; not empty, and not together with --goal" },
+  { options: ["--copies-dir"], families: ["society"], authored: "run with --member-copies: the folder the run's copies are made in; a folder in the workspace has to be inside its .omega" },
   { options: ["--fitness", "--current"], families: ["society"], authored: "agent-task fitness records and the allocation in force (JSON)" },
   {
     options: ["--release-artifact"],
@@ -326,6 +331,7 @@ export const OPTION_SOURCES: readonly OptionSource[] = [
     gate: "each release's online-eval window, which the worker reports ready or blocked (the same as --gate-promotion)"
   },
   { options: ["--token-file"], families: ["serve", "dev"], output: "this start's access token, removed on exit" },
+  { options: ["--atif-path"], families: ["chat"], output: "the chat's ATIF-v1.8 trajectory, one JSON file rewritten as the chat goes on" },
   { options: ["--tunnel"], families: ["dev"], authored: "explicit opt-in to a public HTTPS cloudflared quick tunnel; the Studio key is still required" },
 
   // The file omega serve token writes and reads again: created (0600) when missing, read when reused; only its sha256
@@ -336,6 +342,10 @@ export const OPTION_SOURCES: readonly OptionSource[] = [
   { options: ["--memory-store"], writtenBy: ["memory put", "chat"] },
   { options: ["--session-store"], writtenBy: ["chat"] },
   { options: ["--worktree"], families: ["chat"], authored: "a worktree name (letters, digits, dot, dash or underscore): the chat starts in <repo>/.omega/worktrees/<name> on branch omega/worktree/<name>, made on first use and reopened after" },
+  { options: ["--image"], families: ["chat"], authored: "a local PNG, JPEG, GIF or WebP file sent with the first message; repeat for more images" },
+  { options: ["--attach"], families: ["chat"], authored: "a local text or document file sent with the first message; repeat for more files" },
+  { options: ["--tls-cert"], families: ["web"], authored: "a PEM certificate file for direct HTTPS, given together with --tls-key" },
+  { options: ["--tls-key"], families: ["web"], authored: "the PEM private key file for the --tls-cert certificate" },
   { options: ["--from"], families: ["sessions"], authored: "import: claude-code or codex, the coding-agent CLI whose local session files are read; they are never changed" },
   { options: ["--all"], families: ["sessions"], authored: "import: import every session found, not only the ones that ran in this folder" },
   { options: ["--dry-run"], families: ["sessions"], authored: "import: list what would be imported and write nothing" },
@@ -628,7 +638,6 @@ export const OPTION_SOURCES: readonly OptionSource[] = [
   { options: ["--token-file"], families: ["fleet"], authored: "a file containing an authentication token" },
   { options: ["--markdown"], families: ["fleet"], authored: "a Markdown agent specification file" },
   { options: ["--payload-file"], families: ["fleet"], authored: "a JSON payload file for fleet trigger" },
-  { options: ["--atif-path"], families: ["chat"], output: "the ATIF-v1.6 trajectory.json file this chat session writes (or OMEGA_ATIF_PATH)" },
   { options: ["--output-schema"], families: ["chat"], authored: "a JSON Schema file for structured chat output" },
   { options: ["--dockerfile"], families: ["sandbox"], authored: "a Dockerfile for the sandbox image" },
   { options: ["--allow-secret-file"], families: ["deploy"], authored: "an allowlist file for deploy secret scanning" },

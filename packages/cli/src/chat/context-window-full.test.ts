@@ -31,6 +31,7 @@ const OTHER = [
 const screen = (message: string): string => {
   let out = "";
   const io = {
+    isTty: true,
     stdout: { write: (text: string) => ((out += text), true) },
     stderr: { write: () => true },
   };

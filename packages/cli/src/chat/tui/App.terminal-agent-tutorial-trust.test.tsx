@@ -16,6 +16,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createMockTuiController } from "./mock-controller.js";
+import { promptTakesEnter } from "./prompt-ready.test-helper.js";
 import type { ChatTuiController, TuiStatus } from "./types.js";
 import { buildTrustCeremony, directoryTrustStorePath } from "../directory-trust.js";
 
@@ -44,6 +45,8 @@ const STATUS: TuiStatus = {
 
 /** The bytes a terminal sends for each key the page names. */
 const KEY_BYTES: Record<string, string> = { "↑": "\x1b[A", Space: " ", Enter: "\r" };
+/** What the card shows once it has taken a key. */
+const KEY_SHOWS: Record<string, string> = { "↑": "❯ trust this directory", Space: "[x] remember (space)" };
 
 const flat = (frame: string | undefined): string => (frame ?? "").replace(/[│╭╮╰╯─]/gu, " ").replace(/\s+/gu, " ").trim();
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -82,13 +85,15 @@ async function pressOnLaunchCard(keys: readonly string[]): Promise<Array<{ decis
       trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
   );
   await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
-  // A person reads the card first; Space toggles remember only once the card has been up 600 ms (consent rule 9).
-  await sleep(650);
+  // A person reads the card first; Space and Enter count only once the card could be read (consent rules 9 and 10).
+  await promptTakesEnter();
   for (const key of keys) {
     const bytes = KEY_BYTES[key];
     expect(bytes, `a key the page names: ${key}`).toBeDefined();
     stdin.write(bytes!);
-    await sleep(60);
+    const shows = KEY_SHOWS[key];
+    if (shows !== undefined) await vi.waitFor(() => expect(flat(lastFrame())).toContain(shows), { timeout: 4_000 });
+    await sleep(50); // the next key comes after the frame that shows this one
   }
   await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/trust check/i));
   await sleep(50);

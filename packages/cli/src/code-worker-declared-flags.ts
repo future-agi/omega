@@ -82,7 +82,7 @@ export const CODE_WORKER_DECLARED_FLAGS: ReadonlySet<string> = new Set(
 --require-terminal-cockpit --require-terminal-repl --require-top5-benchmark-ready --require-worker-pool-eval-ready
 --require-worker-recovery-execution-ready --require-worker-recovery-ready --require-worker-supervisor-pool-eval
 --require-working-prototype-ready --responses-api --resume-interactive-session --resume-session-record
---resume-worker-session --reuse --reviewer --reviewer-id --role --runbook --runtime-session-orchestration-receipt
+--resume-worker-session --retry-window --reuse --reviewer --reviewer-id --role --runbook --runtime-session-orchestration-receipt
 --sandbox-root --save-case-file --save-interactive-session --save-proof-record --save-recovery-record
 --save-repl-record --save-session-record --save-worker-session --scope --score-ladder-cycle-run-receipt
 --score-ladder-run-chain-receipt --score-loop-cycle-run-receipt --score-loop-repair-chain-receipt

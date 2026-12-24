@@ -26,7 +26,7 @@ import { CHAT_TRACE_SINK_MAX_EVENTS, perTurnTraceSink } from "../turn-trace-sink
 import { CHAT_CORE_TOOL_NAMES, resolveChatToolSurface, chatToolSurfaceVisibleTools } from "../tool-surface.js";
 import { createLiveTuiController, pushBoundedStructuredEdit, sliceBoundedStructuredEdits } from "./live-controller.js";
 import { applyTuiEvent, initialTuiState, MAX_SETTLED_TOOL_CARD_CHARS } from "./state.js";
-import { buildTranscriptEntries } from "./transcript-source.js";
+import { buildTranscriptEntries, pagerLines } from "./transcript-source.js";
 import { filesTouchedInDiffs, writerCardDiffs } from "./turn-summary.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage } from "./types.js";
 
@@ -52,6 +52,30 @@ function stubTool(name: string): ToolDefinition {
     },
     execute: async () => "ok"
   };
+}
+
+setFlagsFromString("--expose-gc");
+const collectGarbage = runInNewContext("gc") as () => void;
+const MAX_KEPT_BYTES_PER_TURN = 10_000;
+const MAX_LIVE_REQUESTS = 2;
+const MAX_RSS_GROWTH_BYTES = 50 * 1024 * 1024;
+
+/** Heap and buffer bytes still held once garbage is gone. Several passes: finalizers and weak references free in steps. */
+async function retainedBytes(): Promise<number> {
+  for (let pass = 0; pass < 3; pass += 1) {
+    collectGarbage();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  const { heapUsed, external } = process.memoryUsage();
+  return heapUsed + external;
+}
+
+/** Least-squares slope: what one more turn keeps. A single first-to-last difference would count warm-up as growth. */
+function bytesPerTurn(samples: readonly { readonly turn: number; readonly bytes: number }[]): number {
+  const turn = samples.reduce((sum, sample) => sum + sample.turn, 0) / samples.length;
+  const bytes = samples.reduce((sum, sample) => sum + sample.bytes, 0) / samples.length;
+  return samples.reduce((sum, sample) => sum + (sample.turn - turn) * (sample.bytes - bytes), 0)
+    / samples.reduce((sum, sample) => sum + (sample.turn - turn) ** 2, 0);
 }
 
 describe("TUI memory bounds, trivial-turn prompt budget, and TrajectDB user isolation", () => {
@@ -139,6 +163,38 @@ describe("TUI memory bounds, trivial-turn prompt budget, and TrajectDB user isol
       expect(msg.tool!.raw!.length).toBeLessThanOrEqual(MAX_SETTLED_TOOL_CARD_CHARS + 64);
       expect(msg.tool!.output).toContain("chars truncated");
     }
+  });
+
+  it("keeps the tail of long tool output in settled cards and the pager", () => {
+    let state = initialTuiState({
+      model: "gpt-4o-mini",
+      sandbox: true,
+      turn: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      costUsd: 0,
+      costPriced: false,
+      bgTasks: 0,
+      busy: false,
+      statusLabel: "ready"
+    });
+    const payload = `START OF LOG\n${"x".repeat(100_000)}\nERROR: boom`;
+    state = applyTuiEvent(state, {
+      type: "tool",
+      tool: { id: "tail-check", name: "shell", detail: "run tests", state: "ok", output: payload }
+    });
+    state = applyTuiEvent(state, { type: "streamEnd" });
+
+    const output = state.messages.find((message) => message.tool?.name === "shell")?.tool?.output;
+    expect(output).toBeDefined();
+    expect(output).toContain("START OF LOG");
+    expect(output).toContain("ERROR: boom");
+    expect(output).toContain("chars truncated");
+
+    const pager = pagerLines(buildTranscriptEntries(state.messages, undefined).entries, true)
+      .map((line) => line.text)
+      .join("\n");
+    expect(pager).toContain("ERROR: boom");
   });
 
   it("isolates TrajectDB trajectories strictly by userId and skips recall on trivial arithmetic prompts", async () => {
@@ -351,20 +407,30 @@ describe("live chat assembly regressions", () => {
     expect(Math.ceil(wireSizeChars(codingReq) / 4)).toBeLessThan(8_000);
   });
 
-  it("runs 200 trivial turns through live-controller and TUI state reducer with bounded memory (<50 MB growth), 1 call/turn, stable system prompt, <8k tokens, zero trivial memory searches, and restores coding tools", async () => {
+  it("keeps under 10 KB per turn after warm-up over 400 trivial turns through live-controller and TUI state reducer, 1 call/turn, stable system prompt, <8k tokens, zero trivial memory searches, and restores coding tools", async () => {
     const ws = mkdtempSync(path.join(tmpdir(), "omega-chat-soak-ws-"));
     const home = mkdtempSync(path.join(tmpdir(), "omega-chat-soak-home-"));
     createdWorkspaces.push(ws);
     createdHomes.push(home);
     execFileSync("git", ["-C", ws, "init", "--quiet"], { stdio: "ignore" });
 
-    const seen: ModelRequest[] = [];
+    // Only what the assertions read. A copy of every system prompt alone would add 9 KB a turn, more than the chat keeps.
+    const seen: { tools: string[]; tokens: number }[] = [];
+    const systemPrompts = new Map<number, string>();
+    const requests: WeakRef<ModelRequest>[] = [];
     const provider: ModelProvider = {
       id: "fixture",
       supports: ["text"],
       async generate(request) {
         if (request.agent.id !== CHAT_AGENT_ID) return { content: "VERDICT: CORRECT\n{}" };
-        seen.push(request);
+        requests.push(new WeakRef(request));
+        if (seen.length === 9 || seen.length === 399) {
+          systemPrompts.set(seen.length + 1, String(request.messages.find((m) => m.role === "system")?.content));
+        }
+        seen.push({
+          tools: request.tools.map((tool) => tool.name),
+          tokens: Math.ceil(wireSizeChars(request) / 4),
+        });
         return { content: "42" };
       },
       async *stream(request): AsyncIterable<ModelStreamEvent> {
@@ -418,47 +484,56 @@ describe("live chat assembly regressions", () => {
     await controller.start(handlers);
     controller.setWorkflowMode?.("direct");
 
-    // Retained memory after a full GC. RSS and un-collected heapUsed also count garbage and pages V8 or the
-    // allocator have not handed back, so they drift with GC timing and the runner, not with what is held.
-    setFlagsFromString("--expose-gc");
-    const collect = runInNewContext("gc") as () => void;
-    const retained = (): number => {
-      collect();
-      collect();
-      const mem = process.memoryUsage();
-      return mem.heapUsed + mem.external;
+    const runTurns = async (from: number, to: number, afterTurn?: () => void) => {
+      const samples = [{ turn: from - 1, bytes: await retainedBytes() }];
+      for (let i = from; i <= to; i += 1) {
+        const before = settledCount;
+        controller.submit(`Turn ${i}: what is ${i} + 1?`);
+        await vi.waitFor(() => expect(settledCount).toBeGreaterThan(before), { timeout: 10_000 });
+        afterTurn?.();
+        if (i % 25 === 0) samples.push({ turn: i, bytes: await retainedBytes() });
+      }
+      return bytesPerTurn(samples);
     };
-    const samples = new Map<number, number>();
-    for (let i = 1; i <= 200; i += 1) {
-      const before = settledCount;
-      controller.submit(`Turn ${i}: what is ${i} + 1?`);
-      await vi.waitFor(() => expect(settledCount).toBeGreaterThan(before), { timeout: 10_000 });
-      if (i === 1 || i === 200) samples.set(i, retained());
-    }
 
-    expect(seen).toHaveLength(200);
+    // The first turns load modules, compile code and fill the bounded caches. That levels off, so it is bounded but
+    // stays out of the slope.
+    await runTurns(1, 1);
+    const rssAfterFirstTurn = process.memoryUsage().rss;
+    await runTurns(2, 200);
+    const rssAfterWarmUp = process.memoryUsage().rss;
+    expect(rssAfterWarmUp - rssAfterFirstTurn).toBeLessThan(MAX_RSS_GROWTH_BYTES);
+    const kept = await runTurns(201, 400);
+    // The conversation itself measures 3.5 KB a turn; 8 KB more kept per turn is over the limit.
+    expect(kept).toBeLessThan(MAX_KEPT_BYTES_PER_TURN);
+    expect(process.memoryUsage().rss - rssAfterWarmUp).toBeLessThan(MAX_RSS_GROWTH_BYTES);
+    // Exact, whatever the size: a request (its messages and tool schemas) is garbage once its turn is over.
+    expect(requests.filter((request) => request.deref() !== undefined).length).toBeLessThanOrEqual(MAX_LIVE_REQUESTS);
+
+    expect(seen).toHaveLength(400);
     expect(searchSpy).not.toHaveBeenCalled();
-    const sys10 = String(seen[9]!.messages.find((m) => m.role === "system")?.content);
-    const sys200 = String(seen[199]!.messages.find((m) => m.role === "system")?.content);
-    expect(sys200.replace(/trajectdb=local\[\d+;/u, "trajectdb=local[N;")).toBe(
+    const [sys10, sys400] = [systemPrompts.get(10)!, systemPrompts.get(400)!];
+    expect(sys400.replace(/trajectdb=local\[\d+;/u, "trajectdb=local[N;")).toBe(
       sys10.replace(/trajectdb=local\[\d+;/u, "trajectdb=local[N;")
     );
-    expect(sys200.length).toBeLessThan(4_500);
-    for (const idx of [0, 99, 199]) {
-      expect(seen[idx]!.tools.map((tool) => tool.name)).toEqual(["tool_search"]);
-      expect(Math.ceil(wireSizeChars(seen[idx]!) / 4)).toBeLessThan(8_000);
+    expect(sys400.length).toBeLessThan(4_500);
+    for (const idx of [0, 99, 199, 399]) {
+      expect(seen[idx]!.tools).toEqual(["tool_search"]);
+      expect(seen[idx]!.tokens).toBeLessThan(8_000);
     }
 
-    const MAX_GROWTH_BYTES = 50 * 1024 * 1024;
-    expect(samples.get(200)! - samples.get(1)!).toBeLessThan(MAX_GROWTH_BYTES);
+    // The meter must see a leak: the same chat with 16 KB kept per turn is over the limit.
+    const planted: number[][] = [];
+    expect(await runTurns(401, 500, () => { planted.push(Array.from({ length: 2_048 }, (_, i) => i + 0.5)); })).toBeGreaterThan(MAX_KEPT_BYTES_PER_TURN);
+    expect(planted).toHaveLength(100);
 
     const beforeCoding = settledCount;
     controller.submit("Fix the off-by-one bug in src/range.ts");
     await vi.waitFor(() => expect(settledCount).toBeGreaterThan(beforeCoding), { timeout: 10_000 });
-    expect(seen[200]!.tools.map((tool) => tool.name)).toEqual(expect.arrayContaining(["file_read", "edit_file", "grep", "shell", "tool_search"]));
+    expect(seen[500]!.tools).toEqual(expect.arrayContaining(["file_read", "edit_file", "grep", "shell", "tool_search"]));
     expect(tuiState.streaming).toBe("");
     expect(tuiState.messages.length).toBeGreaterThan(0);
-  }, 120_000);
+  }, 300_000);
 
   it("keeps full core tools and instructions on confirmation replies after an assistant turn", () => {
     const tools = [...CHAT_CORE_TOOL_NAMES, "deferred_extra"].map((name) => stubTool(name));
@@ -482,6 +557,14 @@ describe("live chat assembly regressions", () => {
     const shaped = shapeChatToolSurfaceRequest(req, surface);
     expect(shaped.tools.map((tool) => tool.name)).toEqual(expect.arrayContaining(["file_read", "edit_file", "grep", "shell", "tool_search"]));
     expect(String(shaped.messages[0]?.content)).toContain("# How you work");
+  });
+
+  it("counts the bytes an undo entry keeps toward the size limit of the undo stack", () => {
+    const stack: Parameters<typeof pushBoundedStructuredEdit>[0] = [];
+    const entry = (name: string) => ({ path: name, before: "", after: "", beforeBytes: new Uint8Array(9 * 1024 * 1024) });
+    expect(pushBoundedStructuredEdit(stack, entry("a"))).toBe(0);
+    expect(pushBoundedStructuredEdit(stack, entry("b"))).toBe(1);
+    expect(stack.map((edit) => edit.path)).toEqual(["b"]);
   });
 
   it("preserves background-merge edit slices after the bounded structured undo stack trims past 100 entries", () => {

@@ -150,7 +150,7 @@ A tool name may hold only letters, digits, `_` and `-` on this API. The provider
 
 <details><summary>Source</summary>
 
-The route and its key variable: `packages/core/src/models.ts:7008-7009`, `packages/core/src/models.ts:7260-7261`. The request body and `stream_options`: `packages/core/src/models.ts:1629-1685`. Captured signatures, and sent back: `packages/core/src/models.ts:1325-1327`, `packages/core/src/models.ts:9158-9160`, `packages/core/src/models.ts:8189-8198`. Tool names: `packages/core/src/models.ts:8250-8270`.
+The route and its key variable: `packages/core/src/models.ts:6958-6959`, `packages/core/src/models.ts:7225-7226`. The request body and `stream_options`: `packages/core/src/models.ts:1654-1722`. Captured signatures, and sent back: `packages/core/src/models.ts:1345-1347`, `packages/core/src/models.ts:9185-9187`, `packages/core/src/models.ts:8216-8225`. Tool names: `packages/core/src/models.ts:8277-8297`.
 
 </details>
 
@@ -162,7 +162,7 @@ When a request fails for a missing signature, build the provider with `chatCompl
 
 <details><summary>Source</summary>
 
-Which calls carry a signature, and the fallback: `packages/core/src/models.ts:873-883`. The prefix route sets no fallback: `packages/core/src/models.ts:7282-7298`. Vertex AI turns it on: `packages/core/src/vertex-auth.ts:281-285`.
+Which calls carry a signature, and the fallback: `packages/core/src/models.ts:883-893`. The prefix route sets no fallback: `packages/core/src/models.ts:7247-7263`. Vertex AI turns it on: `packages/core/src/vertex-auth.ts:281-285`.
 
 </details>
 
@@ -196,7 +196,7 @@ GEMINI_API_KEY=<your key> node --import tsx --test examples/docs/integrations/mo
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `providerDefaults` | `ProviderDefaultsOptOut` \| `false` | No | — | Opts out of the defaults a provider built from a model string turns on: `{ serverTools: false, serviceTier: false, promptCacheTtl: false, contextManagement: false, reasoningSummary: false }`. Each field is the provider option of the same name. Only `false` is accepted. `providerDefaults: false` turns every one of them off. `OMEGA_ANTHROPIC_SERVER_TOOLS=off` in the `env` (or the process environment) has the effect of `serverTools: false` for Anthropic models. |
+| `providerDefaults` | `ProviderDefaultsOptOut` \| `false` | No | — | Opts out of the defaults a provider built from a model string turns on: `{ serverTools: false, promptCacheTtl: false, contextManagement: false, reasoningSummary: false }`. Each field is the provider option of the same name and takes only `false`, and `serviceTier` also `"priority"`, which asks for OpenAI's faster, higher-priced tier; no tier is sent by default. `providerDefaults: false` turns every default off. `OMEGA_ANTHROPIC_SERVER_TOOLS=off` in the `env` (or the process environment) has the effect of `serverTools: false` for Anthropic models. |
 | `reasoningEffort` | `string` | No | — | The reasoning effort of every request this provider sends (for example `"low"`, `"medium"` or `"high"`), passed to the provider this builds: `reasoning: { effort }` for `openai:` models, `reasoning_effort` for `google:`, `gemini:`, `groq:`, `openrouter:`, `xai:`, `grok:`, `deepseek:` and `mistral:`. Every other prefix ignores it, as does a model the one-key gateway routes. An agent's `reasoningEffort` and a run's `modelSettings.reasoningEffort` win over it. On OpenAI's own API the reasoning summary (`reasoning.summary: "auto"`) follows it; `providerDefaults: { reasoningSummary: false }` leaves the summary out. A value that is not a non-empty string throws `TypeError`. |
 | `reasoningModel` | `boolean` | No | — | `true` when the `openai:` model reasons with no effort set: the request then asks for the reasoning summary on OpenAI's own API, and, with `store: false`, for the encrypted reasoning. See `StructuredResponsesOptions.reasoningModel`. Other prefixes ignore it. A value that is not `true` or `false` throws `TypeError`. |
 | `openRouter` | `ChatCompletionsCompatibleOptions["openRouter"]` | No | — | Native openrouter: controls require the direct route; gateway selection throws. Other vendors ignore them. |
@@ -218,17 +218,17 @@ GEMINI_API_KEY=<your key> node --import tsx --test examples/docs/integrations/mo
 
 <!-- /fields -->
 
-`CreateProviderFromModelOptions.firstByteTimeoutMs` and `streamIdleTimeoutMs` bound a streamed answer. `firstByteTimeoutMs` aborts the call when no byte of the answer body has arrived that many milliseconds after the request was sent (60,000 by default, 300,000 on a local route); `streamIdleTimeoutMs` aborts it when the body goes silent for that long (180,000 by default, 300,000 on a local route). A stream that keeps sending bytes, however slowly, is not stalled. Set either to `0` to turn it off. When the option is absent the provider reads `OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS` or `OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS`. The first stall is retried once; a second fails the call with `MODEL_STREAM_STALLED`. A non-streaming call keeps the `timeoutMs` idle limit alone.
+`firstByteTimeoutMs` limits the wait for the first streamed answer byte and `streamIdleTimeoutMs` the silence between streamed answer bytes, both in milliseconds. A hosted endpoint gets 60 seconds to the first byte and 180 seconds of silence, and a local endpoint defaults each to 300 seconds; `0` turns a limit off. A run sends a stalled call once more before it fails. Set the limits higher for a slow model, or lower to give up sooner.
 
 `CreateProviderFromModelOptions.reasoningEffort` is unset by default. Set it (for example to `"low"`) to send `reasoning_effort` on every request of this provider, for a model that reasons; an agent's `reasoningEffort` and a run's `modelSettings.reasoningEffort` win over it. `CreateProviderFromModelOptions.reasoningModel` applies to `openai:` only, and this prefix ignores it. A `reasoningEffort` that is not a non-empty string, or a `reasoningModel` that is not `true` or `false`, throws a `TypeError`.
 
-`providerDefaults` is unset by default, so a provider built from a model string keeps the defaults its route turns on. Set `serverTools`, `serviceTier`, `promptCacheTtl`, `contextManagement` or `reasoningSummary` to `false` to turn one off; a field this provider does not use is ignored, and any other value throws a `TypeError`.
+`providerDefaults` is unset by default, so a provider built from a model string keeps the defaults its route turns on. Set `serverTools`, `promptCacheTtl`, `contextManagement` or `reasoningSummary` to `false` to turn one off; a field this provider does not use is ignored. `serviceTier: "priority"` asks for OpenAI's faster, higher-priced tier on an `openai:` model; no tier is sent otherwise. Any other value throws a `TypeError`.
 
 `CreateProviderFromModelOptions.openRouter` is unset by default and configures provider selection and native model fallbacks only for direct `openrouter:` calls; leave it unset here, because this vendor ignores it rather than validating or applying it.
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7307-7330`, `packages/core/src/models.ts:7336-7341`, `packages/core/src/models.ts:7286-7292`.
+`packages/core/src/models.ts:7272-7295`, `packages/core/src/models.ts:7301-7306`, `packages/core/src/models.ts:7251-7257`.
 
 </details>
 
@@ -287,7 +287,7 @@ The prefix sets none of these. Build the provider with `chatCompletionsModel({ b
 
 <details><summary>Source</summary>
 
-The prefix route and where the key is read: `packages/core/src/models.ts:7244-7261`. The Chat Completions options: `packages/core/src/models.ts:696-949`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10243-10289`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
+The prefix route and where the key is read: `packages/core/src/models.ts:7209-7226`. The Chat Completions options: `packages/core/src/models.ts:696-959`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10270-10316`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
 
 </details>
 
@@ -302,7 +302,7 @@ The prefix route and where the key is read: `packages/core/src/models.ts:7244-72
 
 <details><summary>Source</summary>
 
-What the provider accepts: `packages/core/src/models.ts:917-922`. The tool-result bridge: `packages/core/src/models.ts:923-930`. Reasoning events from the native provider: `packages/core/src/vertex-gemini-stream.ts:320-323`.
+What the provider accepts: `packages/core/src/models.ts:927-932`. The tool-result bridge: `packages/core/src/models.ts:933-940`. Reasoning events from the native provider: `packages/core/src/vertex-gemini-stream.ts:320-323`.
 
 </details>
 

@@ -28,6 +28,51 @@ export interface AutoModelTurnSelection {
   readonly switched: boolean;
 }
 
+export type AutoModelOutcomeKind =
+  | "success"
+  | "failed-verify"
+  | "tool-error-loop"
+  | "user-correction"
+  | "failed";
+
+export interface AutoModelPerformance {
+  readonly vendor: string;
+  readonly model: string;
+  readonly turns: number;
+  readonly successes: number;
+  readonly failedVerifications: number;
+  readonly toolErrorLoops: number;
+  readonly userCorrections: number;
+  readonly failures: number;
+  readonly retries: number;
+  readonly successRate: number;
+  readonly failedVerifyRate: number;
+  readonly retryRate: number;
+}
+
+export interface AutoModelEscalation {
+  readonly fromModel: string;
+  readonly fromTier: AutoModelTier;
+  readonly minimumTier: AutoModelTier;
+  /**
+   * The model to skip next turn: set only when the escalation moves to a stronger tier. On the top
+   * tier the next turn stays on an equal model instead of falling to a weaker one.
+   */
+  readonly excludeModel?: string;
+  readonly reason: string;
+}
+
+export interface AutoModelOutcomeTracker {
+  readonly noteSelection: (selection: AutoModelTurnSelection) => void;
+  readonly noteUserCorrection: (prompt: string) => AutoModelEscalation | undefined;
+  readonly takeEscalation: () => AutoModelEscalation | undefined;
+  readonly record: (input: {
+    readonly selection: AutoModelTurnSelection;
+    readonly outcome: AutoModelOutcomeKind;
+  }) => void;
+  readonly performance: () => readonly AutoModelPerformance[];
+}
+
 export type AutoModelCommandAction =
   { readonly action: "on" } | { readonly action: "off" } | { readonly action: "status" };
 
@@ -36,7 +81,141 @@ const COMPLEX_PROMPT_RE =
   /\b(?:architect(?:ure)?|refactor|debug|root[- ]?cause|race[- ]?condition|deadlock|security|vulnerab(?:ility|le)|audit|algorithm|prove|formal(?:ly)?|verify|migration|multi-?file|concurrency|distributed|benchmark)\b/iu;
 const FAST_PROMPT_RE =
   /^(?:hi|hello|hey|thanks|thank you|ok|yes|no|what is|what's|define|list|show|when|who|where)\b/iu;
+const USER_CORRECTION_RE =
+  /^(?:no[,.]?\s*)?(?:that(?:'s| is)|this is|you(?:'re| are))\s+(?:wrong|incorrect|not right)\b|\b(?:your|the)\s+(?:answer|result|solution)\s+is\s+(?:wrong|incorrect)\b/iu;
 
+const AUTO_MODEL_TIER_ORDER: readonly AutoModelTier[] = ["fast", "balanced", "frontier", "multimodal"];
+/** What a failed turn escalates through. Multimodal is a capability, not a stronger route than frontier. */
+const AUTO_MODEL_ESCALATION_LADDER: readonly AutoModelTier[] = ["fast", "balanced", "frontier"];
+
+function tierRank(tier: AutoModelTier): number {
+  return AUTO_MODEL_TIER_ORDER.indexOf(tier);
+}
+
+function maxTier(a: AutoModelTier, b: AutoModelTier): AutoModelTier {
+  return tierRank(a) >= tierRank(b) ? a : b;
+}
+
+export function nextAutoModelTier(tier: AutoModelTier): AutoModelTier {
+  const rung = AUTO_MODEL_ESCALATION_LADDER.indexOf(tier);
+  return rung < 0 || rung === AUTO_MODEL_ESCALATION_LADDER.length - 1 ? tier : AUTO_MODEL_ESCALATION_LADDER[rung + 1]!;
+}
+
+/** Whether a failed turn on `tier` has a stronger route to escalate to. */
+export function autoModelCanEscalate(tier: AutoModelTier): boolean {
+  return nextAutoModelTier(tier) !== tier;
+}
+
+export function isAutoModelUserCorrection(prompt: string): boolean {
+  return USER_CORRECTION_RE.test(prompt.trim());
+}
+
+function escalationFor(selection: AutoModelTurnSelection, reason: string): AutoModelEscalation {
+  const minimumTier = nextAutoModelTier(selection.tier);
+  return {
+    fromModel: selection.model,
+    fromTier: selection.tier,
+    minimumTier,
+    ...(tierRank(minimumTier) > tierRank(selection.tier) ? { excludeModel: selection.model } : {}),
+    reason,
+  };
+}
+
+export function createAutoModelOutcomeTracker(maxRecent = 100): AutoModelOutcomeTracker {
+  const records: Array<{
+    readonly selection: AutoModelTurnSelection;
+    readonly outcome: AutoModelOutcomeKind;
+  }> = [];
+  let lastSelection: AutoModelTurnSelection | undefined;
+  let pendingEscalation: AutoModelEscalation | undefined;
+
+  const queueEscalation = (selection: AutoModelTurnSelection, reason: string): AutoModelEscalation => {
+    const next = escalationFor(selection, reason);
+    pendingEscalation = pendingEscalation === undefined
+      ? next
+      : {
+          ...next,
+          minimumTier: maxTier(pendingEscalation.minimumTier, next.minimumTier),
+          reason: `${pendingEscalation.reason}; ${reason}`,
+        };
+    return pendingEscalation;
+  };
+
+  return {
+    noteSelection(selection) {
+      lastSelection = selection;
+    },
+    noteUserCorrection(prompt) {
+      if (!isAutoModelUserCorrection(prompt) || lastSelection === undefined) {
+        return undefined;
+      }
+      const escalation = queueEscalation(lastSelection, "the user reported the previous answer was wrong");
+      records.push({ selection: lastSelection, outcome: "user-correction" });
+      if (records.length > maxRecent) records.splice(0, records.length - maxRecent);
+      return escalation;
+    },
+    takeEscalation() {
+      const escalation = pendingEscalation;
+      pendingEscalation = undefined;
+      return escalation;
+    },
+    record({ selection, outcome }) {
+      lastSelection = selection;
+      records.push({ selection, outcome });
+      if (records.length > maxRecent) records.splice(0, records.length - maxRecent);
+      if (outcome !== "success") {
+        queueEscalation(selection, outcome === "failed-verify"
+          ? "verification failed"
+          : outcome === "tool-error-loop"
+            ? "the same tool failed repeatedly"
+            : outcome === "failed"
+              ? "the model turn failed"
+              : "the user reported the previous answer was wrong");
+      }
+    },
+    performance() {
+      const grouped = new Map<string, {
+        vendor: string;
+        model: string;
+        turns: number;
+        successes: number;
+        failedVerifications: number;
+        toolErrorLoops: number;
+        userCorrections: number;
+        failures: number;
+        retries: number;
+      }>();
+      for (const record of records) {
+        const key = `${record.selection.vendor}\u0000${record.selection.model}`;
+        const current = grouped.get(key) ?? {
+          vendor: record.selection.vendor,
+          model: record.selection.model,
+          turns: 0,
+          successes: 0,
+          failedVerifications: 0,
+          toolErrorLoops: 0,
+          userCorrections: 0,
+          failures: 0,
+          retries: 0,
+        };
+        current.turns += 1;
+        if (record.outcome === "success") current.successes += 1;
+        if (record.outcome === "failed-verify") current.failedVerifications += 1;
+        if (record.outcome === "tool-error-loop") current.toolErrorLoops += 1;
+        if (record.outcome === "user-correction") current.userCorrections += 1;
+        if (record.outcome === "failed") current.failures += 1;
+        if (record.outcome !== "success") current.retries += 1;
+        grouped.set(key, current);
+      }
+      return [...grouped.values()].map((row) => ({
+        ...row,
+        successRate: row.turns === 0 ? 0 : Math.round((row.successes / row.turns) * 100),
+        failedVerifyRate: row.turns === 0 ? 0 : Math.round((row.failedVerifications / row.turns) * 100),
+        retryRate: row.turns === 0 ? 0 : Math.round((row.retries / row.turns) * 100),
+      }));
+    },
+  };
+}
 /** Models that make pictures, video, speech or embeddings, by their names: they do not answer a chat. */
 const NOT_FOR_CHAT_RE = /(?:^|[/-])(?:image|imagine|video|tts|whisper|embed|embedding)(?:$|[/-])/iu;
 
@@ -114,6 +293,24 @@ export function classifyAutoModelTask(input: {
     tier: "balanced",
     reason: "general turn routed to balanced tier",
   };
+}
+
+export function classifyAutoModelOutcome(input: {
+  readonly verifyVerdict?: string;
+  readonly toolResults?: readonly { readonly name: string; readonly ok: boolean; readonly error?: string }[];
+  readonly turnFailed?: boolean;
+}): AutoModelOutcomeKind {
+  if (input.verifyVerdict === "fail") {
+    return "failed-verify";
+  }
+  const failedTools = (input.toolResults ?? []).filter((result) => !result.ok);
+  const repeatedFailure = failedTools.some((result, index) =>
+    failedTools.slice(0, index).some((prior) => prior.name === result.name && prior.error === result.error),
+  );
+  if (repeatedFailure || failedTools.length >= 3) {
+    return "tool-error-loop";
+  }
+  return input.turnFailed === true ? "failed" : "success";
 }
 
 function candidateModels(candidate: AutoModelCandidate): readonly string[] {
@@ -214,11 +411,21 @@ export function selectAutoModelForTurn(input: {
   /** The provider in use by its route, for a chat whose `currentVendor` is not a provider's name yet. */
   readonly providerInUse?: string | undefined;
   readonly pinnedVendor?: string;
+  /** Minimum tier requested by closed-loop feedback from the previous turn. */
+  readonly minimumTier?: AutoModelTier;
+  /** Avoid retrying the exact model that just failed when an alternative is configured. */
+  readonly excludeModel?: string;
 }): AutoModelTurnSelection {
   const classification = classifyAutoModelTask({
     prompt: input.prompt,
     ...(input.hasImages !== undefined ? { hasImages: input.hasImages } : {}),
   });
+  const tier = input.minimumTier === undefined ? classification.tier : maxTier(classification.tier, input.minimumTier);
+  const escalationReason = input.minimumTier !== undefined && tier !== classification.tier
+    ? `; escalated to ${tier} after ${input.minimumTier} feedback`
+    : input.minimumTier !== undefined
+      ? `; retained ${tier} after feedback (no stronger tier available)`
+      : "";
 
   const configuredNonEcho = input.candidates.filter(
     (c) => c.configured && c.vendor.trim().toLowerCase() !== "echo",
@@ -241,14 +448,14 @@ export function selectAutoModelForTurn(input: {
     return {
       vendor: fallbackVendor,
       model: input.currentModel,
-      tier: classification.tier,
-      reason: `${classification.reason}; kept active model (no alternate configured route)`,
+      tier,
+      reason: `${classification.reason}${escalationReason}; kept active model (no alternate configured route)`,
       switched: false,
     };
   }
 
   // The chat so far goes along with every question, so a short one stays with the provider in use.
-  const inUse = (classification.tier === "fast" ? [input.currentVendor, input.providerInUse] : [])
+  const inUse = (tier === "fast" ? [input.currentVendor, input.providerInUse] : [])
     .map((name) => pool.filter((candidate) => candidate.vendor.toLowerCase() === name?.toLowerCase()))
     .find((found) => found.length > 0);
   const choose = (from: readonly AutoModelCandidate[], amongProviders: boolean) => {
@@ -259,9 +466,10 @@ export function selectAutoModelForTurn(input: {
         input.currentVendor !== undefined &&
         candidate.vendor.toLowerCase() === input.currentVendor.toLowerCase();
       for (const modelId of candidateModels(candidate)) {
+        if (input.excludeModel !== undefined && modelId === input.excludeModel) continue;
         if (modelId !== candidate.defaultModel && NOT_FOR_CHAT_RE.test(modelId)) continue;
         const name = modelId === candidate.defaultModel ? preferred : modelId;
-        const score = scoreModelForTier(candidate.vendor, name, preferred, classification.tier, isCurrentVendor);
+        const score = scoreModelForTier(candidate.vendor, name, preferred, tier, isCurrentVendor);
         if (best === undefined || score > best.score)
           best = { candidate, vendor: candidate.vendor, model: modelId, score };
       }
@@ -279,8 +487,8 @@ export function selectAutoModelForTurn(input: {
   return {
     vendor: chosenVendor,
     model: chosenModel,
-    tier: classification.tier,
-    reason: classification.reason,
+    tier,
+    reason: `${classification.reason}${escalationReason}`,
     switched,
   };
 }
@@ -342,7 +550,9 @@ export function formatAutoModelTurnReceipt(selection: AutoModelTurnSelection): s
 }
 
 /** The providers that got a newer default model after 1.9.2. */
-const NEW_DEFAULT_SINCE_192: ReadonlySet<string> = new Set(["anthropic", "openai", "openai-chatgpt", "poe", "qwen", "zai"]);
+const NEW_DEFAULT_SINCE_192: ReadonlySet<string> = new Set([
+  "anthropic", "openai", "openai-chatgpt", "poe", "qwen", "zai",
+]);
 
 /**
  * The name under which a provider's default model competes with the other providers: the default of 1.9.2, so a newer default

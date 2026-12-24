@@ -78,7 +78,7 @@ describe("ui-truth (W1-07) — every advertised option round-trips through the r
   });
 
   it("/effort picker == the native reasoning efforts and each value parses", () => {
-    expect(values("/effort")).toEqual([...CHAT_NATIVE_REASONING_EFFORTS]);
+    expect(values("/effort")).toEqual(["off", ...CHAT_NATIVE_REASONING_EFFORTS]);
     for (const name of values("/effort")) {
       expect(isEffortMode(name), `isEffortMode(${name})`).toBe(true);
     }
@@ -140,12 +140,14 @@ describe("ui-truth (W1-07) — every advertised option round-trips through the r
     expect(owner("/permissions revoke 3")).toBe("/permissions revoke");
   });
 
-  it("/motion, /vim, /access, /clear and /trust pickers: every value routes to the action it names", () => {
+  it("/motion, /vim, /ime, /access, /clear and /trust pickers: every value routes to the action it names", () => {
     expect(values("/motion")).toEqual([...MOTION_LEVELS]);
     for (const command of ["/motion", "/animation"]) {
       for (const level of values(command)) expect(resolveTuiSlash(`${command} ${level}`)).toEqual({ kind: "motion", level });
     }
     for (const mode of values("/vim")) expect(resolveTuiSlash(`/vim ${mode}`)).toEqual({ kind: "vim", mode });
+    expect(values("/ime")).toEqual(["on", "off", "status"]);
+    for (const mode of values("/ime")) expect(resolveTuiSlash(`/ime ${mode}`)).toEqual({ kind: "hardwareCursor", mode });
     expect(values("/access")).toEqual(["on", "off", "status"]);
     expect(resolveTuiSlash("/access on")).toEqual({ kind: "access", on: true });
     expect(resolveTuiSlash("/access off")).toEqual({ kind: "access", on: false });

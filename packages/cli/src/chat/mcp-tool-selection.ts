@@ -150,13 +150,33 @@ const sortTools = (tools: readonly string[]): string[] =>
   [...tools].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
 
 /**
- * Compact config shape for a confirmed checklist. All rows on → `{}` (no restriction — a tool the
- * server adds later bridges by default); otherwise the UNCHECKED rows become `disabledTools`, so
- * config stays a readable diff of what the user turned off.
+ * Config shape for a confirmed checklist, in the mode the server already uses. An allowlist stays an
+ * allowlist (`enabledTools` = checked rows), so a tool the server adds later still stays off. Otherwise
+ * all rows on → `{}` (no restriction) and the UNCHECKED rows become `disabledTools`, a readable diff of
+ * what the user turned off. Configured names the probe did not report are kept either way.
  */
-export function selectionFromMcpChecklist(items: readonly McpToolChecklistItem[]): McpToolSelectionConfig {
-  const off = items.filter((item) => !item.checked).map((item) => item.tool);
+export function selectionFromMcpChecklist(
+  items: readonly McpToolChecklistItem[],
+  existing: McpToolSelectionConfig = {}
+): McpToolSelectionConfig {
+  const listed = new Set(items.map((item) => item.tool));
+  const unlisted = (tools: readonly string[] | undefined): string[] => (tools ?? []).filter((tool) => !listed.has(tool));
+  if (existing.enabledTools !== undefined) {
+    const on = items.filter((item) => item.checked).map((item) => item.tool);
+    return { enabledTools: sortTools([...on, ...unlisted(existing.enabledTools)]) };
+  }
+  const off = [...items.filter((item) => !item.checked).map((item) => item.tool), ...unlisted(existing.disabledTools)];
   return off.length === 0 ? {} : { disabledTools: sortTools(off) };
+}
+
+/** True when two selections bridge the same tools in the same mode (list order aside). */
+export function sameMcpToolSelection(a: McpToolSelectionConfig, b: McpToolSelectionConfig): boolean {
+  const same = (x: readonly string[] | undefined, y: readonly string[] | undefined): boolean => {
+    if (x === undefined || y === undefined) return x === y;
+    const left = sortTools(x), right = sortTools(y);
+    return left.length === right.length && left.every((tool, index) => tool === right[index]);
+  };
+  return same(a.enabledTools, b.enabledTools) && same(a.disabledTools, b.disabledTools);
 }
 
 /** A parsed `server:tool` reference (`notion:create-page`). */
@@ -300,6 +320,18 @@ export function formatMcpToolSelectionReceipt(input: McpToolSelectionReceiptInpu
  */
 export const MCP_SMART_ROUTING_TOOL_THRESHOLD = 12;
 
+/**
+ * Annotation metadata key on the resource and prompt tools the bridge adds to a server's own tools. They never
+ * count towards the threshold, so a server's resources cannot push the servers' own tools out of a request. When they
+ * and the own tools together pass it, only they are deferred.
+ */
+export const MCP_CONTEXT_TOOL_METADATA_KEY = "mcpContextTool";
+
+function isMcpContextTool(tool: McpSmartRoutingToolDescriptor): boolean {
+  const metadata = Object.hasOwn(tool, "annotations") ? tool.annotations?.metadata : undefined;
+  return metadata !== undefined && Object.hasOwn(metadata, MCP_CONTEXT_TOOL_METADATA_KEY);
+}
+
 export interface McpSmartRoutingServerHint {
   readonly name: string;
   readonly deferLoading?: boolean | readonly string[];
@@ -309,12 +341,15 @@ export interface McpSmartRoutingToolDescriptor {
   readonly name: string;
   readonly description?: string;
   readonly inputSchema?: unknown;
+  readonly annotations?: { readonly metadata?: Readonly<Record<string, unknown>> };
 }
 
 export interface McpSmartRoutingPlan {
   readonly active: boolean;
   readonly threshold: number;
   readonly totalMcpTools: number;
+  /** The servers' own tools: what is compared with the threshold. */
+  readonly countedMcpTools: number;
   readonly eagerToolNames: readonly string[];
   readonly deferredToolNames: readonly string[];
   readonly eagerCount: number;
@@ -333,7 +368,7 @@ function normalizedServerPrefix(serverName: string): string {
 
 export function formatMcpSmartRoutingReceipt(plan: Omit<McpSmartRoutingPlan, "receipt">): string {
   if (!plan.active) {
-    return `smart routing ${plan.reason} (${plan.totalMcpTools}/${plan.threshold} MCP tools eager)`;
+    return `smart routing ${plan.reason} (${plan.countedMcpTools}/${plan.threshold} MCP tools eager)`;
   }
   return `smart routing on (deferLoading via tool_search) · ${plan.deferredCount}/${plan.totalMcpTools} MCP tools deferred · ~${formatMcpTokenCount(plan.savedTokens)} tokens saved (-${plan.savingsPct}% prompt schema tokens)`;
 }
@@ -352,6 +387,7 @@ export function computeMcpSmartRoutingPlan(input: {
 }): McpSmartRoutingPlan {
   const threshold = Math.max(1, input.threshold ?? MCP_SMART_ROUTING_TOOL_THRESHOLD);
   const totalMcpTools = input.mcpTools.length;
+  const countedMcpTools = input.mcpTools.filter((tool) => !isMcpContextTool(tool)).length;
   const tokenByName = new Map<string, number>();
   let fullSchemaTokens = 0;
   for (const tool of input.mcpTools) {
@@ -373,6 +409,7 @@ export function computeMcpSmartRoutingPlan(input: {
       active,
       threshold,
       totalMcpTools,
+      countedMcpTools,
       eagerToolNames,
       deferredToolNames,
       eagerCount: eagerToolNames.length,
@@ -412,9 +449,10 @@ export function computeMcpSmartRoutingPlan(input: {
       .map((s) => normalizedServerPrefix(s.name).toLowerCase())
   );
 
-  const overThreshold = totalMcpTools > threshold;
+  const overThreshold = countedMcpTools > threshold;
+  const deferContextTools = totalMcpTools > threshold && countedMcpTools < totalMcpTools;
   const hasExplicitDefer = forcedDeferPrefixes.size > 0;
-  if (!overThreshold && !hasExplicitDefer) {
+  if (!overThreshold && !deferContextTools && !hasExplicitDefer) {
     return buildPlan(false, allNames, [], "standby");
   }
 
@@ -428,7 +466,7 @@ export function computeMcpSmartRoutingPlan(input: {
       continue;
     }
     const explicitlyDeferred = [...forcedDeferPrefixes].some((prefix) => lower.startsWith(prefix));
-    if (overThreshold || explicitlyDeferred) {
+    if (overThreshold || explicitlyDeferred || (deferContextTools && isMcpContextTool(tool))) {
       deferredToolNames.push(tool.name);
     } else {
       eagerToolNames.push(tool.name);
@@ -444,7 +482,30 @@ export function computeMcpSmartRoutingPlan(input: {
     eagerToolNames,
     deferredToolNames,
     overThreshold
-      ? `auto-enabled (${totalMcpTools} MCP tools > ${threshold} threshold)`
-      : "enabled by server deferLoading: true"
+      ? `auto-enabled (${countedMcpTools} MCP tools > ${threshold} threshold)`
+      : deferContextTools
+        ? `auto-enabled for resource and prompt tools (${totalMcpTools} MCP tools > ${threshold} threshold)`
+        : "enabled by server deferLoading: true"
   );
+}
+
+/**
+ * Select the operator-enabled tools that should stay on the default chat surface. MCP routing
+ * already supplies its explicit eager set; persisted forged tools join that same budget and are
+ * withheld when the combined external catalog is larger than the smart-routing threshold.
+ */
+export function chatSurfaceOperatorToolNames(input: {
+  readonly mcpToolNames: readonly string[];
+  readonly forgedToolNames: readonly string[];
+  readonly smartRouting?: Pick<McpSmartRoutingPlan, "active" | "eagerToolNames"> & Partial<Pick<McpSmartRoutingPlan, "countedMcpTools">>;
+  readonly threshold?: number;
+}): string[] {
+  const threshold = Math.max(1, input.threshold ?? MCP_SMART_ROUTING_TOOL_THRESHOLD);
+  const externalCount = (input.smartRouting?.countedMcpTools ?? input.mcpToolNames.length) + input.forgedToolNames.length;
+  const largeCatalog = externalCount > threshold;
+  const mcpToolNames = input.smartRouting?.active === true
+    ? input.smartRouting.eagerToolNames
+    : input.mcpToolNames;
+  const forgedToolNames = largeCatalog ? [] : input.forgedToolNames;
+  return [...mcpToolNames, ...forgedToolNames];
 }

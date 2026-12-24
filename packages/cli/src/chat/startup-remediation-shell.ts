@@ -12,7 +12,7 @@ import {
   type ChatCommandPaletteRenderOptions
 } from "./command-palette.js";
 import { createChatBufferedLineQueueController, lineSource } from "./input-source.js";
-import { createChatInputCoordinator } from "./terminal-io.js";
+import { createChatInputCoordinator, reportUnreadableInput } from "./terminal-io.js";
 import {
   createChatOperatorState,
   operatorSnapshot
@@ -151,7 +151,7 @@ export async function runChatStartupRemediationShell(input: {
     writeOut(io, [
       "",
       input.actionable !== undefined
-        ? `  ⚠ Omega can't chat yet: ${input.actionable.summary}`
+        ? `  ⚠ Omega can't chat yet: ${withoutTrustCommand(input.actionable.summary)}`
         : `  ⚠ Omega can't chat yet: no working ${context.backend} sign-in or API key was found.`,
       startupFixLine(input.actionable),
       "  While you wait: /now --json shows this session · /help lists what still works · /exit quits.",
@@ -539,6 +539,8 @@ export async function runChatStartupRemediationShell(input: {
       const next = await registryInput.next();
       if (next.done) {
         // Input ended and chat never started: report the failed start (an explicit quit command exits 0).
+        const failure = inputCoordinator.inputError();
+        if (failure !== undefined) reportUnreadableInput(io, context.json, failure);
         return CHAT_STARTUP_FAILED_EXIT_CODE;
       }
       const line = next.value.replace(/\r?\n$/, "").trim();
@@ -584,7 +586,7 @@ export async function runChatStartupRemediationShell(input: {
         continue;
       }
       blockedTurns += 1;
-      writeOut(io, formatBlockedModelTurn(line, context.json, startupFixLine(input.actionable)));
+      writeOut(io, formatBlockedModelTurn(line, context, startupFixLine(input.actionable)));
     }
   } finally {
     inputCoordinator.close();
@@ -1520,13 +1522,13 @@ function formatStartupRetryCommandError(line: string, json: boolean, detail: str
   ].join("\n");
 }
 
-function formatBlockedModelTurn(line: string, json: boolean, fixLine = "  Fix: run `omega setup` in another terminal, then type /retry-start here."): string {
+function formatBlockedModelTurn(line: string, { json, liveTerminalUx }: ChatStartupFailureContext, fixLine = "  Fix: run `omega setup` in another terminal, then type /retry-start here."): string {
   const fixCommands = ["/now --json", "/login --json", "/setup next --json", "/setup smoke --json", "/retry-start", "/exit"];
   if (json) {
     return `${JSON.stringify({
       startupRemediationBlock: {
         protocol: STARTUP_REMEDIATION_BLOCK_PROTOCOL,
-        reason: "startup-auth-failure",
+        reason: liveTerminalUx.reason === "startup-missing-model" ? liveTerminalUx.reason : "startup-auth-failure",
         pendingInputChars: line.length,
         modelTurnQueued: false,
         next: fixCommands,
@@ -1551,6 +1553,7 @@ function formatBlockedModelTurn(line: string, json: boolean, fixLine = "  Fix: r
 
 function startupCredentialFixCommands(context: ChatStartupFailureContext): readonly string[] {
   const credentialEnv = chatProviderCredentialEnv(context.backend);
+  if (context.model === CHAT_MODEL_PLACEHOLDER) return [`omega chat --backend ${context.backend} --model ${context.model}`];
   return [
     "omega setup",
     `omega login ${context.backend} --api-key`,
@@ -1561,12 +1564,23 @@ function startupCredentialFixCommands(context: ChatStartupFailureContext): reado
 
 /**
  * The startup shell's one fix. The gateway's fix is its endpoint, and a variable set in another terminal does not
- * reach this chat, so it says to leave and start again; every other backend gets `omega setup` and /retry-start.
+ * reach this chat, so it says to leave and start again; so does a start that needs other flags (a `next` fix). A
+ * provider that waits for the person's answer can be answered in another terminal, so that one keeps this chat open;
+ * every other backend gets `omega setup` and /retry-start.
  */
 function startupFixLine(actionable: ChatStartupActionableFailure | undefined): string {
-  return (actionable?.fixes ?? []).some((fix) => fix.text === GATEWAY_ENDPOINT_FIX)
+  const fixes = actionable?.fixes ?? [];
+  const confirm = fixes.find((fix) => fix.text.endsWith(CONFIRM_PROVIDER_FIX)); if (confirm !== undefined) return `  Fix: run \`${confirm.text.split("   ")[0]!}\` in this folder in another terminal, then type /retry-start here.`;
+  if (fixes[0]?.label === "next") return `  Fix: /exit, then ${fixes[0].text}`;
+  return fixes.some((fix) => fix.text === GATEWAY_ENDPOINT_FIX)
     ? `  Fix: /exit, then ${GATEWAY_ENDPOINT_FIX} and start omega chat again.`
     : "  Fix: run `omega setup` in another terminal, then type /retry-start here.";
 }
 
-import { GATEWAY_ENDPOINT_FIX } from "./startup-runtime.js";
+/** `/trust` is not available in this shell, so a reason that offers it names only the command, as the fix below it does. */
+function withoutTrustCommand(reason: string): string {
+  return `${reason}`.replace("confirm with /trust, or ", "confirm with ").replace("is not trusted (/trust)", "is not trusted");
+}
+
+import { CONFIRM_PROVIDER_FIX, GATEWAY_ENDPOINT_FIX } from "./startup-runtime.js";
+import { CHAT_MODEL_PLACEHOLDER } from "./provider-catalog-data.js";

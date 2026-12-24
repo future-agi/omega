@@ -29,6 +29,8 @@ import { formatTransportRetryStatus, turnRetryReason } from "./turn-retry.js";
 const FALLBACK_WORKING_LABEL = "thinking";
 
 export interface TransportRetryHudOptions {
+  /** Told each error after which a request of the foreground turn is sent again. */
+  onError?(error: unknown): void;
   /** True only for the foreground turn's own model requests, while that turn is live. */
   readonly isForeground: (request: ModelRequest) => boolean;
   /** The working-row label currently on screen (the last one the controller painted). */
@@ -53,6 +55,7 @@ export function createTransportRetryHud(options: TransportRetryHudOptions): Tran
   return {
     onRetry({ attempt, delayMs, error, request }) {
       if (!options.isForeground(request)) return;
+      options.onError?.(error);
       const label = formatTransportRetryStatus({
         retry: attempt,
         maxRetries: options.maxRetries(),

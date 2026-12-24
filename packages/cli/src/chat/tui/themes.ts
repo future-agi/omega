@@ -1,8 +1,9 @@
-import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, writeFileSync } from "node:fs";
-import { ensurePrivateOmegaDir } from "../omega-dir.js";
+import { existsSync, readdirSync, statSync } from "node:fs";
+import { regExpTest } from "../../own-fields.js";
+import { connectHomeDir } from "../../connect/store.js";
 import os from "node:os";
 import path from "node:path";
+import { BUILT_IN_THEME_NAMES, setCustomThemeNames } from "./theme-catalog.js";
 import type { TuiTheme } from "./theme.js";
 
 /**
@@ -353,6 +354,222 @@ export const DESIGNER_THEME_LIST: readonly DesignerTuiTheme[] = DESIGNER_THEME_I
   (id) => DESIGNER_TUI_THEMES[id]
 );
 
+const CUSTOM_THEME_TOKEN_NAMES = [
+  "brand",
+  "accent",
+  "accentBright",
+  "highlight",
+  "text",
+  "muted",
+  "dim",
+  "success",
+  "warn",
+  "danger",
+  "border",
+  "glow",
+  "panel",
+  "userPrefix",
+  "ctxGood",
+  "ctxWarn",
+  "ctxBad"
+] as const;
+
+export interface CustomTuiTheme extends TuiTheme {
+  readonly id: string;
+  readonly label: string;
+  readonly description: string;
+  readonly appearance: "dark" | "light";
+  readonly source: string;
+  /** Tokens changed to black/white to meet the minimum contrast against `panel`. */
+  readonly adjustments: readonly string[];
+  readonly swatches: readonly [string, string, string, string, string];
+}
+
+export interface CustomThemeDiagnostic {
+  readonly path: string;
+  readonly message: string;
+}
+
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+const CUSTOM_THEME_ID = /^[a-z][a-z0-9-]{0,31}$/;
+const CUSTOM_THEME_RESERVED_NAMES = new Set<string>(BUILT_IN_THEME_NAMES);
+let customThemeCatalog: ReadonlyMap<string, CustomTuiTheme> = new Map();
+let customThemeDiagnostics: readonly CustomThemeDiagnostic[] = [];
+
+function relativeLuminance(hex: string): number {
+  const channels = [0, 2, 4].map((offset) => parseInt(hex.slice(offset + 1, offset + 3), 16) / 255);
+  return channels.reduce((sum, channel, index) => {
+    const linear = channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    return sum + [0.2126, 0.7152, 0.0722][index]! * linear;
+  }, 0);
+}
+
+function contrastRatio(foreground: string, background: string): number {
+  const [hi, lo] = [relativeLuminance(foreground), relativeLuminance(background)].sort((a, b) => b - a) as [number, number];
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+function adjustedColor(value: string, background: string, minimum: number): string {
+  if (!HEX_COLOR.test(value) || contrastRatio(value, background) >= minimum) return value;
+  return contrastRatio("#ffffff", background) >= contrastRatio("#000000", background) ? "#ffffff" : "#000000";
+}
+
+function objectRecord(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : undefined;
+}
+
+function parseCustomTheme(filePath: string, source: string): { readonly theme?: CustomTuiTheme; readonly diagnostic?: CustomThemeDiagnostic } {
+  let raw: Record<string, unknown>;
+  try {
+    raw = objectRecord(readJsonFileSync(filePath)) ?? {};
+  } catch (error) {
+    return { diagnostic: { path: filePath, message: error instanceof SyntaxError ? error.message : "invalid JSON" } };
+  }
+  const stem = path.basename(filePath, ".json").toLowerCase();
+  const idRaw = typeof raw.id === "string" ? raw.id : typeof raw.name === "string" ? raw.name : stem;
+  const id = idRaw.trim().toLowerCase();
+  if (!regExpTest(CUSTOM_THEME_ID, id) || CUSTOM_THEME_RESERVED_NAMES.has(id)) {
+    return { diagnostic: { path: filePath, message: `theme id "${idRaw}" must be a new slug (a-z, 0-9, hyphen)` } };
+  }
+  const tokens = objectRecord(raw.tokens) ?? raw;
+  const missing = CUSTOM_THEME_TOKEN_NAMES.filter((key) => typeof tokens[key] !== "string");
+  if (missing.length > 0) {
+    return { diagnostic: { path: filePath, message: `missing color token(s): ${missing.join(", ")}` } };
+  }
+  const invalid = CUSTOM_THEME_TOKEN_NAMES.filter((key) => !HEX_COLOR.test(tokens[key] as string));
+  if (invalid.length > 0) {
+    return { diagnostic: { path: filePath, message: `invalid color token(s): ${invalid.join(", ")}; use #rrggbb values` } };
+  }
+
+  const panel = tokens.panel as string;
+  const adjustments: string[] = [];
+  const normalized: Record<string, string> = {};
+  for (const key of CUSTOM_THEME_TOKEN_NAMES) {
+    const value = tokens[key] as string;
+    const minimum = key === "text" || key === "brand" || key === "userPrefix" ? 4.5 : 3;
+    const next = key === "panel" ? value : adjustedColor(value, panel, minimum);
+    if (next !== value) adjustments.push(`${key} ${value}→${next}`);
+    normalized[key] = next;
+  }
+  const appearance = raw.appearance === "light" || raw.appearance === "dark"
+    ? raw.appearance
+    : relativeLuminance(panel) > 0.5 ? "light" : "dark";
+  const description = typeof raw.description === "string" && raw.description.trim().length > 0
+    ? raw.description.trim()
+    : `Custom ${appearance} theme`;
+  const label = typeof raw.label === "string" && raw.label.trim().length > 0 ? raw.label.trim() : id;
+  const theme = {
+    id,
+    label,
+    description,
+    appearance,
+    source,
+    adjustments,
+    brand: normalized.brand!,
+    accent: normalized.accent!,
+    accentBright: normalized.accentBright!,
+    highlight: normalized.highlight!,
+    text: normalized.text!,
+    muted: normalized.muted!,
+    dim: normalized.dim!,
+    success: normalized.success!,
+    warn: normalized.warn!,
+    danger: normalized.danger!,
+    border: normalized.border!,
+    glow: normalized.glow!,
+    panel,
+    userPrefix: normalized.userPrefix!,
+    ctxGood: normalized.ctxGood!,
+    ctxWarn: normalized.ctxWarn!,
+    ctxBad: normalized.ctxBad!,
+    swatches: [panel, normalized.accent!, normalized.highlight!, normalized.success!, normalized.danger!] as [string, string, string, string, string]
+  } satisfies CustomTuiTheme;
+  return { theme };
+}
+
+function themeFilesIn(directory: string, source: string): { readonly themes: readonly CustomTuiTheme[]; readonly diagnostics: readonly CustomThemeDiagnostic[] } {
+  let names: string[];
+  try {
+    names = readdirSync(directory).filter((name) => name.toLowerCase().endsWith(".json")).sort();
+  } catch {
+    return { themes: [], diagnostics: [] };
+  }
+  const themes: CustomTuiTheme[] = [];
+  const diagnostics: CustomThemeDiagnostic[] = [];
+  for (const name of names) {
+    const filePath = path.join(directory, name);
+    try {
+      if (!statSync(filePath).isFile()) continue;
+    } catch {
+      continue;
+    }
+    const parsed = parseCustomTheme(filePath, source);
+    if (parsed.theme !== undefined) themes.push(parsed.theme);
+    if (parsed.diagnostic !== undefined) diagnostics.push(parsed.diagnostic);
+  }
+  return { themes, diagnostics };
+}
+
+function loadCustomThemeCatalog(env: NodeJS.ProcessEnv, plugins: readonly ThemePlugin[]): { readonly themes: readonly CustomTuiTheme[]; readonly diagnostics: readonly CustomThemeDiagnostic[] } {
+  const themes: CustomTuiTheme[] = [];
+  const diagnostics: CustomThemeDiagnostic[] = [];
+  const homeThemes = path.join(path.dirname(resolveOmegaConfigPath(env)), "themes");
+  const home = themeFilesIn(homeThemes, "~/.omega/themes");
+  themes.push(...home.themes);
+  diagnostics.push(...home.diagnostics);
+  for (const plugin of plugins) {
+    if (!plugin.enabled) continue;
+    const pluginThemes = themeFilesIn(path.join(plugin.root, "themes"), `plugin:${plugin.id}/themes`);
+    themes.push(...pluginThemes.themes);
+    diagnostics.push(...pluginThemes.diagnostics);
+  }
+  return { themes, diagnostics };
+}
+
+/** What an installed plugin's entry says about its themes. */
+export interface ThemePlugin {
+  readonly id: string;
+  readonly root: string;
+  readonly enabled: boolean;
+}
+
+/**
+ * Load the user's own themes and those of the installed plugins. The plugin registry's reader loads @omega/core, which
+ * the first chat screen must not wait for, so it is loaded only where a plugin was installed.
+ */
+export async function configureInstalledThemes(env: NodeJS.ProcessEnv = process.env): Promise<readonly CustomThemeDiagnostic[]> {
+  const installed = existsSync(path.join(connectHomeDir(env), "plugins.json"));
+  return configureCustomThemes(env, installed ? (await import("../../plugin-store.js")).readPluginRegistry(env).plugins : []);
+}
+
+/** Load user and enabled-plugin themes before the TUI mounts. Invalid tokens are adjusted for contrast. */
+export function configureCustomThemes(env: NodeJS.ProcessEnv = process.env, plugins: readonly ThemePlugin[] = []): readonly CustomThemeDiagnostic[] {
+  const loaded = loadCustomThemeCatalog(env, plugins);
+  const byId = new Map<string, CustomTuiTheme>();
+  for (const theme of loaded.themes) {
+    // A user theme wins over a plugin theme with the same id; otherwise first one wins deterministically.
+    if (!byId.has(theme.id) || theme.source === "~/.omega/themes") byId.set(theme.id, theme);
+  }
+  customThemeCatalog = byId;
+  customThemeDiagnostics = loaded.diagnostics;
+  setCustomThemeNames([...byId.keys()]);
+  return customThemeDiagnostics;
+}
+
+export function resolveCustomTheme(name: string | undefined): CustomTuiTheme | undefined {
+  return name === undefined ? undefined : customThemeCatalog.get(name.trim().toLowerCase());
+}
+
+export function customThemeList(): readonly CustomTuiTheme[] {
+  return [...customThemeCatalog.values()];
+}
+
+export function customThemeLoadDiagnostics(): readonly CustomThemeDiagnostic[] {
+  return customThemeDiagnostics;
+}
+
 /** Check whether a string names one of the 7 handcrafted designer themes. */
 export function isDesignerThemeId(name: string | undefined): name is DesignerThemeId {
   if (!name) return false;
@@ -394,7 +611,7 @@ export function resolveOmegaConfigPath(env: NodeJS.ProcessEnv = process.env): st
   return path.join(path.resolve(home), ".omega", "config.json");
 }
 
-function readConfigRecord(filePath: string): Record<string, unknown> {
+export function readConfigRecord(filePath: string): Record<string, unknown> {
   try {
     if (!existsSync(filePath)) return {};
     const parsed: unknown = readJsonFileSync(filePath);
@@ -416,52 +633,6 @@ export function loadPersistedThemeFromConfig(env: NodeJS.ProcessEnv = process.en
   return raw && raw.length > 0 ? raw : undefined;
 }
 
-/**
- * Persist the chosen theme atomically into `~/.omega/config.json` (read-merge-write, preserving all
- * existing config keys, mode `0600`), and keep `~/.omega/tui-preferences.json` synchronized when present
- * so CLI `omega theme <name>` always takes effect in `omega chat`.
- */
-export function savePersistedThemeToConfig(
-  themeName: string,
-  env: NodeJS.ProcessEnv = process.env
-): { readonly ok: boolean; readonly configPath: string; readonly error?: string } {
-  const cfgPath = resolveOmegaConfigPath(env);
-  const normalized = themeName.trim().toLowerCase();
-  try {
-    const dir = path.dirname(cfgPath);
-    ensurePrivateOmegaDir(dir);
-    const existing = readConfigRecord(cfgPath);
-    const next = {
-      ...existing,
-      theme: normalized
-    };
-    const tmp = `${cfgPath}.${process.pid}.${randomUUID()}.tmp`;
-    writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
-    chmodSync(tmp, 0o600);
-    replaceFileSync(tmp, cfgPath);
-    chmodSync(cfgPath, 0o600);
-
-    // Keep tui-preferences.json aligned so prior in-TUI picks do not shadow CLI `omega theme <name>`.
-    const prefsPath = path.join(dir, "tui-preferences.json");
-    if (existsSync(prefsPath)) {
-      try {
-        const existingPrefs = readConfigRecord(prefsPath);
-        const nextPrefs = { ...existingPrefs, theme: normalized };
-        const tmpPrefs = `${prefsPath}.${process.pid}.${randomUUID()}.tmp`;
-        writeFileSync(tmpPrefs, `${JSON.stringify(nextPrefs, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
-        chmodSync(tmpPrefs, 0o600);
-        replaceFileSync(tmpPrefs, prefsPath);
-        chmodSync(prefsPath, 0o600);
-      } catch {
-        // Best-effort sync; config.json already persisted atomically.
-      }
-    }
-    return { ok: true, configPath: cfgPath };
-  } catch (error) {
-    return { ok: false, configPath: cfgPath, error: error instanceof Error ? error.message : String(error) };
-  }
-}
-
 export interface ThemeCliIo {
   readonly stdout: { write(value: string): boolean };
   readonly stderr?: { write(value: string): boolean };
@@ -475,6 +646,7 @@ export interface ThemeCliIo {
 export async function themeCliCommand(args: readonly string[], io: ThemeCliIo): Promise<number> {
   const { resolveTuiTheme, TUI_THEME_NAMES } = await import("./theme.js");
   const env = io.env ?? process.env;
+  await configureInstalledThemes(env);
   const json = args.includes("--json");
 
   if (args.includes("--help") || args.includes("-h")) {
@@ -585,6 +757,7 @@ export async function themeCliCommand(args: readonly string[], io: ThemeCliIo): 
   }
 
   const resolvedAppearance = "appearance" in resolved ? resolved.appearance : resolved.id.includes("light") ? "light" : "dark";
+  const { savePersistedThemeToConfig } = await import("./theme-config-write.js"); // it loads @omega/core, and the first chat screen reads this file
   const saved = savePersistedThemeToConfig(resolved.id, env);
   if (json) {
     io.stdout.write(
@@ -624,5 +797,4 @@ export async function themeCliCommand(args: readonly string[], io: ThemeCliIo): 
   return 0;
 }
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { replaceFileSync } from "../../replace-file.js";
 import { readJsonFileSync } from "../../json-file.js";

@@ -41,8 +41,9 @@ export const MEASURED_MODELS = [
   "openai:gpt-5.5",
   "openai:gpt-4.1",
   "openai:gpt-4.1-mini",
-  "anthropic:claude-sonnet-5-5", "openrouter:google/gemini-3.5-flash", // the routed os serve boot CHANGELOG.md measured
-  "openai:gpt-6.2-astra", "xai:grok-4.7" // the README Terminal-Bench 4.1 row measured them
+  "openai:gpt-6.2-astra", // README Terminal-Bench runs
+  "xai:grok-4.7", // a fallback model of the README Terminal-Bench 4.1 run
+  "anthropic:claude-sonnet-5-5", "openrouter:google/gemini-3.5-flash" // the routed os serve boot CHANGELOG.md measured
 ] as const;
 
 /**
@@ -51,6 +52,9 @@ export const MEASURED_MODELS = [
  * (packages/core/src/model-list-prices.ts).
  */
 export const README_OPENAI_MODEL = "openai:gpt-6.3-astra";
+
+/** Model ids of the README's provider table that differ from the defaults above. */
+export const README_PROVIDER_TABLE_MODELS: readonly string[] = Object.freeze(["xai:grok-4", "deepseek:deepseek-chat"]);
 
 /** Default models of the CLI that its pages show: in `omega doctor` output, the list of shorthands and the price table. */
 export const CLI_DEFAULT_MODEL_IDS: readonly string[] = Object.freeze(["claude-opus-5-6", "openai:gpt-6.2-sol"]);

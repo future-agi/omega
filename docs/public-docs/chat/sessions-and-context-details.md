@@ -1,7 +1,7 @@
 # Project instructions, context files and restarts
 <!-- page: type=reference status=ready applies-to=cli,chat -->
 
-This page holds project instruction loading, context file conventions and restart context behavior for [Sessions and context](sessions-and-context.md).
+This page holds project instruction loading, context file conventions, several chats in one project, what a deleted chat leaves and restart context behavior for [Sessions and context](sessions-and-context.md).
 
 ## Project instructions
 
@@ -17,7 +17,7 @@ Rule files in `.omega/rules/` (`.md`) and `.cursor/rules/` (`.md` and `.mdc`) ap
 
 <details><summary>Source</summary>
 
-The file list: `packages/cli/src/instruction-files.ts:32` and `:355`; the limits: `packages/cli/src/chat/project-instructions.ts:16-17`. The layer order: `packages/cli/src/instruction-files.ts:345-362`. Imports and their refusals: `packages/cli/src/instruction-files.ts:243-257` and `:270`. Rule scope: `packages/cli/src/instruction-files.ts:118-150` and `:363-379`. Reduced trust withholds the files: `packages/cli/src/instruction-files.ts:263` and `packages/cli/src/chat/project-instructions.ts:95`. `/init`: `packages/cli/src/chat/project-init-surface.ts:153`.
+The file list: `packages/cli/src/instruction-files.ts:32` and `:355`; the limits: `packages/cli/src/chat/project-instructions.ts:16-17`. The layer order: `packages/cli/src/instruction-files.ts:345-362`. Imports and their refusals: `packages/cli/src/instruction-files.ts:243-257` and `:270`. Rule scope: `packages/cli/src/instruction-files.ts:118-150` and `:363-379`. Reduced trust withholds the files: `packages/cli/src/instruction-files.ts:263` and `packages/cli/src/chat/project-instructions.ts:106`. `/init`: `packages/cli/src/chat/project-init-surface.ts:153`.
 
 </details>
 
@@ -77,9 +77,57 @@ The word "project" is a display label, not a separate scope. `scopes.visible` is
 
 <details><summary>Source</summary>
 
-`/add`, `@path` and `/learn` are registry commands ([Slash commands](slash-commands.md)); the `@` prefix is `packages/cli/src/chat/tui/keybindings.ts:73-79`. The memory store path is `packages/cli/src/chat-command.ts:981-1009`. The `/memory` record states the scope and `"isolation": "fail-closed"` (`omega-chat-memory-transparency/v0`), which `context.test.ts` pins. The `workspace` to `project` label is `MemoryScopeStatus` and `scopeLabel` in `packages/cli/src/chat/memory-transparency-surface.ts:105-111`, `:938-942` and `:1925-1928`; the `scope` object is at `:1083-1090`.
+`/add`, `@path` and `/learn` are registry commands ([Slash commands](slash-commands.md)); the `@` prefix is `packages/cli/src/chat/tui/keybindings.ts:75-81`. The memory store path is `packages/cli/src/chat-command.ts:1096-1124`. The `/memory` record states the scope and `"isolation": "fail-closed"` (`omega-chat-memory-transparency/v0`), which `context.test.ts` pins. The `workspace` to `project` label is `MemoryScopeStatus` and `scopeLabel` in `packages/cli/src/chat/memory-transparency-surface.ts:105-111`, `:938-942` and `:1927-1930`; the `scope` object is at `:1083-1090`.
 
 </details>
+
+## Two chats in one project
+
+You can open as many chats in one project as you like, and run `omega chat "<question>"`, `-p`, `--json` or piped input beside them. Nothing is refused. When you open the full-screen chat or line mode (`--no-tui`) and another chat is open there, the new one says so once, at its start:
+
+```text
+Another chat is open in this folder. Both can change the same files. To give a chat its own copy, start it with omega chat --worktree <name>.
+```
+
+- **The same folder** means this folder, one inside it or one above it, in the same git checkout. When the other chat is in a folder above, the line says `in a folder above this one`. Outside git, the line leaves out the `--worktree` sentence.
+- **`--shared`** hides the line, and does nothing else.
+- **A script** never sees the line: a question on the command line, `-p`, `--json` and piped input print what they print when they run alone.
+- **`omega chat --worktree <name>`** opens the chat in its own git worktree, `.omega/worktrees/<name>`, on its own branch. The first launch makes it, and a later one reopens it, also while another chat uses it. That chat then says that another one is open.
+
+The file tools of the chats on one machine take turns: `edit_file` and `file_write` on one file run one after the other, so an edit from one chat does not undo an edit another chat makes at the same moment. An edit waits up to 40 seconds for the other chat; then it fails and nothing is written. When a chat writes a whole file that something else changed after the chat last read it, the write replaces that version. An open chat then says so under the card and shows the removed lines, and the model gets a warning with those lines.
+
+> [!NOTE]
+> The line covers the chats of one Omega home (`OMEGA_HOME`) on one machine, not a chat with another Omega home, of another user or on another computer. The file tools of two Omega homes still take turns; those of two users or two computers do not. A shell command and your editor never wait for a chat.
+
+<details><summary>Source</summary>
+
+The line is `anotherChatNotice` in `packages/cli/src/chat/live-sessions.ts`, and the worktree is `packages/cli/src/chat/chat-worktree.ts`. The file tools take turns in `packages/core/src/file-mutation-queue.ts`, and the warning is `packages/core/src/file-last-seen.ts`.
+
+</details>
+
+## Send a prompt to an open chat
+
+`omega chat send --session <id> "<prompt>"` hands a prompt to a full-screen chat that is open on this machine. The chat takes it only from a program that can write in its Omega home, which the sandbox keeps the chat's own commands from. On Windows, `omega chat send` does not reach an open chat yet. Start the chat with `--session-messaging` and use `omega sessions message <session-id> --text <message>` instead.
+
+- **Refused, with the reason,** where the chat cannot tell its own commands from you: on a Linux host without user namespaces in a chat started in the folder that holds the Omega home, such as `~`, and on a host that gives the shell no isolation, where `omega doctor sandbox` says what is missing.
+- **A command can send prompts to the chat** with `OMEGA_SHELL_CONFINEMENT=off`, or in a chat started with full access in a Linux container. A command of another chat can too, if that chat lets it write in this Omega home.
+- **Not covered:** on a Linux host without user namespaces a command can still reach services that run as you, such as Docker, and work it hands them runs outside the sandbox.
+
+<details><summary>Source</summary>
+
+The check is `packages/cli/src/chat/tui/operator-channel.ts`, and the refusal is `packages/cli/src/chat/chat-send-refusal.ts`.
+
+</details>
+
+## What a deleted chat leaves
+
+`/delete confirm` empties the chat's stored transcript. These stay:
+
+- **The full output of long commands,** in `.tool-output/` at the project root.
+- **Prompts,** in `~/.omega/trajectories/trajectories.jsonl` (with `--user`, in `~/.omega/trajectories/users/<user>-<hash>.jsonl`). A new chat can recall them. The file holds the recorded turns of all your projects.
+- **The chat's title,** in the list of chats, until you change it with `/title`.
+
+To remove the first two, close every chat and delete that folder and that file.
 
 ## What the model sees after a restart
 
@@ -125,6 +173,6 @@ Other copies of a text are not checked, and while one is live an erase of the ot
 
 <details><summary>Source</summary>
 
-The request bodies are what the chat sent to the endpoint; `context-across-sessions.test.ts` asserts the `## AGENTS.md` block and the fact in the first system message. The `remember` tool and the recalled memory block come from the chat's governed memory (`/memory`), and the restored turns from `--continue` (`packages/cli/src/chat-command.ts:530-540`).
+The request bodies are what the chat sent to the endpoint; `context-across-sessions.test.ts` asserts the `## AGENTS.md` block and the fact in the first system message. The `remember` tool and the recalled memory block come from the chat's governed memory (`/memory`), and the restored turns from `--continue` (`packages/cli/src/chat-command.ts:579-589`).
 
 </details>

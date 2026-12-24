@@ -18,7 +18,6 @@ it("ends a --json --events turn interrupted during retry backoff without a run.r
     async generate() { throw new Error("expected streaming provider call"); },
     async *stream(): AsyncIterable<ModelStreamEvent> {
       attempts++;
-      yield { kind: "model.stream.delta", content: "discarded reply" };
       throw new Error("503 Service Unavailable");
     },
   };

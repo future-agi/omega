@@ -21,12 +21,15 @@ import type { ServeMount, ServeMountContext } from "../types.js";
 import {
   fromLangGraphAssistantCount, fromLangGraphAssistantCreate, fromLangGraphAssistantPatch, fromLangGraphAssistantSearch, fromLangGraphGraphQuery, fromLangGraphLatest, fromLangGraphSubgraphsQuery, fromLangGraphVersionsQuery,
   toLangGraphGraph, toLangGraphSchemas, toLangGraphSubgraphs, fromLangGraphBatchBody, fromLangGraphCancel, fromLangGraphCancelMany, fromLangGraphHistory, fromLangGraphJoinStream, fromLangGraphThreadJoinStream, fromLangGraphRunBody, fromLangGraphRunList,
-  fromLangGraphStateAt, fromLangGraphStateCheckpoint, fromLangGraphStateUpdate, fromLangGraphThreadCopy, fromLangGraphThreadCount, fromLangGraphThreadCreateSeed, fromLangGraphThreadPrune, fromLangGraphThreadSearch, fromLangGraphThreadUpdate, isLangGraphPath, LANGGRAPH_INFO, LangGraphRequestError, LANGGRAPH_ERROR_DETAILS, langgraphErrorDetail, langgraphSubjectId, langgraphRunListPostFilter, langgraphStateUpdateRefusal, langgraphThreadSearchPostFilter, langgraphThreadSearchSelect,
+  fromLangGraphStateAt, fromLangGraphStateCheckpoint, fromLangGraphStateUpdate, fromLangGraphThreadCopy, fromLangGraphThreadCount, fromLangGraphThreadCreateSeed, fromLangGraphThreadPrune, fromLangGraphThreadSearch, fromLangGraphThreadUpdate, isLangGraphPath, LANGGRAPH_INFO, LangGraphRequestError, LANGGRAPH_ERROR_DETAILS, langgraphErrorDetail, langgraphSubjectId, langgraphFilteredRunPage, langgraphRunListPostFilter, langgraphStateUpdateRefusal, langgraphThreadSearchPostFilter, langgraphThreadSearchSelect,
   langgraphRunStatus, matchLangGraphRoute, searchLangGraphAssistants, toLangGraphAssistant, toLangGraphCheckpoint, createLangGraphFrameTranslator, toLangGraphRun, toLangGraphCreatedRun, langgraphRunLocation, toLangGraphState, toLangGraphThreadInterrupts,
   fromLangGraphCronCreate, fromLangGraphCronSearch, fromLangGraphCronUpdate, fromLangGraphStoreDelete, fromLangGraphStoreGet, fromLangGraphStoreNamespaces,
   fromLangGraphStorePut, fromLangGraphStoreSearch, toLangGraphCron, projectLangGraphCron, toLangGraphStoreItem,
   toLangGraphThread, langgraphHistoryRows, nativeCheckpointIdOf, type LangGraphAssistantSearch, type LangGraphCommand, type LangGraphErrorHint, type LangGraphPostFilter, type LangGraphThreadSeed
 } from "./translate.js";
+
+/** Whether `value` stays one URL path segment: the URL parser drops an empty one, "." and "..". */
+const isPathSegment = (value: string): boolean => value !== "" && value !== "." && value !== "..";
 
 /** The most further Studio pages one history answer reads to fill the client's limit past markers and twin rows. */
 const HISTORY_EXTRA_READS = 8;
@@ -180,6 +183,7 @@ export async function langgraphAdmission(req: IncomingMessage, match: Match, sea
       case "/assistants/count": return { match, query: "", search: fromLangGraphAssistantCount(value) };
       case "/assistants": {
         const create = fromLangGraphAssistantCreate(value);
+        if (!isPathSegment(create.graphId)) return { refused: 422, reason: 'graph_id must not be empty, "." or ".."' };
         return { match, query: "", body: create.body, studioPath: `/studio/v1/entries/${encodeURIComponent(create.graphId)}/presets` };
       }
       case "/assistants/{assistant_id}": return match.route.method === "PATCH" ? { match, query: "", patch: fromLangGraphAssistantPatch(value) } : { match, query: "" };
@@ -529,6 +533,8 @@ async function answer(context: ServeMountContext, admission: LangGraphAdmission)
   };
   /** One Studio call over the private upstream; the caller has authorized it as its own operation. */
   const upstreamCall = async (method: string, path: string, body?: Json, prefer?: string, scope?: Readonly<Record<string, string>>): Promise<{ status: number; value: unknown }> => {
+    // An id from a request body names no Studio resource when it is empty, "." or "..": the URL parser would drop it.
+    if (!path.split("?")[0]!.split("/").slice(1).every(isPathSegment)) return { status: 404, value: undefined };
     const headers = upstreamHeaders();
     if (scope !== undefined) headers.set("x-omega-thread-scope", JSON.stringify(scope));
     if (body !== undefined) headers.set("content-type", "application/json");
@@ -1262,7 +1268,7 @@ async function answer(context: ServeMountContext, admission: LangGraphAdmission)
           .map(({ item, parent }) => toLangGraphCheckpoint(threadId!, item, parent))); return;
       }
       case "/threads/{thread_id}/runs":
-        if (match.route.method === "GET") send(200, paged(await Promise.all((value as unknown as StudioRunListPage).runs.map(listedRun))));
+        if (match.route.method === "GET") send(200, admission.postFilter === undefined ? await Promise.all((value as unknown as StudioRunListPage).runs.map(listedRun)) : await langgraphFilteredRunPage((value as unknown as StudioRunListPage).runs, admission.postFilter, listedRun));
         else send(200, toLangGraphCreatedRun(await withRequest(value) as unknown as StudioRunView), { "content-location": langgraphRunLocation(threadId, createdId(value)) });
         return;
       case "/runs": send(200, toLangGraphCreatedRun(await withRequest(value) as unknown as StudioRunView), { "content-location": langgraphRunLocation(undefined, createdId(value)) }); return;

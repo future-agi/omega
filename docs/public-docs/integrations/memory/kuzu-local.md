@@ -233,7 +233,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-kuzu-local.ts:393-395`, and `putExact` is `packages/memory/src/backends/memory-kuzu-local.ts:400-411`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:278-287`).
+`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-kuzu-local.ts:393-395`, and `putExact` is `packages/memory/src/backends/memory-kuzu-local.ts:400-411`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:330-339`).
 
 </details>
 
@@ -280,7 +280,7 @@ Leave `recallCandidateLimit` unset. This backend passes all records that match t
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:312-318`, `packages/memory/src/backends/memory-kuzu-local.ts:393-395`.
+`packages/memory/src/stores/memory.ts:364-370`, `packages/memory/src/backends/memory-kuzu-local.ts:393-395`.
 
 </details>
 
@@ -342,7 +342,7 @@ export async function main(databasePath: string, loadModule: MemoryStoreOptional
 
 ### `scrubOnDelete`
 
-Kuzu keeps freed pages, so a plain delete leaves the erased record's bytes in the database file; neither a checkpoint nor `DROP TABLE` clears them (measured). With `scrubOnDelete` left at `true`, every `delete` copies the surviving rows into a fresh database next to the old one, removes the old files and moves the new ones into place, so the erased content is gone from the files and a [verified erasure](../../memory/erasure-and-retention.md) is true of the disk. That copies the whole store on each delete, so erase in bulk by deleting less often. Set `false` only when you accept the residue; the store then reports `physicalErasureResidual()` and the erasure report says `physicalResidual: true` and is not `verified`. A store given an injected `connection` or `database` cannot be rebuilt and reports the same. So does a database that holds any table other than this store's own two (another `tablePrefix`, or a table of yours): the rebuild copies only its own tables, so it is skipped rather than drop the others, and the erasure report is not `verified`. Give a store that must be erasable its own database file. If the copy fails, the delete throws and the report is not `verified`.
+Kuzu keeps freed pages, so a plain delete leaves the erased record's bytes in the database file; neither a checkpoint nor `DROP TABLE` clears them (measured). With `scrubOnDelete` left at `true`, every `delete` copies the surviving rows into a fresh database next to the old one, removes the old files and moves the new ones into place, so the erased content is gone from the files and a [verified erasure](../../memory/erasure-and-retention.md) is true of the disk. That copies the whole store on each delete, so erase in bulk by deleting less often. Set `false` only when you accept the residue; the store then reports `physicalErasureResidual()` and the erasure report says `physicalResidual: true` and is not `verified`. A store given an injected `connection` or `database` cannot be rebuilt and reports the same; so does an in-memory database (`:memory:`), which has no file to rebuild. So does a database that holds any table other than this store's own two (another `tablePrefix`, or a table of yours): the rebuild copies only its own tables, so it is skipped rather than drop the others, and the erasure report is not `verified`. Give a store that must be erasable its own database file. If the copy fails, the delete throws and the report is not `verified`.
 
 ### `bufferPoolSize` and `maxDatabaseSize`
 

@@ -1,6 +1,4 @@
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -20,17 +18,11 @@ test("shards validate against the schema and carry no absolute paths", () => {
   }
 });
 
-test("an inferred type with no name in scope prints a repository-relative import, so its hash ignores the checkout path", () => {
-  const signature = sym("exposeBoxed", beta).signatures[0];
-  assert.match(signature.returns.type.text, /boxed\?: import\("packages\/alpha\/src\/index"\)\.Box<number>/);
-  const dir = mkdtempSync(path.join(tmpdir(), "omega-ref-path-"));
-  try {
-    cpSync(ROOT, path.join(dir, "elsewhere"), { recursive: true });
-    const moved = extractTypeScript({ repoRoot: path.join(dir, "elsewhere") }).shards.find((s) => s.package.name === "@fixture/beta");
-    assert.deepEqual(moved.symbols.find((s) => s.name === "exposeBoxed").hashes, sym("exposeBoxed", beta).hashes);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+test("an inferred type names a module by its path inside the repository", () => {
+  const named = 'import("packages/alpha/src/sub/index").Box<string>';
+  assert.ok(sym("withStatus").signatures[0].text.text.includes(named), sym("withStatus").signatures[0].text.text);
+  assert.ok(sym("withStatus").signatures[0].returns.type.text.includes(named));
+  assert.ok(sym("statusOf").type.text.includes(named), sym("statusOf").type.text);
 });
 
 test("packages, modules and assets", () => {

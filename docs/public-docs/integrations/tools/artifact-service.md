@@ -88,7 +88,7 @@ export async function main(base: string) {
 }
 ```
 
-- **`mimeType`** is the MIME type recorded with this version and returned by `load`. When omitted, the part's own `mimeType` applies, then `text/plain` for a text part and `application/octet-stream` for bytes or a binary part. Set it when the default is wrong, for example `text/csv` for a text part. It is stored as given and is not compared with the bytes at any point. A blank value or one containing NUL throws a `TypeError` before the blob is written, so the failed save takes no version.
+- **`mimeType`** is the MIME type recorded for this version, and `load` returns it as given. When omitted, the part's own `mimeType` applies, then `text/plain` for a text part and `application/octet-stream` for bytes or a binary part. Set it when the default is wrong, for example `text/csv` for a text part. It is not checked against the bytes; `load` reports what it finds in them as `detectedMimeType`. A blank value or one containing NUL throws a `TypeError` before the blob is written, so the failed save takes no version.
 
 Filenames are at most 255 UTF-8 bytes, without `/`, `\` or NUL. Ordinary names belong to the session; names starting with `user:` are shared by every session of the same `userId` in the same application, organization and workspace, and throw a `TypeError` without a `userId`.
 
@@ -96,13 +96,17 @@ Filenames are at most 255 UTF-8 bytes, without `/`, `\` or NUL. Ordinary names b
 
 `load(scope, filename, version?)` resolves to one saved version, or to `undefined` when the filename, or the exact version asked for, does not exist. A missing version does not fall back to the latest in any case.
 
+`mimeType` is the type given to `save`, and the blob reference carries it too. `detectedMimeType` is the type found in the bytes: PNG bytes saved as `text/plain` load as `mimeType: "text/plain"` with `detectedMimeType: "image/png"`. Bytes of no known type, HTML and SVG among them, give `application/octet-stream`. Go by `detectedMimeType` before you show or serve content from someone you do not trust.
+
 <!-- fields: LoadedArtifact -->
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `version` | `number` | Yes | — | The version number that was read: the latest when none was requested. Versions start at 0. |
 | `bytes` | `Uint8Array` | Yes | — | The content, read from the blob store and re-verified by it; a fresh copy on every load. |
-| `mimeType` | `string` | Yes | — | The MIME type recorded when this version was saved. |
+| `mimeType` | `string` | Yes | — | The MIME type recorded when this version was saved, as the caller gave it. |
+| `declaredMimeType` | `string` | No | — | The same as `mimeType`. Set like `LoadedArtifact.detectedMimeType`. |
+| `detectedMimeType` | `string` | No | — | The MIME type found in the bytes, which can differ from what the caller gave. Go by this one before showing or serving content from someone you do not trust. `ArtifactService.load` always sets it; optional so other producers of this type still fit. |
 | `ref` | `ArtifactRef` | Yes | — | The existing content-addressed blob, not a filename-based copy. |
 
 <!-- /fields -->
@@ -140,13 +144,13 @@ export async function main(base: string) {
 
 - **`version`** is the version read: the latest when none was asked for. A version that is not a non-negative integer throws a `RangeError`.
 - **`bytes`** is the content, read from the store and hashed again, a new copy on each `load`. A blob removed from the store throws `ArtifactFsError` with `not_found`, and a changed one `integrity_failed`.
-- **`mimeType`** is the type recorded by `save`, as described for `ArtifactSaveOptions` above.
+- **`mimeType`** is the type recorded by `save`, as described for `ArtifactSaveOptions` above, **`declaredMimeType`** repeats it, and **`detectedMimeType`** is the one found in the bytes. All three are set on every `load`.
 - **`ref`** is the store's `ArtifactRef` for the blob, with `kind: "file"` and the `sha256`. Identical bytes share one stored blob (the same `id`, `sha256` and `sizeBytes`) under any filename or version, and the store keeps one copy; the ref's `contentType` follows each save's MIME type.
 
 `delete(scope, filename)` removes every version of a filename from the catalog and leaves the blobs in the store. A later `save` continues the old numbering, so a version number does not name different content at any point. `listFilenames(scope)` and `listVersions(scope, filename)` return sorted names and ascending versions.
 
 <details><summary>Source</summary>
 
-The types are `packages/core/src/artifact-service.ts:12-79`. The constructor checks `catalog` and picks the catalog file (`packages/core/src/artifact-service.ts:117-123`). `save` resolves the MIME type before writing the blob, then allocates the version (`packages/core/src/artifact-service.ts:126-144`, `packages/core/src/artifact-service.ts:522-550`); `load` returns the recorded version, MIME type and ref and reads the bytes from the store (`packages/core/src/artifact-service.ts:147-159`); `delete` empties the catalog entry only (`packages/core/src/artifact-service.ts:179-186`). The tests also check that `"memory"` writes no catalog file, that a store with an `s3://` root keeps its catalog in memory, a part's own `mimeType`, and that two filenames with the same bytes share one stored blob.
+The types are `packages/core/src/artifact-service.ts:14-89`. The constructor checks `catalog` and picks the catalog file (`packages/core/src/artifact-service.ts:127-133`). `save` resolves the MIME type before writing the blob, then allocates the version (`packages/core/src/artifact-service.ts:136-154`, `packages/core/src/artifact-service.ts:533-562`); `load` returns the recorded version, MIME type and ref and reads the bytes from the store (`packages/core/src/artifact-service.ts:157-170`); `delete` empties the catalog entry only (`packages/core/src/artifact-service.ts:190-197`). The tests also check that `"memory"` writes no catalog file, that a store with an `s3://` root keeps its catalog in memory, a part's own `mimeType`, and that two filenames with the same bytes share one stored blob.
 
 </details>

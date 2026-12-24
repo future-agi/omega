@@ -30,7 +30,7 @@ const refuted = {
 const readCall: ToolCall = { id: "read-call", name: "inspect_fixture", arguments: {} };
 
 type OptIn = "on" | "absent" | "off" | "inherited" | "inherited-getter";
-type Evidence = "none" | "read-only" | "write" | "serial";
+type Evidence = "none" | "read-only" | "in-turn" | "write" | "serial";
 type Verdict = "accept" | "refute";
 interface CapturedStream {
   readonly event: ModelStreamEvent;
@@ -60,7 +60,7 @@ async function runScenario(
 ) {
   const events: CapturedStream[] = [];
   const executions: string[] = [];
-  const calls: ToolCall[] = evidence === "none" ? [] : evidence === "read-only" ? [readCall] : [
+  const calls: ToolCall[] = evidence === "none" ? [] : evidence === "read-only" || evidence === "in-turn" ? [readCall] : [
     { id: "earlier-call", name: "earlier_fixture", arguments: {} },
     readCall,
   ];
@@ -92,7 +92,7 @@ async function runScenario(
     name: "inspect_fixture",
     description: "Read the fixture state.",
     inputSchema: { type: "object", properties: {} },
-    annotations: { readOnly: true },
+    annotations: { readOnly: true, ...(evidence === "in-turn" ? { metadata: { [OMEGA_TOOL_EXECUTION_ORDER_METADATA_KEY]: "in-turn" } } : {}) },
     execute() { executions.push("inspect_fixture"); return "Fixture inspected."; },
   }).register({
     name: "earlier_fixture",
@@ -224,7 +224,7 @@ describe("read-only verification streaming opt-in", () => {
     }
   });
 
-  it.each(["none", "read-only"] as const)("keeps an accepted provisional answer without retraction with %s evidence", async (evidence) => {
+  it.each(["none", "read-only", "in-turn"] as const)("keeps an accepted provisional answer without retraction with %s evidence", async (evidence) => {
     const result = await runScenario("on", "accept", evidence);
     const pending = result.beforeVerdict.filter(({ turn }) => turn === result.terminalTurn);
     const final = result.events.filter(({ turn }) => turn === result.terminalTurn);

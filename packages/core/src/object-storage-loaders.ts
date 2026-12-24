@@ -4,6 +4,7 @@ import {
   type LoadedDocument, type WebPageResponse
 } from "./document-loaders.js";
 import { scanXml } from "./ooxml-xml.js";
+import { isPathSegment } from "./path-segment.js";
 
 /**
  * Document loaders over object storage: Amazon S3 (and S3-compatible stores such as MinIO and R2), Google Cloud
@@ -142,7 +143,7 @@ function isNameChar(code: number): boolean {
 /** A bucket, region, account or container name: 1-63 characters of a-z 0-9 - . */
 function nameOption(options: object, key: string, provider: ObjectStorageProvider): string {
   const value = field(options, key);
-  if (typeof value !== "string" || value.length < 1 || value.length > 63) invalid(provider);
+  if (typeof value !== "string" || !isPathSegment(value) || value.length > 63) invalid(provider);
   for (let i = 0; i < value.length; i++) if (!isNameChar(value.charCodeAt(i))) invalid(provider);
   return value;
 }
@@ -167,7 +168,7 @@ function isTokenText(value: unknown, max: number): value is string {
 function fetchOption(options: object, provider: ObjectStorageProvider): ObjectStorageFetch {
   const injected = field(options, "fetch");
   if (injected !== undefined && typeof injected !== "function") invalid(provider);
-  return (injected ?? globalThis.fetch) as ObjectStorageFetch;
+  return sameHostFetch((injected ?? globalThis.fetch) as ObjectStorageFetch, { download: { allowed: staysPublic } });
 }
 type TokenSource = (signal: AbortSignal, stage: "list" | "get") => Promise<string>;
 /** Exactly one of `accessToken` and `getAccessToken`, or neither when `optional`. */
@@ -248,7 +249,7 @@ async function request(
     if (controller.signal.aborted && pending !== undefined) pending.then((late) => { late.body?.cancel().catch(() => undefined); }, () => undefined);
     if (error instanceof ObjectStorageLoaderError) throw error;
     if (signal.aborted) throw fail("aborted");
-    throw fail(timedOut ? "timeout" : stage === "list" ? "list_failed" : "get_failed");
+    throw withRedirectReason(fail(timedOut ? "timeout" : stage === "list" ? "list_failed" : "get_failed"), error);
   } finally {
     clearTimeout(timer);
     signal.removeEventListener("abort", onAbort);
@@ -366,6 +367,7 @@ export function s3ObjectStorageClient(options: S3ClientOptions): ObjectStorageCl
       });
     },
     async get(key, { maxBytes, signal }) {
+      checkKey(key, provider);
       const url = `${base}/${encodePath(key, awsUriEncode)}`;
       return request(transport, "get", url, signed(url), signal, maxBytes, "too_large");
     },
@@ -422,6 +424,7 @@ export function gcsObjectStorageClient(options: GcsClientOptions): ObjectStorage
       });
     },
     async get(key, { maxBytes, signal }) {
+      if (!isPathSegment(key)) throw new ObjectStorageLoaderError("invalid_option", provider, "get");
       return call("get", `${base}/${encodeURIComponent(key)}?alt=media`, signal, maxBytes, "too_large");
     },
     sourceOf: (key) => `gs://${bucket}/${key}`
@@ -491,6 +494,7 @@ export function azureBlobObjectStorageClient(options: AzureBlobClientOptions): O
       });
     },
     async get(key, { maxBytes, signal }) {
+      checkKey(key, provider);
       return call("get", `${base}/${encodePath(key, encodeURIComponent)}${query === "" ? "" : `?${query}`}`, signal, maxBytes, "too_large");
     },
     sourceOf: (key) => `${endpoint ?? `https://${account}.blob.core.windows.net`}/${container}/${key}`
@@ -517,6 +521,10 @@ function extensionsOption(options: object, provider: ObjectStorageProvider): str
 function hasDotSegment(key: string): boolean {
   for (const segment of key.split("/")) if (segment === "." || segment === "..") return true;
   return false;
+}
+/** Refuse a key the URL parser would resolve to another object: an empty key, or one with a "." or ".." segment. */
+function checkKey(key: string, provider: ObjectStorageProvider): void {
+  if (key === "" || hasDotSegment(key)) throw new ObjectStorageLoaderError("invalid_option", provider, "get");
 }
 function kindOf(key: string): Kind {
   const name = key.slice(key.lastIndexOf("/") + 1);
@@ -658,3 +666,5 @@ export async function loadGcsDocuments(options: GcsLoaderOptions): Promise<Loade
 export async function loadAzureBlobDocuments(options: AzureBlobLoaderOptions): Promise<LoadedDocument[]> {
   return loadObjectStorageDocuments(azureBlobObjectStorageClient(options), options);
 }
+import { sameHostFetch, withRedirectReason } from "./same-host-fetch.js";
+import { staysPublic } from "./public-url-guard.js";

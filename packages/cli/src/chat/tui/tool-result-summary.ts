@@ -78,9 +78,13 @@ export function summarizeToolResult(name: string, content: unknown, ok = true): 
   if (/(?:^|_)(?:terminal_exec|bash|shell|exec|run|sh)$/.test(n)) {
     if (isObj(content)) {
       const code = numField(content, ["exitCode", "code", "status"]);
+      const termination = shellTerminationLabel(content);
       const stdout = typeof content.stdout === "string" ? content.stdout : typeof content.output === "string" ? content.output : "";
       const head = stdout.length > 0 ? firstLine(stdout, 40) : "";
-      if (code !== undefined && (ok || code !== 0)) return head.length > 0 ? `exit ${code} · ${head}` : `exit ${code}`;
+      if (code !== undefined && (ok || code !== 0)) {
+        const detail = termination ?? head;
+        return detail.length > 0 ? `exit ${code} · ${detail}` : `exit ${code}`;
+      }
       if (ok && head.length > 0) return head;
     }
     if (ok && typeof content === "string" && content.length > 0) return firstLine(content, 50);
@@ -168,6 +172,7 @@ export function summarizeToolResult(name: string, content: unknown, ok = true): 
   // Write / edit: the path written (a diff summary is handled separately by the card).
   if (/(?:^|_)(?:file_write|write_file|write|edit|apply_patch|create_file)$/.test(n)) {
     if (isObj(content)) {
+      if (content.ok === false) return "refused, nothing written";
       const path = typeof content.path === "string" ? content.path : typeof content.file === "string" ? content.file : undefined;
       if (path !== undefined) return `wrote ${firstLine(path, 48)}`;
       if (content.ok === true || content.written === true) return "written";
@@ -185,11 +190,26 @@ export function summarizeToolResult(name: string, content: unknown, ok = true): 
     // An object with no obvious count: prefer a short human field over JSON.
     const msg = typeof content.message === "string" ? content.message : typeof content.summary === "string" ? content.summary : typeof content.status === "string" ? content.status : undefined;
     if (msg !== undefined) return firstLine(msg, 60);
-    return "done"; // never the raw object
+    return content.ok === false ? "failed" : "done"; // never the raw object
   }
   if (typeof content === "string") {
     const s = content.trim();
     return s.length === 0 ? "done" : firstLine(s, 60);
   }
   return undefined;
+}
+
+/**
+ * How a shell command ended, when it did not exit on its own. A timeout is reported before the signal:
+ * the sandbox stops a timed-out command with SIGTERM (then SIGKILL), and "timed out" is the cue to
+ * raise timeoutMs.
+ */
+export function shellTerminationLabel(result: {
+  readonly cancelled?: unknown;
+  readonly timedOut?: unknown;
+  readonly signal?: unknown;
+}): string | undefined {
+  if (result.cancelled === true) return "cancelled";
+  if (result.timedOut === true) return "timed out";
+  return typeof result.signal === "string" ? `killed by ${result.signal}` : undefined;
 }

@@ -488,7 +488,7 @@ describe("code-worker chat runtime setup", () => {
     // auto-approve profile answers yes; the worker attests requireApprovalFor as refusals, so it refuses here.
     const policy = codeWorkerChatSandboxPolicy({ args: [], sandboxRoot: "/tmp/omega-workspace" });
     expect(typeof policy.commandApprover).toBe("function");
-    // Core calls the approver with (approval, context); the inferred CLI type takes none, so call it the way core does.
+    // Core calls the approver with (approval, context).
     const approver = policy.commandApprover as (...args: readonly unknown[]) => boolean | Promise<boolean>;
     expect(await approver({} as never, { command: "git push origin main" })).toBe(false);
   });
@@ -513,6 +513,7 @@ describe("code-worker chat runtime setup", () => {
       root: "/tmp/omega-workspace",
       confineShell: "auto", // `--confine-shell`, default `auto` (audit L05-F18)
       inheritEnv: false,
+      unattended: true, // nobody approves its commands one by one
       // Every command it runs carries Omega's tool-call marker; `omega permissions trust-directory` refuses under it.
       env: { OMEGA_TOOL_CALL: "omega code-worker" }
     });

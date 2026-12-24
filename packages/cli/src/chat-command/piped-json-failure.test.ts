@@ -87,6 +87,7 @@ describe.skipIf(!existsSync(bin))("piped omega chat --json whose turn fails (bui
       .map((line) => JSON.parse(line) as Record<string, unknown>)
       .filter((record) => typeof record["turn"] === "number");
   const chatArgs = ["chat", "--json", "--backend", "ollama", "--model", "qwen2.5:3b"];
+  const plainChatArgs = ["chat", "--backend", "ollama", "--model", "qwen2.5:3b"];
 
   it("a 401 on a piped turn: its failure record, the next piped turn still runs, exit 1", async () => {
     const result = await run(chatArgs, "please fail\nhello again\n");
@@ -109,6 +110,20 @@ describe.skipIf(!existsSync(bin))("piped omega chat --json whose turn fails (bui
     const records = turnRecords(result.stdout);
     expect(records.map((record) => record["turn"]), result.stdout).toEqual([1, 2]);
     for (const record of records) expect(record).not.toHaveProperty("error");
+  }, 150_000);
+
+  it.each([
+    { what: "a later turn answered", input: "please fail\nhello again\n", status: 0, line: "omega chat: turn 1 of 2 failed.\n" },
+    { what: "a turn in the middle failed", input: "hello\nplease fail\nhello again\n", status: 0, line: "omega chat: turn 2 of 3 failed.\n" },
+    { what: "the last turn failed", input: "hello\nplease fail\n", status: 1, line: "omega chat: turn 2 of 2 failed.\n" },
+    { what: "the last turn failed and /exit followed", input: "hello\nplease fail\n/exit\n", status: 0, line: "omega chat: turn 2 of 2 failed.\n" },
+    { what: "no turn was answered", input: "please fail\nplease fail again\n/exit\n", status: 1, line: "omega chat: turns 1 and 2 of 2 failed.\n" },
+    { what: "there were only commands", input: "/status\n/nosuch\n", status: 0, line: "" }
+  ])("plain text, $what: exit $status", async ({ input, status, line }) => {
+    const result = await run(plainChatArgs, input);
+    expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(status);
+    expect(result.stderr.match(/omega chat: turns? .*failed.*\n/gu)?.join("") ?? "").toBe(line);
+    expect(result.stdout.includes("hi there")).toBe(input.includes("hello"));
   }, 150_000);
 
   it("the one-shot form with the same 401: exit 1", async () => {

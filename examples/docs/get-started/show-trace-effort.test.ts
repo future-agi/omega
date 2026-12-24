@@ -48,7 +48,7 @@ async function shownLines(setting: "run" | "agent" | "provider" | "all"): Promis
   }
 }
 
-const BASE = "Provider defaults: reasoning summary auto, priority tier";
+const BASE = "Provider defaults: reasoning summary auto";
 
 test("show-trace.ts: the Provider defaults line names where the effort came from", async () => {
   assert.equal(await defaultsLine("run"), `${BASE}; effort low (run)`);

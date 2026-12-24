@@ -26,7 +26,8 @@ const REVIEWED_ALLOWLIST: readonly { site: string; reason: string }[] = [
   { site: "thread-memory.ts:322", reason: "FileThreadStore writes the appends of one queue turn (several JSONL lines) in a single appendFile under the session lock and truncates back to the prior length if it fails, so they are stored all or none; the shared helpers append one value per call and would split a turn across writes." },
   { site: "agent-mailbox-wal.ts:945", reason: "The file mailbox store writes one compaction's archived deliveries, or one batch of quarantined WAL lines, as several JSONL lines in a single appendFile to its archive or quarantine sidecar (never the WAL, which appends through the shared helper). It runs only inside the store's cross-process file lock, so no other writer of those files runs at the same time, and it uses the shared helpers' tail probe, so a batch starts on a new line when the file does not end in one. The archive append comes before the snapshot rename that drops those deliveries from the store file and the WAL, so a stop in the middle leaves them there and the next compaction archives them again; every archive read skips a line that does not parse and keeps one delivery per id. The shared helpers append one value per call and would turn one compaction into one write per delivery." },
   { site: "workflow-child-checkpoints.ts:279", reason: "The file child store appends one journal line per call inside the store's own file lock, so no other writer of that file runs at the same time. A stop in the middle of an append can tear only the last line: the next append starts on a new line when the file does not end in one, a read skips a line that does not parse, and the next whole write folds the journal in and removes it." },
-  { site: "durable-task-journal-store.ts:500", reason: "FileOmegaDurableTaskJournalStore appends one JSONL record per save inside its per-file lock and its in-process queue, so no other writer of that file runs at the same time. Each save first syncs the file under that lock; when the last line is torn or does not parse, the save rewrites the whole file through a temp file and a rename instead of appending. A stop in the middle of an append can therefore tear only the last line: reads skip it, and the next save or prune compacts it away (durable-task-journal-scale.test.ts covers the torn tail)." },
+  { site: "durable-task-journal-store.ts:499", reason: "FileOmegaDurableTaskJournalStore appends one JSONL record per save inside its per-file lock and its in-process queue, so no other writer of that file runs at the same time. Each save first syncs the file under that lock; when the last line is torn or does not parse, the save rewrites the whole file through a temp file and a rename instead of appending. A stop in the middle of an append can therefore tear only the last line: reads skip it, and the next save or prune compacts it away (durable-task-journal-scale.test.ts covers the torn tail)." },
+  { site: "sandbox-linux-linked-stores.ts:175", reason: "The list of places a confined shell hides is a local cache with no fsync promise: each entry is one JSON string on its own line, all entries of a call go out in one writeSync on an O_APPEND descriptor, and a line that a stop cut off is closed by the next write and skipped by the reader." },
   { site: "workflow-runs.ts:736", reason: "FileWorkflowRunStore appends one checkpoint-log line per call inside the store's own file lock, so no other writer of that file runs at the same time. The encoded entry is written as one JSON string, so a multi-line encrypted envelope stays on one line. A stop in the middle of an append can tear only the last line: the next append starts on a new line when the file does not end in one, a read skips a line that does not parse, and the next whole write folds the log into the store file and removes it (workflow-checkpoint-scale.test.ts covers the torn append)." }
 ];
 
@@ -85,6 +86,11 @@ function isFsModule(name: string): boolean {
 
 /** One scanner for the real source tree and every inline, multi-file mutation control. */
 function scanJsonl(sources: ReadonlyMap<string, string>): Site[] {
+  const steps = scanJsonlSteps(sources);
+  for (;;) { const step = steps.next(); if (step.done === true) return step.value; }
+}
+/** The same scan, one source file per step, so a scan of the whole tree can let its worker answer in between. */
+function* scanJsonlSteps(sources: ReadonlyMap<string, string>): Generator<void, Site[], void> {
   const files = new Map<string, ts.SourceFile>();
   for (const [name, text] of sources) {
     files.set(`/src/${name}`, ts.createSourceFile(`/src/${name}`, text, ts.ScriptTarget.ES2022, true));
@@ -140,7 +146,7 @@ function scanJsonl(sources: ReadonlyMap<string, string>): Site[] {
     }
     ts.forEachChild(node, collect);
   };
-  for (const source of program.getSourceFiles()) if (source.fileName.startsWith("/src/")) collect(source);
+  for (const source of program.getSourceFiles()) if (source.fileName.startsWith("/src/")) { collect(source); yield; }
   const returns = (declaration: ts.FunctionDeclaration): ts.Expression[] => {
     const expressions: ts.Expression[] = [];
     const walk = (node: ts.Node): void => {
@@ -190,7 +196,16 @@ function scanJsonl(sources: ReadonlyMap<string, string>): Site[] {
     }
     return { kind: "unknown" };
   };
-  const fromSymbol = (symbol: ts.Symbol | undefined, seen: Set<ts.Symbol>): Origin | undefined => {
+  // An answer asked for with nothing seen yet depends on the symbol or node alone, and the visit asks for each many times.
+  const symbolOrigins = new Map<ts.Symbol, Origin | undefined>();
+  const nodeOrigins = new Map<ts.Expression, Origin | undefined>();
+  const once = <K>(answers: Map<K, Origin | undefined>, key: K, answer: () => Origin | undefined): Origin | undefined => {
+    if (!answers.has(key)) answers.set(key, answer());
+    return answers.get(key);
+  };
+  const fromSymbol = (symbol: ts.Symbol | undefined, seen: Set<ts.Symbol>): Origin | undefined =>
+    symbol !== undefined && seen.size === 0 ? once(symbolOrigins, symbol, () => traceSymbol(symbol, seen)) : traceSymbol(symbol, seen);
+  const traceSymbol = (symbol: ts.Symbol | undefined, seen: Set<ts.Symbol>): Origin | undefined => {
     if (symbol === undefined || seen.has(symbol)) return undefined;
     const next = new Set(seen); next.add(symbol);
     if ((symbol.flags & ts.SymbolFlags.Alias) !== 0) return fromSymbol(checker.getAliasedSymbol(symbol), next);
@@ -327,6 +342,9 @@ function scanJsonl(sources: ReadonlyMap<string, string>): Site[] {
   };
   const origin = (expression: ts.Expression, seen = new Set<ts.Symbol>()): Origin | undefined => {
     const node = unwrap(expression);
+    return seen.size === 0 ? once(nodeOrigins, node, () => traceNode(node, seen)) : traceNode(node, seen);
+  };
+  const traceNode = (node: ts.Expression, seen: Set<ts.Symbol>): Origin | undefined => {
     if (ts.isIdentifier(node)) {
       // Shorthand names have a property symbol as well as the referenced value symbol.
       const symbol = ts.isShorthandPropertyAssignment(node.parent)
@@ -386,7 +404,7 @@ function scanJsonl(sources: ReadonlyMap<string, string>): Site[] {
   // every other reference is still visited, and any implementation edit invalidates the pin and
   // requires review. No raw append site is allowlisted. Pin updates require a source review.
   const implementationPins = new Map<string, { sha256: string; expressions: readonly string[] }>([
-    [SYNC_HELPER, { sha256: "7e1cb13072a061bd2f270fd4bdd9695e7546d09de90085ad3d4e45fc41d915a9", expressions: [
+    [SYNC_HELPER, { sha256: "0e41c8b739cdde1d44c1b509b0a1177b5a828a6c1efae27e0c8f222db828ceb1", expressions: [
       "openSync(filePath, flags, mode)", "writeSync(fd, data, offset, length)"
     ] }],
     [ASYNC_HELPER, { sha256: "d7ae8feef9e5cdb54dac557deb40cb85a2b50debdf04f3752c2d03e1e557aee1", expressions: [
@@ -558,8 +576,8 @@ function scanJsonl(sources: ReadonlyMap<string, string>): Site[] {
         || ts.isPropertySignature(parent) || ts.isMethodSignature(parent) || ts.isPropertyDeclaration(parent)) && parent.name === node;
       const propertyName = ts.isPropertyAccessExpression(parent) && parent.name === node
         || ts.isBindingElement(parent) && parent.propertyName === node;
-      const value = origin(node);
-      if (!declarationName && !propertyName && !inTypePosition(node) && sensitive(value) && (value?.kind === "unknown" || !legalReference(node))) {
+      const value = declarationName || propertyName || inTypePosition(node) ? undefined : origin(node);
+      if (sensitive(value) && (value?.kind === "unknown" || !legalReference(node))) {
         add(node, "escaped filesystem/helper alias", "UNRESOLVED");
       }
     }
@@ -569,6 +587,7 @@ function scanJsonl(sources: ReadonlyMap<string, string>): Site[] {
     if (!source.fileName.startsWith("/src/")) continue;
     if (program.getSyntacticDiagnostics(source).length !== 0) add(source, "unparsed source", "UNRESOLVED");
     visit(source);
+    yield;
   }
   return sites;
 }
@@ -587,8 +606,14 @@ const MIGRATED: readonly [string, number][] = [
 ];
 
 describe("production JSONL append census", () => {
-  it("C01 classifies all production appenders, including the shipped testing kit", () => {
-    const sites = scanJsonl(productionSources(CORE_SRC));
+  it("C01 classifies all production appenders, including the shipped testing kit", async () => {
+    const steps = scanJsonlSteps(productionSources(CORE_SRC));
+    let step = steps.next();
+    while (step.done !== true) {
+      await new Promise<void>((resolve) => { setImmediate(resolve); });
+      step = steps.next();
+    }
+    const sites = step.value;
     const exceptions = sites.filter((site) => site.classification === "raw");
     const key = (site: Site): string => `${site.file}:${site.line}`;
     expect(sites.every((site) => site.classification !== "UNRESOLVED"), `filesystem and helper references must resolve without opaque aliases; unresolved sites: ${sites.filter((site) => site.classification === "UNRESOLVED").map((site) => `${site.file}:${site.line} [${String(site.primitive)}]`).join(" ; ")}`).toBe(true);

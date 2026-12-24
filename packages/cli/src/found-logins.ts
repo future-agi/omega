@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { readOnboardingDismissal } from "./chat/onboarding-persistence.js";
 import { detectReusableLoginEntries, reusableLoginLabel } from "./chat/reusable-login.js";
 import { foundLoginRefusal } from "./chat/tui/found-login-rows.js";
-import { connectStorePath } from "./connect/store.js";
+import { savedKeyStore } from "./chat/key-stores.js";
 import { CONNECT_VENDORS, vendorEnvApiKey } from "./connect/vendor-metadata.js";
 
 /**
@@ -28,7 +28,7 @@ function anythingConnected(env: NodeJS.ProcessEnv): boolean {
   if (CONNECT_VENDORS.some((vendor) => vendorEnvApiKey(vendor, env) !== undefined)) return true;
   let raw: string;
   try {
-    raw = readFileSync(connectStorePath(env), "utf8");
+    raw = readFileSync(savedKeyStore(env).file, "utf8");
   } catch (error) {
     return (error as NodeJS.ErrnoException).code !== "ENOENT";
   }

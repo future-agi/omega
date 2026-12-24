@@ -206,6 +206,19 @@ describe("classifyMcpFailure — the note IS the fix", () => {
     expect(hint.details).toBe("    details: MCP server 'broken' unavailable: connection refused");
   });
 
+  it("credential-store: an unreadable token file names the path and repair action", () => {
+    const raw = 'MCP credential store is unreadable at "/tmp/omega/mcp-tokens.json"; fix its permissions or remove the file, then sign in again.';
+    const hint = classifyMcpFailure(stdio("notion"), raw, {});
+    expect(hint.kind).toBe("credential-store");
+    expect(hint.headline).toContain("/tmp/omega/mcp-tokens.json");
+    expect(hint.headline).toContain("fix its permissions or remove the file");
+    expect(hint.headline).toContain("/mcp reconnect notion");
+    expect(hint.details).toContain("MCP server 'notion' unavailable:");
+    const windows = classifyMcpFailure(stdio("notion"), "MCP credential store is unreadable: Windows did not decrypt it.", {});
+    expect(windows.kind).toBe("credential-store");
+    expect(windows.headline).toContain("Windows did not decrypt it.");
+  });
+
   it.each([
     ["MCP HTTP request failed with status 410.", "unavailable", "is no longer at this address (410)"],
     ["MCP HTTP request failed with status 429.", "unavailable", "too many requests right now (429)"],

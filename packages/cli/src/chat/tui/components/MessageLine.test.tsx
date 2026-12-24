@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
 import { MessageLine, truncateBlock, TOOL_OUTPUT_MAX } from "./MessageLine.js";
 import { defaultTuiTheme } from "../theme.js";
@@ -7,7 +7,33 @@ import { summarizeToolResult } from "../tool-result-summary.js";
 import { deriveToolResultState } from "../tool-result-status.js";
 import { applyTuiEvent, initialTuiState } from "../state.js";
 import { buildTranscriptEntries, pagerLines, resolveCopyTarget } from "../transcript-source.js";
+import { formatToolOutput } from "../tool-card-body.js";
 import type { ToolResult } from "@omega/core";
+
+describe("settled assistant reasoning", () => {
+  const message = {
+    id: "thought-answer",
+    role: "assistant" as const,
+    text: "The answer",
+    reasoning: "I inspected the relevant config and checked the fallback.",
+    reasoningDurationMs: 1200,
+  };
+
+  it("is collapsed in scrollback and expanded in fullscreen", () => {
+    const compact = render(<MessageLine theme={defaultTuiTheme} message={message} />);
+    const compactFrame = compact.lastFrame() ?? "";
+    compact.unmount();
+    expect(compactFrame).toContain("Thought for 1.2s");
+    expect(compactFrame).toContain("Ctrl-T to inspect");
+    expect(compactFrame).not.toContain("I inspected the relevant config");
+
+    const fullscreen = render(<MessageLine theme={defaultTuiTheme} message={message} fullscreen />);
+    const fullscreenFrame = fullscreen.lastFrame() ?? "";
+    fullscreen.unmount();
+    expect(fullscreenFrame).toContain("Thought for 1.2s");
+    expect(fullscreenFrame).toContain("I inspected the relevant config");
+  });
+});
 
 describe("DX8-REVIEW-COR-01 preview to reducer and card", () => {
   it.each(["shell", "terminal_exec"])("keeps %s successful while retaining a quoted nonzero exit beyond the compact fold", (name) => {
@@ -159,6 +185,23 @@ describe("MessageLine — tool card (ST2b/ST2c)", () => {
     expect(frame).toContain("+4 more lines");     // truncation
   });
 
+  it("renders 50 JSON-lines tool records as readable formatted blocks", () => {
+    const output = Array.from({ length: 50 }, (_, index) => JSON.stringify({ index, message: `record-${index}` })).join("\n");
+    const frame = render(
+      <MessageLine
+        theme={defaultTuiTheme}
+        outputMax={300}
+        message={{ id: "jsonl", role: "tool", text: "", tool: { name: "terminal_exec", state: "ok", output }} }
+      />
+    ).lastFrame() ?? "";
+
+    expect(frame).toContain('"index": 0');
+    expect(frame).toContain('"message": "record-0"');
+    expect(frame).toContain('"index": 49');
+    expect(frame).toContain('"message": "record-49"');
+    expect(frame).not.toContain('{"index":0,"message":"record-0"}');
+  });
+
   it("renders a diff-shaped tool output with the diff +/- lines present (ST9c)", () => {
     const diff = "--- a/app.ts\n+++ b/app.ts\n@@ -1,2 +1,2 @@\n-const a = 1\n+const a = 2";
     const { lastFrame } = render(
@@ -296,6 +339,16 @@ describe("MessageLine (Ink)", () => {
     expect(frame).toContain("you");
     expect(frame).toContain("hello there");
     unmount();
+  });
+
+  it("renders mixed RTL user and markdown text in visual order", () => {
+    vi.stubEnv("OMEGA_TUI_BIDI", "on");
+    const user = render(<MessageLine theme={defaultTuiTheme} message={{ id: "u-rtl", role: "user", text: "Review שלום now" }} />).lastFrame() ?? "";
+    expect(user).toContain("Review םולש now");
+    const assistant = render(<MessageLine theme={defaultTuiTheme} message={{ id: "a-rtl", role: "assistant", text: "**שלום** now" }} />).lastFrame() ?? "";
+    expect(assistant).toContain("םולש");
+    expect(assistant).toContain("now");
+    vi.unstubAllEnvs();
   });
 
   it("renders an assistant message with an `omega` label and markdown body", () => {
@@ -707,15 +760,22 @@ describe("DX8-REVIEW-COR-03 successful non-shell document receipts", () => {
     expect.soft(verboseFrame).toContain("✓");
     expect.soft(verboseFrame).not.toContain("✗");
     // Cards clip a wide line at the terminal edge; exact bytes belong to pager/copy below.
-    expect(verboseFrame).toContain(name === "web_fetch" ? quote : '{"ok":false,"response":"');
+    if (name === "web_fetch") {
+      expect(verboseFrame).toContain(quote);
+    } else {
+      expect(verboseFrame).toContain('"ok": false');
+      expect(verboseFrame).toContain('"response":');
+      expect(verboseFrame).not.toContain('{"ok":false,"response":"');
+    }
     expect(verboseFrame).not.toContain('"contentPreview"');
 
     const { entries } = buildTranscriptEntries(state.messages, undefined);
     expect.soft(entries[0]?.title).toContain("✓");
     expect(entries[0]?.rawText).toBe(expectedBody);
-    for (const raw of [false, true]) {
-      expect(pagerLines(entries, raw).filter((line) => line.kind !== "header").map((line) => line.text).join("\n")).toBe(expectedBody);
-    }
+    expect(pagerLines(entries, false).filter((line) => line.kind !== "header").map((line) => line.text).join("\n"))
+      .toBe(name === "file_read" ? formatToolOutput(expectedBody) : expectedBody);
+    expect(pagerLines(entries, true).filter((line) => line.kind !== "header").map((line) => line.text).join("\n"))
+      .toBe(expectedBody);
     const copy = resolveCopyTarget(entries, 1);
     expect(copy.ok && copy.entry.rawText).toBe(expectedBody);
   });

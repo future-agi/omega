@@ -38,7 +38,7 @@
 import {
   EchoModelProvider,
   estimateRequestTokens, keepInternalCallsOnGenerate,
-  modelProviderDeclaration,
+  modelProviderDeclaration, modelRequestServiceTier,
   OMEGA_MODEL_PROVIDER_SPEND_BINDING,
   type ContentPart,
   type ModelProvider,
@@ -46,7 +46,7 @@ import {
   type ModelResponse,
   type ModelStreamEvent
 } from "@omega/core";
-import { formatSessionUsd, priceChatTurn, type TurnUsageTokens } from "../chat/turn-cost.js";
+import type { ModelCallTerms } from "../chat/model-call-account.js"; import { formatSessionUsd, priceChatTurn, type TurnUsageTokens } from "../chat/turn-cost.js";
 
 /** The flags that set a society run's budget. */
 export type SocietyRunBudgetFlag = "--token-budget" | "--cost-budget-usd";
@@ -55,6 +55,18 @@ export type SocietyRunBudgetFlag = "--token-budget" | "--cost-budget-usd";
 export interface SocietyRunBudgetLimits {
   readonly tokens?: number;
   readonly costUsd?: number;
+}
+
+/** Normalize the two CLI cap flags into the single limit object used by every society route. */
+export function societyRunBudgetFromFlags(input: {
+  readonly tokenBudget?: number;
+  readonly costBudgetUsd?: number;
+}): SocietyRunBudgetLimits | undefined {
+  if (input.tokenBudget === undefined && input.costBudgetUsd === undefined) return undefined;
+  return {
+    ...(input.tokenBudget !== undefined ? { tokens: input.tokenBudget } : {}),
+    ...(input.costBudgetUsd !== undefined ? { costUsd: input.costBudgetUsd } : {}),
+  };
 }
 
 /** Which budget stopped the run: its flag, what the run had used when it stopped, and the limit. */
@@ -161,6 +173,14 @@ function callTokens(provider: ModelProvider, request: ModelRequest, response: Mo
   return { total: input + output, usage: { inputTokens: input, outputTokens: output } };
 }
 
+/** The service tier the answer names, else the one the request asked for: what the call is billed at. */
+function callTerms(provider: ModelProvider, request: ModelRequest, response: ModelResponse): ModelCallTerms {
+  const raw: unknown = response.raw;
+  const named: unknown = raw !== null && typeof raw === "object" && Object.hasOwn(raw, "service_tier") ? (raw as Record<string, unknown>).service_tier : undefined;
+  const serviceTier = typeof named === "string" ? named : modelRequestServiceTier(provider, request);
+  return serviceTier === undefined ? {} : { serviceTier };
+}
+
 /**
  * A budget over `limits` for a run whose `--model` names `modelId`. A call is priced by the provider that made it (its
  * id and the route it declares, which every wrapper forwards); `modelId` is the chat's `--model` to
@@ -189,7 +209,7 @@ export function createSocietyRunBudget(limits: SocietyRunBudgetLimits, modelId: 
     tokens += call.total;
     costUsd += response.usage?.costUsd
       ?? (provider.billing === "free" ? 0
-        : priceChatTurn({ providerId: provider.id, usage: call.usage, model: modelId, route: provider.route, oneCall: true })?.usd ?? 0);
+        : priceChatTurn({ providerId: provider.id, usage: call.usage, model: modelId, route: provider.route, call: callTerms(provider, request, response) })?.usd ?? 0);
     if (stop !== undefined) return;
     if (limits.tokens !== undefined && tokens >= limits.tokens) stop = { flag: "--token-budget", used: tokens, limit: limits.tokens };
     else if (limits.costUsd !== undefined && costUsd >= limits.costUsd) stop = { flag: "--cost-budget-usd", used: costUsd, limit: limits.costUsd };

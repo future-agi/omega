@@ -11,7 +11,7 @@ const BLOCKED_HOSTNAMES: ReadonlySet<string> = new Set([
   "instance-data",
   "instance-data.ec2.internal"
 ]);
-
+/** The most redirects a public URL fetch follows, each hop checked again. */
 export const PUBLIC_URL_MAX_REDIRECTS = 5;
 
 const REDIRECT_STATUSES: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
@@ -102,4 +102,12 @@ export function redirectTargetOf(
   } catch {
     throw new PublicUrlRefusedError("redirect", "Redirect Location header is not a valid URL.");
   }
+}
+
+/**
+ * Whether a request to `first` may go on to `to`: one that started at a public address does not end at a private one.
+ * Addresses and known local names count.
+ */
+export function staysPublic(to: URL, first: URL): boolean {
+  return isNonPublicHostname(first.hostname) || !isNonPublicHostname(to.hostname);
 }

@@ -66,13 +66,21 @@
     "ingest": "Add a file, such as a document or an image, to memory. Same as `memory multimodal ingest`.",
     "mcp": "Serve the memory store to MCP clients over standard input and output.",
     "multimodal": "Inspect, add, search and erase memories made from files such as documents, images, audio and video.",
-    "multimodal erase": "Erase records and the stored files only they use, and verify that they are gone.",
-    "multimodal ingest": "Add a file to memory.",
     "multimodal inspect": "Show what kind of file this is, without storing anything.",
+    "multimodal ingest": "Add a file to memory.",
     "multimodal recall": "Search the memories made from files.",
+    "multimodal erase": "Erase records and the stored files only they use, and verify that they are gone.",
     "proxy": "Start an OpenAI-compatible proxy that adds memory to the requests it forwards."
   },
   "subcommandFlags": {
+    "mcp": {
+      "--list-tools": "Print the tools the server offers and exit.",
+      "--request": "Answer this one JSON-RPC request and exit.",
+      "--org": "Serve only this organization: a request that names none uses it, and one that names another is refused.",
+      "--workspace": "Serve only this workspace: a request that names none uses it, and one that names another is refused.",
+      "--agent": "Serve only this agent: a request that names none uses it, and one that names another is refused.",
+      "--user": "Serve only this user: a request that names none uses it, and one that names another is refused."
+    },
     "export": {
       "--out": "The file to write the bundle to."
     },
@@ -212,7 +220,8 @@
     },
     "dream run": {
       "--max-cost": "Maximum spend budget in USD for this dream pass.",
-      "--max-tokens": "Maximum token budget for this dream pass."
+      "--max-tokens": "Maximum token budget for this dream pass.",
+      "--without-undo": "Run the pass also when one undo cannot hold what it changes. It then says that it has no undo."
     },
     "dream schedule": {
       "--cron": "Cron expression specifying when automatic dream passes run.",
@@ -247,10 +256,6 @@
         "summary": "The model API to forward requests to. Without it, `OMEGA_MEMORY_PROXY_UPSTREAM` is read.",
         "default": "https://api.openai.com"
       }
-    },
-    "mcp": {
-      "--http": "Shown in the usage line, but this version refuses it as an unknown flag: the server talks MCP over standard input and output only.",
-      "--port": "Shown in the usage line with `--http`; accepted but not used, since the server has no HTTP mode yet."
     }
   },
   "flags": {

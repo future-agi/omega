@@ -45,11 +45,13 @@ export {
   createFsIdentityPersistence,
   createFsPairingStore,
   createFsIdentityStore,
+  createFsGatewayDedupeStore,
   loadGatewayConfig,
   saveGatewayPlatform,
   removeGatewayPlatform,
   type GatewayConfig,
-  type GatewayPlatformConfig
+  type GatewayPlatformConfig,
+  type GatewayDedupeStoreOptions
 } from "./fs-stores.js";
 export {
   hmacSha256Hex,
@@ -62,7 +64,7 @@ export {
   GATEWAY_REPLAY_WINDOW_SEC,
   type TimestampedVerifyOptions
 } from "./signature.js";
-export { createGatewayRunner, ERROR_REPLY, type GatewayHandleOptions, type GatewayRunner, type GatewayRunnerOptions } from "./runner.js";
+export { createGatewayRunner, ERROR_REPLY, type GatewayDedupeState, type GatewayDedupeStore, type GatewayHandleOptions, type GatewayRunner, type GatewayRunnerOptions } from "./runner.js";
 export {
   createGatewayWebhookRegistry,
   GATEWAY_SIGNATURE_HEADER,
@@ -105,7 +107,8 @@ export {
   type TelegramUpdate,
   type TelegramAdapterOptions,
   type TelegramPoller,
-  type TelegramPollerOptions
+  type TelegramPollerOptions,
+  type TelegramPollerStatus
 } from "./adapters/telegram.js";
 export {
   SLACK_PLATFORM,

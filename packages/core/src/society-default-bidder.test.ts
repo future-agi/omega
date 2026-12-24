@@ -117,6 +117,19 @@ describe("model bidder", () => {
     expect(plan.assignments.map((a) => [a.roleName, a.candidateId])).toEqual([["critic", "t:critic"], ["omega", "t:x"]]);
   });
 
+  it("reads each member a fixed number of times to decide the roles, whatever the size of the roster", async () => {
+    const reads = async (size: number): Promise<number> => {
+      let count = 0;
+      const candidates = Array.from({ length: size }, (_, i) => ({ id: `c${i}`, name: `Member ${i}`, get capabilities() { count += 1; return "Reads and writes"; } }));
+      candidates.push(...CANDIDATES);
+      const model = functionModel({ respond: () => { throw new Error("no role is undecided"); } });
+      const plan = await formSociety({ goal: "g", candidates, roles: ROLES, provider: createModelBidderProvider(model, { candidates }) });
+      expect(plan.assignments.map((seat) => seat.candidateId)).toEqual(CANDIDATES.map(({ id }) => id));
+      return count / size;
+    };
+    expect(await reads(100)).toBe(await reads(5));
+  });
+
   it("falls back per bid to the scorer, and says so, when the model fails or skips a candidate", async () => {
     const broken = functionModel({ id: "broken", respond: () => new Error("quota") });
     const plan = await formSociety({ goal: "g", candidates: VAGUE_CANDIDATES, roles: VAGUE_ROLES, provider: createModelBidderProvider(broken, { candidates: VAGUE_CANDIDATES }), distinctMembers: true });

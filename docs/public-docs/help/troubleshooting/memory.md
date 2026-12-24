@@ -74,7 +74,7 @@ export async function main(file: string) {
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:11206-11213`.
+`packages/memory/src/stores/memory.ts:10215-10222`.
 
 </details>
 
@@ -172,7 +172,7 @@ search: 0 records; list: 1 record
 
 <details><summary>Source</summary>
 
-`search()` keeps only the records the admission gate admits (`packages/memory/src/stores/memory.ts:3558`), and the gate refuses a tenant-scoped record to a query without its id (`packages/memory/src/stores/memory.ts:12972-12978`); `list()` without an `identity` filters by scope only in a `"single-org"` store (`packages/memory/src/stores/memory-tenant-gate.ts:217-223`).
+`search()` keeps only the records the admission gate admits (`packages/memory/src/stores/memory.ts:2567`), and the gate refuses a tenant-scoped record to a query without its id (`packages/memory/src/stores/memory.ts:11981-11987`); `list()` without an `identity` filters by scope only in a `"single-org"` store (`packages/memory/src/stores/memory-tenant-gate.ts:217-223`).
 
 </details>
 
@@ -289,7 +289,7 @@ MemoryQueryValidationError: A memory query needs `text` as a string (got nothing
 
 <details><summary>Source</summary>
 
-`assertMemoryQuery` (`packages/memory/src/stores/memory-store-guards.ts:23-43`), called by `admittedMemoryRecords` (`packages/memory/src/stores/memory.ts:11764-11770`) and by `searchMemoryRecords` through `searchMemoryRecordsWithSidecars` (`packages/memory/src/stores/memory.ts:11832-11842`, `packages/memory/src/stores/memory.ts:11851`).
+`assertMemoryQuery` (`packages/memory/src/stores/memory-store-guards.ts:23-43`), called by `admittedMemoryRecords` (`packages/memory/src/stores/memory.ts:10773-10779`) and by `searchMemoryRecords` through `searchMemoryRecordsWithSidecars` (`packages/memory/src/stores/memory.ts:10841-10851`, `packages/memory/src/stores/memory.ts:10860`).
 
 </details>
 
@@ -539,7 +539,7 @@ export async function main(harness: HarnessHandle) {
 
 <details><summary>Source</summary>
 
-The store options (`packages/memory/src/stores/memory.ts:312-390`); the leg constant (`packages/memory/src/memory-embedding-default.ts:26-29`, `packages/memory/src/memory-embedding-default.ts:73`); the retention class and decay (`packages/memory/src/temporal/envelope.ts:255-258`, `packages/memory/src/temporal/usage-decay.ts:65-79`); the query limit (`packages/memory/src/types.ts:1112-1117`, `packages/memory/src/stores/memory.ts:711`); graph visibility, required on every expansion (`packages/memory/src/graph/types.ts:389-392`, passed by `packages/memory/src/memory-graph-recall.ts:215-219` and `packages/memory/src/read/recall.ts:266-271`); fusion (`packages/memory/src/rank/fusion.ts:299-307`); the envelope input (`packages/memory/src/temporal/envelope.ts:76`, `packages/memory/src/temporal/envelope.ts:310-316`); grader provenance (`packages/memory/src/eval/types.ts:320-323`); the queue result (`packages/memory/src/memory-promotion-queue.ts:151-154`); tie options (`packages/memory/src/rank/resolution.ts:111-120`); the BM25 index (`packages/memory/src/lexical/bm25.ts:160-163`); the graph index (`packages/memory/src/graph/graph.ts:91`); cascade and ingest results (`packages/memory/src/extract/cascade.ts:290`, `packages/memory/src/ingest/types.ts:291`).
+The store options (`packages/memory/src/stores/memory.ts:364-442`); the leg constant (`packages/memory/src/memory-embedding-default.ts:26-29`, `packages/memory/src/memory-embedding-default.ts:73`); the retention class and decay (`packages/memory/src/temporal/envelope.ts:255-258`, `packages/memory/src/temporal/usage-decay.ts:65-79`); the query limit (`packages/memory/src/types.ts:1112-1117`, `packages/memory/src/stores/memory.ts:763`); graph visibility, required on every expansion (`packages/memory/src/graph/types.ts:389-392`, passed by `packages/memory/src/memory-graph-recall.ts:215-219` and `packages/memory/src/read/recall.ts:266-271`); fusion (`packages/memory/src/rank/fusion.ts:299-307`); the envelope input (`packages/memory/src/temporal/envelope.ts:76`, `packages/memory/src/temporal/envelope.ts:310-316`); grader provenance (`packages/memory/src/eval/types.ts:320-323`); the queue result (`packages/memory/src/memory-promotion-queue.ts:151-154`); tie options (`packages/memory/src/rank/resolution.ts:111-120`); the BM25 index (`packages/memory/src/lexical/bm25.ts:160-163`); the graph index (`packages/memory/src/graph/graph.ts:91`); cascade and ingest results (`packages/memory/src/extract/cascade.ts:290`, `packages/memory/src/ingest/types.ts:291`).
 
 </details>
 

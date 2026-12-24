@@ -16,7 +16,7 @@ export interface CursorOrigin {
 
 /** The parts of an Ink DOM element this module reads. */
 export interface LayoutNodeLike {
-  readonly yogaNode?: { getComputedLeft(): number; getComputedTop(): number } | undefined;
+  readonly yogaNode?: { getComputedLeft(): number; getComputedTop(): number; getComputedHeight?(): number } | undefined;
   readonly parentNode?: LayoutNodeLike | null | undefined;
 }
 
@@ -44,6 +44,25 @@ export function absoluteLayoutOrigin(
     y += top;
   }
   return { x: Math.max(0, Math.round(x)), y: Math.max(0, Math.round(y)) };
+}
+
+/**
+ * Whether an element is on the screen of a window with `rows` rows: the terminal shows the END of Ink's
+ * output, so what stands too far above it is cut off. True when the window's height is not known.
+ */
+export function laidOutOnScreen(
+  node: LayoutNodeLike | null | undefined,
+  rows: number | undefined,
+): boolean {
+  if (rows === undefined) return true;
+  let top = 0;
+  let height: number | undefined;
+  const own = node?.yogaNode?.getComputedHeight?.() ?? 0;
+  for (let current = node; current !== null && current !== undefined; current = current.parentNode) {
+    top += current.yogaNode?.getComputedTop() ?? 0;
+    height = current.yogaNode?.getComputedHeight?.() ?? height;
+  }
+  return height !== undefined && top >= 0 && top + own <= height && height - top < rows;
 }
 
 /** Whether two cursor positions differ (undefined counts as a position). */

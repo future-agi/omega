@@ -72,8 +72,8 @@ export interface AgentMailboxParticipant {
   readonly capabilities?: readonly string[];
   readonly metadata?: JsonObject;
 }
-/** A directed sender-to-recipient route that a session's `allowedPeerEdges` policy admits. */
-export interface AgentMailboxPeerEdge {
+
+/** A directed route a session's `allowedPeerEdges` admits, from one participant to another. */ export interface AgentMailboxPeerEdge {
   /** The participant that may send on this edge. */
   readonly fromId: string;
   /** The participant that may receive on this edge. */
@@ -226,8 +226,8 @@ export interface AgentMailboxDeliveryFilter {
   readonly now?: string;
   readonly limit?: number;
 }
-/** Options for `appendDelivery`, such as the caller identity the transport authenticated. */
-export interface AgentMailboxDeliveryOptions {
+
+/** Who is sending a delivery, for a session that checks callers. */ export interface AgentMailboxDeliveryOptions {
   /** Identity supplied by the transport or adapter, never inferred from the message envelope. */
   readonly caller?: AgentReference | AgentEndpoint;
 }

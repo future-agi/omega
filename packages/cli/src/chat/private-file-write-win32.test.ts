@@ -4,15 +4,30 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RedactedSecret } from "../connect/redacted-secret.js";
-import { mcpSecretsPath, setMcpSecret } from "./mcp-secrets.js";
-import { mcpTokenStorePath, setMcpToken } from "./mcp-token-store.js";
+import { getMcpSecret, mcpSecretsPath, setMcpSecret } from "./mcp-secrets.js";
+import { getMcpToken, mcpTokenStorePath, setMcpToken } from "./mcp-token-store.js";
 import * as privateWriter from "./private-file-write.js";
 
 const realPlatform = process.platform;
 const platformDescriptor = Object.getOwnPropertyDescriptor(process, "platform")!;
 const probe = vi.hoisted(() => ({
   observe: false, effects: 0, moveParent: "", movedParent: "", moveHits: 0,
-  bytesBeforeMove: false, needle: "", replaceStage: "", movedStage: "", replacement: "", stageHits: 0
+  bytesBeforeMove: false, needle: "", replaceStage: "", movedStage: "", replacement: "", stageHits: 0,
+  dpapiCalls: 0, scripts: [] as string[]
+}));
+
+vi.mock("node:child_process", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("node:child_process")>()),
+  spawnSync: (_file: string, args: readonly string[], options: { readonly input?: Uint8Array }) => {
+    const input = Buffer.from(options.input ?? []);
+    const unprotect = (args[args.length - 1] ?? "").includes("Unprotect");
+    probe.dpapiCalls += 1;
+    probe.scripts.push(args[args.length - 1] ?? "");
+    const stdout = unprotect
+      ? input.subarray(Buffer.byteLength("omega-dpapi:"))
+      : Buffer.concat([Buffer.from("omega-dpapi:"), input]);
+    return { pid: 0, output: [null, stdout, Buffer.alloc(0)], stdout, stderr: Buffer.alloc(0), status: 0, signal: null };
+  }
 }));
 
 // Reuse the existing node:fs import-boundary seam; all operations still use real
@@ -79,12 +94,20 @@ function filesUnder(directory: string): string[] {
 }
 
 const stores = [
-  { file: mcpSecretsPath, save: (value: string, name: string, env: NodeJS.ProcessEnv) => setMcpSecret(name, value, env) },
-  { file: mcpTokenStorePath, save: (value: string, name: string, env: NodeJS.ProcessEnv) => setMcpToken({
-    server: name, accessToken: new RedactedSecret(value, "case-value"),
-    tokenUrl: "http://127.0.0.1/token", clientId: "case-client",
-    updatedAt: new Date(0).toISOString(), source: "login"
-  }, env) }
+  {
+    file: mcpSecretsPath,
+    save: (value: string, name: string, env: NodeJS.ProcessEnv) => setMcpSecret(name, value, env),
+    read: (name: string, env: NodeJS.ProcessEnv) => getMcpSecret(name, env)
+  },
+  {
+    file: mcpTokenStorePath,
+    save: (value: string, name: string, env: NodeJS.ProcessEnv) => setMcpToken({
+      server: name, accessToken: new RedactedSecret(value, "case-value"),
+      tokenUrl: "http://127.0.0.1/token", clientId: "case-client",
+      updatedAt: new Date(0).toISOString(), source: "login"
+    }, env),
+    read: (name: string, env: NodeJS.ProcessEnv) => getMcpToken(name, env)?.accessToken.reveal()
+  }
 ] as const;
 
 describe("W", () => {
@@ -96,7 +119,8 @@ describe("W", () => {
     needle = ["fixture", randomUUID(), randomUUID()].join("-");
     key = ["case", randomUUID()].join("-");
     Object.assign(probe, { observe: false, effects: 0, moveParent: "", movedParent: "",
-      moveHits: 0, bytesBeforeMove: false, needle, replaceStage: "", movedStage: "", replacement: "", stageHits: 0 });
+      moveHits: 0, bytesBeforeMove: false, needle, replaceStage: "", movedStage: "", replacement: "", stageHits: 0,
+      dpapiCalls: 0, scripts: [] });
   });
   afterEach(() => {
     // Restore the actual descriptor, including all flags, even after assertion failure.

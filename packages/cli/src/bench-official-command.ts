@@ -45,7 +45,7 @@ import {
 import type { EvalSuiteResult, JsonObject } from "@omega/core";
 import { withTerminalBenchRepairRunStore } from "./bench-run-stores.js";
 import { envKeys, loadEnvFile } from "./cli-env.js";
-import { OmegaConnectStore } from "./connect/store.js";
+import { keyStoreFor } from "./chat/key-stores.js";
 import { requestsHelp } from "./cli-command-help.js";
 
 export async function benchOfficialPlanCommand(args: string[]): Promise<number> {
@@ -1863,7 +1863,7 @@ async function omegaCodexOauthEnvironment(
     throw new Error("--omega-codex-oauth requires the custom Omega Terminal-Bench agent.");
   }
 
-  const config = await new OmegaConnectStore().load();
+  const config = await keyStoreFor("openai", process.env).load();
   if (!config.tosAcknowledged) {
     throw new Error("--omega-codex-oauth requires the Omega subscription/OAuth acknowledgement.");
   }

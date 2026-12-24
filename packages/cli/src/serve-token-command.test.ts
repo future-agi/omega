@@ -33,8 +33,11 @@ function bearer(file: string): string {
   return readFileSync(file, "utf8").trim();
 }
 
-afterEach(() => {
+afterEach(async () => {
   for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true });
+  // Most tests here only wait for a program to end, so the worker would stay silent until the last one is done.
+  // Vitest gives up on a worker that is silent for sixty seconds.
+  await new Promise<void>((resolve) => { setImmediate(resolve); });
 });
 
 describe("omega serve token", { timeout: 60_000 }, () => {

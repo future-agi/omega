@@ -382,13 +382,15 @@ OMEGA_LIVE_MATRIX=1 ${vendor.needs.map((name) => `${name.split(" or ")[0]}=<valu
 
 <!-- /fields -->
 
+\`firstByteTimeoutMs\` limits the wait for the first streamed answer byte and \`streamIdleTimeoutMs\` the silence between streamed answer bytes, both in milliseconds. A hosted endpoint gets 60 seconds to the first byte and 180 seconds of silence, and a local endpoint defaults each to 300 seconds; \`0\` turns a limit off.${vendor.id === "perplexity" ? " A stalled call is not sent again, because Perplexity searches the web on every request." : " A run sends a stalled call once more before it fails."} Set the limits higher for a slow model, or lower to give up sooner.
+
 \`CreateProviderFromModelOptions.openRouter\` is unset by default and configures provider selection and native model fallbacks only for direct \`openrouter:\` calls; leave it unset here, because this vendor ignores it rather than validating or applying it.
 
 \`CreateProviderFromModelOptions.reasoningEffort\` sets a default effort on \`openai:\` and supported built-in Chat Completions prefixes. \`CreateProviderFromModelOptions.reasoningModel\` marks an \`openai:\` model as a reasoning model even without an effort setting. Neither option configures this vendor. To request an effort from a model that supports it, set \`reasoningEffort\` on the agent or \`modelSettings.reasoningEffort\` on the run. If provider creation throws \`TypeError\` for either option, omit it for this vendor; a supplied effort must be a non-empty string and a supplied model flag must be a boolean.
 
 <details><summary>Source</summary>
 
-\`packages/core/src/models.ts:6960-6977\`, \`packages/core/src/models.ts:7171-7173\`, \`packages/core/src/models.ts:7202-7214\`.
+\`packages/core/src/models.ts:6971-6988\`, \`packages/core/src/models.ts:7187-7189\`, \`packages/core/src/models.ts:7228-7240\`.
 
 </details>
 
@@ -396,7 +398,6 @@ OMEGA_LIVE_MATRIX=1 ${vendor.needs.map((name) => `${name.split(" or ")[0]}=<valu
 - **\`env\`** replaces \`process.env\` as the place ${keyShown} is read from, for a key per tenant. \`apiKey\` wins over \`env\`.
 - **\`fetch\`** sends every request of this provider, for a proxy, custom TLS or a test. This page's test uses the global one.
 - **\`timeoutMs\`** fails a call when ${vendor.name} has sent nothing for that long (300,000 ms when unset; \`0\` turns it off), and **\`totalTimeoutMs\`** bounds the whole call, its answer included.
-- **\`firstByteTimeoutMs\`** fails a streamed call when no byte of the answer has arrived that long after the request was sent (60,000 ms when unset, 300,000 ms on a local route), and **\`streamIdleTimeoutMs\`** fails it when the answer goes silent for that long (180,000 ms when unset, 300,000 ms on a local route). \`0\` turns either off; \`OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS\` and \`OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS\` set them when the option is absent.
 - **\`nativeStructuredOutput\`** is on for \`${vendor.id}:\` when omitted: an agent's output schema reaches the model in its instructions and as ${vendor.protocol === "anthropic" ? "\`output_config.format\`" : "\`response_format\`"}, and a 400 or 422 that names the field is sent once more without it; a call the one-key gateway routes sends none unless \`nativeStructuredOutput: true\`. \`false\` keeps the schema in the instructions only; with \`true\`, a model that rejects the field answers 400, and the error comes back as ${vendor.name} sent it.
 - **\`oneKey\`** sends calls through the Future AGI Gateway with the gateway key in \`AGENTCC_API_KEY\` (read from \`env\` too). Unset, it does so when no \`apiKey\` is passed, no ${vendor.name} key is set and \`AGENTCC_API_KEY\` is. With \`false\` it never does; with \`true\` it always does, even with ${keyShown} set, and throws when \`AGENTCC_API_KEY\` is not set or \`apiKey\` is passed. If the gateway catalogue lacks \`${vendor.id}/<model>\`, the call fails with \`ONE_KEY_MODEL_NOT_IN_CATALOGUE\` before it is sent, with no fallback to ${vendor.name}.
 - **\`providerDefaults\`** is unset by default and opts out of route defaults on \`openai:\`, \`anthropic:\`, \`claude:\` and \`vertex-anthropic:\`. ${vendor.protocol === "anthropic" ? `Although \`${vendor.id}:\` builds \`AnthropicMessagesProvider\`, it targets ${vendor.name}'s base URL rather than \`api.anthropic.com\` and enables none of those defaults. Neither the direct route nor the one-key gateway validates or applies \`providerDefaults\`, so passing any value does not throw; leave it unset.` : `On \`${vendor.id}:\` it does nothing: neither the direct route nor the one-key gateway validates or applies it, and passing any value does not throw. Leave it unset.`}
@@ -407,7 +408,7 @@ ${customization}
 
 <details><summary>Source</summary>
 
-${vendor.protocol === "anthropic" ? `\`providerDefaults\` and ${vendor.name} Anthropic Messages route construction: \`packages/core/src/models.ts:3989-3997\`, \`packages/core/src/models.ts:4494-4514\`, \`packages/core/src/models.ts:4556\`, \`packages/core/src/models.ts:6902-6923\`, \`packages/core/src/models.ts:7109-7157\`, \`packages/core/src/models.ts:9951-9956\`, \`packages/core/src/models.ts:10081-10103\`. Responses-only option refusal: \`packages/core/src/models.ts:7013-7033\`, \`packages/core/src/models.ts:7047-7049\`, \`packages/core/src/models.ts:7102-7104\`.` : `\`providerDefaults\` and catalog route construction: \`packages/core/src/models.ts:6902-6923\`, \`packages/core/src/models.ts:7109-7157\`, \`packages/core/src/models.ts:9957-9961\`, \`packages/core/src/models.ts:10081-10103\`. Responses-only option refusal: \`packages/core/src/models.ts:7013-7033\`, \`packages/core/src/models.ts:7047-7049\`, \`packages/core/src/models.ts:7102-7104\`.`}
+${vendor.protocol === "anthropic" ? `\`providerDefaults\` and ${vendor.name} Anthropic Messages route construction: \`packages/core/src/models.ts:4008-4016\`, \`packages/core/src/models.ts:4442-4462\`, \`packages/core/src/models.ts:4504\`, \`packages/core/src/models.ts:6913-6934\`, \`packages/core/src/models.ts:7125-7173\`, \`packages/core/src/models.ts:10039-10044\`, \`packages/core/src/models.ts:10169-10191\`. Responses-only option refusal: \`packages/core/src/models.ts:7024-7044\`, \`packages/core/src/models.ts:7062-7064\`, \`packages/core/src/models.ts:7118-7120\`.` : `\`providerDefaults\` and catalog route construction: \`packages/core/src/models.ts:6913-6934\`, \`packages/core/src/models.ts:7125-7173\`, \`packages/core/src/models.ts:10045-10049\`, \`packages/core/src/models.ts:10169-10191\`. Responses-only option refusal: \`packages/core/src/models.ts:7024-7044\`, \`packages/core/src/models.ts:7062-7064\`, \`packages/core/src/models.ts:7118-7120\`.`}
 
 </details>
 

@@ -1,7 +1,7 @@
 # omega auth
 <!-- page: type=reference status=ready applies-to=cli -->
 
-`omega auth` manages stored model-vendor credentials in `~/.omega/connect.json` (mode `0600`, inside a `0700` directory, scoped by `$OMEGA_HOME` and `$OMEGA_PROFILE`). Every secret is redacted before display. For the top-level shorthand entry point, see [`omega login`](login.md). For provider tables and TUI `/login` details, see [Set up and log in](../../chat/setup-and-login.md).
+`omega auth` manages stored model-vendor credentials in `~/.omega/connect.json` (mode `0600`, inside a `0700` directory, scoped by `$OMEGA_HOME` and by the profile: `$OMEGA_PROFILE`, or else the one saved with `omega profiles use`). Every secret is redacted before display. For the top-level shorthand entry point, see [`omega login`](login.md). For provider tables and TUI `/login` details, see [Set up and log in](../../chat/setup-and-login.md).
 
 ## Synopsis
 
@@ -75,10 +75,10 @@ Reports the credential store path, whether subscription/OAuth terms have been ac
 
 ### `omega auth logout`
 
-Removes a stored vendor credential from `~/.omega/connect.json` without affecting environment variables or other vendors:
+Removes a stored vendor credential without affecting environment variables or other vendors:
 
-- `omega auth logout <vendor>` or `omega auth logout --<vendor>`: removes `<vendor>`'s stored API key or OAuth token. If nothing is stored for `<vendor>`, prints `No <vendor> credential stored; nothing removed.` and exits `0`.
-- `omega auth logout --claude-token [--yes]`: removes only a stored Anthropic OAuth token after asking for confirmation (`y`), or non-interactively with `--yes`. Never removes an Anthropic API key or any other vendor entry.
+- `omega auth logout <vendor>` or `omega auth logout --<vendor>`: removes `<vendor>`'s stored API key or OAuth token from `~/.omega/connect.json`, asking the provider to revoke an OAuth token first when it offers a revoke endpoint. It also removes `<vendor>`'s accounts in `~/.omega/providers.json`, its entry in the multi-provider keyring (`~/.omega/auth.json`), and its entry in the `connect.json` copies kept under `~/.omega/backups/`. If none of these holds anything for `<vendor>`, prints `No <vendor> credential stored; nothing removed.` and exits `0`. `omega auth logout --anthropic` is the way to remove a stored Anthropic OAuth token together with these copies.
+- `omega auth logout --claude-token [--yes]`: acts only on a stored Anthropic OAuth token (Claude subscription token) and asks for confirmation first (`y`, or `--yes`). It never removes an Anthropic API key or another vendor's entry. If no such token is stored, prints `No Claude subscription token is stored in <file>; nothing removed.` and exits `0`.
 
 ### Multi-provider keyring (`list`, `providers`, `switch`, `remove`, `refresh`)
 
@@ -109,7 +109,7 @@ An invalid or missing `<provider>` for `switch`, `remove`, or `refresh` exits `1
 | `--yes` | `login`, `logout` | Confirm replacement/removal prompts non-interactively. Does **not** bypass vendor subscription terms (use `--accept-subscription-terms`). |
 | `--json` | `status` | Output structured JSON status without secrets. |
 | `--json` | `list`, `providers`, `switch`, `remove`, `refresh` | Output structured JSON without secrets. |
-| `--claude-token` | `logout` | Remove only a stored Anthropic OAuth token (never an API key). |
+| `--claude-token` | `logout` | Act only on a stored Anthropic OAuth token, after asking (never an API key). `--anthropic` removes the token and its other stored copies. |
 | `-h`, `--help` | all | Print help and exit `0`. |
 
 ## Examples

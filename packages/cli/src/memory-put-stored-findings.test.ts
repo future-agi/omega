@@ -55,9 +55,15 @@ function checked(text: string, generated: readonly string[] = []): string {
   }
 }
 
+// An erase also leaves digests (whole values of 64 hex characters) and one sealed text in the store file. They are random
+// too, so 4111 can stand in them by chance. Only the look for it skips them: every other look reads them as well.
+function withoutDigests(text: string): string {
+  return text.replace(/"[0-9a-f]{64}"(?!:)/g, '"<digest>"').replace(/"sealed":"[A-Za-z0-9+/=]{40,}"/g, '"sealed":"<sealed>"');
+}
+
 function expectNoPrefix(text: string): void {
   expect(text).not.toContain("ada.");
-  expect(text).not.toContain("4111");
+  expect(withoutDigests(text)).not.toContain("4111");
   expect(text).not.toMatch(/…\(\d+ (?:chars|digits)\)/);
 }
 
@@ -71,6 +77,28 @@ function expectNoValueTrace(text: string): void {
   expect(text).not.toContain("valueHash");
   expect(text).not.toContain("valueLength");
 }
+
+describe("the looks for a trace of a value", () => {
+  const look = (fields: Record<string, unknown>) => () => expectNoValueTrace(checked(JSON.stringify({ metadata: fields })));
+
+  it("let 4111 pass inside a random digest or sealed text only", () => {
+    expect(look({ mac: "ab4111".padEnd(64, "0"), pairs: [{ sealed: "xY4111+/".padEnd(80, "A") }] })).not.toThrow();
+    expect(look({ redactedPreview: "4111…(16 digits)" })).toThrow();
+    expect(look({ note: "4111" })).toThrow();
+    expect(look({ note: `card ${"ab4111".padEnd(64, "0")}` }), "a digest inside other text").toThrow();
+    expect(look({ sealed: "4111" }), "a sealed field too short to be one").toThrow();
+  });
+
+  it("still find a hash of the value, whole or cut, and its field name", () => {
+    for (const value of [EMAIL, CARD]) {
+      expect(look({ mac: sha256(value) }), "the whole hash as a digest").toThrow();
+      expect(look({ mac: sha256(value).slice(0, 12).padEnd(64, "0") }), "its first 12 characters in a digest").toThrow();
+      expect(look({ note: `sha256:${sha256(value).slice(0, 12)}` })).toThrow();
+    }
+    expect(look({ valueHash: "0".repeat(64) })).toThrow();
+    expect(look({ redactedPreview: "ada.…(24 chars)" })).toThrow();
+  });
+});
 
 describe("omega memory put and the stored findings", () => {
   let dir: string;

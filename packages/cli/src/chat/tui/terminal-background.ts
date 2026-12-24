@@ -335,7 +335,7 @@ export function nodeTerminalBackgroundIo(
 ): TerminalBackgroundIo {
   return {
     isTTY: stdin.isTTY === true && stdout.isTTY === true,
-    write: (data) => { stdout.write(data); },
+    write: (data) => { writeTtyControlSequence(stdout, data); }, // the terminal itself: the stream that masks keys can hold the last letter back
     subscribe: (listener) => {
       const wasRaw = stdin.isRaw === true;
       if (stdin.isTTY === true && !wasRaw) stdin.setRawMode(true);
@@ -353,3 +353,6 @@ export function nodeTerminalBackgroundIo(
     giveBack: (text) => { stdin.unshift(Buffer.from(text, "latin1")); },
   };
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { writeTtyControlSequence } from "./terminal-input.js";

@@ -1,4 +1,5 @@
 import { currentGitBranch } from "./git-branch.js";
+import { firstTaskLines, isDocumentWorkspace, readWorkspaceCensus } from "./first-task-guide.js";
 import { formatChatModelLabel } from "./session-model-label.js";
 import { chatStyle } from "./theme.js";
 import {
@@ -29,11 +30,11 @@ export interface ChatWelcomeOptions {
    */
   readonly requestedModel?: string;
   /**
-   * The launch is one turn given as an argument (ChatCommandIo.oneShot): only the brand line, since the next
-   * actions, the /resume hint and the key hints name things that cannot be typed into a chat that exits after
-   * the turn.
+   * One turn given as an argument (ChatCommandIo.oneShot): only the brand line, since nothing can be typed after it.
    */
   readonly oneShot?: boolean;
+  /** Stdout is not a terminal: every folder gets the text 1.9.0 printed, because a script may read it. */
+  readonly script?: boolean;
 }
 
 /** Strip a leading `claude-`/vendor noise for a compact model label (display only). */
@@ -81,12 +82,16 @@ export function chatWelcome(
   // discoverable via the first-run hint line below rather than costing a permanent row.
   const action = (cmd: string, desc: string): string =>
     `    ${s.accent("▸")} ${s.bold(cmd.padEnd(16))}${s.muted(desc)}`;
-  const actions = [
-    action("type a task…", "build · fix · explain · refactor"),
-    action("/getstarted", "pick a model + set up (first-run wizard)"),
-    action("/init", "scan this project"),
-    action("/help", "all commands")
-  ];
+  const census = options.script === true ? undefined : readWorkspaceCensus(workspace);
+  const documents = census !== undefined && isDocumentWorkspace(census);
+  const actions = documents
+    ? firstTaskLines(census).map((line) => `    ${s.accent("▸")} ${s.bold(line)}`)
+    : [
+        action("type a task…", "build · fix · explain · refactor"),
+        action("/getstarted", "pick a model + set up (first-run wizard)"),
+        action("/init", "scan this project"),
+        action("/help", "all commands")
+      ];
 
   const lines = [
     "",
@@ -96,7 +101,7 @@ export function chatWelcome(
     ...(options.workflow !== undefined
       ? [`  ${s.muted(`workflow ${formatWorkflowCockpitSummary(options.workflow)}`)}`]
       : []),
-    `  ${s.bold("What do you want to build?")}`,
+    `  ${s.bold(documents ? "What do you want done?" : "What do you want to build?")}`,
     "",
     ...actions,
     "",

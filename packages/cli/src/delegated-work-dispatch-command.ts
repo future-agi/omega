@@ -22,6 +22,7 @@ import {
 import { agentEndpointKindFromCli, agentMailboxPolicyFromArgs } from "./agent-mailbox-command.js";
 import {
   runDelegatedWorkDispatchRunWorkerJobs,
+  warnOfWorkersNotRun,
   type DelegatedWorkDispatchRunWorkerJob,
   type DelegatedWorkLaneExecutor
 } from "./delegated-work-lane-runner.js";
@@ -199,7 +200,7 @@ export interface DelegatedWorkDispatchCommandDeps {
   readonly executeDelegatedWorkLaneJob: (job: {
     readonly runArgs: readonly string[];
     readonly executor: DelegatedWorkLaneExecutor;
-  }) => Promise<number>;
+  }, onDeliveryFailed: (failure: { readonly stops: boolean; readonly lasts: boolean; readonly delivered: boolean }) => void) => Promise<number>;
 }
 
 export async function delegatedWorkDispatchPlanCommand(
@@ -586,7 +587,7 @@ export async function delegatedWorkDispatchRunCommand(
   }
   const workerConcurrency = delegatedWorkDispatchRunWorkerConcurrency(args, workerJobs.length, learnedDispatchPolicy);
   const workerExecutionMode = workerConcurrency > 1 ? "parallel" : "sequential";
-  const { workerRuns, failure } = await runDelegatedWorkDispatchRunWorkerJobs(workerJobs, {
+  const { workerRuns, failedWorkers } = await runDelegatedWorkDispatchRunWorkerJobs(workerJobs, {
     concurrency: workerConcurrency,
     continueOnFailure: hasFlag(args, "--continue-on-failure"),
     executeJob: executeDelegatedWorkLaneJob
@@ -728,7 +729,9 @@ export async function delegatedWorkDispatchRunCommand(
       `Delegated-work store: ${delegatedWorkStorePathValue}`
     ].join("\n") + "\n");
   }
-  return failure ? 1 : 0;
+  if (failedWorkers.length > 0) return 1;
+  warnOfWorkersNotRun("dispatch-run", workerJobs.map((job) => job.workerId), new Set(workerRuns.map((workerRun) => workerRun.workerId)));
+  return 0;
 }
 
 /**

@@ -699,13 +699,13 @@ function installerCommand(source: InstallerReleaseSource, version: string): stri
  * kept copy back in; either way the startup-notice cache is rewritten to what is true afterwards. A registry
  * install, or one omega cannot classify, gets the instruction only.
  */
-function runRollbackCommand(input: {
+async function runRollbackCommand(input: {
   readonly args: readonly string[];
   readonly io: ChatCommandIo;
   readonly env: NodeJS.ProcessEnv;
   readonly method: InstallMethod;
   readonly seams: UpdateCommandSeams;
-}): number {
+}): Promise<number> {
   const { io, env, method, seams } = input;
   const installDir = method.kind === "npm-bundle" ? (seams.installDir ?? bundleInstallDir()) : undefined;
   const loaded = method.kind === "npm-registry" ? loadReleaseProofPack() : undefined;
@@ -741,19 +741,19 @@ function runRollbackCommand(input: {
     writeOut(io, text);
     return code;
   }
-  if (method.kind === "npm-registry") {
-    const prefix = registryPrefix(method, seams);
-    if (prefix !== undefined) {
-      const outcome = rollbackRegistryInstall({ env, packageName: method.packageName, runningVersion: method.version, prefix, yes: confirmedYes(input.args) });
-      if (outcome.kind !== "nothing-recorded" || plan.kind !== "npm-command") {
-        const [text, code] = renderRegistryRollback(outcome, method.packageName);
-        writeOut(io, text);
-        if (outcome.kind === "rolled-back" && method.version !== undefined) {
-          // skippedVersion: the background npm update must not reinstall the version the user just left.
-          persistUpdateCheckState({ lastCheck: Date.now(), latestVersion: method.version, updateAvailable: true, skippedVersion: method.version, installedBy: "npm" }, env);
-        }
-        return code;
+  const prefix = method.kind === "npm-registry" ? registryPrefix(method, seams) : undefined;
+  if (method.kind === "npm-registry" && prefix !== undefined) {
+    const sessions = otherSessionsNote({ ...method, prefix }, seams.packageManager ?? {}); // the swap takes the markers away
+    const outcome = await rollbackRegistryInstall({ env, packageName: method.packageName, runningVersion: method.version, prefix, yes: confirmedYes(input.args), ...(seams.packageManager === undefined ? {} : { seams: seams.packageManager }) });
+    if (outcome.kind !== "nothing-recorded" || plan.kind !== "npm-command") {
+      const [text, code] = renderRegistryRollback(outcome, method.packageName);
+      writeOut(io, text);
+      if (outcome.kind === "rolled-back") writeOut(io, sessions);
+      if (outcome.kind === "rolled-back" && method.version !== undefined) {
+        // skippedVersion: the background npm update must not reinstall the version the user just left.
+        persistUpdateCheckState({ lastCheck: Date.now(), latestVersion: method.version, updateAvailable: true, skippedVersion: method.version, installedBy: "npm" }, env);
       }
+      return code;
     }
   }
   writeOut(io, formatRollbackInstruction(plan));
@@ -793,10 +793,10 @@ export function maybeShowUpdateNotice(
   const notice = cachedUpdateNotice(state);
   if (notice !== undefined) {
     writeOut(io, `${notice}\n`);
-    if (state?.installedBy !== undefined && state.autoUpdatedTo !== undefined) {
-      // A package manager's background update is announced once, on the next launch.
+    if (state?.sessionsUnclear === "new" || (state?.installedBy !== undefined && state.autoUpdatedTo !== undefined)) {
+      // What a package manager's background update did, or why any did nothing, is announced once, on the next launch.
       const { autoUpdatedFrom: _from, autoUpdatedTo: _to, ...rest } = state;
-      persistUpdateCheckState(rest, env);
+      persistUpdateCheckState({ ...rest, ...(state.sessionsUnclear === undefined ? {} : { sessionsUnclear: "told" }) }, env);
     }
   }
   if (updateCheckDue(state, Date.now())) {
@@ -879,28 +879,37 @@ async function runAutoBundleUpdate(input: {
     }
     return background ? 0 : 1;
   }
-  if (background && !(await (waitForLauncherExit ?? defaultWaitForLauncherExit)())) {
+  if (background && !(await (waitForLauncherExit ?? (() => defaultWaitForLauncherExit(installDir)))())) {
     return 0;
   }
   const bundleProcesses = otherBundleProcesses ?? defaultOtherBundleProcesses;
-  const anotherBundleSessionIsRunning = (): boolean =>
-    ((bundleProcesses(installDir)?.length ?? 1) > 0);
-  if (background && anotherBundleSessionIsRunning()) {
+  const anotherBundleSessionIsRunning = async (): Promise<boolean> => {
+    const others = bundleProcesses(installDir);
+    if (others !== undefined) return others.length > 0;
+    const found = await checkBundleUpdate({ currentVersion, env, ...(bundleSeams !== undefined ? { seams: bundleSeams } : {}) });
+    keepUnclearBundle(env, installDir, currentVersion, found.kind === "error" ? undefined : found.remoteVersion);
+    return true;
+  };
+  if (background && (await anotherBundleSessionIsRunning())) {
     return 0;
   }
   const skippedVersion = readUpdateCheckState(env)?.skippedVersion;
   const locked = await withAutoUpdateLock(env, async () => {
     // The launching session can exit while the lock is acquired. Re-check so a second chat cannot be swapped
     // underneath after the first process-table read.
-    if (background && anotherBundleSessionIsRunning()) return undefined;
-    return performBundleUpdate({
+    if (background && (await anotherBundleSessionIsRunning())) return undefined;
+    let opened = false; // a chat may open during the download
+    const mayReplace = async (): Promise<boolean> => !(opened = background && (await anotherBundleSessionIsRunning()));
+    const result = await performBundleUpdate({
       currentVersion,
       installDir,
       confirmed: true,
+      mayReplace,
       ...(skippedVersion !== undefined ? { skipVersion: skippedVersion } : {}),
       env,
       ...(bundleSeams !== undefined ? { seams: bundleSeams } : {})
     });
+    return opened ? undefined : result; // nothing is recorded, so the next launch tries again
   });
   if (!locked.acquired || locked.value === undefined) {
     return 0;
@@ -975,7 +984,9 @@ import { isAutoUpdateDisabled, isAutoUpdateExplicitlyEnabled, isOfflineMode, rea
 import { HOMEBREW_FORMULA, homebrewTapFormulaUrl, parseHomebrewFormulaVersion } from "./homebrew-formula.js";
 import {
   homebrewKegOf,
+  keepUnclearBundle,
   otherBundleProcesses as defaultOtherBundleProcesses,
+  otherSessionsNote,
   packageManagerAdvice,
   runPackageManagerUpdate,
   waitForLauncherExit as defaultWaitForLauncherExit,

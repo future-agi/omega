@@ -11,6 +11,7 @@
  * VALUES are never read into copy: auth lines carry env-var NAMES + a set/missing verdict only.
  */
 import { describeMcpError, isMcpCredentialAdmissionError, type McpClient } from "@omega/core";
+import { settlePluginConfinement } from "./plugin-confinement.js";
 import { createChatMcpClient, latchMcpCredentialAdmissionRefusal } from "./mcp-bridge.js";
 import {
   classifyMcpFailure,
@@ -27,6 +28,7 @@ export interface McpProbeTarget {
   readonly name: string;
   readonly command?: string;
   readonly args?: readonly string[];
+  readonly cwd?: string;
   readonly env?: Record<string, string>;
   readonly url?: string;
   /** How to reach `url`: Streamable HTTP unless `"sse"` or `"auto"`; a command server ignores it (`"stdio"`). */
@@ -104,7 +106,8 @@ export async function probeMcpServer(server: McpProbeTarget, io: McpProbeIo = {}
   let client: McpClient | undefined;
   let timer: NodeJS.Timeout | undefined;
   try {
-    client = io.mcpClientFactory !== undefined ? io.mcpClientFactory(server) : createChatMcpClient(server, env);
+    const [settled = server] = await settlePluginConfinement([server], env);
+    client = io.mcpClientFactory !== undefined ? io.mcpClientFactory(server) : createChatMcpClient(settled, env);
     const tools = await Promise.race([
       client.listTools(),
       new Promise<never>((_, reject) => {
@@ -147,7 +150,7 @@ export async function probeMcpServer(server: McpProbeTarget, io: McpProbeIo = {}
       failure: hint.kind,
       headline: hint.headline,
       note: hint.note + await mcpServerSaid(client),
-      error: raw.slice(0, 120)
+      error: cutForDisplay(raw, 120)
     };
   } finally {
     if (timer !== undefined) {
@@ -215,7 +218,7 @@ export function formatMcpAddProbeNote(name: string, probe: McpProbeResult): stri
   }
   return [
     `✗ "${name}" didn't connect — saved disabled (config kept; startup skips it until it works)`,
-    probe.note.replaceAll(`/mcp reconnect ${name}`, `/mcp enable ${name}`), // saved disabled: only enable loads it
+    ...probeNoteLines(probe.note.replaceAll(`/mcp reconnect ${name}`, `/mcp enable ${name}`)).map(laidOutLine), // saved disabled: only enable loads it
     `  recovery: fix it, then /mcp enable ${name} loads it — no restart · omega mcp test ${name} re-probes`
   ].join("\n");
 }
@@ -246,7 +249,7 @@ export function formatMcpBridgeOfferToolList(offer: {
   readonly toolNames: readonly string[];
 }): string {
   const total = offer.toolNames.length;
-  const shown = offer.toolNames.slice(0, TOOL_LIST_CAP).join(", ");
+  const shown = offer.toolNames.slice(0, TOOL_LIST_CAP).map((tool) => consentText(tool, CONSENT_NAME_MAX)).join(", ");
   const more = total - Math.min(total, TOOL_LIST_CAP);
   const list = total === 0 ? "(none reported)" : `${shown}${more > 0 ? `, +${more} more` : ""}`;
   return `"${offer.name}" — ${total} tool${total === 1 ? "" : "s"}: ${list} — bridge all? [Y/n]`;
@@ -262,7 +265,7 @@ export function formatMcpTestReport(
   const shown = shownServer(server);
   const target = shown.url !== undefined
     ? shown.url
-    : `${shown.command ?? "?"}${shown.args !== undefined && shown.args.length > 0 ? " " + shown.args.join(" ") : ""}`;
+    : consentCommandLine(shown.command ?? "?", shown.args ?? []);
   const enabled = server.enabled !== false;
   const lines = [
     `MCP probe "${server.name}" (${scope} scope)`,
@@ -273,14 +276,14 @@ export function formatMcpTestReport(
     `  status:    ${probe.connected ? "✓" : "✗"} ${formatMcpProbeStatus(probe)}`
   ];
   if (probe.connected) {
-    const shown = probe.toolNames.slice(0, TOOL_LIST_CAP).join(", ");
+    const shown = probe.toolNames.slice(0, TOOL_LIST_CAP).map((tool) => consentText(tool, CONSENT_NAME_MAX)).join(", ");
     const more = probe.toolCount - Math.min(probe.toolCount, TOOL_LIST_CAP);
     lines.push(`  tools:     ${probe.toolCount}${probe.toolCount > 0 ? ` — ${shown}${more > 0 ? `, +${more} more` : ""}` : ""}`);
   } else {
-    lines.push(probe.note);
+    lines.push(...probeNoteLines(probe.note));
     lines.push(`  retry:     omega mcp test ${server.name}`);
   }
-  return lines.join("\n") + "\n";
+  return lines.map(laidOutLine).join("\n") + "\n";
 }
 
 /** Machine receipt for `omega mcp test <name> --json` — secret values never printed. */
@@ -305,6 +308,19 @@ export function mcpTestJsonReceipt(
       : { failure: probe.failure, error: probe.error, note: probe.note }),
     safety: { secretValuesPrinted: false, serverKeptRunning: false }
   };
+}
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { CONSENT_NAME_MAX, consentCommandLine, consentText, laidOutLine } from "../consent-text.js";
+import { cutForDisplay } from "../display-cut.js";
+
+/** A probe note is a headline, one details line and what the server wrote last: a line break inside its error text stays in that line. */
+function probeNoteLines(note: string): string[] {
+  const said = note.search(/\n {4}server said: [^\n]*$/u);
+  const before = said === -1 ? note : note.slice(0, said);
+  const details = before.indexOf("\n    details: ");
+  const lines = details === -1 ? [before] : [before.slice(0, details), before.slice(details + 1)];
+  return said === -1 ? lines : [...lines, note.slice(said + 1)];
 }
 import { PrivateFileWriteError } from "./private-file-write.js"; // last, so the documented line numbers above stay
 import { toolServerVariable } from "./taken-env-keys.js"; // last, so the documented line numbers above stay

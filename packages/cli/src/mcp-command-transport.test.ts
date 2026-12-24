@@ -129,7 +129,7 @@ describe("omega mcp transport options", () => {
     await run(["add-json", "-s", "user", "b", '{"type":"sse","url":"https://h.example/events"}']);
     await run(["add-json", "c", '{"type":"streamable-http","url":"https://h.example/mcp"}']);
     expect(JSON.parse(await readFile(configPath(), "utf8")).mcpServers).toEqual([
-      { name: "a", url: "https://h.example/mcp", headers: { "X-API-Key": "key-11111111" } },
+      { name: "a", url: "https://h.example/mcp", headers: { "X-API-Key": "key-11111111", n: "1" } },
       { name: "b", url: "https://h.example/events", transport: "sse" },
       { name: "c", url: "https://h.example/mcp" }
     ]);

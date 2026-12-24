@@ -148,7 +148,7 @@ Anthropic [wire names](../../components/tools-options.md#provider-wire-names-and
 
 <details><summary>Source</summary>
 
-The headers: `packages/core/src/models.ts:5165-5194`. Usage from the stream: `packages/core/src/models.ts:6441-6552`. The request body, `max_tokens` and tool names: `packages/core/src/models.ts:5287-5605`. The output schema as `output_config.format`, and its default: `packages/core/src/structured-output-native.ts:204-227`. `anthropic:` and `claude:` build the provider in API-key mode: `packages/core/src/models.ts:7230-7242`.
+The headers: `packages/core/src/models.ts:5114-5143`. Usage from the stream: `packages/core/src/models.ts:6391-6502`. The request body, `max_tokens` and tool names: `packages/core/src/models.ts:5236-5554`. The output schema as `output_config.format`, and its default: `packages/core/src/structured-output-native.ts:204-227`. `anthropic:` and `claude:` build the provider in API-key mode: `packages/core/src/models.ts:7185-7207`.
 
 </details>
 
@@ -185,7 +185,7 @@ Thinking changes `max_tokens` too: `thinkingBudget` and `thinkingEffort` raise i
 
 <details><summary>Source</summary>
 
-`maxTokens` and its default: `packages/core/src/models.ts:3385-3391`. The token is resolved before every request: `packages/core/src/models.ts:5165-5166`. Thinking raises the cap, and the smaller cap wins: `packages/core/src/models.ts:5387-5402`. No temperature while thinking: `packages/core/src/models.ts:5508`.
+`maxTokens` and its default: `packages/core/src/models.ts:3404-3410`. The token is resolved before every request: `packages/core/src/models.ts:5114-5115`. Thinking raises the cap, and the smaller cap wins: `packages/core/src/models.ts:5336-5351`. No temperature while thinking: `packages/core/src/models.ts:5457`.
 
 </details>
 
@@ -213,7 +213,7 @@ In code, `authMode: "oauth"` sends a bearer token, for a gateway; see [Credentia
 
 <details><summary>Source</summary>
 
-`omega login` and its forms: `packages/cli/src/auth-command.ts:473-618`, `packages/cli/src/auth-command.ts:725-754`. The Console sign-in and the Claude Code route: `packages/cli/src/auth-claude-routes.ts:69-169`, `packages/cli/src/auth-command.ts:553-565`, `packages/cli/src/auth-command.ts:620-693`, `packages/cli/src/auth-command.ts:1003-1013`. The API-key path: `packages/cli/src/auth-command.ts:1064-1090`. `omega auth status`: `packages/cli/src/auth-command.ts:795-821`, `packages/cli/src/auth-claude-routes.ts:171-196`. Native subscription OAuth, and a stored Anthropic OAuth token used as a bearer token: `packages/cli/src/connect/providers.ts:131-153`, `packages/cli/src/connect/store.ts:561-564`, `packages/cli/src/connect/backend.ts:1417-1439`. The store and its mode: `packages/cli/src/connect/store.ts:129-132`, `packages/cli/src/connect/store.ts:173-179`. No identity header and no added system text in either mode: `packages/core/src/models.ts:5305-5312`, `packages/core/src/models.ts:5172-5184`, `packages/core/src/models.ts:3379-3384`.
+`omega login` and its forms: `packages/cli/src/auth-command.ts:569-717`, `packages/cli/src/auth-command.ts:824-853`. The Console sign-in and the Claude Code route: `packages/cli/src/auth-claude-routes.ts:69-169`, `packages/cli/src/auth-command.ts:649-663`, `packages/cli/src/auth-command.ts:719-792`, `packages/cli/src/auth-command.ts:1808-1818`. The API-key path: `packages/cli/src/auth-command.ts:1869-1916`. `omega auth status`: `packages/cli/src/auth-command.ts:902-948`, `packages/cli/src/auth-claude-routes.ts:171-196`. Native subscription OAuth, and a stored Anthropic OAuth token used as a bearer token: `packages/cli/src/connect/providers.ts:131-153`, `packages/cli/src/connect/store.ts:596-599`, `packages/cli/src/connect/backend.ts:1509-1531`. The store and its mode: `packages/cli/src/connect/store.ts:132-135`, `packages/cli/src/connect/store.ts:198-204`. No identity header and no added system text in either mode: `packages/core/src/models.ts:5254-5261`, `packages/core/src/models.ts:5121-5133`, `packages/core/src/models.ts:3398-3403`.
 
 </details>
 
@@ -243,7 +243,7 @@ ANTHROPIC_API_KEY=<your key> node --import tsx --test examples/docs/integrations
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `providerDefaults` | `ProviderDefaultsOptOut` \| `false` | No | — | Opts out of the defaults a provider built from a model string turns on: `{ serverTools: false, serviceTier: false, promptCacheTtl: false, contextManagement: false, reasoningSummary: false }`. Each field is the provider option of the same name. Only `false` is accepted. `providerDefaults: false` turns every one of them off. `OMEGA_ANTHROPIC_SERVER_TOOLS=off` in the `env` (or the process environment) has the effect of `serverTools: false` for Anthropic models. |
+| `providerDefaults` | `ProviderDefaultsOptOut` \| `false` | No | — | Opts out of the defaults a provider built from a model string turns on: `{ serverTools: false, promptCacheTtl: false, contextManagement: false, reasoningSummary: false }`. Each field is the provider option of the same name and takes only `false`, and `serviceTier` also `"priority"`, which asks for OpenAI's faster, higher-priced tier; no tier is sent by default. `providerDefaults: false` turns every default off. `OMEGA_ANTHROPIC_SERVER_TOOLS=off` in the `env` (or the process environment) has the effect of `serverTools: false` for Anthropic models. |
 | `reasoningEffort` | `string` | No | — | The reasoning effort of every request this provider sends (for example `"low"`, `"medium"` or `"high"`), passed to the provider this builds: `reasoning: { effort }` for `openai:` models, `reasoning_effort` for `google:`, `gemini:`, `groq:`, `openrouter:`, `xai:`, `grok:`, `deepseek:` and `mistral:`. Every other prefix ignores it, as does a model the one-key gateway routes. An agent's `reasoningEffort` and a run's `modelSettings.reasoningEffort` win over it. On OpenAI's own API the reasoning summary (`reasoning.summary: "auto"`) follows it; `providerDefaults: { reasoningSummary: false }` leaves the summary out. A value that is not a non-empty string throws `TypeError`. |
 | `reasoningModel` | `boolean` | No | — | `true` when the `openai:` model reasons with no effort set: the request then asks for the reasoning summary on OpenAI's own API, and, with `store: false`, for the encrypted reasoning. See `StructuredResponsesOptions.reasoningModel`. Other prefixes ignore it. A value that is not `true` or `false` throws `TypeError`. |
 | `openRouter` | `ChatCompletionsCompatibleOptions["openRouter"]` | No | — | Native openrouter: controls require the direct route; gateway selection throws. Other vendors ignore them. |
@@ -265,7 +265,7 @@ ANTHROPIC_API_KEY=<your key> node --import tsx --test examples/docs/integrations
 
 <!-- /fields -->
 
-`CreateProviderFromModelOptions.firstByteTimeoutMs` and `streamIdleTimeoutMs` bound a streamed answer. `firstByteTimeoutMs` aborts the call when no byte of the answer body has arrived that many milliseconds after the request was sent (60,000 by default, 300,000 on a local route); `streamIdleTimeoutMs` aborts it when the body goes silent for that long (180,000 by default, 300,000 on a local route). A stream that keeps sending bytes, however slowly, is not stalled. Set either to `0` to turn it off. When the option is absent the provider reads `OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS` or `OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS`. The first stall is retried once; a second fails the call with `MODEL_STREAM_STALLED`. A non-streaming call keeps the `timeoutMs` idle limit alone.
+`firstByteTimeoutMs` limits the wait for the first streamed answer byte and `streamIdleTimeoutMs` the silence between streamed answer bytes, both in milliseconds. A hosted endpoint gets 60 seconds to the first byte and 180 seconds of silence, and a local endpoint defaults each to 300 seconds; `0` turns a limit off. On `https://api.anthropic.com` a stalled call is not sent again, because each request carries Anthropic's web tools by default. A run sends a call without server-side tools once more before it fails. Set the limits higher for a slow model, or lower to give up sooner.
 
 `CreateProviderFromModelOptions.reasoningEffort` and `CreateProviderFromModelOptions.reasoningModel` are unset by default and set a provider-wide reasoning effort for `openai:` and the built-in Chat Completions prefixes. `anthropic:` ignores both, so leave them unset and set the effort on the agent (`agent({ reasoningEffort })`) or on the run (`modelSettings.reasoningEffort`) instead. A `reasoningEffort` that is not a non-empty string, or a `reasoningModel` that is not `true` or `false`, throws a `TypeError`.
 
@@ -273,7 +273,7 @@ ANTHROPIC_API_KEY=<your key> node --import tsx --test examples/docs/integrations
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7230-7243`, `packages/core/src/models.ts:7287-7292`, `packages/core/src/models.ts:7333-7346`.
+`packages/core/src/models.ts:7185-7208`, `packages/core/src/models.ts:7252-7257`, `packages/core/src/models.ts:7298-7311`.
 
 </details>
 
@@ -352,7 +352,7 @@ On `https://api.anthropic.com` the prefix turns on the `web_search` and `web_fet
 
 <details><summary>Source</summary>
 
-The prefix route and where the key is read: `packages/core/src/models.ts:7230-7242`. The options: `packages/core/src/models.ts:3335-3606`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10243-10289`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
+The prefix route and where the key is read: `packages/core/src/models.ts:7185-7207`. The options: `packages/core/src/models.ts:3434-3705`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10270-10316`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
 
 </details>
 
@@ -421,7 +421,7 @@ A batch is outside spend budgets; `priceAnthropicBatchUsageUsd` prices a result.
 
 <details><summary>Source</summary>
 
-File parts as document blocks, and the refusal: `packages/core/src/models.ts:5917-5950`. The spend budget's image and PDF bounds: `packages/core/src/models.ts:5952-5978`, `packages/core/src/anthropic-media-token-bound.ts:1-89`. Thinking and `toolChoice: "required"`: `packages/core/src/models.ts:5429-5435`.
+File parts as document blocks, and the refusal: `packages/core/src/models.ts:5866-5899`. The spend budget's image and PDF bounds: `packages/core/src/models.ts:5901-5927`, `packages/core/src/anthropic-media-token-bound.ts:1-89`. Thinking and `toolChoice: "required"`: `packages/core/src/models.ts:5378-5384`.
 
 </details>
 

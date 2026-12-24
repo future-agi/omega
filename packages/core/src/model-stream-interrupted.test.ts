@@ -204,32 +204,36 @@ describe("typed ModelStreamInterruptedError on mid-stream transport cuts", () =>
     expect(vErr).toMatchObject({ eventsReceived: 1, transportCut: true, cause: err });
   });
 
-  it("keeps a mid-stream transport error that carries its own code and replay verdict as is", async () => {
-    const socket = Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" });
-    const typed = Object.assign(new Error("stream disconnected"), { code: "X_TRANSPORT_STREAM_DISCONNECTED", replaySafe: false, cause: socket });
-    const first = `data: ${JSON.stringify({ type: "response.output_text.delta", delta: "hi" })}\n\n`;
-    const responses = structuredResponsesModel({
-      id: "resp-typed",
-      baseUrl: "http://127.0.0.1:9/v1",
-      model: "m",
-      apiKey: "k",
-      fetch: (async () => cutStream(first, () => typed)) as unknown as typeof fetch,
+  it("keeps a transport error that already ruled on its replay as the cause, and never resends it", async () => {
+    const ruled = Object.assign(new Error("response stream disconnected", { cause: Object.assign(new Error("destroyed"), { code: "ERR_HTTP2_INVALID_SESSION" }) }), {
+      code: "TRANSPORT_STREAM_DISCONNECTED", phase: "stream", replaySafe: false,
     });
-    const caught = await collectModelStream(responses.stream!(request)).then(() => undefined, (e: unknown) => e);
-    expect(caught).toBe(typed);
-    expect(isModelStreamInterruptedError(caught)).toBe(false);
-    // Without its own verdict, the same cut is still wrapped.
-    const untyped = Object.assign(new Error("stream disconnected"), { code: "X_TRANSPORT_STREAM_DISCONNECTED", cause: socket });
-    const plain = structuredResponsesModel({
-      id: "resp-untyped",
-      baseUrl: "http://127.0.0.1:9/v1",
-      model: "m",
-      apiKey: "k",
-      fetch: (async () => cutStream(first, () => untyped)) as unknown as typeof fetch,
+    let calls = 0;
+    const model = () => structuredResponsesModel({
+      id: "ruled", baseUrl: "http://127.0.0.1:9/v1", model: "m", apiKey: "k",
+      fetch: (async () => {
+        calls += 1;
+        return cutStream('data: {"type":"response.created"}\n\n', () => ruled);
+      }) as unknown as typeof fetch,
     });
-    const wrapped = await collectModelStream(plain.stream!(request)).then(() => undefined, (e: unknown) => e);
-    expect(wrapped).toBeInstanceOf(ModelStreamInterruptedError);
-    expect(wrapped).toMatchObject({ transportCut: true, cause: untyped });
+    expect(await collectModelStream(model().stream!(request)).catch((error: unknown) => error)).toMatchObject({
+      code: "MODEL_STREAM_INTERRUPTED", transportCut: true, cause: ruled,
+    });
+    expect(calls).toBe(1);
+
+    calls = 0;
+    const runtime = new OmegaRuntime({
+      providers: new ProviderRegistry().register(model()),
+      streaming: "required",
+      modelRetry: { enabled: true, maxRetries: 2, baseDelayMs: 0, sleep: async () => {}, resendStreamCutAfterOutput: true },
+    });
+    await expect(runtime.run(
+      { id: "a", name: "A", model: "ruled", instructions: "Go", tools: [], sandbox: { mode: "none" } },
+      { input: "hi" },
+    )).rejects.toMatchObject({
+      code: "MODEL_STREAM_INTERRUPTED", cause: { code: "TRANSPORT_STREAM_DISCONNECTED", replaySafe: false },
+    });
+    expect(calls).toBe(1);
   });
 
   it("does not misclassify AbortError or TimeoutError as stream transport cuts", () => {

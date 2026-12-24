@@ -24,8 +24,10 @@
  * table (`<!-- fields: Type -->` … `<!-- /fields -->`, scripts/docs/generate-options-tables.mjs):
  * `VertexEmbedderOptions.model` defaults to `"text-embedding-004"` because the code does. The
  * Description cell is TSDoc prose someone wrote, so it is checked like any other text.
- * Also exempt: CHANGELOG.md (the site's help/changelog), whose release notes name the ended
- * models Omega moved away from; an ended id still fails on every other page.
+ *
+ * Also exempt: the sections of CHANGELOG.md for versions older than the one in the root package.json. They
+ * say what a release did with the models of its day, so they keep names that models.ts no longer lists. The
+ * section of the current version, `## Unreleased` and every other heading stay checked.
  */
 
 import { findRegions } from "../generate-options-tables.mjs";
@@ -58,7 +60,6 @@ export function withoutGeneratedCells(lines) {
 }
 
 export const MODELS_FILE = "examples/docs/_shared/models.ts";
-const RELEASE_NOTES_FILE = "CHANGELOG.md";
 
 const VENDORS = "openai|anthropic|claude|google|gemini|groq|openrouter|xai|grok|deepseek|mistral|bedrock|vertex|ollama";
 export const VENDOR_MODEL = new RegExp(`(?<![\\w.-])(?:${VENDORS}):[A-Za-z0-9][\\w.:/-]*`, "g");
@@ -78,6 +79,39 @@ export const BARE_MODEL = new RegExp(
     .join("|"),
   "g"
 );
+
+const CHANGELOG_FILE = "CHANGELOG.md";
+
+/** `[major, minor, patch]` of a plain version, or undefined: a pre-release or any other text has no order here. */
+function plainVersion(text) {
+  const match = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(text);
+  return match === null ? undefined : match.slice(1).map(Number);
+}
+
+/**
+ * For each line of the changelog, whether it stands in a section (`## v1.2.3 (date)`) of a version older than
+ * `current`, the version of the root package.json. All false when `current` is not a plain version.
+ */
+export function olderReleaseLines(lines, current, inFence = []) {
+  const now = plainVersion(current);
+  let older = false;
+  return lines.map((line, index) => {
+    if (inFence[index] !== true && /^##? /.test(line)) {
+      const then = plainVersion(/^## (v\S+)/.exec(line)?.[1] ?? "");
+      const part = now === undefined || then === undefined ? -1 : then.findIndex((number, at) => number !== now[at]);
+      older = part !== -1 && then[part] < now[part];
+    }
+    return older;
+  });
+}
+
+function rootVersion(context) {
+  try {
+    return String(JSON.parse(context.readText("package.json")).version);
+  } catch {
+    return "";
+  }
+}
 
 const trim = (id) => id.replace(/[.:/-]+$/, "");
 
@@ -113,10 +147,11 @@ export const gate = {
     if (source === null) context.note(`${MODELS_FILE} does not exist yet: every model id a page shows is unlisted`);
     const allowed = allowedModelIds(source);
     for (const page of context.pages) {
-      if (page.generated || page.file === RELEASE_NOTES_FILE) continue;
+      if (page.generated) continue;
       const shown = withoutGeneratedCells(page.lines);
+      const older = page.file === CHANGELOG_FILE ? olderReleaseLines(page.lines, rootVersion(context), page.scan.inFence) : [];
       shown.forEach((line, index) => {
-        if (page.scan.inComment[index]) return;
+        if (page.scan.inComment[index] || older[index] === true) return;
         const visible = stripLinkTargets(page.scan.inFence[index] ? line : stripComments(line));
         for (const id of modelIdsIn(visible)) {
           if (allowed.has(id)) continue;

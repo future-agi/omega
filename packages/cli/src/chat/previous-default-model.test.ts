@@ -357,7 +357,7 @@ describe("a default model that the provider refuses for this account", () => {
           providerId: provider.id,
           route: provider.route,
           usage: { inputTokens, outputTokens: 0 },
-          oneCall: true,
+          call: {},
         })?.usd ?? 0;
       expect([vendor, usd(window.tokens)]).toEqual([
         vendor,

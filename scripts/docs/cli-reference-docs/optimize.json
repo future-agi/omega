@@ -23,8 +23,6 @@
     "--seed": {
       "summary": "With `--generate`: the seed for the run's random choices, a whole number.",
       "default": "0"
-    },
-    "--spec": "The agent spec whose project-declared tools and skills the run may use. The agents and eval suites themselves come from the optimization plan.",
-    "--suite": "Shown in the `--generate` usage line, but the eval suites come from the optimization plan. Pass `--plan`: without it, the file after `--suite` is read as the plan."
+    }
   }
 }

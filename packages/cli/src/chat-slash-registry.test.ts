@@ -339,3 +339,22 @@ describe("project slash commands documentation", () => {
     expect(discovered.accepted.map((c) => c.name)).toEqual(["/user:review-diff"]);
   });
 });
+
+describe("resolveRegistered", () => {
+  it("answers for the registered commands without reading a dynamic source; resolve reads it only for other names", () => {
+    let reads = 0;
+    const registry = new ChatSlashRegistry<TestCtx>()
+      .register(cmd("/state", { aliases: ["/st"] }))
+      .registerDynamic(() => {
+        reads += 1;
+        return [cmd("/user:sum")];
+      });
+    reads = 0;
+    expect(registry.resolveRegistered("/st")?.command.name).toBe("/state");
+    expect(registry.resolveRegistered("/user:sum")).toBeUndefined();
+    expect(registry.resolve("/state")?.command.name).toBe("/state");
+    expect(reads).toBe(0);
+    expect(registry.resolve("/user:sum")?.command.name).toBe("/user:sum");
+    expect(reads).toBe(1);
+  });
+});

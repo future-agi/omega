@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
+  type BigIntStats,
   chmodSync,
   existsSync,
   lstatSync,
@@ -16,7 +17,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { OmegaApp, RuntimeMiddleware, ToolDefinition } from "@omega/core";
+import type { OmegaApp, RuntimeMiddleware, ToolCall, ToolDefinition, ToolResult } from "@omega/core";
 import { ownField, regExpReplace, regExpTest, splitLiteral } from "../own-fields.js";
 import { countsAsReadOnlyTool } from "./approval-tool-source.js";
 import { execGit } from "./git-exec.js";
@@ -136,6 +137,21 @@ export interface RewindDiffSummary {
   readonly modified: readonly string[];
   readonly deleted: readonly string[];
   readonly preservedUntracked: readonly string[];
+  /**
+   * Changed since the checkpoint, but not by a path the agent named, so left alone without `includeUnscoped`. One that
+   * `movesNotUndone` or `keptAtMovedPaths` covers is left alone with it too.
+   */
+  readonly notRestoredByDefault: readonly string[];
+  /** What `file_move` moved or copied since the checkpoint. A restore leaves it at the new path, with any option. A folder ends with "/". */
+  readonly movesNotUndone?: ReadonlyArray<{ readonly from: string; readonly to: string; readonly copy: boolean }>;
+  /** What was at the new path of such a move or copy at the checkpoint or just before it, and this restore does not bring back. */
+  readonly overwrittenByMoves?: readonly string[];
+  /** Other files at a path a move used, and new or changed files in a moved folder. A restore leaves them as they are, with any option. */
+  readonly keptAtMovedPaths?: readonly string[];
+  /** Files that were on disk, but not in the checkpoint, when a file tool first named them. A restore never deletes them. */
+  readonly keptNotInCheckpoint?: readonly string[];
+  /** Files that stay because no file would have their text after this restore: a move kept a path from getting it back, or no checkpoint holds it. */
+  readonly keptOnlyCopies?: readonly string[];
   readonly totalFilesChanged: number;
   readonly linesAdded: number;
   readonly linesRemoved: number;
@@ -161,6 +177,8 @@ export interface CaptureCheckpointOptions {
 export interface RestoreRewindOptions {
   readonly dryRun?: boolean;
   readonly trimTurns?: boolean;
+  /** After a mutation with unknown paths, also restore every change outside the paths the agent named. */
+  readonly includeUnscoped?: boolean;
 }
 
 export interface RewindCheckpointStoreOptions {
@@ -176,11 +194,18 @@ export interface RewindCheckpointStore {
   ensureCheckpointForActiveTurn(options?: { readonly label?: string }): Promise<RewindCheckpointRecord | undefined>;
   captureCheckpoint(options?: CaptureCheckpointOptions): Promise<RewindCheckpointRecord>;
   trackManagedPath(candidatePath: string): void;
+  /**
+   * Call this before `file_move` moves or copies a file or folder, and the returned function once it did. A restore
+   * then names it, and never deletes or overwrites what is at either path.
+   */
+  prepareFileMove?(fromPath: string, toPath: string, copy: boolean): () => void;
   /** A mutating tool ran whose written paths are unknown (a shell command, a tool without a path argument). */
   noteUntrackedMutation?(): void;
-  previewRewind(turnsAgo: number): Promise<RewindRestoreResult>;
+  previewRewind(turnsAgo: number, options?: Pick<RestoreRewindOptions, "includeUnscoped">): Promise<RewindRestoreResult>;
   restoreRewind(turnsAgo: number, options?: RestoreRewindOptions): Promise<RewindRestoreResult>;
   redoLastRestore?(): Promise<RewindRestoreResult>;
+  /** True while there is a restore that `redoLastRestore` can take back. */
+  hasRestoreToRedo?(): boolean;
   dropRecentTurns(count: number): void;
   listCheckpoints(): readonly RewindCheckpointRecord[];
   clear(): void;
@@ -221,9 +246,87 @@ interface InternalManifestSnapshot {
 
 type InternalSnapshot = InternalGitSnapshot | InternalManifestSnapshot;
 
+/** One finished `file_move`, with full paths. */
+interface FileMove {
+  readonly from: string;
+  readonly to: string;
+  readonly copy: boolean;
+  /** Something else was at the new path. */
+  readonly replaced: boolean;
+  readonly turnIndex: number;
+}
+
+/** The part of `file` after `folder`: "" for the folder itself, `undefined` outside it. */
+function pathBelow(file: string, folder: string): string | undefined {
+  if (file === folder) return "";
+  return file.startsWith(folder + path.sep) ? file.slice(folder.length) : undefined;
+}
+
+/** Where moved files are after these moves, each with its path before the first of them. A file that is back is left out. */
+function joinFileMoves(moves: readonly FileMove[]): FileMove[] {
+  const placed = new Map<string, FileMove>();
+  for (const move of moves) {
+    // Moved before, by itself or with a folder around it: the closest one tells where it was at first.
+    const [around] = [...placed.values()].filter((earlier) => pathBelow(move.from, earlier.to) !== undefined)
+      .sort((left, right) => right.to.length - left.to.length);
+    const first = around === undefined ? move.from : around.from + (pathBelow(move.from, around.to) ?? "");
+    const inside = move.copy ? [] : [...placed.values()].filter((earlier) => pathBelow(earlier.to, move.from) !== undefined);
+    for (const earlier of inside) placed.delete(earlier.to);
+    placed.delete(move.to);
+    if (first !== move.to) placed.set(move.to, { ...move, from: first, copy: move.copy || around?.copy === true });
+    for (const earlier of inside) {
+      const to = move.to + (pathBelow(earlier.to, move.from) ?? "");
+      if (to !== move.to && to !== earlier.from) placed.set(to, { ...earlier, to });
+    }
+  }
+  return [...placed.values()];
+}
+
+/** What is at this path. Nothing is there either when a folder of the path is a file by now. */
+function statAt(file: string): BigIntStats | undefined {
+  try {
+    return lstatSync(file, { bigint: true, throwIfNoEntry: false });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOTDIR") return undefined;
+    throw error;
+  }
+}
+
+/** The same for every name of one file: a disk may ignore letter case. */
+function fileIdentity(file: string): string | undefined {
+  const stat = statAt(file);
+  return stat === undefined ? undefined : `${stat.dev}:${stat.ino}`;
+}
+
+/** What tells whether two files have the same text. An empty file has none. */
+function textKey(bytes: Buffer): string | undefined {
+  return bytes.length === 0 ? undefined : createHash("sha256").update(bytes).digest("hex");
+}
+
+function textAt(file: string): string | undefined {
+  return statAt(file)?.isFile() === true ? textKey(readFileSync(file)) : undefined;
+}
+
+interface PresentText { readonly rel: string; readonly identity: string | undefined; readonly text: string | undefined }
+
+function readTexts(root: string, paths: readonly string[]): PresentText[] {
+  return paths.filter((rel) => statAt(path.join(root, rel))?.isFile() === true).map((rel) => {
+    const file = path.join(root, rel);
+    return { rel, identity: fileIdentity(file), text: textAt(file) };
+  });
+}
+
+/** One file can have two names here, so what goes is told by the file, not by the name. */
+function textsThatStay(present: readonly PresentText[], going: ReadonlySet<string>): Array<string | undefined> {
+  const goingFiles = new Set(present.filter(({ rel }) => going.has(rel)).map(({ identity }) => identity));
+  return present.filter(({ identity }) => !goingFiles.has(identity)).map(({ text }) => text);
+}
+
 interface TurnSlot {
   readonly turnIndex: number;
   snapshot?: InternalSnapshot;
+  /** The capture in progress. Calls that run together share it, so none replaces the files as they were before the turn. */
+  capturing?: Promise<InternalSnapshot> | undefined;
 }
 
 interface GitRepoContext {
@@ -809,8 +912,17 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
   const sessionManagedPaths = new Set<string>();
   const explicitlyTrackedPaths = new Set<string>();
   // Set once a mutating tool ran whose written paths are unknown (shell redirects, heredocs, scripts, cp/mv, sed -i).
-  // Scoping a restore to explicitly tracked paths would then leave those writes in place, so it is not applied.
+  // Its writes cannot be told apart from the user's own edits, so a restore reports them and leaves them alone
+  // unless the caller asks for `includeUnscoped`.
   let untrackedMutationSeen = false;
+  // Set once a tool named a path no checkpoint holds: outside the workspace, or untracked before the session.
+  // Its write is known, so it does not widen the scope of the paths the agent named; on its own it names nothing to restore.
+  let unheldWriteSeen = false;
+  const fileMoves: FileMove[] = [];
+  // For each path a tool named: whether something was there just before the first call of each turn, and its text.
+  const firstNamed = new Map<string, Array<{ readonly turnIndex: number; readonly wasOnDisk: boolean; readonly text: string | undefined }>>();
+  // Files the last restore brought back though no tool named them, so /redo takes them away again.
+  let lastBroughtBack: ReadonlySet<string> = new Set();
   const initialBaselineUntracked = new Set<string>();
   let baselineInitialized = false;
   let nextTurnIndex = 0;
@@ -836,6 +948,8 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
   };
 
   let lastPreRestoreSnapshot: InternalSnapshot | undefined;
+  // The scope of that restore, so /redo checks and re-applies the same paths.
+  let lastRestoreIncludedUnscoped = false;
   // The workspace right after the restore. /redo refuses when the workspace drifted from it, so
   // re-applying the backup never overwrites or deletes work done after the rewind.
   let lastPostRestoreSnapshot: InternalSnapshot | undefined;
@@ -1067,26 +1181,108 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
     };
   };
 
+  const nameOf = (canonicalRoot: string, file: string): string => {
+    const below = pathBelow(file, canonicalRoot);
+    return below === undefined ? file : splitLiteral(below.slice(1), path.sep).join("/");
+  };
+
+  const nameMove = (canonicalRoot: string, move: FileMove): { readonly from: string; readonly to: string; readonly copy: boolean } => {
+    const end = lstatSync(move.to).isDirectory() ? "/" : "";
+    return { from: nameOf(canonicalRoot, move.from) + end, to: nameOf(canonicalRoot, move.to) + end, copy: move.copy };
+  };
+
+  /**
+   * After a move was left in place, not every checkpoint text comes back, so a file that this restore would delete or
+   * write over may be the only one with its text. Judged on the whole list, and again until no more files stay.
+   */
+  const findOnlyCopies = async (
+    canonicalRoot: string,
+    snapshot: InternalSnapshot,
+    plan: {
+      readonly paths: readonly string[];
+      readonly deleted: readonly string[];
+      readonly modified: readonly string[];
+      readonly targets: ReadonlyMap<string, { readonly bytes: Buffer }>;
+      readonly isAtMovedPath: (rel: string) => boolean;
+    }
+  ): Promise<Set<string>> => {
+    const kept = new Set<string>();
+    if (plan.deleted.length + plan.modified.length === 0) return kept;
+    const present = readTexts(canonicalRoot, plan.paths);
+    const targets = [...plan.targets].map(([rel, { bytes }]) => ({ rel, text: textKey(bytes) }));
+    // Checkpoint texts that do not come back to their own path.
+    const oldTexts = new Set<string | undefined>();
+    for (const { rel } of present) if (plan.isAtMovedPath(rel)) oldTexts.add(textKey((await readSnapshotBytes(snapshot, rel))?.bytes ?? Buffer.alloc(0)));
+    const isMadeNew = (rel: string): boolean => firstNamed.get(rel)?.find((entry) => entry.turnIndex >= snapshot.turnIndex)?.wasOnDisk === false;
+    for (let seen = -1; seen < kept.size;) {
+      seen = kept.size;
+      const going = new Set([...plan.deleted, ...plan.modified].filter((rel) => !kept.has(rel)));
+      const after = new Set([...textsThatStay(present, going), ...targets.filter(({ rel }) => !kept.has(rel)).map(({ text }) => text)]);
+      for (const { rel, text } of present) {
+        if (!going.has(rel) || text === undefined || after.has(text)) continue;
+        if (oldTexts.has(text) || (plan.deleted.includes(rel) && !isMadeNew(rel))) {
+          kept.add(rel);
+          oldTexts.add(targets.find((target) => target.rel === rel)?.text);
+        }
+      }
+    }
+    return kept;
+  };
+
   const computeDiff = async (
     canonicalRoot: string,
-    snapshot: InternalSnapshot
-  ): Promise<{ readonly diff: RewindDiffSummary; readonly targetContents: ReadonlyMap<string, { readonly bytes: Buffer; readonly mode: "100644" | "100755" }> }> => {
+    snapshot: InternalSnapshot,
+    includeUnscoped: boolean,
+    // Not for `/redo`: it first checks that nothing changed since the restore, and takes back only that.
+    leavesMovedPaths = true
+  ): Promise<{
+    readonly diff: RewindDiffSummary;
+    readonly targetContents: ReadonlyMap<string, { readonly bytes: Buffer; readonly mode: "100644" | "100755" }>;
+    readonly broughtBack: readonly string[];
+  }> => {
     const { currentPaths, preservedUntracked } = await resolveCurrentWorkspacePaths(canonicalRoot, snapshot);
     const unionPaths = [...new Set([...snapshot.entries.keys(), ...currentPaths])].sort();
+    const undoneMoves = leavesMovedPaths ? fileMoves.filter((move) => move.turnIndex >= snapshot.turnIndex) : [];
+    const moves = joinFileMoves(undoneMoves).filter((move) => fileIdentity(move.to) !== undefined);
+    const identities = (files: readonly string[]): ReadonlySet<string | undefined> => new Set(files.map(fileIdentity));
+    const newPaths = identities(moves.map((move) => move.to));
+    // What is at such a path may be the only copy, whatever tool named the path before or since.
+    const movedPaths = identities(undoneMoves.flatMap((move) => move.copy ? [move.to] : [move.from, move.to]));
+    const isAtOrBelow = (file: string, places: ReadonlySet<string | undefined>): boolean => {
+      for (let at = file; places.size > 0 && at.length > canonicalRoot.length; at = path.dirname(at)) {
+        if (places.has(fileIdentity(at))) return true;
+      }
+      return false;
+    };
+    const keptAtMovedPaths: string[] = [];
+    const keptNotInCheckpoint: string[] = [];
+    /** Whether a changed file stays because a move used its path. It is named here unless a move above names it. */
+    const staysAtMovedPath = async (relPath: string, file: string): Promise<boolean> => {
+      if (!isAtOrBelow(file, movedPaths)) return false;
+      if (newPaths.has(fileIdentity(file))) return true;
+      // In a moved folder the folder's name says enough for a file that came with it as the checkpoint holds it.
+      const folder = moves.find((move) => pathBelow(file, move.to) !== undefined);
+      const held = folder === undefined ? undefined
+        : await readSnapshotBytes(snapshot, nameOf(canonicalRoot, folder.from + (pathBelow(file, folder.to) ?? "")));
+      if (held === undefined || !readFileSync(file).equals(held.bytes)) keptAtMovedPaths.push(relPath);
+      return true;
+    };
 
     const added: string[] = [];
-    const modified: string[] = [];
-    const deleted: string[] = [];
-    const entries: RewindFileDiffEntry[] = [];
+    let modified: string[] = [];
+    let deleted: string[] = [];
+    let notRestoredByDefault: string[] = [];
+    let entries: RewindFileDiffEntry[] = [];
     const targetContents = new Map<string, { readonly bytes: Buffer; readonly mode: "100644" | "100755" }>();
 
     let totalLinesAdded = 0;
     let totalLinesRemoved = 0;
 
+    const isNamed = (rel: string): boolean => explicitlyTrackedPaths.has(rel) || (!leavesMovedPaths && lastBroughtBack.has(rel));
     for (const relPath of unionPaths) {
       // Never touch or delete user-edited/user-created files outside agent-managed paths when
       // explicit agent-managed paths have been tracked during the session.
-      if (explicitlyTrackedPaths.size > 0 && !untrackedMutationSeen && !explicitlyTrackedPaths.has(relPath)) {
+      if (explicitlyTrackedPaths.size > 0 && !untrackedMutationSeen && !isNamed(relPath)) {
         continue;
       }
       const inSnapshot = snapshot.entries.has(relPath);
@@ -1109,6 +1305,18 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
         }
       }
 
+      if ((untrackedMutationSeen || unheldWriteSeen) && !includeUnscoped && !isNamed(relPath)) {
+        const snapFile = await readSnapshotBytes(snapshot, relPath);
+        const changed = snapFile === undefined
+          ? existsNow && !snapshot.baselineUntracked.has(relPath)
+          : currentBytes === undefined || !currentBytes.equals(snapFile.bytes);
+        if (changed) {
+          notRestoredByDefault.push(relPath);
+          if (existsNow) await staysAtMovedPath(relPath, confined.absolutePath);
+        }
+        continue;
+      }
+
       if (inSnapshot && !existsNow) {
         const snapFile = await readSnapshotBytes(snapshot, relPath);
         if (snapFile === undefined) continue;
@@ -1123,6 +1331,13 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
         if (snapshot.baselineUntracked.has(relPath)) {
           continue;
         }
+        if (await staysAtMovedPath(relPath, confined.absolutePath)) continue;
+        // Something else made it, for example `mv` in a shell: it may be the only copy. A file a tool made new goes.
+        const named = leavesMovedPaths ? firstNamed.get(relPath)?.find((entry) => entry.turnIndex >= snapshot.turnIndex) : undefined;
+        if (named?.wasOnDisk === true) {
+          keptNotInCheckpoint.push(relPath);
+          continue;
+        }
         const fileDiff = buildUnifiedFileDiff(relPath, "deleted", currentBytes, undefined);
         deleted.push(relPath);
         entries.push(fileDiff);
@@ -1131,7 +1346,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       } else if (inSnapshot && existsNow && currentBytes !== undefined) {
         const snapFile = await readSnapshotBytes(snapshot, relPath);
         if (snapFile === undefined) continue;
-        if (Buffer.compare(currentBytes, snapFile.bytes) === 0) {
+        if (Buffer.compare(currentBytes, snapFile.bytes) === 0 || await staysAtMovedPath(relPath, confined.absolutePath)) {
           continue;
         }
         targetContents.set(relPath, snapFile);
@@ -1140,6 +1355,49 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
         entries.push(fileDiff);
         totalLinesAdded += fileDiff.linesAdded;
         totalLinesRemoved += fileDiff.linesRemoved;
+      }
+    }
+
+    const broughtBack: string[] = [];
+    const onlyCopies = undoneMoves.length === 0 ? new Set<string>() : await findOnlyCopies(canonicalRoot, snapshot, {
+      paths: unionPaths,
+      deleted,
+      modified,
+      targets: targetContents,
+      isAtMovedPath: (rel) => isAtOrBelow(path.join(canonicalRoot, rel), movedPaths)
+    });
+    if (onlyCopies.size > 0) {
+      const goes = (rel: string): boolean => !onlyCopies.has(rel);
+      deleted = deleted.filter(goes);
+      modified = modified.filter(goes);
+      entries = entries.filter((entry) => goes(entry.path));
+      totalLinesAdded = entries.reduce((sum, entry) => sum + entry.linesAdded, 0);
+      totalLinesRemoved = entries.reduce((sum, entry) => sum + entry.linesRemoved, 0);
+      for (const rel of onlyCopies) targetContents.delete(rel);
+    }
+
+    // A command moved a file over one that this restore takes back: the last text of the first goes with it, so that one comes back too.
+    const missing = notRestoredByDefault.filter((rel) => snapshot.entries.has(rel) && statAt(path.join(canonicalRoot, rel)) === undefined);
+    if (leavesMovedPaths && missing.length > 0 && deleted.length + modified.length > 0) {
+      const going = new Set([...deleted, ...modified]);
+      const present = readTexts(canonicalRoot, unionPaths);
+      const taken = new Set([
+        ...present.filter(({ rel }) => going.has(rel)).map(({ text }) => text),
+        ...[...going].flatMap((rel) => (firstNamed.get(rel) ?? []).filter((entry) => entry.turnIndex >= snapshot.turnIndex).map(({ text }) => text))
+      ]);
+      const after = new Set([...textsThatStay(present, going), ...[...targetContents.values()].map(({ bytes }) => textKey(bytes))]);
+      for (const rel of missing) {
+        const held = await readSnapshotBytes(snapshot, rel);
+        const text = held === undefined ? undefined : textKey(held.bytes);
+        if (held === undefined || text === undefined || !taken.has(text) || after.has(text)) continue;
+        targetContents.set(rel, held);
+        const fileDiff = buildUnifiedFileDiff(rel, "added", undefined, held.bytes);
+        added.push(rel);
+        entries.push(fileDiff);
+        totalLinesAdded += fileDiff.linesAdded;
+        totalLinesRemoved += fileDiff.linesRemoved;
+        notRestoredByDefault = notRestoredByDefault.filter((other) => other !== rel);
+        broughtBack.push(rel);
       }
     }
 
@@ -1152,6 +1410,21 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       combinedDiff = `${combinedDiff.slice(0, MAX_UNIFIED_DIFF_CHARS)}\n[... ${omitted} chars omitted ...]`;
     }
 
+    const isBack = async (rel: string): Promise<boolean> => {
+      const file = path.join(canonicalRoot, rel);
+      const held = await readSnapshotBytes(snapshot, rel);
+      return held !== undefined && statAt(file)?.isFile() === true && readFileSync(file).equals(held.bytes);
+    };
+    const overwritten = new Set(undoneMoves.filter((move) => move.replaced).map((move) => nameOf(canonicalRoot, move.to)));
+    // Also a file that was deleted first, so that nothing was at the path when the move came. One that moved on itself is named there.
+    const takenPaths = identities(undoneMoves.map((move) => move.to));
+    for (const rel of undoneMoves.length === 0 ? [] : snapshot.entries.keys()) {
+      const file = path.join(canonicalRoot, rel);
+      if (fileIdentity(file) !== undefined && isAtOrBelow(file, takenPaths)
+        && !moves.some((move) => !move.copy && pathBelow(file, move.from) !== undefined)) overwritten.add(rel);
+    }
+    for (const rel of overwritten) if (added.includes(rel) || await isBack(rel)) overwritten.delete(rel);
+
     const diff: RewindDiffSummary = {
       protocol: REWIND_CHECKPOINT_PROTOCOL,
       checkpointId: snapshot.id,
@@ -1162,13 +1435,19 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       modified,
       deleted,
       preservedUntracked,
+      notRestoredByDefault,
+      ...(moves.length > 0 ? { movesNotUndone: moves.map((move) => nameMove(canonicalRoot, move)) } : {}),
+      ...(overwritten.size > 0 ? { overwrittenByMoves: [...overwritten].sort() } : {}),
+      ...(keptAtMovedPaths.length > 0 ? { keptAtMovedPaths } : {}),
+      ...(keptNotInCheckpoint.length > 0 ? { keptNotInCheckpoint } : {}),
+      ...(onlyCopies.size > 0 ? { keptOnlyCopies: [...onlyCopies].sort() } : {}),
       totalFilesChanged: entries.length,
       linesAdded: totalLinesAdded,
       linesRemoved: totalLinesRemoved,
       entries,
       unifiedDiff: combinedDiff
     };
-    return { diff, targetContents };
+    return { diff, targetContents, broughtBack };
   };
 
   const resolveTargetSlot = (turnsAgo: number): { readonly targetIndex: number; readonly snapshot?: InternalSnapshot } | undefined => {
@@ -1194,6 +1473,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
   ): Promise<RewindRestoreResult> => {
     const dryRun = restoreOptions !== undefined && ownField(restoreOptions, "dryRun") === true;
     const trimTurns = restoreOptions !== undefined && ownField(restoreOptions, "trimTurns") === true;
+    const includeUnscoped = restoreOptions !== undefined && ownField(restoreOptions, "includeUnscoped") === true;
 
     if (!Number.isSafeInteger(turnsAgo) || turnsAgo < 1) {
       return { applied: false, dryRun, reason: "invalid-turns" };
@@ -1211,7 +1491,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
 
     const canonicalRoot = canonicalWorkspaceRoot(workspaceRoot);
     try {
-      const { diff, targetContents } = await computeDiff(canonicalRoot, resolved.snapshot);
+      const { diff, targetContents, broughtBack } = await computeDiff(canonicalRoot, resolved.snapshot, includeUnscoped);
       const checkpoint = toPublicRecord(resolved.snapshot);
 
       if (dryRun) {
@@ -1221,6 +1501,10 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
           checkpoint,
           diff
         };
+      }
+      // Nothing to write: keep the backup of an earlier restore, so /redo can still re-apply it.
+      if (diff.entries.length === 0) {
+        return { applied: false, dryRun: false, checkpoint, diff, reason: "no-file-changes" };
       }
 
       // Preflight confinement verification on every path before mutating a single byte.
@@ -1235,6 +1519,8 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       lastPreRestoreSnapshot = await captureSnapshotInternal(resolved.snapshot.turnIndex, {
         label: `pre-rewind-backup-${resolved.snapshot.id}`
       });
+      lastRestoreIncludedUnscoped = includeUnscoped;
+      lastBroughtBack = new Set(broughtBack);
 
       for (const { entry, confined } of resolvedMutations) {
         if (entry.change === "deleted") {
@@ -1247,6 +1533,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
               throw new RewindWorkspaceConfinementError(entry.path, "symlink-escape", `Refused to unlink symlink: ${entry.path}`);
             }
             unlinkSync(confined.absolutePath);
+            firstNamed.delete(entry.path); // what comes to this path next is another file
             removeEmptyParentDirectories(canonicalRoot, confined.absolutePath);
           } catch (error) {
             if ((error as NodeJS.ErrnoException | undefined)?.code !== "ENOENT") {
@@ -1326,12 +1613,14 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
         return toPublicRecord(active.snapshot);
       }
       const label = ensureOptions?.label;
-      const snapshot = await captureSnapshotInternal(
+      active.capturing ??= captureSnapshotInternal(
         active.turnIndex,
         label !== undefined ? { label } : undefined
-      );
-      active.snapshot = snapshot;
-      return toPublicRecord(snapshot);
+      ).finally(() => {
+        active.capturing = undefined;
+      });
+      active.snapshot = await active.capturing;
+      return toPublicRecord(active.snapshot);
     },
     async captureCheckpoint(captureOptions?: CaptureCheckpointOptions): Promise<RewindCheckpointRecord> {
       const explicitTurn = captureOptions?.turnNumber;
@@ -1352,16 +1641,39 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       if (rel !== undefined && !initialBaselineUntracked.has(rel)) {
         sessionManagedPaths.add(rel);
         explicitlyTrackedPaths.add(rel);
+        const turnIndex = turnSlots[turnSlots.length - 1]?.turnIndex ?? nextTurnIndex;
+        const earlier = firstNamed.get(rel) ?? [];
+        if (earlier.at(-1)?.turnIndex !== turnIndex) {
+          const file = path.join(canonicalRoot, rel);
+          firstNamed.set(rel, [...earlier, { turnIndex, wasOnDisk: fileIdentity(file) !== undefined, text: textAt(file) }]);
+        }
+      } else {
+        unheldWriteSeen = true;
       }
+    },
+    prepareFileMove(fromPath: string, toPath: string, copy: boolean): () => void {
+      const canonicalRoot = canonicalWorkspaceRoot(workspaceRoot);
+      const full = (candidate: string): string =>
+        path.resolve(canonicalRoot, normalizeManagedCandidateToRelative(canonicalRoot, candidate) ?? candidate);
+      const [from, to] = [full(fromPath), full(toPath)];
+      const there = fileIdentity(to);
+      const replaced = there !== undefined && there !== fileIdentity(from);
+      return () => {
+        const turnIndex = turnSlots[turnSlots.length - 1]?.turnIndex ?? nextTurnIndex;
+        fileMoves.push({ from, to, copy, replaced, turnIndex });
+      };
     },
     noteUntrackedMutation(): void {
       untrackedMutationSeen = true;
     },
-    async previewRewind(turnsAgo: number): Promise<RewindRestoreResult> {
-      return await runRestoreOrPreview(turnsAgo, { dryRun: true });
+    async previewRewind(turnsAgo: number, previewOptions?: Pick<RestoreRewindOptions, "includeUnscoped">): Promise<RewindRestoreResult> {
+      return await runRestoreOrPreview(turnsAgo, { ...previewOptions, dryRun: true });
     },
     async restoreRewind(turnsAgo: number, restoreOptions?: RestoreRewindOptions): Promise<RewindRestoreResult> {
       return await runRestoreOrPreview(turnsAgo, restoreOptions);
+    },
+    hasRestoreToRedo(): boolean {
+      return lastPreRestoreSnapshot !== undefined;
     },
     async redoLastRestore(): Promise<RewindRestoreResult> {
       if (lastPreRestoreSnapshot === undefined) {
@@ -1371,7 +1683,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       const snapshot = lastPreRestoreSnapshot;
       try {
         if (lastPostRestoreSnapshot !== undefined) {
-          const drift = await computeDiff(canonicalRoot, lastPostRestoreSnapshot);
+          const drift = await computeDiff(canonicalRoot, lastPostRestoreSnapshot, lastRestoreIncludedUnscoped, false);
           if (drift.diff.entries.length > 0) {
             return {
               applied: false,
@@ -1381,7 +1693,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
             };
           }
         }
-        const { diff, targetContents } = await computeDiff(canonicalRoot, snapshot);
+        const { diff, targetContents } = await computeDiff(canonicalRoot, snapshot, lastRestoreIncludedUnscoped, false);
         const checkpoint = toPublicRecord(snapshot);
         for (const entry of diff.entries) {
           assertWorkspaceConfinedPath(canonicalRoot, entry.path, { rejectSymlinkLeaf: true });
@@ -1435,7 +1747,10 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       turnSlots.length = 0;
       sessionManagedPaths.clear();
       explicitlyTrackedPaths.clear();
+      fileMoves.length = 0;
+      firstNamed.clear();
       untrackedMutationSeen = false;
+      unheldWriteSeen = false;
       initialBaselineUntracked.clear();
       baselineInitialized = false;
       lastPreRestoreSnapshot = undefined;
@@ -1453,6 +1768,20 @@ export interface RewindCheckpointMiddlewareOptions {
 
 const PATH_ARGUMENT_KEYS = ["path", "filePath", "file_path", "targetPath"] as const;
 
+/** Notes a `file_move` call with the store: the returned function tells it that the call moved or copied something. */
+function prepareMove(store: RewindCheckpointStore, call: ToolCall): ((result: ToolResult) => void) | undefined {
+  const args: unknown = call.arguments;
+  if (call.name !== "file_move" || args === null || typeof args !== "object" || Array.isArray(args)) return undefined;
+  const { from, to, copy } = { from: ownField(args, "from"), to: ownField(args, "to"), copy: ownField(args, "copy") === true };
+  if (typeof from !== "string" || typeof to !== "string") return undefined;
+  const settle = store.prepareFileMove?.(from, to, copy);
+  return (result) => {
+    const content: unknown = result.content;
+    if (!result.ok || content === null || typeof content !== "object" || Array.isArray(content)) return;
+    if (ownField(content, copy ? "copied" : "moved") === true) settle?.();
+  };
+}
+
 /**
  * Runtime middleware that opens a turn slot before each chat agent run and captures a
  * pre-mutation workspace checkpoint right before the first non-read-only tool call executes.
@@ -1466,6 +1795,7 @@ export function createRewindCheckpointMiddleware(options: RewindCheckpointMiddle
 
   return {
     name: "rewind-file-checkpoints",
+    editsArguments: false,
     beforeAgent(invocation) {
       if (excluded?.has(invocation.agentId) === true) {
         return undefined;
@@ -1504,6 +1834,21 @@ export function createRewindCheckpointMiddleware(options: RewindCheckpointMiddle
         // Best-effort checkpoint capture never crashes tool execution.
       }
       return undefined;
+    },
+    async wrapToolCall(call, next, context) {
+      let settle: ((result: ToolResult) => void) | undefined;
+      try {
+        if (excluded?.has(context.agent.id) !== true) settle = prepareMove(options.store, call);
+      } catch {
+        // Best-effort bookkeeping never keeps a tool from running.
+      }
+      const result = await next();
+      try {
+        settle?.(result);
+      } catch {
+        // Best-effort bookkeeping never changes a tool's result.
+      }
+      return result;
     }
   };
 }

@@ -11,6 +11,7 @@ import { ownField, regExpTest } from "../own-fields.js";
  * never waits on the network: {@link TelemetryClient.flushDetached} queues the
  * events on disk and hands them to a detached flusher (detached-flush.ts).
  */
+import { randomUUID } from "node:crypto";
 import os from "node:os";
 import {
   ensureTelemetryInstallId,
@@ -202,6 +203,7 @@ export function createTelemetryClient(options: TelemetryClientOptions = {}): Tel
     cachedInstallId = installId;
     const cleanProps = sanitizeTelemetryProperties(event, properties, commonEnvelope());
     const item: QueuedTelemetryEvent = {
+      uuid: randomUUID(),
       event,
       distinct_id: installId,
       timestamp: new Date(now()).toISOString(),

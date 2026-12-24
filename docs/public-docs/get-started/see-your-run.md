@@ -62,25 +62,21 @@ run.started               agent weather-helper
 agent.contract.evaluated
 run.checkpointed
 model.requested           turn 0, 1 tool
-                          Provider defaults: priority tier
-                          - Service tier: priority. Billed at OpenAI's priority rate, above the model's standard rate. Turn off: providerDefaults: { serviceTier: false }
 model.responded           asks for a tool
 tool.started              get_weather
 tool.finished             get_weather ok=true
 model.requested           turn 1, 1 tool
-                          Provider defaults: priority tier
-                          - Service tier: priority. Billed at OpenAI's priority rate, above the model's standard rate. Turn off: providerDefaults: { serviceTier: false }
 model.responded           answers
 run.finished              1 tool result(s)
 ```
 
-Under a model call, the Provider defaults line names the defaults the provider turned on. One line per default says what it costs and how to turn it off, as `omega contract` prints them. A line also says when the provider left its server tools off because the agent lists no tools. Another says when the agent's own `providerDefaults` does not apply to a provider the app registered. `show-trace.ts` reads the file you name, else `OMEGA_TRACE_FILE`, else `.omega/hello-trace.json`. When it finds no run, it says which file it read.
+`openai:gpt-4o-mini` carries no provider defaults, so nothing stands under its model calls. For a model that does, a `Provider defaults` line under the call names the defaults the provider turned on. One line per default says what it costs and how to turn it off, as `omega contract` prints them. A line also says when the provider left its server tools off because the agent lists no tools. Another says when the agent's own `providerDefaults` does not apply to a provider the app registered. `show-trace.ts` reads the file you name, else `OMEGA_TRACE_FILE`, else `.omega/hello-trace.json`. When it finds no run, it says which file it read.
 
 The file appends: each run adds its events, and `show-trace.ts` prints only the newest. The sink keeps every event of the file in memory and writes each new one to the end of the file, so keep it for debugging, not as a feed.
 
 <details><summary>Source</summary>
 
-With no `trace` option and `OMEGA_TRACE_EXPORT_MODE` unset, the runtime writes to a `FileTraceSink` when `OMEGA_TRACE_FILE` is set (`packages/core/src/default-trace-sink.ts:260-300`). That sink reads the file once, keeps its events in memory, and appends each new event in place (`packages/core/src/file-trace-sink.ts:29-45`, `packages/core/src/file-trace-sink.ts:82-98`).
+With no `trace` option and `OMEGA_TRACE_EXPORT_MODE` unset, the runtime writes to a `FileTraceSink` when `OMEGA_TRACE_FILE` is set (`packages/core/src/default-trace-sink.ts:260-300`). That sink reads the file once, keeps its events in memory, and appends each new event in place (`packages/core/src/file-trace-sink.ts:31-47`, `packages/core/src/file-trace-sink.ts:84-100`).
 
 </details>
 
@@ -179,7 +175,7 @@ The console runs its own built-in agent and keeps its state in memory. It does n
 
 <details><summary>Source</summary>
 
-The console answers `/api/traces` from the runs it served itself, newest first (`packages/cli/src/web-command.ts:503-507`).
+The console answers `/api/traces` from the runs it served itself, newest first (`packages/cli/src/web-command.ts:570-574`).
 
 </details>
 

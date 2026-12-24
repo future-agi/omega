@@ -2,7 +2,10 @@ import type { TuiApprovalDecision, TuiApprovalRequest } from "../types.js";
 import {
   type ConsentGesture,
   type ConsentKey,
+  type ConsentEnterWait,
   type ConsentShortcutArm,
+  consentEnterWait,
+  consentEnterWaitNotice,
   consentGesture,
   consentShortcutsArmed,
   safeDefaultIndex
@@ -165,12 +168,11 @@ export function approvalOpeningIndex(opts: readonly TuiApprovalDecision[], reque
 }
 
 /**
- * Shown when an Enter lands on an untouched `once` highlight before the card is armed (consent rule 9's
- * window, an arrival barrier, or stray text): the card may have appeared under an Enter meant for the
- * composer, so that Enter is not consent. Nothing was decided; the next Enter is.
+ * Shown when an Enter would grant before the card may be answered (consent rule 10), or lands on an untouched
+ * `once` highlight behind an arrival barrier or stray text. Nothing was decided.
  */
-export function approvalUnarmedEnterNotice(label: string): string {
-  return `this card just opened, so that Enter did not decide — press enter again for “${label}”, or esc to deny`;
+export function approvalUnarmedEnterNotice(label: string, wait: ConsentEnterWait = "opened"): string {
+  return `${consentEnterWaitNotice(wait, label)}, or esc to deny`;
 }
 
 /**
@@ -235,13 +237,13 @@ export function approvalUnarmedEnterNotice(label: string): string {
  *   gesture. Callers MUST track this in a ref, not React state (state lags a commit, so a character
  *   followed immediately by Enter would be judged against a stale `false`).
  * @param awaitingConfirm the persisted decision currently holding its second Enter, if any.
- * ── TIERED DEFAULT · AN UNTOUCHED GRANT HIGHLIGHT NEEDS AN ARMED ENTER ───────────────────────────
+ * ── AN ENTER THAT GRANTS WAITS (consent rule 10) ─────────────────────────────────────────────────
  *
- * A card may now OPEN on `once` (approval-default-tier.ts: an edit inside the workspace). That makes a
- * bare Enter a grant, so an Enter on a highlight the person never moved decides only when the card is
- * ARMED — the same test rule 9 applies to digits: on screen for 600 ms, no stray text, no arrival
- * barrier. Earlier, it is refused visibly and decides nothing. A highlight the person moved (or a
- * digit chose) is theirs, and Enter commits it as before.
+ * An Enter grants only once the card has been readable for 600 ms, and never while it is still the Enter
+ * that was held down before that, whoever chose the highlight. Earlier, it is refused visibly and decides
+ * nothing. A card may also OPEN on `once` (approval-default-tier.ts: an edit inside the workspace); an
+ * Enter on a highlight the person never moved needs the card to be ARMED like a digit (rule 9): no stray
+ * text and no arrival barrier either.
  *
  * @param arm rule 9's arming state for THIS keystroke (read from refs and the clock at the keypress).
  *   Omitted ⇒ no digit shortcuts and no arrival barrier: every digit is text, as before F24.
@@ -271,6 +273,13 @@ export function approvalAction(
   if (key.ctrl === true) {
     return ch === "c" ? { kind: "interrupt" } : ch === "o" ? { kind: "expand" } : { kind: "noop" };
   }
+  // Rule 10 — a key that was held down since before the card could be answered: what it would grant, it only names.
+  if (arm?.keyHeld === true && consentShortcutsArmed({ ...arm, keyHeld: false })) {
+    const pressed = approvalAction(ch, key, sel, opts, typed, awaitingConfirm, { ...arm, keyHeld: false }, highlightChosen, sessionChord, scriptLetters);
+    return (pressed.kind === "decide" || pressed.kind === "confirm") && pressed.decision !== SAFE_DECISION
+      ? { kind: "refuse", reason: approvalUnarmedEnterNotice(pressed.decision, "held") }
+      : pressed;
+  }
   if (sessionChord && key.tab === true && key.shift === true && opts.includes("session")) {
     const asDigit = approvalAction(APPROVAL_SHORTCUT_DIGITS.session!, {}, sel, opts, typed, awaitingConfirm, arm, highlightChosen);
     if (asDigit.kind === "decide") {
@@ -293,13 +302,14 @@ export function approvalAction(
     && !(approvalArrivalWindowPassed(arm.shownMs) && isSafeDecision(action))) {
     return { kind: "handover" };
   }
-  // Tiered default — an Enter that would GRANT the untouched opening highlight must come from an armed
-  // card. (Deny needs no arming: a stray Enter that denies is the recoverable outcome, as ever.)
+  // Rule 10 — an Enter that would GRANT waits; on the untouched opening highlight it needs an armed card.
+  // (Deny never waits: a stray Enter that denies is the recoverable outcome, as ever.)
   const grantsByEnter = key.return === true
     && (action.kind === "decide" || action.kind === "confirm")
     && action.decision !== SAFE_DECISION;
-  if (grantsByEnter && !highlightChosen && !(arm !== undefined && consentShortcutsArmed(arm))) {
-    return { kind: "refuse", reason: approvalUnarmedEnterNotice(action.decision) };
+  const wait = grantsByEnter && arm !== undefined ? consentEnterWait(arm) : undefined;
+  if (grantsByEnter && (wait !== undefined || (!highlightChosen && !(arm !== undefined && consentShortcutsArmed(arm))))) {
+    return { kind: "refuse", reason: approvalUnarmedEnterNotice(action.decision, wait) };
   }
   return action;
 }

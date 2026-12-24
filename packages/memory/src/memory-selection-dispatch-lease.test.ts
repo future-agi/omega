@@ -17,18 +17,35 @@ const hooks = vi.hoisted(() => ({
   path: "",
   read: undefined as undefined | ((bytes: string) => Promise<void>),
   contended: undefined as undefined | (() => void),
+  leased: undefined as undefined | (() => Promise<void>),
   refuse: undefined as undefined | ReadonlySet<string>,
   unlink: undefined as undefined | (() => boolean),
   removed: 0
 }));
 vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();
+  const { storePathOf } = await import("./held-directory.test-support.js");
   const handlePaths = new WeakMap<object, string>();
+  const takingLease = async (at: unknown, take: () => Promise<void>): Promise<void> => {
+    try {
+      await take();
+      const leased = String(at).endsWith(".selection-dispatch.lock") ? hooks.leased : undefined;
+      if (leased !== undefined) {
+        hooks.leased = undefined;
+        await leased();
+      }
+    }
+    catch (error) {
+      if (String(at).endsWith(".selection-dispatch.lock")
+        && (error as NodeJS.ErrnoException).code === "EEXIST") hooks.contended?.();
+      throw error;
+    }
+  };
   return {
     ...actual,
     async open(...args: Parameters<typeof actual.open>) {
       const handle = await actual.open(...args);
-      handlePaths.set(handle, String(args[0]));
+      handlePaths.set(handle, storePathOf(args[0]));
       return handle;
     },
     async readFile(...args: Parameters<typeof actual.readFile>) {
@@ -42,7 +59,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
     },
     async link(...args: Parameters<typeof actual.link>) {
       if (hooks.refuse?.has("link")) throw Object.assign(new Error("EPERM: operation not permitted, link"), { code: "EPERM" });
-      return await actual.link(...args);
+      return await takingLease(args[1], () => actual.link(...args)); // Windows takes the lease with it
     },
     async unlink(...args: Parameters<typeof actual.unlink>) {
       if (String(args[0]).endsWith(".selection-dispatch.lock")) {
@@ -53,12 +70,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
     },
     async symlink(...args: Parameters<typeof actual.symlink>) {
       if (hooks.refuse?.has("symlink")) throw Object.assign(new Error("EPERM: operation not permitted, symlink"), { code: "EPERM" });
-      try { return await actual.symlink(...args); }
-      catch (error) {
-        if (String(args[1]).endsWith(".selection-dispatch.lock")
-          && (error as NodeJS.ErrnoException).code === "EEXIST") hooks.contended?.();
-        throw error;
-      }
+      await takingLease(args[1], () => actual.symlink(...args));
     }
   };
 });
@@ -310,6 +322,29 @@ describe("file read-to-dispatch lease", () => {
     }
   });
 
+  it.each(["gone", "taken by another process"] as const)("a finished delete is reported as done when its lease is %s by then", async (state) => {
+    const directory = await mkdtemp(join(tmpdir(), "selection-dispatch-release-"));
+    try {
+      const file = join(directory, "memory.json");
+      const writer = new FileMemoryStore(file, { selector: null, embedder: null, encryption: false });
+      const records = await seed(writer);
+      const lock = `${await realpath(file)}.selection-dispatch.lock`;
+      let taken = "";
+      hooks.leased = async () => {
+        taken = await (process.platform === "win32" ? readFile(lock, "utf8") : readlink(lock));
+        await rm(lock);
+        if (state !== "gone") await symlink("another process", lock);
+      };
+      expect(await writer.delete(records[0]!.id)).toBe(true);
+      expect(taken).toMatch(/^omega-memory-dispatch-v1-/);
+      expect((await writer.list()).some((record) => record.id === records[0]!.id)).toBe(false);
+      if (state === "gone") await expect(lstat(lock)).rejects.toMatchObject({ code: "ENOENT" });
+      else expect(await readlink(lock)).toBe("another process");
+    } finally {
+      hooks.leased = undefined;
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
   it("never steals an ancient live-process token", async () => {
     const directory = await mkdtemp(join(tmpdir(), "selection-dispatch-live-"));
     try {
@@ -341,6 +376,45 @@ describe("file read-to-dispatch lease", () => {
     } finally { await rm(directory, { recursive: true, force: true }); }
   });
 
+  it.each(["names the process", "was made by an earlier release", "was cleared by a process that was stopped, too"])("clears the lease of a gone process whose clearing was stopped, when the claim %s", async (claimed) => {
+    const directory = await mkdtemp(join(tmpdir(), "selection-dispatch-claim-"));
+    try {
+      const file = join(directory, "memory.json");
+      const writer = new FileMemoryStore(file, { selector: null, embedder: null, encryption: false });
+      const records = await seed(writer);
+      const lock = `${await realpath(file)}.selection-dispatch.lock`;
+      const gone = async (n: number) => {
+        const child = spawn(process.execPath, ["-e", ""], { stdio: "ignore" });
+        await new Promise((done) => child.once("exit", done));
+        return `omega-memory-dispatch-v1-${await localDomain()}-${child.pid}-${String(n).repeat(8)}-0000-0000-0000-000000000000`;
+      };
+      const [owner, clearer, second] = [await gone(1), await gone(2), await gone(3)];
+      await symlink(owner, lock);
+      if (claimed === "was made by an earlier release") await mkdir(`${lock}.reap-${owner}`);
+      else await symlink(clearer, `${lock}.reap-${owner}`);
+      if (claimed.endsWith("too")) await symlink(second, `${lock}.reap-${clearer}`);
+      const others = [writer, new FileMemoryStore(file, { selector: null, embedder: null, encryption: false })];
+      const removed = await Promise.all([0, 1, 2, 3].map((n) => others[n % 2]!.delete(records[n]!.id, { lockTimeoutMs: 10_000 })));
+      expect(removed).toEqual([true, true, true, true]);
+      expect((await readdir(directory)).filter((name) => name.includes(".lock"))).toEqual([]);
+    } finally { await rm(directory, { recursive: true, force: true }); }
+  }, 30_000);
+  it("waits for a process that is clearing a lease and is still there", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "selection-dispatch-claim-"));
+    const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+    try {
+      const file = join(directory, "memory.json");
+      const writer = new FileMemoryStore(file, { selector: null, embedder: null, encryption: false });
+      const records = await seed(writer);
+      const lock = `${await realpath(file)}.selection-dispatch.lock`;
+      const token = async (pid: number) => `omega-memory-dispatch-v1-${await localDomain()}-${pid}-00000000-0000-0000-0000-000000000000`;
+      const owner = await token(4194305);
+      await symlink(owner, lock);
+      await symlink(await token(child.pid!), `${lock}.reap-${owner}`);
+      await expect(writer.delete(records[0]!.id, { lockTimeoutMs: 200 })).rejects.toMatchObject({ code: "MEMORY_LOCK_TIMEOUT" });
+      expect(await readlink(lock)).toBe(owner);
+    } finally { child.kill("SIGKILL"); await rm(directory, { recursive: true, force: true }); }
+  });
   it("does not steal an old unknown dispatch lease and bounds the writer wait", async () => {
     const directory = await mkdtemp(join(tmpdir(), "selection-dispatch-orphan-"));
     try {

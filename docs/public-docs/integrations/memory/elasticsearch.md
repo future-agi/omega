@@ -140,7 +140,7 @@ The [connection example](#elastic) has its own secured-cluster test. On 2026-10-
 
 <details><summary>Source</summary>
 
-Index creation and its settings are `packages/memory/src/backends/memory-elastic.ts:271-305`. Paging is `packages/memory/src/backends/memory-elastic.ts:308-332`, and `_bulk` with `refresh=true` is `packages/memory/src/backends/memory-elastic.ts:347-360`. `delete` is `packages/memory/src/backends/memory-elastic.ts:401-423`, and the vector document id is `elasticVectorDocId` (`packages/memory/src/backends/memory-elastic.ts:213-215`).
+Index creation and its settings are `packages/memory/src/backends/memory-elastic.ts:271-305`. Paging is `packages/memory/src/backends/memory-elastic.ts:308-332`, and `_bulk` with `refresh=true` is `packages/memory/src/backends/memory-elastic.ts:347-360`. `delete` is `packages/memory/src/backends/memory-elastic.ts:401-425`, and the vector document id is `elasticVectorDocId` (`packages/memory/src/backends/memory-elastic.ts:213-215`).
 
 </details>
 
@@ -185,7 +185,7 @@ export async function main(memory: MemoryStore) {
 
 <details><summary>Source</summary>
 
-Recall searches the store with the run's tenant ids at `packages/core/src/contexts.ts:243-255`, and the result goes into the system prompt at `packages/core/src/runtime.ts:11096`, under the heading written at `packages/memory/src/stores/memory.ts:5814-5816` and `packages/memory/src/stores/memory.ts:6332-6333`. With memory enabled and `writeUserMessages` on, the runtime attempts a write for the user turn, to a `session` scope by default, at `packages/core/src/runtime.ts:10110-10127`. This store's `search` loads, admits and ranks the records in your process at `packages/memory/src/backends/memory-elastic.ts:427-445`; the `tags` filter uses any-of matching at `packages/memory/src/types.ts:916-920`.
+Recall searches the store with the run's tenant ids at `packages/core/src/contexts.ts:242-254`, and the result goes into the system prompt at `packages/core/src/runtime.ts:11135`, under the heading written at `packages/memory/src/stores/memory.ts:4823-4825` and `packages/memory/src/stores/memory.ts:5341-5342`. With memory enabled and `writeUserMessages` on, the runtime attempts a write for the user turn, to a `session` scope by default, at `packages/core/src/runtime.ts:10149-10166`. This store's `search` loads, admits and ranks the records in your process at `packages/memory/src/backends/memory-elastic.ts:429-447`; the `tags` filter uses any-of matching at `packages/memory/src/types.ts:916-920`.
 
 </details>
 
@@ -237,7 +237,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-elastic.ts:380-382`, and `putExact` is `packages/memory/src/backends/memory-elastic.ts:386-394`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:10539-10547`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:278-287`).
+`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-elastic.ts:380-382`, and `putExact` is `packages/memory/src/backends/memory-elastic.ts:386-394`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:9548-9556`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:330-339`).
 
 </details>
 
@@ -283,7 +283,7 @@ Leave `recallCandidateLimit` unset. This backend passes all records that match t
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:312-318`, `packages/memory/src/backends/memory-elastic.ts:380-382`.
+`packages/memory/src/stores/memory.ts:364-370`, `packages/memory/src/backends/memory-elastic.ts:380-382`.
 
 </details>
 
@@ -520,7 +520,7 @@ Both come with the shared store options. This store serves its own vectors, so i
 
 <details><summary>Source</summary>
 
-The options are `packages/memory/src/backends/memory-elastic.ts:142-179`, and the constructor reads them, refusing ANN without a width, at `packages/memory/src/backends/memory-elastic.ts:237-269`. The client and its headers are `packages/memory/src/backends/memory-elastic.ts:106-135`. The prefix rule is `packages/memory/src/backends/memory-elastic.ts:194-202`. The vector read, `knn` included, is `packages/memory/src/backends/memory-elastic.ts:532-591`, and `indexVectors` is `packages/memory/src/backends/memory-elastic.ts:479-526`.
+The options are `packages/memory/src/backends/memory-elastic.ts:142-179`, and the constructor reads them, refusing ANN without a width, at `packages/memory/src/backends/memory-elastic.ts:237-269`. The client and its headers are `packages/memory/src/backends/memory-elastic.ts:106-135`. The prefix rule is `packages/memory/src/backends/memory-elastic.ts:194-202`. The vector read, `knn` included, is `packages/memory/src/backends/memory-elastic.ts:534-593`, and `indexVectors` is `packages/memory/src/backends/memory-elastic.ts:481-528`.
 
 </details>
 

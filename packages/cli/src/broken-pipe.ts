@@ -8,6 +8,13 @@ export function isReaderGone(error: NodeJS.ErrnoException): boolean {
   return error.code === "EPIPE" || error.code === "EIO";
 }
 
+let shutdownExits = false;
+
+/** The chat's shutdown has a time limit and exits by itself: a gone reader must not cut it short. */
+export function leaveExitToShutdown(): void {
+  shutdownExits = true;
+}
+
 /**
  * Avoid turning a closed terminal or pipe into an uncaught exception. Other stream errors are
  * deliberately re-thrown so they keep their normal crash and telemetry path.
@@ -20,6 +27,7 @@ export function installBrokenPipeHandlers(
     if (!isReaderGone(error)) {
       throw error;
     }
+    if (shutdownExits) return;
     exit(typeof process.exitCode === "number" ? process.exitCode : 0);
   };
 

@@ -201,7 +201,7 @@ export async function outdatedCommand(options: { fix: boolean }, io: OutdatedIo)
       reports.push(report);
     }
   }
-  for (const report of reports) out(`${report.id}  ${formatRef(report.ref)}  ${report.notes.length === 0 ? "up to date" : report.notes.join("; ")}\n`);
+  for (const report of reports) out(`${outsideLines([`${report.id}  ${formatRef(report.ref)}  ${report.notes.length === 0 ? "up to date" : report.notes.join("; ")}`])}\n`);
   const moved = reports.filter((report) => report.movedTo !== undefined);
   if (options.fix && moved.length > 0) {
     for (const report of moved) {
@@ -225,5 +225,6 @@ import { maskCaughtErrorText } from "../../environment-variable-name.js";
 
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
 import { cutShaped, DATE_SHAPE } from "../../display-cut.js";
+import { outsideLines } from "../../consent-text.js";
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { replaceFileSync } from "../../replace-file.js";

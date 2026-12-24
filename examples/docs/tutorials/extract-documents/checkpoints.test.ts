@@ -52,7 +52,7 @@ test("checkpoint 1: one invoice becomes checked JSON; the model is shown the sch
   assert.equal(view.system, INSTRUCTIONS + CONTRACT + JSON.stringify(invoiceOutput.schema), "the contract ends the prompt");
   assert.deepEqual(view.tools, [], "no tools are offered");
   assert.equal(lastUserText(view), readFileSync(join(DOCUMENTS, "acme-inv-2041.txt"), "utf8"));
-  assert.deepEqual(Object.keys(requests[0]!.body).sort(), ["input", "instructions", "model", "service_tier", "stream", "text"]);
+  assert.deepEqual(Object.keys(requests[0]!.body).sort(), ["input", "instructions", "model", "stream", "text"]);
   const format = (requests[0]!.body.text as { format: Record<string, unknown> }).format;
   assert.deepEqual([format.type, format.name, format.strict], ["json_schema", "invoice-extractor", true], "OpenAI's native format");
   const native = format.schema as { properties: Record<string, Record<string, unknown>> };

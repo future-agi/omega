@@ -39,11 +39,11 @@
  * anti-leak (`web-command.ts` `webSandboxFactory`) remain the layer that governs at execution time.
  */
 import { builtInToolCallName, classifyHardenedCommandRisk, classifyOmegaCommandRisk, terminalExecArgumentsNeedShell, type OmegaCommandRiskLevel, type SandboxCommandInspection, type ToolApprovalDecision, type ToolApprovalRequest } from "@omega/core";
-import { SHELL_LIKE_TOOL_NAMES, SHELL_LINE_ESCALATIONS, notOmegasCommandRefusal, outsideWorkspacePathForWorkspace, terminalCommandEscalation } from "./chat/approval-gate.js";
+import { SHELL_LIKE_TOOL_NAMES, SHELL_LINE_ESCALATIONS, notOmegasCommandRefusal, outsideWorkspacePathForWorkspace, refuseWithoutShell, terminalCommandEscalation } from "./chat/approval-gate.js";
 import { hasHiddenApprovalText } from "./chat/terminal-text-sanitizer.js";
 import { assessWebFetchEgress, webFetchEgressApprovalRequirement } from "./chat/web-fetch-egress-gate.js";
 import { REDUCED_TRUST_WAY_OUT, reducedNetworkApprovalRequirement, reducedTrustSessionNotice, unattendedReducedTrustDecision, unattendedReducedTrustRefusal } from "./chat/unattended-trust-gate.js";
-import { commandLineFromArgs, quotedCommandLineFromArgs } from "./chat/utils.js"; import { approvalToolSource, approvalToolSourceLabel, vouchedReadOnly } from "./chat/approval-tool-source.js";
+import { commandLineFromArgs } from "./chat/utils.js"; import { quotedCommandLineFromArgs } from "./chat/quoted-command-line.js"; import { approvalToolSource, approvalToolSourceLabel, vouchedReadOnly } from "./chat/approval-tool-source.js";
 
 const RISK_RANK: Readonly<Record<OmegaCommandRiskLevel, number>> = { low: 0, moderate: 1, high: 2, critical: 3 };
 function maxCommandRisk(a: OmegaCommandRiskLevel, b: OmegaCommandRiskLevel): OmegaCommandRiskLevel {
@@ -133,11 +133,18 @@ export function createWebApprovalHandler(
     if (command.length === 0) {
       return { approved: true, reason: "Empty command." };
     }
-    const inspection = await options.inspect?.(request); // a command line a tool that is not Omega's own carries gets Omega's own command tools' checks first
+    let inspection: SandboxCommandInspection | undefined; try { inspection = await options.inspect?.(request); } catch (error) { return refuseWithoutShell(error); } // a command line a tool that is not Omega's own carries gets Omega's own command tools' checks first
     if (inspection?.refusal !== undefined) {
       return { approved: false, reason: notOmegas ? notOmegasCommandRefusal(request, inspection.refusal) : inspection.refusal, metadata: { posture: "sandbox-policy" } };
     }
     const unresolved = inspection?.unresolved[0];
+    const named = inspection?.unresolved.find((entry) => entry.path !== undefined);
+    if (named !== undefined) {
+      return {
+        approved: false,
+        reason: `Denied: ${named.path} is protected (${named.detail}); web is non-interactive, so it cannot ask. Run the command in \`omega chat\`, which asks, or in a terminal of your own.`
+      };
+    }
     if (unresolved !== undefined) {
       return {
         approved: false,
@@ -157,7 +164,7 @@ export function createWebApprovalHandler(
         reason: "Denied: command contains hidden control characters and requires interactive approval; web is non-interactive."
       };
     }
-    const baseRisk = classifyOmegaCommandRisk(command);
+    const baseRisk = classifyOmegaCommandRisk(command); // nobody can be asked here, so not `rateAskedLine`
     const hardenedRisk = classifyHardenedCommandRisk({ command, ...(stdin !== undefined ? { stdin } : {}) });
     const argvLine = quotedCommandLineFromArgs(request.arguments);
     const argvRisk = argvLine === undefined ? undefined : classifyHardenedCommandRisk({ command: argvLine, ...(stdin !== undefined ? { stdin } : {}) });

@@ -8,13 +8,15 @@
  *   gateway-pairing.json   — pending pairing records (salted-hash codes; daemon writes, CLI claims)
  *   gateway-identity.json  — platform-user → account links (CLI writes, daemon reads-through)
  *   gateway-salt           — per-install pairing salt, created once and shared by daemon and CLI (`gatewayPairingSalt`)
+ *   gateway-dedupe.json    — bounded inbound message claims of the local `omega gateway` (`createFsGatewayDedupeStore`)
  */
-import { chmodSync, closeSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
-import { randomBytes } from "node:crypto";
-import { homedir } from "node:os";
+import { chmodSync, closeSync, mkdirSync, openSync, readFileSync, readlinkSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { randomBytes, randomUUID } from "node:crypto";
+import { homedir, hostname } from "node:os";
 import path from "node:path";
 import { createPairingStore, type PairingPersistence, type PairingRecord, type PairingStore, type PairingStoreOptions } from "./pairing.js";
 import { createGatewayIdentityStore, type GatewayIdentityStore, type IdentityLink, type IdentityPersistence } from "./identity-store.js";
+import type { GatewayDedupeState, GatewayDedupeStore } from "./runner.js";
 
 const DIR_MODE = 0o700;
 const FILE_MODE = 0o600;
@@ -67,11 +69,11 @@ export function createFsPairingPersistence(env: NodeJS.ProcessEnv = process.env)
   return jsonArrayPersistence<PairingRecord>(path.join(gatewayHomeDir(env), "gateway-pairing.json"));
 }
 
-/** Serialize the entire identity mutation, not just its final atomic rename. */
-function withIdentityLock<T>(file: string, action: () => T): T {
+/** Serialize a filesystem store mutation, not just its final atomic rename. */
+function withFileLock<T>(file: string, label: string, action: () => T, waitMs = 5000): T {
   ensureDir(path.dirname(file));
   const lockFile = `${file}.lock`;
-  const deadline = performance.now() + 5000;
+  const deadline = performance.now() + waitMs;
   const sleeper = new Int32Array(new SharedArrayBuffer(4));
   let fd: number;
   for (;;) {
@@ -84,7 +86,7 @@ function withIdentityLock<T>(file: string, action: () => T): T {
       if (remaining <= 0) {
         // Never steal by age: a paused live owner could still commit a stale snapshot.
         // A crash leaves a lock behind; bound the wait and require quiescent recovery.
-        throw new Error(`Timed out waiting for identity store lock ${lockFile}; remove an abandoned lock only after stopping all gateway writers`);
+        throw new Error(`Timed out waiting for ${label} lock ${lockFile}; remove an abandoned lock only after stopping all gateway writers`);
       }
       Atomics.wait(sleeper, 0, 0, Math.min(10, remaining));
     }
@@ -96,6 +98,10 @@ function withIdentityLock<T>(file: string, action: () => T): T {
   }
 }
 
+function withIdentityLock<T>(file: string, action: () => T): T {
+  return withFileLock(file, "identity store", action);
+}
+
 /**
  * Fs-backed identity persistence under the gateway home. Store mutations hold an exclusive file lock
  * across load and save. An abandoned lock times out after five seconds; remove it only with all
@@ -104,6 +110,182 @@ function withIdentityLock<T>(file: string, action: () => T): T {
 export function createFsIdentityPersistence(env: NodeJS.ProcessEnv = process.env): IdentityPersistence {
   const file = path.join(gatewayHomeDir(env), "gateway-identity.json");
   return { ...jsonArrayPersistence<IdentityLink>(file), withLock: (action) => withIdentityLock(file, action) };
+}
+
+/** How many claims `gateway-dedupe.json` keeps by default. */
+const DEFAULT_GATEWAY_DEDUPE_CAP = 4096;
+/** How long `finish` and `release` wait for the file lock. */
+const RELEASE_LOCK_WAIT_MS = 1000;
+/** How often a process says that it is still answering its messages. */
+const DEDUPE_RENEW_MS = 5_000;
+/** A message whose process has not said so for this long is taken over, unless that process is known to be alive. */
+const DEDUPE_SILENT_MS = 30_000;
+/** How often a message is begun. When its process ended each time, it is given up: it may be what ends the process. */
+const DEDUPE_MAX_STARTS = 3;
+
+/** Options for `createFsGatewayDedupeStore`. */
+export interface GatewayDedupeStoreOptions {
+  /** How many claims the file keeps, for all scopes together; the oldest go first. Default 4096. */
+  readonly cap?: number;
+  /** The clock for claim timestamps. Default `Date.now`. */
+  readonly now?: () => number;
+  /**
+   * The bot whose claims these are, such as `telegram:<bot id>`. Message ids are only unique per bot, so two
+   * bots sharing one Omega home need different scopes or one would drop the other's messages as duplicates.
+   */
+  readonly scope?: string;
+}
+
+/** The process that answers a message. Its pid and start time mean something only in the same `place`. */
+interface GatewayDedupeOwner {
+  readonly id: string;
+  readonly pid: number;
+  /** Only known on Linux. */
+  readonly start?: string;
+  readonly place: string;
+}
+
+interface GatewayDedupeRecord {
+  readonly key: string;
+  /** When it was recorded. While the message is being answered: when its process last said so. */
+  readonly claimedAt: number;
+  /** Who is answering the message. Absent once it is answered, and in a plain claim. */
+  readonly owner?: GatewayDedupeOwner;
+  /** How often the message was begun; kept while it is being answered. */
+  readonly starts?: number;
+  /** The message was begun too often and is not run again. Stays in the record as the mark of an unanswered message. */
+  readonly gaveUp?: true;
+}
+
+/** When a process started, in clock ticks since the boot. Undefined when it has ended, or cannot be read (only Linux tells). */
+function processStart(pid: number): string | undefined {
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+    const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" "); // the name before it can hold anything
+    return fields[0] === "Z" || fields[0] === "X" ? undefined : fields[19];
+  } catch {
+    return undefined;
+  }
+}
+
+let thisProcess: GatewayDedupeOwner | undefined;
+function dedupeOwner(): GatewayDedupeOwner {
+  if (thisProcess === undefined) {
+    let linux = "";
+    try { linux = `${readlinkSync("/proc/self/ns/pid")} ${readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim()}`; } catch { /* not Linux */ }
+    const start = processStart(process.pid);
+    thisProcess = { id: randomUUID(), pid: process.pid, ...(start !== undefined ? { start } : {}), place: `${hostname()} ${linux}`.trim() };
+  }
+  return thisProcess;
+}
+
+/**
+ * Whether the process that was answering this message has ended. Without start times a pid that is there proves
+ * nothing, since the system gives it out again, and a process of another machine or container cannot be looked up:
+ * then its silence decides.
+ */
+function dedupeOwnerGone(row: GatewayDedupeRecord, at: number): boolean {
+  const self = dedupeOwner(), owner: Partial<GatewayDedupeOwner> = row.owner ?? {};
+  if (owner.id === self.id) return false;
+  if (typeof owner.pid === "number" && owner.place === self.place) {
+    if (self.start !== undefined && owner.start !== undefined) return processStart(owner.pid) !== owner.start;
+    if (owner.pid === self.pid) return true;
+    try {
+      process.kill(owner.pid, 0);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ESRCH") return true;
+    }
+  }
+  return Math.abs(at - row.claimedAt) > DEDUPE_SILENT_MS;
+}
+
+function isGatewayDedupeRecord(value: unknown): value is GatewayDedupeRecord {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const record = value as Partial<GatewayDedupeRecord>;
+  return typeof record.key === "string" && record.key.length > 0
+    && typeof record.claimedAt === "number" && Number.isFinite(record.claimedAt);
+}
+
+/**
+ * The durable dedupe store of the local `omega gateway`, in `gateway-dedupe.json` under the gateway home. Each
+ * claim holds a file lock across load, check and atomic rename, so of two overlapping processes only one runs a
+ * message. A message whose process ended while answering it can be begun again: at once when that process ran on this
+ * machine, in this container, and is seen to be gone, else once it has been silent for 30 seconds. After three such
+ * ends `begin` returns `given-up`. A damaged file reads as empty; an abandoned lock makes `claim` and `begin` throw
+ * after five seconds, `finish` and `release` after one, since a stop waits for them.
+ */
+export function createFsGatewayDedupeStore(
+  env: NodeJS.ProcessEnv = process.env,
+  options: GatewayDedupeStoreOptions = {}
+): GatewayDedupeStore {
+  const file = path.join(gatewayHomeDir(env), "gateway-dedupe.json");
+  const cap = typeof options.cap === "number" && Number.isFinite(options.cap) && options.cap > 0
+    ? Math.max(1, Math.floor(options.cap))
+    : DEFAULT_GATEWAY_DEDUPE_CAP;
+  const now = options.now ?? (() => Date.now());
+  const scope = Object.hasOwn(options, "scope") ? options.scope : undefined;
+  const prefix = scope ? `${encodeURIComponent(scope)}/` : "";
+  const load = (): GatewayDedupeRecord[] => {
+    const parsed = readJson<{ rows?: readonly unknown[] }>(file, {});
+    const rows = Array.isArray(parsed.rows) ? parsed.rows.filter(isGatewayDedupeRecord) : [];
+    return rows.length > cap ? rows.slice(-cap) : rows;
+  };
+  const save = (rows: readonly GatewayDedupeRecord[]): void => writeJson(file, { version: 1, rows });
+  const locked = <T>(action: () => T, waitMs?: number): T => withFileLock(file, "gateway dedupe store", action, waitMs);
+  const put = (rows: readonly GatewayDedupeRecord[], row: GatewayDedupeRecord): void => save([...rows, row].slice(-cap));
+  const claim = (key: string, owner?: GatewayDedupeOwner): GatewayDedupeState => locked(() => {
+    const rows = load(), known = rows.find((row) => row.key === key);
+    if (known !== undefined && known.owner === undefined) return "answered";
+    if (known !== undefined && !dedupeOwnerGone(known, now())) return "running";
+    const starts = known === undefined ? 1 : (typeof known.starts === "number" ? known.starts : 1) + 1;
+    const gaveUp = owner !== undefined && starts > DEDUPE_MAX_STARTS;
+    put(rows.filter((row) => row !== known), { key, claimedAt: now(), ...(owner !== undefined ? { owner, starts } : {}), ...(gaveUp ? { gaveUp } : {}) });
+    return gaveUp ? "given-up" : "started";
+  });
+
+  /** The messages this process is answering. */
+  const answering = new Set<string>();
+  let renewing: ReturnType<typeof setInterval> | undefined;
+  const renew = (): void => {
+    const own = (row: GatewayDedupeRecord): boolean => answering.has(row.key) && row.owner?.id === dedupeOwner().id;
+    try {
+      locked(() => save(load().map((row) => (own(row) ? { ...row, claimedAt: now() } : row))), 0);
+    } catch { /* the next one is due in five seconds */ }
+  };
+  let settleWaitMs = RELEASE_LOCK_WAIT_MS;
+  const settle = (key: string, change: (others: readonly GatewayDedupeRecord[], known: GatewayDedupeRecord | undefined) => void): void => {
+    answering.delete(key);
+    if (answering.size === 0) {
+      clearInterval(renewing);
+      renewing = undefined;
+    }
+    const waitMs = settleWaitMs;
+    settleWaitMs = 0; // one stop may release several messages: once the lock timed out, the next ones try it once
+    locked(() => {
+      const rows = load();
+      change(rows.filter((row) => row.key !== key), rows.find((row) => row.key === key));
+    }, waitMs);
+    settleWaitMs = RELEASE_LOCK_WAIT_MS;
+  };
+
+  return {
+    claim: (id) => claim(prefix + id) === "started",
+    begin(id): GatewayDedupeState {
+      const key = prefix + id;
+      const state = claim(key, dedupeOwner());
+      if (state === "started" || state === "given-up") {
+        answering.add(key);
+        renewing ??= setInterval(renew, DEDUPE_RENEW_MS).unref();
+      }
+      return state;
+    },
+    finish(id): void {
+      const key = prefix + id;
+      settle(key, (others, known) => put(others, { key, claimedAt: now(), ...(known?.gaveUp === true ? { gaveUp: true } : {}) }));
+    },
+    // A message that was given up stays that: if the notice was not sent, the next process sends it.
+    release: (id) => settle(prefix + id, (others, known) => save(known?.gaveUp === true ? [...others, known] : others))
+  };
 }
 
 /**

@@ -1,17 +1,55 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { chmod, mkdtemp, mkdir, open, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, mkdir, open, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { LocalSandbox, SANDBOX_DEFAULT_HOME_SECRET_PATHS } from "@omega/core";
-import { CHAT_HOME_SECRET_DIRS, chatSandboxPolicy, ignoredChatKernelReadablePaths, isIsolatedLinuxContainer } from "./sandbox-policy.js";
+import {
+  CHAT_HOME_SECRET_DIRS,
+  chatSandboxPolicy,
+  ignoredChatKernelReadablePaths,
+  isIsolatedLinuxContainer,
+  resolveChatSecretEnvNames,
+  resolveChatShellEnvironment
+} from "./sandbox-policy.js";
 
 const roots: string[] = [];
 
 afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+});
+
+describe("chat shell environments", () => {
+  it("projects venv and conda selections into the child environment", () => {
+    const root = "/workspace/project";
+    expect(resolveChatShellEnvironment(root, { kind: "venv", path: ".venv" }, "/usr/bin")).toEqual({
+      path: path.join(root, ".venv"),
+      env: { PATH: `${path.join(root, ".venv", "bin")}${path.delimiter}/usr/bin`, VIRTUAL_ENV: path.join(root, ".venv") }
+    });
+    expect(resolveChatShellEnvironment(root, { kind: "conda", path: "/opt/conda/envs/demo" }, "/usr/bin")).toEqual({
+      path: "/opt/conda/envs/demo",
+      env: {
+        PATH: `/opt/conda/envs/demo/bin${path.delimiter}/usr/bin`,
+        CONDA_PREFIX: "/opt/conda/envs/demo",
+        CONDA_DEFAULT_ENV: "demo"
+      }
+    });
+  });
+
+  it("sources a configured BASH_ENV for every shell command", async () => {
+    const root = await workspace();
+    const bashEnv = path.join(root, "shell-env.bash");
+    await writeFile(bashEnv, "export OMEGA_PROJECT_ENV=ready\n", "utf8");
+    const sandbox = new LocalSandbox(chatSandboxPolicy(root, {
+      confineShell: "off",
+      shellEnvironment: { kind: "bash-env", path: "shell-env.bash" }
+    }));
+
+    await expect(sandbox.run({ command: "bash", args: ["-lc", "printf '%s' \"$OMEGA_PROJECT_ENV\""] }))
+      .resolves.toMatchObject({ exitCode: 0, stdout: "ready" });
+  });
 });
 
 describe("chatSandboxPolicy terminal mutation evidence", () => {
@@ -187,6 +225,51 @@ describe("the home credential stores and the operator-only reopen knob", () => {
   });
 });
 
+describe("chat shell named secrets", () => {
+  it("passes only selected names and can add one after the session starts", async () => {
+    const root = await workspace();
+    const { createReadRootSandbox } = await import("./read-root-sandbox.js");
+    const sandbox = createReadRootSandbox({
+      primaryRoot: root,
+      policyOptions: { confineShell: "off", secretEnv: ["DEPLOY_TOKEN"] },
+      chatSecretEnv: { DEPLOY_TOKEN: "fixture-deploy-secret", OTHER_TOKEN: "not-selected" }
+    });
+    const probe = ["process.stdout.write(`${process.env.DEPLOY_TOKEN ?? \"missing\"}|${process.env.OTHER_TOKEN ?? \"missing\"}`)"];
+    await expect(sandbox.run({ command: process.execPath, args: ["-e", ...probe] }))
+      .resolves.toMatchObject({ stdout: "[redacted]|missing" });
+    sandbox.setChatSecret("OTHER_TOKEN", "fixture-other-secret");
+    await expect(sandbox.run({ command: process.execPath, args: ["-e", "process.stdout.write(`${process.env.DEPLOY_TOKEN}|${process.env.OTHER_TOKEN}`)"] }))
+      .resolves.toMatchObject({ stdout: "[redacted]|[redacted]" });
+  });
+
+  it("masks the selected values in streamed chunks too, even split across two chunks", async () => {
+    const root = await workspace();
+    const { createReadRootSandbox, createSecretChunkMasker } = await import("./read-root-sandbox.js");
+    const sandbox = createReadRootSandbox({
+      primaryRoot: root,
+      policyOptions: { confineShell: "off", secretEnv: ["DEPLOY_TOKEN"] },
+      chatSecretEnv: { DEPLOY_TOKEN: "fixture-deploy-secret" }
+    });
+    const seen: string[] = [];
+    const program = "process.stdout.write(process.env.DEPLOY_TOKEN.slice(0, 9)); setTimeout(() => process.stdout.write(process.env.DEPLOY_TOKEN.slice(9) + ' done'), 50)";
+    const result = await sandbox.run({ command: process.execPath, args: ["-e", program], onStdoutChunk: (chunk) => { seen.push(chunk); } });
+    expect(result.stdout).toBe("[redacted] done");
+    expect(seen.join("")).toBe("[redacted] done");
+    expect(seen.join("")).not.toContain("fixture-deploy");
+
+    const forwarded: string[] = [];
+    const masker = createSecretChunkMasker(["fixture-deploy-secret"], (chunk) => { forwarded.push(chunk); });
+    for (const chunk of ["log: fixture-de", "ploy-sec", "ret and fixture-deploy-secret", " end"]) masker.push(chunk);
+    masker.flush();
+    expect(forwarded.join("")).toBe("log: [redacted] and [redacted] end");
+    expect(forwarded.some((chunk) => chunk.includes("fixture-de"))).toBe(false);
+  });
+
+  it("parses the launch setting as names only", () => {
+    expect(resolveChatSecretEnvNames({ OMEGA_CHAT_SECRET_ENV: "DEPLOY_TOKEN, OTHER_TOKEN bad-name" })).toEqual(["DEPLOY_TOKEN", "OTHER_TOKEN"]);
+  });
+});
+
 describe("chatSandboxPolicy containerFullAccess mode", () => {
   it("detects isolated Linux containers only on linux with /.dockerenv or /run/.containerenv", () => {
     expect(isIsolatedLinuxContainer("darwin", () => true)).toBe(false);
@@ -229,6 +312,64 @@ describe("chatSandboxPolicy containerFullAccess mode", () => {
       if (savedTool === undefined) delete process.env.OMEGA_TEST_TOOLCHAIN_VAR; else process.env.OMEGA_TEST_TOOLCHAIN_VAR = savedTool;
       if (savedKey === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = savedKey;
     }
+  });
+});
+
+describe("chatSandboxPolicy here-document text", () => {
+  const testFile = [
+    "cat > packages/cli/src/store.test.ts <<'EOF'",
+    'const STORE_DIR = ".omega";',
+    'const state = path.join(root, ".omega", "state.json");',
+    "EOF"
+  ].join("\n");
+
+  it("lets cat write a file whose text names .omega, and still refuses a command that opens it", async () => {
+    const root = await workspace();
+    await mkdir(path.join(root, "packages", "cli", "src"), { recursive: true });
+    await mkdir(path.join(root, ".omega"), { recursive: true });
+    await writeFile(path.join(root, ".omega", "state.json"), "{}\n", "utf8");
+    const sandbox = new LocalSandbox(chatSandboxPolicy(root, { confineShell: "off" }));
+    const shell = (line: string) => ({ command: "bash", args: ["-lc", line] });
+
+    for (const line of [testFile, testFile.replace("<<'EOF'", "<<EOF"), testFile.replace("cat > packages/cli/src/store.test.ts", "tee packages/cli/src/store.test.ts")]) {
+      expect((await sandbox.inspectCommand(shell(line))).refusal, line).toBeUndefined();
+    }
+    await expect(sandbox.run(shell(testFile))).resolves.toMatchObject({ exitCode: 0 });
+    expect(await readFile(path.join(root, "packages", "cli", "src", "store.test.ts"), "utf8")).toContain('const STORE_DIR = ".omega";');
+
+    for (const line of [
+      "cat .omega/state.json",
+      "cat > out.txt < .omega/state.json",
+      "bash <<'EOF'\ncat .omega/state.json\nEOF",
+      "cat <<'EOF' | bash\ncat .omega/state.json\nEOF",
+      "python3 - <<'EOF'\nprint(open('.omega/state.json').read())\nEOF",
+      // A copy that the same line then runs, and a `cat` that is not the real one.
+      "cat > x.sh <<'EOF'\ncat .omega/state.json\nEOF\nbash x.sh",
+      "cat > x.py <<'EOF'\nprint(open('.omega/state.json').read())\nEOF\npython3 x.py",
+      "cat() { bash; }; cat <<'EOF'\nhead .omega/state.json\nEOF",
+      "./cat <<'EOF'\nhead .omega/state.json\nEOF",
+      "cat > x.txt <<EOF\n$(cat .omega/state.json)\nEOF",
+      "cat <<'EOF' > \"x$(bash >&2)\"\nhead .omega/state.json\nEOF",
+      "cat <<EOF\nEO\\\nF\nhead .omega/state.json\nEOF",
+      // bash takes a `$` in the delimiter as written, so the text ends at that line.
+      "cat <<E$X\nE$X\nhead .omega/state.json\nE",
+      "cat <<\"E$X\"\nE$X\nhead .omega/state.json\nE",
+      "cat <<E${X}F\nE${X}F\nhead .omega/state.json\nEF",
+      "cat <<E$X\n$(head .omega/state.json)\nE$X\nE"
+    ]) {
+      expect((await sandbox.inspectCommand(shell(line))).refusal, line).toMatch(/anti-leak policy forbids command referencing protected path: \.omega/);
+    }
+    // Only shells that end the text where the lexer does: csh compares the delimiter with its quotes, zsh expands aliases.
+    for (const program of ["csh", "/bin/tcsh", "zsh", "ksh", "fish"]) {
+      const line = "cat <<'EOF'\n'EOF'\nhead .omega/state.json\nEOF";
+      expect((await sandbox.inspectCommand({ command: program, args: ["-c", line] })).refusal, program).toMatch(/anti-leak policy forbids command referencing protected path: \.omega/);
+    }
+    // Text an interpreter reads from its arguments is never cut, whatever shell syntax it holds.
+    const heredocShaped = "cat=EOF=1\ncat <<EOF\nprint(open('.omega/state.json').read())\nEOF\n";
+    for (const command of [{ command: "python3", args: ["-c", heredocShaped] }, { command: "node", args: ["-e", heredocShaped] }]) {
+      expect((await sandbox.inspectCommand(command)).refusal, command.command).toMatch(/anti-leak policy forbids command referencing protected path: \.omega/);
+    }
+    expect((await sandbox.inspectCommand(shell("cat ~/.omega/providers.json"))).refusal).toMatch(/anti-leak policy forbids command referencing protected path: .*\.omega/);
   });
 });
 

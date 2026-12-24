@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
-import { AuthOverlay, authOverlayAction, AUTH_METHODS, orderAuthMethods, SubscriptionTermsCard, subscriptionTermsAction } from "./AuthOverlay.js";
+import { AuthOverlay, authOverlayAction, AUTH_METHODS, OAUTH_PROVIDER_METHODS, orderAuthMethods, SubscriptionTermsCard, subscriptionTermsAction } from "./AuthOverlay.js";
 import { defaultTuiTheme } from "../theme.js";
 import { TYPING_PAUSE_MS } from "../typing-pause.js";
 import { CONSENT_SHORTCUT_ARM_MS } from "../consent-gesture.js";
@@ -125,9 +125,25 @@ describe("AuthOverlay (render + keystrokes)", () => {
     expect(frame).toContain("GitLab Duo / Agent Platform");
     expect(frame).toContain("Snowflake Cortex");
     expect(frame).toContain("available for anthropic:");
+    expect(frame).toContain("connects: via local Claude Code");
+    expect(frame).toContain("works: chat · tools · Claude models");
+    expect(frame).toContain("limits: requires `claude` on PATH · no Omega token");
     await new Promise((r) => setTimeout(r, 25));
     stdin.write("1");
     await vi.waitFor(() => expect(onChoose).toHaveBeenCalledWith("claude-code"));
+  });
+
+  it("shows coverage for a direct subscription route", async () => {
+    const { stdin, lastFrame } = render(
+      <AuthOverlay theme={defaultTuiTheme} onChoose={() => {}} initialStep="oauth-providers" />
+    );
+    const openAiRow = OAUTH_PROVIDER_METHODS.findIndex((entry) => entry.method === "oauth-openai");
+    for (let step = 0; step < openAiRow; step += 1) stdin.write("\u001b[B");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("works: ChatGPT (OpenAI) chat · tools · models"));
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain("connects: direct OAuth");
+    expect(frame).not.toContain("best-effort");
+    expect(frame).toContain("limits: ChatGPT plan limits and availability apply");
   });
 
   it("routes a provider key that arrives immediately after the OAuth choice", async () => {
@@ -274,6 +290,21 @@ describe("SubscriptionTermsCard (X03: the terms are asked inside the TUI)", () =
     expect(subscriptionTermsAction("y", { ctrl: true })).toBe("noop");
     expect(subscriptionTermsAction("y", { meta: true })).toBe("noop");
     expect(subscriptionTermsAction("x", {})).toBe("noop");
+    expect(subscriptionTermsAction("y", {}, false)).toBe("noop");
+  });
+
+  it("does not let an Esc-held y answer the card, or a y typed as it appears", async () => {
+    const onAccept = vi.fn();
+    const onDecline = vi.fn();
+    const { stdin } = render(<SubscriptionTermsCard theme={defaultTuiTheme} notice={NOTICE} onAccept={onAccept} onDecline={onDecline} />);
+    stdin.write("\u001by");
+    stdin.write("y");
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(onAccept).not.toHaveBeenCalled();
+    expect(onDecline).not.toHaveBeenCalled();
+    await new Promise((resolve) => setTimeout(resolve, CONSENT_SHORTCUT_ARM_MS + 25));
+    stdin.write("y");
+    await vi.waitFor(() => expect(onAccept).toHaveBeenCalledTimes(1));
   });
 
   it("shows the vendor-specific notice, where the answer is kept, and the keys", () => {
@@ -290,6 +321,7 @@ describe("SubscriptionTermsCard (X03: the terms are asked inside the TUI)", () =
     const onDecline = vi.fn();
     const { stdin } = render(<SubscriptionTermsCard theme={defaultTuiTheme} notice={NOTICE} onAccept={onAccept} onDecline={onDecline} />);
     stdin.write("\r");
+    await new Promise((resolve) => setTimeout(resolve, CONSENT_SHORTCUT_ARM_MS + 25));
     stdin.write("y");
     await vi.waitFor(() => expect(onAccept).toHaveBeenCalledTimes(1));
     stdin.write("n");

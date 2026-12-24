@@ -5,8 +5,9 @@
  * (`completions-command.test.ts`) asserts its command set is exactly the top-level commands the CLI
  * dispatches in `main()`, so a new `omega <command>` can never silently ship without a completion.
  * `withheld` names count toward that set (main() dispatches them, to a refusal) but are never generated.
- * `--continue` completion is DYNAMIC: the generated scripts call `omega completions __continue`,
- * which reads recent session titles from the per-session store (session-store-v2 index). Everything
+ * `--continue=<title>` completion is DYNAMIC: the generated scripts call `omega completions __continue`,
+ * which reads recent session titles from the per-session store (session-store-v2 index). Titles are
+ * completed only after `--continue=`: a word after a bare `--continue` is the prompt. Everything
  * here stays static/pure — the dynamic values are resolved by the command at completion time.
  */
 
@@ -56,7 +57,7 @@ const CHAT_BACKEND_VALUES: readonly string[] = [
 ];
 
 const CHAT_FLAGS: readonly CompletionFlagSpec[] = [
-  { name: "--continue", summary: "resume a saved session (newest, or by title)", dynamic: "continue-sessions" },
+  { name: "--continue", summary: "resume a saved session (newest, or --continue=<title>)", dynamic: "continue-sessions" },
   { name: "--session", summary: "open a specific session id" },
   { name: "--model", summary: "model id for this session" },
   { name: "--backend", summary: "model backend", values: CHAT_BACKEND_VALUES },
@@ -83,7 +84,9 @@ export const COMPLETION_SPEC: CompletionSpec = {
   commands: [
     { name: "chat", summary: "start the terminal chat experience", flags: CHAT_FLAGS },
     { name: "sessions", summary: "import other coding-agent CLI sessions, or list running chats", subcommands: [
-      { name: "import", summary: "import local sessions (--from claude-code|codex)" }
+      { name: "import", summary: "import local sessions (--from claude-code|codex)" },
+      { name: "inspect", summary: "show the latest prompt and reply of a running chat" },
+      { name: "message", summary: "send a message to a running chat" }
     ], flags: [
       { name: "--live", summary: "list the chat sessions running on this machine" }
     ] },
@@ -96,6 +99,7 @@ export const COMPLETION_SPEC: CompletionSpec = {
       { name: "run", summary: "run a turn on the server under this attachment" },
       { name: "watch", summary: "pick a running turn back up by conversation id" },
       { name: "usage", summary: "this period's spend on the attached ledger" },
+      { name: "org", summary: "manage organization members (list, invite, role, remove)" },
       { name: "logout", summary: "forget the session on this machine" }
     ] },
     { name: "login", summary: "store a model API key", flags: [
@@ -112,6 +116,9 @@ export const COMPLETION_SPEC: CompletionSpec = {
       { name: "list", summary: "configured provider accounts (never prints a key)" },
       { name: "catalog", summary: "every provider, endpoint and model Omega can route to" },
       { name: "add", summary: "add a provider account (--key-stdin)" },
+      { name: "edit", summary: "change an account label or endpoint in place" },
+      { name: "confirm", summary: "use a provider of this project's models.json (--base-url names its address)" },
+      { name: "rotate", summary: "check and replace an account's stored API key" },
       { name: "remove", summary: "remove a provider account" },
       { name: "default", summary: "set a provider's default account" },
       { name: "capabilities", summary: "what a route supports, and why we believe it" },
@@ -164,6 +171,7 @@ export const COMPLETION_SPEC: CompletionSpec = {
       { name: "enable", summary: "enable a server for chat" },
       { name: "disable", summary: "disable a server (config kept)" },
       { name: "test", summary: "probe a server (transport/auth/latency)" },
+      { name: "trust", summary: "accept a tool a server changed" },
       { name: "login", summary: "OAuth login for a server" },
       { name: "logout", summary: "remove a server login" },
       { name: "serve", summary: "serve an agent to MCP clients" }
@@ -175,10 +183,6 @@ export const COMPLETION_SPEC: CompletionSpec = {
       { name: "export", summary: "seal the store into a portable bundle" },
       { name: "import", summary: "verify and import a portable bundle" },
       { name: "consolidation", summary: "consolidation rollback tools" }
-    ] },
-    { name: "project", summary: "export or import a portable project snapshot", subcommands: [
-      { name: "export", summary: "write a project snapshot archive" },
-      { name: "import", summary: "restore a project snapshot archive" }
     ] },
     { name: "model", summary: "model catalog, smoke tests, routing", aliases: ["models"], subcommands: [
       { name: "list", summary: "list known models" },
@@ -211,15 +215,27 @@ export const COMPLETION_SPEC: CompletionSpec = {
       { name: "watch", summary: "watch and approve interactively" },
       { name: "approve", summary: "approve one request" }
     ] },
-    // `personal start|supervise|service` are not included in the public CLI (they print a refusal).
     { name: "personal", summary: "personal service health and recovery", subcommands: [
       { name: "health", summary: "report health" },
       { name: "recover", summary: "recover interrupted runs" },
-      { name: "status", summary: "show status" }
+      { name: "status", summary: "show status" },
+      { name: "service", summary: "manage the generated service artifact" }
     ] },
     { name: "society", summary: "run a society of agents" },
     { name: "subagent", summary: "run and replay subagent sessions" },
     { name: "skill", summary: "manage skills", aliases: ["skills"] },
+    { name: "hooks", summary: "add, test and import lifecycle hooks", subcommands: [
+      { name: "add", summary: "add a command hook to .omega/hooks.json" },
+      { name: "test", summary: "run matching hooks with a sample payload and show the decision" },
+      { name: "import", summary: "import Claude Code command hooks" }
+    ] },
+    { name: "config", summary: "reset and undo saved feature settings", subcommands: [
+      { name: "reset", summary: "reset one setting or all of them" },
+      { name: "undo", summary: "undo the last reset" }
+    ] },
+    { name: "receipt", summary: "create and verify signed change receipts", aliases: ["receipts"], subcommands: [
+      { name: "verify", summary: "verify a receipt file" }
+    ] },
     { name: "context", summary: "capture and diff run contexts", aliases: ["contexts"] },
     { name: "prompt", summary: "version and render prompts", aliases: ["prompts"], subcommands: [
       { name: "version", summary: "store a new prompt version" },
@@ -394,6 +410,10 @@ export const COMPLETION_SPEC: CompletionSpec = {
       { name: "stop", summary: "stop an Omega-owned sandbox" }
     ] },
     { name: "export", summary: "export a workspace agent as a runnable project" },
+    { name: "project", summary: "move local chat state between workspaces", subcommands: [
+      { name: "export", summary: "write chat sessions and safe chat settings to an archive" },
+      { name: "import", summary: "bring an archive into the current workspace" }
+    ] },
     { name: "credits", summary: "view account credit balance and usage" },
     { name: "evolve", summary: "inspect and apply harness evolution proposals" },
     { name: "experiments", summary: "run and inspect Studio experiments" },
@@ -538,7 +558,7 @@ _omega_complete() {
     return 0
   fi
 
-  if [ "$prev" = "--continue" ]; then
+  if [ "$prev" = "=" ] && [ "\${COMP_WORDS[COMP_CWORD-2]}" = "--continue" ]; then
     local IFS=$'\\n'
     COMPREPLY=( $(compgen -W "$(${CONTINUE_HELPER} 2>/dev/null)" -- "$cur") )
     return 0
@@ -603,9 +623,10 @@ ${cmdLines}
     _describe -t commands 'omega command' _cmds
     return
   fi
-  if [[ \${words[CURRENT-1]} == --continue ]]; then
+  if [[ $PREFIX == --continue=* ]]; then
     local -a _sessions
     _sessions=(\${(f)"$(${CONTINUE_HELPER} 2>/dev/null)"})
+    compset -P '--continue='
     compadd -a _sessions
     return
   fi
@@ -629,7 +650,9 @@ function fishFlagLine(command: string, flag: CompletionFlagSpec): string {
   const long = flag.name.replace(/^--/, "");
   const base = `complete -c omega -f -n '__fish_seen_subcommand_from ${command}' -l ${long} -d '${fishDesc(flag.summary)}'`;
   if (flag.dynamic === "continue-sessions") {
-    return `${base} -x -a '(${CONTINUE_HELPER})'`;
+    // Titles only as `--continue=<title>`: a word after a bare `--continue` is the prompt.
+    const titled = `complete -c omega -f -n '__fish_seen_subcommand_from ${command}; and string match -q -- "--continue=*" (commandline -ct)'`;
+    return `${base}\n${titled} -a '(${CONTINUE_HELPER} | string replace -r -- "^" "--continue=")'`;
   }
   if (flag.values && flag.values.length > 0) {
     return `${base} -x -a '${flag.values.join(" ")}'`;

@@ -39,8 +39,8 @@ export function setupAnswerVendor(answer: string): ConnectVendor | undefined {
   );
 }
 
-/** What to say after an answer that names no vendor. `shown` is the answer as it may be printed. */
-export function unknownSetupAnswer(answer: string, shown: string): string {
+/** What to say after an answer that names no vendor. It never repeats the answer, which can be a secret of any shape. */
+export function unknownSetupAnswer(answer: string): string {
   if (looksLikeSecretValue(answer)) {
     return "That looks like an API key. Type the name of its vendor first (for example openai); the key is asked for next.\n";
   }
@@ -50,7 +50,7 @@ export function unknownSetupAnswer(answer: string, shown: string): string {
   }));
   const closest = closestProviderNames(answer, known);
   return (
-    `Unknown vendor "${shown}". ${closest.length > 0 ? `Did you mean ${closest.join(" or ")}? ` : ""}` +
+    `Unknown vendor. ${closest.length > 0 ? `Did you mean ${closest.join(" or ")}? ` : ""}` +
     'Choose a supported vendor (e.g. claude-code, anthropic, openai, xai, opencode, google, ollama) or type "skip".\n'
   );
 }

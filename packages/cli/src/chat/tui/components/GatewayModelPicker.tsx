@@ -1,10 +1,11 @@
-import { Box, Text, useInput } from "ink";
+import { Box, Text } from "ink";
 import { useMemo, useRef, useState } from "react";
 import type { AuthProviderId, PublicProviderSummary } from "../../../auth/keyring.js";
 import { resolveModelSubscriptionBacking } from "../../../auth/provider-backing.js";
 import type { GatewayCatalogModel } from "../../../gateway-client.js";
 import { asDesignerThemeTokens } from "../themes.js";
 import type { WithTheme } from "../types.js";
+import { filterChunkText, usePickerInput } from "../picker-input.js";
 import { boundedOverlayWidth } from "./overlay-width.js";
 
 export interface GatewayModelPickerProps extends WithTheme {
@@ -32,17 +33,14 @@ function fmtPricing(pricing: GatewayCatalogModel["pricing"]): string {
   return `$${pricing.inputPerM.toFixed(2)}/$${pricing.outputPerM.toFixed(2)}/M`;
 }
 
-function filterGatewayModels(models: readonly GatewayCatalogModel[], query: string): readonly GatewayCatalogModel[] {
+/** The models whose id, provider, name, description or capabilities hold every word of `query`; all of them for an empty search. */
+function matchingModels(models: readonly GatewayCatalogModel[], query: string): readonly GatewayCatalogModel[] {
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (terms.length === 0) return models;
   return models.filter((m) => {
     const hay = `${m.id} ${m.provider} ${m.displayName ?? ""} ${m.description ?? ""} ${(m.capabilities ?? []).join(" ")}`.toLowerCase();
     return terms.every((t) => hay.includes(t));
   });
-}
-
-function clampIndex(index: number, length: number): number {
-  return length === 0 ? 0 : Math.min(index, length - 1);
 }
 
 /**
@@ -65,58 +63,56 @@ export function GatewayModelPicker({
   const [query, setQuery] = useState(initialQuery);
   const [selectedIdx, setSelectedIdx] = useState(0);
   const tokens = asDesignerThemeTokens(theme);
-  // `useInput` closes over the state of the last render whose effect has run, so keys arriving inside one
-  // commit window (typed text, then Enter) were judged against the previous query. The refs are what the
-  // keys read and write; the state above mirrors them for rendering.
-  const queryRef = useRef(query);
-  const selectedRef = useRef(selectedIdx);
-  const modelsRef = useRef(models);
-  modelsRef.current = models;
 
-  const filtered = useMemo(() => filterGatewayModels(models, query), [models, query]);
+  const filtered = useMemo(() => matchingModels(models, query), [models, query]);
 
-  const clampedIdx = clampIndex(selectedIdx, filtered.length);
+  const clampedIdx = filtered.length === 0 ? 0 : Math.min(selectedIdx, filtered.length - 1);
   const windowStart = Math.max(0, Math.min(clampedIdx - Math.floor(maxVisible / 2), Math.max(0, filtered.length - maxVisible)));
   const visible = filtered.slice(windowStart, windowStart + maxVisible);
 
-  const setQueryNow = (next: string): void => {
-    queryRef.current = next;
-    selectedRef.current = 0;
-    setQuery(next);
-    setSelectedIdx(0);
-  };
-  const setSelectedNow = (next: number): void => {
-    selectedRef.current = next;
-    setSelectedIdx(next);
+  // A key can arrive before React has handed Ink the handler of the latest frame. The handler therefore keeps the search and the position here, where
+  // each key reads what the key before it wrote: Enter right after a search picks from the rows of that search, never from the longer list before it.
+  const live = useRef({ query: initialQuery, index: 0, models });
+  live.current.models = models;
+  const show = (nextQuery: string, nextIndex: number): void => {
+    const rows = matchingModels(live.current.models, nextQuery).length;
+    live.current.query = nextQuery;
+    live.current.index = Math.max(0, Math.min(nextIndex, rows - 1));
+    setQuery(nextQuery);
+    setSelectedIdx(live.current.index);
   };
 
-  useInput((ch, key) => {
+  usePickerInput((ch, key, pasted) => {
+    if (pasted) {
+      show(live.current.query + (filterChunkText(ch) ?? ""), 0);
+      return;
+    }
     if (key.escape || (key.ctrl && ch === "c")) {
       onCancel?.();
-      return;
+      return "closed";
     }
-    const current = filterGatewayModels(modelsRef.current, queryRef.current);
     if (key.return) {
-      const chosen = current[clampIndex(selectedRef.current, current.length)];
-      if (chosen) onSelect(chosen);
-      return;
+      const rows = matchingModels(live.current.models, live.current.query);
+      const chosen = rows[Math.min(live.current.index, rows.length - 1)];
+      if (!chosen) return;
+      onSelect(chosen);
+      return "closed";
     }
     if (key.upArrow) {
-      setSelectedNow(Math.max(0, clampIndex(selectedRef.current, current.length) - 1));
+      show(live.current.query, live.current.index - 1);
       return;
     }
     if (key.downArrow) {
-      setSelectedNow(Math.min(Math.max(0, current.length - 1), selectedRef.current + 1));
+      show(live.current.query, live.current.index + 1);
       return;
     }
     if (key.backspace || key.delete) {
-      setQueryNow(queryRef.current.slice(0, -1));
+      show(live.current.query.slice(0, -1), 0);
       return;
     }
-    if (!key.ctrl && !key.meta && ch.length > 0 && !/[\u0000-\u001f\u007f]/u.test(ch)) {
-      setQueryNow(queryRef.current + ch);
-    }
-  }, { isActive: true });
+    const text = !key.ctrl && !key.meta && !key.tab ? filterChunkText(ch) : undefined;
+    if (text !== undefined) show(live.current.query + text, 0);
+  });
 
   const maxWidth = boundedOverlayWidth(columns, 118);
 

@@ -92,7 +92,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/society-runtime.ts:1647-1662` and `packages/core/src/society-runtime.ts:3039-3044`.
+`packages/core/src/society-runtime.ts:1724-1739` and `packages/core/src/society-runtime.ts:3128-3133`.
 
 </details>
 
@@ -126,7 +126,7 @@ export function workerErrors(result: SocietyRunResult): string[] {
 
 <details><summary>Source</summary>
 
-`packages/core/src/society-runtime.ts:4441-4449`.
+`packages/core/src/society-runtime.ts:4539-4547`.
 
 </details>
 
@@ -171,7 +171,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The defaults (`packages/core/src/society-runtime.ts:530-537`), the default with a worker (`packages/core/src/society-termination-defaults.ts:51-54`, `packages/core/src/society-termination-defaults.ts:94-104`), the wall-clock check (`packages/core/src/society-runtime.ts:6223-6225`) and each member's time (`packages/core/src/society-runtime.ts:6358-6360`).
+The defaults (`packages/core/src/society-runtime.ts:532-539`), the default with a worker (`packages/core/src/society-termination-defaults.ts:51-54`, `packages/core/src/society-termination-defaults.ts:94-104`), the wall-clock check (`packages/core/src/society-runtime.ts:6321-6323`) and each member's time (`packages/core/src/society-runtime.ts:6465-6467`).
 
 </details>
 
@@ -184,7 +184,7 @@ The defaults (`packages/core/src/society-runtime.ts:530-537`), the default with 
 TypeError: defaultDepth must be an integer from 0 to 3
 ```
 
-**Why.** The delegation tool checks its bounds when it is built. Its siblings: `maxConcurrentSubtasks must be an integer from 1 to 32`, and `defaultRoles must contain 1-… bounded role names`.
+**Why.** The delegation tool checks its bounds when it is built. Its siblings: `maxConcurrentSubtasks must be a whole number of at least 1`, and `defaultRoles must contain 1-… bounded role names`.
 
 **Fix.** Use values in range:
 
@@ -209,7 +209,7 @@ export function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/delegate-society-tool.ts:527-542`, and the default depth (`packages/core/src/delegate-society-tool.ts:190`).
+`packages/core/src/delegate-society-tool.ts:526-541`, and the default depth (`packages/core/src/delegate-society-tool.ts:189`).
 
 </details>
 
@@ -336,7 +336,7 @@ git -C repo rev-parse --is-inside-work-tree
 
 <details><summary>Source</summary>
 
-The check (`packages/cli/src/code-worker-patch-capture-persistence.ts:373-380`), which runs after the worker has finished (`packages/cli/src/delegated-work-run-command.ts:443-465`, `packages/cli/src/delegated-work-run-command.ts:477-480`).
+The check (`packages/cli/src/code-worker-patch-capture-persistence.ts:373-380`), which runs after the worker has finished (`packages/cli/src/delegated-work-run-command.ts:444-466`, `packages/cli/src/delegated-work-run-command.ts:478-481`).
 
 </details>
 

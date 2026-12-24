@@ -5,19 +5,24 @@
  * permission mode locks, `--permission-profile`, and `--sandbox-network` flags are enforced identically
  * across both surfaces before a session starts.
  */
+import type { ModelProvider } from "@omega/core";
 import {
   checkManagedLoginPolicy,
   checkManagedModePolicy,
   checkManagedModelPolicy,
   inferActiveManagedLoginMethod,
   loadManagedSettings,
+  matchesPolicyPattern,
   normalizeSandboxNetworkPolicy,
   type LoadedManagedSettings,
   type ManagedLoginMethod,
 } from "./managed-settings.js";
 import { launchRequestsFullAccess, type ChatPermissionMode } from "./operator-state.js";
+import { chatProviderBackendId } from "./provider-catalog.js";
+import { requestedChatBackend } from "./requested-backend.js";
 import { resolvePermissionProfile, type PermissionProfile } from "./permission-profiles.js";
 import type { ChatSandboxPolicyOptions } from "./sandbox-policy.js";
+import { anthropicBaseUrlFromEnv } from "../connect/vendor-metadata.js";
 
 export interface ManagedLaunchEvaluationInput {
   readonly args: readonly string[];
@@ -25,9 +30,72 @@ export interface ManagedLaunchEvaluationInput {
   readonly env: NodeJS.ProcessEnv;
   readonly resolvedModel?: string;
   readonly resolvedVendor?: string;
+  /** The resolved startup. It names the provider when the launch arguments do not (a saved backend, `--model auto`). */
+  readonly started?: StartedChatRoute;
   readonly loginMethod?: ManagedLoginMethod;
   /** True when evaluating before full startup runtime resolves model/provider (e.g. before TUI entry). */
   readonly preflightOnly?: boolean;
+}
+
+interface StartedChatRoute {
+  readonly requestedBackend: string | undefined;
+  readonly impliedBackend?: string;
+  readonly provider: Pick<ModelProvider, "route">;
+}
+
+/** The provider a started session sends to: its backend (flag or saved config), else the one its route names. */
+function startedModelProvider(started: StartedChatRoute): string | undefined {
+  const backend = started.requestedBackend ?? started.impliedBackend;
+  return backend !== undefined
+    ? chatProviderBackendId(backend)
+    : started.provider.route?.providerId;
+}
+
+/** The providers an allowlist names outright (`together/*`, `anthropic:claude-*`). */
+function allowlistedProviders(allowlist: readonly string[] = []): readonly string[] {
+  return allowlist
+    .map((rule) => /^\s*([^*/:]+)[/:]/u.exec(rule)?.[1])
+    .filter((provider) => provider !== undefined);
+}
+
+/** The words before a slash in `--model` that an allowlist rule can repeat, and the provider each one stands for. */
+const TYPED_PROVIDER_WORDS: Readonly<Record<string, string>> = {
+  gemini: "google",
+  claude: "anthropic",
+};
+
+/**
+ * Whether an allowlist rule permits a model as it was typed, as in 1.9.0: a rule that starts with `gemini/` or `claude/`
+ * for a `--model` that starts with the same word. Only when that provider's own service answers, and no denylist rule is
+ * about the model.
+ */
+function permittedAsTyped(
+  { models }: LoadedManagedSettings["settings"],
+  typed: string | undefined,
+  input: ManagedLaunchEvaluationInput,
+): boolean {
+  const word = /^([a-z]+)\//u.exec(typed?.toLowerCase() ?? "")?.[1] ?? "";
+  const route = input.started?.provider.route;
+  if (typed === undefined || route === undefined || !Object.hasOwn(TYPED_PROVIDER_WORDS, word))
+    return false;
+  const address = word === "claude" ? anthropicBaseUrlFromEnv(input.env) : undefined;
+  if (
+    route.providerId !== TYPED_PROVIDER_WORDS[word] ||
+    route.endpointId !== "api" ||
+    (address !== undefined && address !== "https://api.anthropic.com")
+  ) {
+    return false;
+  }
+  const denies = { models: { denylist: models?.denylist ?? [] } };
+  return (
+    models?.allowlist?.some(
+      (rule) =>
+        rule.trim().toLowerCase().startsWith(`${word}/`) && matchesPolicyPattern(rule, typed),
+    ) === true &&
+    [typed, route.modelId].every(
+      (id) => checkManagedModelPolicy(denies, id, route.providerId).allowed,
+    )
+  );
 }
 
 export type ManagedLaunchEvaluationResult =
@@ -44,7 +112,7 @@ export type ManagedLaunchEvaluationResult =
       readonly reason: string;
     };
 
-function launchArgValue(args: readonly string[], flagName: string): string | undefined {
+export function launchArgValue(args: readonly string[], flagName: string): string | undefined {
   const eqPrefix = `${flagName}=`;
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
@@ -101,12 +169,33 @@ export function evaluateChatManagedLaunchPolicy(
 
   const explicitModel = launchArgValue(input.args, "--model");
   const explicitBackend = launchArgValue(input.args, "--backend");
-  const effectiveModel = input.resolvedModel ?? explicitModel;
+  // The route's id is the one sent; the session may still show the name typed (`--model together/meta-llama/x`).
+  const effectiveModel =
+    input.started?.provider.route?.modelId ?? input.resolvedModel ?? explicitModel;
   const effectiveVendor = input.resolvedVendor ?? explicitBackend;
 
   if (effectiveModel !== undefined && effectiveModel.length > 0) {
-    const modelCheck = checkManagedModelPolicy(managed.settings, effectiveModel, effectiveVendor);
-    if (!modelCheck.allowed) {
+    const modelProvider =
+      input.started !== undefined ? startedModelProvider(input.started) : effectiveVendor;
+    const modelCheck = checkManagedModelPolicy(managed.settings, effectiveModel, modelProvider);
+    // Before startup a saved backend is not known yet, so `--model x` may still be allowed as `provider/x`, and
+    // `--model provider/x` as `x`.
+    const namedProvider = requestedChatBackend(input.args);
+    const typedId = effectiveModel.slice(effectiveModel.indexOf("/") + 1);
+    // The started session is checked again with its real provider, before anything is sent.
+    const decidedAfterStartup =
+      input.preflightOnly === true &&
+      modelProvider === undefined &&
+      (allowlistedProviders(managed.settings.models?.allowlist).some(
+        (provider) => checkManagedModelPolicy(managed.settings, effectiveModel, provider).allowed,
+      ) ||
+        (namedProvider !== undefined &&
+          checkManagedModelPolicy(managed.settings, typedId, namedProvider).allowed));
+    if (
+      !modelCheck.allowed &&
+      !decidedAfterStartup &&
+      !permittedAsTyped(managed.settings, explicitModel, input)
+    ) {
       return { ok: false, blockedByManagedSettings: true, reason: modelCheck.reason };
     }
   }

@@ -39,7 +39,7 @@ buildContextPack(results: MemorySearchResult[], options?: ContextPackOptions): C
 
 <details><summary>Source</summary>
 
-Store signatures: `packages/memory/src/stores/memory.ts:269-295`. Record fields: `packages/memory/src/types.ts:238-273`. Record construction: `packages/memory/src/stores/memory.ts:11155-11164`. Write validator: `packages/memory/src/stores/memory.ts:11197-11214`, required-field diagnostics at `packages/memory/src/stores/memory.ts:11417-11444`, tenant bindings at `packages/memory/src/stores/memory.ts:11379-11406`, and the load predicate at `packages/memory/src/stores/memory.ts:13347-13369`. Context-pack signature: `packages/memory/src/stores/memory.ts:6107`. Core store re-export: `packages/core/src/index.ts:35`.
+Store signatures: `packages/memory/src/stores/memory.ts:321-347`. Record fields: `packages/memory/src/types.ts:238-273`. Record construction: `packages/memory/src/stores/memory.ts:10164-10173`. Write validator: `packages/memory/src/stores/memory.ts:10206-10223`, required-field diagnostics at `packages/memory/src/stores/memory.ts:10426-10453`, tenant bindings at `packages/memory/src/stores/memory.ts:10388-10415`, and the load predicate at `packages/memory/src/stores/memory.ts:12356-12378`. Context-pack signature: `packages/memory/src/stores/memory.ts:5116`. Core store re-export: `packages/core/src/index.ts:36`.
 
 </details>
 
@@ -74,7 +74,7 @@ Automatic conversation writes use `writeScope` if it names a supported scope and
 
 <details><summary>Source</summary>
 
-Policy declaration: `packages/memory/src/types.ts:87-229`. Recall identity: `packages/core/src/contexts.ts:241-253`. Automatic write scope: `packages/core/src/runtime.ts:11861-11879`.
+Policy declaration: `packages/memory/src/types.ts:87-229`. Recall identity: `packages/core/src/contexts.ts:240-252`. Automatic write scope: `packages/core/src/runtime.ts:11900-11918`.
 
 </details>
 

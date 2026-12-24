@@ -45,7 +45,7 @@ Ingestion, extraction and the entity graph feed the record store. Team memory, t
 
 <details><summary>Source</summary>
 
-The barrel and its note on core: `packages/memory/src/index.ts:1-44`. Core's re-exports: `packages/core/src/index.ts:29-44`. Core's one dependency: `packages/core/package.json`.
+The barrel and its note on core: `packages/memory/src/index.ts:1-44`. Core's re-exports: `packages/core/src/index.ts:30-45`. Core's one dependency: `packages/core/package.json`.
 
 </details>
 
@@ -116,7 +116,7 @@ The Vertex AI Vector Search driver lives in `@omega/core` (`packages/core/src/me
 
 <details><summary>Source</summary>
 
-The one-file store: `MemoryStore` at `packages/memory/src/stores/memory.ts:264`, `InMemoryMemoryStore` at `packages/memory/src/stores/memory.ts:2840`, `FileMemoryStore` at `packages/memory/src/stores/memory.ts:3475` and `searchMemoryRecords` at `packages/memory/src/stores/memory.ts:10270`. The strategies: `packages/memory/src/types.ts:906-916`. The backend protocol's own description: `packages/memory/src/memory-backend.ts:5-34`. The driver list: `packages/memory/src/backends/index.ts`. The Vertex AI transport's credentials: `packages/core/src/memory-vertex-vector-search-client.ts:3-4`. The core SQLite store: `packages/core/src/sqlite.ts:241`.
+The one-file store: `MemoryStore` at `packages/memory/src/stores/memory.ts:316`, `InMemoryMemoryStore` at `packages/memory/src/stores/memory-consolidation-types.ts:899`, `FileMemoryStore` at `packages/memory/src/stores/memory.ts:2484` and `searchMemoryRecords` at `packages/memory/src/stores/memory.ts:9279`. The strategies: `packages/memory/src/types.ts:906-916`. The backend protocol's own description: `packages/memory/src/memory-backend.ts:5-34`. The driver list: `packages/memory/src/backends/index.ts`. The Vertex AI transport's credentials: `packages/core/src/memory-vertex-vector-search-client.ts:3-4`. The core SQLite store: `packages/core/src/sqlite.ts:241`.
 
 </details>
 
@@ -209,7 +209,7 @@ Drivers share `searchAdmittedMemory` ranking, but different candidate sets can p
 
 <details><summary>Source</summary>
 
-A driver's search: `packages/memory/src/backends/memory-sqlite-vector.ts:292-315`, `packages/memory/src/backends/memory-qdrant.ts:362-380`, `packages/memory/src/backends/memory-pgvector.ts:458-482`. The in-process store's search: `packages/memory/src/stores/memory.ts:3555-3658`; the ranking every driver shares: `packages/memory/src/stores/memory.ts:13259-13285`. The kit's reference is a fresh `InMemoryMemoryStore`: `packages/memory/src/memory-store-conformance.ts:14-48`. `indexVectors`: `packages/memory/src/backends/memory-sqlite-vector.ts:343-382`.
+A driver's search: `packages/memory/src/backends/memory-sqlite-vector.ts:292-315`, `packages/memory/src/backends/memory-qdrant.ts:362-380`, `packages/memory/src/backends/memory-pgvector.ts:458-482`. The in-process store's search: `packages/memory/src/stores/memory.ts:2564-2667`; the ranking every driver shares: `packages/memory/src/stores/memory.ts:12268-12294`. The kit's reference is a fresh `InMemoryMemoryStore`: `packages/memory/src/memory-store-conformance.ts:14-48`. `indexVectors`: `packages/memory/src/backends/memory-sqlite-vector.ts:343-382`.
 
 </details>
 
@@ -291,7 +291,7 @@ Rank fusion, splices and answer-time selection come after the scores; [How a sea
 
 <details><summary>Source</summary>
 
-`DEFAULT_EMBEDDING_WEIGHT`: `packages/memory/src/embedding.ts:245`; the leg term: `packages/memory/src/embedding.ts:286-297`. The BM25 default: `packages/memory/src/memory-lexical-default.ts:136`. The hybrid base's importance and recency weights: `packages/memory/src/stores/memory.ts:13010-13011`. Recency: `packages/memory/src/stores/memory.ts:15151-15169`.
+`DEFAULT_EMBEDDING_WEIGHT`: `packages/memory/src/embedding.ts:245`; the leg term: `packages/memory/src/embedding.ts:286-297`. The BM25 default: `packages/memory/src/memory-lexical-default.ts:136`. The hybrid base's importance and recency weights: `packages/memory/src/stores/memory.ts:12019-12020`. Recency: `packages/memory/src/stores/memory.ts:14160-14178`.
 
 </details>
 
@@ -341,7 +341,7 @@ Because admission runs first, no ranking option can widen what a query sees. Eac
 
 <details><summary>Source</summary>
 
-The record-store write path: `packages/memory/src/stores/memory.ts:2932-2946`, `packages/memory/src/stores/memory.ts:9635-9693`. The governed log's gate: `packages/core/src/harness-os/runtime/guarded-memory.ts:25-54`. The read path: `packages/memory/src/stores/memory.ts:2994-3038`, `packages/memory/src/stores/memory.ts:10270-10361`.
+The record-store write path: `packages/memory/src/stores/memory-consolidation-types.ts:991-1005`, `packages/memory/src/stores/memory.ts:8644-8702`. The governed log's gate: `packages/core/src/harness-os/runtime/guarded-memory.ts:25-54`. The read path: `packages/memory/src/stores/memory.ts:2003-2047`, `packages/memory/src/stores/memory.ts:9279-9370`.
 
 </details>
 

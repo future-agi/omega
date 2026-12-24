@@ -41,7 +41,7 @@ describe.skipIf(process.platform === "win32")("the first remote server of a chat
     mkdirSync(target);
     chmodSync(target, 0o755);
     symlinkSync(target, home);
-    expect(() => ask(home)).toThrow("Unauthorized");
+    expect(() => ask(home)).toThrow("MCP credential store is unreadable");
     expect(statSync(target).mode & 0o777).toBe(0o755);
   });
 });

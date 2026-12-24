@@ -32,6 +32,8 @@ import { AuthProvidersOverlay } from "../chat/tui/components/AuthProvidersOverla
 import { GatewayModelPicker } from "../chat/tui/components/GatewayModelPicker.js";
 import { DESIGNER_TUI_THEMES } from "../chat/tui/themes.js";
 import { resolveTuiSlash } from "../chat/tui/slash.js";
+// Loaded here, because saving a key loads it on first use and a test's time limit should not cover that.
+import "../connect/core-file-lock.js";
 
 function stripAnsi(s: string): string {
   // eslint-disable-next-line no-control-regex
@@ -135,7 +137,7 @@ describe("Wave-11 Direct Future AGI Subscription + Multi-Provider OAuth 2.0 Keyr
               currency: "USD",
               balanceUsd: 38.4,
               monthlySpendUsd: 4.15,
-              topUpUrl: "https://app.futureagi.com/billing/credits",
+              topUpUrl: "https://app.futureagi.com/dashboard/settings/billing",
               transactions: []
             })
           );
@@ -318,9 +320,9 @@ describe("Wave-11 Direct Future AGI Subscription + Multi-Provider OAuth 2.0 Keyr
 
   it("names the command that asks for the key when `login --provider` has none, or does not know the vendor", async () => {
     const { multiProviderLoginCommand } = await import("./cli-commands.js");
-    for (const [args, command] of [[["--provider", "openai"], "omega login openai"], [["--provider", "groq"], "omega login groq"]] as const) {
+    for (const [args, command, code] of [[["--provider", "openai"], "omega login openai", 1], [["--provider", "groq"], "omega login groq", 2]] as const) {
       const lines: string[] = [];
-      expect(await multiProviderLoginCommand(args, { stdout: { write: (text) => (lines.push(text), true) }, env: {} })).toBe(1);
+      expect(await multiProviderLoginCommand(args, { stdout: { write: (text) => (lines.push(text), true) }, env: {} })).toBe(code);
       expect(lines.join("").trimEnd().endsWith(command)).toBe(true);
     }
   });
@@ -438,8 +440,8 @@ describe("Wave-11 Direct Future AGI Subscription + Multi-Provider OAuth 2.0 Keyr
             orgName: "Future AGI",
             balanceUsd: 38.4,
             monthlySpendUsd: 4.15,
-            subscribeUrl: "https://app.futureagi.com/billing/subscribe",
-            topUpUrl: "https://app.futureagi.com/billing/credits"
+            subscribeUrl: "https://app.futureagi.com/dashboard/settings/pricing",
+            topUpUrl: "https://app.futureagi.com/dashboard/settings/billing"
           },
           columns: 114
         })
@@ -467,8 +469,8 @@ describe("Wave-11 Direct Future AGI Subscription + Multi-Provider OAuth 2.0 Keyr
               orgName: "Future AGI",
               balanceUsd: 38.4,
               monthlySpendUsd: 4.15,
-              subscribeUrl: "https://app.futureagi.com/billing/subscribe",
-              topUpUrl: "https://app.futureagi.com/billing/credits"
+              subscribeUrl: "https://app.futureagi.com/dashboard/settings/pricing",
+              topUpUrl: "https://app.futureagi.com/dashboard/settings/billing"
             },
             columns
           })

@@ -33,7 +33,7 @@ function waitMsField(value: unknown): number {
 
 function depthField(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value)
-    ? Math.max(0, Math.min(Math.floor(value), 4))
+    ? Math.max(0, Math.floor(value)) // any depth: delegate_to_society applies its host's maxDepth
     : undefined;
 }
 
@@ -45,8 +45,8 @@ export function parseTaskTreeSocietyInput(rawInput: JsonValue | undefined): Pars
   }
   const nodeId = stringField(input.nodeId, 120);
   const depth = depthField(input.depth);
-  const roles = stringArrayField(input.roles, 12);
-  const parallelTeams = stringArrayField(input.parallelTeams, 4);
+  const roles = stringArrayField(input.roles, Number.POSITIVE_INFINITY); // every named role: they take turns within the society's width
+  const parallelTeams = stringArrayField(input.parallelTeams, Number.POSITIVE_INFINITY); // every named team: past 4 they take turns within one width
   return {
     ok: true,
     request: {

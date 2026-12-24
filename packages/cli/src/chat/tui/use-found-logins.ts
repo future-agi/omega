@@ -1,6 +1,6 @@
 import { statSync } from "node:fs";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { connectStorePath } from "../../connect/store.js";
+import { savedKeyStore } from "../key-stores.js";
 import type { ReusableLoginEntry, ReusableLoginVendor } from "../reusable-login.js";
 import { foundLoginName } from "./found-login-rows.js";
 import type { TuiModelOption } from "./types.js";
@@ -54,7 +54,7 @@ export function useFoundLogins(host: FoundLoginsHost): {
 
   useEffect(() => {
     if (!watching) return undefined;
-    const store = connectStorePath(env ?? process.env);
+    const store = savedKeyStore(env ?? process.env).file;
     let storeMark = fileMark(store);
     const look = (): void => {
       const before = latest.current.now;

@@ -6,9 +6,12 @@ import {
   resolveOpenAIApiMode,
   type ModelProvider,
 } from "@omega/core";
+import { noteConnectedAddress } from "./connected-address.js";
 import { loadCustomProviders } from "./with-overlay.js";
-import { liveOverlayModelLimits, overlayModelRoute, overlayProviderHeaders, overlayProviderKey } from "../../connect/model-registry-providers.js";
+import { liveOverlayModelLimits, overlayBackendUnavailable, overlayModelRoute, overlayProviderHeaders, overlayProviderKey } from "../../connect/model-registry-providers.js";
 import type { CustomProviderDef } from "./types.js";
+import { providerAccountHeld, withProviderCredential } from "../../connect/provider-credential.js";
+import { OmegaProviderStore } from "../../providers/provider-store.js";
 
 export type CustomProviderBackendResolution =
   | {
@@ -42,7 +45,7 @@ export async function resolveCustomProviderBackend(
   const definition = loadCustomProviders(env, options.read)
     .find((provider) => provider.id.toLowerCase() === options.vendor.toLowerCase());
   if (definition === undefined) {
-    return { ok: false, reason: `unknown custom provider: ${options.vendor}` };
+    return { ok: false, reason: (options.read === undefined ? overlayBackendUnavailable(options.vendor, env) : undefined) ?? `unknown custom provider: ${options.vendor}` };
   }
   // A model registry overlay provider's key: its stored account, or none (keyless); an env-var key is read below. Never logged.
   const overlayKey = definition.source === "models.json" && (definition.keyless === true || definition.credentialRef !== undefined) ? await overlayProviderKey(definition, env) : undefined;
@@ -58,6 +61,7 @@ export async function resolveCustomProviderBackend(
   // /compact size against them), and its default effort is sent when a request names none.
   const route = definition.source === "models.json" ? overlayModelRoute(definition.id, options.model ?? definition.defaultModel) : undefined;
   const model = options.model ?? definition.defaultModel;
+  const capabilities = { ...definition.capabilities, ...route?.capabilities };
   const apiMode = resolveOpenAIApiMode(env);
   const useAdaptiveResponses =
     definition.kind !== "anthropic" &&
@@ -69,6 +73,7 @@ export async function resolveCustomProviderBackend(
         authMode: "apiKey",
         token: () => key ?? "",
         ...(definition.baseUrl !== undefined ? { baseUrl: definition.baseUrl } : {}),
+        ...(defaultHeaders !== undefined ? { defaultHeaders } : {}),
         // The provider refuses a named tool_choice and disable_parallel_tool_use unless baseUrl is Anthropic's own API.
         ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
           ...(options.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
@@ -83,6 +88,11 @@ export async function resolveCustomProviderBackend(
           apiMode,
           ...(defaultHeaders !== undefined ? { defaultHeaders } : {}),
           ...(route?.reasoningEffort !== undefined ? { reasoningEffort: route.reasoningEffort } : {}),
+          ...(capabilities.temperature !== undefined ? { supportsTemperature: capabilities.temperature } : {}),
+          ...(capabilities.tokenParameter !== undefined ? { outputTokenParameter: capabilities.tokenParameter } : {}),
+          ...(capabilities.toolChoice !== undefined ? { supportsToolChoice: capabilities.toolChoice } : {}),
+          ...(capabilities.strictTools !== undefined ? { strictTools: capabilities.strictTools } : {}),
+          ...(capabilities.reasoningField !== undefined ? { reasoningField: capabilities.reasoningField } : {}),
           env,
           keepsTurnHints: true,
           ...(/gemini/iu.test(model) ? { thoughtSignatureFallback: true } : {}),
@@ -99,6 +109,11 @@ export async function resolveCustomProviderBackend(
           ...(defaultHeaders !== undefined ? { defaultHeaders } : {}),
           ...(route?.limits !== undefined ? { limits: liveOverlayModelLimits(definition.id, model, route.limits) } : {}), // read at each request: a /model edit reaches the next one
           ...(route?.reasoningEffort !== undefined ? { reasoningEffort: route.reasoningEffort } : {}),
+          ...(capabilities.temperature !== undefined ? { supportsTemperature: capabilities.temperature } : {}),
+          ...(capabilities.tokenParameter !== undefined ? { outputTokenParameter: capabilities.tokenParameter } : {}),
+          ...(capabilities.toolChoice !== undefined ? { supportsToolChoice: capabilities.toolChoice } : {}),
+          ...(capabilities.strictTools !== undefined ? { strictTools: capabilities.strictTools } : {}),
+          ...(capabilities.reasoningField !== undefined ? { reasoningField: capabilities.reasoningField } : {}),
           keepsTurnHints: true,
           // Gemini 3.x rejects replayed function calls whose first content block lacks a
           // thought_signature — Omega's synthesized workflow tool calls have none. The provider's
@@ -109,9 +124,23 @@ export async function resolveCustomProviderBackend(
           ...(options.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
           ...(options.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}), ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
         });
+  noteConnectedAddress(definition.id, definition.baseUrl);
+  const { credentialRef } = definition;
   return {
     ok: true,
-    provider,
+    provider: withProviderCredential(
+      provider,
+      definition.keyless === true
+        ? undefined
+        : credentialRef === undefined || overlayKey === undefined
+          ? { vendor: definition.id, source: "env", place: "env", held: async () => true }
+          : {
+              vendor: definition.id,
+              source: "store",
+              place: credentialRef,
+              held: () => providerAccountHeld(new OmegaProviderStore({ env }), credentialRef, key),
+            },
+    ),
     model,
     definition,
     source: "env",

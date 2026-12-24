@@ -150,7 +150,7 @@ OMEGA_LIVE_MATRIX=1 NVIDIA_API_KEY=<value> node --import tsx --test examples/doc
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `providerDefaults` | `ProviderDefaultsOptOut` \| `false` | No | — | Opts out of the defaults a provider built from a model string turns on: `{ serverTools: false, serviceTier: false, promptCacheTtl: false, contextManagement: false, reasoningSummary: false }`. Each field is the provider option of the same name. Only `false` is accepted. `providerDefaults: false` turns every one of them off. `OMEGA_ANTHROPIC_SERVER_TOOLS=off` in the `env` (or the process environment) has the effect of `serverTools: false` for Anthropic models. |
+| `providerDefaults` | `ProviderDefaultsOptOut` \| `false` | No | — | Opts out of the defaults a provider built from a model string turns on: `{ serverTools: false, promptCacheTtl: false, contextManagement: false, reasoningSummary: false }`. Each field is the provider option of the same name and takes only `false`, and `serviceTier` also `"priority"`, which asks for OpenAI's faster, higher-priced tier; no tier is sent by default. `providerDefaults: false` turns every default off. `OMEGA_ANTHROPIC_SERVER_TOOLS=off` in the `env` (or the process environment) has the effect of `serverTools: false` for Anthropic models. |
 | `reasoningEffort` | `string` | No | — | The reasoning effort of every request this provider sends (for example `"low"`, `"medium"` or `"high"`), passed to the provider this builds: `reasoning: { effort }` for `openai:` models, `reasoning_effort` for `google:`, `gemini:`, `groq:`, `openrouter:`, `xai:`, `grok:`, `deepseek:` and `mistral:`. Every other prefix ignores it, as does a model the one-key gateway routes. An agent's `reasoningEffort` and a run's `modelSettings.reasoningEffort` win over it. On OpenAI's own API the reasoning summary (`reasoning.summary: "auto"`) follows it; `providerDefaults: { reasoningSummary: false }` leaves the summary out. A value that is not a non-empty string throws `TypeError`. |
 | `reasoningModel` | `boolean` | No | — | `true` when the `openai:` model reasons with no effort set: the request then asks for the reasoning summary on OpenAI's own API, and, with `store: false`, for the encrypted reasoning. See `StructuredResponsesOptions.reasoningModel`. Other prefixes ignore it. A value that is not `true` or `false` throws `TypeError`. |
 | `openRouter` | `ChatCompletionsCompatibleOptions["openRouter"]` | No | — | Native openrouter: controls require the direct route; gateway selection throws. Other vendors ignore them. |
@@ -172,13 +172,15 @@ OMEGA_LIVE_MATRIX=1 NVIDIA_API_KEY=<value> node --import tsx --test examples/doc
 
 <!-- /fields -->
 
+`firstByteTimeoutMs` limits the wait for the first streamed answer byte and `streamIdleTimeoutMs` the silence between streamed answer bytes, both in milliseconds. A hosted endpoint gets 60 seconds to the first byte and 180 seconds of silence, and a local endpoint defaults each to 300 seconds; `0` turns a limit off. A run sends a stalled call once more before it fails. Set the limits higher for a slow model, or lower to give up sooner.
+
 `CreateProviderFromModelOptions.openRouter` is unset by default and configures provider selection and native model fallbacks only for direct `openrouter:` calls; leave it unset here, because this vendor ignores it rather than validating or applying it.
 
 `CreateProviderFromModelOptions.reasoningEffort` sets a default effort on `openai:` and supported built-in Chat Completions prefixes. `CreateProviderFromModelOptions.reasoningModel` marks an `openai:` model as a reasoning model even without an effort setting. Neither option configures this vendor. To request an effort from a model that supports it, set `reasoningEffort` on the agent or `modelSettings.reasoningEffort` on the run. If provider creation throws `TypeError` for either option, omit it for this vendor; a supplied effort must be a non-empty string and a supplied model flag must be a boolean.
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:6960-6977`, `packages/core/src/models.ts:7171-7173`, `packages/core/src/models.ts:7202-7214`.
+`packages/core/src/models.ts:6971-6988`, `packages/core/src/models.ts:7187-7189`, `packages/core/src/models.ts:7228-7240`.
 
 </details>
 
@@ -186,7 +188,6 @@ OMEGA_LIVE_MATRIX=1 NVIDIA_API_KEY=<value> node --import tsx --test examples/doc
 - **`env`** replaces `process.env` as the place `NVIDIA_API_KEY` is read from, for a key per tenant. `apiKey` wins over `env`.
 - **`fetch`** sends every request of this provider, for a proxy, custom TLS or a test. This page's test uses the global one.
 - **`timeoutMs`** fails a call when NVIDIA NIM has sent nothing for that long (300,000 ms when unset; `0` turns it off), and **`totalTimeoutMs`** bounds the whole call, its answer included.
-- **`firstByteTimeoutMs`** fails a streamed call when no byte of the answer has arrived that long after the request was sent (60,000 ms when unset, 300,000 ms on a local route), and **`streamIdleTimeoutMs`** fails it when the answer goes silent for that long (180,000 ms when unset, 300,000 ms on a local route). `0` turns either off; `OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS` and `OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS` set them when the option is absent.
 - **`nativeStructuredOutput`** is on for `nvidia:` when omitted: an agent's output schema reaches the model in its instructions and as `response_format`, and a 400 or 422 that names the field is sent once more without it; a call the one-key gateway routes sends none unless `nativeStructuredOutput: true`. `false` keeps the schema in the instructions only; with `true`, a model that rejects the field answers 400, and the error comes back as NVIDIA NIM sent it.
 - **`oneKey`** sends calls through the Future AGI Gateway with the gateway key in `AGENTCC_API_KEY` (read from `env` too). Unset, it does so when no `apiKey` is passed, no NVIDIA NIM key is set and `AGENTCC_API_KEY` is. With `false` it never does; with `true` it always does, even with `NVIDIA_API_KEY` set, and throws when `AGENTCC_API_KEY` is not set or `apiKey` is passed. If the gateway catalogue lacks `nvidia/<model>`, the call fails with `ONE_KEY_MODEL_NOT_IN_CATALOGUE` before it is sent, with no fallback to NVIDIA NIM.
 - **`providerDefaults`** is unset by default and opts out of route defaults on `openai:`, `anthropic:`, `claude:` and `vertex-anthropic:`. On `nvidia:` it does nothing: neither the direct route nor the one-key gateway validates or applies it, and passing any value does not throw. Leave it unset.
@@ -197,7 +198,7 @@ Reasoning effort, extra headers and fields Omega has no option for need `chatCom
 
 <details><summary>Source</summary>
 
-`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6902-6923`, `packages/core/src/models.ts:7109-7157`, `packages/core/src/models.ts:9957-9961`, `packages/core/src/models.ts:10081-10103`. Responses-only option refusal: `packages/core/src/models.ts:7013-7033`, `packages/core/src/models.ts:7047-7049`, `packages/core/src/models.ts:7102-7104`.
+`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6913-6934`, `packages/core/src/models.ts:7125-7173`, `packages/core/src/models.ts:10045-10049`, `packages/core/src/models.ts:10169-10191`. Responses-only option refusal: `packages/core/src/models.ts:7024-7044`, `packages/core/src/models.ts:7062-7064`, `packages/core/src/models.ts:7118-7120`.
 
 </details>
 

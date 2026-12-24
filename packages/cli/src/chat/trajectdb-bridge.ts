@@ -22,7 +22,7 @@ import {
   type TrajectHybridSearchHit
 } from "@omega/core";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
-import { ownField } from "../own-fields.js";
+import { ownField } from "../own-fields.js"; import { noteFirstStartBefore } from "../first-start.js";
 import {
   persistUserChatTrajectDbConfig,
   type ChatTrajectDbConfig
@@ -345,8 +345,8 @@ export function readLocalTrajectories(storePath: string): ChatTrajectoryRecord[]
   }
 }
 
-function appendLocalTrajectory(storePath: string, record: ChatTrajectoryRecord): void {
-  mkdirSync(path.dirname(storePath), { recursive: true, mode: 0o700 });
+/** The first start is written down before the first line: a home that holds a line and no first start is an earlier release's (first-start.ts). */ function appendLocalTrajectory(storePath: string, record: ChatTrajectoryRecord, env: NodeJS.ProcessEnv): void {
+  mkdirSync(path.dirname(storePath), { recursive: true, mode: 0o700 }); noteFirstStartBefore(storePath, env);
   appendFileSync(storePath, `${JSON.stringify(record)}\n`, { encoding: "utf8", mode: 0o600 });
 }
 
@@ -626,7 +626,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
         return recUser === undefined && path.resolve(rec.workspace) === resolvedWs;
       });
       if (matchingLegacy.length > 0) {
-        mkdirSync(path.dirname(storePath), { recursive: true, mode: 0o700 });
+        mkdirSync(path.dirname(storePath), { recursive: true, mode: 0o700 }); noteFirstStartBefore(storePath, env); // see appendLocalTrajectory
         appendFileSync(
           storePath,
           `${matchingLegacy.map((rec) => JSON.stringify(rec)).join("\n")}\n`,
@@ -829,7 +829,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
       });
       lastRecordedId = record.id;
       try {
-        appendLocalTrajectory(storePath, record);
+        appendLocalTrajectory(storePath, record, env);
         cachedStatKey = undefined;
       } catch {
         // Local persistence is best-effort and must never break a chat turn.

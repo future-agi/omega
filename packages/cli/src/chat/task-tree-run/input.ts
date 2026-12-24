@@ -53,7 +53,7 @@ function boundedNumber(value: unknown, fallback: number, max: number): number {
 
 function depthField(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value)
-    ? Math.max(0, Math.min(Math.floor(value), 4))
+    ? Math.max(0, Math.floor(value)) // any depth: delegate_to_society applies its host's maxDepth
     : undefined;
 }
 
@@ -81,8 +81,8 @@ export function parseTaskTreeRunInput(
   }
   const nodeId = stringField(input.nodeId, 120);
   const depth = depthField(input.depth);
-  const roles = stringArrayField(input.roles, 12);
-  const parallelTeams = stringArrayField(input.parallelTeams, 4);
+  const roles = stringArrayField(input.roles, Number.POSITIVE_INFINITY); // every named role: they take turns within the society's width
+  const parallelTeams = stringArrayField(input.parallelTeams, Number.POSITIVE_INFINITY); // every named team: past 4 they take turns within one width
   const environmentSnapshot = optionalDispatchString(input, "environmentSnapshot", 4000);
   const complexitySignals = optionalDispatchStringArray(input, "complexitySignals");
   const planningIntent = parseTaskTreePlanningIntent(input.planningIntent);
@@ -101,11 +101,14 @@ export function parseTaskTreeRunInput(
       ...(planningIntent !== undefined ? { planningIntent } : {}),
       ...(workstreamContract !== undefined ? { workstreamContract } : {}),
       ...(nodeId !== undefined ? { nodeId } : {}),
-      maxMembers: boundedNumber(input.maxMembers, 6, 8),
-      maxConcurrent: boundedNumber(input.maxConcurrent, 3, 6),
+      maxMembers: boundedNumber(input.maxMembers, 6, Number.POSITIVE_INFINITY), // any count: the run-wide member limit and budgets bound it
+      maxConcurrent: modelElasticConcurrency(input.maxConcurrent), // at most the host's width: a model never sets its own
       ...(depth !== undefined ? { depth } : {}),
       ...(roles !== undefined ? { roles } : {}),
       ...(parallelTeams !== undefined ? { parallelTeams } : {}),
     },
   };
 }
+
+// The host's width for a model's elastic request, imported here so the lines above do not move.
+import { modelElasticConcurrency } from "../task-tree-elastic/input.js";

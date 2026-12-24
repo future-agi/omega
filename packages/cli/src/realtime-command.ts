@@ -45,7 +45,7 @@ export async function realtimeCommand(
     throw new Error(`Usage: omega realtime ${command} <sessionId> --server <url>`);
   }
   const sessionArgs = rest.slice(1);
-  const encodedSessionId = encodeURIComponent(sessionId);
+  const encodedSessionId = pathSegment(sessionId);
 
   if (command === "get") {
     return writeRealtimeResponse(await getServerJson(sessionArgs, `/realtime/sessions/${encodedSessionId}`, io), sessionArgs, io);
@@ -533,6 +533,7 @@ import { environmentVariableNameForMessage } from "./environment-variable-name.j
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskServerPostBody, serverAuthSecretValues } from "./omega-server-client.js";
+import { pathSegment } from "./path-segment.js";
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { readJsonInput } from "./run-spec-file.js";

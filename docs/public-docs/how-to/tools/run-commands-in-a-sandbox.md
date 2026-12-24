@@ -115,7 +115,7 @@ export async function main(workspace = process.cwd()) {
 
 <details><summary>Source</summary>
 
-`LocalSandbox.run` grades the line, resolves the working directory inside the root and builds the environment before it spawns (`packages/core/src/sandbox.ts:923-937`). Without `inheritEnv`, it copies only `PATH`, `HOME`, `TMPDIR`, `TMP`, `TEMP` and the Windows system keys (`packages/core/src/sandbox.ts:6783-6791`). The grade must not pass `autoApproveMaxRisk`, `moderate` by default (`packages/core/src/sandbox.ts:1742-1770`, `packages/core/src/worker-command-approval.ts:306`). The shell confinement report records Seatbelt on macOS and Landlock on Linux (`packages/core/src/sandbox-shell-confinement.ts:358-370`). The `shell` tool runs `bash -c` or `bash -lc` through `context.sandbox`, with an `on-risk` policy at `high` risk (`packages/core/src/baseline-bash-tools.ts:202`, `packages/core/src/baseline-bash-tools.ts:228-256`). `fetch_url` is added only when `allowNetwork` is not `false` (`packages/core/src/baseline-bash-tools.ts:659`).
+`LocalSandbox.run` grades the line, resolves the working directory inside the root and builds the environment before it spawns (`packages/core/src/sandbox.ts:1114-1128`). Without `inheritEnv`, it copies only `PATH`, `HOME`, `TMPDIR`, `TMP`, `TEMP` and the Windows system keys (`packages/core/src/sandbox.ts:7110-7118`). The grade must not pass `autoApproveMaxRisk`, `moderate` by default (`packages/core/src/sandbox.ts:1918-1946`, `packages/core/src/worker-command-approval.ts:723`). The shell confinement report records Seatbelt on macOS and Landlock on Linux (`packages/core/src/sandbox-shell-confinement.ts:358-370`). The `shell` tool runs `bash -c` or `bash -lc` through `context.sandbox`, with an `on-risk` policy at `high` risk (`packages/core/src/baseline-bash-tools.ts:216`, `packages/core/src/baseline-bash-tools.ts:244-276`). `fetch_url` is added only when `allowNetwork` is not `false` (`packages/core/src/baseline-bash-tools.ts:748`).
 
 </details>
 
@@ -142,6 +142,8 @@ build folder still there: true
 
 The handler approved all three lines. The test ran. The sandbox refused `rm -rf build` on its own, so the folder is still there, and the shell did not see the token its parent process holds.
 
+The refused line names the shell the way the `shell` tool started it: `bash`, whatever your login shell is, or the shell `OMEGA_SHELL` names. With `OMEGA_SHELL=/bin/zsh` the line reads `/bin/zsh -c 'rm -rf build'`.
+
 ## Variations
 
 <!-- evidence: unit -->
@@ -167,13 +169,13 @@ export function containerSandbox(workspace: string, dockerExecutable?: string) {
 <!-- annotations -->
 1. The image the commands run in. It needs `bash` for the `shell` tool.
 2. No network inside the container. Any other value gives the default bridge network.
-3. The absolute path of the Docker CLI on your machine. Leave it out to have the sandbox find `docker` on `PATH` when you build it.
+3. The absolute path of the Docker CLI on your machine. Leave it out to have the sandbox find `docker`, or `podman` when Docker is missing, on `PATH` when you build it; a relative `PATH` entry and an executable inside `root` are skipped.
 
 CI builds this sandbox and checks its file rules. The Docker test under [When to use](#when-to-use) runs it in real containers. See [DockerSandbox](../../components/sandbox.md#dockersandbox).
 
 <details><summary>Source</summary>
 
-Each `run` creates a container from `image`, with the root mounted and the network mode from the policy (`packages/core/src/sandbox.ts:2105-2147`); only `"none"` turns the network off (`packages/core/src/sandbox.ts:6820-6822`). The CLI path must be absolute (`packages/core/src/sandbox.ts:2831-2838`). The field is optional (`packages/core/src/sandbox.ts:1933-1934`); without it, the constructor resolves `docker` from `PATH` (`packages/core/src/sandbox.ts:2816-2830`, `packages/core/src/sandbox.ts:2907-2937`).
+Each `run` creates a container from `image`, with the root mounted and the network mode from the policy (`packages/core/src/sandbox.ts:2405-2447`); only `"none"` turns the network off (`packages/core/src/sandbox.ts:7150-7152`). The CLI path must be absolute (`packages/core/src/sandbox.ts:3145-3153`). The field is optional (`packages/core/src/sandbox.ts:2133-2134`); without it, the constructor resolves `docker`, or `podman` when Docker is missing, from `PATH` (`packages/core/src/sandbox.ts:3129-3144`, `packages/core/src/sandbox.ts:3227-3230`, `packages/core/src/container-runtime.ts:55-102`).
 
 </details>
 
@@ -181,7 +183,7 @@ Each `run` creates a container from `image`, with the root mounted and the netwo
 > **Limits.**
 > - Commands can read any file your user can (except secrets under macOS confinement); only file tools stay inside `root` ([Known issues](../../help/known-issues.md#localsandbox-confines-shell-writes-on-macos-and-linux-and-secret-reads-only-on-macos)).
 > - Off macOS, writes are unconfined: `commandApproval` inspects command lines, not child process behavior.
-> - `inheritEnv: true` exposes your full environment; otherwise commands receive `PATH`, `HOME`, temp variables, `env` and `secretEnv`.
+> - `inheritEnv: true` exposes your environment, except the provider credentials Omega knows; otherwise commands receive `PATH`, `HOME`, temp variables, `env` and `secretEnv`.
 > - `commandApproval` refuses commands above threshold without prompting.
 
 ## If something goes wrong
@@ -194,7 +196,7 @@ Each `run` creates a container from `image`, with the root mounted and the netwo
 
 <details><summary>Source</summary>
 
-The risk check comes before the `allow` rules (`packages/core/src/worker-command-approval.ts:310-329`). A run with no `sandboxFactory` and no `sandbox` policy gets a `NoopSandbox`, whose `run` throws that message (`packages/core/src/runtime.ts:2391-2395`, `packages/core/src/sandbox.ts:514-516`).
+The risk check comes before the `allow` rules (`packages/core/src/worker-command-approval.ts:726-745`). A run with no `sandboxFactory` and no `sandbox` policy gets a `NoopSandbox`, whose `run` throws that message (`packages/core/src/runtime.ts:2397-2401`, `packages/core/src/sandbox.ts:650-652`).
 
 </details>
 

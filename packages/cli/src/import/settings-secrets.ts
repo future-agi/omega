@@ -7,8 +7,8 @@ const KEY_NAME =
   /(?:key|token|secret|passw|passphrase|auth|bearer|credential|cookie|signature)|pass$|(?:^|[_-])(?:pat|pwd|sig)$/i;
 const KEY_VALUE =
   /^(?:bearer\s+)?(?:sk-|sk_|pk_|rk_|gh[a-z]_|github_pat_|glpat-|xox[a-z]-|AIza|AKIA|ya29\.|eyJ|ntn_|lin_api_|hf_|npm_|pat-)\S{6,}/i;
-/** `${NAME}`, `${env:NAME}`, `{env:NAME}`. One with a default stays text, because the default can be a key. */
-const REFERENCES = /\$\{(?:env:|input:)?[\w.-]*(?::-)?\}|\{env:[^}]*\}/gi;
+/** `${NAME}`, `${env:NAME}`, `${config:NAME}`, `{env:NAME}`. One with a default stays text, because the default can be a key. */
+const REFERENCES = /\$\{(?:env:|input:|config:)?[\w.-]*(?::-)?\}|\{env:[^}]*\}/gi;
 const REFERENCE = /^(?:(?:bearer|basic|token)\s+)?\$X$/i;
 /** `$NAME` inside a longer text, a line for a shell for example. A whole value `$NAME` is text: it can be a password. */
 const SHELL_REFERENCE = /^(?:(?:bearer|basic|token)\s+)?(?:\$\w+|%\w+%)$/i;
@@ -23,7 +23,12 @@ const ASSIGNED =
 /** True when `value`, stored under `name`, is (or carries) a key and not a reference to one. */
 export function carriesKey(name: string, value: string): boolean {
   if (value.length > LONGEST_TEXT) return true;
-  const text = value.trim().replace(REFERENCES, "$$X");
+  // Text right behind a reference is not part of its name, and may be a key.
+  const text = value
+    .trim()
+    .replace(REFERENCES, (reference, at: number, whole: string) =>
+      /^\w/.test(whole.slice(at + reference.length, at + reference.length + 1)) ? "$X|" : "$X",
+    );
   if (text === "" || REFERENCE.test(text)) return false;
   if (KEY_VALUE.test(text)) return true;
   if (KEY_NAME.test(name)) return !PLAIN_VALUE.test(text) && !FILE_PATH.test(text);
@@ -85,7 +90,7 @@ function argumentCarriesKey(args: readonly string[], index: number): boolean {
 /** What stands in place of a key. `omega mcp get` shows env and header values the same way. */
 export const REDACTED_VALUE = "[redacted]";
 
-/** A server as `omega mcp list`, `get` and `test` show it: the same fields, with each argument or address that holds a key hidden. */
+/** A server as `omega mcp list`, `get`, `test` and `omega plugins inspect` show it: the same fields, with each argument or address that holds a key hidden. */
 export function shownServer(server: {
   readonly command?: string | undefined;
   readonly args?: readonly string[] | undefined;

@@ -44,9 +44,82 @@ describe("discoverPlatformAgentTools (graceful platform capabilities)", () => {
     expect(browserProviderMocks.createOmegaPlaywrightBrowserToolsProvider).toHaveBeenCalledWith({
       headless: true,
       screenshot: false,
-      resolveUploadAttachment: expect.any(Function)
+      resolveUploadAttachment: expect.any(Function),
+      acceptDownloadAttachment: expect.any(Function)
     });
     expect(notes.some((n) => n.startsWith("browser:"))).toBe(true);
+  });
+
+  it("says once per browser that another chat cleared the profile, and only while that browser is open", async () => {
+    browserProviderMocks.chromiumExecutableAvailable.mockReturnValue(true);
+    let mark = "";
+    let openedAfter = "";
+    let state: unknown = { cookies: [], origins: [] };
+    const profile = { name: "work", path: "/tmp/work.json", load: () => undefined, openedAfter: () => openedAfter, clearedSinceLoad: () => mark !== openedAfter, save: async () => mark === openedAfter, clear: async () => { mark = "own"; return true; } };
+    browserProviderMocks.createOmegaPlaywrightBrowserToolsProvider.mockReturnValueOnce({ ...browserProviderMocks.provider, storageState: async () => state, close: async () => { state = undefined; } } as never);
+    const control = (await discoverPlatformAgentTools({ env: {}, enableBrowser: true, browserProfile: profile })).browserProfile!;
+    expect(await control.clearedElsewhere()).toBe(false);
+    mark = "other-1";
+    expect([await control.clearedElsewhere(), await control.clearedElsewhere()]).toEqual([true, false]);
+    openedAfter = mark; // a fresh browser
+    expect(await control.clearedElsewhere()).toBe(false);
+    mark = "other-2";
+    expect(await control.save()).toBe(false); // a refused save has told the user already
+    expect(await control.clearedElsewhere()).toBe(false);
+    openedAfter = mark;
+    await control.clear();
+    expect([control.clearedSinceOpen(), await control.clearedElsewhere()]).toEqual([true, false]);
+  });
+
+  it("reads a persistent profile each time a browser opens, and exposes save/clear controls", async () => {
+    let saved: unknown = { cookies: [{ name: "sid", value: "saved" }], origins: [] };
+    const events: string[] = [];
+    const profile = {
+      name: "work",
+      path: "/private/omega/browser-profiles/work.json",
+      load: vi.fn(() => saved),
+      openedAfter: () => "clear-1",
+      clearedSinceLoad: () => true,
+      save: vi.fn(async () => { events.push("save"); return true; }),
+      clear: vi.fn(async () => { saved = undefined; await Promise.resolve(); events.push("clear"); return true; })
+    };
+    browserProviderMocks.provider.close.mockImplementationOnce(async () => { events.push("close"); return undefined; });
+    const platform = await discoverPlatformAgentTools({ braveApiKey: "", enableBrowser: true, browserProfile: profile });
+    expect(profile.load).not.toHaveBeenCalled();
+    const calls = browserProviderMocks.createOmegaPlaywrightBrowserToolsProvider.mock.calls;
+    const { contextOptions } = calls.at(-1)![0] as { contextOptions: { storageState: unknown } };
+    expect(contextOptions.storageState).toEqual({ cookies: [{ name: "sid", value: "saved" }], origins: [] });
+    expect(profile.load).toHaveBeenCalledTimes(1);
+    expect(platform.browserProfile?.name).toBe("work");
+    expect(platform.browserProfile?.clearedSinceOpen()).toBe(true);
+    // The session can end right after the clear: the clear and the browser's close come first.
+    const cleared = platform.browserProfile!.clear();
+    expect(await platform.browserProfile?.save()).toBe(true);
+    expect(await cleared).toBe(true);
+    expect(events).toEqual(["clear", "close", "save"]);
+    expect(profile.save).toHaveBeenCalledWith(undefined, "clear-1");
+    expect(contextOptions.storageState).toEqual({ cookies: [], origins: [] });
+  });
+
+  it("attaches to the configured Chrome endpoint instead of applying a saved profile", async () => {
+    const profile = { name: "work", path: "/tmp/work.json", load: vi.fn(() => ({ cookies: [] })), openedAfter: () => "", clearedSinceLoad: () => false, save: vi.fn(async () => true), clear: vi.fn(async () => true) };
+    await discoverPlatformAgentTools({ braveApiKey: "", enableBrowser: true, browserProfile: profile, browserCdpEndpoint: "http://127.0.0.1:9222" });
+    expect(browserProviderMocks.createOmegaPlaywrightBrowserToolsProvider).toHaveBeenCalledWith(expect.objectContaining({ cdpEndpoint: "http://127.0.0.1:9222" }));
+    expect(browserProviderMocks.createOmegaPlaywrightBrowserToolsProvider.mock.calls[0]?.[0]).not.toHaveProperty("contextOptions");
+    expect(profile.load).not.toHaveBeenCalled();
+  });
+
+  it("attaches to a configured CDP endpoint without requiring a local Chromium executable", async () => {
+    browserProviderMocks.chromiumExecutableAvailable.mockReturnValue(false);
+    const { notes } = await discoverPlatformAgentTools({
+      env: { OMEGA_BROWSER_CDP_ENDPOINT: " http://127.0.0.1:9222 " },
+      braveApiKey: "",
+      enableBrowser: true
+    });
+    expect(browserProviderMocks.createOmegaPlaywrightBrowserToolsProvider).toHaveBeenCalledWith(expect.objectContaining({
+      cdpEndpoint: "http://127.0.0.1:9222"
+    }));
+    expect(notes).toContain("browser: enabled (attached over CDP, 0 tools)");
   });
 
   it("forwards headed mode and an optional exact-origin allowlist to the browser provider", async () => {
@@ -62,7 +135,8 @@ describe("discoverPlatformAgentTools (graceful platform capabilities)", () => {
       headless: false,
       screenshot: false,
       allowedOrigins: browserAllowedOrigins,
-      resolveUploadAttachment: expect.any(Function)
+      resolveUploadAttachment: expect.any(Function),
+      acceptDownloadAttachment: expect.any(Function)
     });
     expect(notes).toContain("browser: enabled (visible/headed Chromium, 0 tools)");
   });
@@ -81,14 +155,16 @@ describe("discoverPlatformAgentTools (graceful platform capabilities)", () => {
       allowedOrigins: ["https://example.test"],
       deniedOrigins: ["https://ads.example.test", "*.tracker.test"],
       blockIpLiterals: true,
-      resolveUploadAttachment: expect.any(Function)
+      resolveUploadAttachment: expect.any(Function),
+      acceptDownloadAttachment: expect.any(Function)
     });
     browserProviderMocks.createOmegaPlaywrightBrowserToolsProvider.mockClear();
     await discoverPlatformAgentTools({ braveApiKey: "", enableBrowser: true, browserDeniedOrigins: [], browserBlockIpLiterals: false });
     expect(browserProviderMocks.createOmegaPlaywrightBrowserToolsProvider).toHaveBeenCalledWith({
       headless: true,
       screenshot: false,
-      resolveUploadAttachment: expect.any(Function)
+      resolveUploadAttachment: expect.any(Function),
+      acceptDownloadAttachment: expect.any(Function)
     });
   });
 
@@ -189,6 +265,16 @@ describe("browser file uploads are on by default in the cli host", () => {
     expect(await resolve(id, "another-session")).toBeUndefined();
   });
 
+  it("offers bounded browser downloads through a per-session attachment store", async () => {
+    const platform = await discoverPlatformAgentTools({ env: {}, braveApiKey: "", enableBrowser: true });
+    expect(platform.downloadAttachments).toBeDefined();
+    const accept = providerOptions()["acceptDownloadAttachment"] as (file: { name: string; mimeType?: string; bytes: Uint8Array; pageUrl: string }, sessionId: string | undefined) => string | undefined;
+    const id = accept({ name: "clip.mp4", mimeType: "video/mp4", bytes: new Uint8Array([1, 2]), pageUrl: "https://example.test" }, undefined)!;
+    expect(id).toMatch(/^att-/u);
+    expect(platform.downloadAttachments!.resolve(id, undefined)).toEqual({ name: "clip.mp4", mimeType: "video/mp4", bytes: new Uint8Array([1, 2]) });
+    expect(platform.downloadAttachments!.add({ name: "too-big", mimeType: "application/octet-stream", bytes: new Uint8Array(25 * 1024 * 1024 + 1) })).toBeUndefined();
+  });
+
   it("each discovery (one chat session) gets its own store: another session's id does not resolve", async () => {
     const first = await discoverPlatformAgentTools({ env: {}, braveApiKey: "", enableBrowser: true });
     const second = await discoverPlatformAgentTools({ env: {}, braveApiKey: "", enableBrowser: true });
@@ -221,6 +307,16 @@ describe("browser file uploads are on by default in the cli host", () => {
     }
     const on = await discoverPlatformAgentTools({ env: { OMEGA_BROWSER_UPLOADS: "1" }, braveApiKey: "", enableBrowser: true });
     expect(on.uploadAttachments).toBeDefined();
+  });
+
+  it("keeps a host download sink and allows downloads to be disabled", async () => {
+    const own = vi.fn(() => "workspace/file.mp4");
+    const withHost = await discoverPlatformAgentTools({ env: {}, braveApiKey: "", enableBrowser: true, acceptDownloadAttachment: own });
+    expect(withHost.downloadAttachments).toBeUndefined();
+    expect(providerOptions()["acceptDownloadAttachment"]).toBe(own);
+    const disabled = await discoverPlatformAgentTools({ env: { OMEGA_BROWSER_DOWNLOADS: "0" }, braveApiKey: "", enableBrowser: true });
+    expect(disabled.downloadAttachments).toBeUndefined();
+    expect(providerOptions()).not.toHaveProperty("acceptDownloadAttachment");
   });
 
   it("the opt-out also beats a host's own resolver", async () => {
@@ -289,6 +385,13 @@ describe("discoverPlatformAgentTools picks the search provider from its key alon
     });
     expect(webSearchNote(notes)).toBe("web_search: enabled (Tavily Search, named by OMEGA_SEARCH_PROVIDER)");
     // Before, the CLI ignored OMEGA_SEARCH_PROVIDER and attached Parallel whenever its key was set.
+    const google = await discoverPlatformAgentTools({
+      env: { OMEGA_SEARCH_PROVIDER: "google", GOOGLE_SEARCH_API_KEY: "k", GOOGLE_SEARCH_CX: "cx" },
+      enableBrowser: false
+    });
+    expect(webSearchNote(google.notes)).toBe(
+      "web_search: enabled (Google Programmable Search, named by OMEGA_SEARCH_PROVIDER); Google ends this API for everyone on 1 January 2027"
+    );
     const overParallel = await discoverPlatformAgentTools({
       env: { OMEGA_SEARCH_PROVIDER: "tavily", PARALLEL_API_KEY: "k", TAVILY_API_KEY: "k" },
       enableBrowser: false
@@ -332,7 +435,7 @@ describe("discoverPlatformAgentTools picks the search provider from its key alon
   it("lists the variable of every provider in the auto order when no key is set", async () => {
     const { notes } = await discoverPlatformAgentTools({ env: {}, enableBrowser: false });
     expect(webSearchNote(notes)).toBe(
-      "web_search: set PARALLEL_API_KEY, OMEGA_BRAVE_API_KEY, TAVILY_API_KEY, EXA_API_KEY, FIRECRAWL_API_KEY, YOUCOM_API_KEY, PERPLEXITY_API_KEY, SERPER_API_KEY or SERPAPI_API_KEY to enable"
+      "web_search: set PARALLEL_API_KEY, OMEGA_BRAVE_API_KEY, TAVILY_API_KEY, EXA_API_KEY, FIRECRAWL_API_KEY, YOUCOM_API_KEY, PERPLEXITY_API_KEY, SERPER_API_KEY, SERPAPI_API_KEY or CONTEXT_DEV_API_KEY to enable"
     );
   });
 
