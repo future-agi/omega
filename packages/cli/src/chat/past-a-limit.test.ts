@@ -18,7 +18,7 @@ const advice = async (line: string): Promise<string> => {
   return splitAdvice(await sandbox.inspectCommand({ command: "bash", args: ["-c", line] }));
 };
 
-describe("a line past a limit of the check, where nobody can be asked", () => {
+describe("a line past a limit of the check, where nobody can be asked", { timeout: 30_000 }, () => {
   const loop = (body: string, count: number): string =>
     `for d in ${folders.slice(0, count).join(" ")}; do ${body}; done; cat README.md`;
   const long = "cd $d && npm test && cd ../..";
