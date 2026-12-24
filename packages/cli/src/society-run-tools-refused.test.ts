@@ -22,7 +22,11 @@ import {
   runSocietyRunSubcommand,
   type SocietyRunReport,
 } from "./society-run-command.js";
-import { withoutRefusedTools } from "./society/tools-refused.js";
+import {
+  callsFutureAgiGateway,
+  declareFutureAgiRoute,
+  withoutRefusedTools,
+} from "./society/tools-refused.js";
 
 let home: string;
 beforeEach(async () => {
@@ -131,6 +135,31 @@ describe("omega society run on a model that takes no tools", { timeout: 90_000 }
     const report = JSON.parse(out) as SocietyRunReport;
     expect(report.error).toContain("does not support tools");
     expect(report).not.toHaveProperty("note");
+  });
+});
+
+describe("callsFutureAgiGateway", () => {
+  const ownServer = { OMEGA_MODEL_BASE_URL: "http://127.0.0.1:9/v1", OMEGA_MODEL_API_KEY: "own" };
+  const gateway = (rest: Partial<ModelProvider> = {}): ModelProvider => ({
+    id: "m1",
+    supports: ["text"],
+    route: { providerId: "gateway", endpointId: "chat-completions", modelId: "m1" },
+    generate: () => Promise.resolve(response),
+    ...rest,
+  });
+
+  it("knows a managed provider and a declared route, whatever the settings say", () => {
+    expect(callsFutureAgiGateway(gateway({ billingSource: "managed" }), ownServer)).toBe(true);
+    const declared = gateway();
+    declareFutureAgiRoute(declared.route!);
+    expect(callsFutureAgiGateway(declared, ownServer)).toBe(true);
+  });
+
+  it("reads the settings for any other gateway route", () => {
+    expect(callsFutureAgiGateway(gateway(), ownServer)).toBe(false);
+    expect(callsFutureAgiGateway(gateway(), {})).toBe(true);
+    const direct = { providerId: "openai", endpointId: "chat-completions", modelId: "m1" };
+    expect(callsFutureAgiGateway(gateway({ route: direct }), {})).toBe(false);
   });
 });
 
