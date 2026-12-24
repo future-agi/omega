@@ -1019,8 +1019,16 @@ export class ShellFolders {
   private async isThere(folder: string): Promise<boolean | undefined> {
     if (this.disk.onHost === undefined)
       return lookupSpelling(folder) === undefined ? undefined : this.isFolder(folder);
-    const onHost = await this.disk.onHost(folder);
+    const onHost =
+      (await this.disk.onHost(folder)) ?? (await this.disk.onHost(this.byGivenName(folder)));
     return onHost === undefined ? undefined : this.isFolder(onHost);
+  }
+
+  /** The line's own folder may have two names, one of them through a link. A container knows what is below it by the given one. */
+  private byGivenName(folder: string): string {
+    const [given = folder, ...others] = this.first;
+    const name = others.find((each) => folder === each || folder.startsWith(each + path.sep));
+    return name === undefined ? folder : given + folder.slice(name.length);
   }
 
   private isFolder(folder: string): boolean {
