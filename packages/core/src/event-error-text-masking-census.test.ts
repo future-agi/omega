@@ -901,8 +901,8 @@ describe("event error text masking census", () => {
     coreWriters = scanErrorWriters(coreSources);
   }, 120_000); // whole-tree TypeScript scan across packages/core/src; vitest default timeout is 5 s
 
-  it("counts all 36 maskedEventErrorText sites in core production sources", () => {
-    expect(MASKED_EVENT_ERROR_TEXT_SITES.reduce((sum, entry) => sum + entry.count, 0)).toBe(36);
+  it("counts all 37 maskedEventErrorText sites in core production sources", () => {
+    expect(MASKED_EVENT_ERROR_TEXT_SITES.reduce((sum, entry) => sum + entry.count, 0)).toBe(37);
     const mismatches = diffMaskedCallSites(scanMaskedEventErrorTextSites(coreSources));
     expect(mismatches, `maskedEventErrorText site drift:\n${mismatches.join("\n")}`).toEqual([]);
   });
