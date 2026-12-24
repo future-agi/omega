@@ -1,6 +1,6 @@
 import { Box, Text, useStdout } from "ink";
 import {
-  SLASH_CORE_TIER,
+  localizedSlashCoreTier,
   slashDiscoveryFlowGuide,
   slashDiscoveryHasCommandCenter,
   slashDiscoveryMenuGroup,
@@ -15,15 +15,20 @@ import {
 import { buildSlashCommandPreview, slashCommandArgumentHint, type SlashCommandPreviewRow } from "../slash-command-preview.js";
 import { SlashCommandPreviewPanel, slashCommandPreviewPanelRows } from "./SlashCommandPreviewPanel.js";
 import { fuzzyMatch, prefixPositions, recencyOf } from "../slash-fuzzy.js";
+import { SLASH_LISTED_AFTER_1_9_0, SLASH_NAMES_THAT_RAN_ANOTHER } from "../slash-newer-commands.js";
 import { slashArgChoices } from "../slash-args.js";
 import type { TuiTheme } from "../theme.js";
 import type { WithTheme } from "../types.js";
+import { tuiSlashCommandSummary } from "../slash.js";
 import type { ReactNode } from "react";
 
 /** A slash command as shown in the menu. */
 export interface SlashMenuEntry {
   readonly name: string;
   readonly summary: string;
+  readonly source?: "builtin" | "project" | "own";
+  /** The row `/omega:pr` is found by `/pr` too. */
+  readonly builtinName?: string;
   readonly aliases?: readonly string[];
   readonly usage?: string;
   readonly acceptsArgs?: boolean;
@@ -61,6 +66,8 @@ export type SlashMatchKind = "exact" | "prefix" | "alias" | "fuzzy" | "semantic"
 export interface SlashFilterOptions {
   /** Recent use per command token (`slashRecency` over the composer history). Empty ⇒ the catalog order. */
   readonly recency?: ReadonlyMap<string, number>;
+  /** Optional locale override for deterministic hosts and tests; otherwise the process locale is used. */
+  readonly locale?: string;
 }
 
 /** Max rows shown at once; extra matches collapse into a "… N more" hint. */
@@ -197,7 +204,7 @@ export function filterSlashEntries(
   }
   const token = value.toLowerCase();
   if (token === "/") {
-    return bareSlashEntries(entries, options.recency);
+    return bareSlashEntries(entries, options.recency, options.locale);
   }
   const query = token.slice(1);
   interface Scored {
@@ -213,13 +220,14 @@ export function filterSlashEntries(
     if (entry.isAlias === true) {
       return; // canonical entries match through their aliases list instead
     }
-    const name = entry.name.toLowerCase();
+    const name = (token.startsWith("/omega") ? entry.name : entry.builtinName ?? entry.name).toLowerCase();
+    const shift = entry.name.length - name.length;
     const recency = recencyOf(options.recency, entry);
     const push = (tier: number, matchKind: SlashMatchKind, matchPositions: readonly number[], fuzzy = 0): void => {
       scored.push({ entry: { ...entry, matchKind, matchPositions }, tier, fuzzy, recency, index });
     };
     if (name.startsWith(token)) {
-      push(name === token ? 0 : 1, name === token ? "exact" : "prefix", prefixPositions(query.length, 1));
+      push(name === token ? 0 : 1, name === token ? "exact" : "prefix", prefixPositions(query.length, 1 + shift));
       return;
     }
     if ((entry.aliases ?? []).some((alias) => alias.toLowerCase().startsWith(token))) {
@@ -228,7 +236,7 @@ export function filterSlashEntries(
     }
     const byName = name.startsWith("/") ? fuzzyMatch(query, name.slice(1)) : undefined;
     if (byName !== undefined) {
-      push(3, "fuzzy", byName.positions.map((position) => position + 1), byName.score);
+      push(3, "fuzzy", byName.positions.map((position) => position + 1 + shift), byName.score);
       return;
     }
     const byAlias = (entry.aliases ?? [])
@@ -251,20 +259,28 @@ export function filterSlashEntries(
   // `/handoff` ("continuation" / "someone else can continue it") — the salvage hint is a first-class verb.
   const hasExactNameMatch = scored.some((item) => item.tier === 0);
   const hasNameMatch = scored.some((item) => item.tier <= 2);
+  const own = scored.some((item) => item.tier === 0 && item.entry.source === "own");
+  const ranBefore = own ? undefined : SLASH_NAMES_THAT_RAN_ANOTHER.get(token);
+  // Letters that fit an older command keep running it: a newer one stands behind, however well it fits.
+  const age = (item: Scored): number =>
+    item.tier === 0
+      ? own && item.entry.source !== "own" ? 1 : 0
+      : (item.tier === 4 ? 3 : 1) + (SLASH_LISTED_AFTER_1_9_0.has(item.entry.builtinName ?? item.entry.name) ? 1 : 0);
   const matches = (hasExactNameMatch
-    ? scored.filter((item) => item.tier === 0)
+    ? scored.filter((item) => item.tier === 0 || item.entry.name === ranBefore)
     : hasNameMatch
       ? scored.filter((item) => item.tier <= 2)
       : scored)
     .sort((a, b) =>
-      a.tier - b.tier
+      age(a) - age(b)
+      || a.tier - b.tier
       || b.fuzzy - a.fuzzy
       || b.recency - a.recency
       || slashDiscoveryRank(a.entry) - slashDiscoveryRank(b.entry)
       || a.index - b.index)
     .map((item) => item.entry);
   const visible = matches.filter((entry) =>
-    slashDiscoveryVisibility(entry) !== "advanced" || entry.name.toLowerCase() === token
+    slashDiscoveryVisibility(entry) !== "advanced" || (entry.builtinName ?? entry.name).toLowerCase() === token
   );
   return visible.length > 0 ? visible : matches;
 }
@@ -276,14 +292,18 @@ export const SLASH_MENU_RECENT_MAX = 3;
  * The curated bare-"/" view: the commands the user ran most recently (up to {@link SLASH_MENU_RECENT_MAX}),
  * then the core tier, ranked, plus the count of commands held back.
  */
-function bareSlashEntries(entries: readonly SlashMenuEntry[], recency?: ReadonlyMap<string, number>): SlashMenuEntryList {
+function bareSlashEntries(
+  entries: readonly SlashMenuEntry[],
+  recency?: ReadonlyMap<string, number>,
+  locale?: string,
+): SlashMenuEntryList {
   if (!slashDiscoveryHasCommandCenter(entries)) {
     // A small local picker (not the real catalog): list it whole, minus alias stubs.
     return entries.filter((entry) => entry.isAlias !== true);
   }
   const byName = new Map(entries.filter((entry) => entry.isAlias !== true).map((entry) => [entry.name.toLowerCase(), entry]));
   const core: SlashMenuEntry[] = [];
-  for (const { token, summary } of SLASH_CORE_TIER) {
+  for (const { token, summary } of localizedSlashCoreTier(locale)) {
     const entry = byName.get(token);
     if (entry !== undefined) {
       core.push({ ...entry, summary, coreTier: true, matchKind: "browse" });
@@ -626,7 +646,7 @@ export function SlashMenu({ theme, entries, selected, columns, maxRows, tabEntri
         const hint = hintWidth > 0 ? truncateToWidth(hints[i] ?? "", hintWidth).padEnd(hintWidth) : "";
         // Budget the one-line summary against what remains of the row; never let it wrap.
         const used = 2 + nameWidth + (hintWidth > 0 ? 1 + hintWidth : 0) + (quickPick !== undefined ? 2 + String(quickPick).length : 0) + 2;
-        const summary = truncateToWidth(`${entry.recent === true ? "recent · " : ""}${entry.summary}`, innerWidth - used);
+        const summary = truncateToWidth(`${entry.recent === true ? "recent · " : ""}${tuiSlashCommandSummary(entry)}`, innerWidth - used);
         return (
           <Box key={entry.name}>
             <Text wrap="truncate" color={active ? theme.accentBright : theme.dim}>{active ? "▸ " : "  "}</Text>

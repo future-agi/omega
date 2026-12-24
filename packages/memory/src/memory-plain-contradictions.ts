@@ -249,7 +249,7 @@ export function extractPlainClaim(record: Pick<MemoryRecord, "content" | "metada
     }
   }
 
-  const trimmed = normalizeWhitespace(record.content).replace(/[.!?]+$/, "");
+  const trimmed = normalizeWhitespace(record.content).replace(/(?<![.!?])[.!?]+$/, "");
   if (trimmed.length === 0) {
     return undefined;
   }

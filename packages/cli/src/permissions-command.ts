@@ -283,12 +283,12 @@ function printPermissionRequestQueue(input: {
     `Requests: ${input.permissions.length}`,
     ...input.permissions.map(
       (permission) =>
-        `- ${permission.id} status=${permission.status} tool=${permission.toolName} run=${permission.runId} session=${permission.sessionId}\n  ${permission.reason}\n  permissions=${permission.permissions.map((item) => item.id).join(",") || "tool-approval"}` +
+        `${printableName(`- ${permission.id} status=${permission.status} tool=${permission.toolName} run=${permission.runId} session=${permission.sessionId}`)}\n  ${consentText(storedTextLine(permission.reason), 1000)}\n  permissions=${printableName(permission.permissions.map((item) => item.id).join(",")) || "tool-approval"}` +
         // Later calls folded into this request: approving it grants each of them too.
-        (permission.callers ?? []).map((caller) => `\n  also for ${describeCaller(caller)}`).join("")
+        (permission.callers ?? []).map((caller) => `\n  also for ${printableName(describeCaller(caller))}`).join("")
     )
   ];
-  process.stdout.write(`${lines.join("\n")}\n`);
+  process.stdout.write(`${wrapOutside(lines.join("\n"), terminalColumns())}\n`);
 }
 
 function printPermissionGrantList(input: {
@@ -309,10 +309,10 @@ function printPermissionGrantList(input: {
     `Grants: ${input.grants.length}`,
     ...input.grants.map(
       (grant) =>
-        `- ${grant.id} status=${grant.status} tool=${grant.toolName} duration=${grant.duration} session=${grant.sessionId} request=${grant.requestId}`
+        printableName(`- ${grant.id} status=${grant.status} tool=${grant.toolName} duration=${grant.duration} session=${grant.sessionId} request=${grant.requestId}`)
     )
   ];
-  process.stdout.write(`${lines.join("\n")}\n`);
+  process.stdout.write(`${wrapOutside(lines.join("\n"), terminalColumns())}\n`);
 }
 
 function printPermissionDecision(input: {
@@ -334,13 +334,13 @@ function printPermissionDecision(input: {
     `Status: ${input.result.request.status}`,
     `Tool: ${input.result.request.toolName}`,
     ...(input.result.request.callers ?? []).map((caller) => `Also for: ${describeCaller(caller)}`),
-    `Reason: ${input.result.request.decisionReason ?? input.result.request.reason}`,
+    `Reason: ${storedTextLine(input.result.request.decisionReason ?? input.result.request.reason)}`,
     // Printed only for an approval that changes what the grant does, so a plain approval reads as before.
     ...grantArgumentLines(input.result.grants),
     `Grants: ${input.result.grants.length}`,
     `Store: ${input.path}`
   ];
-  process.stdout.write(`${lines.join("\n")}\n`);
+  process.stdout.write(`${outsideLines(lines)}\n`);
 }
 
 /**
@@ -465,13 +465,13 @@ async function decideWatchedPermissionPrompt(
     process.stdout.write("No permission request id found; skipping decision.\n");
     return;
   }
-  const answer = (await readline.question(`Approve ${permissionId}? [y/N/s] `)).trim().toLowerCase();
+  const answer = (await readline.question(`Approve ${consentText(permissionId, CONSENT_NAME_MAX)}? [y/N/s] `)).trim().toLowerCase();
   if (answer !== "y" && answer !== "yes" && answer !== "n" && answer !== "no") {
-    process.stdout.write(`Skipped ${permissionId}.\n`);
+    process.stdout.write(`Skipped ${printableName(permissionId)}.\n`);
     return;
   }
   const approved = answer === "y" || answer === "yes";
-  const response = await postServerJson(serverUrl, `/tool-permissions/${encodeURIComponent(permissionId)}/decision`, {
+  const response = await postServerJson(serverUrl, `/tool-permissions/${pathSegment(permissionId)}/decision`, {
     approved,
     reviewerId: "omega-permissions-watch",
     reason: approved ? "Approved from omega permissions watch." : "Rejected from omega permissions watch.",
@@ -596,6 +596,7 @@ function matchPatternsFlag(args: string[]): { readonly given: boolean; readonly 
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, are unchanged.
 import { environmentVariableNameForMessage } from "./environment-variable-name.js";
 import type { PermissionMatchPatterns } from "@omega/core";
+import { pathSegment } from "./path-segment.js";
 
 /**
  * The `omega permissions` entry the CLI dispatches to: {@link permissionsCommand}, plus `trust-directory status`, the
@@ -608,3 +609,15 @@ export async function permissionsCliCommand(args: string[]): Promise<number> {
   }
   return permissionsCommand(args);
 }
+
+/**
+ * A reason read back from the permission store, as one printable line: it can carry text a tool's server chose, and the
+ * terminal must show it as text (no escape sequences, no extra lines that read like another request's fields).
+ */
+function storedTextLine(value: string): string {
+  return replaceControlCharsWithSpaces(sanitizeExternalTerminalText(value)).replace(/\s+/gu, " ").trim();
+}
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { CONSENT_NAME_MAX, consentText, outsideLines, printableName, terminalColumns, wrapOutside } from "./consent-text.js";
+import { replaceControlCharsWithSpaces, sanitizeExternalTerminalText } from "./chat/terminal-text-sanitizer.js";

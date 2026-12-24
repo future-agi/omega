@@ -25,9 +25,12 @@ export function readTextFileSync(file: string | number): string {
 }
 
 /** JSON.parse with a SyntaxError that says where to look and what to change, and never quotes the text: it can hold a key. */
-export function parseJsonText(text: string): unknown {
+export function parseJsonText(
+  text: string,
+  reviver?: (key: string, value: unknown) => unknown,
+): unknown {
   try {
-    return JSON.parse(text) as unknown;
+    return JSON.parse(text, reviver) as unknown;
   } catch {
     throw new SyntaxError(jsonSyntaxReason(text));
   }
@@ -143,4 +146,13 @@ function firstProblem(text: string): { readonly at: number; readonly wants: Want
     skipSpace();
   }
   return { at, wants };
+}
+
+/** The byte order mark at the start of a file, which `decodeTextFile` leaves out. */
+export function byteOrderMark(bytes: Buffer): "utf8" | "utf16" | undefined {
+  if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) return "utf8";
+  const [first, second] = bytes;
+  return (first === 0xff && second === 0xfe) || (first === 0xfe && second === 0xff)
+    ? "utf16"
+    : undefined;
 }

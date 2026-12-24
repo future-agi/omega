@@ -73,7 +73,6 @@ function structuredValue(entry: ModelProviderDefault): Record<string, unknown> {
     case "promptCacheTtl": return { ttl: entry.value };
     case "contextManagement": return { edits: list };
     case "reasoningSummary": return { mode: entry.value };
-    case "serviceTier": return { tier: entry.value };
     default: return { value: entry.value };
   }
 }
@@ -113,8 +112,7 @@ const LABELS: Readonly<Record<string, string>> = {
   serverTools: "Server tools",
   promptCacheTtl: "Prompt-cache TTL",
   contextManagement: "Context management",
-  reasoningSummary: "Reasoning summary",
-  serviceTier: "Service tier"
+  reasoningSummary: "Reasoning summary"
 };
 
 /** The text lines: one per default with its cost and its off switch, or `Provider defaults: none`. */

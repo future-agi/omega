@@ -201,7 +201,7 @@ describe("a fault in the full-screen chat, started the usual way", () => {
 
   it("does not count its own terminal going away", async () => {
     const run = await chatWithFault("ownTerminal");
-    expect(run.code).toBe(0); // a chat whose terminal is gone ends quietly
+    expect(run.code).toBe(0); // the chat ends like after /exit when nobody can read it any more
     expect(run.events).toEqual([]);
   }, 120_000);
 

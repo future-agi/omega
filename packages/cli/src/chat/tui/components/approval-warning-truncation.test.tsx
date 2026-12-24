@@ -1,6 +1,7 @@
 import { cleanup, render } from "ink-testing-library";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApprovalOverlay } from "./ApprovalOverlay.js";
+import { ownPromptTime } from "../prompt-ready.test-helper.js";
 import * as layout from "./approval-card-layout.js";
 import { defaultTuiTheme } from "../theme.js";
 import type { TuiApprovalRequest } from "../types.js";
@@ -15,12 +16,13 @@ const rowsOf = (frame: string): string[] => frame
 const prose = (frame: string) => rowsOf(frame).join(" ").replace(/\s+/gu, " ");
 
 beforeEach(() => {
+  ownPromptTime();
   vi.stubEnv("OMEGA_OFFLINE", "1");
   vi.stubEnv("NO_COLOR", "1");
   vi.stubEnv("FORCE_COLOR", undefined);
   vi.stubGlobal("fetch", async () => { throw new Error("ASWT: network forbidden"); });
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 // The first eleven source rows are known without consulting the layout planner.
 // One warning originates in the very twelfth row that the cap must displace;
@@ -172,16 +174,15 @@ describe("warning-plus-truncation retains disclosure before consent", () => {
 
     it(`ASWT-PAGES-${probe.id}: c2.4 every safe byte is reachable with removal disclosure on every page before a full-command grant`, async () => {
       const input = fixture(probe);
-      // Independent fixture oracle: the pinned sanitizer drops U+202E but keeps
-      // U+200B. Drop only that known removed code point, not arbitrary hidden text.
-      const safeCommand = probe.point === 0x202e ? input.command.split(input.point).join("") : input.command;
-      expect(Buffer.byteLength(safeCommand, "utf8")).toBe(probe.point === 0x202e ? 959 : 962);
+      // Both hidden characters are written out as codes, so every byte of the command can be read.
+      const safeCommand = input.command;
+      expect(Buffer.byteLength(safeCommand, "utf8")).toBe(962);
       const onDecide = vi.fn();
       const view = render(<ApprovalOverlay theme={defaultTuiTheme} request={request(input.command)}
         columns={100} rows={40} onDecide={onDecide} />);
       try {
         await pause();
-        vi.spyOn(Date, "now").mockReturnValue(Date.now() + 2_000);
+        vi.advanceTimersByTime(2_000);
         view.stdin.write("1"); await pause();
         expect(onDecide).not.toHaveBeenCalled();
         expect(prose(view.lastFrame() ?? "")).toContain(WARNING);
@@ -215,7 +216,7 @@ describe("warning-plus-truncation retains disclosure before consent", () => {
         columns={100} rows={40} onDecide={onDecide} />);
       try {
         await pause();
-        vi.spyOn(Date, "now").mockReturnValue(Date.now() + 2_000);
+        vi.advanceTimersByTime(2_000);
         // A shortcut may not bypass the still-unseen command tail.
         view.stdin.write("1"); await pause();
         expect(onDecide).not.toHaveBeenCalled();
@@ -256,7 +257,7 @@ describe("warning-plus-truncation retains disclosure before consent", () => {
     const view = render(card(40));
     try {
       await pause();
-      vi.spyOn(Date, "now").mockReturnValue(Date.now() + 2_000);
+      vi.advanceTimersByTime(2_000);
       await readEveryPage(view, onDecide, 40);
       view.stdin.write(CTRL_O); await pause();
       expect(lastPlan(plans).paintFits).toBe(true);
@@ -282,6 +283,38 @@ describe("warning-plus-truncation retains disclosure before consent", () => {
       view.stdin.write("1"); await pause();
       expect(onDecide).toHaveBeenCalledTimes(1);
       expect(onDecide).toHaveBeenCalledWith("once");
+    } finally { view.unmount(); }
+  });
+});
+describe("a command with tabs", () => {
+  it("counts the real command's bytes, and shows every line in the full view before a grant", async () => {
+    const lines = Array.from({ length: 60 }, (_, i) => `\t/bin/echo t${String(i).padStart(4, "0")}\t# step`);
+    const command = lines.join("\n");
+    const total = Buffer.byteLength(command, "utf8");
+    const hiddenBytes = total - Buffer.byteLength(lines.slice(0, 11).join("\n"), "utf8");
+    const drawn = lines.map((line) => line.replaceAll("\t", "  "));
+    const onDecide = vi.fn();
+    const view = render(<ApprovalOverlay theme={defaultTuiTheme} request={request(command)} columns={100} rows={40} onDecide={onDecide} />);
+    const body = (): string[] => (view.lastFrame() ?? "").split("\n").map((row) => row.replace(/^║ ?| *║$/gu, ""));
+    try {
+      await pause();
+      vi.advanceTimersByTime(2_000);
+      const card = prose(view.lastFrame() ?? "");
+      expect(card).toContain("… +49 more lines");
+      expect(card).toContain(`${hiddenBytes.toLocaleString("en-US")} more bytes not shown (the command is ${total.toLocaleString("en-US")} bytes)`);
+      expect(body().filter((row) => row.includes("/bin/echo")).map((row) => row.trim())).toEqual(drawn.slice(0, 11).map((row) => row.trim()));
+      view.stdin.write(CTRL_O); await pause();
+      const seen = new Set<string>();
+      for (let page = 0; page < 20 && seen.size < 60; page += 1) {
+        for (const row of body()) if (row.includes("/bin/echo")) seen.add(row.trim());
+        view.stdin.write(" "); await pause();
+      }
+      expect([...seen]).toEqual(drawn.map((row) => row.trim()));
+      expect(onDecide).not.toHaveBeenCalled();
+      view.stdin.write(CTRL_O); await pause();
+      view.stdin.write(`${ESC}[B`); await pause();
+      view.stdin.write("\r"); await pause();
+      expect(onDecide.mock.calls).toEqual([["once"]]);
     } finally { view.unmount(); }
   });
 });

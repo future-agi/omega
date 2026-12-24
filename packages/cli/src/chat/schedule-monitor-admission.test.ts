@@ -104,6 +104,27 @@ describe("admitScheduleTrigger — at creation", () => {
   });
 });
 
+describe("a monitor whose line sets PATH", () => {
+  const line = "export PATH=./bin:$PATH && ls";
+  it("is asked about where a person can answer, and created unasked where nobody can", async () => {
+    const { asked, confirm } = asker(true);
+    await admitScheduleTrigger(monitor(line), { inspect: inspect(), confirm }, "operator");
+    expect(asked.map((card) => card.factor)).toEqual(["env_command_injection"]);
+    await admitScheduleTrigger(monitor(line), { inspect: inspect(), confirm, isConfined: true }, "operator");
+    expect(asked).toHaveLength(1); // in a kernel sandbox it asks nothing
+    const unasked = await admitScheduleTrigger(monitor(line), { inspect: inspect(), confirm: undefined }, "model");
+    expect(confirmedOf(unasked)).toEqual([]);
+  });
+
+  it("keeps running at a tick, also when an earlier version stored it", async () => {
+    for (const command of [line, "env PATH=./bin:$PATH ls", "PATH=$PATH:./x ls"])
+      expect(await checkMonitorTick({ kind: "command", command }, inspect()), command).toEqual({ run: true });
+    const both = await admitScheduleTrigger(monitor("PATH=./bin:$PATH git push --force origin main"), { inspect: inspect(), confirm: asker(true).confirm }, "operator");
+    if (both.kind !== "monitor" || both.check.kind !== "command") throw new Error("unreachable");
+    expect(await checkMonitorTick(both.check, inspect())).toEqual({ run: true });
+  });
+});
+
 describe("checkMonitorTick — every tick", () => {
   it("runs a monitor whose verdict is unchanged, including one whose factor the operator confirmed", async () => {
     expect(await checkMonitorTick({ kind: "command", command: "test -f out.json", confirmed: [] }, inspect())).toEqual({ run: true });

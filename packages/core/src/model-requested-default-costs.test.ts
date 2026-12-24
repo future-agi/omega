@@ -35,12 +35,12 @@ function reportedCosts(provider: ModelProvider, agent: AgentSpec): Record<string
 }
 
 describe("model.requested appliedDefaults.costs", () => {
-  it("OpenAI with a reasoning effort: the reasoning summary and the priority tier, in the report's words", async () => {
+  it("OpenAI with a reasoning effort: the reasoning summary, in the report's words", async () => {
     const provider = createProviderFromModel("openai:o4-mini", { apiKey: "test-fake-key", retry: false, env: {}, fetch: (async () => Response.json(OPENAI_DONE)) as unknown as typeof fetch });
     const agent: AgentSpec = { id: "solver", name: "Solver", instructions: "Answer briefly.", model: "openai:o4-mini", tools: [] };
     const applied = await appliedDefaults(provider, agent, "low");
     const reported = reportedCosts(provider, agent);
-    expect(applied.costs).toEqual({ reasoningSummary: reported.reasoningSummary, serviceTier: reported.serviceTier });
+    expect(applied.costs).toEqual({ reasoningSummary: reported.reasoningSummary });
     expect(reported.reasoningSummary).toBe("A little more output text");
   });
 
@@ -70,7 +70,7 @@ describe("one cost source", () => {
     // The server-tools row is joined from one clause per tool, so it is not written whole anywhere.
     const rows = docs.slice(start + 2).filter((line) => line.startsWith("|")).map((line) => line.split(" | "));
     const costs = rows.filter((cells) => !cells[0]!.includes("server tools")).map((cells) => cells[2]!);
-    expect(costs.length).toBeGreaterThanOrEqual(4);
+    expect(costs.length).toBeGreaterThanOrEqual(3);
     const dir = new URL("./", import.meta.url);
     const sources = readdirSync(dir).filter((name) => name.endsWith(".ts") && !name.includes(".test.") && !name.includes(".fixture."))
       .map((name) => readFileSync(new URL(name, dir), "utf8"));

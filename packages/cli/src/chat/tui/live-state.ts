@@ -10,7 +10,7 @@ import { useRef, useState } from "react";
  * query and the vim mode are all folded once per keypress too.
  *
  * `read()` is authoritative at the instant of the keypress; the first element is the painted copy
- * that render uses. Anything the handler only PAINTS (the blink, the cached directory listing) stays
+ * that render uses. Anything the handler only PAINTS (the blink, a footer note) stays
  * ordinary `useState` — the distinction is deliberate.
  *
  * T7 — this lives in its own module because the same defect class has two homes. The Composer folds

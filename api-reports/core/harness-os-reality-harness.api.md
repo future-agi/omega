@@ -459,6 +459,8 @@ type ModelCapabilitySource =
 | "builtin"
 /** models.dev ingest */
 | "catalog"
+/** context and output limits reported by the active provider account or server */
+| "provider"
 /** transport-wide default constraint */
 | "transport"
 /** endpoint constraint declared in-repo (a route forbids it) */
@@ -1081,6 +1083,9 @@ interface SandboxOutputChunk {
 }
 
 // @public
+type SandboxOutputEncoding = "utf8" | "cp437" | "cp850" | "windows-1252";
+
+// @public
 type SandboxOutputObserver = (chunk: SandboxOutputChunk) => void;
 
 // @public
@@ -1088,6 +1093,8 @@ interface SandboxPolicy {
     readonly commandAllowlist?: string[];
     readonly commandDenylist?: string[];
     readonly containerWorkspaceRoot?: string;
+    readonly dockerNetwork?: string;
+    readonly dockerSocket?: "host";
     readonly egressAllowlist?: readonly string[];
     readonly env?: Record<string, string>;
     readonly image?: string;
@@ -1095,10 +1102,12 @@ interface SandboxPolicy {
     readonly maxOutputBytes?: number;
     readonly mode: "none" | "local" | "docker" | "remote";
     readonly network?: "none" | "egress" | "full";
+    readonly outputEncoding?: SandboxOutputEncoding;
     readonly provider?: string;
     readonly root?: string;
     readonly secretEnv?: string[];
     readonly timeoutMs?: number;
+    readonly trustedCommandLines?: string[];
 }
 
 // @public

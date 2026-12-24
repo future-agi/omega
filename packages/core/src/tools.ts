@@ -357,7 +357,7 @@ export function createToolMediaAdmissionBudget(
   const maxEncodedBytes = Number.isFinite(limits.maxEncodedBytes)
     ? Math.max(0, Math.floor(limits.maxEncodedBytes))
     : 0;
-  const onEvict = options.onEvict;
+  const onEvict = options.onEvict, evictTargets = toolMediaEvictTargets(limits, maxParts, maxEncodedBytes);
   let admittedParts = 0;
   let admittedEncodedBytes = 0;
   // Replaceable reservations still held, oldest first (a Set iterates in insertion order), and their
@@ -413,10 +413,10 @@ export function createToolMediaAdmissionBudget(
         };
       }
 
-      // Releasing every replaceable reservation makes room, so release only the oldest that must go.
-      evictUntil(() =>
-        admittedParts + partCount <= maxParts && admittedEncodedBytes + encodedBytes <= maxEncodedBytes
-      );
+      // Releasing every replaceable reservation makes room: release the oldest that must go (all down to
+      // the `evictToParts` low-water mark at once when it is set and this reservation does not fit).
+      const [partsTo, bytesTo] = evictTargets(partCount, encodedBytes, nextParts, nextEncodedBytes);
+      evictUntil(() => admittedParts + partCount <= partsTo && admittedEncodedBytes + encodedBytes <= bytesTo);
       admittedParts += partCount;
       admittedEncodedBytes += encodedBytes;
       let active = true;
@@ -641,7 +641,7 @@ export class ToolRegistry {
       // Only root transport metadata is excluded; every argument comes from the inert snapshot.
       const args = Object.assign(Object.create(null), input) as JsonObject;
       delete args.callId;
-      const validation = snapshotFailed ? { valid: false, errors: [{ path: "", message: "must be acyclic JSON with dense data arrays" }] } : validateAgainstSchema(args, tool.inputSchema);
+      const validation = snapshotFailed ? { valid: false, errors: [{ path: "", message: "must be acyclic JSON with dense data arrays" }] } : validateAgainstSchema(args, checkedInputSchema(tool));
       if (!validation.valid) {
         return {
           id: inputCallId(input) ?? `${name}_invalid`,
@@ -989,7 +989,7 @@ export function annotationsToJson(annotations: ToolAnnotations): JsonObject {
 }
 
 // The name a refusal gives a tool whose own `name` only a Proxy's get trap answers. At the end so that no line above it moves (the docs cite this file by line number).
-import { notedToolSource, RegisteredToolMap } from "./registered-tool-name.js";
+import { checkedInputSchema, RegisteredToolMap, toolRegistrationSource } from "./registered-tool-name.js";
 
 import { maskedErrorText as maskedToolErrorText } from "./known-value-error-text.js";
 
@@ -1019,20 +1019,8 @@ function toolInputErrorText(tool: ToolDefinition, args: JsonObject, schemaError:
 
 const registryToolSources = new WeakMap<Map<ToolName, ToolDefinition>, Map<ToolName, string>>();
 
-function resolveToolRegistrationSource(tool: ToolDefinition): string {
-  const noted = notedToolSource(tool);
-  if (noted !== undefined) return noted;
-  const annotations = ownField(tool, "annotations");
-  const provenance = annotations != null && typeof annotations === "object" ? ownField(annotations, "provenance") : undefined;
-  if (provenance != null && typeof provenance === "object" && ownField(provenance, "kind") === "mcp") {
-    const server = ownField(provenance, "source");
-    return `mcp:${typeof server === "string" && server.length > 0 ? server : "mcp"}`;
-  }
-  return "host";
-}
-
 function assertNoCrossSourceWireCollision(tools: Map<ToolName, ToolDefinition>, tool: ToolDefinition): void {
-  const newSource = resolveToolRegistrationSource(tool);
+  const newSource = toolRegistrationSource(tool);
   const wire = toolWireBaseName(tool.name);
   let sources = registryToolSources.get(tools);
   if (sources === undefined) {
@@ -1054,4 +1042,57 @@ function assertNoCrossSourceWireCollision(tools: Map<ToolName, ToolDefinition>, 
 
 function forgetRegisteredToolSource(tools: Map<ToolName, ToolDefinition>, name: ToolName): void {
   registryToolSources.get(tools)?.delete(name);
+}
+
+// Declared last so the lines above keep their numbers (docs cite them).
+
+export interface ToolMediaAdmissionLimits {
+  /**
+   * Opt-in batched eviction: a reservation that does not fit releases the oldest replaceable
+   * reservations until at most this many parts, and the same share of `maxEncodedBytes`, stay held
+   * besides the new emission. Left out, it releases only what it needs, one at a time.
+   *
+   * Without it, once the budget is full every new screenshot moves one old one out, so an early
+   * message changes before every request and the provider's cached prompt prefix is lost on each
+   * call. With it, the prefix changes once per batch (the byte mark is `evictToParts / maxParts` of
+   * `maxEncodedBytes`, so large screenshots that fill the bytes first are batched too). With
+   * 16 parts and `evictToParts: 8`, a one-image screenshot tool holds 9 to 16 screenshots and evicts
+   * 8 at a time, once every 8 calls. A call whose media is 4 parts (a browser screenshot with its
+   * full-page context image, each after its text label) evicts on every second call instead, and one
+   * of 2 parts on every fourth.
+   *
+   * - The budget still evicts only when a reservation does not fit, so it never releases media while
+   *   there is room, and the new emission always stays.
+   * - The mark counts every held part, including media that cannot be evicted. When those alone reach
+   *   it, each overflow releases every older replaceable reservation.
+   * - With 0, each eviction keeps only the new emission; the view then refills to `maxParts`. Calls
+   *   of one step can evict each other's media unseen, so keep the mark at least what one step emits.
+   * - The model sees fewer media between batches (9 to 16 screenshots instead of 16 in the example).
+   *
+   * A whole number from 0 to `maxParts`: {@link createToolMediaAdmissionBudget} clamps a finite value
+   * into that range and treats a value that is not a finite number as unset; the runtime's
+   * `toolMediaBudget` option refuses one outside it.
+   */
+  readonly evictToParts?: number;
+}
+
+/**
+ * The part and byte totals (the new emission included) that eviction for one reservation releases
+ * down to: the ceilings, or the `evictToParts` low-water mark when it is set and the reservation
+ * would take the budget over either ceiling.
+ */
+function toolMediaEvictTargets(
+  limits: ToolMediaAdmissionLimits,
+  maxParts: number,
+  maxEncodedBytes: number,
+): (partCount: number, encodedBytes: number, nextParts: number, nextEncodedBytes: number) => readonly [number, number] {
+  const ceilings = [maxParts, maxEncodedBytes] as const;
+  const value = limits.evictToParts;
+  if (typeof value !== "number" || !Number.isFinite(value)) return () => ceilings;
+  const lowParts = Math.min(maxParts, Math.max(0, Math.floor(value)));
+  const lowBytes = maxParts === 0 ? 0 : Math.floor(maxEncodedBytes * (lowParts / maxParts));
+  return (partCount, encodedBytes, nextParts, nextEncodedBytes) =>
+    nextParts <= maxParts && nextEncodedBytes <= maxEncodedBytes
+      ? ceilings
+      : [Math.min(maxParts, lowParts + partCount), Math.min(maxEncodedBytes, lowBytes + encodedBytes)];
 }

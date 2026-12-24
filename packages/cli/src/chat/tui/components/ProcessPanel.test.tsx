@@ -24,6 +24,22 @@ describe("ProcessPanel (Phase U — pure consumer of process-registry)", () => {
     expect(frame).toContain("5 total");
   });
 
+  it("renders main CPU, RSS, and disk use when a resource sample is available", () => {
+    const frame = render(
+      <ProcessPanel
+        theme={defaultTuiTheme}
+        processes={SAMPLE}
+        resources={{
+          cpuPercent: 12.34,
+          rssBytes: 64 * 1024 * 1024,
+          diskUsedBytes: 40 * 1024 ** 3,
+          diskTotalBytes: 100 * 1024 ** 3
+        }}
+      />
+    ).lastFrame() ?? "";
+    expect(frame).toContain("main · CPU 12.3% · RSS 64 MB · disk 40.0% (40 GB/100 GB)");
+  });
+
   it("renders a row per process with its label and kind tag", () => {
     const frame = render(<ProcessPanel theme={defaultTuiTheme} processes={SAMPLE} />).lastFrame() ?? "";
     expect(frame).toContain("write integration tests");
@@ -97,7 +113,8 @@ describe("processPanelKeyAction — the destructive keys need the BARE key", () 
     expect(processPanelKeyAction("c", { ctrl: true })).toEqual({ kind: "close" });
     expect(processPanelKeyAction("", { escape: true })).toEqual({ kind: "close" });
   });
-  it("Ctrl-K / Meta-K / Meta-C do nothing; bare k and c cancel the selected row", () => {
+  it("Enter follows the selected row and modified destructive keys stay inert", () => {
+    expect(processPanelKeyAction("", { return: true })).toEqual({ kind: "followSelected" });
     expect(processPanelKeyAction("k", { ctrl: true })).toEqual({ kind: "noop" });
     expect(processPanelKeyAction("k", { meta: true })).toEqual({ kind: "noop" });
     expect(processPanelKeyAction("c", { meta: true })).toEqual({ kind: "noop" });

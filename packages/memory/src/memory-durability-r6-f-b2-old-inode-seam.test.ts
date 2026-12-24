@@ -15,8 +15,9 @@ import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 const inject = vi.hoisted(() => ({ watch: "", linkName: "", op: "" as "" | "unlink" | "rename", done: false }));
 vi.mock("node:fs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs")>();
+  const { storePathOf } = await import("./held-directory.test-support.js");
   const before = (op: "unlink" | "rename", target: unknown): void => {
-    if (inject.done || inject.op !== op || inject.watch === "" || String(target) !== inject.watch) return;
+    if (inject.done || inject.op !== op || inject.watch === "" || storePathOf(target) !== inject.watch) return;
     inject.done = true;
     actual.linkSync(inject.watch, inject.linkName);
   };
@@ -29,11 +30,12 @@ vi.mock("node:fs", async (importOriginal) => {
 });
 vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();
+  const { storePathOf } = await import("./held-directory.test-support.js");
   const fs = await vi.importActual<typeof import("node:fs")>("node:fs");
   const wrapped = {
     ...actual,
     rename: async (from: Parameters<typeof actual.rename>[0], to: Parameters<typeof actual.rename>[1]) => {
-      if (!inject.done && inject.op === "rename" && inject.watch !== "" && String(to) === inject.watch) { inject.done = true; fs.linkSync(inject.watch, inject.linkName); }
+      if (!inject.done && inject.op === "rename" && inject.watch !== "" && storePathOf(to) === inject.watch) { inject.done = true; fs.linkSync(inject.watch, inject.linkName); }
       return actual.rename(from, to);
     }
   };
@@ -68,7 +70,8 @@ const outcome = (receipt: Receipt) => ({ verified: receipt.verified, residual: r
 const HARDLINKED = { verified: false, residual: true, reason: "hardlinked_store_file" };
 
 describe("R6 F-B2: another name of an old sidecar or read-log inode keeps the receipt unverified", () => {
-  it("a link to the sidecar made right before the erase unlinks it (its last parked copy) gives hardlinked_store_file", async () => {
+  // Windows does not replace an open file, so the erase cannot see a name that is linked after its last look: known-issues.md, "Store-file cases an erase receipt does not report".
+  it.skipIf(process.platform === "win32")("a link to the sidecar made right before the erase unlinks it (its last parked copy) gives hardlinked_store_file", async () => {
     const at = await fresh();
     await at.store.tombstone(at.ana.id, { reason: "decay-eviction" });
     expect(readFileSync(at.sidecar, "utf8"), "the state under test: the sidecar parks Ana's text").toContain(CANARY);
@@ -79,7 +82,7 @@ describe("R6 F-B2: another name of an old sidecar or read-log inode keeps the re
     expect(outcome(receipt as Receipt)).toEqual(HARDLINKED);
   });
 
-  it("a link to the sidecar made right before the erase renames a new sidecar over it gives hardlinked_store_file", async () => {
+  it.skipIf(process.platform === "win32")("a link to the sidecar made right before the erase renames a new sidecar over it gives hardlinked_store_file", async () => {
     const at = await fresh();
     await at.store.tombstone(at.bo.id, { reason: "decay-eviction" });
     await at.store.tombstone(at.ana.id, { reason: "decay-eviction" });
@@ -111,7 +114,7 @@ describe("R6 F-B2: another name of an old sidecar or read-log inode keeps the re
     expect(outcome(receipt as Receipt)).toEqual(HARDLINKED);
   });
 
-  it("a link to the read log made right before the erase's scrub renames over it gives hardlinked_store_file", async () => {
+  it.skipIf(process.platform === "win32")("a link to the read log made right before the erase's scrub renames over it gives hardlinked_store_file", async () => {
     const at = await fresh();
     await at.store.get(at.ana.id);
     Object.assign(inject, { watch: at.readLog, linkName: path.join(at.dir, "held-reads.jsonl"), op: "rename" });

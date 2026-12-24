@@ -8,6 +8,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { chatCommand } from "../chat-command.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
 import { OmegaConnectStore, type ConnectAuthMode, type ConnectVendor } from "../connect/store.js";
+import { recordDirectoryTrustDecision } from "./directory-trust.js";
+import { createProfile, profileHome } from "./profiles.js";
 import { resolveChatStartupRuntime } from "./startup-runtime.js";
 import {
   chatRouteNamed,
@@ -16,6 +18,7 @@ import {
   storedChatChoice,
   storedChatChoiceLine,
 } from "./unnamed-model.js";
+import { createLiveTuiController } from "./tui/live-controller.js";
 
 /**
  * A provider the person signed in to, or whose key they saved, answers a plain `omega chat`: no `--backend`, no saved
@@ -178,6 +181,67 @@ describe("which saved provider a plain chat uses", () => {
     );
   });
 
+  it("a chat in a folder bound to a profile remembers the provider that answered in that profile, not in the default one", async () => {
+    const at = await setup({ groq: "apiKey", openai: "apiKey" });
+    const work = { ...at.env, OMEGA_PROFILE: "work" };
+    createProfile({ name: "work", env: at.env });
+    await new OmegaConnectStore({ dir: profileHome(work) }).setCredential({
+      vendor: "openai",
+      authMode: "apiKey",
+      secret: new RedactedSecret("fake-openai-work", "openai-test"),
+      source: "manual",
+    });
+    mkdirSync(path.join(at.workspace, ".omega"), { recursive: true });
+    writeFileSync(path.join(at.workspace, ".omega", "chat.config.json"), '{"profile":"work"}');
+    recordDirectoryTrustDecision({
+      workspaceRoot: at.workspace,
+      decision: "trusted",
+      sessionId: "fixture-trusted",
+      env: at.env,
+    });
+    // As the full screen starts: the environment names no profile.
+    const controller = createLiveTuiController({
+      args: ["--backend", "openai", "--no-memory"],
+      workspaceRoot: at.workspace,
+      io: {
+        env: at.env,
+        fetch: async (input, init) => {
+          const url = input instanceof Request ? input.url : String(input);
+          if (!url.startsWith(baseUrl)) throw new Error("only the server of this test is asked");
+          return await fetch(input, init);
+        },
+      },
+    });
+    const ignore = (): void => undefined;
+    await controller.start({
+      onMessage: ignore,
+      onStatus: ignore,
+      onStreamDelta: ignore,
+      onStreamEnd: ignore,
+      onModelOptions: ignore,
+      onThinking: ignore,
+      onTool: ignore,
+      onApproval: ignore,
+      onExit: ignore,
+    });
+    try {
+      controller.submit("say hello");
+      await expect.poll(() => asked.length, { timeout: 20_000 }).toBeGreaterThan(0);
+      await expect
+        .poll(
+          () => readChatModelMemory(work).lastVendor ?? readChatModelMemory(at.env).lastVendor,
+          {
+            timeout: 20_000,
+          },
+        )
+        .toBe("openai");
+      expect(readChatModelMemory(work).lastVendor).toBe("openai");
+      expect(readChatModelMemory(at.env).lastVendor).toBeUndefined();
+    } finally {
+      controller.stop();
+    }
+  }, 60_000);
+
   it("the memory holds names only, and only of a provider that is saved", async () => {
     const at = await setup({ groq: "apiKey" });
     await rememberChatVendor(at.env, "openai");
@@ -202,6 +266,11 @@ describe("which saved provider a plain chat uses", () => {
       expect(chatRouteNamed(args, at.env), args.join(" ")).toBe(true);
       expect(await storedChatChoice(args, at.env), args.join(" ")).toBeUndefined();
     }
+    expect(await storedChatChoice(["--backend=echo"], at.env)).toBeUndefined();
+    expect(chatRouteNamed(["--backend=echo"], at.env)).toBe(true);
+    expect(await storedChatChoice(["--backend=openai"], at.env)).toBeUndefined();
+    expect(chatRouteNamed(["--backend=groq"], at.env)).toBe(true); // read like `--backend groq`
+    expect(await storedChatChoice(["--backend=--groq"], at.env)).toBeUndefined(); // not a name, and no saved provider
     expect(await storedChatChoice([], { ...at.env, OMEGA_CHAT_LIVE: "1" })).toBeUndefined();
   });
 
@@ -323,7 +392,7 @@ describe("a saved key answers on every line-mode surface without a flag", () => 
     expect(run.out + run.err).toMatch(/omega login openai/u);
     const piped = await chat(at, [], { piped: "hello\n" });
     expect(piped.out).not.toContain("Echo:");
-    expect(piped.out).toContain("The provider refused your sign-in or key.");
+    expect(piped.err).toContain("The provider refused your sign-in or key.");
   }, 60_000);
 
   it("the start result carries the line, so the choice is said once and only when nothing named a model", async () => {

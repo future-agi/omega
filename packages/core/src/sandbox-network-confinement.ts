@@ -43,6 +43,7 @@
 import { spawnSync } from "node:child_process";
 import { accessSync, constants as fsConstants } from "node:fs";
 import { MACOS_SEATBELT_EXECUTABLE } from "./sandbox-shell-confinement.js";
+import { SEATBELT_LAUNCH_DENY_RULES } from "./sandbox-seatbelt-launch.js";
 import { parseSandboxEgressAllowlist } from "./sandbox-egress-allowlist.js";
 import { ownField } from "./own-fields.js";
 import { LINUX_COMMAND_ENV_NAME, LINUX_COMMAND_ENV_RESTORE_SCRIPT } from "./sandbox-linux-mount-confinement.js";
@@ -297,9 +298,12 @@ export function seatbeltNetworkRules(plan: SandboxNetworkConfinement, proxyPort?
   return ["(deny network-outbound)", "(deny network-inbound)"];
 }
 
-/** The seatbelt profile for a plan alone, when shell confinement is off: everything allowed but the network. */
+/**
+ * The seatbelt profile for a plan alone, when shell confinement is off: everything allowed but the network, and
+ * no app or Apple Event started outside the profile (it would have the network).
+ */
 export function seatbeltNetworkOnlyProfile(plan: SandboxNetworkConfinement, proxyPort?: number): string {
-  return ["(version 1)", "(allow default)", ...seatbeltNetworkRules(plan, proxyPort)].join("\n");
+  return ["(version 1)", "(allow default)", ...SEATBELT_LAUNCH_DENY_RULES, ...seatbeltNetworkRules(plan, proxyPort)].join("\n");
 }
 
 /**
@@ -456,7 +460,8 @@ export function setSandboxEgressNamespaceProbeForTests(probe: SandboxEgressNames
  * ending kills everything in it. Frames: type u8 (1 open, 2 data, 3 close), connection id u32, length u32, payload.
  */
 export const LINUX_EGRESS_BRIDGE_SOURCE = [
-  '"use strict";',
+  // The signal handlers come first, so that a signal between here and the command's start ends the bridge or reaches the command.
+  '"use strict"; let child; for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(signal, () => { if (child === undefined) process.exit(128 + constants.signals[signal]); child.kill(signal); });',
   'const { spawn } = require("node:child_process");',
   'const { constants } = require("node:os");',
   'const net = require("node:net");',
@@ -501,8 +506,7 @@ export const LINUX_EGRESS_BRIDGE_SOURCE = [
   "});",
   'server.on("error", (error) => fail(error.message));',
   'server.listen(Number(portText), "127.0.0.1", () => {',
-  '  const child = spawn("/bin/sh", ["-c", \'exec 3>&-; exec "$@"\', "sh", setpriv, "--no-new-privs", "--", "/bin/sh", "-c", restore, "sh", command, ...args], { stdio: "inherit", env });',
-  '  for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(signal, () => child.kill(signal));',
+  '  child = spawn("/bin/sh", ["-c", \'exec 3>&-; exec "$@"\', "sh", setpriv, "--no-new-privs", "--", "/bin/sh", "-c", restore, "sh", command, ...args], { stdio: "inherit", env });',
   '  child.on("error", (error) => { process.stderr.write(command + ": " + error.message + "\\n"); process.exit(127); });',
   '  child.on("exit", (code, signal) => { server.close(); process.exit(signal ? 128 + (constants.signals[signal] || 1) : (code === null ? 1 : code)); });',
   "});"

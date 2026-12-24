@@ -5,11 +5,11 @@
 
 Computer use for Omega agents: a sandboxed Linux desktop in Docker, operated by screenshots, mouse and keyboard, with per-action approvals, a numbered session record and human take-over.
 
-Publication receipt: `@future-agi/omega-computer-use-provider@1.9.2` at `https://registry.npmjs.org/` (2026-12-24T12:52:14.042Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+Publication receipt: `@future-agi/omega-computer-use-provider@1.9.3` at `https://registry.npmjs.org/` (2026-12-24T19:25:32.617Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
 
 ```sh
 npm config set @future-agi:registry https://registry.npmjs.org/
-npm install @future-agi/omega-computer-use-provider@1.9.2
+npm install @future-agi/omega-computer-use-provider@1.9.3
 ```
 
 ## Entry points

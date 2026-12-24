@@ -49,16 +49,21 @@ describe("modelProviderDefaults cost and reasoning summary", () => {
     expect(cost(anthropic, "serverTools")).toBe(costs.get("`web_search` and `web_fetch` server tools"));
     expect(cost(anthropic, "promptCacheTtl")).toBe(costs.get("One-hour prompt-cache TTL"));
     expect(cost(anthropic, "contextManagement")).toBe(costs.get("Context management"));
-    expect(cost(openai, "serviceTier")).toBe(costs.get("`service_tier: \"priority\"`"));
+    expect([...costs.keys()].some((row) => row.includes("service_tier"))).toBe(false);
     expect(cost(openai, "reasoningSummary")).toBe(costs.get("Reasoning summary"));
     for (const report of [anthropic, openai]) for (const entry of report?.defaults ?? []) expect(entry.cost).toMatch(/^[A-Z]/);
   });
 
   it("names the reasoning summary only for a model that reasons", () => {
     const names = (model: string) => reportOf(core.createProviderFromModel(`openai:${model}`, { apiKey: "k", fetch: fetchUnused }))?.defaults.map((entry) => entry.name);
-    expect(names("o4-mini")).toEqual(["serviceTier", "reasoningSummary"]);
-    expect(names("gpt-5-mini")).toEqual(["serviceTier", "reasoningSummary"]);
-    expect(names("gpt-4o-mini")).toEqual(["serviceTier"]);
+    expect(names("o4-mini")).toEqual(["reasoningSummary"]);
+    expect(names("gpt-5-mini")).toEqual(["reasoningSummary"]);
+    expect(names("gpt-4o-mini")).toEqual([]);
+  });
+
+  it("a tier that was asked for is not a default", () => {
+    const report = reportOf(core.createProviderFromModel("openai:o4-mini", { apiKey: "k", fetch: fetchUnused, providerDefaults: { serviceTier: "priority" } }));
+    expect(report?.defaults.map((entry) => entry.name)).toEqual(["reasoningSummary"]);
   });
 
   it("carryModelProviderDefaults gives a wrapper the defaults of the provider it wraps", () => {

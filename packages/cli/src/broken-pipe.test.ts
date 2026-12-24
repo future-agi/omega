@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { installBrokenPipeHandlers, type ErrorEventStream } from "./broken-pipe.js";
+import {
+  installBrokenPipeHandlers,
+  leaveExitToShutdown,
+  type ErrorEventStream,
+} from "./broken-pipe.js";
 
 class FakeStream implements ErrorEventStream {
   private listener: ((error: NodeJS.ErrnoException) => void) | undefined;
@@ -37,5 +41,14 @@ describe("broken pipe handlers", () => {
     const error = Object.assign(new Error("connection reset"), { code: "ECONNRESET" });
     installBrokenPipeHandlers([stream], () => undefined);
     expect(() => stream.emit(error)).toThrow(error);
+  });
+
+  it("leaves the exit to a shutdown that is under way", () => {
+    const stdout = new FakeStream();
+    const exits: number[] = [];
+    installBrokenPipeHandlers([stdout], (exitCode) => exits.push(exitCode));
+    leaveExitToShutdown();
+    stdout.emit(Object.assign(new Error("EIO"), { code: "EIO" }));
+    expect(exits).toEqual([]);
   });
 });

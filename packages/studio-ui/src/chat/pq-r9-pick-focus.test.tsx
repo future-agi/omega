@@ -4,7 +4,7 @@
 // first (router/useScreen.ts), so the chat is mounted again; focus must not be left on the page's body.
 import { act, useState, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { StudioPageRoute } from "../router/routes.js";
 import type { Navigate } from "../router/useRoute.js";
 
@@ -29,6 +29,10 @@ vi.mock("../threads/ThreadsRail.js", () => ({
     </aside>
   )
 }));
+
+// The chat's modules take seconds to load on a busy machine. That is not part of what a test here may take: the first one ran out
+// of time in its import, and the next then failed with it.
+beforeAll(async () => { await import("./ChatView.js"); }, 60_000);
 
 let root: Root | undefined;
 let host: HTMLElement | undefined;

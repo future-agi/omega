@@ -63,6 +63,32 @@ describe("active turn command queue", () => {
     expect(unsubscribeCalls).toBe(1);
   });
 
+  it("a person's own command with the name of a newer built-in is their next turn; /omega:<name> and the other built-ins run after this one", async () => {
+    const own: ChatSlashCommand<TestContext> = {
+      ...command("/pr"),
+      source: "extension",
+      run: (_line, ctx) => { ctx.pendingTurnInput = "Do my pr."; }
+    };
+    const registry = new ChatSlashRegistry<TestContext>().register(command("/pr")).register(command("/state"));
+    const ctx: TestContext = { pendingTurnInput: undefined, log: [] };
+    const queue = createChatActiveTurnCommandQueue({ io: {}, json: true, slashCtx: ctx, slashRegistry: registry, stopCommands: new Set() });
+    const cleanup = queue.attachTurnAbort(new AbortController());
+    expect(queue.onBufferedLine("/pr first"), "the built-in, while nobody has the name").toBe("consume");
+    registry.registerOwn(() => [own]);
+    expect(queue.onBufferedLine("/pr second")).toBe("queue");
+    expect(queue.onBufferedLine("/omega:pr third")).toBe("consume");
+    expect(queue.onBufferedLine("/omega:state")).toBe("consume");
+    registry.registerOwn(() => []);
+    expect(queue.onBufferedLine("/state")).toBe("consume");
+    cleanup();
+    await queue.drain();
+    expect(ctx.log).toEqual(["/pr first", "/pr third", "/state", "/state"]);
+    // The next turn: the line runs as it does when nothing else does.
+    registry.registerOwn(() => [own]);
+    await registry.dispatch("/pr second", ctx);
+    expect(ctx.pendingTurnInput).toBe("Do my pr.");
+  });
+
   it("dispatches active-turn inspect commands immediately without adding queue items", async () => {
     const registry = new ChatSlashRegistry<TestContext>().register(command("/status"));
     const ctx: TestContext = { pendingTurnInput: "stale", log: [] };

@@ -500,8 +500,8 @@
     ]
   },
   "counts": {
-    "types": 1724,
-    "fields": 13832
+    "types": 1726,
+    "fields": 13964
   },
   "types": [
     {
@@ -3261,6 +3261,7 @@
         "maxBackgroundJobs",
         "cwd",
         "loginShell",
+        "shell",
         "shellApproval",
         "editApproval",
         "multiFilePatch",
@@ -5237,6 +5238,11 @@
           "in": "packages/core/src/harness-os/sandbox-docker/types.ts"
         },
         {
+          "name": "containerRuntime",
+          "from": "ContainerSandboxProviderConfig",
+          "in": "packages/core/src/harness-os/sandbox-docker/types.ts"
+        },
+        {
           "name": "maxOutputBytes",
           "from": "ContainerSandboxProviderConfig",
           "in": "packages/core/src/harness-os/sandbox-docker/types.ts"
@@ -5308,6 +5314,7 @@
         "baseDir",
         "workspaceDeletion",
         "binaryPath",
+        "containerRuntime",
         "image",
         "network",
         "defaultTimeoutMs",
@@ -5871,12 +5878,14 @@
         "maxContentChars",
         "maxListEntries",
         "defaultTimeoutMs",
+        "shell",
         "terminalApproval",
         "fileWriteApproval",
         "fileDeleteApproval",
         "permissionController",
         "permissionEnforcement",
         "enableViewImage",
+        "pdfVisionModel",
         "terminalExecShellLines",
         "maxBinaryWriteBytes"
       ]
@@ -9085,7 +9094,32 @@
         "signal",
         "clock",
         "runId",
-        "idGen"
+        "idGen",
+        {
+          "name": "maxDepth",
+          "from": "DelegateSocietyOptions",
+          "in": "packages/core/src/delegate-society-tool.ts"
+        },
+        {
+          "name": "admissionMaxDepth",
+          "from": "DelegateSocietyOptions",
+          "in": "packages/core/src/delegate-society-tool.ts"
+        },
+        {
+          "name": "admissionMaxChildren",
+          "from": "DelegateSocietyOptions",
+          "in": "packages/core/src/delegate-society-tool.ts"
+        },
+        {
+          "name": "maxAgents",
+          "from": "DelegateSocietyOptions",
+          "in": "packages/core/src/delegate-society-tool.ts"
+        },
+        {
+          "name": "maxRoles",
+          "from": "DelegateSocietyOptions",
+          "in": "packages/core/src/delegate-society-tool.ts"
+        }
       ]
     },
     {
@@ -9735,12 +9769,27 @@
           "in": "packages/core/src/types.ts"
         },
         {
+          "name": "dockerNetwork",
+          "from": "SandboxPolicy",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "dockerSocket",
+          "from": "SandboxPolicy",
+          "in": "packages/core/src/types.ts"
+        },
+        {
           "name": "timeoutMs",
           "from": "SandboxPolicy",
           "in": "packages/core/src/types.ts"
         },
         {
           "name": "env",
+          "from": "SandboxPolicy",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "outputEncoding",
           "from": "SandboxPolicy",
           "in": "packages/core/src/types.ts"
         },
@@ -9760,6 +9809,11 @@
           "in": "packages/core/src/types.ts"
         },
         {
+          "name": "trustedCommandLines",
+          "from": "SandboxPolicy",
+          "in": "packages/core/src/types.ts"
+        },
+        {
           "name": "commandDenylist",
           "from": "SandboxPolicy",
           "in": "packages/core/src/types.ts"
@@ -9770,12 +9824,22 @@
           "in": "packages/core/src/types.ts"
         },
         {
+          "name": "unattended",
+          "from": "SandboxAttendancePolicy",
+          "in": "packages/core/src/sandbox.ts"
+        },
+        {
           "name": "antiLeak",
           "from": "LocalSandboxPolicy",
           "in": "packages/core/src/sandbox.ts"
         },
         {
           "name": "egressAllowedPorts",
+          "from": "LocalSandboxPolicy",
+          "in": "packages/core/src/sandbox.ts"
+        },
+        {
+          "name": "egressDecisionSink",
           "from": "LocalSandboxPolicy",
           "in": "packages/core/src/sandbox.ts"
         },
@@ -9810,6 +9874,11 @@
           "in": "packages/core/src/sandbox.ts"
         },
         {
+          "name": "kernelReadableProtectedIdentities",
+          "from": "LocalSandboxPolicy",
+          "in": "packages/core/src/sandbox.ts"
+        },
+        {
           "name": "confinedDeletePrograms",
           "from": "LocalSandboxPolicy",
           "in": "packages/core/src/sandbox.ts"
@@ -9820,6 +9889,7 @@
           "in": "packages/core/src/sandbox.ts"
         },
         "dockerExecutable",
+        "containerRuntime",
         "memory",
         "cpus",
         "userNamespace"
@@ -9943,6 +10013,7 @@
         "eventLogCompactionDecayAgeMs",
         "synthesizer",
         "actorId",
+        "requireUndo",
         "trigger",
         "storeFilePath",
         "stateDir",
@@ -10203,6 +10274,7 @@
         "pollIntervalMs",
         "idleTimeoutMs",
         "maxRuns",
+        "concurrency",
         "recoverStaleAfterMs",
         "metadata"
       ]
@@ -10240,7 +10312,17 @@
         "circuitBreakerRounds",
         "circuitBreakerFailureRatio",
         "now",
-        "onProgress"
+        "onProgress",
+        {
+          "name": "runLimiter",
+          "from": "ElasticSocietyOptions",
+          "in": "packages/core/src/elastic-society.ts"
+        },
+        {
+          "name": "blockReason",
+          "from": "ElasticSocietyOptions",
+          "in": "packages/core/src/elastic-society.ts"
+        }
       ]
     },
     {
@@ -11586,6 +11668,16 @@
           "name": "writeGate",
           "from": "MemoryStoreWriteGateOptions",
           "in": "packages/memory/src/stores/memory-store-write-gate.ts"
+        },
+        {
+          "name": "automaticRecordLimit",
+          "from": "MemoryAutomaticRecordOptions",
+          "in": "packages/memory/src/stores/automatic-records.ts"
+        },
+        {
+          "name": "automaticRecordLogText",
+          "from": "MemoryAutomaticRecordOptions",
+          "in": "packages/memory/src/stores/automatic-records.ts"
         }
       ]
     },
@@ -12314,6 +12406,11 @@
           "in": "packages/core/src/personal-tools.ts"
         },
         {
+          "name": "shell",
+          "from": "CorePersonalToolOptions",
+          "in": "packages/core/src/personal-tools.ts"
+        },
+        {
           "name": "terminalApproval",
           "from": "CorePersonalToolOptions",
           "in": "packages/core/src/personal-tools.ts"
@@ -12340,6 +12437,11 @@
         },
         {
           "name": "enableViewImage",
+          "from": "CorePersonalToolOptions",
+          "in": "packages/core/src/personal-tools.ts"
+        },
+        {
+          "name": "pdfVisionModel",
           "from": "CorePersonalToolOptions",
           "in": "packages/core/src/personal-tools.ts"
         },
@@ -12687,7 +12789,9 @@
       "reachedFrom": "createGatewayRunner().handle(opts) (@omega/gateway API imported by a docs example)",
       "fields": [
         "onProgress",
-        "onAdmitted"
+        "onAdmitted",
+        "confirms",
+        "again"
       ]
     },
     {
@@ -12727,7 +12831,8 @@
         "sessionKey",
         "resolveAccount",
         "onEvent",
-        "dedupeCap"
+        "dedupeCap",
+        "dedupeStore"
       ]
     },
     {
@@ -13619,6 +13724,11 @@
         },
         {
           "name": "memoryModel",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
+          "name": "toolRateLimits",
           "from": "OmegaRuntimeOptions",
           "in": "packages/core/src/runtime.ts"
         },
@@ -15918,6 +16028,8 @@
         "version",
         "bytes",
         "mimeType",
+        "declaredMimeType",
+        "detectedMimeType",
         "ref"
       ]
     },
@@ -15977,12 +16089,27 @@
           "in": "packages/core/src/types.ts"
         },
         {
+          "name": "dockerNetwork",
+          "from": "SandboxPolicy",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "dockerSocket",
+          "from": "SandboxPolicy",
+          "in": "packages/core/src/types.ts"
+        },
+        {
           "name": "timeoutMs",
           "from": "SandboxPolicy",
           "in": "packages/core/src/types.ts"
         },
         {
           "name": "env",
+          "from": "SandboxPolicy",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "outputEncoding",
           "from": "SandboxPolicy",
           "in": "packages/core/src/types.ts"
         },
@@ -16002,6 +16129,11 @@
           "in": "packages/core/src/types.ts"
         },
         {
+          "name": "trustedCommandLines",
+          "from": "SandboxPolicy",
+          "in": "packages/core/src/types.ts"
+        },
+        {
           "name": "commandDenylist",
           "from": "SandboxPolicy",
           "in": "packages/core/src/types.ts"
@@ -16011,14 +16143,21 @@
           "from": "SandboxPolicy",
           "in": "packages/core/src/types.ts"
         },
+        {
+          "name": "unattended",
+          "from": "SandboxAttendancePolicy",
+          "in": "packages/core/src/sandbox.ts"
+        },
         "antiLeak",
         "egressAllowedPorts",
+        "egressDecisionSink",
         "commandApproval",
         "commandApprover",
         "confineShell",
         "extraWritablePaths",
         "extraReadOnlyPaths",
         "kernelReadableProtectedPaths",
+        "kernelReadableProtectedIdentities",
         "confinedDeletePrograms",
         "tempDirectory"
       ]
@@ -16585,6 +16724,11 @@
           "in": "packages/core/src/harness-os/sandbox/service-types.ts"
         },
         {
+          "name": "onProgress",
+          "from": "StartServiceInput",
+          "in": "packages/core/src/harness-os/sandbox/service-types.ts"
+        },
+        {
           "name": "maxLogBytes",
           "from": "StartServiceInput",
           "in": "packages/core/src/harness-os/sandbox/service-types.ts"
@@ -16714,6 +16858,11 @@
           "in": "packages/core/src/mcp.ts"
         },
         {
+          "name": "webSocket",
+          "from": "McpHttpClientOptions",
+          "in": "packages/core/src/mcp.ts"
+        },
+        {
           "name": "elicitation",
           "from": "McpHttpClientOptions",
           "in": "packages/core/src/mcp.ts"
@@ -16806,6 +16955,7 @@
         "requestTimeoutMs",
         "maxResponseBytes",
         "fetch",
+        "webSocket",
         "elicitation",
         "onListChanged",
         "onResourceUpdated",
@@ -16909,6 +17059,11 @@
           "in": "packages/core/src/mcp.ts"
         },
         {
+          "name": "webSocket",
+          "from": "McpHttpClientOptions",
+          "in": "packages/core/src/mcp.ts"
+        },
+        {
           "name": "elicitation",
           "from": "McpHttpClientOptions",
           "in": "packages/core/src/mcp.ts"
@@ -16946,11 +17101,14 @@
         "args",
         "cwd",
         "env",
+        "spawn",
+        "dispose",
         "protocolVersion",
         "cacheToolsList",
         "clientInfo",
         "requestTimeoutMs",
         "stderr",
+        "onWarning",
         "sampling",
         "elicitation",
         "roots",
@@ -17480,7 +17638,7 @@
       "id": "MemoryConsolidationApplyOptions",
       "name": "MemoryConsolidationApplyOptions",
       "module": "@omega/memory",
-      "declaredIn": "packages/memory/src/stores/memory.ts",
+      "declaredIn": "packages/memory/src/stores/memory-consolidation-types.ts",
       "reachedFrom": "applyMemoryConsolidationReceipt(options) (@omega/memory API used on a docs page)",
       "fields": [
         "memory",
@@ -17503,7 +17661,7 @@
       "id": "MemoryConsolidationApplyRehearsalOptions",
       "name": "MemoryConsolidationApplyRehearsalOptions",
       "module": "@omega/memory",
-      "declaredIn": "packages/memory/src/stores/memory.ts",
+      "declaredIn": "packages/memory/src/stores/memory-consolidation-types.ts",
       "reachedFrom": "rehearseMemoryConsolidationApply(options) (@omega/memory API used on a docs page)",
       "fields": [
         "now",
@@ -17557,7 +17715,7 @@
       "id": "MemoryConsolidationCycleOptions",
       "name": "MemoryConsolidationCycleOptions",
       "module": "@omega/memory",
-      "declaredIn": "packages/memory/src/stores/memory.ts",
+      "declaredIn": "packages/memory/src/stores/memory-consolidation-types.ts",
       "reachedFrom": "runMemoryConsolidationCycle(options) (@omega/memory API used on a docs page)",
       "fields": [
         "memory",
@@ -17581,7 +17739,7 @@
       "id": "MemoryConsolidationOptions",
       "name": "MemoryConsolidationOptions",
       "module": "@omega/memory",
-      "declaredIn": "packages/memory/src/stores/memory.ts",
+      "declaredIn": "packages/memory/src/stores/memory-consolidation-types.ts",
       "reachedFrom": "createMemoryConsolidationPlanFromBundle(options) (@omega/memory API used on a docs page)",
       "fields": [
         "now",
@@ -17599,7 +17757,7 @@
       "id": "MemoryConsolidationReceiptFilter",
       "name": "MemoryConsolidationReceiptFilter",
       "module": "@omega/memory",
-      "declaredIn": "packages/memory/src/stores/memory.ts",
+      "declaredIn": "packages/memory/src/stores/memory-consolidation-types.ts",
       "reachedFrom": "new FileMemoryConsolidationReceiptStore().latest(filter) (@omega/memory API used on a docs page)",
       "fields": [
         "scheduleId",
@@ -17619,7 +17777,7 @@
       "id": "MemoryConsolidationReceiptOptions",
       "name": "MemoryConsolidationReceiptOptions",
       "module": "@omega/memory",
-      "declaredIn": "packages/memory/src/stores/memory.ts",
+      "declaredIn": "packages/memory/src/stores/memory-consolidation-types.ts",
       "reachedFrom": "createMemoryConsolidationReceipt(options) (@omega/memory API used on a docs page)",
       "fields": [
         "now",
@@ -17640,7 +17798,7 @@
       "id": "MemoryConsolidationRecordWritePlanOptions",
       "name": "MemoryConsolidationRecordWritePlanOptions",
       "module": "@omega/memory",
-      "declaredIn": "packages/memory/src/stores/memory.ts",
+      "declaredIn": "packages/memory/src/stores/memory-consolidation-types.ts",
       "reachedFrom": "createMemoryConsolidationPlanForRecordWrite(options) (@omega/memory API used on a docs page)",
       "fields": [
         "recordId",
@@ -17648,47 +17806,47 @@
         {
           "name": "now",
           "from": "MemoryConsolidationOptions",
-          "in": "packages/memory/src/stores/memory.ts"
+          "in": "packages/memory/src/stores/memory-consolidation-types.ts"
         },
         {
           "name": "maxWorkingMemoryAgeMs",
           "from": "MemoryConsolidationOptions",
-          "in": "packages/memory/src/stores/memory.ts"
+          "in": "packages/memory/src/stores/memory-consolidation-types.ts"
         },
         {
           "name": "maxEpisodicAgeMs",
           "from": "MemoryConsolidationOptions",
-          "in": "packages/memory/src/stores/memory.ts"
+          "in": "packages/memory/src/stores/memory-consolidation-types.ts"
         },
         {
           "name": "lowImportanceThreshold",
           "from": "MemoryConsolidationOptions",
-          "in": "packages/memory/src/stores/memory.ts"
+          "in": "packages/memory/src/stores/memory-consolidation-types.ts"
         },
         {
           "name": "replayImportanceThreshold",
           "from": "MemoryConsolidationOptions",
-          "in": "packages/memory/src/stores/memory.ts"
+          "in": "packages/memory/src/stores/memory-consolidation-types.ts"
         },
         {
           "name": "pruneDuplicateContent",
           "from": "MemoryConsolidationOptions",
-          "in": "packages/memory/src/stores/memory.ts"
+          "in": "packages/memory/src/stores/memory-consolidation-types.ts"
         },
         {
           "name": "reviewerId",
           "from": "MemoryConsolidationOptions",
-          "in": "packages/memory/src/stores/memory.ts"
+          "in": "packages/memory/src/stores/memory-consolidation-types.ts"
         },
         {
           "name": "reason",
           "from": "MemoryConsolidationOptions",
-          "in": "packages/memory/src/stores/memory.ts"
+          "in": "packages/memory/src/stores/memory-consolidation-types.ts"
         },
         {
           "name": "metadata",
           "from": "MemoryConsolidationOptions",
-          "in": "packages/memory/src/stores/memory.ts"
+          "in": "packages/memory/src/stores/memory-consolidation-types.ts"
         }
       ]
     },
@@ -17696,7 +17854,7 @@
       "id": "MemoryConsolidationRollbackApplyFilter",
       "name": "MemoryConsolidationRollbackApplyFilter",
       "module": "@omega/memory",
-      "declaredIn": "packages/memory/src/stores/memory.ts",
+      "declaredIn": "packages/memory/src/stores/memory-consolidation-types.ts",
       "reachedFrom": "new FileMemoryConsolidationRollbackApplyStore().latest(filter) (@omega/memory API used on a docs page)",
       "fields": [
         "receiptId",
@@ -17715,7 +17873,7 @@
       "id": "MemoryConsolidationRollbackApplyOptions",
       "name": "MemoryConsolidationRollbackApplyOptions",
       "module": "@omega/memory",
-      "declaredIn": "packages/memory/src/stores/memory.ts",
+      "declaredIn": "packages/memory/src/stores/memory-consolidation-types.ts",
       "reachedFrom": "applyMemoryConsolidationRollback(options) (@omega/memory API used on a docs page)",
       "fields": [
         "memory",
@@ -17746,7 +17904,7 @@
       "id": "MemoryConsolidationRollbackApplyProofReceiptOptions",
       "name": "MemoryConsolidationRollbackApplyProofReceiptOptions",
       "module": "@omega/memory",
-      "declaredIn": "packages/memory/src/stores/memory.ts",
+      "declaredIn": "packages/memory/src/stores/memory-consolidation-types.ts",
       "reachedFrom": "createMemoryConsolidationRollbackApplyProofReceipt(options) (@omega/memory API used on a docs page)",
       "fields": [
         "generatedAt",
@@ -17758,7 +17916,7 @@
       "id": "MemoryConsolidationUndoRehearsalOptions",
       "name": "MemoryConsolidationUndoRehearsalOptions",
       "module": "@omega/memory",
-      "declaredIn": "packages/memory/src/stores/memory.ts",
+      "declaredIn": "packages/memory/src/stores/memory-consolidation-types.ts",
       "reachedFrom": "rehearseMemoryConsolidationUndo(options) (@omega/memory API used on a docs page)",
       "fields": [
         "now",
@@ -18559,6 +18717,16 @@
           "name": "extractionModel",
           "from": "MemoryPolicy",
           "in": "packages/memory/src/types.ts"
+        },
+        {
+          "name": "recallPlacement",
+          "from": "MemoryPolicy",
+          "in": "packages/memory/src/types.ts"
+        },
+        {
+          "name": "alwaysKinds",
+          "from": "MemoryPolicy",
+          "in": "packages/memory/src/types.ts"
         }
       ]
     },
@@ -18770,7 +18938,7 @@
       "id": "MemoryRestCyclePressureOptions",
       "name": "MemoryRestCyclePressureOptions",
       "module": "@omega/memory",
-      "declaredIn": "packages/memory/src/stores/memory.ts",
+      "declaredIn": "packages/memory/src/stores/memory-consolidation-types.ts",
       "reachedFrom": "createMemoryRestCyclePressureFromBundle(options) (@omega/memory API used on a docs page)",
       "fields": [
         "scheduleId",
@@ -18780,47 +18948,47 @@
         {
           "name": "now",
           "from": "MemoryConsolidationOptions",
-          "in": "packages/memory/src/stores/memory.ts"
+          "in": "packages/memory/src/stores/memory-consolidation-types.ts"
         },
         {
           "name": "maxWorkingMemoryAgeMs",
           "from": "MemoryConsolidationOptions",
-          "in": "packages/memory/src/stores/memory.ts"
+          "in": "packages/memory/src/stores/memory-consolidation-types.ts"
         },
         {
           "name": "maxEpisodicAgeMs",
           "from": "MemoryConsolidationOptions",
-          "in": "packages/memory/src/stores/memory.ts"
+          "in": "packages/memory/src/stores/memory-consolidation-types.ts"
         },
         {
           "name": "lowImportanceThreshold",
           "from": "MemoryConsolidationOptions",
-          "in": "packages/memory/src/stores/memory.ts"
+          "in": "packages/memory/src/stores/memory-consolidation-types.ts"
         },
         {
           "name": "replayImportanceThreshold",
           "from": "MemoryConsolidationOptions",
-          "in": "packages/memory/src/stores/memory.ts"
+          "in": "packages/memory/src/stores/memory-consolidation-types.ts"
         },
         {
           "name": "pruneDuplicateContent",
           "from": "MemoryConsolidationOptions",
-          "in": "packages/memory/src/stores/memory.ts"
+          "in": "packages/memory/src/stores/memory-consolidation-types.ts"
         },
         {
           "name": "reviewerId",
           "from": "MemoryConsolidationOptions",
-          "in": "packages/memory/src/stores/memory.ts"
+          "in": "packages/memory/src/stores/memory-consolidation-types.ts"
         },
         {
           "name": "reason",
           "from": "MemoryConsolidationOptions",
-          "in": "packages/memory/src/stores/memory.ts"
+          "in": "packages/memory/src/stores/memory-consolidation-types.ts"
         },
         {
           "name": "metadata",
           "from": "MemoryConsolidationOptions",
-          "in": "packages/memory/src/stores/memory.ts"
+          "in": "packages/memory/src/stores/memory-consolidation-types.ts"
         }
       ]
     },
@@ -20972,6 +21140,7 @@
         "loadTeam",
         "executeMember",
         "integrator",
+        "maxConcurrentSubtasks",
         "workerExecutorSpendLedgerId",
         "planner",
         "signal",
@@ -22276,6 +22445,11 @@
           "in": "packages/core/src/runtime.ts"
         },
         {
+          "name": "toolRateLimits",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
           "name": "maxModelCalls",
           "from": "RuntimeMiddlewareOptions",
           "in": "packages/core/src/runtime-middleware.ts"
@@ -22696,6 +22870,11 @@
         },
         {
           "name": "memoryModel",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
+          "name": "toolRateLimits",
           "from": "OmegaRuntimeOptions",
           "in": "packages/core/src/runtime.ts"
         },
@@ -23593,7 +23772,8 @@
         "url",
         "waitUntil",
         "timeoutMs",
-        "includeScreenshot"
+        "includeScreenshot",
+        "dismissConsent"
       ]
     },
     {
@@ -23962,6 +24142,31 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "supportsTemperature",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "outputTokenParameter",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsToolChoice",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsToolChoiceNone",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "reasoningField",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "extraBody",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
@@ -24129,6 +24334,31 @@
         },
         {
           "name": "strictTools",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsTemperature",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "outputTokenParameter",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsToolChoice",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsToolChoiceNone",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "reasoningField",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -24394,6 +24624,31 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "supportsTemperature",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "outputTokenParameter",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsToolChoice",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsToolChoiceNone",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "reasoningField",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "extraBody",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
@@ -24579,6 +24834,31 @@
         },
         {
           "name": "strictTools",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsTemperature",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "outputTokenParameter",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsToolChoice",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsToolChoiceNone",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "reasoningField",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -25131,6 +25411,31 @@
         },
         {
           "name": "strictTools",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsTemperature",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "outputTokenParameter",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsToolChoice",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsToolChoiceNone",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "reasoningField",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -26343,6 +26648,7 @@
         "name",
         "command",
         "args",
+        "cwd",
         "env",
         "url",
         "transport",
@@ -26352,7 +26658,24 @@
         "enabled",
         "enabledTools",
         "disabledTools",
-        "deferLoading"
+        "deferLoading",
+        {
+          "name": "rateLimits",
+          "from": "OmegaMcpServerConfig",
+          "in": "packages/core/src/mcp-config.ts"
+        }
+      ]
+    },
+    {
+      "id": "OmegaMcpServerRateLimits",
+      "name": "OmegaMcpServerRateLimits",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/mcp-config.ts",
+      "reachedFrom": "OmegaMcpServerConfig.rateLimits",
+      "fields": [
+        "maxConcurrentCalls",
+        "apiKey",
+        "apiKeyMaxConcurrentCalls"
       ]
     },
     {
@@ -26670,6 +26993,11 @@
         "joinPath",
         {
           "name": "env",
+          "from": "OmegaPluginAvailabilityOptions",
+          "in": "packages/core/src/plugin-registry.ts"
+        },
+        {
+          "name": "configOf",
           "from": "OmegaPluginAvailabilityOptions",
           "in": "packages/core/src/plugin-registry.ts"
         },
@@ -27295,6 +27623,31 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "supportsTemperature",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "outputTokenParameter",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsToolChoice",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsToolChoiceNone",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "reasoningField",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "nativeStructuredOutput",
           "from": "OmegaNativeStructuredOutputOptions",
           "in": "packages/core/src/structured-output-native.ts"
@@ -27306,16 +27659,6 @@
         },
         {
           "name": "truncation",
-          "from": "StructuredResponsesOptions",
-          "in": "packages/core/src/models.ts"
-        },
-        {
-          "name": "supportsToolChoiceNone",
-          "from": "StructuredResponsesOptions",
-          "in": "packages/core/src/models.ts"
-        },
-        {
-          "name": "supportsTemperature",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -27616,6 +27959,31 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "supportsTemperature",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "outputTokenParameter",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsToolChoice",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsToolChoiceNone",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "reasoningField",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "nativeStructuredOutput",
           "from": "OmegaNativeStructuredOutputOptions",
           "in": "packages/core/src/structured-output-native.ts"
@@ -27627,16 +27995,6 @@
         },
         {
           "name": "truncation",
-          "from": "StructuredResponsesOptions",
-          "in": "packages/core/src/models.ts"
-        },
-        {
-          "name": "supportsToolChoiceNone",
-          "from": "StructuredResponsesOptions",
-          "in": "packages/core/src/models.ts"
-        },
-        {
-          "name": "supportsTemperature",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -27870,6 +28228,31 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "supportsTemperature",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "outputTokenParameter",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsToolChoice",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsToolChoiceNone",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "reasoningField",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "nativeStructuredOutput",
           "from": "OmegaNativeStructuredOutputOptions",
           "in": "packages/core/src/structured-output-native.ts"
@@ -27881,16 +28264,6 @@
         },
         {
           "name": "truncation",
-          "from": "StructuredResponsesOptions",
-          "in": "packages/core/src/models.ts"
-        },
-        {
-          "name": "supportsToolChoiceNone",
-          "from": "StructuredResponsesOptions",
-          "in": "packages/core/src/models.ts"
-        },
-        {
-          "name": "supportsTemperature",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -28921,6 +29294,11 @@
           "in": "packages/core/src/runtime.ts"
         },
         {
+          "name": "toolRateLimits",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
           "name": "maxModelCalls",
           "from": "RuntimeMiddlewareOptions",
           "in": "packages/core/src/runtime-middleware.ts"
@@ -28983,6 +29361,7 @@
         "pendingToolTurn",
         "receiptCarry",
         "signal",
+        "shellJobs",
         "initialToolChoice",
         "parallelToolCalls",
         "initialReasoningEffort",
@@ -29838,6 +30217,31 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "supportsTemperature",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "outputTokenParameter",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsToolChoice",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "supportsToolChoiceNone",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "reasoningField",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "nativeStructuredOutput",
           "from": "OmegaNativeStructuredOutputOptions",
           "in": "packages/core/src/structured-output-native.ts"
@@ -29849,16 +30253,6 @@
         },
         {
           "name": "truncation",
-          "from": "StructuredResponsesOptions",
-          "in": "packages/core/src/models.ts"
-        },
-        {
-          "name": "supportsToolChoiceNone",
-          "from": "StructuredResponsesOptions",
-          "in": "packages/core/src/models.ts"
-        },
-        {
-          "name": "supportsTemperature",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -30126,6 +30520,11 @@
         },
         {
           "name": "isAvailable",
+          "from": "ToolDefinition",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "isConcurrencySafe",
           "from": "ToolDefinition",
           "in": "packages/core/src/types.ts"
         }
@@ -34710,6 +35109,7 @@
       "reachedFrom": "buildRunArgs(policy) (@omega/core API imported by a docs example)",
       "fields": [
         "binaryPath",
+        "runtime",
         "image",
         "network",
         "memory",
@@ -35357,6 +35757,11 @@
           "in": "packages/core/src/runtime.ts"
         },
         {
+          "name": "toolRateLimits",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
           "name": "maxModelCalls",
           "from": "RuntimeMiddlewareOptions",
           "in": "packages/core/src/runtime-middleware.ts"
@@ -35789,6 +36194,7 @@
         "maxDepth",
         "maxWallClockMs",
         "getWorkBlockReason",
+        "control",
         "clock",
         "signal",
         "nowIso",
@@ -36101,7 +36507,8 @@
         "wrapToolCall",
         "wrapToolExecution",
         "beforeTool",
-        "afterTool"
+        "afterTool",
+        "editsArguments"
       ]
     },
     {
@@ -36443,7 +36850,10 @@
       "reachedFrom": "DockerSandboxPolicy.antiLeak",
       "fields": [
         "forbiddenPaths",
+        "forbiddenNames",
+        "readOnlyNames",
         "readOnlyPaths",
+        "protectIgnoredPaths",
         "forbiddenCommandTokens",
         "commandMutationExemptPaths",
         "commandMutationMetadataOnlyPaths",
@@ -36609,11 +37019,15 @@
         "containerWorkspaceRoot",
         "root",
         "network",
+        "dockerNetwork",
+        "dockerSocket",
         "timeoutMs",
         "env",
+        "outputEncoding",
         "inheritEnv",
         "secretEnv",
         "commandAllowlist",
+        "trustedCommandLines",
         "commandDenylist",
         "maxOutputBytes"
       ]
@@ -36658,7 +37072,8 @@
         "signal",
         "onStdoutChunk",
         "onStderrChunk",
-        "maxOutputBytes"
+        "maxOutputBytes",
+        "outputEncoding"
       ]
     },
     {
@@ -37356,6 +37771,11 @@
         "maxEnvValueChars",
         "maxSessions",
         {
+          "name": "shell",
+          "from": "BaselineBashToolOptions",
+          "in": "packages/core/src/baseline-bash-tools.ts"
+        },
+        {
           "name": "permissionController",
           "from": "BaselineBashToolOptions",
           "in": "packages/core/src/baseline-bash-tools.ts"
@@ -37899,6 +38319,7 @@
         "workerExecutorSpendLedgerId",
         "memberApproval",
         "memberTaskLifecycle",
+        "memberTaskControl",
         "onMemberEvent",
         "durableDispatch",
         "recordTo",
@@ -37929,6 +38350,11 @@
         },
         {
           "name": "debateStopOnConsensus",
+          "from": "SocietyRuntimeOptions",
+          "in": "packages/core/src/society-runtime.ts"
+        },
+        {
+          "name": "runLimiter",
           "from": "SocietyRuntimeOptions",
           "in": "packages/core/src/society-runtime.ts"
         }
@@ -38379,6 +38805,7 @@
         "cwd",
         "healthPath",
         "readinessTimeoutMs",
+        "onProgress",
         "maxLogBytes"
       ]
     },
@@ -38457,8 +38884,11 @@
         "store",
         "metadata",
         "honorsMaxOutputTokens",
+        "supportsToolChoice",
         "supportsToolChoiceNone",
         "supportsTemperature",
+        "outputTokenParameter",
+        "reasoningField",
         "supportsOriginalImageDetail",
         "parallelToolCalls",
         "truncation",
@@ -39280,8 +39710,11 @@
         "fetch",
         "timeoutSec",
         "errorBackoffMs",
+        "startupRetries",
+        "statusIntervalMs",
         "sleep",
         "onDispatchError",
+        "onStatus",
         "concurrentDispatch"
       ]
     },
@@ -39813,7 +40246,12 @@
         "projectResultForModel",
         "describeInputError",
         "isAvailable",
-        "execute"
+        "execute",
+        {
+          "name": "isConcurrencySafe",
+          "from": "ToolDefinition",
+          "in": "packages/core/src/types.ts"
+        }
       ]
     },
     {
@@ -39973,7 +40411,12 @@
       "reachedFrom": "createToolMediaAdmissionBudget(limits) (@omega/core API imported by a docs example)",
       "fields": [
         "maxParts",
-        "maxEncodedBytes"
+        "maxEncodedBytes",
+        {
+          "name": "evictToParts",
+          "from": "ToolMediaAdmissionLimits",
+          "in": "packages/core/src/tools.ts"
+        }
       ]
     },
     {
@@ -40048,6 +40491,24 @@
         "method",
         "path",
         "version"
+      ]
+    },
+    {
+      "id": "ToolRateLimitsOptions",
+      "name": "ToolRateLimitsOptions",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/tool-rate-limits.ts",
+      "reachedFrom": "GovernedBrowserRunOptions.toolRateLimits",
+      "fields": [
+        "perServer",
+        "perApiKey",
+        "serverApiKeys",
+        "rateLimitRetries",
+        "maxRetryDelayMs",
+        "baseRetryDelayMs",
+        "now",
+        "sleep",
+        "random"
       ]
     },
     {
@@ -40652,6 +41113,7 @@
         "graderPathsAbsent",
         "onMutation",
         "testsRan",
+        "readOnlyCall",
         "onRejected",
         {
           "name": "maxNudges",

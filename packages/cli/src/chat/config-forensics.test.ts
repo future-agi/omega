@@ -7,9 +7,11 @@ import {
   buildDebugConfigReceipt,
   computeConfigForensics,
   configHistoryPath,
+  formatConfigWhy,
   formatDebugConfig,
   loadConfigHistory,
   recordConfigWrite,
+  restoreConfigHistoryFiles,
   verifyConfigHistoryChain,
   type DebugConfigMeta
 } from "./config-forensics.js";
@@ -87,6 +89,39 @@ describe("config history ledger (tamper-evident SHA-256 chain)", () => {
     const snapshot = loadConfigHistory(workspace);
     expect(snapshot.entries).toEqual([]);
     expect(snapshot.chainOk).toBe(false);
+  });
+});
+
+describe("restoreConfigHistoryFiles", () => {
+  const restore = (key: string, value: unknown, content = "{\"chat\":{\"model\":\"a\"}}") => {
+    const file = path.join(makeWorkspace(), "config.json");
+    writeFileSync(file, content, "utf8");
+    const restored = restoreConfigHistoryFiles([{ path: file, exists: true, values: [{ key, exists: true, value }] }]);
+    return { restored, content: readFileSync(file, "utf8") };
+  };
+
+  it("puts a nested value back and keeps the other settings", () => {
+    const { restored, content } = restore("chat.terminalPreferences.theme", "plain");
+    expect(restored).toBe(true);
+    expect(JSON.parse(content)).toEqual({ chat: { model: "a", terminalPreferences: { theme: "plain" } } });
+  });
+
+  it.each(["__proto__.polluted", "chat.__proto__.polluted", "constructor.prototype.polluted", "chat.prototype.polluted", "chat.__proto__", "constructor"])(
+    "refuses the key %s, changes no prototype and leaves the file as it is",
+    (key) => {
+      const original = JSON.stringify({ chat: { model: "a" } });
+      const { restored, content } = restore(key, "yes", original);
+      expect(restored).toBe(false);
+      expect(content).toBe(original);
+      expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+      expect((Object as unknown as Record<string, unknown>).polluted).toBeUndefined();
+    }
+  );
+
+  it("treats a name Object.prototype holds as a setting that is not there yet", () => {
+    const { restored, content } = restore("toString.value", 1);
+    expect(restored).toBe(true);
+    expect(JSON.parse(content)).toEqual({ chat: { model: "a" }, toString: { value: 1 } });
   });
 });
 
@@ -205,6 +240,48 @@ describe("computeConfigForensics (per-key winning layer)", () => {
     const provenance = computeConfigForensics({ ...base, effective: { model: "m", backend: "b" }, history });
     expect(provenance.find((entry) => entry.key === "model")!.history).toHaveLength(1);
     expect(provenance.find((entry) => entry.key === "backend")!.history).toHaveLength(0);
+  });
+
+  it("keeps flag over env over project over user precedence and names each source", () => {
+    const provenance = computeConfigForensics({
+      ...base,
+      user: { model: "user-model" },
+      project: { model: "project-model" },
+      merged: { model: "project-model" },
+      effective: { model: "flag-model" },
+      effectiveSources: {
+        model: [
+          { layer: "flags/env", value: "env-model", source: "OMEGA_MODEL" },
+          { layer: "flags/env", value: "flag-model", source: "--model" }
+        ]
+      },
+      userSource: "~/.omega/config.json",
+      projectSource: ".omega/chat.config.json",
+      history: []
+    });
+    const model = provenance.find((entry) => entry.key === "model")!;
+    expect(model.winner).toBe("flags/env");
+    expect(model.effective).toBe("flag-model");
+    expect(model.layers).toEqual([
+      { layer: "user", value: "user-model", source: "~/.omega/config.json" },
+      { layer: "project", value: "project-model", source: ".omega/chat.config.json" },
+      { layer: "flags/env", value: "env-model", source: "OMEGA_MODEL" },
+      { layer: "flags/env", value: "flag-model", source: "--model" }
+    ]);
+  });
+
+  it("explains a key in one line and returns a structured receipt", () => {
+    const provenance = computeConfigForensics({
+      ...base,
+      user: { model: "user-model" },
+      merged: { model: "user-model" },
+      effective: { model: "flag-model" },
+      effectiveSources: { model: { layer: "flags/env", value: "flag-model", source: "--model" } },
+      history: []
+    });
+    expect(formatConfigWhy(provenance, "model", false)).toContain("model = flag-model ← --model says flag-model; user says user-model");
+    const receipt = JSON.parse(formatConfigWhy(provenance, "model", true)) as { configWhy: { winner: string; explanation: string } };
+    expect(receipt.configWhy).toMatchObject({ winner: "flags/env", explanation: "--model says flag-model; user says user-model" });
   });
 });
 

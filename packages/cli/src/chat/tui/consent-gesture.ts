@@ -94,6 +94,12 @@
  *      Ink delivers between `[200~` and `[201~` is text. Rule 8 still holds: a digit on a persisted
  *      grant only ASKS; the second step is Enter, never the same digit (a held key repeats).
  *
+ *  10. NO KEY GRANTS BEFORE THE PERSON COULD READ THE PROMPT ({@link consentEnterWait}). Rule 9's wait holds
+ *      for every key that grants, Enter included, also when an arrow was pressed first. The wait counts only the
+ *      time in which the app was reading keys, and an Enter that was already held down when the prompt could not
+ *      be answered yet does not count until it is let go. An option chosen before then, or before the card or the
+ *      window changed, is only named by the first Enter; the next one grants it. The safe outcome never waits.
+ *
  * Every rule here is a PURE function so the keystroke contract is testable without driving Ink stdin.
  */
 
@@ -167,7 +173,7 @@ export const CONSENT_SHORTCUT_ARM_MS = 600;
 
 /** Rule 9 — everything that decides whether the digit shortcuts are armed. */
 export interface ConsentShortcutArm {
-  /** Ms the prompt has been on screen, read from the clock AT THE KEYPRESS (not a render mirror). */
+  /** Ms the prompt has been on screen while the app was reading keys, read AT THE KEYPRESS (not a render mirror). */
   readonly shownMs: number;
   /** Stray text has reached the prompt since it appeared — typed, or PASTED (a paste is never a
    *  keystroke, so its bracketed-paste marker alone sets this). Unlike the Enter barrier, a navigation
@@ -175,6 +181,10 @@ export interface ConsentShortcutArm {
   readonly strayText: boolean;
   /** The prompt opened over another overlay and has not yet been handed the keys. */
   readonly arrivalBarrier: boolean;
+  /** Rule 10 — this key may be one that was already held down before the prompt could be answered. */
+  readonly keyHeld?: boolean;
+  /** Rule 10 — the highlight was put where it is before the prompt could be answered. */
+  readonly choseEarly?: boolean;
 }
 
 /** Rule 9 — are the digit shortcuts live for this keystroke? Pure. */
@@ -182,7 +192,30 @@ export function consentShortcutsArmed(arm: ConsentShortcutArm): boolean {
   return Number.isFinite(arm.shownMs)
     && arm.shownMs >= CONSENT_SHORTCUT_ARM_MS
     && !arm.strayText
-    && !arm.arrivalBarrier;
+    && !arm.arrivalBarrier
+    && arm.keyHeld !== true;
+}
+
+/** Rule 10 — why an Enter may not grant yet: the prompt just opened, the key was already held down, or the choice was made before the prompt could be read. */
+export type ConsentEnterWait = "opened" | "held" | "early";
+
+/** Rule 10 — undefined when an Enter may grant now. Every prompt asks this before it takes a grant. Pure. */
+export function consentEnterWait(arm: Pick<ConsentShortcutArm, "shownMs" | "keyHeld" | "choseEarly">): ConsentEnterWait | undefined {
+  if (!Number.isFinite(arm.shownMs) || arm.shownMs < CONSENT_SHORTCUT_ARM_MS) {
+    return "opened";
+  }
+  if (arm.keyHeld === true) return "held";
+  return arm.choseEarly === true ? "early" : undefined;
+}
+
+/** Rule 10 — said when a key came too early for `label`. */
+export function consentEnterWaitNotice(wait: ConsentEnterWait, label: string): string {
+  if (wait === "early") {
+    return `nothing decided yet: “${label}” was chosen before this card could be read — press Enter again for it`;
+  }
+  return wait === "opened"
+    ? `nothing decided yet: this card just opened — press Enter again for “${label}”`
+    : `nothing decided yet: that key may still be held down — let go, wait a moment, then press it again for “${label}”`;
 }
 
 /** Rule 9 — a prompt's digit shortcuts, and whether they are armed for THIS keystroke. */
@@ -222,7 +255,7 @@ export interface ConsentConfirmState<T> {
 }
 
 /** True for the keys that drive the highlight — the ones rule 6 spends on disarming. */
-function isNavigationKey(key: ConsentKey): boolean {
+export function isNavigationKey(key: ConsentKey): boolean {
   return key.tab === true
     || key.upArrow === true
     || key.downArrow === true
@@ -259,6 +292,9 @@ export function consentGesture<T>(
   }
 
   if (key.return === true) {
+    if (key.meta === true) {
+      return { kind: "noop" }; // Alt+Enter is no answer; `asAnswerKey` makes it the Esc it began with
+    }
     if (typed) {
       return { kind: "refuse", reason: CONSENT_TYPING_REFUSAL };
     }

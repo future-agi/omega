@@ -34,8 +34,7 @@ test("show-trace.ts: each default's line names what it costs, from the docs' bil
     try { await showTrace(file); } finally { console.log = log; }
     const requested = lines.findIndex((line) => line.startsWith("model.requested"));
     assert.equal(lines[requested + 2]?.trim(), "- Reasoning summary: auto. A little more output text. Turn off: providerDefaults: { reasoningSummary: false }");
-    assert.equal(lines[requested + 3]?.trim(),
-      "- Service tier: priority. Billed at OpenAI's priority rate, above the model's standard rate. Turn off: providerDefaults: { serviceTier: false }");
+    assert.ok(!lines.some((line) => line.includes("Service tier")), lines.join("\n"));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

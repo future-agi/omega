@@ -14,12 +14,13 @@ import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 const inject = vi.hoisted(() => ({ watch: "", count: 0, linkAt: 0, linkName: "", failAt: 0 }));
 vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();
+  const { storePathOf } = await import("./held-directory.test-support.js");
   const fs = await import("node:fs");
   return {
     ...actual,
     // The publish of the watched document: counted; a link to it is made before the `linkAt`-th one, and the `failAt`-th one fails with EIO.
     rename: async (from: Parameters<typeof actual.rename>[0], to: Parameters<typeof actual.rename>[1]) => {
-      if (inject.watch !== "" && String(to) === inject.watch && /\.\d+\.\d+\.[0-9a-f]+\.tmp$/.test(String(from))) {
+      if (inject.watch !== "" && storePathOf(to) === inject.watch && /\.\d+\.\d+\.[0-9a-f]+\.tmp$/.test(String(from))) {
         inject.count += 1;
         if (inject.count === inject.linkAt) fs.linkSync(inject.watch, inject.linkName);
         if (inject.count === inject.failAt) throw Object.assign(new Error("injected EIO on the document rename"), { code: "EIO" });
@@ -66,7 +67,8 @@ function openFilesIn(dir: string): string[] | undefined {
 }
 
 describe("R6 F-B: a hardlink made right before any document publish of an erase leaves the receipt unverified", () => {
-  it("each document publish of the erase, linked right before its rename, gives hardlinked_store_file", async () => {
+  // Windows does not replace an open file, so the erase cannot see a name that is linked after its last look: known-issues.md, "Store-file cases an erase receipt does not report".
+  it.skipIf(process.platform === "win32")("each document publish of the erase, linked right before its rename, gives hardlinked_store_file", async () => {
     const probe = await fresh();
     inject.watch = probe.file;
     const clean = await verifiablyDeleteMemory(probe.store, probe.ana.id, FAST);
@@ -86,7 +88,7 @@ describe("R6 F-B: a hardlink made right before any document publish of an erase 
     }
   });
 
-  it("the first publish's link keeps the erased text under the other name, and the receipt says so", async () => {
+  it.skipIf(process.platform === "win32")("the first publish's link keeps the erased text under the other name, and the receipt says so", async () => {
     const at = await fresh();
     inject.watch = at.file; inject.linkAt = 1; inject.linkName = at.link;
     const receipt = await verifiablyDeleteMemory(at.store, at.ana.id, FAST);

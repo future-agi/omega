@@ -81,6 +81,15 @@ export type TerminalInputEvent =
  */
 export const COMPOSER_ALT_ENTER_MS = 40;
 
+/**
+ * True for an Esc that cannot be the first half of ⌥⏎. A terminal that accepted the Kitty keyboard
+ * protocol sends Esc under its own key code (`CSI 27 u`) and ⌥⏎ under another (`CSI 13;3 u`), and Ink
+ * reports an event type for both. A bare `\x1b` has none, and stays ambiguous for the window above.
+ */
+export function isUnambiguousEscape(key: { readonly escape?: boolean; readonly eventType?: string }): boolean {
+  return key.escape === true && key.eventType !== undefined;
+}
+
 export function isComposerNewlineSequence(chunk: string): boolean {
   if (chunk.length === 0) {
     return false;
@@ -583,6 +592,18 @@ function matchesComposerNewlineCsi(chunk: string): boolean {
 /** True when `chunk` is a Kitty keyboard protocol key-release event (`:3` event type). */
 export function isKittyKeyReleaseSequence(chunk: string): boolean {
   return chunk.length > 0 && regExpTest(KITTY_KEY_RELEASE_CSI, chunk);
+}
+
+/**
+ * Ctrl+Enter as a CSI report (kitty `13;5u`, xterm modifyOtherKeys `27;5;13~`, legacy `13;5~`), with or
+ * without the ESC Ink strips. Lock keys are ignored; any other modifier makes it a different chord.
+ */
+export function isComposerCtrlEnterSequence(chunk: string): boolean {
+  const match = KITTY_ENTER_CSI.exec(chunk) ?? XTERM_ENTER_CSI.exec(chunk) ?? LEGACY_ENTER_CSI.exec(chunk);
+  if (match === null) return false;
+  const mod = Number(match[1]);
+  const eventType = match[2] !== undefined ? Number(match[2]) : 1;
+  return eventType !== 3 && Number.isInteger(mod) && mod >= 1 && ((mod - 1) & ~KITTY_LOCK_MODIFIER_MASK) === 4;
 }
 
 // Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.

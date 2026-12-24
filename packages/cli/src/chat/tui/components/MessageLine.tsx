@@ -7,12 +7,13 @@ import { osc8Link, looksLikeDiff, summarizeDiff, diffFileStateLabel, prepareTool
 import { toolDisplayName } from "../tool-format.js";
 import { deriveTuiToolState, isRefusedLookup } from "../tool-result-status.js";
 import { statusToolCardDetail } from "../../status-tool-card-summary.js";
-import { toolCardBody, isOmegaWireEnvelope } from "../tool-card-body.js";
+import { toolCardBody, isOmegaWireEnvelope, formatToolOutput } from "../tool-card-body.js";
 import { commandDiffTints, isFileChangeDiffTool } from "../tool-diff-evidence.js";
 import { ReceiptBlock, TRANSCRIPT_BODY_INDENT } from "./ReceiptBlock.js";
 import { sanitizeExternalTerminalText } from "../../terminal-text-sanitizer.js";
 import type { JsonObject } from "@omega/core";
 import { ORCHESTRATION_NETWORK_DISABLED_MESSAGE, ORCHESTRATION_OUTCOME_TOOL_NAME } from "../../orchestration-script-outcome.js";
+import { bidiVisualText } from "../bidi.js";
 
 /** Speaker gutter: a left bar + space that prefixes each turn's name (`▌ you` / `▌ omega`). */
 const GUTTER = "▌ ";
@@ -276,6 +277,23 @@ function SpeakerHeader({ theme, color, name, meta }: WithTheme & { readonly colo
   );
 }
 
+function thoughtDurationLabel(durationMs: number | undefined): string {
+  if (durationMs === undefined) return "0s";
+  const seconds = Math.max(0, durationMs) / 1000;
+  return seconds < 10 ? `${seconds.toFixed(1)}s` : `${Math.round(seconds)}s`;
+}
+
+function ThoughtRow({ theme, text, durationMs, expanded }: WithTheme & { readonly text: string; readonly durationMs?: number; readonly expanded: boolean }) {
+  return (
+    <Box flexDirection="column" marginBottom={1}>
+      <Text color={theme.muted} wrap="truncate-end">
+        {`Thought for ${thoughtDurationLabel(durationMs)}${expanded ? "" : " · Ctrl-T to inspect"}`}
+      </Text>
+      {expanded ? <Text color={theme.muted} wrap="wrap">{text}</Text> : null}
+    </Box>
+  );
+}
+
 export const MessageLine = memo(function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, columns, plain = false, fullscreen = false, progressGrouping = true }: MessageLineProps) {
   if (message.role === "user") {
     // You: magenta gutter + label, text indented under it so the turn reads as one block.
@@ -286,7 +304,7 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
           {/* UXC-5: the user's echoed prompt is slightly recessive (muted, not full white) so the
               conversation reads question → ANSWER — the assistant's reply is the focus (Codex convention).
               Color-only; not visible in ink-testing frames (no ANSI), verified in a real terminal. */}
-          <Text color={theme.muted} wrap="wrap">{message.text}</Text>
+          <Text color={theme.muted} wrap="wrap">{bidiVisualText(message.text)}</Text>
         </Box>
       </Box>
     );
@@ -299,10 +317,18 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
       <Box flexDirection="column" marginTop={1}>
         <SpeakerHeader theme={theme} color={theme.brand} name="omega" />
         <Box paddingLeft={BODY_INDENT} flexDirection="column">
+          {message.reasoning !== undefined && message.reasoning.length > 0 ? (
+            <ThoughtRow
+              theme={theme}
+              text={message.reasoning}
+              {...(message.reasoningDurationMs !== undefined ? { durationMs: message.reasoningDurationMs } : {})}
+              expanded={fullscreen}
+            />
+          ) : null}
           {/(?:https?:\/\/|[\w.-]+\/[\w./-]+\.\w+\b|\b[\w-]+\.(?:md|tsx?|jsx?|py|json)\b)/iu.test(message.text)
             ? <Text color={theme.muted}>/links · open or copy references</Text> : null}
           {plain ? (
-            <Text wrap="wrap">{message.text}</Text>
+            <Text wrap="wrap">{bidiVisualText(message.text)}</Text>
           ) : (
             <Markdown theme={theme} text={message.text} {...(bodyColumns !== undefined ? { columns: bodyColumns } : {})} />
           )}
@@ -423,10 +449,13 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
         : controllerPresented
           ? { text: rawOutput, condensed: false }
           : toolCardBody(rawOutput, message.tool.summary);
+    // Structured tool output is formatted only at this render boundary. The message and pager still retain
+    // `tool.output`, so `/raw` and copy preserve the exact bytes returned by the tool.
+    const displayBody = asDiff || statusBoard.length > 0 ? body.text : formatToolOutput(body.text);
     const out = asDiff || statusBoard.length > 0 ? undefined
-      : verboseCard ? truncateBlock(body.text, outputMax) : compactToolBlock(body.text, outputMax);
+      : verboseCard ? truncateBlock(displayBody, outputMax) : compactToolBlock(displayBody, outputMax);
     // Tints are computed over the WHOLE body so a hunk that starts above the fold is still followed correctly.
-    const tints = out !== undefined && !failed && looksLikeDiff(body.text) ? commandDiffTints(body.text.split("\n")) : [];
+    const tints = out !== undefined && !failed && looksLikeDiff(displayBody) ? commandDiffTints(displayBody.split("\n")) : [];
     const sandboxUnavailable = failed && message.tool.name === "run_orchestration_script"
       && (message.tool.detail === "sandbox_unavailable" || body.text.startsWith("refused · sandbox_unavailable"));
     const hasBody = refusal !== undefined || statusBoard.length > 0 || (diff !== undefined ? diff.rows.length > 0 : out!.lines.length > 0);
@@ -449,6 +478,9 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
             ) : null}
             {message.tool.executionTarget !== undefined ? (
               <Text color={theme.dim}>{` · on remote workspace ${message.tool.executionTarget}`}</Text>
+            ) : null}
+            {message.tool.outputPath !== undefined ? (
+              <Text color={theme.dim} dimColor>{` · full output ${message.tool.outputPath}`}</Text>
             ) : null}
           </Text>
           {/* A hairline gap between the header and the body so the card reads as header + content. */}

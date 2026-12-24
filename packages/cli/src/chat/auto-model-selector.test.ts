@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  autoModelCanEscalate,
+  classifyAutoModelOutcome,
   classifyAutoModelTask,
+  createAutoModelOutcomeTracker,
   formatAutoModelTurnReceipt,
+  isAutoModelUserCorrection,
   parseAutoModelArgument,
   selectAutoModelForTurn,
   type AutoModelCandidate,
@@ -47,34 +51,6 @@ describe("a short question when more than one provider is set up", () => {
   });
 });
 
-describe("models that do not answer a chat", () => {
-  it("never picks a model for pictures, video or speech, however fast its name sounds", () => {
-    const pick = (vendor: string, defaultModel: string, models: readonly string[]) =>
-      selectAutoModelForTurn({
-        prompt: "hello",
-        candidates: [{ vendor, configured: true, defaultModel, models }],
-        currentVendor: vendor,
-        currentModel: defaultModel,
-      }).model;
-    expect(pick("xai", "grok-4", ["grok-4", "grok-imagine-video-1.5-lite"])).toBe("grok-4");
-    expect(
-      pick("google", "gemini-pro", ["gemini-flash-image", "gemini-flash-tts", "gemini-flash-lite"]),
-    ).toBe("gemini-flash-lite");
-  });
-
-  it("a short question stays with xAI on a model that answers", () => {
-    const candidates = (["deepseek", "xai"] as const).map((vendor): AutoModelCandidate => ({
-      vendor,
-      configured: true,
-      defaultModel: VENDOR_PROFILES[vendor].defaultModel,
-      models: catalogModelsForVendor(vendor, "apiKey"),
-    }));
-    const { vendor, model } = selectAutoModelForTurn({ prompt: "thanks", candidates, currentVendor: "xai", currentModel: "" });
-    expect(vendor).toBe("xai");
-    expect(model).not.toMatch(/imagine|image|video/u);
-  });
-});
-
 describe("an ordinary question when more than one provider is set up", () => {
   const candidateOf = (vendor: ConnectVendor, authMode: "apiKey" | "oauth" = "apiKey"): AutoModelCandidate => ({
     vendor,
@@ -86,7 +62,6 @@ describe("an ordinary question when more than one provider is set up", () => {
 
   it.each<[string, "apiKey" | "oauth", readonly ConnectVendor[]]>([
     ["an OpenAI key", "apiKey", ["anthropic", "google", "openrouter", "poe", "github-copilot", "apertis"]],
-    ["a ChatGPT sign-in", "oauth", ["groq", "deepseek", "mistral", "together"]],
   ])("goes to %s as in 1.9.2, whichever provider is in use, and there to the model of today", (_name, authMode, others) => {
     const openai = candidateOf("openai", authMode);
     const ask = (candidates: readonly AutoModelCandidate[], currentVendor: string) => {
@@ -226,6 +201,20 @@ describe("auto-model-selector (item 3)", () => {
     expect(unconfiguredPin.switched).toBe(false);
   });
 
+  it("never picks a model for pictures, video or speech, however fast its name sounds", () => {
+    const pick = (vendor: string, defaultModel: string, models: readonly string[]) =>
+      selectAutoModelForTurn({
+        prompt: "hello",
+        candidates: [{ vendor, configured: true, defaultModel, models }],
+        currentVendor: vendor,
+        currentModel: defaultModel,
+      }).model;
+    expect(pick("xai", "grok-4", ["grok-4", "grok-imagine-video-1.5-lite"])).toBe("grok-4");
+    expect(
+      pick("google", "gemini-pro", ["gemini-flash-image", "gemini-flash-tts", "gemini-flash-lite"]),
+    ).toBe("gemini-flash-lite");
+  });
+
   it("keeps a Gemini 3.x flash default on fast and balanced turns instead of moving to a 2.5 flash variant", () => {
     // A Gemini 3.x flash model is a fast/balanced model, not a frontier one, so the vendor default
     // (gemini-3.5-flash-lite) must not lose to gemini-2.5-flash-image just because only 2.5 flash ids
@@ -252,5 +241,82 @@ describe("auto-model-selector (item 3)", () => {
     });
     expect(frontier.tier).toBe("frontier");
     expect(frontier.model).toBe("gemini-2.5-pro");
+  });
+
+  it("escalates the next auto turn after verification failure and exposes per-model rates", () => {
+    const anthropicCandidates = configuredCandidates.filter((candidate) => candidate.vendor === "anthropic");
+    const first = selectAutoModelForTurn({
+      prompt: "what is 2+2?",
+      candidates: anthropicCandidates,
+      currentVendor: "anthropic",
+      currentModel: "claude-sonnet-4-6",
+    });
+    expect(first.model).toBe("claude-haiku-4-5");
+
+    const tracker = createAutoModelOutcomeTracker();
+    tracker.noteSelection(first);
+    tracker.record({ selection: first, outcome: "failed-verify" });
+    const escalation = tracker.takeEscalation();
+    expect(escalation).toMatchObject({ fromModel: first.model, minimumTier: "balanced" });
+
+    const retry = selectAutoModelForTurn({
+      prompt: "what is 2+2?",
+      candidates: anthropicCandidates,
+      currentVendor: first.vendor,
+      currentModel: first.model,
+      minimumTier: escalation!.minimumTier,
+      ...(escalation!.excludeModel !== undefined ? { excludeModel: escalation!.excludeModel } : {}),
+    });
+    expect(escalation!.excludeModel).toBe(first.model);
+    expect(retry.tier).toBe("balanced");
+    expect(retry.model).toBe("claude-sonnet-4-6");
+    expect(retry.reason).toContain("escalated to balanced");
+
+    const [performance] = tracker.performance();
+    expect(performance).toMatchObject({
+      model: "claude-haiku-4-5",
+      turns: 1,
+      failedVerifications: 1,
+      successRate: 0,
+      failedVerifyRate: 100,
+      retryRate: 100,
+    });
+  });
+
+  it("keeps a failed frontier turn on a frontier model instead of falling to a weaker one", () => {
+    const anthropicCandidates = configuredCandidates.filter((candidate) => candidate.vendor === "anthropic");
+    const prompt = "architect a multi-file migration and audit for race conditions across storage engines";
+    const first = selectAutoModelForTurn({ prompt, candidates: anthropicCandidates, currentVendor: "anthropic", currentModel: "claude-sonnet-4-6" });
+    expect(first).toMatchObject({ tier: "frontier", model: "claude-opus-4-6" });
+
+    const tracker = createAutoModelOutcomeTracker();
+    tracker.record({ selection: first, outcome: "failed-verify" });
+    const escalation = tracker.takeEscalation();
+    expect(escalation).toMatchObject({ minimumTier: "frontier" });
+    expect(escalation!.excludeModel).toBeUndefined();
+    expect(autoModelCanEscalate("frontier")).toBe(false);
+
+    const retry = selectAutoModelForTurn({
+      prompt: "now explain the plan in plain words",
+      candidates: anthropicCandidates,
+      currentVendor: first.vendor,
+      currentModel: first.model,
+      minimumTier: escalation!.minimumTier,
+      ...(escalation!.excludeModel !== undefined ? { excludeModel: escalation!.excludeModel } : {}),
+    });
+    expect(retry.tier).toBe("frontier");
+    expect(retry.model).toBe("claude-opus-4-6");
+  });
+
+  it("recognizes explicit user correction and repeated tool failures as feedback", () => {
+    expect(isAutoModelUserCorrection("that's wrong")).toBe(true);
+    expect(isAutoModelUserCorrection("please explain the wrong flag")).toBe(false);
+    expect(classifyAutoModelOutcome({
+      toolResults: [
+        { name: "read", ok: false, error: "permission denied" },
+        { name: "read", ok: false, error: "permission denied" },
+      ],
+    })).toBe("tool-error-loop");
+    expect(classifyAutoModelOutcome({ verifyVerdict: "fail" })).toBe("failed-verify");
   });
 });

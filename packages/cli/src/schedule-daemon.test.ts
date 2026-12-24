@@ -19,6 +19,7 @@ import {
   SCHEDULE_SURFACE_BEACON_TTL_MS,
   type ScheduleDaemonNotification
 } from "./schedule-daemon.js";
+import { recordDirectoryTrustDecision } from "./chat/directory-trust.js";
 import {
   InMemoryScheduledTaskStore,
   type ScheduledTask,
@@ -218,6 +219,21 @@ describe("schedule daemon tick", () => {
     ]);
   });
 
+  it("never sends a scheduled workflow to the model as prompt text; it stays due for a chat surface", async () => {
+    const workflowTask: ScheduledTask = {
+      ...task({ id: "wf", prompt: "workflow /nightly notes", trigger: { kind: "once", at: T0 - 1 } }),
+      workflow: { command: "/nightly", args: "notes" }
+    };
+    const h = harness({ tasks: [workflowTask, task({ id: "plain", trigger: { kind: "once", at: T0 - 1 } })] });
+    const receipt = await h.daemon.tick();
+    expect(h.firedPrompts).toEqual(["prompt for plain"]);
+    expect(receipt.fired.map((fired) => fired.taskId)).toEqual(["plain"]);
+    expect(h.store.load().find((stored) => stored.id === "wf")?.status).toBe("pending");
+    expect(h.notifications).toContainEqual(expect.objectContaining({ kind: "schedule-fired", taskId: "wf", status: "deferred" }));
+    await h.daemon.tick();
+    expect(h.notifications.filter((event) => event.kind === "schedule-fired" && event.taskId === "wf")).toHaveLength(1);
+  });
+
   it("keeps a task due (retry next tick) when the runner throws, without blocking siblings", async () => {
     const h = harness({ tasks: [task({ id: "a", trigger: { kind: "once", at: T0 - 1 } })], runThrows: true });
     const first = await h.daemon.tick();
@@ -375,10 +391,18 @@ describe("daemon heartbeat (the '⏰ daemon armed' chip contract)", () => {
 });
 
 describe("surface beacon (live terminal owns firing)", () => {
-  it("throttled writer: first write lands, a write inside the interval is skipped, after it lands", () => {
+  /** A workspace the user trusted: only there are its schedules loaded, so only there is there anything to defer. */
+  function trustedWorkspace(): { readonly workspaceRoot: string; readonly env: NodeJS.ProcessEnv } {
     const workspaceRoot = tmpWorkspace();
+    const env = { ...process.env, OMEGA_HOME: path.join(tmpWorkspace(), ".omega") };
+    recordDirectoryTrustDecision({ workspaceRoot, decision: "trusted", sessionId: "test", env });
+    return { workspaceRoot, env };
+  }
+
+  it("throttled writer: first write lands, a write inside the interval is skipped, after it lands", () => {
+    const { workspaceRoot, env } = trustedWorkspace();
     seedSchedulerStore(workspaceRoot);
-    const write = createScheduleSurfaceBeaconWriter({ workspaceRoot, surface: "tui", pid: 99 });
+    const write = createScheduleSurfaceBeaconWriter({ workspaceRoot, surface: "tui", pid: 99, env });
     const file = resolveScheduleSurfaceBeaconPath(workspaceRoot);
 
     write(T0);
@@ -390,8 +414,8 @@ describe("surface beacon (live terminal owns firing)", () => {
   });
 
   it("never seeds .omega into a workspace that has no scheduler store (nothing to referee)", () => {
-    const workspaceRoot = tmpWorkspace();
-    const write = createScheduleSurfaceBeaconWriter({ workspaceRoot, surface: "chat-line", pid: 99 });
+    const { workspaceRoot, env } = trustedWorkspace();
+    const write = createScheduleSurfaceBeaconWriter({ workspaceRoot, surface: "chat-line", pid: 99, env });
     write(T0);
     expect(existsSync(resolveScheduleSurfaceBeaconPath(workspaceRoot))).toBe(false);
     expect(existsSync(path.join(workspaceRoot, ".omega"))).toBe(false);

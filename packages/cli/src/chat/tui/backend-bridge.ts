@@ -113,6 +113,7 @@ export async function dispatchBackendSlashCommand(
     stdout: { write: (value: string) => { buffer.push(value); return true; } },
     stdin: scriptedLines([command, "/exit"]),
     isTty: false,
+    personTyped: true,
     workspace: options.workspaceRoot,
     ...(options.env !== undefined ? { env: options.env } : {})
   };

@@ -23,10 +23,8 @@ const HARMLESS_RIGHTS = 0x8 | 0x20 | 0x80 | 0x20000 | 0x100000;
 let systemDirectory: string | undefined;
 let personSid: string | undefined;
 
-function runSystemProgram(
-  name: "icacls.exe" | "whoami.exe",
-  args: readonly string[],
-): string | undefined {
+/** System32 under its real name, or undefined when it cannot be named with certainty. */
+export function windowsSystemDirectory(): string | undefined {
   try {
     // Windows' own name for its folder: an environment variable cannot point it somewhere else.
     systemDirectory ??= path.win32.join(
@@ -36,10 +34,18 @@ function runSystemProgram(
   } catch {
     return undefined;
   }
-  if (!/^[A-Za-z]:\\/u.test(systemDirectory)) return undefined;
-  const result = spawnSync(path.win32.join(systemDirectory, name), [...args], {
-    cwd: systemDirectory, // never the project folder
-    env: { SystemRoot: path.win32.dirname(systemDirectory) },
+  return /^[A-Za-z]:\\/u.test(systemDirectory) ? systemDirectory : undefined;
+}
+
+function runSystemProgram(
+  name: "icacls.exe" | "whoami.exe",
+  args: readonly string[],
+): string | undefined {
+  const system = windowsSystemDirectory();
+  if (system === undefined) return undefined;
+  const result = spawnSync(path.win32.join(system, name), [...args], {
+    cwd: system, // never the project folder
+    env: { SystemRoot: path.win32.dirname(system) },
     encoding: "latin1",
     stdio: ["ignore", "pipe", "ignore"],
     timeout: 60_000,

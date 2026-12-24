@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AnthropicMessagesProvider, createRetryingModelProvider, withVendorToolChoiceNoneRecovery, type ModelProvider } from "@omega/core";
 import * as profiles from "./profiles.js";
 import { alphaParityProfile, fullProfile, leanProfile, longHorizonProfile, longHorizonV2Profile, societyProfile, type HarnessProfile } from "./profiles.js";
@@ -24,6 +24,7 @@ const workdir = (): string => {
   return dir;
 };
 afterEach(() => {
+  vi.unstubAllEnvs();
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
@@ -118,8 +119,14 @@ describe("default cost options: the first request", () => {
   it("every opt-out together sends the request bytes pinned from an agent built with these options off", async () => {
     // Captured from the build before the defaults flipped, where an absent option meant off.
     // Re-pinned with the background shell job tools added: shell_output and shell_kill, and shell's background and wallClockMs.
+    // Re-pinned with file_write's overwrite input, shell's timeoutMs description and file_read's outline note.
+    // Re-pinned when shell and terminal_exec began to describe their line as a POSIX shell line (bash or zsh).
+    // Re-pinned again for file_write's append mode, the only change: its longer description, the `mode` property
+    // (overwrite | append) and `idempotent: false`.
+    // Re-pinned when the shell tool began to name the shell that runs the line: bash, or the one OMEGA_SHELL names.
+    vi.stubEnv("OMEGA_SHELL", undefined);
     const body = await firstRequest(longHorizonV2Profile({ webSearch: false, ...OFF, organs: { ...longHorizonV2Profile().organs, sideCallCaching: false } }), "https://relay.example.test/slot-1");
-    expect(createHash("sha256").update(JSON.stringify(body)).digest("hex")).toBe("26ad57ce2cee428886f35372ef409bd8e387fff0c0e169263e86ffc9c266a830");
+    expect(createHash("sha256").update(JSON.stringify(body)).digest("hex")).toBe("2e3ddf5b650784e4b368f4ec5b9d1eb265db270bf89ccc7583ed35a336eb2ce6");
   });
 });
 

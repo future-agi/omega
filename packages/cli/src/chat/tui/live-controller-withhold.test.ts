@@ -64,7 +64,7 @@ describe("live TUI provider-recovery credential withholding", () => {
     const tools: TuiTool[] = [];
     const controller = createLiveTuiController({
       io: { provider, memory: new InMemoryMemoryStore(), workspace, env },
-      args: ["--model", "fixture", "--dangerously-allow-all-tools", "--max-retries", "0", "--no-society-auto"],
+      args: ["--model", "fixture", "--dangerously-allow-all-tools", "--max-retries", "1", "--no-society-auto"],
       workspaceRoot: workspace,
     });
     const handlers: TuiEventHandlers = {

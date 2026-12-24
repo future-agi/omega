@@ -1,9 +1,9 @@
 import type { DurableRunRecord } from "@omega/core";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
-import { CHAT_SESSION_LIST_DEFAULT_LIMIT, formatSessionList } from "./session-controls.js";
+import { CHAT_SESSION_LIST_DEFAULT_LIMIT, formatSessionList, formatSessionSummaryList, type ChatSessionSummary } from "./session-controls.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
-import { formatLiveSessions, listLiveSessions } from "./live-sessions.js";
+import { formatLiveSessions, listLiveSessions, liveSessionListing } from "./live-sessions.js";
 import { resolveChatColor } from "./theme.js";
 import { chatOutputColumns } from "./terminal-io.js";
 import { buildWorkflowCockpitSummary } from "./workflow-cockpit-summary.js";
@@ -17,6 +17,7 @@ export interface SessionsSlashCommandInput {
   /** The chat's user: only that user's sessions are listed. */
   readonly userId?: string;
   readonly listSessions: () => Promise<readonly DurableRunRecord[]>;
+  readonly listSessionSummaries?: () => Promise<readonly ChatSessionSummary[]>;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   /** `/sessions live` reads the running chats from the Omega home of this environment. */
   readonly env?: NodeJS.ProcessEnv;
@@ -32,7 +33,7 @@ export function createSessionsSlashCommand<Ctx>(input: SessionsSlashCommandInput
       const parsed = parseJsonOnlySessionsArgs(line, input.json);
       if (parsed.ok && parsed.live) {
         const entries = listLiveSessions({ env: input.env ?? input.io.env ?? process.env });
-        writeOut(input.io, parsed.json ? `${JSON.stringify({ liveSessions: entries })}\n` : formatLiveSessions(entries, { currentPid: process.pid }));
+        writeOut(input.io, parsed.json ? `${JSON.stringify({ liveSessions: entries.map(liveSessionListing) })}\n` : formatLiveSessions(entries, { currentPid: process.pid }));
         return;
       }
       if (!parsed.ok) {
@@ -40,28 +41,33 @@ export function createSessionsSlashCommand<Ctx>(input: SessionsSlashCommandInput
         return;
       }
       let sessionRecords: readonly DurableRunRecord[] = [];
+      let sessionSummaries: readonly ChatSessionSummary[] | undefined;
       try {
-        sessionRecords = await input.listSessions();
+        if (input.listSessionSummaries !== undefined) {
+          sessionSummaries = await input.listSessionSummaries();
+        } else {
+          sessionRecords = await input.listSessions();
+        }
       } catch {
         sessionRecords = [];
+        sessionSummaries = [];
       }
       const workflow = input.getLastWorkflowReceipt !== undefined
         ? buildWorkflowCockpitSummary(input.getLastWorkflowReceipt())
         : undefined;
-      writeOut(input.io, formatSessionList(
-        sessionRecords,
-        input.projectId,
-        input.sessionId,
-        parsed.json,
-        {
-          color: resolveChatColor(input.io),
-          ...(chatOutputColumns(input.io) !== undefined ? { width: chatOutputColumns(input.io)! - 4 } : {}),
-          ...(workflow !== undefined ? { workflow } : {}),
-          ...(input.userId !== undefined ? { userId: input.userId } : {}),
-          // QA #18: the human list shows the newest sessions only; `--all` lifts the cap.
-          ...(parsed.all ? {} : { limit: CHAT_SESSION_LIST_DEFAULT_LIMIT })
-        }
-      ));
+      const options = {
+        color: resolveChatColor(input.io),
+        ...(chatOutputColumns(input.io) !== undefined ? { width: chatOutputColumns(input.io)! - 4 } : {}),
+        ...(workflow !== undefined ? { workflow } : {}),
+        // QA #18: the human list shows the newest sessions only; `--all` lifts the cap.
+        ...(parsed.all ? {} : { limit: CHAT_SESSION_LIST_DEFAULT_LIMIT })
+      };
+      writeOut(input.io, sessionSummaries !== undefined
+        ? formatSessionSummaryList(sessionSummaries, input.projectId, input.sessionId, parsed.json, options)
+        : formatSessionList(sessionRecords, input.projectId, input.sessionId, parsed.json, {
+            ...options,
+            ...(input.userId !== undefined ? { userId: input.userId } : {})
+          }));
     }
   };
 }

@@ -14,10 +14,15 @@ The spec is one JSON object:
                                        after the end of the previous wait's match
              ["sleep", seconds]        keep reading for that long
              ["quiet", seconds, max]   read until the output has been quiet that long (at most max)
+             ["resize", cols, rows]    change the terminal's size (the program gets SIGWINCH)
              ["mark"]                  record the current byte offset
+             ["read", more, last, max] a text shown a screen at a time, from the end of the previous wait's match: each
+                                       time a question that holds more is shown, press Enter; stop at one that holds
+                                       last. Every question is a mark. After a resize, wait for the new question
+                                       first: a program can also draw its old one again.
 
 Prints {"ok", "failedWait", "marks", "raw"}: marks holds one byte offset of the raw output per wait
-(the moment it matched) and per mark step, in step order, and raw is every byte the program wrote,
+(the moment it matched) and per mark step, in step order (as many as there were questions for a read step), and raw is every byte the program wrote,
 base64. The caller replays raw in a terminal emulator of the same size to read the screen. The child
 is sent SIGTERM at the end (SIGKILL 3 s later if it is still running).
 """
@@ -98,6 +103,32 @@ for step in spec["steps"]:
         end = time.time() + step[2]
         while alive and time.time() < end and time.time() - last_output < step[1]:
             alive = pump(0.05)
+    elif kind == "resize":
+        fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", step[2], step[1], 0, 0))
+        last_output = time.time()
+    elif kind == "read":
+        more, last = step[1].encode(), step[2].encode()
+        end = time.time() + step[3]
+        begun = search_from
+        asked = None
+        while alive and time.time() < end:
+            alive = pump(0.02)
+            if time.time() - last_output < 0.02 or len(buf) == begun:
+                continue
+            plain = ANSI.sub(b"", bytes(buf[begun:])).replace(b"\r", b"").replace(b"\n", b"")
+            asked = max((plain.rfind(needle), needle) for needle in (more, last))
+            if asked[0] < 0:
+                continue
+            marks.append(len(buf))
+            if asked[1] == last:
+                break
+            begun = len(buf)
+            os.write(fd, b"\r")
+        if asked is None or asked[1] != last:
+            ok = False
+            failed = step[2]
+            break
+        search_from = len(buf)
     elif kind == "mark":
         marks.append(len(buf))
     elif kind == "wait":

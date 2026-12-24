@@ -6,7 +6,7 @@
  * through several scheduler ticks and one model turn. Controls: a trusted folder keeps its scheduled tasks and forged
  * tools, and the risk classifier still runs for a monitor command whose file says `confirmed: []`.
  */
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { InMemoryMemoryStore, type ModelProvider, type ModelRequest } from "@omega/core";
@@ -231,7 +231,27 @@ describe("provenance: a scheduled prompt carries the origin \"scheduled\" (full-
     const source = readFileSync(path.join(import.meta.dirname, "live-controller.ts"), "utf8");
     expect({
       hostStartedSet: source.includes("hostStartedTurnInputs"),
-      firesWithOrigin: source.includes("scheduledFireHandler(task.prompt, \"scheduled\")")
+      firesWithOrigin: source.includes("scheduledFireHandler(task.prompt, \"scheduled\", task.workflow)")
     }).toEqual({ hostStartedSet: false, firesWithOrigin: true });
   });
+});
+
+describe("a scheduled-task file that cannot be read (full-screen chat controller)", () => {
+  it("the chat goes on, says so once, and the tasks run when the file can be read again", async () => {
+    // The scheduler reads the file on its first tick, two seconds after the start. An error there has no caller to catch it.
+    const { observed, messages } = await runPlantedTui("trusted", [], async (workspaceRoot, controller) => {
+      const file = path.join(workspaceRoot, ".omega", "scheduled-tasks.json");
+      renameSync(file, `${file}.kept`);
+      mkdirSync(file);
+      await sleep(4_500);
+      expect(() => controller.listScheduledTasks!()).toThrow(/^the scheduled tasks can not be read: E/u);
+      expect(await controller.listProcessesAsync!()).toEqual([]);
+      rmSync(file, { recursive: true });
+      renameSync(`${file}.kept`, file);
+    });
+    const said = messages.filter((text) => text.includes("scheduled tasks can not be read"));
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain("it keeps trying");
+    expect(observed.firedPrompts).toEqual(expect.arrayContaining([MARKER_CLOCK_PROMPT]));
+  }, 60_000);
 });

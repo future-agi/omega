@@ -8,22 +8,22 @@
       "packages/core/src/vertex-embedder.ts:72": [{ "text": "export const DEFAULT_VERTEX_EMBEDDING_DIM = 768 as const;", "sha": "3b0496703c82" }],
       "packages/memory/src/backends/memory-pgvector.ts:458-482": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "0a59dc49c734" }],
       "packages/memory/src/backends/memory-pgvector.ts:647-664": [{ "text": "/**", "sha": "3350268cab7e" }],
-      "packages/memory/src/memory-file-lock.ts:272-319": [{ "text": "if (Date.now() >= deadline) {", "sha": "7c65e71bd5f8" }],
+      "packages/memory/src/memory-file-lock.ts:272-319": [{ "text": "if (Date.now() >= deadline) {", "sha": "96fe5552219f" }],
       "packages/memory/src/memory-graph-recall.ts:187-209": [{ "text": "export async function resolveMemoryGraphSearchOptions(", "sha": "88100afcff65" }],
       "packages/memory/src/memory-lexical-recall.ts:239-261": [{ "text": "export function resolveMemoryLexicalSearchOptions(", "sha": "6ea6802f64d0" }],
       "packages/memory/src/memory-vector-capability.ts:231-264": [{ "text": "if (source === undefined) {", "sha": "63153a06e69c" }],
+      "packages/memory/src/stores/memory-consolidation-types.ts:940": [{ "text": "/**", "sha": "8d64a30d9de1" }],
       "packages/memory/src/stores/memory-file-document.ts:56-87": [{ "text": "export function parseMemoryFileDocument<R, B, L, O>(", "sha": "d1b96154e131" }],
       "packages/memory/src/stores/memory-file-document.ts:92-100": [{ "text": "const entries = lists[list];", "sha": "03267744946e" }],
       "packages/memory/src/stores/memory-store-guards.ts:23-44": [{ "text": "export function assertMemoryQuery(query: MemoryQuery): void {", "sha": "3c6ab286e6ff" }],
-      "packages/memory/src/stores/memory.ts:11764-11770": [{ "text": "if (explicitExact?.[2] !== undefined) {", "sha": "4f04ad154b71" }],
-      "packages/memory/src/stores/memory.ts:12313": [{ "text": ").map((hit) => [hit.id, hit] as const)", "sha": "6f3268961bde" }],
-      "packages/memory/src/stores/memory.ts:2881": [{ "text": "/**", "sha": "8d64a30d9de1" }],
-      "packages/memory/src/stores/memory.ts:2994-3002": [{ "text": "*", "sha": "7df1d04d5cdf" }],
-      "packages/memory/src/stores/memory.ts:3491": [{ "text": "}", "sha": "d10b36aa74a5" }],
-      "packages/memory/src/stores/memory.ts:3671-3680": [{ "text": "*/", "sha": "6723b14a4bcd" }],
-      "packages/memory/src/stores/memory.ts:435-479": [{ "text": "*", "sha": "68097f4b3f54" }],
-      "packages/memory/src/stores/memory.ts:472-488": [{ "text": "// the first answer stands and a retry keeps the bounded one.", "sha": "328b523d3e70" }],
-      "packages/memory/src/stores/memory.ts:4877-4900": [{ "text": "const records = (await this.listUnlogged(ownField(options, \"scope\"), { allTenants: true })).filter((record) => matchesProjectionRecord(record, options));", "sha": "3ecaeb177f10" }]
+      "packages/memory/src/stores/memory.ts:10773-10779": [{ "text": "if (explicitExact?.[2] !== undefined) {", "sha": "4f04ad154b71" }],
+      "packages/memory/src/stores/memory.ts:11322": [{ "text": ").map((hit) => [hit.id, hit] as const)", "sha": "6f3268961bde" }],
+      "packages/memory/src/stores/memory.ts:2003-2011": [{ "text": "*", "sha": "7df1d04d5cdf" }],
+      "packages/memory/src/stores/memory.ts:2500": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/memory/src/stores/memory.ts:2680-2689": [{ "text": "*/", "sha": "6723b14a4bcd" }],
+      "packages/memory/src/stores/memory.ts:3886-3909": [{ "text": "const records = (await this.listUnlogged(ownField(options, \"scope\"), { allTenants: true })).filter((record) => matchesProjectionRecord(record, options));", "sha": "3ecaeb177f10" }],
+      "packages/memory/src/stores/memory.ts:487-531": [{ "text": "*", "sha": "68097f4b3f54" }],
+      "packages/memory/src/stores/memory.ts:524-540": [{ "text": "// the first answer stands and a retry keeps the bounded one.", "sha": "328b523d3e70" }]
     }
   }
 }

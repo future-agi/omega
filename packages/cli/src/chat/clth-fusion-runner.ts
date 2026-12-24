@@ -64,6 +64,8 @@ export interface RunClthFusionPhase2Input {
   readonly phase1PidSnapshot?: PidBudgetTelemetrySnapshot;
   readonly signal?: AbortSignal;
   readonly fetch?: typeof fetch;
+  /** Counts the phase's model calls like the chat's own; `/cost` and `--max-budget-usd` must see them. */
+  readonly meterProvider?: (provider: ModelProvider) => ModelProvider;
   /** Optional provider factory override for deterministic unit tests. */
   readonly createProvider?: (config: ClthFusionConfig) => ModelProvider;
 }
@@ -214,7 +216,7 @@ export async function executeClthFusionPhase2(
   let phase2ModelTurns = 0;
   let fusionPid: PidBudgetController | undefined;
   try {
-    const baseProvider =
+    const phaseProvider =
       input.createProvider !== undefined
         ? input.createProvider(config)
         : (() => {
@@ -240,7 +242,11 @@ export async function executeClthFusionPhase2(
                 )
               : raw;
           })();
+    // The second model is held to the same admin policy as the chat's own. Building it sent nothing.
+    const policy = checkCurrentModelPolicy(input.env, config.model);
+    if (!policy.allowed) throw new Error(policy.reason);
 
+    const baseProvider = input.meterProvider?.(phaseProvider) ?? phaseProvider;
     const providers = new ProviderRegistry();
     providers.register(baseProvider);
 
@@ -259,7 +265,7 @@ export async function executeClthFusionPhase2(
       sandboxFactory: input.sandboxFactory,
       ...(fusionApproveTool !== undefined ? { approveTool: fusionApproveTool } : {}),
       ...(input.trace !== undefined ? { trace: input.trace } : {}),
-      maxTurns: config.maxTurns
+      maxTurns: config.maxTurns, toolConcurrency: 4 // the chat tools, at the main chat runtime's value: up to 4 read-only calls of one response at once
     });
 
     fusionPid = new PidBudgetController(
@@ -307,7 +313,7 @@ export async function executeClthFusionPhase2(
       }
     );
   } catch (error) {
-    phase2Error = error instanceof Error ? error.message : String(error);
+    phase2Error = `${error instanceof Error ? error.message : String(error)}${missingFusionKeyHint(config, error)}`;
   }
 
   const afterFiles = snapshotWorkspaceFingerprints(input.workspaceRoot);
@@ -340,3 +346,18 @@ export async function executeClthFusionPhase2(
     telemetry
   };
 }
+
+/** What to set when the fusion model's service refused a request that carried no key; empty for any other failure. */
+function missingFusionKeyHint(config: ClthFusionConfig, error: unknown): string {
+  const status = modelErrorHttpStatus(error);
+  const keySent = Object.hasOwn(config, "apiKey") && config.apiKey !== undefined;
+  if (keySent || (status !== 401 && status !== 403)) return "";
+  return (
+    " No key was sent to the fusion model: set OMEGA_FUSION_API_KEY." +
+    " The main model's key is used only when both addresses have the same scheme, host and port."
+  );
+}
+
+// Imported last (imports are hoisted) so the line numbers above stay put.
+import { modelErrorHttpStatus } from "@omega/core";
+import { checkCurrentModelPolicy } from "./managed-settings.js";

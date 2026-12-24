@@ -24,7 +24,7 @@ import {
 } from "@omega/core";
 import { chatCommand } from "../chat-command.js";
 import { DEFAULT_COST_MODEL_ID } from "./model-cost.js";
-import { chatModelPrice, chatTurnPrice, estimateChatTurnCostUsd, priceChatTurn } from "./turn-cost.js";
+import { chatModelPrice, chatTurnPrice, estimateChatCacheSavingsUsd, estimateChatTurnCostUsd, priceChatTurn } from "./turn-cost.js";
 
 const USAGE = { inputTokens: 1000, outputTokens: 500, totalTokens: 1500 } as const;
 
@@ -70,6 +70,15 @@ async function lineModeSentinel(model: string, session: string, budgetUsd: strin
   expect(turnLine, `a turn JSON line was emitted; stdout was: ${out.text()}`).toBeDefined();
   return (JSON.parse(turnLine!) as { sentinel?: { level?: string; totalCostUsd?: number } }).sentinel;
 }
+
+describe("cache accounting", () => {
+  it("estimates cache-read savings from the published input and cache rates", () => {
+    expect(estimateChatCacheSavingsUsd("vertex:gemini-3.5-flash", {
+      inputTokens: 100_000,
+      cacheReadInputTokens: 70_000
+    })).toBeCloseTo(0.0945, 12);
+  });
+});
 
 describe("F-L03-04 — the chat prices a turn at the vendor's list price", () => {
   // The audit's repro (l03-probe-chat-cost): 100,000 input and 2,000 output tokens on Gemini 3.5 Flash.
@@ -176,7 +185,7 @@ describe("the chat prices one-hour cache writes at the one-hour rate", () => {
 
 describe("one call with a prompt above the length its list price covers", () => {
   const cost = (providerId: string, inputTokens: number, oneCall = true) =>
-    priceChatTurn({ providerId, usage: { inputTokens, outputTokens: 10_000, cacheReadInputTokens: 100_000, cacheWriteInputTokens: 50_000 }, oneCall })?.usd;
+    priceChatTurn({ providerId, usage: { inputTokens, outputTokens: 10_000, cacheReadInputTokens: 100_000, cacheWriteInputTokens: 50_000 }, ...(oneCall ? { call: {} } : {}) })?.usd;
   it("costs twice the input and one and a half times the output price, as the vendors' pages say", () => {
     // developers.openai.com/api/docs/models/gpt-6.2-sol: $2, cached $0.10, cache write $2.50, output $10; above 272,000 input tokens $4, $0.20, $5, $15.
     expect(cost("openai:gpt-6.2-sol", 272_000)).toBeCloseTo((122_000 * 2 + 100_000 * 0.1 + 50_000 * 2.5 + 10_000 * 10) / 1e6, 12);

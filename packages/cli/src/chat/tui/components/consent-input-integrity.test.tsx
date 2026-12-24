@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
 import { ApprovalOverlay } from "./ApprovalOverlay.js";
 import { TrustPrompt } from "./TrustPrompt.js";
+import { promptTakesEnter } from "../prompt-ready.test-helper.js";
 import { defaultTuiTheme } from "../theme.js";
 import { buildTrustCeremony } from "../../directory-trust.js";
 import type { TuiApprovalRequest } from "../types.js";
@@ -43,7 +44,7 @@ describe("ApprovalOverlay — the decision applies the option on screen (ref, no
     const { stdin } = render(
       <ApprovalOverlay theme={defaultTuiTheme} request={request} onDecide={onDecide} onStrayInput={() => {}} />
     );
-    await sleep(SETTLE);
+    await promptTakesEnter();
     stdin.write(DOWN);
     stdin.write(ENTER); // no await — React has not re-rendered between the two keys
     await sleep(SETTLE);
@@ -56,7 +57,7 @@ describe("ApprovalOverlay — the decision applies the option on screen (ref, no
     const { stdin } = render(
       <ApprovalOverlay theme={defaultTuiTheme} request={request} onDecide={onDecide} onStrayInput={() => {}} />
     );
-    await sleep(SETTLE);
+    await promptTakesEnter();
     stdin.write(DOWN);
     stdin.write(DOWN);
     stdin.write(ENTER);
@@ -71,7 +72,7 @@ describe("ApprovalOverlay — the decision applies the option on screen (ref, no
     const { stdin } = render(
       <ApprovalOverlay theme={defaultTuiTheme} request={request} onDecide={onDecide} onStrayInput={() => {}} />
     );
-    await sleep(SETTLE);
+    await promptTakesEnter();
     stdin.write(DOWN);
     stdin.write(DOWN);
     stdin.write(DOWN);
@@ -88,7 +89,7 @@ describe("ApprovalOverlay — the decision applies the option on screen (ref, no
     const { stdin } = render(
       <ApprovalOverlay theme={defaultTuiTheme} request={request} onDecide={onDecide} onStrayInput={() => {}} />
     );
-    await sleep(SETTLE);
+    await promptTakesEnter();
     for (let i = 0; i < 8; i += 1) {
       stdin.write(DOWN);
     }
@@ -138,7 +139,7 @@ describe("ApprovalOverlay — a paste at the prompt is the user talking, not ter
     const { stdin } = render(
       <ApprovalOverlay theme={defaultTuiTheme} request={request} onDecide={onDecide} onStrayInput={() => {}} />
     );
-    await sleep(SETTLE);
+    await promptTakesEnter();
     stdin.write("[200~");
     await sleep(5);
     stdin.write("ok do this instead");
@@ -159,7 +160,7 @@ describe("TrustPrompt — the decision applies the option on screen (ref, not st
     const { stdin } = render(
       <TrustPrompt theme={defaultTuiTheme} ceremony={ceremony} onDecide={onDecide} onStrayInput={() => {}} columns={100} />
     );
-    await sleep(SETTLE);
+    await promptTakesEnter();
     stdin.write(DOWN);
     stdin.write(ENTER); // no await: a stale highlight would read `trusted` (where the card opens) and decide it
     await sleep(SETTLE);
@@ -173,7 +174,7 @@ describe("TrustPrompt — the decision applies the option on screen (ref, not st
     const { stdin } = render(
       <TrustPrompt theme={defaultTuiTheme} ceremony={ceremony} onDecide={onDecide} onStrayInput={() => {}} columns={100} />
     );
-    await sleep(SETTLE);
+    await promptTakesEnter();
     stdin.write(ENTER);
     await sleep(SETTLE);
     expect(onDecide).toHaveBeenCalledWith({ kind: "decide", decision: "trusted", remember: false });
@@ -185,7 +186,7 @@ describe("TrustPrompt — the decision applies the option on screen (ref, not st
     const { stdin } = render(
       <TrustPrompt theme={defaultTuiTheme} ceremony={ceremony} onDecide={onDecide} onStrayInput={onStrayInput} columns={100} />
     );
-    await sleep(SETTLE);
+    await promptTakesEnter();
     stdin.write("[200~");
     await sleep(5);
     stdin.write("stop, run the tests first");

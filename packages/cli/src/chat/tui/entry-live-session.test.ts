@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { listLiveSessions } from "../live-sessions.js";
+import { listLiveSessions, registerLiveSession } from "../live-sessions.js";
 import { trackTuiLiveSession } from "./entry.js";
 import type { ChatTuiController, TuiApprovalRequest, TuiEventHandlers } from "./types.js";
 
@@ -46,5 +46,28 @@ describe("full-screen chat in the live session view", () => {
     expect(listLiveSessions({ env })[0]).toMatchObject({ state: "idle", pendingApprovals: 0 });
     // The App's own handlers still receive every event.
     expect(seen).toEqual(["status", "approval", "status"]);
+  });
+
+  it("says once, after the chat has started, that another chat can change the same files", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-tui-live-"));
+    roots.push(root);
+    const env = { HOME: root, OMEGA_HOME: path.join(root, "omega") };
+    // The test runner's parent stands in for the other chat: a process that runs and started before this moment.
+    const other = registerLiveSession({ sessionId: "other", workspace: root, surface: "line", env, pid: process.ppid });
+    const open = async (sayOtherChat?: boolean): Promise<string[]> => {
+      const said: string[] = [];
+      const controller = {
+        async start(handlers: TuiEventHandlers) { await Promise.resolve(); handlers.onMessage({ id: "restored", role: "system", text: "restored" }); },
+        submit() {}, interrupt() {}, stop() {}
+      } as unknown as ChatTuiController;
+      trackTuiLiveSession(controller, root, env, sayOtherChat);
+      await controller.start({ onMessage: (message: { text: string }) => { said.push(message.text); }, onStatus() {}, onApproval() {} } as unknown as TuiEventHandlers);
+      await new Promise((resolve) => setImmediate(resolve));
+      return said;
+    };
+    expect(await open(true)).toEqual(["restored", "Another chat is open in this folder. Both can change the same files."]);
+    expect(await open()).toEqual(["restored"]); // --shared, or nobody at a terminal
+    other.close();
+    expect(await open(true)).toEqual(["restored"]);
   });
 });

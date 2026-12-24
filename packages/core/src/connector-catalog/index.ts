@@ -21,6 +21,7 @@ import {
 } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import { COMPOSIO_PARITY_CATALOG_GZIP_B64 } from "./catalog-data.js";
+import { isPathSegment } from "../path-segment.js";
 
 /** Enterprise connector catalog type: `ConnectorVertical`. */
 export type ConnectorVertical =
@@ -532,10 +533,15 @@ export class EnterpriseConnectorRegistry {
 
     const baseRaw = (options.baseUrlOverride ?? connector.baseUrl).replace(/\/+$/, "");
     const usedPathKeys = new Set<string>();
-    const interpolatedPath = tool.http.path.replace(/\{([a-zA-Z0-9_.-]+)\}/g, (_m, key: string) => {
+    const interpolatedPath = tool.http.path.replace(/\{([a-zA-Z0-9_.-]+)\}/g, (match: string, key: string, at: number, path: string) => {
       usedPathKeys.add(key);
-      const val = ownEntry(args, key);
-      return encodeURIComponent(String(val ?? ""));
+      const val = String(ownEntry(args, key) ?? "");
+      const next = path[at + match.length];
+      const wholeSegment = (at === 0 || path[at - 1] === "/") && (next === undefined || next === "/" || next === "?");
+      if (wholeSegment && !isPathSegment(val)) {
+        throw new ConnectorValidationError([`parameter "${key}" must not be empty, "." or ".."`]);
+      }
+      return encodeURIComponent(val);
     });
     const fullUrl = new URL(`${baseRaw}${interpolatedPath.startsWith("/") ? "" : "/"}${interpolatedPath}`);
 
@@ -650,7 +656,7 @@ export class EnterpriseConnectorRegistry {
       };
     }
 
-    const fetchFn = options.fetchImpl ?? globalThis.fetch;
+    const fetchFn = sameHostFetch(options.fetchImpl ?? globalThis.fetch, { download: { allowed: mayCall, keys: keysInQuery(this.connectorBySlug.get(tool.connectorSlug), compiled.url) } });
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 15_000);
     try {
@@ -1351,3 +1357,20 @@ export function createConnectorClient(options: { readonly masterKeyHex?: string 
 }
 
 export * from "./gateway-models.js";
+import { sameHostFetch } from "../same-host-fetch.js";
+
+/** The address check of the first request, for one a service redirects to. */
+function mayCall(to: URL): boolean {
+  try {
+    assertSafeOutboundUrl(to.href);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The keys that a connector puts in the query of a request, which a redirect must not take to another host. */
+function keysInQuery(connector: EnterpriseConnectorEntry | undefined, url: string): string[] {
+  const name = connector?.authSpec.queryParam;
+  return name === undefined ? [] : new URL(url).searchParams.getAll(name);
+}

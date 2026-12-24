@@ -48,6 +48,9 @@ export const SCHEMA_FAILURE_ASKED_AGAIN = "omega chat: Claude's reply did not ma
 /** A retraction reason is runtime metadata; keep only a short identifier-shaped token, never free text. */
 export function streamRetractionReason(metadata: unknown): string | undefined {
   if (typeof metadata !== "object" || metadata === null || Array.isArray(metadata)) return undefined;
+  // A stalled answer the stream-idle guard sends again is replaced as well; its `reason` is a sentence.
+  if (Object.hasOwn(metadata, "code") && (metadata as { readonly code?: unknown }).code === MODEL_STREAM_STALLED_ERROR_CODE)
+    return STREAM_CUT_AFTER_OUTPUT_REASON;
   if (!Object.hasOwn(metadata, "reason")) return undefined;
   const reason = (metadata as { readonly reason?: unknown }).reason;
   return typeof reason === "string" && /^[a-z][a-z0-9_]{0,63}$/u.test(reason) ? reason : undefined;
@@ -176,3 +179,6 @@ export function createReplaceableStreamDraft(): ReplaceableStreamDraft {
     },
   };
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { MODEL_STREAM_STALLED_ERROR_CODE } from "@omega/core";

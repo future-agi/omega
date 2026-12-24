@@ -15,6 +15,10 @@ export interface ChatRelaunchRequest {
   readonly args: readonly string[];
   /** The folder the new chat runs in. */
   readonly cwd: string;
+  /** Its environment, when it is not the one of this chat: the profile of a project stays behind with that project. */
+  readonly env?: NodeJS.ProcessEnv;
+  /** One line for the terminal, before the new chat opens. */
+  readonly note?: string;
 }
 
 let pending: ChatRelaunchRequest | undefined;
@@ -58,7 +62,8 @@ export function runChatRelaunchSync(
   const { command, args } = chatRelaunchArgv(request);
   const spawn = options.spawn ?? spawnSync;
   try {
-    const result = spawn(command, [...args], { cwd: request.cwd, stdio: "inherit", env: options.env ?? process.env });
+    if (request.note !== undefined) process.stderr.write(`  ${request.note}\n`);
+    const result = spawn(command, [...args], { cwd: request.cwd, stdio: "inherit", env: request.env ?? options.env ?? process.env });
     if (result.error !== undefined) {
       process.stderr.write(`omega chat could not start in ${request.cwd}: ${result.error.message}\n`);
       return 1;

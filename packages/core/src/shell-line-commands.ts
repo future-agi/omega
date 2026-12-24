@@ -29,6 +29,10 @@ export type ShellEvent =
        * `coproc`. Only such a command's assignment REPLACES a variable's value for what follows.
        */
       readonly certain: boolean;
+      /** The shell surely comes to it: like `certain`, but it may stand in a pipeline or run in the background. */
+      readonly reached: boolean;
+      /** It is joined to the command before it by `&&` or `|`, so it runs only when that one ran. */
+      readonly joined: boolean;
       /** Inside a loop: its assignments can reach a read that comes earlier in the text. */
       readonly inLoop: boolean;
       /** `NAME=(…)`: an array assignment, whose elements the guard does not track. */
@@ -84,7 +88,8 @@ function parse(tokens: readonly ShellToken[], steps: boolean): ShellStep[] {
   let mode: Mode = "command";
   let caseDepth = 0;
   let data: ShellWord[] = [];
-  let skipTimeFlag = false;
+  // `time [-p] [--] pipeline`: the words bash's `time` keyword takes before the pipeline, in order.
+  let timeOptions: readonly string[] = [];
   let loopName = "";
   let loopSelects = false;
   // Structure, for `certain`/`inLoop`: open compound commands, and what the current command follows.
@@ -117,6 +122,7 @@ function parse(tokens: readonly ShellToken[], steps: boolean): ShellStep[] {
   };
   let afterAndOr = false;
   let pipedIn = false;
+  let joined = false;
   let coprocNext = false;
 
   const finish = (): CommandEvent | undefined => {
@@ -125,6 +131,8 @@ function parse(tokens: readonly ShellToken[], steps: boolean): ShellStep[] {
       ended = {
         kind: "command", assignments, words, redirects,
         certain: blocks.length === 0 && !afterAndOr && !pipedIn && !coprocNext,
+        reached: blocks.length === 0 && !afterAndOr && !coprocNext,
+        joined,
         inLoop: loops > 0,
         array: false
       };
@@ -186,6 +194,7 @@ function parse(tokens: readonly ShellToken[], steps: boolean): ShellStep[] {
       if (token.op === "&") for (const each of list) each.background = true;
       if (!LIST_CONTINUES.has(token.op) && token.op !== "(" && token.op !== ")") list = [];
       if (ended !== undefined && token.op === "(" && ended.words.length === 0 && ended.assignments.length > 0) ended.array = true;
+      joined = token.op === "&&" || token.op === "|" || token.op === "|&";
       if (token.op === "|" || token.op === "|&") pipedIn = true;
       else if (token.op === "&&" || token.op === "||") afterAndOr = true;
       else if (token.op === "(") openBlock("other");
@@ -241,12 +250,13 @@ function parse(tokens: readonly ShellToken[], steps: boolean): ShellStep[] {
         break;
     }
     if (words.length > 0) { words.push(token); continue; }
-    if (skipTimeFlag && text === "-p") { skipTimeFlag = false; continue; }
-    skipTimeFlag = false;
+    const timeOption = text === undefined ? -1 : timeOptions.indexOf(text);
+    timeOptions = timeOption < 0 ? [] : timeOptions.slice(timeOption + 1);
+    if (timeOption >= 0) continue;
     if (isAssignmentWord(token)) { assignments.push(token); continue; }
     if (text !== undefined && assignments.length === 0 && redirects.length === 0) {
       if (RESETTING_RESERVED.has(text)) {
-        skipTimeFlag = text === "time";
+        if (text === "time") timeOptions = ["-p", "--"];
         if (text === "while" || text === "until") openLoop();
         else if (text === "if" || text === "{") openBlock("other");
         else if (text === "fi" || text === "done" || text === "}") closeBlock();

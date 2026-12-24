@@ -108,7 +108,7 @@ export async function streamAnswer(message: string, send: Send, signal: AbortSig
 
 ### Serve it
 
-<!-- include: examples/docs/how-to/deploy/hd/stream-events-to-a-browser.ts#L60-L101 -->
+<!-- include: examples/docs/how-to/deploy/hd/stream-events-to-a-browser.ts#L60-L105 -->
 ```ts
 // Step 3: serve it.
 async function readMessage(req: IncomingMessage): Promise<string | undefined> {
@@ -128,19 +128,23 @@ async function readMessage(req: IncomingMessage): Promise<string | undefined> {
   }
 }
 
+export const PAGE_ORIGINS = ["http://127.0.0.1:3000", "http://localhost:3000"]; // where your page is served from
+
 export function createStreamingServer(): Server {
   return createServer(async (req, res) => {
+    const { origin } = req.headers;
+    if (origin !== undefined && !PAGE_ORIGINS.includes(origin)) return void res.writeHead(403).end(); // (1)
     if (req.method !== "POST" || req.url !== "/chat") return void res.writeHead(404).end();
     const message = await readMessage(req);
-    if (message === undefined) return void res.writeHead(400).end(); // (1)
+    if (message === undefined) return void res.writeHead(400).end(); // (2)
     const send = openEventStream(res);
     const caller = new AbortController();
-    res.on("close", () => caller.abort()); // (2)
+    res.on("close", () => caller.abort()); // (3)
     try {
       await streamAnswer(message, send, caller.signal);
     } catch (error) {
       console.error(error);
-      if (!caller.signal.aborted) send("error", { message: "The agent could not answer." }); // (3)
+      if (!caller.signal.aborted) send("error", { message: "The agent could not answer." }); // (4)
     }
     res.end();
   });
@@ -155,13 +159,14 @@ export async function main(port = 3000) {
 ```
 
 <!-- annotations -->
-1. A bad request is refused with 400 before the stream opens: once the 200 is sent, the status cannot change.
-2. When the page closes the connection, the run is aborted.
-3. After the stream has opened, an error can only arrive as an event. The page gets a fixed message; the cause stays in the server's log.
+1. Browsers send the calling page's `Origin`, so another site cannot start a run.
+2. A bad request is refused with 400 before the stream opens: once the 200 is sent, the status cannot change.
+3. When the page closes the connection, the run is aborted.
+4. After the stream has opened, an error can only arrive as an event. The page gets a fixed message; the cause stays in the server's log.
 
 ### Read the stream in the page
 
-<!-- include: examples/docs/how-to/deploy/hd/stream-events-to-a-browser.ts#L103-L129 -->
+<!-- include: examples/docs/how-to/deploy/hd/stream-events-to-a-browser.ts#L107-L133 -->
 ```ts
 // Step 4: read the stream in the browser. This runs in a browser and in Node alike.
 export async function* readEvents(response: Response) {
@@ -200,7 +205,7 @@ export async function ask(url: string, message: string, onEvent: Send) {
 
 <details><summary>Source</summary>
 
-Live provider events: `packages/core/src/runtime.ts:9637-9669`. Hold selection and terminal publication: `packages/core/src/runtime.ts:5604-5607`, `packages/core/src/runtime.ts:9754-9756`. Request cancellation: `packages/core/src/runtime.ts:1438`, `packages/core/src/runtime.ts:2762-2763`. Stream summaries retain argument keys and content summaries (`packages/core/src/streaming.ts:396-447`, `packages/core/src/streaming.ts:490-503`). See [Publication after checks](../../components/streaming.md#publication-after-checks).
+Live provider events: `packages/core/src/runtime.ts:9676-9708`. Hold selection and terminal publication: `packages/core/src/runtime.ts:5622-5625`, `packages/core/src/runtime.ts:9793-9795`. Request cancellation: `packages/core/src/runtime.ts:1442`, `packages/core/src/runtime.ts:2771-2772`. Stream summaries retain argument keys and content summaries (`packages/core/src/streaming.ts:396-447`, `packages/core/src/streaming.ts:490-503`). See [Publication after checks](../../components/streaming.md#publication-after-checks).
 
 </details>
 
@@ -229,7 +234,7 @@ The `tool` event comes from the first model call; the second call streams the an
 <!-- tab: Stream a workflow -->
 A workflow run reports steps, not text. Pass `onEvent` to `app.runWorkflow`, and send each event as JSON:
 
-<!-- include: examples/docs/how-to/deploy/hd/stream-events-to-a-browser.ts#L131-L158 -->
+<!-- include: examples/docs/how-to/deploy/hd/stream-events-to-a-browser.ts#L135-L162 -->
 ```ts
 // Variation: stream a workflow run instead of one agent.
 const writer = {
@@ -284,13 +289,14 @@ The page receives `workflow.started` first and `workflow.finished` last, then yo
 
 <details><summary>Source</summary>
 
-The providers emit each tool call after the vendor's stream ends: `packages/core/src/models.ts:1447-1477`, `packages/core/src/models.ts:2920-2957`, `packages/core/src/models.ts:4817-4832`. The model stream event kinds, none of which carries a tool result: `packages/core/src/types.ts:729-753`. `modelStreamEventToJson` keeps a delta's length only: `packages/core/src/streaming.ts:414-424`.
+The providers emit each tool call after the vendor's stream ends: `packages/core/src/models.ts:1468-1498`, `packages/core/src/models.ts:2939-2979`, `packages/core/src/models.ts:4765-4780`. The model stream event kinds, none of which carries a tool result: `packages/core/src/types.ts:735-759`. `modelStreamEventToJson` keeps a delta's length only: `packages/core/src/streaming.ts:414-424`.
 
 </details>
 
 ## If something goes wrong
 
 - **The page receives everything at once, at the end.** The model's provider does not stream (see Limits), or a proxy between the page and the server holds the response back; check that it passes this route through unbuffered.
+- **`The server answered 403.`** The page's address is not in `PAGE_ORIGINS`: add it.
 - **`The server answered 400.`** The request body is not JSON with a non-empty `message` string, or is over 16 KiB.
 - **An `error` event with `The agent could not answer.`** The model call failed and the cause is in the server's log: see [Model provider errors](../../help/troubleshooting/model-provider-errors.md).
 

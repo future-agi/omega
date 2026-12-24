@@ -11,13 +11,13 @@
  * resume command carries the launch's own --backend and --model. The caller exits 1.
  */
 import { VENDOR_PROFILES } from "../connect/backend.js"; import { inspectFastAuthStatus } from "../startup-fast-path.js";
-import { TOOL_CALLS_ON_FIX, isAuthError, isNetworkError, isQuotaError, isRateLimitError, toolsRefusal, withoutQuotedText } from "./auth-error-hint.js";
+import { TOOL_CALLS_ON_FIX, isAuthError, isModelUnavailableError, isNetworkError, isQuotaError, isRateLimitError, toolsRefusal, withoutQuotedText } from "./auth-error-hint.js";
 import { isContextWindowFullError } from "./context-window-full.js"; import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 import { requestedChatBackend } from "./requested-backend.js";
 import { safeTuiDetailText } from "./tui/error-safety.js";
 import { oneLine, truncateText, valueAfter } from "./utils.js";
 
-export type OneShotTurnFailureCause = "credential" | "model-not-found" | "unreachable" | "rate-limit" | "quota" | "other";
+export type OneShotTurnFailureCause = "credential" | "model-not-found" | "unreachable" | "rate-limit" | "quota" | "connection-dropped" | "other";
 
 export interface OneShotTurnFailureInput {
   /** The provider error, as the turn raised it. */
@@ -29,6 +29,8 @@ export interface OneShotTurnFailureInput {
   readonly sessionId?: string;
   /** The shell command that reopens that session on the launch's backend and model (see {@link oneShotFailureContext}). */
   readonly resume?: string;
+  /** True when the connection dropped after part of the answer arrived. */
+  readonly answerCut?: boolean;
   /** The command that renews the stored account sign-in of that backend; undefined when it runs on an API key. */
   readonly signIn?: string;
 }
@@ -46,16 +48,32 @@ export interface OneShotTurnFailure {
 
 const NOT_FOUND = /(^|[^0-9])404([^0-9]|$)|not[_ ]found|unknown model|no such model|does not exist|invalid model|decommissioned|reached its end of life/iu;
 
+/** The longest error text read with one pattern; a longer one is cut at its brackets. */
+const PATTERN_CHARS = 16_384;
+
+/** The status, the JSON body and the note after it in `Model provider x failed: 401 {"error":{...}} Note`. */
+function statusAndJson(flat: string): { readonly status: string; readonly json: string; readonly note: string } | undefined {
+  if (flat.length <= PATTERN_CHARS) {
+    const body = /(?:^|\s)(\d{3})\s*(\{.*\}|\[.*\])(\s+[A-Z].*)?\s*$/u.exec(flat);
+    return body === null ? undefined : { status: body[1]!, json: body[2]!, note: (body[3] ?? "").trim() };
+  }
+  const last = Math.max(flat.lastIndexOf("}"), flat.lastIndexOf("]"));
+  const start = (flat[last] === "}" ? /(?:^|\s)(\d{3})\s*(?=\{)/u : /(?:^|\s)(\d{3})\s*(?=\[)/u).exec(flat);
+  const note = flat.slice(last + 1);
+  if (start === null || !/^(?:\s+[A-Z]|\s*$)/u.test(note)) return undefined;
+  return { status: start[1]!, json: flat.slice(start.index + start[0].length, last + 1), note: note.trim() };
+}
+
 /** The provider's own words: `401 Incorrect API key provided: ...` from `Model provider x failed: 401 {"error":{...}}`. */
 export function oneShotFailureDetail(message: string): string {
   const flat = oneLine(message);
-  const body = /(?:^|\s)(\d{3})\s*(\{.*\}|\[.*\])(\s+[A-Z].*)?\s*$/u.exec(flat);
-  if (body !== null) {
+  const body = statusAndJson(flat);
+  if (body !== undefined) {
     try {
-      const parsed = JSON.parse(body[2]!) as { error?: { message?: unknown } | string; message?: unknown };
+      const parsed = JSON.parse(body.json) as { error?: { message?: unknown } | string; message?: unknown };
       const text = typeof parsed.error === "string" ? parsed.error : parsed.error?.message ?? parsed.message ?? vendorReplyMessage(parsed);
       if (typeof text === "string" && text.trim().length > 0) {
-        return truncateText(safeTuiDetailText(`${body[1]} ${oneLine(text)}${body[3] === undefined ? "" : ` (${body[3].trim()})`}`, Number.MAX_SAFE_INTEGER), 300);
+        return truncateText(safeTuiDetailText(`${body.status} ${oneLine(text)}${body.note === "" ? "" : ` (${body.note})`}`, Number.MAX_SAFE_INTEGER), 300);
       }
     } catch {
       // Not JSON after all: the whole line below.
@@ -70,12 +88,13 @@ export function classifyOneShotTurnFailure(reply: string): OneShotTurnFailureCau
   if (isQuotaError(message)) return "quota";
   if (isRateLimitError(message)) return "rate-limit";
   if (isNetworkError(message)) return "unreachable";
-  if (NOT_FOUND.test(message)) return "model-not-found";
+  if (NOT_FOUND.test(message) || isModelUnavailableError(message)) return "model-not-found";
   return "other";
 }
 
 export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShotTurnFailure {
-  const kind = classifyOneShotTurnFailure(input.message);
+  const kind = input.answerCut === true ? "connection-dropped" : classifyOneShotTurnFailure(input.message);
+  const resume = input.sessionId === undefined ? undefined : input.resume ?? `omega chat --session ${input.sessionId}`;
   const refusal = kind === "model-not-found" ? modelRequestRefusal(input.message) : undefined;
   const refused = refusal === undefined ? undefined : modelRequestRefusalAdvice(refusal, input.model);
   const detail = refused?.detail ?? oneShotFailureDetail(input.message);
@@ -98,7 +117,9 @@ export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShot
         if (refused !== undefined) return { fix: refused.fix, next: [...refused.next] };
         return backend === "ollama"
           ? { fix: `Ollama has no model named "${input.model}". Download it with \`ollama pull ${input.model}\`, or pick one that \`ollama list\` shows, ${again}.`, next: [`ollama pull ${input.model}`, "ollama list"] }
-          : { fix: `${name} has no model named "${input.model}". \`omega models\` lists the model ids this install knows; run this command again with one of them.`, next: ["omega models"] };
+          : isModelUnavailableError(input.message)
+            ? { fix: `${name} says "${input.model}" is not available on this account. Pick another model (\`omega models\` lists them) or check that the account's plan includes it, ${again}.`, next: ["omega models"] }
+            : { fix: `${name} has no model named "${input.model}". \`omega models\` lists the model ids this install knows; run this command again with one of them.`, next: ["omega models"] };
       case "unreachable":
         return entry?.vendor !== undefined && VENDOR_PROFILES[entry.vendor].keyless === true
           ? { fix: `Omega could not reach the ${name} server. Start it${backend === "ollama" ? " (`ollama serve`), or point OLLAMA_HOST at it" : ""}, ${again}.`, next: backend === "ollama" ? ["ollama serve"] : [] }
@@ -107,6 +128,10 @@ export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShot
         return { fix: `${name} is rate-limiting or overloaded. Wait a minute, ${again}.`, next: [] };
       case "quota":
         return { fix: `The ${name} account is out of credit or quota. Add credit with the provider, ${again}.`, next: [] };
+      case "connection-dropped":
+        return resume !== undefined
+          ? { fix: `To go on from the part that arrived, run \`${resume} "continue"\`. To ask again, run this command again.`, next: [`${resume} "continue"`] }
+          : { fix: "Run this command again.", next: [] };
       default: {
         const message = withoutQuotedText(input.message);
         if (isContextWindowFullError(message)) return { fix: "The chat, or this message, is longer than the model can read at once. Reopen the chat and type /compact, or /rewind until the long message is gone. Or send a shorter message in a new chat.", next: [] };
@@ -120,11 +145,12 @@ export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShot
       }
     }
   })();
-  const resume = input.sessionId === undefined ? undefined : input.resume ?? `omega chat --session ${input.sessionId}`;
   return {
     protocol: "omega-chat-one-shot-turn-failure/v0",
     status: "failed",
-    summary: resume !== undefined
+    summary: kind === "connection-dropped"
+      ? `${CUT_ANSWER_HEADLINE} ${resume !== undefined ? "The part that arrived is saved in the session, and" : "The part that arrived was not saved, and"} chat has exited.`
+      : resume !== undefined
       ? `The message was not answered, and chat has exited. It is saved: after the fix, ${resume} reopens the session.`
       : "The message was not answered, and chat has exited.",
     cause: { kind, detail },
@@ -136,6 +162,10 @@ export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShot
 
 /** The human block: what failed, the fix, and where the message is kept. Printed once; the caller exits 1. */
 export function formatOneShotTurnFailure(failure: OneShotTurnFailure): string {
+  if (failure.cause.kind === "connection-dropped") {
+    return ["", `  ✗ ${CUT_ANSWER_HEADLINE}`, `  Cause: ${failure.cause.detail}`, ...(failure.session !== undefined
+      ? [`  The part shown above is saved in session ${failure.session.id}.`] : ["  The message was not saved."]), `  Next: ${failure.fix}`, ""].join("\n");
+  }
   return [
     "",
     `  ✗ The message failed: ${failure.cause.detail}`,
@@ -207,6 +237,7 @@ function modelOnBackend(args: readonly string[], model: string): string {
 function shellWord(value: string): string {
   return /^[A-Za-z0-9_./:@+=-]+$/u.test(value) ? value : `'${value.replace(/'/gu, "'\\''")}'`;
 }
+import { CUT_ANSWER_HEADLINE } from "./cut-answer.js";
 
 /** The next step for a failure without a class of its own: its status or wording says whether waiting, another model or the network can help. */
 function otherFailureFix(message: string, name: string, model: string, again: string): string {

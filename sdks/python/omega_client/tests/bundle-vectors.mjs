@@ -9,10 +9,10 @@ import { gunzipSync } from "node:zlib";
 
 const here = (name) => fileURLToPath(new URL(name, import.meta.url));
 const DIST = "packages/agent-server/dist/deploy/bundle.js";
-const { bundleProject, BUNDLE_CONTENT_SECRET_RULES, EXCLUDED_DIRECTORIES, EXCLUDED_FILES } = await import(new URL(`../../../../${DIST}`, import.meta.url).href);
-// The folder table, the file name rules and the content rules, which each client's test compares with its own.
+const { bundleProject, EXCLUDED_DIRECTORIES } = await import(new URL(`../../../../${DIST}`, import.meta.url).href);
+const { BUNDLE_CONTENT_SECRET_RULES } = await import(new URL("../../../../packages/agent-server/dist/deploy/secret-shapes.js", import.meta.url).href);
+// The folder table and the content rules, which each client's test compares with its own.
 const rules = { directories: EXCLUDED_DIRECTORIES,
-  files: { ...EXCLUDED_FILES, patterns: EXCLUDED_FILES.patterns.map((pattern) => [pattern.source, pattern.flags]) },
   content: BUNDLE_CONTENT_SECRET_RULES.map(([pattern, label]) => [pattern.source, pattern.flags, label]) };
 const { cases } = JSON.parse(readFileSync(here("bundle-vector-cases.json"), "utf8"));
 if (cases.length === 0 || new Set(cases.map((item) => item.id)).size !== cases.length) {

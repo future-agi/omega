@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp } from "./App.js";
+import { memoryComposerDraftStore } from "./composer-draft-store.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import type { ChatTuiController, TuiEventHandlers, TuiStatus } from "./types.js";
 
@@ -28,7 +29,7 @@ const ESC = "\x1b";
 const CTRL_R = "\x12";
 const CTRL_U = "\x15";
 const CTRL_Y = "\x19";
-const UNDO = "\x1a";
+const UNDO = "\x1b[122;6u";
 const TOKEN = "[pasted 30 lines — sent in full]";
 const WORDS = "why does this fail: ";
 const log = (name: string): string =>
@@ -175,5 +176,21 @@ describe("a line sends the pastes that were put into it", () => {
       await pause();
     }
     expect(chat.sent).toEqual([WORDS + A, WORDS + B, WORDS + C]);
+  });
+
+  it("a saved draft sends the paste that was saved with it", async () => {
+    const saved = {
+      text: WORDS + TOKEN,
+      pastes: [
+        { placeholder: TOKEN, payload: A },
+        { placeholder: TOKEN, payload: B },
+      ],
+    };
+    const chat = await open({
+      composerDraftStore: memoryComposerDraftStore(new Map([["session", saved]])),
+    });
+    await pause(900);
+    await chat.press("\r");
+    expect(chat.sent).toEqual([WORDS + B]);
   });
 });

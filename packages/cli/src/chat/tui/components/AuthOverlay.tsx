@@ -13,6 +13,7 @@ import {
   reuseMethodToVendor,
   vendorToReuseMethod,
   type AuthMethod,
+  type OAuthProviderCoverage,
   type OAuthProviderMenuEntry,
   type OAuthProviderMethod,
   type ProviderSignInMethod
@@ -37,6 +38,7 @@ export {
   vendorToReuseMethod,
   type AuthMethod,
   type AuthMenuEntry,
+  type OAuthProviderCoverage,
   type OAuthProviderMenuEntry,
   type OAuthProviderMethod,
   type ProviderSignInMethod
@@ -75,6 +77,7 @@ export interface AuthMethodEntry {
   readonly method: AuthMethod;
   readonly label: string;
   readonly hint: string;
+  readonly coverage?: OAuthProviderCoverage;
 }
 
 export const AUTH_METHODS: readonly AuthMethodEntry[] = ([
@@ -108,7 +111,8 @@ export const AUTH_METHODS: readonly AuthMethodEntry[] = ([
 export const OAUTH_PROVIDER_METHODS: readonly AuthMethodEntry[] = OAUTH_PROVIDER_MENU_ENTRIES.map((entry) => ({
   method: entry.method,
   label: entry.label,
-  hint: entry.hint
+  hint: entry.hint,
+  coverage: entry.coverage
 }));
 
 /**
@@ -216,7 +220,7 @@ export interface AuthOverlayProps extends WithTheme {
   /** Optional initial step (`"main"` default, or `"oauth-providers"` for tests / direct entry). */
   readonly initialStep?: "main" | "oauth-providers";
   /** Terminal width used to keep the bordered menu readable in narrow windows. */
-  readonly columns?: number;
+  readonly columns?: number; /** The home of a saved profile, when keys are stored there. */ readonly keyHome?: string;
 }
 
 /** A bordered "Log in / add a provider" menu — pick a method or choose an OAuth provider. */
@@ -231,7 +235,7 @@ export function AuthOverlay({
   openedItself = false,
   typedBefore = false,
   initialStep = "main",
-  columns
+  columns, keyHome
 }: AuthOverlayProps) {
   const [step, setStep] = useState<"main" | "oauth-providers">(initialStep);
   const [sel, setSel] = useState(0);
@@ -380,6 +384,13 @@ export function AuthOverlay({
       : selectedVendor !== undefined
         ? `available for ${selectedVendor}: ${providerSignInMethods(selectedVendor).map((m) => m.label).join(" · ")}`
         : undefined;
+  const coverageLines = selected.coverage === undefined
+    ? []
+    : [
+        `connects: ${selected.coverage.connection}`,
+        `works: ${selected.coverage.works}`,
+        `limits: ${selected.coverage.limits}`
+      ];
   const width = boundedOverlayWidth(columns, 114);
   const contentWidth = width === undefined ? undefined : Math.max(8, width - 4);
   const clip = (text: string, reserve = 0): string => contentWidth === undefined
@@ -411,11 +422,14 @@ export function AuthOverlay({
         {availableMethodsLine !== undefined ? (
           <Text color={theme.dim} wrap="truncate-end">{clip(availableMethodsLine)}</Text>
         ) : null}
+        {coverageLines.map((line) => (
+          <Text key={line} color={theme.dim} wrap="truncate-end">{clip(line)}</Text>
+        ))}
       </Box>
       {/* Where it lands + the OTHER login. This overlay authenticates a MODEL VENDOR. Org/account
           sign-in (email one-time code or --password) is `omega account login` and writes account.json. */}
       <Box marginTop={1} flexDirection="column">
-        <Text color={theme.dim} wrap="truncate-end">{clip("stored ~/.omega/connect.json (0600, or $OMEGA_HOME) · /logout drops it")}</Text>
+        <Text color={theme.dim} wrap="truncate-end">{clip(keyHome === undefined ? "stored ~/.omega/connect.json (0600, or $OMEGA_HOME) · /logout drops it" : `stored ${keyHome}/connect.json (0600) · /logout drops it`)}</Text>
         <Text color={theme.dim} wrap="truncate-end">{clip("org/account is separate: omega account login (email code or --password)")}</Text>
       </Box>
       {leftOut ? (
@@ -447,11 +461,12 @@ interface TermsKey {
  * every other key, Enter included, does nothing — an acknowledgment is never the stray Enter that chose
  * the menu row.
  */
-export function subscriptionTermsAction(ch: string, key: TermsKey): "accept" | "decline" | "noop" {
+export function subscriptionTermsAction(ch: string, key: TermsKey, armed = true): "accept" | "decline" | "noop" {
   if (key.escape === true || (key.ctrl === true && ch === "c")) { return "decline"; }
   if (key.ctrl === true || key.meta === true) { return "noop"; }
-  if (ch === "y" || ch === "Y") { return "accept"; }
   if (ch === "n" || ch === "N") { return "decline"; }
+  if (!armed) { return "noop"; }
+  if (ch === "y" || ch === "Y") { return "accept"; }
   return "noop";
 }
 
@@ -471,9 +486,16 @@ export interface SubscriptionTermsCardProps extends WithTheme {
  */
 export function SubscriptionTermsCard({ theme, notice, vendor, onAccept, onDecline }: SubscriptionTermsCardProps) {
   const answered = useRef(false);
-  useInput((ch, key) => {
+  const shownAtRef = useRef(Date.now());
+  useInput((ch, inkKey) => {
     if (answered.current) { return; }
-    const action = subscriptionTermsAction(ch, key);
+    const key = asConsentKey(inkKey);
+    const armed = consentShortcutsArmed({
+      shownMs: Date.now() - shownAtRef.current,
+      strayText: false,
+      arrivalBarrier: false
+    });
+    const action = subscriptionTermsAction(ch, key, armed);
     if (action === "accept") { answered.current = true; onAccept(); }
     else if (action === "decline") { answered.current = true; onDecline(); }
   });

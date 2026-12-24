@@ -26,17 +26,19 @@ const refused: ModelProvider = {
 };
 
 /** What `omega chat "hi"` prints for a model server that refuses the connection. */
-async function oneMessage(...flags: string[]): Promise<string> {
+async function oneMessage(flags: readonly string[] = [], isTty = false) {
   const out: string[] = [];
+  const err: string[] = [];
   await chatCommand(["hi", "--max-retries", "0", ...flags], {
     stdout: { write: (text: string) => (out.push(text), true) },
-    isTty: false,
+    stderr: { write: (text: string) => (err.push(text), true) },
+    isTty,
     provider: refused,
     workspace: DIR,
     memory: new InMemoryMemoryStore(),
     sessionStore: new InMemoryDurableRunStore(),
   });
-  return out.join("");
+  return { out: out.join(""), err: err.join("") };
 }
 
 const jsonLines = (output: string): Record<string, unknown>[] =>
@@ -47,19 +49,29 @@ const jsonLines = (output: string): Record<string, unknown>[] =>
 
 describe("a refused model server outside the full screen", () => {
   // One run of the command each; the limit is long because the first one also loads the command.
-  it("adds the address to the text, after the words `fetch failed`", async () => {
-    expect(await oneMessage()).toContain(
-      "The message failed: fetch failed: nothing is listening at 127.0.0.1:9100 (connection refused)",
-    );
+  const ADDRESS = "nothing is listening at 127.0.0.1:9100 (connection refused)";
+  it("says what 1.9.0 said on a script's stdout, and names the address on stderr", async () => {
+    const { out, err } = await oneMessage();
+    expect(out).toContain("  ✗ The message failed: fetch failed\n  Fix: ");
+    expect(out).not.toContain("nothing is listening");
+    expect(err).toContain(`  Cause: ${ADDRESS}\n`);
+  }, 60_000);
+
+  it("names the address on screen at a terminal, after the words `fetch failed`", async () => {
+    const { out, err } = await oneMessage([], true);
+    expect(out).toContain(`The message failed: fetch failed: ${ADDRESS}\n`);
+    expect(err).not.toContain("nothing is listening");
   }, 60_000);
 
   it("leaves the --json record as it was", async () => {
-    const records = jsonLines(await oneMessage("--json")).filter((record) => "recovery" in record);
+    const records = jsonLines((await oneMessage(["--json"])).out).filter(
+      (record) => "recovery" in record,
+    );
     expect(records.map((record) => record.error)).toEqual(["fetch failed"]);
   }, 60_000);
 
   it("leaves the events as they were", async () => {
-    const output = await oneMessage("--json", "--events");
+    const { out: output } = await oneMessage(["--json", "--events"]);
     expect(
       jsonLines(output)
         .filter((record) => "error" in record)

@@ -3,7 +3,7 @@
  * The release dry-run (E17): what the next release's version is, and whether the policy allows it.
  *
  *   node scripts/version-policy/release-plan.mjs [--version x.y.z] [--line <major>]
- *          [--record-from <ref>] [--date YYYY-MM-DD] [--json <file>] [--notes <file>]
+ *          [--record-from <ref>] [--date YYYY-MM-DD] [--json <file>] [--notes <file>] [--full-notes <file>]
  *
  * Reads the pending changesets (`.changeset/*.md`; a release deletes those it ships), the last release
  * (`release/version-policy.json`), the changelogs, package names, `.github/workflow-policy.json`
@@ -35,6 +35,8 @@
  *     has an `Upgrade:` paragraph (the gate's rule, asked again of what the release ships);
  *   - `release/version-policy.json` itself is invalid, or the last release's commit is not an
  *     ancestor of HEAD (the record names a commit this history did not release from);
+ *   - the notes are longer than the text of a GitHub release may be, in their shortest form too
+ *     (lib/github-release-text.mjs; `--notes` writes what the release shows, `--full-notes` all of it);
  *   - with `--line`: the bump is not a patch, a changeset is not `Security:`, or the line's security
  *     fixes have ended;
  *   - the checked-out branch is a maintenance branch `release/<N>.x` and the plan is not `--line N`
@@ -54,6 +56,7 @@ import { parseReport } from "./lib/api-report-model.mjs";
 import { CHANGESET_LABELS, readChangesets } from "./lib/changesets.mjs";
 import { changelogEntries, changelogEntryRecords, changelogFormatProblems, fencedLines } from "./lib/changelog.mjs";
 import { checkedOutBranch, isAncestor, listFilesAt, readFileAt, resolveCommit } from "./lib/git.mjs";
+import { NOTES_FORMS, RELEASE_NOTES_MAX, countedChanges, fullNotesLine, shortChangeset } from "./lib/github-release-text.mjs";
 import { REPO_ROOT, REPORTS_DIRECTORY, STABILITY_FILE, VERSION_POLICY_FILE, entriesAcross, entryIndex, releasablePackagesAcross } from "./lib/policy.mjs";
 import { addMonths, latestRelease, releaseLines, validatePolicy } from "./lib/release-history.mjs";
 import { branchProblems, lineRelease, recordFrom, unshipped } from "./lib/release-line.mjs";
@@ -114,16 +117,19 @@ function releaseSnapshot(tree, last, problems) {
 }
 
 /**
- * The notes: the changesets by section, under Breaking the changelogs' entries (changelogBreaking) no Breaking changeset says, and each relative link passed through `link` (notesLinks).
+ * The notes: the changesets by section, under Breaking the changelogs' entries (changelogBreaking) no Breaking changeset says, and each relative link passed through `link` (notesLinks). `form`: one of NOTES_FORMS, a shorter one where the notes are too long for GitHub.
  */
-export function releaseNotes(plan, changesets, changelogs = [], link = null, distribution = loadDistribution()) {
+export function releaseNotes(plan, changesets, changelogs = [], link = null, distribution = loadDistribution(), { form = "full" } = {}) {
   const names = notesNameMapper(distribution);
   const lines = [`# ${plan.version}${plan.date ? ` (${plan.date})` : ""}`, ""];
+  if (form !== "full") lines.push(fullNotesLine(form, link?.(".changeset", "", false)), "");
   for (const label of CHANGESET_LABELS) {
     const items = changesets.filter((changeset) => changeset.label === label);
     const groups = label === "Breaking" ? uncoveredBreaking(changelogs, items) : [];
     if (!items.length && !groups.length) continue;
-    lines.push(`## ${label}`, "", ...items.map((item) => absoluteLinks(names.map(changesetLine(item), item.file), "", link)));
+    const counted = countedChanges(form, label, items.length);
+    const listed = counted ? [counted] : items.map((item) => absoluteLinks(names.map(changesetLine(form === "full" ? item : shortChangeset(item)), item.file), "", link));
+    lines.push(`## ${label}`, "", ...listed);
     lines.push(...(items.length ? [""] : []), ...groups.flatMap((group) => groupLines(group, link, names)));
   }
   names.finish();
@@ -264,11 +270,25 @@ export function planRelease({ root = REPO_ROOT, tree = workingTree(root), versio
     } else checks.push({ check: "built-version", result: "pass", detail: version });
   }
   plan.notes = null;
+  plan.fullNotes = null;
   plan.notesRelativeLinks = [];
   if (plan.version) {
     // A relative link the notes keep is a warning here, and refuses the publish (scripts/ci/publish/guard.mjs).
     const links = notesLinks(tree, `v${plan.version}`);
-    plan.notes = releaseNotes(plan, valid, changelogs, links.to, validateDistribution(readTreeJson(tree, "release/distribution.json")));
+    const distribution = validateDistribution(readTreeJson(tree, "release/distribution.json"));
+    plan.fullNotes = releaseNotes(plan, valid, changelogs, links.to, distribution);
+    plan.notes = plan.fullNotes;
+    if (plan.fullNotes.length > RELEASE_NOTES_MAX) {
+      let form;
+      for (form of NOTES_FORMS.slice(1)) {
+        plan.notes = releaseNotes(plan, valid, changelogs, notesLinks(tree, `v${plan.version}`).to, distribution, { form });
+        if (plan.notes.length <= RELEASE_NOTES_MAX) break;
+      }
+      const [long, short, room] = [plan.fullNotes.length, plan.notes.length, RELEASE_NOTES_MAX].map((count) => count.toLocaleString("en-US"));
+      const fits = plan.notes.length <= RELEASE_NOTES_MAX;
+      if (!fits) problems.push(`the release notes are ${short} characters in their shortest form, and the text of a GitHub release has room for ${room}: shorten the first sentences and the Upgrade paragraphs of the changesets`);
+      checks.push({ check: "notes-length", result: fits ? "info" : "fail", detail: `${long} characters, over the ${room} that a GitHub release has room for; the release shows ${form === "counted" ? "a short form with only the number of the fixes" : "the short form"}, ${short}` });
+    }
     plan.notesRelativeLinks = links.left;
     const warning = links.warning();
     checks.push({ check: "notes-links", result: warning ? "warn" : "info", detail: links.detail() });
@@ -487,7 +507,7 @@ function changelogBreaking(tree, { shippedAt = null, problems = [] } = {}) {
 }
 
 function main() {
-  const { values } = parseArgs({ options: { version: { type: "string" }, line: { type: "string" }, "record-from": { type: "string" }, date: { type: "string" }, json: { type: "string" }, notes: { type: "string" }, root: { type: "string" } } });
+  const { values } = parseArgs({ options: { version: { type: "string" }, line: { type: "string" }, "record-from": { type: "string" }, date: { type: "string" }, json: { type: "string" }, notes: { type: "string" }, "full-notes": { type: "string" }, root: { type: "string" } } });
   let plan;
   try {
     plan = planRelease({ root: values.root ? path.resolve(values.root) : REPO_ROOT, version: values.version, line: values.line || undefined, recordFrom: values["record-from"] || undefined, date: values.date });
@@ -497,6 +517,7 @@ function main() {
   }
   if (values.json) writeFileSync(values.json, `${JSON.stringify(plan, null, 2)}\n`);
   if (values.notes && plan.notes) writeFileSync(values.notes, plan.notes);
+  if (values["full-notes"] && plan.fullNotes) writeFileSync(values["full-notes"], plan.fullNotes);
   process.stdout.write(`release-plan [${plan.kind}${plan.line ? ` ${plan.line}.x` : ""}]: last ${plan.last ?? "none"} -> ${plan.version ?? "no release"} (${plan.bump}); ${plan.changesets} pending changeset(s), ${plan.breakingChangesets} Breaking; ${plan.changelogBreakingEntries} Breaking entries under Unreleased in CHANGELOG.md and ${plan.packageChangelogBreakingEntries} in package changelogs\n`);
   for (const check of plan.checks) process.stdout.write(`  ${check.check}: ${check.result} (${check.detail})\n`);
   for (const warning of plan.warnings) process.stdout.write(`WARN ${warning}\n`);

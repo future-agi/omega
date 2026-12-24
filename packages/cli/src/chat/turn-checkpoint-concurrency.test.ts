@@ -1,3 +1,4 @@
+import { memoryFolderRefused } from "../memory-file-problem.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -132,6 +133,23 @@ describe("checkpointCompletedTurn concurrency and busy-project resilience", () =
     expect(failed.memoryWarning).toBe("not saved to project memory: the project is busy");
   });
 
+  it("does not call the project busy when Omega may not write in the folder of the memory file", async () => {
+    const message = "EACCES: permission denied, symlink 'owner' -> '/p/.omega/chat-memory.json.selection-dispatch.lock'";
+    const memory = {
+      put: async () => { throw Object.assign(new Error(message), { code: "EACCES" }); },
+      list: async () => [], delete: async () => false, search: async () => []
+    } as unknown as MemoryStore;
+    const sessionStore = new InMemoryDurableRunStore();
+    const record = await sessionStore.create({ agent: TEST_AGENT, input: { input: "hi", sessionId: "s3", workspaceId: "proj" }, metadata: { chatSessionId: "s3" } });
+    const saved = await checkpointCompletedTurn({
+      history: [], sessionStore, sessionRecordId: record.id, memory, agentId: "agent-1", projectId: "proj", sessionId: "s3", runId: "r3",
+      transcriptUserContent: "fact 3", userInputForMemory: "fact 3", assistantContent: "ok"
+    });
+    expect(saved.memoryWarning).toBe("not saved to project memory: its folder is not writable");
+    // Only a lease that cannot be made says that; one that cannot be removed again comes after a finished save.
+    expect(memoryFolderRefused("EPERM: operation not permitted, unlink 'C:\\p\\chat-memory.json.selection-dispatch.lock'")).toBe(false);
+  });
+
   it("retries transient session-store lock timeouts and reports a warning when session copy cannot be saved", async () => {
     const baseStore = new InMemoryDurableRunStore();
     const rec1 = await baseStore.create({
@@ -226,6 +244,15 @@ describe("checkpointCompletedTurn concurrency and busy-project resilience", () =
       io: { stdout: { write: (chunk: string) => { traceJsonOut += chunk; } } } as any
     });
     expect(JSON.parse(traceJsonOut).sessionWarning).toMatch(/not saved to session memory/i);
+    let folderJsonOut = "";
+    renderSuccessfulTurnOutput({
+      ...baseRender,
+      sessionWarning: undefined,
+      traceEvents: [{ id: "e-1", traceId: "t-1", runId: "r-busy", timestamp: new Date().toISOString(), kind: "memory.write.failed", data: { scope: "session", error: "EPERM: operation not permitted, symlink 'owner' -> 'C:\\p\\.omega\\chat-memory.json.selection-dispatch.lock'" } }],
+      json: true,
+      io: { stdout: { write: (chunk: string) => { folderJsonOut += chunk; } } } as any
+    });
+    expect(JSON.parse(folderJsonOut).sessionWarning).toBe("not saved to session memory: its folder is not writable");
 
     // A failed maintenance sweep or session digest is housekeeping, not this turn's write: no "not saved" line.
     const housekeeping = [

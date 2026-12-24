@@ -49,6 +49,8 @@ export interface ChatOwnShell {
   readonly onHost: boolean;
   /** The report `omega doctor sandbox` prints as its `chat's shell` row; undefined off Linux or with confinement off. */
   readonly mountNamespace: () => SandboxMountNamespaceReport | undefined;
+  /** The same live report used by the shell runtime, including non-Linux write confinement availability. */
+  readonly confinement?: () => { readonly shell: { readonly requested?: string; readonly writeConfinement: "enforced" | "unenforced"; readonly mountNamespace?: SandboxMountNamespaceReport } };
 }
 
 /**
@@ -57,6 +59,11 @@ export interface ChatOwnShell {
  */
 export const CHAT_SHELL_UNCONFINED_CLAUSE = "the shell tool runs without filesystem isolation, so every command asks first";
 
+/** The cause and the clause where the mount namespace is there and only Landlock is missing: stores are hidden, writes are not confined. */
+export const CHAT_LANDLOCK_OFF_CAUSE = "Landlock is off: it needs python3 and a kernel that has it";
+export const CHAT_SHELL_WRITES_UNCONFINED_CLAUSE = "shell commands can change files outside the workspace";
+/** The clause where no kernel sandbox exists for chat's shell (Windows, macOS without its sandbox program): said, and commands are asked about for what they do. */
+export const CHAT_SHELL_NO_KERNEL_SANDBOX_CLAUSE = "the shell tool runs without filesystem isolation, so a command can change files outside the workspace";
 /** The clause for code scripts, said only where the host has no user namespaces (so no bubblewrap) and Docker answers. */
 export const CHAT_CODE_SCRIPTS_DOCKER_CLAUSE = "code scripts run in Docker";
 
@@ -73,9 +80,11 @@ const CHAT_PROJECT_SPEC_MAX_BYTES = 1024 * 1024;
 export interface ChatProjectNetworkSandbox {
   readonly file: string;
   readonly mode: "local" | "docker";
-  readonly network: "none" | "egress";
+  readonly network: "none" | "egress" | "full";
   /** The allowlist required to enforce a local `network: "egress"` sandbox. */
   readonly egressAllowlist?: readonly string[];
+  readonly dockerNetwork?: string;
+  readonly dockerSocket?: "host";
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -121,7 +130,13 @@ export function chatProjectNetworkSandbox(workspaceRoot: string): ChatProjectNet
       ? rawEgressAllowlist
       : []
     : undefined;
-  if (network === "none" && (mode === "local" || mode === "docker")) return { file, mode, network };
+  const dockerNetwork = ownField(sandbox, "dockerNetwork");
+  const dockerSocket = ownField(sandbox, "dockerSocket");
+  const namedDockerNetwork = typeof dockerNetwork === "string" ? dockerNetwork : undefined;
+  if (mode === "docker" && (network === "none" || namedDockerNetwork !== undefined || dockerSocket === "host")) {
+    return { file, mode, network: network === "none" ? network : "full", ...(namedDockerNetwork !== undefined ? { dockerNetwork: namedDockerNetwork } : {}), ...(dockerSocket === "host" ? { dockerSocket } : {}) };
+  }
+  if (network === "none" && mode === "local") return { file, mode, network };
   if (network === "egress" && mode === "local") return { file, mode, network, egressAllowlist: egressAllowlist! };
   return undefined;
 }
@@ -160,8 +175,9 @@ export function chatSandboxStartLine(workspaceRoot: string, host: ChatSandboxNet
   const project = chatProjectNetworkSandbox(workspaceRoot);
   const shellOnHost = shell?.onHost === true;
   if (project === undefined && !shellOnHost) return undefined;
-  const mountNamespace = shellOnHost ? shell.mountNamespace() : undefined;
-  return chatSandboxLineFor(project, project === undefined ? undefined : host(project), mountNamespace, scriptsLauncher);
+  const confinement = shellOnHost ? shell.confinement?.() : undefined;
+  const mountNamespace = confinement?.shell.mountNamespace ?? (shellOnHost ? shell.mountNamespace() : undefined);
+  return chatSandboxLineFor(project, project === undefined ? undefined : host(project), mountNamespace, scriptsLauncher, shellWritesUnconfinedByHost(confinement));
 }
 
 /**
@@ -175,15 +191,20 @@ export function chatSandboxLineFor(
   project: ChatProjectNetworkSandbox | undefined,
   report: SandboxNetworkNoneHostReport | undefined,
   chatShellMountNamespace?: SandboxMountNamespaceReport,
-  scriptsLauncher?: ChatCodeScriptsLauncher
+  scriptsLauncher?: ChatCodeScriptsLauncher,
+  shellWriteUnconfined = false
 ): string | undefined {
   const projectClause = project !== undefined && report !== undefined && !report.enforceable ? chatProjectSandboxOutcome(project, report) : undefined;
-  const shellUnconfined = chatShellMountNamespace !== undefined && !chatShellMountNamespace.enforced;
+  const shellUnconfined = shellWriteUnconfined || (chatShellMountNamespace !== undefined && !chatShellMountNamespace.enforced);
   if (projectClause === undefined && !shellUnconfined) return undefined;
-  const cause = projectClause !== undefined && report !== undefined ? chatSandboxHostCause(report) : chatShellHostCause(chatShellMountNamespace!);
+  const cause = projectClause !== undefined && report !== undefined
+    ? chatSandboxHostCause(report)
+    : chatShellMountNamespace !== undefined
+      ? chatShellMountNamespace.enforced ? CHAT_LANDLOCK_OFF_CAUSE : chatShellHostCause(chatShellMountNamespace)
+      : "no filesystem confinement";
   // Code scripts run in Docker only where they are switched on for the session and the launcher choice picked Docker.
   const scriptsInDocker = shellUnconfined && scriptsLauncher === "docker";
-  const clauses = [...(shellUnconfined ? [CHAT_SHELL_UNCONFINED_CLAUSE] : []), ...(scriptsInDocker ? [CHAT_CODE_SCRIPTS_DOCKER_CLAUSE] : []), ...(projectClause !== undefined ? [projectClause] : [])];
+  const clauses = [...(shellUnconfined ? [chatShellMountNamespace === undefined ? CHAT_SHELL_NO_KERNEL_SANDBOX_CLAUSE : chatShellMountNamespace.enforced ? CHAT_SHELL_WRITES_UNCONFINED_CLAUSE : CHAT_SHELL_UNCONFINED_CLAUSE] : []), ...(scriptsInDocker ? [CHAT_CODE_SCRIPTS_DOCKER_CLAUSE] : []), ...(projectClause !== undefined ? [projectClause] : [])];
   return `Sandbox: restricted on this host (${cause}): ${clauses.join("; ")}. Details: ${CHAT_SANDBOX_DETAILS_COMMAND}`;
 }
 
@@ -194,10 +215,10 @@ export function chatSandboxLineFor(
  */
 export type ChatCodeScriptsLauncher = "docker" | "bwrap" | "sandbox-exec" | "none";
 
-export async function chatCodeScriptsLauncher(scriptsOn: boolean): Promise<ChatCodeScriptsLauncher | undefined> {
+export async function chatCodeScriptsLauncher(scriptsOn: boolean, workspaceRoot?: string): Promise<ChatCodeScriptsLauncher | undefined> {
   if (!scriptsOn) return undefined;
   try {
-    const choice = await (await import("./orchestration-script-launcher.js")).resolveOrchestrationLauncher();
+    const choice = await (await import("./orchestration-script-launcher.js")).resolveOrchestrationLauncher(workspaceRoot !== undefined ? { workspaceRoot } : {});
     return choice.ok ? choice.launcher.kind : "none";
   } catch {
     return "none";
@@ -213,12 +234,20 @@ export async function chatSessionSandboxStartLine(
   workspaceRoot: string, host: ChatSandboxNetworkHost, shell: ChatOwnShell | undefined, scriptsOn: boolean
 ): Promise<string | undefined> {
   let asked: { readonly report: SandboxMountNamespaceReport | undefined } | undefined;
+  let confinementAsked: { readonly report: ReturnType<NonNullable<ChatOwnShell["confinement"]>> } | undefined;
+  const getConfinement = shell?.confinement;
   const once: ChatOwnShell | undefined = shell === undefined ? undefined : {
     onHost: shell.onHost,
-    mountNamespace: () => (asked ??= { report: shell.mountNamespace() }).report
+    mountNamespace: () => (asked ??= { report: shell.mountNamespace() }).report,
+    ...(getConfinement === undefined ? {} : { confinement: () => (confinementAsked ??= { report: getConfinement() }).report })
   };
-  const mountNamespace = once?.onHost === true ? once.mountNamespace() : undefined;
-  const shellUnconfined = mountNamespace !== undefined && !mountNamespace.enforced;
-  return chatSandboxStartLine(workspaceRoot, host, once, shellUnconfined ? await chatCodeScriptsLauncher(scriptsOn) : undefined);
+  const confinement = once?.onHost === true ? once.confinement?.() : undefined;
+  const mountNamespace = confinement?.shell.mountNamespace ?? (once?.onHost === true ? once.mountNamespace() : undefined);
+  const shellUnconfined = shellWritesUnconfinedByHost(confinement) || (mountNamespace !== undefined && !mountNamespace.enforced);
+  return chatSandboxStartLine(workspaceRoot, host, once, shellUnconfined ? await chatCodeScriptsLauncher(scriptsOn, workspaceRoot) : undefined);
 }
 
+/** Whether this host leaves the shell's writes unconfined. A person who switched confinement off knows, so that says nothing. */
+function shellWritesUnconfinedByHost(confinement: ReturnType<NonNullable<ChatOwnShell["confinement"]>> | undefined): boolean {
+  return confinement?.shell.writeConfinement === "unenforced" && confinement.shell.requested !== "off";
+}

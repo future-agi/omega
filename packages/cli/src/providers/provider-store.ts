@@ -18,7 +18,7 @@
 import { chmod, mkdir, open, readFile, rename, stat, unlink } from "node:fs/promises";
 import path from "node:path";
 import type { AuthMethodId } from "@omega/core";
-import { OmegaConnectStore, connectHomeDir } from "../connect/store.js";
+import { OmegaConnectStore, connectHomeDir, type ConnectVendor } from "../connect/store.js";
 import {
   accountHint,
   mintAccountId,
@@ -35,8 +35,8 @@ const STORE_FILE = "providers.json";
 const LOCK_FILE = "providers.lock";
 const DIR_MODE = 0o700;
 const FILE_MODE = 0o600;
-const LOCK_RETRY_MS = 10;
-const LOCK_RETRY_COUNT = 500;
+const LOCK_TIMEOUT_MS = 10_000;
+const STALE_LOCK_MS = 15_000;
 
 export const PROVIDER_STORE_VERSION = 2;
 
@@ -89,9 +89,9 @@ export class OmegaProviderStore {
   readonly file: string;
   private readonly lockFile: string;
   private readonly env: NodeJS.ProcessEnv;
-  private readonly connectStore: OmegaConnectStore;
+  private readonly connectStore: Pick<OmegaConnectStore, "load" | "markQuotaExhausted">;
 
-  constructor(options: { env?: NodeJS.ProcessEnv; dir?: string; connectStore?: OmegaConnectStore } = {}) {
+  constructor(options: { env?: NodeJS.ProcessEnv; dir?: string; connectStore?: Pick<OmegaConnectStore, "load" | "markQuotaExhausted"> } = {}) {
     this.env = options.env ?? process.env;
     if (options.dir !== undefined) {
       this.dir = options.dir;
@@ -131,9 +131,46 @@ export class OmegaProviderStore {
     );
   }
 
+  /** Accounts that are usable now, preserving default-first order. */
+  async availableAccountsFor(providerId: string, now = Date.now()): Promise<readonly ProviderAccount[]> {
+    return (await this.accountsFor(providerId)).filter((account) =>
+      (account.status === "active" || account.status === "unverified") &&
+      (account.quotaExhaustedUntil === undefined || account.quotaExhaustedUntil <= now)
+    );
+  }
+
   /** One account by id, or undefined. Public projection only. */
   async account(accountId: string): Promise<ProviderAccount | undefined> {
     return (await this.list()).accounts.find((candidate) => candidate.id === accountId);
+  }
+
+  /**
+   * Persist a quota cooldown without touching the secret keyspace. Legacy connect-v1 accounts are
+   * read-only and return false; a failed write never becomes a model-call failure.
+   */
+  async markQuotaExhausted(accountId: string, until: number): Promise<boolean> {
+    if (!Number.isFinite(until) || until < 0) return false;
+    try {
+      return await this.withLock(async () => {
+        const current = await this.readNative();
+        const account = current.accounts.find((candidate) => candidate.id === accountId);
+        if (account !== undefined) {
+          const nextUntil = Math.max(account.quotaExhaustedUntil ?? 0, until);
+          if (nextUntil === account.quotaExhaustedUntil) return true;
+          await this.writeNative({
+            ...current,
+            accounts: current.accounts.map((candidate) =>
+              candidate.id === accountId ? { ...candidate, quotaExhaustedUntil: nextUntil } : candidate
+            )
+          });
+          return true;
+        }
+        const legacy = (await this.readLegacyAccounts()).accounts.find((candidate) => candidate.id === accountId);
+        return legacy === undefined ? false : await this.connectStore.markQuotaExhausted(legacy.providerId as ConnectVendor, until);
+      });
+    } catch {
+      return false;
+    }
   }
 
   /**
@@ -184,6 +221,58 @@ export class OmegaProviderStore {
     });
   }
 
+  /** Update public account metadata without ever loading its secret into the returned value. */
+  async updateAccount(
+    accountId: string,
+    input: { readonly label?: string; readonly endpointId?: string | null },
+  ): Promise<ProviderAccount | undefined> {
+    return await this.withLock(async () => {
+      const current = await this.readNative();
+      const account = current.accounts.find((candidate) => candidate.id === accountId);
+      if (account === undefined) return undefined;
+      const label = input.label?.trim();
+      if (input.label !== undefined && (label === undefined || label.length === 0)) return undefined;
+      let next: ProviderAccount = {
+        ...account,
+        ...(label !== undefined ? { label } : {}),
+        ...(input.endpointId !== undefined && input.endpointId !== null ? { endpointId: input.endpointId } : {}),
+      };
+      if (input.endpointId === null) {
+        const withoutEndpoint: Record<string, unknown> = { ...next };
+        delete withoutEndpoint.endpointId;
+        next = withoutEndpoint as unknown as ProviderAccount;
+      }
+      await this.writeNative({
+        ...current,
+        accounts: current.accounts.map((candidate) => candidate.id === accountId ? next : candidate),
+      });
+      return next;
+    });
+  }
+
+  /**
+   * Replace a stored credential atomically. The caller must validate the replacement first. A different API key
+   * ends the old key's quota cooldown; refreshed sign-in tokens belong to the same plan, so theirs stays.
+   */
+  async replaceSecret(accountId: string, material: ProviderSecretMaterial): Promise<ProviderAccount | undefined> {
+    return await this.withLock(async () => {
+      const current = await this.readNative();
+      const account = current.accounts.find((candidate) => candidate.id === accountId);
+      if (account === undefined) return undefined;
+      const hint = accountHint(material);
+      const next: Record<string, unknown> = { ...account, authMethod: material.kind === "api-key" ? "api-key" : account.authMethod };
+      if (hint === undefined) delete next.hint;
+      else next.hint = hint;
+      if (material.kind === "api-key" && current.secrets[accountId]?.secret !== material.secret.reveal()) delete next.quotaExhaustedUntil;
+      await this.writeNative({
+        ...current,
+        accounts: current.accounts.map((candidate) => candidate.id === accountId ? next as unknown as ProviderAccount : candidate),
+        secrets: { ...current.secrets, [accountId]: materialToDisk(material) },
+      });
+      return next as unknown as ProviderAccount;
+    });
+  }
+
   /** Remove an account and its secret. Legacy `connect-v1` rows are refused — `omega logout` owns those. */
   async removeAccount(accountId: string): Promise<boolean> {
     return await this.withLock(async () => {
@@ -195,14 +284,29 @@ export class OmegaProviderStore {
       for (const [providerId, id] of Object.entries(defaults)) {
         if (id === accountId) delete defaults[providerId];
       }
-      await this.writeNative({
-        version: PROVIDER_STORE_VERSION,
-        accounts: current.accounts.filter((account) => account.id !== accountId),
-        defaults,
-        secrets,
-        extraFields: current.extraFields
-      });
+      await this.writeNative(
+        {
+          version: PROVIDER_STORE_VERSION,
+          accounts: current.accounts.filter((account) => account.id !== accountId),
+          defaults,
+          secrets,
+          extraFields: current.extraFields
+        },
+        { skipBackup: true }
+      );
+      await this.scrubBackupEntries({ accountIds: [accountId] });
       return true;
+    });
+  }
+
+  /**
+   * Remove signed-out accounts and secrets from `<providers.json>.bak` if a backup exists.
+   * Preserves custom endpoint definitions and other accounts; unlinks the backup when empty or unparseable.
+   * Lets filesystem errors propagate so sign-out fails closed if cleanup fails.
+   */
+  async scrubBackupForProvider(providerId: string | "all"): Promise<void> {
+    await this.withLock(async () => {
+      await this.scrubBackupEntries(providerId === "all" ? { all: true } : { providerId });
     });
   }
 
@@ -248,13 +352,27 @@ export class OmegaProviderStore {
       }
       throw error;
     }
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    let parsed: unknown;
+    try {
+      const text = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
+      parsed = JSON.parse(text) as unknown;
+    } catch (error) {
+      if (error instanceof SyntaxError) {
+        throw new Error(
+          `Could not read ${this.file}: not valid JSON. This file holds saved provider credentials; repair the JSON syntax instead of deleting it.`
+        );
+      }
+      throw error;
+    }
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error(
+        `Could not read ${this.file}: not valid JSON. This file holds saved provider credentials; repair the JSON syntax instead of deleting it.`
+      );
+    }
     const extraFields: Record<string, unknown> = {};
-    if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
-      for (const [key, value] of Object.entries(parsed)) {
-        if (!KNOWN_NATIVE_KEYS.has(key)) {
-          extraFields[key] = value;
-        }
+    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (!KNOWN_NATIVE_KEYS.has(key)) {
+        extraFields[key] = value;
       }
     }
     const typed = parsed as Partial<OnDiskConfig>;
@@ -267,25 +385,45 @@ export class OmegaProviderStore {
     };
   }
 
-  private async writeNative(config: OnDiskConfig): Promise<void> {
+  private async writeNative(
+    config: OnDiskConfig,
+    options: { readonly skipBackup?: boolean } = {}
+  ): Promise<void> {
     await mkdir(this.dir, { recursive: true, mode: DIR_MODE });
     await chmod(this.dir, DIR_MODE).catch(() => undefined);
-    // Keep a mode-0600 backup before overwriting an existing file so custom endpoints are never lost.
-    try {
-      const existing = await readFile(this.file, "utf8");
-      if (existing.trim().length > 0) {
-        const bakTmp = `${this.file}.bak.tmp-${process.pid.toString(36)}`;
-        const bakHandle = await open(bakTmp, "wx", FILE_MODE);
-        try {
-          await bakHandle.writeFile(existing, "utf8");
-        } finally {
-          await bakHandle.close();
+    // Never write stored secrets to providers.json.bak: removed or replaced keys must not linger on
+    // disk. Only non-secret extra fields (such as custom endpoint metadata) are kept in the backup;
+    // when none exist, remove any stale .bak file.
+    if (options.skipBackup !== true) {
+      try {
+        const existing = await readFile(this.file, "utf8");
+        let backupExtra: Record<string, unknown> | undefined;
+        if (existing.trim().length > 0) {
+          const prior = JSON.parse(existing) as unknown;
+          if (prior !== null && typeof prior === "object" && !Array.isArray(prior)) {
+            const extras: Record<string, unknown> = {};
+            for (const [key, value] of Object.entries(prior as Record<string, unknown>)) {
+              if (!KNOWN_NATIVE_KEYS.has(key)) extras[key] = value;
+            }
+            if (Object.keys(extras).length > 0) backupExtra = extras;
+          }
         }
-        await rename(bakTmp, `${this.file}.bak`);
-        await chmod(`${this.file}.bak`, FILE_MODE).catch(() => undefined);
+        if (backupExtra !== undefined) {
+          const bakTmp = `${this.file}.bak.tmp-${process.pid.toString(36)}`;
+          const bakHandle = await open(bakTmp, "wx", FILE_MODE);
+          try {
+            await bakHandle.writeFile(`${JSON.stringify(backupExtra, null, 2)}\n`, "utf8");
+          } finally {
+            await bakHandle.close();
+          }
+          await rename(bakTmp, `${this.file}.bak`);
+          await chmod(`${this.file}.bak`, FILE_MODE).catch(() => undefined);
+        } else {
+          await unlink(`${this.file}.bak`).catch(() => undefined);
+        }
+      } catch {
+        await unlink(`${this.file}.bak`).catch(() => undefined);
       }
-    } catch {
-      // No prior file or best-effort backup skipped.
     }
     const serialized: Record<string, unknown> = {
       ...config.extraFields,
@@ -305,6 +443,96 @@ export class OmegaProviderStore {
     await chmod(this.file, FILE_MODE).catch(() => undefined);
   }
 
+  private async scrubBackupEntries(
+    filter: { readonly all?: boolean; readonly accountIds?: readonly string[]; readonly providerId?: string }
+  ): Promise<void> {
+    const bakPath = `${this.file}.bak`;
+    let raw: string;
+    try {
+      raw = await readFile(bakPath, "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+      throw error;
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      await unlink(bakPath);
+      return;
+    }
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+      await unlink(bakPath);
+      return;
+    }
+    const record = parsed as Record<string, unknown>;
+    const extraFields: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(record)) {
+      if (!KNOWN_NATIVE_KEYS.has(key)) {
+        extraFields[key] = value;
+      }
+    }
+    const accounts = Array.isArray(record["accounts"]) ? (record["accounts"] as ProviderAccount[]) : [];
+    const secretsObj =
+      record["secrets"] !== null && typeof record["secrets"] === "object" && !Array.isArray(record["secrets"])
+        ? { ...(record["secrets"] as Record<string, unknown>) }
+        : {};
+    const defaultsObj =
+      record["defaults"] !== null && typeof record["defaults"] === "object" && !Array.isArray(record["defaults"])
+        ? { ...(record["defaults"] as Record<string, string>) }
+        : {};
+
+    const removeSet = new Set<string>(filter.accountIds ?? []);
+    const keptAccounts: ProviderAccount[] = [];
+    for (const acct of accounts) {
+      const matches =
+        filter.all === true ||
+        removeSet.has(acct.id) ||
+        (filter.providerId !== undefined && acct.providerId === filter.providerId);
+      if (matches) {
+        removeSet.add(acct.id);
+      } else {
+        keptAccounts.push(acct);
+      }
+    }
+    if (filter.all === true) {
+      for (const key of Object.keys(secretsObj)) delete secretsObj[key];
+      for (const key of Object.keys(defaultsObj)) delete defaultsObj[key];
+    } else {
+      for (const id of removeSet) {
+        delete secretsObj[id];
+      }
+      for (const [pid, id] of Object.entries(defaultsObj)) {
+        if (removeSet.has(id) || (filter.providerId !== undefined && pid === filter.providerId)) {
+          delete defaultsObj[pid];
+        }
+      }
+    }
+
+    const hasRemainingSecrets = Object.keys(secretsObj).length > 0;
+    const hasExtraFields = Object.keys(extraFields).length > 0;
+    if (keptAccounts.length === 0 && !hasRemainingSecrets && !hasExtraFields) {
+      await unlink(bakPath);
+      return;
+    }
+    const serialized: Record<string, unknown> = {
+      ...extraFields,
+      version: typeof record["version"] === "number" ? record["version"] : PROVIDER_STORE_VERSION,
+      accounts: keptAccounts,
+      defaults: defaultsObj,
+      secrets: secretsObj
+    };
+    const bakTmp = `${bakPath}.tmp-${process.pid.toString(36)}-${crypto.randomUUID()}`;
+    const bakHandle = await open(bakTmp, "wx", FILE_MODE);
+    try {
+      await bakHandle.writeFile(`${JSON.stringify(serialized, null, 2)}\n`, "utf8");
+    } finally {
+      await bakHandle.close();
+    }
+    await rename(bakTmp, bakPath);
+    await chmod(bakPath, FILE_MODE).catch(() => undefined);
+  }
+
   /**
    * The v1 `connect.json` credentials, lifted to read-only accounts. Never written back — see
    * `legacy-accounts.ts` for why. A missing or unreadable legacy file is not an error.
@@ -320,23 +548,10 @@ export class OmegaProviderStore {
   private async withLock<T>(operation: () => Promise<T>): Promise<T> {
     await mkdir(this.dir, { recursive: true, mode: DIR_MODE });
     await chmod(this.dir, DIR_MODE).catch(() => undefined);
-    let handle;
-    for (let attempt = 0; attempt < LOCK_RETRY_COUNT; attempt += 1) {
-      try {
-        handle = await open(this.lockFile, "wx", FILE_MODE);
-        break;
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-        await new Promise<void>((resolve) => setTimeout(resolve, LOCK_RETRY_MS));
-      }
-    }
-    if (handle === undefined) throw new Error(`Timed out acquiring provider store lock: ${this.lockFile}`);
-    try {
-      return await operation();
-    } finally {
-      await handle.close().catch(() => undefined);
-      await unlink(this.lockFile).catch(() => undefined);
-    }
+    return (await import("../connect/core-file-lock.js")).withFileLock(this.lockFile, operation, {
+      timeoutMs: LOCK_TIMEOUT_MS,
+      staleMs: STALE_LOCK_MS
+    });
   }
 
   /** Fail-closed: refuse a secret file that is group/other-accessible. */

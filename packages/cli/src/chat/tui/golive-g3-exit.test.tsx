@@ -63,7 +63,7 @@ afterEach(async () => {
 // Real entry + Ink's input parser + App + terminal escape bytes. Only the provider/session fixture
 // and the terminal transport are substituted; xterm checks the restored normal buffer/scrollback.
 describe("G3 CT-01 terminal-byte exit journeys", () => {
-  it.each([["slash exit", false], ["idle double interrupt", false], ["busy double interrupt", true]] as const)("CT-01: %s leaves one resume line on the original terminal", async (route, busy) => {
+  it.each([["slash exit", false], ["idle double interrupt", false], ["interrupt of a turn, then idle double interrupt", true]] as const)("CT-01: %s leaves one resume line on the original terminal", async (route, busy) => {
     const root = mkdtempSync(path.join(os.tmpdir(), "omega-g3-exit-")); roots.push(root);
     vi.stubEnv("OMEGA_HOME", path.join(root, "omega"));
     vi.stubEnv("OMEGA_NO_UPDATE_CHECK", "1");
@@ -89,8 +89,12 @@ describe("G3 CT-01 terminal-byte exit journeys", () => {
       for (const key of "/exit") input.write(key);
       input.write("\r");
     } else {
-      input.write("\x03");
-      await new Promise(resolve => setTimeout(resolve, 100));
+      // The press that stops a turn arms nothing: only a second press at the idle prompt exits (the /help text's rule).
+      for (let press = busy ? 0 : 1; press < 2; press += 1) {
+        input.write("\x03");
+        await new Promise(resolve => setTimeout(resolve, 100));
+        expect(exit).not.toHaveBeenCalled();
+      }
       input.write("\x03");
     }
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0), { timeout: 10_000 });

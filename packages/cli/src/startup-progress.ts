@@ -63,7 +63,8 @@ export function shouldShowStartupProgress(input: {
   if (input.env.OMEGA_STARTUP_PROGRESS === "0") return false;
   const args = input.argv.slice(2);
   if (args[0] !== "chat") return false;
-  return !args.some((arg) => arg === "--json" || arg === "--help" || arg === "-h");
+  const end = args.indexOf("--"); // what follows is the prompt
+  return !args.slice(0, end < 0 ? undefined : end).some((arg) => arg === "--json" || arg === "--help" || arg === "-h");
 }
 
 let timer: ReturnType<typeof setInterval> | undefined;

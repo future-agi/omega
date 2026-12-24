@@ -164,6 +164,7 @@ const OPTIONS_THAT_LEAVE_THE_INPUT_ALONE = {
   mcpServers: true, mcpApproval: true, mcpApprovalBridge: true, include: true, verbosity: true,
   nativeStructuredOutput: true, nativeStructuredOutputDefault: true,
   reasoningModel: true, reasoningEffort: true, reasoningSummary: true,
+  outputTokenParameter: true, reasoningField: true, supportsToolChoice: true,
   promptCacheRetention: true, defaultPromptCacheKey: true, keepsTurnHints: true, cacheSystemInInput: true
 } satisfies Record<Exclude<keyof StructuredResponsesOptions, OptionsThatTouchTheInput> | "nativeStructuredOutputDefault", true>;
 

@@ -1,4 +1,4 @@
-import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -124,6 +124,62 @@ describe("config and permissions chat surface", () => {
     }
   });
 
+  it("/debug-config leaves out a project model that is too long, as the chat does, and says why", async () => {
+    const workspace = await mkdtemp(path.join(tmpdir(), "omega-chat-debug-config-model-"));
+    try {
+      await mkdir(path.join(workspace, ".omega"));
+      await writeFile(path.join(workspace, ".omega", "chat.config.json"), JSON.stringify({ model: "m".repeat(3_000), profile: "x" }));
+      const state = createDefaultChatOperatorState();
+      const shown = async (json: boolean): Promise<string> => {
+        const out = capture();
+        const registry = new ChatSlashRegistry().registerAll(createConfigSafetySlashCommands({
+          io: { stdout: out.stdout, env: { OMEGA_HOME: path.join(workspace, "home") } },
+          json,
+          buildConfigStatus: (): ChatConfigStatusInput => ({
+            json, model: "fixture-model", providerId: "fixture-provider", backend: "echo", workspaceRoot: workspace,
+            projectId: "fixture-project", rich: false, maxRetries: 0, learningEnabled: false, preactionDeny: true,
+            operator: operatorSnapshot(state), config: {}, mcpServerCount: 0, mcpToolCount: 0
+          }),
+          buildPermissionsStatus: (): ChatPermissionsStatusInput => ({
+            json, workspaceRoot: workspace, preactionDeny: true, deniedCommands: [], forbiddenPaths: [], tools: [],
+            mcpToolNames: new Set(), operator: operatorSnapshot(state)
+          }),
+          operatorState: state,
+          rich: false
+        }));
+        await expect(registry.dispatch(json ? "/debug-config --json" : "/debug-config", undefined)).resolves.toBe(true);
+        return out.text();
+      };
+      const text = await shown(false);
+      expect(text).toContain("config warning     : Project chat config model not used: it has 3000 characters, and a model id has at most 2048.");
+      expect(text).toContain("config warning     : Project chat config profile not used");
+      expect(text).not.toContain("mmmmmmmm");
+      const json = await shown(true);
+      expect(json).not.toContain("mmmmmmmm");
+      expect(Object.keys((parseJsonLine(json) as { debugConfig: object }).debugConfig)).not.toContain("warnings");
+    } finally {
+      await rm(workspace, { recursive: true, force: true });
+    }
+  });
+
+  it("answers /config why without a model turn and includes provenance on /settings", async () => {
+    const workspace = await mkdtemp(path.join(tmpdir(), "omega-chat-config-why-"));
+    try {
+      const surface = configSafetySurface(workspace);
+      await expect(surface.registry.dispatch("/config", undefined)).resolves.toBe(true);
+      expect(surface.out.text()).toContain("model/provider     : fixture-model / fixture-provider [source: default]");
+      await expect(surface.registry.dispatch("/config why model", undefined)).resolves.toBe(true);
+      expect(surface.out.text()).toContain("model = fixture-model ← Omega built-in default says fixture-model");
+      await expect(surface.registry.dispatch("/settings why model --json", undefined)).resolves.toBe(true);
+      const receipt = JSON.parse(surface.out.text().split("\n").find((line) => line.startsWith("{"))!) as {
+        configWhy?: { winner?: string; safety?: { modelTurn?: boolean } }
+      };
+      expect(receipt.configWhy).toMatchObject({ winner: "default", safety: { modelTurn: false } });
+    } finally {
+      await rm(workspace, { recursive: true, force: true });
+    }
+  });
+
   it("applies /config key=value settings and exposes config help without a model turn", async () => {
     const workspace = await mkdtemp(path.join(tmpdir(), "omega-chat-config-set-"));
     try {
@@ -164,8 +220,8 @@ describe("config and permissions chat surface", () => {
             theme: "plain",
             statusline: false,
             thinking: false,
-            fastMode: true,
-            effort: "low",
+            fastMode: false,
+            effort: "off",
             title: "Focus"
           }),
           richRendering: false,
@@ -211,6 +267,43 @@ describe("config and permissions chat surface", () => {
       expect(surface.state.rawMode).toBe(true);
       expect(surface.state.effort).toBe("high");
       expect(context.pendingTurnInput).toBeUndefined();
+    } finally {
+      await rm(workspace, { recursive: true, force: true });
+    }
+  });
+
+  it("sets a locale through /language and /config, with auto following the injected OS locale", async () => {
+    const workspace = await mkdtemp(path.join(tmpdir(), "omega-chat-language-"));
+    try {
+      const out = capture();
+      const state = createDefaultChatOperatorState();
+      const registry = new ChatSlashRegistry().registerAll(createConfigSafetySlashCommands({
+        io: { stdout: out.stdout, env: { LANG: "es_MX.UTF-8" } },
+        json: true,
+        buildConfigStatus: () => ({
+          json: true, model: "fixture-model", providerId: "fixture-provider", backend: "echo", workspaceRoot: workspace,
+          projectId: "fixture-project", rich: false, maxRetries: 0, learningEnabled: false, preactionDeny: true,
+          operator: operatorSnapshot(state), config: {}, mcpServerCount: 0, mcpToolCount: 0
+        }),
+        buildPermissionsStatus: () => ({
+          json: true, workspaceRoot: workspace, preactionDeny: true, deniedCommands: [], forbiddenPaths: [], tools: [],
+          mcpToolNames: new Set(), operator: operatorSnapshot(state)
+        }),
+        operatorState: state
+      }));
+
+      await expect(registry.dispatch("/language --json", undefined)).resolves.toBe(true);
+      expect(parseJsonLine(out.text())).toEqual({
+        language: expect.objectContaining({ preference: "auto", effective: "es" })
+      });
+      await expect(registry.dispatch("/language fr --json", undefined)).resolves.toBe(true);
+      expect(state.locale).toBe("fr");
+      await expect(registry.dispatch("/config locale=de --json", undefined)).resolves.toBe(true);
+      expect(state.locale).toBe("de");
+      const last = out.text().split("\n").filter((line) => line.startsWith("{")).at(-1);
+      expect(JSON.parse(last!)).toEqual({
+        configSet: expect.objectContaining({ applied: expect.objectContaining({ locale: "de" }) })
+      });
     } finally {
       await rm(workspace, { recursive: true, force: true });
     }

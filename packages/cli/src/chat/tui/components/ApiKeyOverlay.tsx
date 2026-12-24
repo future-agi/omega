@@ -1,10 +1,11 @@
-import { Box, Text, useInput } from "ink";
+import { Box, Text } from "ink";
 import { useEffect, useRef, useState } from "react";
 import type { WithTheme } from "../types.js";
 import { sanitizeStrayPromptText } from "../terminal-input.js";
 import { API_KEY_VENDOR_CHOICES, vendorOfApiKey } from "../../auth-actions.js";
 import { truncateText } from "../../utils.js"; import { pastedApiKey } from "../../../auth/pasted-api-key.js";
 import { boundedOverlayWidth } from "./overlay-width.js";
+import { usePickerInput } from "../picker-input.js";
 import { terminalQuietBefore } from "../terminal-input-guard.js";
 import { TYPING_PAUSE_MS } from "../typing-pause.js";
 
@@ -139,7 +140,7 @@ export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, startVendor, 
     if (owner !== undefined) { setVendorSel(vendors.findIndex((v) => v.id === owner)); }
   };
 
-  useInput((ch, k) => {
+  usePickerInput((ch, k) => {
     const action = apiKeyOverlayAction(ch, k);
     setEarlyNotice(undefined);
     if (!k.ctrl && !k.meta && !k.return && !k.tab) typedRef.current += sanitizeStrayPromptText(ch)?.replace(/[\r\n]/gu, "") ?? "";
@@ -161,9 +162,9 @@ export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, startVendor, 
         typedRef.current = "";
         setKey(""); // the field may be shown again for the next key: it starts empty
         onSubmit((locked ?? vendors[vendorSelRef.current]!).id, entered);
-      } else {
-        setEmptyNotice(true);
+        return "closed";
       }
+      setEmptyNotice(true);
     } else if (action.kind === "moveVendor") {
       vendorPickedRef.current = true;
       if (locked === undefined) { setVendorSel(Math.min(Math.max(0, vendorSelRef.current + action.delta), vendors.length - 1)); }
@@ -176,8 +177,10 @@ export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, startVendor, 
       appendKey(action.ch);
     } else if (action.kind === "cancel") {
       onCancel?.();
+      return "closed";
     }
-  });
+    return undefined;
+  }, { enterComesAlone: true });
 
   useEffect(() => {
     const early = takeEarlyText?.() ?? "";

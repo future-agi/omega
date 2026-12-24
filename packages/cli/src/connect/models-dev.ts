@@ -16,6 +16,7 @@
  */
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import type { ModelLimits } from "@omega/core";
 import type { ConnectVendor } from "./store.js";
 import { connectHomeDir } from "./store.js";
 import { MODELS_DEV_SNAPSHOT, type BundledVendorCatalog } from "./models-dev-snapshot.js";
@@ -285,17 +286,24 @@ export const NEW_MODEL_MARK_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** Model ids each provider's own endpoint listed at the last refresh, per Omega vendor. */
 let providerListedModels: Partial<Record<ConnectVendor, readonly string[]>> = {};
+/** Context/output limits reported by the active provider account or local server, per model. */
+export type ProviderListedModelLimits = Partial<Record<ConnectVendor, Readonly<Record<string, ModelLimits>>>>;
+let providerListedModelLimits: ProviderListedModelLimits = {};
 /** When a refresh first added each model id (ms epoch), per Omega vendor. */
 let newModelFirstSeen: Partial<Record<ConnectVendor, Readonly<Record<string, number>>>> = {};
 /** False until a refresh or the disk cache has filled the two maps above in this process. */
 let providerListsLoaded = false;
+/** Providers whose authenticated model list is an entitlement signal, rather than a public catalog. */
+const ACCOUNT_ENTITLEMENT_VENDORS = new Set<ConnectVendor>(["openai", "google", "anthropic"]);
 
 /** Replace the provider-listed ids and new-model marks the sync accessors read. */
 export function setProviderListedModels(
   lists: Partial<Record<ConnectVendor, readonly string[]>>,
-  firstSeen: Partial<Record<ConnectVendor, Readonly<Record<string, number>>>>
+  firstSeen: Partial<Record<ConnectVendor, Readonly<Record<string, number>>>>,
+  limits: ProviderListedModelLimits = {}
 ): void {
   providerListedModels = lists;
+  providerListedModelLimits = limits;
   newModelFirstSeen = firstSeen;
   providerListsLoaded = true;
 }
@@ -307,10 +315,51 @@ export function setProviderListedModels(
  * disk is left alone (tests load it explicitly), as the network tier is.
  */
 export function providerListedModelIds(vendor: string): readonly string[] {
+  ensureProviderListsLoaded();
+  return isConnectVendorKey(vendor) ? (providerListedModels[vendor] ?? []) : [];
+}
+
+/** A listed id that is the row's id or a dated or versioned release of it (`claude-sonnet-4-5-20250929`). */
+function listedAs(listed: string, modelId: string): boolean {
+  return listed === modelId ||
+    (listed.startsWith(`${modelId}-`) && /^(?:\d{8}|\d{3}|latest)$/u.test(listed.slice(modelId.length + 1)));
+}
+
+/**
+ * Whether the provider's authenticated listing says this model is callable. `false` is a hint for the
+ * picker's label, never a block: `undefined` whenever the cached list may not describe the credential
+ * and route in use now — no entitlement-aware listing for this vendor, a sign-in (OAuth) route, a
+ * custom `<VENDOR>_BASE_URL`, or a list cut at {@link VENDOR_MODEL_CAP}. An alias row counts as listed
+ * when a dated release of it is.
+ */
+export function providerModelAvailability(
+  vendor: string,
+  modelId: string,
+  authMode?: "oauth" | "apiKey",
+  env: NodeJS.ProcessEnv = process.env,
+): boolean | undefined {
+  ensureProviderListsLoaded();
+  // A sign-in route has its own entitlements (ChatGPT's Codex allowlist, Claude's subscription), and
+  // the list may have been fetched with an API key: it must not annotate those rows.
+  if (authMode === "oauth") return undefined;
+  if (!isConnectVendorKey(vendor) || !ACCOUNT_ENTITLEMENT_VENDORS.has(vendor)) return undefined;
+  if ((env[`${vendor.toUpperCase()}_BASE_URL`] ?? "").trim() !== "") return undefined;
+  if (!Object.hasOwn(providerListedModels, vendor)) return undefined;
+  const listed = providerListedModels[vendor] ?? [];
+  if (listed.length >= VENDOR_MODEL_CAP) return undefined;
+  return listed.some((id) => listedAs(id, modelId));
+}
+
+function ensureProviderListsLoaded(): void {
   if (!providerListsLoaded && process.env.VITEST === undefined) {
     loadProviderListsFromDisk();
   }
-  return isConnectVendorKey(vendor) ? (providerListedModels[vendor] ?? []) : [];
+}
+
+/** Context/output limits from the active provider account or server, or undefined when it shared no metadata. */
+export function providerListedLimits(vendor: string, modelId: string): ModelLimits | undefined {
+  if (!providerListsLoaded && process.env.VITEST === undefined) loadProviderListsFromDisk();
+  return isConnectVendorKey(vendor) ? providerListedModelLimits[vendor]?.[modelId] : undefined;
 }
 
 /** True when a refresh added `modelId` to `vendor`'s list less than {@link NEW_MODEL_MARK_MS} ago. */
@@ -325,6 +374,7 @@ export function isNewCatalogModel(vendor: string, modelId: string, now: number =
 /** Forget the provider-listed ids and marks (tests). */
 export function resetProviderListedModels(): void {
   providerListedModels = {};
+  providerListedModelLimits = {};
   newModelFirstSeen = {};
   providerListsLoaded = false;
 }
@@ -346,9 +396,11 @@ function loadProviderListsFromDisk(): void {
   try {
     const parsed = JSON.parse(readFileSync(path.join(connectHomeDir(), MODEL_LIST_CACHE_FILE), "utf8")) as {
       providers?: unknown;
+      limits?: unknown;
       firstSeen?: unknown;
     };
     providerListedModels = sanitizeVendorLists(parsed.providers);
+    providerListedModelLimits = sanitizeProviderListedLimits(parsed.limits);
     newModelFirstSeen = sanitizeFirstSeen(parsed.firstSeen);
   } catch {
     // no cache yet, or unreadable: the catalog alone stands
@@ -367,6 +419,38 @@ export function sanitizeVendorLists(value: unknown): Partial<Record<ConnectVendo
     }
     const clean = [...new Set(ids.filter((id): id is string => typeof id === "string" && id.trim().length > 0).map((id) => id.trim()))];
     out[vendor] = clean.slice(0, VENDOR_MODEL_CAP);
+  }
+  return out;
+}
+
+/** Keep only provider-reported positive token limits, stamping their provenance as `provider`. */
+export function sanitizeProviderListedLimits(value: unknown): ProviderListedModelLimits {
+  const out: ProviderListedModelLimits = {};
+  if (value === null || typeof value !== "object") return out;
+  for (const [vendor, entries] of Object.entries(value as Record<string, unknown>)) {
+    if (!isConnectVendorKey(vendor) || entries === null || typeof entries !== "object") continue;
+    const clean: Record<string, ModelLimits> = {};
+    for (const [id, raw] of Object.entries(entries as Record<string, unknown>)) {
+      if (id.trim().length === 0 || raw === null || typeof raw !== "object") continue;
+      const record = raw as Record<string, unknown>;
+      const positive = (key: string): number | undefined => {
+        const candidate = record[key];
+        const value = candidate !== null && typeof candidate === "object"
+          ? (candidate as { value?: unknown }).value
+          : candidate;
+        return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : undefined;
+      };
+      const context = positive("contextTokens");
+      const input = positive("inputTokens");
+      const output = positive("outputTokens");
+      if (context === undefined && input === undefined && output === undefined) continue;
+      clean[id] = {
+        ...(context !== undefined ? { contextTokens: { value: context, source: "provider" } } : {}),
+        ...(input !== undefined ? { inputTokens: { value: input, source: "provider" } } : {}),
+        ...(output !== undefined ? { outputTokens: { value: output, source: "provider" } } : {})
+      };
+    }
+    if (Object.keys(clean).length > 0) out[vendor] = clean;
   }
   return out;
 }

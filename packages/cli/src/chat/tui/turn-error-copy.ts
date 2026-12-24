@@ -11,7 +11,7 @@ import {
   isUnknownModelResolutionMessage,
   UNKNOWN_MODEL_FIX,
 } from "../backend-resolution.js";
-import { DECLINED_WRITE_REFUSAL_PREFIX } from "@omega/core";
+import { DECLINED_WRITE_REFUSAL_PREFIX, ModelRequestTooLargeError } from "@omega/core";
 import { APPROVAL_CHOSE_DENY_MARK, APPROVAL_NO_ANSWER_MARK, withoutScriptDeniedNextStep } from "../approval-decline-copy.js";
 import {
   CLASSIFIED_TURN_FAILURE_HEADLINES,
@@ -19,6 +19,8 @@ import {
   formatTlsSetupCard,
   isNetworkError,
   isTlsCertificateVerificationError, withoutQuotedText,
+  providerTurnDiagnostic,
+  providerUsageStatusFromError,
 } from "../auth-error-hint.js";
 import { PLAN_MODE_REFUSAL_PREFIX } from "../operator-state.js";
 import { localServerNotRunning } from "../../model-network-error.js";
@@ -30,6 +32,7 @@ import { isGatewayInsufficientCreditsError } from "../gateway-billed-cost.js";
 
 export const UNKNOWN_MODEL_TURN_HEADLINE = "Message failed: that model isn't available.";
 export const SANDBOX_TURN_HEADLINE = "Message failed: the sandbox blocked this action.";
+export const CONTEXT_LENGTH_TURN_HEADLINE = "Message stopped: the model context is full.";
 
 // This template interpolates only the producer's digit-only repair count, never a provider detail.
 export const VERIFICATION_EXHAUSTED_HEADLINE_RE = Object.freeze(
@@ -70,6 +73,12 @@ export function isSandboxError(message: string): boolean {
   );
 }
 
+function isContextLengthError(error: unknown, message: string): boolean {
+  return error instanceof ModelRequestTooLargeError
+    ? error.reason === "context_length"
+    : /context_length_exceeded|maximum context length|prompt is too long|exceeds the context window|context window exceeded|model_context_window_exceeded/iu.test(message);
+}
+
 /**
  * Classified turn-failure copy: stable code, plain-words cause, one next step,
  * redacted details. Unclassified failures keep the line-mode decorator (auth,
@@ -84,6 +93,15 @@ export function formatTuiTurnError(error: unknown): string {
     ].join("\n");
   }
   const cause = causeText(error);
+  const diagnostic = providerTurnDiagnostic(error, `${withoutQuotedText(cause)} ${providerReason(error)}`);
+  const addDiagnostic = (text: string): string => {
+    if (diagnostic === undefined) return text;
+    const detailsMarker = "\nDetails withheld.";
+    if (text.includes(detailsMarker)) return text.replace(detailsMarker, `\n${diagnostic}${detailsMarker}`);
+    const codeMarker = `\n[${TUI_TURN_CODE}]`;
+    if (text.includes(codeMarker)) return text.replace(codeMarker, `\n${diagnostic}${codeMarker}`);
+    return `${text}\n${diagnostic}`;
+  };
   const exhausted = VERIFICATION_EXHAUSTED_RE.exec(cause);
   if (exhausted !== null) {
     // TUI-RR F14 — only a fail-closed posture (an isolated executed-spec verifier) still ends a turn
@@ -98,21 +116,29 @@ export function formatTuiTurnError(error: unknown): string {
       `[${TUI_TURN_CODE}]`
     ].join("\n");
   }
-  if (isUnknownModelError(cause)) {
+  if (isContextLengthError(error, cause)) {
     return [
-      UNKNOWN_MODEL_TURN_HEADLINE,
-      "Fix: type /model to pick one, or run `omega models` to see the catalog.",
+      CONTEXT_LENGTH_TURN_HEADLINE,
+      "Next: type /compact to fold older turns; if that cannot run, use /rewind or /new to continue with less context.",
       `details: ${cause}`,
       `[${TUI_TURN_CODE}]`
     ].join("\n");
   }
+  if (isUnknownModelError(cause)) {
+    return `${addDiagnostic([
+      UNKNOWN_MODEL_TURN_HEADLINE,
+      "Fix: type /model to pick one, or run `omega models` to see the catalog.",
+      `details: ${cause}`,
+      `[${TUI_TURN_CODE}]`
+    ].join("\n"))}`;
+  }
   if (isSandboxError(cause)) {
-    return [
+    return `${addDiagnostic([
       SANDBOX_TURN_HEADLINE,
       "Fix: type /sandbox to see what's allowed, or /mode to change permission posture.",
       `details: ${cause}`,
       `[${TUI_TURN_CODE}]`
-    ].join("\n");
+    ].join("\n"))}`;
   }
   if (isTlsCertificateVerificationError(error)) {
     return formatTlsSetupCard("turn", TUI_TURN_CODE);
@@ -125,7 +151,7 @@ export function formatTuiTurnError(error: unknown): string {
       `[${TUI_TURN_CODE}]`
     ].join("\n");
   }
-  return `${decorateTurnError(`${withoutQuotedText(cause)} ${providerReason(error)}`)}\n[${TUI_TURN_CODE}]`; // the reason can stand late in a long reply
+  return `${addDiagnostic(decorateTurnError(`${withoutQuotedText(cause)} ${providerReason(error)}`, providerUsageStatusFromError(error), cause))}\n[${TUI_TURN_CODE}]`; // the reason can stand late in a long reply
 }
 
 const TUI_CRASH_CODE = "TUI-CRASH-001";

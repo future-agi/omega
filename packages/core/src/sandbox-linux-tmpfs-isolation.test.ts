@@ -11,8 +11,10 @@ import {
   LINUX_MOUNT_SOCKET_CENSUS_MAX_ENTRIES,
   LINUX_MOUNT_SOCKET_CENSUS_ROOTS,
   linuxMountCommand,
+  linuxSocketCensusRefusal,
   planLinuxMountConfinement,
   probeLinuxMountConfinement,
+  setLinuxSocketCensusTmpPrefixForTests,
 } from "./sandbox-linux-mount-confinement.js";
 
 const LINUX = process.platform === "linux";
@@ -37,6 +39,8 @@ async function listenSocket(socketPath: string): Promise<void> {
   });
 }
 
+// Other programs' and other test files' directories in /tmp are left out of the socket search.
+setLinuxSocketCensusTmpPrefixForTests("omega-tmpfs-");
 afterEach(async () => {
   while (servers.length > 0) {
     const srv = servers.pop()!;
@@ -80,6 +84,7 @@ describe.runIf(LINUX)("Linux private /tmp tmpfs mount isolation", () => {
       socketCensusRoots: [syntheticTmp],
     });
     expect(unisolated.socketCensusComplete).toBe(false);
+    expect(linuxSocketCensusRefusal(unisolated.skipped)).toMatch(/ Cause: "[^"]+": the socket census stopped after 100000 entries/u);
 
     // With isolateTmp, syntheticTmp is never walked at all: O(1) and complete.
     const t0 = performance.now();

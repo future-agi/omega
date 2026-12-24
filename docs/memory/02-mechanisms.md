@@ -10,14 +10,14 @@ if one has moved, the symbol name is the stable handle.
 
 ```
 caller
-  → put(record)                                  packages/memory/src/stores/memory.ts:3397-3433 (in-memory) / packages/memory/src/stores/memory.ts:4165-4204 (file)
-  → createMemoryRecord                           (`packages/memory/src/stores/memory.ts:11185`)      id + createdAt + updatedAt
-  → assertPersistableMemoryRecord                (`packages/memory/src/stores/memory.ts:11226`)      the write/read symmetry gate
+  → put(record)                                  packages/memory/src/stores/memory.ts:2406-2442 (in-memory) / packages/memory/src/stores/memory.ts:3174-3213 (file)
+  → createMemoryRecord                           (`packages/memory/src/stores/memory.ts:10194`)      id + createdAt + updatedAt
+  → assertPersistableMemoryRecord                (`packages/memory/src/stores/memory.ts:10235`)      the write/read symmetry gate
   → records.set(id, saved)
   → recordOperation("record.put", …)                                 the audit entry
-  → flush()                                      packages/memory/src/stores/memory.ts:5021-5039      (file store only)
+  → flush()                                      packages/memory/src/stores/memory.ts:4030-4048      (file store only)
       → writeFileExclusively                     memory-file-lock.ts:…
-          → mergeExternalWrites                  packages/memory/src/stores/memory.ts:5187
+          → mergeExternalWrites                  packages/memory/src/stores/memory.ts:4196
           → serialize + rename over the target
 ```
 
@@ -35,7 +35,7 @@ read path applies, and **rejects rather than defaults**
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:11226-11243`.
+`packages/memory/src/stores/memory.ts:10235-10252`.
 
 </details>
 
@@ -56,7 +56,7 @@ the two read paths cannot drift apart again.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:4086-4102`, `packages/memory/src/stores/memory.ts:13379-13400`, `packages/memory/src/stores/memory.ts:15121-15123`.
+`packages/memory/src/stores/memory.ts:3095-3111`, `packages/memory/src/stores/memory.ts:12388-12409`, `packages/memory/src/stores/memory.ts:14130-14132`.
 
 </details>
 
@@ -91,7 +91,7 @@ details matter:
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:5187-5208`.
+`packages/memory/src/stores/memory.ts:4196-4217`.
 
 </details>
 
@@ -141,13 +141,13 @@ the boot, unless `strictLoad` is set.
 ## 2.2 The recall path
 
 ```
-search(query)                                    packages/memory/src/stores/memory.ts:3537-3622 (in-memory) / packages/memory/src/stores/memory.ts:4388-4392 (file)
+search(query)                                    packages/memory/src/stores/memory.ts:2546-2631 (in-memory) / packages/memory/src/stores/memory.ts:3397-3401 (file)
   → load / list all records
-  → admittedMemoryRecords                        (`packages/memory/src/stores/memory.ts:11793-11799`)    ONE admission law
+  → admittedMemoryRecords                        (`packages/memory/src/stores/memory.ts:10802-10808`)    ONE admission law
   → resolveMemoryEmbeddingSearchOptions          memory-embedding.ts   (one async query embed)
   → resolveMemoryGraphSearchOptions              packages/memory/src/memory-graph-recall.ts:187-250
   → resolveMemoryLexicalSearchOptions            memory-lexical-recall.ts
-  → searchMemoryRecords                          (packages/memory/src/stores/memory.ts:11825-11869)    synchronous scorer
+  → searchMemoryRecords                          (packages/memory/src/stores/memory.ts:10834-10878)    synchronous scorer
       per record:  base score by mode
                  + embedding component
                  + graph component
@@ -204,7 +204,7 @@ Gates 7–10 differ from gate 6: they compare values named on both sides. Gate 6
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12965-13016`. `matchesMemoryQuery`: `packages/memory/src/stores/memory.ts:13018-13020`. `admittedMemoryRecords`: `packages/memory/src/stores/memory.ts:11793-11799`.
+`packages/memory/src/stores/memory.ts:11974-12025`. `matchesMemoryQuery`: `packages/memory/src/stores/memory.ts:12027-12029`. `admittedMemoryRecords`: `packages/memory/src/stores/memory.ts:10802-10808`.
 
 </details>
 
@@ -220,7 +220,7 @@ agent with no own `memory.retrieval` ranking policy sets `hybrid` (`RUNTIME_DEFA
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:283-284`, `packages/memory/src/types.ts:406-408`, `packages/memory/src/stores/memory.ts:12013`, `packages/core/src/contexts.ts:163-173`.
+`packages/memory/src/types.ts:283-284`, `packages/memory/src/types.ts:406-408`, `packages/memory/src/stores/memory.ts:11022`, `packages/core/src/contexts.ts:163-173`.
 
 </details>
 
@@ -255,8 +255,8 @@ semantically similar records would not be an exact lookup.
 Sub-scores:
 
 ```
-importance = max(0, record.importance)          packages/memory/src/stores/memory.ts:15121-15123  (0.5 if non-finite)
-recency    = max(0.1, 1 - ageDays / 30)         (packages/memory/src/stores/memory.ts:15182-15200)
+importance = max(0, record.importance)          packages/memory/src/stores/memory.ts:14130-14132  (0.5 if non-finite)
+recency    = max(0.1, 1 - ageDays / 30)         (packages/memory/src/stores/memory.ts:14191-14209)
 ```
 
 Every weight is overridable per query through `MemoryRetrievalPolicy`
@@ -264,7 +264,7 @@ Every weight is overridable per query through `MemoryRetrievalPolicy`
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:324`, `packages/memory/src/types.ts:795-803`, `packages/memory/src/stores/memory.ts:15009-15041`, `packages/memory/src/stores/memory.ts:15043-15109`, `packages/memory/src/stores/memory.ts:14957-14991`, `packages/memory/src/stores/memory.ts:15121-15123`, `packages/memory/src/stores/memory.ts:15182-15200`.
+`packages/memory/src/types.ts:324`, `packages/memory/src/types.ts:795-803`, `packages/memory/src/stores/memory.ts:14018-14050`, `packages/memory/src/stores/memory.ts:14052-14118`, `packages/memory/src/stores/memory.ts:13966-14000`, `packages/memory/src/stores/memory.ts:14130-14132`, `packages/memory/src/stores/memory.ts:14191-14209`.
 
 </details>
 
@@ -284,7 +284,7 @@ scores zero.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:340-347`.
+`packages/memory/src/stores/memory.ts:392-399`.
 
 </details>
 
@@ -408,7 +408,7 @@ Three identical evaluation invocations over identical data:
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:15182-15200`, `packages/memory/src/stores/memory.ts:11891-11902`.
+`packages/memory/src/stores/memory.ts:14191-14209`, `packages/memory/src/stores/memory.ts:10900-10911`.
 
 </details>
 
@@ -422,7 +422,7 @@ The millisecond jitter was narrowed on 2026-07-28 by quantizing elapsed age to w
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:15126`, `packages/memory/src/stores/memory.ts:15166-15167`, `packages/memory/src/stores/memory.ts:15182-15200`.
+`packages/memory/src/stores/memory.ts:14135`, `packages/memory/src/stores/memory.ts:14175-14176`, `packages/memory/src/stores/memory.ts:14191-14209`.
 
 </details>
 

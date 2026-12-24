@@ -1,6 +1,6 @@
 [
   {"id":"typescript:omega-cli/code-worker-command/CodeWorkerAlphaParitySpendError","kind":"class","signature":"4bc0e21d13985d53","doc":"2a18aae420e160b4","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/cli/code-worker-command"]},
-  {"id":"typescript:omega-cli/code-worker-command/CodeWorkerCommandIo","kind":"interface","signature":"126e12763f56e8d7","doc":"f81beecf02385ee9","documented":false,"deprecated":false,"edition":"oss","importPaths":["@omega/cli/code-worker-command"]},
+  {"id":"typescript:omega-cli/code-worker-command/CodeWorkerCommandIo","kind":"interface","signature":"a88a3bfc89fa0d9e","doc":"f81beecf02385ee9","documented":false,"deprecated":false,"edition":"oss","importPaths":["@omega/cli/code-worker-command"]},
   {"id":"typescript:omega-cli/code-worker-command/OMEGA_CODE_WORKER_CHAT_RUN_PROTOCOL","kind":"variable","signature":"5ce023452f066092","doc":"e3b0c44298fc1c14","documented":false,"deprecated":false,"edition":"oss","importPaths":["@omega/cli/code-worker-command"]},
   {"id":"typescript:omega-cli/code-worker-command/codeWorkerCommand","kind":"function","signature":"6af703db13a6408f","doc":"e3b0c44298fc1c14","documented":false,"deprecated":false,"edition":"oss","importPaths":["@omega/cli/code-worker-command"]},
   {"id":"typescript:omega-cli/index/agentMailbox","kind":"variable","signature":"459c9749d7dd1c29","doc":"e3b0c44298fc1c14","documented":false,"deprecated":false,"edition":"oss","importPaths":["@omega/cli"]},

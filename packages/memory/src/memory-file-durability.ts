@@ -175,6 +175,20 @@ export function notifyDocumentPublished(real: string): void {
   for (const listener of publishListeners) { try { listener(real); } catch { /* the write landed */ } }
 }
 
+/** Listeners told, with the document's real path, right before a document write of this process is renamed into place. */
+const replaceListeners = new Set<(real: string) => void>();
+
+/** Register a listener for the moment before a document publish; returns the function that removes it. */
+export function onDocumentReplacing(listener: (real: string) => void): () => void {
+  replaceListeners.add(listener);
+  return () => { replaceListeners.delete(listener); };
+}
+
+/** Tell the listeners that `real` is about to be replaced. A listener that throws does not stop the write. */
+export function notifyDocumentReplacing(real: string): void {
+  for (const listener of replaceListeners) { try { listener(real); } catch { /* the write goes on */ } }
+}
+
 /** Refuse to publish over `target` when that name is a symlink: `target` is the resolved real path, so a link there was planted after the resolution, and a rename would replace it. */
 export function refuseLinkedTarget(target: string): void {
   let linked = false;
@@ -184,7 +198,7 @@ export function refuseLinkedTarget(target: string): void {
 
 // ---- R5-R1: the store root is resolved once; a link at a name inside it is refused, never followed ----
 /** The real path of a directory. A directory that does not exist yet is its deepest existing ancestor's real path plus the missing names (the store creates them itself, as real directories). */
-function realDirectorySync(directory: string): string {
+export function realDirectorySync(directory: string): string {
   let existing = path.resolve(directory), hops = 0;
   const missing: string[] = [];
   for (;;) {

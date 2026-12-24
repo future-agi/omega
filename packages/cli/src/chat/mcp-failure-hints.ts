@@ -16,7 +16,7 @@
  */
 import { isAuthError } from "./auth-error-hint.js";
 import { connectorByConfiguredName } from "./connectors.js";
-import { mcpServerAuthState, type McpAuthStateCatalogHint } from "./mcp-auth-state.js";
+import { mcpServerAuthState, mcpSignInCommand, type McpAuthStateCatalogHint } from "./mcp-auth-state.js";
 
 export type McpFailureKind =
   | "needs-key"
@@ -26,6 +26,7 @@ export type McpFailureKind =
   | "timeout"
   | "not-mcp"
   | "reserved-name"
+  | "credential-store"
   | "unavailable";
 
 /**
@@ -126,10 +127,10 @@ function isAuthRejectionShape(m: string): boolean {
   return isAuthError(m) || m.includes("403") || m.includes("forbidden") || m.includes("invalid token");
 }
 
-/** The terminal command that signs in to a remote MCP server. */
-export function mcpSignInCommand(name: string): string {
-  return `omega mcp login ${name}`;
-}
+// The terminal command that signs in to a remote MCP server stands in mcp-auth-state.ts, a small module.
+// `omega doctor` needs it on every run, and this file here brings the connectors and the commands
+// behind them.
+export { mcpSignInCommand };
 
 /**
  * A remote server asked for a sign-in: it answered 401 to an entry that sends no key of its own, or the entry's own
@@ -162,6 +163,15 @@ export function classifyMcpFailure(
   // The real "try again" action per surface: the TUI re-bridges live; line mode re-bridges at start.
   const thenRetry = line ? "then restart chat to re-bridge" : `then /mcp reconnect ${server.name}`;
   const retries = line ? "restart chat to retry" : `/mcp reconnect ${server.name} retries without a restart`;
+
+  if (m.startsWith("mcp credential store is unreadable at ") || m.startsWith("mcp credential store is unreadable: ")) {
+    return buildHint(
+      "credential-store",
+      `  ⚠ MCP "${server.name}" cannot read its credential store — ${rawError} · ${thenRetry}`,
+      server.name,
+      shownError
+    );
+  }
 
   // A URL entry that names no key says how it signs in by itself: a catalog recipe of the same name (its key) does not apply.
   const recipe = transport === "http" && server.authTokenEnv === undefined ? undefined : catalog;

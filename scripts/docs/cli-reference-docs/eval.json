@@ -41,6 +41,7 @@
     }
   },
   "flags": {
+    "--backend": "Give every agent this model vendor's model, such as `openai`, `anthropic`, `vertex` or `ollama`, resolved the way `omega run` resolves it. With `--provider` it has no effect.",
     "--eval-store": {
       "summary": "Read eval history from this JSON or SQLite registry file.",
       "default": ".omega/evals.json"
@@ -60,6 +61,8 @@
       "default": "1"
     },
     "--fail-on-regression": "Use separate exit codes for a failed gate, a usage or configuration error, and an errored run.",
-    "--junit": "Write a JUnit XML report to this path."
+    "--junit": "Write a JUnit XML report to this path.",
+    "--record-run": "Save the run to the eval store.",
+    "--label": "A label saved with the recorded run."
   }
 }

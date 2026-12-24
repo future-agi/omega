@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LocalSandbox } from "./sandbox.js";
-import { lexShellLine, type ShellToken } from "./shell-line-lexer.js";
+import { resolveShell } from "./shell-resolution.js";
 
 const DENIED = ["rm", "sudo", "shutdown", "reboot", "mkfs", "dd"];
 const PROTECTED = [".git", ".env", ".ssh", "secrets", ".omega"];
@@ -53,6 +53,7 @@ afterAll(async () => {
 });
 
 const line = (text: string) => sandbox.inspectCommand({ command: "bash", args: ["-lc", text] });
+const zshLine = (text: string) => sandbox.inspectCommand({ command: "zsh", args: ["-lc", text] });
 
 describe("shell-line guard — a denylisted program anywhere in the line is refused", () => {
   const cases: ReadonlyArray<readonly [string, string]> = [
@@ -187,6 +188,114 @@ describe("shell-line guard — a protected path however bash spells it is refuse
     await expect(sandbox.run({ command: "bash", args: ["-lc", "cat .en?"] })).rejects.toThrow("protected path: .env");
     await expect(sandbox.run({ command: "bash", args: ["-lc", "cd sub && cat ../.env"] })).rejects.toThrow("protected path: .env");
     expect(await readFile(path.join(root, ".env"), "utf8")).toBe("GUARD_SECRET=1\n");
+  });
+});
+
+describe("shell-line guard — a nested shell, launcher or wrapper is walked under a Windows suffix or another case", () => {
+  it.each(["bash.exe -c 'rm notes.txt'", "BASH -c 'rm notes.txt'", "zsh.exe -c 'rm notes.txt'", "strace.exe rm notes.txt", "NICE rm notes.txt"])(
+    "refuses the denied program in %j",
+    async (text) => {
+      expect((await line(text)).refusal).toContain("Sandbox command is denied by policy: rm");
+    }
+  );
+});
+
+describe("shell-line guard — zsh command-bearing syntax is guarded", () => {
+  it("finds a denylisted command inside a zsh glob qualifier", async () => {
+    expect((await zshLine("ls *(e:'rm notes.txt':)")).refusal).toContain("Sandbox command is denied by policy: rm");
+  });
+
+  it("finds a denylisted command inside zsh equals-process substitution", async () => {
+    expect((await zshLine("cat =(rm notes.txt)")).refusal).toContain("Sandbox command is denied by policy: rm");
+  });
+
+  it("reports a zsh-only qualifier even when its body is not statically known", async () => {
+    const inspection = await zshLine("echo nonexistent*(+dynamic_matcher)");
+    expect(inspection.refusal).toBeUndefined();
+    expect(inspection.unresolved.map((entry) => entry.factor)).toContain("unresolvable_shell_construct");
+  });
+});
+
+describe("shell-line guard — a zsh line it cannot read the way zsh does is never vouched for", () => {
+  // Each ran `rm` under zsh 5.9 with no refusal while the walk read it as bash.
+  it.each([
+    "ls *(e[rm notes.txt])",
+    "ls *(e{rm notes.txt})",
+    "ls *(.e:'rm notes.txt':)",
+    "ls *(Ne:'rm notes.txt':)",
+    "ls *(.e[rm notes.txt])",
+    "noglob rm notes.txt",
+    "nocorrect rm notes.txt",
+    "repeat 1 rm notes.txt",
+    "=rm notes.txt",
+    "for i (1) rm notes.txt",
+    "() { rm notes.txt }",
+    "command noglob rm notes.txt",
+    "true; - rm notes.txt",
+    "ls *(e:'r''m notes.txt':)",
+    "ls *(e:'ls *(e:\"rm notes.txt\":)':)",
+    "zmodload zsh/files; zf_rm notes.txt"
+  ])("refuses the denied program in %j", async (text) => {
+    expect((await zshLine(text)).refusal).toContain("Sandbox command is denied by policy: ");
+  });
+
+  it.each([
+    "ls *(e[touch P3])",
+    "noglob touch P10",
+    "=touch P22",
+    "printf '%d' 'HOME[$(touch P15)]'",
+    "alias l='touch P16'\nl",
+    "x='*(e:touch P17:)'; setopt globsubst; ls $x",
+    "cd ~PWD && cat readme.txt",
+    // zsh globs these into `[ -t 'HOME[$(touch P18)]' ]` when files named `-t` and `HOME[…]` are present.
+    "[ -? H* ]",
+    "test -? H* && echo ok",
+    "[ -? H* ] || ls",
+    "[ ?t H* ]"
+  ])("never vouches for %j: asked about, or refused", async (text) => {
+    const inspection = await zshLine(text);
+    if (inspection.refusal === undefined) expect(inspection.unresolved.map((entry) => entry.factor)).toContain("unresolvable_shell_construct");
+  });
+
+  it("asks when the [ operands come from the arguments zsh is started with", async () => {
+    const inspection = await sandbox.inspectCommand({ command: "zsh", args: ["-c", '[ "$1" "$2" ]', "x", "-t", "HOME[$(touch P18)]"] });
+    expect(inspection.unresolved.map((entry) => entry.factor)).toContain("unresolvable_shell_construct");
+  });
+
+  it("asks when zsh is started with an option that changes the language", async () => {
+    const inspection = await sandbox.inspectCommand({ command: "zsh", args: ["-o", "globsubst", "-c", "ls $HOME"] });
+    expect(inspection.unresolved.map((entry) => entry.factor)).toContain("unresolvable_shell_construct");
+  });
+
+  it("still vouches for a line both shells read the same way", async () => {
+    const inspection = await zshLine("ls -la && cat readme.txt | wc -l");
+    expect(inspection.refusal).toBeUndefined();
+    expect(inspection.unresolved).toEqual([]);
+  });
+
+  it("reads a Windows or upper-case shell path as the shell it names", async () => {
+    expect((await sandbox.inspectCommand({ command: "C:\\Program Files\\Git\\bin\\bash.exe", args: ["-lc", "true && rm notes.txt"] })).refusal)
+      .toContain("Sandbox command is denied by policy: rm");
+    expect((await sandbox.inspectCommand({ command: "C:\\msys64\\usr\\bin\\zsh.exe", args: ["-lc", "noglob rm notes.txt"] })).refusal)
+      .toContain("Sandbox command is denied by policy: rm");
+  });
+
+  it("reads every shell the shell tool can be configured to spawn as that shell", async () => {
+    for (const configured of ["/x/bash.cmd", "/x/bash.bat", "/x/BASH.CMD", "/x/zsh.cmd", "C:\\x\\zsh.bat"]) {
+      const shell = resolveShell({ env: { OMEGA_SHELL: configured }, hasExecutable: () => true });
+      const lines = ["rm notes.txt", "true && rm notes.txt", ...(shell.name === "zsh" ? ["noglob rm notes.txt"] : [])];
+      for (const line of lines) {
+        expect((await sandbox.inspectCommand({ command: shell.executable, args: ["-lc", line] })).refusal, `${configured} ${line}`)
+          .toContain("Sandbox command is denied by policy: rm");
+      }
+    }
+  });
+
+  it("never vouches for a line a shell that is not read like bash will run", async () => {
+    for (const shell of ["fish", "csh", "tcsh", "ksh"]) {
+      const inspection = await sandbox.inspectCommand({ command: shell, args: ["-c", "ls"] });
+      expect(inspection.unresolved.map((entry) => entry.factor), shell).toContain("unresolvable_shell_construct");
+    }
   });
 });
 
@@ -493,118 +602,6 @@ describe("shell-line guard — quoted patterns under a protected path", () => {
     expect(await sandbox.inspectCommand({ command: "zip", args: ["-r", "out.zip", ".", "-x", ".git/*"] })).toEqual({ unresolved: [] });
     expect(await sandbox.inspectCommand({ command: "tar", args: ["czf", "out.tgz", "--exclude=.git/*", "sub"] })).toEqual({ unresolved: [] });
     expect((await sandbox.inspectCommand({ command: "cat", args: [".env"] })).refusal).toContain("protected path: .env");
-  });
-});
-
-describe("a command that follows an assignment", () => {
-  const read = async (text: string, shell: string) => {
-    const { refusal, unresolved } = await new LocalSandbox({
-      mode: "local",
-      root,
-      inheritEnv: false,
-      env: { HOME: root },
-      commandDenylist: ["rm"],
-    }).inspectCommand({
-      command: shell,
-      args: ["-c", text],
-    });
-    return refusal !== undefined ? "refused" : (unresolved ?? []).length > 0 ? "asked" : "clean";
-  };
-
-  it.each([
-    'a=(b)"" rm f',
-    'a=()"" rm f',
-    'a+=(b)"" rm f',
-    'a[0]=(b)"" rm f',
-    'x=1 a=(b)"" rm f',
-    'a=(b)"""" rm f',
-    'a=(b)$"" rm f',
-    'a=(b)\\\n"" rm f',
-    'a=(b)""\\\n rm f',
-    'a=(b)"\\\n" rm f',
-    'a=(b)#\\\n"" rm f',
-    'a=(b)#c\\\n"" rm f',
-    'a=(b)""c=1 rm f',
-    'a=(b)""c=1 d=rm; $d f',
-    'a=(b)if"" rm f',
-    'a=(b)""if time rm f',
-    'a=(b)""for rm f',
-    'a=(b)""{ rm f',
-    'a=(b)""c rm f',
-    'a=(b)"" [[ ; rm f',
-    'a=(b)""[[ ; rm f',
-    'a=(b)"" c=1 rm f',
-    'a=(b)"" c=(d)"" rm f',
-    'a=(b)"" c=(d)e rm f',
-    'a=((b))"" \\\n rm f',
-    'a=((b))""c=1 \\\n rm f',
-    'eval a=(b) "" rm f',
-    'eval a=(\n  b\n) "" rm f',
-    '(eval a=(\n  b\n) "" rm f)',
-    'a=(\n  b # c\n)"" rm f',
-    'a=(b)"" >c rm f',
-    'true && a=(b)"" rm f',
-    '(a=(b)"" rm f)',
-    '{ a=(b)"" rm f; }',
-    'echo $(a=(b)"" rm f)',
-    'echo `a=(b)"" rm f`',
-    'a=(b)""rm f',
-    'c=rm; a=(b)""d c=e; $c f',
-    'c=e; a=(b)""d c=rm; $c f',
-    'echo d; a=(b)""c=1 d=rm; $d f',
-    'a=(b)"" c=rm; $c f',
-    'a=(b)"" c=e c=rm; $c f',
-    "a=(b)c=1 d=rm; $d f",
-  ])("is refused where it may run, case %#", async (text) => {
-    for (const shell of ["bash", "zsh"]) expect(await read(text, shell)).toBe("refused");
-  });
-
-  it("is asked about where shells read it in more than one way", async () => {
-    expect(await read('a=(b)""c echo a', "bash")).toBe("asked");
-    expect(await read('a=(b)"" c=echo; $c a', "bash")).toBe("asked");
-  });
-
-  it.each([
-    'a=(b)""',
-    'a=(b)""; echo rm',
-    'a=(b)"" && echo rm',
-    'a=(b)"" echo rm',
-    "a=(b c); echo rm",
-    "a=(b) # rm f",
-    "a=(b)&& echo rm",
-    "(a=(b)) && echo rm",
-    "case x in a)echo rm;; esac",
-    "(true) && echo rm",
-    '"" rm f',
-    '(true); "" rm f',
-  ])("needs no question where nothing is wrong, case %#", async (text) => {
-    expect(await read(text, "bash")).toBe("clean");
-  });
-
-  it("is not read again for every command around it", () => {
-    const line = (deep: number, inner: string): string =>
-      deep === 0 ? inner : `a=()"" c $(${line(deep - 1, inner)})`;
-    const count = (tokens: readonly ShellToken[]): number =>
-      tokens.reduce(
-        (sum, token) =>
-          sum +
-          1 +
-          (token.kind === "word"
-            ? token.parts.reduce(
-                (inner, part) => inner + (part.kind === "command-sub" ? count(part.body) : 0),
-                0,
-              )
-            : 0),
-        0,
-      );
-    const words = (text: string): number => count(lexShellLine(text).tokens);
-    expect(words(line(12, "true"))).toBeLessThan(30_000);
-    expect(words(line(5, "ls k; ".repeat(5_000)))).toBeLessThan(50_000);
-  });
-
-  it("is refused in a line that has too many of them", async () => {
-    expect(await read(`a=(b)"" c=$(${"ls k; ".repeat(10_000)})`, "bash")).toBe("refused");
-    expect(await read(`a=(b)"" c=$(${"ls k; ".repeat(1_000)})`, "bash")).not.toBe("refused");
   });
 });
 

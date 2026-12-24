@@ -39,8 +39,19 @@ export interface GrepArgumentPlan {
   readonly posixDropped: readonly string[];
 }
 
-/** Both argument vectors for one request, so the caller can fall back without re-deriving intent. */
-export function buildGrepArgs(request: GrepToolRequest): GrepArgumentPlan {
+/** What a search over a sandbox with protected paths adds: every line names its file, and the protected paths are left out. */
+export interface GrepProtection {
+  /** ripgrep globs that leave out the protected paths. They follow the request's own glob, because the last matching glob wins. */
+  readonly ripgrepGlobs: readonly string[];
+  /** The `grep` options that leave out protected names, after the request's own `--include` for the same reason. */
+  readonly grepOptions: readonly string[];
+}
+
+/**
+ * Both argument vectors for one request, so the caller can fall back without re-deriving intent. With `protection`, the
+ * `grep` vector has no path: `find` lists what it reads.
+ */
+export function buildGrepArgs(request: GrepToolRequest, protection?: GrepProtection): GrepArgumentPlan {
   const mode = request.mode ?? "content";
   const maxColumns = Math.max(40, Math.trunc(request.maxColumns ?? GREP_DEFAULT_MAX_COLUMNS));
 
@@ -56,15 +67,20 @@ export function buildGrepArgs(request: GrepToolRequest): GrepArgumentPlan {
   if (mode === "content" && request.context !== undefined && request.context > 0) {
     ripgrep.push("--context", String(Math.min(20, Math.trunc(request.context))));
   }
+  // `--null` ends the file name with a NUL, so a line can be told from its file whatever either contains.
+  const named = protection === undefined ? [] : mode === "files" ? ["--with-filename"] : ["--with-filename", "--null"];
+  ripgrep.push(...named, ...(protection?.ripgrepGlobs ?? []).flatMap((glob) => ["--glob", glob]));
   ripgrep.push("--regexp", request.pattern, "--", request.path);
 
   const posixDropped: string[] = [];
-  const posix = ["-r", "-I"];
+  const posix = ["-r", "-I", ...(protection === undefined ? [] : mode === "files" ? ["-H"] : ["-H", "--null"])];
   if (mode === "content") posix.push("-n");
   if (mode === "files") posix.push("-l");
   if (mode === "count") posix.push("-c");
   if (request.ignoreCase === true) posix.push("-i");
-  if (request.literal === true) posix.push("-F");
+  // Extended regex, as ripgrep reads it: `a|b` alternates and `\(` is a literal paren. Basic grep reads both the
+  // other way round, so `a|b` found nothing and `call\(` failed with "Unmatched ( or \(".
+  posix.push(request.literal === true ? "-F" : "-E");
   if (mode === "content" && request.context !== undefined && request.context > 0) {
     posix.push("-C", String(Math.min(20, Math.trunc(request.context))));
   }
@@ -74,10 +90,15 @@ export function buildGrepArgs(request: GrepToolRequest): GrepArgumentPlan {
     if (basenameOnly) posix.push(`--include=${request.glob}`);
     else posixDropped.push(`glob '${request.glob}' (grep matches basenames only)`);
   }
+  posix.push(...(protection?.grepOptions ?? []));
   if (request.includeIgnored !== true) posixDropped.push(".gitignore filtering (needs ripgrep)");
   if (request.includeHidden === true) posixDropped.push("hidden-file control (grep always descends into dotfiles)");
+  // grep -E has no Perl classes or groups: `\d` quietly matches the letter d, so name it rather than miss in silence.
+  if (request.literal !== true && /\\[dD]|\(\?|[*+?}]\?/u.test(request.pattern)) {
+    posixDropped.push("Perl-style regex syntax (\\d, (?...), lazy quantifiers); use POSIX forms such as [0-9]");
+  }
   posixDropped.push(`per-line length cap of ${maxColumns} characters`);
-  posix.push("-e", request.pattern, "--", request.path);
+  posix.push("-e", request.pattern, "--", ...(protection === undefined ? [request.path] : []));
 
   return { ripgrep, posix, posixDropped };
 }

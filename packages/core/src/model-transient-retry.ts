@@ -106,7 +106,7 @@ function readRetryDataProp(value: unknown, key: string): unknown {
   let holder: object | null = value;
   for (let depth = 0; holder !== null && depth < 32; depth += 1) {
     const desc = Object.getOwnPropertyDescriptor(holder, key);
-    if (desc !== undefined) return Object.hasOwn(desc, "value") ? desc.value : UNREADABLE_PROP;
+    if (desc !== undefined) return Object.hasOwn(desc, "value") ? desc.value : key === "name" && ERROR_PROTOTYPES.has(holder) ? undefined : UNREADABLE_PROP;
     holder = Object.getPrototypeOf(holder);
   }
   return undefined;
@@ -376,7 +376,7 @@ export async function retryTransientModelCall<T>(
   for (;;) {
     const allowance = createResendAllowance(policy.enabled ? policy.maxRetries - retries : 0);
     try {
-      return await allowance.run(runAttempt);
+      return await inModelCallResends(retries, () => allowance.run(runAttempt));
     } catch (error) {
       retries += allowance.taken();
       if (!policy.enabled || retries >= policy.maxRetries) throw error;
@@ -407,3 +407,13 @@ export async function retryTransientModelCall<T>(
     }
   }
 }
+// Declared last so the lines above keep their numbers.
+import { inModelCallResends } from "./model-call-resends.js";
+/**
+ * The prototypes `hardenIntrinsics()` freezes with an accessor for `name`, so that `this.name = "MyError"` still works.
+ * An error that names itself nowhere below one of them has that error's plain name: nothing hidden, no veto. Read as an
+ * unreadable field, it kept every process that hardens (the `omega` command does) from ever retrying an HTTP error here.
+ */
+const ERROR_PROTOTYPES: ReadonlySet<object> = new Set(
+  [Error, EvalError, RangeError, ReferenceError, SyntaxError, TypeError, URIError, AggregateError].map((type) => type.prototype as object)
+);

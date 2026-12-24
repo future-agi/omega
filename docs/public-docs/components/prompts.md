@@ -412,7 +412,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`applyPromptVersionToAgentSpec` is at `packages/core/src/prompts.ts:372-389`. The runtime reads the version from the agent's metadata with `agentPromptIdentity` (`packages/core/src/runtime.ts:11775-11787`).
+`applyPromptVersionToAgentSpec` is at `packages/core/src/prompts.ts:372-389`. The runtime reads the version from the agent's metadata with `agentPromptIdentity` (`packages/core/src/runtime.ts:11828-11840`).
 
 </details>
 
@@ -663,7 +663,7 @@ Every command takes `--store` and `--json`. `latest` needs `--prompt-id`. `list`
 
 <details><summary>Source</summary>
 
-The command, its default store and its flags are at `packages/cli/src/prompt-command.ts:35-355`.
+The command, its default store and its flags are at `packages/cli/src/prompt-command.ts:36-352`.
 
 </details>
 

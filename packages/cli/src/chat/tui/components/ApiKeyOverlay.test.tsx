@@ -159,8 +159,9 @@ describe("ApiKeyOverlay — every key vendor, and one vendor's field (FR-03)", (
     expect(first).toContain(`↓ ${API_KEY_OVERLAY_VENDORS.length - API_KEY_OVERLAY_VISIBLE_VENDORS} more`);
     expect(first).not.toMatch(/↑ \d+ more/);
     expect(first).toContain("↑/↓ or tab pick vendor · paste key (hidden) · enter save · esc or ctrl-c cancel");
-    for (let i = 0; i < 30; i += 1) { stdin.write("\x1b[B"); }
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain(" Doubleword "));
+    const vendor = API_KEY_OVERLAY_VENDORS.at(-1)!;
+    for (let i = 1; i < API_KEY_OVERLAY_VENDORS.length; i += 1) { stdin.write("\x1b[B"); }
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain(` ${vendor.label} `));
     const last = lastFrame() ?? "";
     expect(last).toContain(`↑ ${API_KEY_OVERLAY_VENDORS.length - API_KEY_OVERLAY_VISIBLE_VENDORS} more`);
     expect(last).not.toMatch(/↓ \d+ more/);
@@ -168,7 +169,7 @@ describe("ApiKeyOverlay — every key vendor, and one vendor's field (FR-03)", (
     stdin.write(testKey);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("•"));
     stdin.write("\r");
-    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledWith("doubleword", testKey));
+    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledWith(vendor.id, testKey));
   });
 
   it("opened for one vendor: names it and the model, shows no list, and a leading digit is part of the key", async () => {

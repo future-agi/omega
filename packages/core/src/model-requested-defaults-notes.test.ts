@@ -48,9 +48,9 @@ describe("model.requested appliedDefaults: why a default is not on the request",
     const trace = new InMemoryTraceSink();
     const solver = agent({ name: "Solver", instructions: "Answer briefly.", model: "openai:o4-mini", tools: [], providerDefaults: false });
     const app = createOmega({ providers: [openai()], agents: [solver], trace, autoTracing: false, streaming: "off" });
-    await app.run("What is two plus two?");
+    await app.run("What is two plus two?", { modelSettings: { reasoningEffort: "low" } });
     const applied = await requested(trace);
-    expect(applied.serviceTier).toBe("priority");
+    expect(applied.reasoningSummary).toBe("auto");
     expect(applied.agentOptOutIgnored).toBe("providerDefaults: false");
   });
 
@@ -63,9 +63,9 @@ describe("model.requested appliedDefaults: why a default is not on the request",
 
   it("a providerFromModel that does not take the agent's setting: the event notes the setting, naming the defaults still on", async () => {
     const trace = new InMemoryTraceSink();
-    const solver = agent({ name: "Solver", instructions: "Answer briefly.", model: "openai:o4-mini", tools: [], providerDefaults: { serviceTier: false, contextManagement: false } });
-    await runAgent(solver, "What is two plus two?", { providerFromModel: () => openai(), trace, autoTracing: false, streaming: "off" });
-    expect((await requested(trace)).agentOptOutIgnored).toBe("providerDefaults: { serviceTier: false }");
+    const solver = agent({ name: "Solver", instructions: "Answer briefly.", model: "openai:o4-mini", tools: [], providerDefaults: { reasoningSummary: false, contextManagement: false } });
+    await runAgent(solver, "What is two plus two?", { providerFromModel: () => openai(), trace, autoTracing: false, streaming: "off", run: { modelSettings: { reasoningEffort: "low" } } });
+    expect((await requested(trace)).agentOptOutIgnored).toBe("providerDefaults: { reasoningSummary: false }");
   });
 
   it("runAgent building the provider from the model string with the agent's setting: nothing is noted", async () => {

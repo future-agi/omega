@@ -40,7 +40,7 @@ export const GATED_SITES: readonly GatedSite[] = [
   { file: "chat/unattended-trust-gate.ts", baseLine: 211, call: "return directoryTrustAllowsRelaxations(input)", gates: "the reduced-trust session notice (chat-command.ts:597, tui/live-controller.ts:5483) and whether a piped run stops at its first command" },
   { file: "chat/background-runtime.ts", baseLine: 613, call: "trustAllowsAutoApprovals: directoryTrustAutoApprovalGate({", gates: "background-lane approval gate: carried /approve prefixes and saved rules" },
   { file: "chat/learned-skills-loader.ts", baseLine: 103, call: "directoryTrustAllowsRelaxations({ workspaceRoot: root, env })", gates: "stored learned skills, runbooks and signed skills loaded into the chat" },
-  { file: "chat/workspace-subagents.ts", baseLine: 48, call: "!directoryTrustAllowsRelaxations({ workspaceRoot, env: io.env ?? process.env })", gates: ".omega/agents/*.json workspace subagents admitted (their spec text is a subagent system prompt)" },
+  { file: "chat/workspace-subagents.ts", baseLine: 48, call: "directoryTrustAllowsRelaxations({ workspaceRoot, env: io.env ?? process.env })", gates: ".omega/agents/*.json workspace subagents admitted (their spec text is a subagent system prompt)" },
   { file: "chat/slash-command-composition.ts", baseLine: 938, call: "getTrustAllowsFileInstructions: () => directoryTrustAllowsRelaxations({", gates: "/init project scan: repo instruction files" },
   { file: "chat/tui/live-controller.ts", baseLine: 5965, call: "const trustOk = directoryTrustAllowsRelaxations({", gates: "TUI approval overlay: a saved approval rule answers without asking" },
   { file: "chat/tui/live-controller.ts", baseLine: 6072, call: "directoryTrustAutoApprovalGate({ workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env }),", gates: "TUI chat approval gate: saved rules and /approve prefixes" },
@@ -80,6 +80,7 @@ export const REPLACED_SITES: Readonly<Record<string, string>> = {
 /** Readers of the predicate added after the core-20261127 snapshot, and what each gates. */
 export const ADDED_GATED_SITES: readonly { readonly file: string; readonly gates: string }[] = [
   { file: "chat/config.ts", gates: "the project config's setup.projectInstructions, setup.sandboxRoots and setup.commands at every config load" },
+  { file: "chat/approval-rules.ts", gates: "readEarlierStore: whether any answer saved before 1.10 counts; directoryFirstTrustedAt and directoryTrustRecordedBefore only say when the trust was given, which leaves out the ones not given here" },
   { file: "chat/tool-runtime.ts", gates: "the project config's setup.sandboxRoots read roots, re-read when trust is withdrawn mid-session" },
   { file: "chat/tui/first-run-login.ts", gates: "dotenvKeyLine: the first screen's offer of `omega --env-file .env chat`, which loads the folder's .env" },
   { file: "chat/startup-remediation-shell.ts", gates: "/instructions in the startup remediation shell: repo instruction files" },
@@ -109,10 +110,12 @@ export const ANSWER_CONSUMERS: Readonly<Record<string, string>> = {
  */
 export const NON_GATING_READERS: Readonly<Record<string, string>> = {
   "chat/directory-trust-argv.ts": "--trust-directory compares the decision being asserted with the one recorded (re-decision rules)",
+  "connect/project-provider-boundary.ts": "when the folder was trusted, to tell whether an earlier release already used its providers (connect/model-registry-providers.ts reads the trust itself through the predicate)",
   "chat/directory-trust-command.ts": "omega permissions trust-directory compares the decision being recorded with the one recorded",
   "chat/tui/App.tsx": "the /trust card's current-state line and the note after a choice (wording only)",
   "chat/directory-trust-line-card.ts": "line mode's trust card: which note follows the operator's answer (wording only)",
-  "chat/tui/components/TrustPrompt.tsx": "where a trust card opens, through trustResolutionAllowsRelaxations (the predicate over a resolution in hand)"
+  "chat/tui/components/TrustPrompt.tsx": "where a trust card opens, through trustResolutionAllowsRelaxations (the predicate over a resolution in hand)",
+  "chat/tui/trust-restart.ts": "after an answer on the /trust card: whether to try a refused start again (the start reads trust through the predicate) and the note that follows (wording only)"
 };
 
 /** The predicate and the gate constructor that wraps it: the only ways a gated site may read trust. */

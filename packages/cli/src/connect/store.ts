@@ -1,7 +1,8 @@
 import { constants } from "node:fs";
-import { chmod, lstat, mkdir, open, rename, unlink } from "node:fs/promises";
+import { chmod, lstat, mkdir, open, readFile, rename, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
+// No static import of `@omega/core` here: the chat help page and the first screen load this file (see withLock).
 import { RedactedSecret } from "./redacted-secret.js";
 
 /**
@@ -107,6 +108,8 @@ export interface ConnectCredential {
   readonly refreshToken?: RedactedSecret;
   /** Absolute expiry (ms epoch) for an OAuth access token, when known. */
   readonly expiresAt?: number;
+  /** Epoch milliseconds until which this credential is skipped after a quota exhaustion. */
+  readonly quotaExhaustedUntil?: number;
   /** Provenance: "login" (Connect ran the OAuth flow), "reuse" (read a foreign CLI store), or "manual". */
   readonly source?: "login" | "reuse" | "manual";
   /** Free-form non-secret metadata (e.g. subscriptionType, scopes) for `auth status`. */
@@ -131,8 +134,30 @@ const STORE_DIR = ".omega";
 const DIR_MODE = 0o700;
 const FILE_MODE = 0o600;
 const LOCK_FILE = "connect.lock";
-const LOCK_RETRY_MS = 10;
-const LOCK_RETRY_COUNT = 500;
+const LOCK_TIMEOUT_MS = 10_000;
+const STALE_LOCK_MS = 15_000;
+
+export class InvalidOmegaProfileError extends Error {
+  readonly rawValue: string;
+  constructor(rawValue: string) {
+    super(
+      `Invalid ${OMEGA_PROFILE_ENV} value "${rawValue}": profile names must start with a letter or digit and use only lower-case letters, digits, "-" or "_" (max 64 characters). Fix or unset ${OMEGA_PROFILE_ENV}.`
+    );
+    this.name = "InvalidOmegaProfileError";
+    this.rawValue = rawValue;
+  }
+}
+
+/** Validate `$OMEGA_PROFILE` when set; returns canonical slug or undefined when unset. Throws on invalid values. */
+export function validateOmegaProfileEnv(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const raw = env[OMEGA_PROFILE_ENV]?.trim();
+  if (raw === undefined || raw.length === 0) return undefined;
+  const slug = profileSlug(raw);
+  if (slug === undefined) {
+    throw new InvalidOmegaProfileError(raw);
+  }
+  return slug;
+}
 
 /**
  * The stable OAuth identity used to guard a refresh write. These values are redacted in memory and
@@ -181,7 +206,7 @@ export function connectBaseHomeDir(env: NodeJS.ProcessEnv = process.env): string
 /**
  * The scoped home for a profile: the base home for `default` (or an unsafe name — fail-safe, never a
  * traversal), else `<base>/profiles/<slug>`. Pure; both {@link connectHomeDir} and the profile
- * registry derive scoped paths through it so they always agree.
+ * registry derive scoped paths through it so they always agree with `@omega/core`'s `omegaUserConfigPath`.
  */
 export function profileHomeDir(base: string, name: string): string {
   const slug = profileSlug(name);
@@ -193,8 +218,8 @@ export function profileHomeDir(base: string, name: string): string {
 
 /**
  * Resolve the machine-global Connect home, SCOPED to the active profile named by `$OMEGA_PROFILE`.
- * With no active profile this is exactly {@link connectBaseHomeDir} (unchanged legacy behavior); with
- * one, it is that profile's isolated subtree.
+ * CLI entrypoints validate `$OMEGA_PROFILE` strictly via {@link validateOmegaProfileEnv}; this
+ * path helper stays fail-safe so it always matches `@omega/core`'s `omegaUserConfigPath`.
  */
 export function connectHomeDir(env: NodeJS.ProcessEnv = process.env): string {
   const base = connectBaseHomeDir(env);
@@ -236,7 +261,7 @@ export class OmegaConnectStore {
       }
       throw error;
     }
-    return parseConfig(raw);
+    return parseConfig(raw, this.file);
   }
 
   /** Persist the config atomically (temp file 0600 → rename) inside a 0700 dir. */
@@ -284,6 +309,23 @@ export class OmegaConnectStore {
     });
   }
 
+  /** Record a quota cooldown for one legacy Connect credential. */
+  async markQuotaExhausted(vendor: ConnectVendor, until: number): Promise<boolean> {
+    if (!Number.isFinite(until) || until < 0) return false;
+    return await this.withLock(async () => {
+      const config = await this.load();
+      const current = config.credentials[vendor];
+      if (current === undefined) return false;
+      const nextUntil = Math.max(current.quotaExhaustedUntil ?? 0, until);
+      if (nextUntil === current.quotaExhaustedUntil) return true;
+      await this.saveUnlocked({
+        ...config,
+        credentials: { ...config.credentials, [vendor]: { ...current, quotaExhaustedUntil: nextUntil } },
+      });
+      return true;
+    });
+  }
+
   /** Remove one vendor's credential (logout) and persist. */
   async clearCredential(vendor: ConnectVendor): Promise<ConnectConfig> {
     return await this.withLock(async () => {
@@ -309,10 +351,10 @@ export class OmegaConnectStore {
         if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
         throw error;
       }
-      const parsed = JSON.parse(raw) as { credentials?: Record<string, unknown> };
+      const parsed = parseStoreText(raw, this.file) as { credentials?: Record<string, unknown> };
       const entry = parsed.credentials?.anthropic as Record<string, unknown> | undefined;
       if (entry === undefined || entry === null || typeof entry !== "object" ||
-        !isUnusedClaudeToken("anthropic", entry.authMode) || entry.secret !== expected.reveal()) {
+        entry.authMode !== "oauth" || entry.secret !== expected.reveal()) {
         return false;
       }
       delete parsed.credentials!.anthropic;
@@ -356,30 +398,17 @@ export class OmegaConnectStore {
     } finally {
       await handle.close();
     }
-    await rename(tmp, this.file); noteConnectStoreWritten();
+    await (await import("./core-file-lock.js")).renameWithRetry(tmp, this.file); noteConnectStoreWritten();
     await chmod(this.file, FILE_MODE).catch(() => undefined);
   }
 
   private async withLock<T>(operation: () => Promise<T>): Promise<T> {
     await mkdir(this.dir, { recursive: true, mode: DIR_MODE });
     await chmod(this.dir, DIR_MODE).catch(() => undefined);
-    let handle;
-    for (let attempt = 0; attempt < LOCK_RETRY_COUNT; attempt += 1) {
-      try {
-        handle = await open(this.lockFile, "wx", FILE_MODE);
-        break;
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-        await new Promise<void>((resolve) => setTimeout(resolve, LOCK_RETRY_MS));
-      }
-    }
-    if (handle === undefined) throw new Error(`Timed out acquiring Connect store lock: ${this.lockFile}`);
-    try {
-      return await operation();
-    } finally {
-      await handle.close().catch(() => undefined);
-      await unlink(this.lockFile).catch(() => undefined);
-    }
+    return (await import("./core-file-lock.js")).withFileLock(this.lockFile, operation, {
+      timeoutMs: LOCK_TIMEOUT_MS,
+      staleMs: STALE_LOCK_MS
+    });
   }
 
   /** Fail-closed: refuse symlinks, FIFOs/non-regular files, and group/other-accessible secret files without blocking. */
@@ -461,6 +490,7 @@ function serializeConfig(config: ConnectConfig): string {
       secret: cred.secret.reveal(),
       ...(cred.refreshToken !== undefined ? { refreshToken: cred.refreshToken.reveal() } : {}),
       ...(cred.expiresAt !== undefined ? { expiresAt: cred.expiresAt } : {}),
+      ...(cred.quotaExhaustedUntil !== undefined ? { quotaExhaustedUntil: cred.quotaExhaustedUntil } : {}),
       ...(cred.source !== undefined ? { source: cred.source } : {}),
       ...(cred.meta !== undefined ? { meta: cred.meta } : {})
     };
@@ -477,14 +507,17 @@ function serializeConfig(config: ConnectConfig): string {
 }
 
 /** Parse on-disk JSON into a config, wrapping every secret field in a RedactedSecret. */
-function parseConfig(raw: string): ConnectConfig {
-  const parsed = JSON.parse(raw) as {
+function parseConfig(raw: string, file: string): ConnectConfig {
+  const parsed = parseStoreText(raw, file) as {
     version?: number;
     tosAcknowledged?: boolean;
     tosAcknowledgedAt?: string;
     tosAcknowledgedVendors?: Record<string, unknown>;
     credentials?: Record<string, Record<string, unknown>>;
   };
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("Expected a JSON object in connect store.");
+  }
   const credentials: Partial<Record<ConnectVendor, ConnectCredential>> = {};
   for (const [vendor, value] of Object.entries(parsed.credentials ?? {})) {
     if (!isStoredVendorKey(vendor)) {
@@ -503,6 +536,8 @@ function parseConfig(raw: string): ConnectConfig {
         ? { refreshToken: new RedactedSecret(value.refreshToken, `${vendor}-refresh`) }
         : {}),
       ...(typeof value.expiresAt === "number" ? { expiresAt: value.expiresAt } : {}),
+      ...(typeof value.quotaExhaustedUntil === "number" && Number.isFinite(value.quotaExhaustedUntil) && value.quotaExhaustedUntil >= 0
+        ? { quotaExhaustedUntil: value.quotaExhaustedUntil } : {}),
       ...(value.source === "login" || value.source === "reuse" || value.source === "manual"
         ? { source: value.source }
         : {}),
@@ -584,3 +619,114 @@ function credentialStateMatches(current: ConnectConfig, expected: ConnectConfig,
   };
   return state(current) === state(expected);
 }
+
+/**
+ * Remove signed-out credentials from `<connect.json>.bak` if a backup file exists.
+ * Unlinks the backup when no credentials remain or when the backup is unparseable;
+ * lets filesystem errors propagate so sign-out never claims removal while a backup remains.
+ */
+export async function scrubConnectStoreBackup(
+  storeFile: string,
+  target: ConnectVendor | "all" | "anthropic-claude-token"
+): Promise<void> {
+  const bakPath = `${storeFile}.bak`;
+  let raw: string;
+  try {
+    raw = await readFile(bakPath, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw error;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    await unlink(bakPath);
+    return;
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    await unlink(bakPath);
+    return;
+  }
+  const doc = parsed as Record<string, unknown>;
+  const rawCreds = doc["credentials"];
+  if (rawCreds === null || typeof rawCreds !== "object" || Array.isArray(rawCreds)) {
+    if (target === "all") await unlink(bakPath);
+    return;
+  }
+  const creds = { ...(rawCreds as Record<string, unknown>) };
+  let changed = false;
+  if (target === "all") {
+    if (Object.keys(creds).length > 0) {
+      for (const key of Object.keys(creds)) delete creds[key];
+      changed = true;
+    }
+  } else if (target === "anthropic-claude-token") {
+    const anth = creds["anthropic"];
+    if (anth !== null && typeof anth === "object" && !Array.isArray(anth) && (anth as Record<string, unknown>)["authMode"] === "oauth") {
+      delete creds["anthropic"];
+      changed = true;
+    }
+  } else if (Object.hasOwn(creds, target)) {
+    delete creds[target];
+    changed = true;
+  }
+  if (!changed) {
+    if (target === "all" && Object.keys(creds).length === 0) {
+      await unlink(bakPath);
+    }
+    return;
+  }
+  if (Object.keys(creds).length === 0) {
+    await unlink(bakPath);
+    return;
+  }
+  const nextDoc = { ...doc, credentials: creds };
+  const tmp = `${bakPath}.tmp-${process.pid.toString(36)}-${crypto.randomUUID()}`;
+  const handle = await open(tmp, "wx", FILE_MODE);
+  try {
+    await handle.writeFile(`${JSON.stringify(nextDoc, null, 2)}\n`, "utf8");
+  } finally {
+    await handle.close();
+  }
+  await rename(tmp, bakPath);
+  await chmod(bakPath, FILE_MODE).catch(() => undefined);
+}
+
+/** The store file as JSON. One that does not parse is named without the parser's message, which quotes the file. */
+function parseStoreText(raw: string, file: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw new Error(`Could not read ${file}: it is not valid JSON. Fix or remove the file to recover.`);
+  }
+}
+
+/**
+ * The home of the profile saved with `omega profiles use`, or undefined when none is saved or `$OMEGA_PROFILE` names one
+ * ({@link connectHomeDir} is then that one). A chat reads its keys there first. The registry is read as
+ * chat/profiles.ts reads it, again only after the file changed.
+ */
+export function savedProfileHomeDir(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  if (env[OMEGA_PROFILE_ENV]?.trim()) return undefined;
+  const base = connectBaseHomeDir(env);
+  const file = path.join(base, "profiles.json");
+  try {
+    const { ino, size, mtimeMs, ctimeMs } = statSync(file);
+    const identity = [file, ino, size, mtimeMs, ctimeMs].join("\0");
+    if (savedProfile?.identity !== identity) {
+      const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+      const name =
+        typeof parsed === "object" && parsed !== null ? ownField(parsed, "activeName") : undefined;
+      savedProfile = { identity, name: typeof name === "string" ? name : DEFAULT_PROFILE_NAME };
+    }
+  } catch {
+    return undefined;
+  }
+  const home = profileHomeDir(base, savedProfile.name);
+  return home === base ? undefined : home;
+}
+
+let savedProfile: { readonly identity: string; readonly name: string } | undefined;
+import { readFileSync, statSync } from "node:fs";
+import { ownField } from "../own-fields.js";

@@ -190,6 +190,7 @@ The runner's result reaches the response only with no adapter, or with `ackFirst
 | --- | --- | --- |
 | `ok` | 200 `{ ok: true, status: "ok", sessionKey, reply }` | 202 `{ ok: true, status: "delivered", sessionKey }`, or 202 `{ ok: false, status: "send_failed", sessionKey, error }` when the platform refused the reply |
 | `duplicate` | 200 `{ ok: true, status: "duplicate", sessionKey }` | the same |
+| `duplicate`, `running: true` (with a `dedupeStore`, another process is answering) | 503 `{ ok: false, reason: "running" }`, so the platform retries | the same |
 | `denied`, no reply | 200 `{ ok: false, status: "denied", sessionKey }` | 202 `{ ok: false, status: "denied", sessionKey }` |
 | `denied` with a gate reply | 200 `{ ok: false, status: "denied", sessionKey, reply }` | 202 `denied`; the reply goes out through the adapter |
 | `challenge` | 200 `{ ok: true, status: "challenge", sessionKey, reply }` | 202 `delivered`; the code goes out through the adapter |
@@ -208,7 +209,7 @@ A refusal is a status, not an exception. What does reject `handle` is an excepti
 
 <details><summary>Source</summary>
 
-`handle` is `packages/gateway/src/webhook-registry.ts:274-329` and `handleChallenge` is `packages/gateway/src/webhook-registry.ts:331-345`. The errors that reject `handle` are listed at `packages/gateway/src/webhook-registry.ts:14-16`.
+`handle` is `packages/gateway/src/webhook-registry.ts:279-335` and `handleChallenge` is `packages/gateway/src/webhook-registry.ts:337-351`. The errors that reject `handle` are listed at `packages/gateway/src/webhook-registry.ts:14-16`.
 
 </details>
 
@@ -459,7 +460,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`decodeEchoBody` sets `platform` to `echo` (`packages/gateway/src/adapters/echo.ts:16`, `packages/gateway/src/adapters/echo.ts:42-44`). The session key starts with the platform (`packages/gateway/src/session-key.ts:26-27`), and so does the dedupe key (`packages/gateway/src/runner.ts:148-149`). A pairing gate allows every platform in `allowPlatforms`, none by default, without pairing (`packages/gateway/src/gate.ts:77-88`).
+`decodeEchoBody` sets `platform` to `echo` (`packages/gateway/src/adapters/echo.ts:16`, `packages/gateway/src/adapters/echo.ts:42-44`). The session key starts with the platform (`packages/gateway/src/session-key.ts:26-27`), and so does the dedupe key (`packages/gateway/src/runner.ts:246-247`). A pairing gate allows every platform in `allowPlatforms`, none by default, without pairing (`packages/gateway/src/gate.ts:77-88`).
 
 </details>
 
@@ -672,7 +673,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The entry and request types are `packages/gateway/src/webhook-registry.ts:33-95`. `register` validates `replayWindowSec` and replaces by name (`packages/gateway/src/webhook-registry.ts:261-267`). The adapter branch is `packages/gateway/src/webhook-registry.ts:226-246`.
+The entry and request types are `packages/gateway/src/webhook-registry.ts:33-95`. `register` validates `replayWindowSec` and replaces by name (`packages/gateway/src/webhook-registry.ts:265-271`). The adapter branch is `packages/gateway/src/webhook-registry.ts:230-250`.
 
 </details>
 

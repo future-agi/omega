@@ -85,6 +85,27 @@ describe("runElasticSocietyChatTurn (Phase ELASTIC / EL1)", () => {
     expect(provider.calls).toContain("elastic-joiner");
   });
 
+  it("lets a member work longer than a minute: only the whole run has a limit", async () => {
+    vi.useFakeTimers();
+    try {
+      const provider = new ElasticFixtureProvider(["research alpha", "research beta"]);
+      const running = runElasticSocietyChatTurn({
+        text: "compare alpha and beta",
+        provider,
+        memberRunner: ({ signal }) => new Promise<string>((resolve, reject) => {
+          const done = setTimeout(() => resolve("a finding"), 75_000);
+          signal?.addEventListener("abort", () => { clearTimeout(done); reject(new Error("cut")); }, { once: true });
+        }),
+      });
+      await vi.advanceTimersByTimeAsync(75_000);
+      const result = await running;
+      expect(result.text).toBe("MERGED FINAL ANSWER");
+      expect(result.tree.totalAgents).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("tells each text-only member, in one line, that elastic members do not ask each other", async () => {
     const provider = new ElasticFixtureProvider(["research alpha", "research beta"]);
     await runElasticSocietyChatTurn({ text: "compare alpha and beta", provider });
@@ -92,6 +113,39 @@ describe("runElasticSocietyChatTurn (Phase ELASTIC / EL1)", () => {
     for (const instructions of provider.memberInstructions) {
       expect(instructions).toMatch(/ You cannot ask other members in this run: an elastic team's members work on their own sub-tasks and do not ask each other\.$/u);
     }
+  });
+
+  it("a member that could not do its part leaves the turn undelivered, keeps the joined work and teaches the brain nothing", async () => {
+    const provider = new ElasticFixtureProvider(["research alpha", "research beta"]);
+    const contribute = vi.fn(async () => ({ written: true }));
+    const result = await runElasticSocietyChatTurn({
+      text: "compare alpha and beta",
+      provider,
+      brain: { dir: "test-brain", shared: false, recall: async () => EMPTY_BRAIN_RECALL, contribute },
+      memberRunner: async ({ unit }) => (unit.id === "u1" ? "[]" : "alpha is the faster of the two"),
+    });
+    expect(result.deliverable).toBe(false);
+    expect(result.text).toMatch(/^MERGED FINAL ANSWER\n\n_Partial result: 1 of 2 members could not do their part, .*u1 "research beta" returned an empty result.*\._$/u);
+    expect(result.tree.final).toBe(result.text);
+    expect(contribute).not.toHaveBeenCalled();
+    expect(result.brainContribution).toEqual({ written: false, reason: "some members could not do their part, so the partial answer is not saved" });
+  });
+
+  it("a member run again that then did its part is covered: the turn is delivered", async () => {
+    const provider = new ElasticFixtureProvider(["research alpha", "research beta"]);
+    let tries = 0;
+    const result = await runElasticSocietyChatTurn({
+      text: "read alpha.ts and beta.ts",
+      provider,
+      goalNeedsWorkspace: true,
+      // The first try says it has no access, in working notes, which the round does not accept, so the unit runs again.
+      memberRunner: async ({ unit }) => unit.id === "u1" && tries++ === 0
+        ? "I don't have access to the files. Wait, let me think. Actually, let me re-check. Hmm, wait, maybe I should search again."
+        : `${unit.subtask}: done`,
+    });
+    expect(tries).toBe(2);
+    expect(result.text).toBe("MERGED FINAL ANSWER");
+    expect(result.deliverable).toBe(true);
   });
 
   it("falls back to a SINGLE member when the request is not decomposable", async () => {
@@ -442,8 +496,8 @@ describe("elastic lane fan-out contract (fan-out-limits.ts)", () => {
     }
   });
 
-  it("clamps a caller-supplied concurrency to the shared ceiling of 32", async () => {
-    const units = Array.from({ length: 40 }, (_, index) => `unit-${index + 1}`);
+  it("uses a caller-supplied concurrency past the shared default ceiling of 32 as given (omega society run --max-concurrent-subtasks)", async () => {
+    const units = Array.from({ length: 80 }, (_, index) => `unit-${index + 1}`);
     const provider = new ElasticFixtureProvider(units);
     let inFlight = 0;
     let peakInFlight = 0;
@@ -459,10 +513,45 @@ describe("elastic lane fan-out contract (fan-out-limits.ts)", () => {
       text: "work forty units",
       provider,
       memberRunner,
-      maxMembers: 40,
-      maxConcurrent: 64, // past the ceiling — must clamp, never stampede
+      maxMembers: 80,
+      maxConcurrent: 64, // the caller's width: 64 at once, the other 16 wait
     });
 
-    expect(peakInFlight).toBe(32);
+    expect(peakInFlight).toBe(64);
+  });
+});
+
+describe("a plan with more parts than members loses no part", () => {
+  const PARTS = Array.from({ length: 10 }, (_, i) => `read area ${String.fromCharCode(97 + i)}`);
+  const assigned = async (parts: string[], options: { maxMembers?: number; splitByParts?: boolean }) => {
+    const given: string[] = [];
+    const memberRunner: ElasticMemberRunner = async ({ unit }) => {
+      given.push(unit.subtask);
+      return `solved: ${unit.id}`;
+    };
+    const result = await runElasticSocietyChatTurn({ text: "read every area", provider: new ElasticFixtureProvider(parts), memberRunner, ...options });
+    return { given, result };
+  };
+  const ownersOf = (given: readonly string[], part: string) => given.filter((subtask) => subtask.includes(part)).length;
+
+  it.each([1, 3, 4, 9])("split by parts: %i members own all 10 parts, each part once, evenly", async (maxMembers) => {
+    const { given, result } = await assigned(PARTS, { maxMembers, splitByParts: true });
+    expect(given).toHaveLength(maxMembers);
+    for (const part of PARTS) expect(ownersOf(given, part), part).toBe(1);
+    const sizes = given.map((subtask) => PARTS.filter((part) => subtask.includes(part)).length);
+    expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThanOrEqual(1);
+    expect(result.elasticPlan?.members).toBe(maxMembers);
+  });
+
+  it("chat's default 8 members keep all 10 parts, and the primary executor keeps its own task only", async () => {
+    const { given } = await assigned(PARTS, {});
+    expect(given).toHaveLength(8);
+    for (const part of PARTS) expect(ownersOf(given, part), part).toBe(1);
+    expect(given).toContain(PARTS[0]);
+  });
+
+  it("a plan that fits is given as it came, one part a member", async () => {
+    const { given } = await assigned(PARTS.slice(0, 3), { maxMembers: 3, splitByParts: true });
+    expect([...given].sort()).toEqual(PARTS.slice(0, 3));
   });
 });

@@ -1,4 +1,4 @@
-import { link, mkdir, readFile, readlink, rename, rmdir, stat, symlink, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readlink, rename, rmdir, stat, unlink } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import { memoryCallerQueryCopy, memoryCallerQueryTenancy, memoryRecapTenancyOf, predicatePairCaller } from "./memory-tenant-gate.js";
@@ -6,11 +6,63 @@ import { applyBoundedLiveWindow, defineFindLiveProperty, MEMORY_FIND_LIVE_SYMBOL
 import path from "node:path";
 import { types as nodeTypes } from "node:util";
 import { setTimeout as waitForMemoryDispatchTurn } from "node:timers/promises";
+import { readMemoryDispatchOwner, releaseMemoryDispatchTurn, removedUnlessRefused, removeMemoryDispatchLease, takeBackMemoryDispatchLease, takeMemoryDispatchLease } from "../memory-dispatch-lock.js";
 import { MEMORY_FILE_LOCK_TIMEOUT_MS, MemoryFileLockError, writeFileExclusively } from "../memory-file-lock.js";
 import { pinStoreFilePath, refuseLinkedDocument, resolveStoreTarget } from "../memory-file-durability.js";
 import { indexableText, reconcileMemoryLexicalIndex } from "../memory-lexical-recall.js"; import { QUERY_MORPHOLOGY_FACTOR, queryMorphologyVariants, type QueryMorphologyVariant } from "../lexical/query-morphology.js";
 import { applyMemorySelectionRerank } from "../memory-selection-rerank.js"; import { demoteMemoryEchoCandidates, keepMemoryEchoesBelow } from "../memory-echo-demotion.js"; import { createMemorySearchTokens, type MemorySearchTokens } from "../lexical/search-tokens.js";
 import { CONVERSATION_FACT_VERSION, conversationFactData, conversationSource, readConversationFactValidity } from "../extract/conversation-facts.js";
+import type {
+  MemoryConsolidationActionKind,
+  MemoryConsolidationActionPriority,
+  MemoryConsolidationActionPhase,
+  MemoryConsolidationPlanStatus,
+  MemoryConsolidationReviewStatus,
+  MemoryConsolidationReceiptStatus,
+  MemoryConsolidationApplyDecision,
+  MemoryConsolidationApplyRehearsalStatus,
+  MemoryConsolidationApplyMode,
+  MemoryConsolidationApplyStatus,
+  MemoryConsolidationUndoRehearsalStatus,
+  MemoryConsolidationRollbackApplyMode,
+  MemoryConsolidationRollbackApplyStatus,
+  MemoryConsolidationRollbackApplyCheckStatus,
+  MemoryConsolidationProposedMutation,
+  MemoryConsolidationOptions,
+  MemoryConsolidationRecordWritePlanOptions,
+  MemoryConsolidationRecordWritePlan,
+  MemoryConsolidationAction,
+  MemoryConsolidationGate,
+  MemoryConsolidationPlan,
+  MemoryConsolidationReceiptCheck,
+  MemoryConsolidationReceiptOptions,
+  MemoryConsolidationReceipt,
+  MemoryConsolidationReceiptFilter,
+  MemoryConsolidationReceiptStore,
+  MemoryConsolidationApplyRehearsalCheck,
+  MemoryConsolidationApplyRehearsalOptions,
+  MemoryConsolidationApplyRehearsal,
+  MemoryConsolidationApplyCheck,
+  MemoryConsolidationApplyOptions,
+  MemoryConsolidationApplyResult,
+  MemoryConsolidationUndoRehearsalCheck,
+  MemoryConsolidationUndoRehearsalOptions,
+  MemoryConsolidationUndoRehearsal,
+  MemoryConsolidationRollbackApplyCheck,
+  MemoryConsolidationRollbackApplyOptions,
+  MemoryConsolidationRollbackApplyResult,
+  MemoryConsolidationRollbackApplyProofReceiptOptions,
+  MemoryConsolidationRollbackApplyFilter,
+  MemoryConsolidationRollbackApplyStore,
+  MemoryConsolidationCycleStatus,
+  MemoryRestCyclePressureStatus,
+  MemoryConsolidationCycleDueState,
+  MemoryConsolidationCycleOptions,
+  MemoryConsolidationCycleResult,
+  MemoryRestCyclePressureOptions,
+  MemoryRestCycleActionRef,
+  MemoryRestCyclePressure
+} from "./memory-consolidation-types.js";
 import { extractMemoryGraph } from "../graph/extract.js";
 import type { ConversationFactValidity } from "../types.js";
 import { declareMemoryStoreWriteGate } from "../internal/declare-store-write-gate.js";
@@ -772,44 +824,13 @@ async function memoryDispatchDomain(): Promise<string | undefined> {
   return createHash("sha256").update(domain).digest("hex").slice(0, 16);
 }
 
-/** Codes a hard link fails with where the file system has none, or while Windows still removes the lease just released. */
-const LEASE_LINK_REFUSED: ReadonlySet<string> = new Set(["EPERM", "EACCES", "EBUSY", "ENOTSUP", "EOPNOTSUPP", "ENOSYS", "EISDIR", "EMLINK"]);
-
-/**
- * Takes the lease, or throws `EEXIST` when it is held. The lease is a symbolic link whose text names its owner. Windows
- * lets an ordinary account make none (`EPERM`), and FAT has none: there it is a file with the same text, put at the
- * lease's name by a hard link, so a reader sees no file or the whole text.
- */
-async function takeMemoryDispatchLease(owner: string, lock: string): Promise<void> {
-  try { await symlink(owner, lock); return; }
-  catch (cause) { if ((cause as NodeJS.ErrnoException).code !== "EPERM") throw cause; }
-  const written = `${lock}.${randomUUID()}.tmp`;
-  try {
-    await writeFile(written, owner, { flag: "wx", mode: 0o600 });
-    try { await link(written, lock); return; }
-    catch (cause) { if (!LEASE_LINK_REFUSED.has((cause as NodeJS.ErrnoException).code ?? "")) throw cause; }
-    try { await writeFile(lock, owner, { flag: "wx", mode: 0o600 }); }
-    catch (cause) {
-      // This directory just took a file, so a refused name is a lease on its way out: wait for it as for a held one.
-      if (["EPERM", "EACCES", "EBUSY"].includes((cause as NodeJS.ErrnoException).code ?? "")) throw Object.assign(new Error("The memory dispatch lease is held.", { cause }), { code: "EEXIST" });
-      throw cause;
-    }
-  } finally { await unlink(written).catch(() => undefined); }
-}
-
-/** The text that names the lease's owner, `""` when it cannot be told; throws `ENOENT` when nobody holds the lease. */
-async function readMemoryDispatchOwner(lock: string): Promise<string> {
-  try { return await readlink(lock); }
-  catch (cause) { if ((cause as NodeJS.ErrnoException).code === "ENOENT") throw cause; }
-  try { return await readFile(lock, MEMORY_FILE_READ_OPTIONS); }
-  catch (cause) { if ((cause as NodeJS.ErrnoException).code === "ENOENT") throw cause; return ""; }
-}
-
-/** Only proven local process death releases a lease, never age or a failed lookup. */
-async function reapDeadMemoryDispatchOwner(lock: string, domain: string | undefined): Promise<boolean> {
+/** Only proven local process death releases a lease, never age or a failed lookup.
+ * `held`: the lease, or the claim of a process that was stopped while it released one, which names its maker too. */
+async function reapDeadMemoryDispatchOwner(lock: string, domain: string | undefined, held = lock): Promise<boolean> {
   let owner: string;
-  try { owner = await readMemoryDispatchOwner(lock); }
+  try { owner = await readMemoryDispatchOwner(held); }
   catch (cause) { if ((cause as NodeJS.ErrnoException).code === "ENOENT") return true; throw cause; }
+  if (owner === "") return (process.platform === "win32" ? await removeEmptyDispatchLease(lock, domain, held) : undefined) ?? (held !== lock && removeUnnamedReapClaim(held));
   const match = /^omega-memory-dispatch-v1-([a-f0-9]{16})-(\d+)-[a-f0-9-]{36}$/.exec(owner);
   if (match === null || domain === undefined || match[1] !== domain) return false;
   const pid = Number(match[2]);
@@ -817,15 +838,14 @@ async function reapDeadMemoryDispatchOwner(lock: string, domain: string | undefi
   try { process.kill(pid, 0); return false; }
   catch (cause) { if ((cause as NodeJS.ErrnoException).code !== "ESRCH") return false; }
   const claim = `${lock}.reap-${owner}`;
-  try { await mkdir(claim, { mode: 0o700 }); }
-  catch (cause) { if ((cause as NodeJS.ErrnoException).code === "EEXIST") return false; throw cause; }
+  try { await takeMemoryDispatchLease(memoryDispatchOwner(domain), claim); }
+  catch (cause) { if ((cause as NodeJS.ErrnoException).code === "EEXIST") return reapDeadMemoryDispatchOwner(lock, domain, claim); throw cause; }
   try {
     // Windows may refuse the removal for a moment: the caller waits and asks again.
-    return await removeMemoryDispatchLease(lock, owner);
+    return await removeMemoryDispatchLease(held, owner);
   }
-  finally { for (let tries = 200; !(await removedUnlessRefused(() => rmdir(claim))) && tries > 0; tries -= 1) await waitForMemoryDispatchTurn(10); }
+  finally { await releaseReapClaim(claim); }
 }
-
 /**
  * Canonical-path outer dispatch -> publication lease. Never age-steal a paused live owner.
  * Dispatch returns an envelope, releasing the lease at invocation rather than model completion.
@@ -841,15 +861,15 @@ async function withMemoryFileDispatchTurn<T>(filePath: string, call: (remainingM
   const requested = ownField(options, "lockTimeoutMs") ?? MEMORY_FILE_LOCK_TIMEOUT_MS;
   const timeoutMs = Number.isFinite(requested) ? Math.max(0, requested) : MEMORY_FILE_LOCK_TIMEOUT_MS;
   const deadline = performance.now() + timeoutMs;
-  const lock = `${await resolveStoreTarget(filePath)}.selection-dispatch.lock`;
+  const target = await resolveStoreTarget(filePath), held = HeldStoreDirectory.openSync(path.dirname(target)), lock = held.entry(`${path.basename(target)}.selection-dispatch.lock`); try { // the lease is taken, reaped and released in the directory held here, whatever its path names later
   const domain = await memoryDispatchDomain();
-  let owner = `omega-memory-dispatch-v1-${domain ?? "unknown"}-${process.pid}-${randomUUID()}`, takenBack: string | undefined;
+  const named = path.join(path.dirname(target), path.basename(lock)); let owner = memoryDispatchOwner(domain), takenBack: string | undefined;
   let delayMs = 1;
   for (;;) {
     if (signal?.aborted) throw aborted();
     try { await takeMemoryDispatchLease(owner, lock); break; }
     catch (cause) {
-      if ((cause as NodeJS.ErrnoException).code !== "EEXIST") throw cause; takenBack = await takeBackMemoryDispatchLease(lock); if (takenBack !== undefined) { owner = takenBack; break; }
+      if ((cause as NodeJS.ErrnoException).code !== "EEXIST") throw cause; takenBack = await takeBackMemoryDispatchLease(lock, named); if (takenBack !== undefined) { owner = takenBack; break; }
       const released = await reapDeadMemoryDispatchOwner(lock, domain);
       const remaining = deadline - performance.now();
       if (remaining <= 0) throw new MemoryFileLockError(
@@ -862,7 +882,7 @@ async function withMemoryFileDispatchTurn<T>(filePath: string, call: (remainingM
     }
   }
   try { if (signal?.aborted) throw aborted(); return await call(Math.max(0, deadline - performance.now())); }
-  finally { await releaseMemoryDispatchTurn(lock, owner, takenBack === undefined ? 2_000 : 0); }
+  finally { await releaseMemoryDispatchTurn(lock, owner, takenBack === undefined ? 2_000 : 0, named); } } catch (error) { throw held.namedByPath(error); } finally { held.closeSync(); } // only this call's own lease is released
 }
 
 function memorySelectionLiveCheck(
@@ -1963,1018 +1983,7 @@ export interface MemorySnapshotMigrationApplyDecision {
   readonly blockingFindings: readonly MemorySnapshotMigrationFinding[];
 }
 
-/** Planned consolidation work, from record writes and pruning to replay, review and index refresh. */
-export type MemoryConsolidationActionKind =
-  | "write_memory_record"
-  | "archive_working_memory"
-  | "replay_episode"
-  | "promote_semantic_memory"
-  | "promote_procedural_memory"
-  | "prune_memory"
-  | "review_conflict"
-  | "refresh_retrieval_index";
-
-/** Relative low, medium or high priority assigned to a consolidation action. */
-export type MemoryConsolidationActionPriority = "low" | "medium" | "high";
-/** Planning phase for review, replay, record mutation or retrieval-index work. */
-export type MemoryConsolidationActionPhase = "review" | "replay" | "mutate" | "index";
-/** Plan gate aggregate: ready, awaiting review or blocked. */
-export type MemoryConsolidationPlanStatus = "ready" | "review_required" | "blocked";
-/** A consolidation plan gate that passed, awaits review or failed. */
-export type MemoryConsolidationGateStatus = "passed" | "pending" | "failed";
-/** Review disposition supplied when issuing a consolidation receipt. */
-export type MemoryConsolidationReviewStatus = "pending" | "approved" | "rejected";
-/** Receipt eligibility: held for pending checks, ready to apply or blocked by failed checks. */
-export type MemoryConsolidationReceiptStatus = "held" | "ready" | "blocked";
-/** Receipt or rehearsal recommendation to hold, apply or block consolidation. */
-export type MemoryConsolidationApplyDecision = "hold" | "apply" | "blocked";
-/** A receipt check that passed, remains pending or failed. */
-export type MemoryConsolidationReceiptCheckStatus = "passed" | "pending" | "failed";
-/** Apply-rehearsal eligibility derived from its evidence and receipt checks. */
-export type MemoryConsolidationApplyRehearsalStatus = "held" | "ready" | "blocked";
-/** An apply-rehearsal check that passed, remains pending or failed. */
-export type MemoryConsolidationApplyRehearsalCheckStatus = "passed" | "pending" | "failed";
-/** Selects candidate evaluation only or an attempted restore when checks pass. */
-export type MemoryConsolidationApplyMode = "dry_run" | "apply";
-/** Apply outcome: dry-run ready, restored successfully or blocked by checks. */
-export type MemoryConsolidationApplyStatus = "ready" | "applied" | "blocked";
-/** An apply check that passed, remains pending or failed. */
-export type MemoryConsolidationApplyCheckStatus = "passed" | "pending" | "failed";
-/** Undo-rehearsal eligibility: held for pending checks, ready or blocked. */
-export type MemoryConsolidationUndoRehearsalStatus = "held" | "ready" | "blocked";
-/** An undo-rehearsal check that passed, remains pending or failed. */
-export type MemoryConsolidationUndoRehearsalCheckStatus = "passed" | "pending" | "failed";
-/** Selects rollback evaluation only or an attempted restore when checks pass. */
-export type MemoryConsolidationRollbackApplyMode = "dry_run" | "apply";
-/** Rollback outcome: dry-run ready, restored successfully or blocked by checks. */
-export type MemoryConsolidationRollbackApplyStatus = "ready" | "applied" | "blocked";
-/** A rollback-apply check that passed, remains pending or failed. */
-export type MemoryConsolidationRollbackApplyCheckStatus = "passed" | "pending" | "failed";
-
-/** Discriminated payload describing proposed record changes, replay, conflict review or index refresh. */
-export type MemoryConsolidationProposedMutation =
-  | {
-      readonly kind: "add_record";
-      readonly record: MemoryRecord;
-      readonly preserveProvenance: boolean;
-    }
-  | {
-      readonly kind: "archive_record";
-      readonly recordId: string;
-      readonly fromKind: MemoryKind;
-      readonly targetKind: MemoryKind;
-      readonly preserveProvenance: boolean;
-    }
-  | {
-      readonly kind: "replay_record";
-      readonly recordId: string;
-      readonly outputArtifactKinds: readonly string[];
-    }
-  | {
-      readonly kind: "promote_record_kind";
-      readonly recordId: string;
-      readonly fromKind: MemoryKind;
-      readonly toKind: MemoryKind;
-      readonly preserveProvenance: boolean;
-    }
-  | {
-      readonly kind: "prune_record";
-      readonly recordId: string;
-      readonly reason: "expired" | "duplicate";
-      readonly preserveTombstone: boolean;
-    }
-  | {
-      readonly kind: "review_conflict_links";
-      readonly linkIds: readonly string[];
-      readonly recordIds: readonly string[];
-      readonly blockIds: readonly string[];
-      readonly missingEndpointIds: readonly string[];
-    }
-  | {
-      readonly kind: "refresh_retrieval_index";
-      readonly sourceActionIds: readonly string[];
-      readonly recordIds: readonly string[];
-      readonly blockIds: readonly string[];
-    };
-
-/**
- * Options for `createMemoryConsolidationPlanFromBundle`, which reads a snapshot bundle and proposes
- * consolidation actions (prune, archive, replay, promote, review conflicts) without changing
- * anything. Nothing is applied until a receipt and an apply call say so.
- */
-export interface MemoryConsolidationOptions {
-  /**
-   * The plan's clock, as an ISO-8601 timestamp: record ages and expiry are measured against it.
-   * Defaults to the current time. An unparseable value throws a `RangeError`.
-   */
-  readonly now?: string;
-  /**
-   * Age in milliseconds past which a `working` record (or one with no kind) gets an
-   * `archive_working_memory` action. Must be a non-negative finite number.
-   *
-   * @default 86400000
-   */
-  readonly maxWorkingMemoryAgeMs?: number;
-  /**
-   * Age in milliseconds past which an `episodic` record (or one with no kind) at or above
-   * `replayImportanceThreshold` gets a `replay_episode` action. Must be a non-negative finite number.
-   *
-   * @default 604800000
-   */
-  readonly maxEpisodicAgeMs?: number;
-  /**
-   * Importance at or below which a record counts as low importance, which lowers the priority of
-   * its archive action. Must be between 0 and 1.
-   *
-   * @default 0.2
-   */
-  readonly lowImportanceThreshold?: number;
-  /**
-   * Minimum importance for an old episodic record to be proposed for replay. Must be between 0 and
-   * 1.
-   *
-   * @default 0.75
-   */
-  readonly replayImportanceThreshold?: number;
-  /**
-   * When not `false`, records whose content duplicates another record get a `prune_memory` action.
-   * Pass `false` to skip duplicate detection.
-   *
-   * @default true
-   */
-  readonly pruneDuplicateContent?: boolean;
-  /** Reviewer recorded on the plan (and inherited by its receipt) and in its fingerprint. */
-  readonly reviewerId?: string;
-  /** Why the plan was made, recorded on the plan and in its fingerprint. */
-  readonly reason?: string;
-  /** Free-form JSON recorded on the plan and in its fingerprint. */
-  readonly metadata?: JsonObject;
-}
-
-/**
- * Options for `createMemoryConsolidationPlanForRecordWrite`, which proposes one governed record
- * write as a consolidation plan so it goes through the receipt and apply path.
- */
-export interface MemoryConsolidationRecordWritePlanOptions extends MemoryConsolidationOptions {
-  /**
-   * Id for the new record, used when the input has no id of its own. Defaults to
-   * `mem_durable_<fingerprint of the bundle, the reason and the record>`: 24 hex digits of a sha256 that covers the record's orgId when it has one (or when any of its text holds a character outside the Basic Multilingual Plane, an emoji say), otherwise 8 hex digits.
-   */
-  readonly recordId?: string;
-  /**
-   * `createdAt` for the new record, used when the input has none. Defaults to the plan's `now`.
-   */
-  readonly recordCreatedAt?: string;
-}
-
-/** A proposed record paired with the consolidation plan that would add it and refresh retrieval. */
-export interface MemoryConsolidationRecordWritePlan {
-  readonly plan: MemoryConsolidationPlan;
-  readonly record: MemoryRecord;
-}
-
-/** Planned work with dependencies, affected entity IDs, evidence references and an optional mutation payload. */
-export interface MemoryConsolidationAction {
-  readonly id: string;
-  readonly kind: MemoryConsolidationActionKind;
-  readonly phase: MemoryConsolidationActionPhase;
-  readonly priority: MemoryConsolidationActionPriority;
-  readonly label: string;
-  readonly detail: string;
-  readonly dependsOnActionIds: readonly string[];
-  readonly recordIds: readonly string[];
-  readonly blockIds: readonly string[];
-  readonly linkIds: readonly string[];
-  readonly evidenceRefs: readonly string[];
-  readonly suggestedArtifactKinds: readonly string[];
-  readonly proposedMutation?: MemoryConsolidationProposedMutation;
-  readonly metadata?: JsonObject;
-}
-
-/** Named plan gate with its status, label and explanatory message. */
-export interface MemoryConsolidationGate {
-  readonly name: string;
-  readonly status: MemoryConsolidationGateStatus;
-  readonly label: string;
-  readonly message: string;
-}
-
-/** Proposed actions and gates bound to a source bundle/snapshot, with rollback references and review context. */
-export interface MemoryConsolidationPlan {
-  readonly id: string;
-  readonly fingerprint: string;
-  readonly generatedAt: string;
-  readonly sourceBundleId: string;
-  readonly sourceSnapshotId: string;
-  readonly status: MemoryConsolidationPlanStatus;
-  readonly summary: JsonObject;
-  readonly actions: readonly MemoryConsolidationAction[];
-  readonly gates: readonly MemoryConsolidationGate[];
-  readonly rollback: JsonObject;
-  readonly reviewerId?: string;
-  readonly reason?: string;
-  readonly metadata?: JsonObject;
-}
-
-/** Named receipt eligibility check and the evidence references supporting its outcome. */
-export interface MemoryConsolidationReceiptCheck {
-  readonly name: string;
-  readonly status: MemoryConsolidationReceiptCheckStatus;
-  readonly label: string;
-  readonly message: string;
-  readonly evidenceRefs: readonly string[];
-}
-
-/**
- * Options for `createMemoryConsolidationReceipt`, which checks a plan and records whether it may be
- * applied: `ready` (apply), `held` (a check is pending) or `blocked` (a check failed).
- */
-export interface MemoryConsolidationReceiptOptions {
-  /** The receipt's `generatedAt`, as an ISO-8601 timestamp. Defaults to the current time. */
-  readonly now?: string;
-  /**
-   * Id of the consolidation cycle this receipt belongs to. Defaults to `memconcycle_<fingerprint>`
-   * of the plan id, source bundle id and source snapshot id.
-   */
-  readonly cycleId?: string;
-  /** Who produced the receipt. Recorded on it and in its fingerprint. */
-  readonly actorId?: string;
-  /** Reviewer recorded on the receipt. When omitted, the plan's `reviewerId` is used. */
-  readonly reviewerId?: string;
-  /**
-   * The operator's decision. `"approved"` clears pending plan gates and the operator-review check;
-   * `"rejected"` fails the operator-review and conflict-evidence checks, so the receipt is blocked;
-   * `"pending"` holds any plan with reviewable actions.
-   *
-   * @default "pending"
-   */
-  readonly reviewStatus?: MemoryConsolidationReviewStatus;
-  /**
-   * References to the review evidence (tickets, review ids). A plan with conflict actions needs at
-   * least one, together with `reviewStatus: "approved"`, before it is ready. Duplicates are removed.
-   *
-   * @default []
-   */
-  readonly reviewEvidenceRefs?: readonly string[];
-  /**
-   * References to eval results that back the plan. Required only when `requireEvalEvidence` is
-   * `true`. Duplicates are removed.
-   *
-   * @default []
-   */
-  readonly evalEvidenceRefs?: readonly string[];
-  /**
-   * When `true`, the receipt is held until `evalEvidenceRefs` is non-empty.
-   *
-   * @default false
-   */
-  readonly requireEvalEvidence?: boolean;
-  /**
-   * Retrieval impact statement recorded on the receipt. When omitted, one is derived from the plan's
-   * actions and the eval evidence.
-   */
-  readonly retrievalImpact?: JsonObject;
-  /**
-   * Conflict impact statement recorded on the receipt. When omitted, one is derived from the plan's
-   * conflict actions and the review evidence.
-   */
-  readonly conflictImpact?: JsonObject;
-  /**
-   * Retention impact statement recorded on the receipt. When omitted, one is derived from the plan's
-   * write, archive, prune, replay and promotion counts.
-   */
-  readonly retentionImpact?: JsonObject;
-  /** Free-form JSON recorded on the receipt and in its fingerprint. */
-  readonly metadata?: JsonObject;
-}
-
-/** Review disposition and apply recommendation for a plan, including checks, impacts and rollback references. */
-export interface MemoryConsolidationReceipt {
-  readonly id: string;
-  readonly fingerprint: string;
-  readonly cycleId: string;
-  readonly planId: string;
-  readonly sourceBundleId: string;
-  readonly sourceSnapshotId: string;
-  readonly rollbackBundleId: string;
-  readonly rollbackSnapshotId: string;
-  readonly generatedAt: string;
-  readonly status: MemoryConsolidationReceiptStatus;
-  readonly reviewStatus: MemoryConsolidationReviewStatus;
-  readonly applyDecision: MemoryConsolidationApplyDecision;
-  readonly actorId?: string;
-  readonly reviewerId?: string;
-  readonly actions: readonly MemoryConsolidationAction[];
-  readonly gates: readonly MemoryConsolidationGate[];
-  readonly checks: readonly MemoryConsolidationReceiptCheck[];
-  readonly reviewEvidenceRefs: readonly string[];
-  readonly evalEvidenceRefs: readonly string[];
-  readonly retrievalImpact: JsonObject;
-  readonly conflictImpact: JsonObject;
-  readonly retentionImpact: JsonObject;
-  readonly summary: JsonObject;
-  readonly metadata?: JsonObject;
-}
-
-/**
- * Filter for listing consolidation receipts. Every field is optional; a receipt must match all the fields that
- * are set. Results are ordered oldest first.
- */
-export interface MemoryConsolidationReceiptFilter {
-  /** Keep only receipts whose `metadata.scheduleId` is this schedule. */
-  readonly scheduleId?: string;
-  /** Keep only receipts of this consolidation cycle. */
-  readonly cycleId?: string;
-  /** Keep only receipts of this plan. */
-  readonly planId?: string;
-  /** Keep only receipts built from this source snapshot bundle. */
-  readonly sourceBundleId?: string;
-  /** Keep only receipts built from this source snapshot. */
-  readonly sourceSnapshotId?: string;
-  /** Keep only receipts with this status: `held`, `ready` or `blocked`. */
-  readonly status?: MemoryConsolidationReceiptStatus;
-  /** Keep only receipts with this review status: `pending`, `approved` or `rejected`. */
-  readonly reviewStatus?: MemoryConsolidationReviewStatus;
-  /** Keep only receipts with this apply decision: `hold`, `apply` or `blocked`. */
-  readonly applyDecision?: MemoryConsolidationApplyDecision;
-  /** Keep only receipts recorded by this actor. */
-  readonly actorId?: string;
-  /** Keep only receipts reviewed by this reviewer. */
-  readonly reviewerId?: string;
-  /** Return only the most recent this many matching receipts. When omitted, every match is returned. */
-  readonly limit?: number;
-}
-
-/** Asynchronous receipt persistence and lookup by ID, with filtered lists and latest-match retrieval. */
-export interface MemoryConsolidationReceiptStore {
-  save(receipt: MemoryConsolidationReceipt): Promise<MemoryConsolidationReceipt>;
-  get(id: string): Promise<MemoryConsolidationReceipt | undefined>;
-  latest(filter?: Omit<MemoryConsolidationReceiptFilter, "limit">): Promise<MemoryConsolidationReceipt | undefined>;
-  list(filter?: MemoryConsolidationReceiptFilter): Promise<MemoryConsolidationReceipt[]>;
-}
-
-/** Named apply-rehearsal check with explanatory text and evidence references. */
-export interface MemoryConsolidationApplyRehearsalCheck {
-  readonly name: string;
-  readonly status: MemoryConsolidationApplyRehearsalCheckStatus;
-  readonly label: string;
-  readonly message: string;
-  readonly evidenceRefs: readonly string[];
-}
-
-/**
- * Options for `rehearseMemoryConsolidationApply`, the dry run between a receipt and a real apply.
- * The rehearsal is `ready` only when the receipt is apply-ready and every required evidence check
- * below passes. The three `require*` switches are ON unless set to `false`.
- */
-export interface MemoryConsolidationApplyRehearsalOptions {
-  /** The rehearsal's `generatedAt`, as an ISO-8601 timestamp. Defaults to the current time. */
-  readonly now?: string;
-  /** Who ran the rehearsal. Recorded on it and in its fingerprint. */
-  readonly actorId?: string;
-  /** Reviewer recorded on the rehearsal. When omitted, the receipt's `reviewerId` is used. */
-  readonly reviewerId?: string;
-  /**
-   * More eval evidence, added to the receipt's own `evalEvidenceRefs` (duplicates removed).
-   *
-   * @default []
-   */
-  readonly evalEvidenceRefs?: readonly string[];
-  /**
-   * References to the dry-run, replay or operator rehearsal that was done.
-   *
-   * @default []
-   */
-  readonly rehearsalEvidenceRefs?: readonly string[];
-  /**
-   * Ids of the receipt's actions that were rehearsed. With `requireActionRehearsal`, every action
-   * must be listed.
-   *
-   * @default []
-   */
-  readonly rehearsedActionIds?: readonly string[];
-  /**
-   * Hold the rehearsal until there is at least one eval evidence ref. Only `false` turns it off.
-   *
-   * @default true
-   */
-  readonly requireEvalEvidence?: boolean;
-  /**
-   * Hold the rehearsal until `rehearsalEvidenceRefs` is non-empty. Only `false` turns it off.
-   *
-   * @default true
-   */
-  readonly requireRehearsalEvidence?: boolean;
-  /**
-   * Hold the rehearsal until every receipt action is in `rehearsedActionIds`. Only `false` turns it
-   * off.
-   *
-   * @default true
-   */
-  readonly requireActionRehearsal?: boolean;
-  /** Free-form JSON recorded on the rehearsal and in its fingerprint. */
-  readonly metadata?: JsonObject;
-}
-
-/** Evidence-based apply-readiness report; records rehearsed action IDs without executing those actions. */
-export interface MemoryConsolidationApplyRehearsal {
-  readonly id: string;
-  readonly fingerprint: string;
-  readonly generatedAt: string;
-  readonly receiptId: string;
-  readonly cycleId: string;
-  readonly planId: string;
-  readonly sourceBundleId: string;
-  readonly sourceSnapshotId: string;
-  readonly rollbackBundleId: string;
-  readonly rollbackSnapshotId: string;
-  readonly status: MemoryConsolidationApplyRehearsalStatus;
-  readonly applyDecision: MemoryConsolidationApplyDecision;
-  readonly actorId?: string;
-  readonly reviewerId?: string;
-  readonly checks: readonly MemoryConsolidationApplyRehearsalCheck[];
-  readonly actions: readonly MemoryConsolidationAction[];
-  readonly reviewEvidenceRefs: readonly string[];
-  readonly evalEvidenceRefs: readonly string[];
-  readonly rehearsalEvidenceRefs: readonly string[];
-  readonly rehearsedActionIds: readonly string[];
-  readonly summary: JsonObject;
-  readonly metadata?: JsonObject;
-}
-
-/** Named candidate-application check with explanatory text and evidence references. */
-export interface MemoryConsolidationApplyCheck {
-  readonly name: string;
-  readonly status: MemoryConsolidationApplyCheckStatus;
-  readonly label: string;
-  readonly message: string;
-  readonly evidenceRefs: readonly string[];
-}
-
-/**
- * Input to `applyMemoryConsolidationReceipt`. It builds the candidate state from the receipt's
- * actions, runs the apply checks against the store's current state, and, in `apply` mode with
- * every check passed, restores the candidate into the store. Any check that has not passed makes
- * the result `blocked` and nothing is written.
- */
-export interface MemoryConsolidationApplyOptions {
-  /** The store to apply to. Its current state is exported and compared with `sourceBundle`. */
-  readonly memory: MemoryConnector;
-  /**
-   * The organization the apply acts for. Any receipt record that names no `orgId` (planned by this version or saved by
-   * an earlier one, and a durable `memory_write` step's too) takes this one, in any store. With none given, the apply is
-   * blocked by `receipt_records_name_org`, nothing written, when the store holds a record that names an organization or
-   * the connector's own `tenancy` is not `"single-org"` (`"multi-tenant"`, or no own field). Only an own data string
-   * counts, and a getter is not called.
-   */
-  readonly identity?: { readonly orgId?: string };
-  /**
-   * Apply through a connector that does not declare `restoreChecksExpectedState`. Only an own data `true` counts. The
-   * apply then relies on its re-read alone and a write landing before the restore can be lost; by default it is refused.
-   */
-  readonly allowUnfencedRestore?: boolean;
-  /** The snapshot bundle the plan was made from. Must be the bundle the receipt names. */
-  readonly sourceBundle: MemorySnapshotBundle;
-  /** An apply-ready receipt (`status: "ready"`); a held or blocked receipt fails the checks. */
-  readonly receipt: MemoryConsolidationReceipt;
-  /**
-   * The apply rehearsal for this receipt. Required unless `requireRehearsal` is `false`; a
-   * rehearsal for a different receipt fails the checks.
-   */
-  readonly rehearsal?: MemoryConsolidationApplyRehearsal;
-  /**
-   * `"dry_run"` runs every check and returns the diff without writing (status `ready` or
-   * `blocked`). `"apply"` also writes the candidate state when every check passes (status
-   * `applied`). Any other value throws a `RangeError`.
-   *
-   * @default "dry_run"
-   */
-  readonly mode?: MemoryConsolidationApplyMode;
-  /** The result's `generatedAt` and the apply time, as an ISO-8601 timestamp. Defaults to now. */
-  readonly now?: string;
-  /** Who applied it. Defaults to the rehearsal's, then the receipt's `actorId`. */
-  readonly actorId?: string;
-  /** Reviewer recorded on the result. Defaults to the rehearsal's, then the receipt's `reviewerId`. */
-  readonly reviewerId?: string;
-  /**
-   * When not `false`, the apply is blocked until a ready rehearsal for this receipt is supplied.
-   *
-   * @default true
-   */
-  readonly requireRehearsal?: boolean;
-  /**
-   * When `true`, the store may have changed since `sourceBundle` was exported, as long as no record
-   * an action targets changed or disappeared; the candidate is then built on the current state so
-   * the unrelated new memory is kept. When not `true`, any drift blocks the apply.
-   *
-   * @default false
-   */
-  readonly allowSourceSnapshotDrift?: boolean;
-  /**
-   * When `true`, the result carries the full candidate bundle as `candidateBundle`.
-   *
-   * A later rollback uses that bundle as the expected current state. Without it, and without
-   * `expectedCurrentBundle` on the rollback, the rollback's drift check stays pending and the rollback is
-   * blocked unless it sets `allowCurrentStateDrift`. Set it when you may need to roll the apply back.
-   *
-   * @default false
-   */
-  readonly includeCandidateBundle?: boolean;
-  /** Free-form JSON recorded on the result, its fingerprint and the restore operation. */
-  readonly metadata?: JsonObject;
-}
-
-/** Candidate evaluation or application result, including checks, state diff and optional candidate/restored data. */
-export interface MemoryConsolidationApplyResult {
-  readonly id: string;
-  readonly fingerprint: string;
-  readonly generatedAt: string;
-  readonly mode: MemoryConsolidationApplyMode;
-  readonly status: MemoryConsolidationApplyStatus;
-  readonly applied: boolean;
-  readonly receiptId: string;
-  readonly rehearsalId?: string;
-  readonly cycleId: string;
-  readonly planId: string;
-  readonly sourceBundleId: string;
-  readonly sourceSnapshotId: string;
-  readonly currentBundleId: string;
-  readonly currentSnapshotId: string;
-  readonly candidateBundleId: string;
-  readonly candidateSnapshotId: string;
-  readonly rollbackBundleId: string;
-  readonly rollbackSnapshotId: string;
-  readonly actorId?: string;
-  readonly reviewerId?: string;
-  readonly checks: readonly MemoryConsolidationApplyCheck[];
-  readonly actions: readonly MemoryConsolidationAction[];
-  readonly diff: MemorySnapshotBundleDiff;
-  readonly changedRecordIds: readonly string[];
-  readonly prunedRecordIds: readonly string[];
-  readonly noOpActionIds: readonly string[];
-  readonly candidateBundle?: MemorySnapshotBundle;
-  readonly restoredSnapshot?: MemoryVersionSnapshot;
-  readonly summary: JsonObject;
-  readonly metadata?: JsonObject;
-}
-
-/** Named undo-readiness check with explanatory text and evidence references. */
-export interface MemoryConsolidationUndoRehearsalCheck {
-  readonly name: string;
-  readonly status: MemoryConsolidationUndoRehearsalCheckStatus;
-  readonly label: string;
-  readonly message: string;
-  readonly evidenceRefs: readonly string[];
-}
-
-/**
- * Options for `rehearseMemoryConsolidationUndo`, which proves a consolidation can be rolled back
- * before (or after) it is applied. The rehearsal is ready only when the receipt is apply-ready, its
- * rollback references exist and every required evidence check below passes.
- */
-export interface MemoryConsolidationUndoRehearsalOptions {
-  /** The rehearsal's `generatedAt`, as an ISO-8601 timestamp. Defaults to the current time. */
-  readonly now?: string;
-  /** Who ran the rehearsal. Recorded on it and in its fingerprint. */
-  readonly actorId?: string;
-  /** Reviewer recorded on the rehearsal and in its fingerprint. */
-  readonly reviewerId?: string;
-  /** Release this undo belongs to. Recorded on the rehearsal and in its fingerprint. */
-  readonly releaseId?: string;
-  /**
-   * The apply result to undo. When given, it must be an `applied` result of this receipt, or the
-   * rehearsal fails. When omitted, the rehearsal runs from the receipt alone (before any live
-   * change) unless `requireAppliedResult` is `true`.
-   */
-  readonly applyResult?: MemoryConsolidationApplyResult;
-  /**
-   * References to release-level proof. Needed only when `requireReleaseEvidence` is `true`.
-   *
-   * @default []
-   */
-  readonly releaseEvidenceRefs?: readonly string[];
-  /**
-   * References to the dry run, replay or review that exercised the undo.
-   *
-   * @default []
-   */
-  readonly rehearsalEvidenceRefs?: readonly string[];
-  /**
-   * When `true`, the rehearsal is held until `applyResult` is supplied.
-   *
-   * @default false
-   */
-  readonly requireAppliedResult?: boolean;
-  /**
-   * When `true`, the rehearsal is held until `releaseEvidenceRefs` is non-empty.
-   *
-   * @default false
-   */
-  readonly requireReleaseEvidence?: boolean;
-  /**
-   * Hold the rehearsal until `rehearsalEvidenceRefs` is non-empty. Only `false` turns it off.
-   *
-   * @default true
-   */
-  readonly requireRehearsalEvidence?: boolean;
-  /** Free-form JSON recorded on the rehearsal and in its fingerprint. */
-  readonly metadata?: JsonObject;
-}
-
-/** Rollback-readiness report with receipt/release evidence; restorable indicates readiness, not an executed restore. */
-export interface MemoryConsolidationUndoRehearsal {
-  readonly protocol: "omega-memory-consolidation-undo-rehearsal/v0";
-  readonly id: string;
-  readonly fingerprint: string;
-  readonly generatedAt: string;
-  readonly receiptId: string;
-  readonly cycleId: string;
-  readonly planId: string;
-  readonly sourceBundleId: string;
-  readonly sourceSnapshotId: string;
-  readonly rollbackBundleId: string;
-  readonly rollbackSnapshotId: string;
-  readonly status: MemoryConsolidationUndoRehearsalStatus;
-  readonly restorable: boolean;
-  readonly applyResultId?: string;
-  readonly releaseId?: string;
-  readonly actorId?: string;
-  readonly reviewerId?: string;
-  readonly releaseEvidenceRefs: readonly string[];
-  readonly rehearsalEvidenceRefs: readonly string[];
-  readonly checks: readonly MemoryConsolidationUndoRehearsalCheck[];
-  readonly actions: readonly MemoryConsolidationAction[];
-  readonly summary: JsonObject;
-  readonly metadata?: JsonObject;
-}
-
-/** Named rollback-application check with explanatory text and evidence references. */
-export interface MemoryConsolidationRollbackApplyCheck {
-  readonly name: string;
-  readonly status: MemoryConsolidationRollbackApplyCheckStatus;
-  readonly label: string;
-  readonly message: string;
-  readonly evidenceRefs: readonly string[];
-}
-
-/**
- * Input to `applyMemoryConsolidationRollback`, which restores the pre-consolidation state from the
- * receipt's rollback bundle. It runs the rollback checks and, in `apply` mode with every check
- * passed, restores `rollbackBundle` into the store. Any check that has not passed makes the result
- * `blocked` and nothing is written. The `require*` switches default to the strict setting.
- */
-export interface MemoryConsolidationRollbackApplyOptions {
-  /** The store to roll back. Its current state is exported and compared. */
-  readonly memory: MemoryConnector;
-  /** As `MemoryConsolidationApplyOptions.allowUnfencedRestore`. */
-  readonly allowUnfencedRestore?: boolean;
-  /** The bundle to restore. Its bundle and snapshot ids must match the receipt's rollback references. */
-  readonly rollbackBundle: MemorySnapshotBundle;
-  /** The receipt whose consolidation is being rolled back. Must be apply-ready. */
-  readonly receipt: MemoryConsolidationReceipt;
-  /** The undo rehearsal for this receipt. Required unless `requireUndoRehearsal` is `false`. */
-  readonly undoRehearsal?: MemoryConsolidationUndoRehearsal;
-  /**
-   * The apply result being undone. Required unless `requireAppliedResult` is `false`. Its
-   * `candidateBundle`, when present, is used as `expectedCurrentBundle`.
-   */
-  readonly applyResult?: MemoryConsolidationApplyResult;
-  /**
-   * The state the store should be in now (normally the applied candidate bundle). Any difference
-   * from the store's actual state fails the drift check unless `allowCurrentStateDrift` is `true`;
-   * with neither this nor an apply result carrying a candidate bundle, the drift check is pending.
-   */
-  readonly expectedCurrentBundle?: MemorySnapshotBundle;
-  /**
-   * `"dry_run"` runs the checks and returns the diff without writing (status `ready` or `blocked`).
-   * `"apply"` also restores the rollback bundle when every check passes (status `applied`). Any
-   * other value throws a `RangeError`.
-   *
-   * @default "dry_run"
-   */
-  readonly mode?: MemoryConsolidationRollbackApplyMode;
-  /** The result's `generatedAt` and the apply time, as an ISO-8601 timestamp. Defaults to now. */
-  readonly now?: string;
-  /** Who ran the rollback. Recorded on the result, its fingerprint and the restore operation. */
-  readonly actorId?: string;
-  /** Reviewer recorded on the result and its fingerprint. */
-  readonly reviewerId?: string;
-  /** Who approved the rollback. Recorded on the result and its fingerprint. */
-  readonly approvedBy?: string;
-  /**
-   * References to the approval. Needed when `requireApprovalEvidence` is on (by default, in `apply`
-   * mode).
-   *
-   * @default []
-   */
-  readonly approvalEvidenceRefs?: readonly string[];
-  /** Release this rollback belongs to. Recorded on the result and its fingerprint. */
-  readonly releaseId?: string;
-  /**
-   * References to release-level proof, recorded on the result.
-   *
-   * @default []
-   */
-  readonly releaseEvidenceRefs?: readonly string[];
-  /**
-   * References to rollback evidence (drills, replays), recorded on the result.
-   *
-   * @default []
-   */
-  readonly rollbackEvidenceRefs?: readonly string[];
-  /**
-   * When not `false`, the rollback is held until a ready undo rehearsal for this receipt is
-   * supplied.
-   *
-   * @default true
-   */
-  readonly requireUndoRehearsal?: boolean;
-  /**
-   * When not `false`, the rollback is held until the apply result for this receipt is supplied.
-   *
-   * @default true
-   */
-  readonly requireAppliedResult?: boolean;
-  /**
-   * Hold the rollback until `approvalEvidenceRefs` is non-empty. When omitted, it is on in `apply`
-   * mode and off in `dry_run` mode.
-   */
-  readonly requireApprovalEvidence?: boolean;
-  /**
-   * When `true`, the store may differ from `expectedCurrentBundle` (or no expected state may be
-   * given) and the rollback still proceeds, overwriting memory written since the consolidation.
-   *
-   * @default false
-   */
-  readonly allowCurrentStateDrift?: boolean;
-  /**
-   * When `true`, the result carries the full current, rollback and expected-current bundles.
-   *
-   * @default false
-   */
-  readonly includeBundles?: boolean;
-  /** Free-form JSON recorded on the result, its fingerprint and the restore operation. */
-  readonly metadata?: JsonObject;
-}
-
-/** Versioned rollback evaluation/application result with drift checks, record changes and optional bundles. */
-export interface MemoryConsolidationRollbackApplyResult {
-  readonly protocol: "omega-memory-consolidation-rollback-apply/v0";
-  readonly id: string;
-  readonly fingerprint: string;
-  readonly generatedAt: string;
-  readonly mode: MemoryConsolidationRollbackApplyMode;
-  readonly status: MemoryConsolidationRollbackApplyStatus;
-  readonly applied: boolean;
-  readonly receiptId: string;
-  readonly undoRehearsalId?: string;
-  readonly applyResultId?: string;
-  readonly cycleId: string;
-  readonly planId: string;
-  readonly sourceBundleId: string;
-  readonly sourceSnapshotId: string;
-  readonly currentBundleId: string;
-  readonly currentSnapshotId: string;
-  readonly rollbackBundleId: string;
-  readonly rollbackSnapshotId: string;
-  readonly expectedCurrentBundleId?: string;
-  readonly expectedCurrentSnapshotId?: string;
-  readonly releaseId?: string;
-  readonly actorId?: string;
-  readonly reviewerId?: string;
-  readonly approvedBy?: string;
-  readonly approvalEvidenceRefs: readonly string[];
-  readonly releaseEvidenceRefs: readonly string[];
-  readonly rollbackEvidenceRefs: readonly string[];
-  readonly checks: readonly MemoryConsolidationRollbackApplyCheck[];
-  readonly actions: readonly MemoryConsolidationAction[];
-  readonly diff: MemorySnapshotBundleDiff;
-  readonly driftDiff?: MemorySnapshotBundleDiff;
-  readonly restoredRecordIds: readonly string[];
-  readonly revertedRecordIds: readonly string[];
-  readonly removedRecordIds: readonly string[];
-  readonly currentBundle?: MemorySnapshotBundle;
-  readonly rollbackBundle?: MemorySnapshotBundle;
-  readonly expectedCurrentBundle?: MemorySnapshotBundle;
-  readonly restoredSnapshot?: MemoryVersionSnapshot;
-  readonly summary: JsonObject;
-  readonly metadata?: JsonObject;
-}
-
-/** Options for `createMemoryConsolidationRollbackApplyProofReceipt`. */
-export interface MemoryConsolidationRollbackApplyProofReceiptOptions {
-  /** The proof receipt's timestamp. Defaults to the rollback result's `generatedAt`. */
-  readonly generatedAt?: string;
-  /**
-   * Extra evidence references, by category. Each key is added to (or replaces) the categories the
-   * receipt derives from the result: `consolidationReceipt`, `sourceBundle`, `currentBundle`,
-   * `rollbackBundle`, `approval`, `release`, `rollback` and, when present, `undoRehearsal`,
-   * `consolidationApply` and `expectedCurrentBundle`.
-   */
-  readonly evidenceRefs?: Readonly<Record<string, readonly string[]>>;
-  /** Extra metadata merged over the metadata derived from the result. */
-  readonly metadata?: JsonObject;
-}
-
-/**
- * Filter for listing consolidation rollback results. Every field is optional; a result must match all the
- * fields that are set. Results are ordered oldest first.
- */
-export interface MemoryConsolidationRollbackApplyFilter {
-  /** Keep only results for this consolidation receipt. */
-  readonly receiptId?: string;
-  /** Keep only results that used this undo rehearsal. */
-  readonly undoRehearsalId?: string;
-  /** Keep only results that roll back this apply result. */
-  readonly applyResultId?: string;
-  /** Keep only results recorded for this release. */
-  readonly releaseId?: string;
-  /** Keep only results of this mode: `dry_run` or `apply`. */
-  readonly mode?: MemoryConsolidationRollbackApplyMode;
-  /** Keep only results with this status: `ready`, `applied` or `blocked`. */
-  readonly status?: MemoryConsolidationRollbackApplyStatus;
-  /** Keep only results recorded by this actor. */
-  readonly actorId?: string;
-  /** Keep only results reviewed by this reviewer. */
-  readonly reviewerId?: string;
-  /** Keep only results approved by this approver. */
-  readonly approvedBy?: string;
-  /** Return only the most recent this many matching results. When omitted, every match is returned. */
-  readonly limit?: number;
-}
-
-/** Asynchronous rollback-result persistence and lookup by ID, with filtered lists and latest-match retrieval. */
-export interface MemoryConsolidationRollbackApplyStore {
-  save(result: MemoryConsolidationRollbackApplyResult): Promise<MemoryConsolidationRollbackApplyResult>;
-  get(id: string): Promise<MemoryConsolidationRollbackApplyResult | undefined>;
-  latest(filter?: Omit<MemoryConsolidationRollbackApplyFilter, "limit">): Promise<MemoryConsolidationRollbackApplyResult | undefined>;
-  list(filter?: MemoryConsolidationRollbackApplyFilter): Promise<MemoryConsolidationRollbackApplyResult[]>;
-}
-
-/** Whether scheduling was forced, has no prior run, elapsed its interval or is not yet due. */
-export type MemoryConsolidationCycleDueReason = "forced" | "never_run" | "interval_elapsed" | "not_due";
-/** Scheduled-cycle outcome: skipped, planned without a receipt, or the generated receipt status. */
-export type MemoryConsolidationCycleStatus = "skipped" | "planned" | MemoryConsolidationReceiptStatus;
-/** Rest-cycle recommendation state combining plan gates, available work and schedule timing. */
-export type MemoryRestCyclePressureStatus = "idle" | "watch" | "due" | "review_required" | "blocked";
-
-/** Scheduling decision with timestamp strings and interval, remaining and overdue durations in milliseconds. */
-export interface MemoryConsolidationCycleDueState {
-  readonly due: boolean;
-  readonly reason: MemoryConsolidationCycleDueReason;
-  readonly now: string;
-  readonly intervalMs: number;
-  readonly lastRunAt?: string;
-  readonly nextRunAt?: string;
-  readonly remainingMs: number;
-  readonly overdueMs: number;
-}
-
-/**
- * Input to `runMemoryConsolidationCycle`, one scheduled "rest" pass: when the schedule is due it
- * exports a snapshot bundle, plans consolidation from it and (by default) writes a receipt. It never
- * applies anything; apply is a separate, gated step. When not due, it returns `skipped`.
- */
-export interface MemoryConsolidationCycleOptions {
-  /** The store to export and plan over. */
-  readonly memory: MemoryConnector;
-  /**
-   * Where receipts are saved and the last run is read from. When given and `lastRunAt` is omitted,
-   * the latest saved receipt for `scheduleId` sets the last run time. When omitted, nothing is saved.
-   */
-  readonly receiptStore?: MemoryConsolidationReceiptStore;
-  /** Name of the schedule (trimmed; must be non-empty). Keys receipts and seeds the cycle id. */
-  readonly scheduleId: string;
-  /**
-   * Minimum time between cycles, in milliseconds. Must be positive and finite.
-   *
-   * @default 86400000
-   */
-  readonly intervalMs?: number;
-  /**
-   * When the schedule last ran, as an ISO-8601 timestamp. When omitted (and no receipt store has
-   * one), the cycle is due as `never_run`.
-   */
-  readonly lastRunAt?: string;
-  /**
-   * When `true`, run even if the interval has not elapsed.
-   *
-   * @default false
-   */
-  readonly force?: boolean;
-  /**
-   * The cycle's clock, as an ISO-8601 timestamp. Defaults to the current time. The plan and the receipt use it
-   * too unless their own options set a time.
-   */
-  readonly now?: string;
-  /** Actor recorded on the receipt, unless `receipt.actorId` is set. */
-  readonly actorId?: string;
-  /** Reviewer recorded on the plan and the receipt, unless they set their own. */
-  readonly reviewerId?: string;
-  /**
-   * When not `false`, a receipt is created (and saved to `receiptStore`). With `false`, the cycle
-   * stops at the plan and its status is `planned` or `blocked`.
-   *
-   * @default true
-   */
-  readonly createReceipt?: boolean;
-  /**
-   * When not `false`, the result carries the exported snapshot bundle.
-   *
-   * @default true
-   */
-  readonly includeBundle?: boolean;
-  /**
-   * Options for the snapshot export. Its label defaults to `<scheduleId>-memory-consolidation`, and
-   * the schedule details are added to its metadata.
-   */
-  readonly snapshot?: MemorySnapshotExportOptions;
-  /**
-   * Options for the plan. `now` defaults to the cycle's clock and `reason` to
-   * `scheduled memory consolidation cycle <scheduleId>`.
-   */
-  readonly plan?: MemoryConsolidationOptions;
-  /**
-   * Options for the receipt. Unlike a direct `createMemoryConsolidationReceipt` call,
-   * `requireEvalEvidence` defaults to `true` here, so a scheduled receipt is held until eval evidence
-   * is attached.
-   */
-  readonly receipt?: MemoryConsolidationReceiptOptions;
-  /** Free-form JSON recorded on the cycle result (and on the receipt when `receipt.metadata` is unset). */
-  readonly metadata?: JsonObject;
-}
-
-/** Scheduled planning outcome with due state and optional exported bundle, plan and receipt. */
-export interface MemoryConsolidationCycleResult {
-  readonly id: string;
-  readonly fingerprint: string;
-  readonly scheduleId: string;
-  readonly generatedAt: string;
-  readonly status: MemoryConsolidationCycleStatus;
-  readonly dueState: MemoryConsolidationCycleDueState;
-  readonly bundle?: MemorySnapshotBundle;
-  readonly plan?: MemoryConsolidationPlan;
-  readonly receipt?: MemoryConsolidationReceipt;
-  readonly summary: JsonObject;
-  readonly metadata?: JsonObject;
-}
-
-/**
- * Options for `createMemoryRestCyclePressureFromBundle`, a read-only report of how much a bundle
- * needs a consolidation pass and whether its schedule is due. The plan options are passed through
- * to the plan it builds; nothing is saved or applied.
- */
-export interface MemoryRestCyclePressureOptions extends MemoryConsolidationOptions {
-  /** Schedule name recorded on the report and in its fingerprint. When omitted, none is recorded. */
-  readonly scheduleId?: string;
-  /**
-   * Minimum time between cycles, in milliseconds, for the due check. Must be positive and finite.
-   *
-   * @default 86400000
-   */
-  readonly intervalMs?: number;
-  /** When the schedule last ran (ISO-8601). When omitted, the schedule counts as never run, so due. */
-  readonly lastRunAt?: string;
-  /**
-   * When `true`, the schedule counts as due whatever `lastRunAt` says.
-   *
-   * @default false
-   */
-  readonly force?: boolean;
-}
-
-/** Compact action summary retaining its phase, priority and affected record, block and link IDs. */
-export interface MemoryRestCycleActionRef {
-  readonly actionId: string;
-  readonly kind: MemoryConsolidationActionKind;
-  readonly phase: MemoryConsolidationActionPhase;
-  readonly priority: MemoryConsolidationActionPriority;
-  readonly label: string;
-  readonly recordIds: readonly string[];
-  readonly blockIds: readonly string[];
-  readonly linkIds: readonly string[];
-}
-
-/** Versioned planning-pressure report with schedule state, action/gate counts and recommended next steps. */
-export interface MemoryRestCyclePressure {
-  readonly protocol: "omega-memory-rest-cycle-pressure/v0";
-  readonly id: string;
-  readonly fingerprint: string;
-  readonly generatedAt: string;
-  readonly sourceBundleId: string;
-  readonly sourceSnapshotId: string;
-  readonly scheduleId?: string;
-  readonly status: MemoryRestCyclePressureStatus;
-  readonly dueState: MemoryConsolidationCycleDueState;
-  readonly plan: MemoryConsolidationPlan;
-  readonly pressure: JsonObject;
-  readonly actionCounts: JsonObject;
-  readonly gateCounts: JsonObject;
-  readonly topActions: readonly MemoryRestCycleActionRef[];
-  readonly recommendedNextActions: readonly string[];
-  readonly summary: JsonObject;
-  readonly metadata?: JsonObject;
-}
+export type * from "./memory-consolidation-types.js";
 
 /**
  * Options for `MemoryConnector.exportSnapshot`: the snapshot options select the records and blocks
@@ -3289,13 +2298,13 @@ export * from "./memory-operation-chain.js";
 export * from "./memory-read-log.js";
 export type { MemoryFileDocumentList, MemoryFileLoadReport, MemoryFileUnreadableEntry } from "./memory-file-document.js";
 
-/** Process-local record, block, link and audit store with snapshots and configurable retrieval components; no disk persistence. */
+/** The key the dreaming engine finds the store's rollback hook under. */
 const MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL = Symbol.for("omega.memory.applyDreamRollback");
 
 interface DreamRollbackStorePatch {
-  readonly deleteIds: readonly string[];
+  readonly deleteIds: readonly string[]; readonly deleteAfterSha256?: Readonly<Record<string, string>>; // what the dream left of them, where it is known
   readonly restoreUpdated: readonly { readonly id: string; readonly before: MemoryRecord; readonly afterSha256?: string }[];
-  readonly restorePurged: readonly MemoryRecord[];
+  readonly restorePurged: readonly MemoryRecord[]; readonly erasuresOfDream?: Readonly<Record<string, number>>; // of those, the ones the dream erased, with how often each had been erased by then
   readonly actor?: { readonly agentId?: string; readonly userId?: string };
 }
 
@@ -3326,7 +2335,7 @@ function checkDreamRollbackIds(patch: DreamRollbackStorePatch): void {
   for (const record of patch.restorePurged) memoryCallId(record.id, "applyDreamRollback", "record id");
 }
 
-export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableStateImporter {
+/** Process-local record, block, link and audit store with snapshots and configurable retrieval components; no disk persistence. */ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableStateImporter {
   readonly perSearchSelector = true as const;
   /** `restoreSnapshot` compares `expectedStateFingerprint` after its last await; a consolidation apply may rely on it. */
   readonly restoreChecksExpectedState = true as const;
@@ -3378,7 +2387,7 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
 
   constructor(private readonly options: MemoryStoreEmbeddingOptions & MemoryLocalLexicalOptions & MemoryReadLogOptions & MemoryTombstoneRetentionOptions = {}) { validateMemoryTombstoneRetention(options);
     this.recallCandidateLimit = resolveMemoryRecallCandidateLimit(options);
-    Object.defineProperty(this, guardedTenantRedaction, { value: Object.freeze({ read: (id: string) => ({ record: this.records.get(id), operations: this.operations }) }) }); Object.defineProperty(this, MEMORY_ERASED_RECORD_PLACES, { value: () => this.erasedPlaces }); Object.defineProperty(this, Symbol.for("omega.memory.erasureCounts"), { value: () => new Map(memoryHeldErasureCounts.get(this) ?? []) }); Object.defineProperty(this, Symbol.for("omega.memory.tombstoneLayerRecordErase"), { value: (targetId: string) => { noteMemoryHeldErasedIds(this, [targetId]); noteMemoryHeldErasureCount(this, targetId); } }); Object.defineProperty(this, Symbol.for("omega.memory.tombstoneLayerNotifyErase"), { value: (targetId: string) => notifyMemoryErasureListeners(this, targetId) }); Object.defineProperty(this, MEMORY_CONSOLIDATION_RECORD_HOOK, { value: createInMemoryConsolidationRecordHook({ store: this, storeOptions: this.options, records: () => this.records, getEpoch: () => this.mutationEpoch, bumpEpoch: () => { const prev = this.mutationEpoch; this.mutationEpoch = {}; return prev; }, syncIngestSeq: (rec) => { this.nextIngestSeq = Math.max(this.nextIngestSeq, maxRecordIngestSeq([rec])); }, onWrite: (existing, saved, prevEpoch) => { syncPutRecordInStoreBoundedIndex(this, existing, saved, prevEpoch, this.mutationEpoch, this.records); this.embeddingIndex.delete(saved.id); this.gistEmbeddingIndex.delete(saved.id); this.lexicalRecall?.index.remove(saved.id); this.recallPool.remove(saved.id); }, recordOp: (kind, entry) => this.recordOperation(kind, entry) }) }); defineFindLiveProperty(this, (query: MemoryBoundedQueryInternal) => findLiveBoundedFromStore(this, undefined, () => this.records, () => this.mutationEpoch, () => 0, this.tenancy, query)); declareMemoryStoreWriteGate(this, options.writeGate); this.tenancy = resolveMemoryTenancy(options.tenancy); // read once: how a delete for an identity treats organizations; v3 F2: the place book of the erased records
+    Object.defineProperty(this, guardedTenantRedaction, { value: Object.freeze({ read: (id: string) => ({ record: this.records.get(id), operations: this.operations }) }) }); Object.defineProperty(this, MEMORY_ERASED_RECORD_PLACES, { value: () => this.erasedPlaces }); Object.defineProperty(this, Symbol.for("omega.memory.erasureCounts"), { value: () => new Map(memoryHeldErasureCounts.get(this) ?? []) }); Object.defineProperty(this, DREAM_ERASED_IDS_SYMBOL, { value: () => new Set(memoryHeldDreamErased.get(this) ?? []) }); Object.defineProperty(this, Symbol.for("omega.memory.tombstoneLayerRecordErase"), { value: (targetId: string) => { noteMemoryHeldErasedIds(this, [targetId]); noteMemoryHeldErasureCount(this, targetId); } }); Object.defineProperty(this, Symbol.for("omega.memory.tombstoneLayerNotifyErase"), { value: (targetId: string) => notifyMemoryErasureListeners(this, targetId) }); Object.defineProperty(this, MEMORY_CONSOLIDATION_RECORD_HOOK, { value: createInMemoryConsolidationRecordHook({ store: this, storeOptions: this.options, records: () => this.records, getEpoch: () => this.mutationEpoch, bumpEpoch: () => { const prev = this.mutationEpoch; this.mutationEpoch = {}; return prev; }, syncIngestSeq: (rec) => { this.nextIngestSeq = Math.max(this.nextIngestSeq, maxRecordIngestSeq([rec])); }, onWrite: (existing, saved, prevEpoch) => { syncPutRecordInStoreBoundedIndex(this, existing, saved, prevEpoch, this.mutationEpoch, this.records); this.embeddingIndex.delete(saved.id); this.gistEmbeddingIndex.delete(saved.id); this.lexicalRecall?.index.remove(saved.id); this.recallPool.remove(saved.id); }, recordOp: (kind, entry) => this.recordOperation(kind, entry) }) }); defineFindLiveProperty(this, (query: MemoryBoundedQueryInternal) => findLiveBoundedFromStore(this, undefined, () => this.records, () => this.mutationEpoch, () => 0, this.tenancy, query)); declareMemoryStoreWriteGate(this, options.writeGate); this.tenancy = resolveMemoryTenancy(options.tenancy); // read once: how a delete for an identity treats organizations; v3 F2: the place book of the erased records
     const readLog = resolveMemoryReadLog(options); // own data only; ON unless `readLog: false`
     if (readLog !== undefined) this.readLog = new MemoryReadLogRing(readLog.maxEntries);
     // The embedder and the selector: omitted ⇒ the process default (none, unless a composition root installed one). `null` ⇒ off.
@@ -3423,7 +2432,7 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
     if (shouldDeduplicate) {
       const existing = findNormalizedDuplicateRecord(this.records.values(), saved);
       if (existing !== undefined) {
-        const merged = mergeDuplicateMemoryRecord(existing, saved);
+        const joined = mergeDuplicateMemoryRecord(existing, saved), merged = joined !== existing && !dreamMayChange("update", existing, joined, this.records) ? existing : joined;
         if (merged !== existing) {
           const prevEpoch = this.mutationEpoch; this.records.set(merged.id, merged);
           this.mutationEpoch = {}; syncPutRecordInStoreBoundedIndex(this, existing, merged, prevEpoch, this.mutationEpoch, this.records);
@@ -3439,7 +2448,7 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
       }
     }
     saved = withSourceTimeEnvelope(saved, this.options); if (ownDataTrue(this.options, "ingestSeq")) saved = withIngestSeq(saved, ++this.nextIngestSeq);
-    const prevEpoch = this.mutationEpoch, replaced = this.records.get(saved.id); this.records.set(saved.id, saved);
+    if (!dreamMayChange("add", undefined, saved, this.records)) throw dreamSourceChanged(); const prevEpoch = this.mutationEpoch, replaced = this.records.get(saved.id); this.records.set(saved.id, saved);
     this.mutationEpoch = {}; syncPutRecordInStoreBoundedIndex(this, replaced, saved, prevEpoch, this.mutationEpoch, this.records);
     this.embeddingIndex.delete(saved.id);
     this.recordOperation("record.put", {
@@ -3474,7 +2483,7 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
     const changes = memoryRecordUpdatePatch(patch);
     const existing = this.records.get(id);
     if (existing === undefined || !memoryDeleteCallMayDelete(call, existing)) return undefined;
-    const updated = memoryRecordWithUpdate(existing, changes, this.tenancy, this.options);
+    const updated = memoryRecordWithUpdate(existing, changes, this.tenancy, this.options); if (!dreamMayChange("update", existing, updated, this.records)) return undefined;
     const prevEpoch = this.mutationEpoch; this.records.set(id, updated);
     this.mutationEpoch = {}; syncPutRecordInStoreBoundedIndex(this, existing, updated, prevEpoch, this.mutationEpoch, this.records);
     this.embeddingIndex.delete(id);
@@ -3507,7 +2516,7 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
       return undefined;
     }
     const updated = memoryRecordWithTemporalEnvelope(existing, envelope, opts);
-    if (updated === existing) return existing; // Stale-write-loses: no epoch, index or audit mutation.
+    if (updated === existing) return existing; if (!dreamMayChange("update", existing, updated, this.records)) return undefined; // Stale-write-loses: no epoch, index or audit mutation.
     const expected = opts == null ? undefined : ownField(opts, "expectedCurrentEnvelope");
     const actorMetadata = operationActorField(ownActorOption(opts), "metadata");
     const temporalMetadata = expected === undefined && (actorMetadata == null || ownField(actorMetadata, "temporalEnvelopePrecondition") === undefined) ? undefined : {
@@ -3693,7 +2702,7 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
     checkDreamRollbackIds(patch);
     const skipped: string[] = [];
     for (const id of patch.deleteIds) {
-      if (this.records.delete(id)) {
+      if (changedSinceDream(patch, this.records.get(id))) skipped.push(id); else if (this.records.delete(id)) {
         this.embeddingIndex.delete(id);
         this.gistEmbeddingIndex.delete(id);
         this.lexicalRecall?.index.remove(id);
@@ -3712,13 +2721,13 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
       this.lexicalRecall?.index.remove(item.id);
     }
     if (patch.restorePurged.length > 0) {
-      forgetMemoryHeldErasedIds(this, this.erasedPlaces, patch.restorePurged.map((r) => r.id));
+      const erased = new Set(memoryHeldErasedIds(this)), counts = memoryHeldErasureCounts.get(this);
       for (const rec of patch.restorePurged) {
-        if (this.records.has(rec.id)) {
+        if (this.records.has(rec.id) || erasedByOthers(patch, rec.id, erased, counts)) {
           skipped.push(rec.id);
           continue;
         }
-        this.records.set(rec.id, structuredClone(rec));
+        forgetMemoryHeldErasedIds(this, this.erasedPlaces, [rec.id]); this.records.set(rec.id, structuredClone(rec));
         this.embeddingIndex.delete(rec.id);
         this.gistEmbeddingIndex.delete(rec.id);
       }
@@ -3742,7 +2751,7 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
 
   async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {
     const call = memoryAuditedDeleteCall(opts, this.tenancy, id), existing = this.records.get(id); // the options, read once, and the id (S4c round 2), before the read
-    const deleted = memoryDeleteCallMayDelete(call, existing) && this.records.delete(id); const erasedHere = opts?.redactContent === true && (deleted || (existing === undefined && memoryDeleteCallMayDelete(call, undefined))); if (deleted && opts?.redactContent === true) noteErasedRecordPlace(this, existing, true); else if (existing === undefined && opts?.redactContent === true && memoryDeleteCallMayDelete(call, undefined)) noteErasureOwnDeletePlace(this, id, this.operations, () => [...this.records.values(), ...memoryParkedRecords(this)], opts); if (erasedHere) { noteMemoryHeldErasedIds(this, [id]); noteMemoryHeldErasureCount(this, id); } /* v3.8 H4 (fi-security 57657cd9 R3(a)): an erase lists the id, as the file store's delete with redactContent does, so a restore or import refuses it */ /* v3.8 H3 (fi-security 3a107e45 Q2, 28d5a8be): an erase of an id with no live record notes the place its own newest store-written delete gives (single-organization gate), so a later restore scrubs the record's own proven-place copies */ // P1-1: the erased record's place, for the redaction that follows
+    if (dreamOfThisWrite() !== undefined && !(memoryDeleteCallMayDelete(call, existing) && dreamMayChange(opts?.redactContent === true ? "erase" : "purge", existing, undefined, this.records))) return false; const deleted = memoryDeleteCallMayDelete(call, existing) && this.records.delete(id); const erasedHere = opts?.redactContent === true && (deleted || (existing === undefined && memoryDeleteCallMayDelete(call, undefined))); if (deleted && opts?.redactContent === true) noteErasedRecordPlace(this, existing, true); else if (existing === undefined && opts?.redactContent === true && memoryDeleteCallMayDelete(call, undefined)) noteErasureOwnDeletePlace(this, id, this.operations, () => [...this.records.values(), ...memoryParkedRecords(this)], opts); if (erasedHere) { noteMemoryHeldErasedIds(this, [id]); noteMemoryHeldErasureCount(this, id); } /* v3.8 H4 (fi-security 57657cd9 R3(a)): an erase lists the id, as the file store's delete with redactContent does, so a restore or import refuses it */ /* v3.8 H3 (fi-security 3a107e45 Q2, 28d5a8be): an erase of an id with no live record notes the place its own newest store-written delete gives (single-organization gate), so a later restore scrubs the record's own proven-place copies */ // P1-1: the erased record's place, for the redaction that follows
     if (deleted && existing) {
       const prevEpoch = this.mutationEpoch; this.mutationEpoch = {}; removeRecordFromStoreBoundedIndex(this, existing, prevEpoch, this.mutationEpoch, this.records);
       this.embeddingIndex.delete(id);
@@ -4141,7 +3150,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
   readonly tenancy: MemoryTenancy;
   // Side field, never persisted; rebuilt from the loaded records (`MemoryRecallPoolIndex.sync`), so the file is unchanged.
   private readonly recallPool = new MemoryRecallPoolIndex();
-  private readonly recallCandidateLimit: number;
+  private readonly recallCandidateLimit: number; private readonly automaticRecordLimit: number | undefined; private readonly automaticRecordLogText: boolean; private automaticWrite: MemoryRecord | undefined; // the automatic record the change being applied wrote, for the rest of that write
   private lastPool: MemoryRecallPoolStats | undefined;
   /** See {@link InMemoryMemoryStore.lastRecallPool}. */
   lastRecallPool(): MemoryRecallPoolStats | undefined { return this.lastPool; }
@@ -4158,10 +3167,10 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
   private erased = new Map<string, string>(); private erasedPlaces = new Map<string, ErasureIdentity>(); private erasedCounted = new Set<string>(); private erasedCounts = new Map<string, number>(); private dreamErased = new Set<string>(); // v3 F2: the places of the erased ids, written with the document and carried with every state of it; v3.8 H6 (review #18593 N-1): the erased ids a tenant view's erase listed, written with the document (no scrub writes their entries)
 
   constructor(private readonly filePath: string, private readonly options: FileMemoryStoreOptions & MemoryLocalLexicalOptions & MemoryReadLogOptions & MemoryTombstoneRetentionOptions = {}) { validateMemoryTombstoneRetention(options); filePath = pinStoreFilePath(filePath); Object.defineProperty(this, "filePath", { value: filePath, writable: true, enumerable: true, configurable: true }); // the operator-configured root (it may be a symlink) is resolved once, here; every write below is named from this path and checked to lie in it
-    this.recallCandidateLimit = resolveMemoryRecallCandidateLimit(options);
+    this.recallCandidateLimit = resolveMemoryRecallCandidateLimit(options); this.automaticRecordLimit = resolveAutomaticRecordLimit(options); this.automaticRecordLogText = resolveAutomaticRecordLogText(options);
     const readLog = resolveFileMemoryReadLog(options); // own data only; ON unless `readLog: false`; OFF on an encrypted store, where an opt-in throws (end of this file)
     if (readLog !== undefined) this.readLog = new MemoryReadLogSidecar(`${filePath}.reads.jsonl`, readLog.maxEntries, filePath);
-    Object.defineProperty(this, guardedTenantRedaction, { value: Object.freeze({ read: (id: string) => ({ record: this.records.get(id), operations: this.operations }) }) }); registerMemoryAuditVerification(this, (id, copy) => verifyMemoryFileAuditErasure(filePath, id, (raw) => readMemoryDocument(raw, filePath).unreadable.length, () => this.readDocumentJson(), copy)); Object.defineProperty(this, MEMORY_ERASED_RECORD_PLACES, { value: () => this.erasedPlaces }); Object.defineProperty(this, Symbol.for("omega.memory.erasureCounts"), { value: async () => { await this.load(); return new Map(this.erasedCounts); } }); Object.defineProperty(this, DREAM_PURGE_SCOPE_SYMBOL, { value: <T>(work: () => Promise<T>) => runWithFileDreamPurgeScope(this, work) }); Object.defineProperty(this, MEMORY_CONSOLIDATION_RECORD_HOOK, { value: createFileConsolidationRecordHook({ store: this, storeOptions: this.options, load: () => this.load(), flush: (mutator, opts) => this.flush(mutator, opts), records: () => this.records, erased: () => this.erased, getEpoch: () => this.adoptions, recordOp: (kind, entry) => this.recordOperation(kind, entry) }) }); Object.defineProperty(this, MEMORY_WHOLE_STORE_DREAM_ROLLBACK_SYMBOL, { value: (request: FileWholeStoreDreamRollbackRequest) => runFileWholeStoreDreamRollback({ filePath: this.filePath, cipher: this.cipher, prepare: async () => { await this.load().then(() => memoryFileAnchorKey(this.cipher)).catch(() => undefined); }, recordRefusal: async (entry: Parameters<typeof this.recordOperation>[1]) => { await this.load(); await this.flush(() => this.recordOperation("snapshot.restore", entry)); }, mergeAuthoritative: () => this.mergeExternalWrites({ authoritative: true }), currentState: () => ({ records: this.records, blocks: this.blocks, links: this.links, operations: this.operations, erased: this.erased, erasedCounts: this.erasedCounts }), applyBundleInLock: (bundle: MemorySnapshotBundle, restoreOptions: MemorySnapshotRestoreOptions, before: MemoryVersionSnapshot, carried: readonly string[]) => { const published = this.fileState(); this.swapFileState({ records: new Map(published.records), blocks: new Map(published.blocks), links: new Map(published.links), operations: [...published.operations], operationsInMutationOrder: published.operationsInMutationOrder, erased: new Map(published.erased), erasedPlaces: new Map(published.erasedPlaces), erasedCounted: new Set(published.erasedCounted), erasedCounts: new Map(published.erasedCounts), dreamErased: new Set(published.dreamErased), tombstoneAuditIds: new Set(published.tombstoneAuditIds) }); let staged: FileMemoryState; try { this.replaceWithBundle(bundle, restoreOptions, before, false, true); for (const id of carried) if (!this.erased.has(id) && !this.records.has(id)) this.erased.set(id, new Date().toISOString()); for (const record of bundle.records) { this.erased.delete(record.id); this.erasedPlaces.delete(record.id); this.erasedCounted.delete(record.id); this.erasedCounts.delete(record.id); this.dreamErased.delete(record.id); } staged = this.fileState(); } finally { this.swapFileState(published); } const byCreated = <T extends { readonly createdAt: string }>(entries: Iterable<T>) => [...entries].sort((a, b) => a.createdAt.localeCompare(b.createdAt)); const document = { version: 2, records: [...byCreated(staged.records.values())], blocks: [...byCreated(staged.blocks.values())], links: [...byCreated(staged.links.values())], operationsInMutationOrder: staged.operationsInMutationOrder, operations: [...staged.operations], ...(staged.tombstoneAuditIds.size > 0 ? { [MEMORY_FILE_TOMBSTONE_AUDIT_KEY]: [...staged.tombstoneAuditIds] } : {}), ...(staged.erased.size > 0 ? { erased: [...staged.erased].map(([id, at]) => ({ id, at, ...(staged.erasedPlaces.has(id) ? { place: staged.erasedPlaces.get(id) } : {}), ...(staged.erasedCounted.has(id) ? { counted: true } : {}), ...((staged.erasedCounts.get(id) ?? 1) > 1 ? { count: staged.erasedCounts.get(id) } : {}), ...(staged.dreamErased.has(id) ? { dream: true } : {}) })) } : {}) }; const clear = `${JSON.stringify({ ...document, ...restoreCarriedDocumentField(staged.operations), ...loggedOrgsDocumentField(staged.operations) }, null, 2)}\n`; return { staged, serialized: this.cipher.enabled ? this.cipher.seal(clear) : Promise.resolve(clear) }; }, adoptRestored: async (state: FileMemoryState, unreadable: MemoryFileDocument | undefined, serialized: string) => { this.adoptFileState(state); if (unreadable !== undefined) { this.adoptUnreadable(unreadable); } else { this.preservedEntries = EMPTY_PRESERVED_ENTRIES; this.lastLoadReport = { path: this.filePath, unreadable: [] }; } this.loaded = true; this.publications += 1; const adoptions = this.adoptions; const observed = await this.fileStamp(); const publishedStamp = observed === undefined || observed.startsWith(`${Buffer.byteLength(serialized, "utf8")}:`) ? observed : undefined; const stamp = await this.stampForContents(serialized); if (this.adoptions === adoptions) this.writtenStamp = stamp !== undefined && stamp === publishedStamp ? stamp : undefined; } }, request) }); Object.defineProperty(this, Symbol.for("omega.memory.storePath"), { value: filePath }); Object.defineProperty(this, Symbol.for("omega.memory.tombstoneLayerRecordErase"), { value: (targetId: string) => { noteFileErasureCount(this, targetId); } }); Object.defineProperty(this, Symbol.for("omega.memory.tombstoneLayerNotifyErase"), { value: (targetId: string) => notifyMemoryErasureListeners(this, targetId, this.filePath, this) }); defineFindLiveProperty(this, (query: MemoryBoundedQueryInternal) => findLiveBoundedFromStore(this, () => this.load(), () => this.records, () => undefined, () => this.adoptions, this.tenancy, query)); Object.defineProperty(this, MEMORY_ERASURE_COPY_MAC, { value: async () => { const cipher = this.cipher; if (cipher === undefined || !cipher.enabled) return undefined; const key = cipher.resolvedKey ?? await cipher.readyKey(false); return (text: string) => erasureCopyMac(key, text); } }); Object.defineProperty(this, MEMORY_ERASURE_COPY_MAC_NOW, { value: () => { const cipher = this.cipher, key = cipher !== undefined && cipher.enabled ? cipher.resolvedKey : undefined; return key === undefined ? undefined : (text: string) => erasureCopyMac(key, text); } }); /* keyed MAC for the erasure copy rule; none without key material */ this.cipher = new MemoryFileCipher(filePath, memoryFileEncryptionOption(options), memoryFilePlaintextMigrationOption(options)); registerMemoryErasedKeySource(this, async () => { await this.load(); return this.cipher.enabled ? await this.cipher.readyKey(false) : undefined; }); declareMemoryStoreWriteGate(this, options.writeGate); this.tenancy = resolveMemoryTenancy(options.tenancy); // read once: how a delete for an identity treats organizations
+    Object.defineProperty(this, guardedTenantRedaction, { value: Object.freeze({ read: (id: string) => ({ record: this.records.get(id), operations: this.operations }) }) }); registerMemoryAuditVerification(this, (id, copy) => verifyMemoryFileAuditErasure(filePath, id, (raw) => readMemoryDocument(raw, filePath).unreadable.length, () => this.readDocumentJson(), copy)); Object.defineProperty(this, MEMORY_ERASED_RECORD_PLACES, { value: () => this.erasedPlaces }); Object.defineProperty(this, Symbol.for("omega.memory.erasureCounts"), { value: async () => { await this.load(); return new Map(this.erasedCounts); } }); Object.defineProperty(this, DREAM_ERASED_IDS_SYMBOL, { value: async () => { await this.load(); return new Set(this.dreamErased); } }); Object.defineProperty(this, MEMORY_CONSOLIDATION_RECORD_HOOK, { value: createFileConsolidationRecordHook({ store: this, storeOptions: this.options, load: () => this.load(), flush: (mutator, opts) => this.flush(mutator, opts), records: () => this.records, erased: () => this.erased, getEpoch: () => this.adoptions, recordOp: (kind, entry) => this.recordOperation(kind, entry) }) }); Object.defineProperty(this, MEMORY_WHOLE_STORE_DREAM_ROLLBACK_SYMBOL, { value: (request: FileWholeStoreDreamRollbackRequest) => runFileWholeStoreDreamRollback({ filePath: this.filePath, cipher: this.cipher, prepare: async () => { await this.load().then(() => memoryFileAnchorKey(this.cipher)).catch(() => undefined); }, recordRefusal: async (entry: Parameters<typeof this.recordOperation>[1]) => { await this.load(); await this.flush(() => this.recordOperation("snapshot.restore", entry)); }, mergeAuthoritative: () => this.mergeExternalWrites({ authoritative: true }), currentState: () => ({ records: this.records, blocks: this.blocks, links: this.links, operations: this.operations, erased: this.erased, erasedCounts: this.erasedCounts }), applyBundleInLock: (bundle: MemorySnapshotBundle, restoreOptions: MemorySnapshotRestoreOptions, before: MemoryVersionSnapshot, carried: readonly string[]) => { const published = this.fileState(); this.swapFileState({ records: new Map(published.records), blocks: new Map(published.blocks), links: new Map(published.links), operations: [...published.operations], operationsInMutationOrder: published.operationsInMutationOrder, erased: new Map(published.erased), erasedPlaces: new Map(published.erasedPlaces), erasedCounted: new Set(published.erasedCounted), erasedCounts: new Map(published.erasedCounts), dreamErased: new Set(published.dreamErased), tombstoneAuditIds: new Set(published.tombstoneAuditIds) }); let staged: FileMemoryState; try { this.replaceWithBundle(bundle, restoreOptions, before, false, true); for (const id of carried) if (!this.erased.has(id) && !this.records.has(id)) this.erased.set(id, new Date().toISOString()); for (const record of bundle.records) { this.erased.delete(record.id); this.erasedPlaces.delete(record.id); this.erasedCounted.delete(record.id); this.erasedCounts.delete(record.id); this.dreamErased.delete(record.id); } staged = this.fileState(); } finally { this.swapFileState(published); } const byCreated = <T extends { readonly createdAt: string }>(entries: Iterable<T>) => [...entries].sort((a, b) => a.createdAt.localeCompare(b.createdAt)); const document = { version: 2, records: [...byCreated(staged.records.values())], blocks: [...byCreated(staged.blocks.values())], links: [...byCreated(staged.links.values())], operationsInMutationOrder: staged.operationsInMutationOrder, operations: [...staged.operations], ...(staged.tombstoneAuditIds.size > 0 ? { [MEMORY_FILE_TOMBSTONE_AUDIT_KEY]: [...staged.tombstoneAuditIds] } : {}), ...(staged.erased.size > 0 ? { erased: [...staged.erased].map(([id, at]) => ({ id, at, ...(staged.erasedPlaces.has(id) ? { place: staged.erasedPlaces.get(id) } : {}), ...(staged.erasedCounted.has(id) ? { counted: true } : {}), ...((staged.erasedCounts.get(id) ?? 1) > 1 ? { count: staged.erasedCounts.get(id) } : {}), ...(staged.dreamErased.has(id) ? { dream: true } : {}) })) } : {}) }; const clear = `${JSON.stringify({ ...document, ...restoreCarriedDocumentField(staged.operations), ...loggedOrgsDocumentField(staged.operations) }, null, 2)}\n`; return { staged, serialized: this.cipher.enabled ? this.cipher.seal(clear) : Promise.resolve(clear) }; }, adoptRestored: async (state: FileMemoryState, unreadable: MemoryFileDocument | undefined, serialized: string) => { this.adoptFileState(state); if (unreadable !== undefined) { this.adoptUnreadable(unreadable); } else { this.preservedEntries = EMPTY_PRESERVED_ENTRIES; this.lastLoadReport = { path: this.filePath, unreadable: [] }; } this.loaded = true; this.publications += 1; const adoptions = this.adoptions; const observed = await this.fileStamp(); const publishedStamp = observed === undefined || observed.startsWith(`${Buffer.byteLength(serialized, "utf8")}:`) ? observed : undefined; const stamp = await this.stampForContents(serialized); if (this.adoptions === adoptions) this.writtenStamp = stamp !== undefined && stamp === publishedStamp ? stamp : undefined; } }, request) }); Object.defineProperty(this, Symbol.for("omega.memory.storePath"), { value: filePath }); Object.defineProperty(this, Symbol.for("omega.memory.tombstoneLayerRecordErase"), { value: (targetId: string) => { noteFileErasureCount(this, targetId); } }); Object.defineProperty(this, Symbol.for("omega.memory.tombstoneLayerNotifyErase"), { value: (targetId: string) => notifyMemoryErasureListeners(this, targetId, this.filePath, this) }); defineFindLiveProperty(this, (query: MemoryBoundedQueryInternal) => findLiveBoundedFromStore(this, () => this.load(), () => this.records, () => undefined, () => this.adoptions, this.tenancy, query)); Object.defineProperty(this, MEMORY_ERASURE_COPY_MAC, { value: async () => { const cipher = this.cipher; if (cipher === undefined || !cipher.enabled) return undefined; const key = cipher.resolvedKey ?? await cipher.readyKey(false); return (text: string) => erasureCopyMac(key, text); } }); Object.defineProperty(this, MEMORY_ERASURE_COPY_MAC_NOW, { value: () => { const cipher = this.cipher, key = cipher !== undefined && cipher.enabled ? cipher.resolvedKey : undefined; return key === undefined ? undefined : (text: string) => erasureCopyMac(key, text); } }); /* keyed MAC for the erasure copy rule; none without key material */ this.cipher = new MemoryFileCipher(filePath, memoryFileEncryptionOption(options), memoryFilePlaintextMigrationOption(options)); registerMemoryErasedKeySource(this, async () => { await this.load(); return this.cipher.enabled ? await this.cipher.readyKey(false) : undefined; }); declareMemoryStoreWriteGate(this, options.writeGate); this.tenancy = resolveMemoryTenancy(options.tenancy); // read once: how a delete for an identity treats organizations
     // The embedder and the selector: omitted ⇒ the process default (none, unless a composition root installed one). `null` ⇒ off.
     const embedder = resolveStoreEmbedder(options.embedder);
     if (embedder !== undefined) {
@@ -4212,7 +3221,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
       if (shouldDeduplicate) {
         const existing = findNormalizedDuplicateRecord(this.records.values(), saved);
         if (existing !== undefined) {
-          const merged = mergeDuplicateMemoryRecord(existing, saved);
+          const joined = mergeDuplicateMemoryRecord(existing, saved), merged = joined !== existing && !dreamMayChange("update", existing, joined, this.records) ? existing : joined;
           if (merged !== existing) {
             this.records.set(merged.id, merged);
             this.recordOperation("record.update", {
@@ -4227,12 +3236,12 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
         }
       }
       saved = withSourceTimeEnvelope(saved, this.options); if (ownDataTrue(this.options, "ingestSeq")) saved = withIngestSeq(saved, ++this.nextIngestSeq);
-      this.records.set(saved.id, saved);
+      if (!dreamMayChange("add", undefined, saved, this.records)) throw dreamSourceChanged(); this.records.set(saved.id, saved); const automatic = !this.automaticRecordLogText && isAutomaticMemoryRecord(saved);
       this.recordOperation("record.put", {
         ...ownActorOption(opts), // the options' own actor: an inherited one never names the writer
         memoryId: saved.id, loggedOrg: memoryLoggedOrg(saved),
-        after: memoryRecordToJson(saved)
-      });
+        after: automatic ? automaticRecordLogImage(memoryRecordToJson(saved)) : memoryRecordToJson(saved)
+      }); if (automatic && this.automaticRecordLimit !== undefined) this.automaticWrite = saved; // the same write removes the oldest past the limit (automatic-records.ts)
     }, opts);
     const result = deduplicated ?? saved;
     boundedIndexByStore.delete(this);
@@ -4245,7 +3254,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     await this.load();
     await this.flush(() => {
       for (const id of patch.deleteIds) {
-        if (this.records.delete(id)) {
+        if (changedSinceDream(patch, this.records.get(id))) skipped.push(id); else if (this.records.delete(id)) {
           this.recallPool.remove(id);
         }
       }
@@ -4258,7 +3267,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
         this.records.set(item.id, structuredClone(item.before));
       }
       for (const rec of patch.restorePurged) {
-        if (this.records.has(rec.id)) {
+        if (this.records.has(rec.id) || erasedByOthers(patch, rec.id, this.erased, this.erasedCounts)) {
           skipped.push(rec.id);
           continue;
         }
@@ -4309,7 +3318,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     await this.flush(() => {
       const current = this.records.get(id);
       if (current === undefined || !memoryDeleteCallMayDelete(call, current)) return;
-      const next = memoryRecordWithUpdate(current, changes, this.tenancy, this.options);
+      const next = memoryRecordWithUpdate(current, changes, this.tenancy, this.options); if (!dreamMayChange("update", current, next, this.records)) return;
       this.records.set(id, next);
       this.recordOperation("record.update", {
         ...(call.actor === undefined ? {} : { actor: call.actor }),
@@ -4358,7 +3367,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
         if (current === undefined) throw noWrite;
         const next = memoryRecordWithTemporalEnvelope(current, envelope, opts);
         updated = next;
-        if (next === current) throw noWrite;
+        if (next === current) throw noWrite; if (!dreamMayChange("update", current, next, this.records)) { updated = undefined; throw noWrite; }
         const expected = opts == null ? undefined : ownField(opts, "expectedCurrentEnvelope");
         const actorMetadata = operationActorField(ownActorOption(opts), "metadata");
         const temporalMetadata = expected === undefined && (actorMetadata == null || ownField(actorMetadata, "temporalEnvelopePrecondition") === undefined) ? undefined : {
@@ -4593,7 +3602,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     const lockTimeoutMs = opts?.lockTimeoutMs;
     const writeOptions = Object.freeze({ ...(signal === undefined ? {} : { signal }),
       ...(lockTimeoutMs === undefined ? {} : { lockTimeoutMs }) });
-    await this.load(); if (!memoryDeleteCallMayDelete(call, this.records.get(id))) return false; // an identity-scoped call stops here alike for an absent id and another tenant's, with no lock taken
+    await this.load(); if (!memoryDeleteCallMayDelete(call, this.records.get(id)) || (dreamOfThisWrite() !== undefined && !this.records.has(id))) return false; // an identity-scoped call stops here alike for an absent id and another tenant's, with no lock taken
     if (!this.records.has(id) && !redactContent) { // an unscoped erase of an id with no live record (deleted earlier) goes on to the lock and tombstones it or records a repeat erasure, so backups and dream receipts stay scrubbed
       return false;
     } if (!this.records.has(id) && this.erased.has(id) && !this.dreamErased.has(id)) { noteFileErasureCount(this, id); await notifyMemoryErasureListeners(this, id, this.filePath, this); return false; }
@@ -4601,7 +3610,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     // one id at once both saw it in their cache, and both used to report `true`; now only the one that removed it says so.
     let deleted = false, erasedHere = false;
     await this.flush(() => {
-      const existing = this.records.get(id);
+      const existing = this.records.get(id); if (!dreamMayChange(redactContent ? "erase" : "purge", existing, undefined, this.records)) return;
       if (existing === undefined || !memoryDeleteCallMayDelete(call, existing)) {
         if (existing === undefined && redactContent && memoryDeleteCallMayDelete(call, undefined)) { if (!this.erased.has(id)) { noteErasureOwnDeletePlace(this, id, this.operations, () => [...this.records.values(), ...memoryParkedRecords(this)], opts); tombstoneAbsentIdInLock(this, id, call); } noteFileErasureCount(this, id); erasedHere = true; } return; /* v3.8 H3 (3a107e45 Q2): the own-delete place, noted before the tombstone */ // decided on the merged document: an id that is gone (another writer may have deleted it meanwhile) is tombstoned or counted for a call that may erase any record
       }
@@ -5079,7 +4088,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     apply: () => void,
     options: { readonly replaceDocument?: boolean; readonly readFirst?: boolean; readonly signal?: AbortSignal; readonly lockTimeoutMs?: number }
   ): Promise<{ readonly serialized: string | undefined; readonly adoptions: number; readonly publishedStamp: string | undefined }> {
-    let staged: FileMemoryState | undefined;
+    let staged: FileMemoryState | undefined, automatic: MemoryRecord | undefined;
     let serialized: string | undefined;
     const replaceDocument = ownField(options, "replaceDocument"), readFirst = ownField(options, "readFirst");
     const signal = ownField(options, "signal"), lockTimeoutMs = ownField(options, "lockTimeoutMs");
@@ -5089,18 +4098,18 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
       if (replaceDocument !== true || readFirst === true) {
         await this.mergeExternalWrites({ authoritative: true });
       }
-      // From here to the end of `build` nothing awaits: the drafts exist only inside this synchronous span,
+      // From here until `published` is back in place nothing awaits: the drafts are in place only inside this synchronous span,
       // so no read on this instance can observe them. A change that must be checked against the merged
       // document (a portable import refusing an id already on disk) throws here, and nothing is published.
       const published = this.fileState();
       this.swapFileState({ records: new Map(published.records), blocks: new Map(published.blocks), links: new Map(published.links), operations: [...published.operations], operationsInMutationOrder: published.operationsInMutationOrder, erased: new Map(published.erased), erasedPlaces: new Map(published.erasedPlaces), erasedCounted: new Set(published.erasedCounted), erasedCounts: new Map(published.erasedCounts), dreamErased: new Set(published.dreamErased), tombstoneAuditIds: new Set(published.tombstoneAuditIds) });
       try {
         apply();
-        staged = this.fileState();
+        staged = this.fileState(); automatic = this.automaticWrite;
       } finally {
-        this.swapFileState(published);
+        this.automaticWrite = undefined; this.swapFileState(published);
       }
-      // A restore replaces the document, unreadable entries included; every other write keeps them.
+      if (automatic) staged = await this.withoutSurplusAutomaticRecords(staged, automatic); /* Then: a restore replaces the document, unreadable entries included; every other write keeps them. */
       const preserved = replaceDocument === true ? EMPTY_PRESERVED_ENTRIES : this.preservedEntries;
       const byCreated = <T extends { readonly createdAt: string }>(entries: Iterable<T>) => [...entries].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
       const document = {
@@ -5114,7 +4123,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
         // The tombstone list rides with the store; the key is absent until something was erased, so a store that never erased writes the same bytes as before.
         ...(staged.erased.size > 0 ? { erased: [...staged.erased].map(([id, at]) => ({ id, at, ...(staged!.erasedPlaces.has(id) ? { place: staged!.erasedPlaces.get(id) } : {}), ...(staged!.erasedCounted.has(id) ? { counted: true } : {}), ...((staged!.erasedCounts.get(id) ?? 1) > 1 ? { count: staged!.erasedCounts.get(id) } : {}), ...(staged!.dreamErased.has(id) ? { dream: true } : {}) })) } : {})
       };
-      const clear = `${JSON.stringify({ ...document, ...restoreCarriedDocumentField(staged.operations), ...loggedOrgsDocumentField(staged.operations) }, null, 2)}\n`; // v3.8f (V4): the ids of the entries a restore carried in, in the same write as the log
+      const clear = `${JSON.stringify({ ...document, ...restoreCarriedDocumentField(staged.operations), ...loggedOrgsDocumentField(staged.operations) }, null, this.cipher.enabled ? 0 : 2)}\n`; // v3.8f (V4): the ids of the entries a restore carried in, in the same write as the log
       serialized = this.cipher.enabled ? await this.cipher.seal(clear) : clear; // sealed at rest unless the store opted out
       return serialized;
     }, Object.freeze(ownCopy({
@@ -5223,7 +4232,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
       return undefined;
     }
   }
-  /** S4c round 2: see {@link InMemoryMemoryStore.rewriteHeldTenantIds}; checked before the file is read, rewritten inside the write lock. */ async rewriteHeldTenantIds(id: string, targets: MemoryHeldTenantIdTargets, options: MemoryHeldTenantIdRewriteOptions & FileMemoryStoreWriteOptions): Promise<MemoryRecord> { checkMemoryHeldTenantIdRewrite(id, targets, options); await this.load(); let written: MemoryRecord | undefined; await this.flush(() => { const { record, entry } = memoryHeldTenantIdRewrite(this.records, id, targets, options, memoryRecordToJson); this.records.set(record.id, record); this.recordOperation("record.put", entry); written = record; }, options); return written!; }
+  /** S4c round 2: see {@link InMemoryMemoryStore.rewriteHeldTenantIds}; checked before the file is read, rewritten inside the write lock. */ async rewriteHeldTenantIds(id: string, targets: MemoryHeldTenantIdTargets, options: MemoryHeldTenantIdRewriteOptions & FileMemoryStoreWriteOptions): Promise<MemoryRecord> { checkMemoryHeldTenantIdRewrite(id, targets, options); await this.load(); let written: MemoryRecord | undefined; await this.flush(() => { const { record, entry } = memoryHeldTenantIdRewrite(this.records, id, targets, options, memoryRecordToJson); this.records.set(record.id, record); this.recordOperation("record.put", entry); written = record; }, options); return written!; } /* Before a write is published: its draft without the oldest automatic records past the limit and their log entries (automatic-records.ts). Their copies outside the document go first, because no later erase can name a record that is gone; if one cannot be cleaned, the records stay until a later write can. */ private async withoutSurplusAutomaticRecords(draft: FileMemoryState, saved: MemoryRecord): Promise<FileMemoryState> { const surplus = surplusAutomaticRecords(saved, this.automaticRecordLimit!, { records: draft.records.values(), links: draft.links.values(), operations: draft.operations }); if (surplus.size === 0 || !(await forgetSurplusCopies(this, this.filePath, surplus, this.readLog))) return draft; for (const id of surplus) { draft.records.delete(id); this.recallPool.remove(id); forgetMemorySelections(this.selectionCacheHandle, id); } return { ...draft, operations: logWithoutRecords(draft.operations, surplus) }; }
   private recordOperation(
     kind: MemoryOperationKind,
     input: {
@@ -5426,7 +4435,7 @@ export class FileMemoryConsolidationReceiptStore implements MemoryConsolidationR
   private loaded = false;
   private receipts = new Map<string, MemoryConsolidationReceipt>();
 
-  constructor(private readonly filePath: string) {}
+  private readonly file: PinnedStoreFile; constructor(filePath: string) { this.file = new PinnedStoreFile(filePath); } // read and written only in the directory it was opened in
 
   /**
    * Saves one receipt. Saves on one instance run one at a time, and a read never replaces what a save is about
@@ -5487,7 +4496,7 @@ export class FileMemoryConsolidationReceiptStore implements MemoryConsolidationR
       return;
     }
     try {
-      const raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const raw = JSON.parse(await this.file.readText()) as unknown;
       const receipts = Array.isArray(raw)
         ? raw
         : isJsonObject(raw) && Array.isArray(raw.memoryConsolidationReceipts)
@@ -5510,22 +4519,22 @@ export class FileMemoryConsolidationReceiptStore implements MemoryConsolidationR
    * exclusive lock, and re-reads what is on disk inside it so a concurrent writer's receipts survive.
    */
   private async flush(): Promise<void> {
-    await mkdir(path.dirname(this.filePath), { recursive: true, mode: 0o700 });
-    await writeFileExclusively(this.filePath, async () => {
+    await mkdir(this.file.directory.directory, { recursive: true, mode: 0o700 });
+    await writeFileExclusively(this.file.path, async () => {
       await this.mergeExternalReceipts();
       const payload = {
         version: 1,
         memoryConsolidationReceipts: sortedMemoryConsolidationReceipts(Array.from(this.receipts.values())).map(memoryConsolidationReceiptToJson)
       };
       return `${JSON.stringify(payload, null, 2)}\n`;
-    });
+    }, this.file.directory.writeOptions());
   }
 
   /** Adopt receipts another writer added since this instance loaded. Receipts are append-only. */
   private async mergeExternalReceipts(): Promise<void> {
     let raw: unknown;
     try {
-      raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      raw = JSON.parse(await this.file.readText()) as unknown;
     } catch (error) {
       if (!isMissingFileError(error)) {
         throw error;
@@ -5572,7 +4581,7 @@ export class FileMemoryConsolidationRollbackApplyStore implements MemoryConsolid
   private loaded = false;
   private results = new Map<string, MemoryConsolidationRollbackApplyResult>();
 
-  constructor(private readonly filePath: string) {}
+  private readonly file: PinnedStoreFile; constructor(filePath: string) { this.file = new PinnedStoreFile(filePath); } // read and written only in the directory it was opened in
 
   /** Saves one result as {@link FileMemoryConsolidationReceiptStore.save} saves a receipt: one at a time, and a read returns what is on disk. */
   async save(result: MemoryConsolidationRollbackApplyResult): Promise<MemoryConsolidationRollbackApplyResult> {
@@ -5629,7 +4638,7 @@ export class FileMemoryConsolidationRollbackApplyStore implements MemoryConsolid
       return;
     }
     try {
-      const raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const raw = JSON.parse(await this.file.readText()) as unknown;
       const results = Array.isArray(raw)
         ? raw
         : isJsonObject(raw) && Array.isArray(raw.memoryConsolidationRollbackApplications)
@@ -5646,8 +4655,8 @@ export class FileMemoryConsolidationRollbackApplyStore implements MemoryConsolid
 
   /** D3 RESIDUAL (closed 2026-07-28) — see {@link FileMemoryConsolidationReceiptStore.flush}. */
   private async flush(): Promise<void> {
-    await mkdir(path.dirname(this.filePath), { recursive: true, mode: 0o700 });
-    await writeFileExclusively(this.filePath, async () => {
+    await mkdir(this.file.directory.directory, { recursive: true, mode: 0o700 });
+    await writeFileExclusively(this.file.path, async () => {
       await this.mergeExternalResults();
       const payload = {
         version: 1,
@@ -5655,14 +4664,14 @@ export class FileMemoryConsolidationRollbackApplyStore implements MemoryConsolid
           .map(memoryConsolidationRollbackApplyResultToJson)
       };
       return `${JSON.stringify(payload, null, 2)}\n`;
-    });
+    }, this.file.directory.writeOptions());
   }
 
   /** Adopt rollback applications another writer added since this instance loaded. Append-only. */
   private async mergeExternalResults(): Promise<void> {
     let raw: unknown;
     try {
-      raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      raw = JSON.parse(await this.file.readText()) as unknown;
     } catch (error) {
       if (!isMissingFileError(error)) {
         throw error;
@@ -16953,10 +15962,10 @@ const NO_WRITE_GATE = Object.freeze({ writeGate: false as const });
 
 // Encryption at rest (known issue "The file store keeps clear text"); at the end so no line above moves.
 import { MemoryFileCipher, memoryFileEncryptionOption, memoryFilePlaintextMigrationOption, type FileMemoryEncryption } from "./memory-file-encryption.js";
-export { MEMORY_FILE_KEY_ENV, MemoryFileCipher, MemoryFileKeyError, isSealedMemoryFile, type FileMemoryEncryption, type FileMemoryEncryptionKeySource } from "./memory-file-encryption.js";
+import { dreamMayChange, dreamOfThisWrite } from "../dreaming/dream-write.js"; import { automaticRecordLogImage, forgetSurplusCopies, isAutomaticMemoryRecord, logWithoutRecords, resolveAutomaticRecordLimit, resolveAutomaticRecordLogText, surplusAutomaticRecords, type MemoryAutomaticRecordOptions } from "./automatic-records.js"; export type { MemoryAutomaticRecordOptions } from "./automatic-records.js"; export { MEMORY_FILE_KEY_ENV, MemoryFileCipher, MemoryFileKeyError, isSealedMemoryFile, type FileMemoryEncryption, type FileMemoryEncryptionKeySource } from "./memory-file-encryption.js";
 
 /** Options for {@link FileMemoryStore}: the shared store options plus how the file is protected at rest. */
-export interface FileMemoryStoreOptions extends MemoryStoreEmbeddingOptions {
+export interface FileMemoryStoreOptions extends MemoryStoreEmbeddingOptions, MemoryAutomaticRecordOptions {
   /**
    * Encryption at rest. The document is sealed with AES-256-GCM unless this is `false`. The key comes from
    * `{ key }`, `{ keyFile }`, the `OMEGA_MEMORY_FILE_KEY` environment variable, or, by default, a keyfile
@@ -18328,7 +17337,7 @@ const MEMORY_READ_LOG_ENCRYPTED_STORE_MESSAGE =
  * Escapes closing XML/HTML tags, model control markers, newlines, bidi/format controls, and quote
  * lookalikes so recalled memory content cannot break out of its data fence or forge system/section lines.
  */
-const MEMORY_ROW_NEEDS_FENCE = /[\r\n\u0000-\u001f\u007f-\u009f\u2028\u2029\p{Bidi_Control}\p{Default_Ignorable_Code_Point}\p{Cf}]|<\/|<\|[^>]*\|>|\[\/?INST\]|<<\/?SYS>>|```/u;
+const MEMORY_ROW_NEEDS_FENCE = /[\r\n\u0000-\u001f\u007f-\u009f\u2028\u2029\p{Bidi_Control}\p{Default_Ignorable_Code_Point}\p{Cf}]|<\/|\[\/?INST\]|<<\/?SYS>>|```/u;
 
 export function fenceUntrustedMemoryData(text: string): string {
   return fencedJsonString(text)
@@ -18340,7 +17349,7 @@ export function fenceUntrustedMemoryData(text: string): string {
 }
 
 function fenceMemoryRowContent(content: string): string {
-  return MEMORY_ROW_NEEDS_FENCE.test(content) ? fenceUntrustedMemoryData(content) : content;
+  return MEMORY_ROW_NEEDS_FENCE.test(content) || holdsControlMarker(content) ? fenceUntrustedMemoryData(content) : content;
 }
 
 /**
@@ -18461,18 +17470,19 @@ const memoryHeldErasureCounts = new WeakMap<object, Map<string, number>>();
 const MEMORY_ERASURE_LISTENERS_SYMBOL = Symbol.for("omega.memory.erasureListeners");
 const MEMORY_FILE_ERASURE_SCRUBBERS_SYMBOL = Symbol.for("omega.memory.fileErasureScrubbers");
 const MEMORY_PATH_RECEIPT_SCRUBBERS_SYMBOL = Symbol.for("omega.memory.pathReceiptScrubbers");
-const DREAM_PURGE_SCOPE_SYMBOL = Symbol.for("omega.memory.dreamPurgeScope");
-const fileDreamPurgeDepth = new WeakMap<FileMemoryStore, number>();
+/** The ids a dream erased and nobody has erased since: only those may a rollback of the dream take off the erased list. */
+const DREAM_ERASED_IDS_SYMBOL = Symbol.for("omega.memory.dreamErasedIds");
+const memoryHeldDreamErased = new WeakMap<object, Set<string>>();
 
-async function runWithFileDreamPurgeScope<T>(store: FileMemoryStore, work: () => Promise<T>): Promise<T> {
-  fileDreamPurgeDepth.set(store, (fileDreamPurgeDepth.get(store) ?? 0) + 1);
-  try {
-    return await work();
-  } finally {
-    const depth = (fileDreamPurgeDepth.get(store) ?? 1) - 1;
-    if (depth <= 0) fileDreamPurgeDepth.delete(store);
-    else fileDreamPurgeDepth.set(store, depth);
-  }
+/** Whether `current` is no longer what the dream left; a receipt that does not say what it left never answers yes. */
+function changedSinceDream(patch: DreamRollbackStorePatch, current: MemoryRecord | undefined): boolean {
+  if (current === undefined || patch.deleteAfterSha256 === undefined) return false;
+  const left = ownField(patch.deleteAfterSha256, current.id);
+  return left !== undefined && canonicalRecordSha256ForRollback(current) !== left;
+}
+
+function dreamSourceChanged(): Error {
+  return new Error("A memory this one is made from has changed since the dream read it.");
 }
 
 /** Increment the content-free erasure counter for `id` on an in-memory store. */
@@ -18480,6 +17490,9 @@ function noteMemoryHeldErasureCount(store: object, id: string): void {
   let counts = memoryHeldErasureCounts.get(store);
   if (counts === undefined) memoryHeldErasureCounts.set(store, counts = new Map());
   counts.set(id, (counts.get(id) ?? 0) + 1);
+  const byDreams = memoryHeldDreamErased.get(store) ?? new Set<string>();
+  if (dreamOfThisWrite() !== undefined) memoryHeldDreamErased.set(store, byDreams.add(id));
+  else byDreams.delete(id);
 }
 
 /** Record any previously unlisted absent ids onto `store` and increment their erasure counts once each. */
@@ -18498,7 +17511,7 @@ function noteNewlyErasedInMemoryStore(store: object, ids: readonly string[]): st
 /** Increment the content-free erasure counter and track dream-initiated erases needing durable repeat detection. */
 function noteFileErasureCount(store: FileMemoryStore, id: string): void {
   store["erasedCounts"].set(id, (store["erasedCounts"].get(id) ?? 0) + 1);
-  if ((fileDreamPurgeDepth.get(store) ?? 0) > 0) store["dreamErased"].add(id);
+  if (dreamOfThisWrite() !== undefined) store["dreamErased"].add(id);
   else store["dreamErased"].delete(id);
 }
 
@@ -19489,61 +18502,34 @@ async function applySingleRecordConsolidationCandidateIfCurrent(
   }
   return await target.hook.applyRecordCas(expectedRecord, nextRecord, options);
 }
-
-/** Runs a removal once: `false` when it was refused, which Windows does while another program (a scanner, a backup) has the file open. */
-async function removedUnlessRefused(remove: () => Promise<void>): Promise<boolean> {
-  try { await remove(); return true; }
-  catch (cause) {
-    const code = (cause as NodeJS.ErrnoException).code ?? "";
-    if (code === "ENOENT") return true;
-    if (["EPERM", "EACCES", "EBUSY"].includes(code)) return false;
-    throw cause;
-  }
+import { PinnedStoreFile } from "../pinned-store-file.js"; import { HeldStoreDirectory } from "../store-file-write.js"; import { removeEmptyLease } from "../memory-dispatch-empty-lease.js";
+/** Whether the text holds a model control marker: `<|`, then any characters but `>`, then `|>`. */
+function holdsControlMarker(content: string): boolean {
+  return content.split(">").slice(0, -1).some((part) => part.endsWith("|") && part.slice(0, -1).includes("<|"));
+}
+const memoryDispatchOwner = (domain: string | undefined): string => `omega-memory-dispatch-v1-${domain ?? "unknown"}-${process.pid}-${randomUUID()}`;
+/** How long a claim that names no process, as earlier releases made them, is watched before it is taken for a leftover. Its maker needs it for an instant. */
+const UNNAMED_REAP_CLAIM_MS = 2_000;
+const unnamedReapClaims = new Map<string, number>();
+/** `rmdir` cannot remove a claim that names its maker, so one made here meanwhile is safe. */
+async function removeUnnamedReapClaim(claim: string): Promise<boolean> {
+  const name = path.basename(claim), first = unnamedReapClaims.get(name), now = performance.now();
+  if (first === undefined) unnamedReapClaims.set(name, now);
+  if (first === undefined || now - first < UNNAMED_REAP_CLAIM_MS) return false;
+  unnamedReapClaims.delete(name);
+  try { return await removedUnlessRefused(() => rmdir(claim)); }
+  catch (cause) { if ((cause as NodeJS.ErrnoException).code === "ENOTDIR") return true; throw cause; }
+}
+/** Whether somebody other than the dream that is undone has erased `id`, before or after it. Asked under the store's lock: an erase counts up to the write. */
+function erasedByOthers(patch: DreamRollbackStorePatch, id: string, erased: { has(id: string): boolean }, counts: ReadonlyMap<string, number> | undefined): boolean {
+  if (!erased.has(id)) return false;
+  const ofDream = patch.erasuresOfDream === undefined ? undefined : ownField(patch.erasuresOfDream, id);
+  return ofDream === undefined || ofDream !== (counts?.get(id) ?? 0);
 }
 
-/** Removes `owner`'s lease, never another's. `false` when it may still be there because it could not be read or removed. */
-async function removeMemoryDispatchLease(lock: string, owner: string): Promise<boolean> {
-  let holder: string;
-  try { holder = await readMemoryDispatchOwner(lock); }
-  catch (cause) { if ((cause as NodeJS.ErrnoException).code === "ENOENT") return true; throw cause; }
-  if (holder !== owner) return holder !== "";
-  return await removedUnlessRefused(() => unlink(lock));
+async function releaseReapClaim(claim: string): Promise<void> {
+  for (let tries = 200; !(await removedUnlessRefused(() => unlink(claim))) && tries > 0; tries -= 1) await waitForMemoryDispatchTurn(10);
 }
 
-/** Leases whose turn is over but whose removal was refused, by lock path. Whoever deletes the entry here holds that lease. */
-const LEFT_MEMORY_DISPATCH_LEASES = new Map<string, { readonly owner: string }>();
-
-/** Takes a lease that this process has finished with but could not remove; the text of its owner, or `undefined`. */
-async function takeBackMemoryDispatchLease(lock: string): Promise<string | undefined> {
-  const left = LEFT_MEMORY_DISPATCH_LEASES.get(lock);
-  if (left === undefined) return undefined;
-  const holder = await readMemoryDispatchOwner(lock).catch(() => "");
-  // Checked and taken in one step after the read: the entry is gone when the background removal has the lease.
-  return holder === left.owner && LEFT_MEMORY_DISPATCH_LEASES.get(lock) === left && LEFT_MEMORY_DISPATCH_LEASES.delete(lock) ? holder : undefined;
-}
-
-/**
- * Ends a turn. A refused removal never fails or holds up the finished save for long: after `patienceMs` the lease is left to
- * the next turn of this process, and removed in the background as soon as that is allowed, so other processes get theirs.
- */
-async function releaseMemoryDispatchTurn(lock: string, owner: string, patienceMs: number): Promise<void> {
-  const deadline = performance.now() + patienceMs;
-  while (!(await removeMemoryDispatchLease(lock, owner))) {
-    if (performance.now() < deadline) { await waitForMemoryDispatchTurn(10); continue; }
-    const left = { owner };
-    LEFT_MEMORY_DISPATCH_LEASES.set(lock, left);
-    void removeLeftMemoryDispatchLease(lock, left).catch(() => undefined);
-    return;
-  }
-}
-
-/** Ends when the lease is gone or a later turn took it back. Never keeps the process alive. */
-async function removeLeftMemoryDispatchLease(lock: string, left: { readonly owner: string }): Promise<void> {
-  for (;;) {
-    await waitForMemoryDispatchTurn(250, undefined, ownCopy({ ref: false }));
-    if (LEFT_MEMORY_DISPATCH_LEASES.get(lock) !== left) return;
-    LEFT_MEMORY_DISPATCH_LEASES.delete(lock);
-    if (await removeMemoryDispatchLease(lock, left.owner)) return;
-    LEFT_MEMORY_DISPATCH_LEASES.set(lock, left);
-  }
-}
+const removeEmptyDispatchLease = (lock: string, domain: string | undefined, held: string): Promise<boolean | undefined> =>
+  removeEmptyLease(held, held === lock ? 10_000 : UNNAMED_REAP_CLAIM_MS, (claim) => takeMemoryDispatchLease(memoryDispatchOwner(domain), claim), (claim) => reapDeadMemoryDispatchOwner(lock, domain, claim), releaseReapClaim);

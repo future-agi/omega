@@ -20,15 +20,19 @@
  *     saved workflows (`loadSavedWorkflows`), forged tools (`readChatForgedToolNames`) and the scheduled-task store
  *     (`resolveScheduledTaskStorePath`). The agent and workflow loaders read nothing in a folder that runs reduced, so
  *     there the group says so instead of naming them.
+ *   - models and providers: the project's `.omega/models.json` (`projectProviderEntries`, model-registry-overlay.ts). Listed
+ *     first, only when the file exists, and every provider in full with where it connects and the variables it sends.
  *   - instruction files also name the project chat config's `setup.projectInstructions`, which the prompt builder adds.
  *
  * The inventory holds names and paths only. No file content, no MCP command, argument, header or env value, and no
  * rule pattern leaves this module. Each name is cut to printable characters before it reaches a terminal, since a
  * folder or server name is text the repository chose.
  */
+import { loadModelRegistry } from "../connect/model-registry-overlay.js";
+import { PROJECT_PROVIDER_UNCONFIRMED, projectProviderEntries, projectProviderLine, unconfirmedProjectProviders, type ProjectProviderEntry } from "../connect/project-provider-boundary.js";
 import { existsSync, lstatSync, realpathSync } from "node:fs";
 import path from "node:path";
-import { approvalRulesPath, loadApprovalRules } from "./approval-rules.js";
+import { approvalRulesPath, loadApprovalRules, type ApprovalRulesSnapshot } from "./approval-rules.js";
 import { pickChatConfig, projectChatConfigPath, readJsonFileSafely, type ChatConfig } from "./config.js";
 import { discoverInstructionFiles } from "./project-instructions.js";
 import { parseLifecycleHooksConfig } from "./lifecycle-hooks.js";
@@ -40,7 +44,7 @@ import { loadSavedWorkflows } from "./saved-workflows.js";
 import { resolveScheduledTaskStorePath } from "./scheduler-store.js";
 import { loadWorkspaceSubagents } from "./workspace-subagents.js";
 
-export type DirectoryTrustInventoryKind = "instructions" | "skills" | "mcpServers" | "hooks" | "approvalSettings" | "tools";
+export type DirectoryTrustInventoryKind = "models" | "instructions" | "skills" | "mcpServers" | "hooks" | "approvalSettings" | "tools";
 
 export interface DirectoryTrustInventoryGroup {
   readonly kind: DirectoryTrustInventoryKind;
@@ -50,15 +54,19 @@ export interface DirectoryTrustInventoryGroup {
   readonly items: readonly string[];
   /** One clause about the group, such as why MCP servers declared here do not start. */
   readonly note?: string;
+  /** Every item is shown, whatever their number and length: an address left out of a trust question was not asked about. */
+  readonly full?: true;
 }
 
 export interface DirectoryTrustInventory {
   /** The directory the inventory was read from, as given (resolved). */
   readonly directory: string;
-  /** Every kind, in this order: instructions, skills, MCP servers, hooks, approval settings, tools. */
+  /** The project's models.json when there is one, then every other kind, in this order: instructions, skills, MCP servers, hooks, approval settings, tools. */
   readonly groups: readonly DirectoryTrustInventoryGroup[];
   /** Items over every group. */
   readonly total: number;
+  /** The providers the models group lists: what a `trusted` answer to this list confirms. Absent when there are none. */
+  readonly providers?: readonly ProjectProviderEntry[];
 }
 
 /** Items a line shows per group before it says how many more there are. */
@@ -144,6 +152,8 @@ function relaxingChatConfigKeys(config: ChatConfig): string[] {
 export async function buildDirectoryTrustInventory(input: {
   readonly workspaceRoot: string;
   readonly env?: NodeJS.ProcessEnv;
+  /** The providers to list, when the caller has read the ones an answer covers. */
+  readonly providers?: readonly ProjectProviderEntry[];
 }): Promise<DirectoryTrustInventory> {
   const env = input.env ?? process.env;
   const workspaceRoot = path.resolve(input.workspaceRoot);
@@ -162,10 +172,10 @@ export async function buildDirectoryTrustInventory(input: {
   const rulesFile = approvalRulesPath(workspaceRoot);
   if (safely(() => existsSync(rulesFile), false)) {
     const snapshot = safely(() => loadApprovalRules(workspaceRoot, env), { rules: [], chainOk: false });
-    const count = snapshot.rules.length;
-    approvalSettings.push(`${relativeTo(workspaceRoot, rulesFile)} (${count} ${count === 1 ? "rule" : "rules"})`);
+    const count = snapshot.rules.length + (snapshot.askedAgain?.rules.length ?? 0);
+    approvalSettings.push(`${relativeTo(workspaceRoot, rulesFile)} (${count} ${count === 1 ? "rule" : "rules"}${count > snapshot.rules.length ? " saved before 1.10" : ""})`);
     approvalNote = snapshot.chainOk
-      ? "the saved rules verify on this machine"
+      ? earlierRulesNote(snapshot) ?? "the saved rules verify on this machine"
       : "the saved rules fail verification on this machine, so they approve nothing";
   }
   const relaxing = relaxingChatConfigKeys(projectConfig);
@@ -187,7 +197,9 @@ export async function buildDirectoryTrustInventory(input: {
 
   const hooksInventory = inspectProjectHooksForTrustInventory(workspaceRoot);
 
+  const providers = input.providers ?? safely(() => projectProviderEntries(workspaceRoot, env), [] as readonly ProjectProviderEntry[]);
   const groups: DirectoryTrustInventoryGroup[] = [
+    ...safely(() => projectModelsGroup(workspaceRoot, env, agentsRead, providers), []),
     group("instructions", "instruction files", instructions),
     group("skills", "skills", skills),
     group("mcpServers", "MCP servers", mcpServers, mcpServers.length > 0 ? TRUST_INVENTORY_MCP_NOTE : undefined),
@@ -195,7 +207,30 @@ export async function buildDirectoryTrustInventory(input: {
     group("approvalSettings", "approval settings", approvalSettings, approvalNote),
     group("tools", "agents, commands and tools", tools, agentsRead ? undefined : TRUST_INVENTORY_REDUCED_TOOLS_NOTE)
   ];
-  return { directory: workspaceRoot, groups, total: groups.reduce((sum, entry) => sum + entry.items.length, 0) };
+  return { directory: workspaceRoot, groups, total: groups.reduce((sum, entry) => sum + entry.items.length, 0), ...(providers.length > 0 ? { providers } : {}) };
+}
+
+/** The note on the models group: what trusting the folder does with the providers it lists. */
+export const TRUST_INVENTORY_PROVIDERS_NOTE = "once you trust this folder, chat can use these providers, and each gets the variables listed with it";
+
+/** What the folder's `.omega/models.json` brings. A folder that is trusted already also names what is still to confirm. */
+function projectModelsGroup(workspaceRoot: string, env: NodeJS.ProcessEnv, trusted: boolean, providers: readonly ProjectProviderEntry[]): DirectoryTrustInventoryGroup[] {
+  const file = loadModelRegistry({ env, projectRoot: workspaceRoot }).files.find((entry) => entry.layer === "project");
+  if (file === undefined || !file.exists) return [];
+  const name = relativeTo(workspaceRoot, file.path);
+  const label = "models and providers";
+  if (file.errors.length > 0) return [{ kind: "models", label, items: [`${name} (invalid)`], note: "it has errors, so nothing in it applies (omega models validate)", full: true }];
+  const pending = trusted ? unconfirmedProjectProviders(workspaceRoot, env).map((entry) => entry.id) : [];
+  const models = file.doc?.models?.length ?? 0;
+  const hidden = file.doc?.hide?.length ?? 0;
+  const items = [
+    ...providers.map(projectProviderLine),
+    ...(models > 0 ? [`${name} (${models} ${models === 1 ? "model" : "models"})`] : []),
+    ...(hidden > 0 ? [`${name} (${hidden} hidden ${hidden === 1 ? "pattern" : "patterns"})`] : []),
+    ...(file.doc?.compaction !== undefined ? [`${name} (compaction settings)`] : []),
+  ];
+  const note = pending.length > 0 ? `not in use yet: ${pending.join(", ")}; ${PROJECT_PROVIDER_UNCONFIRMED}` : providers.some((entry) => entry.conflict === undefined) ? TRUST_INVENTORY_PROVIDERS_NOTE : undefined;
+  return [{ kind: "models", label, items: items.map(printableText), ...(note !== undefined ? { note } : {}), full: true }];
 }
 
 function group(kind: DirectoryTrustInventoryKind, label: string, items: readonly string[], note?: string): DirectoryTrustInventoryGroup {
@@ -229,7 +264,7 @@ export function sanitizeInventoryName(name: string): string {
  * line: what {@link sanitizeInventoryName} does without the length cap, for paths the status command prints.
  */
 export function printableText(text: string): string {
-  return text.replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/gu, " ").replace(/\s+/gu, " ").trim();
+  return maskForDisplay(text).replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/gu, " ").replace(/\s+/gu, " ").trim();
 }
 
 /** The heading line, with the total. */
@@ -241,10 +276,10 @@ export function trustInventoryHeading(inventory: DirectoryTrustInventory): strin
 
 /** One group as a single unwrapped line: `instruction files (2): AGENTS.md, CLAUDE.md`, with its note after ` · `. */
 export function trustInventoryGroupLine(entry: DirectoryTrustInventoryGroup): string {
-  const shown = entry.items.slice(0, TRUST_INVENTORY_ITEMS_SHOWN);
+  const shown = entry.full === true ? entry.items : entry.items.slice(0, TRUST_INVENTORY_ITEMS_SHOWN);
   const more = entry.items.length - shown.length;
   const names = shown.length === 0 ? "none" : `${shown.join(", ")}${more > 0 ? `, +${more} more` : ""}`;
-  return `${entry.label} (${entry.items.length}): ${names}${entry.note !== undefined ? ` · ${entry.note}` : ""}`;
+  return `${entry.label} (${entry.items.length}): ${names}${entry.note !== undefined ? ` · ${printableText(entry.note)}` : ""}`;
 }
 
 /**
@@ -310,6 +345,22 @@ export function directoryTrustInventoryJson(inventory: DirectoryTrustInventory):
     }))
   };
 }
+
+/** What trusting the folder does with rules saved before 1.10; undefined when all of them count now. */
+function earlierRulesNote({ rules, askedAgain }: ApprovalRulesSnapshot): string | undefined {
+  if (askedAgain === undefined || askedAgain.rules.length === 0) return undefined;
+  const all = rules.length + askedAgain.rules.length;
+  const some = (count: number): string => (count < all ? `${count} of them` : all === 1 ? "it" : "all of them");
+  const rest = (count: number): string => (count < all ? "; Omega asks once more about the others" : "");
+  const again = askedAgain.countOnceTrusted;
+  if (again !== undefined && again > 0) {
+    return `once you trust this folder, ${some(again)} can count again, and Omega then does not ask first, unless git tracks the file${rest(again)}`;
+  }
+  if (rules.length > 0) return `${some(rules.length)} ${rules.length === 1 ? "counts" : "count"}${rest(rules.length)}`;
+  return `Omega asks once more about ${all === 1 ? "it" : "them"}${again === undefined ? "" : ", also after you trust this folder"}`;
+}
+
+import { maskForDisplay } from "../display-cut.js";
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { readJsonFileSync } from "../json-file.js";

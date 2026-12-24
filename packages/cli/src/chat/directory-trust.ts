@@ -1,9 +1,10 @@
 import { createHmac, randomBytes } from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
+import { noteFirstStart } from "../first-start.js";
 import { holdTrustDecisionInHand, trustDecisionInHand, type InHandTrustDecision } from "./directory-trust-in-hand.js";
 import { FileLockTimeoutError, withFileLock } from "./directory-trust-lock.js";
 
@@ -425,6 +426,19 @@ export function directoryTrustAllowsRelaxations(input: {
   return trustResolutionAllowsRelaxations(resolveDirectoryTrust(input));
 }
 
+/** When this directory was first recorded as trusted, from a verified log; undefined when it never was. It allows nothing: ask {@link directoryTrustAllowsRelaxations}. */
+export function directoryFirstTrustedAt(input: { readonly workspaceRoot: string; readonly env?: NodeJS.ProcessEnv }): string | undefined {
+  const log = loadDirectoryTrustLog(input.env ?? process.env);
+  const directories = directoryTrustLookupKeys(input.workspaceRoot);
+  return log.chainOk ? log.entries.find((entry) => entry.decision === "trusted" && directories.includes(entry.dir))?.at : undefined;
+}
+
+/** Whether the trust that holds for this directory now is a recorded one, given before `end` (milliseconds). It allows nothing by itself either. */
+export function directoryTrustRecordedBefore(input: { readonly workspaceRoot: string; readonly env?: NodeJS.ProcessEnv; readonly end: number }): boolean {
+  const trust = resolveDirectoryTrust(input);
+  return trust.decision === "trusted" && trust.inHand !== true && Date.parse(trust.decidedAt ?? "") < input.end;
+}
+
 /**
  * The predicate itself, over a resolution already in hand (a card deciding where it opens reads it once): `true`
  * ONLY for a verified `trusted` decision. {@link directoryTrustAllowsRelaxations} is this over a fresh read.
@@ -547,7 +561,10 @@ export interface RecordDirectoryTrustResult {
 export function recordDirectoryTrustDecision(input: RecordDirectoryTrustInput): RecordDirectoryTrustResult {
   const env = input.env ?? process.env;
   const file = directoryTrustStorePath(env);
+  // A home that this makes says so before any answer is in it, so a later release does not take the answer for an older one's.
+  noteFirstStart(env);
   ensureTrustStoreDir(path.dirname(file));
+  noteFirstStart(env);
   return withFileLock(`${file}.lock`, () => appendTrustReceipt(input, env));
 }
 
@@ -681,14 +698,14 @@ export function directoryTrustUnsavedNote(decision: DirectoryTrustDecision, reas
 
 /** TUI-B08 (X15) — Esc on the launch card: `reduced` is held for this session only, and nothing is saved. */
 export const DIRECTORY_TRUST_LATER_NOTE =
-  "Decide later: this session runs reduced (nothing saved). The next launch here asks again; /trust decides it.";
+  "Decide later: this session runs reduced (answer not saved). The next launch here asks again; /trust decides it.";
 
 /**
  * TUI-B08 (X15) — a choice made with "remember" off: it applies now and is not saved. `saved` is the directory's saved
  * decision, if any ({@link savedDirectoryTrustDecision}): the next launch uses it instead of asking.
  */
 export function directoryTrustSessionNote(decision: DirectoryTrustDecision, saved?: DirectoryTrustDecision): string {
-  const now = decision === "trusted" ? "Directory trusted for this session (nothing saved)." : "Running reduced for this session (nothing saved).";
+  const now = decision === "trusted" ? "Directory trusted for this session (answer not saved)." : "Running reduced for this session (answer not saved).";
   return saved === undefined
     ? `${now} The next launch here asks again; /trust can save it.`
     : `${now} The next launch here uses the saved choice, ${saved}; /trust can change it.`;
@@ -936,11 +953,31 @@ export interface GitRootDeps {
   readonly runGit: (workspaceRoot: string) => string | undefined;
 }
 
+/** Async git-root resolution dependency (injectable so tests never spawn git). */
+export interface AsyncGitRootDeps {
+  readonly runGit: (workspaceRoot: string) => Promise<string | undefined>;
+}
+
 /** Resolve the git repository root for `workspaceRoot`, fail-soft (undefined outside a repo / on error). */
 export function resolveGitRoot(workspaceRoot: string, deps?: GitRootDeps): string | undefined {
   const run = deps?.runGit ?? defaultRunGit;
   const out = run(workspaceRoot);
   return out !== undefined && out.length > 0 ? out : undefined;
+}
+
+/** Resolve the git repository root without blocking the TUI launch on a child-process wait. */
+export async function resolveGitRootAsync(
+  workspaceRoot: string,
+  deps?: AsyncGitRootDeps,
+): Promise<string | undefined> {
+  const run = deps?.runGit ?? defaultRunGitAsync;
+  try {
+    const out = await run(workspaceRoot);
+    const trimmed = out?.trim();
+    return trimmed === undefined || trimmed.length === 0 ? undefined : trimmed;
+  } catch {
+    return undefined;
+  }
 }
 
 function defaultRunGit(workspaceRoot: string): string | undefined {
@@ -955,6 +992,21 @@ function defaultRunGit(workspaceRoot: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+function defaultRunGitAsync(workspaceRoot: string): Promise<string | undefined> {
+  return new Promise((resolve) => {
+    execFile(
+      "git",
+      ["rev-parse", "--show-toplevel"],
+      {
+        cwd: workspaceRoot,
+        encoding: "utf8",
+        timeout: 1_000,
+      },
+      (error, stdout) => resolve(error === null && typeof stdout === "string" ? stdout : undefined),
+    );
+  });
 }
 
 /** The fully-resolved ceremony the {@link TrustPrompt} renders (pure projection). */
@@ -1014,9 +1066,9 @@ function savedReceiptsForDirectory(entries: readonly DirectoryTrustEntry[], work
 /**
  * The directory's spelling as the file system stores it: `realpathSync.native`, which also folds letter case where
  * the volume ignores it (macOS's default), unlike `realpathSync`, which keeps the case it was given. `path.resolve`
- * when it cannot be read. Used only to MATCH a directory's receipts for `/trust reset`, never as a store key.
+ * when it cannot be read. Used to MATCH a directory's receipts (`/trust reset`, the diagnostics opt-in), never as a store key.
  */
-function onDiskDirectoryIdentity(dir: string): string {
+export function onDiskDirectoryIdentity(dir: string): string {
   const resolved = path.resolve(dir);
   try {
     return realpathSync.native(resolved);

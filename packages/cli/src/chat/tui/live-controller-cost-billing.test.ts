@@ -213,7 +213,9 @@ describe("ruling 213 (d) — the live TUI: a Codex route is billed by its plan, 
     expect(cost.reason).toBe(PLAN_LABEL);
     expect(text).toBe(`session: 100000 tok in · 2000 out · (${PLAN_LABEL})`);
     // /status and /usage, the TUI's other cost lines, say it too.
-    expect(await slash("/status", "turns this session:")).toContain(`turns this session: 1 · 100000 tok in · 2000 out · (${PLAN_LABEL})`);
+    const status = await slash("/status", "Turns: ");
+    expect(status).toContain("Turns: 1 submitted · 1 completed · 0 interrupted · 0 failed");
+    expect(status).toContain(`100000 tok in · 2000 out · (${PLAN_LABEL})`);
     expect(await slash("/usage", "tok in")).toContain(PLAN_LABEL);
     expect(c.messages.map((m) => m.text).join("\n")).not.toContain(OAUTH);
   }, 90_000);

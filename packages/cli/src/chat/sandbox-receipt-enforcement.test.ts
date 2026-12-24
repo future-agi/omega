@@ -125,3 +125,10 @@ describe("chat's sandbox receipt is the plan its sandbox enforces", () => {
     expect(permissions.tempDirectory).toEqual(fromSandbox.tempDirectory);
   });
 });
+it("/permissions says that the host's Unix sockets are open to a command exactly where chat's sandbox leaves them open", async () => {
+  const root = await workspace();
+  const sandbox = new LocalSandbox(chatSandboxPolicy(root));
+  sandboxes.push(sandbox);
+  const open = sandbox.describeConfinement().shell.unixSockets === "open";
+  expect(formatPermissionsStatus(permissionsInput(root, false)).includes("the host's Unix sockets are open to a command")).toBe(open);
+});

@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/memory/portability.md": {
       "packages/cli/src/memory-portable-command.ts:181-189": [{ "text": "function sealKeyFromArgs(args: string[]): string | undefined {", "sha": "fe713b3eaf9f" }],
-      "packages/cli/src/memory-portable-command.ts:67-163": [{ "text": "async function memoryExport(args: string[], io: MemoryCommandIo, storePath: string): Promise<number> {", "sha": "ba0f7e66b4a1" }],
+      "packages/cli/src/memory-portable-command.ts:67-163": [{ "text": "async function memoryExport(args: string[], io: MemoryCommandIo, storePath: string): Promise<number> {", "sha": "a35953002b50" }],
       "packages/memory/src/memory-portability-import-state.ts:104-114": [{ "text": "function rewriteIds(value: unknown, rewrite: ReadonlyMap<string, string>): unknown {", "sha": "9fb6662ff45d" }],
       "packages/memory/src/memory-portability-import-state.ts:43-95": [{ "text": "export function planPortableMemoryImport(", "sha": "2c906b9b6405" }],
       "packages/memory/src/memory-portability-transfer.ts:127-203": [{ "text": "export async function importPortableMemoryBundle(", "sha": "5c69242ecc9a" }],
@@ -26,8 +26,8 @@
       "packages/memory/src/memory-store-conformance.ts:375-630": [{ "text": "}", "sha": "eb61dfc810b5" }],
       "packages/memory/src/stores/memory-portable-state.ts:54-77": [{ "text": "export function preparePortableMemoryState(current: MemoryPortableState, incoming: MemoryPortableState): MemoryPortableState {", "sha": "82e7cb3d9fbf" }],
       "packages/memory/src/stores/memory-portable-state.ts:87-104": [{ "text": "/**", "sha": "e192fe477919" }],
-      "packages/memory/src/stores/memory.ts:3883-3892": [{ "text": "", "sha": "b2f82ad5e186" }],
-      "packages/memory/src/stores/memory.ts:4800-4814": [{ "text": "if (existing === undefined) {", "sha": "2822d7965815" }]
+      "packages/memory/src/stores/memory.ts:2892-2901": [{ "text": "", "sha": "b2f82ad5e186" }],
+      "packages/memory/src/stores/memory.ts:3809-3823": [{ "text": "if (existing === undefined) {", "sha": "2822d7965815" }]
     }
   }
 }

@@ -79,7 +79,7 @@ The search returned three records. The pack kept them in rank order while they f
 
 <details><summary>Source</summary>
 
-`buildContextPack` stops at the first record that would pass the budget and keeps the first record (`packages/memory/src/stores/memory.ts:5936-5987`, dispatched from `packages/memory/src/stores/memory.ts:6136-6137`). A record costs `ceil(length / 4)` tokens (`packages/memory/src/stores/memory.ts:13495-13497`). The rendered layout is `renderContextPack` (`packages/memory/src/stores/memory.ts:6062-6073`, `packages/memory/src/stores/memory.ts:6336-6342`).
+`buildContextPack` stops at the first record that would pass the budget and keeps the first record (`packages/memory/src/stores/memory.ts:4945-4996`, dispatched from `packages/memory/src/stores/memory.ts:5145-5146`). A record costs `ceil(length / 4)` tokens (`packages/memory/src/stores/memory.ts:12504-12506`). The rendered layout is `renderContextPack` (`packages/memory/src/stores/memory.ts:5071-5082`, `packages/memory/src/stores/memory.ts:5345-5351`).
 
 </details>
 
@@ -118,7 +118,7 @@ That default is for a direct `buildContextPack` call. Agent recall turns it on: 
 
 <details><summary>Source</summary>
 
-Declaration: `packages/memory/src/stores/memory.ts:5764-5771`. Opt-in reader: `packages/memory/src/memory-session-groups.ts:113-118`. Version flag on the pack: `packages/memory/src/stores/memory.ts:5693-5694`.
+Declaration: `packages/memory/src/stores/memory.ts:4773-4780`. Opt-in reader: `packages/memory/src/memory-session-groups.ts:113-118`. Version flag on the pack: `packages/memory/src/stores/memory.ts:4702-4703`.
 
 </details>
 
@@ -172,7 +172,7 @@ That default is for a direct call. Agent recall with the source-evidence pack tu
 
 <details><summary>Source</summary>
 
-Declaration: `packages/memory/src/stores/memory.ts:5806`. Dates and order: `packages/memory/src/memory-record-times.ts:21-22`, `packages/memory/src/memory-record-times.ts:38-60`, `packages/memory/src/memory-record-times.ts:67-71`, `packages/memory/src/memory-record-times.ts:96-130`. Renderer: `packages/memory/src/stores/memory.ts:6327-6332`. Full line only for a fact family with two or more values: `packages/memory/src/memory-record-times.ts:132-167`. Added last, when the pack fits: `packages/memory/src/stores/memory.ts:17572-17580`, `packages/core/src/contexts.ts:4998-5009`.
+Declaration: `packages/memory/src/stores/memory.ts:4815`. Dates and order: `packages/memory/src/memory-record-times.ts:21-22`, `packages/memory/src/memory-record-times.ts:38-60`, `packages/memory/src/memory-record-times.ts:67-71`, `packages/memory/src/memory-record-times.ts:96-130`. Renderer: `packages/memory/src/stores/memory.ts:5336-5341`. Full line only for a fact family with two or more values: `packages/memory/src/memory-record-times.ts:132-167`. Added last, when the pack fits: `packages/memory/src/stores/memory.ts:16581-16589`, `packages/core/src/contexts.ts:4997-5008`.
 
 </details>
 
@@ -191,7 +191,7 @@ Set `tokenBudget` to the room you have in the prompt, and `maxEntries` when a lo
 
 <details><summary>Source</summary>
 
-Declaration: `packages/memory/src/stores/memory.ts:5729-5744`. Legacy path and opt-in dispatch: `packages/memory/src/stores/memory.ts:5907-5958`, `packages/memory/src/stores/memory.ts:6107-6108`. Budget reader and overflow accounting: `packages/memory/src/stores/memory.ts:6121-6174`.
+Declaration: `packages/memory/src/stores/memory.ts:4738-4753`. Legacy path and opt-in dispatch: `packages/memory/src/stores/memory.ts:4916-4967`, `packages/memory/src/stores/memory.ts:5116-5117`. Budget reader and overflow accounting: `packages/memory/src/stores/memory.ts:5130-5183`.
 
 </details>
 
@@ -199,7 +199,7 @@ Declaration: `packages/memory/src/stores/memory.ts:5729-5744`. Legacy path and o
 
 <details><summary>Source</summary>
 
-Declaration and opt-in reader: `packages/memory/src/stores/memory.ts:5757-5763`, `packages/memory/src/stores/memory.ts:5797-5802`, `packages/memory/src/stores/memory.ts:6107-6165`. Renderers and dispatch: `packages/memory/src/stores/memory.ts:6242-6314`.
+Declaration and opt-in reader: `packages/memory/src/stores/memory.ts:4766-4772`, `packages/memory/src/stores/memory.ts:4806-4811`, `packages/memory/src/stores/memory.ts:5116-5174`. Renderers and dispatch: `packages/memory/src/stores/memory.ts:5251-5323`.
 
 </details>
 
@@ -688,7 +688,7 @@ The instructions come first, then the pack. The office-hours record matched no w
 
 <details><summary>Source</summary>
 
-`assembleContextPack` uses the memory policy's `topK`, then the assembly options' `maxEntries`, then its default for the search limit (`packages/core/src/contexts.ts:215-218`). Packing gives explicit assembly `maxEntries` and `tokenBudget` precedence over the policy's `topK` and `contextBudget` (`packages/core/src/contexts.ts:332-333`). The runtime joins instructions, skill guidance and the rendered pack into its system prompt (`packages/core/src/runtime.ts:10723-10726`).
+`assembleContextPack` uses the memory policy's `topK`, then the assembly options' `maxEntries`, then its default for the search limit (`packages/core/src/contexts.ts:215-218`). Packing gives explicit assembly `maxEntries` and `tokenBudget` precedence over the policy's `topK` and `contextBudget` (`packages/core/src/contexts.ts:331-332`). The runtime joins instructions, skill guidance and the rendered pack into its system prompt (`packages/core/src/runtime.ts:10762-10765`).
 
 </details>
 
@@ -701,7 +701,7 @@ The instructions come first, then the pack. The office-hours record matched no w
 
 <details><summary>Source</summary>
 
-The query is `projectSemanticGoal` of the run input (`packages/core/src/contexts.ts:183`), which joins the parts and keeps the head and tail around a marker (`packages/core/src/semantic-goal.ts:21-67`, `packages/core/src/semantic-goal.ts:91-132`). The recall plan and identity fields are in `assembleContextPack` (`packages/core/src/contexts.ts:188-255`). The trace event is emitted even for an empty recall (`packages/core/src/runtime.ts:10711-10750`). The fingerprint inputs are in `createContextPackVersion` and `memoryVersionRefForRecord` (`packages/memory/src/stores/memory.ts:6377-6413`, `packages/memory/src/stores/memory.ts:14375-14400`).
+The query is `projectSemanticGoal` of the run input (`packages/core/src/contexts.ts:183`), which joins the parts and keeps the head and tail around a marker (`packages/core/src/semantic-goal.ts:21-67`, `packages/core/src/semantic-goal.ts:91-132`). The recall plan and identity fields are in `assembleContextPack` (`packages/core/src/contexts.ts:188-254`). The trace event is emitted even for an empty recall (`packages/core/src/runtime.ts:10750-10789`). The fingerprint inputs are in `createContextPackVersion` and `memoryVersionRefForRecord` (`packages/memory/src/stores/memory.ts:5386-5422`, `packages/memory/src/stores/memory.ts:13384-13409`).
 
 </details>
 
@@ -717,7 +717,7 @@ A record that carries a bitemporal envelope also shows `happened=`, the envelope
 
 <details><summary>Source</summary>
 
-The reason rule is on `packages/memory/src/stores/memory.ts:5935`. `renderContextPack` returns `""` when there are no entries and no blocks (`packages/memory/src/stores/memory.ts:6033-6036`, `packages/memory/src/stores/memory.ts:6308-6314`), and `renderMemoryContext` is at `packages/memory/src/stores/memory.ts:6224-6226`. A pack's `strategy` is set only when every result carries the same law (`packages/memory/src/stores/memory.ts:6213-6221`). `happened=` and the `[dates: ...]` note come from `contextPackEventTime` and the line builder (`packages/memory/src/stores/memory.ts:6229-6235`, `packages/memory/src/stores/memory.ts:5997-6011`), with the phrase resolver in `packages/memory/src/temporal/relative-time.ts`; `packages/memory/src/memory-context-pack-event-time.test.ts` pins both renderings.
+The reason rule is on `packages/memory/src/stores/memory.ts:4944`. `renderContextPack` returns `""` when there are no entries and no blocks (`packages/memory/src/stores/memory.ts:5042-5045`, `packages/memory/src/stores/memory.ts:5317-5323`), and `renderMemoryContext` is at `packages/memory/src/stores/memory.ts:5233-5235`. A pack's `strategy` is set only when every result carries the same law (`packages/memory/src/stores/memory.ts:5222-5230`). `happened=` and the `[dates: ...]` note come from `contextPackEventTime` and the line builder (`packages/memory/src/stores/memory.ts:5238-5244`, `packages/memory/src/stores/memory.ts:5006-5020`), with the phrase resolver in `packages/memory/src/temporal/relative-time.ts`; `packages/memory/src/memory-context-pack-event-time.test.ts` pins both renderings.
 
 </details>
 
@@ -807,7 +807,7 @@ dropped mev_ticket: budget
 
 <details><summary>Source</summary>
 
-The error codes are `MemoryReadErrorCode` (`packages/memory/src/read/types.ts:33-40`). `assembleContextPack` catches an error from `memory.search`, goes on with no recalled records and passes the error to its recall observer (`packages/core/src/contexts.ts:242-272`, `packages/core/src/contexts.ts:346-349`).
+The error codes are `MemoryReadErrorCode` (`packages/memory/src/read/types.ts:33-40`). `assembleContextPack` catches an error from `memory.search`, goes on with no recalled records and passes the error to its recall observer (`packages/core/src/contexts.ts:241-271`, `packages/core/src/contexts.ts:345-348`).
 
 </details>
 

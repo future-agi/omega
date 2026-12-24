@@ -2,7 +2,9 @@
  * `omega.plugin.json` — the DECLARED third-party extension manifest.
  *
  * The honest boundary this file encodes: a plugin declares what it contributes; it never ships code
- * that Omega loads into its own process. The ONE executable contribution `omega-plugin/v1` accepts is
+ * that Omega loads into its own process. Executable contributions are either isolated MCP servers or
+ * declarative prompt commands that only queue a normal model turn; plugin code is never executed in-process.
+ * The `omega-plugin/v1` MCP contribution
  * an MCP server, which runs as a SEPARATE process (or a remote endpoint) behind the existing MCP
  * client, supervisor, approval policy and syscall ledger. That is the sandbox: not a JS `vm` we have
  * to trust, but a process boundary we already hardened. Anything a manifest declares outside that set
@@ -13,12 +15,14 @@
  */
 
 import { createHash } from "node:crypto";
+import { parseSandboxEgressAllowlist } from "./sandbox-egress-allowlist.js";
+import { ownField, regExpTest } from "./own-fields.js";
 
 export const OMEGA_PLUGIN_MANIFEST_PROTOCOL = "omega-plugin/v1" as const;
 export const OMEGA_PLUGIN_MANIFEST_FILE = "omega.plugin.json" as const;
 
-/** Contribution points a manifest may name. Only `mcpServers` is implemented by v1. */
-export const OMEGA_PLUGIN_SUPPORTED_CONTRIBUTIONS: readonly string[] = Object.freeze(["mcpServers"]);
+/** Declarative contribution points a manifest may name. Executable MCP servers stay out of process. */
+export const OMEGA_PLUGIN_SUPPORTED_CONTRIBUTIONS: readonly string[] = Object.freeze(["mcpServers", "commands"]);
 
 export interface OmegaPluginConfigVar {
   /** Environment variable the plugin reads its configuration from. */
@@ -41,6 +45,38 @@ export interface OmegaPluginMcpServerContribution {
   readonly headers: Readonly<Record<string, string>>;
   /** Optional per-tool allowlist handed straight to the existing MCP tool-selection gate. */
   readonly tools?: readonly string[];
+  /** Hosts this stdio server may reach through Omega's egress proxy; absent means no network. */
+  readonly network?: readonly string[];
+  /** Opt out of the LocalSandbox for this server; managed policy can force confinement back on. */
+  readonly confine?: boolean;
+}
+
+/** `full` when everything an imported plugin contributes was loaded, `partial` when some of it was not. */
+export type OmegaPluginCompatibilityGrade = "full" | "partial";
+
+/** One part of an imported plugin that Omega does not load: what it is, its path in the plugin, and why. */
+export interface OmegaPluginNotLoadedContribution {
+  readonly contribution: string;
+  readonly path: string;
+  readonly reason: string;
+}
+
+/** How well a plugin made for another tool was imported: the tool, the grade, and what was and was not loaded. */
+export interface OmegaPluginCompatibility {
+  readonly source: "claude-code" | "codex" | "gemini-cli";
+  readonly grade: OmegaPluginCompatibilityGrade;
+  readonly imported: readonly string[];
+  readonly notLoaded: readonly OmegaPluginNotLoadedContribution[];
+}
+
+/** A safe, declarative command that asks the normal model turn to do work. It never runs plugin code. */
+export interface OmegaPluginCommandContribution {
+  /** Command name without a slash or namespace; Omega adds a plugin-owned namespace at runtime. */
+  readonly name: string;
+  readonly summary: string;
+  readonly prompt: string;
+  readonly usage?: string;
+  readonly argumentHint?: string;
 }
 
 export interface OmegaPluginManifest {
@@ -53,12 +89,17 @@ export interface OmegaPluginManifest {
   readonly homepage?: string;
   readonly engines: { readonly omega: string };
   readonly config: readonly OmegaPluginConfigVar[];
-  readonly contributes: { readonly mcpServers: readonly OmegaPluginMcpServerContribution[] };
+  readonly contributes: {
+    readonly mcpServers: readonly OmegaPluginMcpServerContribution[];
+    readonly commands: readonly OmegaPluginCommandContribution[];
+  };
   /**
-   * Contribution keys this manifest declared that v1 does NOT implement (commands, hooks, providers…).
+   * Contribution keys this manifest declared that v1 does NOT implement (hooks, providers…).
    * Kept so `inspect` can say "declared, NOT loaded" instead of pretending the manifest was honoured.
    */
   readonly unsupportedContributions: readonly string[];
+  /** Present when this manifest was adapted from another CLI's plugin format. */
+  readonly compatibility?: OmegaPluginCompatibility;
 }
 
 export interface OmegaPluginFileDigest {
@@ -116,6 +157,7 @@ export type OmegaPluginManifestParse =
 const PLUGIN_ID = /^[a-z0-9][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]+)+$/u;
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u;
 const SERVER_NAME = /^[a-z0-9][a-z0-9_-]*$/u;
+const COMMAND_NAME = /^[a-z0-9][a-z0-9-]*$/u;
 const ENV_NAME = /^[A-Z][A-Z0-9_]*$/u;
 const PLACEHOLDER = /\$\{(config:[A-Z][A-Z0-9_]*|pluginRoot)\}/gu;
 const ANY_PLACEHOLDER = /\$\{([^}]*)\}/gu;
@@ -299,6 +341,30 @@ function parseMcpServers(
       }
     }
 
+    let network: string[] | undefined;
+    const rawNetwork = ownField(entry, "network");
+    if (rawNetwork !== undefined) {
+      if (!Array.isArray(rawNetwork) || rawNetwork.some((host) => typeof host !== "string")) {
+        errors.push(`${label}.network must be an array of host names or CIDR blocks`);
+      } else {
+        network = [...new Set(rawNetwork.map((host) => host.trim()).filter((host) => host.length > 0))];
+        if (network.length > 0) {
+          try {
+            parseSandboxEgressAllowlist(network);
+          } catch (error) {
+            errors.push(`${label}.network ${error instanceof Error ? error.message : String(error)}`);
+          }
+        }
+      }
+    }
+
+    let confine: boolean | undefined;
+    const rawConfine = entry["confine"];
+    if (rawConfine !== undefined) {
+      if (typeof rawConfine !== "boolean") errors.push(`${label}.confine must be a boolean`);
+      else confine = rawConfine;
+    }
+
     out.push({
       ...(command !== undefined ? { command } : {}),
       ...(url !== undefined ? { url } : {}),
@@ -306,7 +372,58 @@ function parseMcpServers(
       args,
       env,
       headers,
-      ...(tools !== undefined ? { tools } : {})
+      ...(tools !== undefined ? { tools } : {}),
+      ...(network !== undefined ? { network } : {}),
+      ...(confine !== undefined ? { confine } : {})
+    });
+  }
+  return out;
+}
+
+/**
+ * Entries with a `prompt` are prompt commands. A non-empty `commands` list with none, such as the list
+ * of names manifests declared before prompt commands existed, is recorded as declared and not loaded,
+ * as it was; an empty list, the shape the registry stores, declares nothing.
+ */
+function declaresPromptCommands(raw: unknown): boolean {
+  return Array.isArray(raw) && raw.some((entry) => isRecord(entry) && entry["prompt"] !== undefined);
+}
+
+function parseCommands(raw: unknown, errors: string[]): OmegaPluginCommandContribution[] {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) {
+    errors.push("contributes.commands must be an array");
+    return [];
+  }
+  const out: OmegaPluginCommandContribution[] = [];
+  const seen = new Set<string>();
+  for (const [index, entry] of raw.entries()) {
+    const label = `contributes.commands[${index}]`;
+    if (!isRecord(entry)) {
+      errors.push(`${label} must be an object`);
+      continue;
+    }
+    const name = str(entry["name"]);
+    if (name === undefined || !regExpTest(COMMAND_NAME, name)) {
+      errors.push(`${label}.name must match ${COMMAND_NAME.source} (without a slash or namespace)`);
+      continue;
+    }
+    if (seen.has(name)) {
+      errors.push(`${label}.name "${name}" is declared twice`);
+      continue;
+    }
+    const prompt = str(entry["prompt"]);
+    if (prompt === undefined) {
+      errors.push(`${label}.prompt is required`);
+      continue;
+    }
+    seen.add(name);
+    out.push({
+      name,
+      summary: str(entry["summary"]) ?? `plugin command (${name})`,
+      prompt,
+      ...(str(entry["usage"]) !== undefined ? { usage: str(entry["usage"]) as string } : {}),
+      ...(str(entry["argumentHint"]) !== undefined ? { argumentHint: str(entry["argumentHint"]) as string } : {})
     });
   }
   return out;
@@ -314,7 +431,7 @@ function parseMcpServers(
 
 /** Parse + validate an `omega.plugin.json` value. Fail-closed: any error means nothing is installed. */
 export function parseOmegaPluginManifest(value: unknown): OmegaPluginManifestParse {
-  const errors: string[] = [];
+  const errors: string[] = manifestNameErrors(value);
   if (!isRecord(value)) {
     return { ok: false, errors: [`${OMEGA_PLUGIN_MANIFEST_FILE} must contain a JSON object`] };
   }
@@ -357,19 +474,25 @@ export function parseOmegaPluginManifest(value: unknown): OmegaPluginManifestPar
 
   const contributesRaw = value["contributes"];
   let mcpServers: OmegaPluginMcpServerContribution[] = [];
+  let commands: OmegaPluginCommandContribution[] = [];
   const unsupported: string[] = [];
   if (contributesRaw !== undefined) {
     if (!isRecord(contributesRaw)) {
       errors.push("contributes must be an object");
     } else {
       mcpServers = parseMcpServers(contributesRaw["mcpServers"], declaredConfig, errors);
+      const commandsRaw = contributesRaw["commands"];
+      const promptCommands = declaresPromptCommands(commandsRaw);
+      if (promptCommands) commands = parseCommands(commandsRaw, errors);
+      const commandNamesOnly = !promptCommands && !(Array.isArray(commandsRaw) && commandsRaw.length === 0);
       for (const key of Object.keys(contributesRaw)) {
-        if (!OMEGA_PLUGIN_SUPPORTED_CONTRIBUTIONS.includes(key)) unsupported.push(key);
+        if (!OMEGA_PLUGIN_SUPPORTED_CONTRIBUTIONS.includes(key) || (key === "commands" && commandNamesOnly)) unsupported.push(key);
       }
     }
   }
-  if (mcpServers.length === 0 && errors.length === 0) {
-    errors.push("contributes.mcpServers must declare at least one server (an MCP server is the only executable contribution omega-plugin/v1 loads)");
+  const compatibility = parsePluginCompatibility(value["compatibility"], errors);
+  if (mcpServers.length === 0 && commands.length === 0 && errors.length === 0 && compatibility === undefined) {
+    errors.push("contributes must declare at least one MCP server or command");
   }
 
   if (errors.length > 0) return { ok: false, errors };
@@ -385,8 +508,9 @@ export function parseOmegaPluginManifest(value: unknown): OmegaPluginManifestPar
       ...(str(value["homepage"]) !== undefined ? { homepage: str(value["homepage"]) as string } : {}),
       engines: { omega: engineRange },
       config,
-      contributes: { mcpServers },
-      unsupportedContributions: unsupported.sort()
+      contributes: { mcpServers, commands },
+      unsupportedContributions: unsupported.sort(),
+      ...(compatibility !== undefined ? { compatibility } : {})
     }
   };
 }
@@ -424,9 +548,52 @@ export function satisfiesOmegaEngine(range: string, omegaVersion: string): boole
   return aPatch >= rPatch;
 }
 
-/** Stable JSON of a normalized manifest — the exact bytes the integrity digest covers. */
+
+function parsePluginCompatibility(value: unknown, errors: string[]): OmegaPluginCompatibility | undefined {
+  if (value === undefined) return undefined;
+  if (!isRecord(value)) {
+    errors.push("compatibility must be an object");
+    return undefined;
+  }
+  const source = value["source"];
+  if (source !== "claude-code" && source !== "codex" && source !== "gemini-cli") {
+    errors.push("compatibility.source must identify Claude Code, Codex or Gemini CLI");
+    return undefined;
+  }
+  const grade = value["grade"];
+  if (grade !== "full" && grade !== "partial") {
+    errors.push("compatibility.grade must be full or partial");
+    return undefined;
+  }
+  const strings = (key: string): string[] => {
+    const raw = value[key];
+    if (raw === undefined) return [];
+    if (!Array.isArray(raw) || raw.some((entry) => typeof entry !== "string" || entry.trim().length === 0)) {
+      errors.push(`compatibility.${key} must be an array of non-empty strings`);
+      return [];
+    }
+    return raw.map((entry) => (entry as string).trim());
+  };
+  const imported = strings("imported");
+  const rawNotLoaded = value["notLoaded"];
+  if (!Array.isArray(rawNotLoaded)) {
+    errors.push("compatibility.notLoaded must be an array");
+    return undefined;
+  }
+  const notLoaded: OmegaPluginNotLoadedContribution[] = [];
+  for (const [index, item] of rawNotLoaded.entries()) {
+    if (!isRecord(item) || typeof item.contribution !== "string" || typeof item.path !== "string" || typeof item.reason !== "string" || item.contribution.trim().length === 0 || item.path.trim().length === 0 || item.reason.trim().length === 0) {
+      errors.push(`compatibility.notLoaded[${index}] must contain contribution, path and reason strings`);
+      continue;
+    }
+    notLoaded.push({ contribution: item.contribution.trim(), path: item.path.trim(), reason: item.reason.trim() });
+  }
+  return { source, grade, imported, notLoaded };
+}
+
+/** Stable JSON of a normalized manifest — the exact bytes the integrity digest covers (see {@link withoutEmptyCommands}). */
 export function normalizedOmegaPluginManifestJson(manifest: OmegaPluginManifest): string {
-  return JSON.stringify(sortKeysDeep(manifest));
+  return JSON.stringify(sortKeysDeep(withoutEmptyCommands(manifest)));
 }
 
 /**
@@ -454,12 +621,12 @@ const sha256 = (value: string): string => createHash("sha256").update(value, "ut
 export function omegaPluginIntegrity(
   manifest: OmegaPluginManifest,
   files: readonly OmegaPluginFileDigest[],
-  options: { readonly legacyDigest?: boolean; readonly dependencies?: OmegaPluginDependencyDigest } = {}
+  options: { readonly legacyDigest?: boolean; readonly dependencies?: OmegaPluginDependencyDigest; /** Hash an empty `commands` list too, as some builds did: only to check a record, never for a new one. */ readonly emptyCommands?: boolean } = {}
 ): OmegaPluginIntegrity {
   const sorted = [...files].sort((a, b) => a.path.localeCompare(b.path));
   const legacyDigest = options.legacyDigest === true;
   const dependencies = Object.hasOwn(options, "dependencies") ? options.dependencies : undefined;
-  const manifestSha256 = sha256(legacyDigest ? legacyNormalizedOmegaPluginManifestJson(manifest) : normalizedOmegaPluginManifestJson(manifest));
+  const manifestSha256 = sha256(legacyDigest ? legacyNormalizedOmegaPluginManifestJson(manifest) : Object.hasOwn(options, "emptyCommands") && options.emptyCommands === true ? JSON.stringify(sortKeysDeep(manifest)) : normalizedOmegaPluginManifestJson(manifest));
   const filesSha256 = sha256(sorted.map((f) => `${f.path}\u0000${f.bytes}\u0000${f.sha256}`).join("\n"));
   return {
     algorithm: "sha256",
@@ -482,4 +649,41 @@ export function resolveOmegaPluginPlaceholders(
     if (token === "pluginRoot") return context.pluginRoot;
     return context.config[token.slice("config:".length)] ?? "";
   });
+}
+
+/**
+ * The manifest as {@link normalizedOmegaPluginManifestJson} writes it. Approvals are stored as that digest, so a
+ * contribution point added after `digest: 2` is left out while it is empty: a plugin that does not use it keeps the
+ * digest it was approved with.
+ */
+function withoutEmptyCommands(manifest: OmegaPluginManifest): unknown {
+  const { commands, ...contributes } = manifest.contributes;
+  return (commands ?? []).length === 0 ? { ...manifest, contributes } : manifest;
+}
+
+/** Control characters, line separators and text-direction controls: a name holding one can move, hide or reorder the line it is printed on. */
+const NAME_CONTROL = /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/u;
+
+/**
+ * The manifest's free-form names (plugin, publisher, tools, contribution points) may not hold {@link NAME_CONTROL} characters;
+ * ids, server names and config names already match a strict pattern. The error names the field and never repeats its text.
+ */
+function manifestNameErrors(value: unknown): string[] {
+  if (!isRecord(value)) return [];
+  const errors: string[] = [];
+  const check = (name: unknown, label: string): void => {
+    if (typeof name === "string" && regExpTest(NAME_CONTROL, name)) errors.push(`${label} must not contain control characters, line breaks or text-direction controls`);
+  };
+  check(value["name"], "name");
+  check(value["publisher"], "publisher");
+  const contributes = value["contributes"];
+  if (!isRecord(contributes)) return errors;
+  Object.keys(contributes).forEach((key, index) => check(key, `contributes key ${index + 1}`));
+  const servers = contributes["mcpServers"];
+  if (!Array.isArray(servers)) return errors;
+  for (const [index, server] of servers.entries()) {
+    const tools = isRecord(server) ? server["tools"] : undefined;
+    if (Array.isArray(tools)) for (const [i, tool] of tools.entries()) check(tool, `contributes.mcpServers[${index}].tools[${i}]`);
+  }
+  return errors;
 }

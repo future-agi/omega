@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ModelStreamEvent } from "@omega/core";
 import { classifiedTurnFailureHeadline, decorateTurnError } from "./auth-error-hint.js";
 import { runChatCommandTurnRuntime } from "../chat-command/run-turn.js";
+import { holdAnswer } from "./held-answer.js";
 import { renderFailedTurnOutput } from "./turn-output.js";
 import {
   createReplaceableStreamDraft,
@@ -73,7 +74,10 @@ describe("a Claude reply that missed its required format", () => {
         activity: { set: () => {}, stop: () => {} },
         turnRich: false,
         turnLiveStream: false,
-        run: async (hooks: { onModelStreamEvent: (event: ModelStreamEvent) => void }) => {
+        run: async (hooks: {
+          onModelStreamEvent: (event: ModelStreamEvent) => void;
+          onTraceEvent: (event: object) => void;
+        }) => {
           for (const event of [
             { kind: "model.stream.started" },
             { kind: "model.stream.delta", content: "Looking. " },
@@ -83,8 +87,11 @@ describe("a Claude reply that missed its required format", () => {
               kind: "model.stream.retracted",
               metadata: { reason: SCHEMA_FAILURE_REASON, ...(again ? { retry: 1 } : {}) },
             },
-          ])
+          ]) {
+            if (event.kind === "model.stream.started")
+              hooks.onTraceEvent({ kind: "model.requested", data: {} });
             hooks.onModelStreamEvent(event as ModelStreamEvent);
+          }
           throw new Error(MESSAGE);
         },
       } as never);
@@ -93,6 +100,16 @@ describe("a Claude reply that missed its required format", () => {
       expect(box.out).not.toContain("format");
     },
   );
+
+  it("is not printed later when the answer was held back", () => {
+    const box = io();
+    const held = holdAnswer(box.io);
+    held.hold();
+    held.io.stdout!.write("half");
+    expect(held.drop()).toBe(true);
+    held.settle();
+    expect(box.out).toBe("");
+  });
 
   it("leaves the live region", () => {
     const draft = createReplaceableStreamDraft();

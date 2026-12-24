@@ -3,12 +3,12 @@
  * one has no key. The plain run reads only what is saved; `--online` asks each server, as `omega mcp test` does.
  */
 import type { McpClient } from "@omega/core";
-import { probeMcpServer, type McpProbeTarget } from "../chat/mcp-probe.js";
+import type { McpProbeTarget } from "../chat/mcp-probe.js";
 import { resolveMcpServerBinding, type McpOAuthServerEntry } from "../chat/mcp-oauth.js";
 import { getMcpSecret } from "../chat/mcp-secrets.js";
 import { PrivateFileWriteError } from "../chat/private-file-write.js";
 import { getMcpBearerToken } from "../chat/mcp-token-store.js";
-import { mcpSignInCommand } from "../chat/mcp-failure-hints.js";
+import { mcpSignInCommand } from "../chat/mcp-auth-state.js";
 import { ownField } from "../own-fields.js";
 import type { DoctorCheckResult, DoctorMcpEntry } from "./checks.js";
 
@@ -136,6 +136,7 @@ export async function applyDoctorOnlineMcpChecks(
 ): Promise<readonly DoctorCheckResult[]> {
   const servers = remoteEntries(entries);
   if (servers.length === 0) return results;
+  const { probeMcpServer } = await import("../chat/mcp-probe.js"); // brings the chat's MCP client: only when a server is asked
   const probes = await Promise.all(
     servers.map(async (server) => ({
       name: server.name,

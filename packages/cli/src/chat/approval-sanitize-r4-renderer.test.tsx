@@ -9,6 +9,7 @@ import { directoryTrustAutoApprovalGate } from "./directory-trust.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
 import { cp, fixtureSandbox, producerInput, WARNING } from "./approval-sanitize-test-support.js";
 import { ApprovalOverlay } from "./tui/components/ApprovalOverlay.js";
+import { ownPromptTime } from "./tui/prompt-ready.test-helper.js";
 import * as layout from "./tui/components/approval-card-layout.js";
 import * as text from "./tui/components/approval-card-text.js";
 import { createManagedTuiController, type ManagedTuiClient } from "./tui/managed-controller.js";
@@ -30,7 +31,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   for (const stop of stops.splice(0)) stop();
-  cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs();
+  cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs();
   await rm(directory, { recursive: true, force: true });
 });
 
@@ -64,11 +65,12 @@ async function newFile(id: string, content: string) {
 }
 function mount(request: TuiApprovalRequest, columns: number, rows: number) {
   const decisions: TuiApprovalDecision[] = [];
+  ownPromptTime();
   const view = render(<ApprovalOverlay theme={defaultTuiTheme} request={request}
     columns={columns} rows={rows} onDecide={(decision) => { decisions.push(decision); }} />);
   return { ...view, decisions };
 }
-function arm() { vi.spyOn(Date, "now").mockReturnValue(Date.now() + 2_000); }
+function arm() { vi.advanceTimersByTime(2_000); }
 type Route = "ENTER" | "ONCE" | "SESSION" | "ALWAYS" | "NAV";
 async function choose(view: ReturnType<typeof mount>, route: Route) {
   arm();
@@ -159,7 +161,8 @@ for (const sample of samples) {
     // what layoutDetailRows returned for its positional full-view review ledger.
     const plans = vi.spyOn(layout, "planApprovalCard");
     const ledger = vi.spyOn(text, "layoutDetailRows");
-    const roomy = mount(request, 120, 80);
+    // Four rows a line: a character with a variation selector is laid out in four cells.
+    const roomy = mount(request, 120, 100);
     try {
       await pause();
       const planned = plans.mock.results.at(-1);
@@ -169,7 +172,7 @@ for (const sample of samples) {
       `${id}: observed the real render plan and review ledger`).toBe(true);
       const plan = planned!.value as layout.ApprovalCardPlan;
       const rows = laidOut!.value as text.ApprovalDetailRow[];
-      const screen = await paint(roomy.lastFrame() ?? "", 120, 78);
+      const screen = await paint(roomy.lastFrame() ?? "", 120, 98);
       const physical = screen.lines.filter((line) => line.includes(marker)).length;
       const plannedRows = plan.detail.filter((row) => row.tone === "add").length;
       const ledgerRows = rows.filter((row) => row.tone === "add").length;

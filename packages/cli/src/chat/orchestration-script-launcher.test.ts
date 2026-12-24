@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createChildProcessInterpreterHost } from "./orchestration-script-host.js";
 import { probeBwrapOrchestrationLauncher, type OrchestrationLauncher, type OrchestrationLaunchSpec } from "./orchestration-script-launcher.js";
 import { ORCHESTRATION_CHILD_OS_LIMITS, resolveOrchestrationScriptLimits } from "./orchestration-script-limits.js";
+import { buildScriptTool, fixtureSandbox } from "./orchestration-script-sbux2.test-helper.js";
 
 const IMAGE = "node@sha256:752ea8a2f758c34002a0461bd9f1cee4f9a3c36d48494586f60ffce1fc708e0e";
 const APPARMOR_USERNS_SETTING = "/proc/sys/kernel/apparmor_restrict_unprivileged_userns";
@@ -23,7 +24,8 @@ const fake = vi.hoisted(() => ({
   failBwrap: false,
   spawns: [] as { file: string; args: readonly string[] }[],
   docker: { ok: false, message: "docker (mocked) is not installed" } as { ok: true; launcher: unknown } | { ok: false; message: string },
-  dockerCalls: 0
+  dockerCalls: 0,
+  workspaceRoot: undefined as string | undefined
 }));
 
 vi.mock("node:fs", async (importOriginal) => {
@@ -89,8 +91,9 @@ vi.mock("node:child_process", async (importOriginal) => {
 
 vi.mock("./orchestration-script-launcher-docker.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./orchestration-script-launcher-docker.js")>()),
-  probeDockerOrchestrationLauncher: async () => {
+  probeDockerOrchestrationLauncher: async (options: { readonly workspaceRoot?: string }) => {
     fake.dockerCalls += 1;
+    fake.workspaceRoot = options.workspaceRoot;
     return fake.docker;
   }
 }));
@@ -135,6 +138,7 @@ beforeEach(() => {
   fake.spawns.length = 0;
   fake.docker = { ok: false, message: "docker (mocked) is not installed" };
   fake.dockerCalls = 0;
+  fake.workspaceRoot = undefined;
 });
 afterEach(() => {
   if (platform !== undefined) Object.defineProperty(process, "platform", platform);
@@ -383,6 +387,15 @@ describe("resolveOrchestrationLauncher", () => {
     expect(await resolveOrchestrationLauncher()).toMatchObject({ ok: true, launcher: { kind: "docker" } });
     expect(fake.spawns).toEqual([]);
     expect(fake.dockerCalls).toBe(1);
+  });
+
+  it("gives the container CLI's check the folder the script tool works in", async () => {
+    await fixture(appArmorReadError("EACCES"));
+    fake.docker = { ok: false, message: "Docker is unavailable in this fixture" };
+    const tool = buildScriptTool({ host: createChildProcessInterpreterHost(), permissionMode: () => "full-access" });
+    const context = { sandbox: fixtureSandbox("/work/project"), runId: "run", input: {} };
+    await Promise.resolve(tool.execute({ script: "return 42;" }, context as never)).catch(() => undefined);
+    expect(fake).toMatchObject({ dockerCalls: 1, workspaceRoot: "/work/project" });
   });
 
   it("names the unreadable AppArmor setting when Docker is also unavailable", async () => {
@@ -674,7 +687,7 @@ const KILL = 0x8000_0000;
 const ALLOW = 0x7fff_0000;
 const ERRNO_EPERM = 0x0005_0001;
 const ERRNO_ENOSYS = 0x0005_0026;
-const ARCHES = { x64: { audit: 0xc000_003e, clone: 56, clone3: 435, allowed: { read: 0, write: 1, mmap: 9, execve: 59, futex: 202, getpid: 39, prlimit64: 302, seccomp: 317 } }, arm64: { audit: 0xc000_00b7, clone: 220, clone3: 435, allowed: { read: 63, write: 64, mmap: 222, execve: 221, futex: 98, getpid: 172, prlimit64: 261, seccomp: 277 } } } as const;
+const ARCHES = { x64: { audit: 0xc000_003e, clone: 56, clone3: 435, allowed: { read: 0, write: 1, mmap: 9, execve: 59, futex: 202, getpid: 39, prlimit64: 302, getrandom: 318 } }, arm64: { audit: 0xc000_00b7, clone: 220, clone3: 435, allowed: { read: 63, write: 64, mmap: 222, execve: 221, futex: 98, getpid: 172, prlimit64: 261, getrandom: 278 } } } as const;
 const CLONE_VM = 0x100;
 const CLONE_FS = 0x200;
 const CLONE_FILES = 0x400;
@@ -768,8 +781,8 @@ describe("the bwrap seccomp program", () => {
     }
   });
   for (const arch of ["x64", "arm64"] as const) {
-    it(`on ${arch}: kills another ABI, allows threads, refuses process creation, sockets and the listed calls, allows the rest`, async () => {
-      const { orchestrationBwrapSeccompProgram, ORCHESTRATION_BWRAP_SECCOMP_EPERM, ORCHESTRATION_SECCOMP_AUDIT_ARCH } = await load();
+    it(`on ${arch}: kills another ABI, allows threads, refuses process creation, sockets and the listed calls, allows only the allow-list`, async () => {
+      const { orchestrationBwrapSeccompProgram, ORCHESTRATION_BWRAP_SECCOMP_EPERM, ORCHESTRATION_BWRAP_SECCOMP_ALLOW, ORCHESTRATION_SECCOMP_AUDIT_ARCH } = await load();
       const program = orchestrationBwrapSeccompProgram(arch);
       const info = ARCHES[arch];
       expect(ORCHESTRATION_SECCOMP_AUDIT_ARCH[arch]).toBe(info.audit);
@@ -797,9 +810,15 @@ describe("the bwrap seccomp program", () => {
       const numbers = listed.map(([, nr]) => nr);
       expect(new Set(numbers).size).toBe(numbers.length);
       for (const [name, nr] of Object.entries(info.allowed)) expect(call(nr), name).toBe(ALLOW);
-      const getsockopt = arch === "x64" ? 55 : 209;
-      const denied = new Set([...numbers, info.clone, info.clone3, getsockopt]);
-      for (let nr = 0; nr < 600; nr += 1) if (!denied.has(nr)) expect(call(nr), `nr ${nr}`).toBe(ALLOW);
+      const [getsockname, getsockopt] = arch === "x64" ? [51, 55] : [204, 209];
+      const allowed = new Set(ORCHESTRATION_BWRAP_SECCOMP_ALLOW.flatMap(([, x64, arm64]) => {
+        const nr = arch === "x64" ? x64 : arm64;
+        return nr === undefined ? [] : [nr];
+      }));
+      for (const nr of numbers) expect(allowed.has(nr), `nr ${nr}`).toBe(false);
+      // Default deny: every call outside the allow-list and the four calls with their own rules fails with EPERM.
+      const ownRules = new Set([info.clone, info.clone3, getsockname, getsockopt]);
+      for (let nr = 0; nr < 600; nr += 1) if (!ownRules.has(nr)) expect(call(nr), `nr ${nr}`).toBe(allowed.has(nr) ? ALLOW : ERRNO_EPERM);
     });
   }
 
@@ -836,10 +855,10 @@ describe("the bwrap seccomp program", () => {
   });
 
   it("is listed for the record", async () => {
-    const { orchestrationBwrapSeccompProgram, ORCHESTRATION_BWRAP_SECCOMP_EPERM } = await load();
+    const { orchestrationBwrapSeccompProgram, ORCHESTRATION_BWRAP_SECCOMP_EPERM, ORCHESTRATION_BWRAP_SECCOMP_ALLOW } = await load();
     for (const arch of ["x64", "arm64"] as const) {
       const names = new Map<number, string>([[ARCHES[arch].clone, "clone"], [ARCHES[arch].clone3, "clone3"], [ARCHES[arch].audit, `AUDIT_ARCH ${arch}`], [0x4000_0000, "x32 bit"]]);
-      for (const [name, x64, arm64] of ORCHESTRATION_BWRAP_SECCOMP_EPERM) {
+      for (const [name, x64, arm64] of [...ORCHESTRATION_BWRAP_SECCOMP_EPERM, ...ORCHESTRATION_BWRAP_SECCOMP_ALLOW]) {
         const nr = arch === "x64" ? x64 : arm64;
         if (nr !== undefined) names.set(nr, name);
       }
@@ -1022,4 +1041,32 @@ describe.runIf(process.platform === "linux" && (process.arch === "x64" || proces
     },
     40_000
   );
+});
+
+describe("the bwrap seccomp program denies by default", () => {
+  /** Calls neither backend lists, from this VM's kernel headers; the Docker profile refuses them by its default action. */
+  const UNLISTED = {
+    x64: { splice: 275, tee: 276, vmsplice: 278, mbind: 237, set_mempolicy: 238, move_pages: 279, vhangup: 153, lookup_dcookie: 212, uselib: 134 },
+    arm64: { splice: 76, tee: 77, vmsplice: 75, mbind: 235, set_mempolicy: 237, move_pages: 239, vhangup: 58, lookup_dcookie: 18 }
+  } as const;
+
+  it("allows exactly the calls the Docker launcher's profile allows", async () => {
+    const { ORCHESTRATION_BWRAP_SECCOMP_ALLOW } = await load();
+    const { ORCHESTRATION_SECCOMP_ALLOWED } = await import("./orchestration-script-launcher-docker.js");
+    expect(ORCHESTRATION_BWRAP_SECCOMP_ALLOW.map(([name]) => name)).toEqual([...ORCHESTRATION_SECCOMP_ALLOWED]);
+    for (const arch of ["x64", "arm64"] as const) {
+      const numbers = ORCHESTRATION_BWRAP_SECCOMP_ALLOW.flatMap(([, x64, arm64]) => (arch === "x64" ? x64 : arm64) ?? []);
+      expect(new Set(numbers).size, arch).toBe(numbers.length);
+    }
+  });
+
+  for (const arch of ["x64", "arm64"] as const) {
+    it(`on ${arch}: refuses calls that neither backend lists with EPERM`, async () => {
+      const { orchestrationBwrapSeccompProgram } = await load();
+      const program = orchestrationBwrapSeccompProgram(arch);
+      for (const [name, nr] of Object.entries(UNLISTED[arch])) {
+        expect(runBpf(program, { nr, arch: ARCHES[arch].audit, arg0: 0 }), name).toBe(ERRNO_EPERM);
+      }
+    });
+  }
 });

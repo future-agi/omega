@@ -1,20 +1,24 @@
 import { defaultOpenBrowser } from "./open-browser.js";
 import { CONNECT_VENDORS, vendorEnvApiKey, vendorForBackend } from "./connect/vendor-metadata.js";
-import { OmegaConnectStore, isUnusedClaudeToken } from "./connect/store.js";
-import { OmegaProviderStore } from "./providers/provider-store.js";
-import { getProviderCredential, maskSecret, normalizeProviderId } from "./auth/keyring.js";
+import { configuredOAuthProviderIds } from "./connect/providers.js";
+import { knownVendorTokens, looksLikePastedCredential, resolveVendorArgument } from "./connect/vendor-argument.js"; import { closestProviderNames } from "./provider-name-refusal.js";
+import { isUnusedClaudeToken } from "./connect/store.js";
+import { getProviderCredential, maskSecret, normalizeProviderId, removeGatewayCredentialOnly, scrubAuthKeyringBackup } from "./auth/keyring.js";
 import {
   DEFAULT_GATEWAY_URL,
-  clearGatewayAuth,
   loadGatewayAuth,
+  loadGatewayAuthStrict,
   normalizeGatewayUrl,
   redactGatewayAuth,
+  resolveGatewayAuthPath,
   saveGatewayAuth,
-  updateStoredGatewayBalance
+  updateStoredGatewayBalance,
+  type StoredGatewayAuth
 } from "./gateway-auth-store.js";
 import {
   fetchGatewayCredits,
   fetchGatewayWhoami,
+  gatewayMonthlyQuota,
   logoutGatewaySession,
   pollGatewayDeviceAuth,
   startGatewayDeviceAuth
@@ -95,7 +99,7 @@ export function shouldRouteToGatewayLogin(args: readonly string[], env: NodeJS.P
   const firstPositional = args.find((arg) => !arg.startsWith("-"));
   if (firstPositional !== undefined) {
     const lower = firstPositional.toLowerCase();
-    if (lower === "gateway" || lower === "futureagi" || lower === "future-agi") {
+    if (normalizeProviderId(lower) === "future-agi") {
       return true;
     }
     // `omega login <vendor> --oauth --device` is a vendor OAuth device-code login, not Gateway login.
@@ -160,6 +164,7 @@ export async function gatewayLoginCommand(args: readonly string[], io: GatewayCl
         accessToken: apiKey,
         ...(io.fetchImpl !== undefined ? { fetchImpl: io.fetchImpl } : {})
       });
+      const monthlyQuota = gatewayMonthlyQuota(whoami.monthlyLimitUsd, whoami.monthlySpendUsd, whoami.monthlyLimitSource);
       const authPath = saveGatewayAuth(
         {
           gatewayUrl: whoami.gatewayUrl ?? gatewayUrl,
@@ -169,6 +174,7 @@ export async function gatewayLoginCommand(args: readonly string[], io: GatewayCl
           org: whoami.org,
           cachedBalanceUsd: whoami.balanceUsd,
           cachedMonthlySpendUsd: whoami.monthlySpendUsd,
+          ...(monthlyQuota !== undefined ? { monthlyQuota } : {}),
           ...(whoami.topUpUrl !== undefined ? { topUpUrl: whoami.topUpUrl } : {}),
           ...(whoami.expiresAt !== undefined ? { expiresAt: whoami.expiresAt } : {})
         },
@@ -250,6 +256,7 @@ export async function gatewayLoginCommand(args: readonly string[], io: GatewayCl
         ...(io.fetchImpl !== undefined ? { fetchImpl: io.fetchImpl } : {})
       });
       if (polled.status === "approved") {
+        const monthlyQuota = gatewayMonthlyQuota(polled.monthlyLimitUsd, polled.monthlySpendUsd, polled.monthlyLimitSource);
         const authPath = saveGatewayAuth(
           {
             gatewayUrl: polled.gatewayUrl ?? gatewayUrl,
@@ -258,6 +265,8 @@ export async function gatewayLoginCommand(args: readonly string[], io: GatewayCl
             user: polled.user,
             org: polled.org,
             ...(polled.balanceUsd !== undefined ? { cachedBalanceUsd: polled.balanceUsd } : {}),
+            ...(polled.monthlySpendUsd !== undefined ? { cachedMonthlySpendUsd: polled.monthlySpendUsd } : {}),
+            ...(monthlyQuota !== undefined ? { monthlyQuota } : {}),
             ...(polled.expiresAt !== undefined ? { expiresAt: polled.expiresAt } : {})
           },
           env
@@ -306,6 +315,76 @@ export async function gatewayLoginCommand(args: readonly string[], io: GatewayCl
   }
 }
 
+/**
+ * Decides whether `omega logout <args...>` targets a model vendor or `--all` / `--claude-token`
+ * instead of the bare Future AGI AI Gateway logout (`omega logout [--json]`).
+ */
+export function shouldRouteLogoutToAuth(
+  args: readonly string[],
+  env: NodeJS.ProcessEnv = process.env
+): boolean {
+  const configured = new Set<string>(configuredOAuthProviderIds(env));
+  let afterDoubleDash = false;
+  for (const [index, raw] of args.entries()) {
+    const trimmed = raw.trim();
+    if (trimmed.length === 0) continue;
+    if (!afterDoubleDash && trimmed === "--") {
+      afterDoubleDash = true;
+      continue;
+    }
+    if (!afterDoubleDash && trimmed.startsWith("-")) {
+      const eq = trimmed.indexOf("=");
+      const flag = eq > 0 ? trimmed.slice(0, eq) : trimmed;
+      if (
+        flag === "--all" ||
+        flag === "--claude-token" ||
+        flag === "--vendor" ||
+        flag === "--provider"
+      ) {
+        return true;
+      }
+      const bare = flag.startsWith("--") ? flag.slice(2) : "";
+      if (bare.length > 0 && eq < 0 && (vendorForBackend(bare) !== undefined || configured.has(bare))) {
+        return true;
+      }
+      continue;
+    }
+    if (afterDoubleDash && trimmed.startsWith("-")) {
+      continue;
+    }
+    if (!afterDoubleDash && isWordOfUnknownLogoutFlag(args, index, env)) continue;
+    if (normalizeProviderId(trimmed) !== "future-agi") {
+      return true;
+    }
+  }
+  return false;
+}
+
+const GATEWAY_LOGOUT_KNOWN_FLAGS = new Set(["--json", "--help", "-h", "--yes", "-y"]);
+
+/**
+ * Whether `args[index]` is a word after an option that logout does not have, as `bad.json` in `omega logout --spec bad.json`.
+ * 1.9.0 passed over both and signed out of the gateway, and so does this. A word that names a sign-in, or is within a typo
+ * of one, is never passed over: it must not end another sign-in than the one meant.
+ */
+function isWordOfUnknownLogoutFlag(args: readonly string[], index: number, env: NodeJS.ProcessEnv): boolean {
+  const flag = args[index - 1]?.trim() ?? "";
+  const word = args[index]?.trim() ?? "";
+  if (!flag.startsWith("-") || flag === "--" || flag.includes("=") || GATEWAY_LOGOUT_KNOWN_FLAGS.has(flag)) return false;
+  if (word.length === 0 || word.startsWith("-")) return false;
+  if (vendorForBackend(word) !== undefined || normalizeProviderId(word) !== undefined) return false;
+  const names = [...knownVendorTokens(env), "gateway", "future-agi", "custom"].map((name) => ({ name }));
+  return closestProviderNames(word, names).length === 0;
+}
+
+function formatUnknownLogoutFlag(flag: string): string {
+  const bare = flag.replace(/^-+/, "");
+  if (flag.length <= 32 && /^--?[A-Za-z0-9][A-Za-z0-9-]*$/.test(flag) && !looksLikePastedCredential(bare)) {
+    return flag;
+  }
+  return "(not shown)";
+}
+
 /** `omega logout [--json]` */
 export async function gatewayLogoutCommand(args: readonly string[], io: GatewayCliIo): Promise<number> {
   if (hasFlag(args, "--help") || hasFlag(args, "-h")) {
@@ -320,11 +399,46 @@ export async function gatewayLogoutCommand(args: readonly string[], io: GatewayC
     );
     return 0;
   }
+  for (const [index, arg] of args.entries()) {
+    if (arg === "--") break;
+    if (!arg.startsWith("-")) continue;
+    if (!GATEWAY_LOGOUT_KNOWN_FLAGS.has(arg)) {
+      const word = isWordOfUnknownLogoutFlag(args, index + 1, io.env ?? process.env) ? " and the word after it" : "";
+      writeErr(
+        io,
+        `Warning: ignoring unrecognized logout option ${formatUnknownLogoutFlag(arg)}${word}. Run \`omega logout --help\` for supported flags.\n`
+      );
+    }
+  }
   const env = io.env ?? process.env;
   const json = hasFlag(args, "--json");
-  const existing = loadGatewayAuth(env);
+  let existing: StoredGatewayAuth | undefined;
+  try {
+    existing = loadGatewayAuthStrict(env);
+  } catch (error) {
+    const detail = error instanceof SyntaxError ? "not valid JSON" : (error instanceof Error ? error.message : String(error));
+    const msg = `Could not read auth store (${resolveGatewayAuthPath(env)}): ${detail}`;
+    if (json) {
+      writeOut(io, `${JSON.stringify({ ok: false, loggedOut: false, error: msg })}\n`);
+    } else {
+      writeErr(io, `${msg}\n`);
+    }
+    return 1;
+  }
 
   if (!existing) {
+    try {
+      scrubAuthKeyringBackup("future-agi", env);
+    } catch (error) {
+      const detail = error instanceof SyntaxError ? "not valid JSON" : (error instanceof Error ? error.message : String(error));
+      const msg = `Could not update auth store backup (${resolveGatewayAuthPath(env)}.bak): ${detail}`;
+      if (json) {
+        writeOut(io, `${JSON.stringify({ ok: false, loggedOut: false, error: msg })}\n`);
+      } else {
+        writeErr(io, `${msg}\n`);
+      }
+      return 1;
+    }
     if (json) {
       writeOut(io, `${JSON.stringify({ ok: true, loggedOut: false, message: "Not logged in." })}\n`);
     } else {
@@ -338,7 +452,31 @@ export async function gatewayLogoutCommand(args: readonly string[], io: GatewayC
     accessToken: existing.accessToken,
     ...(io.fetchImpl !== undefined ? { fetchImpl: io.fetchImpl } : {})
   });
-  const removedLocal = clearGatewayAuth(env);
+  let removedLocal = false;
+  try {
+    removedLocal = removeGatewayCredentialOnly(env);
+  } catch (error) {
+    const detail = error instanceof SyntaxError ? "not valid JSON" : (error instanceof Error ? error.message : String(error));
+    const msg = `Could not update auth store (${resolveGatewayAuthPath(env)}): ${detail}`;
+    if (json) {
+      writeOut(io, `${JSON.stringify({ ok: false, loggedOut: false, revokedRemote, removedLocal: false, error: msg })}\n`);
+    } else {
+      writeErr(io, `${msg}\n`);
+    }
+    return 1;
+  }
+  try {
+    scrubAuthKeyringBackup("future-agi", env);
+  } catch (error) {
+    const detail = error instanceof SyntaxError ? "not valid JSON" : (error instanceof Error ? error.message : String(error));
+    const msg = `Could not update auth store backup (${resolveGatewayAuthPath(env)}.bak): ${detail}`;
+    if (json) {
+      writeOut(io, `${JSON.stringify({ ok: false, loggedOut: false, revokedRemote, removedLocal, error: msg })}\n`);
+    } else {
+      writeErr(io, `${msg}\n`);
+    }
+    return 1;
+  }
 
   if (json) {
     writeOut(io, `${JSON.stringify({ ok: true, loggedOut: true, revokedRemote, removedLocal })}\n`);
@@ -347,6 +485,12 @@ export async function gatewayLogoutCommand(args: readonly string[], io: GatewayC
       io,
       `✓ Logged out from ${existing.org.name} (${existing.user.email}). Local credentials removed.\n`
     );
+    if (!revokedRemote) {
+      writeErr(
+        io,
+        "Warning: local gateway credential removed, but remote session revocation failed; the session may still be active on the server.\n"
+      );
+    }
   }
   return 0;
 }
@@ -372,7 +516,10 @@ export async function gatewayWhoamiCommand(args: readonly string[], io: GatewayC
   const accessToken = stored?.accessToken ?? envToken;
 
   if (!accessToken) {
-    const store = new OmegaConnectStore({ env });
+    const homes = savedProfileHomes(env);
+    // With a saved profile a key in the main home counts too: a request sends it when the profile has none.
+    const stores = keyStores(homes === undefined ? [savedKeyStore(env).dir] : [homes.own, homes.base], env);
+    let store = stores[0]!.connectStore;
     const localProviders: Array<{
       readonly vendor: string;
       readonly source: "store" | "env";
@@ -380,17 +527,16 @@ export async function gatewayWhoamiCommand(args: readonly string[], io: GatewayC
       readonly preview?: string;
       readonly envVar?: string;
     }> = [];
-    let loadedConnect: Awaited<ReturnType<OmegaConnectStore["load"]>> | undefined;
-    try {
-      loadedConnect = await store.load();
-    } catch {
-      loadedConnect = undefined;
+    const loaded = await Promise.all(stores.map(async ({ connectStore, providerStore }) =>
+      ({ connectStore, providerStore, storedCreds: (await connectStore.load().catch(() => undefined))?.credentials ?? {} })));
+    if (homes !== undefined) {
+      const has = await Promise.all(loaded.map(async ({ storedCreds, providerStore }) =>
+        Object.keys(storedCreds).length > 0 || ((await providerStore.list().catch(() => undefined))?.accounts.length ?? 0) > 0));
+      if (!has[0] && has[1]) store = stores[1]!.connectStore; // the one that the lines below name
+      noteSavedProfileHome(env, io.stderr ?? process.stderr);
     }
-    const storedCreds = loadedConnect?.credentials ?? {};
-    const providerStore = env["OMEGA_PROVIDERS_FILE"]?.trim()
-      ? new OmegaProviderStore({ env })
-      : new OmegaProviderStore({ env, dir: store.dir });
-    for (const vendor of CONNECT_VENDORS) {
+    vendors: for (const vendor of CONNECT_VENDORS) {
+      for (const { storedCreds, providerStore } of loaded) {
       const cred = Object.hasOwn(storedCreds, vendor) ? storedCreds[vendor] : undefined;
       if (cred !== undefined && !isUnusedClaudeToken(vendor, cred.authMode)) {
         localProviders.push({
@@ -399,7 +545,7 @@ export async function gatewayWhoamiCommand(args: readonly string[], io: GatewayC
           authMode: cred.authMode,
           preview: cred.secret.preview()
         });
-        continue;
+        continue vendors;
       }
       const accounts = (await providerStore.accountsFor(vendor).catch(() => [])).filter((a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1");
       if (accounts.length > 0) {
@@ -409,7 +555,8 @@ export async function gatewayWhoamiCommand(args: readonly string[], io: GatewayC
           authMode: "apiKey",
           preview: "****"
         });
-        continue;
+        continue vendors;
+      }
       }
       const authId = normalizeProviderId(vendor);
       const keyringCred = authId !== undefined ? getProviderCredential(authId, env) : undefined;
@@ -485,9 +632,14 @@ export async function gatewayWhoamiCommand(args: readonly string[], io: GatewayC
       accessToken,
       ...(io.fetchImpl !== undefined ? { fetchImpl: io.fetchImpl } : {})
     });
+    const monthlyQuota = gatewayMonthlyQuota(live.monthlyLimitUsd, live.monthlySpendUsd, live.monthlyLimitSource);
     if (stored !== undefined) {
       updateStoredGatewayBalance(
-        { balanceUsd: live.balanceUsd, monthlySpendUsd: live.monthlySpendUsd },
+        {
+          balanceUsd: live.balanceUsd,
+          monthlySpendUsd: live.monthlySpendUsd,
+          ...(monthlyQuota !== undefined ? { monthlyQuota } : {})
+        },
         env
       );
     }
@@ -500,6 +652,8 @@ export async function gatewayWhoamiCommand(args: readonly string[], io: GatewayC
       plan: live.plan,
       balanceUsd: live.balanceUsd,
       monthlySpendUsd: live.monthlySpendUsd,
+      ...(live.monthlyLimitUsd !== undefined ? { monthlyLimitUsd: live.monthlyLimitUsd } : {}),
+      ...(live.monthlyLimitSource !== undefined ? { monthlyLimitSource: live.monthlyLimitSource } : {}),
       ...(live.topUpUrl !== undefined ? { topUpUrl: live.topUpUrl } : {})
     };
     if (json) {
@@ -567,9 +721,14 @@ export async function gatewayCreditsCommand(args: readonly string[], io: Gateway
       accessToken,
       ...(io.fetchImpl !== undefined ? { fetchImpl: io.fetchImpl } : {})
     });
+    const monthlyQuota = gatewayMonthlyQuota(credits.monthlyLimitUsd, credits.monthlySpendUsd, credits.monthlyLimitSource);
     if (stored !== undefined) {
       updateStoredGatewayBalance(
-        { balanceUsd: credits.balanceUsd, monthlySpendUsd: credits.monthlySpendUsd },
+        {
+          balanceUsd: credits.balanceUsd,
+          monthlySpendUsd: credits.monthlySpendUsd,
+          ...(monthlyQuota !== undefined ? { monthlyQuota } : {})
+        },
         env
       );
     }
@@ -581,6 +740,9 @@ export async function gatewayCreditsCommand(args: readonly string[], io: Gateway
         `Future AGI Gateway Credits — ${orgLabel} (${credits.plan} plan)`,
         `  Balance       : ${formatUsd(credits.balanceUsd)} ${credits.currency}`,
         `  Monthly spend : ${formatUsd(credits.monthlySpendUsd)}`,
+        ...(credits.monthlyLimitUsd !== undefined
+          ? [`  Monthly limit : ${formatUsd(credits.monthlyLimitUsd)} (${formatUsd(Math.max(0, credits.monthlyLimitUsd - credits.monthlySpendUsd))} remaining · ${credits.monthlyLimitSource ?? "Gateway cap"})`]
+          : []),
         `  Top up        : ${credits.topUpUrl}`
       ];
       if (credits.transactions.length > 0) {
@@ -603,8 +765,46 @@ export async function gatewayCreditsCommand(args: readonly string[], io: Gateway
   }
 }
 
-/** Whether `omega logout <args>` names a model vendor (`omega logout openai`), whose key `omega auth logout` removes. */
-export function logoutNamesVendor(args: readonly string[]): boolean {
-  if (args.includes("--json")) return false; // a script keeps the gateway's answer
-  return args.some((arg) => vendorForBackend(arg.replace(/^--/u, "")) !== undefined);
+/**
+ * What a script gets for `omega logout <vendor>` and `omega logout --all`: nothing is removed, and the commands that do
+ * either job are named. 1.9.0 signed out of the gateway there, so a script that means the gateway must not lose a saved
+ * key instead. Undefined for a person at a terminal, for the help, and for a word that `omega auth logout` refuses anyway.
+ */
+function scriptLogoutRefusal(args: readonly string[], io: GatewayCliIo): string | undefined {
+  const env = io.env ?? process.env;
+  const json = hasFlag(args, "--json");
+  const terminal = io.isTty === true && (io.stdout as { readonly isTTY?: boolean }).isTTY === true;
+  if ((terminal && !json && !ciEnvironment(env)) || hasFlag(args, "--help") || hasFlag(args, "-h")) return undefined;
+  const named = resolveVendorArgument(args, undefined, env);
+  let target: string | undefined;
+  if (hasFlag(args, "--all")) target = "--all";
+  else if (args.some((arg) => arg === "--claude-token" || arg.startsWith("--claude-token="))) target = "--claude-token";
+  else if (named.kind === "vendor") target = named.vendor;
+  else if (named.kind === "unknown" && named.token.trim().toLowerCase() === "custom") target = "custom";
+  if (target === undefined) return undefined;
+  const removes = target === "--all" ? "remove every saved key and sign-in, the gateway's too" : target === "--claude-token" ? "remove the saved Claude token" : `remove the saved ${target} key or sign-in`;
+  return `omega logout ${target} runs only for a person at a terminal, without --json. Nothing was removed or signed out.\nTo sign out of the Future AGI Gateway, run: omega logout gateway\nTo ${removes}, run: omega auth logout ${target}`;
 }
+
+/** Top-level `omega logout <args...>` dispatch: routes vendor/`--all`/`--claude-token` to `authCommand`, else gateway logout. */
+export async function runCliLogoutCommand(args: readonly string[], io: GatewayCliIo): Promise<number> {
+  if (shouldRouteLogoutToAuth(args, io.env ?? process.env)) {
+    const refusal = scriptLogoutRefusal(args, io);
+    if (refusal !== undefined) {
+      if (hasFlag(args, "--json")) writeOut(io, `${JSON.stringify({ ok: false, loggedOut: false, error: refusal })}\n`);
+      else writeErr(io, `${refusal}\n`);
+      return 2;
+    }
+    const { authCommand } = await import("./auth-command.js");
+    return await authCommand(["logout", ...args], {
+      stdout: io.stdout,
+      ...(io.stderr !== undefined ? { stderr: io.stderr } : {}),
+      ...(io.env !== undefined ? { env: io.env } : {}),
+      ...(io.isTty !== undefined ? { isTty: io.isTty } : {}),
+      ...(io.fetchImpl !== undefined ? { fetch: io.fetchImpl } : {})
+    });
+  }
+  return await gatewayLogoutCommand(args, io);
+}
+import { keyStores, noteSavedProfileHome, savedKeyStore, savedProfileHomes } from "./chat/key-stores.js"; // appended so no line above moves
+import { ciEnvironment } from "./cli-headless-exit.js";

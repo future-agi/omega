@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { loadChatMcpTools } from "./mcp-bridge.js";
-import { probeMcpServer } from "./mcp-probe.js";
+import { formatMcpTestReport, probeMcpServer } from "./mcp-probe.js";
 import { credentialsGiven, reasonLine } from "./mcp-server-words.js";
 
 let home: string;
@@ -40,6 +40,9 @@ describe("a local server that stops at start", () => {
     expect(probe.connected === false && probe.note).toMatch(
       /exited with code 1.*\n {4}server said: Error: DATABASE_PATH is not set\.$/,
     );
+    const report = formatMcpTestReport(target, probe, "user", { OMEGA_HOME: home });
+    expect(report.split("\n")).toContain("    server said: Error: DATABASE_PATH is not set.");
+    expect(report).not.toContain("u000a");
     const chat = await loadChatMcpTools([target], { env: { OMEGA_HOME: home } });
     expect(chat.notes[0]).toContain("server said: Error: DATABASE_PATH is not set.");
   });

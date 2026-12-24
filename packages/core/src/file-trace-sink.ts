@@ -1,4 +1,6 @@
-import { mkdir, open, readFile, rename, stat, writeFile } from "node:fs/promises"; import { onceFileIsFree } from "./windows-open-file.js";
+import { randomBytes } from "node:crypto";
+import { constants } from "node:fs";
+import { mkdir, open, rename, rm, stat, writeFile } from "node:fs/promises"; import { onceFileIsFree } from "./windows-open-file.js";
 import path from "node:path";
 import { withFileStoreLock } from "./file-store-lock.js";
 import type { TraceEvent } from "./types.js";
@@ -114,7 +116,7 @@ export class FileTraceSink implements TraceStore {
     this.events = [];
     let text: string;
     try {
-      text = await readFile(this.filePath, "utf8");
+      text = await withTraceFile(this.filePath, false, (handle) => handle.readFile("utf8"));
     } catch (error) {
       if (!isMissingFileError(error)) {
         throw error;
@@ -130,13 +132,21 @@ export class FileTraceSink implements TraceStore {
     this.loaded = true;
   }
 
-  /** Writes the whole array in the one-event-per-line layout, atomically. */
+  /**
+   * Writes the whole array in the one-event-per-line layout, atomically: through a new private file with
+   * an unguessable name (created exclusively, so nothing planted at that name is followed) and a rename.
+   */
   private async rewrite(): Promise<void> {
     await mkdir(path.dirname(this.filePath), { recursive: true });
-    const tmpPath = `${this.filePath}.${process.pid}.tmp`;
+    const tmpPath = `${this.filePath}.${randomBytes(8).toString("hex")}.tmp`;
     const content = `[\n${this.events.map((item) => JSON.stringify(item)).join(",\n")}${ARRAY_CLOSE}`;
-    await writeFile(tmpPath, content, "utf8");
-    await onceFileIsFree(() => rename(tmpPath, this.filePath)); // under the lock; on Windows a reader holds the file for a moment
+    try {
+      await writeFile(tmpPath, content, { encoding: "utf8", flag: "wx", mode: 0o600 });
+      await onceFileIsFree(() => rename(tmpPath, this.filePath)); // under the lock; on Windows a reader holds the file for a moment
+    } catch (error) {
+      await rm(tmpPath, { force: true }).catch(() => undefined);
+      throw error;
+    }
     this.writtenBytes = Buffer.byteLength(content, "utf8");
   }
 
@@ -144,13 +154,69 @@ export class FileTraceSink implements TraceStore {
   private async append(event: TraceEvent): Promise<void> {
     const chunk = Buffer.from(`,\n${JSON.stringify(event)}${ARRAY_CLOSE}`, "utf8");
     const position = this.writtenBytes! - Buffer.byteLength(ARRAY_CLOSE, "utf8");
-    const handle = await open(this.filePath, "r+");
-    try {
-      await handle.write(chunk, 0, chunk.length, position);
-    } finally {
-      await handle.close();
-    }
+    await withTraceFile(this.filePath, true, (handle) => handle.write(chunk, 0, chunk.length, position));
     this.writtenBytes = position + chunk.length;
+  }
+
+  // Declared last so the lines above keep their numbers (docs cite them).
+
+  /**
+   * Writes several events under one hold of the file's lock: the same lock, queue and layout as `record`, so the
+   * events land in array order after every earlier `record` or `recordBatch` of any `FileTraceSink` in this process
+   * on the same path. The batch is one positional append over the closing `]` (or, when `record` would rewrite the
+   * file, one whole rewrite that includes it); a crash that cuts the append short is recovered on load like a cut
+   * `record`. When the write fails, this sink forgets what it last wrote, so its next write or `list` re-reads the
+   * file instead of trusting events that may not have landed. An empty batch resolves without touching the file.
+   * `DeferredTraceSink` calls it once per drained backlog.
+   */
+  recordBatch(events: readonly TraceEvent[]): Promise<void> {
+    if (events.length === 0) return Promise.resolve();
+    const batch = [...events];
+    return enqueue(this.queueKey, () => withFileStoreLock(this.filePath, "trace sink", () => this.writeBatch(batch)));
+  }
+
+  private async writeBatch(events: readonly TraceEvent[]): Promise<void> {
+    try {
+      // The same rule as `write`: append only over what this sink wrote, else re-read and rewrite whole.
+      if (this.writtenBytes !== undefined && this.events.length > 0 && (await this.sizeOnDisk()) === this.writtenBytes) {
+        await this.appendMany(events);
+        for (const event of events) this.events.push(event);
+        return;
+      }
+      this.loaded = false;
+      await this.load();
+      for (const event of events) this.events.push(event);
+      await this.rewrite();
+    } catch (error) {
+      this.loaded = false;
+      this.writtenBytes = undefined;
+      throw error;
+    }
+  }
+
+  /** Overwrites the closing bytes with `,<event>` for each event and closes the array again, in one positional write. */
+  private async appendMany(events: readonly TraceEvent[]): Promise<void> {
+    const chunk = Buffer.from(`${events.map((event) => `,\n${JSON.stringify(event)}`).join("")}${ARRAY_CLOSE}`, "utf8");
+    const position = this.writtenBytes! - Buffer.byteLength(ARRAY_CLOSE, "utf8");
+    await withTraceFile(this.filePath, true, async (handle) => {
+      for (let offset = 0; offset < chunk.length;) {
+        const { bytesWritten } = await handle.write(chunk, offset, chunk.length - offset, position + offset);
+        if (bytesWritten <= 0) throw Object.assign(new Error(`Trace file write made no progress: ${this.filePath}`), { code: "EIO" });
+        offset += bytesWritten;
+      }
+    });
+    this.writtenBytes = position + chunk.length;
+  }
+}
+
+/** Opens the trace file itself, never a symlink planted in its place, and only when it is a regular file. */
+async function withTraceFile<T>(filePath: string, writable: boolean, use: (handle: Awaited<ReturnType<typeof open>>) => Promise<T>): Promise<T> {
+  const handle = await open(filePath, (writable ? constants.O_RDWR : constants.O_RDONLY) | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    if (!(await handle.stat()).isFile()) throw Object.assign(new Error(`Trace file is not a regular file: ${filePath}`), { code: "EINVAL" });
+    return await use(handle);
+  } finally {
+    await handle.close();
   }
 }
 

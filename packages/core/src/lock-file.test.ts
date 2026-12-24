@@ -58,6 +58,16 @@ describe("lock-file", () => {
     expect(readdirSync(d).filter((f) => f.includes("takeover"))).toEqual([]);
     expect(takeoverMarkerPath(p, stale)).toMatch(/\.takeover-[0-9a-f]{16}$/);
   });
+  it.skipIf(process.platform === "win32")("a lock that cannot be written, as on a full disk, leaves no file behind", () => {
+    const d = dir();
+    const lib = new URL("../dist/lock-file.js", import.meta.url).href;
+    const script = `import { createLockFile } from ${JSON.stringify(lib)};
+try { createLockFile(process.argv[1], "x".repeat(100)); } catch (error) { process.stdout.write(error.code); }`;
+    // No file this process writes may hold a byte: the file is made, and the write into it fails.
+    const tried = spawnSync("sh", ["-c", 'ulimit -f 0; exec "$@"', "sh", process.execPath, "--input-type=module", "-e", script, join(d, "l.lock")], { encoding: "utf8" });
+    expect(tried.stdout).toBe("EFBIG");
+    expect(readdirSync(d)).toEqual([]);
+  });
   it("8 real processes contending on one lock never overlap in the critical section", async () => {
     const d = dir();
     const lib = new URL("../dist/lock-file.js", import.meta.url).href;

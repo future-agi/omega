@@ -261,7 +261,7 @@ export function createHelpSlashCommand<Ctx>(
       const query = (category !== undefined && implicitCategory !== undefined) || queryAsAll ? "" : queryText;
       const renderPalette = input.renderCommandPalette ?? renderCommandPalette;
       const surfaceCommands = input.getSurfaceCommands?.();
-      writeOut(input.io, renderPalette(input.getPalette(), {
+      const palette = renderPalette(input.getPalette(), {
         json: helpJson,
         color: resolveChatColor(input.io),
         ...(surfaceCommands !== undefined && surfaceCommands.length > 0 ? { surfaceCommands } : {}),
@@ -271,7 +271,8 @@ export function createHelpSlashCommand<Ctx>(
         ...(turnEffect !== undefined ? { turnEffect } : {}),
         ...(invalidTurnEffect !== undefined ? { invalidTurnEffect } : {}),
         ...(query.length > 0 ? { query } : {})
-      }));
+      });
+      writeOut(input.io, helpJson ? palette : wrapOutside(palette, terminalColumns(input.io.stdout)));
     }
   };
 }
@@ -319,7 +320,8 @@ const USER_HELP_SECTIONS: readonly {
       { name: "/new", hint: "start a fresh chat" },
       { name: "/resume", hint: "pick up a past conversation" },
       { name: "/model", hint: "choose which AI model or backend to use (also /backend)" },
-      { name: "/login", hint: "how to connect a provider (prints the omega login commands)" }
+      { name: "/login", hint: "how to connect a provider (prints the omega login commands)" },
+      { name: "/tour", hint: "follow a guided path from first task to team work and lessons learned" }
     ]
   },
   {
@@ -412,7 +414,6 @@ function renderHelpHome(
       `  ${section.title}`,
       ...section.commands.map((command) => `    ${command.name.padEnd(width)}  ${command.hint}`)
     ]),
-    "",
     "  More: /help all shows every command · /help <word> searches (e.g. /help git)",
     ""
   ].join("\n");
@@ -820,3 +821,4 @@ function formatQuickstartArgumentError(
     ""
   ].join("\n");
 }
+import { terminalColumns, wrapOutside } from "../consent-text.js";

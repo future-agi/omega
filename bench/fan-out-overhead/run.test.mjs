@@ -123,7 +123,7 @@ test("the report note says what peak RSS means", async () => {
 test("the wide-research page states the width limits correctly", () => {
   const page = readFileSync(fileURLToPath(new URL("../../docs/public-docs/orchestration/wide-research.md", import.meta.url)), "utf8");
   assert.ok(page.includes("A wide sweep takes up to 100 items per call and runs up to 32 at once."));
-  assert.ok(page.includes("Society fan-out also runs at most 32 lanes at once, but admits at most 8 children per `delegate_to_society` call."));
+  assert.ok(page.includes("Society fan-out runs as many lanes at once as its width, and admits 8 children per `delegate_to_society` call unless the host sets `admissionMaxChildren`."));
   assert.ok(!page.includes("narrower than a wide sweep"));
-  assert.ok(page.includes("for the terminal agent's society lanes"));
+  assert.ok(page.includes("The terminal agent's society lanes take their width from `OMEGA_SOCIETY_FAN_OUT_CONCURRENCY`, 1 to 32 with a default of 4."));
 });

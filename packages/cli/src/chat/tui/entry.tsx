@@ -2,7 +2,7 @@ import { readTuiExitEpilogue } from "./exit-epilogue.js";
 import { writeFileSync, writeSync } from "node:fs";
 import path from "node:path";
 import { render } from "ink";
-import { stopStartupProgress } from "../../startup-progress.js";
+import { stopStartupProgress } from "../../startup-progress.js"; import { isReaderGone, leaveExitToShutdown } from "../../broken-pipe.js";
 import { createElement } from "react";
 import { ChatApp, type ChatAppProps } from "./App.js";
 import { TuiCrashBoundary } from "./components/TuiCrashBoundary.js";
@@ -24,19 +24,23 @@ import {
 } from "./managed-admission.js";
 import { createDemoTuiController, DEMO_STATUS_LABEL } from "./mock-controller.js";
 import { createWorkspaceTuiController, resolveWorkspaceTuiControllerSelection } from "./workspace-controller.js";
-import { currentGitBranch } from "../git-branch.js";
+import { currentGitBranchAsync } from "../git-branch.js";
 import { loadChatConfig, augmentArgsWithConfig } from "../config.js";
+import { withConfiguredChatStateDirectory } from "../state-directory.js";
 import { readOnboardingDismissal } from "../onboarding-persistence.js";
 import { ensureWorkspaceOmegaDirGitignore } from "../omega-dir-gitignore.js";
 import {
   buildTrustCeremony,
-  resolveGitRoot,
+  directoryTrustAllowsRelaxations,
+  resolveGitRootAsync,
 } from "../directory-trust.js";
 import { applyDirectoryTrustArgv, trustCeremonyNeededAfterArgv } from "../directory-trust-argv.js";
 import { ciEnvironment } from "../directory-trust-line-card.js";
 import { detectProviders } from "../onboarding-wizard.js";
+import { requestIdeBridgeApproval } from "../../ide-command.js";
 import { defaultModelForVendor, VENDOR_PROFILES, vendorForBackend } from "../../connect/backend.js";
 import { fileTuiPreferencesStore, tuiPreferencesFilePath } from "./preferences.js";
+import { chatLaunchWorkspaceRoot } from "../workspace-root.js";
 import {
   nodeTerminalBackgroundIo,
   persistTerminalBackgroundProfile,
@@ -44,8 +48,10 @@ import {
   terminalProfileKey,
 } from "./terminal-background.js";
 import { DEFAULT_TUI_THEME_NAME, resolveTuiTheme, setAutoThemeBackground } from "./theme.js";
+import { configureInstalledThemes } from "./themes.js";
 import { consumeKeyboardEnhanceRestore, KEYBOARD_ENHANCE_DISABLE } from "./terminal-input.js";
-import type { ChatCommandIo } from "../types.js";
+import { loadTuiLaunchPrerequisites } from "./startup-prerequisites.js";
+import type { ChatCommandIo, ChatConfirmRequest } from "../types.js";
 import type { ChatTuiController, TuiStatus } from "./types.js";
 import { TERMINAL_BENCH_RELEASE_GATE_ENV } from "../../terminal-bench-release-policy.js";
 import {
@@ -306,7 +312,7 @@ function writeTerminalRestore(output: TuiLifecycleOutput, sequence: string): voi
 
 interface TuiLifecycleInput {
   setRawMode?(mode: boolean): unknown;
-  pause?(): unknown;
+  pause?(): unknown; readonly isTTY?: boolean; on?: NodeJS.ReadStream["on"]; removeListener?: NodeJS.ReadStream["removeListener"];
 }
 
 export const TUI_SHUTDOWN_TIMEOUT_MS = 1_500;
@@ -451,11 +457,11 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
     for (const [signal, listener] of Object.entries(listeners) as Array<[TuiTerminationSignal, () => void]>) {
       processRef.removeListener(signal, listener);
     }
-    processRef.removeListener("exit", cleanup);
+    processRef.removeListener("exit", cleanup); stopWatchingInput();
   };
   const terminate = (code: number): void => {
     if (terminating) return;
-    terminating = true;
+    terminating = true; leaveExitToShutdown();
     cleanup();
     const requestedTimeout = options.shutdownTimeoutMs ?? TUI_SHUTDOWN_TIMEOUT_MS;
     const timeoutMs = Number.isFinite(requestedTimeout) ? Math.max(0, requestedTimeout) : TUI_SHUTDOWN_TIMEOUT_MS;
@@ -474,7 +480,7 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
   }
   // An uncaught exception skips every signal path but still emits `exit`; only synchronous work
   // runs there, which is exactly what the terminal restore is.
-  processRef.once("exit", cleanup);
+  processRef.once("exit", cleanup); const stopWatchingInput = whenTerminalIsGone(options.input, listeners.SIGHUP);
   return {
     cleanup,
     shutdown,
@@ -523,7 +529,7 @@ function valueAfter(args: readonly string[], flag: string): string | undefined {
  * mounting Ink. (Before this, the TUI ignored `--workspace` and silently used cwd — QA-confirmed.)
  */
 export function resolveTuiWorkspaceRoot(args: readonly string[], workspace?: string): string {
-  return workspace ?? valueAfter(args, "--workspace") ?? process.cwd();
+  return chatLaunchWorkspaceRoot(args, workspace);
 }
 
 /**
@@ -591,6 +597,34 @@ export interface PrepareChatTuiHooks {
   readonly skipOsc11Probe?: boolean;
 }
 
+export interface TuiGitContext {
+  readonly gitRoot?: string;
+  readonly branch?: string;
+}
+
+export interface TuiGitContextDeps {
+  readonly resolveGitRoot?: (workspaceRoot: string) => Promise<string | undefined>;
+  readonly currentGitBranch?: (workspaceRoot: string) => Promise<string | undefined>;
+}
+
+/** Resolve launch git context concurrently without blocking stdin on child-process waits. */
+export async function resolveTuiGitContext(
+  workspaceRoot: string,
+  demo: boolean,
+  deps: TuiGitContextDeps = {},
+): Promise<TuiGitContext> {
+  const [gitRoot, branch] = await Promise.all([
+    demo
+      ? Promise.resolve(undefined)
+      : (deps.resolveGitRoot ?? resolveGitRootAsync)(workspaceRoot),
+    (deps.currentGitBranch ?? currentGitBranchAsync)(workspaceRoot),
+  ]);
+  return {
+    ...(gitRoot !== undefined ? { gitRoot } : {}),
+    ...(branch !== undefined ? { branch } : {}),
+  };
+}
+
 export async function prepareChatTuiLaunch(
   args: readonly string[],
   io: ChatCommandIo = {},
@@ -604,6 +638,8 @@ export async function prepareChatTuiLaunch(
   // project when a user passed `--workspace <dir>` (QA-confirmed 2026-07-02).
   const workspaceRoot = resolveTuiWorkspaceRoot(args, io.workspace);
   const demo = args.includes("--demo");
+  // Load user and enabled-plugin themes before any launch seed or slash catalog is built.
+  await configureInstalledThemes(io.env ?? process.env);
   // An `.omega/` left without its self-ignoring `.gitignore` (older Omega, or a non-chat writer) gets
   // one before this session adds transcripts to it, so `git status` never advertises private state.
   if (!demo) {
@@ -613,6 +649,7 @@ export async function prepareChatTuiLaunch(
   // than flashing the offline "echo" default before async startup catches up. The live controller resolves
   // this again internally; doing it here keeps the very first status frame honest. Demo stays offline.
   const config = demo ? undefined : loadChatConfig(workspaceRoot, io.env);
+  if (config !== undefined) io = withConfiguredChatStateDirectory(io, workspaceRoot, config.stateDir);
   const cfgArgs = config !== undefined ? [...augmentArgsWithConfig(args, config)] : [...args];
   const remoteWorkspace = demo ? undefined : resolveWorkspaceTuiControllerSelection(args, io.env ?? process.env, io.fetch);
   let model = remoteWorkspace !== undefined ? "workspace" : valueAfter(cfgArgs, "--model") ?? "echo";
@@ -621,10 +658,15 @@ export async function prepareChatTuiLaunch(
   const managedDaemonConfigured = !demo && remoteWorkspace === undefined && hasManagedTuiDaemonConfiguration(args, managedEnv);
   const managedConfig = demo || remoteWorkspace !== undefined ? undefined : resolveManagedTuiDaemon(args, managedEnv);
   const managedBearer = managedConfig === undefined ? undefined : readManagedTuiBearer(managedEnv);
-  const managedClient = await createManagedTuiClientForHealthyEndpoint(
-    managedConfig,
-    managedBearer,
-    io.fetch !== undefined ? { fetchImpl: io.fetch } : {}
+  const { managedClient, connectConfig: savedVendors } = await loadTuiLaunchPrerequisites(
+    () => createManagedTuiClientForHealthyEndpoint(
+      managedConfig,
+      managedBearer,
+      io.fetch !== undefined ? { fetchImpl: io.fetch } : {}
+    ),
+    () => demo
+      ? Promise.resolve(undefined)
+      : storedChatVendors(managedEnv),
   );
   // A prior machine-wide login (a usable stored credential in ~/.omega/connect.json) means the user is
   // already set up — used both to skip re-onboarding in fresh projects AND to launch directly on that
@@ -635,8 +677,7 @@ export async function prepareChatTuiLaunch(
   // the model of that place.
   let globalCredentialStored = false;
   let storedChoice: StoredChatChoice | undefined;
-  if (!demo) {
-    const savedVendors = await storedChatVendors(managedEnv);
+  if (savedVendors !== undefined) {
     globalCredentialStored = savedVendors.size > 0 || agreedEnvKey(managedEnv) !== undefined;
     // A provider named without a model runs on its default: show that, not the "echo" placeholder.
     const named = remoteWorkspace === undefined ? vendorForBackend(backend) : undefined;
@@ -671,7 +712,8 @@ export async function prepareChatTuiLaunch(
   // two overlays one-at-a-time (TUI-B08: trust FIRST, then setup). Demo stays offline; a directory
   // with a SAVED decision (trusted OR reduced) never re-prompts; Esc on the card saves nothing.
   const trustEnv = io.env ?? process.env;
-  const trustGitRoot = demo ? undefined : resolveGitRoot(workspaceRoot);
+  const gitContext = await resolveTuiGitContext(workspaceRoot, demo);
+  const trustGitRoot = gitContext.gitRoot;
   // A session with no human cannot answer a security prompt, and the ceremony is deliberately
   // unanswerable by anything else (`consent-gesture.ts`). `--trust-directory` is the operator
   // answering in advance from argv — the one input a repo, a prompt and the model all cannot reach.
@@ -711,9 +753,10 @@ export async function prepareChatTuiLaunch(
     ? buildTrustCeremony({ workspaceRoot, ...(trustGitRoot !== undefined ? { gitRoot: trustGitRoot } : {}) })
     : undefined;
 
-  const branch = currentGitBranch(workspaceRoot);
+  const branch = gitContext.branch;
   const initialStatus: TuiStatus = {
     model: managedDaemonConfigured ? "managed" : model,
+    workspacePath: path.resolve(workspaceRoot),
     // First-frame honesty: nothing requested a backend and the placeholder model is echo → this is the
     // implicit keyless fallback ("offline echo — /login"), not a real "echo" run. The live controller
     // re-derives and corrects this once startup resolves.
@@ -737,6 +780,17 @@ export async function prepareChatTuiLaunch(
     createTerminalBenchReleaseLifecycleObserver(trustEnv),
     createTuiSimulationLifecycleObserver(trustEnv),
   ].filter((observer): observer is (event: LiveControllerLifecycleEvent) => void => observer !== undefined);
+  const ideReviewEnabled = !demo && trustEnv.OMEGA_IDE_DIFF_REVIEW === "1";
+  const controllerIo: ChatCommandIo = ideReviewEnabled
+    ? {
+        ...io,
+        ideBridgeApproval: async (request: ChatConfirmRequest) => {
+          // An editor may answer an approval card only in a workspace the user trusts.
+          if (request.edit === undefined || !directoryTrustAllowsRelaxations({ workspaceRoot, env: trustEnv })) return undefined;
+          return requestIdeBridgeApproval(workspaceRoot, request.edit, trustEnv, io.fetch);
+        },
+      }
+    : io;
 
   const controller: ChatTuiController = demo
     ? createDemoTuiController()
@@ -753,7 +807,7 @@ export async function prepareChatTuiLaunch(
             MANAGED_TUI_AUTH_CONFIGURATION_REQUIRED_MESSAGE
           )
     : createLiveTuiController({
-        io,
+        io: controllerIo,
         args: cfgArgs, labelsDemo: true, ...(storedChoice !== undefined ? { storedChoice } : {}),
         workspaceRoot: path.resolve(workspaceRoot),
         ...(lifecycleObservers.length > 0
@@ -761,7 +815,7 @@ export async function prepareChatTuiLaunch(
               for (const observer of lifecycleObservers) observer(event);
             } }
           : {}),
-      }); if (!demo && remoteWorkspace === undefined && !managedDaemonConfigured && commandOwnsProcess()) trackTuiLiveSession(controller, path.resolve(workspaceRoot), io.env ?? process.env); // the live view
+      }); if (!demo && remoteWorkspace === undefined && !managedDaemonConfigured && commandOwnsProcess()) trackTuiLiveSession(controller, path.resolve(workspaceRoot), io.env ?? process.env, !args.includes("--shared") && io.oneShot !== true && process.stdin.isTTY === true && process.stdout.isTTY === true); // the live view
 
   // W2-11 / X02 — resolve the terminal background BEFORE Ink attaches to stdin, so an OSC-11 answer
   // that arrives in time is read here and never reaches the composer as keystrokes (a late one is
@@ -773,7 +827,7 @@ export async function prepareChatTuiLaunch(
   // in full, fill included. Demo stays offline+instant.
   if (!demo) {
     const env = io.env ?? process.env;
-    const preferencesStore = fileTuiPreferencesStore(tuiPreferencesFilePath(env));
+    const preferencesStore = fileTuiPreferencesStore(tuiPreferencesFilePath(env), env);
     const preferences = preferencesStore.load();
     const wantsOsc11 = !hooks?.skipOsc11Probe && shouldQueryTerminalBackground({
       theme: preferences.theme,
@@ -868,6 +922,8 @@ export async function prepareChatTuiLaunch(
         : {}),
       ...(trustCeremony !== undefined ? { trustCeremony } : {}),
       workspaceRoot: path.resolve(workspaceRoot),
+      speechArgs: cfgArgs,
+      ...(io.fetch !== undefined ? { speechFetch: io.fetch } : {}),
       ...(fullscreen ? { fullscreen: true } : {}),
       ...(plain ? { plain: true } : {}),
       ...(io.env !== undefined ? { env: io.env } : {}), ...launchMotionProps(io.env ?? process.env, process.stdout.isTTY === true),
@@ -917,7 +973,8 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
 }
 
 // (appended so no line above moves): the live session view and the `/cd` relaunch.
-import { registerLiveSession } from "../live-sessions.js";
+import { anotherChatNotice, liveSessionMessagingEnabled, registerLiveSession } from "../live-sessions.js";
+import { createOperatorChannel, operatorSocketPath, type OperatorChannel } from "./operator-channel.js";
 import { runChatRelaunchSync, takeChatRelaunch } from "../chat-relaunch.js";
 import { commandOwnsProcess } from "../../bin-process.js";
 
@@ -934,11 +991,26 @@ function relaunchChatAfterTuiExit(): number | undefined {
 
 /**
  * Keep this chat's live entry (`omega sessions --live`, `/sessions live`) current from what the controller already
- * reports: busy/idle and cost from status updates, and the approval cards it raises until each is answered.
+ * reports: busy/idle and cost from status updates, and the approval cards it raises until each is answered. With
+ * `sayOtherChat`, the chat opens with one line when another chat can change the same files.
  */
-export function trackTuiLiveSession(controller: ChatTuiController, workspaceRoot: string, env: NodeJS.ProcessEnv): void {
-  const live = registerLiveSession({ sessionId: controller.currentSessionId?.() ?? "starting", workspace: workspaceRoot, surface: "fullscreen", env });
+export function trackTuiLiveSession(controller: ChatTuiController, workspaceRoot: string, env: NodeJS.ProcessEnv, sayOtherChat = false): void {
+  const controlSocket = operatorSocketPath(env);
+  const live = registerLiveSession({ sessionId: controller.currentSessionId?.() ?? "starting", workspace: workspaceRoot, surface: "fullscreen", env, controlSocket, messaging: liveSessionMessagingEnabled(env) });
+  live.onMessage((message) => {
+    // The path for text from outside the composer: it shows the message in the chat. What it refuses goes to submit, which says why.
+    const text = `[message from session ${message.fromSessionId}]\n${message.text}`;
+    if (controller.submitExternal?.(text).accepted !== true) controller.submit(text);
+  });
   tuiLiveSession = live;
+  const otherChat = sayOtherChat ? anotherChatNotice(workspaceRoot, { env }) : undefined;
+  const operatorChannel: OperatorChannel | undefined = controller.submitExternal === undefined
+    ? undefined
+    : createOperatorChannel({
+        env,
+        sessionId: () => controller.currentSessionId?.(),
+        submit: (text) => controller.submitExternal!(text), refusal: () => { const why = controller.externalRefusal?.(); return why === null ? "the TUI session is still starting" : why; }
+      });
   const pending = new Set<string>();
   const sessionId = (): { readonly sessionId?: string } => {
     const id = controller.currentSessionId?.();
@@ -948,6 +1020,11 @@ export function trackTuiLiveSession(controller: ChatTuiController, workspaceRoot
   const start = controller.start.bind(controller);
   controller.start = (handlers) => start({
     ...handlers,
+    onMessage: (message) => {
+      handlers.onMessage(message);
+      if (message.role === "user") live.update({ lastPrompt: message.text });
+      if (message.role === "assistant" && message.text.length > 0) live.update({ lastReply: message.text });
+    },
     onStatus: (status) => {
       handlers.onStatus(status);
       live.update({
@@ -971,6 +1048,15 @@ export function trackTuiLiveSession(controller: ChatTuiController, workspaceRoot
       }
     } : {})
   });
+  if (otherChat !== undefined) {
+    const startChat = controller.start;
+    controller.start = (handlers) => {
+      const started = startChat(handlers);
+      const say = (): void => handlers.onMessage({ id: "another-chat", role: "system", text: otherChat });
+      void Promise.resolve(started).then(say, say); // below a resumed conversation, not above it
+      return started;
+    };
+  }
   if (typeof controller.resolveApproval === "function") {
     const resolveApproval = controller.resolveApproval.bind(controller);
     controller.resolveApproval = (id, decision, cause) => {
@@ -979,7 +1065,16 @@ export function trackTuiLiveSession(controller: ChatTuiController, workspaceRoot
       return resolveApproval(id, decision, cause);
     };
   }
-  process.once("exit", () => live.close());
+  const stop = controller.stop.bind(controller);
+  controller.stop = () => {
+    operatorChannel?.close();
+    live.close();
+    stop();
+  };
+  process.once("exit", () => {
+    operatorChannel?.close();
+    live.close();
+  });
 }
 
 /**
@@ -1021,4 +1116,22 @@ import { foundLoginOnLaunch } from "./found-login-rows.js";
 import { shouldAutoOpenLoginMenu } from "./first-run-login.js";
 import { launchMotionOverride, type MotionLevel } from "./motion.js";
 import { attachTerminalTitle, createTerminalTitle, silenceTerminalTitle, terminalTitleEnabled } from "./terminal-title.js";
+
+/**
+ * A terminal can go away without a SIGHUP (its host closes it, or the chat is not in the session it controls). Then the
+ * only sign is that its input ends: an idle chat writes nothing, so no write fails, and it ran on without a terminal.
+ */
+function whenTerminalIsGone(input: TuiLifecycleInput, hangUp: () => void): () => void {
+  if (input.isTTY !== true || input.on === undefined) return () => {};
+  const onError = (error: NodeJS.ErrnoException): void => {
+    if (!isReaderGone(error)) throw error;
+    hangUp();
+  };
+  input.on("end", hangUp);
+  input.on("error", onError);
+  return () => {
+    input.removeListener?.("end", hangUp);
+    input.removeListener?.("error", onError);
+  };
+}
 import { agreedEnvKey, chatRouteNamed, personChatChoice, storedChatVendors, withoutProviderKeys, type StoredChatChoice } from "../unnamed-model.js";

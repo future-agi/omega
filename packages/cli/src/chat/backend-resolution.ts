@@ -42,6 +42,10 @@ export type ChatBackendResolution =
       readonly ok: true;
       readonly provider: ModelProvider;
       readonly model?: string;
+      /** The backend chosen when none was named and the provider carries no route that names it. */
+      readonly impliedBackend?: string;
+      /** Real vendor or gateway identifier whose credentials back this resolved provider (e.g. `"gateway"`, `"mistral"`). */
+      readonly resolvedCredentialVendor?: string; /** The home where its saved key was looked for (key-homes.ts). */ readonly credentialHome?: string; /** Set when `--model <provider>/<model>` named the route: a rebuild in this session names it again. */ readonly modelRoute?: ChatModelRoute; readonly loginMethod?: ManagedLoginMethod;
       /** Set when NO backend was requested anywhere (flag/config) and chat fell back to the offline echo provider. */
       readonly keylessFallback?: true;
     }
@@ -91,8 +95,8 @@ export const KEYLESS_FALLBACK_SCRIPT_NOTICE =
   "No model is connected, so this non-interactive run was not sent. Connect one with `omega login <vendor> --api-key`, then run `omega chat --backend <vendor>`.";
 
 /** The refusal for `--model <id>` when no backend is named or configured, so the model has nowhere to run. */
-export function formatModelWithoutBackendMessage(model: string): string {
-  return (
+export function formatModelWithoutBackendMessage(model: string): string { const bedrock = bedrockModelNamed(model);
+  return bedrock !== undefined ? `--model ${model} names no backend, and none is configured. Pass --backend bedrock --model ${bedrock}.` : (
     `--model ${model} names no backend, and none is configured. ` +
     `Pass --model <vendor>:${model} (for example --model openai:gpt-4o-mini), or --backend <vendor> --model ${model}.`
   );
@@ -180,7 +184,7 @@ function vertexHouseDefaultNotice(env: NodeJS.ProcessEnv, model: string): string
 }
 
 /** Write a one-line notice to stderr (keeps `--json` stdout clean). Never throws into resolution. */
-function writeStderrNotice(line: string): void {
+export function writeStderrNotice(line: string): void {
   try {
     process.stderr.write(`${line}\n`);
   } catch {
@@ -222,14 +226,14 @@ function tryCreateOneKeyGatewayProvider(
   modelSpec: string,
   env: NodeJS.ProcessEnv,
   fetchImpl: typeof fetch | undefined,
-  stallOptions: ChatModelStallTimeoutOptions = {}
+  providerOptions: ChatModelStallTimeoutOptions & ModelRetryOption = {}
 ): ModelProvider | undefined {
   const oneKeyEnv = withOneKeyGatewayUrl(env);
   if (!resolveOneKeyGateway(oneKeyEnv).configured) return undefined;
   try {
     return createProviderFromModel(modelSpec, {
       env: oneKeyEnv,
-      ...stallOptions,
+      ...providerOptions,
       ...(fetchImpl !== undefined ? { fetch: fetchImpl } : {})
     });
   } catch {
@@ -240,7 +244,7 @@ function tryCreateOneKeyGatewayProvider(
 export async function resolveChatBackend(
   io: ChatCommandIo,
   args: readonly string[],
-  options?: { readonly config?: ChatConfig; readonly keylessScriptRefusal?: boolean; /** Where one-line notices go in an interactive chat (default: stderr). */ readonly onNotice?: (line: string) => void },
+  options?: { readonly config?: ChatConfig; readonly keylessScriptRefusal?: boolean; /** The chat itself asks. */ readonly chatTurns?: boolean; /** Where one-line notices go in an interactive chat (default: stderr). */ readonly onNotice?: (line: string) => void },
 ): Promise<ChatBackendResolution> {
   if (io.provider !== undefined) {
     return { ok: true, provider: io.provider };
@@ -262,10 +266,10 @@ export async function resolveChatBackend(
       const modelId = spec.slice("futureagi:".length);
       const provider = createProviderFromModel(spec, {
         env: oneKeyEnv,
-        ...stallOptions,
+        ...stallOptions, ...modelRetryOption(resolveExplicitMaxRetries(args), env),
         ...(io.fetch !== undefined ? { fetch: io.fetch } : {})
       });
-      return { ok: true, provider, model: modelId };
+      return { ok: true, provider, model: modelId, impliedBackend: "gateway", resolvedCredentialVendor: "gateway" };
     }
   }
 
@@ -285,7 +289,7 @@ export async function resolveChatBackend(
       const model = resolveGatewayModelId(effectiveEnv, requestedModel);
       const maxRetries = resolveExplicitMaxRetries(args);
       const gatewayContextWindow = options?.config?.gateway?.contextWindow;
-      return { ok: true, provider: createGatewayChatProvider(effectiveEnv, model, { maxRetries, ...stallOptions, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {}) }), model };
+      return { ok: true, provider: withProviderCredential(createGatewayChatProvider(effectiveEnv, model, { maxRetries, ...stallOptions, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {}) }), gatewayCredential(storedGateway, env)), model, resolvedCredentialVendor: "gateway" };
     }
   }
 
@@ -295,10 +299,10 @@ export async function resolveChatBackend(
   // against `--backend` exactly as it always has, which is the overwhelmingly common case.
   const canonical =
     requestedModel !== undefined
-      ? await resolveCanonicalModelSelection(requestedModel, io, backend, stallOptions)
+      ? await resolveCanonicalModelSelection(requestedModel, io, backend, stallOptions, resolveExplicitMaxRetries(args))
       : undefined;
   if (canonical !== undefined) {
-    return canonical;
+    return canonical.ok ? { ...canonical, modelRoute: { named: requestedModel!, modelId: canonical.model! } } : canonical;
   }
 
   const vendor = chatProviderVendor(backend);
@@ -360,15 +364,15 @@ export async function resolveChatBackend(
         vendor,
         requestedModel ?? (env[VENDOR_PROFILES[vendor].modelEnv]?.trim() || defaultModelForVendor(vendor))
       );
-      const oneKeyProvider = tryCreateOneKeyGatewayProvider(`${vendor}:${effectiveModel}`, env, io.fetch, stallOptions);
+      const oneKeyProvider = tryCreateOneKeyGatewayProvider(`${vendor}:${effectiveModel}`, env, io.fetch, { ...stallOptions, ...modelRetryOption(resolveExplicitMaxRetries(args), env) });
       if (oneKeyProvider !== undefined) {
         noticeDefaultModel(effectiveModel);
-        return { ok: true, provider: oneKeyProvider, model: effectiveModel };
+        return { ok: true, provider: oneKeyProvider, model: effectiveModel, resolvedCredentialVendor: vendor, credentialHome: keyHomes(env).own };
       }
       return { ok: false, message: resolution.reason };
     }
     noticeDefaultModel(resolution.model, resolution.authMode);
-    return { ok: true, provider: resolution.provider, model: resolution.model };
+    return { ok: true, provider: resolution.provider, model: resolution.model, resolvedCredentialVendor: vendor, credentialHome: keyHomes(io.env ?? process.env).own };
   }
 
   // THE HOUSE MODEL IS THE DEFAULT WHEN ITS CREDENTIAL IS SITTING RIGHT THERE.
@@ -398,7 +402,7 @@ export async function resolveChatBackend(
     // the start: the operator gets the normal remediation for whatever they actually configured.
     if (resolution.ok) {
       writeStderrNotice(vertexHouseDefaultNotice(io.env ?? process.env, resolution.model));
-      return { ok: true, provider: resolution.provider, model: resolution.model };
+      return { ok: true, provider: resolution.provider, model: resolution.model, impliedBackend: "vertex", resolvedCredentialVendor: "vertex", credentialHome: keyHomeOf("vertex", keyHomes(io.env ?? process.env)) };
     }
   }
 
@@ -440,13 +444,14 @@ export async function resolveChatBackend(
     const gatewayContextWindow = options?.config?.gateway?.contextWindow;
     return {
       ok: true,
-      provider: createGatewayChatProvider(effectiveEnv, model, {
+      provider: withProviderCredential(createGatewayChatProvider(effectiveEnv, model, {
         maxRetries,
         ...stallOptions,
         ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
         ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {})
-      }),
-      model
+      }), gatewayCredential(storedGateway, gatewayEnv)),
+      model,
+      resolvedCredentialVendor: "gateway"
     }; // priced at what the gateway billed, not by name
   }
   if (backendId === "vertex") {
@@ -456,7 +461,7 @@ export async function resolveChatBackend(
       ...(io.fetch !== undefined ? { fetch: io.fetch } : {})
     });
     return resolution.ok
-      ? { ok: true, provider: resolution.provider, model: resolution.model }
+      ? { ok: true, provider: resolution.provider, model: resolution.model, credentialHome: keyHomeOf("vertex", keyHomes(io.env ?? process.env)) }
       : { ok: false, message: resolution.reason };
   }
   if (backendId === CLAUDE_CODE_BACKEND) {
@@ -488,7 +493,7 @@ export async function resolveChatBackend(
             ...stallOptions,
           }, options?.onNotice ?? writeStderrNotice);
           if (autoResolution.ok) {
-            return { ok: true, provider: autoResolution.provider, model: autoResolution.model };
+            return { ok: true, provider: autoResolution.provider, model: autoResolution.model, resolvedCredentialVendor: autoVendor, credentialHome: keyHomes(io.env ?? process.env).own };
           }
           return {
             ok: false,
@@ -527,9 +532,19 @@ export async function resolveChatBackend(
     ...(io.env !== undefined ? { env: io.env } : {}), totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env), ...stallOptions,
     ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
   });
-  return custom.ok
-    ? { ok: true, provider: custom.provider, model: custom.model }
-    : { ok: false, message: custom.reason };
+  if (custom.ok) return { ok: true, provider: custom.provider, model: custom.model, resolvedCredentialVendor: backendId };
+  // Bedrock is @omega/core's own route (chat/bedrock-backend.ts); a custom provider named bedrock wins above.
+  // No `model`: the provider registers as `bedrock:<id>`, so a caller that names the agent's model takes `provider.id`.
+  const bedrock = builtInBedrock({
+    backend: backendId, refusal: custom.reason, model: requestedModel, env: io.env ?? process.env,
+    maxRetries: resolveExplicitMaxRetries(args), chatTurns: options?.chatTurns === true,
+    ...stallOptions, fetch: io.fetch,
+    warn: (line) => (io.stderr ?? process.stderr).write(line),
+  });
+  if (bedrock !== undefined) {
+    return "provider" in bedrock ? { ok: true, provider: bedrock.provider } : { ok: false, message: bedrock.reason };
+  }
+  return { ok: false, message: custom.reason };
 }
 
 /**
@@ -541,11 +556,11 @@ export async function resolveChatBackend(
  * a provider but cannot be satisfied returns a legible failure rather than silently running on
  * something the user did not choose.
  */
-async function resolveCanonicalModelSelection(
+export async function resolveCanonicalModelSelection(
   requestedModel: string,
   io: ChatCommandIo,
   backend: string | undefined,
-  stallOptions: ChatModelStallTimeoutOptions,
+  stallOptions: ChatModelStallTimeoutOptions, maxRetries: number | undefined, keyHome?: string,
 ): Promise<ChatBackendResolution | undefined> {
   const env = io.env ?? process.env;
   // Catalog-backed when a models.dev cache exists, builtin-only otherwise. Never blocks on network.
@@ -581,26 +596,29 @@ async function resolveCanonicalModelSelection(
       return undefined;
     }
   }
+  const homes = keyHomes(env), credentialHome = env.OMEGA_PROVIDERS_FILE?.trim() ? homes.base : keyHome ?? keyHomeOf(parsed.ref.providerId, homes);
   const resolution = await resolveModelSelection({
     selection: { ref: withWholeModelId(parsed.ref, registry) },
     registry,
-    store: new OmegaProviderStore({ env }),
+    store: new OmegaProviderStore({ env, ...(env.OMEGA_PROVIDERS_FILE?.trim() ? {} : { dir: credentialHome }) }),
     env,
     ...stallOptions,
     ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
   });
   if (!resolution.ok) {
-    const oneKeyProvider = tryCreateOneKeyGatewayProvider(
+    const oneKeyProvider = resolution.code === "endpoint_not_configured" ? undefined : tryCreateOneKeyGatewayProvider(
       `${parsed.ref.providerId}:${parsed.ref.modelId}`,
       env,
       io.fetch,
-      stallOptions
+      { ...stallOptions, ...modelRetryOption(maxRetries, env) }
     );
     if (oneKeyProvider !== undefined) {
       return {
         ok: true,
         provider: oneKeyProvider,
-        model: parsed.ref.modelId
+        model: parsed.ref.modelId,
+        impliedBackend: parsed.ref.providerId,
+        resolvedCredentialVendor: parsed.ref.providerId, credentialHome, loginMethod: "gateway"
       };
     }
     return { ok: false, message: `${resolution.code}: ${resolution.message}` };
@@ -609,6 +627,8 @@ async function resolveCanonicalModelSelection(
     ok: true,
     provider: resolution.provider,
     model: resolution.route.ref.modelId,
+    resolvedCredentialVendor: parsed.ref.providerId, credentialHome,
+    loginMethod: resolution.credentialSource === "keyless" ? "custom" : resolution.account?.authMethod.includes("oauth") === true ? "oauth-browser" : "api-key",
   };
 }
 
@@ -673,5 +693,16 @@ function modelIdAfterRepeatedBackend(backend: string | undefined, typed: string)
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { clientModelTotalTimeoutMs } from "../model-total-timeout.js";
 import { modelIdTypedForBackend, withWholeModelId } from "../providers/typed-model-id.js";
-import { resolveExplicitMaxRetries } from "./retry-policy.js";
+import { modelRetryOption, resolveExplicitMaxRetries, type ModelRetryOption } from "./retry-policy.js";
+import { bedrockModelNamed, builtInBedrock } from "./bedrock-backend.js";
 import { dropRefusedEnvKeys } from "./unnamed-model.js";
+import { keyHomeOf, keyHomes } from "./key-homes.js";
+import { gatewayCredential } from "./gateway-billed-cost.js";
+import { withProviderCredential } from "../connect/provider-credential.js";
+import type { ManagedLoginMethod } from "./managed-settings.js";
+
+/** A route that `--model <provider>/<model>` named: the text as typed, and the model's own id in it. */
+export interface ChatModelRoute {
+  readonly named: string;
+  readonly modelId: string;
+}

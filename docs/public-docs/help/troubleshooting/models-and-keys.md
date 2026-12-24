@@ -46,7 +46,7 @@ export async function main(baseUrl = "http://localhost:11434/v1") {
 
 <details><summary>Source</summary>
 
-The prefixes are `MODEL_VENDOR_ROUTES` plus `anthropic` and `claude` (`packages/core/src/models.ts:7006-7016`, `packages/core/src/models.ts:7230-7243`); `cohere`, `sap-ai-core`, `vertex-anthropic` and `watsonx` are the routes `packages/core/src/native-protocol-routes.ts:32-45` records, and `ollama` and `vertex` the two at `packages/core/src/native-protocol-routes.ts:50-51`, tried after `azure` and `bedrock` (`packages/core/src/models.ts:7252-7255`); any other prefix goes to the models.dev catalog (`packages/core/src/models.ts:7256-7258`), which throws for an id it does not have (`packages/core/src/models.ts:10122-10126`).
+The prefixes are `MODEL_VENDOR_ROUTES` plus `anthropic` and `claude` (`packages/core/src/models.ts:6956-6966`, `packages/core/src/models.ts:7185-7208`); `cohere`, `sap-ai-core`, `vertex-anthropic` and `watsonx` are the routes `packages/core/src/native-protocol-routes.ts:32-45` records, and `ollama` and `vertex` the two at `packages/core/src/native-protocol-routes.ts:50-51`, tried after `azure` and `bedrock` (`packages/core/src/models.ts:7217-7220`); any other prefix goes to the models.dev catalog (`packages/core/src/models.ts:7221-7223`), which throws for an id it does not have (`packages/core/src/models.ts:10149-10153`).
 
 </details>
 
@@ -109,7 +109,7 @@ export async function main(model = "openai:gpt-4o-mini") {
 
 <details><summary>Source</summary>
 
-`runAgent` infers a provider only for a string with a colon, and only when no `providers` are passed (`packages/core/src/framework.ts:2989-2995`). The contract check's message is `packages/core/src/agent-contract.ts:1006-1012`.
+`runAgent` infers a provider only for a string with a colon, and only when no `providers` are passed (`packages/core/src/framework.ts:2989-2995`). The contract check's message is `packages/core/src/agent-contract.ts:1007-1013`.
 
 </details>
 
@@ -130,7 +130,7 @@ Invalid model spec 'openai:'. Use 'vendor:model' (e.g. 'openai:gpt-4o-mini').
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7220-7222`.
+`packages/core/src/models.ts:7175-7177`.
 
 </details>
 
@@ -166,7 +166,7 @@ The message names the vendor and the variable to set, for every built-in vendor.
 
 <details><summary>Source</summary>
 
-The variables are `packages/core/src/models.ts:7006-7016` and `packages/core/src/models.ts:7230-7231`. With no key the provider sends no `Authorization` header (`packages/core/src/models.ts:1244-1247`, `packages/core/src/models.ts:3044`), and Anthropic's `x-api-key` is the empty string (`packages/core/src/models.ts:7231`, `packages/core/src/models.ts:5190`).
+The variables are `packages/core/src/models.ts:6956-6966` and `packages/core/src/models.ts:7185-7186`. With no key the provider sends no `Authorization` header (`packages/core/src/models.ts:1263-1266`, `packages/core/src/models.ts:3066`), and Anthropic's `x-api-key` is the empty string (`packages/core/src/models.ts:7186`, `packages/core/src/models.ts:5139`).
 
 </details>
 
@@ -226,7 +226,7 @@ With `--debug`, the line has no hint, a second line says `No request was sent.`,
 
 <details><summary>Source</summary>
 
-The order and the message: `packages/cli/src/connect/backend.ts:1064-1099`, `packages/cli/src/connect/backend.ts:1173`. `omega run` prints the no-key line (`packages/cli/src/run-key-lines.ts`) and exits 1 (`packages/cli/src/cli-main.ts:1479-1486`).
+The order and the message: `packages/cli/src/connect/backend.ts:1072-1101`, `packages/cli/src/connect/backend.ts:1260`. `omega run` prints the no-key line (`packages/cli/src/run-key-lines.ts`) and exits 1 (`packages/cli/src/cli-main.ts:1525-1532`).
 
 </details>
 
@@ -258,7 +258,7 @@ ran helper (agent.json, model gateway) · to run it in Studio and see each step:
 
 <details><summary>Source</summary>
 
-`packages/cli/src/chat/backend-resolution.ts:118-120`, `packages/cli/src/chat/backend-resolution.ts:385-398`.
+`packages/cli/src/chat/backend-resolution.ts:122-124`, `packages/cli/src/chat/backend-resolution.ts:389-402`.
 
 </details>
 
@@ -311,7 +311,7 @@ omega chat: this directory is running REDUCED (directory trust), so commands and
 
 <details><summary>Source</summary>
 
-The choice and the notice: `packages/cli/src/chat/backend-resolution.ts:354-382`, `packages/cli/src/chat/backend-resolution.ts:171-179`, `packages/cli/src/chat/vertex-backend.ts:136-138`. The recall opt-in: `packages/cli/src/model-resolver.ts:170-187`. The recall notice, written before the first embedding request: `packages/cli/src/model-resolver.ts:199-209`, `packages/cli/src/model-resolver.ts:260-282`.
+The choice and the notice: `packages/cli/src/chat/backend-resolution.ts:358-386`, `packages/cli/src/chat/backend-resolution.ts:175-183`, `packages/cli/src/chat/vertex-backend.ts:136-138`. The recall opt-in: `packages/cli/src/model-resolver.ts:170-187`. The recall notice, written before the first embedding request: `packages/cli/src/model-resolver.ts:199-209`, `packages/cli/src/model-resolver.ts:260-282`.
 
 </details>
 
@@ -323,7 +323,7 @@ The choice and the notice: `packages/cli/src/chat/backend-resolution.ts:354-382`
 ```text
 $ omega run --spec agent.json --input "What is the capital of Portugal?" \
     --backend opneai
-Provider unavailable: no backend "opneai" (--backend), so nothing was run. Closest: openai. Known: echo, gateway, vertex, claude-code, anthropic, openai, google, groq, openrouter, xai, deepseek, mistral, qwen, moonshot, zai, nvidia, together, fireworks, cerebras, perplexity, ollama, lmstudio, huggingface, baseten, nebius, upstage, ai21, siliconflow, sarvam, deepinfra, sambanova, aimlapi, clova, featherless, telnyx, apertis, doubleword, github-copilot, opencode. A vendor Omega routes natively (cohere, bedrock, azure, ...) also needs --model <id>.
+Provider unavailable: no backend "opneai" (--backend), so nothing was run. Closest: openai. Known: echo, gateway, vertex, claude-code, anthropic, openai, openai-chatgpt, google, groq, openrouter, poe, xai, deepseek, mistral, qwen, moonshot, zai, nvidia, together, fireworks, cerebras, perplexity, ollama, lmstudio, huggingface, baseten, nebius, upstage, ai21, siliconflow, sarvam, deepinfra, sambanova, aimlapi, clova, featherless, telnyx, apertis, doubleword, github-copilot, snowflake-cortex, opencode, azure, gitlab, digitalocean. A vendor Omega routes natively (cohere, bedrock, azure, ...) also needs --model <id>.
 (exit status 2)
 ```
 
@@ -333,13 +333,13 @@ The `--backend` value is not a vendor, an alias, a built-in (`echo`, `gateway`, 
 
 `omega run`, `omega web`, `omega mcp serve` and `omega chat` refuse such a name with exit code 2 before any request, naming the closest backends when one is close and listing the known ones.
 
-**Fix.** Use the name it suggests, or check the spelling against the list. For a vendor that only Omega's own routes reach, such as `cohere`, `bedrock` or `azure`, also pass `--model`; without it `omega run` says `unknown custom provider` and exits 1.
+**Fix.** Use the name it suggests, or check the spelling against the list. For a vendor that only Omega's own routes reach, such as `cohere` or `bedrock`, also pass `--model`; without it `omega run` exits 1 and says `unknown custom provider: cohere`, or `--backend bedrock needs a model`.
 
 **Related:** [Register from the CLI](../../components/models-and-providers.md#register-from-the-cli)
 
 <details><summary>Source</summary>
 
-The refusal, before any key is read: `packages/cli/src/backend-provider.ts:49-55`; the names it knows and the closest: `packages/cli/src/backend-name-refusal.ts:15-71`; exit code 2: `packages/cli/src/cli-main.ts:1484-1485`. The custom providers file: `packages/cli/src/chat/custom-providers/path.ts:4-10`. Omega's own route for a known vendor: `packages/cli/src/run-spec-file.ts:147-149`.
+The refusal, before any key is read: `packages/cli/src/backend-provider.ts:51-57`; the names it knows and the closest: `packages/cli/src/backend-name-refusal.ts:16-76`; exit code 2: `packages/cli/src/cli-main.ts:1520-1521`. The custom providers file: `packages/cli/src/chat/custom-providers/path.ts:4-10`. Omega's own route for a known vendor: `packages/cli/src/run-spec-file.ts:147-149`.
 
 </details>
 
@@ -368,7 +368,7 @@ ran helper (agent.json, model echo) · to run it in Studio and see each step: om
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:1474-1490`.
+`packages/cli/src/cli-main.ts:1520-1536`.
 
 </details>
 

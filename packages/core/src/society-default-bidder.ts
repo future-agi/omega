@@ -72,8 +72,8 @@ export function scoreCapabilityFit(role: { name: string; description?: string },
   const candidateAll = candidateWords(candidate); // the candidate's whole word for each stem: what the rationale prints
   const nameHit = [...roleName].filter((w) => identity.has(w));
   const covered = [...roleAll].filter((w) => candidateAll.has(w));
-  const coverage = roleAll.size === 0 ? 0 : covered.length / roleAll.size;
-  const fitScore = Math.min(100, Math.round((nameHit.length > 0 ? 60 : 0) + 40 * coverage));
+  // Shared with the seats of a society that asks no model for them (society-local-seats.ts).
+  const fitScore = capabilityPoints(nameHit.length > 0, covered.length, roleAll.size);
   const rationale = covered.length === 0 && nameHit.length === 0
     ? "No role/capability words in common"
     : `Matched ${[...new Set([...nameHit, ...covered])].map((w) => candidateAll.get(w) ?? w).join(", ")}${nameHit.length > 0 ? " (role named like the candidate)" : ""}`;
@@ -163,6 +163,7 @@ function locallyDecided(role: { name: string; description?: string }, candidates
 export function createModelBidderProvider(model: ModelProvider, roster: ModelBidderRoster): ModelProvider {
   const scorer = createCapabilityScorerProvider();
   const perRole = new Map<string, Promise<{ scores: Map<string, CapabilityScore>; failure?: string }>>();
+  const decided = new Map<string, boolean>(); // per role, as each of its bids asks: the answer reads the whole roster
   const askRole = (request: ModelRequest, goal: string, role: string, description: string): Promise<{ scores: Map<string, CapabilityScore>; failure?: string }> => {
     const key = JSON.stringify([goal, role]);
     const cached = perRole.get(key);
@@ -208,7 +209,10 @@ export function createModelBidderProvider(model: ModelProvider, roster: ModelBid
     ...(spendBinding !== undefined ? { [OMEGA_MODEL_PROVIDER_SPEND_BINDING]: spendBinding } : {}),
     async generate(request: ModelRequest): Promise<ModelResponse> {
       request = maskModelRequestForProvider(request); const prompt = promptOf(request);
-      if (locallyDecided({ name: bidField(prompt, "ROLE"), description: bidField(prompt, "ROLE DESCRIPTION") }, roster.candidates)) {
+      const role = { name: bidField(prompt, "ROLE"), description: bidField(prompt, "ROLE DESCRIPTION") };
+      const key = JSON.stringify([role.name, role.description]);
+      if (!decided.has(key)) decided.set(key, locallyDecided(role, roster.candidates));
+      if (decided.get(key) === true) {
         return scorer.generate(request);
       }
       const answer = await askRole(request, bidField(prompt, "GOAL"), bidField(prompt, "ROLE"), bidField(prompt, "ROLE DESCRIPTION"));
@@ -240,5 +244,6 @@ function candidateWords(candidate: { id: string; name: string; capabilities: str
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskModelRequestForProvider, carryProviderRequestMask } from "./provider-secret-mask.js";
+import { capabilityPoints } from "./society-bid-scoring.js";
 import { spendBudgetLedgerForProvider } from "./spend-budget.js";
 import { generateViaStream } from "./streaming.js";

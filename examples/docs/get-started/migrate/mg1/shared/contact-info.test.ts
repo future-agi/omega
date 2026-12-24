@@ -22,7 +22,7 @@ test("the schema is appended to the instructions, and sent as OpenAI's text.form
   const system = requests[0]!.view.system;
   assert.ok(system.startsWith("Extract the contact details from the text.\n\nStructured output contract:"));
   assert.ok(system.includes('"required":["name","email","phone"]'));
-  assert.deepEqual(Object.keys(requests[0]!.body).sort(), ["input", "instructions", "model", "service_tier", "stream", "text"]);
+  assert.deepEqual(Object.keys(requests[0]!.body).sort(), ["input", "instructions", "model", "stream", "text"]);
   assert.equal((requests[0]!.body.text as { format: { type: string } }).format.type, "json_schema");
 });
 

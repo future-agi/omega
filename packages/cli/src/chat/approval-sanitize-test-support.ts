@@ -113,10 +113,12 @@ export function producerInput(producer: Producer, value: string): {
   return { request: producer.startsWith("MCP") ? request : asBuiltInCall(request), current, unreadable, workspace };
 }
 export function fixtureSandbox(input: ReturnType<typeof producerInput>): LocalSandbox {
-  return { root: input.workspace, async readFile() {
+  const readFile = async (): Promise<string> => {
     if (input.unreadable) throw new Error("fixture file unavailable");
     return input.current;
-  } } as unknown as LocalSandbox;
+  };
+  const readFileBytes = async (): Promise<Uint8Array> => new TextEncoder().encode(await readFile());
+  return { root: input.workspace, readFile, readFileBytes } as unknown as LocalSandbox;
 }
 export function prepareLineCard(producer: Producer, value: string) {
   const input = producerInput(producer, value);

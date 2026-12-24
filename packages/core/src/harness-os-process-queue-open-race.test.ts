@@ -9,12 +9,16 @@ import fs, {
   truncateSync,
   writeFileSync,
 } from "node:fs";
-import { syncBuiltinESMExports } from "node:module";
+import { createRequire, syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createWorkQueueSqliteEventStore } from "./harness-os/process-queue/index.js";
 import { createWorkQueue } from "./harness-os/process-queue/queue.js";
 
+const { DatabaseSync } = createRequire(import.meta.url)(
+  "node:sqlite",
+) as typeof import("node:sqlite");
 const job = (key: string) => ({ idempotencyKey: key, kind: "job", payload: {} });
 const eventsIn = (file: string) =>
   readFileSync(file, "utf8")
@@ -32,8 +36,13 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-/** Run `open`, and run `other` once, right after `open` first looked for the log (`existsSync`) or read its bytes. */
-function openWhile<T>(file: string, after: "look" | "read", other: () => void, open: () => T): T {
+/** Run `open`, and run `other` once, right after `open` first looked for the log, opened it, or read its bytes. */
+function openWhile<T>(
+  file: string,
+  after: "look" | "open" | "read",
+  other: () => void,
+  open: () => T,
+): T {
   const real = { existsSync: fs.existsSync, openSync: fs.openSync, readFileSync: fs.readFileSync };
   let logFd: number | undefined;
   let ran = false;
@@ -51,6 +60,7 @@ function openWhile<T>(file: string, after: "look" | "read", other: () => void, o
   fs.openSync = ((...args: Parameters<typeof fs.openSync>) => {
     const fd = real.openSync(...args);
     if (args[0] === file) logFd = fd;
+    if (after === "open" && args[0] === file) once();
     return fd;
   }) as typeof fs.openSync;
   fs.existsSync = (target) => {
@@ -73,20 +83,28 @@ function openWhile<T>(file: string, after: "look" | "read", other: () => void, o
 }
 
 describe("a queue opened on a log another process appends to", () => {
-  it("dedupes against a job added between its read of the log and the end of its open", () => {
+  it.each([
+    ["just before its read of the log", "open"],
+    ["between its read of the log and the end of its open", "read"],
+  ] as const)("dedupes against a job added %s, and sees it once", (_when, after) => {
     const file = path.join(root, "work.jsonl");
     const a = createWorkQueue({ filePath: file });
     a.enqueue(job("first"));
     const b = openWhile(
       file,
-      "read",
+      after,
       () => a.enqueue(job("same")),
       () => createWorkQueue({ filePath: file }),
     );
-
     expect(b.enqueue(job("same")).deduped).toBe(true);
     expect(b.list().map((item) => item.idempotencyKey)).toEqual(["first", "same"]);
-    expect(eventsIn(file).map((event) => event.item.idempotencyKey)).toEqual(["first", "same"]);
+    expect(b.enqueue(job("third")).deduped).toBe(false);
+    expect(eventsIn(file).map((event) => [event.seq, event.item.idempotencyKey])).toEqual([
+      [0, "first"],
+      [1, "same"],
+      [2, "third"],
+    ]);
+    expect(b.listEvents().map((event) => event.seq)).toEqual([0, 1, 2]);
   });
 
   it("does not lease a job another worker leased in that gap, and that worker can complete it", () => {
@@ -140,6 +158,34 @@ describe("a queue opened on a log another process appends to", () => {
     );
 
     expect(b.enqueue(job("same")).deduped).toBe(true);
+  });
+
+  it.each([
+    ["just before its read of the log", "open"],
+    ["between its read of the log and the end of its open", "read"],
+  ] as const)("sees a half-written event that is completed %s once", (_when, after) => {
+    const file = path.join(root, "work.jsonl");
+    const a = createWorkQueue({ filePath: file });
+    a.enqueue(job("first"));
+    const start = readFileSync(file).length;
+    a.enqueue(job("same"));
+    const line = readFileSync(file).subarray(start);
+    const half = Math.floor(line.length / 2);
+    truncateSync(file, start + half);
+    const b = openWhile(
+      file,
+      after,
+      () => appendFileSync(file, line.subarray(half)),
+      () => createWorkQueue({ filePath: file }),
+    );
+    expect(b.enqueue(job("same")).deduped).toBe(true);
+    expect(b.enqueue(job("third")).deduped).toBe(false);
+    expect(eventsIn(file).map((event) => event.item.idempotencyKey)).toEqual([
+      "first",
+      "same",
+      "third",
+    ]);
+    expect(b.listEvents().map((event) => event.seq)).toEqual([0, 1, 2]);
   });
 
   it("applies a last line that was half written when it opened, once the line is whole", () => {
@@ -237,5 +283,94 @@ describe("a queue opened on a log another process appends to", () => {
     rmSync(`${file}.lock`);
     createWorkQueue({ filePath: file });
     expect(existsSync(`${file}.lock`)).toBe(false);
+  });
+});
+
+describe("a SQLite queue file opened by several processes at once", () => {
+  /** Count the WAL switches the store tries, and run `onRefused` after each one SQLite refuses. */
+  function watchWalSwitch<T>(
+    onRefused: (refusals: number) => void,
+    open: () => T,
+  ): { readonly result: T | Error; readonly refusals: number } {
+    const exec = DatabaseSync.prototype.exec;
+    let refusals = 0;
+    DatabaseSync.prototype.exec = function (this: InstanceType<typeof DatabaseSync>, sql: string) {
+      try {
+        return exec.call(this, sql);
+      } catch (error) {
+        if (sql.includes("journal_mode")) onRefused(++refusals);
+        throw error;
+      }
+    };
+    try {
+      return { result: open(), refusals };
+    } catch (error) {
+      return { result: error as Error, refusals };
+    } finally {
+      DatabaseSync.prototype.exec = exec;
+    }
+  }
+  /** Another connection in the middle of its own first write: SQLite refuses the WAL switch at once, whatever the timeout. */
+  function holdFile(file: string) {
+    const holder = new DatabaseSync(file);
+    holder.exec("CREATE TABLE other (a); BEGIN IMMEDIATE;");
+    return { release: () => holder.exec("COMMIT;"), close: () => holder.close() };
+  }
+
+  it("waits for the file, then opens it in WAL mode with its table", () => {
+    const file = path.join(root, "work.sqlite");
+    const other = holdFile(file);
+    const { result, refusals } = watchWalSwitch(
+      (count) => {
+        if (count === 3) other.release();
+      },
+      () => createWorkQueueSqliteEventStore({ databasePath: file, timeoutMs: 60_000 }),
+    );
+    other.close();
+
+    expect(result).not.toBeInstanceOf(Error);
+    expect(refusals).toBe(3);
+    const store = result as ReturnType<typeof createWorkQueueSqliteEventStore>;
+    createWorkQueue({ eventStore: store }).enqueue(job("one"));
+    store.close?.();
+    const check = new DatabaseSync(file);
+    expect(check.prepare("PRAGMA journal_mode").get()).toEqual({ journal_mode: "wal" });
+    expect(check.prepare("SELECT count(*) AS n FROM omega_work_queue_events").get()).toEqual({
+      n: 1,
+    });
+    check.close();
+  });
+
+  it("gives up after timeoutMs with an error that says what happened, and a later open works", () => {
+    const file = path.join(root, "work.sqlite");
+    const other = holdFile(file);
+    const { result } = watchWalSwitch(
+      () => undefined,
+      () => createWorkQueueSqliteEventStore({ databasePath: file, timeoutMs: 20 }),
+    );
+    expect(result).toMatchObject({
+      name: "WorkQueueError",
+      code: "lock_timeout",
+      details: { databasePath: file, timeoutMs: 20 },
+    });
+    expect((result as Error).message).toMatch(/WAL mode within 20 ms.*database is locked/);
+
+    other.release();
+    other.close();
+    createWorkQueueSqliteEventStore({ databasePath: file }).close?.();
+  });
+
+  it("does not retry or reword any other error", () => {
+    const file = path.join(root, "work.sqlite");
+    writeFileSync(
+      file,
+      "this is not a database, and it is long enough for SQLite to say so ".repeat(20),
+    );
+    const { result, refusals } = watchWalSwitch(
+      () => undefined,
+      () => createWorkQueueSqliteEventStore({ databasePath: file, timeoutMs: 60_000 }),
+    );
+    expect(refusals).toBe(1);
+    expect(result).toMatchObject({ code: "ERR_SQLITE_ERROR", errcode: 26 });
   });
 });

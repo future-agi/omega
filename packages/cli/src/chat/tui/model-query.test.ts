@@ -85,3 +85,51 @@ describe("resolveTypedModelTarget", () => {
       .toEqual({ kind: "switch", vendor: "openai", modelId: "gpt-5.5-mini" });
   });
 });
+
+describe("resolveTypedModelTarget — a models.json provider that is not in use", () => {
+  const WAITING: readonly TuiModelOption[] = [...OPTIONS, { vendor: "team", label: "team", defaultModel: "t1", configured: false, via: "none", waiting: true }];
+  const why = "provider team is not in use: confirm with /trust";
+  const notInUse = (vendor: string) => (vendor.toLowerCase() === "team" ? why : undefined);
+
+  it.each(["team", "TEAM", "team t1", "team/t1", "team:t1"])("/model %s gives the reason, listed or not", (typed) => {
+    for (const options of [WAITING, OPTIONS])
+      expect(resolveTypedModelTarget(typed, options, models, "anthropic", notInUse)).toEqual({ kind: "not-in-use", note: `${why}.` });
+  });
+
+  it("is an ordinary provider once it is in use, though the list still says it waits", () => {
+    expect(resolveTypedModelTarget("team t1", WAITING, models, "anthropic", () => undefined)).toEqual({ kind: "switch", vendor: "team", modelId: "t1" });
+  });
+
+  it("does not stand in the way of a model name with the same text", () => {
+    const always = () => why;
+    expect(resolveTypedModelTarget("claude-sonnet-4-6", WAITING, models, "openrouter", always)).toEqual({ kind: "switch", vendor: "anthropic", modelId: "claude-sonnet-4-6" });
+    expect(resolveTypedModelTarget("fable", OPTIONS, models, "anthropic", always)).toMatchObject({ kind: "switch", vendor: "anthropic" });
+    expect(resolveTypedModelTarget("claude-sonnet-4-6 t1", WAITING, models, "openrouter", always)).toEqual({ kind: "not-in-use", note: `${why}.` });
+  });
+
+  it("does not stand in the way of a model id another provider lists", () => {
+    expect(resolveTypedModelTarget("anthropic/claude-sonnet-4", WAITING, models, "openrouter", notInUse)).toEqual({ kind: "switch", vendor: "anthropic", modelId: "claude-sonnet-4" });
+    expect(resolveTypedModelTarget("nope", WAITING, models, "anthropic", notInUse)).toMatchObject({ kind: "picker", note: expect.stringContaining("isn't a known model") });
+  });
+});
+
+describe("resolveTypedModelTarget in a chat on Bedrock", () => {
+  const LISTED: readonly TuiModelOption[] = [
+    ...OPTIONS,
+    { vendor: "bedrock", label: "Amazon Bedrock", defaultModel: "amazon.nova-lite-v1:0", configured: true, via: "env" },
+  ];
+  it.each([
+    "amazon.nova-pro-v1:0", "us.anthropic.claude-sonnet-4-5-20250929-v1:0", "us-gov.anthropic.claude-sonnet-4-5-20250929-v1:0",
+    "arn:aws:bedrock:us-east-1:123456789012:inference-profile/us.amazon.nova-pro-v1:0", "ai21.jamba-1-5-mini-v1:0",
+  ])("%s is a Bedrock model there, and unknown in a chat on another provider", (id) => {
+    expect(resolveTypedModelTarget(id, LISTED, models, "bedrock")).toEqual({ kind: "switch", vendor: "bedrock", modelId: id });
+    expect(resolveTypedModelTarget(id, OPTIONS, models, "anthropic")).toMatchObject({ kind: "picker" });
+  });
+  it.each(["clause-opus", "gpt-5.9", "qwen2.5-coder", "nova"])("%s still opens the picker", (name) => {
+    expect(resolveTypedModelTarget(name, LISTED, models, "bedrock")).toMatchObject({ kind: "picker" });
+  });
+  it("a listed id still switches to the provider that lists it", () => {
+    expect(resolveTypedModelTarget("claude-sonnet-4-6", LISTED, models, "bedrock")).toMatchObject({ kind: "switch", vendor: "anthropic" });
+    expect(resolveTypedModelTarget("bedrock amazon.nova-pro-v1:0", LISTED, models, "anthropic")).toEqual({ kind: "switch", vendor: "bedrock", modelId: "amazon.nova-pro-v1:0" });
+  });
+});

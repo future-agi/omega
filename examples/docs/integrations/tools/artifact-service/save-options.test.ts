@@ -32,6 +32,8 @@ test("a part's own mimeType applies when the option is omitted, and the option w
   await artifacts.save(scope, "logo", part);
   assert.equal((await artifacts.load(scope, "logo"))?.mimeType, "image/png");
   await artifacts.save(scope, "logo", part, { mimeType: "application/x-test" });
-  assert.equal((await artifacts.load(scope, "logo"))?.mimeType, "application/x-test");
+  const given = await artifacts.load(scope, "logo");
+  assert.equal(given?.mimeType, "application/x-test");
+  assert.equal(given?.detectedMimeType, "image/png");
   assert.deepEqual(await artifacts.listVersions(scope, "logo"), [0, 1]);
 });

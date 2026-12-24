@@ -271,6 +271,18 @@ async function doctorSandbox(
 }
 
 describe("line mode: the launch's sandbox line, only when it matters", () => {
+  it("names a shell whose kernel write confinement is unavailable even without a Linux mount report", () => {
+    expect(startLine.chatSandboxLineFor(undefined, undefined, undefined, undefined, true)).toBe("Sandbox: restricted on this host (no filesystem confinement): the shell tool runs without filesystem isolation, so a command can change files outside the workspace. Details: omega doctor sandbox");
+  });
+
+  it("says nothing where the person switched confinement off", () => {
+    const shell = (requested: string) => ({ onHost: true, mountNamespace: () => undefined, confinement: () => ({ shell: { requested, writeConfinement: "unenforced" as const } }) });
+    const empty = path.join(tmpdir(), "omega-no-such-workspace");
+    const host = () => { throw new Error("no project asks for it"); };
+    expect(startLine.chatSandboxStartLine(empty, host, shell("off"))).toBeUndefined();
+    expect(startLine.chatSandboxStartLine(empty, host, shell("auto"))).toContain("a command can change files outside the workspace");
+  });
+
   it("restricted host, nothing in the session asks for a network-none sandbox: no sandbox line at all", async () => {
     const transcript = await lineModeLaunch("none", ubuntu(DOCKER_ABSENT));
     expect(sandboxHostLines(transcript)).toEqual([]);
@@ -443,8 +455,9 @@ describe("omega doctor sandbox: the full detail", () => {
     expect(report.protocol).toBe("omega-doctor-sandbox/v1");
     expect(report.networkNone).toMatchObject({ enforceable: false, backend: "refused" });
     expect(report.project).toEqual({ file: path.join(root, "omega.agent.json"), mode: "local", network: "none" });
-    // chatShellAvailability is an additive field of the v1 document: whether chat's shell can start on this host now.
-    expect(Object.keys(report)).toEqual(["protocol", "networkNone", "project", "chatShellMountNamespace", "chatShellAvailability", "line"]);
+    // chatShellAvailability and shell are additive fields of the v1 document: whether chat's shell can start on this host
+    // now, and the POSIX shell chat's shell lines run in.
+    expect(Object.keys(report)).toEqual(["protocol", "networkNone", "project", "chatShellMountNamespace", "chatShellAvailability", "shell", "line"]);
     expect(report.line).toBe(LINE_REFUSED);
   });
 
@@ -581,5 +594,18 @@ describe("the code scripts clause is true for this session", () => {
     expect(combined).toContain("the shell tool runs without filesystem isolation");
     expect(combined).toContain("this project's agent shell commands run in Docker (chat's own shell runs on the host)");
     expect(combined).not.toContain("this project's shell commands run in Docker");
+  });
+});
+
+describe("the launch line where only Landlock is missing", () => {
+  const namespace = (enforced: boolean): SandboxMountNamespaceReport => ({ enforced, readOnlyPaths: [], hiddenPaths: [], skipped: [] });
+  it("names Landlock and says that writes are not confined, not that nothing is isolated", () => {
+    expect(startLine.chatSandboxLineFor(undefined, undefined, namespace(true), undefined, true)).toBe(
+      "Sandbox: restricted on this host (Landlock is off: it needs python3 and a kernel that has it): shell commands can change files outside the workspace. Details: omega doctor sandbox"
+    );
+  });
+  it("prints nothing where both work, and keeps its words where there is no mount namespace", () => {
+    expect(startLine.chatSandboxLineFor(undefined, undefined, namespace(true), undefined, false)).toBeUndefined();
+    expect(startLine.chatSandboxLineFor(undefined, undefined, namespace(false), undefined, true)).toContain("(no mount namespace): the shell tool runs without filesystem isolation");
   });
 });

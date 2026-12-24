@@ -23,7 +23,7 @@ export const QUEUE_AND_DRAIN = [
 ] as const;
 
 export async function main() {
-  const ops = new OpsSession();
+  const ops = new OpsSession({ ownHome: true });
   try {
     writeFileSync(join(ops.dir, "omega.agent.json"), `${JSON.stringify(SPEC, null, 2)}\n`);
     for (const command of QUEUE_AND_DRAIN) ops.sh(command);

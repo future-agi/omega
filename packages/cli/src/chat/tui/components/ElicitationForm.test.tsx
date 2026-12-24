@@ -7,6 +7,7 @@ import {
   initialElicitationValues
 } from "./ElicitationForm.js";
 import { parseElicitationSchema, type ElicitationField } from "../../elicitation.js";
+import { CONSENT_SHORTCUT_ARM_MS } from "../consent-gesture.js";
 import { defaultTuiTheme } from "../theme.js";
 
 const request = parseElicitationSchema({
@@ -160,6 +161,7 @@ describe("ElicitationForm (render + keystrokes)", () => {
     );
     stdin.write("\t");
     await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("press Tab to answer"));
+    await new Promise((resolve) => setTimeout(resolve, CONSENT_SHORTCUT_ARM_MS + 100)); // the form can be read first
     stdin.write("\r");
     await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledWith({}));
   });

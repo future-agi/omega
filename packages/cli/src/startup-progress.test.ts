@@ -49,6 +49,7 @@ describe("when the indicator is shown at all", () => {
     expect(shouldShowStartupProgress({ ...base, argv: [...base.argv, "--json"] })).toBe(false);
     expect(shouldShowStartupProgress({ ...base, argv: ["node", "/x/omega", "chat", "--help"] })).toBe(false);
     expect(shouldShowStartupProgress({ ...base, argv: ["node", "/x/omega", "chat", "-h"] })).toBe(false);
+    expect(shouldShowStartupProgress({ ...base, argv: ["node", "/x/omega", "chat", "--", "--help", "--json"] })).toBe(true);
   });
 
   it("is scoped to chat, and can be turned off", () => {

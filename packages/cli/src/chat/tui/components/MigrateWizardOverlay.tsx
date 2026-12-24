@@ -1,8 +1,11 @@
 import { Box, Text, useInput } from "ink";
 import type { MigrationPlan } from "../../../migrate/types.js";
+import { consentShortcutsArmed } from "../consent-gesture.js";
+import { asAnswerKey } from "../terminal-input-guard.js";
 import { asDesignerThemeTokens } from "../themes.js";
 import type { WithTheme } from "../types.js";
 import { boundedOverlayWidth } from "./overlay-width.js";
+import { usePromptClock } from "./use-shown-ms.js";
 
 export interface MigrateWizardOverlayProps extends WithTheme {
   readonly plan: MigrationPlan;
@@ -18,6 +21,26 @@ export interface MigrateWizardOverlayProps extends WithTheme {
 function clip(text: string, width: number): string {
   if (text.length <= width) return text.padEnd(width);
   return `${text.slice(0, Math.max(1, width - 1))}…`;
+}
+
+interface WizardKey {
+  readonly escape?: boolean;
+  readonly return?: boolean;
+  readonly ctrl?: boolean;
+  readonly meta?: boolean;
+}
+
+export type MigrateWizardAction = "apply" | "dry-run" | "rollback" | "close" | "noop";
+
+/** Pure key dispatch for the wizard's one-key actions. */
+export function migrateWizardAction(ch: string, key: WizardKey, armed: boolean): MigrateWizardAction {
+  if (key.escape === true || (key.ctrl === true && ch === "c")) { return "close"; }
+  if (key.ctrl === true || key.meta === true) { return "noop"; }
+  // `/migrate` opens on Enter, so Enter, `a` and `r` (all of which write files) wait for the arming delay.
+  if (key.return === true || ch === "a" || ch === "A") { return armed ? "apply" : "noop"; }
+  if (ch === "r" || ch === "R") { return armed ? "rollback" : "noop"; }
+  if (ch === "d" || ch === "D") { return "dry-run"; }
+  return "noop";
 }
 
 /**
@@ -37,22 +60,25 @@ export function MigrateWizardOverlay({
   onClose
 }: MigrateWizardOverlayProps) {
   const tokens = asDesignerThemeTokens(theme);
+  const clock = usePromptClock("migrate");
 
   useInput(
-    (ch, key) => {
-      if (key.escape || (key.ctrl && ch === "c")) {
+    (ch, inkKey) => {
+      const key = asAnswerKey(inkKey, ch);
+      const armed = consentShortcutsArmed({
+        shownMs: clock.shownMs(),
+        strayText: false,
+        arrivalBarrier: false,
+        keyHeld: clock.keyHeld()
+      });
+      const action = migrateWizardAction(ch, key, armed);
+      if (action === "close") {
         onClose?.();
-        return;
-      }
-      if (key.return || ch === "a" || ch === "A") {
+      } else if (action === "apply") {
         onApply?.();
-        return;
-      }
-      if (ch === "d" || ch === "D") {
+      } else if (action === "dry-run") {
         onDryRun?.();
-        return;
-      }
-      if (ch === "r" || ch === "R") {
+      } else if (action === "rollback") {
         onRollback?.();
       }
     },

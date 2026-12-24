@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createMemoryConflictReview, InMemoryMemoryStore } from "./stores/memory.js";
 import { runDreamCycle } from "./dreaming/engine.js";
 import { detectContradictions } from "./guards/contradiction.js";
+import { extractPlainClaim } from "./memory-plain-contradictions.js";
 
 describe("Memory deduplication, plain-language supersession, and dream zero-model accounting", () => {
   it("deduplicates exact and whitespace/case-normalized duplicates when put with deduplicate: true", async () => {
@@ -223,5 +224,23 @@ describe("Memory deduplication, plain-language supersession, and dream zero-mode
     expect(receipt.metrics.conflictsResolved).toBeGreaterThanOrEqual(2);
     expect(receipt.metrics.tokensUsed).toBe(0);
     expect(receipt.metrics.costUsd).toBe(0);
+  });
+
+  it("recalls a long memory without a wait", async () => {
+    const store = new InMemoryMemoryStore({ embedder: null });
+    const base = { scope: "user", ownerId: "u1", tags: [], importance: 0.5 } as const;
+    await store.put({ ...base, content: "The office city is Paris." });
+    await store.put({ ...base, content: `The office city note ${".".repeat(100_000)} end` });
+    const before = process.cpuUsage();
+    const rows = await store.search({ text: "office city", scopes: ["user"], ownerId: "u1", limit: 5 });
+    const used = process.cpuUsage(before);
+    expect(rows).toHaveLength(2);
+    expect((used.user + used.system) / 1000).toBeLessThan(1_500);
+  });
+
+  it("reads a plain claim the same with any punctuation at its end", () => {
+    const claim = extractPlainClaim({ content: "Alice lives in Paris" });
+    expect(claim).toBeDefined();
+    for (const end of [".", "...", "?!", " ."]) expect(extractPlainClaim({ content: `Alice lives in Paris${end}` })?.key).toBe(claim?.key);
   });
 });

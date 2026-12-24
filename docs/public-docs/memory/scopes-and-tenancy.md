@@ -218,7 +218,7 @@ undeclared, fallback on: acct-operator (origin agent-undeclared)
 
 <details><summary>Source</summary>
 
-`MemoryScopeIdentity` and the two helpers, which apply the identity gates (6 to 10) and no other: `packages/memory/src/stores/memory.ts:13141-13187`. `examples/docs/memory/scopes-and-tenancy/admission-law.test.ts` checks that an expired record and a quarantined one pass them, while a record naming another owner is withheld. `ManagedTaskOwnerInput` and the rule: `packages/core/src/harness-os/managed/task-tenancy.ts:111-132`, `packages/core/src/harness-os/managed/task-tenancy.ts:147-231`; the origins: `packages/core/src/harness-os/managed/task-tenancy.ts:96`.
+`MemoryScopeIdentity` and the two helpers, which apply the identity gates (6 to 10) and no other: `packages/memory/src/stores/memory.ts:12150-12196`. `examples/docs/memory/scopes-and-tenancy/admission-law.test.ts` checks that an expired record and a quarantined one pass them, while a record naming another owner is withheld. `ManagedTaskOwnerInput` and the rule: `packages/core/src/harness-os/managed/task-tenancy.ts:111-132`, `packages/core/src/harness-os/managed/task-tenancy.ts:147-231`; the origins: `packages/core/src/harness-os/managed/task-tenancy.ts:96`.
 
 </details>
 
@@ -491,7 +491,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`packages/memory/src/contracts.ts:111-124`, `packages/memory/src/contracts.ts:164-174`, `packages/core/src/harness-os/contracts/refs.ts:62-77`. The store reads by hash: `packages/core/src/harness-os/artifact/hashing-paths.ts:37-49`, `packages/core/src/harness-os/artifact/store.ts:141-176`.
+`packages/memory/src/contracts.ts:111-124`, `packages/memory/src/contracts.ts:164-174`, `packages/core/src/harness-os/contracts/refs.ts:62-77`. The store reads by hash: `packages/core/src/harness-os/artifact/hashing-paths.ts:37-49`, `packages/core/src/harness-os/artifact/store.ts:143-178`.
 
 </details>
 
@@ -673,7 +673,7 @@ no records or blocks: failed (refs)
 
 <details><summary>Source</summary>
 
-The input: `packages/memory/src/stores/memory.ts:3221-3251`. The review and its four checks: `packages/memory/src/stores/memory.ts:11582-11627`, `packages/memory/src/stores/memory.ts:14452-14539`, and the per-ref verdicts: `packages/memory/src/stores/memory.ts:14541-14656`. The durable task's `memory_write` step: `packages/core/src/durable-task.ts:216-230`, `packages/core/src/durable-task.ts:1732-1746`.
+The input: `packages/memory/src/stores/memory.ts:2230-2260`. The review and its four checks: `packages/memory/src/stores/memory.ts:10591-10636`, `packages/memory/src/stores/memory.ts:13461-13548`, and the per-ref verdicts: `packages/memory/src/stores/memory.ts:13550-13665`. The durable task's `memory_write` step: `packages/core/src/durable-task.ts:216-230`, `packages/core/src/durable-task.ts:1732-1746`.
 
 </details>
 
@@ -804,7 +804,7 @@ requireHolderAgent and requireBlockAttachment off: passed
 
 <details><summary>Source</summary>
 
-The policy and its defaults: `packages/memory/src/stores/memory.ts:3160-3219`. Where each rule applies: `packages/memory/src/stores/memory.ts:14452-14539`, `packages/memory/src/stores/memory.ts:14541-14656`.
+The policy and its defaults: `packages/memory/src/stores/memory.ts:2169-2228`. Where each rule applies: `packages/memory/src/stores/memory.ts:13461-13548`, `packages/memory/src/stores/memory.ts:13550-13665`.
 
 </details>
 
@@ -832,7 +832,7 @@ In `omega chat`, `--user <id>` (alias `--user-id`) writes `remember` facts at us
 
 <details><summary>Source</summary>
 
-The scopes: `packages/memory/src/types.ts:231`. The id `put` requires per scope: `packages/memory/src/stores/memory.ts:11379-11406`. An agent run passes `userId` as `ownerId`, and its own id and session: `packages/core/src/contexts.ts:243-255`. Chat `--user`: `packages/cli/src/chat/memory-tools.ts:249-250` (the `remember` write), `packages/cli/src/chat/agent-runtime.ts:939` (the recall scopes), `packages/cli/src/chat/chat-user-id.ts:69-106` (the flag and its refusals).
+The scopes: `packages/memory/src/types.ts:231`. The id `put` requires per scope: `packages/memory/src/stores/memory.ts:10388-10415`. An agent run passes `userId` as `ownerId`, and its own id and session: `packages/core/src/contexts.ts:242-254`. Chat `--user`: `packages/cli/src/chat/memory-tools.ts:249-250` (the `remember` write), `packages/cli/src/chat/agent-runtime.ts:979` (the recall scopes), `packages/cli/src/chat/chat-user-id.ts:69-106` (the flag and its refusals).
 
 </details>
 
@@ -854,7 +854,7 @@ Omitting a tenant id returns nothing and leaks nothing. A session id alone is no
 
 <details><summary>Source</summary>
 
-The gate: `packages/memory/src/stores/memory.ts:13204-13256`.
+The gate: `packages/memory/src/stores/memory.ts:12213-12265`.
 
 </details>
 
@@ -934,7 +934,7 @@ A refusal includes a `detail` sentence without record content. `admittedMemoryRe
 
 <details><summary>Source</summary>
 
-The gates and their order: `packages/memory/src/stores/memory.ts:12931-12987`. Search filters with the same function: `packages/memory/src/stores/memory.ts:11764-11770`, `packages/memory/src/stores/memory.ts:3551-3559`; so does `explainMemoryRecall`: `packages/memory/src/memory-explain.ts:217`.
+The gates and their order: `packages/memory/src/stores/memory.ts:11940-11996`. Search filters with the same function: `packages/memory/src/stores/memory.ts:10773-10779`, `packages/memory/src/stores/memory.ts:2560-2568`; so does `explainMemoryRecall`: `packages/memory/src/memory-explain.ts:217`.
 
 </details>
 
@@ -1086,7 +1086,7 @@ The rule and its messages: `packages/core/src/harness-os/managed/task-tenancy.ts
 
 <details><summary>Source</summary>
 
-The refusals: `packages/core/src/harness-os/managed/task-tenancy.ts:174-231`. An unknown scope is refused on write: `packages/memory/src/stores/memory.ts:11424-11429`; one already stored binds to no tenant: `packages/memory/src/stores/memory.ts:13251-13254`. The core SQLite store's silence is pinned in `packages/core/src/sqlite.test.ts`; the portable bundle's check is `packages/memory/src/memory-portability.ts:378-382`, tested in `packages/memory/src/memory-portability.test.ts`.
+The refusals: `packages/core/src/harness-os/managed/task-tenancy.ts:174-231`. An unknown scope is refused on write: `packages/memory/src/stores/memory.ts:10433-10438`; one already stored binds to no tenant: `packages/memory/src/stores/memory.ts:12260-12263`. The core SQLite store's silence is pinned in `packages/core/src/sqlite.test.ts`; the portable bundle's check is `packages/memory/src/memory-portability.ts:378-382`, tested in `packages/memory/src/memory-portability.test.ts`.
 
 </details>
 

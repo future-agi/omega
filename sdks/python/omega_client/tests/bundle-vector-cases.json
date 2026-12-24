@@ -463,7 +463,7 @@
       ]
     },
     {
-      "id": "ignore-brackets-and-backslashes-stand-for-themselves",
+      "id": "ignore-classes-and-escapes",
       "files": [
         {"path": "main.py", "text": "fixture\n"},
         {"path": ".dockerignore", "text": "[ab]1.md\n[!ab]2.md\n[^c-e]3.md\n[]x]4.md\n[a\\-c]5.md\n\\*6.md\n\\!7.md\n\\#8.md\n[9.md\nx[!y]z.md\n(+$.md\n"},
@@ -518,6 +518,13 @@
         {"path": "😀.d", "text": "fixture-not-a-secret"},
         {"path": "😀.e", "text": "fixture-not-a-secret"},
         {"path": "😁.e", "text": "fixture-not-a-secret"}
+      ]
+    },
+    {
+      "id": "ignore-range-backwards-refused",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": ".omegaignore", "text": "[z-a].txt\n"}
       ]
     },
     {
@@ -596,6 +603,16 @@
       "max_bytes": 0,
       "max_files": 1,
       "files": [{"path": "empty.txt", "text": "", "executable": true}]
+    },
+    {
+      "id": "folders-named-like-object-properties",
+      "files": [
+        {"path": "__proto__/a.py", "text": "1\n"},
+        {"path": "constructor/a.py", "text": "1\n"},
+        {"path": "hasOwnProperty/a.py", "text": "1\n"},
+        {"path": "toString/a.py", "text": "1\n"},
+        {"path": "valueOf/a.py", "text": "1\n"}
+      ]
     },
     {
       "id": "content-private-key-refused",
@@ -1136,6 +1153,41 @@
       "files": [
         {"path": "agent.py", "text": "print('hi')\n"},
         {"path": "config.txt", "base64": "/8MgcG9zdGdyZXM6Ly9zdmM6bWFkZS11cEBkYi5leGFtcGxlL2FwcAo="}
+      ]
+    },
+    {
+      "id": "content-utf16-le-with-mark-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["\ufeff", "postgres://svc:", "made-up@db.example/app\n"], "encoding": "utf-16-le"}
+      ]
+    },
+    {
+      "id": "content-utf16-be-with-mark-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["\ufeff", "postgres://svc:", "made-up@db.example/app\n"], "encoding": "utf-16-be"}
+      ]
+    },
+    {
+      "id": "content-utf16-le-without-mark-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "made-up@db.example/app\n"], "encoding": "utf-16-le"}
+      ]
+    },
+    {
+      "id": "content-utf16-be-without-mark-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "made-up@db.example/app\n"], "encoding": "utf-16-be"}
+      ]
+    },
+    {
+      "id": "content-utf16-odd-last-byte-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "base64": "cABvAHMAdABnAHIAZQBzADoALwAvAHMAdgBjADoAbQBhAGQAZQAtAHUAcABAAGQAYgAuAGUAeABhAG0AcABsAGUALwBhAHAAcAAKAHg="}
       ]
     },
     {

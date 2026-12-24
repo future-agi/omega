@@ -203,18 +203,20 @@ function safePlan(plan: SearchPlan): SearchPlan {
 /** One configured, non-streaming call plans the query; only agent names leave the snapshot. */
 async function aiSearch(options: ReturnType<typeof parse>, out: (value: string) => void): Promise<number> {
   try {
-    const [{ resolveChatBackend }, { augmentArgsWithConfig, loadChatConfig }, { storedChatChoice }] = await Promise.all([
-      import("./chat/backend-resolution.js"), import("./chat/config.js"), import("./chat/unnamed-model.js")
+    const [{ resolveChatBackend }, { augmentArgsWithConfig, loadChatConfig }, { resolvedModelRefusal }, { personChatChoice, signInRuleRefusal }] = await Promise.all([
+      import("./chat/backend-resolution.js"), import("./chat/config.js"), import("./model-policy.js"), import("./chat/unnamed-model.js")
     ]);
     const env = process.env;
     const config = loadChatConfig(process.cwd(), env);
-    const saved = augmentArgsWithConfig([], config), choice = await storedChatChoice(saved, env);
+    const saved = augmentArgsWithConfig([], config), choice = await personChatChoice(saved, env);
     const backend = await resolveChatBackend({ env }, choice === undefined ? saved : [...saved, "--backend", choice.vendor], { config });
     if (!backend.ok || (Object.hasOwn(backend, "keylessFallback") && ownField(backend, "keylessFallback") === true)) {
       // Standard setup lead (setup-command.ts), with a shell command rather than chat's /login instruction.
       out("No model backend is configured yet. Ways to connect:\nRun `omega setup` to configure a model.\n");
       return 2;
     }
+    const refusal = resolvedModelRefusal(env, backend, config) ?? signInRuleRefusal(env, backend, choice?.vendor ?? config.backend);
+    if (refusal !== undefined) { out(`${refusal}\n`); return 2; }
     const result = await withDurableRunStore(options.storePath, async (store) => {
       const records = await store.list();
       const agents = [...new Set(records.map((record) => text(field(field(record, "agent"), "name"))).filter(Boolean))];

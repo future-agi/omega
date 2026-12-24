@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RedactedSecret } from "../connect/redacted-secret.js";
 import type { ChatMcpServerConfig } from "./config.js";
-import { createChatMcpClient, resetMcpLiveGateForTests } from "./mcp-bridge.js";
+import { createChatMcpClient, McpCredentialStoreError, resetMcpLiveGateForTests } from "./mcp-bridge.js";
 import { classifyMcpReauth, refreshMcpServerToken, type McpServerOAuthConfig } from "./mcp-oauth.js";
 import { createMcpTokenBinding, getMcpBearerToken, getMcpToken, mcpTokenStorePath, setMcpToken } from "./mcp-token-store.js";
 
@@ -130,9 +130,9 @@ describe("MCP-BEARER-BINDING-R1B", () => {
     try {
       client = createChatMcpClient(server, env);
       const tools = await client.listTools();
-      return { imported: tools.length === 1, authorizationRequired: false };
+      return { imported: tools.length === 1, authorizationRequired: false, storeUnreadable: false };
     } catch (error) {
-      return { imported: false, authorizationRequired: classifyMcpReauth(error) };
+      return { imported: false, authorizationRequired: classifyMcpReauth(error), storeUnreadable: error instanceof McpCredentialStoreError };
     } finally {
       await client?.close?.();
     }
@@ -176,7 +176,7 @@ describe("MCP-BEARER-BINDING-R1B", () => {
     windows();
     const observed = await probe({ ...server, authTokenEnv: "R1B_FIXTURE_BEARER" });
     expect.soft(!sawAuthorization, "W3: Windows never discloses the stored bearer or falls back to the environment").toBe(true);
-    expect.soft(observed.authorizationRequired && !observed.imported, "W3: OAuth server takes the existing authorization-required path").toBe(true);
+    expect.soft(observed.storeUnreadable && !observed.imported, "W3: a store that cannot be trusted is named, not reported as a missing sign-in").toBe(true);
     expect(!unexpectedNetwork, "W3: network remains inside the loopback fixture").toBe(true);
   });
 

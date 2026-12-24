@@ -1,7 +1,13 @@
-import { createOmega, type LocalSandbox, type ModelProvider } from "@omega/core";
+import {
+  createOmega,
+  type LocalSandbox,
+  type ModelProvider,
+  type ToolApprovalRequest,
+} from "@omega/core";
 import { describe, expect, it } from "vitest";
 import { approvalDeclineMetadata, approvalDeclineReason } from "./approval-decline-copy.js";
 import { makeChatApproveTool, requestChatConfirmationOutcome } from "./approval-gate.js";
+import { asBuiltInCall } from "./built-in-request.test-helper.js";
 import { createInlineInterpreterHost } from "./orchestration-script-inline-host.test-helper.js";
 import { createOrchestrationScriptTool } from "./orchestration-script-tool.js";
 import { renderToolResultCard } from "./stream-records.js";
@@ -39,6 +45,65 @@ describe("G3: missing interactive approval channel", () => {
     expect(approvalDeclineMetadata(outcome.cause)).toEqual({
       metadata: { declineCause: "no_interactive_channel" },
     });
+  });
+
+  it("names the flag that runs a command naming a protected path in a script", async () => {
+    const ask = async (path?: string) => {
+      const unresolved = [
+        { factor: "unresolvable_path_shape", detail: "x", ...(path && { path }) },
+      ];
+      const sandbox = {
+        root: "/work",
+        inspectCommand: async () => ({ unresolved }),
+      } as unknown as LocalSandbox;
+      const approve = makeChatApproveTool({ env: {} }, false, sandbox, false, () => []);
+      const decision = await approve(
+        asBuiltInCall({
+          id: "approval-shell",
+          toolName: "shell" as ToolApprovalRequest["toolName"],
+          callId: "call-shell",
+          arguments: { command: "tar -cf x.tar sub/.git" },
+          reason: "test approval",
+        }),
+      );
+      return typeof decision === "boolean" ? "" : decision.reason;
+    };
+    const flag = "runs only with `--dangerously-allow-all-tools`";
+    const named = await ask("sub/.git");
+    expect(named).toMatch(/^no_interactive_channel: /);
+    expect(named).toContain(flag);
+    expect(await ask()).not.toContain(flag);
+  });
+
+  it("names the flag for a script that writes a file or deletes a folder, and for no other command", async () => {
+    const sandbox = {
+      root: "/work",
+      inspectCommand: async () => ({ unresolved: [] }),
+    } as unknown as LocalSandbox;
+    const approve = makeChatApproveTool({ env: {} }, false, sandbox, false, () => []);
+    const ask = async (command: string) => {
+      const decision = await approve(
+        asBuiltInCall({
+          id: "approval-shell",
+          toolName: "shell" as ToolApprovalRequest["toolName"],
+          callId: "call-shell",
+          arguments: { command },
+          reason: "test approval",
+        }),
+      );
+      return typeof decision === "boolean" ? "" : (decision.reason ?? "");
+    };
+    const terminal =
+      "Rerun `omega chat` in an interactive terminal (TTY) and ask again to see the approval card.";
+    const script =
+      "\nIn a script, start `omega chat` with `--dangerously-allow-all-tools`: every tool call then runs without a question, file writes and deletes too. Deny rules still hold.";
+    for (const command of ["ls 1<> log.txt", "ls > log.txt", "aws s3 rm --recursive s3://b", "rm -rf old"])
+      expect([command, (await ask(command)).endsWith(terminal + script)]).toEqual([command, true]);
+    expect(await ask(`${"env ".repeat(4_000)}true`)).toContain(
+      `${terminal}\nIn a script, pass the text in a file, or use \`--dangerously-allow-all-tools\``,
+    );
+    for (const command of ["git push", "sudo ls", "rm -rf /", "npm install x"])
+      expect([command, (await ask(command)).endsWith(terminal)]).toEqual([command, true]);
   });
 
   it("shows the refusal and terminal command on both orchestration-script cards", async () => {

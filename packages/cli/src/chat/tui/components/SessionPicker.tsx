@@ -1,4 +1,4 @@
-import { Box, Text, useInput, useStdout, type Key } from "ink";
+import { Box, Text, useStdout, type Key } from "ink";
 import { useRef, useState } from "react";
 import type { WithTheme } from "../types.js";
 import type { ChatSessionSummary } from "../../session-controls.js";
@@ -12,7 +12,7 @@ import { replaceControlCharsWithSpaces } from "../../terminal-text-sanitizer.js"
 import { receiptCellWidth } from "../receipt-layout.js";
 import { modelPickerAction } from "./ModelPicker.js";
 import { parseMouseEvent } from "../mouse.js";
-import { PASTE_STALE_MS } from "../terminal-input-guard.js";
+import { filterChunkText, usePickerInput } from "../picker-input.js";
 
 /** A short, human relative age for an ISO timestamp (pure — `now` injected for tests). */
 export function relativeAge(timestamp: string, now: number): string {
@@ -88,58 +88,6 @@ export function filterSessions(
   );
 }
 
-/** A CSI sequence whose ESC Ink already stripped (`[200~`, `[1;5P`): a key Ink did not name, not text. */
-const STRIPPED_CSI_SEQUENCE = /^\[[0-?]*[ -/]*[@-~]$/u;
-/** Bracketed-paste markers after Ink has stripped the ESC that introduced them. */
-const NAKED_PASTE_MARKER = /\[20[01]~/gu;
-
-/**
- * The text an input chunk adds to the picker's filter, or undefined when it adds none (pure).
- *
- * A terminal delivers a paste, and fast typing, as ONE chunk; the picker used to accept only
- * single characters, so `launch` sent at once was dropped (audit PWR-15). A chunk now adds its
- * text: paste markers and control characters are removed and whitespace runs become one space (the
- * filter is one line). A lone control character, or a key sequence Ink left unnamed, adds nothing.
- */
-export function filterChunkText(chunk: string): string | undefined {
-  if (chunk.length === 0 || STRIPPED_CSI_SEQUENCE.test(chunk)) {
-    return undefined;
-  }
-  if (Array.from(chunk).length === 1) {
-    return replaceControlCharsWithSpaces(chunk) === chunk ? chunk : undefined;
-  }
-  const text = replaceControlCharsWithSpaces(chunk.replace(NAKED_PASTE_MARKER, "")).replace(/\s+/gu, " ");
-  return text.trim().length > 0 ? text : undefined;
-}
-
-/** One key an input chunk stands for, replayed in order by the picker ({@link splitPickerChunk}). */
-export type SessionPickerChunkStep =
-  | { readonly kind: "text"; readonly text: string }
-  | { readonly kind: "enter" }
-  | { readonly kind: "erase" };
-
-/**
- * Split a chunk that carries Enter or backspaces among other characters into the keys it stands
- * for, in order (pure), or undefined when it is a single key or carries neither. Under load a
- * terminal delivers what was typed between two reads as one chunk (`launch` and the Enter after it,
- * `ab` and two backspaces), and Ink hands it to the picker whole, so each part is replayed as the
- * key it was. Only CR is Enter; a line feed stays text. A bracketed paste is never split (the
- * picker does not call this inside one): Enter inside pasted text is text.
- */
-export function splitPickerChunk(chunk: string): readonly SessionPickerChunkStep[] | undefined {
-  if (Array.from(chunk).length < 2 || !/[\r\u0008\u007f]/u.test(chunk)) {
-    return undefined;
-  }
-  const steps: SessionPickerChunkStep[] = [];
-  for (const part of chunk.split(/([\r\u0008\u007f])/u)) {
-    if (part.length === 0) {
-      continue;
-    }
-    steps.push(part === "\r" ? { kind: "enter" } : part === "\u0008" || part === "\u007f" ? { kind: "erase" } : { kind: "text", text: part });
-  }
-  return steps;
-}
-
 /** What a row says a session was about: its `/title`, else its first user message, as one line. */
 function sessionSummaryText(session: ChatSessionSummary): string {
   const text = session.title ?? session.firstMessage;
@@ -182,12 +130,21 @@ function padCells(text: string, width: number): string {
   return text + " ".repeat(Math.max(0, width - receiptCellWidth(text)));
 }
 
-/** `N turn(s)`, or "" when the list gave no turn count (a hosted conversation): never a made-up 0. */
-function turnsLabel(session: Pick<ChatSessionSummary, "turns" | "turnsUnknown">): string {
-  if (session.turnsUnknown === true) {
-    return "";
+/** Turns and server-reported usage for one row; never invents a 0-turn count. */
+function turnsLabel(session: Pick<ChatSessionSummary, "turns" | "turnsUnknown" | "usage">): string {
+  const parts: string[] = [];
+  if (session.turnsUnknown !== true) {
+    parts.push(`${session.turns} turn${session.turns === 1 ? "" : "s"}`);
   }
-  return `${session.turns} turn${session.turns === 1 ? "" : "s"}`;
+  const totalTokens = session.usage?.totalTokens;
+  if (totalTokens !== undefined) {
+    parts.push(`${totalTokens.toLocaleString("en-US")} tok`);
+  }
+  const costUsd = session.usage?.costUsd;
+  if (costUsd !== undefined && session.usage?.costPriced !== false) {
+    parts.push(costUsd >= 1 ? `~$${costUsd.toFixed(2)}` : `~$${costUsd.toFixed(4)}`);
+  }
+  return parts.join(" · ");
 }
 
 /** One picker row's columns, already cut and padded to the widths every visible row shares. */
@@ -272,10 +229,6 @@ interface PeekState {
 /** The parts of Ink's key the picker reads (a replayed chunk step sets only the one it stands for). */
 type SessionPickerKey = Partial<Pick<Key, "upArrow" | "downArrow" | "return" | "escape" | "ctrl" | "meta" | "tab" | "backspace" | "delete">>;
 
-/** Bracketed-paste markers as `useInput` delivers them: each its own event, ESC stripped. */
-const PASTE_START_INPUT = "[200~";
-const PASTE_END_INPUT = "[201~";
-
 /**
  * The session resume picker overlay (SE1): a bordered list of this project's saved sessions, one row
  * each — relative age of the last activity · `/title` or first user message · turn count, the id as a
@@ -299,11 +252,10 @@ export function SessionPicker({ theme, sessions, now, columns, onResume, onCance
   // render, so a key that lands between a state change and that effect (Enter right after a typed
   // filter, a digit right after a letter, Esc right after Ctrl+E) reaches the previous render's
   // handler. Read from `live`, every key acts on the state the keys before it produced.
-  const live = useRef<{ query: string; sel: number; peek: PeekState | undefined; pasteEventAt: number | undefined }>({
+  const live = useRef<{ query: string; sel: number; peek: PeekState | undefined }>({
     query: "",
     sel: 0,
-    peek: undefined,
-    pasteEventAt: undefined
+    peek: undefined
   });
   const setQuery = (next: (current: string) => string): void => {
     live.current.query = next(live.current.query);
@@ -345,7 +297,7 @@ export function SessionPicker({ theme, sessions, now, columns, onResume, onCance
   };
 
   /** Handle one key; true when it closed the picker (resumed or cancelled), so nothing after it runs. */
-  const handleKey = (ch: string, key: SessionPickerKey): boolean => {
+  const handleKey = (ch: string, key: SessionPickerKey, pasted: boolean): boolean => {
     // W4-03 — mouse: the wheel moves the highlight (arrow-key parity), a left-click opens the
     // highlighted session (there is no terminal-position oracle for a bordered overlay, so a click
     // activates the current row rather than guessing which row the pointer landed on). Handled FIRST
@@ -405,7 +357,7 @@ export function SessionPicker({ theme, sessions, now, columns, onResume, onCance
     const text = key.ctrl !== true && key.meta !== true && key.return !== true && key.escape !== true && key.tab !== true
       ? filterChunkText(ch)
       : undefined;
-    const digitQuickPick = live.current.query.length === 0 && /^[0-9]$/.test(ch);
+    const digitQuickPick = !pasted && live.current.query.length === 0 && /^[0-9]$/.test(ch);
     if (text !== undefined && !digitQuickPick) {
       setQuery((q) => q + text);
       setSel(() => 0);
@@ -425,42 +377,7 @@ export function SessionPicker({ theme, sessions, now, columns, onResume, onCance
     return false;
   };
 
-  useInput((input, key) => {
-    const ch = input ?? "";
-    // Bracketed-paste markers reach the picker as their own events (ESC stripped). Text between
-    // them is pasted, never keys: an Enter inside a paste does not resume anything. A paste whose
-    // end marker never arrives is over after the input guard's gap (PASTE_STALE_MS), as there.
-    const at = Date.now();
-    if (ch === PASTE_START_INPUT) {
-      live.current.pasteEventAt = at;
-      return;
-    }
-    if (ch === PASTE_END_INPUT) {
-      live.current.pasteEventAt = undefined;
-      return;
-    }
-    const pasting = live.current.pasteEventAt !== undefined && at - live.current.pasteEventAt <= PASTE_STALE_MS;
-    live.current.pasteEventAt = pasting ? at : undefined;
-    if (pasting && key.return) {
-      return;
-    }
-    const steps = pasting || key.ctrl || key.meta ? undefined : splitPickerChunk(ch);
-    if (steps === undefined) {
-      handleKey(ch, key);
-      return;
-    }
-    // A chunk that mixes text with Enter or backspaces (typed between two reads) replays as keys.
-    for (const step of steps) {
-      const closed = step.kind === "enter"
-        ? handleKey("", { return: true })
-        : step.kind === "erase"
-          ? handleKey("", { backspace: true })
-          : handleKey(step.text, {});
-      if (closed) {
-        return;
-      }
-    }
-  });
+  usePickerInput((ch, key, pasted) => (handleKey(ch, key, pasted) ? "closed" : undefined));
 
   return (
     <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1}>

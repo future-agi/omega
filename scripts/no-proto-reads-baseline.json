@@ -2077,7 +2077,7 @@
       "fn": "credentialSafeUrlOriginAndPath",
       "category": "regexp-decision",
       "field": "redaction",
-      "site": "value .replace(/^[\\u0000-\\u0020]+/u, \"\") .replace(/[\\u0000-\\u0020]+$/u, \"\") .replace(/[\\u0009\\u000A\\u000D]/gu, \"\")",
+      "site": "value .slice(0, end) .replace(/^[\\u0000-\\u0020]+/u, \"\") .replace(/[\\u0009\\u000A\\u000D]/gu, \"\")",
       "inventory": null,
       "reason": "egress gate file: R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
     },
@@ -2086,16 +2086,7 @@
       "fn": "credentialSafeUrlOriginAndPath",
       "category": "regexp-decision",
       "field": "redaction",
-      "site": "value .replace(/^[\\u0000-\\u0020]+/u, \"\") .replace(/[\\u0000-\\u0020]+$/u, \"\")",
-      "inventory": null,
-      "reason": "egress gate file: R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
-    },
-    {
-      "file": "packages/browser-tools-provider/src/credential-safe-url.ts",
-      "fn": "credentialSafeUrlOriginAndPath",
-      "category": "regexp-decision",
-      "field": "redaction",
-      "site": "value .replace(/^[\\u0000-\\u0020]+/u, \"\")",
+      "site": "value .slice(0, end) .replace(/^[\\u0000-\\u0020]+/u, \"\")",
       "inventory": null,
       "reason": "egress gate file: R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
     },
@@ -2293,7 +2284,7 @@
       "fn": "sanitizeCredentialSafeHtml.splitUrlCandidates",
       "category": "regexp-decision",
       "field": "redaction",
-      "site": "run.replace(/,+$/u, \"\")",
+      "site": "run.replace(/(?<!,),+$/u, \"\")",
       "inventory": null,
       "reason": "egress gate file: R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
     },
@@ -4024,15 +4015,6 @@
       "site": "e.sessionId",
       "inventory": null,
       "reason": "approval gate file: an inherited sessionId is read as this object's own and can name a tenant, owner, agent, session or scope the caller did not (HIGH under ruling 51(4) where it crosses a tenant); open"
-    },
-    {
-      "file": "packages/cli/src/chat/durable-turn.ts",
-      "fn": "errorText",
-      "category": "proto-read",
-      "field": "status",
-      "site": "(error as { status?: unknown }).status",
-      "inventory": null,
-      "reason": "approval gate file: an inherited status can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
     },
     {
       "file": "packages/cli/src/chat/evolve-slash-command.ts",
@@ -5938,15 +5920,6 @@
       "fn": "sanitizeChatSessionId",
       "category": "regexp-decision",
       "field": "redaction",
-      "site": "trimmed.replace(/[^a-zA-Z0-9._:-]+/g, \"-\").replace(/^-+|-+$/g, \"\")",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
-    },
-    {
-      "file": "packages/cli/src/chat/session-controls.ts",
-      "fn": "sanitizeChatSessionId",
-      "category": "regexp-decision",
-      "field": "redaction",
       "site": "trimmed.replace(/[^a-zA-Z0-9._:-]+/g, \"-\")",
       "inventory": null,
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
@@ -6080,15 +6053,6 @@
     {
       "file": "packages/cli/src/chat/session-lifecycle-surface.ts",
       "fn": "createResumeSlashCommand.run",
-      "category": "proto-read",
-      "field": "userId",
-      "site": "input.userId",
-      "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on userId; open"
-    },
-    {
-      "file": "packages/cli/src/chat/session-lifecycle-surface.ts",
-      "fn": "createHistorySlashCommand.run",
       "category": "proto-read",
       "field": "userId",
       "site": "input.userId",
@@ -6530,60 +6494,6 @@
     {
       "file": "packages/cli/src/chat/slash-command-composition.ts",
       "fn": "createChatSlashComposition",
-      "category": "proto-read",
-      "field": "userId",
-      "site": "input.userId",
-      "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on userId; open"
-    },
-    {
-      "file": "packages/cli/src/chat/slash-command-composition.ts",
-      "fn": "createChatSlashComposition.runSubAgent",
-      "category": "proto-read",
-      "field": "userId",
-      "site": "input.userId",
-      "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on userId; open"
-    },
-    {
-      "file": "packages/cli/src/chat/slash-command-composition.ts",
-      "fn": "createChatSlashComposition.runSubAgent",
-      "category": "proto-read",
-      "field": "userId",
-      "site": "input.userId",
-      "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on userId; open"
-    },
-    {
-      "file": "packages/cli/src/chat/slash-command-composition.ts",
-      "fn": "createChatSlashComposition.runModel",
-      "category": "proto-read",
-      "field": "userId",
-      "site": "input.userId",
-      "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on userId; open"
-    },
-    {
-      "file": "packages/cli/src/chat/slash-command-composition.ts",
-      "fn": "createChatSlashComposition.runModel",
-      "category": "proto-read",
-      "field": "userId",
-      "site": "input.userId",
-      "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on userId; open"
-    },
-    {
-      "file": "packages/cli/src/chat/slash-command-composition.ts",
-      "fn": "createChatSlashComposition.compact",
-      "category": "proto-read",
-      "field": "userId",
-      "site": "input.userId",
-      "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on userId; open"
-    },
-    {
-      "file": "packages/cli/src/chat/slash-command-composition.ts",
-      "fn": "createChatSlashComposition.compact",
       "category": "proto-read",
       "field": "userId",
       "site": "input.userId",
@@ -10474,6 +10384,14 @@
     },
     {
       "file": "packages/cli/src/import/settings-secrets.ts",
+      "fn": "serverCarriesKey",
+      "category": "proto-read",
+      "field": "url",
+      "site": "server.url",
+      "inventory": null
+    },
+    {
+      "file": "packages/cli/src/import/settings-secrets.ts",
       "fn": "argumentCarriesKey",
       "category": "regexp-decision",
       "field": "identifier",
@@ -10486,14 +10404,6 @@
       "category": "proto-destructure",
       "field": "url",
       "site": "url",
-      "inventory": null
-    },
-    {
-      "file": "packages/cli/src/import/settings-secrets.ts",
-      "fn": "serverCarriesKey",
-      "category": "proto-read",
-      "field": "url",
-      "site": "server.url",
       "inventory": null
     },
     {
@@ -12767,24 +12677,6 @@
     },
     {
       "file": "packages/cli/src/plugin-command.ts",
-      "fn": "addPlugin",
-      "category": "proto-read",
-      "field": "url",
-      "site": "server.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
-    },
-    {
-      "file": "packages/cli/src/plugin-command.ts",
-      "fn": "inspectPlugin.<anonymous>",
-      "category": "proto-read",
-      "field": "url",
-      "site": "server.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
-    },
-    {
-      "file": "packages/cli/src/plugin-command.ts",
       "fn": "inspectPlugin.<anonymous>",
       "category": "proto-read",
       "field": "url",
@@ -13414,24 +13306,6 @@
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited sessionId is read as this object's own and can name a tenant, owner, agent, session or scope the caller did not (unreviewed); open"
     },
     {
-      "file": "packages/cli/src/society/fold-tree.ts",
-      "fn": "makeNode",
-      "category": "proto-read",
-      "field": "status",
-      "site": "opts.status",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited status can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
-    },
-    {
-      "file": "packages/cli/src/society/fold-tree.ts",
-      "fn": "makeAgent",
-      "category": "proto-read",
-      "field": "status",
-      "site": "opts.status",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited status can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
-    },
-    {
       "file": "packages/cli/src/society/member-copies-runtime.ts",
       "fn": "createSocietyRunMemberCopies",
       "category": "proto-read",
@@ -13502,42 +13376,6 @@
       "site": "text.replace(SECRET_SPAN_RE, \"[redacted]\")",
       "inventory": null,
       "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): regexp-decision on redaction; open"
-    },
-    {
-      "file": "packages/cli/src/startup-fast-path.ts",
-      "fn": "inspectFastAuthStatus.<anonymous>",
-      "category": "proto-read",
-      "field": "apiKey",
-      "site": "stored[\"apiKey\"]",
-      "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on apiKey; open"
-    },
-    {
-      "file": "packages/cli/src/startup-fast-path.ts",
-      "fn": "inspectFastAuthStatus.<anonymous>",
-      "category": "proto-read",
-      "field": "apiKey",
-      "site": "stored[\"apiKey\"]",
-      "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on apiKey; open"
-    },
-    {
-      "file": "packages/cli/src/startup-fast-path.ts",
-      "fn": "inspectFastAuthStatus.<anonymous>",
-      "category": "proto-read",
-      "field": "token",
-      "site": "stored[\"token\"]",
-      "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on token; open"
-    },
-    {
-      "file": "packages/cli/src/startup-fast-path.ts",
-      "fn": "inspectFastAuthStatus.<anonymous>",
-      "category": "proto-read",
-      "field": "token",
-      "site": "stored[\"token\"]",
-      "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on token; open"
     },
     {
       "file": "packages/cli/src/subagent-command.ts",
@@ -13667,7 +13505,7 @@
     },
     {
       "file": "packages/cli/src/web-command.ts",
-      "fn": "createWebChatServer.<anonymous>",
+      "fn": "createWebChatServer.requestHandler",
       "category": "proto-read",
       "field": "url",
       "site": "req.url",
@@ -13676,7 +13514,7 @@
     },
     {
       "file": "packages/cli/src/web-command.ts",
-      "fn": "createWebChatServer.<anonymous>",
+      "fn": "createWebChatServer.requestHandler",
       "category": "proto-read",
       "field": "host",
       "site": "req.headers.host",
@@ -31288,15 +31126,6 @@
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited status can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
     },
     {
-      "file": "packages/core/src/worker-patch-capture.ts",
-      "fn": "redactPatchDiffSecrets",
-      "category": "regexp-decision",
-      "field": "redaction",
-      "site": "out.replace(pattern, replacement)",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
-    },
-    {
       "file": "packages/core/src/worker-recovery-execution.ts",
       "fn": "isOmegaWorkerRecoveryTransition",
       "category": "proto-read",
@@ -32714,7 +32543,7 @@
       "fn": "scrubDlqError",
       "category": "regexp-decision",
       "field": "redaction",
-      "site": "raw .replace(/\\bBearer\\s+[A-Za-z0-9._~+/-]{12,}=*/g, \"Bearer [REDACTED]\") .replace(/\\b([A-Z0-9_]*(?:SECRET|TOKEN|PASSWORD|API_KEY)[A-Z0-9...",
+      "site": "raw .replace(/\\bBearer\\s+[A-Za-z0-9._~+/-]{12,}=*/g, \"Bearer [REDACTED]\") .replace(/\\b(?=[A-Z0-9_]*?(?:SECRET|TOKEN|PASSWORD|API_KEY))([A...",
       "inventory": null,
       "reason": "egress gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): regexp-decision on redaction; open"
     },
@@ -35597,42 +35426,6 @@
       "site": "out[key]",
       "inventory": null,
       "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-canonicalize on <any>; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "tenancyPartitionKey",
-      "category": "proto-read",
-      "field": "orgId",
-      "site": "record.orgId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on orgId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "tenancyPartitionKey",
-      "category": "proto-read",
-      "field": "workspaceId",
-      "site": "record.workspaceId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on workspaceId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "tenancyPartitionKey",
-      "category": "proto-read",
-      "field": "ownerId",
-      "site": "record.ownerId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on ownerId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "tenancyPartitionKey",
-      "category": "proto-read",
-      "field": "agentId",
-      "site": "record.agentId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on agentId; open"
     },
     {
       "file": "packages/memory/src/dreaming/engine.ts",

@@ -69,7 +69,8 @@ describe("omega contract --backend without an API key", { timeout: 30_000 }, () 
   it("names OpenAI's key variable for an OpenAI backend", async () => {
     const { stdout, exitCode } = await contract(["openai.json", "--backend", "openai", "--model", "o4-mini"]);
     expect(exitCode ?? 0).toBe(0);
-    expect(stdout).toContain("- Service tier: priority.");
+    expect(stdout).toContain("- Reasoning summary: auto, when a reasoning effort is set.");
+    expect(stdout).not.toContain("Service tier");
     expect(stdout.trimEnd().endsWith("No API key for openai: a run would stop here. Set OPENAI_API_KEY to run.")).toBe(true);
   });
 

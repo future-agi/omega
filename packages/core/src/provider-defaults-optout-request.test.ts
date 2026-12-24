@@ -83,10 +83,10 @@ describe("createProviderFromModel providerDefaults: false on the wire", () => {
     for (const request of seen) expect(anthropicDefaults(request)).toEqual(NONE);
   });
 
-  it("drops OpenAI's priority tier on the Responses route", async () => {
-    for (const [providerDefaults, tier] of [[undefined, "priority"], [false, undefined]] as const) {
+  it("sends OpenAI's priority tier on the Responses route only when the app asked for it", async () => {
+    for (const [providerDefaults, tier] of [[undefined, undefined], [false, undefined], [{ serviceTier: "priority" }, "priority"]] as const) {
       const { seen, fetch } = capture();
-      const provider = createProviderFromModel("openai:o4-mini", { apiKey: "test-placeholder", fetch, ...(providerDefaults === false ? { providerDefaults } : {}) });
+      const provider = createProviderFromModel("openai:o4-mini", { apiKey: "test-placeholder", fetch, ...(providerDefaults !== undefined ? { providerDefaults } : {}) });
       await ignoringStreamEnd(() => runAgent(agent({ name: "a", instructions: "x", model: "openai:o4-mini" }), "hi", { providers: new ProviderRegistry().register(provider) }));
       expect(seen[0]!.url).toBe("https://api.openai.com/v1/responses");
       expect(JSON.parse(seen[0]!.body).service_tier).toBe(tier);

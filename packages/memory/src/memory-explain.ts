@@ -181,7 +181,7 @@ export function createExplainableMemoryStore<S extends MemoryStore>(inner: S): E
           explainMemoryRecall(target, query, options);
       }
       const value = Reflect.get(target, prop, receiver);
-      return typeof value === "function" ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+      return typeof value === "function" && !isFixedMember(target, prop) ? (value as (...a: unknown[]) => unknown).bind(target) : value;
     }
   }) as ExplainableMemoryStore<S>;
 }
@@ -417,7 +417,7 @@ export function formatMemoryRecallExplanation(explanation: MemoryRecallExplanati
 }
 
 // The own-property read (P-POLL B2). At the end so that no line above it moves (the docs cite this file by line number).
-import { ownField } from "./internal/own-fields.js";
+import { ownField } from "./internal/own-fields.js"; import { isFixedMember } from "./internal/fixed-member.js";
 
 const EXPLAIN_OPT_IN_KEYS: ReadonlySet<string> = new Set(["answerFromRecalledEvidence", "replyQueryGate", "gistBlend", "supersessionDemotion", "supersessionOrder", "predicatePairRecall", "preferenceIntent", "turnNeighbours", "recencyFromValidTime", "queryCenteredWindow", "selectionNoPad", "budgetFirstRecall", "conversationFactValidity", "factSourceFusion", "factAugmentedKey", "sessionSummaries", "sessionDiversity", "ingestSeqTieBreak", "ingestSeqRecency"]);
 

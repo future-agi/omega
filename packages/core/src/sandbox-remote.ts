@@ -116,7 +116,7 @@ export class RemoteSandbox implements Sandbox {
 
   /**
    * What `run(command)` would do, without sending anything: the refusal it would throw before the machine, verbatim, else
-   * nothing unresolved, because the machine is the isolation boundary: path rules are read on the command text only. The same
+   * the parts of the line its checks could not read, in `unresolved`, as the Docker sandbox lists them (`run` sends such a line). The same
    * checks as `run`, in its order and no others: the allow and deny list on the program name, the line checks (`antiLeak`, then
    * `commandApproval`), the command's and the policy's `maxOutputBytes`, a disposed sandbox, and a policy field only the local
    * and docker sandboxes apply. It never asks `commandApprover` or the run's approval gate: a line the approver would decide is
@@ -128,12 +128,12 @@ export class RemoteSandbox implements Sandbox {
       this.assertCommandAllowed(this.policy, command.command);
       // run's line checks, at the same point in run's order; asking nobody and reporting nothing.
       const found: unknown = await this.linePreflight?.(this.policy, command, { ask: false, report: false });
-      const requiresApproval = typeof found === "object" && found !== null ? ownField(found, "requiresApproval") : undefined;
+      const [requiresApproval, unresolved] = typeof found === "object" && found !== null ? [ownField(found, "requiresApproval"), ownField(found, "unresolved")] : [];
       effectiveSandboxMaxOutputBytes(ownField(command, "maxOutputBytes"), ownField(this.policy, "maxOutputBytes"));
       // What `sandbox()` refuses before the factory runs, without calling it: that call would start the machine.
       if (this.disposed) throw new Error("Remote sandbox is disposed.");
       assertNoHostOnlyFields(this.policy);
-      return { unresolved: [], ...(typeof requiresApproval === "string" ? { requiresApproval } : {}) };
+      return { unresolved: Array.isArray(unresolved) ? unresolved as SandboxCommandInspection["unresolved"] : [], ...(typeof requiresApproval === "string" ? { requiresApproval } : {}) };
     } catch (error) {
       return { refusal: error instanceof Error ? error.message : String(error), unresolved: [] };
     }
@@ -205,7 +205,9 @@ import { ownField } from "./own-fields.js";
 const HOST_ONLY_POLICY_FIELDS = {
   inheritEnv: "a hosted machine never gets the host's environment; set the variables it needs in env",
   secretEnv: "a hosted machine never gets host variables; set the variables it needs in env",
-  root: "a hosted machine has its own workspace, where every file path resolves, never a folder on the host"
+  root: "a hosted machine has its own workspace, where every file path resolves, never a folder on the host",
+  dockerNetwork: "a hosted machine has its own network namespace; use the provider's network settings instead",
+  dockerSocket: "a hosted machine cannot mount this host's Docker socket"
 } as const satisfies { readonly [K in keyof SandboxPolicy]?: string };
 
 /**
@@ -230,11 +232,12 @@ export type RemotePolicyFieldDisposition = "enforced" | "refuse" | "ignore";
  * (a write refused or put back, a fingerprint of files), which a hosted machine's files are not.
  */
 export const REMOTE_ANTI_LEAK_FIELDS = {
-  forbiddenPaths: "enforced",
+  forbiddenPaths: "enforced", forbiddenNames: "refuse", readOnlyNames: "refuse",
   readOnlyPaths: "refuse",
   forbiddenCommandTokens: "enforced",
   commandMutationExemptPaths: "refuse",
   commandMutationMetadataOnlyPaths: "refuse",
+  protectIgnoredPaths: "refuse",
   onViolation: "enforced"
 } as const satisfies Record<keyof SandboxAntiLeakPolicy, RemotePolicyFieldDisposition>;
 
@@ -255,15 +258,18 @@ export const REMOTE_COMMAND_APPROVAL_FIELDS = {
 export const REMOTE_LOCAL_ONLY_POLICY_FIELDS = {
   antiLeak: "enforced",
   egressAllowedPorts: "refuse",
+  egressDecisionSink: "refuse",
   commandApproval: "enforced",
   commandApprover: "enforced",
-  confineShell: "refuse",
+  confineShell: "refuse", unattended: "ignore",
   extraWritablePaths: "refuse",
   extraReadOnlyPaths: "refuse",
-  kernelReadableProtectedPaths: "refuse",
+  kernelReadableProtectedPaths: "refuse", kernelReadableProtectedIdentities: "refuse",
   confinedDeletePrograms: "refuse",
   tempDirectory: "ignore",
   dockerExecutable: "ignore",
+  // Which local container engine runs the sandbox (docker or podman): a placement setting a remote machine does not have.
+  containerRuntime: "ignore",
   memory: "ignore",
   cpus: "ignore",
   // How a local Docker daemon's user namespace meets the container user: a placement setting a remote machine does not have.
@@ -279,7 +285,7 @@ function remoteFieldIsSet(holder: unknown, key: string): boolean {
 /**
  * Refuses, at construction, every protection a remote machine cannot enforce ("refuse"), and every enforced field when this sandbox
  * was built without the line preflight that enforces it. A "refuse" error names the field and never shows its value. A resource or
- * placement hint with no security meaning on a remote machine ("ignore": memory, cpus, tempDirectory, dockerExecutable, userNamespace) is dropped
+ * placement hint with no security meaning on a remote machine ("ignore": memory, cpus, tempDirectory, dockerExecutable, containerRuntime, userNamespace) is dropped
  * with one value-free line per field per construction, written only after every refusal has been ruled out. The line goes through
  * `process.emitWarning` with a code, as core's other value-free warnings do (model-http-fetch.ts `warnTestFetch`,
  * forge-sandbox-runtime.ts `FORGE_SANDBOX_NO_WASM`).

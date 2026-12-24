@@ -4,9 +4,9 @@
   "docs": {
     "examples/cookbook/29-explainable-recall/README.md": {
       "packages/core/src/contexts.ts:183-188": [{ "text": "const query = assemblyRecallText(request.options) ?? projectSemanticGoal(request.input.input);", "sha": "82a5563afa8b" }],
-      "packages/core/src/contexts.ts:241-253": [{ "text": "const recallStartedAt = Date.now();", "sha": "1cc51a3d0d3e" }, { "text": "const recallStartedAt = Date.now();", "sha": "1cc51a3d0d3e" }],
-      "packages/core/src/runtime.ts:10233-10235": [{ "text": "...(initial.contextPack.entries.length > 0", "sha": "6d04bcf6e147" }],
-      "packages/core/src/runtime.ts:11158-11163": [{ "text": "const systemContent = initial.renderSystem(contextPack);", "sha": "a7c5df70d570" }],
+      "packages/core/src/contexts.ts:240-252": [{ "text": "const recallStartedAt = Date.now();", "sha": "1cc51a3d0d3e" }, { "text": "const recallStartedAt = Date.now();", "sha": "1cc51a3d0d3e" }],
+      "packages/core/src/runtime.ts:10272-10274": [{ "text": "...(initial.contextPack.entries.length > 0", "sha": "6d04bcf6e147" }],
+      "packages/core/src/runtime.ts:11197-11202": [{ "text": "const systemContent = initial.renderSystem(contextPack);", "sha": "a7c5df70d570" }],
       "packages/core/src/semantic-goal.ts:21-29": [{ "text": "export function projectSemanticGoal(", "sha": "3330b807c996" }],
       "packages/core/src/semantic-goal.ts:3": [{ "text": "const DEFAULT_MAX_CHARACTERS = 12_000;", "sha": "d8836645e970" }],
       "packages/memory/src/graph/graph.ts:437-443": [{ "text": "let best = 0;", "sha": "2ddfcb1c768c" }],
@@ -17,22 +17,22 @@
       "packages/memory/src/memory-explain-arithmetic.ts:59-109": [{ "text": "const mode = typeof signals.mode === \"string\" ? signals.mode : \"unknown\";", "sha": "7d41ccb39577" }],
       "packages/memory/src/memory-explain.ts:101-106": [{ "text": "/** A record that was considered and withheld. NEVER carries content. */", "sha": "25661010456b" }],
       "packages/memory/src/memory-explain.ts:143-147": [{ "text": "/**", "sha": "119cd3811588" }],
-      "packages/memory/src/memory-explain.ts:169-187": [{ "text": "/**", "sha": "b93089fe786a" }],
+      "packages/memory/src/memory-explain.ts:169-187": [{ "text": "/**", "sha": "22c31e36babc" }],
       "packages/memory/src/memory-explain.ts:195-256": [{ "text": "export async function explainMemoryRecall(", "sha": "2a203a767a2e" }],
       "packages/memory/src/memory-explain.ts:214-230": [{ "text": "for (const record of allRecords) {", "sha": "0f2b5c28aa3d" }],
       "packages/memory/src/memory-explain.ts:352-374": [{ "text": "/** Half a unit in the 6th decimal: the rounding every `Number(x.toFixed(6))` leg signal carries. */", "sha": "ead86ab164ce" }],
       "packages/memory/src/memory-lexical-default.ts:136": [{ "text": "export const DEFAULT_MEMORY_LEXICAL_LEG = false;", "sha": "124a065e9911" }],
       "packages/memory/src/memory-lexical-recall.ts:96": [{ "text": "export const DEFAULT_LEXICAL_WEIGHT = 4;", "sha": "6a43062adecf" }],
-      "packages/memory/src/memory-provenance.ts:195-222": [{ "text": "/**", "sha": "a85d39d2649d" }],
+      "packages/memory/src/memory-provenance.ts:195-222": [{ "text": "/**", "sha": "b329fbccb4dc" }],
       "packages/memory/src/rank/fusion.ts:217": [{ "text": "contribution: Number(contribution.toFixed(8))", "sha": "c25677e220b8" }],
       "packages/memory/src/rank/fusion.ts:231": [{ "text": "score: Number(value.score.toFixed(8)),", "sha": "213320d87d7b" }],
-      "packages/memory/src/stores/memory.ts:11733-11747": [{ "text": "", "sha": "ea2d9ae0c871" }],
-      "packages/memory/src/stores/memory.ts:12262-12307": [{ "text": "}", "sha": "9cb54ae98908" }],
-      "packages/memory/src/stores/memory.ts:12777-12803": [{ "text": "*", "sha": "fbe61f1566e6" }],
-      "packages/memory/src/stores/memory.ts:12940-12942": [{ "text": "| \"scope_not_requested\"", "sha": "a100867cef71" }],
-      "packages/memory/src/stores/memory.ts:3087-3094": [{ "text": "export interface MemoryOperationActor {", "sha": "1acf347ad56e" }],
-      "packages/memory/src/stores/memory.ts:3987-3993": [{ "text": "readonly blockId?: string;", "sha": "9dde079008ef" }],
-      "packages/memory/src/stores/memory.ts:6336-6343": [{ "text": "/** Renders cited blocks and records, selecting evidence rendering for the opt-in flag or an own string answer policy. */", "sha": "2fc36eb04f86" }]
+      "packages/memory/src/stores/memory.ts:10742-10756": [{ "text": "", "sha": "ea2d9ae0c871" }],
+      "packages/memory/src/stores/memory.ts:11271-11316": [{ "text": "}", "sha": "9cb54ae98908" }],
+      "packages/memory/src/stores/memory.ts:11786-11812": [{ "text": "*", "sha": "fbe61f1566e6" }],
+      "packages/memory/src/stores/memory.ts:11949-11951": [{ "text": "| \"scope_not_requested\"", "sha": "a100867cef71" }],
+      "packages/memory/src/stores/memory.ts:2096-2103": [{ "text": "export interface MemoryOperationActor {", "sha": "1acf347ad56e" }],
+      "packages/memory/src/stores/memory.ts:2996-3002": [{ "text": "readonly blockId?: string;", "sha": "9dde079008ef" }],
+      "packages/memory/src/stores/memory.ts:5345-5352": [{ "text": "/** Renders cited blocks and records, selecting evidence rendering for the opt-in flag or an own string answer policy. */", "sha": "2fc36eb04f86" }]
     }
   }
 }

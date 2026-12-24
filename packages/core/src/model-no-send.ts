@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import diagnosticsChannel from "node:diagnostics_channel";
 import { types as utilTypes } from "node:util";
-import { directPostTransport } from "./model-http-fetch.js";
+import { directPostTransport, keepDirectPost } from "./model-http-fetch.js";
 import type { ModelProvider, ModelRequest } from "./types.js";
 
 type ModelMethod = ModelProvider["generate"] | NonNullable<ModelProvider["stream"]>;
@@ -260,10 +260,10 @@ function carriesProviderSideTools(body: unknown): boolean {
   // OpenRouter's `:online` model variants search the web on the provider side.
   if (typeof fields.model === "string" && /:online$/i.test(fields.model)) return true;
   if (passthroughNamesProviderWork(fields.extra_body)) return true;
-  // Bedrock Converse: client tools are `toolConfig.tools[].toolSpec`; any other entry is the provider's.
+  // Bedrock Converse: client tools are `toolConfig.tools[].toolSpec`, `cachePoint` only marks the cache; any other entry is the provider's.
   const toolConfig = fields.toolConfig as { tools?: unknown } | undefined;
   if (toolConfig !== undefined && toolConfig !== null && (!Array.isArray(toolConfig.tools) ||
-      toolConfig.tools.some((tool) => tool === null || typeof tool !== "object" || Object.keys(tool).some((key) => key !== "toolSpec")))) return true;
+      toolConfig.tools.some((tool) => tool === null || typeof tool !== "object" || Object.keys(tool).some((key) => key !== "toolSpec" && key !== "cachePoint")))) return true;
   const tools = fields.tools;
   if (tools === undefined || tools === null) return false;
   if (!Array.isArray(tools)) return true;
@@ -454,3 +454,17 @@ export function isModelResendVetoed(attempt: ModelResendVetoAttempt | undefined,
     || attempt.sentApprovalGrant?.() !== false
     || isMarkedNonIdempotentRequest(request);
 }
+
+/**
+ * @internal The `fetch` of a model provider, following redirects only on the provider's own host. The first send
+ * stays the same request to {@link trackModelFetch} and to the no-send proof; a redirect it follows is a second one.
+ */
+export function keepModelFetchOnHost(fetchImpl: typeof fetch): typeof fetch {
+  const kept = sameHostFetch(fetchImpl, { onFirstSend: (asked, sent) => {
+    const attempt = asked === undefined ? undefined : requestsInFlight.get(asked);
+    if (attempt !== undefined) requestsInFlight.set(sent, attempt);
+  } });
+  keepDirectPost(fetchImpl, kept);
+  return kept;
+}
+import { sameHostFetch } from "./same-host-fetch.js";

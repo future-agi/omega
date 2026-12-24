@@ -555,6 +555,7 @@ const METADATA_NOT_ID: Readonly<Record<string, string>> = {
   tombstoneAuditMark: "the key of an earlier release's tombstone mark, which an import removes from the entries it brings; no code compares it, and it is not an identity",
   allTenants: "the audit flag of an administrator's delete, written by the store from a call the gate read; not an identity",
   deletedCount: "a count in an audit entry, not an identity",
+  dreamId: "the dream that wrote a merged memory, compared as text with the one dream a rollback undoes; it names no record, owner, session or scope",
   op: "the name of a repair entry's operation (`parked_copy_repair`) that the store writes itself; it is compared with a literal and is not an identity",
   reason: "the reason (`live_wins` or `erased`) of a repair entry that the store writes itself; it is compared with a literal and is not an identity",
   idHashes: "the keyed hashes of a repair entry, compared with the store's own hash of one id; the entry holds no id",
@@ -619,6 +620,7 @@ const METADATA_NOT_ID: Readonly<Record<string, string>> = {
   resolution: "a contradiction link's resolution word (escalate and the like)",
   category: "an eval dataset item's category (eval/dataset-locomo.ts), not memory metadata",
   url: "import.meta.url, not memory metadata",
+  runId: "the id of the run that wrote a chat turn or task episode; automatic-records.ts only tests that it is a string, and looks nothing up by it",
   omegaAutomaticWrite: "the automatic-write mark: `true` on the automatic conversation records Core writes for a named owner; compared with `true` only, it holds no identity",
   turnRole: "the conversational turn role string ('user' | 'assistant' | 'system') on conversation records; holds no tenant or record identity",
   _reconciliation: "a dreaming reconciliation summary envelope; sourceIds is checked only against already-listed in-scope record ids to keep cited records from pruning, never passed to an unchecked store lookup or mutation",
@@ -629,6 +631,7 @@ const METADATA_NOT_ID: Readonly<Record<string, string>> = {
   explicitSupersession: "a local detectedPairMeta map's boolean in dreaming/engine.ts: the newer record explicitly supersedes the older one; not memory record metadata",
   format: "an artifact vault read result's image format name (readRes.meta.format in multimodal visual reranker/supersession), not memory record metadata",
   mediaType: "an artifact vault read result's MIME type (readRes.meta.mediaType in multimodal visual reranker/supersession), not memory record metadata",
+  tenantKey: "the tenant a media artifact belongs to (MediaArtifactMeta in multimodal/vault.ts), compared with the caller's own tenant so that another tenant's artifact is refused; not memory record metadata",
   trajectEpisode: "a trajectory episode summary envelope (reward and step pointers) in traject-memory-bridge.ts; holds no store record or tenant identity",
   sessionDigest: "a session digest container; memory code only tests that it is present (the bounded digest index). Core reads its sentences' source record ids and looks them up through findLive's ids, which take each id through the one boundary",
   contact_info: "Astra DB /metadata HTTPS response field in memory-cassandra-client.ts (SNI proxy address and contact points); not memory record metadata"

@@ -73,13 +73,13 @@ export async function resolveVertexChatBackend(
   // `omega auth login --vertex --adc` stores the imported ADC token in Connect. Reuse that
   // credential here so the built-in `--backend vertex` route and the Connect route share refresh.
   try {
-    const stored = await new OmegaConnectStore({ env }).load();
+    const store = new OmegaConnectStore({ dir: keyHomeOf("vertex", keyHomes(env)) }), stored = await store.load();
     if (stored.credentials.vertex?.authMode === "oauth") {
       const connected = await resolveConnectBackend({
         vendor: "vertex",
         model,
         env,
-        store: new OmegaConnectStore({ env }),
+        store,
         ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
         ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {})
       });
@@ -136,3 +136,4 @@ export async function resolveVertexChatBackend(
 export function vertexCredentialPresent(env: NodeJS.ProcessEnv): boolean {
   return resolveVertexCredentialsPath(env) !== undefined;
 }
+import { keyHomeOf, keyHomes } from "./key-homes.js";

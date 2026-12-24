@@ -43,16 +43,16 @@ Runnable: no
 The defaults each vendor turns on:
 
 - Anthropic: the server tools, the one-hour cache and context management.
-- OpenAI: the priority service tier, and the reasoning summary when a reasoning effort is set. The summary is listed only for a model that reasons: the o-series and gpt-5 class, or a route whose registry entry says it reasons.
+- OpenAI: the reasoning summary when a reasoning effort is set. No service tier is sent by default. The summary is listed only for a model that reasons: the o-series and gpt-5 class, or a route whose registry entry says it reasons.
 
-Each cost is the text of the Cost column in [Billed defaults](../../get-started/first-real-model.md#billed-defaults); for the server tools, only the part for the tools the request carries. The list comes from the request the provider builds toward the vendor's own API with no spend budget, and nothing is sent. It is the same source as the `appliedDefaults` of a run's `model.requested` trace event. A run under a hard spend budget leaves the server tools and the priority tier off.
+Each cost is the text of the Cost column in [Billed defaults](../../get-started/first-real-model.md#billed-defaults); for the server tools, only the part for the tools the request carries. The list comes from the request the provider builds toward the vendor's own API with no spend budget, and nothing is sent. It is the same source as the `appliedDefaults` of a run's `model.requested` trace event. A run under a hard spend budget leaves the server tools off.
 
 With `--json` the command prints one JSON document with the same facts:
 
 - `effectiveTools` holds `tools`, `serverTools` and `deniedTools`.
 - `providerDefaults` holds `model`, `provider`, `defaults` and `optedOut`. `providerDefaults` is `null` when no provider defaults are known: a model with no vendor, or a provider that does not report them. Each default has:
-  - `name`, one of `serverTools`, `promptCacheTtl`, `contextManagement`, `reasoningSummary` and `serviceTier`;
-  - `value`, an object: `{ "tools": ["web_search", "web_fetch"] }`, `{ "ttl": "1h" }`, `{ "edits": [...] }`, `{ "mode": "auto" }` or `{ "tier": "priority" }`;
+  - `name`, one of `serverTools`, `promptCacheTtl`, `contextManagement` and `reasoningSummary`;
+  - `value`, an object: `{ "tools": ["web_search", "web_fetch"] }`, `{ "ttl": "1h" }`, `{ "edits": [...] }` or `{ "mode": "auto" }`;
   - `text`, the same value as one line, the way the text output prints it;
   - `optOut`, an object: `option` is `providerDefaults.<name>`, `value` is `false`, and `env` is `OMEGA_ANTHROPIC_SERVER_TOOLS=off` for the server tools;
   - `cost`;

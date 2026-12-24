@@ -2,6 +2,7 @@ import { Terminal } from "@xterm/headless";
 import { cleanup, render } from "ink-testing-library";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApprovalOverlay } from "./ApprovalOverlay.js";
+import { ownPromptTime } from "../prompt-ready.test-helper.js";
 import * as layout from "./approval-card-layout.js";
 import { defaultTuiTheme } from "../theme.js";
 import type { TuiApprovalRequest } from "../types.js";
@@ -13,7 +14,7 @@ beforeEach(() => {
   vi.stubEnv("FORCE_COLOR", undefined);
   vi.stubGlobal("fetch", async () => { throw new Error("AS11: network forbidden"); });
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 function request(command: string): TuiApprovalRequest {
   return { id: "AS11", command, risk: "high", kind: "command", allowedDecisions: ["once", "session", "deny"] };
@@ -124,6 +125,7 @@ describe("approval preview restores the protected notice slot", () => {
   }
 
   it("AS11-WARNING: a too-small warning-bearing card still refuses a grant", async () => {
+    ownPromptTime();
     const onDecide = vi.fn();
     const view = render(<ApprovalOverlay theme={defaultTuiTheme}
       request={request("echo fixture\n".repeat(20) + String.fromCodePoint(0x200b))}
@@ -131,7 +133,7 @@ describe("approval preview restores the protected notice slot", () => {
     try {
       await pause();
       expect(view.lastFrame() ?? "").not.toContain(String.fromCodePoint(0x200b));
-      vi.spyOn(Date, "now").mockReturnValue(Date.now() + 2_000);
+      vi.advanceTimersByTime(2_000);
       view.stdin.write("1"); await pause();
       expect(onDecide).not.toHaveBeenCalled();
       view.stdin.write(String.fromCodePoint(27)); await pause();

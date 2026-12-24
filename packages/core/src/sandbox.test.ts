@@ -364,12 +364,14 @@ describe("Sandbox policy enforcement", () => {
         command: process.execPath,
         args: ["-e", "require('fs').writeFileSync('started', 'yes'); setTimeout(() => {}, 150)"],
       });
+      // Expected from the start: on a slow disk the command can be refused before the write below returns.
+      const refused = expect(command).rejects.toThrow("command mutation");
       for (let attempt = 0; attempt < 100 && !existsSync(path.join(root, "started")); attempt += 1) {
         await new Promise((resolve) => setTimeout(resolve, 5));
       }
       await writeFile(objectPath, "after!", "utf8");
 
-      await expect(command).rejects.toThrow("command mutation");
+      await refused;
     } finally {
       await rm(root, { recursive: true, force: true });
     }
@@ -983,7 +985,7 @@ describe("DockerSandbox isolation spec (network=none + scoped env)", () => {
       "utf8"
     );
     await chmod(fixtureExecutable, 0o755);
-    defaultDockerExecutable = await realpath(fixtureExecutable);
+    defaultDockerExecutable = fixtureExecutable;
     process.env["PATH"] = unitDockerPath();
   });
 
@@ -1257,6 +1259,66 @@ describe("DockerSandbox isolation spec (network=none + scoped env)", () => {
     }
   });
 
+  it("joins an explicit Docker network and mounts the approved host socket", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "omega-sandbox-docker-connectivity-"));
+    try {
+      let capturedDockerArgs: string[] | undefined;
+      let fakeContainer: FakeDockerContainer | undefined;
+      let containerExists = true;
+      let approvals = 0;
+      const originalLocalSandboxRun = LocalSandbox.prototype.run;
+      LocalSandbox.prototype.run = async function (this: LocalSandbox, command) {
+        if (isDefaultDockerExecutable(command.command)) {
+          const args = [...(command.args ?? [])];
+          if (isDockerCreate(args)) {
+            capturedDockerArgs = args;
+            fakeContainer = fakeContainerFromRunArgs(args, "connectivity-spec");
+            return fakeCreateResult(fakeContainer);
+          }
+          if (isContainerIdentityInspect(args)) {
+            return containerExists
+              ? fakeIdentityInspection(fakeContainer!, { Running: false, Paused: false })
+              : fakeAbsentInspection();
+          }
+          if (args[0] === "rm") containerExists = false;
+          return { exitCode: 0, stdout: "", stderr: "", timedOut: false, timeoutMs: 60_000 };
+        }
+        return originalLocalSandboxRun.call(this, command);
+      };
+      try {
+        await new DockerSandbox({
+          mode: "docker",
+          image: "alpine:3.19",
+          root,
+          dockerNetwork: "omega-dev",
+          dockerSocket: "host",
+          commandApprover: () => { approvals += 1; return true; }
+        }).run({ command: "sh", args: ["-c", "echo hi"] });
+      } finally {
+        LocalSandbox.prototype.run = originalLocalSandboxRun;
+      }
+      expect(capturedDockerArgs).toBeDefined();
+      const args = capturedDockerArgs!;
+      expect(args[args.indexOf("--network") + 1]).toBe("omega-dev");
+      expect(args).toContain("/var/run/docker.sock:/var/run/docker.sock");
+      expect(args).toContain("DOCKER_HOST=unix:///var/run/docker.sock");
+      expect(approvals).toBeGreaterThan(0);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects unsafe Docker network combinations before invocation", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "omega-sandbox-docker-network-validation-"));
+    try {
+      expect(() => new DockerSandbox({ mode: "docker", image: "alpine:3.19", root, dockerNetwork: "host" })).toThrow("dockerNetwork");
+      expect(() => new DockerSandbox({ mode: "docker", image: "alpine:3.19", root, dockerNetwork: "omega/dev" })).toThrow("dockerNetwork");
+      expect(() => new DockerSandbox({ mode: "docker", image: "alpine:3.19", root, network: "none", dockerNetwork: "omega-dev" })).toThrow("cannot be combined");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it("emits --memory and --cpus only when the Docker policy sets them, and rejects bad values", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "omega-sandbox-docker-limits-"));
     const createArgs = async (limits: { memory?: string; cpus?: number }): Promise<string[]> => {
@@ -1433,7 +1495,7 @@ describe("DockerSandbox isolation spec (network=none + scoped env)", () => {
       const result = await sandbox.run({ command: "sh", args: ["-c", "true"] });
       expect(result.exitCode).toBe(0);
       expect(capturedCliEnv).toEqual({
-        HOME: "/tmp",
+        HOME: process.env["HOME"],
         PATH: executedVerifierDockerCliPath,
         TMPDIR: "/tmp",
         TMP: "/tmp",
@@ -1486,7 +1548,7 @@ describe("DockerSandbox isolation spec (network=none + scoped env)", () => {
     await Promise.all([chmod(selectedDocker, 0o755), chmod(hostileDocker, 0o755)]);
     process.env["PATH"] = selectedBin;
     const sandbox = new DockerSandbox({ mode: "docker", image: "unused:test", root });
-    const selectedCanonical = await realpath(selectedDocker);
+    const selectedCanonical = selectedDocker;
     process.env["PATH"] = hostileBin;
 
     const invocations: string[] = [];
@@ -1543,7 +1605,7 @@ describe("DockerSandbox isolation spec (network=none + scoped env)", () => {
     try {
       process.env["PATH"] = emptyPath;
       expect(() => new DockerSandbox({ mode: "docker", image: "unused:test", root }))
-        .toThrow("Unable to resolve a trusted default Docker executable from PATH");
+        .toThrow("Unable to resolve a trusted Docker or Podman executable from PATH");
     } finally {
       if (previousPath === undefined) delete process.env["PATH"];
       else process.env["PATH"] = previousPath;
@@ -4159,7 +4221,7 @@ describe("DockerSandbox isolation spec (network=none + scoped env)", () => {
       expect(capturedRunArgs).toBeDefined();
       expect(imageInspectionCalls).toBe(1);
       expect(capturedDockerCliEnv).toEqual({
-        HOME: "/tmp",
+        HOME: process.env["HOME"],
         PATH: executedVerifierDockerCliPath,
         TMPDIR: "/tmp",
         TMP: "/tmp",
@@ -5212,14 +5274,19 @@ describe("DockerSandbox isolation spec (network=none + scoped env)", () => {
         await expect(execDocker("docker", ["volume", "inspect", sourceAnonymousVolumeName], { timeout: 10_000 }))
           .rejects.toThrow();
 
+        // The line guard reads a container path at its host place, so every spelling of the forbidden file is
+        // refused before a container starts; the recursive read below, which names no path, proves the mask.
+        for (const spelling of [
+          "/app/private/secret.txt", "/app/live-secret-alias",
+          "/app/live-app-secret-alias", "/app/visible/../private/secret.txt"
+        ]) {
+          await expect(attempt.sandbox.run({ command: "sh", args: ["-c", `cat "${spelling}"`] }))
+            .rejects.toThrow("Sandbox anti-leak policy forbids command referencing protected path");
+        }
+        // A path the guard cannot read (built by a command substitution) still finds nothing: the container masks it.
         const directExfiltration = await attempt.sandbox.run({
           command: "sh",
-          args: [
-            "-c",
-            "for p in /app/private/secret.txt /app/live-secret-alias " +
-              "/app/live-app-secret-alias /app/visible/../private/secret.txt; " +
-              "do cat \"$p\" 2>/dev/null || true; done"
-          ]
+          args: ["-c", "d=$(printf /app); cat \"$d/private/secret.txt\" \"$d/live-secret-alias\" \"$d/live-app-secret-alias\" 2>/dev/null || true"]
         });
         expect(directExfiltration.stderr).toBe("");
         expect(directExfiltration).toMatchObject({ exitCode: 0, stdout: "" });

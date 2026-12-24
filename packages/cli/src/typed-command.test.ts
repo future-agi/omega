@@ -133,7 +133,7 @@ describe("the next step after an unknown command", () => {
     [["ask", "what is 2+2"], 'To ask a question, type: omega chat "your question"'],
     [["what is 2+2"], 'To ask a question, type: omega chat "your question"'],
     [["please", "fix", "my", "code"], 'To ask a question, type: omega chat "your question"'],
-    [["config"], "To connect a model, type: omega setup"],
+    [["configure"], "To connect a model, type: omega setup"],
     [["api-key"], "To save an API key, type: omega setup"],
     [["--api-key"], "To save an API key, type: omega setup"],
     [["gemini"], "To connect google, type: omega login google"],

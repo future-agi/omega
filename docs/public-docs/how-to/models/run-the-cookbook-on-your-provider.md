@@ -87,7 +87,7 @@ Set `OMEGA_LIVE_SPEND_LOG` to a file, and [`withCallBudget`](../../reference/cor
 
 <details><summary>Source</summary>
 
-The spec: `packages/core/src/testing/live-model.ts:42-52`. The provider for each prefix, and the key check: `packages/core/src/testing/live-model.ts:126-166`. The variables each prefix needs: `packages/core/src/model-route-description.ts:86-125`. `createProviderFromModel`, whose provider id is the whole spec: `packages/core/src/models.ts:7282-7284`. It reads the key without checking it: `packages/core/src/models.ts:7261`, `packages/core/src/models.ts:7297-7298`. The call cap and the log: `packages/core/src/testing/call-budget.ts:59-142`.
+The spec: `packages/core/src/testing/live-model.ts:42-52`. The provider for each prefix, and the key check: `packages/core/src/testing/live-model.ts:126-166`. The variables each prefix needs: `packages/core/src/model-route-description.ts:86-125`. `createProviderFromModel`, whose provider id is the whole spec: `packages/core/src/models.ts:7247-7249`. It reads the key without checking it: `packages/core/src/models.ts:7226`, `packages/core/src/models.ts:7262-7263`. The call cap and the log: `packages/core/src/testing/call-budget.ts:59-142`.
 
 </details>
 
@@ -368,7 +368,7 @@ GROQ_API_KEY=... ANTHROPIC_API_KEY=... OPENAI_API_KEY=... \
 
 <details><summary>Source</summary>
 
-The local server provider: `packages/core/src/testing/live-model.ts:144-151`. The Vertex AI provider, thinking off: `packages/core/src/testing/live-model.ts:217-256`. `--live` without `OMEGA_LIVE_MODEL` requires `OMEGA_VERTEX_CREDS`: `examples/cookbook/run-all.mjs:54-58`. The `google:` route and its key variable: `packages/core/src/models.ts:7008`. A handoff is routed unless `maxHandoffs` is 0: `packages/core/src/framework.ts:1940-1945`. Recall searches the run's `userId` as the owner: `packages/core/src/contexts.ts:250`. A tool policy can require approval on every call: `packages/core/src/runtime.ts:11747-11750`, and `approveTool` answers it: `packages/core/src/runtime.ts:10968-10973`.
+The local server provider: `packages/core/src/testing/live-model.ts:144-151`. The Vertex AI provider, thinking off: `packages/core/src/testing/live-model.ts:217-256`. `--live` without `OMEGA_LIVE_MODEL` requires `OMEGA_VERTEX_CREDS`: `examples/cookbook/run-all.mjs:54-58`. The `google:` route and its key variable: `packages/core/src/models.ts:6958`. A handoff is routed unless `maxHandoffs` is 0: `packages/core/src/framework.ts:1940-1945`. Recall searches the run's `userId` as the owner: `packages/core/src/contexts.ts:249`. A tool policy can require approval on every call: `packages/core/src/runtime.ts:11783-11786`, and `approveTool` answers it: `packages/core/src/runtime.ts:11007-11012`.
 
 </details>
 
@@ -382,7 +382,7 @@ The local server provider: `packages/core/src/testing/live-model.ts:144-151`. Th
 
 <details><summary>Source</summary>
 
-`--live` sets `OMEGA_LIVE_VERTEX=1`: `examples/cookbook/run-all.mjs:113-123`. A set `OMEGA_LIVE_MODEL` wins over it: `packages/core/src/testing/live-model.ts:47-52`. Recipe 03's live step passes `--backend <vendor>` for the named model and `--backend vertex` otherwise: `examples/cookbook/03-cli-spec-agent/index.mjs:107-114`. The Vertex AI placeholder signature: `packages/core/src/vertex-auth.ts:281-285`; the `google:` route builds its provider without it: `packages/core/src/models.ts:7281-7298`. The options a `vendor:model` provider takes: `packages/core/src/models.ts:7036-7132`. The built-in price table: `packages/core/src/spend-budget.ts:109-127`. Recipe 09's illustrative rates: `examples/cookbook/09-budget-capped-agent/index.mjs:43-50`.
+`--live` sets `OMEGA_LIVE_VERTEX=1`: `examples/cookbook/run-all.mjs:113-123`. A set `OMEGA_LIVE_MODEL` wins over it: `packages/core/src/testing/live-model.ts:47-52`. Recipe 03's live step passes `--backend <vendor>` for the named model and `--backend vertex` otherwise: `examples/cookbook/03-cli-spec-agent/index.mjs:107-114`. The Vertex AI placeholder signature: `packages/core/src/vertex-auth.ts:281-285`; the `google:` route builds its provider without it: `packages/core/src/models.ts:7246-7263`. The options a `vendor:model` provider takes: `packages/core/src/models.ts:6986-7087`. The built-in price table: `packages/core/src/spend-budget.ts:109-127`. Recipe 09's illustrative rates: `examples/cookbook/09-budget-capped-agent/index.mjs:43-50`.
 
 </details>
 

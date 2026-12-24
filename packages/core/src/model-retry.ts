@@ -321,7 +321,7 @@ export function withModelTransportRetryObserver<T>(observer: ModelTransportRetry
   return transportRetryObserver.run(observer, fn);
 }
 
-const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+const defaultSleep = (ms: number, signal?: AbortSignal): Promise<void> => new Promise((resolve) => { if (signal?.aborted === true) return resolve(); const timer = setTimeout(() => { signal?.removeEventListener("abort", stop); resolve(); }, ms); const stop = (): void => clearTimeout(timer); signal?.addEventListener("abort", stop, { once: true }); }); // a cancelled wait must not keep the process running
 
 /**
  * Classifies retriable provider transport errors. The error's type and fields decide first, entry by entry along
@@ -395,7 +395,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
   // Wrapping a retrying provider replaces its policy instead of stacking a second one (3 x 3 attempts). A layer over
   // one (`withCallBudget`, a redaction) is kept: the wrapper under it retries, and what that one ruled final is not re-sent.
   const previous = inheritedThroughPlainLayers<{ inner: ModelProvider; replaySafe?: ModelRetryOptions["isAdditionalReplaySafe"]; resendStreamCut?: boolean;
-    resendStreamCutAfter?: boolean; resendStreamCutRunBudget?: number; resendGatewayError?: boolean; resendInternalServerError?: boolean; resendGatewayErrorRunBudget?: number; connectionBackoff?: ConnectionBackoff }>(given, RETRY_INNER);
+    resendStreamCutAfter?: boolean; resendStreamCutRunBudget?: number; resendGatewayError?: boolean; resendInternalServerError?: boolean; resendGatewayErrorRunBudget?: number; namedRetries?: number; connectionBackoff?: ConnectionBackoff }>(given, RETRY_INNER);
   const inner = previous?.inner ?? given;
   // Tuning a retrying provider (`{ maxRetries: 5 }`) keeps the replay-safety rule it was built with, so it
   // does not silently lose the rate-limit retry; pass `isAdditionalReplaySafe` to replace the rule.
@@ -407,7 +407,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
     ? { ...options, resendStreamCutAfterOutput: true } : options;
   const resendStreamCutAfterOutput = options.resendStreamCutAfterOutput === true;
   options = withInheritedGatewayErrorGrant(options, previous?.resendGatewayError === true, previous?.resendInternalServerError === true);
-  options = withInheritedConnectionBackoff(options, previous?.connectionBackoff);
+  options = withInheritedNamedRetries(withInheritedConnectionBackoff(options, previous?.connectionBackoff), previous?.namedRetries);
   const resendStreamCutRunBudget = options.resendStreamCutRunBudget ?? previous?.resendStreamCutRunBudget ?? DEFAULT_STREAM_CUT_RESEND_RUN_BUDGET;
   if (!Number.isInteger(resendStreamCutRunBudget) || resendStreamCutRunBudget < 0) {
     throw new TypeError("Model retry resendStreamCutRunBudget must be a non-negative integer.");
@@ -434,7 +434,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
     return additionalReplaySafety(error, attempt, gatewayGrant !== undefined && gatewayErrorGrantApplies(error, attempt, gatewayGrant), options.isAdditionalReplaySafe, cutGrant);
   };
   const resendStreamCut = options.resendStreamCutBeforeOutput === true; const gatewayGrant = gatewayErrorGrantOf(options, maxRetries, resendGatewayErrorRunBudget); const connectionBackoff = connectionBackoffOf(options); const connectCaps = connectRefusedCapsOf(maxRetries, resendGatewayErrorRunBudget, connectionBackoff?.maxResends); const connectRefusedOnly = (error: unknown, proof: Error | undefined): boolean => isModelRequestConnectRefused(error) && !isReplaySafeError(error, proof) && options.isAdditionalReplaySafe?.(error) !== true; const connectionResetOnly = (error: unknown, proof: Error | undefined, attempt: { closedBeforeResponse(error: unknown): boolean } | undefined): boolean => attempt?.closedBeforeResponse(error) === true && !isModelRequestConnectRefused(error) && !isReplaySafeError(error, proof) && options.isAdditionalReplaySafe?.(error) !== true;
-  const sleep = options.sleep ?? defaultSleep;
+  const injectedSleep = options.sleep; const sleep: typeof defaultSleep = injectedSleep !== undefined ? (ms) => injectedSleep(ms) : defaultSleep;
   const onRetry = options.onRetry;
   const onRetryResume = options.onRetryResume;
 
@@ -463,7 +463,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
     if (remaining !== undefined && (!Number.isFinite(delayMs) || delayMs > remaining)) throw markModelTransportFinal(error, attempt > 0);
     onRetry?.({ attempt: attempt + 1, delayMs, error, request, ...cut, ...connectionInfo(connection) });
     transportRetryObserver.getStore()?.({ attempt: attempt + 1, delayMs, error });
-    await sleepWithSignal(sleep(delayMs), request.signal);
+    await sleepWithSignal(sleep(delayMs, request.signal), request.signal);
     onRetryResume?.({ attempt: attempt + 1, request });
     return delayMs;
   };
@@ -485,7 +485,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
     [OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]: (map) => createRetryingModelProvider(map(inner), options),
     async generate(request: ModelRequest): Promise<ModelResponse> {
       const callerRequest = request; request = maskModelRequestForProvider(request); let lastErr: unknown; const truncationScope = createTruncationDispatchScope(); try {
-      let remaining = totalRetryBudgetMs; const gatewayCall: GatewayErrorCall = { resends: 0, run: gatewayErrorResendRun() }; const connectionCall: ConnectionCall = { resends: 0 };
+      const maxRetries = modelCallRetriesLeft(policy.maxRetries); let remaining = totalRetryBudgetMs; const gatewayCall: GatewayErrorCall = { resends: 0, run: gatewayErrorResendRun() }; const connectionCall: ConnectionCall = { resends: 0 };
       let stallRetried = false;
       for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
         throwIfRequestAborted(request.signal); if (attempt > 0 || stallRetried) request = refreshProviderRequestMask(request);
@@ -517,7 +517,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
             stallRetried = true;
             notifyModelStreamStallRetry({ providerId: stalled.providerId ?? inner.id, phase: stalled.phase, afterMs: stalled.afterMs });
             const stallWait = stallFloorWaitMs(connectionBackoff, maxDelayMs, remaining, random);
-            await sleepWithSignal(sleep(stallWait), request.signal);
+            await sleepWithSignal(sleep(stallWait, request.signal), request.signal);
             if (remaining !== undefined) remaining -= stallWait;
             attempt -= 1;
             continue;
@@ -537,7 +537,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
     const innerStream = inner.stream;
     const retryingStream = async function* (request: ModelRequest): AsyncIterable<ModelStreamEvent> {
       const callerRequest = request; request = maskModelRequestForProvider(request); let lastErr: unknown; const truncationScope = createTruncationDispatchScope(); try {
-      const cutChain = streamCutResendChain();
+      const maxRetries = modelCallRetriesLeft(policy.maxRetries); const cutChain = streamCutResendChain();
       const cutRun = streamCutResendRun(); const gatewayCall: GatewayErrorCall = { resends: 0, run: gatewayErrorResendRun() }; const connectionCall: ConnectionCall = { resends: 0 };
       const cutCap = Math.min(STREAM_CUT_RESENDS_PER_CALL, maxRetries);
       let remaining = totalRetryBudgetMs;
@@ -616,7 +616,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
                 maxRetries: 1
               }
             };
-            const stallWait = stallFloorWaitMs(connectionBackoff, maxDelayMs, remaining, random); await sleepWithSignal(sleep(stallWait), request.signal); if (remaining !== undefined) remaining -= stallWait; attempt -= 1; // the stall retry spends no transport retry
+            const stallWait = stallFloorWaitMs(connectionBackoff, maxDelayMs, remaining, random); await sleepWithSignal(sleep(stallWait, request.signal), request.signal); if (remaining !== undefined) remaining -= stallWait; attempt -= 1; // the stall retry spends no transport retry
             continue;
           }
           // A primitive replacement failure has no identity to mark. Preserve it as the cause
@@ -703,7 +703,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
 
   retryPhysicalMaps.set(wrapped, wrapped[OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]!);
   Object.defineProperty(wrapped, RETRY_INNER, { value: {
-    inner, replaySafe: options.isAdditionalReplaySafe, resendStreamCut: options.resendStreamCutBeforeOutput === true, resendStreamCutAfter: resendStreamCutAfterOutput, resendStreamCutRunBudget, resendGatewayError: options.resendGatewayErrorStatus === true, resendInternalServerError: options.resendInternalServerErrorStatus === true, resendGatewayErrorRunBudget, connectionBackoff
+    inner, replaySafe: options.isAdditionalReplaySafe, resendStreamCut: options.resendStreamCutBeforeOutput === true, resendStreamCutAfter: resendStreamCutAfterOutput, resendStreamCutRunBudget, resendGatewayError: options.resendGatewayErrorStatus === true, resendInternalServerError: options.resendInternalServerErrorStatus === true, resendGatewayErrorRunBudget, namedRetries: namedModelRetriesOf(options), connectionBackoff
   } });
   carryModelProviderDefaults(given, wrapped); return keepInternalCallsOnGenerate(inner, wrapped);
 }
@@ -1073,7 +1073,7 @@ function withInheritedGatewayErrorGrant(options: ModelRetryOptions, inherited: b
 }
 
 function gatewayErrorRunBudgetOf(options: ModelRetryOptions, inherited: number | undefined): number {
-  const budget = options.resendGatewayErrorRunBudget ?? inherited ?? DEFAULT_GATEWAY_ERROR_RESEND_RUN_BUDGET;
+  const budget = options.resendGatewayErrorRunBudget ?? Math.max(inherited ?? DEFAULT_GATEWAY_ERROR_RESEND_RUN_BUDGET, namedModelRetriesOf(options) ?? 0);
   if (!Number.isInteger(budget) || budget < 0) throw new TypeError("Model retry resendGatewayErrorRunBudget must be a non-negative integer.");
   return budget;
 }
@@ -1083,7 +1083,7 @@ function gatewayErrorGrantOf(options: ModelRetryOptions, maxRetries: number, run
   const perCallLimit = includeInternalServerError ? Math.max(GATEWAY_ERROR_RESENDS_PER_CALL, 4) : GATEWAY_ERROR_RESENDS_PER_CALL;
   return options.resendGatewayErrorStatus === true
     ? {
-        callCap: Math.min(perCallLimit, maxRetries),
+        callCap: Math.min(Math.max(perCallLimit, namedModelRetriesOf(options) ?? 0), maxRetries),
         runBudget,
         includeInternalServerError
       }
@@ -1192,11 +1192,11 @@ async function refundIfRefused<T>(wait: Promise<T>, ticket: GatewayErrorTicket |
     throw refused;
   }
 }
-import { DEFAULT_GATEWAY_ERROR_RESEND_RUN_BUDGET, GATEWAY_ERROR_RESENDS_PER_CALL, gatewayErrorResendRun, isModelHttpAnswerBodyCut, type GatewayErrorResendRun,
+import { DEFAULT_GATEWAY_ERROR_RESEND_RUN_BUDGET, GATEWAY_ERROR_RESENDS_PER_CALL, gatewayErrorResendRun, isModelHttpAnswerBodyCut, namedModelRetriesOf, withInheritedNamedRetries, type GatewayErrorResendRun,
   type ModelGatewayErrorStatus } from "./model-gateway-error-resend.js";
 import { oneKeyGatewayEvidenceOf } from "./one-key-gateway-evidence.js";
 import { isModelRequestConnectRefused } from "./model-no-send.js";
-export type { ModelGatewayErrorStatus } from "./model-gateway-error-resend.js";
+export { namedModelRetries, type ModelGatewayErrorStatus } from "./model-gateway-error-resend.js";
 
 // The connection-class backoff (`connectionBackoff`). Declared after every line the docs cite, so their numbers stay put.
 /** The options of {@link createRetryingModelProvider} for the connection-class backoff. */
@@ -1377,3 +1377,4 @@ import { createResendAllowance } from "./model-resend-allowance.js";
  * dead time; the jitter keeps concurrent runs that lost their sockets at once from resending in the same millisecond.
  */
 const RESET_FIRST_RESEND_JITTER_MS = 50;
+import { modelCallRetriesLeft } from "./model-call-resends.js";
