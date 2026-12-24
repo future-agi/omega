@@ -788,7 +788,7 @@ export function createChatSlashComposition(
       ...(carryBrief !== undefined ? { carryBrief } : {})
     });
     if (target.kind === "in-memory-only") {
-      input.onNewChat?.(previousSessionId, previousSessionId); return target;
+      switchLiveChatSession(input.sessionStore, { sessionId: target.sessionId, recordId: target.recordId }); input.onNewChat?.(previousSessionId, target.sessionId); return target;
     }
     // Switch BEFORE persisting so the alias redirect cannot land the emptied history anywhere else.
     switchLiveChatSession(input.sessionStore, { sessionId: target.sessionId, recordId: target.recordId }); input.onNewChat?.(previousSessionId, target.sessionId);

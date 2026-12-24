@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { InMemoryDurableRunStore, type AgentSpec, type DurableRunStore, type JsonObject, type Message } from "@omega/core";
-import { countTurns, restoreTranscript } from "./session-controls.js";
+import { countTurns, persistTranscript, restoreTranscript } from "./session-controls.js";
 import { freshChatSessionId, resolveNewChatResetTarget } from "./new-chat-reset-target.js";
+import { sessionExitLine } from "./session-saves.js";
+import { bindLiveChatSession, liveChatSessionLoss, liveChatSessionRef, switchLiveChatSession } from "./session-switch.js";
 
 const agent: AgentSpec = {
   id: "omega-chat",
@@ -157,7 +159,45 @@ describe("new-chat reset target (OMEGA-QA-044)", () => {
       live: { sessionId: "chat-a", recordId: "chat-ephemeral-1" }
     });
 
-    expect(target).toEqual({ kind: "in-memory-only", reason: "session_record_unavailable" });
+    expect(target).toEqual({
+      kind: "in-memory-only",
+      reason: "session_record_unavailable",
+      sessionId: expect.stringMatching(/^chat-a-/u),
+      recordId: expect.stringMatching(/^chat-unsaved-/u)
+    });
+  });
+
+  it("a new chat on a full disk never goes into the record of the chat before it, and is saved when there is room", async () => {
+    const saved = new InMemoryDurableRunStore();
+    const before = await seedSession(saved, "chat-a", turns(2));
+    let full = true;
+    const store = Object.assign(Object.create(saved) as DurableRunStore, {
+      create: async (...args: Parameters<DurableRunStore["create"]>) => {
+        if (full) throw Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" });
+        return saved.create(...args);
+      }
+    });
+    const startup = { sessionId: "chat-a", recordId: before };
+    bindLiveChatSession(store, startup);
+
+    const target = await resolveNewChatResetTarget({ store, agent, projectId: PROJECT, startup, live: startup });
+    expect(target).toMatchObject({ kind: "in-memory-only", preserved: { sessionId: "chat-a", turns: 2 } });
+    switchLiveChatSession(store, { sessionId: target.sessionId, recordId: target.recordId });
+    const resume = "resume: omega chat --continue";
+    expect(sessionExitLine({ recordId: target.recordId, resume })).toContain("session not saved");
+
+    const failed = await persistTranscript(store, before, turns(1));
+    expect(failed).toEqual({ saved: false, warning: "not saved to session transcript: no space left on the disk (ENOSPC)" });
+    expect(liveChatSessionLoss(store)).toBeUndefined(); // no record was removed: there was none
+    expect(sessionExitLine({ recordId: target.recordId, resume })).toMatch(/^session not saved — .*no space left/u);
+
+    full = false;
+    expect(await persistTranscript(store, before, turns(3))).toMatchObject({ saved: true, notice: expect.stringContaining("saved now") });
+    const live = liveChatSessionRef(store)!;
+    expect(live.sessionId).toBe(target.sessionId);
+    expect(await turnsIn(store, live.recordId)).toBe(3);
+    expect(await turnsIn(store, before)).toBe(2);
+    expect(sessionExitLine({ recordId: live.recordId, resume })).toBe(`session saved — ${resume}\n`);
   });
 
   it("derives a bounded, filesystem-safe UUID id that still names the session it came from", () => {

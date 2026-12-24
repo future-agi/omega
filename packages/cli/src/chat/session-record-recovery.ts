@@ -7,6 +7,7 @@
  * Only a record this process itself saved to is kept, without its transcript (the writer has that), and a
  * record this process deleted is dropped, so `/delete` stays final.
  */
+import { randomUUID } from "node:crypto";
 import type { DurableRunRecord, DurableRunStore, JsonObject } from "@omega/core";
 import { liveChatSessionRef, switchLiveChatSession } from "./session-switch.js";
 
@@ -15,8 +16,14 @@ const TRANSCRIPT_METADATA_KEY = "transcript";
 /** A chat writes to one record at a time; a few more cover the sessions it just left. */
 const KEPT_RECORDS = 4;
 
+/** The id of a session whose record could not be made yet; its first save that works makes it. */
+const UNSAVED = "chat-unsaved-";
+
+/** What a record is made of. */
+export type SessionRecordParts = Pick<DurableRunRecord, "agent" | "input" | "metadata">;
+
 interface RecoveryState {
-  readonly kept: Map<string, DurableRunRecord>;
+  readonly kept: Map<string, SessionRecordParts>;
   readonly replacements: Map<string, Promise<string>>;
   readonly deletedHere: Set<string>;
 }
@@ -36,10 +43,26 @@ function stateOf(store: object): RecoveryState {
 export function rememberSessionRecord(store: object, record: DurableRunRecord | undefined): void {
   // A `chat-ephemeral-` record was never saved: the chat already says so and keeps nothing.
   if (record?.id === undefined || record.id.startsWith("chat-ephemeral-")) return;
-  const { [TRANSCRIPT_METADATA_KEY]: _transcript, ...metadata } = record.metadata ?? {};
+  keepParts(store, record.id, record);
+}
+
+/**
+ * A session whose record cannot be made now (the disk is full). It has a place of its own at once, so its turns never
+ * go into the record of the session before it; the next save that works makes the record. Returns the id until then.
+ */
+export function rememberUnsavedSession(store: object, parts: SessionRecordParts): string {
+  const id = `${UNSAVED}${randomUUID()}`;
+  keepParts(store, id, parts);
+  return id;
+}
+
+export const isUnsavedSessionRecord = (recordId: string): boolean => recordId.startsWith(UNSAVED);
+
+function keepParts(store: object, recordId: string, parts: SessionRecordParts): void {
+  const { [TRANSCRIPT_METADATA_KEY]: _transcript, ...metadata } = parts.metadata ?? {};
   const { kept } = stateOf(store);
-  kept.delete(record.id);
-  kept.set(record.id, { ...record, checkpoints: [], metadata });
+  kept.delete(recordId);
+  kept.set(recordId, { agent: parts.agent, input: parts.input, metadata });
   for (const id of kept.keys()) {
     if (kept.size <= KEPT_RECORDS) break;
     kept.delete(id);
