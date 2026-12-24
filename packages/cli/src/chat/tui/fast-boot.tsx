@@ -6,7 +6,7 @@ import { Box, render, Text, useInput, useStdout } from "ink";
 import { markBinOwnsProcess } from "../../bin-process.js";
 import { stopStartupProgress } from "../../startup-progress.js";
 import { chatLaunchError, shouldRouteToChatTui } from "../../chat-command/tui-routing.js";
-import { chatPromptArgument, expandBackendModelArgument, splitBackendAndModelFlags } from "../../chat-command/launch-args.js";
+import { chatPromptArgument, expandBackendModelArgument } from "../../chat-command/launch-args.js";
 import { maybeShowChatUpdateNotice } from "../../chat-command/update-notice.js";
 import { chatProviderCatalogEntryForBackend } from "../provider-catalog-data.js";
 import { CONNECT_VENDORS, DEFAULT_MODELS, vendorEnvApiKey } from "../../connect/vendor-metadata.js";
@@ -559,7 +559,7 @@ export async function tryRunFastChatTui(
     return true;
   }
 
-  const expandedArgs = expandBackendModelArgument(splitBackendAndModelFlags(rawArgs));
+  const expandedArgs = expandBackendModelArgument(rawArgs);
   if (chatPromptArgument(expandedArgs) !== undefined) {
     return false;
   }

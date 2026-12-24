@@ -73,7 +73,7 @@ Press Ctrl-C, or send `SIGTERM`, as a process supervisor or `docker stop` does. 
 
 <details><summary>Source</summary>
 
-The backends: `packages/cli/src/web-command.ts:163-198`. The bind address, workspace and port defaults: `packages/cli/src/web-command.ts:375`, `packages/cli/src/web-command.ts:386`, `packages/cli/src/web-command.ts:582`. The chat route and its per-session history: `packages/cli/src/web-command.ts:612-678`. The signal handlers: `packages/cli/src/web-command.ts:1671-1674`.
+The backends: `packages/cli/src/web-command.ts:163-198`. The bind address, workspace and port defaults: `packages/cli/src/web-command.ts:375`, `packages/cli/src/web-command.ts:385`, `packages/cli/src/web-command.ts:582`. The chat route and its per-session history: `packages/cli/src/web-command.ts:612-678`. The signal handlers: `packages/cli/src/web-command.ts:1671-1674`.
 
 </details>
 

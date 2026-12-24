@@ -30,13 +30,13 @@
       "packages/memory/src/mgmt/types.ts:100-102": [{ "text": "export function canonicalSha256(value: unknown): string {", "sha": "efb9252d8101" }],
       "packages/memory/src/stores/memory-file-document.ts:56-123": [{ "text": "export function parseMemoryFileDocument<R, B, L, O>(", "sha": "833a8a12273e" }],
       "packages/memory/src/stores/memory-file-encryption.ts:241-248": [{ "text": "/** The document in `raw` as parsed JSON: an empty file is a new store (`{}`), anything else goes through {@link open}. */", "sha": "979b56392aec" }],
-      "packages/memory/src/stores/memory.ts:4330-4334": [{ "text": "if (current === undefined) throw noWrite;", "sha": "1ccee7c712e8" }],
-      "packages/memory/src/stores/memory.ts:4989": [{ "text": "this.adoptFileState(documentState(document));", "sha": "6f67a7ffc97a" }],
-      "packages/memory/src/stores/memory.ts:5046-5059": [{ "text": "if (this.adoptions === adoptions) this.writtenStamp = stamp !== undefined && stamp === publishedStamp ? stamp : undefined;", "sha": "90ef51d07220" }],
-      "packages/memory/src/stores/memory.ts:5049-5062": [{ "text": "/** Publish and reconcile while holding the outer dispatch -> publication lease. */", "sha": "45071511b0f8" }],
-      "packages/memory/src/stores/memory.ts:5296-5312": [{ "text": "throw new Error(\"Memory snapshot bundle store is read-only: updateBlock\");", "sha": "26f49b5318d6" }],
-      "packages/memory/src/stores/memory.ts:8260": [{ "text": "if (filter.reviewStatus !== undefined) {", "sha": "799389247227" }],
-      "packages/memory/src/stores/memory.ts:8375-8496": [{ "text": "planFingerprint: plan.fingerprint,", "sha": "2698cfcbd9ac" }]
+      "packages/memory/src/stores/memory.ts:4358-4362": [{ "text": "if (current === undefined) throw noWrite;", "sha": "1ccee7c712e8" }],
+      "packages/memory/src/stores/memory.ts:5017": [{ "text": "this.adoptFileState(documentState(document));", "sha": "6f67a7ffc97a" }],
+      "packages/memory/src/stores/memory.ts:5074-5087": [{ "text": "if (this.adoptions === adoptions) this.writtenStamp = stamp !== undefined && stamp === publishedStamp ? stamp : undefined;", "sha": "90ef51d07220" }],
+      "packages/memory/src/stores/memory.ts:5077-5090": [{ "text": "/** Publish and reconcile while holding the outer dispatch -> publication lease. */", "sha": "45071511b0f8" }],
+      "packages/memory/src/stores/memory.ts:5324-5340": [{ "text": "throw new Error(\"Memory snapshot bundle store is read-only: updateBlock\");", "sha": "26f49b5318d6" }],
+      "packages/memory/src/stores/memory.ts:8288": [{ "text": "if (filter.reviewStatus !== undefined) {", "sha": "799389247227" }],
+      "packages/memory/src/stores/memory.ts:8403-8524": [{ "text": "planFingerprint: plan.fingerprint,", "sha": "2698cfcbd9ac" }]
     }
   }
 }

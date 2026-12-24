@@ -19,9 +19,9 @@
       "packages/memory/src/mgmt/export.ts:1-11": [{ "text": "/**", "sha": "eeff1283fd3b" }],
       "packages/memory/src/stores/memory-store-guards.ts:120-136": [{ "text": "export function canonicalMemoryJson(value: JsonValue): string {", "sha": "8ba897a28f30" }],
       "packages/memory/src/stores/memory.ts:229-248": [{ "text": "/** Options for one `put`, `update` or `delete` on a memory store. */", "sha": "ce61ae8eacc2" }],
-      "packages/memory/src/stores/memory.ts:3100-3125": [{ "text": "/**", "sha": "6ea47bcc0aa5" }],
-      "packages/memory/src/stores/memory.ts:3715-3721": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "7dc18dfcaf67" }],
-      "packages/memory/src/stores/memory.ts:3935-3940": [{ "text": "this.operationsInMutationOrder = false; // Snapshot fingerprints do not attest mutation order.", "sha": "1ffc94525ddf" }]
+      "packages/memory/src/stores/memory.ts:3128-3153": [{ "text": "/**", "sha": "6ea47bcc0aa5" }],
+      "packages/memory/src/stores/memory.ts:3743-3749": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "7dc18dfcaf67" }],
+      "packages/memory/src/stores/memory.ts:3963-3968": [{ "text": "this.operationsInMutationOrder = false; // Snapshot fingerprints do not attest mutation order.", "sha": "1ffc94525ddf" }]
     }
   }
 }

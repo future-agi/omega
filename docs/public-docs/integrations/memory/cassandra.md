@@ -160,7 +160,7 @@ export async function main(memory: MemoryStore) {
 
 <details><summary>Source</summary>
 
-Recall searches with the run's tenant ids (`packages/core/src/contexts.ts:242-254`) and places the rendered pack in the system prompt (`packages/core/src/runtime.ts:11093`); the memory headings are rendered by `packages/memory/src/stores/memory.ts:5814-5816`. When memory and `writeUserMessages` are enabled, the runtime attempts to store the user turn as a record, a session record by default, through its gated write path (`packages/core/src/runtime.ts:10063-10126`). Cassandra search loads records, applies admission and computes retrieval inputs in the caller process (`packages/memory/src/backends/memory-cassandra.ts:357-375`); the tag filter accepts any matching tag (`packages/memory/src/types.ts:1097-1101`).
+Recall searches with the run's tenant ids (`packages/core/src/contexts.ts:242-254`) and places the rendered pack in the system prompt (`packages/core/src/runtime.ts:11096`); the memory headings are rendered by `packages/memory/src/stores/memory.ts:5814-5816`. When memory and `writeUserMessages` are enabled, the runtime attempts to store the user turn as a record, a session record by default, through its gated write path (`packages/core/src/runtime.ts:10064-10127`). Cassandra search loads records, applies admission and computes retrieval inputs in the caller process (`packages/memory/src/backends/memory-cassandra.ts:357-375`); the tag filter accepts any matching tag (`packages/memory/src/types.ts:1097-1101`).
 
 </details>
 

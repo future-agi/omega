@@ -3,48 +3,96 @@ import type { ModelStreamEvent } from "@omega/core";
 import { classifiedTurnFailureHeadline, decorateTurnError } from "./auth-error-hint.js";
 import { runChatCommandTurnRuntime } from "../chat-command/run-turn.js";
 import { renderFailedTurnOutput } from "./turn-output.js";
-import { createReplaceableStreamDraft, SCHEMA_FAILURE_REASON } from "./tui/live-controller-stream-draft.js";
+import {
+  createReplaceableStreamDraft,
+  SCHEMA_FAILURE_REASON,
+} from "./tui/live-controller-stream-draft.js";
 
-const MESSAGE = "Claude's reply did not match the format it was asked for (anthropic:claude-opus-5-6, schema_enforcement_failed). Nothing in that reply was used and no tool in it ran. Try again.";
+const MESSAGE =
+  "Claude's reply did not match the format it was asked for (anthropic:claude-opus-5-6, schema_enforcement_failed). Nothing in that reply was used and no tool in it ran. Try again.";
 const io = (): { out: string; io: never } => {
   const box = { out: "" } as { out: string; io: never };
-  box.io = { stdout: { write: (text: string) => { box.out += text; return true; } }, stderr: { write: () => true } } as never;
+  box.io = {
+    stdout: {
+      write: (text: string) => {
+        box.out += text;
+        return true;
+      },
+    },
+    stderr: { write: () => true },
+  } as never;
   return box;
 };
 
 describe("a Claude reply that missed its required format", () => {
   it("is named in the full screen, with what to do", () => {
     const lines = decorateTurnError(MESSAGE).split("\n");
-    expect(lines).toEqual(["Message failed: Claude's reply did not match the required format, so nothing in it was used.", "Fix: send the message again.", "Details withheld."]);
+    expect(lines).toEqual([
+      "Message failed: Claude's reply did not match the required format, so nothing in it was used.",
+      "Fix: send the message again.",
+      "Details withheld.",
+    ]);
     expect(classifiedTurnFailureHeadline(lines[0]!)).toBe(lines[0]);
-    expect(decorateTurnError(MESSAGE.replace("Try again.", "check what it did before you try again."))).toContain("\nFix: a tool that runs at the provider already ran; check what it did, then send the message again.\n");
+    expect(
+      decorateTurnError(MESSAGE.replace("Try again.", "check what it did before you try again.")),
+    ).toContain(
+      "\nFix: a tool that runs at the provider already ran; check what it did, then send the message again.\n",
+    );
   });
 
   it("is named in line mode", () => {
     const box = io();
-    renderFailedTurnOutput({ io: box.io, turn: 1, line: "hi", message: MESSAGE, json: false } as never);
-    expect(box.out.replace(/\s+/gu, " ")).toContain("Turn failed. Claude's reply did not match the required format, so nothing in it was used.");
+    renderFailedTurnOutput({
+      io: box.io,
+      turn: 1,
+      line: "hi",
+      message: MESSAGE,
+      json: false,
+    } as never);
+    expect(box.out.replace(/\s+/gu, " ")).toContain(
+      "Turn failed. Claude's reply did not match the required format, so nothing in it was used.",
+    );
   });
 
-  it.each([true, false])("keeps none of its text in line mode, and says on stderr that it asks again (resend: %s)", async (again) => {
-    const box = io();
-    let errors = "";
-    (box.io as { stderr: unknown }).stderr = { write: (text: string) => { errors += text; return true; } };
-    const result = await runChatCommandTurnRuntime({
-      io: box.io, controller: new AbortController(), json: false, maxRetries: 0, activity: { set: () => {}, stop: () => {} }, turnRich: false, turnLiveStream: false,
-      run: async (hooks: { onModelStreamEvent: (event: ModelStreamEvent) => void }) => {
-        for (const event of [
-          { kind: "model.stream.started" }, { kind: "model.stream.delta", content: "Looking. " },
-          { kind: "model.stream.started" }, { kind: "model.stream.delta", content: "Half an ans" },
-          { kind: "model.stream.retracted", metadata: { reason: SCHEMA_FAILURE_REASON, ...(again ? { retry: 1 } : {}) } }
-        ]) hooks.onModelStreamEvent(event as ModelStreamEvent);
-        throw new Error(MESSAGE);
-      }
-    } as never);
-    expect(result.streamed).toBe("Looking. ");
-    expect(errors.includes("is asked for again")).toBe(again);
-    expect(box.out).not.toContain("format");
-  });
+  it.each([true, false])(
+    "keeps none of its text in line mode, and says on stderr that it asks again (resend: %s)",
+    async (again) => {
+      const box = io();
+      let errors = "";
+      (box.io as { stderr: unknown }).stderr = {
+        write: (text: string) => {
+          errors += text;
+          return true;
+        },
+      };
+      const result = await runChatCommandTurnRuntime({
+        io: box.io,
+        controller: new AbortController(),
+        json: false,
+        maxRetries: 0,
+        activity: { set: () => {}, stop: () => {} },
+        turnRich: false,
+        turnLiveStream: false,
+        run: async (hooks: { onModelStreamEvent: (event: ModelStreamEvent) => void }) => {
+          for (const event of [
+            { kind: "model.stream.started" },
+            { kind: "model.stream.delta", content: "Looking. " },
+            { kind: "model.stream.started" },
+            { kind: "model.stream.delta", content: "Half an ans" },
+            {
+              kind: "model.stream.retracted",
+              metadata: { reason: SCHEMA_FAILURE_REASON, ...(again ? { retry: 1 } : {}) },
+            },
+          ])
+            hooks.onModelStreamEvent(event as ModelStreamEvent);
+          throw new Error(MESSAGE);
+        },
+      } as never);
+      expect(result.streamed).toBe("Looking. ");
+      expect(errors.includes("is asked for again")).toBe(again);
+      expect(box.out).not.toContain("format");
+    },
+  );
 
   it("leaves the live region", () => {
     const draft = createReplaceableStreamDraft();

@@ -1405,7 +1405,7 @@ The datasets are not in the repository. LoCoMo is `data/locomo10.json` from `git
 
 <details><summary>Source</summary>
 
-The runner's flags and defaults are read in `packages/bench/src/memory-eval-cli.ts:256-341`, and its usage is `packages/bench/src/memory-eval-cli.ts:2-61`. `--provider` is resolved in `packages/bench/src/memory-eval-provider.ts:79-120`. Every arm's store comes from `createEvalStore`, `packages/bench/src/memory-eval-run.ts:288-294`. The Vertex AI embedder and the `vertex` provider read their key from those variables in `packages/bench/src/memory-eval-embedder.ts:123-180`. The arm flags are `packages/bench/src/memory-eval-flags.ts`.
+The runner's flags and defaults are read in `packages/bench/src/memory-eval-cli.ts:256-341`, and its usage is `packages/bench/src/memory-eval-cli.ts:2-61`. `--provider` is resolved in `packages/bench/src/memory-eval-provider.ts:79-120`. Every arm's store comes from `createEvalStore`, `packages/bench/src/memory-eval-run.ts:288-294`. The Vertex AI embedder and the `vertex` provider read their key from those variables in `packages/bench/src/memory-eval-embedder.ts:124-181`. The arm flags are `packages/bench/src/memory-eval-flags.ts`.
 
 </details>
 

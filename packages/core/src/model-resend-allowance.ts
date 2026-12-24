@@ -6,7 +6,9 @@
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 
-interface Allowance { left: number }
+interface Allowance {
+  left: number;
+}
 
 const allowances = new AsyncLocalStorage<Allowance>();
 
@@ -36,13 +38,16 @@ export function createResendAllowance(left: number): {
       try {
         while (true) {
           const next = await run(() => iterator.next());
-          if (next.done === true) { done = true; return; }
+          if (next.done === true) {
+            done = true;
+            return;
+          }
           yield next.value;
         }
       } finally {
         if (!done && iterator.return !== undefined) await run(() => iterator.return!());
       }
     },
-    taken: () => left - allowance.left
+    taken: () => left - allowance.left,
   };
 }

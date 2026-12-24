@@ -17,7 +17,9 @@ const REMEMBERED = 2_000;
 
 /** Whether a Claude model checks its thinking blocks against the conversation: Opus, Sonnet and Haiku from 5.5, Fable and Mythos from 5.1. */
 export function anthropicBindsThinking(model: string): boolean {
-  return /(?:^|[./:])claude-(?:(?:opus|sonnet|haiku)-5-[5-9]|(?:fable|mythos)-5-[1-9])(?![0-9])/.test(model);
+  return /(?:^|[./:])claude-(?:(?:opus|sonnet|haiku)-5-[5-9]|(?:fable|mythos)-5-[1-9])(?![0-9])/.test(
+    model,
+  );
 }
 
 /** What one provider knows about thinking blocks that no longer fit: whether the API may leave them out, and which were refused. */
@@ -35,8 +37,13 @@ export class ThinkingBinding {
   /** The beta header the setting needs, joined to the beta names already there. */
   headers(headers: Record<string, string>, body: JsonObject): Record<string, string> {
     if (!hasSetting(body)) return headers;
-    const name = Object.keys(headers).find((key) => key.toLowerCase() === "anthropic-beta") ?? "anthropic-beta";
-    const present = (headers[name] ?? "").split(",").map((value) => value.trim()).filter((value) => value !== "");
+    const name =
+      Object.keys(headers).find((key) => key.toLowerCase() === "anthropic-beta") ??
+      "anthropic-beta";
+    const present = (headers[name] ?? "")
+      .split(",")
+      .map((value) => value.trim())
+      .filter((value) => value !== "");
     return { ...headers, [name]: [...new Set([...present, BINDING_BETA])].join(",") };
   }
 
@@ -47,7 +54,11 @@ export class ThinkingBinding {
       const content = isObject(message) ? message.content : undefined;
       if (!Array.isArray(content)) return [message];
       const kept = content.filter((block) => !this.refused.has(thinkingKey(block) ?? ""));
-      return kept.length === content.length ? [message] : kept.length === 0 ? [] : [{ ...(message as JsonObject), content: kept } as unknown as T];
+      return kept.length === content.length
+        ? [message]
+        : kept.length === 0
+          ? []
+          : [{ ...(message as JsonObject), content: kept } as unknown as T];
     });
   }
 
@@ -60,13 +71,17 @@ export class ThinkingBinding {
     if (answer.includes(REFUSED_BLOCK)) {
       const keys = (Array.isArray(body.messages) ? body.messages : []).flatMap((message) => {
         const content = isObject(message) ? message.content : undefined;
-        return (Array.isArray(content) ? content : []).map(thinkingKey).filter((key) => key !== undefined);
+        return (Array.isArray(content) ? content : [])
+          .map(thinkingKey)
+          .filter((key) => key !== undefined);
       });
       // Added again at the end, so the limit below forgets older blocks and never one of this request.
       for (const key of keys) this.refused.delete(key);
       for (const key of keys) this.refused.add(key);
       const limit = Math.max(REMEMBERED, new Set(keys).size);
-      for (const key of this.refused) if (this.refused.size > limit) this.refused.delete(key); else break;
+      for (const key of this.refused)
+        if (this.refused.size > limit) this.refused.delete(key);
+        else break;
       return keys.length > 0;
     }
     if (!hasSetting(body) || !/block_binding|thinking-binding-controls/.test(answer)) return false;
@@ -84,7 +99,12 @@ function thinkingKey(block: JsonValue): string | undefined {
   if (!isObject(block)) return undefined;
   const converse = isObject(block.reasoningContent) ? block.reasoningContent : undefined;
   const text = isObject(converse?.reasoningText) ? converse.reasoningText : undefined;
-  const key = block.type === "thinking" ? block.signature : block.type === "redacted_thinking" ? block.data : text?.signature ?? converse?.redactedContent;
+  const key =
+    block.type === "thinking"
+      ? block.signature
+      : block.type === "redacted_thinking"
+        ? block.data
+        : (text?.signature ?? converse?.redactedContent);
   return typeof key === "string" && key !== "" ? key : undefined;
 }
 

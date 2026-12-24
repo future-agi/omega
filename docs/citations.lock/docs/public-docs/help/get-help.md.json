@@ -7,8 +7,8 @@
       ".github/ISSUE_TEMPLATE/config.yml:1-14": [{ "text": "blank_issues_enabled: false", "sha": "3aaef344a7f8" }],
       "packages/cli/src/doctor/checks.ts:75-312": [{ "text": "export function checkNodeVersion(version: string, min = NODE_FLOOR): DoctorCheckResult {", "sha": "161370e81e9c" }],
       "packages/cli/src/doctor/doctor-command.ts:155-163": [{ "text": "return { results: withInitFindings(results, workspaceRoot), chatConfigPath };", "sha": "ca4fb5ec9654" }],
-      "packages/cli/src/doctor/doctor-command.ts:192-259": [{ "text": "if (unknown === undefined) return undefined;", "sha": "ddf9c979a62f" }],
-      "packages/cli/src/doctor/fixes.ts:31-51": [{ "text": "export function applyChatBackendFix(configPath: string, vendor: string): FixOutcome {", "sha": "44a739be63f9" }]
+      "packages/cli/src/doctor/doctor-command.ts:192-259": [{ "text": "if (unknown === undefined) return undefined;", "sha": "7ecd5ed541cf" }],
+      "packages/cli/src/doctor/fixes.ts:31-51": [{ "text": "export function applyChatBackendFix(configPath: string, vendor: string): FixOutcome {", "sha": "82d381a7f84b" }]
     }
   }
 }
