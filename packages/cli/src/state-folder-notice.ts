@@ -95,12 +95,17 @@ function refusal(
   if (code === "ELOOP") return { cause: "its links lead in a circle" };
   if (code !== "EACCES" && code !== "EPERM") return { cause: `the system refused it (${code})` };
   if (uid === undefined || shown === undefined) return { cause: "your user may not write there" };
-  return belongsToAnother(folder, uid)
-    ? {
-        cause: "it belongs to another user, which happens when omega was once started with sudo",
-        repair: `Make it yours again: \`sudo chown -R "$(id -u)" ${shown}\``,
-      }
-    : { cause: "your user may not write there", repair: `Allow it: \`chmod -R u+rwX ${shown}\`` };
+  const owner = ownerOf(folder);
+  if (owner === uid)
+    return {
+      cause: "your user may not write there",
+      repair: `Allow it: \`chmod -R u+rwX ${shown}\``,
+    };
+  if (owner !== 0) return { cause: "it belongs to another user" }; // a colleague's; not to be taken from them
+  return {
+    cause: "it belongs to root, which happens when omega was once started with sudo",
+    repair: `Make it yours again: \`sudo chown -R "$(id -u)" ${shown}\``,
+  };
 }
 
 /** Why Omega cannot save in its home, and how that folder is `shown` in a command; undefined when it can. */
@@ -185,22 +190,23 @@ function filesOfAnother(
       accessSync(path.join(home, name), constants.R_OK | constants.W_OK);
       return false;
     } catch (error) {
-      return codeOf(error) !== "ENOENT" && belongsToAnother(path.join(home, name), uid);
+      return codeOf(error) !== "ENOENT" && ownerOf(path.join(home, name)) === 0;
     }
   });
   return closed === undefined
     ? undefined
     : {
-        cause: `${closed} in it belongs to another user, which happens when omega was once started with sudo`,
+        cause: `${closed} in it belongs to root, which happens when omega was once started with sudo`,
         repair: `Make it yours again: \`sudo chown -R "$(id -u)" ${shown}\``,
       };
 }
 
-function belongsToAnother(entry: string, uid: number): boolean {
+/** The user `entry` belongs to; for one in a folder this user may not look into, the owner of that folder. */
+function ownerOf(entry: string): number | undefined {
   try {
-    return lstatSync(entry).uid !== uid;
+    return lstatSync(entry).uid;
   } catch {
-    return true; // in a folder this user may not look into
+    return path.dirname(entry) === entry ? undefined : ownerOf(path.dirname(entry));
   }
 }
 

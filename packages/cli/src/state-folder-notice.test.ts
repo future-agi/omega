@@ -64,13 +64,19 @@ describe("a folder Omega keeps its state in", () => {
     );
   });
 
-  itWithRights("a folder of another user is given back with chown", () => {
-    const home = folder("home");
-    chmodSync(home, 0o500);
-    const trouble = folderTrouble(home, "~/.omega", me + 1);
-    chmodSync(home, 0o700);
-    expect(trouble?.repair).toBe('Make it yours again: `sudo chown -R "$(id -u)" ~/.omega`');
-  });
+  itWithRights(
+    "a folder of root is given back with chown, one of a colleague is left to them",
+    () => {
+      expect(folderTrouble("/", "~/.omega")?.repair).toBe(
+        'Make it yours again: `sudo chown -R "$(id -u)" ~/.omega`',
+      );
+      const home = folder("home");
+      chmodSync(home, 0o500);
+      const trouble = folderTrouble(home, "~/.omega", me + 1);
+      chmodSync(home, 0o700);
+      expect(trouble).toEqual({ cause: "it belongs to another user" });
+    },
+  );
 
   itWithRights(
     "a closed project folder is repaired as a whole, by a path a shell reads as one word",
@@ -97,9 +103,7 @@ describe("a folder Omega keeps its state in", () => {
       expect(repairForPath(record)).toBe(`Move it away: \`mv ${record} ${record}.old\``); // in the place of a folder
       chmodSync(record, 0o000);
       expect(repairForPath(record)).toBe(`Allow it: \`chmod -R u+rwX ${omega}\``);
-      expect(repairForPath(record, me + 1)).toBe(
-        `Make it yours again: \`sudo chown -R "$(id -u)" ${omega}\``,
-      );
+      expect(repairForPath(record, me + 1)).toBeUndefined();
     },
   );
 
