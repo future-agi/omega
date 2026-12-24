@@ -2,4 +2,4 @@
 "@omega/cli": patch
 ---
 
-Fixed: a file given with `--attach` or `--image` beside `--tui` is now sent with the message, and the answer comes as text output. The full screen opened without the file and without the message.
+Added: `omega chat --attach <file>` sends a text or document file with the message, and `--image <file>` a picture. Both can be repeated. Beside `--tui` the answer comes as text output, because the full screen takes no files from the command line.
