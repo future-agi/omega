@@ -296,6 +296,36 @@ describe("a mistake in the permission profile a start asks for", () => {
     },
   );
 
+  it("names hosts that stand in a block, or under another name, when the start would have other hosts", async () => {
+    const work = path.join(dir, "work");
+    mkdirSync(work);
+    recordDirectoryTrustDecision({ workspaceRoot: work, decision: "trusted", sessionId: "p", env });
+    const hosts = ["a.example"];
+    const other = { OMEGA_SANDBOX_EGRESS_ALLOWLIST: "b.example" };
+    const args = ["--permission-profile", "mine", "--sandbox-network", "allowlist"];
+    const named = "sandboxNetwork: full, allowlist (or egress) or off (or none), and ";
+    for (const [part, write] of [
+      [{ sandbox: { network: "allowlist", egressAllowlist: hosts } }, named],
+      [{ sandbox: { network: { mode: "allowlist", allow: hosts } } }, named],
+      [{ network: { mode: "allowlist", hosts } }, named],
+      [{ sandboxNetwork: "allowlist", sandbox: { allowedHosts: hosts } }, ""],
+      [{ sandboxNetwork: "allowlist", network: { allow: hosts } }, ""],
+    ] as const) {
+      profiles({ mine: { mode: "default", ...part } });
+      const { code, calls, out } = await start(args, other, work);
+      expect({ code, calls }, JSON.stringify(part)).toEqual({ code: 2, calls: 0 });
+      expect(out).toContain(`is not read (write ${write}the hosts as egressAllowlist). Fix it in`);
+      const typed = await start([...args, "--sandbox-egress-allowlist", "b.example"], {}, work);
+      expect(typed, JSON.stringify(part)).toMatchObject({ code: 0, calls: 1 });
+      expect(typed.notes).toEqual([expect.stringContaining("has a part without effect: ")]);
+    }
+    for (const part of [{ hosts }, { allowHosts: hosts }]) {
+      profiles({ mine: { mode: "default", sandboxNetwork: "allowlist", ...part } });
+      const lost = await start(args, other, work);
+      expect(lost, JSON.stringify(part)).toMatchObject({ code: 2, calls: 0 });
+    }
+  });
+
   it("names the limit a flag could not have lifted, in a project's profile or one the managed settings choose", async () => {
     const work = path.join(dir, "work");
     mkdirSync(path.join(work, ".omega"), { recursive: true });
@@ -303,14 +333,15 @@ describe("a mistake in the permission profile a start asks for", () => {
     const ofProject = path.join(work, ".omega", "permission-profiles.json");
     const managed = path.join(dir, "managed.json");
     writeFileSync(managed, JSON.stringify({ defaultPermissionProfile: "mine" }));
+    let extra: NodeJS.ProcessEnv = {};
     const starts = async (part: object, ...args: string[]) => {
       const text = JSON.stringify({ profiles: { mine: { mode: "plan", ...part } } });
       writeFileSync(ofProject, text);
-      const project = await start(["--permission-profile", "mine", ...args], {}, work);
+      const project = await start(["--permission-profile", "mine", ...args], extra, work);
       rmSync(ofProject);
       writeFileSync(file, text);
       setManagedSettingsSystemPathForTests(managed, process.getuid?.() ?? 0);
-      const chosen = await start(args, {}, work);
+      const chosen = await start(args, extra, work);
       setManagedSettingsSystemPathForTests(path.join(dir, "no-managed-settings.json"));
       rmSync(file);
       return [project, chosen];
@@ -328,6 +359,11 @@ describe("a mistake in the permission profile a start asks for", () => {
         expect(notes).toEqual([expect.stringContaining("has a part without effect: ")]);
       }
     }
+    // The option counts before the variable, so the variable does not close the network either.
+    extra = { OMEGA_SANDBOX_NETWORK: "off" };
+    for (const part of [{ sandboxNetwork: "offf" }, { network: "off" }])
+      for (const { notes } of await starts(part, full!))
+        expect(notes).toEqual([expect.stringContaining('"mine" is NOT in force: ')]);
     // The hosts of the profile limit the network, so the wrong word next to them loses nothing.
     const part = { sandboxNetwork: "allow-list", egressAllowlist: ["x.dev"] };
     for (const { code, notes } of await starts(part, full!)) {

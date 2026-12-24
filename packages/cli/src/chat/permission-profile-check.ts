@@ -161,18 +161,32 @@ function isHeldAlready(key: string, value: unknown, tools: unknown): boolean {
 
 const NETWORK_KEY = /^(?:sandbox)?(?:net|network|internet)(?:policy|access|mode)?$/;
 const HOSTS_KEY =
-  /^(?:egress(?:hosts|domains|list)?|allowed?(?:hosts|domains)|(?:network|hosts?|domains?)allowlist|hosts|domains)$/;
+  /^(?:egress(?:hosts|domains|list)?|allow(?:ed)?(?:hosts|domains)|(?:network|hosts?|domains?)allowlist|hosts|domains)$/;
 
-/** Whether a network value that is not read may have been meant to limit the network. */
-function limitsNetwork(value: unknown): boolean {
+const isHostsKey = (key: string): boolean =>
+  isSpellingOf(key, "egressAllowlist") || regExpTest(HOSTS_KEY, letters(key));
+
+/**
+ * Whether a network value that is not read may have been meant to limit the network. Where `inForce` is the list of
+ * hosts, a block is asked for what limits more than that: its own list of hosts is looked at by {@link hostsIn}.
+ */
+function limitsNetwork(value: unknown, inForce?: SandboxNetworkPolicy): boolean {
+  const isListed = inForce === "egress";
   if (value === undefined || value === null || asksForOpenNetwork(value)) return false;
   if (typeof value === "number") return false;
-  if (typeof value === "string")
-    return value.trim() !== "" && normalizeSandboxNetworkPolicy(value) !== "full";
-  if (!isFields(value)) return true;
+  if (typeof value === "string") {
+    const written = normalizeSandboxNetworkPolicy(value);
+    return (
+      value.trim() !== "" && written !== "full" && (written === undefined || written !== inForce)
+    );
+  }
+  if (!isFields(value)) return !(isListed && Array.isArray(value));
   return Object.keys(value).some((key) => {
     const part = ownField(value, key);
     if (regExpTest(REMARK, key)) return false;
+    if (isListed && (isHostsKey(key) || isAllowKey(key))) return false;
+    if (isListed && typeof part === "string" && normalizeSandboxNetworkPolicy(part) === "egress")
+      return false;
     if (typeof part === "string" && !regExpTest(RULE_TEXT, part))
       return ["none", "egress"].includes(normalizeSandboxNetworkPolicy(part) ?? "");
     return (
@@ -186,7 +200,23 @@ const networkOf = (sandbox: Fields): unknown =>
   Object.keys(sandbox)
     .filter((key) => regExpTest(NETWORK_KEY, letters(key)))
     .map((key) => ownField(sandbox, key))
-    .find(limitsNetwork);
+    .find((value) => limitsNetwork(value));
+
+const isAllowKey = (key: string): boolean => regExpTest(/^allow(?:ed|list)?$/, letters(key));
+
+/** The hosts listed in a block that is not read: `"network": {"allow": [...]}`, `"sandbox": {"egressAllowlist": [...]}`. */
+function hostsIn(block: unknown, isNetwork: boolean): unknown {
+  if (Array.isArray(block)) return isNetwork ? block : undefined;
+  if (!isFields(block)) return undefined;
+  return Object.keys(block)
+    .filter((key) => isHostsKey(key) || (isNetwork && isAllowKey(key)))
+    .map((key) => ownField(block, key))
+    .find(limitsHosts);
+}
+
+/** The hosts of a `sandbox` block, in it or in its network. */
+const hostsOf = (sandbox: Fields): unknown =>
+  hostsIn(sandbox, false) ?? hostsIn(networkOf(sandbox), true);
 
 /** Whether a host list that is not read leaves some hosts out. */
 const limitsHosts = (value: unknown): boolean =>
@@ -232,7 +262,7 @@ export function checkTools(tools: Fields, found: Mistakes): void {
 export interface SetElsewhere {
   /** The network of the managed settings or the flag, which count before the profile. */
   readonly network?: SandboxNetworkPolicy | undefined;
-  /** The network of the environment, which counts when the profile has none. */
+  /** The network that counts when the profile has none: the environment's, or a flag that does not lift the profile's. */
   readonly networkOtherwise?: SandboxNetworkPolicy | undefined;
   /** Whether the managed settings or the flag have the host list. */
   readonly hosts?: boolean;
@@ -264,12 +294,7 @@ export function checkEntry(
   const decided = ownField(elsewhere, "network");
   /** A network that is off already, or limited the same way, loses nothing. */
   const canLoseNetwork = decided === undefined && applied !== "none";
-  const losesNetwork = (value: unknown): boolean =>
-    canLoseNetwork &&
-    limitsNetwork(value) &&
-    (typeof value !== "string" ||
-      applied === undefined ||
-      normalizeSandboxNetworkPolicy(value) !== applied);
+  const losesNetwork = (value: unknown): boolean => canLoseNetwork && limitsNetwork(value, applied);
   const losesHosts = (value: unknown): boolean =>
     elsewhere.hosts !== true &&
     decided !== "full" &&
@@ -283,6 +308,15 @@ export function checkEntry(
       (isLost ? found.lost : found.noEffect).push(text);
     };
     const name = letters(key);
+    const loseBlock = (blockNetwork: unknown, blockHosts: unknown): void => {
+      const hasHosts = blockHosts !== undefined;
+      const isHostsOnly =
+        hasHosts && written !== undefined && !limitsNetwork(blockNetwork, written);
+      lose(
+        losesNetwork(blockNetwork) || losesHosts(blockHosts),
+        `"${key}" is not read (write ${isHostsOnly ? "" : `sandboxNetwork: ${NETWORK_VALUES}${hasHosts ? ", and " : ""}`}${hasHosts ? "the hosts as egressAllowlist" : ""})`,
+      );
+    };
     if (key === "sandboxNetwork") {
       if (typeof value !== "string" || normalizeSandboxNetworkPolicy(value) === undefined)
         lose(
@@ -314,10 +348,14 @@ export function checkEntry(
         : !isEmpty(value);
       lose(hasRule, `"${key}" is not read (write tools)`);
     } else if (isSpellingOf(key, "sandboxNetwork") || regExpTest(NETWORK_KEY, name))
-      lose(losesNetwork(value), `"${key}" is not read (write sandboxNetwork: ${NETWORK_VALUES})`);
-    else if (name === "sandbox" && isFields(value) && losesNetwork(networkOf(value)))
-      lose(true, `"${key}" is not read (write sandboxNetwork: ${NETWORK_VALUES})`);
-    else if (isSpellingOf(key, "egressAllowlist") || regExpTest(HOSTS_KEY, name))
+      loseBlock(value, hostsIn(value, true));
+    else if (
+      name === "sandbox" &&
+      isFields(value) &&
+      (losesNetwork(networkOf(value)) || losesHosts(hostsOf(value)))
+    )
+      loseBlock(networkOf(value), hostsOf(value));
+    else if (isHostsKey(key))
       lose(losesHosts(value), `"${key}" is not read (write egressAllowlist)`);
     else if (
       (name.includes("confine") && (value === "required" || value === true)) ||
@@ -354,13 +392,7 @@ function entryLimits(
   const decided = ownField(elsewhere, "network");
   const inPlace = used?.sandboxNetwork ?? elsewhere.networkOtherwise;
   const asked = ownField(entry, "sandboxNetwork");
-  if (
-    decided === undefined &&
-    inPlace !== "none" &&
-    limitsNetwork(asked) &&
-    !(inPlace === "egress" && normalizeSandboxNetworkPolicy(String(asked)) === "egress")
-  )
-    return true;
+  if (decided === undefined && inPlace !== "none" && limitsNetwork(asked, inPlace)) return true;
   const network = decided ?? inPlace;
   const hosts = ownField(entry, "egressAllowlist");
   const usedHosts = used?.egressAllowlist ?? [];

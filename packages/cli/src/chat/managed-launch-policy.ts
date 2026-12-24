@@ -396,7 +396,9 @@ export function evaluateChatManagedLaunchPolicy(
       network:
         managedNetwork ??
         (isWithFlag || parsedSandboxNetwork === "none" ? parsedSandboxNetwork : undefined),
-      networkOtherwise: normalizeSandboxNetworkPolicy(input.env[CHAT_SANDBOX_NETWORK_ENV_VAR]),
+      networkOtherwise:
+        (isWithFlag ? undefined : parsedSandboxNetwork) ??
+        normalizeSandboxNetworkPolicy(input.env[CHAT_SANDBOX_NETWORK_ENV_VAR]),
       hostsLimit: !isWithFlag && parsedSandboxNetwork !== undefined,
       hosts:
         managed.settings.sandbox?.egressAllowlist !== undefined ||
