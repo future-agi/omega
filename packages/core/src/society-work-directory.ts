@@ -426,10 +426,13 @@ async function withoutNamedHooks(root: string): Promise<string[]> {
   return [...hooks].flatMap((name) => ["-c", `hook.${name}.enabled=false`]);
 }
 
+/** No hooks: a path below a file. On Windows Git LFS takes `/dev/null` for a folder of the project, and puts its hooks there. */
+const NO_HOOKS = `core.hooksPath=${process.platform === "win32" ? `${process.execPath.replaceAll("\\", "/")}/none` : "/dev/null"}`;
+
 function runGitAsGiven(cwd: string, args: readonly string[]): Promise<string> {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !GIT_LOCATION_VARIABLES.has(key)));
   return new Promise((resolve, reject) => {
-    execFile("git", ["-C", cwd, "-c", "core.hooksPath=/dev/null", ...args],
+    execFile("git", ["-C", cwd, "-c", NO_HOOKS, ...args],
       { env: { ...env, GIT_ALLOW_PROTOCOL: "none" }, timeout: GIT_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024, encoding: "utf8" },
       (error, stdout, stderr) => {
         if (error === null) {

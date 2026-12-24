@@ -12,6 +12,12 @@ import type { GitExecError, GitExecOptions } from "./git-exec.js";
  */
 
 /**
+ * No hooks: a path below a file, where no folder can be. Git LFS puts its own hooks in the folder this names, and on
+ * Windows it takes `/dev/null` for a folder of the project.
+ */
+export const NO_HOOKS = `core.hooksPath=${process.platform === "win32" ? `${process.execPath.replaceAll("\\", "/")}/none` : "/dev/null"}`;
+
+/**
  * Options for a git call that starts no filter or driver and writes neither the index nor a ref, such as `rev-parse`.
  * No clean-up follows a call: it can start a program too.
  */
@@ -19,7 +25,7 @@ export const NO_GIT_PROGRAMS = [
   "-c",
   "core.fsmonitor=false",
   "-c",
-  "core.hooksPath=/dev/null",
+  NO_HOOKS,
   "-c",
   "core.pager=cat",
   "-c",
@@ -436,8 +442,7 @@ export function createGitGuard(run: RunGit) {
     const ownHooks = all
       .filter((setting) => setting.own && setting.key === "core.hookspath")
       .at(-1)?.value;
-    if (options.projectHooks === true)
-      before.splice(before.indexOf("core.hooksPath=/dev/null") - 1, 2);
+    if (options.projectHooks === true) before.splice(before.indexOf(NO_HOOKS) - 1, 2);
     else if (ownHooks !== undefined && /^(\/|~|[A-Za-z]:)/u.test(ownHooks))
       before.push("-c", `core.hooksPath=${ownHooks}`);
 

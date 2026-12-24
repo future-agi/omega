@@ -84,7 +84,7 @@ export async function exportBackgroundWorktreePatch(input: {
   try {
     const { readings = new Map<string, Promise<unknown>>() } = input;
     const git = (args: readonly string[], env: Readonly<Record<string, string>> = {}) => execGit(
-      ["-C", checkout, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args],
+      ["-C", checkout, ...args],
       { cwd: checkout, timeoutMs: GIT_DIFF_TIMEOUT_MS, maxBufferBytes: GIT_DIFF_MAX_BUFFER_BYTES, env, signal: ended.signal, readings }
     );
     const [above, base = "", ...places] = (await git(["rev-parse", "--show-prefix", "HEAD^{tree}", "--git-path", "index", "--git-path", "objects"])).split("\n");

@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from "node:child_process";
 import path from "node:path";
-import { createGitGuard } from "./git-programs.js";
+import { createGitGuard, NO_HOOKS } from "./git-programs.js";
 import { routeWslProcess } from "@omega/core";
 
 /**
@@ -74,7 +74,8 @@ function spawnGit(args: readonly string[], options: GitExecOptions, named = args
     // Windows cannot give a Linux process a `\\wsl$` cwd. Route Git through the matching
     // distribution and translate path arguments at the process boundary instead.
     const env = { ...process.env, ...options.env, GIT_TERMINAL_PROMPT: "0" };
-    const routed = routeWslProcess("git", args, options.cwd, env);
+    // To the git inside WSL a Windows path is a folder of the project.
+    const routed = routeWslProcess("git", args.map((arg) => (arg === NO_HOOKS ? "core.hooksPath=/dev/null" : arg)), options.cwd, env);
     const child = spawn(routed?.command ?? "git", routed === undefined ? [...args] : [...routed.args], {
       cwd: routed?.cwd ?? options.cwd,
       stdio: [options.input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
