@@ -307,7 +307,7 @@ Detection order and the verification of an extension are in `detectDocumentForma
 
 ## Prose chunker
 
-Plain text and Markdown share this chunker, the text splitter; Markdown chunks carry the format `markdown`. It splits at headings, then paragraphs, then sentences, and cuts at `maxTokens` only when nothing else fits. Token counts are estimates, not a model's tokenizer, so boundaries do not move when you change models.
+Plain text and Markdown share this chunker, the text splitter; Markdown chunks carry the format `markdown`. It splits at headings, then paragraphs, then sentences, and cuts at `maxTokens` only when nothing else fits. Token counts are estimates, not a model's tokenizer, so boundaries do not move when you change models. Within a section, each chunk repeats [the end of the one before it](ingestion-options.md#chunk-sizes-targettokens-maxtokens-overlaptokens).
 
 ## Tabular chunker
 
