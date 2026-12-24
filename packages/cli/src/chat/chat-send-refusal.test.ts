@@ -50,6 +50,15 @@ describe("when omega chat send is refused", () => {
     expect(chatSendRefusal(confined(path.join(base, "work")), env)).toBeDefined();
   });
 
+  it("where a link puts the messages in the project folder", () => {
+    mkdirSync(path.join(base, "work", "inbox"));
+    symlinkSync(
+      path.join(base, "work", "inbox"),
+      path.join(base, ".omega", "live-session-messages"),
+    );
+    expect(chatSendRefusal(confined(path.join(base, "work")), env)).toBeDefined();
+  });
+
   it("where the host gives no isolation, and where that is not known", () => {
     const none = { mechanism: "none", writeConfinement: "none", writableRoots: [] };
     expect(chatSendRefusal(sandbox({ ...none, requested: "auto" }), env)).toMatch(/no isolation/);
@@ -84,5 +93,22 @@ describe("when omega chat send is refused", () => {
     expect(chatSendRefusal(sandbox({ ...shell, mountNamespace: off }), env)).toMatch(
       /no isolation/,
     );
+  });
+
+  it("where a command could replace a link on the way to a hidden Omega home", () => {
+    const shell = {
+      requested: "auto",
+      mechanism: "none",
+      writeConfinement: "none",
+      writableRoots: [],
+    };
+    const dot = path.join(base, "dot");
+    mkdirSync(path.join(dot, "omega", "live-sessions"), { recursive: true });
+    rmSync(path.join(base, ".omega"), { recursive: true });
+    symlinkSync(path.join(dot, "omega"), path.join(base, ".omega"));
+    const hides = (...hiddenPaths: string[]): LocalSandbox =>
+      sandbox({ ...shell, mountNamespace: { enforced: true, hiddenPaths } });
+    expect(chatSendRefusal(hides(path.join(dot, "omega")), env)).toMatch(/no isolation/);
+    expect(chatSendRefusal(hides(base), env)).toBeUndefined(); // the link is hidden too
   });
 });

@@ -1031,7 +1031,7 @@ function relaunchChatAfterTuiExit(): number | undefined {
  */
 export function trackTuiLiveSession(controller: ChatTuiController, workspaceRoot: string, env: NodeJS.ProcessEnv, sayOtherChat = false): void {
   const controlSocket = operatorSocketPath(env);
-  const live = registerLiveSession({ sessionId: controller.currentSessionId?.() ?? "starting", workspace: workspaceRoot, surface: "fullscreen", env, controlSocket, messaging: liveSessionMessagingEnabled(env) });
+  const live = registerLiveSession({ sessionId: controller.currentSessionId?.() ?? "starting", workspace: workspaceRoot, surface: "fullscreen", env, controlSocket, messaging: liveSessionMessagingEnabled(env), messageRefusal: () => controller.externalRefusal?.() });
   live.onMessage((message) => {
     // The path for text from outside the composer: it shows the message in the chat. What it refuses goes to submit, which says why.
     const text = `[message from session ${message.fromSessionId}]\n${message.text}`;

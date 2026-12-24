@@ -1,7 +1,7 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { sessionsCommand } from "../sessions-command.js";
 import { LIVE_SESSION_PROTOCOL, anotherChatNotice, formatLiveSessions, listLiveSessions, liveSessionsDir, registerLiveSession, sendLiveSessionMessage } from "./live-sessions.js";
 
@@ -73,6 +73,64 @@ describe("live sessions registry", () => {
     expect(out).toContain("\"open\"");
     expect(out).not.toContain("shared reply text");
     open.close();
+  });
+
+  it("gives the chat no message where it takes none, and tells the sender why", async () => {
+    const e = env();
+    const seen: string[] = [];
+    let refusal: string | null | undefined = null;
+    const receiver = registerLiveSession({ sessionId: "receiver", workspace: "/work/shared", surface: "line", env: e, messaging: true, messageRefusal: () => refusal });
+    receiver.onMessage((message) => seen.push(message.text));
+    const inbox = path.join(e.OMEGA_HOME!, "live-session-messages", String(process.pid));
+    const before = listLiveSessions({ env: e })[0]!;
+    sendLiveSessionMessage({ target: before, workspace: "/work/shared", text: "early", env: e });
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(readdirSync(inbox)).toHaveLength(1); // not known yet: it waits
+    refusal = "start the chat in a project folder";
+    await vi.waitFor(() => expect(listLiveSessions({ env: e })[0]?.messagingRefused).toBe(refusal), { timeout: 5_000 });
+    const target = listLiveSessions({ env: e })[0]!;
+    expect(() => sendLiveSessionMessage({ target, workspace: "/work/shared", text: "late", env: e })).toThrow("takes no messages: start the chat in a project folder.");
+    // A command in such a chat can put a link in place of the inbox. The chat must not work in the folder it leads to.
+    const other = path.join(e.HOME!, "other");
+    mkdirSync(other);
+    writeFileSync(path.join(other, "settings.json"), "{}");
+    rmSync(inbox, { recursive: true });
+    symlinkSync(other, inbox);
+    sendLiveSessionMessage({ target: before, workspace: "/work/shared", text: "forced", env: e });
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(readdirSync(other)).toHaveLength(2);
+    expect(seen).toEqual([]);
+    receiver.close();
+    expect(readdirSync(other)).toHaveLength(2);
+  });
+
+  it("does not follow a link in place of the inbox", async () => {
+    const e = env();
+    const seen: string[] = [];
+    const other = path.join(e.HOME!, "other");
+    mkdirSync(other);
+    writeFileSync(path.join(other, "settings.json"), "{}");
+    mkdirSync(path.join(e.OMEGA_HOME!, "live-session-messages"), { recursive: true });
+    symlinkSync(other, path.join(e.OMEGA_HOME!, "live-session-messages", String(process.pid)));
+    const receiver = registerLiveSession({ sessionId: "receiver", workspace: "/work/shared", surface: "line", env: e, messaging: true });
+    receiver.onMessage((message) => seen.push(message.text));
+    sendLiveSessionMessage({ target: listLiveSessions({ env: e })[0]!, workspace: "/work/shared", text: "through the link", env: e });
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    receiver.close();
+    expect(readdirSync(other)).toHaveLength(2);
+    expect(seen).toEqual([]);
+  });
+
+  it("delivers a message that came before the chat knew that it takes messages", async () => {
+    const e = env();
+    const seen: string[] = [];
+    let refusal: null | undefined = null;
+    const receiver = registerLiveSession({ sessionId: "receiver", workspace: "/work/shared", surface: "line", env: e, messaging: true, messageRefusal: () => refusal });
+    receiver.onMessage((message) => seen.push(message.text));
+    sendLiveSessionMessage({ target: listLiveSessions({ env: e })[0]!, workspace: "/work/shared", text: "early", env: e });
+    refusal = undefined;
+    await vi.waitFor(() => expect(seen).toEqual(["early"]), { timeout: 5_000 });
+    receiver.close();
   });
 
   it("rejects messages to a chat that did not opt in or lives in another workspace", () => {
