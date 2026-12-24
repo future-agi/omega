@@ -112,7 +112,7 @@ import { guardTaskTreeTurnFinalAnswer } from "./society/final-answer.js";
 import {
   chatSubagentsFor
 } from "./chat/workspace-subagents.js";
-import { chooseAssistantContent } from "./chat-command/assistant-content.js";
+import { chooseAssistantContent } from "./chat-command/assistant-content.js"; import { withFullAnswerNotice } from "./chat-command/script-answer-notice.js";
 import {
   CHAT_COMMAND_QUIT_COMMANDS,
   CHAT_COMMAND_STOP_COMMANDS,
@@ -3088,7 +3088,7 @@ async function runChatCommand(
               process.stderr.write(`omega chat: the second request, for an answer that fits --output-schema, failed${cause.length > 0 ? `: ${cause}` : "."}\n`);
               return first;
             }
-            if (outputSchemaFlag.schema === undefined) return output;
+            if (json || io.oneShot === true || !isInteractiveChatIo(io)) output = withFullAnswerNotice(output); if (outputSchemaFlag.schema === undefined) return output;
             const check = validateJsonAgainstOutputSchema(contentToText(output.content), outputSchemaFlag.schema);
             if (check.ok) { held?.accept(); return withEarlierAttemptUsage(output, earlierAttempts); }
             if (rejected !== undefined) return keepFirst(rejected, [output]);
