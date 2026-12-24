@@ -87,7 +87,11 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-async function chatAtTerminal(surface: "line chat" | "-p", verdicts: readonly (string | Error)[], flags: readonly string[] = []) {
+async function chatAtTerminal(
+  surface: "line chat" | "-p",
+  verdicts: readonly (string | Error)[],
+  flags: readonly string[] = [],
+) {
   const root = mkdtempSync(path.join(tmpdir(), "omega-project-files-"));
   dirs.push(root);
   const [home, workspace, temporary] = ["home", "project", "tmp"].map((name) =>
@@ -180,7 +184,11 @@ describe("omega chat at a terminal leaves the project's files alone after its an
 
     it(`${surface}: a check that is rate limited asks for no second round, and the turn's edit stays`, async () => {
       // With -p, one more reminder asks for a check of a changed file; it is off here, so only the answer check could ask for a round.
-      const run = await chatAtTerminal(surface, [RATE_LIMITED], surface === "-p" ? ["--verify-gate", "off"] : []);
+      const run = await chatAtTerminal(
+        surface,
+        [RATE_LIMITED],
+        surface === "-p" ? ["--verify-gate", "off"] : [],
+      );
       expect(run.code).toBe(0);
       expect(run.provider.checks).toBe(1);
       expect(run.provider.rounds).toBe(1);

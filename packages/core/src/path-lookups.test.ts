@@ -225,10 +225,34 @@ describe("the guard reads each path once for a command", () => {
   const kept = /protected path: keys/u;
 
   it.each([
-    ["local", "twelve directory changes, then a file", `${into} && cat value.txt`, 3_000, undefined],
-    ["local", "twelve directory changes and back", `${into} && cat ${back}/keys/value.txt`, 3_000, kept],
-    ["docker", "twelve directory changes, then a file", `${into} && cat value.txt`, 3_000, undefined],
-    ["docker", "twelve directory changes and back", `${into} && cat ${back}/keys/value.txt`, 3_000, kept],
+    [
+      "local",
+      "twelve directory changes, then a file",
+      `${into} && cat value.txt`,
+      3_000,
+      undefined,
+    ],
+    [
+      "local",
+      "twelve directory changes and back",
+      `${into} && cat ${back}/keys/value.txt`,
+      3_000,
+      kept,
+    ],
+    [
+      "docker",
+      "twelve directory changes, then a file",
+      `${into} && cat value.txt`,
+      3_000,
+      undefined,
+    ],
+    [
+      "docker",
+      "twelve directory changes and back",
+      `${into} && cat ${back}/keys/value.txt`,
+      3_000,
+      kept,
+    ],
     ["local", "twenty visits to one directory", rounds, 300, undefined],
     ["docker", "twenty visits to one directory", rounds, 300, undefined],
     ["local", "four hundred file names", files, 300, undefined],

@@ -24,7 +24,9 @@ export interface WatchedSocietyModel {
 export function watchSocietyModel(inner: ModelProvider): WatchedSocietyModel {
   const failures = new Map<string, { readonly error: unknown }>();
   const silent = { inputTokens: 0, outputTokens: 0 };
-  const addLost = (usage: { readonly inputTokens: number; readonly outputTokens: number } | undefined): void => {
+  const addLost = (
+    usage: { readonly inputTokens: number; readonly outputTokens: number } | undefined,
+  ): void => {
     silent.inputTokens += usage?.inputTokens ?? 0;
     silent.outputTokens += usage?.outputTokens ?? 0;
   };

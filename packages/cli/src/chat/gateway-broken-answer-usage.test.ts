@@ -63,8 +63,15 @@ function framesOf(reply: Reply, native: boolean, usd: number | undefined): strin
   const part = reply.endsWith("after text");
   if (reply === "cut after usage")
     return native
-      ? [...NATIVE.begin, text(PART), event("message_delta", { delta: {}, usage: { output_tokens: 500 } })]
-      : [frame({ content: PART }), frame({}, null, { usage: { ...usage, completion_tokens: 500, total_tokens: 1_400 } })];
+      ? [
+          ...NATIVE.begin,
+          text(PART),
+          event("message_delta", { delta: {}, usage: { output_tokens: 500 } }),
+        ]
+      : [
+          frame({ content: PART }),
+          frame({}, null, { usage: { ...usage, completion_tokens: 500, total_tokens: 1_400 } }),
+        ];
   if (native)
     return reply === "whole"
       ? [...NATIVE.begin, text("All."), ...NATIVE.end]

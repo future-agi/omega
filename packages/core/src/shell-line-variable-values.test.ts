@@ -209,5 +209,4 @@ describe("a line with long values", () => {
     );
     expect(await check(`x=""; ${times(2_000, (i) => `x="$x part${i}"`)}; echo "$x"`)).toBe("clean");
   }, 60_000);
-
 });

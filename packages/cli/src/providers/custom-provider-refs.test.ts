@@ -110,7 +110,9 @@ describe("omega provider check of a custom provider's model", () => {
     for (const ref of ["acme/vendor/chat-2", "acme:vendor/chat-2", "ACME/vendor/chat-2"]) {
       const { code, out } = await run("check", ref);
       expect(code, ref).toBe(0);
-      expect(out, ref).toBe(`ok  acme/vendor/chat-2  url=${origin}  credential=keyless  (nothing was sent; add --live to send a small request)\n`);
+      expect(out, ref).toBe(
+        `ok  acme/vendor/chat-2  url=${origin}  credential=keyless  (nothing was sent; add --live to send a small request)\n`,
+      );
     }
   });
 

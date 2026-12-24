@@ -325,7 +325,9 @@ describe("the shell with a profile saved by `omega profiles use`", () => {
     // The last account names no home, and says that none is left for the provider.
     const last = await run("remove", account!.id);
     expect(last.code).toBe(0);
-    expect(last.err).toMatch(/^ {2}No stored openai account is left\.\n {2}To see which key a model uses now, /u);
+    expect(last.err).toMatch(
+      /^ {2}No stored openai account is left\.\n {2}To see which key a model uses now, /u,
+    );
     expect((await listed()).accounts).toEqual([]);
   });
 
@@ -350,8 +352,16 @@ describe("the shell with a profile saved by `omega profiles use`", () => {
     const there = `omega: Changed in the home ${homes.base}, not in the one of the profile "work".\n`;
     expect(await setDefault(homes.env, ids[1])).toEqual([0, there, ids[1]]);
     await homes.save(homes.work, "work");
-    expect(await setDefault(homes.env, ids[0])).toMatchObject([1, /its chats use that one/u, ids[1]]);
-    expect(await setDefault({ ...homes.env, OMEGA_PROFILE: "default" }, ids[0])).toEqual([0, "", ids[0]]);
+    expect(await setDefault(homes.env, ids[0])).toMatchObject([
+      1,
+      /its chats use that one/u,
+      ids[1],
+    ]);
+    expect(await setDefault({ ...homes.env, OMEGA_PROFILE: "default" }, ids[0])).toEqual([
+      0,
+      "",
+      ids[0],
+    ]);
   });
 
   it("omega logout names the main home as such when the key was there", async () => {

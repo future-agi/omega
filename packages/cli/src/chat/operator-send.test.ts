@@ -6,7 +6,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { chatSendCommand } from "./operator-send.js";
 import { registerLiveSession } from "./live-sessions.js";
 import { storableSessionName } from "./session-name.js";
-import { createOperatorChannel, operatorProofFile, operatorSocketPath } from "./tui/operator-channel.js";
+import {
+  createOperatorChannel,
+  operatorProofFile,
+  operatorSocketPath,
+} from "./tui/operator-channel.js";
 
 const roots: string[] = [];
 

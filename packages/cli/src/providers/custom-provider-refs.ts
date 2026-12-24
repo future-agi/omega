@@ -96,8 +96,7 @@ export async function customProviderRefCommand(
     return warn(
       `"${maskEchoedSpan(raw)}" names a provider but no model. Add one, for example: omega provider ${sub} ${def.id}/${def.defaultModel ?? "<model>"}`,
     );
-  if (sub === "check")
-    return await check(def, modelId, args, { ...io, env }, write, warn);
+  if (sub === "check") return await check(def, modelId, args, { ...io, env }, write, warn);
   capabilities(def, modelId, env, args.includes("--json"), write);
   return 0;
 }

@@ -248,10 +248,7 @@ describe("omega web where the shell has no mount namespace", () => {
     "a line that puts a project folder before PATH, which chat asks about without a kernel sandbox: $name",
     async ({ shell, ran, confineShell }) => {
       const options = confineShell === undefined ? {} : { confineShell };
-      for (const line of [
-        "PATH=./bin:$PATH git status",
-        "export PATH=./bin:$PATH && git status",
-      ]) {
+      for (const line of ["PATH=./bin:$PATH git status", "export PATH=./bin:$PATH && git status"]) {
         const result = await turn(shell, { ...options, line });
         expect(result.projectGitRan, line).toBe(ran);
         if (!ran) expect(result.told).toContain(WEB_STARTED_NAME_WAY_OUT);

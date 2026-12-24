@@ -48,8 +48,16 @@ export async function eraseForgottenFiles(
   const files = await eraseOriginalFiles(forgotten, memory, place, dryRun, leaving);
   if (forgotten.length === 0 || dryRun) return { ...files, copyLines: [], backupLines: [] };
   const { backupCopiesLeft } = await import("../memory-backup-copies.js");
-  const backups = backupCopiesLeft(forgotten, place?.env), backupLines = backups.lines.map((line) => `  ${line}`);
-  if (place === undefined) return { ...files, kept: new Set([...files.kept, ...backups.kept]), lines: [...files.lines, ...backupLines], copyLines: [], backupLines };
+  const backups = backupCopiesLeft(forgotten, place?.env),
+    backupLines = backups.lines.map((line) => `  ${line}`);
+  if (place === undefined)
+    return {
+      ...files,
+      kept: new Set([...files.kept, ...backups.kept]),
+      lines: [...files.lines, ...backupLines],
+      copyLines: [],
+      backupLines,
+    };
   const { eraseBrainCopies } = await import("./forget-brain-copies.js");
   const copies = await eraseBrainCopies(forgotten, place);
   return {

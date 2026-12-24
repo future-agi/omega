@@ -167,7 +167,14 @@ describe("standing context (the pinned files of a chat)", () => {
       return compactedMessages!;
     };
     const request: Message = { role: "user", content: `${recalled}\n\nRead the ledgers.` };
-    const once = await compact([system, pin, ...conversation(4), turnContext, request, ...conversation(4)]);
+    const once = await compact([
+      system,
+      pin,
+      ...conversation(4),
+      turnContext,
+      request,
+      ...conversation(4),
+    ]);
     const twice = await compact([...once, ...conversation(4)]);
     for (const [round, messages] of [once, twice].entries()) {
       expect(messages.slice(0, 4).map(({ content }) => content)).toEqual([
@@ -212,7 +219,12 @@ describe("standing context (the pinned files of a chat)", () => {
         content: "",
         toolCalls: [{ id: name, name: "send_mail", arguments: { to: `${name}@shop.test` } }],
       },
-      { role: "tool", name: "send_mail", toolCallId: name, content: JSON.stringify({ sent: true }) },
+      {
+        role: "tool",
+        name: "send_mail",
+        toolCallId: name,
+        content: JSON.stringify({ sent: true }),
+      },
     ];
     const count = (messages: readonly Message[], part: string): number =>
       JSON.stringify(messages).split(part).length - 1;
@@ -222,7 +234,9 @@ describe("standing context (the pinned files of a chat)", () => {
       // The view that is sent has the same: nothing pinned is put back a second time.
       const { turnMessages } = await compacting.assemble({ turn: 2, anchor, messages });
       for (const rows of [messages, turnMessages]) {
-        expect(rows.filter((row) => row.metadata?.omegaSyntheticTurn === "pinned-context")).toEqual([pin]);
+        expect(rows.filter((row) => row.metadata?.omegaSyntheticTurn === "pinned-context")).toEqual(
+          [pin],
+        );
         expect(rows.findIndex((row) => row.content === PIN)).toBe(1);
         expect(count(rows, "[STEPS ALREADY DONE]")).toBe(1);
         expect(count(rows, "[PROGRESS SUMMARY")).toBe(1);

@@ -39,7 +39,13 @@ const composed = (
 const turn = (
   prompts: ChatTurnPrompts,
   spec: AgentSpec,
-  more: { detailed?: AgentSpec; note?: string; blocks?: string; historyLength?: number; keep?: boolean } = {},
+  more: {
+    detailed?: AgentSpec;
+    note?: string;
+    blocks?: string;
+    historyLength?: number;
+    keep?: boolean;
+  } = {},
 ) => prompts.next({ spec, keep: true, historyLength: 2, ...more });
 
 describe("the system prompt of a chat", () => {
@@ -143,7 +149,10 @@ describe("the system prompt of a chat", () => {
   it("leaves out the memory blocks of a turn with pinned files, so a changed block does not change it", () => {
     const prompts = new ChatTurnPrompts();
     const spec = composed();
-    const withBlocks = (text: string) => ({ ...spec, instructions: `${spec.instructions}\n\n${text}` });
+    const withBlocks = (text: string) => ({
+      ...spec,
+      instructions: `${spec.instructions}\n\n${text}`,
+    });
     const first = turn(prompts, withBlocks("BLOCK 1"), { blocks: "BLOCK 1", historyLength: 0 });
     const second = turn(prompts, withBlocks("BLOCK 2"), { blocks: "BLOCK 2", historyLength: 2 });
     expect(second.spec.instructions).toBe(first.spec.instructions);

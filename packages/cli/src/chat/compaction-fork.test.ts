@@ -659,7 +659,10 @@ describe("compaction cache fork: earlier messages the request left out", () => {
     // With the note, the row that says the answer was cut off is not sent; without one it is, and is looked for.
     const cutOff: Message = { role: "system", content: TURN_FAILED_CUT_OFF_MARKER };
     const next: Message = { role: "user", content: "go on" };
-    const answered: Message[] = [...LONG_HISTORY, { role: "assistant", content: "The first part." }];
+    const answered: Message[] = [
+      ...LONG_HISTORY,
+      { role: "assistant", content: "The first part." },
+    ];
     const stopped = [...answered, cutOff, note, next];
     expect(firstHeldMessage({ ...request, messages: modelHistory(stopped) }, stopped)).toBe(0);
     const bare = [...answered, cutOff, next];
