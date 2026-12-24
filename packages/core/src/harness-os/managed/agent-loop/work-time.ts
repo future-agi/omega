@@ -42,12 +42,12 @@ export function createPerTaskDeadline(
     );
   }
   const file = path.join(hostStateDir, ".omega", "agent-loop.work-time.v1.json");
-  // A monotonic clock: a corrected system clock or a sleeping machine is not working time.
+  // A monotonic clock: a corrected system clock is not working time, nor is a sleeping machine (but on macOS this clock goes on while it sleeps).
   const startedAt = performance.now();
   const saveEveryMs = Math.min(MAX_SAVE_EVERY_MS, Math.ceil(maxWallMs / 100));
   let earlierMs = readWorkedMs(file, task.id) ?? estimateWorkedMs(task, hostStateDir);
   const workedMs = (): number => earlierMs + (performance.now() - startedAt);
-  // While it runs, the time until the next save is counted ahead, so a killed server never loses any.
+  // While it runs, the time until the next save is counted ahead, so a killed server loses none, unless something blocked the process and kept this timer from running.
   if (!writeWorkedMs(file, task.id, workedMs() + saveEveryMs)) {
     // A total that cannot be saved would be forgotten at each stop: count from the task's creation.
     earlierMs = sinceCreationMs(task);

@@ -55,8 +55,8 @@ export interface AgentDefinitionBudgetLimit {
   readonly maxCostUsd?: number;
   readonly maxTokens?: number;
   /**
-   * Wall-clock ceiling in milliseconds. Under `perTask` it is a single run/task deadline; under
-   * `monthly` it is the deployed process lifetime enforced by the daemon watchdog.
+   * Wall-clock ceiling in milliseconds. Under `perTask` it is the time a task may work, without the time it is paused or
+   * waits; under `monthly` it is the deployed process lifetime enforced by the daemon watchdog.
    */
   readonly maxWallMs?: number;
   readonly maxSandboxCpuMs?: number;
