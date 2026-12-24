@@ -6845,7 +6845,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const injectedProvider = options.io.provider !== undefined;
         activeBackend = injectedProvider ? "injected" : rt.liveTerminalUx.backend;
         routeWitnessBackend = rt.requestedBackend ?? activeBackend;
-        activeProvider = injectedProvider ? rt.provider.id : rt.chatVendor ?? activeBackend; liveRoute = trackSessionRoute(rt, () => ({ provider: activeProvider, model }));
+        activeProvider = injectedProvider ? rt.provider.id : rt.chatVendor ?? (activeProviderId === "gateway" ? "gateway" : activeBackend); /* a gateway from the environment names no backend */ liveRoute = trackSessionRoute(rt, () => ({ provider: activeProvider, model }));
         activeCredentialVendor = injectedProvider ? "echo" : (rt.chatVendor ?? rt.resolvedCredentialVendor ?? activeBackend); if (rt.credentialHome !== undefined) savedKeyHomes.set(keyHomeId(activeCredentialVendor), rt.credentialHome); activeModelRoute = rt.modelRoute;
         activeProviderSource = !injectedProvider && rt.chatVendor !== undefined ? "connect" : "other"; if (activeProvider === "bedrock") h.onModelOptions(modelOptions()); // the first list was made before the route was known
         const activeRouteOption = modelOptions().find(

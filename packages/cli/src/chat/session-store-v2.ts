@@ -914,13 +914,13 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     return text;
   }
 
-  /** Remove record `id` when nothing was saved in it since it was created; every other record stays. */
+  /** Remove record `id` when it holds no message and nothing was saved in it since it was created; every other record stays. */
   async removeUnused(id: string): Promise<void> {
     await this.ensureReady();
     await withFileStoreLock(this.indexPath, STORE_NAME, async () => {
       const file = chatSessionRecordFileName(id);
       const record = await this.readRecordFile(file);
-      if (record?.id !== id || record.updatedAt !== record.createdAt) return;
+      if (record?.id !== id || record.updatedAt !== record.createdAt || indexedTranscript(record).length > 0) return;
       await rm(path.join(this.recordsDir, file), { force: true });
       await this.reconcileIndexLocked();
     });

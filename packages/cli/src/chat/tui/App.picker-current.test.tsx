@@ -147,6 +147,7 @@ describe("/model opens on the current vendor and model; Enter → Enter keeps it
     await submitSlashLine(stdin, lastFrame, "/model");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("select model"));
     expect(highlighted(lastFrame() ?? "")).toContain("OpenAI");
+    expect((lastFrame() ?? "").match(/[●○] \d+\. \S+/gu)?.[0]).toContain("1. OpenAI"); // the one in use is on top
     stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("OpenAI — pick a model"));
     expect(highlighted(lastFrame() ?? "")).toContain("gpt-4.1");

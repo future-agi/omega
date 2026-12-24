@@ -97,6 +97,23 @@ describe("chatSessionRecordFileName", () => {
 });
 
 describe("ChatSessionStoreV2 layout and record IO", () => {
+  it("takes back only a record nothing was saved in", async () => {
+    const store = new ChatSessionStoreV2(legacyPath, { notify });
+    const create = (sessionId: string, transcript: { role: "user"; content: string }[] = []) => store.create({
+      agent,
+      input: { input: "", sessionId, workspaceId: "proj-1" },
+      metadata: { chatSessionId: sessionId, transcript, projectId: "proj-1" }
+    });
+    const unused = await create("sess-unused");
+    const copied = await create("sess-copied", [{ role: "user", content: "kept words" }]); // as a fork or an import makes it
+    const named = await create("sess-named");
+    await vi.waitFor(() => expect(new Date().toISOString() > named.createdAt).toBe(true));
+    await store.update(named.id, { metadata: { ...named.metadata, chatSessionTitle: "a name" } });
+    for (const { id } of [unused, copied, named]) await store.removeUnused(id);
+    expect(await store.get(unused.id)).toBeUndefined();
+    expect((await store.list()).map(({ id }) => id).sort()).toEqual([copied.id, named.id].sort());
+  });
+
   it("deletes the record file, index row, and migrated legacy row", async () => {
     const store = new ChatSessionStoreV2(legacyPath, { notify });
     const record = await store.create({
