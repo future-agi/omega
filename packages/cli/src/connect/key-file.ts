@@ -81,7 +81,7 @@ export async function providerKeyFiles(
 ): Promise<readonly string[]> {
   const found: string[] = [];
   for (const name of providerKeyFileNames(providerId, aliases)) {
-    if ((await readProviderKeyFile(dir, name.slice(0, -".key".length))) !== undefined) found.push(path.join(dir, name));
+    if ((await readProviderKeyFile(dir, path.basename(name, ".key"))) !== undefined) found.push(path.join(dir, name));
   }
   return found;
 }

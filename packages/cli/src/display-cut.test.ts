@@ -2455,8 +2455,6 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ["swarm-worker.ts", "const masked = mask(whole ? text : withoutCutToken(text.slice(0, chars + edge)));", "masker-internal", 1, ["BC-493"]],
 // swarm-worker.ts:682: cuts `masked`, the text masked at swarm-worker.ts:681.
 ["swarm-worker.ts", "return { text: whole ? masked : masked.slice(0, Math.max(0, masked.length - edge)), whole };", "masked-before-cut", 1, ["BC-494"]],
-// providers/custom-provider-refs.ts:61: takes the provider's name in front of the first "/" or ":" of what was typed; nothing is shown cut.
-["providers/custom-provider-refs.ts", "const name = (at < 0 ? raw : raw.slice(0, at)).trim();", "not-display", 1, ["BC-503"]],
 // providers/custom-provider-refs.ts:273: names the first six models and counts them all; slices an array to whole items; no text is cut.
 ["providers/custom-provider-refs.ts", "const shown = def.models.slice(0, 6).join(\", \");", "not-display", 1, ["BC-504"]],
 // permission-yes.ts:71: takes the folder's half of a signature, to compare it; no text comes out.
