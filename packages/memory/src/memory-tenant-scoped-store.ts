@@ -259,7 +259,7 @@ export function createTenantScopedMemoryStore(store: MemoryStore, identity: Memo
         }
       }
       // The store may hand back the object it keeps (the in-memory and file stores do), so the caller gets a copy.
-      const written = await store.put(record, opts);
+      const putOfThisRecord = putOf.get(input); putOf.delete(input); const written = await (putOfThisRecord === undefined ? store.put(record, opts) : putOfThisRecord(record, opts));
       return copyAnswer(written, "record", () => written, true);
     },
     async search(query: MemoryQuery, selection?: Parameters<MemoryStore["search"]>[1]): Promise<MemorySearchResult[]> {
@@ -318,7 +318,7 @@ export function createTenantScopedMemoryStore(store: MemoryStore, identity: Memo
     const target = (await tenantViewLookupByIds(store, identity, [id])).find((record) => record.id === id);
     return target !== undefined ? deletable(target) : tombstoneOwned(store, identity, deletable, id);
   });
-  noteErasureViewOrg(view, ownField(identity, "orgId"), store); return registerMemoryErasedDigestBacking(exposeTenantFindLive(exposeTenantTombstones(registerMemoryErasedDigestBacking(view, store), store, identity, deletable), store, identity, tenancy, visible), store); // a receipt of the view is digested under the wrapped store's key; v3.7 (C1): the verify places an org-less erased record by the view's own organization
+  putThroughViewTogether(view, store); noteErasureViewOrg(view, ownField(identity, "orgId"), store); return registerMemoryErasedDigestBacking(exposeTenantFindLive(exposeTenantTombstones(registerMemoryErasedDigestBacking(view, store), store, identity, deletable), store, identity, tenancy, visible), store); // a receipt of the view is digested under the wrapped store's key; v3.7 (C1): the verify places an org-less erased record by the view's own organization
 }
 
 /**
@@ -519,4 +519,30 @@ async function tenantViewLookupByIds(
     return found.filter(refuseProxyRecord);
   }
   return await store.list(undefined, { identity });
+}
+
+// ---- a document's passages in one write of the store: at the end, so that no line above moves ----
+import { memoryPutsFor, registerMemoryPutMany } from "./stores/memory-put-many.js";
+
+type NewMemoryRecord = Parameters<MemoryStore["put"]>[0];
+/** For a record a view was given together with others: where the view's `put` sends it once it has checked it, in place of the store's `put`. */
+const putOf = new WeakMap<object, (...given: Parameters<MemoryStore["put"]>) => Promise<MemoryRecord>>();
+
+/** Gives the view's `put` its form for several records: each passes the view's own checks before the first one is stored. */
+function putThroughViewTogether(view: MemoryStore, store: MemoryStore): void {
+  const { put } = view;
+  registerMemoryPutMany(put, () => async (inputs) => {
+    const { calls, putMany } = memoryPutsFor(store, inputs.length); // asked at each call: the store's `put` may have been replaced since
+    const checked: NewMemoryRecord[] = [];
+    if (putMany !== undefined) {
+      for (const input of inputs) {
+        putOf.set(input, async (record) => { checked.push(record); return record as MemoryRecord; });
+        await put.call(view, input);
+      }
+      const saved = await putMany(checked);
+      if (saved !== undefined) return saved.map((written) => copyAnswer(written, "record", () => written, true));
+    }
+    for (const [at, input] of inputs.entries()) putOf.set(input, async (record, opts) => (await calls.next(checked[at] ?? record, opts)) as MemoryRecord);
+    return undefined;
+  });
 }
