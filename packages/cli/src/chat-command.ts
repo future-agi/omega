@@ -745,6 +745,7 @@ async function runChatCommand(
     for (const note of (saidLaunchNotes = preflight.notes)) (io.stderr ?? process.stderr).write(`omega chat: ${note}\n`);
     if (preflight.sandboxNetworkNotice !== undefined) (io.stderr ?? process.stderr).write(`omega chat: ${preflight.sandboxNetworkNotice}\n`);
     if (confinementNotice !== undefined) (io.stderr ?? process.stderr).write(`omega chat: ${confinementNotice}\n`);
+    if (preflight.sandboxNetworkError !== undefined) throw new Error(preflight.sandboxNetworkError); // the sandbox's own refusal, before an MCP server starts
   }
 
   // No look at other running chats here: scripts pass this point too.
@@ -899,6 +900,7 @@ async function runChatCommand(
     else (io.stderr ?? process.stderr).write(`omega: ${payerLine}\n`);
   }
   const managedStartup = launchPolicy.managed; for (const note of launchPolicy.notes) if (!saidLaunchNotes.includes(note)) (io.stderr ?? process.stderr).write(`omega chat: ${note}\n`); // a folder trusted in this start
+  if (launchPolicy.sandboxNetworkError !== undefined) throw new Error(launchPolicy.sandboxNetworkError);
   const envEffort = normalizeChatEffortMode((chatEnv.OMEGA_MODEL_EFFORT ?? "").trim());
   const operatorState = applyLaunchBrowserAutonomy(
     createChatOperatorState(

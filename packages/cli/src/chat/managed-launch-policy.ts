@@ -7,7 +7,11 @@
  */
 import { existsSync } from "node:fs";
 import { isIP } from "node:net";
-import type { ModelProvider, SandboxNetworkPolicy } from "@omega/core";
+import {
+  resolveSandboxNetworkConfinement,
+  type ModelProvider,
+  type SandboxNetworkPolicy,
+} from "@omega/core";
 import { loadGatewayAuth } from "../gateway-auth-store.js";
 import { loadChatConfig, projectChatConfigPath } from "./config.js";
 import {
@@ -29,17 +33,22 @@ import { launchRequestsFullAccess, type ChatPermissionMode } from "./operator-st
 import { chatProviderBackendId } from "./provider-catalog.js";
 import { requestedChatBackend } from "./requested-backend.js";
 import {
+  asksForOpenNetwork,
   hasProfileOnceTrusted,
+  NETWORK_VALUES,
   profileCheckTexts,
+  quotedValue,
   type ProfileCheckTexts,
   type SetElsewhere,
 } from "./permission-profile-check.js";
 import { resolvePermissionProfile, type PermissionProfile } from "./permission-profiles.js";
+import { printableLine } from "./terminal-text-sanitizer.js";
 import {
   CHAT_SANDBOX_EGRESS_ALLOWLIST_ENV_VAR,
   CHAT_SANDBOX_NETWORK_ENV_VAR,
   resolveChatSandboxEgressAllowlist,
   resolveChatShellConfinement,
+  resolveEffectiveChatNetworkFields,
   type ChatSandboxPolicyOptions,
 } from "./sandbox-policy.js";
 
@@ -91,6 +100,8 @@ export type ManagedLaunchEvaluationResult =
       readonly sandboxPolicyOptions: ChatSandboxPolicyOptions;
       /** One line where two network rules of the launch disagree: which one is used, and whose it is. */
       readonly sandboxNetworkNotice?: string;
+      /** Why the sandbox will refuse the network or its list of hosts, which ends the start. Known before anything runs. */
+      readonly sandboxNetworkError?: string;
       readonly requestedMode?: ChatPermissionMode;
       /** What the start asked for that has no effect, one sentence each; the chat runs. */
       readonly notes: readonly string[];
@@ -170,7 +181,7 @@ function resolveLaunchNetwork(input: {
   readonly typedProfile: boolean;
   readonly managed: ManagedSettings["sandbox"];
   readonly env: NodeJS.ProcessEnv;
-}): { readonly rule: LaunchNetworkRule; readonly notice?: string } {
+}): { readonly rule: LaunchNetworkRule; readonly notice?: string; readonly isClash?: boolean } {
   const { network, hosts, profile, managed } = input;
   const managedNetwork = managed === undefined ? undefined : ownField(managed, "network");
   const owner = profile === undefined ? undefined : profileRuleOwner(profile, input.typedProfile);
@@ -210,7 +221,7 @@ function resolveLaunchNetwork(input: {
     const rule = launchNetworkRule(managedNetwork, managedNetwork === "egress" ? allowedHosts : hosts);
     const hostList = managedNetwork === "egress" ? undefined : hostListSource(managed, hosts, input.env);
     if (hostList !== undefined) {
-      return { rule, notice: `the network that managed settings set for the sandbox (${networkRuleWords({ network: managedNetwork })}) does not go together with the list of hosts in ${hostList}. To start with that network, remove the list.` };
+      return { rule, notice: `the network that managed settings set for the sandbox (${networkRuleWords({ network: managedNetwork })}) does not go together with the list of hosts in ${hostList}. To start with that network, remove the list.`, isClash: true };
     }
     const managedStays = (other: string) => `${other} is not used: managed settings set the network of the sandbox to ${networkRuleWords(launchNetworkRule(managedNetwork, managedHosts))}.`;
     if (network !== undefined && network !== managedNetwork) return withLine(rule, managedStays(typed));
@@ -225,7 +236,7 @@ function resolveLaunchNetwork(input: {
   if (network === undefined) return withLine(rule);
   const hostList = network === "egress" ? undefined : hostListSource(managed, hosts, input.env);
   if (hostList !== undefined) {
-    return { rule, notice: `${typed} does not go together with the list of hosts in ${hostList}. Use --sandbox-network allowlist, or remove the list.` };
+    return { rule, notice: `${typed} does not go together with the list of hosts in ${hostList}. Use --sandbox-network allowlist, or remove the list.`, isClash: true };
   }
   return withLine(rule, profileNetwork === undefined || profileNetwork === network ? undefined : `${typed} is used instead of ${ofProfile}.`);
 }
@@ -367,7 +378,8 @@ export function evaluateChatManagedLaunchPolicy(
     requestedProfileName !== undefined &&
     hasProfileOnceTrusted(requestedProfileName, input.workspaceRoot, input.env);
   let profile: PermissionProfile | undefined;
-  const notes: string[] = [];
+  // A mistake that stops nothing: the rest of the file applies, and this part does not.
+  const notes: string[] = managed.errors.map((error) => `managed settings: ${error}`);
   if (requestedProfileName !== undefined && requestedProfileName.length > 0) {
     const resolvedProfile = resolvePermissionProfile(
       requestedProfileName,
@@ -444,6 +456,21 @@ export function evaluateChatManagedLaunchPolicy(
     ...launchNetwork.rule,
     ...(profile?.confineShell !== undefined ? { confineShell: profile.confineShell } : {}),
   };
+  const variable: ReturnType<typeof checkNetworkVariable> = isDecidedLater
+    ? {}
+    : checkNetworkVariable(sandboxPolicyOptions, input.env);
+  if (variable.refusal !== undefined)
+    return { ok: false, blockedByManagedSettings: false, reason: variable.refusal };
+  if (variable.note !== undefined) notes.push(variable.note);
+  const sandboxNetworkError = isDecidedLater
+    ? undefined
+    : sandboxNetworkErrorOf(sandboxPolicyOptions, {
+        isExplained: launchNetwork.isClash === true,
+        hosts: parsedEgressAllowlist ?? [],
+        profile,
+        typedProfile: launchArgValue(input.args, "--permission-profile") !== undefined,
+        managed: managed.settings.sandbox,
+      });
 
   return {
     ok: true,
@@ -452,6 +479,7 @@ export function evaluateChatManagedLaunchPolicy(
     sandboxPolicyOptions,
     // The name and the hosts of a profile come from a file of the project: no control character of theirs reaches the terminal.
     ...(launchNetwork.notice !== undefined ? { sandboxNetworkNotice: regExpReplace(launchNetwork.notice, /[\p{C}\p{Zl}\p{Zp}]/gu, "?") } : {}),
+    ...(sandboxNetworkError !== undefined ? { sandboxNetworkError } : {}),
     ...(requestedMode !== undefined ? { requestedMode } : {}),
     notes,
   };
@@ -473,4 +501,75 @@ function shortNameIsAllowed(
   return sent.some(
     (model) => model !== name && checkManagedModelPolicy(settings, model, backend, name).allowed,
   );
+}
+
+/**
+ * A value of the variable that is none of the known names. It used to mean a full network without a word: one that asks
+ * for an open network keeps that, with a note, and any other may have been meant to limit it.
+ */
+function checkNetworkVariable(
+  options: ChatSandboxPolicyOptions,
+  env: NodeJS.ProcessEnv,
+): { readonly refusal?: string; readonly note?: string } {
+  const typed = env[CHAT_SANDBOX_NETWORK_ENV_VAR]?.trim() ?? "";
+  if (typed === "" || normalizeSandboxNetworkPolicy(typed) !== undefined) return {};
+  const isNot = `${CHAT_SANDBOX_NETWORK_ENV_VAR} is not ${NETWORK_VALUES}, but ${quotedValue(typed)}`;
+  if (resolveEffectiveChatNetworkFields(options).network !== undefined)
+    return { note: `${isNot}. It has no effect, because the network is set elsewhere.` };
+  return asksForOpenNetwork(typed)
+    ? { note: `${isNot}. The network is full; write ${CHAT_SANDBOX_NETWORK_ENV_VAR}=full.` }
+    : { refusal: `${isNot}, so the network would not be limited. Correct it, or unset it.` };
+}
+
+/**
+ * The words with which the sandbox refuses the network of a start, and a way out. The sandbox says it when it is built,
+ * but by then the session's MCP servers run, and the process does not end. `isExplained`: the line about the two rules
+ * names the way out.
+ */
+function sandboxNetworkErrorOf(
+  options: ChatSandboxPolicyOptions,
+  from: {
+    readonly isExplained: boolean;
+    /** The hosts typed. A profile of others may have replaced them. */
+    readonly hosts: readonly string[];
+    readonly profile: PermissionProfile | undefined;
+    readonly typedProfile: boolean;
+    readonly managed: ManagedSettings["sandbox"];
+  },
+): string | undefined {
+  const { network, egressAllowlist = [] } = resolveEffectiveChatNetworkFields(options);
+  try {
+    // The words are checked, and no program of the host is looked for: the sandbox does that.
+    resolveSandboxNetworkConfinement({
+      ...(network !== undefined ? { network } : {}),
+      egressAllowlist,
+      platform: "win32",
+    });
+    return undefined;
+  } catch (error) {
+    const said = printableLine(error instanceof Error ? error.message : String(error));
+    if (from.isExplained) return said;
+    const isManagedNetwork = from.managed !== undefined && Object.hasOwn(from.managed, "network");
+    const isManagedList = from.managed?.egressAllowlist !== undefined;
+    const source = isManagedList
+      ? "managed settings (sandbox.egressAllowlist)"
+      : egressAllowlist.every((host) => from.hosts.includes(host))
+        ? "--sandbox-egress-allowlist"
+        : (from.profile?.egressAllowlist?.length ?? 0) > 0
+          ? `the permission profile "${from.profile?.name}"`
+          : CHAT_SANDBOX_EGRESS_ALLOWLIST_ENV_VAR;
+    // The option does not lift the network of a profile of others, so it is no way out of that one.
+    const isOfOthers =
+      from.profile !== undefined &&
+      ownField(from.profile, "sandboxNetwork") === network &&
+      profileRuleOwner(from.profile, from.typedProfile) !== undefined;
+    if (network !== "egress")
+      return `${said} It is the list of hosts in ${source}. ${isOfOthers && network === "none" ? "Remove" : "Use --sandbox-network allowlist, or remove"} the list.`;
+    if (egressAllowlist.length > 0) return `${said} Correct it in ${source}.`;
+    const hosts = isManagedList
+      ? "Add hosts to sandbox.egressAllowlist in the managed settings"
+      : "Add --sandbox-egress-allowlist <host,host>";
+    if (isManagedNetwork) return `${said} ${hosts}.`;
+    return `${said} ${hosts}, or use --sandbox-network off${isOfOthers ? "" : " or full"}.`;
+  }
 }

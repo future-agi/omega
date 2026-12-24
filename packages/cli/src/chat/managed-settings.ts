@@ -400,6 +400,7 @@ export function parseManagedSettingsObject(raw: unknown): {
         : undefined;
     const confineMcp = readBool(rawSandbox, "confineMcp"), disableAllowRead = readBool(rawSandbox, "disableAllowRead");
     const network = normalizeSandboxNetworkPolicy(readString(rawSandbox, "network"));
+    if (network === undefined && ownField(rawSandbox, "network") !== undefined) errors.push(`sandbox.network ${UNKNOWN_NETWORK}`);
     const egressAllowlist = readStringArray(rawSandbox, "egressAllowlist");
     sandbox = {
       ...(confineShell !== undefined ? { confineShell } : {}),
@@ -437,6 +438,7 @@ export function parseManagedSettingsObject(raw: unknown): {
       }
       const description = readString(entry, "description");
       const sandboxNetwork = normalizeSandboxNetworkPolicy(readString(entry, "sandboxNetwork"));
+      if (sandboxNetwork === undefined && ownField(entry, "sandboxNetwork") !== undefined) errors.push(`sandboxNetwork of the permission profile "${key}" ${UNKNOWN_NETWORK}`);
       const egressAllowlist = readStringArray(entry, "egressAllowlist");
       const profileTools = normalizeToolPolicy(ownField(entry, "tools"));
       map[key] = {
@@ -1641,3 +1643,5 @@ function readRegularFile(filePath: string, mustBeRootOwned: boolean): string {
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { readTextFileSync } from "../json-file.js";
+/** What is said of a network value in the managed settings that is none of the known names. It is not used, as before. */
+const UNKNOWN_NETWORK = "is not full, allowlist (or egress) or off (or none), so it has no effect";

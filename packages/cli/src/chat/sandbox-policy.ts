@@ -542,7 +542,7 @@ export function resolveEffectiveChatShellConfinement(options: ChatSandboxPolicyO
   return options.confineShell ?? resolveChatShellConfinement(env);
 }
 
-function resolveEffectiveChatNetworkFields(
+export function resolveEffectiveChatNetworkFields(
   options: ChatSandboxPolicyOptions
 ): Partial<Pick<LocalSandboxPolicy, "network" | "egressAllowlist">> {
   const env = options.env ?? process.env;
