@@ -249,8 +249,8 @@ export class RuntimeForaging {
       // No judge ⇒ preserve backend order at neutral scent (still a valid information diet).
       return results.map((r) => ({ title: r.title, url: r.url, snippet: r.snippet, scent: 0.5 }));
     }
-    const scored: ForageFinding[] = [];
-    for (const r of results) {
+    // Up to OMEGA_FAN_OUT_DEFAULT_CONCURRENCY judge calls at once. Verdicts come back in backend order, so ties keep it.
+    const judged = await mapWithConcurrency(results, OMEGA_FAN_OUT_DEFAULT_CONCURRENCY, async (r): Promise<ForageFinding | undefined> => {
       let similarity = 0;
       let informationValue = 0;
       let reliability = 0;
@@ -264,16 +264,16 @@ export class RuntimeForaging {
         recommendation = j.recommendation;
       } catch {
         // Fail-soft: an unjudgeable result is dropped (treated as reject).
-        continue;
+        return undefined;
       }
       if (recommendation === "reject") {
-        continue; // information diet — do not pursue low-scent patches
+        return undefined; // information diet — do not pursue low-scent patches
       }
       const scent = ((similarity + informationValue) / 2) * reliability;
-      scored.push({ title: r.title, url: r.url, snippet: r.snippet, scent });
-    }
-    scored.sort((a, b) => b.scent - a.scent);
-    return scored;
+      return { title: r.title, url: r.url, snippet: r.snippet, scent };
+    });
+    const scored = judged.filter((finding): finding is ForageFinding => finding !== undefined);
+    return scored.sort((a, b) => b.scent - a.scent);
   }
 }
 
@@ -290,3 +290,7 @@ function renderResearchHint(query: string, findings: readonly ForageFinding[], t
   }
   return lines.join("\n");
 }
+
+// Declared last so the lines above keep their numbers (docs cite them).
+import { mapWithConcurrency } from "./elastic-society.js";
+import { OMEGA_FAN_OUT_DEFAULT_CONCURRENCY } from "./fan-out-limits.js";

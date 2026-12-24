@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ModelProvider, ModelRequest } from "@omega/core";
 import { resolveConnectBackend } from "./backend.js";
 import { forgetLocalServerProbes } from "./local-server-probe.js";
+import { withOllamaContextWindow } from "./ollama-context.js";
 import { OmegaConnectStore } from "./store.js";
 
 /** An Ollama stand-in on 127.0.0.1: it loads a model with its own window unless a request names one, as Ollama does. */
@@ -323,5 +324,38 @@ describe("the model a local server answers with when nobody named one", () => {
     expect(await model({ OMEGA_OLLAMA_MODEL: "talker:1b" }, host)).toBe("talker:1b");
     expect(await model({}, "127.0.0.1:9")).toBe("llama3.3");
     expect(state.asked).toEqual(["/api/tags"]);
+  });
+});
+
+describe("the server's own root, read from the OpenAI-compatible address", () => {
+  const compatible = {
+    id: "worker:3b",
+    generate: async () => ({ content: "compatible 4096" }),
+  } as unknown as ModelProvider;
+
+  it("drops the slashes at the end and then /v1", async () => {
+    const { state, host } = await ollama({});
+    const model = withOllamaContextWindow(compatible, {
+      model: "worker:3b",
+      baseUrl: `http://${host}/v1///`,
+    });
+    expect((await model.generate(hello())).content).toBe("native 32768");
+    expect(state.asked).toEqual([
+      "/api/show",
+      "/api/ps",
+      "/api/generate",
+      "/api/ps",
+      "/api/generate 32768",
+      "/api/chat 32768",
+    ]);
+  });
+
+  it("reads a long run of slashes inside the address in time linear in its length", () => {
+    const started = performance.now();
+    withOllamaContextWindow(compatible, {
+      model: "worker:3b",
+      baseUrl: `http://127.0.0.1:9${"/".repeat(120_000)}x`,
+    });
+    expect(performance.now() - started).toBeLessThan(1_000);
   });
 });

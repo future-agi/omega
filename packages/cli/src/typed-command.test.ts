@@ -212,4 +212,36 @@ describe("the next step after an unknown command", () => {
       expect(error).not.toContain(key);
     }
   });
+
+  it("takes a file for an agent file when its own name holds agent and it ends in .json, in any case", () => {
+    const hint = (word: string): string | undefined => typedWordHint(word, [], () => undefined, {});
+    const runs = (spec: string): string => `To run an agent file, type: omega run --spec ${spec}`;
+    expect(hint("my-agent.json")).toBe(runs("my-agent.json"));
+    expect(hint("agent.json")).toBe(runs("agent.json"));
+    expect(hint("Agents/MyAgent.JSON")).toBe(runs("Agents/MyAgent.JSON"));
+    expect(hint("notes/AGENTS.Json")).toBe(runs("notes/AGENTS.Json"));
+    expect(hint("agent/my-agent.json")).toBe(runs("agent/my-agent.json"));
+    // The long s (U+017F) is an s to a case-blind match.
+    expect(hint("agent.j\u017fon")).toBe(runs('"agent.j\u017fon"'));
+    for (const word of [
+      "x.json",
+      "agent/notes.json",
+      "agent\\notes.json",
+      "agent.json.bak",
+      "agentjson",
+      "gent.json",
+      "agent.jso",
+    ])
+      expect(hint(word), word).toBeUndefined();
+  });
+
+  it("reads a long word in time linear in its length", () => {
+    const hint = (word: string): string | undefined => typedWordHint(word, [], () => undefined, {});
+    const started = performance.now();
+    expect(hint(`${"agent".repeat(50_000)}.jso`)).toBeUndefined();
+    expect(hint(`${"agent".repeat(50_000)}.json`)).toMatch(
+      /^To run an agent file, type: omega run --spec agent/u,
+    );
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
 });
