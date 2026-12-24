@@ -26,12 +26,14 @@ const request = (text: string): ModelRequest => ({ agent: AGENT, messages: [{ ro
 function model(usage: ModelUsage | undefined, extra: Partial<ModelProvider> = {}) {
   const calls: ModelRequest[] = [];
   const answered: ModelRequest[] = [];
+  /** How many calls had come when each answer was given. */
+  const callsAtAnswer: number[] = [];
   const provider: ModelProvider = {
     id: "scripted-model",
     supports: ["text"],
     async generate(call: ModelRequest): Promise<ModelResponse> {
       calls.push(call);
-      const answer = (): ModelResponse => { answered.push(call); return { content: "an answer", ...(usage !== undefined ? { usage } : {}) }; };
+      const answer = (): ModelResponse => { answered.push(call); callsAtAnswer.push(calls.length); return { content: "an answer", ...(usage !== undefined ? { usage } : {}) }; };
       const afterMs = (call.metadata?.["afterMs"] as number | undefined) ?? 0;
       if (afterMs === 0) return answer();
       return await new Promise((resolve, reject) => {
@@ -41,7 +43,7 @@ function model(usage: ModelUsage | undefined, extra: Partial<ModelProvider> = {}
     },
     ...extra
   };
-  return { provider, calls, answered };
+  return { provider, calls, answered, callsAtAnswer };
 }
 
 const held = (text: string, afterMs: number): ModelRequest => ({ ...request(text), metadata: { afterMs } });
@@ -349,9 +351,8 @@ describe("a call that finds no room beside the calls in flight", () => {
       Object.defineProperty(scripted.provider, tierKey, { value: () => tier });
       const wrapped = createSocietyRunBudget({ costUsd: 2.5 * usd() }, "gpt-6-luna").wrap(scripted.provider);
       const calls = [wrapped.generate(call("a")), wrapped.generate(call("b"))];
-      await new Promise((resolve) => setTimeout(resolve, 1));
-      expect(scripted.calls).toHaveLength(together);
       await Promise.all(calls);
+      expect(scripted.callsAtAnswer[0]).toBe(together);
       expect(scripted.calls).toHaveLength(2);
     }
   });
@@ -364,9 +365,8 @@ describe("a call that finds no room beside the calls in flight", () => {
       const wrapped = createSocietyRunBudget({ costUsd: (2.5 * 270_000 * 0.1) / 1e6 }, "gpt-6-luna").wrap(scripted.provider);
       const call = (): ModelRequest => ({ ...held("x".repeat(tokens * 4), 5), maxOutputTokens: 1 });
       const calls = [wrapped.generate(call()), wrapped.generate(call())];
-      await new Promise((resolve) => setTimeout(resolve, 1));
-      expect(scripted.calls).toHaveLength(together);
       await Promise.all(calls);
+      expect(scripted.callsAtAnswer[0]).toBe(together);
     }
   });
 
