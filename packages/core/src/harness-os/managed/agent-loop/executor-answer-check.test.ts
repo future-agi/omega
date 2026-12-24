@@ -44,7 +44,7 @@ const FAILING_CHECK_AND_PHRASE = JSON.stringify({
   ...JSON.parse(FAILING_CHECK),
   requiredMechanisms: ["the posted timetable"],
 });
-/** A program's own settings that name no `exhaustion`: a hard gate, also when a missing copy may abstain. */
+/** A program's own settings that name no `exhaustion`: the task fails when its check fails, or cannot be written or run. */
 const GATE = {
   mode: "executed_spec",
   maxRetries: 3,

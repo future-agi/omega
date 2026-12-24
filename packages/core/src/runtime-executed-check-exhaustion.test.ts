@@ -9,7 +9,7 @@ import {
 import { SandboxExecutedVerificationInconclusiveError } from "./types.js";
 import type { AgentSpec, ModelProvider, Sandbox, SandboxCommandResult } from "./index.js";
 
-// `exhaustion` of the executed_spec form: the default is the hard gate it always was, and
+// `exhaustion` of the executed_spec form: the default works as it always did, and
 // `deliver_refuted` returns the answer with what the checks found.
 
 const agent: AgentSpec = {

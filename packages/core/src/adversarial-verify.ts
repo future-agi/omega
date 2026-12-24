@@ -582,7 +582,7 @@ export function createModelAdversarialVerifier(options: ModelAdversarialVerifier
  * What a run does when every permitted repair was still refuted.
  *
  * - `fail_closed` (the default for a verifier of `kind: "executed"`): throw {@link AdversarialVerificationExhaustedError};
- *   the answer is discarded. Right for a release or benchmark posture, where an unconfirmed answer must not count.
+ *   the answer is discarded. Right for a release or benchmark posture, where a refuted answer must not count. It does not stop an answer whose check failed to run: that takes `onError: "block"` too.
  * - `deliver_refuted` (the default for every other verifier): finish with the final answer and a `refuted` receipt whose `claim` a surface
  *   shows beside it. For an interactive surface, where the work (a file edit, a command) has usually
  *   already happened: failing the turn would hide completed work behind "Message failed" while
@@ -679,7 +679,7 @@ export interface ExecutedSpecAdversarialVerifyRuntimeOptions {
    * What happens when the checks cannot be extracted or run: `"accept"` lets the answer through, and
    * `"block"` refuses it.
    *
-   * `"accept"` fails open, so use `"block"` wherever an unchecked answer must not pass.
+   * `"accept"` fails open. `"block"` stops such an answer only under `exhaustion: "fail_closed"`; `"deliver_refuted"` returns it.
    *
    * @default "accept"
    */
