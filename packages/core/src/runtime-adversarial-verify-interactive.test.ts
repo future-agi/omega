@@ -339,13 +339,11 @@ describe("runtime adversarial verify — interactive delivery", () => {
     const rateLimited = new Error("429 Too Many Requests");
     const cases: readonly { name: string; replies: readonly (string | Error)[]; status: "refuted" | "abstained" }[] = [
       { name: "refused twice", replies: [wrong, wrong], status: "refuted" },
-      { name: "rate limited twice", replies: [rateLimited, rateLimited], status: "abstained" },
       { name: "refused, then unavailable", replies: [wrong, rateLimited], status: "abstained" },
-      { name: "refused, then an empty reply", replies: [wrong, ""], status: "abstained" },
-      { name: "unavailable, then refused", replies: [rateLimited, wrong], status: "refuted" }
+      { name: "refused, then an empty reply", replies: [wrong, ""], status: "abstained" }
     ];
 
-    /** Two rounds that each write the source file. While the second runs, the person saves an edit, a new file and a deletion. */
+    /** Up to two rounds that each write the source file. While the second runs, the person saves an edit, a new file and a deletion. */
     async function runTwoRounds(replies: readonly (string | Error)[], personSaves: boolean) {
       const workspace = mkdtempSync(path.join(tmpdir(), "omega-interactive-repair-"));
       const at = (name: string): string => path.join(workspace, name);
@@ -408,6 +406,17 @@ describe("runtime adversarial verify — interactive delivery", () => {
       expect(run.files).toEqual({ "src/range.ts": "second edit", "notes.md": "# Notes\n", "old.md": "old\n" });
       expect(run.checks).toBe(2);
       expect(run.output.metadata.adversarialVerification).toMatchObject({ status, retries: 1 });
+      expect(run.exhausted).toHaveLength(1);
+      expect(run.exhausted[0]).not.toHaveProperty("rolledBackCheckpointId");
+      expect(run.rollbacks).toBe(0);
+    });
+
+    // A first check that could not be done asks for no repair round, so the answer comes with its first edit.
+    it("keeps the first edit: unavailable at the first check", async () => {
+      const run = await runTwoRounds([rateLimited], false);
+      expect(run.files).toEqual({ "src/range.ts": "first edit", "notes.md": "# Notes\n", "old.md": "old\n" });
+      expect(run.checks).toBe(1);
+      expect(run.output.metadata.adversarialVerification).toMatchObject({ status: "abstained", retries: 0 });
       expect(run.exhausted).toHaveLength(1);
       expect(run.exhausted[0]).not.toHaveProperty("rolledBackCheckpointId");
       expect(run.rollbacks).toBe(0);
