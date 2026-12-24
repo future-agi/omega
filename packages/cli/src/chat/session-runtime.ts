@@ -34,6 +34,7 @@ import type { ChatCommandIo, ChatResumeRecord, ChatStartupNoticeRecord } from ".
 import {
   latestAssistantMessageText,
   resolveChatUserId,
+  readProjectId,
   resolveProjectId
 } from "./agent-runtime.js";
 
@@ -160,7 +161,7 @@ function withIncognitoSessionWrites(store: DurableRunStore, isIncognito: () => b
 
 export async function createChatSessionRuntime(options: ChatSessionRuntimeOptions): Promise<ChatSessionRuntime> {
   const sessionId = valueAfter(options.args, "--session") ?? createPrefixedIdentifier("chat");
-  const projectId = resolveProjectId(options.args, options.workspaceRoot);
+  const projectId = (options.incognito === true ? readProjectId : resolveProjectId)(options.args, options.workspaceRoot);
   const userId = resolveChatUserId(options.args);
   const backingSessionStore: DurableRunStore = options.incognito === true
     ? new InMemoryDurableRunStore()

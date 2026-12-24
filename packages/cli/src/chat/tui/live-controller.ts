@@ -148,6 +148,7 @@ import {
   resolveMemoryStorePath,
   resolveChatMemoryProfile,
   resolveChatUserId,
+  readProjectId,
   resolveProjectId,
   CHAT_AGENT_ID,
   type ChatOperatingEnvironment,
@@ -4737,7 +4738,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const records = options.io.sessionStore !== undefined
         ? await options.io.sessionStore.list()
         : await peekChatSessions(options.args, options.workspaceRoot, options.io.env ?? process.env);
-      const projectId = resolveProjectId(options.args, options.workspaceRoot);
+      const projectId = readProjectId(options.args, options.workspaceRoot);
       const uid = resolveChatUserId(options.args);
       return chatSessionSummaries(records, projectId, "", uid);
     } catch {
@@ -7125,7 +7126,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         memoryStore = memory;
         // The workspace id used for BOTH the turn's memory recall AND the `remember` tool's writes — they MUST
         // match or remembered facts won't be recalled. Same resolver the session runtime uses → consistent.
-        workspaceId = resolveProjectId(options.args, options.workspaceRoot);
+        workspaceId = (incognito ? readProjectId : resolveProjectId)(options.args, options.workspaceRoot);
         userId = resolveChatUserId(options.args);
         const operatorState = createChatOperatorState(rt.config.terminalPreferences);
         if (activeTuiProfileCache !== undefined) {

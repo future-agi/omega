@@ -183,7 +183,7 @@ import {
   chatMemberBaseAgentSpec,
   resolveMemoryStorePath,
   resolveChatUserId,
-  resolveProjectId,
+  readProjectId, resolveProjectId,
   type ChatOperatingEnvironment
 } from "./chat/agent-runtime.js";
 import { localeReplyInstruction, resolveOmegaReplyLocale } from "./chat/locale.js";
@@ -1324,7 +1324,7 @@ async function runChatCommand(
   sharedSocietyBrain = incognito
     ? undefined
     : withChatUserBrain(openSocietyBrain(args, { workspaceRoot, env: io.env ?? process.env }), resolveChatUserId(args));
-  const toolWorkspaceId = resolveProjectId(args, workspaceRoot);
+  const toolWorkspaceId = (incognito ? readProjectId : resolveProjectId)(args, workspaceRoot);
   // the one resolved `--user` value for every run, tool and session call of this chat.
   const userId = resolveChatUserId(args);
   // Keep the trigger identity separate from the executing agent identity for audit consumers.
@@ -3998,7 +3998,7 @@ async function resolveContinueSessionArgs(
 async function continueSessionSummaries(args: readonly string[], io: ChatCommandIo, onUnreadable?: () => void): Promise<ReturnType<typeof chatSessionSummaries>> {
   const workspaceRoot = path.resolve(io.workspace ?? valueAfter(args, "--workspace") ?? process.cwd());
   const records = io.sessionStore !== undefined ? await io.sessionStore.list() : await peekChatSessions(args, workspaceRoot, io.env ?? process.env, onUnreadable);
-  return chatSessionSummaries(records, resolveProjectId(args, workspaceRoot), "", resolveChatUserId(args));
+  return chatSessionSummaries(records, readProjectId(args, workspaceRoot), "", resolveChatUserId(args));
 }
 
 /**

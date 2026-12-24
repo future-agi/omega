@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -25,12 +25,13 @@ import {
   latestAssistantMessageText,
   nthLatestAssistantMessageText,
   resolveMemoryStorePath,
+  readProjectId,
   resolveProjectId
 } from "./agent-runtime.js";
 import { chatMemberBaseAgentSpec } from "./agent-runtime.js";
 import { buildToolCapableSocietyMemberAgent, memberSafeTools } from "../society/tool-member-runner.js";
 import { resolveChatForgedToolStorePath } from "./chat-forge-wiring.js";
-import { resolveSessionStorePath } from "./session-controls.js";
+import { openChatSessionStore, resolveSessionStorePath } from "./session-controls.js";
 import { resolveChatToolSurface } from "./tool-surface.js";
 import { createChatVisualizationTool } from "./viz-tool.js";
 
@@ -460,6 +461,68 @@ describe("chat agent runtime helpers", () => {
 
       expect(resolveProjectId([], after)).toBe("legacy-project");
       expect(readFileSync(path.join(after, ".omega", "workspace-id"), "utf8").trim()).toBe("legacy-project");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("adopts the name of a folder renamed before the update from the sessions saved there", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-renamed-workspace-"));
+    const env = { HOME: path.join(root, "home") };
+    const save = async (folder: string, projectId: string): Promise<void> => {
+      const store = openChatSessionStore([], folder, { notify: () => {} }, env);
+      await store.create({
+        agent: { id: "omega-chat", name: "Omega", instructions: "test", model: "fixture", sandbox: { mode: "none" } },
+        input: { input: "", sessionId: "s1", workspaceId: projectId },
+        metadata: { chatSessionId: "s1", projectId, transcript: [] }
+      });
+      await store.list();
+    };
+    const renamed = async (name: string, ...projects: string[]): Promise<string> => {
+      mkdirSync(path.join(root, name));
+      for (const project of projects) await save(path.join(root, name), project);
+      renameSync(path.join(root, name), path.join(root, `${name}-new`));
+      return path.join(root, `${name}-new`);
+    };
+    try {
+      const folder = await renamed("w", "w");
+      expect(readdirSync(path.join(folder, ".omega"))).not.toContain("workspace-id");
+      expect([readProjectId([], folder), resolveProjectId([], folder)]).toEqual(["w", "w"]);
+      // Two names, or one the store masked: none of them is known to be the folder's.
+      expect(resolveProjectId([], await renamed("two", "two", "other"))).toBe("two-new");
+      expect(resolveProjectId([], await renamed("masked", "[redacted]"))).toBe("masked-new");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("never takes the name a --project gave for the name of the folder", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-chosen-project-"));
+    const sessions = (projectId: string): void =>
+      writeFileSync(path.join(root, ".omega", "chat-sessions.json"), JSON.stringify([{ input: {}, metadata: { projectId } }]));
+    try {
+      mkdirSync(path.join(root, ".omega"));
+      sessions("chosen");
+      expect(resolveProjectId(["--project", "chosen"], root)).toBe("chosen");
+      expect(resolveProjectId([], root)).toBe(path.basename(root));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("reads the project id of a folder without writing there", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-read-workspace-id-"));
+    try {
+      expect([readProjectId([], root), readdirSync(root)]).toEqual([path.basename(root), []]);
+
+      const omega = path.join(root, ".omega");
+      mkdirSync(omega);
+      writeFileSync(path.join(omega, "chat-sessions.json"), JSON.stringify([{ input: {}, metadata: { projectId: "legacy-project" } }]));
+      expect([readProjectId([], root), readdirSync(omega)]).toEqual(["legacy-project", ["chat-sessions.json"]]);
+
+      writeFileSync(path.join(omega, "workspace-id"), "the-saved-id\n");
+      expect(readProjectId([], root)).toBe("the-saved-id");
+      expect(resolveProjectId([], root)).toBe("the-saved-id");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

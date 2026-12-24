@@ -1072,11 +1072,18 @@ export { resolveMemoryStorePath } from "./memory-store-path.js";
 
 const WORKSPACE_ID_FILE = "workspace-id";
 
+/** The project id of a chat that starts, or of sessions that are saved: the folder's id is written to `.omega/workspace-id`. */
 export function resolveProjectId(args: readonly string[], workspaceRoot: string): string {
+  return projectIdOf(args, workspaceRoot, true);
+}
+
+/** The same id for a command that only looks something up, and for an incognito chat: nothing is written. */
+export function readProjectId(args: readonly string[], workspaceRoot: string): string {
+  return projectIdOf(args, workspaceRoot, false);
+}
+
+function projectIdOf(args: readonly string[], workspaceRoot: string, save: boolean): string {
   const override = valueAfter(args, "--project") ?? valueAfter(args, "--workspace-id");
-  if (override !== undefined && override.length > 0) {
-    return override;
-  }
   const resolvedRoot = path.resolve(workspaceRoot);
   const base = path.basename(resolvedRoot) || "default-project";
   // Workspace-local stores are already isolated by directory. Persisting the historical basename
@@ -1084,14 +1091,19 @@ export function resolveProjectId(args: readonly string[], workspaceRoot: string)
   // Shared store overrides need a collision-safe, stable identity for same-named workspaces.
   const sharedStore = valueAfter(args, "--memory-store") !== undefined ||
     valueAfter(args, "--session-store") !== undefined;
+  if (override !== undefined && override.length > 0) {
+    // The folder gets its own id now: later its sessions alone could not tell this name from an earlier name of the folder.
+    if (save && !sharedStore) resolveWorkspaceId(resolvedRoot, base, true, override);
+    return override;
+  }
   if (!sharedStore) {
-    return resolveWorkspaceId(resolvedRoot, base);
+    return resolveWorkspaceId(resolvedRoot, base, save);
   }
   const rootHash = createHash("sha256").update(resolvedRoot).digest("hex").slice(0, 12);
   return `${base}-${rootHash}`;
 }
 
-function resolveWorkspaceId(workspaceRoot: string, fallback: string): string {
+function resolveWorkspaceId(workspaceRoot: string, fallback: string, save: boolean, chosen?: string): string {
   const omegaDir = path.join(workspaceRoot, ".omega");
   const identityFile = path.join(omegaDir, WORKSPACE_ID_FILE);
   const persisted = readWorkspaceId(identityFile);
@@ -1105,19 +1117,24 @@ function resolveWorkspaceId(workspaceRoot: string, fallback: string): string {
     if (!existsSync(workspaceRoot) || !lstatSync(workspaceRoot).isDirectory()) {
       return fallback;
     }
-    mkdirSync(omegaDir, { recursive: true, mode: 0o700 });
+    if (save) mkdirSync(omegaDir, { recursive: true, mode: 0o700 });
     if (!lstatSync(omegaDir).isDirectory()) {
       return fallback;
     }
-    const legacyId = readLegacyWorkspaceId(omegaDir);
+    const legacyId = readLegacyWorkspaceId(omegaDir, chosen);
+    if (!save) return legacyId ?? fallback;
     writeFileSync(identityFile, `${legacyId ?? fallback}\n`, { encoding: "utf8", flag: "wx", mode: 0o600 });
   } catch {
-    // Read-only workspaces and concurrent first launches retain the legacy in-memory fallback.
+    // A folder without .omega, read-only workspaces and concurrent first launches retain the in-memory fallback.
   }
   return readWorkspaceId(identityFile) ?? fallback;
 }
 
-function readLegacyWorkspaceId(omegaDir: string): string | undefined {
+/**
+ * The one project all saved sessions of a folder without an id name: an earlier version saved them under the name the folder had
+ * then. Not `chosen`, which a `--project` gave, and not a name the store masked, which is no name of a folder.
+ */
+function readLegacyWorkspaceId(omegaDir: string, chosen: string | undefined): string | undefined {
   const files = [
     path.join(omegaDir, "chat-sessions.json"),
     path.join(omegaDir, "chat-sessions.v2", "index.json")
@@ -1130,7 +1147,8 @@ function readLegacyWorkspaceId(omegaDir: string): string | undefined {
       // A missing or corrupt store cannot safely establish an alias; use the current basename.
     }
   }
-  return ids.size === 1 ? [...ids][0] : undefined;
+  const [id] = ids;
+  return ids.size === 1 && id !== chosen && id?.includes("[redacted") !== true ? id : undefined;
 }
 
 function collectWorkspaceIds(value: unknown, ids: Set<string>): void {
@@ -1142,8 +1160,8 @@ function collectWorkspaceIds(value: unknown, ids: Set<string>): void {
   const record = value as Record<string, unknown>;
   for (const candidate of [
     record.projectId,
-    ownField(record.metadata, "projectId"),
-    ownField(record.input, "workspaceId")
+    ownField(record.metadata ?? {}, "projectId"), // a row of the index has neither metadata nor input
+    ownField(record.input ?? {}, "workspaceId")
   ]) {
     if (typeof candidate === "string" && isWorkspaceId(candidate)) ids.add(candidate);
   }

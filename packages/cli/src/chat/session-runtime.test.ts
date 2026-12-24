@@ -7,7 +7,7 @@ import {
   type AgentSpec,
   type JsonObject
 } from "@omega/core";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -111,6 +111,16 @@ describe("chat session runtime", () => {
     expect(runtime.sessionRecord.id).not.toBe("");
     expect(await durableStore.list()).toEqual([]);
     expect(await runtime.sessionStore.list()).toHaveLength(1);
+  });
+
+  it("an incognito chat saves no project id in its folder", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-incognito-folder-"));
+    try {
+      const runtime = await createChatSessionRuntime({ args: ["--session", "s1"], workspaceRoot: root, io: {}, agent, rsiEnabled: false, incognito: true });
+      expect([runtime.projectId, readdirSync(root)]).toEqual([path.basename(root), []]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("writes nothing more to the saved record once a running chat turns incognito", async () => {

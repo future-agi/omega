@@ -1,5 +1,5 @@
 import { storableSessionName } from "./chat/session-name.js";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -67,6 +67,17 @@ describe("omega sessions", () => {
     expect(JSON.parse(io.out()).sessionDelete).toMatchObject({ ok: true, sessionId: "rm-me", stillThere: [`project memory, with the chat turns it keeps (${memoryFile}; omega memory delete <id> --erase --store <that file> removes one)`] });
     expect(await store.list()).toEqual([]);
     expect(fileTuiInputHistoryStore(tuiInputHistoryFilePath(env)).load()).toEqual(["keep this"]);
+  });
+
+  it("rm of a session the folder does not have writes nothing there", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-sessions-rm-none-"));
+    roots.push(root);
+    const workspace = path.join(root, "app");
+    mkdirSync(workspace);
+    const env = { HOME: path.join(root, "home"), OMEGA_HOME: path.join(root, "omega") };
+    const io = capture();
+    expect(await sessionsCommand(["rm", "nobody", "--confirm", "--workspace", workspace], { ...io, env, workspace })).not.toBe(0);
+    expect(readdirSync(workspace)).toEqual([]);
   });
 
   it("rm finds a session that a chat saved under --project, and asks when two projects hold it", async () => {

@@ -10,7 +10,7 @@ import { homedir } from "node:os";
 import { ownField } from "./own-fields.js";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
-import { resolveChatUserId, resolveProjectId } from "./chat/agent-runtime.js";
+import { resolveChatUserId, readProjectId, resolveProjectId } from "./chat/agent-runtime.js";
 import { parseChatUserId } from "./chat/chat-user-id.js"; import { loadChatConfig } from "./chat/config.js";
 import { formatLiveSessions, listLiveSessions, liveSessionListing, sendLiveSessionMessage, sessionsOpenElsewhere, type LiveSessionEntry } from "./chat/live-sessions.js";
 import { omegaToolCallContext, processAncestry, type ProcessEntry } from "./chat/tool-call-ancestry.js";
@@ -228,7 +228,7 @@ async function runImport(
     source: from,
     scan,
     store,
-    projectId: resolveProjectId(chatArgs, workspaceRoot),
+    projectId: (switches.has("--dry-run") ? readProjectId : resolveProjectId)(chatArgs, workspaceRoot),
     workspaceRoot,
     all: switches.has("--all"),
     dryRun: switches.has("--dry-run"),
@@ -275,7 +275,7 @@ async function runRemove(
   const workspaceRoot = path.resolve(workspace ?? ctx.io.workspace ?? process.cwd());
   const sessionId = storableSessionName(values[0]!);
   const storePath = resolveSessionStorePath([], workspaceRoot, chatStateEnv(workspaceRoot, ctx.env));
-  const projectId = resolveProjectId([], workspaceRoot);
+  const projectId = readProjectId([], workspaceRoot);
   const userId = resolveChatUserId(userArgs);
   const named = (await listChatSessionRecords(storePath)).filter((record) =>
     record.metadata?.chatSessionId === sessionId &&
