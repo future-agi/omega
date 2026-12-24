@@ -14204,7 +14204,8 @@ describe("chatCommand (X3 @file mentions)", () => {
     workspace = mkdtempSync(path.join(tmpdir(), "omega-chat-x3-"));
   });
   afterEach(() => {
-    rmSync(workspace, { recursive: true, force: true });
+    // Windows keeps a folder for a moment after the last program in it has ended.
+    rmSync(workspace, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   });
 
   it("resolves @file into governed context the model sees, and shows an included notice", async () => {

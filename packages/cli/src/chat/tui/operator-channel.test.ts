@@ -105,7 +105,8 @@ let refusal: string | undefined;
 const sockets: Socket[] = [];
 
 beforeEach(async () => {
-  base = mkdtempSync("/tmp/omega-op-");
+  // Short: a Unix socket path holds about 100 characters. Windows has no /tmp and uses no socket file.
+  base = mkdtempSync(process.platform === "win32" ? path.join(tmpdir(), "omega-op-") : "/tmp/omega-op-");
   prompts = [];
   refusal = undefined;
   channel = createOperatorChannel({

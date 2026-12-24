@@ -8,7 +8,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 /** What `source` exports (its paths are read from the folder of this package), as one module that a program of its own can load. */
 function built(dir: string, source: string): string {
   const outfile = join(dir, "built", "memory.mjs");
-  const { buildSync } = createRequire(createRequire(import.meta.url).resolve("vite"))(
+  const vitest = createRequire(import.meta.url).resolve("vitest");
+  const { buildSync } = createRequire(createRequire(vitest).resolve("vite"))(
     "esbuild",
   ) as typeof import("esbuild");
   buildSync({
