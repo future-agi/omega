@@ -91,6 +91,7 @@ const SHELL_STATE_PROGRAMS = new Set(["cd", "pushd", "popd", "builtin", "command
  * followed from every directory before it, so the set can double per hop; past this the guard gives up on the line.
  */
 const MAX_DIRECTORIES = 1_024;
+const TOO_LARGE_A_GLOB = "a glob too large to expand in advance";
 /** Leaves the reading of a line, or of the part of it with very many words, that has cost too much. */
 export class ReadingStopped extends Error {}
 
@@ -115,8 +116,8 @@ export class ShellPathTracker {
   /** The first protected path found. `inWord`: read out of a longer word ({@link namedPlaces}). */
   hit: { readonly matched: string; readonly inWord?: boolean; /** Read out of a quoted pattern that also matches it. */ readonly byPattern?: boolean; /** Matched by a pattern with a part that counts as a `*` ({@link FieldGlob}). */ readonly widened?: boolean; /** It may be read, by a command that only reads. */ readonly readable?: boolean } | undefined;
   /**
-   * The line's ONE budget of filesystem work: directory entries a glob lists, and every path resolved or checked. Past
-   * it nothing more is looked at, and the guard gives up on the line ({@link giveUp}).
+   * The line's ONE budget of paths resolved or checked. Past it nothing more is looked at, and the guard gives up on
+   * the line ({@link giveUp}). What its patterns list is counted beside it: past that limit a pattern is asked about.
    */
   private budget: GlobBudget;
   /** The same for what is read again ({@link ShellFolders.readsAgain}). */
@@ -139,7 +140,8 @@ export class ShellPathTracker {
       ...(protectedPathOf !== undefined ? { protectedPathOf: reads.once(protectedPathOf) } : {}),
       ...(directoryOnHost !== undefined ? { directoryOnHost: reads.once(directoryOnHost) } : {})
     });
-    const budget = (): GlobBudget => ownCopy<GlobBudget>({ entries: 0, maxEntries: 20_000, realPath: this.realPath, ...(policy.signal !== undefined ? { signal: policy.signal } : {}), ...(policy.directoryOnHost !== undefined ? { directoryOnHost: policy.directoryOnHost } : {}) });
+    const listed = { cost: 0 };
+    const budget = (): GlobBudget => ownCopy<GlobBudget>({ entries: 0, maxEntries: 20_000, listed, named: 0, realPath: this.realPath, ...(policy.signal !== undefined ? { signal: policy.signal } : {}), ...(policy.directoryOnHost !== undefined ? { directoryOnHost: policy.directoryOnHost } : {}) });
     this.budget = budget();
     this.manyBudget = budget();
     this.againBudget = ownCopy<GlobBudget>({ ...budget(), maxEntries: 50_000 });
@@ -207,15 +209,13 @@ export class ShellPathTracker {
     return false;
   }
 
-  /** {@link expandGlobOnDisk} within the line's budget. A cancelled command is not refused: it never runs. */
+  /** {@link expandGlobOnDisk} within the line's budget. A pattern past it is asked about; the paths it may name are still compared. */
   private async expand(base: string, segments: readonly GlobSegment[]): Promise<string[] | "overflow"> {
     const matches = await expandGlobOnDisk(base, segments, !this.globRelaxed, this.budgetNow);
-    if (matches === "overflow") {
-      const detail = "a glob too large to expand in advance";
-      if (this.policy.signal?.aborted === true) this.report("unresolvable_path_shape", detail);
-      else this.giveUp(detail);
-    }
-    return matches;
+    if (matches === "overflow") this.report("unresolvable_path_shape", TOO_LARGE_A_GLOB);
+    if (matches !== "unread") return matches;
+    this.giveUp(TOO_LARGE_A_GLOB);
+    return "overflow";
   }
 
   /** The directory the line starts in. */
@@ -322,11 +322,12 @@ export class ShellPathTracker {
 
   /**
    * Check the glob, expanded from `base` and read as a pattern, for a protected path (recorded as the hit). True when
-   * nothing more of the word needs checking: it names one, or it is too large to expand.
+   * nothing more of the word needs checking.
    */
   private async checkGlob(base: string, segments: readonly GlobSegment[], protectedPathOf: (absolutePath: string) => Promise<string | undefined>, options: { readonly reads?: boolean; readonly changes?: boolean; readonly widened: boolean }): Promise<boolean> {
     const widened = options.widened ? { widened: true } : {};
-    const matches = await this.expand(base, segments); // a match costs no more than the entry it was read from
+    if (!this.spend(1)) return true;
+    const matches = await this.expand(base, segments);
     if (matches !== "overflow") for (const match of matches) {
       for (const absolute of await this.physical(match)) {
         const matched = await protectedPathOf(absolute);
@@ -342,7 +343,7 @@ export class ShellPathTracker {
     const pattern = normalizeGlobSegments(base, segments);
     const target = (this.policy.protectedTargets ?? []).find((entry) => patternCouldReference(pattern, entry.path, !this.globRelaxed));
     if (target !== undefined) this.hit = { matched: target.matched, ...widened };
-    return target !== undefined || matches === "overflow";
+    return this.done;
   }
 
   /** Where a pattern read from `base` starts, and how many `..` lead there: a folder the line makes is not on disk yet. */

@@ -158,47 +158,56 @@ export function segmentHasWildcard(segment: GlobSegment): boolean {
   return segment.some((token) => token.kind !== "char");
 }
 
+/** How many places of a name are read at the price of one name ({@link GlobBudget.listed}). */
+const READ_FOR_ONE = 128;
+const SURROGATE = /[\ud800-\udfff]/;
+
+/** Whether `token`, which is no star, stands for the character. */
+function isOne(token: GlobToken, ch: string, foldCase: boolean): boolean {
+  if (token.kind === "char") return ch === token.ch || (foldCase && ch.toLowerCase() === token.ch.toLowerCase());
+  if (token.kind === "digits") return /[0-9-]/.test(ch);
+  return token.kind !== "class" || token.test(ch) || (foldCase && (token.test(ch.toLowerCase()) || token.test(ch.toUpperCase())));
+}
+
 /**
  * Does `name` match the segment? `leadingDot`: bash's default that a name starting with `.` is only
- * matched by a pattern starting with a literal `.`.
+ * matched by a pattern starting with a literal `.`. `work` is charged for a long name or pattern.
  */
-export function matchGlobSegment(segment: GlobSegment, name: string, leadingDot: boolean, foldCase: boolean): boolean {
+export function matchGlobSegment(segment: GlobSegment, name: string, leadingDot: boolean, foldCase: boolean, work?: { cost: number }): boolean {
   if (leadingDot && name.startsWith(".")) {
     const first = segment.find((token) => token.kind !== "digits"); // a number that is not set is empty
     if (first?.kind !== "char" || first.ch !== ".") return false;
   }
-  const norm = (ch: string): string => (foldCase ? ch.toLowerCase() : ch);
-  const chars = [...name];
-  const failed = new Set<number>(); // each place in the pattern and the name is tried once
-  const walk = (ti: number, ni: number): boolean => {
-    const at = ti * (chars.length + 1) + ni;
-    if (failed.has(at)) return false;
-    if (step(ti, ni)) return true;
-    failed.add(at);
-    return false;
-  };
-  const step = (ti: number, ni: number): boolean => {
-    if (ti === segment.length) return ni === chars.length;
-    const token = segment[ti]!;
-    switch (token.kind) {
-      case "star":
-        for (let k = ni; k <= chars.length; k += 1) if (walk(ti + 1, k)) return true;
-        return false;
-      case "digits":
-        for (let k = ni; k <= chars.length; k += 1) {
-          if (walk(ti + 1, k)) return true;
-          if (k < chars.length && !/[0-9-]/.test(chars[k]!)) return false;
-        }
-        return false;
-      case "one":
-        return ni < chars.length && walk(ti + 1, ni + 1);
-      case "class":
-        return ni < chars.length && (token.test(chars[ni]!) || (foldCase && (token.test(chars[ni]!.toLowerCase()) || token.test(chars[ni]!.toUpperCase())))) && walk(ti + 1, ni + 1);
-      case "char":
-        return ni < chars.length && norm(chars[ni]!) === norm(token.ch) && walk(ti + 1, ni + 1);
+  const chars = SURROGATE.test(name) ? [...name] : name;
+  // Where the part of the pattern read so far can end in the name, in order. After a star also everywhere behind the first one.
+  let places = [0];
+  let star = false;
+  let read = chars.length;
+  for (const token of segment) {
+    if (token.kind === "star") {
+      star = true;
+      continue;
     }
-  };
-  return walk(0, 0);
+    const first = places[0]!;
+    const count = star ? chars.length + 1 - first : places.length;
+    const after: number[] = [];
+    let next = 0;
+    for (let k = 0; k < count; k += 1) {
+      let place = star ? first + k : places[k]!;
+      if (token.kind !== "digits") {
+        if (place < chars.length && isOne(token, chars[place]!, foldCase)) after.push(place + 1);
+      } else if (place >= next) { // not in the number that was read from an earlier place
+        for (after.push(place); place < chars.length && isOne(token, chars[place]!, foldCase); after.push(place)) place += 1;
+        next = place + 1;
+      }
+    }
+    read += count + 1;
+    places = after;
+    star = false;
+    if (places.length === 0) break;
+  }
+  if (work !== undefined) work.cost += Math.floor(read / READ_FOR_ONE);
+  return places.length > 0 && (star || places.at(-1) === chars.length);
 }
 
 /** Normalise `.` / `..` segments of an absolute pattern (`..` removes the segment before it). */
@@ -220,9 +229,19 @@ export function patternCouldReference(pattern: readonly GlobSegment[], target: s
   return parts.every((part, index) => matchGlobSegment(pattern[index]!, part, leadingDot, true));
 }
 
+/** What listing folders for the patterns of one line may cost ({@link GlobBudget.listed}): about half a second. */
+const MAX_LISTED = 500_000;
+/** Reading a folder, however few names it has. */
+const FOLDER_COST = 50;
+
 export interface GlobBudget {
+  /** How many paths were looked up. */
   entries: number;
   readonly maxEntries: number;
+  /** What the names in the listed folders have cost, for the whole line: a name one, and more for a long name or pattern. */
+  readonly listed: { cost: number };
+  /** How many names matched so far, without those of a pattern past a limit; at most {@link maxEntries}. */
+  named: number;
   /** Real paths, as the rest of the check reads them. */
   readonly realPath: PathLookup<string>;
   /** A cancelled command stops the walk (reported as `overflow`); the sandbox then never spawns it. */
@@ -234,11 +253,12 @@ export interface GlobBudget {
 /**
  * Expand the pattern against the filesystem, from `base` (`/` for an absolute pattern), the way bash
  * would. Literal segments (`..` too, never normalised: `wb/..` is the link's real parent) are joined without checking
- * they exist. Returns the matching paths (unnormalised) or `overflow` once the budget of directories and their entries is
- * spent.
+ * they exist. Returns the matching paths (unnormalised), `overflow` once the budget is spent, or `unread` for a folder whose
+ * path is too long to be looked up.
  */
-export async function expandGlobOnDisk(base: string, segments: readonly GlobSegment[], leadingDot: boolean, budget: GlobBudget): Promise<string[] | "overflow"> {
+export async function expandGlobOnDisk(base: string, segments: readonly GlobSegment[], leadingDot: boolean, budget: GlobBudget): Promise<string[] | "overflow" | "unread"> {
   let current = [base];
+  let named = 0;
   for (const segment of segments) {
     if (!segmentHasWildcard(segment)) {
       const text = segment.map((token) => (token.kind === "char" ? token.ch : "")).join("");
@@ -247,22 +267,28 @@ export async function expandGlobOnDisk(base: string, segments: readonly GlobSegm
     }
     const next: string[] = [];
     for (const dir of current) {
-      if (budget.signal?.aborted === true) return "overflow";
-      budget.entries += 1; // a directory that cannot be read costs a step too
+      if (budget.signal?.aborted === true || budget.listed.cost > MAX_LISTED) return "overflow";
+      budget.listed.cost += FOLDER_COST; // a folder that cannot be read costs as much
       let names: string[];
       try {
         names = await askDisk((await budget.directoryOnHost?.(dir)) ?? dir, (each) => readdir(each));
       } catch {
-        if (await cannotBeResolved(dir, budget.realPath)) return "overflow";
+        if (await cannotBeResolved(dir, budget.realPath)) return "unread";
         names = [];
       }
-      budget.entries += names.length;
-      if (budget.entries > budget.maxEntries) return "overflow";
-      for (const name of names) if (matchGlobSegment(segment, name, leadingDot, false)) next.push(joinKept(dir, name));
+      budget.listed.cost += names.length;
+      if (budget.listed.cost > MAX_LISTED) return "overflow";
+      for (const name of names) {
+        if (matchGlobSegment(segment, name, leadingDot, false, budget.listed)) next.push(joinKept(dir, name));
+        if (budget.listed.cost > MAX_LISTED) return "overflow";
+      }
+      if (budget.named + named + next.length > budget.maxEntries) return "overflow"; // its matches are not looked up, so not counted
     }
+    named += next.length;
     current = next;
-    if (current.length === 0) return [];
+    if (current.length === 0) break;
   }
+  budget.named += named;
   return current;
 }
 
