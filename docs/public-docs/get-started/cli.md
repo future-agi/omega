@@ -97,7 +97,7 @@ If a `greeter` folder from [Project structure](project-structure.md) is still th
 | Command | What it does |
 | --- | --- |
 | `omega doctor` | Checks Node, credentials, MCP servers and project config, and exits 0 unless a check fails. It only reads. With `--fix`, it can set the chat backend, keeping a `.bak` copy of an existing project config, and `--json` prints the report |
-| `omega update --check` | Reports whether a newer version exists. In a source checkout it compares against the checkout's own git remote |
+| `omega update --check` | Reports whether a newer version exists. In a source checkout it compares against the checkout's own git remote. `--json` prints the result as one JSON object |
 | `omega completions <bash\|zsh\|fish>` | Prints a completion script; `omega completions install` explains how to load it |
 
 When a new version is ready, `omega chat` says so once, and `/restart` moves that chat to it ([Upgrading](../help/upgrading.md#restart-to-use-a-new-version)). `OMEGA_NO_UPDATE_CHECK=1` stops the background update check that `omega chat` starts.

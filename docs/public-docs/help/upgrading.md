@@ -65,7 +65,7 @@ pnpm build
 
 `pnpm install` installs what the new lockfile changed, and `pnpm build` rebuilds every package in dependency order ([Installation](../get-started/installation.md#clone-and-build)). Code of yours that imports a package by path, such as `packages/sdk/dist/index.js`, reads the rebuilt files.
 
-`omega update` does part of this for you; in these docs `omega` is the CLI built in your checkout ([Installation](../get-started/installation.md#check-your-setup)). It updates the checkout the running CLI was built from: it fetches, pulls with `--ff-only`, and rebuilds `@omega/cli` only. Run `pnpm install` and `pnpm build` after it, so the other packages match. The pull is fast-forward only, so it stops when your branch has diverged or your local changes conflict. With no upstream branch, it exits 1. `omega update --check` fetches and reports how many commits you are behind, without changing the checkout.
+`omega update` does part of this for you; in these docs `omega` is the CLI built in your checkout ([Installation](../get-started/installation.md#check-your-setup)). It updates the checkout the running CLI was built from: it fetches, pulls with `--ff-only`, and rebuilds `@omega/cli` only. Run `pnpm install` and `pnpm build` after it, so the other packages match. The pull is fast-forward only, so it stops when your branch has diverged or your local changes conflict. With no upstream branch, it exits 1; on a detached HEAD, switch to a branch first. `omega update --check` fetches and reports how many commits you are behind, without changing the checkout.
 
 <details><summary>Source</summary>
 

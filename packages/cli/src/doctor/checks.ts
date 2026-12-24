@@ -142,8 +142,13 @@ export function checkUpdateCache(file: DoctorJsonFile, now: number): DoctorCheck
   if (behind !== undefined && (typeof behind !== "number" || behind < 0)) {
     return { ...base, status: "warn", measured: `behind=${String(behind)} isn't a count`, fixCommand: "omega update --check" };
   }
-  const when = typeof lastCheck === "number" ? `checked ${describeAgo(now - lastCheck)}` : "never checked";
-  return { ...base, status: "ok", measured: `${when}${typeof behind === "number" && behind > 0 ? ` · ${behind} update(s) behind` : ""}` };
+  const { notChecked } = notCheckedOf(file.parsed["notChecked"]);
+  const checked = notChecked === undefined ? lastCheck : notChecked.last;
+  const when = typeof checked === "number" ? `checked ${describeAgo(now - checked)}` : "never checked";
+  const measured = `${when}${typeof behind === "number" && behind > 0 ? ` · ${behind} update(s) behind` : ""}`;
+  if (notChecked === undefined) return { ...base, status: "ok", measured };
+  const { what, ...fix } = NOT_CHECKED[notChecked.why];
+  return { ...base, status: "ok", measured: `${measured} · the last try could not check: ${what}`, ...fix };
 }
 
 function describeAgo(ms: number): string {
@@ -739,3 +744,22 @@ export function checkModelRegistry(files: readonly OverlayFileState[]): DoctorCh
 import type { OverlayFileState } from "../connect/model-registry-overlay.js";
 import { registryFileErrors } from "../connect/model-registry-problem.js";
 import { defaultAtStart } from "../chat/start-default-model.js";
+
+/** What stopped the last try to check for updates, and what helps. The row stays ok: Omega itself works. */
+const NOT_CHECKED: Readonly<Record<NotCheckedWhy, { readonly what: string } & Pick<DoctorCheckResult, "fixCommand" | "fixHint">>> = {
+  "no-branch": {
+    what: "the source checkout is not on a branch",
+    fixHint: "in the checkout, switch to a branch (git switch main), then run omega update --check"
+  },
+  "no-upstream": {
+    what: "the branch of the source checkout has no upstream",
+    fixHint: "in the checkout, run git branch --set-upstream-to=origin/<branch>, then omega update --check"
+  },
+  "no-server": { what: "no release server is configured", fixHint: "omega update --check says how to update or name one" },
+  settings: { what: "a release server setting cannot be used", fixHint: "omega update --check says which one" },
+  version: { what: "the version of this install could not be read", fixHint: "omega update --check says how to update" },
+  unreachable: { what: "the update server gave no usable answer", fixCommand: "omega update --check" }
+};
+
+// Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
+import { notCheckedOf, type NotCheckedWhy } from "../update/start-notice.js";

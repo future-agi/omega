@@ -47,7 +47,7 @@ Each row reads: status, check, what it measured, and the command that fixes it w
 | --- | --- | --- |
 | Node.js | ✗ the major version is below 22; ▲ the version cannot be read | `nvm install 22` |
 | Windows shell prerequisites | ▲ on Windows, `git` is not on `PATH`, or chat finds no `bash`: it runs command lines with the `bash` on `PATH` or the one of Git for Windows, or with the shell in `OMEGA_SHELL`; only Windows has this row | [the installation guide](../../get-started/installation.md#before-you-start) |
-| update cache | ▲ `~/.omega/update-check.json` is unreadable, its last check is in the future, or its count of updates behind is not a number of 0 or more | `omega update --check` |
+| update cache | ▲ `~/.omega/update-check.json` is unreadable, its last check is in the future, or its count of updates behind is not a number of 0 or more. A `✓` row says when a check last got an answer; when the last recorded try got none, it adds why and what helps | `omega update --check` |
 | shell sandbox | ▲ this host cannot give chat's shell its Linux mount namespace, so the home folder's credential stores stay readable, or cannot hold a local sandbox with `network: "none"`; the row appears only then | the host-wide `sysctl` where a kernel setting is the cause; [`omega doctor sandbox`](../../reference/cli/doctor.md#this-hosts-sandbox) lists every fix |
 | update server | ▲ a release address or channel that `omega update` cannot use, or a `~/.omega/config.json` that is not valid JSON, stops the updates of an install that uses a release server; the row appears only then | correct it, then `omega update --check` |
 | start cache | ▲ a chat start does not use `~/.omega/compile-cache`, because it is a link, belongs to someone else or other users can open or change it; the chat works and opens slower. The row appears only then. With a home folder that is reached through a link it reads ✓ | delete the folder the row names; the next chat makes it again |
@@ -100,7 +100,7 @@ $ omega doctor
 
 <details><summary>Source</summary>
 
-`packages/cli/src/doctor/checks.ts:290-327`.
+`packages/cli/src/doctor/checks.ts:295-332`.
 
 </details>
 

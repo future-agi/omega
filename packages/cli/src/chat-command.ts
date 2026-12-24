@@ -688,7 +688,7 @@ async function runChatCommand(
   // Keep an attachment launch in the line surface after the flags are stripped from argv. The TUI
   // attachment composer is interactive and does not consume launch-level paths, so never silently
   // discard an explicit --image/--attach just because --tui was also supplied.
-  if (launchAttachments.length > 0) args = [...args, "--no-tui"];
+  if (launchAttachments.length > 0) args = [...args.filter((arg) => arg !== "--tui"), "--no-tui"];
 
   // Resolve the user-level state setting before --continue and before either surface opens a store.
   // The project config is only allowed to supply this value through the user-only safety floor in config.ts.

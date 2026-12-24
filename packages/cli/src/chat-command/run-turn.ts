@@ -335,7 +335,6 @@ export async function runChatCommandTurnRuntime(
       && (attempt > input.maxRetries || !transientFailure);
     if (withinNormalBudget || withinRetryWindow) {
       input.activity.stop();
-      const detail = retryDetail(input.io, runError);
       let delayMs = retryDelayMs(attempt);
       let windowRemainingMs: number | undefined;
       if (withinRetryWindow) {
@@ -349,11 +348,7 @@ export async function runChatCommandTurnRuntime(
         }
         delayMs = Math.min(delayMs, windowRemainingMs);
       }
-      if (!input.json) {
-        const progress = windowRemainingMs === undefined ? `${attempt}/${input.maxRetries}` : `${attempt}`;
-        const countdown = windowRemainingMs === undefined ? "" : ` (${(windowRemainingMs / 1000).toFixed(1)}s left)`;
-        writeOut(input.io, `\n  ↻ transient error (${detail}); retrying ${progress}${countdown}…\n  `);
-      }
+      const detail = tellRetryWait(input, { error: runError, retry: attempt, delayMs, windowRemainingMs });
       input.activity.set({
         phase: "retrying",
         attempt: attempt + 1,
@@ -395,10 +390,8 @@ export async function runChatCommandTurnRuntime(
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { maskCaughtErrorText } from "../environment-variable-name.js";
+import { tellRetryWait } from "./retry-line.js";
 
-// Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
-import { cutForDisplay } from "../display-cut.js";
 /**
  * Shows the resends the retry wrapper makes inside one run, as the turn loop shows its own, and counts them: a turn that
  * worked tells how often it had to send again in all, a failed one how often its last request was sent.
@@ -409,13 +402,12 @@ function trackResends(input: ChatCommandTurnRuntimeInput, attempt: number, write
   let waiting = false;
   const stop = input.resends?.listen({
     printed,
-    waiting(retry, error) {
+    waiting(retry, error, delayMs) {
       waiting = true;
       ofRequest = retry;
       input.activity.stop();
       writeHeldText(); // a cut answer can have printed text
-      const detail = retryDetail(input.io, error);
-      if (!input.json) writeOut(input.io, `\n  ↻ transient error (${detail}); retrying ${retry}/${input.maxRetries}…\n  `);
+      const detail = tellRetryWait(input, { error, retry, delayMs });
       input.activity.set({ phase: "retrying", attempt: attempt + retry, detail });
     },
     resumed(retry) {
@@ -441,17 +433,8 @@ import { ChatTurnText } from "./turn-text.js";
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { knownValueStream } from "../environment-variable-name.js";
 import { restoreCutAnswer, type WithdrawnCutAnswer } from "../chat/cut-answer.js";
-import { oneShotFailureDetail } from "../chat/one-shot-turn-failure.js";
 import type { HeldAnswer } from "../chat/held-answer.js";
 
-/**
- * What a line about a request that is sent again says of the error: the provider's own sentence at a terminal, and on a
- * script's stdout the start of the whole message, as 1.9.0 printed it. Both are masked.
- */
-function retryDetail(io: ChatCommandIo, error: unknown): string {
-  const text = maskCaughtErrorText(error, error instanceof Error ? error.message : String(error));
-  return cutForDisplay(isInteractiveChatIo(io) ? oneShotFailureDetail(text) : text, 60);
-}
 import { SCHEMA_FAILURE_ASKED_AGAIN, SCHEMA_FAILURE_REASON, streamRetractionReason } from "../chat/tui/live-controller-stream-draft.js";
 /**
  * Clears the events of the model call that began at `from`, but for its first `model.stream.started`: the call goes on

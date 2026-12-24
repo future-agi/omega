@@ -383,15 +383,21 @@ function countedInCall(
       const wait = Math.max(ms, retryDelayMs(sends(1) + (lineCall.getStore()?.uncounted ?? 0)));
       return options.sleep?.(wait) ?? pause(wait, lineCall.getStore()?.signal);
     },
-    onRetry: (info) => options.onRetry?.({ ...info, attempt: sends(info.attempt) }),
+    // `delayMs` as `sleep` above really waits.
+    onRetry: (info) =>
+      options.onRetry?.({
+        ...info,
+        attempt: sends(info.attempt),
+        delayMs: Math.max(info.delayMs, retryDelayMs(sends(1))),
+      }),
     onRetryResume: (info) => options.onRetryResume?.({ ...info, attempt: sends(info.attempt) }),
   };
 }
 
 /** Told when a request of the current turn waits to be sent again, and when that wait is over. */
 export interface TurnResendListener {
-  /** `retry` counts from 1 for each request. */
-  waiting(retry: number, error: unknown): void;
+  /** `retry` counts from 1 for each request; `delayMs` is how long it waits. */
+  waiting(retry: number, error: unknown, delayMs: number): void;
   resumed(retry: number): void;
   /** Whether text of the request's answer is on the screen. */
   printed(): boolean;
@@ -406,8 +412,8 @@ export interface TurnResends extends Pick<ModelRetryOptions, "onRetry" | "onRetr
 export function createTurnResends(ofTurn: (request: ModelRequest) => boolean): TurnResends {
   let current: TurnResendListener | undefined;
   return {
-    onRetry: ({ attempt, error, request }) => {
-      if (ofTurn(request)) current?.waiting(attempt, error);
+    onRetry: ({ attempt, delayMs, error, request }) => {
+      if (ofTurn(request)) current?.waiting(attempt, error, delayMs);
     },
     onRetryResume: ({ attempt, request }) => {
       if (ofTurn(request)) current?.resumed(attempt);

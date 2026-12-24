@@ -344,7 +344,7 @@ Source: `omega help --all`.
 Aliases: `omega upgrade`.
 
 ```text
-omega update [--check] [--yes]                  update this CLI in place (also: omega upgrade)
+omega update [--check] [--yes] [--json]         update this CLI in place (also: omega upgrade); --json goes with --check
 omega update rollback                           put back the version the last update replaced
 ```
 

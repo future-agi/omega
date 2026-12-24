@@ -16659,8 +16659,8 @@ describe("chatCommand (Phase 3B recovery — transient retry)", () => {
     // 0 since c54a7151: "ping" is conversation, so the model skeptic abstains (see above).
     expect(provider.modelSkepticVerifications).toBe(0);
     const text = out.text();
-    const transientLine = "↻ transient error (503 Service Unavailable); retrying 1/3";
-    const retryFrame = "[retrying] turn 1 retrying provider request 0s | status=retrying | queue=0/0next/0cmd | attempt=2/4 | 503 Service Unavailable";
+    const transientLine = "↻ the model provider has a server error; trying again in 0.5s (retry 1 of 3)";
+    const retryFrame = "[retrying] turn 1 retrying provider request 0s | status=retrying | queue=0/0next/0cmd | attempt=2/4 | the model provider has a server error";
     const nextWaitingFrame = "[queued] turn 1 queued: waiting for model 0s | status=queued | queue=0/0next/0cmd | model=fixture-transient";
     const recoveredReply = "all good now";
     const transientAt = text.indexOf(transientLine);

@@ -95,10 +95,11 @@ import {
   lossWithout,
   persistUpdateCheckState,
   readUpdateCheckState,
+  stampNotChecked,
   updateCheckDue,
   type UpdateCheckState,
 } from "./start-notice.js";
-import type { InstallMethod } from "./update-command.js";
+import type { InstallMethod, UpdateCheckFound } from "./update-command.js";
 
 export type PackageManagerInstall = Extract<
   InstallMethod,
@@ -721,11 +722,12 @@ export async function runPackageManagerUpdate(input: {
   readonly env: NodeJS.ProcessEnv;
   readonly method: PackageManagerInstall;
   readonly seams?: PackageManagerSeams;
+  readonly report?: (found: UpdateCheckFound) => void;
 }): Promise<number> {
   const { args, io, env, method } = input;
   const seams = input.seams ?? {};
   if (hasFlag(args, "--background")) return runBackgroundRefresh(env, method, seams);
-  if (hasFlag(args, "--check")) return runCheck(io, env, method, seams);
+  if (hasFlag(args, "--check")) return runCheck(io, env, method, seams, input.report);
   return runUpdate(io, env, method, seams, hasFlag(args, "--yes") || hasFlag(args, "-y"));
 }
 
@@ -734,6 +736,7 @@ async function runCheck(
   env: NodeJS.ProcessEnv,
   method: PackageManagerInstall,
   seams: PackageManagerSeams,
+  report?: (found: UpdateCheckFound) => void,
 ): Promise<number> {
   const latest = await latestFor(method, seams);
   if (latest === undefined) {
@@ -745,6 +748,11 @@ async function runCheck(
   }
   const current = currentVersionOf(method);
   const updateAvailable = current !== undefined && isNewerVersion(current, latest);
+  report?.(
+    current === undefined
+      ? { status: "not-checked", latestVersion: latest, reason: "the version of this install could not be read" }
+      : { status: updateAvailable ? "update-available" : "up-to-date", currentVersion: current, latestVersion: latest },
+  );
   persistUpdateCheckState(
     withKnown(
       {
@@ -816,6 +824,11 @@ async function runUpdate(
     );
     writeOut(io, `omega update — ✓ already up to date (omega ${current}).\n`);
     return 0;
+  }
+  if (latest !== undefined) {
+    // The check got its answer, whatever happens to the installation. The launch notice stays as it was: scripts read it too.
+    const { notChecked: _answered, ...known } = readUpdateCheckState(env) ?? {};
+    persistUpdateCheckState({ ...known, lastCheck: Date.now() }, env);
   }
   writeOut(
     io,
@@ -1050,11 +1063,12 @@ export function keepUnclearBundle(
   env: NodeJS.ProcessEnv,
   installDir: string,
   current: string,
-  latest: string | undefined,
+  found: BundleCheckResult,
 ): void {
-  const state = { ...readUpdateCheckState(env), lastCheck: Date.now() };
-  if (latest === undefined) return void persistUpdateCheckState(state, env);
-  const checked = { lastCheck: state.lastCheck, latestVersion: latest };
+  const state = readUpdateCheckState(env);
+  if (found.kind === "error") return void persistUpdateCheckState({ ...state, ...stampNotChecked(found.notChecked ?? "unreachable", env) }, env);
+  const latest = found.remoteVersion;
+  const checked = { lastCheck: Date.now(), latestVersion: latest };
   const updateAvailable = isNewerVersion(current, latest);
   if (!updateAvailable || isSkippedVersion(state, latest))
     return void persistUpdateCheckState(withKnown({ ...checked, updateAvailable }, env), env);
@@ -1104,7 +1118,7 @@ async function runBackgroundRefresh(
     const before = readUpdateCheckState(env);
     return (
       updateCheckDue(before, Date.now()) &&
-      persistUpdateCheckState({ ...(before ?? {}), lastCheck: Date.now() }, env)
+      persistUpdateCheckState({ ...(before ?? {}), ...stampNotChecked("unreachable", env) }, env)
     );
   });
   if (!day.acquired && day.writeError !== undefined) {
@@ -1231,3 +1245,6 @@ async function runBackgroundRefresh(
   );
   return 0;
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import type { BundleCheckResult } from "./bundle-update.js";

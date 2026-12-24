@@ -264,7 +264,7 @@ function otherFailureFix(message: string, name: string, model: string, again: st
 }
 
 /** A gateway's or proxy's HTML error page, as its status alone; `undefined` for any other text. */
-function errorPage(flat: string): string | undefined {
+export function errorPage(flat: string): string | undefined {
   const status = /(?:^|\s)(\d{3})\s*<(?:!doctype|html)\b/iu.exec(flat)?.[1];
   return status === undefined ? undefined : `${status} with a web page in place of an answer`;
 }

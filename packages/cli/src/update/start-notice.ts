@@ -34,6 +34,8 @@ export interface UpdateCheckState {
   readonly notReady?: { readonly version: string; readonly why: "start" | "data" };
   /** The package manager that owns the install (package-manager-update.ts); it shapes the notice's command. */
   readonly installedBy?: "homebrew" | "npm";
+  /** Set when `lastCheck` only stands for the day's try: why it got no answer, and when a check last got one. */
+  readonly notChecked?: { readonly why: NotCheckedWhy; readonly last?: number };
 }
 
 const DEFAULT_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -74,7 +76,8 @@ export function readUpdateCheckState(env: NodeJS.ProcessEnv = process.env): Upda
       ...(record["sessionsUnclear"] === "new" || record["sessionsUnclear"] === "told" ? { sessionsUnclear: record["sessionsUnclear"] } : {}),
       ...alsoSkippedOf(record["alsoSkipped"]),
       ...notReadyOf(record["notReady"]),
-      ...(record["installedBy"] === "homebrew" || record["installedBy"] === "npm" ? { installedBy: record["installedBy"] } : {})
+      ...(record["installedBy"] === "homebrew" || record["installedBy"] === "npm" ? { installedBy: record["installedBy"] } : {}),
+      ...notCheckedOf(record["notChecked"])
     };
   } catch {
     quarantineCorruptCache(file);
@@ -230,4 +233,27 @@ export function updateCheckDue(state: UpdateCheckState | undefined, now: number,
     return true;
   }
   return now - state.lastCheck >= intervalMs || state.lastCheck > now;
+}
+
+const NOT_CHECKED_WHYS = ["no-branch", "no-upstream", "no-server", "settings", "version", "unreachable"] as const;
+/** Why a try to check got no answer. `omega doctor` has the words for each. */
+export type NotCheckedWhy = (typeof NOT_CHECKED_WHYS)[number];
+
+export function notCheckedOf(value: unknown): Pick<UpdateCheckState, "notChecked"> {
+  const { why, last } = (value ?? {}) as { readonly why?: unknown; readonly last?: unknown };
+  const known = NOT_CHECKED_WHYS.find((one) => one === why);
+  return known === undefined ? {} : { notChecked: { why: known, ...(typeof last === "number" ? { last } : {}) } };
+}
+
+/** The stamp of a try that got no answer: the day counts as used ({@link updateCheckDue}), and `omega doctor` says what is true. */
+export function stampNotChecked(why: NotCheckedWhy, env: NodeJS.ProcessEnv = process.env): Pick<UpdateCheckState, "lastCheck" | "notChecked"> {
+  const { lastCheck, notChecked } = readUpdateCheckState(env) ?? {};
+  const last = notChecked === undefined ? lastCheck : notChecked.last;
+  return { lastCheck: Date.now(), notChecked: { why, ...(last === undefined ? {} : { last }) } };
+}
+
+/** The stamp already there, for a rollback: it asks no server, so it is no check. */
+export function keptCheckStamp(env: NodeJS.ProcessEnv = process.env): Pick<UpdateCheckState, "lastCheck" | "notChecked"> {
+  const { lastCheck, notChecked } = readUpdateCheckState(env) ?? {};
+  return { ...(lastCheck === undefined ? {} : { lastCheck }), ...(notChecked === undefined ? {} : { notChecked }) };
 }
