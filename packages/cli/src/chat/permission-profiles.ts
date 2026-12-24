@@ -194,7 +194,8 @@ export function listPermissionProfiles(
 
 export type ResolvePermissionProfileResult =
   | { readonly ok: true; readonly profile: PermissionProfile }
-  | { readonly ok: false; readonly reason: string };
+  /** `unknown`: no profile has the name. */
+  | { readonly ok: false; readonly reason: string; readonly unknown?: true };
 
 /** Resolve a named profile and verify it does not violate managed mode locks. */
 export function resolvePermissionProfile(
@@ -214,6 +215,7 @@ export function resolvePermissionProfile(
     return {
       ok: false,
       reason: `Unknown permission profile "${trimmed}". Available profiles: ${profiles.map((p) => p.name).join(", ")}.`,
+      unknown: true,
     };
   }
   const modeCheck = checkManagedModePolicy(managed, found.mode);

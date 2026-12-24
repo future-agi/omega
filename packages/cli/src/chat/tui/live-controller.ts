@@ -6795,14 +6795,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         });
         if (!tuiLaunchPolicy.ok) {
           recordStartupFailure(h, {
-            summary: `Blocked by managed settings: ${tuiLaunchPolicy.reason}`,
-            fixes: ["Check /etc/omega/managed-settings.json or pass a permitted --model / --permission-profile / --org."],
+            summary: `${tuiLaunchPolicy.blockedByManagedSettings ? "Blocked by managed settings: " : ""}${tuiLaunchPolicy.reason}`,
+            fixes: tuiLaunchPolicy.blockedByManagedSettings ? ["Check /etc/omega/managed-settings.json or pass a permitted --model / --permission-profile / --org."] : ["Correct it as the message says, then start `omega chat` again."],
             code: TUI_STARTUP_REFUSED_CODE,
           });
-          h.onStatus({ busy: false, statusLabel: "blocked by managed settings" });
+          h.onStatus({ busy: false, statusLabel: tuiLaunchPolicy.blockedByManagedSettings ? "blocked by managed settings" : "not started" });
           return;
         }
-        const tuiSandboxPolicyOptions = {
+        for (const text of tuiLaunchPolicy.notes) h.onMessage({ id: `launch-policy-${createIdentifierSuffix()}`, role: "system", text }); const tuiSandboxPolicyOptions = {
           ...tuiLaunchPolicy.sandboxPolicyOptions,
           ...(rt.config.sandbox?.protectIgnoredPaths === true ? { protectIgnoredPaths: true } : {})
         };

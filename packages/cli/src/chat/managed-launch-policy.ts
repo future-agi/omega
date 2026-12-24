@@ -28,8 +28,20 @@ import { ownField, regExpReplace } from "../own-fields.js";
 import { launchRequestsFullAccess, type ChatPermissionMode } from "./operator-state.js";
 import { chatProviderBackendId } from "./provider-catalog.js";
 import { requestedChatBackend } from "./requested-backend.js";
+import {
+  hasProfileOnceTrusted,
+  profileCheckTexts,
+  type ProfileCheckTexts,
+  type SetElsewhere,
+} from "./permission-profile-check.js";
 import { resolvePermissionProfile, type PermissionProfile } from "./permission-profiles.js";
-import { CHAT_SANDBOX_EGRESS_ALLOWLIST_ENV_VAR, resolveChatSandboxEgressAllowlist, type ChatSandboxPolicyOptions } from "./sandbox-policy.js";
+import {
+  CHAT_SANDBOX_EGRESS_ALLOWLIST_ENV_VAR,
+  CHAT_SANDBOX_NETWORK_ENV_VAR,
+  resolveChatSandboxEgressAllowlist,
+  resolveChatShellConfinement,
+  type ChatSandboxPolicyOptions,
+} from "./sandbox-policy.js";
 
 export interface ManagedLaunchEvaluationInput {
   readonly args: readonly string[];
@@ -80,6 +92,8 @@ export type ManagedLaunchEvaluationResult =
       /** One line where two network rules of the launch disagree: which one is used, and whose it is. */
       readonly sandboxNetworkNotice?: string;
       readonly requestedMode?: ChatPermissionMode;
+      /** What the start asked for that has no effect, one sentence each; the chat runs. */
+      readonly notes: readonly string[];
     }
   | {
       readonly ok: false;
@@ -136,7 +150,7 @@ function hostEntryAdmits(entry: string, host: string): boolean {
 }
 
 /** Whose rule a profile's is: undefined for the person's own, a user or built-in profile that this command line names. */
-function profileRuleOwner(profile: PermissionProfile, typedProfile: boolean): string | undefined {
+function profileRuleOwner(profile: Pick<PermissionProfile, "source">, typedProfile: boolean): string | undefined {
   if (!typedProfile) return "managed settings, which choose it";
   if (profile.source === "user" || profile.source === "builtin") return undefined;
   if (profile.source === "project") return "this project (.omega/permission-profiles.json)";
@@ -347,15 +361,60 @@ export function evaluateChatManagedLaunchPolicy(
     launchArgValue(input.args, "--permission-profile") ??
     managed.settings.defaultPermissionProfile ??
     managed.settings.modes?.defaultProfile;
+  // The project's profile takes the place of another one when the folder is trusted in this start. The check after that decides.
+  const isDecidedLater =
+    input.preflightOnly === true &&
+    requestedProfileName !== undefined &&
+    hasProfileOnceTrusted(requestedProfileName, input.workspaceRoot, input.env);
   let profile: PermissionProfile | undefined;
+  const notes: string[] = [];
   if (requestedProfileName !== undefined && requestedProfileName.length > 0) {
     const resolvedProfile = resolvePermissionProfile(
       requestedProfileName,
       input.workspaceRoot,
       input.env,
     );
+    const asked = launchArgValue(input.args, "--permission-profile") !== undefined;
+    const managedNetwork = ownField(managed.settings.sandbox ?? {}, "network");
+    /** What the start sets besides the profile. `isWithFlag`: whether the network flags count as well. */
+    const setElsewhere = (isWithFlag: boolean): SetElsewhere => ({
+      network:
+        managedNetwork ??
+        (isWithFlag || parsedSandboxNetwork === "none" ? parsedSandboxNetwork : undefined),
+      networkOtherwise: normalizeSandboxNetworkPolicy(input.env[CHAT_SANDBOX_NETWORK_ENV_VAR]),
+      hostsLimit: !isWithFlag && parsedSandboxNetwork !== undefined,
+      hosts:
+        managed.settings.sandbox?.egressAllowlist !== undefined ||
+        (isWithFlag && (parsedEgressAllowlist?.length ?? 0) > 0),
+      confinement:
+        managed.settings.sandbox?.confineShell !== undefined ||
+        resolveChatShellConfinement(input.env) === "required",
+      mode:
+        launchRequestsFullAccess(input.args) ||
+        parseExplicitMode(launchArgValue(input.args, "--mode")) !== undefined,
+    });
+    const check: ProfileCheckTexts = isDecidedLater
+      ? {}
+      : profileCheckTexts(
+          requestedProfileName,
+          resolvedProfile,
+          input.workspaceRoot,
+          input.env,
+          // Until 1.9 a flag always came before the profile, and what it limited then still starts.
+          setElsewhere(true),
+          (source) => setElsewhere(profileRuleOwner({ source }, asked) === undefined),
+        );
+    if (check.refusal !== undefined) {
+      return {
+        ok: false,
+        blockedByManagedSettings: false,
+        reason: `${check.refusal}${asked ? " To start without it, leave --permission-profile out." : " To start without it, name another one with --permission-profile."}`,
+      };
+    }
+    if (check.note !== undefined) notes.push(check.note);
     if (!resolvedProfile.ok) {
-      return { ok: false, blockedByManagedSettings: true, reason: resolvedProfile.reason };
+      const typo = asked && resolvedProfile.unknown === true;
+      return { ok: false, blockedByManagedSettings: !typo, reason: resolvedProfile.reason };
     }
     profile = resolvedProfile.profile;
   }
@@ -394,6 +453,7 @@ export function evaluateChatManagedLaunchPolicy(
     // The name and the hosts of a profile come from a file of the project: no control character of theirs reaches the terminal.
     ...(launchNetwork.notice !== undefined ? { sandboxNetworkNotice: regExpReplace(launchNetwork.notice, /[\p{C}\p{Zl}\p{Zp}]/gu, "?") } : {}),
     ...(requestedMode !== undefined ? { requestedMode } : {}),
+    notes,
   };
 }
 

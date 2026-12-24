@@ -40,7 +40,7 @@ export function isUnknownProviderNameError(error: unknown): error is UnknownProv
 }
 
 /** Damerau distance (optimal string alignment): a swapped pair of letters, as in `opneai`, costs 1. */
-function editDistance(a: string, b: string): number {
+export function editDistance(a: string, b: string): number {
   const rows = Array.from({ length: a.length + 1 }, (_, i) => Array.from({ length: b.length + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)));
   for (let i = 1; i <= a.length; i += 1) {
     for (let j = 1; j <= b.length; j += 1) {

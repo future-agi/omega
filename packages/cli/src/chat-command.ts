@@ -716,7 +716,7 @@ async function runChatCommand(
   // Enforce managed settings, --permission-profile, --sandbox-network, mode locks, login/org policy,
   // and explicit model allowlists BEFORE routing into the TUI or classic line mode so neither surface
   // can bypass enterprise launch policy.
-  {
+  let saidLaunchNotes: readonly string[] = []; {
     const preflightEnv = io.env ?? process.env;
     const preflightWorkspace = chatWorkspaceRoot(args, io);
     const preflight = evaluateChatManagedLaunchPolicy({
@@ -742,6 +742,7 @@ async function runChatCommand(
       return 2;
     }
     const confinementNotice = unknownShellConfinementNotice(resolveEffectiveChatShellConfinement(preflight.sandboxPolicyOptions), preflightEnv);
+    for (const note of (saidLaunchNotes = preflight.notes)) (io.stderr ?? process.stderr).write(`omega chat: ${note}\n`);
     if (preflight.sandboxNetworkNotice !== undefined) (io.stderr ?? process.stderr).write(`omega chat: ${preflight.sandboxNetworkNotice}\n`);
     if (confinementNotice !== undefined) (io.stderr ?? process.stderr).write(`omega chat: ${confinementNotice}\n`);
   }
@@ -874,11 +875,11 @@ async function runChatCommand(
       message
     }).catch(() => undefined);
   };
-  const emitManagedStartupRefusal = (reason: string): number => {
+  const emitManagedStartupRefusal = (reason: string, managed = true): number => {
     if (json) {
-      writeOut(io, `${JSON.stringify({ ok: false, blockedByManagedSettings: true, error: reason })}\n`);
+      writeOut(io, `${JSON.stringify({ ok: false, ...(managed ? { blockedByManagedSettings: true } : {}), error: reason })}\n`);
     } else {
-      writeOut(io, `Blocked by managed settings: ${reason}\n`);
+      writeOut(io, `${managed ? "Blocked by managed settings: " : ""}${reason}\n`);
     }
     return 2;
   };
@@ -890,14 +891,14 @@ async function runChatCommand(
     ...(chatVendor !== undefined && chatVendor.length > 0 ? { resolvedVendor: chatVendor } : {})
   });
   if (!launchPolicy.ok) {
-    return emitManagedStartupRefusal(launchPolicy.reason);
+    return emitManagedStartupRefusal(launchPolicy.reason, launchPolicy.blockedByManagedSettings);
   }
   const { payerLine } = startup.runtime;
   if (payerLine !== undefined) {
     if (isInteractiveChatIo(io)) writeOut(io, `  ${payerLine}\n`);
     else (io.stderr ?? process.stderr).write(`omega: ${payerLine}\n`);
   }
-  const managedStartup = launchPolicy.managed;
+  const managedStartup = launchPolicy.managed; for (const note of launchPolicy.notes) if (!saidLaunchNotes.includes(note)) (io.stderr ?? process.stderr).write(`omega chat: ${note}\n`); // a folder trusted in this start
   const envEffort = normalizeChatEffortMode((chatEnv.OMEGA_MODEL_EFFORT ?? "").trim());
   const operatorState = applyLaunchBrowserAutonomy(
     createChatOperatorState(
