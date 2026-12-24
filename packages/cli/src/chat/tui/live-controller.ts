@@ -9413,7 +9413,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // anything inside an array of strings. The TUI already draws its own working indicator.
             isTty: false,
             escalation: quickShellEscalation,
-            confirm: (request) => captureIo.confirm!({ ...request, ...(signal !== undefined ? { signal } : {}) }),
+            confirm: (request) => captureIo.confirm!({
+              ...request,
+              // A saved rule counts only in a trusted directory, so no other one is offered it.
+              ...(directoryTrustAllowsRelaxations({ workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env }) ? {} : { grants: (request.grants ?? []).filter((grant) => grant !== "always") }),
+              ...(signal !== undefined ? { signal } : {})
+            }),
             // T5 — Esc reaches the spawned process through this signal (and, if Esc lands while the
             // risk confirmation is still open, stops the command before it is ever spawned).
             ...(signal !== undefined ? { signal } : {})

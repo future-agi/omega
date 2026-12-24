@@ -156,6 +156,27 @@ describe("live controller — edit approval card (F4)", () => {
     expect(await readFile(path.join(ws, "math.ts"), "utf8")).toBe(original);
   }, 30_000);
 
+  it.each([
+    ["trusted", ["deny", "once", "always"]],
+    ["reduced", ["deny", "once"]]
+  ] as const)("a `!` card offers a saved rule only where it will count: %s directory", async (trust, choices) => {
+    ws = await mkdtemp(path.join(tmpdir(), "omega-approval-card-"));
+    omegaHome = await mkdtemp(path.join(tmpdir(), "omega-approval-card-home-"));
+    vi.stubEnv("OMEGA_HOME", omegaHome);
+    recordDirectoryTrustDecision({ workspaceRoot: ws, decision: trust, sessionId: "fixture-trust" });
+    const approvals: TuiApprovalRequest[] = [];
+    const live = createLiveTuiController({
+      io: { provider: new EditOnceProvider(), memory: new InMemoryMemoryStore(), workspace: ws },
+      args: ["--model", "fixture", "--max-retries", "0", "--no-society-auto"],
+      workspaceRoot: ws
+    });
+    controller = live;
+    await live.start(handlers(approvals, [], (request) => live.resolveApproval(request.id, "deny")));
+    live.runShell("chmod 777 build");
+    await vi.waitFor(() => expect(approvals).toHaveLength(1), { timeout: 20_000 });
+    expect(approvalOptionsForRequest(approvals[0]!)).toEqual(choices);
+  }, 60_000);
+
   it("omits the project-rule choice for a git_destructive_local command card", async () => {
     ws = await mkdtemp(path.join(tmpdir(), "omega-approval-card-"));
     execFileSync("git", ["-C", ws, "init", "--quiet"], { stdio: "ignore" });
