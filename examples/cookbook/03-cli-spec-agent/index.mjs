@@ -92,8 +92,8 @@ export function scaffoldProject({ name = "support-desk" } = {}) {
   return { init, dir, files: init.exit === 0 ? listFiles(dir) : [] };
 }
 
-// 4. Live: when OMEGA_LIVE_MODEL names a model (`openai:gpt-4o-mini`), `omega run --backend openai
-//    --model openai/gpt-4o-mini` runs on it with the vendor's own key variable. Otherwise the step runs on
+// 4. Live: when OMEGA_LIVE_MODEL names a model (`openai:gpt-6-luna`), `omega run --backend openai
+//    --model openai/gpt-6-luna` runs on it with the vendor's own key variable. Otherwise the step runs on
 //    Vertex AI: `--backend vertex` reads the key from GOOGLE_APPLICATION_CREDENTIALS and the project from
 //    GOOGLE_CLOUD_PROJECT (else the key's project_id), so the OMEGA_VERTEX_* settings are mapped onto those.
 //    The spec has no tools and no memory: one model call.

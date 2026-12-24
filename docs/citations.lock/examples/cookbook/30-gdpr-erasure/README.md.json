@@ -25,15 +25,15 @@
       "packages/memory/src/mgmt/export.ts:6-8": [{ "text": "*", "sha": "a642495b4c02" }],
       "packages/memory/src/stores/memory-audit-digests.ts:85-101": [{ "text": "export function memoryErasedDigester(dataKey: Buffer | undefined): MemoryErasedDigester {", "sha": "8beb683799ec" }],
       "packages/memory/src/stores/memory-audit-erasure-copy.ts:1096-1101": [{ "text": "export function erasureCouldOwn(erased: ErasureIdentity, other: ErasureIdentity): boolean {", "sha": "344769a72a42" }],
-      "packages/memory/src/stores/memory.ts:12276-12286": [{ "text": "case \"session\":", "sha": "8951765e4e7f" }],
-      "packages/memory/src/stores/memory.ts:16330-16332": [{ "text": "const held = new Set<string>();", "sha": "260975464aa3" }],
-      "packages/memory/src/stores/memory.ts:2137-2147": [{ "text": "/**", "sha": "7be5ebf13617" }],
-      "packages/memory/src/stores/memory.ts:2153-2157": [{ "text": "if (!((includeLinks || op.memoryId === memoryId) && mayWrite(op) && memoryOperationHasErasureContent(op, memoryId, tombstoneAuditEntryIds) && (op.memoryId !== undefined || !op.kind.startsWith(\"snapshot.\") || snapshotWritable(op)))) {", "sha": "b259e30e70c7" }],
+      "packages/memory/src/stores/memory.ts:12279-12289": [{ "text": "case \"session\":", "sha": "8951765e4e7f" }],
+      "packages/memory/src/stores/memory.ts:16333-16335": [{ "text": "const held = new Set<string>();", "sha": "260975464aa3" }],
+      "packages/memory/src/stores/memory.ts:2140-2150": [{ "text": "/**", "sha": "7be5ebf13617" }],
+      "packages/memory/src/stores/memory.ts:2156-2160": [{ "text": "if (!((includeLinks || op.memoryId === memoryId) && mayWrite(op) && memoryOperationHasErasureContent(op, memoryId, tombstoneAuditEntryIds) && (op.memoryId !== undefined || !op.kind.startsWith(\"snapshot.\") || snapshotWritable(op)))) {", "sha": "b259e30e70c7" }],
       "packages/memory/src/stores/memory.ts:280-289": [{ "text": "", "sha": "512a79222038" }],
       "packages/memory/src/stores/memory.ts:329-338": [{ "text": "): Promise<MemoryRecord>;", "sha": "606f8e24163d" }],
-      "packages/memory/src/stores/memory.ts:3466-3472": [{ "text": "(selecting || epoch !== this.adoptions) ? Array.from(this.records.values()) : records, liveAdmitted);", "sha": "b62db63ea68d" }],
-      "packages/memory/src/stores/memory.ts:3605-3617": [{ "text": "await this.load(); if (!memoryDeleteCallMayDelete(call, this.records.get(id)) || (dreamOfThisWrite() !== undefined && !this.records.has(id))) return false; // an identity-scoped call stops here alike for an absent id and another tenant's, with no lock taken", "sha": "53aff2a63ad4" }],
-      "packages/memory/src/stores/memory.ts:5325-5331": [{ "text": "if (grouping.others.length > 0) lines.push(MEMORY_SESSION_OTHERS_HEADER, ...order(grouping.others).map((entry) => row(entry)));", "sha": "d6b6ba1ba9e1" }]
+      "packages/memory/src/stores/memory.ts:3469-3475": [{ "text": "(selecting || epoch !== this.adoptions) ? Array.from(this.records.values()) : records, liveAdmitted);", "sha": "b62db63ea68d" }],
+      "packages/memory/src/stores/memory.ts:3608-3620": [{ "text": "await this.load(); if (!memoryDeleteCallMayDelete(call, this.records.get(id)) || (dreamOfThisWrite() !== undefined && !this.records.has(id))) return false; // an identity-scoped call stops here alike for an absent id and another tenant's, with no lock taken", "sha": "53aff2a63ad4" }],
+      "packages/memory/src/stores/memory.ts:5328-5334": [{ "text": "if (grouping.others.length > 0) lines.push(MEMORY_SESSION_OTHERS_HEADER, ...order(grouping.others).map((entry) => row(entry)));", "sha": "d6b6ba1ba9e1" }]
     }
   }
 }

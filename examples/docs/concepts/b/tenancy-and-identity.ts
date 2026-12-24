@@ -12,13 +12,13 @@ export async function main() {
     importance: 0.8
   });
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     memory,
     agents: [
       agent({
         name: "Billing helper",
         instructions: "Answer in one sentence.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         memory: { enabled: true, scopes: ["user"] } // (2)
       })
     ]

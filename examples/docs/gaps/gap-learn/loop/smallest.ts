@@ -32,12 +32,12 @@ export async function main() {
     failedCase("Can I track my parcel?", "tracking link in your email"),
     failedCase("Do you ship abroad?", "EU only")
   ];
-  const evaluate = createOmegaSelfLearningLoopEchoEvaluator("gpt-4o-mini"); // (6)
+  const evaluate = createOmegaSelfLearningLoopEchoEvaluator("gpt-6-luna"); // (6)
   const passRate = new Map<string, number>(); // held-out pass rate per model, read back below
   const gatePolicy = { maxRegressions: 0, minNetImprovement: 1 }; // the defaults, made explicit
   const receipt = await runOmegaSelfLearningLoop({
     experiences,
-    baseModel: "gpt-4o-mini", // (4)
+    baseModel: "gpt-6-luna", // (4)
     policy: { minRowsPerCapability: 5, minTotalRows: 5 }, // (5)
     holdoutRatio: 0.4,
     gate: gatePolicy,

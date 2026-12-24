@@ -20,7 +20,7 @@ const lookupOrder = tool({
   })
 });
 const desk = (id: string, instructions: string) =>
-  agent({ id, name: "Desk", instructions, model: "openai:gpt-4o-mini", tools: [lookupOrder] });
+  agent({ id, name: "Desk", instructions, model: "openai:gpt-6-luna", tools: [lookupOrder] });
 const baselineDesk = desk("desk-v1", "Answer questions about orders.");
 const candidateDesk = desk("desk-v2", "Look the order up with lookup_order before you answer.");
 
@@ -37,7 +37,7 @@ export async function main(storePath: string) {
   const suiteRecord = await registry.saveSuite({ suite, authorId: "qa", tags: ["orders"] }); // (3)
 
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [baselineDesk, candidateDesk]
   });
   const arms = { baseline: baselineDesk, candidate: candidateDesk };

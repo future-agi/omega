@@ -209,7 +209,7 @@ describe("omega chat --continue with a title and a prompt", () => {
       args: ["--continue", "repair the bug"],
       name: "empty pipe",
       exit: 1,
-      says: "without a terminal a prompt needs `--` before it. No turn ran.",
+      says: "has that title, and a prompt needs `--` before it. No turn ran.",
       stdin: lines(),
     },
     {

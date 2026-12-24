@@ -8,7 +8,7 @@ export async function main() {
     agent({
       name: "Notes",
       instructions: "Confirm in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       memory: { enabled: true, scopes: ["session"], ...writes }
     });
   const run = { sessionId: "trip-1", userId: "ada", orgId: "acme", workspaceId: "travel" };

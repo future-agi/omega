@@ -5,8 +5,8 @@
  * the sandbox's own folder and the signal. The adversarial rows (planted credential files, a recording listener)
  * live in a separate reviewer-authored file. No model call is made.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -101,7 +101,7 @@ describe("the share-tools sandbox (SOC-N2-b)", () => {
       // Seatbelt is last-match-wins: the network rule is the profile's last line, so no earlier allow can undo it.
       expect(profile.trimEnd().split("\n").at(-1)).toBe(SOCIETY_SHARE_TOOLS_SEATBELT_NETWORK_RULE);
       expect(SOCIETY_SHARE_TOOLS_SEATBELT_NETWORK_RULE).toBe("(deny network*)");
-      expect(built.args?.slice(2, 5)).toEqual(["node", "--permission", `--allow-fs-read=${root}`]);
+      expect(built.args?.slice(2, 5)).toEqual([process.execPath, "--permission", `--allow-fs-read=${root}`]);
       expect(built.args).not.toContain("--allow-net");
     }
     expect(spawned[1]?.args?.slice(5)).toEqual(["tool.mjs"]);
@@ -133,7 +133,7 @@ describe("the share-tools sandbox (SOC-N2-b)", () => {
     const node26 = societyShareToolsSandbox({ root, home, platform: "linux", warn: (message) => quiet.push(message), spawn: recording(newer, answers("26.4.0", true)) });
     expect(await node26.confinement()).toMatchObject({ kernel: "none", reads: "sandbox-dir", network: "off", nodePermission: { version: "26.4.0", refusesNetwork: true } });
     await node26.run({ command: "node", args: ["a.mjs"] });
-    expect(newer.at(-1)).toMatchObject({ command: "node", args: ["--permission", `--allow-fs-read=${root}`, "a.mjs"] });
+    expect(newer.at(-1)).toMatchObject({ command: process.execPath, args: ["--permission", `--allow-fs-read=${root}`, "a.mjs"] });
     expect(quiet).toEqual([]);
 
     const older: SandboxRunCommand[] = [];
@@ -145,7 +145,7 @@ describe("the share-tools sandbox (SOC-N2-b)", () => {
     await node24.run({ command: "node", args: ["b.mjs"] });
     expect(warnings).toEqual([found.summary]);
     expect(warnings[0]).toContain("HAS network");
-    expect(older.at(-1)).toMatchObject({ command: "node", args: ["--permission", `--allow-fs-read=${root}`, "b.mjs"] });
+    expect(older.at(-1)).toMatchObject({ command: process.execPath, args: ["--permission", `--allow-fs-read=${root}`, "b.mjs"] });
 
     // On macOS the kernel's network rule alone turns the network off, whatever the node: no warning.
     const kernelOnly: string[] = [];
@@ -162,7 +162,7 @@ describe("the share-tools sandbox (SOC-N2-b)", () => {
     expect(found).toMatchObject({ kernel: "none", reads: "sandbox-dir", network: "on", protectedHomePaths: [] });
     expect(found.kernelReason).toContain("macOS (seatbelt) only");
     await node24.run({ command: "node", args: ["a.mjs"] });
-    expect(spawned.at(-1)).toMatchObject({ command: "node", args: ["--permission", `--allow-fs-read=${root}`, "a.mjs"] });
+    expect(spawned.at(-1)).toMatchObject({ command: process.execPath, args: ["--permission", `--allow-fs-read=${root}`, "a.mjs"] });
 
     const bare = societyShareToolsSandbox({ root, home, platform: "linux", hasExecutable: () => true, nodePermission: false });
     expect(await bare.confinement()).toMatchObject({ kernel: "none", reads: "unconfined" });
@@ -180,10 +180,49 @@ describe("the share-tools sandbox (SOC-N2-b)", () => {
       expect(found.kernelReason).toContain("cannot be safely expressed");
       expect(found.summary).toContain("HAS network");
       expect(found.summary).not.toContain("has no network");
-      expect(spawned[0]).toMatchObject({ command: "node", args: ["--permission", `--allow-fs-read=${root}`, "-e", expect.any(String)] });
+      expect(spawned[0]).toMatchObject({ command: process.execPath, args: ["--permission", `--allow-fs-read=${root}`, "-e", expect.any(String)] });
     }
   });
 
+  it("runs the code in the Node that runs Omega; the first node on PATH only where that one does more", async () => {
+    const none: SandboxCommandResult = { exitCode: 9, stdout: "", stderr: "bad option: --permission", timedOut: false };
+    const chosen = async (own: SandboxCommandResult, onPath: SandboxCommandResult | Error, platform: NodeJS.Platform = "linux") => {
+      const spawned: SandboxRunCommand[] = [];
+      const program = (command: SandboxRunCommand): string => platform === "darwin" ? command.args![2]! : command.command;
+      const sandbox = societyShareToolsSandbox({ root, home, platform, hasExecutable: () => true, warn: () => {}, spawn: async (command) => {
+        spawned.push(command);
+        if (command.args?.includes("-e") !== true) return { exitCode: 0, stdout: "", stderr: "", timedOut: false };
+        if (program(command) === process.execPath) return own;
+        if (onPath instanceof Error) throw onPath;
+        return onPath;
+      } });
+      await sandbox.run({ command: "node", args: ["tool.mjs"] });
+      const { network, nodePermission } = await sandbox.confinement();
+      return [program(spawned.at(-1)!) === process.execPath ? "own" : program(spawned.at(-1)!), network, nodePermission?.version, spawned.length];
+    };
+    const [own22, own25, path25, path22] = [answers("22.18.0", false), answers("25.2.0", true), answers("25.9.0", true), answers("22.20.0", false)];
+    expect(await chosen(own22, none)).toEqual(["own", "on", "22.18.0", 3]); // an old node first on PATH
+    expect(await chosen(own22, new Error("spawn node ENOENT"))).toEqual(["own", "on", "22.18.0", 3]);
+    expect(await chosen(own22, path22)).toEqual(["own", "on", "22.18.0", 3]);
+    expect(await chosen(own22, path25)).toEqual(["node", "off", "25.9.0", 3]); // that one turns the network off
+    expect(await chosen(own25, path25)).toEqual(["own", "off", "25.2.0", 2]);
+    expect(await chosen(own22, path25, "darwin")).toEqual(["own", "off", "22.18.0", 2]); // the kernel turned it off already
+    expect(await chosen(none, path22)).toEqual(["node", "on", "22.20.0", 3]); // ours does not answer in the sandbox
+    expect(await chosen(none, none, "darwin")).toEqual(["node", "off", undefined, 5]); // the kernel's denials only, asked again
+  });
+  it.skipIf(process.platform === "win32")("runs the code although an old node is first on PATH", async () => {
+    const bin = path.join(scratch, "old-bin");
+    mkdirSync(bin);
+    writeFileSync(path.join(bin, "node"), "#!/bin/sh\necho 'bad option: --permission' >&2\nexit 9\n", { mode: 0o755 });
+    vi.stubEnv("PATH", `${bin}${path.delimiter}${process.env.PATH ?? ""}`);
+    try {
+      const sandbox = societyShareToolsSandbox({ root, home, warn: () => {} });
+      expect(await createSandboxCapabilityRunner(sandbox).run(capability(CONSTANT), {})).toBe("ran");
+      expect((await sandbox.confinement()).nodePermission?.version).toBe(process.versions.node);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  }, 60_000);
   it("fails closed: where nothing confines reads, the code does not run", async () => {
     const sandbox = societyShareToolsSandbox({ root, home, platform: "linux", nodePermission: false });
     expect(await sandbox.confinement()).toMatchObject({ kernel: "none", reads: "unconfined" });

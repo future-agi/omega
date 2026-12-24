@@ -1,7 +1,7 @@
 // Recorded OpenAI replies for the smoke tasks the benchmarking page runs, in task order.
 import { type ReplayExchange, replyExchange } from "@omega/core/testing";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 
 export const SMOKE_REPLIES: readonly ReplayExchange[] = [
   // answer-pong: one answer.

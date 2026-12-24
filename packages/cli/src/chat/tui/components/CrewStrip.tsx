@@ -20,13 +20,13 @@ export interface CrewStripProps extends WithTheme {
   readonly model: CrewStripModel;
 }
 
-/** One truncating line: `⧉ crew  ● scout  ▲ writer  ✓ planner  +2 done`. */
+/** One truncating line: `⧉ crew  ● scout  ▲ writer  ✓ planner  +2 done`; a crew too big for the line has its counts first: `⧉ crew 500 · 4 working`. */
 export const CrewStrip = memo(function CrewStrip({ theme, model }: CrewStripProps) {
   if (model.members.length === 0) return null;
   return (
     <Box paddingLeft={2}>
       <Text wrap="truncate-end">
-        <Text color={theme.highlight} bold>{"⧉ crew"}</Text>
+        <Text color={theme.highlight} bold>{"⧉ crew"}</Text>{model.members.length > 8 || model.total > 16 ? <Text color={theme.muted}>{` ${model.total} · ${model.working} working`}</Text> : null}
         {model.members.map((m) => (
           <Text key={m.id}>
             <Text color={theme.dim}>{"  "}</Text>

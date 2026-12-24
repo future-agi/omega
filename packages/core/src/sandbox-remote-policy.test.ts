@@ -140,7 +140,7 @@ describe("table: every key of the antiLeak and commandApproval types and the loc
   // Mechanism: sandbox-remote.ts declares each table `satisfies Record<keyof TheType, ...>`, so a key added to the type without a
   // mapping is a TYPE error (pnpm typecheck fails). The same const drives the refusal, and this test asserts it at runtime
   // and against a second `Record<keyof ...>` built here from the same types.
-  const antiLeakKeys = { forbiddenPaths: 1, forbiddenNames: 1, readOnlyNames: 1, readOnlyPaths: 1, forbiddenCommandTokens: 1, commandMutationExemptPaths: 1, commandMutationMetadataOnlyPaths: 1, protectIgnoredPaths: 1, onViolation: 1 } satisfies Record<keyof SandboxAntiLeakPolicy, 1>;
+  const antiLeakKeys = { forbiddenPaths: 1, forbiddenNames: 1, readOnlyNames: 1, readOnlyPaths: 1, forbiddenCommandTokens: 1, commandMutationExemptPaths: 1, commandMutationMetadataOnlyPaths: 1, protectIgnoredPaths: 1, onViolation: 1, allowedReads: 1, readRefusalHint: 1 } satisfies Record<keyof SandboxAntiLeakPolicy, 1>;
   const approvalKeys = { allow: 1, deny: 1, requireApprovalFor: 1, autoApproveMaxRisk: 1, defaultDecision: 1, forgedToolCalls: 1, ask: 1 } satisfies Record<keyof OmegaWorkerCommandApprovalPolicy, 1>;
   const localOnlyKeys = { antiLeak: 1, egressAllowedPorts: 1, egressDecisionSink: 1, commandApproval: 1, commandApprover: 1, confineShell: 1, unattended: 1, extraWritablePaths: 1, extraReadOnlyPaths: 1, kernelReadableProtectedPaths: 1, kernelReadableProtectedIdentities: 1, confinedDeletePrograms: 1, tempDirectory: 1, dockerExecutable: 1, containerRuntime: 1, memory: 1, cpus: 1, userNamespace: 1 } satisfies Record<Exclude<keyof LocalSandboxPolicy, keyof SandboxPolicy> | Exclude<keyof DockerSandboxPolicy, keyof LocalSandboxPolicy | keyof SandboxPolicy>, 1>;
 
@@ -172,7 +172,7 @@ describe("table: every key of the antiLeak and commandApproval types and the loc
       egressAllowedPorts: [443], egressDecisionSink: () => undefined, confineShell: "auto", unattended: true, extraWritablePaths: ["a"], extraReadOnlyPaths: ["/tmp"], kernelReadableProtectedPaths: ["a"], kernelReadableProtectedIdentities: { "/a": "1:2" }, confinedDeletePrograms: ["a"], tempDirectory: "private", dockerExecutable: "/d", memory: "1m", cpus: 1, ask: "approveTool", userNamespace: "host"
     };
     for (const [key, disposition] of Object.entries(remote.REMOTE_ANTI_LEAK_FIELDS ?? {})) {
-      const build = () => createSandbox(remotePolicy({ antiLeak: { [key]: key === "onViolation" ? () => undefined : ["a"] } }));
+      const build = () => createSandbox(remotePolicy({ antiLeak: { [key]: key === "onViolation" || key === "readRefusalHint" ? () => undefined : ["a"] } }));
       if (disposition === "refuse") expect(build, key).toThrow(new RegExp(`antiLeak\\.${key}`)); else expect(build, key).not.toThrow();
     }
     for (const [key, disposition] of Object.entries(remote.REMOTE_COMMAND_APPROVAL_FIELDS ?? {})) {

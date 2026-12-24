@@ -61,7 +61,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/35-human-approved-release-workflow/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/35-human-approved-release-workflow/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/35-human-approved-release-workflow/index.mjs
 ```
 
@@ -88,7 +88,7 @@ node packages/cli/dist/index.js workflow evidence <runId> --run-store "$STORE"
 
 <details><summary>Source</summary>
 
-The live model is capped at two calls at `examples/cookbook/35-human-approved-release-workflow/index.mjs:46`. The CLI infers the approval id when a run has exactly one at `packages/cli/src/cli-main.ts:9499-9502`. The server remedy the CLI prints is at `packages/cli/src/omega-server-unreachable.ts:24-26`.
+The live model is capped at two calls at `examples/cookbook/35-human-approved-release-workflow/index.mjs:46`. The CLI infers the approval id when a run has exactly one at `packages/cli/src/cli-main.ts:9690-9693`. The server remedy the CLI prints is at `packages/cli/src/omega-server-unreachable.ts:24-26`.
 
 </details>
 
@@ -242,7 +242,7 @@ The recipe points `HOME` at the working directory, so the CLI never touches your
 
 <details><summary>Source</summary>
 
-`workflowApprovalQueue` is at `packages/core/src/workflow-runs.ts:972`. `omega workflow approve` is at `packages/cli/src/cli-main.ts:5086`, builds the decision at `packages/cli/src/cli-main.ts:5155-5186`, and resumes and saves at `packages/cli/src/cli-main.ts:5149-5189`. The update-check switch is read at `packages/cli/src/update/update-command.ts:759`.
+`workflowApprovalQueue` is at `packages/core/src/workflow-runs.ts:972`. `omega workflow approve` is at `packages/cli/src/cli-main.ts:5105`, builds the decision at `packages/cli/src/cli-main.ts:5174-5205`, and resumes and saves at `packages/cli/src/cli-main.ts:5168-5208`. The update-check switch is read at `packages/cli/src/update/update-command.ts:759`.
 
 </details>
 
@@ -291,7 +291,7 @@ The side effect lives in your service, not in the graph. The CLI runs the rest o
 
 <details><summary>Source</summary>
 
-An approval with `required: false` and no decision takes `approved: true` at `packages/core/src/workflow.ts:4000-4021`. The CLI's provider kinds are at `packages/cli/src/cli-main.ts:7763-7841`.
+An approval with `required: false` and no decision takes `approved: true` at `packages/core/src/workflow.ts:4000-4021`. The CLI's provider kinds are at `packages/cli/src/cli-main.ts:7909-7987`.
 
 </details>
 

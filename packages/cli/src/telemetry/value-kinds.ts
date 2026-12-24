@@ -155,7 +155,7 @@ const MODEL_WORDS = words(`
   gemini gemma flash flashx pro ultra nano mini lite deepseek chat reasoner coder prover qwen qwq qvq max plus turbo long vl omni
   audio kimi moonshot moonshotai glm zai org minimax minimaxai mistral mistralai mixtral ministral magistral codestral
   devstral pixtral large medium small tiny llama meta maverick scout guard grok xai fast code build command cohere aya north
-  jamba labs nova amazon micro premier titan phi microsoft nemotron nvidia super sonar perplexity deep research reasoning
+  jamba ai labs nova amazon micro premier titan phi microsoft nemotron nvidia super sonar perplexity deep research reasoning
   solar upstage hcx hyperclova clova sarvam yi ernie hunyuan tencent seed doubao bytedance step stepfun granite ibm olmo
   allenai tulu smollm falcon exaone dbrx hermes nousresearch dolphin starcoder codellama internlm baichuan big pickle duo
   omega default echo local model azure deployment

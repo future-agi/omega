@@ -24,10 +24,10 @@ test("parallelToolCalls is sent only on a request that offers tools; nothing is 
   const tool = { name: "get_weather", description: "Forecast.", inputSchema: { type: "object", properties: {} } };
   const exchange = replyExchange(MODELS.openai, { text: "ok" });
   const { requests } = await withReplay({ exchanges: [exchange, exchange, exchange] }, async () => {
-    const serial = structuredResponsesModel({ baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini", parallelToolCalls: false });
+    const serial = structuredResponsesModel({ baseUrl: "https://api.openai.com/v1", model: "gpt-6-luna", parallelToolCalls: false });
     await serial.generate(modelRequest("hi", { tools: [tool] }));
     await serial.generate(modelRequest("hi"));
-    const plain = structuredResponsesModel({ baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" });
+    const plain = structuredResponsesModel({ baseUrl: "https://api.openai.com/v1", model: "gpt-6-luna" });
     assert.equal(plain.id, "structured-responses");
     await plain.generate(modelRequest("hi", { tools: [tool] }));
   });
@@ -41,7 +41,7 @@ test("parallelToolCalls is sent only on a request that offers tools; nothing is 
 test("a request's own maxOutputTokens and the option: the smaller cap is sent", async () => {
   const exchange = replyExchange(MODELS.openai, { text: "ok" });
   const { requests } = await withReplay({ exchanges: [exchange, exchange] }, async () => {
-    const capped = structuredResponsesModel({ baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini", maxOutputTokens: 2048 });
+    const capped = structuredResponsesModel({ baseUrl: "https://api.openai.com/v1", model: "gpt-6-luna", maxOutputTokens: 2048 });
     await capped.generate(modelRequest("hi", { maxOutputTokens: 256 }));
     await capped.generate(modelRequest("hi", { maxOutputTokens: 4096 }));
   });

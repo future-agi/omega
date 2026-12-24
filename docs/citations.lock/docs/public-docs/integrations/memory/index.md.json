@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/memory/index.md": {
-      ".github/workflows/ci.yml:1347-1355": [{ "text": "- name: Run the workspace tests of this shard", "sha": "0fd875bdd87c" }],
+      ".github/workflows/ci.yml:1448-1456": [{ "text": "- name: Run the workspace tests of this shard", "sha": "0fd875bdd87c" }],
       ".github/workflows/ci.yml:86-92": [{ "text": "- name: Verify OSS workspace", "sha": "18fca42373ed" }],
       "package.json:67": [{ "text": "\"verify\": \"pnpm lint && pnpm format --check && pnpm check:product-boundary && pnpm check:repository-hygiene && pnpm check:benchmark-claims && pnpm check:contract-drift && pnpm check:weak-identifiers && pnpm check:env-contract && pnpm check:no-proto-reads && pnpm build && pnpm check:guide-examples && pnpm check:memory-citations && pnpm check:memory-snippets && pnpm typecheck && if [ \\\"${OMEGA_VERIFY_SKIP_WORKSPACE_TESTS:-}\\\" = 1 ]; then echo 'pnpm verify: OMEGA_VERIFY_SKIP_WORKSPACE_TESTS=1, so pnpm test is skipped (CI runs it in the workspace-tests shards)'; else pnpm test; fi\",", "sha": "5287be35241c" }],
       "packages/core/src/framework.ts:1714-1715": [{ "text": "* identity across calls with `app.session()`, and get validated JSON with `app.runJson`. The same app", "sha": "b9363563682d" }],
@@ -62,15 +62,15 @@
       "packages/memory/src/memory-store-conformance.ts:605-645": [{ "text": "const real = worlds.find((world) => world.world === \"REAL\");", "sha": "3246e4b08e5b" }],
       "packages/memory/src/memory-vector-capability.ts:120-126": [{ "text": "export interface MemoryVectorSource {", "sha": "c39074ea346f" }],
       "packages/memory/src/memory-vector-capability.ts:224-287": [{ "text": "export async function resolveMemoryVectorSearchOptions(", "sha": "34d82f0f9ebe" }],
-      "packages/memory/src/stores/memory.ts:10802-10808": [{ "text": "export function admittedMemoryRecords(", "sha": "7b9cdd0189c6" }],
-      "packages/memory/src/stores/memory.ts:12213-12265": [{ "text": "// caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their", "sha": "678c53f22922" }],
-      "packages/memory/src/stores/memory.ts:14392-14424": [{ "text": "export async function searchAdmittedMemory(", "sha": "0da8cfacfb43" }],
-      "packages/memory/src/stores/memory.ts:2112-2115": [{ "text": "export interface SupportsMemoryOperationRedaction {", "sha": "48793780b9e0" }],
-      "packages/memory/src/stores/memory.ts:2773": [{ "text": "async redactMemoryOperations(memoryId: string, options?: { readonly includeLinks?: boolean }): Promise<number> {", "sha": "fa1520910987" }],
+      "packages/memory/src/stores/memory.ts:10805-10811": [{ "text": "export function admittedMemoryRecords(", "sha": "7b9cdd0189c6" }],
+      "packages/memory/src/stores/memory.ts:12216-12268": [{ "text": "// caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their", "sha": "678c53f22922" }],
+      "packages/memory/src/stores/memory.ts:14395-14427": [{ "text": "export async function searchAdmittedMemory(", "sha": "0da8cfacfb43" }],
+      "packages/memory/src/stores/memory.ts:2115-2118": [{ "text": "export interface SupportsMemoryOperationRedaction {", "sha": "48793780b9e0" }],
+      "packages/memory/src/stores/memory.ts:2776": [{ "text": "async redactMemoryOperations(memoryId: string, options?: { readonly includeLinks?: boolean }): Promise<number> {", "sha": "fa1520910987" }],
       "packages/memory/src/stores/memory.ts:330-334": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "fa6b3fd27ef2" }],
-      "packages/memory/src/stores/memory.ts:3634": [{ "text": "async redactMemoryOperations(memoryId: string, options?: { readonly includeLinks?: boolean }): Promise<number> {", "sha": "fa1520910987" }],
-      "packages/memory/src/stores/memory.ts:9239-9245": [{ "text": "readonly diff: MemorySnapshotBundleDiff;", "sha": "16866afbcdf0" }],
-      "packages/memory/src/stores/memory.ts:9279-9321": [{ "text": "...(input.driftDiff !== undefined ? { driftItems: memorySnapshotBundleDiffChangeCount(input.driftDiff) } : {}),", "sha": "36712f2f4623" }],
+      "packages/memory/src/stores/memory.ts:3637": [{ "text": "async redactMemoryOperations(memoryId: string, options?: { readonly includeLinks?: boolean }): Promise<number> {", "sha": "fa1520910987" }],
+      "packages/memory/src/stores/memory.ts:9242-9248": [{ "text": "readonly diff: MemorySnapshotBundleDiff;", "sha": "16866afbcdf0" }],
+      "packages/memory/src/stores/memory.ts:9282-9324": [{ "text": "...(input.driftDiff !== undefined ? { driftItems: memorySnapshotBundleDiffChangeCount(input.driftDiff) } : {}),", "sha": "36712f2f4623" }],
       "packages/memory/src/types.ts:702-709": [{ "text": "*", "sha": "0ddaf64db638" }]
     }
   }

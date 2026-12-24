@@ -28,7 +28,7 @@ export function createMyAgent(): AgentRunner {
         {
           name: "Bench agent",
           instructions: "Do the task. Read files with read_file. Reply with only the answer.",
-          model: "openai:gpt-4o-mini",
+          model: "openai:gpt-6-luna",
           tools: [readFile]
         },
         task.goal,

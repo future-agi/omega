@@ -148,9 +148,11 @@ describe("grading a line built to be slow", () => {
     });
     expect(approval.decision).toBe("requires_approval");
     expect(approval.matchedRule).toEqual({ kind: "require_approval", rule: "git push" });
+    // Windows reads each wrapper by its Windows names too.
+    const wrappers = process.platform === "win32" ? 100 : 300;
     expect(
       createOmegaWorkerCommandApproval({
-        command: `${"env ".repeat(300)}git push`,
+        command: `${"env ".repeat(wrappers)}git push`,
         policy: { deny: ["git push"] },
       }).matchedRule,
     ).toEqual({ kind: "deny", rule: "git push" });

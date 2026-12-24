@@ -38,7 +38,7 @@ const member = (id: string, kind: "human" | "agent"): InteractionParticipant => 
 
 export async function main(options: { clock?: () => number; model?: string } = {}) {
   const clock = options.clock ?? Date.now;
-  const model = options.model ?? process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini";
+  const model = options.model ?? process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna";
   const desk = new OmegaRealtimeSession({ // (1)
     agent: {
       id: "desk",

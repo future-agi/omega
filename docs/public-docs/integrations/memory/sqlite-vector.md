@@ -122,7 +122,7 @@ import { agent, runAgent, type MemoryStore } from "@omega/core";
 const supportDesk = agent({
   name: "Support desk",
   instructions: "Answer in one sentence, from memory.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   memory: { enabled: true, scopes: ["workspace", "session"], writeUserMessages: true } // (1)
 });
 
@@ -152,7 +152,7 @@ export async function main(memory: MemoryStore) {
 
 <details><summary>Source</summary>
 
-Recall searches the store with the run's tenant ids at `packages/core/src/contexts.ts:242-254`, and the result goes into the system prompt at `packages/core/src/runtime.ts:11166`, under the heading written at `packages/memory/src/stores/memory.ts:4823-4825` and `packages/memory/src/stores/memory.ts:5341-5342`. With memory and `writeUserMessages` enabled, the runtime submits the user turn's semantic goal as a `session` record; screening or persistence can skip the write (`packages/core/src/runtime.ts:10134-10197`). This store's `search` loads, admits and ranks the records in your process at `packages/memory/src/backends/memory-sqlite-vector.ts:294-315`; a nonempty `tags` filter requires a record to carry at least one of the given tags at `packages/memory/src/types.ts:916-920`.
+Recall searches the store with the run's tenant ids at `packages/core/src/contexts.ts:242-254`, and the result goes into the system prompt at `packages/core/src/runtime.ts:11166`, under the heading written at `packages/memory/src/stores/memory.ts:4826-4828` and `packages/memory/src/stores/memory.ts:5344-5345`. With memory and `writeUserMessages` enabled, the runtime submits the user turn's semantic goal as a `session` record; screening or persistence can skip the write (`packages/core/src/runtime.ts:10134-10197`). This store's `search` loads, admits and ranks the records in your process at `packages/memory/src/backends/memory-sqlite-vector.ts:294-315`; a nonempty `tags` filter requires a record to carry at least one of the given tags at `packages/memory/src/types.ts:916-920`.
 
 </details>
 
@@ -204,7 +204,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-sqlite-vector.ts:237-239`, and `putExact` is `packages/memory/src/backends/memory-sqlite-vector.ts:245-253`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:9548-9556`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:330-339`).
+`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-sqlite-vector.ts:237-239`, and `putExact` is `packages/memory/src/backends/memory-sqlite-vector.ts:245-253`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:9551-9559`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:330-339`).
 
 </details>
 

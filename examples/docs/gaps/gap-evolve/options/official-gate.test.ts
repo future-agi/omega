@@ -51,7 +51,7 @@ test("what makes a run leaderboard-incompatible, and the pass@5 strategy check",
     createTerminalBenchOfficialRunManifest,
     importTerminalBenchOfficialRunEvidence
   } = await import("@omega/bench");
-  const plan = { runner: "tb", agent: "terminus", model: "openai/gpt-4o-mini",
+  const plan = { runner: "tb", agent: "terminus", model: "openai/gpt-6-luna",
     dataset: "terminal-bench-core==0.1.1" } as const;
   assert.equal(createTerminalBenchOfficialRunManifest(plan).integrity.leaderboardCompatible, true);
   for (const variant of [{ taskIds: ["parse-logs"] }, { datasetPath: "./tasks" }, { extraArgs: ["--seed", "1"] }]) {

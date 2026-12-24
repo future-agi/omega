@@ -124,7 +124,7 @@ export function runCommandAsync(command: string, args: readonly string[], option
 
 /**
  * The same provider under another id. A page's workflow names its agents' model as
- * `openai:gpt-4o-mini`; registering a real model under that id runs the page's own definitions on
+ * `openai:gpt-6-luna`; registering a real model under that id runs the page's own definitions on
  * it, unchanged. A live test that does this says which model really answered.
  */
 export function aliasProvider(provider: import("@omega/core").ModelProvider, id: string): import("@omega/core").ModelProvider {

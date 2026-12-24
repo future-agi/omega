@@ -38,11 +38,11 @@ test("a malformed call is refused before approval; a destructive call waits for 
 test("an approved call runs the tool", async (t) => {
   t.mock.method(console, "log", () => {});
   const exchanges = [
-    replyExchange("openai:gpt-4o-mini", {
+    replyExchange("openai:gpt-6-luna", {
       id: "01",
       toolCalls: [{ id: "call_01", name: "refund_order", arguments: { orderId: "42", amount: 40 } }]
     }),
-    replyExchange("openai:gpt-4o-mini", { id: "02", text: "Order 42 is refunded." }, { toolResultIncludes: ['"refunded":40'] })
+    replyExchange("openai:gpt-6-luna", { id: "02", text: "Order 42 is refunded." }, { toolResultIncludes: ['"refunded":40'] })
   ];
   const { result } = await withReplay({ exchanges }, example);
   assert.deepEqual(result.issued, ["42"]);
@@ -64,11 +64,11 @@ test("with no approveTool handler, a destructive call is denied", async () => {
     }
   });
   const exchanges = [
-    replyExchange("openai:gpt-4o-mini", { id: "01", toolCalls: [{ id: "call_01", name: "wipe", arguments: {} }] }),
-    replyExchange("openai:gpt-4o-mini", { id: "02", text: "I cannot do that." })
+    replyExchange("openai:gpt-6-luna", { id: "01", toolCalls: [{ id: "call_01", name: "wipe", arguments: {} }] }),
+    replyExchange("openai:gpt-6-luna", { id: "02", text: "I cannot do that." })
   ];
   const { result } = await withReplay({ exchanges }, () =>
-    runAgent({ name: "Wiper", instructions: "Wipe.", model: "openai:gpt-4o-mini", tools: [wipe] }, "Wipe it.")
+    runAgent({ name: "Wiper", instructions: "Wipe.", model: "openai:gpt-6-luna", tools: [wipe] }, "Wipe it.")
   );
   assert.equal(ran, 0);
   assert.equal(result.toolResults[0]!.error, "Tool approval is required, but no approval handler is configured.");

@@ -44,7 +44,7 @@ export function projectPolicy(onDecision: (decision: Decision) => void): ToolApp
   };
 }
 
-export async function main(model = "openai:gpt-4o-mini", root?: string) {
+export async function main(model = "openai:gpt-6-luna", root?: string) {
   const project = root ?? (await createProject());
   const decisions: Decision[] = [];
   const policy = projectPolicy((decision) => decisions.push(decision));

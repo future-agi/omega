@@ -79,7 +79,7 @@ describe("omega memory delete --erase / --verify exit status follows the receipt
       for (const flag of ["--erase", "--verify"] as const) {
         const result = await run(["delete", id, "--store", file, flag]);
         expect(result.code, `${flag} on ${id === gone ? "an erased" : "an unknown"} id exits 0`).toBe(0);
-        expect(result.stdout).toBe(`memory ${id} not found (already absent) — verified erased\n`);
+        expect(result.stdout).toBe(`memory ${id} not found (already absent) — nothing found under this id; a copy of its text in another record may not show here\n`);
       }
     }
     const receiptOut = path.join(dir, "recheck-receipt.json");
@@ -88,6 +88,25 @@ describe("omega memory delete --erase / --verify exit status follows the receipt
     expect(JSON.parse(await readFile(receiptOut, "utf8"))).toMatchObject({ recordId: gone, found: false, deleted: false, verified: true });
 
     expect((await new FileMemoryStore(file).list()).map((record) => record.id)).toEqual([kept]);
+  });
+
+  it.each([
+    ["in a tag", { content: "a note", tags: [UNIQUE_TEXT] }],
+    ["inside a longer text", { content: `noted: ${UNIQUE_TEXT}`, tags: [] }]
+  ])("an id that is gone while another record still holds its words %s: the line does not say that they are erased, and exit 0 stays", { timeout: 120_000 }, async (_, copy) => {
+    const { file } = await scratch();
+    const store = new FileMemoryStore(file);
+    const place = { scope: "workspace", workspaceId: "ws", ownerId: "dana" } as const;
+    const gone = await put(store, { ...place, content: UNIQUE_TEXT });
+    const holder = await put(store, { ...place, ...copy });
+    expect((await run(["delete", gone, "--store", file, "--erase"])).code, "the first erase finds the copy").toBe(3);
+    const again = await run(["delete", gone, "--store", file, "--erase"]);
+    expect(again.code).toBe(0);
+    expect(again.stdout).not.toMatch(/verified/u);
+    expect(again.stdout).toContain("a copy of its text in another record may not show here");
+    const { receipt } = JSON.parse((await run(["delete", gone, "--store", file, "--erase", "--json"])).stdout) as { readonly receipt: unknown };
+    expect(receipt, "--json keeps its fields").toMatchObject({ recordId: gone, found: false, deleted: false, verified: true });
+    expect((await new FileMemoryStore(file).list()).map((record) => record.id)).toEqual([holder]);
   });
 
   it("verified=false, deleted=true: another record holding the same text exits 3 and prints VERIFY FAILED", { timeout: 120_000 }, async () => {

@@ -97,7 +97,7 @@ export async function main() {
     },
     3 // (4)
   );
-  const provider = createProviderFromModel("openai:gpt-4o-mini");
+  const provider = createProviderFromModel("openai:gpt-6-luna");
   const agent = defaultBuildAgentSpec(spec, provider, spec.allowedTools); // (5)
   const fromPurpose = defaultBuildAgentSpec(createManagedAgentSpec(base), provider, []);
 
@@ -151,7 +151,7 @@ export async function main(newContext: NewContext) {
   });
   const drive = async (spec: Partial<ManagedAgentSpecInput>, metadata: Record<string, string>) => {
     const executor = createAgentLoopExecutor({
-      provider: createProviderFromModel("openai:gpt-4o-mini"),
+      provider: createProviderFromModel("openai:gpt-6-luna"),
       buildTools: () => [whoAmI]
     });
     try {
@@ -239,7 +239,7 @@ export async function main(newContext: NewContext) {
   });
   const drive = async (sandboxPolicy: ManagedSandboxPolicy) => {
     const executor = createAgentLoopExecutor({
-      provider: createProviderFromModel("openai:gpt-4o-mini"),
+      provider: createProviderFromModel("openai:gpt-6-luna"),
       buildTools: () => [runTests]
     });
     try {
@@ -319,7 +319,7 @@ export async function main(newContext: NewContext) {
   });
   const drive = async (budget: ManagedBudget, createdAt: string) => {
     const executor = createAgentLoopExecutor({
-      provider: createProviderFromModel("openai:gpt-4o-mini"),
+      provider: createProviderFromModel("openai:gpt-6-luna"),
       buildTools: () => [checkStatus]
     });
     const outcome = await executor.executeTask(await newContext(budget, createdAt));
@@ -391,7 +391,7 @@ export async function main(newContext: NewContext) {
       return { status: "approved" };
     });
     const executor = createAgentLoopExecutor({
-      provider: createProviderFromModel("openai:gpt-4o-mini"),
+      provider: createProviderFromModel("openai:gpt-6-luna"),
       buildTools: () => [refundOrder]
     });
     const outcome = await executor.executeTask(ctx);
@@ -774,7 +774,7 @@ export async function main(ctx: ManagedTaskExecutionContext) {
     });
 
   const executor = createAgentLoopExecutor({
-    provider: createProviderFromModel("openai:gpt-4o-mini"),
+    provider: createProviderFromModel("openai:gpt-6-luna"),
     buildTools: () => [lookupOrder, cancelOrder], // (1)
     dynamicTools: (_spec, context) => [accountReport(context.task.ownerAccountId!)], // (2)
     toolPolicy: (tools) => tools.filter((each) => each.annotations?.readOnly === true), // (3)
@@ -839,7 +839,7 @@ export async function main(ctx: ManagedTaskExecutionContext) {
   const trace = new InMemoryTraceSink();
   const receipts: CanonicalAgentControllerReceipt[] = [];
   const executor = createAgentLoopExecutor({
-    provider: createProviderFromModel("openai:gpt-4o-mini"),
+    provider: createProviderFromModel("openai:gpt-6-luna"),
     buildTools: () => [checkStatus],
     maxTurns: 2, // (1)
     trace, // (2)
@@ -931,7 +931,7 @@ async function drive(ctx: ManagedTaskExecutionContext, settings: Settings) {
     });
   const observed: ManagedRuntimeObservation[] = [];
   const executor = createAgentLoopExecutor({
-    provider: createProviderFromModel("openai:gpt-4o-mini"),
+    provider: createProviderFromModel("openai:gpt-6-luna"),
     buildTools: (_provider, _spec, _context, nested) => [lookupOrder, askTeam(nested)],
     observations: { sink: { record: (observation) => observed.push(observation) } },
     ...settings
@@ -995,7 +995,7 @@ The defaults and the checks (`packages/core/src/harness-os/managed/agent-loop/ex
 <!-- include: examples/docs/components/events-and-hooks/options/agent-loop-executor-options/failover.ts#L14-L47 -->
 ```ts
 export async function main(ctx: ManagedTaskExecutionContext) {
-  const primary = createProviderFromModel("openai:gpt-4o-mini");
+  const primary = createProviderFromModel("openai:gpt-6-luna");
   const fallback = createProviderFromModel("anthropic:claude-sonnet-4-6");
   const devices = createDeviceRegistry();
   for (const provider of [primary, fallback]) {
@@ -1037,11 +1037,11 @@ export async function main(ctx: ManagedTaskExecutionContext) {
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/events-and-hooks/options/agent-loop-executor-options/failover-no-key.ts -->
 ```text
-failover: openai:gpt-4o-mini -> anthropic:claude-sonnet-4-6 (breaker closed)
-failover: openai:gpt-4o-mini -> anthropic:claude-sonnet-4-6 (breaker closed)
-failover: openai:gpt-4o-mini -> anthropic:claude-sonnet-4-6 (breaker open)
+failover: openai:gpt-6-luna -> anthropic:claude-sonnet-4-6 (breaker closed)
+failover: openai:gpt-6-luna -> anthropic:claude-sonnet-4-6 (breaker closed)
+failover: openai:gpt-6-luna -> anthropic:claude-sonnet-4-6 (breaker open)
 outcome: completed, "Order A-1042 is packed."
-device openai:gpt-4o-mini: down
+device openai:gpt-6-luna: down
 device anthropic:claude-sonnet-4-6: up
 ```
 
@@ -1086,7 +1086,7 @@ type Limits = Pick<
   "maxUnreservedTaskTokens" | "modelPriceTable" | "routing"
 >;
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 const UNPRICED_MODEL = "mistral:mistral-large-latest";
 const price = { inputPerMillionUsd: 0.15, outputPerMillionUsd: 0.6 };
 const perTask = { maxTokens: 20_000, maxCostUsd: 0.05, maxWallMs: 60_000 };
@@ -1120,7 +1120,7 @@ export async function main(newContext: NewContext) {
   const routing = {
     backend: "openai-responses",
     provider: "openai",
-    model: "gpt-4o-mini",
+    model: "gpt-6-luna",
     providerId: MODEL,
     priceTable: priced
   };
@@ -1130,7 +1130,7 @@ export async function main(newContext: NewContext) {
     ["budget, modelPriceTable", { budget }, { modelPriceTable: priced }], // (3)
     [
       "modelRoute, routing",
-      { budget, metadata: { modelRoute: "gpt-4o-mini" } }, // (4)
+      { budget, metadata: { modelRoute: "gpt-6-luna" } }, // (4)
       { modelPriceTable: priced, routing }
     ]
   ];
@@ -1153,7 +1153,7 @@ export async function main(newContext: NewContext) {
 maxUnreservedTaskTokens 100 failed: Managed unreserved model usage reached 120 task tokens, exceeding the 100-token observed safety fuse.
 budget, no price            failed: Paid model provider mistral:mistral-large-latest has no valid positive price-table entry; managed route refused before dispatch.
 budget, modelPriceTable     completed: 120 tokens, $0.000027
-modelRoute, routing         completed: 120 tokens, $0.000027; route receipt openai/gpt-4o-mini
+modelRoute, routing         completed: 120 tokens, $0.000027; route receipt openai/gpt-6-luna
 ```
 
 Each reply reported 60 tokens, so the fuse tripped on the second response. The test also checks that the fuse counts tokens spent before a resume, and that `routing` is ignored without a `modelRoute` and refused on a mismatch or with fallbacks.
@@ -1226,7 +1226,7 @@ export async function main(ctx: ManagedTaskExecutionContext) {
   const auditLog = new InMemoryOmegaAuditLogStore();
   const findings: NestedMemberFinding[] = [];
   const executor = createAgentLoopExecutor({
-    provider: createProviderFromModel("openai:gpt-4o-mini"),
+    provider: createProviderFromModel("openai:gpt-6-luna"),
     buildTools: (_provider, _spec, _context, nested) => [
       lookupOrder,
       refundOrder,
@@ -1320,7 +1320,7 @@ export async function main(ctx: ManagedTaskExecutionContext) {
   const compositions: OmegaExecutionCompositionAttestation[] = [];
   const surfaces: SurfaceParityAttestation[] = [];
   const executor = createAgentLoopExecutor({
-    provider: createProviderFromModel("openai:gpt-4o-mini"),
+    provider: createProviderFromModel("openai:gpt-6-luna"),
     buildTools: () => [checkStatus],
     organs: () => ({ curiosity: new RuntimeCuriosity({ baseSeed: 7 }) }), // (1)
     organProfile: {
@@ -1534,7 +1534,7 @@ The input is `packages/core/src/harness-os/managed/types.ts:217-266`. `createMan
 export async function main() {
   let tick = 0;
   const devices = createDeviceRegistry({
-    seed: [{ id: "openai:gpt-4o-mini", class: "model", name: "OpenAI" }], // (1)
+    seed: [{ id: "openai:gpt-6-luna", class: "model", name: "OpenAI" }], // (1)
     nowIso: () => `2026-09-01T09:00:0${tick++}.000Z` // (2)
   });
   const events: string[] = [];
@@ -1561,7 +1561,7 @@ export async function main() {
     healthy: ids({ health: "up" }),
     streaming: ids({ attributes: { streaming: true } }),
     streamingAsText: ids({ attributes: { streaming: "true" } }), // (6)
-    mountedAt: devices.get("openai:gpt-4o-mini")?.mountedAt,
+    mountedAt: devices.get("openai:gpt-6-luna")?.mountedAt,
     duplicate,
     events
   };

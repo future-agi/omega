@@ -49,7 +49,7 @@ export async function main(toolConcurrency = 4) {
     {
       name: "Pricing helper",
       instructions: "Use the tools.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools
     },
     "Price SKU-1 and SKU-2, read the page, then note it.",

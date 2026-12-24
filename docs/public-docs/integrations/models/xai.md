@@ -366,7 +366,7 @@ The HTTP error: `packages/core/src/models.ts:1306-1308`, `packages/core/src/mode
 > - CI replays fixture xAI responses and does not call xAI, so a change in xAI's API is not caught by these tests.
 > - The `xai:` prefix sets no request fields. Reasoning effort and headers need `chatCompletionsModel`.
 > - Without a spend budget, a run's `modelSettings.maxOutputTokens` or `pidBudgetController`, or `defaultMaxOutputTokens` on `chatCompletionsModel`, no `max_tokens` is sent, so the length of an answer is xAI's default for the model.
-> - Omega has no price for xAI models: a spend budget needs your price for each model id.
+> - Omega has no built-in price for xAI models: a spend budget needs your price for each model id. `omega chat` has [list prices](index.md#vendor-list-prices) for some.
 > - Reasoning text is not returned. `usage` carries input, output and total tokens, and `cacheReadInputTokens` for `prompt_tokens_details.cached_tokens`.
 > - The runtime sends `top_p` only from a run's `modelSettings.topP`, and sets no stop sequences, seeds or log probabilities; a vendor's JSON mode and its server-side tools are not sent. [Structured output](../../components/structured-output.md) checks a reply after the call.
 > - No option adds a top-level body field of your choice: `extraBody` is sent as one field named `extra_body`.

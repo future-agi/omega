@@ -4,7 +4,7 @@ import { runAgent, tool } from "@omega/core";
 
 const PLACEHOLDER = { inputPerMillionUsd: 5, outputPerMillionUsd: 20 }; // (1)
 const PRICES = {
-  "openai:gpt-4o-mini": PLACEHOLDER,
+  "openai:gpt-6-luna": PLACEHOLDER,
   "anthropic:claude-sonnet-4-6": PLACEHOLDER,
   "google:gemini-3.5-flash": PLACEHOLDER // (2)
 };
@@ -16,7 +16,7 @@ const getWeather = tool({
   execute: ({ city }: { city: string }) => ({ city, forecast: "sunny, 24 degrees" })
 });
 
-export async function main(model = process.env.AGENT_MODEL ?? "openai:gpt-4o-mini") { // (1)
+export async function main(model = process.env.AGENT_MODEL ?? "openai:gpt-6-luna") { // (1)
   const result = await runAgent(
     {
       name: "Weather helper",

@@ -393,7 +393,7 @@ const lookupOrder = tool({
   execute: ({ orderId }: { orderId: string }) => ({ orderId, status: "shipped" })
 });
 
-export async function main(phase: "teach" | "recall", dir: string, model = "openai:gpt-4o-mini") {
+export async function main(phase: "teach" | "recall", dir: string, model = "openai:gpt-6-luna") {
   const mind = createLocalUnifiedMind(dir, { writerAgentId: "support-bot" }); // (1)
   const spec: AgentSpec = {
     id: "support-bot",
@@ -487,7 +487,7 @@ Run the file directly, with `teach` and then `recall` and a directory, and it us
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:4018-4110`, `packages/core/src/learning.ts:169-180`, `packages/core/src/unified-mind.ts:72-93`, `packages/core/src/memory-layers.ts:478-499`.
+`packages/memory/src/stores/memory.ts:4021-4113`, `packages/core/src/learning.ts:169-180`, `packages/core/src/unified-mind.ts:72-93`, `packages/core/src/memory-layers.ts:478-499`.
 
 </details>
 

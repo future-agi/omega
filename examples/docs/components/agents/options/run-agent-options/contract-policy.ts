@@ -7,7 +7,7 @@ export async function main() {
   const support = {
     name: "Support",
     instructions: "Answer in one sentence.",
-    model: "openai:gpt-4o-mini"
+    model: "openai:gpt-6-luna"
   };
   return runAgent(support, "Where is order A-1042?", {
     contractPolicy: resolveAgentContractPolicy("release") // (1)

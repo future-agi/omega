@@ -62,7 +62,7 @@ describe("the key card names its server", () => {
   it("under omega dev (its gate refuses /health with a 401): the key file and link words", async () => {
     const { html } = await rendered(undefined, () => json(401, { error: { code: "unauthorized", message: "no" } }));
     expect(html).toContain('data-server="dev"');
-    expect(text(html)).toContain("This tab lost its connection to omega dev.");
+    expect(text(html)).toContain("Studio needs the Studio key to open.");
     expect(text(html)).toContain(".omega/studio.key");
     expect(text(html)).not.toMatch(/omega serve|access token/);
   });

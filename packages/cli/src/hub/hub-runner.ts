@@ -172,9 +172,9 @@ export function spawnCapture(args: readonly string[], options: { cwd: string; en
       resolve({ code: 1, signal: null, timedOut: false, chunks: [{ at: 0, text: `${error instanceof Error ? error.message : String(error)}\n` }], output: `${error instanceof Error ? error.message : String(error)}\n` });
       return;
     }
-    const take = (data: Buffer) => chunks.push({ at: Number(process.hrtime.bigint() - started) / 1e9, text: data.toString("utf8") });
-    child.stdout?.on("data", take);
-    child.stderr?.on("data", take);
+    const take = (text: string) => chunks.push({ at: Number(process.hrtime.bigint() - started) / 1e9, text });
+    child.stdout?.setEncoding("utf8").on("data", take);
+    child.stderr?.setEncoding("utf8").on("data", take);
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = true;

@@ -12,7 +12,7 @@ import { main } from "./sqlite-agent.ts";
 test("an agent recalls and writes through the core SqliteMemoryStore", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "omega-docs-sqlite-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const exchanges = [
     replyExchange(model, { id: "01", text: "Noted: your flight leaves at 07:40." }),
     replyExchange(model, { id: "02", text: "Your flight leaves at 07:40." })

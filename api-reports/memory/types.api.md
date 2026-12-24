@@ -113,7 +113,7 @@ export interface MemoryPolicy {
 export interface MemoryPolicy {
     readonly alwaysKinds?: MemoryKind[];
     readonly extractionModel?: string;
-    readonly recallPlacement?: "system" | "turn";
+    readonly recallPlacement?: "system" | "turn" | "hint";
 }
 
 // @public

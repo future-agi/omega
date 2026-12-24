@@ -6,6 +6,7 @@ import {
   type JsonValue,
   type ToolDefinition,
   type ToolExecutionContext,
+  type ToolResult,
 } from "@omega/core";
 
 /** The tools whose primary purpose is discovering workspace context. */
@@ -28,7 +29,7 @@ export interface ChatExplorationBudgetClaim {
   readonly remaining: number;
   /** Why a repeated call is refused, if what it would return is unchanged. */
   readonly notice?: string;
-  /** Advice for the model on the first call past the limit; the call itself still runs. */
+  /** Advice for the model on the first new call past the limit; the call itself still runs. */
   readonly hint?: string;
 }
 
@@ -99,8 +100,19 @@ function explorationHint(budget: ChatExplorationBudget): string {
   return `${budget.used} read and search calls so far this turn. If what you have is enough, act on it; if the task needs more files, keep reading. Nothing is blocked.`;
 }
 
+const REPEATED_ROUTE_REFUSAL = "Exploration route stopped after repeated unchanged reads: ";
+
 function repeatedRouteNotice(operation: string): string {
-  return `Exploration route stopped after repeated unchanged reads: ${operation}. Choose a different path or query.`;
+  return `${REPEATED_ROUTE_REFUSAL}${operation}. Choose a different path or query.`;
+}
+
+/** Whether `result` is this budget's refusal of a call it saw repeated: nothing ran, and nothing had changed. */
+export function isRepeatedReadRefusal(result: ToolResult): boolean {
+  return (
+    !result.ok &&
+    typeof result.error === "string" &&
+    result.error.startsWith(REPEATED_ROUTE_REFUSAL)
+  );
 }
 
 function budgetFromRunContext(runContext: object | undefined): ChatExplorationBudget | undefined {
@@ -120,6 +132,8 @@ function budgetFromRunContext(runContext: object | undefined): ChatExplorationBu
 export function createChatExplorationBudget(request: string): ChatExplorationBudget {
   const targetFiles = targetFilesInRequest(request);
   const returned = new Map<string, string>();
+  const seen = new Set<string>();
+  let hinted = false;
   const budget: MutableChatExplorationBudget = {
     limit: estimateChatExplorationCalls(request),
     requestLength: request.length,
@@ -127,6 +141,7 @@ export function createChatExplorationBudget(request: string): ChatExplorationBud
     used: 0,
     controller: new ExplorationController({ deadRouteThreshold: 3 }),
     noteChange() {
+      seen.clear();
       budget.controller = new ExplorationController({ deadRouteThreshold: 3 });
     },
     unchanged(toolName, input, result) {
@@ -156,10 +171,14 @@ export function createChatExplorationBudget(request: string): ChatExplorationBud
       }
 
       budget.used += 1;
+      // Never on a repeat: its result would look new, and the count of unchanged calls (repeated-call-stop.ts) start again.
+      const hint = !hinted && budget.used > budget.limit && !seen.has(key);
+      if (hint) hinted = true;
+      seen.add(key);
       return {
         allowed: true,
         remaining: Math.max(0, budget.limit - budget.used),
-        ...(budget.used === budget.limit + 1 ? { hint: explorationHint(budget) } : {}),
+        ...(hint ? { hint: explorationHint(budget) } : {}),
       };
     },
   };

@@ -451,10 +451,10 @@ Declaration: `packages/agent-harness/src/agent/create-harness-agent.ts:124-144`;
 ```ts
 export function main(provider: ModelProvider, env: NodeJS.ProcessEnv, apiKey: string) {
   const offline = createHarnessAgent({ model: "echo", sandboxKind: "local" }); // (1)
-  const fromEnv = createHarnessAgent({ model: "openai:gpt-4o-mini", env, sandboxKind: "local" }); // (2)
-  const explicitKey = createHarnessAgent({ model: "openai:gpt-4o-mini", apiKey, env: {}, sandboxKind: "local" }); // (3)
+  const fromEnv = createHarnessAgent({ model: "openai:gpt-6-luna", env, sandboxKind: "local" }); // (2)
+  const explicitKey = createHarnessAgent({ model: "openai:gpt-6-luna", apiKey, env: {}, sandboxKind: "local" }); // (3)
   const injected = createHarnessAgent({
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     provider, // (4)
     profile: leanProfile(),
     sandboxKind: "local"
@@ -472,9 +472,9 @@ export function refusals() {
     }
   };
   return {
-    noKey: attempt(() => createHarnessAgent({ model: "openai:gpt-4o-mini", env: {}, sandboxKind: "local" })), // (5)
+    noKey: attempt(() => createHarnessAgent({ model: "openai:gpt-6-luna", env: {}, sandboxKind: "local" })), // (5)
     defaultModel: attempt(() => createHarnessAgent({ env: {}, sandboxKind: "local" })), // (6)
-    badSpec: attempt(() => createHarnessAgent({ model: "gpt-4o-mini", sandboxKind: "local" }))
+    badSpec: attempt(() => createHarnessAgent({ model: "gpt-6-luna", sandboxKind: "local" }))
   };
 ```
 
@@ -700,7 +700,7 @@ A profile says which benchmark-agent modules run, and with what limits. Start fr
 
 `toolLoading` is `"deferred"` by default: four rarely-used built-in tools load when the model searches for them, and `"eager"` sends every tool in every request. `compactTurnHints`, `cacheSafeOverflowTrim` and `contextOverflowRefillFraction` are on in a harness profile: hints that repeat an earlier hint are dropped, an overflow cut keeps a stable cache prefix, and a cut takes the request down to half the input budget. Set `false` or a number in (0, 0.95] to opt out of each.
 
-`HarnessProfile.verifyBeforeFinish` reminds an agent to run a check before a text-only finish after a tool call that could change the workspace. It is off in the built-in profiles except `long-horizon-v2`, which allows two reminders. Raise `maxContinuations` for more reminders, or set it to zero to disable them. The trigger is a heuristic based on tool calls, not on file changes. `file_write`, `edit_file`, `file_delete`, `file_move`, `shell`, `terminal_exec` and `python_session` exec, start, kill and reset calls arm it before running, even if nothing changes. A later `shell` or `terminal_exec` exit code 0 that did not time out or get cancelled, a successful Python `exec`, or a `python_session` poll or wait showing a current command exited 0 clears it, whatever that command checked. This is not a test-pass requirement: once the allowance is used up, the agent can finish. The `maxContinuations` value must be a nonnegative safe integer; otherwise the task ends with status `failed` and the validation message, or `canceled` if the caller already aborted.
+`HarnessProfile.verifyBeforeFinish` reminds an agent to run a check before a text-only finish after a tool call that could change the workspace. It is off in the built-in profiles except `long-horizon-v2`, which allows two reminders. Raise `maxContinuations` for more reminders, or set it to zero to disable them. The trigger is a heuristic based on tool calls, not on file changes. `file_write`, `edit_file`, `file_delete`, `file_move`, `shell`, `terminal_exec` and `python_session` exec, start, kill and reset calls arm it before running, even if nothing changes. A `shell` or `terminal_exec` command the sandbox refused before starting it does not count. A later `shell` or `terminal_exec` exit code 0 that did not time out or get cancelled, a successful Python `exec`, or a `python_session` poll or wait showing a current command exited 0 clears it, whatever that command checked. This is not a test-pass requirement: once the allowance is used up, the agent can finish. The `maxContinuations` value must be a nonnegative safe integer; otherwise the task ends with status `failed` and the validation message, or `canceled` if the caller already aborted.
 
 <details><summary>Source</summary>
 
@@ -1006,7 +1006,7 @@ In `verified` mode one `verifyCommand` checks the whole task at every node, so o
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:205-239`, `packages/agent-harness/src/agent/create-harness-agent.ts:792-827`, `packages/agent-harness/src/agent/society.ts:91-195`, `packages/agent-harness/src/agent/verified-society.ts:1-20`, `packages/agent-harness/src/agent/verified-society.ts:54-116`. Executor revision requires `peerReviewExecutorRevision`: `packages/core/src/society-runtime.ts:4495-4513`. The harness suppresses peer rounds without it: `packages/agent-harness/src/agent/society.ts:130-134`, `packages/agent-harness/src/agent/society.ts:233`.
+`packages/agent-harness/src/agent/profiles.ts:205-239`, `packages/agent-harness/src/agent/create-harness-agent.ts:792-827`, `packages/agent-harness/src/agent/society.ts:91-195`, `packages/agent-harness/src/agent/verified-society.ts:1-20`, `packages/agent-harness/src/agent/verified-society.ts:54-116`. Executor revision requires `peerReviewExecutorRevision`: `packages/core/src/society-runtime.ts:4557-4576`. The harness suppresses peer rounds without it: `packages/agent-harness/src/agent/society.ts:130-134`, `packages/agent-harness/src/agent/society.ts:233`.
 
 </details>
 

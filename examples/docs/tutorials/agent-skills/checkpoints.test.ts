@@ -137,7 +137,7 @@ test("step 3: when the vendor refuses the calls, the measurement says so instead
   t.after(() => { process.exitCode = 0; });
   // A key with no credit: every call is refused, as OpenRouter's 402 did in a live run.
   const refused = { id: MODELS.openai, supports: ["text"] as const, generate: async () => {
-    throw new Error("Model provider openai:gpt-4o-mini failed: 402 This request requires more credits");
+    throw new Error("Model provider openai:gpt-6-luna failed: 402 This request requires more credits");
   } };
   const { kept, failed } = await step3(refused, createShop(join(tempDir(), "shop.sqlite")), join(tempDir(), "harness"));
   assert.deepEqual(kept, [], "nothing is kept on runs that never reached the model");

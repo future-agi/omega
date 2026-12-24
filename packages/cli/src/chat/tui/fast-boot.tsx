@@ -7,11 +7,12 @@ import { markBinOwnsProcess } from "../../bin-process.js";
 import { stopStartupProgress } from "../../startup-progress.js";
 import { chatLaunchError, shouldRouteToChatTui } from "../../chat-command/tui-routing.js";
 import { chatPromptArgument, expandBackendModelArgument, separateFlagValues, splitAtPromptText } from "../../chat-command/launch-args.js";
+import { chatLaunchNotes } from "../../chat-command/launch-notes.js";
 import { maybeShowChatUpdateNotice } from "../../chat-command/update-notice.js";
 import { chatProviderCatalogEntryForBackend } from "../provider-catalog-data.js";
 import { CONNECT_VENDORS, DEFAULT_MODELS, vendorEnvApiKey } from "../../connect/vendor-metadata.js";
 import { useComposerDraft } from "./composer-draft.js";
-import { FORM_TEXT_DROPPED, formOpening, type InputHold } from "./form-command.js";
+import { formOpening, type InputHold, textWaitsBehind } from "./form-command.js";
 import { Branding } from "./components/Branding.js";
 import { Composer, type ComposerSubmitOptions } from "./components/Composer.js";
 import { StatusBar } from "./components/StatusBar.js";
@@ -382,10 +383,15 @@ function BootableChatRoot({
   const lastCtrlCRef = useRef(0);
   const queuedRef = useRef<readonly QueuedBootSubmit[]>([]);
   const composerDraft = useComposerDraft({ subscribeToPaint: false });
-  // A queued command that can open a form runs once the chat is up. Until then nothing can be typed after it.
+  // A queued command that can open a form runs once the chat is up. What is typed after it waits for the chat too.
+  const heldAfterCommand = useRef<readonly string[]>([]);
   const [formHold] = useState<InputHold>(() => ({
     active: () => queuedRef.current.some(({ text, options }) => options?.asMessage !== true && formOpening(text) !== undefined),
-    add: (_again, text) => (text.trim().length > 0 ? FORM_TEXT_DROPPED : undefined),
+    add: (_again, text) => {
+      heldAfterCommand.current = [...heldAfterCommand.current, text];
+      return text.trim().length > 0 ? textWaitsBehind(queuedRef.current.at(-1)?.text ?? "") : undefined;
+    },
+    withoutKey: () => undefined,
   }));
   const { stdout, write: writeAboveScreen } = useStdout();
   const cols = stdout?.columns ?? 80;
@@ -468,6 +474,7 @@ function BootableChatRoot({
   };
   const inputGuard = useTerminalInputGuard({
     isActive: prepared === undefined,
+    asksTerminal: false, // the chat asks, with its own guard
     exitWindowMs: 1500,
     takesText: () => hydrationFailure === undefined,
     onExit: () => {
@@ -513,6 +520,7 @@ function BootableChatRoot({
           keysWereTaken
           {...(draftAtSwap.length > 0 ? { initialDraft: draftAtSwap } : {})}
           {...(submitsAtSwap.length > 0 ? { initialSubmits: submitsAtSwap } : {})}
+          {...(heldAfterCommand.current.length > 0 ? { initialHeld: heldAfterCommand.current } : {})}
           {...(lastCtrlCRef.current > 0 ? { firstCtrlCAt: lastCtrlCRef.current } : {})}
         />
       </CrashBoundary>
@@ -631,6 +639,7 @@ export async function tryRunFastChatTui(
   if (hasManagedSettingsPresent(env)) {
     return false;
   }
+  if ((await chatLaunchNotes(rawArgs, env)).length > 0) return false; // chatCommand writes them
 
   const refusal = chatLaunchError(rawArgs, env);
   if (refusal !== undefined) {
@@ -699,9 +708,11 @@ export async function tryRunFastChatTui(
     }
   };
 
-  const onSig = (): void => {
+  // Runs before the chat's own listener (installTuiLifecycleCleanup in entry.tsx), and the first exit code given is the
+  // one that counts: it is the signal's own, not the 0 of `/exit`.
+  const onSig = (signal: "SIGINT" | "SIGTERM"): void => {
     if (preparedRef !== undefined) {
-      preparedRef.lifecycle.exitProcess(0);
+      preparedRef.lifecycle.exitProcess(signal === "SIGTERM" ? 143 : 130);
       return;
     }
     abortEarly();
@@ -754,7 +765,7 @@ export async function tryRunFastChatTui(
     process.removeListener("SIGTERM", onSig);
     if (preparedRef !== undefined) {
       preparedRef.disposeRejectionHandler();
-      preparedRef.lifecycle.exitProcess(exitCode);
+      exitCode = preparedRef.lifecycle.exitProcess(exitCode);
     } else if (abortedEarly && altScreen) {
       try {
         out.write("\x1b[?1049l");

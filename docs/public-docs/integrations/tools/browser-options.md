@@ -583,7 +583,7 @@ export async function main(site = "http://127.0.0.1:8080/") {
       id: "reader",
       name: "Reader",
       instructions: "Open the page and summarise it.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools
     },
     `Summarise ${site}`,

@@ -387,7 +387,7 @@ export interface TuiApprovalRequest extends K1DisplayCarrier {
   /** Server or gate context that supplements the actionable command preview. */
   readonly detail?: string;
   /** Structured action kind when the approval source provides one. */
-  readonly kind?: string;
+  readonly kind?: string; /** Omega's own line about a command that runs in the background: for how long, and past what. */ readonly background?: string;
   /** Original request timestamp when available. */
   readonly requestedAt?: string;
   /** Explicit capabilities for this approval; omitted for the local once/session/always/deny flow. */
@@ -417,7 +417,7 @@ export interface TuiModelOption {
   readonly configured: boolean;
   readonly via?: "env" | "connect" | "local" | "none";
   /** OpenAI OAuth selects the Codex backend and its narrower model catalog. */
-  readonly authMode?: "oauth" | "apiKey";
+  readonly authMode?: "oauth" | "apiKey"; readonly sharedKey?: true; // found only under a name other services use too (GOOGLE_API_KEY): never chosen for the person
   /**
    * How this provider authenticates, when that is NOT "paste an API key". `service-account` is the house
    * Vertex model: a Google service-account JSON key FILE, so a row that reads "needs VERTEX key" is
@@ -508,6 +508,11 @@ export interface ChatTuiController {
   /** User submitted a line (a task or a /slash command). */
   submit(text: string): void;
   /**
+   * Names the message that is on the screen as sent and whose `submit` comes a moment later, so closing the chat in
+   * between still saves it. `undefined`: there is none any more.
+   */
+  willSubmit?(text: string | undefined): void;
+  /**
    * The text behind the paste tokens of the line about to be submitted (now, or later from the queue). A controller
    * that attaches `@path` files or images reads them from the rest of the line only. Optional: absent, the whole line
    * is read as typed.
@@ -551,9 +556,10 @@ export interface ChatTuiController {
   /**
    * Dispatch a backend slash command against the controller's LIVE persistent session (the real
    * slash registry), rendering its output to the transcript. When present, the App routes backend
-   * `/…` commands here so stateful commands mutate the same session as turns.
+   * `/…` commands here so stateful commands mutate the same session as turns. A promise settles when the
+   * command has ended or was stopped.
    */
-  dispatchSlash?(line: string): void;
+  dispatchSlash?(line: string): void | Promise<unknown>;
   /**
    * Does this name (`/pr-reviewer`) run a command right now? Also true for the skills, plugin commands, saved
    * workflows and project commands of this session, which no list of the App holds. False until the session started.
@@ -662,7 +668,7 @@ export interface ChatTuiController {
   showDiff?(argv: readonly string[]): void;
   /** UI-G1 — `/undo`: reverse-apply the last turn's file edits (git apply -R). */
   undoEdits?(force?: boolean): void;
-  /** UI-G1 — `/redo`: re-apply the last undone turn's file edits. */
+  /** UI-G1 — `/redo`: re-apply the last undone turn's file edits, or put back the files the last `/rewind` restored. */
   redoEdits?(force?: boolean): void;
   /**
    * Phase V — schedule a prompt to run later/recurring (persisted, fires through onScheduledFire). A
@@ -674,6 +680,8 @@ export interface ChatTuiController {
   listScheduledTasks?(): readonly ScheduledTask[];
   /** Phase V — cancel a scheduled task by id. */
   cancelScheduledTask?(id: string): boolean;
+  /** The person closes the chat: the scheduled runs it took are over, not cut off. */
+  endScheduledRuns?(): void;
   /** Cancel a specific BACKGROUND task by id (R23, `/processes` per-process kill). */
   cancelBackgroundTask?(id: string): void;
   /** W2-05 — kill ONE governed shell child (a `/processes` shell row, id `pid-<n>`) SIGTERM→SIGKILL; resolves an honest receipt. */
@@ -717,7 +725,7 @@ export interface ChatTuiController {
   setWorkflowMode?(mode: ChatWorkflowRouteOverride): void;
   /** The current society depth + agent budget (R17, `/society-config`) — see what the multi-agent run will use. */
   societyConfig?(): { readonly depth: number; readonly maxAgents?: number; readonly maxDepth?: number; readonly memberCopies?: boolean };
-  /** Set the society recursion depth (0–4) for future turns (R17); returns the clamped value applied. */
+  /** Set the society recursion depth (0 or more; Infinity for no limit) for future turns (R17); returns the value applied. */
   setSocietyDepth?(n: number): number;
   /** Set the society agent budget (max agents) for future turns (R17); returns the clamped value applied. */
   setSocietyAgents?(n: number): number;

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { main } from "./handler-options.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 
 test("the request keeps the metadata and the full arguments; the model reads the pendingReason", async () => {
   const { result, requests } = await withReplay(

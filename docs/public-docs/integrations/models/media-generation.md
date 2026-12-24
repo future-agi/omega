@@ -60,7 +60,7 @@ With no key, a port is any object with the right method. Here a stub plays the i
 
 <!-- include: examples/docs/gaps/gap-work/media/stub.ts#L21-L51 -->
 ```ts
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const stubImages: ImageProvider = { // (1)
     id: "stub-images",
     generateImages: async () => [{ bytes: PNG_1X1, mime: "image/png" }]

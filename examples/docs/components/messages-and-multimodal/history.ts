@@ -2,7 +2,7 @@
 // role. Each message is a role and its content; the new turn goes in `input`.
 import { runAgent, type Message } from "@omega/core";
 
-export async function main(model = "openai:gpt-4o-mini") {
+export async function main(model = "openai:gpt-6-luna") {
   const history: Message[] = [
     { role: "developer", content: "The customer is on the Pro plan." }, // (1)
     { role: "user", content: "My export failed." },

@@ -57,8 +57,9 @@ export const FORGE_LINK_WALK_LIMIT = 100_000;
 
 /** The prelude source for a walk limit (a parameter so a test can reach the limit cheaply). */
 // Plain ES5-ish source (not Function#toString of TS) so a transpiler's helpers can never leak into the child.
-export const forgeLinkGuardPrelude = (walkLimit: number = FORGE_LINK_WALK_LIMIT, allowTargets: readonly string[] = []): string => `;(function(){try{
-var fs=require('fs'),path=require('path'),root=fs.realpathSync(process.cwd()),limit=${walkLimit},allow=${JSON.stringify(allowTargets)};
+// `closed` folders are not walked: the tool cannot read them (team-tool-closed-files.ts), and the host may hide them from this process too.
+export const forgeLinkGuardPrelude = (walkLimit: number = FORGE_LINK_WALK_LIMIT, allowTargets: readonly string[] = [], closed: readonly string[] = []): string => `;(function(){try{
+var fs=require('fs'),path=require('path'),root=fs.realpathSync(process.cwd()),limit=${walkLimit},allow=${JSON.stringify(allowTargets)},closed=${JSON.stringify(closed)};
 function inside(p){return p===root||p.indexOf(root+path.sep)===0;}
 function ok(n){return allow.some(function(a){return n===a||n.indexOf(a+path.sep)===0;});}
 function refuse(m){process.stderr.write('forged tool refused: '+m);process.exit(${FORGE_LINK_REFUSED_EXIT});}
@@ -92,7 +93,7 @@ while(stack.length){
     if(++seen>limit)refuse('the sandbox root has more than '+limit+' entries, too many to check for links that leave it');
     var full=path.join(dir,ents[j].name);
     if(ents[j].isSymbolicLink()){if(real(root,path.relative(root,full))===null)refuse('the link '+path.relative(root,full)+' leaves the sandbox root');}
-    else if(ents[j].isDirectory()&&!ents[j].isSymbolicLink())stack.push(full);
+    else if(ents[j].isDirectory()&&!ents[j].isSymbolicLink()&&closed.indexOf(full)<0)stack.push(full);
   }
 }
 }catch(e){process.stderr.write('forged tool refused: could not verify the sandbox root has no links out of it ('+String(e&&e.message||e)+')');process.exit(${FORGE_LINK_REFUSED_EXIT});}})();

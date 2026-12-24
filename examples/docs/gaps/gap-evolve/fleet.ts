@@ -26,7 +26,7 @@ import {
 export async function main() {
   let seed = 3;
   const pool = createEvolutionaryModelPool( // (1)
-    ["openai:gpt-4o-mini", "anthropic:claude-sonnet-4-6", "groq:openai/gpt-oss-120b"],
+    ["openai:gpt-6-luna", "anthropic:claude-sonnet-4-6", "groq:openai/gpt-oss-120b"],
     { rng: () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32 }
   );
   const token = randomBytes(32).toString("hex"); // (2)

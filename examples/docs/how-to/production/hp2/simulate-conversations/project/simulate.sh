@@ -4,4 +4,4 @@
 # The script exits 1 when any turn fails, so the CI job fails too.
 set -euo pipefail
 omega simulate --spec omega.agent.json --scenario omega.simulation.json \
-  --provider chat-completions --provider-id openai:gpt-4o-mini
+  --provider chat-completions --provider-id openai:gpt-6-luna

@@ -16,7 +16,7 @@ export async function main(ledgerFile = ".omega/audit-log.json") {
     {
       name: "Support desk",
       instructions: "Read the ticket, then notify on-call with post_webhook.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [readTicket, postWebhook]
     },
     "Ticket T-42 just came in.",

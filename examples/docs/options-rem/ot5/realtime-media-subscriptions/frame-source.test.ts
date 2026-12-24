@@ -9,7 +9,7 @@ import { playVoicemail, main } from "./frame-source.ts";
 import { main as output } from "./frame-source-output.ts";
 import { bytes, quietRoom } from "./sdk.ts";
 
-const agent = { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-4o-mini" };
+const agent = { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-6-luna" };
 const fresh = () => createRealtimeRoomDataChannelAdapter({ room: quietRoom(), allowedParticipantIdentities: ["caller", "caller-ana"], agent });
 const kinds = async (adapter: ReturnType<typeof fresh>) =>
   (await adapter.bridge.session.events()).map((event) => event.kind);

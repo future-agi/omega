@@ -342,12 +342,15 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
   // starts (after `&&` `;` `|`, in `$(…)`, through `env`/`xargs`/`find -exec`…) against the denylist
   // and every word and redirect target, after expansion, against the protected paths. A refusal is
   // final — no answer to a prompt could make the sandbox run it — so it is reported, never asked.
-  const inspection = typeof (input.sandbox as Partial<LocalSandbox>).inspectCommand === "function"
+  const inspected = typeof (input.sandbox as Partial<LocalSandbox>).inspectCommand === "function"
     ? await input.sandbox.inspectCommand({ command: program, args, cwd: ".", ...(input.signal !== undefined ? { signal: input.signal } : {}) })
     : undefined;
+  const wayOut = inspected === undefined ? undefined : await commandWayOut(input.sandbox, { command: program, args, cwd: "." }, inspected, input.io.env);
+  // The person's own line may load an env file (`node --env-file=.env.local app.js`) without a question.
+  const inspection = inspected === undefined ? undefined : await withoutLoadedEnvFiles(input.sandbox, { command: program, args, cwd: "." }, inspected, input.io.env);
   const refusal = inspection?.refusal ?? unfinishedLineRefusal(inspection, input.io);
   if (refusal !== undefined) {
-    writeQuickShellBlocked(input.io, cmd, refusal, json);
+    writeQuickShellBlocked(input.io, cmd, withWayOut(refusal, wayOut), json);
     return;
   }
   // The classifier and the safety net are whole-string scans, so a destructive shape in ANY segment
@@ -383,7 +386,8 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
         command: cmd,
         risk: level,
         ...(factor !== undefined ? { factor } : {}),
-        ...(confinedDelete !== undefined || unfinished !== undefined ? { grants: [] } : {}), ...(unfinished !== undefined ? { detail: whereTheCheckStopped(inspection).join("\n") } : {})
+        grants: confinedDelete !== undefined || unfinished !== undefined ? [] : ["always"], // a `!` line keeps no session grant, so none is offered
+        ...(unfinished !== undefined ? { detail: whereTheCheckStopped(inspection).join("\n") } : {})
       }, input.command, spawn.argv);
       // Physical review/legend receipts belong to the confirmation consumer. A failed producer
       // can never turn an injected positive answer into execution; no raw-display fallback.
@@ -393,7 +397,8 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
     }
     if (!approved) {
       if (!json) {
-        writeOut(input.io, `\n  \u26a0 declined: ${level}-risk command not run.\n`);
+        const way = input.isTty === true || input.io.confirm !== undefined ? undefined : wayOut; // a person who was asked said no
+        writeOut(input.io, `\n  \u26a0 ${withWayOut(`declined: ${level}-risk command not run.`, way)}${way === undefined ? "" : "."}\n`);
       }
       return;
     }
@@ -451,7 +456,7 @@ function writeQuickShellHelp(io: ChatCommandIo): void {
       "  e.g.  !ls -la  .  !git status  .  !npm test 2>&1 | tail\n" +
       "  Before anything runs, every program in the line (after && ; |, inside $(...), through env/xargs/find -exec)\n" +
       "  is checked against the sandbox denylist (sudo, dd, ...; rm: see below) and every path against the protected paths\n" +
-      "  (.env, .git, .ssh, secrets, .omega), after quotes, $VARS, ~ and globs are expanded - a glob that could\n" +
+      "  (.env, .env.local and the like, .git, .ssh, secrets, .omega), after quotes, $VARS, ~ and globs are expanded - a glob that could\n" +
       "  match one counts (`ls *` where secrets/ exists). A hit refuses the whole line - no prompt can approve it.\n" +
       "  $VARS the sandbox passes (PATH, HOME, TMPDIR) and literal `x=5` assignments are followed. These ask first:\n" +
       "  high-risk lines, $(...), `...`, <(...), eval, source/., bash -c, trap, read, a $VAR the sandbox does not pass\n" +
@@ -560,6 +565,7 @@ function quickShellSpawn(line: string, sandbox: LocalSandbox): { readonly argv: 
 function errorDetail(error: unknown): string {
   return (error instanceof Error ? error.message : String(error)).slice(0, 100);
 }
+import { commandWayOut, withoutLoadedEnvFiles, withWayOut } from "./allowed-reads.js";
 
 /** Whether the read failed because nothing is there. */
 function isMissingFileError(error: unknown): boolean {

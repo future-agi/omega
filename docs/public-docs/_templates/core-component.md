@@ -47,7 +47,7 @@ export async function main() {
   const math = {
     name: "Math",
     instructions: "Use the add tool.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [add]
   };
   const result = await runAgent(math, "What is 27 + 15?");
@@ -86,12 +86,12 @@ The model asks for `add` with the two numbers, the runtime runs `execute` and se
 <!-- model-view -->
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/_templates/core-component/model-view.ts -->
 ```text
-request 1: gpt-4o-mini
+request 1: gpt-6-luna
 system: Use the add tool.
 tools: add
 user: What is 27 + 15?
 
-request 2: gpt-4o-mini
+request 2: gpt-6-luna
 system: Use the add tool.
 tools: add
 user: What is 27 + 15?
@@ -108,13 +108,13 @@ An agent is offered exactly the tools in its `tools` list, and `tools: []` offer
 ```ts
   // tools: [add] offers the agent exactly the tools listed.
   const withTools = await runAgent(
-    { name: "Math", instructions: "Use the add tool.", model: "openai:gpt-4o-mini", tools: [add] },
+    { name: "Math", instructions: "Use the add tool.", model: "openai:gpt-6-luna", tools: [add] },
     "What is 27 + 15?"
   );
 
   // tools: [] offers the agent no tools at all.
   const withoutTools = await runAgent(
-    { name: "Greeter", instructions: "Answer briefly.", model: "openai:gpt-4o-mini", tools: [] },
+    { name: "Greeter", instructions: "Answer briefly.", model: "openai:gpt-6-luna", tools: [] },
     "Say hello."
   );
 ```

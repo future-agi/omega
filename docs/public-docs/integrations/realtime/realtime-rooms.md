@@ -78,7 +78,7 @@ import {
 
 export function joinRoom(room: RealtimeRoomLike) {
   const runtime = new OmegaRuntime({
-    providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-4o-mini")) // (1)
+    providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-6-luna")) // (1)
   });
   const adapter = createRealtimeRoomDataChannelAdapter({
     room, // (2)
@@ -88,7 +88,7 @@ export function joinRoom(room: RealtimeRoomLike) {
       id: "support-desk",
       name: "Support desk",
       instructions: "You answer callers in one short sentence.",
-      model: "openai:gpt-4o-mini"
+      model: "openai:gpt-6-luna"
     },
     runtime,
     sessionId: "call-1"
@@ -237,10 +237,10 @@ export async function main() {
       id: "support-desk",
       name: "Support desk",
       instructions: "You answer callers in one short sentence.",
-      model: "openai:gpt-4o-mini"
+      model: "openai:gpt-6-luna"
     },
     runtime: new OmegaRuntime({
-      providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-4o-mini"))
+      providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-6-luna"))
     }),
     sessionId: "call-7"
   });
@@ -322,7 +322,7 @@ export async function bindCaller(room: RealtimeRoomLike, mic: Track) {
   const secrets = createEnvironmentOmegaSecretProvider();
   const credentials = await roomProvider.resolveCredentials(secrets); // (2)
   const runtime = new OmegaRuntime({
-    providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-4o-mini")),
+    providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-6-luna")),
     speechProvider: createOmegaOpenAISpeechProvider({ // (3)
       baseUrl: "https://api.openai.com/v1",
       apiKey: process.env.OPENAI_API_KEY ?? ""
@@ -336,7 +336,7 @@ export async function bindCaller(room: RealtimeRoomLike, mic: Track) {
       id: "support-desk",
       name: "Support desk",
       instructions: "You answer callers in one short sentence.",
-      model: "openai:gpt-4o-mini"
+      model: "openai:gpt-6-luna"
     },
     runtime,
     sessionId: "call-2"
@@ -386,7 +386,7 @@ export async function certify(room: RealtimeRoomLike) {
         adapter: createRealtimeRoomDataChannelAdapter({
           room,
           allowedParticipantIdentities: ["caller"],
-          agent: { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-4o-mini" }
+          agent: { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-6-luna" }
         }),
         ...(credentialResolution !== undefined ? { credentialResolution } : {}),
         credentialPolicy: { allowBlocked: true }, // (4)
@@ -522,11 +522,11 @@ export async function main() {
       id: "desk",
       name: "Desk",
       instructions: "Look the caller up, then greet them.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: ["who_is_calling"]
     },
     runtime: new OmegaRuntime({
-      providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-4o-mini")),
+      providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-6-luna")),
       tools: new ToolRegistry().register(whoIsCalling)
     }),
     sessionId: "call-42", // (1)
@@ -565,7 +565,7 @@ import {
 } from "@omega/core";
 
 export async function main() {
-  const agent = { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-4o-mini" };
+  const agent = { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-6-luna" };
   const clip = audioPart({ data: "UklGRg==", mimeType: "audio/wav" });
 
   const summarized = new OmegaRealtimeSession({ agent }); // (1)
@@ -604,7 +604,7 @@ import { OmegaRealtimeSession } from "@omega/core";
 
 export async function main() {
   const session = new OmegaRealtimeSession({
-    agent: { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-4o-mini" },
+    agent: { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-6-luna" },
     transportStats: [{ latencyMs: 80, jitterMs: 4 }], // (1)
     transportStatsWindowSize: 2 // (2)
   });
@@ -692,7 +692,7 @@ export function joinRoom(room: RealtimeRoomLike) {
   const adapter = createRealtimeRoomDataChannelAdapter({
     room,
     allowedParticipantIdentities: ["caller"],
-    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" },
+    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" },
     topic: "omega.realtime",
     incomingEventName: "data", // (2)
     channelId: "desk-channel", // (3)
@@ -728,7 +728,7 @@ import { createRealtimeRoomDataChannelAdapter, type RealtimeRoomLike } from "@om
 export function joinRoom(room: RealtimeRoomLike, bannedSids: ReadonlySet<string>) {
   const adapter = createRealtimeRoomDataChannelAdapter({
     room,
-    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" },
+    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" },
     topic: "omega.realtime",
     allowedParticipantIdentities: ["caller", "supervisor"], // (1)
     authorizeParticipant: ({ participant }) => !bannedSids.has(participant?.sid ?? ""), // (2)
@@ -759,7 +759,7 @@ export function joinRoom(room: RealtimeRoomLike) {
   const adapter = createRealtimeRoomDataChannelAdapter({
     room,
     allowedParticipantIdentities: ["caller"],
-    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" },
+    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" },
     topic: "omega.realtime",
     onInterrupt: (event, options) => { stopped.push(`onInterrupt: ${options.reason}`); } // (1)
   });
@@ -795,7 +795,7 @@ export async function main(room: RealtimeRoomLike) {
   const adapter = createRealtimeRoomDataChannelAdapter({
     room,
     allowedParticipantIdentities: ["caller"],
-    agent: { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-4o-mini" },
+    agent: { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-6-luna" },
     eventStore,
     dispatch: { id: "dispatch-9" }, // (1)
     job: { id: "job-3" },

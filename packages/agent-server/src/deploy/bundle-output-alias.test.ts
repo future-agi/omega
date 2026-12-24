@@ -63,7 +63,7 @@ describe("J23-003-ALIAS: bundle output identity", () => {
     await writeFile(outputPath, first.archive);
     await link(outputPath, path.join(root, "previous.tgz"));
     await writeFile(path.join(root, "copy.tgz"), first.archive);
-    const second = bundleProject(root, { outputPath });
+    const second = bundleProject(root, { outputPath, leaveOutEarlierBundles: false });
     const entries = readTar(gunzipSync(second.archive));
     expect(entries.map((entry) => entry.path)).toEqual(["agent.ts", "copy.tgz"]);
     expect(entries.find((entry) => entry.path === "copy.tgz")?.data).toEqual(first.archive);

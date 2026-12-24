@@ -47,7 +47,7 @@ export function ScoreRun(props: { readonly runId: string; readonly onScored: () 
   if (gate?.kind !== "ready") return null;
   return (
     <section aria-label="Score with saved checks">
-      <SavedEvaluatorPicker selected={draft.picked} onChange={(picked) => {
+      <SavedEvaluatorPicker readsOnOpen selected={draft.picked} onChange={(picked) => {
         if (picked.length > MOST_CHECKS) { setStored({ ...draft, error: undefined, tooMany: true }); return; }
         setStored({ ...draft, picked, error: undefined, tooMany: false });
       }} />

@@ -127,6 +127,27 @@ test("the guard refuses a release whose default model has ended, before a tag is
   assert.doesNotMatch(guard().stderr, ended);
 });
 
+test("a dispatch judges the default models by the day of its tagged commit, and only warns about what changed since", (t) => {
+  const files = Object.fromEntries(DEFAULT_MODEL_FILES.map((file) => [file, readFileSync(join(REPO_ROOT, file), "utf8")]));
+  const record = (date) => JSON.stringify({ ends: { "openai:text-embedding-3-small": { date, source: "a test" }, "openai:whisper-1": { date: "2026-03-31", source: "a test" } }, accepted: {} });
+  const run = (date) => {
+    const repo = fixtureRepo({ ...demoRepoFiles(), ...files, [DEFAULT_MODEL_RECORD]: record(date) });
+    t.after(repo.cleanup);
+    const git = (...args) => spawnSync("git", args, { cwd: repo.dir, encoding: "utf8", env: { ...process.env, GIT_COMMITTER_DATE: "2026-01-02T12:00:00Z" } });
+    git("-c", "user.name=a", "-c", "user.email=a@example.com", "commit", "--amend", "--no-edit", "--quiet");
+    git("tag", "v1.2.3");
+    return spawnSync(process.execPath, [join(REPO_ROOT, "scripts/ci/publish/guard.mjs"), "--version", "1.2.3", "--registries", "npm"], {
+      cwd: repo.dir, encoding: "utf8", env: { PATH: process.env.PATH, HOME: repo.dir, GITHUB_EVENT_NAME: "workflow_dispatch", GITHUB_REF: "refs/tags/v1.2.3", GITHUB_SHA: git("rev-parse", "HEAD").stdout.trim(), GITHUB_REPOSITORY: POLICY.publish.repository, REPOSITORY_PRIVATE: "false" } });
+  };
+  const later = run("2026-03-31"); // 88 days after the tagged commit, and in the past by now
+  assert.doesNotMatch(later.stderr, /refused: the default model openai:text-embedding-3-small/);
+  assert.match(later.stdout, /::warning::the default model openai:text-embedding-3-small ended on 2026-03-31/);
+  const sooner = run("2026-01-31");
+  assert.match(sooner.stderr, /refused: the default model openai:text-embedding-3-small ends on 2026-01-31, in 29 days/);
+  assert.match(sooner.stdout, /::warning::the default model openai:whisper-1 ended on 2026-03-31/);
+  assert.doesNotMatch(sooner.stdout, /text-embedding-3-small/);
+});
+
 test("publish.yml reserves the release tag before any publish job can run", () => {
   const text = readFileSync(join(REPO_ROOT, ".github/workflows/publish.yml"), "utf8");
   const jobs = Object.fromEntries(jobsOf(parseWorkflow(text, "publish.yml").workflow.value));

@@ -20,6 +20,7 @@ import type { StudioWorkflowFixture } from "../server.js";
 import {
   applyModelPolicy,
   modelRefusalAnswers,
+  registeredModelRefusals,
   type AskModelRefusals,
   type StudioServedModel,
 } from "./model-policy.js";
@@ -358,4 +359,25 @@ it("asks the host's check only while its policy is in force", () => {
   inForce = true;
   expect(modelRefusalAnswers(check, models)).toEqual(["no", null]);
   expect(modelRefusalAnswers(({ id }) => id, models)).toEqual(["a:x", "a:y"]); // no `inForce`: always asked
+});
+
+describe("registeredModelRefusals", () => {
+  it("names each refused model once, also one in a router, and changes nothing", async () => {
+    calls.length = 0;
+    const router = modelRouter({ id: "r:router", providers: [model("a:x")] });
+    const providers = new ProviderRegistry()
+      .register(model("a:x"))
+      .register(model("a:y"))
+      .register(router);
+    const fixtures = [fixture({ providers }), fixture({ runtime: { providers } })];
+    expect(await registeredModelRefusals(fixtures, refuse("a:x"))).toEqual(["a:x is refused"]);
+    expect(await registeredModelRefusals(fixtures, refuse())).toEqual([]);
+    expect((await providers.get("a:x").generate({ messages: [] } as never)).content).toBe("ok");
+    expect(calls).toEqual(["a:x"]);
+  });
+
+  it("looks at no model while the host has no policy", async () => {
+    const providers = { list: () => expect.unreachable(), get: () => expect.unreachable() };
+    expect(await registeredModelRefusals([fixture({ providers })], async () => null)).toEqual([]);
+  });
 });

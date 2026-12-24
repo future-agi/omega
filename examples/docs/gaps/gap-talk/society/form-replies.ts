@@ -3,7 +3,7 @@
 // abstention.
 import { lastUserText, type ModelRequestView, type ReplyOptions } from "@omega/core/testing";
 
-export const MODEL = "openai:gpt-4o-mini";
+export const MODEL = "openai:gpt-6-luna";
 
 const SCORES: Record<string, [number, string]> = {
   "investigator/stack": [88, "profiles services"],

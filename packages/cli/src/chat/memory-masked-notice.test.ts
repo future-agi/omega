@@ -430,8 +430,12 @@ describe("omega chat (line mode) and masked memory writes", () => {
     const entry = { fields: ["content"], kinds: ["pii.email", "pii.credit-card"], optIn: expect.stringContaining("redactPii: false") };
     expect(turn?.memoriesMasked).toEqual([{ memoryId: expect.any(String), ...entry }, { memoryId: expect.any(String), ...entry }]);
     expect(turn?.memoriesMasked?.map((masked) => masked.memoryId).sort()).toEqual((await maskedRecords(result.memory)).map((record) => record.id).sort());
-    expect(JSON.stringify(turn?.memoriesMasked)).not.toContain("ada.");
-    expect(JSON.stringify(turn?.memoriesMasked)).not.toContain("4111");
+    // The random id of a record can hold any four digits, so it is checked by its form and left out of the search.
+    for (const { memoryId, ...shown } of turn?.memoriesMasked ?? []) {
+      expect(memoryId).toMatch(/^mem_[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u);
+      expect(JSON.stringify(shown)).not.toContain("ada.");
+      expect(JSON.stringify(shown)).not.toContain("4111");
+    }
   }, 60_000);
 
   it("--json: a turn that masked nothing has no memoriesMasked", async () => {

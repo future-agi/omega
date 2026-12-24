@@ -8,8 +8,8 @@
       "packages/core/src/runtime.ts:4990-5004": [{ "text": "(ownField(options, \"strictToolAllowlist\") !== true || agent.tools?.includes(OMEGA_PLAN_ACTION_TOOL_NAME) === true);", "sha": "6ddbc5a00393" }],
       "packages/core/src/runtime.ts:5262-5270": [{ "text": "if (this.pressure !== undefined && pressureNextTurnHint.length > 0) {", "sha": "568b39191b40" }],
       "packages/core/src/runtime.ts:5465": [{ "text": "modalities: agent.modalities ?? [\"text\"],", "sha": "1d582ac3360a" }],
-      "packages/core/src/runtime.ts:5726-5737": [{ "text": "toolGuidance.nonReadOnlyActionCalls > 0 &&", "sha": "828c0304b142" }],
-      "packages/core/src/runtime.ts:6865-6885": [{ "text": "}));", "sha": "a6c6450ececd" }],
+      "packages/core/src/runtime.ts:5726-5737": [{ "text": "toolGuidance.nonReadOnlyActionCalls > 0 &&", "sha": "852de2cc3a81" }],
+      "packages/core/src/runtime.ts:6865-6885": [{ "text": "}));", "sha": "63b5e03a3901" }],
       "packages/core/src/runtime.ts:6953-7001": [{ "text": "messages.push({ role: \"assistant\", content: response.content, ...providerTurnMetadata(response) });", "sha": "36eda6b03824" }]
     }
   }

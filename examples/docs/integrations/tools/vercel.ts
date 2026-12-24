@@ -12,7 +12,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Deployer",
       instructions: "Find the failed deployments of the docs project, read the failed build's log, then redeploy the last good preview.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: vercel
     },
     "The docs project (prj_docs1) has failing builds. Redeploy the last good preview.",

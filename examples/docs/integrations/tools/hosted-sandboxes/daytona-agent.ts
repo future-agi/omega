@@ -34,5 +34,5 @@ export async function main(model: ModelProvider, options: DaytonaOptions = {}) {
 if (process.argv[1] === import.meta.filename) {
   // Live: the model named by OPENAI_API_KEY; at most 10 calls.
   const { createLiveModel, withCallBudget } = await import("@omega/core/testing");
-  await main(withCallBudget(createLiveModel("openai:gpt-4o-mini"), { maxCalls: 10 }));
+  await main(withCallBudget(createLiveModel("openai:gpt-6-luna"), { maxCalls: 10 }));
 }

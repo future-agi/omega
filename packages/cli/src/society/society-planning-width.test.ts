@@ -110,7 +110,8 @@ function teamsModel({
         { once: true },
       );
     });
-    if (own !== undefined && cannotDo?.test(own) === true) throw new Error("cannot be inspected");
+    if (own !== undefined && cannotDo?.test(own) === true)
+      throw new Error("Model provider scripted-teams failed: 400 cannot be inspected");
     if (own === undefined) return { content: "All areas are inspected.", usage };
     stats.done.push(own);
     return { content: `Inspected ${own}: it is in order.`, usage };

@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { main, searchPapers } from "./project-result-for-model.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 const RECORDED = [
   replyExchange(MODEL, { id: "01", toolCalls: [{ id: "call_01", name: "search_papers", arguments: { query: "retrieval" } }] }),
   replyExchange(MODEL, { id: "02", text: "Retrieval study 1 is the top hit." })

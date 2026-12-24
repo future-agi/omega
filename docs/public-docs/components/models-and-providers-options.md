@@ -32,7 +32,7 @@ Read this page to look up an option. The use cases, each with a tested example, 
 | `token` | `() => string \| Promise<string>` | No | — | Returns the bearer token, called before every request; it takes precedence over `apiKey`. |
 | `fetch` | `typeof fetch` | No | — | The `fetch` implementation to call the API with. When absent, `globalModelFetch()`: the global `fetch` as it is when the provider is built, sent through the undici global dispatcher with no 300 s limit on a silent response. You can pass `trackModelFetch(myFetch)`; each request is tracked once. |
 | `timeoutMs` | `number` | No | `300000` | The idle limit of one call, in milliseconds: the call is aborted when nothing has arrived for this long (no response headers yet, or no new part of the answer), so a hung response cannot block it forever, and an answer that keeps streaming is never cut. A value of 0 or less turns it off. |
-| `model` | `string` | Yes | — | The model name sent as the request's `model` field, such as `"gpt-4o-mini"`. |
+| `model` | `string` | Yes | — | The model name sent as the request's `model` field, such as `"gpt-6-luna"`. |
 | `limits` | [`ModelLimits`](#createvertexgeministreamingprovider) | No | — | The route's token limits. When absent, they come from the built-in catalog for `model`: a `<vendor>/<model>` id (as OpenRouter names models) reads `<vendor>`'s own `<model>` entry, and `createProviderFromModel` passes the registry route's limits. A model the catalog does not know declares none. |
 | `keepsTurnHints` | `boolean` | No | `false` | When `true`, declares `keepsTurnHints = true` so the runtime retains mid-trajectory turn hints in-place instead of replacing trailing system messages at every step (preserving prefix-cache and recurrent-state reuse). Defaults to `false` so existing Chat Completions routes keep identical request bytes unless opted in (or `omega chat`, which turns it on by default). |
 | `openRouter` | `{ plugins, autoRouter, prediction, serviceTier, … }` | No | — | Native routing and reasoning for `https://openrouter.ai/api/v1` only; ignored by other endpoints. |
@@ -178,7 +178,7 @@ export async function main() {
 - **`firstByteTimeoutMs`** is the first-byte limit of a streaming call in milliseconds, 60,000 (one minute) by default. The call is aborted when no byte of the answer body has arrived that long after the request went out; response headers alone do not count. When the option is absent, `OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS` in the environment sets it. A value of 0 or less turns it off. A transport that waits to send the request again before any response header (`pauseModelStreamFirstByte` in `@omega/core`, used by the ChatGPT subscription route of `omega connect`) stops the limit for that wait, and the next send gets the full limit.
 - **`streamIdleTimeoutMs`** is the idle limit inside a streaming answer in milliseconds, 180,000 (three minutes) by default. The call is aborted when the answer body has sent nothing for that long while the provider waits on it. A stream that keeps sending bytes, however slowly, is not a stall. When the option is absent, `OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS` sets it. A value of 0 or less turns it off.
 
-These two limits are the stream-idle guard. They apply to `stream()` only; `generate()` keeps `timeoutMs` alone. A stalled stream is sent once more: a `model.stream.retracted` event withdraws its draft and carries the status line `Model stream stalled; retrying (1/1)…` in `metadata.status` (with `metadata.code` set to `MODEL_STREAM_STALLED`). `omega run` prints that line on stderr, `omega chat` prints it in the transcript, the TUI shows it in the working row, and a served run's stream carries the event. A second stall fails the call with a `ModelStreamStalledError`. Its fields have the refusal-envelope shape: `code` is `MODEL_STREAM_STALLED`, `kind` is `limit`, `cause` names the provider, the limit and how long it waited, `next` names what to try and the key to raise, and `retryable` is `true`. A stall is a failure, not a refusal: the run ends `failed`, and its `run.failed` trace event carries these fields as `cause`. The retry runs in `createRetryingModelProvider` and, for a provider without it, in the runtime's model stream. It is not sent past a replay veto: a one-key gateway answer that forbids replay, or an error marked `replaySafe: false`, fails at the first stall. `createRetryingModelProvider` also stops at the first stall when the provider runs a tool in the call, such as Anthropic's default web tools or a model that searches on every request, or when the request's metadata has `idempotent: false`. `onModelStreamStallRetry(listener)` tells a host of each such retry without reading model-stream events.
+These two limits are the stream-idle guard. They apply to `stream()` only; `generate()` keeps `timeoutMs` alone. A stalled stream is sent once more: a `model.stream.retracted` event withdraws its draft and carries the status line `Model stream stalled; retrying (1/1)…` in `metadata.status` (with `metadata.code` set to `MODEL_STREAM_STALLED`). `omega run` prints that line on stderr, `omega chat` prints it in the transcript, the TUI shows it in the working row, and a served run's stream carries the event. A second stall fails the call with a `ModelStreamStalledError`. Its fields have the refusal-envelope shape: `code` is `MODEL_STREAM_STALLED`, `kind` is `limit`, `cause` names the provider, the limit and how long it waited, `next` names what to try and the key to raise, and `retryable` is `true`. A stall is a failure, not a refusal: the run ends `failed`, and its `run.failed` trace event carries these fields as `cause`. The retry runs in `createRetryingModelProvider` and, for a provider without it, in the runtime's model stream. It is not sent past a replay veto: a one-key gateway answer that forbids replay, or an error marked `replaySafe: false`, fails at the first stall. `createRetryingModelProvider` also stops at the first stall when the provider runs a tool in the call, such as Anthropic's default web tools or a model that searches on every request, or when the request's metadata has `idempotent: false`. `omega` with `--backend gateway` on the Future AGI gateway stops at the first stall once a byte of the answer came, because the gateway may already have charged for it. `onModelStreamStallRetry(listener)` tells a host of each such retry without reading model-stream events.
 
 | You see | Why | What to do | Key |
 | --- | --- | --- | --- |
@@ -237,7 +237,7 @@ A `fetch` you pass gets no dispatcher; `withModelDispatcher(yourFetch)` gives it
 
 <details><summary>Source</summary>
 
-The default `fetch`, the dispatcher and the warning: `packages/core/src/model-http-fetch.ts:42-293`. Omega's transport, which `vertex:` uses: `packages/core/src/model-http-fetch.ts:295-452`. The status reader: `packages/core/src/model-retry.ts:358-375`. The tests: `packages/core/src/model-transport-proxy.test.ts` (the proxies, the warning, an application's limits), `packages/core/src/model-http-fetch.test.ts` (the limits, `vertex:`), `packages/core/src/model-retry-typed-classifier.test.ts`.
+The default `fetch`, the dispatcher and the warning: `packages/core/src/model-http-fetch.ts:42-293`. Omega's transport, which `vertex:` uses: `packages/core/src/model-http-fetch.ts:295-453`. The status reader: `packages/core/src/model-retry.ts:358-375`. The tests: `packages/core/src/model-transport-proxy.test.ts` (the proxies, the warning, an application's limits), `packages/core/src/model-http-fetch.test.ts` (the limits, `vertex:`), `packages/core/src/model-retry-typed-classifier.test.ts`.
 
 </details>
 
@@ -610,7 +610,7 @@ The options: `packages/core/src/models.ts:1747-2058`. The provider, its headers 
 
 <details><summary>Source</summary>
 
-Compaction and continuation: `packages/core/src/models.ts:3563-3570`, `packages/core/src/models.ts:4583-4587`, `packages/core/src/models.ts:4687-4689`, `packages/core/src/models.ts:6378-6379`, `packages/core/src/runtime.ts:6466-6491`. Sampling and user metadata: `packages/core/src/models.ts:4565-4574`, `packages/core/src/models.ts:5545-5549`, `packages/core/src/models.ts:5510-5515`.
+Compaction and continuation: `packages/core/src/models.ts:3563-3570`, `packages/core/src/models.ts:4582-4586`, `packages/core/src/models.ts:4687-4689`, `packages/core/src/models.ts:6378-6379`, `packages/core/src/runtime.ts:6466-6491`. Sampling and user metadata: `packages/core/src/models.ts:4564-4573`, `packages/core/src/models.ts:5545-5549`, `packages/core/src/models.ts:5510-5515`.
 
 `packages/core/src/models.ts:4276-4345`, `packages/core/src/models.ts:4608-4618`.
 
@@ -1386,7 +1386,7 @@ For Chat Completions, set `frequencyPenalty` and `presencePenalty` on a direct r
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:434-438`, `packages/core/src/runtime.ts:2701`, `packages/core/src/runtime.ts:5488`, `packages/core/src/runtime.ts:13029-13034`, `packages/core/src/models.ts:1308-1310`, `packages/core/src/models.ts:2519-2521`, `packages/core/src/models.ts:6316-6322`, `packages/core/src/models.ts:8959-8965`, `packages/core/src/models.ts:9230-9236`, `packages/core/src/models.ts:10412-10423`, `packages/core/src/models.ts:1500-1503`.
+`packages/core/src/types.ts:434-438`, `packages/core/src/runtime.ts:2701`, `packages/core/src/runtime.ts:5488`, `packages/core/src/runtime.ts:13029-13034`, `packages/core/src/models.ts:1308-1310`, `packages/core/src/models.ts:2519-2521`, `packages/core/src/models.ts:6316-6322`, `packages/core/src/models.ts:8959-8965`, `packages/core/src/models.ts:9230-9236`, `packages/core/src/models.ts:10413-10424`, `packages/core/src/models.ts:1500-1503`.
 
 </details>
 
@@ -1406,7 +1406,7 @@ For Chat Completions sent to `https://openrouter.ai/api/v1/chat/completions`, us
 
 <details><summary>Source</summary>
 
-The declaration: `packages/core/src/types.ts:2812-2825`; own-field handling and validation: `packages/core/src/prompt-cache.ts:5-25`; the OpenRouter Anthropic default, its gate and its placement: `packages/core/src/prompt-cache.ts:107`, `packages/core/src/prompt-cache.ts:108`, `packages/core/src/prompt-cache.ts:186-189`, `packages/core/src/prompt-cache.ts:197-203`, `packages/core/src/prompt-cache.ts:210-214`; the route decision and the `cacheWriteTtl` declaration: `packages/core/src/models.ts:1183`, `packages/core/src/models.ts:10664-10687`; the write rate: `packages/core/src/model-list-prices.ts:319-322`; Chat Completions and Responses serialization: `packages/core/src/models.ts:1703`, `packages/core/src/models.ts:3298`; Anthropic validation and placement: `packages/core/src/models.ts:4923`, `packages/core/src/models.ts:5264-5273`, `packages/core/src/models.ts:5281-5294`, `packages/core/src/models.ts:5446-5448`.
+The declaration: `packages/core/src/types.ts:2812-2825`; own-field handling and validation: `packages/core/src/prompt-cache.ts:5-25`; the OpenRouter Anthropic default, its gate and its placement: `packages/core/src/prompt-cache.ts:107`, `packages/core/src/prompt-cache.ts:108`, `packages/core/src/prompt-cache.ts:186-189`, `packages/core/src/prompt-cache.ts:197-203`, `packages/core/src/prompt-cache.ts:210-214`; the route decision and the `cacheWriteTtl` declaration: `packages/core/src/models.ts:1183`, `packages/core/src/models.ts:10665-10688`; the write rate: `packages/core/src/model-list-prices.ts:319-322`; Chat Completions and Responses serialization: `packages/core/src/models.ts:1703`, `packages/core/src/models.ts:3298`; Anthropic validation and placement: `packages/core/src/models.ts:4923`, `packages/core/src/models.ts:5264-5273`, `packages/core/src/models.ts:5281-5294`, `packages/core/src/models.ts:5446-5448`.
 
 </details>
 
@@ -1559,7 +1559,7 @@ export const lookUpOrder = tool({
   execute: ({ orderId }: { orderId: string }) => ({ orderId, status: "shipped" })
 });
 
-export async function main(model = "openai:gpt-4o-mini") {
+export async function main(model = "openai:gpt-6-luna") {
   return runAgent(
     { name: "Support", instructions: "Look up orders and answer briefly.", model, tools: [lookUpOrder] },
     "Where is order A-1001?"

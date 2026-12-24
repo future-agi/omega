@@ -8,7 +8,7 @@ export async function main() {
     { role: "assistant", content: "Thanks, I have noted order A-1042." }
   ];
   return runAgent(
-    { name: "Support", instructions: "Answer briefly.", model: "openai:gpt-4o-mini" },
+    { name: "Support", instructions: "Answer briefly.", model: "openai:gpt-6-luna" },
     { input: "Which order did I mention?", history } // (2)
   );
 }

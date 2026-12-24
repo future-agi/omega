@@ -297,7 +297,7 @@ export function buildChatStartupActionableFailure(input: {
   readonly backend: string;
   readonly model: string;
   readonly detail: string; /** Read for the providers the user added; without it a card names Omega's own only. */ readonly env?: NodeJS.ProcessEnv;
-  /** The config file that saves the backend, when no flag named it. */ readonly savedIn?: string;
+  /** The config file that saves the backend, when no flag named it. */ readonly savedIn?: string; /** The mistake in a models.json that may hide the backend. */ readonly fileProblem?: string | undefined;
 }, profile?: ChatProfileSelection): ChatStartupActionableFailure {
   const detail = input.detail.trim().split("\n")[0]?.trim() ?? "";
   if (UNKNOWN_BACKEND_DETAIL.test(detail)) {
@@ -310,7 +310,7 @@ export function buildChatStartupActionableFailure(input: {
           : { label: "next", text: "start again with --backend <name>, one of:" },
         { label: "backends", text: backendChoicesLine(72, input.env) },
         ...(input.savedIn !== undefined ? [{ label: "saved in", text: `${input.savedIn}   (change "backend" there)` }] : []),
-        { label: "custom", text: "omega providers add --openai-compatible <url> --id <name>   (adds your own)" }
+        input.fileProblem !== undefined ? { label: "models.json", text: input.fileProblem } : { label: "custom", text: "omega providers add --openai-compatible <url> --id <name>   (adds your own)" }
       ]
     };
   }
@@ -328,7 +328,7 @@ export function buildChatStartupActionableFailure(input: {
     return {
       summary: `--model ${model} names no backend, and none is configured`,
       fixes: bedrock !== undefined ? [{ label: "next", text: `start again with --backend bedrock --model ${bedrock}` }] : [
-        { label: "next", text: `start again with --model <vendor>:${model}   (for example --model openai:gpt-4o-mini)` },
+        { label: "next", text: `start again with --model <vendor>:${model}   (for example --model openai:gpt-6-luna)` },
         { label: "or", text: `--backend <vendor> --model ${model}` }
       ]
     };
@@ -475,7 +475,7 @@ export async function resolveChatStartupRuntime(
     const actionable = buildChatStartupActionableFailure({
       backend: setupBackend,
       model: setupModel,
-      detail: withProjectProfile(backend.message, sessionIo.profile), env: profileResolution.env, ...(savedIn !== undefined ? { savedIn } : {})
+      detail: withProjectProfile(backend.message, sessionIo.profile), env: profileResolution.env, fileProblem: currentRegistryFileProblem(setupBackend, { env: profileResolution.env, projectRoot: workspaceRoot }), ...(savedIn !== undefined ? { savedIn } : {})
     }, sessionIo.profile);
     const formatted = formatChatStartupFailureMessage(guidance, json, liveTerminalUx, actionable).trim();
     const unknown = extractUnknownModelLine(backend.message);
@@ -802,4 +802,5 @@ export function runningChatEnvironment(workspaceRoot: string, io: Pick<ChatComma
   const env = io.env ?? process.env;
   return io.profile !== undefined ? env : resolveChatProfileEnvironment(workspaceRoot, env).env;
 }
+import { currentRegistryFileProblem } from "../connect/model-registry-problem.js"; // appended so no line above moves
 import type { ChatModelRoute } from "./backend-resolution.js";

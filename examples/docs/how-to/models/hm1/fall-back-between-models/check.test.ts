@@ -10,7 +10,7 @@ test("the check prints the answer, the route that gave it, the failure it fell b
   assert.deepEqual(log.mock.calls.map((call) => call.arguments), [
     [`answer: ${ANSWER}`],
     ["answered by: anthropic:claude-sonnet-4-6 (route 2 of 2)"],
-    ['fell back from: openai:gpt-4o-mini: Model provider openai:gpt-4o-mini failed: 503 {"error":{"message":"Service unavailable."}}'],
+    ['fell back from: openai:gpt-6-luna: Model provider openai:gpt-6-luna failed: 503 {"error":{"message":"Service unavailable."}}'],
     ["requests: api.openai.com, api.anthropic.com"]
   ]);
 });

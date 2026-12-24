@@ -5,8 +5,8 @@ import { main } from "./identity.ts";
 
 test("identity and metadata reach the turn's run; transport, dispatch, job and metadata are recorded when the session starts", async () => {
   const exchanges = [
-    replyExchange("openai:gpt-4o-mini", { id: "01", toolCalls: [{ id: "call_1", name: "who_is_calling", arguments: {} }] }),
-    replyExchange("openai:gpt-4o-mini", { id: "02", text: "Hello Ana." })
+    replyExchange("openai:gpt-6-luna", { id: "01", toolCalls: [{ id: "call_1", name: "who_is_calling", arguments: {} }] }),
+    replyExchange("openai:gpt-6-luna", { id: "02", text: "Hello Ana." })
   ];
   const { result, requests } = await withReplay({ exchanges }, main);
   assert.deepEqual(requests[1]!.view.toolResults.map((r) => JSON.parse(r.output)), [

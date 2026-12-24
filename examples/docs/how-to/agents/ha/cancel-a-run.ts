@@ -17,7 +17,7 @@ export const buildReport = tool({
 export const reportWriter = agent({
   name: "Report writer",
   instructions: "Build the report, then summarise it in one sentence.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [buildReport]
 });
 
@@ -47,7 +47,7 @@ export function whyCancelled(error: unknown): string {
 // Variation: the same signal on an app's session.
 export async function inASession(signal: AbortSignal) {
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [reportWriter]
   });
   const chat = app.session({ id: "reports-q3" });

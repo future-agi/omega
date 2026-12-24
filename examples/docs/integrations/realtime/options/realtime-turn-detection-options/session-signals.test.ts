@@ -5,7 +5,7 @@ import { replyExchange, withReplay } from "@omega/core/testing";
 import { main } from "./session-signals.ts";
 
 test("the final transcript is appended, and 500 ms of silence after 450 ms of speech commits the turn", async () => {
-  const exchanges = [replyExchange("openai:gpt-4o-mini", { id: "01", text: "Yes, until 6 pm." }, { userIncludes: ["Is the Soma branch open?"] })];
+  const exchanges = [replyExchange("openai:gpt-6-luna", { id: "01", text: "Yes, until 6 pm." }, { userIncludes: ["Is the Soma branch open?"] })];
   const { result } = await withReplay({ exchanges }, main);
   assert.equal(result.done.result?.output.content, "Yes, until 6 pm.");
   assert.deepEqual(result.done.evaluation.actions.map((a) => a.reason), ["speech_then_silence"]);

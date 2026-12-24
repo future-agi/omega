@@ -21,7 +21,7 @@ export const dueDateOutput = jsonObjectOutput<CheckedInvoice & { readonly dueDat
 );
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   file = join(DOCUMENTS, "acme-inv-2041.txt")
 ) {
   const app = createExtractor(provider);

@@ -61,7 +61,7 @@ test("check that it works: 5/7 above a 3/7 floor, and two failures that need a w
   assert.equal(requests.length, SMOKE_REPLIES.length, "the parrot calls no model");
   assert.equal(requests.length, 9, "the agent makes 9 model calls over 7 tasks");
   for (const request of requests) {
-    assert.equal(request.view.model, "gpt-4o-mini");
+    assert.equal(request.view.model, "gpt-6-luna");
     assert.deepEqual(request.view.tools, ["read_file"]);
     assert.equal(request.view.system.includes("Read files with read_file."), true);
   }

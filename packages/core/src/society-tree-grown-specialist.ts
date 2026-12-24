@@ -86,7 +86,7 @@ export function seatedMemberIds(runResult: GrownSpecialistRunView | undefined): 
 
 function clip(text: string, max: number): string {
   const line = oneLine(text);
-  return line.length > max ? `${line.slice(0, max - 3)}...` : line;
+  return line.length > max ? `${textStart(line, max - 3)}...` : line;
 }
 
 /** The lanes a run left unfinished, and the verifier's finding, as lines. */
@@ -178,3 +178,4 @@ export function admittedSpecialistRoles(registry: SpecialistRegistry): SocietyRo
   }
   return roles;
 }
+import { textStart } from "./society-text-cut.js";

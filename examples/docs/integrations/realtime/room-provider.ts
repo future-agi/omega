@@ -27,7 +27,7 @@ export async function bindCaller(room: RealtimeRoomLike, mic: Track) {
   const secrets = createEnvironmentOmegaSecretProvider();
   const credentials = await roomProvider.resolveCredentials(secrets); // (2)
   const runtime = new OmegaRuntime({
-    providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-4o-mini")),
+    providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-6-luna")),
     speechProvider: createOmegaOpenAISpeechProvider({ // (3)
       baseUrl: "https://api.openai.com/v1",
       apiKey: process.env.OPENAI_API_KEY ?? ""
@@ -41,7 +41,7 @@ export async function bindCaller(room: RealtimeRoomLike, mic: Track) {
       id: "support-desk",
       name: "Support desk",
       instructions: "You answer callers in one short sentence.",
-      model: "openai:gpt-4o-mini"
+      model: "openai:gpt-6-luna"
     },
     runtime,
     sessionId: "call-2"

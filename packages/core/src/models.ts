@@ -808,7 +808,7 @@ export interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredO
   readonly firstByteTimeoutMs?: number;
   /** The silence limit between streamed answer bytes, in milliseconds; local endpoints default to 300 seconds. */
   readonly streamIdleTimeoutMs?: number;
-  /** The model name sent as the request's `model` field, such as `"gpt-4o-mini"`. */
+  /** The model name sent as the request's `model` field, such as `"gpt-6-luna"`. */
   readonly model: string;
   /** The API base URL; requests go to `<baseUrl>/chat/completions`. */
   readonly baseUrl: string;
@@ -1161,7 +1161,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
   /** The model this adapter names in every request body (`options.model`); the trace records it as the request model. */
   readonly requestModel: string;
   private readonly fetchImpl: typeof fetch;
-  private readonly options: ChatCompletionsCompatibleOptions; private promptCacheKeyRefused = false; private outputAllowanceLimit: number | undefined;
+  private readonly options: ChatCompletionsCompatibleOptions; private promptCacheKeyRefused = false; private outputAllowanceLimit: number | undefined; private get outputTokenField(): string { return this.options.outputTokenParameter ?? "max_tokens"; }
 
   /**
    * `options.fetch` is captured here, so a test that replaces `fetch` must do so before the provider is
@@ -1284,7 +1284,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
   async generate(unmaskedRequest: ModelRequest): Promise<ModelResponse> { const request = maskChatCompletionsRequest(unmaskedRequest);
     const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
     const toolNames = this.chatToolNames(providerRequest, true);
-    const gateway = trackOneKeyGatewayResponse(outputAllowanceFallbackFetch(promptCacheKeyFallbackFetch(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostGenerate), () => { this.promptCacheKeyRefused = true; }), unmaskedRequest, (limit) => { this.outputAllowanceLimit = limit; }));
+    const gateway = trackOneKeyGatewayResponse(outputAllowanceFallbackFetch(promptCacheKeyFallbackFetch(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostGenerate), () => { this.promptCacheKeyRefused = true; }), unmaskedRequest, this.outputTokenField, (limit) => { this.outputAllowanceLimit = limit; }));
     const call = modelCall(gateway.fetch, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, {
       providerId: this.id,
       local: isLocalModelBaseUrl(this.options.baseUrl),
@@ -1389,7 +1389,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
   async *stream(unmaskedRequest: ModelRequest): AsyncIterable<ModelStreamEvent> { const request = maskChatCompletionsRequest(unmaskedRequest);
     const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
     const toolNames = this.chatToolNames(providerRequest, true);
-    const gateway = trackOneKeyGatewayResponse(outputAllowanceFallbackFetch(promptCacheKeyFallbackFetch(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostStream), () => { this.promptCacheKeyRefused = true; }), unmaskedRequest, (limit) => { this.outputAllowanceLimit = limit; }));
+    const gateway = trackOneKeyGatewayResponse(outputAllowanceFallbackFetch(promptCacheKeyFallbackFetch(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostStream), () => { this.promptCacheKeyRefused = true; }), unmaskedRequest, this.outputTokenField, (limit) => { this.outputAllowanceLimit = limit; }));
     const call = modelCall(gateway.fetch, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, {
       providerId: this.id,
       local: isLocalModelBaseUrl(this.options.baseUrl)
@@ -1714,7 +1714,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
       ...(() => {
         const cap = capDefaultModelOutputAllowance(request, isOwnOutputAllowance(request) ? this.outputAllowanceLimit : undefined).maxOutputTokens ?? this.options.defaultMaxOutputTokens;
         if (cap === undefined) return {};
-        const field = this.options.outputTokenParameter ?? "max_tokens";
+        const field = this.outputTokenField;
         return { [field]: positiveOutputTokenCap(cap, this.id) };
       })(),
       ...(stream
@@ -4546,8 +4546,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
   private readonly clientTools: ReadonlyMap<string, AnthropicClientTool>;
   private readonly toolSearch: "regex" | "bm25" | false | undefined;
   /** Whether documents and search results carry `citations: { enabled: true }` unless a part says otherwise. */
-  private readonly citations: boolean;
-  /** Keeps a changed conversation from being refused for its old thinking blocks (`anthropic-thinking-binding.ts`). */
+  private readonly citations: boolean; /** Keeps a changed conversation from being refused for its old thinking blocks (`anthropic-thinking-binding.ts`). */
   private readonly thinkingBinding: ThinkingBinding;
 
   /** Whether this route takes a server tool type in `tools` (see {@link OMEGA_MODEL_PROVIDER_SERVER_TOOL_ROUTE}): Anthropic's API, or `toolChoiceControls`. */
@@ -4591,7 +4590,8 @@ export class AnthropicMessagesProvider implements ModelProvider {
       Object.defineProperty(this, "options", { value: stored, enumerable: false });
     }
     this.clientTools = readAnthropicClientTools(options);
-    declareToolWireAliasRoute(this, "anthropic", this.toolAliasRules()); declareRequestServiceTier(this, (request) => readRequestSpeed(request) === "fast" ? "fast" : undefined);
+    declareToolWireAliasRoute(this, "anthropic", this.toolAliasRules());
+    declareRequestServiceTier(this, (request) => readRequestSpeed(request) === "fast" ? "fast" : undefined);
     const toolSearch: unknown = ownField(options, "toolSearch");
     if (toolSearch !== undefined && toolSearch !== "regex" && toolSearch !== "bm25" && toolSearch !== false) {
       throw new TypeError(`Model provider ${options.id} toolSearch must be "regex", "bm25" or false when set.`);
@@ -7203,11 +7203,11 @@ function modelProviderConformanceSummary(providerId: string, status: OmegaProofR
 }
 
 /**
- * Build a {@link ModelProvider} from a `vendor:model` string (e.g. `openai:gpt-4o-mini`,
+ * Build a {@link ModelProvider} from a `vendor:model` string (e.g. `openai:gpt-6-luna`,
  * `anthropic:claude-sonnet-4-6`, `groq:openai/gpt-oss-120b`), reading the key from the vendor's
  * env var. Called directly, a bare `model` (no `vendor:`) means OpenAI. `runAgent` infers a provider
- * only for a model string with a colon, so `runAgent` with `model: "gpt-4o-mini"` and no `providers`
- * fails with `Agent contract blocked: $.model: No provider is registered for model 'gpt-4o-mini'.`
+ * only for a model string with a colon, so `runAgent` with `model: "gpt-6-luna"` and no `providers`
+ * fails with `Agent contract blocked: $.model: No provider is registered for model 'gpt-6-luna'.`
  * The provider id is the FULL spec, so it routes from `agent.spec.model`; the bare model is sent on the wire.
  */
 export function createProviderFromModel(modelSpec: string, options: CreateProviderFromModelOptions = {}): ModelProvider {
@@ -7263,7 +7263,7 @@ function buildProviderFromModel(modelSpec: string, options: CreateProviderFromMo
   const vendor = (sep > 0 ? modelSpec.slice(0, sep) : "openai").toLowerCase();
   const model = sep > 0 ? modelSpec.slice(sep + 1) : modelSpec;
   if (model.length === 0) {
-    throw new Error(`Invalid model spec '${modelSpec}'. Use 'vendor:model' (e.g. 'openai:gpt-4o-mini').`);
+    throw new Error(`Invalid model spec '${modelSpec}'. Use 'vendor:model' (e.g. 'openai:gpt-6-luna').`);
   }
   const env = options.env ?? (typeof process !== "undefined" ? process.env : {});
   const native = routeNativeDefault(options);
@@ -10405,6 +10405,7 @@ function oneKeyGatewayProviderFromModel(modelSpec: string, options: CreateProvid
     baseUrl: route.baseUrl,
     token: route.token,
     ...(limits !== undefined ? { limits } : {}),
+    ...reasoningOptionsOf(options),
     ...nativeStructuredOutputOption(options),
     ...modelCallDeadlineOptions(options),
     // A model that reads images gets a tool's screenshot through the user-message bridge, as on its own route.

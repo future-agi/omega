@@ -362,6 +362,7 @@ export class MemoryFileCipher {
         const code = (error as NodeJS.ErrnoException).code;
         if (code !== "EACCES" && code !== "EPERM" && code !== "ENOSYS" && code !== "ENOTSUP" && code !== "EOPNOTSUPP") throw error;
         // A filesystem without hard links (Android answers EACCES): a rename replaces what is there, so only one writer at a time looks whether the name is free and renames.
+        refuseKeyOthersCanRead(keyFile, await lstat(temp));
         await onceFileIsFree(() => rm(temp, { force: true }));
         await writeKeyUnderLock(held, keyFile, async () => await keyFileText(published, key));
       }
@@ -655,6 +656,11 @@ async function writeKeyUnderLock(held: HeldStoreDirectory, keyFile: string, text
 async function keyFileText(published: string, key: Buffer): Promise<string> {
   if (await exists(published)) throw Object.assign(new Error("EEXIST: key file exists"), { code: "EEXIST" });
   return `${key.toString("base64")}\n`;
+}
+/** A FAT disk gives every file the permissions it was mounted with. A key that others can read there would be refused at its next use, and with it the memory. */
+function refuseKeyOthersCanRead(keyFile: string, made: { readonly mode: number }): void {
+  if (process.platform === "win32" || (made.mode & 0o077) === 0) return;
+  throw new MemoryFileKeyError("key_invalid", `This disk gives every file the same rights, so it cannot keep the memory's key file private, and nothing was saved. Keep the memory on an ordinary disk, or give it a key of your own in ${MEMORY_FILE_KEY_ENV}, the same one at every start: 32 bytes as base64, for example from \`openssl rand -base64 32\`.`, keyFile);
 }
 
 // ---- a disk that gives every file the same rights (FAT, NTFS): chmod changes nothing there ----

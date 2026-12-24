@@ -204,7 +204,7 @@ export function renderSocietyDebateBlock(debate: SocietyDebateContext): string {
   if (debate.round === 1) {
     return `DEBATE ROUND 1 OF ${debate.rounds}: answer on your own. ${debate.debaters.length - 1} other member(s) answer the same subtask; later rounds compare the answers.`;
   }
-  const clip = (text: string): string => text.length > DEBATE_ANSWER_CLIP ? `${text.slice(0, DEBATE_ANSWER_CLIP)}…` : text;
+  const clip = (text: string): string => text.length > DEBATE_ANSWER_CLIP ? `${textStart(text, DEBATE_ANSWER_CLIP)}…` : text;
   return [
     `DEBATE ROUND ${debate.round} OF ${debate.rounds}: the other members' answers from round ${debate.round - 1} follow.`,
     ...(debate.previousAnswer !== undefined ? [`Your previous answer:\n${clip(debate.previousAnswer)}`] : []),
@@ -340,7 +340,7 @@ async function modelClusters(
   answers: readonly SocietyDebateAnswer[],
   signal: AbortSignal | undefined
 ): Promise<string[][]> {
-  const clip = (text: string): string => text.length > CLUSTER_ANSWER_CLIP ? `${text.slice(0, CLUSTER_ANSWER_CLIP)}…` : text;
+  const clip = (text: string): string => text.length > CLUSTER_ANSWER_CLIP ? `${textStart(text, CLUSTER_ANSWER_CLIP)}…` : text;
   const prompt = [
     "DEBATE JUDGE: group the members' final answers into clusters of equivalent answers.",
     `QUESTION: ${objective}`,
@@ -602,3 +602,4 @@ async function runPacedSocietyDebateRounds(input: RunSocietyDebateInput): Promis
   }
   return rounds;
 }
+import { textStart } from "./society-text-cut.js";

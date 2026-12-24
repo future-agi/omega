@@ -123,7 +123,11 @@ describe.each(e2eEngines())("W10 chat in %s (built omega dev; support uses a fun
     browser = await launchEngine(engine, ws.env);
     watched = await watchedContext(browser);
     page = await watched.context.newPage();
-    page.on("request", (request) => { if (request.method() === "POST") posts.push(new URL(request.url()).pathname); });
+    // The list of chats asks for its count again after a change, at a moment of its own; that reads and sends nothing.
+    page.on("request", (request) => {
+      const { pathname } = new URL(request.url());
+      if (request.method() === "POST" && !pathname.endsWith("/threads/count")) posts.push(pathname);
+    });
   }, 120_000);
 
   afterAll(async () => {
@@ -300,7 +304,7 @@ describe.each(e2eEngines())("W10 chat in %s (built omega dev; support uses a fun
       expect(await calmViolations(page)).toEqual([]);
     }, 90_000);
 
-  it("while a reply is written a concurrent API send gets 409 thread_busy and the page sends nothing; Stop gives Cancelled", async () => {
+  it("while a reply is written a concurrent API send gets 409 thread_busy and the page sends nothing; Stop gives Stopped", async () => {
     const replies = await page.locator(C.agent).count();
     await page.locator(C.input).fill("Please write a long answer about every single thing you know about shipping and about parcels, carriers, " +
       "warehouses, customs, labels, tracking numbers, delays, refunds and returns, and keep going for as long as you can");
@@ -326,7 +330,7 @@ describe.each(e2eEngines())("W10 chat in %s (built omega dev; support uses a fun
     await page.locator(C.stop).click();
     await waitForReplies(page, replies + 1, "cancelled");
     const stopped = page.locator(C.agent).last();
-    expect(await stopped.locator('[data-testid="chat-reply-status"]').textContent() === "Cancelled", "the stopped reply reads Cancelled").toBe(true);
+    expect(await stopped.locator('[data-testid="chat-reply-status"]').textContent() === "Stopped", "the stopped reply reads Stopped").toBe(true);
     const run = await dev.api(`/studio/v1/runs/${encodeURIComponent((await stopped.getAttribute("data-run-id"))!)}`);
     expect(run.status).toBe("cancelled");
     expect(posts.filter((pathname) => pathname.endsWith("/cancel"))).toHaveLength(1);

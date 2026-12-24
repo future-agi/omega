@@ -15,11 +15,11 @@ export async function main(calls: number) {
   const triage = agent({
     name: "Triage",
     instructions: "Classify the ticket.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     output
   });
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [triage]
   });
 

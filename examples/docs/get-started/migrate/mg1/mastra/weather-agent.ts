@@ -18,13 +18,13 @@ export const weatherAgent = agent({
   id: "weather-agent",
   name: "Weather Agent",
   instructions: "You are a helpful weather assistant. Use get-weather for current weather data.",
-  model: "openai:gpt-4o-mini", // (2)
+  model: "openai:gpt-6-luna", // (2)
   tools: [weatherTool]
 });
 
 export const app = () =>
   createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")], // (3)
+    providers: [createProviderFromModel("openai:gpt-6-luna")], // (3)
     agents: [weatherAgent]
   });
 

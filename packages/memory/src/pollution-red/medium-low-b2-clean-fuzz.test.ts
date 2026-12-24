@@ -62,7 +62,9 @@ const EXPECTED: Readonly<Record<string, string>> = {
   // Re-recorded for evlog2: a Postgres event store's append now also writes the chain-head anchor (one more recorded query).
   eventStores: "133f30b0ea55d40a223aaf1da9a22149615df55f1627ded17b89b37bc48b7c54",
   recordGuard: "92de4248c2ad712043dfe090589115e2c5cd802f9b87766d3778b24139c9db5e",
-  projection: "f88b07e6dd03836cb0605a4ec154e978d544959b1caf8a29bd981345b61c9bf8",
+  // Re-recorded: the clock stands still here, and a file store gives each record a later time than the one before it. Only times, what is hashed from
+  // them and the order by time changed.
+  projection: "140290634dd672610e9dc4cb2fc5b39b7023dc297ff57dbcda0f22596146195a",
   operations: "8eec2d4807a2ff1822e93948a12f2f714def1e2ee59e4dc67f2bcaadf07fae5e",
   reviews: "0480291c6175f84ba4f82045d601d0246683a09499d5b3204115acb700bf147b",
   vendorStore: "cb33b3281f3b29b286ce86b757ab573510a6a85c90578755aa3ce04987930bc2",

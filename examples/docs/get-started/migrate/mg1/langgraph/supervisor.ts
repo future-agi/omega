@@ -3,7 +3,7 @@
 // the conversation back. app.run follows each handoff while fewer than maxHandoffs hops have run.
 import { agent, createOmega, createProviderFromModel, tool } from "@omega/core";
 
-const model = "openai:gpt-4o-mini";
+const model = "openai:gpt-6-luna";
 
 const webSearch = tool({
   name: "web_search",

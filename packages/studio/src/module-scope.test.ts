@@ -9,7 +9,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  becomeInstalledCommand, installedCommandProblem, checkoutCommand, checkoutNodeCommand, hubNodeCommand, currentProcessCommand, execOwnShellScript, firstOwnFile, keptPackageCommand, keptPackageDir, ModuleScopeError, omegaCheckoutRoot,
+  becomeInstalledCommand, installedCommandProblem, checkoutCommand, checkoutNodeCommand, confinedScriptNodeCommand, confinedSourceNodeCommand, hubNodeCommand, currentProcessCommand, execOwnShellScript, firstOwnFile, keptPackageCommand, keptPackageDir, ModuleScopeError, omegaCheckoutRoot,
   ownCliCommand, ownFile, ownNodeCommand, ownPackage, ownPackageFile, refuseHeldPath, resolveProjectDependency, runKeptPackageSync, spawnUserShellCommand, userModuleUrl,
   userNodeCommand
 } from "./module-scope.js";
@@ -230,6 +230,25 @@ describe("shell scripts and shell commands", () => {
   });
 });
 
+describe("confinedSourceNodeCommand", () => {
+  it("gives this Node for source held in a string, and refuses a script or any other option", () => {
+    const args = ["--permission", "--allow-fs-read=/work", "--import", "data:text/javascript,0", "--disallow-code-generation-from-strings", "-e", "1", "{}"];
+    expect(confinedSourceNodeCommand(args)).toEqual({ command: process.execPath, args });
+    for (const refused of [[], ["-e"], ["main.mjs"], ["main.mjs", "-e", "1"], ["--import", "./preload.mjs", "-e", "1"], ["--require", "x", "-e", "1"], ["--allow-child-process", "-e", "1"], ["--env-file=.env", "-e", "1"]]) {
+      expect(() => confinedSourceNodeCommand(refused), refused.join(" ")).toThrow(ModuleScopeError);
+    }
+  });
+});
+
+describe("confinedScriptNodeCommand", () => {
+  it("gives this Node for one script inside the sandbox's folder under --permission, and refuses anything else", () => {
+    const limits = ["--permission", "--allow-fs-read=/work", "--disallow-code-generation-from-strings"];
+    for (const args of [[...limits, "tool.mjs"], [...limits, "--no-expose-wasm", "a/tool.mjs"], [...limits, "--jitless", "tool.mjs"]])
+      expect(confinedScriptNodeCommand(args)).toEqual({ command: process.execPath, args });
+    for (const refused of [[], ["tool.mjs"], limits, [...limits, ""], [...limits, "-e"], [...limits, "-e", "1"], [...limits, "/tool.mjs"], [...limits, "C:\\tool.mjs"], [...limits, "C:tool.mjs"], [...limits, "../tool.mjs"], [...limits, "a\\..\\tool.mjs"], [...limits, "--import", "data:text/javascript,0", "tool.mjs"], [...limits, "--require", "tool.mjs"], [...limits, "--allow-child-process", "tool.mjs"], [...limits, "tool.mjs", "more"]])
+      expect(() => confinedScriptNodeCommand(refused), refused.join(" ")).toThrow(ModuleScopeError);
+  });
+});
 describe("hubNodeCommand", () => {
   it("builds a node command for a valid Hub root and refuses empty or held paths", () => {
     const { root, project } = installedLayout();

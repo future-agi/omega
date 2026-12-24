@@ -287,7 +287,7 @@ async function bindCredential(input: {
   if (preferred !== undefined && preferredMaterial !== undefined) {
     return { ok: true, material: preferredMaterial, account: preferred, credentialSource: "account" };
   }
-
+  const sharedKey = route.provider.id === "google" ? env.GOOGLE_API_KEY?.trim() : undefined; if (sharedKey) return { ok: true, material: { kind: "api-key", secret: new RedactedSecret(sharedKey, "google-env") }, credentialSource: "env" }; // last: the name may belong to another Google service
   // 6. A local keyless server needs no credential at all.
   if (route.provider.keyless === true) {
     return {

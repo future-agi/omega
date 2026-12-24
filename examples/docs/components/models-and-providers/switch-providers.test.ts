@@ -19,7 +19,7 @@ test("one model string per vendor: each run speaks that vendor's wire format", a
   ]);
   // The bare model name goes on the wire; the prefix only picks the vendor.
   assert.deepEqual(requests.map((r) => r.view.model), [
-    "gpt-4o-mini", "gpt-4o-mini", "claude-sonnet-4-6", "claude-sonnet-4-6", "gemini-3.5-flash", "gemini-3.5-flash"
+    "gpt-6-luna", "gpt-6-luna", "claude-sonnet-4-6", "claude-sonnet-4-6", "gemini-3.5-flash", "gemini-3.5-flash"
   ]);
   // The tool result reaches every vendor in its own shape.
   for (const index of [1, 3, 5]) assert.match(requests[index]!.view.toolResults[0]!.output, /sunny, 24 degrees/);
@@ -28,7 +28,7 @@ test("one model string per vendor: each run speaks that vendor's wire format", a
 
 test("the output script prints each vendor's endpoint, key header and answer", async () => {
   assert.deepEqual(await output(), [
-    "openai:gpt-4o-mini",
+    "openai:gpt-6-luna",
     "  wire: responses, key header: authorization",
     "  request 1: POST https://api.openai.com/v1/responses",
     "  request 2: POST https://api.openai.com/v1/responses",

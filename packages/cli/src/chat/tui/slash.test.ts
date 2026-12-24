@@ -286,7 +286,7 @@ describe("resolveTuiSlash", () => {
     expect(nine.kind === "usage" ? nine.text : "").toContain('"nine"');
     const verb = resolveTuiSlash("/society-config width 3");
     expect(verb.kind).toBe("usage");
-    expect(verb.kind === "usage" ? verb.text : "").toContain("/society-config [depth <0-4>|agents <n>]");
+    expect(verb.kind === "usage" ? verb.text : "").toContain("/society-config [depth <n|unlimited>|agents <n|unlimited>]");
     const h = spyHandlers();
     expect(routeChatSubmit("/society-config depth nine", h)).toBe("usage");
     expect(h.calls.societyConfig).toBeUndefined();

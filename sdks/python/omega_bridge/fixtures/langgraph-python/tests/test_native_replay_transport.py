@@ -159,12 +159,19 @@ def case_unknown_terminal(ctx):
         transport.seed(child, "foreign", "foreign-original")
         foreign = snapshots(child, "foreign")[0]["checkpoint_id"]
         before = transport.native.rows(transport.directory(child, "source"))
+        refusals = set()
         for checkpoint in ("unknown-sdk-checkpoint", foreign):
             status, frames = replay(child, checkpoint)
             expect(status == 200, "replay_unknown_not_streaming")
-            check(frames == [{"kind": "error", "message": "Adapter execution failed", "code": "adapter_failed"}])
+            check(len(frames) == 1 and set(frames[0]) == {"kind", "message", "code"})
+            check((frames[0]["kind"], frames[0]["code"]) == ("error", "adapter_failed"))
+            # The reason is given, and it is the same for an unknown checkpoint and for another thread's.
+            check(frames[0]["message"].startswith("Adapter execution failed: "))
+            refusals.add(frames[0]["message"])
+            check(not any(text in frames[0]["message"] for text in (checkpoint, "foreign")))
             check(transport.native.rows(transport.directory(child, "source")) == before)
             check(not child.control["ACTIVE"] and not child.control["CHECKPOINT_OPERATIONS"])
+        check(len(refusals) == 1)
         check(child.run("after-unknown", thread="source")[0] == 200)
 
 

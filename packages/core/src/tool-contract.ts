@@ -1,6 +1,6 @@
 import { types as utilTypes } from "node:util";
 import { ownField } from "./own-fields.js";
-import { restrictingField } from "./declared-field.js"; import { isMcpToolSchema } from "./registered-tool-name.js";
+import { restrictingField } from "./declared-field.js"; import { SERVER_PATTERNS } from "./registered-tool-name.js";
 import { CHECKED_JSON_SCHEMA_FORMATS, checkJsonSchemaFormat } from "./json-schema-formats.js";
 import type { JsonObject, JsonValue } from "./types.js";
 
@@ -32,7 +32,7 @@ import type { JsonObject, JsonValue } from "./types.js";
  *
  * `pattern` is compiled as an unanchored JavaScript regex with the `u` flag (without it when only that
  * compiles) and cached; a pattern that does not compile either way is ignored. The patterns in the schema of an MCP server's
- * tool are not run when it is called: they are the server's own, and it checks its input by them. Do not pass another schema from an untrusted source.
+ * tool are not run when it is called: they are the server's own, and it checks its input by them (registered-tool-name.ts `checkedInputSchema`). Do not pass another schema from an untrusted source.
  */
 
 export interface SchemaValidationError {
@@ -71,7 +71,7 @@ export function validateAgainstSchema(value: unknown, schema: JsonObject, option
   try {
     // An unreadable explicit root is not an absent root: fallback would silently skip local refs.
     const root = readSchema(options, () => restrictingField(options, "root", "The schema validation options")) ?? schema;
-    validateNode(value, schema, "", errors, { root, following: new Set(), schemaFields: new WeakMap(), steps: 0, patterns: !isMcpToolSchema(schema) });
+    validateNode(value, schema, "", errors, { root, following: new Set(), schemaFields: new WeakMap(), steps: 0, patterns: readSchema(schema, () => ownField(schema, SERVER_PATTERNS)) !== "server" });
   } catch (error) {
     if (error === SCHEMA_TOO_COMPLEX) {
       errors.push({ path: "", message: "schema too complex to validate safely" });

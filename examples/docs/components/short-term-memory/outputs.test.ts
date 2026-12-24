@@ -27,5 +27,5 @@ test("session-memory-output.ts", async () => {
 test("too-long-output.ts", async () => {
   const [sent, error] = await tooLong();
   assert.equal(sent, "requests: 1, messages in it: 2001");
-  assert.match(error!, /^error: Model provider openai:gpt-4o-mini failed: 400 .*context_length_exceeded/);
+  assert.match(error!, /^error: Model provider openai:gpt-6-luna failed: 400 .*context_length_exceeded/);
 });

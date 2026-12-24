@@ -37,7 +37,7 @@ async function runWith(
 ) {
   const { result } = await withReplay(fixture, () =>
     runAgent(
-      { id: "release-bot", name: "Release bot", instructions: "Deploy.", model: "openai:gpt-4o-mini", tools },
+      { id: "release-bot", name: "Release bot", instructions: "Deploy.", model: "openai:gpt-6-luna", tools },
       "Deploy 2.4.0 to production.",
       { approveTool, run: { userId } }
     )

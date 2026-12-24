@@ -69,7 +69,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Planner",
       instructions: "The tasks live in doc DOC1, table grid-tasks. List its rows, then change only the row the user names.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: coda
     },
     "Set the status of \"Fix login\" to Done.",

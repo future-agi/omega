@@ -6,12 +6,12 @@ import { main, stableIds } from "./trip-assistant-model-view.ts";
 
 test("the first request has no memory; the second carries both recalled records in the system prompt", async () => {
   assert.deepEqual(await main(), [
-    "request 1: gpt-4o-mini",
+    "request 1: gpt-6-luna",
     "system: Confirm travel details in one sentence. Answer questions from memory.",
     "tools: update_working_memory",
     "user: My flight to Lisbon leaves at 07:40 from gate B12.",
     "",
-    "request 2: gpt-4o-mini",
+    "request 2: gpt-6-luna",
     "system: Confirm travel details in one sentence. Answer questions from memory.",
     "",
     "Memory context:",

@@ -13,7 +13,7 @@
 import { describe, expect, it } from "vitest";
 import type { Page } from "playwright";
 import { STUDIO_SELECTORS as S, turnAction } from "../src/testing/page-objects.js";
-import { AT_REST_BUDGET, density } from "./density.js";
+import { AT_REST_BUDGET, CHATS_LIST_BUDGET, density } from "./density.js";
 import { e2eEngines, type EngineName } from "./harness.js";
 import { cutWords, PHONE, polishBlock, sideways, TABLET, WIDE } from "./s2-polish.js";
 import { loopWorkspace } from "./s2-graph.js";
@@ -49,10 +49,11 @@ describe.each(e2eEngines())("STUDIO-S2-POLISH below 1280 in %s (built omega dev;
   async function within(page: Page, name: string): Promise<void> {
     await page.mouse.move(2, 2);
     await page.waitForTimeout(250);
-    const counted = await density(page);
+    const counted = await density(page, { chatsOpened: name.startsWith("conversations") });
     found[`5-${name}-density`] = counted;
     // Within the budget with one to spare (item 4: a state at exactly 14 has no room for anything).
     expect(counted.count, `${name}: ${counted.counted.join(" | ")}`).toBeLessThanOrEqual(AT_REST_BUDGET - 1);
+    expect(counted.chats.length, `${name}, the chats list: ${counted.chats.join(" | ")}`).toBeLessThanOrEqual(CHATS_LIST_BUDGET);
   }
 
   it("5. below 1280: the run record, Timing and the conversations list; a 480 px sheet at 1024, the story's place at 390", async () => {

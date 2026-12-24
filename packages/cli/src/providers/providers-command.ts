@@ -117,7 +117,7 @@ export async function providersCommand(
     io.registry ??
     (await catalogBackedRegistry({ env, ...(io.cacheDir !== undefined ? { cacheDir: io.cacheDir } : {}) }))
       .registry;
-  const sub = args[0] ?? "list"; const custom = await customProviderCommand(args, io); if (custom !== undefined) return custom; // add --openai-compatible · discover · remove <custom id>
+  const sub = args[0] ?? "list"; const custom = await customProviderCommand(args, io, registry); if (custom !== undefined) return custom; // add --openai-compatible · discover · remove <custom id>
 
   // `--help` is a help request, not an unknown subcommand: render the inventory and exit 0.
   if (sub === undefined || sub === "help" || sub === "--help" || sub === "-h") {
@@ -129,7 +129,7 @@ export async function providersCommand(
     case "list":
       return await listAccounts({ args, store, env, write, json: args.includes("--json") });
     case "catalog":
-      return catalog({ args, registry, write, json: args.includes("--json") });
+      return catalog({ args, registry, env, write, json: args.includes("--json") });
     case "add":
       return await addAccount({ args, store, registry, write, warn, io });
     case "edit":
@@ -227,7 +227,7 @@ async function listAccounts(input: {
 
 function catalog(input: {
   readonly args: readonly string[];
-  readonly registry: ModelRegistry;
+  readonly registry: ModelRegistry; readonly env: NodeJS.ProcessEnv;
   readonly write: (line: string) => void;
   readonly json: boolean;
 }): number {
@@ -278,7 +278,7 @@ function catalog(input: {
       if (models.length > 0) input.write(`        models: ${shown}${more}`);
     }
   }
-  return 0;
+  if (only === undefined) for (const line of addedProviderCatalogLines(input.env)) input.write(line); return 0;
 }
 
 async function addAccount(input: {
@@ -726,6 +726,7 @@ async function check(input: {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskEchoedSpan } from "../environment-variable-name.js";
+import { addedProviderCatalogLines, customProviderRefCommand } from "./custom-provider-refs.js";
 import { keyUnlessStored, misplacedApiKey } from "../auth/pasted-api-key.js";
 import { vendorForBackend } from "../connect/vendor-metadata.js";
 import { closestProviderNames } from "../provider-name-refusal.js";
@@ -733,10 +734,10 @@ import { withWholeModelId } from "./typed-model-id.js";
 import { customProvidersListJson, customProvidersListLines, isProvidersRegistryInvocation, providersRegistryCommand } from "../models-registry-command.js";
 import { apiKeyRefusalNotice, incompleteApiKeyNotice } from "../chat/auth-actions.js"; import { pastedApiKey } from "../auth/pasted-api-key.js";
 
-/** `omega providers add --openai-compatible …`, `discover <id>` and `remove <custom id>`: the model registry overlay's providers. */
-async function customProviderCommand(args: readonly string[], io: ProvidersCommandIo): Promise<number | undefined> {
+/** The commands on a provider the person added: `add --openai-compatible …`, `discover`, `remove`, and `check`, `capabilities`, `catalog` of one. */
+async function customProviderCommand(args: readonly string[], io: ProvidersCommandIo, registry: ModelRegistry): Promise<number | undefined> {
   const registryIo = { stdout: io.stdout, ...(io.stderr !== undefined ? { stderr: io.stderr } : {}), ...(io.env !== undefined ? { env: io.env } : {}), ...(io.store !== undefined ? { store: io.store } : {}), ...(io.readStdin !== undefined ? { readStdin: io.readStdin } : {}) };
-  return isProvidersRegistryInvocation(args, registryIo) ? await providersRegistryCommand(args, registryIo) : undefined;
+  return isProvidersRegistryInvocation(args, registryIo) ? await providersRegistryCommand(args, registryIo) : await customProviderRefCommand(args, { ...registryIo, registry });
 }
 
 /** `{ custom: [...] }` for `omega providers list --json` when models.json defines providers; `{}` otherwise (the shape is unchanged). */
@@ -766,6 +767,7 @@ function subcommandHint(sub: string, name: string | undefined, registry: ModelRe
   }
   if (["use", "select", "switch"].includes(sub)) return ` To chat with a provider run: omega chat --backend ${named ?? "openai"}`;
   if (["ls", "show", "status", "--list"].includes(sub)) return " To see your accounts run: omega provider list";
+  if (["del", "delete"].includes(sub)) return " To remove a saved key run: omega provider remove <accountId> (omega provider list shows the ids)";
   if (["test", "verify"].includes(sub)) return exampleReference(name ?? "openai", registry, "check");
   return "";
 }

@@ -49,6 +49,7 @@ import type { ChatTaskTreeReceiptRecord } from "../task-tree-receipts-tool.js";
 import { taskTreeBackgroundContinuationPrompt } from "../task-tree-continuation-hint.js";
 import { CHAT_WORKFLOW_STATUS_INSPECTION_PREFIX } from "../workflow-status-inspection-control.js";
 import { nodeHasStablePermissionModel } from "../forged-tools.js";
+import { saveApprovalRule } from "../approval-rules.js";
 import type { ChatTuiController, TuiApprovalRequest, TuiEventHandlers, TuiMessage, TuiStatus, TuiTool } from "./types.js";
 import { collectStream } from "./streamed-answer.test-helper.js";
 import type { RunningProcess } from "../process-registry.js";
@@ -2774,9 +2775,9 @@ class ViewImageRoundTripProvider implements ModelProvider {
 class TerminalToolProvider implements ModelProvider {
   readonly id = "fixture";
   readonly supports = ["text"] as const;
-  constructor(private readonly command: string, private readonly args: string[]) {}
+  constructor(private readonly command: string, private readonly args: string[], private readonly stdin?: string) {}
   private toolCall(): ToolCall {
-    return { id: "t1", name: "terminal_exec" as ToolCall["name"], arguments: { command: this.command, args: this.args } };
+    return { id: "t1", name: "terminal_exec" as ToolCall["name"], arguments: { command: this.command, args: this.args, ...(this.stdin !== undefined ? { stdin: this.stdin } : {}) } };
   }
   private currentTurnHasToolResult(request: ModelRequest): boolean {
     let lastUserIndex = 0;
@@ -3837,7 +3838,7 @@ class BackgroundTaskToolProvider implements ModelProvider {
     if (request.agent.id.startsWith("chat-sub-")) {
       return { content: "background artifact complete" };
     }
-    if (JSON.stringify(request).includes("bgtool-1")) {
+    if (request.messages.some((message) => message.role === "tool" && message.toolCallId === "bgtool-1")) {
       return { content: "background task started" };
     }
     return { content: "", toolCalls: [this.call()] };
@@ -13660,7 +13661,7 @@ describe("live TUI controller — permission persistence (Phase Y2 bug-fix)", ()
     const home = await mkdtemp(path.join(tmpdir(), "omega-tui-approval-home-"));
     trustTestWorkspace(process.cwd(), { ...process.env, OMEGA_HOME: home });
     const approvals: { id: string }[] = [];
-    const provider = new TerminalToolProvider("chmod", ["777", "/tmp/omega-perm-probe-xyz"]);
+    const provider = new TerminalToolProvider("chmod", ["777", "omega-perm-probe-xyz"]);
     const c = collector();
     const controller = createLiveTuiController({
       io: {
@@ -13695,6 +13696,41 @@ describe("live TUI controller — permission persistence (Phase Y2 bug-fix)", ()
     } finally {
       controller.stop();
       await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }, 30000);
+
+  // The gate asks about these calls each time, so the card must not offer a choice that the next call ignores.
+  it.each([
+    ["a path outside the workspace", new TerminalToolProvider("chmod", ["777", "/tmp/omega-perm-probe-xyz"]), "chmod 777 /tmp/omega-perm-probe-other", ["deny", "once", "always"]],
+    ["input the saved command does not name", new TerminalToolProvider("bash", [], "true"), "bash", ["deny", "once"]]
+  ] as const)("asks each time about %s, and the card does not offer `session`", async (_what, provider, savedRule, offered) => {
+    const home = await mkdtemp(path.join(tmpdir(), "omega-tui-approval-home-"));
+    const env = { ...process.env, OMEGA_HOME: home };
+    const workspaceRoot = await mkdtemp(path.join(tmpdir(), "omega-tui-approval-ws-"));
+    trustTestWorkspace(workspaceRoot, env);
+    saveApprovalRule({ workspaceRoot, pattern: savedRule, sessionId: "earlier", env });
+    const cards: TuiApprovalRequest[] = [];
+    const c = collector();
+    const controller = createLiveTuiController({
+      io: { provider, memory: new InMemoryMemoryStore(), workspace: workspaceRoot, env },
+      args: ["--model", "fixture"],
+      workspaceRoot
+    });
+    const settled = () => c.tools.filter((tool) => tool.name === "terminal_exec" && (tool.state === "ok" || tool.state === "failed"));
+    try {
+      c.handlers.onApproval = (req) => { cards.push(req); controller.resolveApproval(req.id, "once"); };
+      await controller.start(c.handlers);
+      for (const turn of [1, 2]) {
+        c.status.length = 0;
+        controller.submit(`run the command, turn ${turn}`);
+        await vi.waitFor(() => expect(settled()).toHaveLength(turn), { timeout: 8000 });
+        await vi.waitFor(() => expect(c.status.some((s) => s.busy === false && s.statusLabel === "ready")).toBe(true), { timeout: 8000 });
+      }
+      expect(cards.map((card) => card.allowedDecisions)).toEqual([offered, offered]);
+    } finally {
+      controller.stop();
+      await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+      await rm(workspaceRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
     }
   }, 30000);
 });
@@ -14221,7 +14257,8 @@ describe("live TUI controller — agent-callable schedule tool (Phase V.4, gover
 
 describe("live TUI controller — agent-callable background task tool (task distribution)", () => {
   let ws: string;
-  beforeEach(async () => { ws = await mkdtemp(path.join(tmpdir(), "omega-bgtool-")); trustTestWorkspace(ws); });
+  // The folder name holds the call id on purpose: every request names the folder, and that must not read as a tool result.
+  beforeEach(async () => { ws = await mkdtemp(path.join(tmpdir(), "omega-bgtool-1")); trustTestWorkspace(ws); });
   afterEach(async () => { await removeTestWorkspace(ws); });
 
   it("the agent's start_background_task call is approval-gated, then starts a background lane", async () => {

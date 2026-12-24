@@ -26,13 +26,13 @@ export async function main() {
   });
 
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     memory,
     agents: [
       agent({
         name: "Seat picker",
         instructions: "Pick one free seat for the traveller.", // (2)
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: [findSeats], // (3)
         memory: { enabled: true, scopes: ["user"], topK: 3 }
       })

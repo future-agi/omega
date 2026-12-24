@@ -12,7 +12,7 @@ export const triage = agent({
   id: "support-triage",
   name: "Support triage",
   instructions: "Say which team should handle the ticket and why, in one sentence.",
-  model: "openai:gpt-4o-mini"
+  model: "openai:gpt-6-luna"
 });
 
 export async function captureCurrent(store = ".omega/prompts.json") {

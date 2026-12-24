@@ -173,3 +173,34 @@ describe("createVertexGeminiProvider credential options", () => {
     expect(() => createVertexGeminiProvider(neither)).toThrow(/needs a serviceAccount or a tokenSource/);
   });
 });
+
+describe("the token exchange and a redirect", () => {
+  /** Google's token address answers with a redirect to `location`; every other address gives a token. */
+  const exchange = async (location: string) => {
+    const asked: string[] = [];
+    const fetchMock = (async (url: string | URL | Request) => {
+      asked.push(String(url));
+      return asked.length === 1
+        ? new Response(null, { status: 307, headers: { location } })
+        : Response.json({ access_token: "test-token", expires_in: 3600 });
+    }) as typeof fetch;
+    const token = await createServiceAccountTokenSource(sa, { fetch: fetchMock })().catch(
+      (error: unknown) => String(error),
+    );
+    return { asked, token };
+  };
+
+  it("stops at another host, and names it", async () => {
+    const { asked, token } = await exchange("https://elsewhere.test/token?x=1");
+    expect(asked).toEqual([sa.token_uri]);
+    expect(token).toContain("https://oauth2.test redirected the request to https://elsewhere.test,");
+    expect(token).toContain("If the service has moved there, set that address instead.");
+    expect(token).not.toContain("x=1");
+  });
+
+  it("goes on at its own host", async () => {
+    const { asked, token } = await exchange("/v2/token");
+    expect(asked).toEqual([sa.token_uri, "https://oauth2.test/v2/token"]);
+    expect(token).toBe("test-token");
+  });
+});

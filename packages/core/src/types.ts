@@ -1112,7 +1112,7 @@ export interface AgentSpec extends AgentSpecToolAccess {
    */
   readonly instructions: string;
   /**
-   * Id of the model provider that serves this agent, for example `"echo"` or `"openai:gpt-4o-mini"`.
+   * Id of the model provider that serves this agent, for example `"echo"` or `"openai:gpt-6-luna"`.
    * The agent contract blocks the run before any model call when no provider with this id is
    * registered.
    */

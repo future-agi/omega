@@ -9,7 +9,7 @@ import { answerOutLoud, type Speaker } from "./speak-answers.ts";
 import { recordUtterance, withSpeechApi } from "./speech-fake.ts";
 
 const ANSWER = "Order 88 ships tomorrow.";
-const exchanges = [replyExchange("openai:gpt-4o-mini", { id: "01", text: ANSWER }, { userIncludes: ["where is order 88"] })];
+const exchanges = [replyExchange("openai:gpt-6-luna", { id: "01", text: ANSWER }, { userIncludes: ["where is order 88"] })];
 
 function recordingSpeaker() {
   const played: { text: string; contentType: string }[] = [];
@@ -52,7 +52,7 @@ test("a realtime.response.interrupt command stops the speaker", async () => {
 test("a failed synthesis: the text answer is published, then the commit is answered with realtime.command.error", async () => {
   const room = new FakeRoom();
   const { speaker, played } = recordingSpeaker();
-  const textExchanges = [replyExchange("openai:gpt-4o-mini", { id: "01", text: ANSWER }, { userIncludes: ["Where is order 88?"] })];
+  const textExchanges = [replyExchange("openai:gpt-6-luna", { id: "01", text: ANSWER }, { userIncludes: ["Where is order 88?"] })];
   await withReplay({ exchanges: textExchanges }, () => withSpeechApi(async () => {
     answerOutLoud(room, speaker);
     await room.send({ id: "c1", kind: "realtime.session.start" });

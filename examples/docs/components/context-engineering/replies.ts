@@ -2,7 +2,7 @@
 // recalled preference in its system prompt and the history before the question.
 import { replyExchange } from "@omega/core/testing";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 
 export const ANSWER = "Seat 14A: a window seat on TP123.";
 

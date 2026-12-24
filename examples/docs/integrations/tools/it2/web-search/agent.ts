@@ -9,7 +9,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Researcher",
       instructions: "Search the web, then answer in one sentence and cite the URL you used.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [webSearch] // (2) read-only and low risk: no approval gate or sandbox needed
     },
     "Which Node.js release added the built-in test runner?"

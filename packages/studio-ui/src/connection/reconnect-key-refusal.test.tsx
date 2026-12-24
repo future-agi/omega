@@ -31,10 +31,10 @@ describe("the key card after an auth refusal", () => {
       const html = await rendered(key);
       expect(html).toContain(`data-gate="${key === undefined ? "no-token" : "rejected"}"`);
       expect(text(html)).toBe(
-        "Studio This tab lost its connection to omega dev. This link needs this project's Studio key. " +
+        "Studio Studio needs the Studio key to open. This link needs this project's Studio key. " +
         "The Studio key is in .omega/studio.key in your project, readable only by you, or in OMEGA_STUDIO_TOKEN if you started omega dev with it. " +
         `To print a working link with the Studio key, run this in your project: ${COMMAND} ` +
-        "Then open the link it prints, or paste it here. In a terminal running omega dev, pressing o opens Studio too. " +
+        "Open or paste the link omega dev printed, or paste the Studio key. " +
         "The link omega dev printed Open Not running? Start it in your project: omega dev"
       );
       expect(html).toContain("<code>.omega/studio.key</code>");

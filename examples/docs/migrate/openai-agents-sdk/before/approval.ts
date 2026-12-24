@@ -21,7 +21,7 @@ export async function main() {
   const agent = new Agent({
     name: "Order desk",
     instructions: "Cancel the orders you are asked to, then report what happened.",
-    model: "gpt-4o-mini",
+    model: "gpt-6-luna",
     tools: [cancelOrder]
   });
 

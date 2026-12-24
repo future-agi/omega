@@ -32,7 +32,7 @@ export async function main() {
       return { query, hits: 1 };
     }
   });
-  const provider = createProviderFromModel("openai:gpt-4o-mini");
+  const provider = createProviderFromModel("openai:gpt-6-luna");
   const runtime = new OmegaRuntime({
     providers: new ProviderRegistry().register(provider),
     tools: new ToolRegistry({ validateInput: true }).register(search)

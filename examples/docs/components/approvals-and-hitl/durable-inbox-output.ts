@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { main as example } from "./durable-inbox.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 
 /** One run's two model calls: the deploy call, then the report. */
 export function recordedRun(id: string, text: string) {

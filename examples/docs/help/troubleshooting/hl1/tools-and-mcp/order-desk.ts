@@ -19,7 +19,7 @@ export const refundOrder = tool({
 export const orderDesk = {
   name: "Order desk",
   instructions: "Look orders up with get_order, and refund with refund_order.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [getOrder, refundOrder]
 };
 

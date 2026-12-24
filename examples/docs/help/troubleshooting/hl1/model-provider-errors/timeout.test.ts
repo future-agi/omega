@@ -22,7 +22,7 @@ test("a server that never answers fails the run at the deadline, not before", as
 test("the provider keeps the agent's model id, so the agent is unchanged", async () => {
   const answer = "Lisbon is the capital of Portugal.";
   const { result, requests } = await withReplay(
-    { exchanges: [replyExchange(MODELS.openai, { text: answer }, { model: "gpt-4o-mini" })] },
+    { exchanges: [replyExchange(MODELS.openai, { text: answer }, { model: "gpt-6-luna" })] },
     () => main()
   );
   assert.equal(result, answer);

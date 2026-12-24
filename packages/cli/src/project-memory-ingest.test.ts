@@ -44,10 +44,10 @@ function handbook(): MemoryDocument {
   };
 }
 
-type Prepare = (records: readonly unknown[], opts: unknown) => Promise<unknown>;
-/** The store's steps before a write: `put` hands them one record, the one-write batch every chunk of the document at once. */
-const watchPrepare = (memory: FileMemoryStore) =>
-  vi.spyOn(memory as unknown as { preparePuts: Prepare }, "preparePuts");
+type PutInOneWrite = (records: readonly unknown[], opts: unknown) => Promise<unknown>;
+/** The one way into a write for new records: `put` hands it one record, the one-write batch every chunk of the document at once. */
+const watchPuts = (memory: FileMemoryStore) =>
+  vi.spyOn(memory as unknown as { putInOneWrite: PutInOneWrite }, "putInOneWrite");
 /** How many times this instance wrote its file. */
 const writes = (memory: FileMemoryStore): number =>
   (memory as unknown as { publications: number }).publications;
@@ -90,13 +90,13 @@ describe("a document ingest into a project's memory file", () => {
   it("a held file refuses the whole document at its one write, and the file stays as it was", async () => {
     const plain = readFileSync(file, "utf8");
     const memory = new ProjectMemoryFile(file, env);
-    const prepared = watchPrepare(memory);
+    const puts = watchPuts(memory);
     // Past the read of the previous generation, so the refusal comes from the one write itself.
     await expect(
       ingestMemoryDocument(handbook(), { store: memory, writeGate: false, skipReplace: true }),
     ).rejects.toThrow(MemoryFileHeldError);
-    expect(prepared).toHaveBeenCalledTimes(1);
-    expect(prepared.mock.calls[0]![0].length).toBeGreaterThan(1);
+    expect(puts).toHaveBeenCalledTimes(1);
+    expect(puts.mock.calls[0]![0].length).toBeGreaterThan(1);
     // As the CLI ingests: the read of the previous generation is refused first.
     await expect(
       ingestMemoryDocument(handbook(), { store: memory, writeGate: false }),
@@ -111,12 +111,12 @@ describe("a document ingest into a project's memory file", () => {
     trust();
     expect((await ensureMemoryStoreMigrated(file, { env })).migrated).toBe(true);
     const before = writes(memory);
-    const prepared = watchPrepare(memory);
+    const puts = watchPuts(memory);
     const receipt = await ingestMemoryDocument(handbook(), { store: memory, writeGate: false });
     expect(receipt.chunkCount).toBeGreaterThan(1);
     expect(writes(memory) - before).toBe(1);
-    expect(prepared).toHaveBeenCalledTimes(1);
-    expect(prepared.mock.calls[0]![0]).toHaveLength(receipt.chunkCount);
+    expect(puts).toHaveBeenCalledTimes(1);
+    expect(puts.mock.calls[0]![0]).toHaveLength(receipt.chunkCount);
     const stored = await memory.list("workspace", { identity: binding });
     expect(stored.map((record) => record.content)).toContain(FACT);
     expect(stored).toHaveLength(receipt.chunkCount + 1);
@@ -125,12 +125,12 @@ describe("a document ingest into a project's memory file", () => {
   it("a store with no project memory refuses the whole document, and makes no file", async () => {
     const none = path.join(folder, ".omega", "none.json");
     const memory = new NoProjectMemory(none);
-    const prepared = watchPrepare(memory);
+    const puts = watchPuts(memory);
     await expect(
       ingestMemoryDocument(handbook(), { store: memory, writeGate: false, skipReplace: true }),
     ).rejects.toThrow("Omega has no project memory here");
-    expect(prepared).toHaveBeenCalledTimes(1);
-    expect(prepared.mock.calls[0]![0].length).toBeGreaterThan(1);
+    expect(puts).toHaveBeenCalledTimes(1);
+    expect(puts.mock.calls[0]![0].length).toBeGreaterThan(1);
     await expect(
       ingestMemoryDocument(handbook(), { store: memory, writeGate: false }),
     ).rejects.toThrow("Omega has no project memory here");
@@ -143,11 +143,11 @@ describe("a document ingest into a project's memory file", () => {
     execFileSync("git", ["add", "-f", ".omega/memory.json"], { cwd: folder });
     const plain = readFileSync(file, "utf8");
     const memory = new ReadOnlyMemoryFile(file);
-    const prepared = watchPrepare(memory);
+    const puts = watchPuts(memory);
     await expect(
       ingestMemoryDocument(handbook(), { store: memory, writeGate: false }),
     ).rejects.toThrow(MemoryFileReadOnlyError);
-    expect(prepared).not.toHaveBeenCalled(); // its own `put` refuses: no one-write batch
+    expect(puts).not.toHaveBeenCalled(); // its own `put` refuses: no one-write batch
     expect(readFileSync(file, "utf8")).toBe(plain);
     expect(readdirSync(path.dirname(file))).toEqual(["memory.json"]);
   });

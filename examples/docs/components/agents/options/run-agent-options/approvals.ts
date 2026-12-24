@@ -6,7 +6,7 @@ import { lookupOrder, refundOrder } from "./order-tools.ts";
 const support = {
   name: "Support",
   instructions: "Help with orders.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [lookupOrder, refundOrder]
 };
 

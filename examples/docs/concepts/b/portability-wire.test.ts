@@ -8,7 +8,7 @@ test("each vendor gets its own wire format and the same tool", async (t) => {
   const log = t.mock.method(console, "log", () => {});
   const lines = await main();
   const expected = [
-    "api.openai.com  responses  model=gpt-4o-mini  tools=lookup_order",
+    "api.openai.com  responses  model=gpt-6-luna  tools=lookup_order",
     "api.anthropic.com  anthropic-messages  model=claude-sonnet-4-6  tools=lookup_order,web_search,web_fetch",
     "api.groq.com  chat-completions  model=openai/gpt-oss-120b  tools=lookup_order"
   ];

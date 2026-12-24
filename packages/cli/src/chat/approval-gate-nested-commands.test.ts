@@ -25,6 +25,8 @@ vi.setConfig({ testTimeout: 60_000 });
 
 /** What opens one more level in a line: groups and expansions, then the words an unread option leaves open. */
 const LEVELS = ["(", "${a:-", "@(", ">(", '"${a:-', "-c ", "-e ", "time -f ", "xargs "];
+/** The levels that are parts in parts. Past a depth such a line is not read further, and the refusal says so. */
+const PARTS_IN_PARTS = new Set(["${a:-", ">(", '"${a:-']);
 const nested = (level: string): string => `touch made-by-the-line; ${level.repeat(20_000)}`;
 
 let root: string;
@@ -145,7 +147,11 @@ describe("a command line with very many levels", () => {
       "model",
     );
     await expect(refused).rejects.toThrow(ScheduleRefusedError);
-    await expect(refused).rejects.toThrow("explicit confirmation");
+    // Parentheses that nothing closes are a part without an end, and the refusal says that.
+    const reason = level === "(" ? "end is not certain" : "explicit confirmation";
+    await expect(refused).rejects.toThrow(
+      PARTS_IN_PARTS.has(level) ? "nested too deeply to check" : reason,
+    );
   });
 
   it.each(LEVELS)("it can be read as a line typed after `!`, case %#", (level) => {

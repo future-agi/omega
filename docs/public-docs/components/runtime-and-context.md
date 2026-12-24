@@ -54,7 +54,7 @@ export async function main() {
     {
       name: "Account helper",
       instructions: "Call who_am_i, then answer.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [whoAmI]
     },
     "Which plan am I on?",
@@ -190,7 +190,7 @@ The two context types (`packages/core/src/types.ts:1477-1562`); the automatic se
 <!-- include: examples/docs/components/runtime-and-context/sessions.ts#L5-L17 -->
 ```ts
 export async function main() {
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const app = createOmega({
     providers: [createProviderFromModel(model)],
     agents: [agent({ name: "Helper", instructions: "Answer briefly.", model })]
@@ -254,7 +254,7 @@ export async function main() {
       {
         name: "Researcher",
         instructions: "Search, then answer.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: [slowSearch]
       },
       "Find papers on sandboxing.",
@@ -300,7 +300,7 @@ export async function main() {
       {
         name: "Monitor",
         instructions: "Ping until the service answers.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: [ping]
       },
       "Is the service up?",
@@ -403,7 +403,7 @@ export async function main(deps: RunDeps) {
     {
       name: "Orders",
       instructions: "Use open_orders.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [openOrdersTool] // (2)
     },
     "What orders do I have open?",
@@ -447,7 +447,7 @@ export async function main(client: OrdersClient) {
     {
       name: "Orders",
       instructions: "Use open_orders.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [openOrdersTool(client)] // (2)
     },
     "What orders do I have open?",

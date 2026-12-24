@@ -6,7 +6,7 @@ import { createOmegaRoomRealtimeProvider } from "@omega/realtime-room-provider";
 import { FakeRoom } from "../../fake-room.ts";
 import { bindPlayer } from "./controllers.ts";
 
-const agent = { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" };
+const agent = { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" };
 
 test("every controller runs, in order; only those with an id are listed in propagatedSinkIds", async () => {
   const lines: string[] = [];

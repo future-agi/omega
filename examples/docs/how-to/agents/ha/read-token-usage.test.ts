@@ -85,7 +85,7 @@ test("variation: a ledger counts the calls of a run that fails, the failed call 
     countWithALedger(["Where is order A-1042?", "Where is order A-2077?"])
   );
   assert.equal(log.mock.callCount(), 1);
-  assert.match(String(log.mock.calls[0]!.arguments[0]), /^failed: Model provider openai:gpt-4o-mini failed: 500/);
+  assert.match(String(log.mock.calls[0]!.arguments[0]), /^failed: Model provider openai:gpt-6-luna failed: 500/);
   // The three settled calls count what the vendor reported: 412 + 498 + 405 input tokens and
   // 18 + 26 + 17 output tokens. The failed call is charged its whole reservation: its estimated input
   // and the full 1,024-token output reserve, since the vendor may have billed it.

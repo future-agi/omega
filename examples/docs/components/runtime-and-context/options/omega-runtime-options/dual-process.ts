@@ -8,7 +8,7 @@ export async function main() {
     answeredBy.push(path);
     return { content };
   };
-  const desk = { name: "Desk", instructions: "Answer the customer.", model: "openai:gpt-4o-mini" };
+  const desk = { name: "Desk", instructions: "Answer the customer.", model: "openai:gpt-6-luna" };
   for (const question of ["Where is my order?", "Can you refund a gift card bought abroad?"]) {
     await runAgent(desk, question, {
       dualProcess: {

@@ -543,8 +543,10 @@ describe("a plan with more parts than members loses no part", () => {
     expect(result.elasticPlan?.members).toBe(maxMembers);
   });
 
-  it("chat's default 8 members keep all 10 parts, and the primary executor keeps its own task only", async () => {
-    const { given } = await assigned(PARTS, {});
+  it("one member per part asked for, each of 10 parts has a member; 8 members keep all 10, and the primary executor its own task only", async () => {
+    const all = await assigned(PARTS, { maxMembers: Number.POSITIVE_INFINITY });
+    expect([...all.given].sort()).toEqual([...PARTS].sort());
+    const { given } = await assigned(PARTS, { maxMembers: 8 });
     expect(given).toHaveLength(8);
     for (const part of PARTS) expect(ownersOf(given, part), part).toBe(1);
     expect(given).toContain(PARTS[0]);

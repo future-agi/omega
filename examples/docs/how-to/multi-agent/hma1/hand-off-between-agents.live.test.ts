@@ -13,7 +13,7 @@ import { billing, security, triage, type BlockedHandoff } from "./hand-off-betwe
 const live = liveModel();
 
 function desk() {
-  return createOmega({ providers: [aliasProvider(live.provider!, "openai:gpt-4o-mini")], agents: [triage, billing, security] });
+  return createOmega({ providers: [aliasProvider(live.provider!, "openai:gpt-6-luna")], agents: [triage, billing, security] });
 }
 
 test("a billing question is handed to billing", { skip: live.skip }, async () => {

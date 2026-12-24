@@ -62,7 +62,7 @@ export async function main(ctx: ManagedTaskExecutionContext) {
   const auditLog = new InMemoryOmegaAuditLogStore();
   const findings: NestedMemberFinding[] = [];
   const executor = createAgentLoopExecutor({
-    provider: createProviderFromModel("openai:gpt-4o-mini"),
+    provider: createProviderFromModel("openai:gpt-6-luna"),
     buildTools: (_provider, _spec, _context, nested) => [
       lookupOrder,
       refundOrder,

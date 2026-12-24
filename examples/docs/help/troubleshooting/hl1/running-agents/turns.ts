@@ -14,7 +14,7 @@ export async function main(maxTurns = 8) {
       {
         name: "Docs helper",
         instructions: "Search the docs, then answer in one sentence.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: [searchDocs]
       },
       "How do I install Omega?",

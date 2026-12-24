@@ -22,8 +22,10 @@ describe("the default OpenAI models have one source", () => {
       fetch: (async (_url: unknown, init?: RequestInit) => {
         sent = (JSON.parse(String(init?.body)) as { model?: unknown }).model;
         return Response.json({
-          choices: [
-            { index: 0, finish_reason: "stop", message: { role: "assistant", content: "ok" } },
+          id: "r",
+          status: "completed",
+          output: [
+            { type: "message", role: "assistant", content: [{ type: "output_text", text: "ok" }] },
           ],
         });
       }) as typeof fetch,
@@ -40,6 +42,10 @@ describe("the default OpenAI models have one source", () => {
   it.each([
     ["studio-ui/src/story/echo-model.ts", `model: "openai:${OPENAI_DEFAULT_MODELS.small}"`],
     ["hub/template/base/omega.hub.json", `"model": "openai:${OPENAI_DEFAULT_MODELS.small}"`],
+    [
+      "studio-ui/src/story/echo-model.ts",
+      `model: "openrouter:openai/${OPENAI_DEFAULT_MODELS.small}"`,
+    ],
     ["sdk/examples/llm-agent.mjs", `process.env.OMEGA_MODEL ?? "${OPENAI_DEFAULT_MODELS.small}"`],
   ])("is repeated unchanged in %s", (file, text) => {
     expect(source(file)).toContain(text);

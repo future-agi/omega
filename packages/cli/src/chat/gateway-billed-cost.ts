@@ -463,10 +463,10 @@ export const GATEWAY_DEFAULT_MODEL = "omega-default";
 export const GATEWAY_FALLBACK_MODEL = `openai/${OPENAI_DEFAULT_MODELS.small}`;
 
 /**
- * The most output tokens {@link GATEWAY_FALLBACK_MODEL} writes in one answer. The gateway passes a higher `max_tokens`
- * on, and OpenAI refuses it, so Omega's own limits stop here. Change it together with the model.
+ * The most output tokens the fallback model before {@link GATEWAY_FALLBACK_MODEL} writes in one answer. The gateway
+ * passes a higher `max_tokens` on, and OpenAI refuses it, so Omega's own limits stop here. The newer model writes 128,000.
  */
-export const GATEWAY_FALLBACK_MAX_OUTPUT_TOKENS = 16_384;
+export const GATEWAY_PREVIOUS_FALLBACK_MAX_OUTPUT_TOKENS = 16_384;
 
 /**
  * The one resolver for the `model` a `--backend gateway` request names: the `--model` value when given, else
@@ -546,21 +546,21 @@ export function createGatewayChatProvider(
     readonly fetch?: typeof fetch | undefined;
     readonly firstByteTimeoutMs?: number | undefined;
     readonly streamIdleTimeoutMs?: number | undefined;
-    readonly contextWindow?: number | undefined;
+    readonly contextWindow?: number | undefined; /** The caller knows that this is the Future AGI gateway. */ readonly futureAgi?: boolean;
   }
 ): ModelProvider {
   const modelId = resolveGatewayModelId(env, requestedModel);
   const replayReasoningRecentTurns = resolveGatewayReplayReasoningRecentTurns(env);
   // A limit the person set (`--max-output-tokens`, OMEGA_MAX_OUTPUT_TOKENS) is sent as it is.
   const modelOutputLimit =
-    modelId === GATEWAY_FALLBACK_MODEL && !env.OMEGA_MAX_OUTPUT_TOKENS?.trim() ? GATEWAY_FALLBACK_MAX_OUTPUT_TOKENS : undefined;
+    modelId === "openai/gpt-4o-mini" && !env.OMEGA_MAX_OUTPUT_TOKENS?.trim() ? GATEWAY_PREVIOUS_FALLBACK_MAX_OUTPUT_TOKENS : undefined;
   const withinModelOutput = (request: ModelRequest): ModelRequest =>
     modelOutputLimit !== undefined && (request.maxOutputTokens ?? 0) > modelOutputLimit
       ? { ...request, maxOutputTokens: modelOutputLimit }
       : request;
   const defaultMaxOutputTokens = modelOutputLimit ?? resolveGatewayDefaultMaxOutputTokens(env);
   const anthropicNative = resolveGatewayAnthropicNative(env);
-  const recordingFetch = gatewayCostRecordingFetch(options?.fetch ?? globalModelFetch());
+  const costFetch = gatewayCostRecordingFetch(options?.fetch ?? globalModelFetch()); const futureAgi = options?.futureAgi === true || env.OMEGA_MODEL_API_KEY?.trim().startsWith("sk-agentcc-") === true; const recordingFetch = futureAgi ? silentAnswerAskedOnce(costFetch) : costFetch;
   let inner: ModelProvider;
   let endpointId: string;
   if (anthropicNative) {
@@ -623,7 +623,7 @@ export function createGatewayChatProvider(
         : "chat-completions";
   }
   const route = { providerId: "gateway", endpointId, modelId };
-  declareRouteBilling(route, "gateway");
+  declareRouteBilling(route, "gateway"); if (futureAgi) declareFutureAgiRoute(route);
   const provider: ModelProvider = {
     id: inner.id,
     get supports() { return inner.supports; },
@@ -669,5 +669,7 @@ export function gatewayCredential(stored: StoredGatewayAuth | undefined, env: No
 
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { modelRetryOption } from "./retry-policy.js";
+import { declareFutureAgiRoute } from "../society/tools-refused.js";
+import { silentAnswerAskedOnce } from "./gateway-silent-answer.js";
 import type { ProviderCredential } from "../connect/provider-credential.js";
 import { loadGatewayAuth, type StoredGatewayAuth } from "../gateway-auth-store.js";

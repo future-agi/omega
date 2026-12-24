@@ -10,7 +10,7 @@ export async function main(): Promise<string[]> {
   const print = console.log;
   console.log = () => {}; // the example prints its report; this script prints one request
   try {
-    const { requests } = await withReplay({ exchanges: RECORDED }, () => example("openai:gpt-4o-mini"));
+    const { requests } = await withReplay({ exchanges: RECORDED }, () => example("openai:gpt-6-luna"));
     const first = requests[ANALYST.length]!.view; // the reviewer's first request
     const indent = (text: string) => text.split("\n").map((line) => (line ? `  ${line}` : ""));
     const developer = first.messages.filter((m) => m.role === "developer").flatMap((m) => indent(m.text));

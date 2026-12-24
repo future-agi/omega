@@ -2,7 +2,7 @@
 // directives its traits add to its instructions; the judge scores the reply it is shown.
 import { lastUserText, type ModelRequestView, type ReplyOptions } from "@omega/core/testing";
 
-export const MODEL = "openai:gpt-4o-mini";
+export const MODEL = "openai:gpt-6-luna";
 const CITE_TOOLS = "When a tool can answer, CALL it rather than guessing";
 const CONCISE = "Be concise: prefer the shortest reply that fully answers.";
 

@@ -2,7 +2,7 @@
 // and output scripts serve them to the real OpenAI provider code with withReplay: no key, no network.
 import { type ReplayExchange, replyExchange } from "@omega/core/testing";
 
-export const MODEL = "openai:gpt-4o-mini";
+export const MODEL = "openai:gpt-6-luna";
 
 /** One order question: the model calls lookup_order, then answers (50 input, 10 output tokens each). */
 export function orderReplies(suffix = ""): ReplayExchange[] {

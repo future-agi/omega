@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { chmodSync, lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { regExpTest } from "../own-fields.js";
@@ -25,6 +25,7 @@ export type OssTelemetryDecisionSource =
   | "env:CI"
   | "env:test"
   | "config"
+  | "host"
   | "default";
 
 /** Options for resolving OSS telemetry preferences, config paths, and PostHog settings. */
@@ -98,6 +99,7 @@ function legacyConfigFilePath(dir: string): string {
 /** The object in a JSON file: undefined when there is no such file, null when it is there but cannot be read. */
 function readJsonRecord(filePath: string): Record<string, unknown> | null | undefined {
   try {
+    if (!statSync(filePath).isFile()) return null; // reading a pipe could wait for ever
     const parsed: unknown = JSON.parse(readFileSync(filePath, "utf8"));
     return typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown> | null) : null;
   } catch {
@@ -171,18 +173,31 @@ function writeJsonAtomic(filePath: string, data: Record<string, unknown>): void 
   }
 }
 
-/** Validate and normalize a PostHog ingest host URL (defaults to https://us.i.posthog.com). */
-export function normalizePostHogHost(raw: string | undefined): string {
-  const trimmed = (raw ?? "").trim();
-  if (trimmed.length === 0) return DEFAULT_POSTHOG_HOST;
+/** A full http(s) address without a user name or password, normalized; undefined for anything else. */
+function usableHost(raw: string): string | undefined {
   try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return DEFAULT_POSTHOG_HOST;
-    if (parsed.username.length > 0 || parsed.password.length > 0) return DEFAULT_POSTHOG_HOST;
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return undefined;
+    if (parsed.username.length > 0 || parsed.password.length > 0) return undefined;
     return `${parsed.origin}${parsed.pathname.replace(/\/+$/, "")}`;
   } catch {
-    return DEFAULT_POSTHOG_HOST;
+    return undefined;
   }
+}
+
+/** Validate and normalize a PostHog ingest host URL (defaults to https://us.i.posthog.com). */
+export function normalizePostHogHost(raw: string | undefined): string {
+  return usableHost(raw ?? "") ?? DEFAULT_POSTHOG_HOST;
+}
+
+/** The host somebody set, usable or not: the option, else the environment, else managed settings. */
+function chosenHost(options: OssTelemetryConfigOptions): string | undefined {
+  const explicit = ownString(options, "host");
+  if (explicit !== undefined && explicit.trim().length > 0) return explicit;
+  const env = (ownValue(options, "env") as Readonly<Record<string, string | undefined>> | undefined) ?? process.env;
+  const fromEnv = ownString(env, OMEGA_POSTHOG_HOST_ENV);
+  if (fromEnv !== undefined && fromEnv.trim().length > 0) return fromEnv;
+  return ownString(readManagedTelemetry(env), "host");
 }
 
 /**
@@ -203,14 +218,7 @@ export function resolvePostHogApiKey(options: OssTelemetryConfigOptions = {}): s
 
 /** Resolve the PostHog ingest host URL. */
 export function resolvePostHogHost(options: OssTelemetryConfigOptions = {}): string {
-  const explicit = ownString(options, "host");
-  if (explicit !== undefined && explicit.trim().length > 0) {
-    return normalizePostHogHost(explicit);
-  }
-  const env = (ownValue(options, "env") as Readonly<Record<string, string | undefined>> | undefined) ?? process.env;
-  const fromEnv = ownString(env, OMEGA_POSTHOG_HOST_ENV);
-  if (fromEnv !== undefined && fromEnv.trim().length > 0) return normalizePostHogHost(fromEnv);
-  return normalizePostHogHost(ownString(readManagedTelemetry(env), "host") ?? BUILD_POSTHOG_HOST);
+  return normalizePostHogHost(chosenHost(options) ?? BUILD_POSTHOG_HOST);
 }
 
 function isTruthyCi(raw: string | undefined): boolean {
@@ -232,6 +240,7 @@ function isTestEnvironment(env: Readonly<Record<string, string | undefined>>): b
  * Evaluate the effective OSS telemetry status without writing any files.
  * Any opt-out signal (`OMEGA_TELEMETRY=0`, `DO_NOT_TRACK=1`, `OMEGA_OFFLINE=1`, `CI=true`, test env, managed settings, or `telemetry: false` in `~/.omega/`
  * or in the `.omega/chat.config.json` of the folder this process runs in) immediately disables telemetry.
+ * So does a PostHog host that was set but cannot be used (source `host`): events never go to the default host instead.
  */
 export function readOssTelemetryStatus(options: OssTelemetryConfigOptions = {}): OssTelemetryStatus {
   const env = (ownValue(options, "env") as Readonly<Record<string, string | undefined>> | undefined) ?? process.env;
@@ -270,6 +279,11 @@ export function readOssTelemetryStatus(options: OssTelemetryConfigOptions = {}):
 
   if (stored.telemetry === false) {
     return { enabled: false, userEnabled: false, configured, source: "config", host };
+  }
+
+  const chosen = chosenHost(options);
+  if (chosen !== undefined && usableHost(chosen) === undefined) {
+    return { enabled: false, userEnabled, configured, source: "host", host };
   }
 
   return {

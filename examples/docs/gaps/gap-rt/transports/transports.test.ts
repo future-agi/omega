@@ -224,7 +224,7 @@ test("room over WebSocket: the agent looks the order up with its tool and answer
   assert.match(requests[0]!.view.messages.at(-1)!.text, /Where is order 88\?/);
   assert.match(requests[1]!.view.toolResults[0]!.output, /"orderId":"88","status":"shipped"/, "the tool ran on the server for order 88");
   assert.equal(typeof orderDeskModel, "function");
-  assert.equal(MODEL, "openai:gpt-4o-mini");
+  assert.equal(MODEL, "openai:gpt-6-luna");
   assert.equal(typeof serveOrderDesk, "function");
 });
 

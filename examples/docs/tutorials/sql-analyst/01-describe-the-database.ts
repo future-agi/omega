@@ -41,7 +41,7 @@ export async function main(db = createShop()) {
     {
       name: "SQL analyst",
       instructions: "You answer questions about the shop database. Look at its tables first.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [describeDatabase(db)]
     },
     "What data is in the shop database?"

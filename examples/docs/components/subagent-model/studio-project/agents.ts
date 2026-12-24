@@ -20,7 +20,7 @@ function reply({ agent: activeAgent, messages, tools }: ModelRequest): string | 
 }
 
 const parent = functionModel({ id: "mistral:mistral-large-latest", stream: true, respond: reply });
-const chosen = functionModel({ id: "openai:gpt-4o-mini", stream: true, respond: reply });
+const chosen = functionModel({ id: "openai:gpt-6-luna", stream: true, respond: reply });
 const researcher = agent({
   id: "researcher", name: "Researcher", model: parent.id,
   instructions: "Answer the question briefly.", memory: false

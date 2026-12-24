@@ -134,7 +134,7 @@ export function boardQuestionFault(
 export function splitBoardKeys(
   chunk: string,
 ): { readonly keys: readonly string[]; readonly text: string } | undefined {
-  const match = /^([jkpgHh]*)(?:([xar][yYnN]?|q)|([s/])(.*))?$/su.exec(chunk);
+  const match = /^([jkpgHh]*)(?:([xar][yYnN]?|[qR])|([s/])(.*))?$/su.exec(chunk);
   if (match === null) return undefined;
   const [, run = "", last = "", opens = "", text = ""] = match;
   return { keys: Array.from(run + last + opens), text };

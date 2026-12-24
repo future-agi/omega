@@ -25,7 +25,7 @@ import {
 const onCall = agent({
   name: "On-call assistant",
   instructions: "You answer incident reports. Reply in plain text, two sentences at most.",
-  model: "openai:gpt-4o-mini"
+  model: "openai:gpt-6-luna"
 });
 
 export const brain: GatewayBrain = {

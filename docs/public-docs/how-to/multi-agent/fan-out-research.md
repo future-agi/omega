@@ -11,7 +11,7 @@ Send one question to several researchers at the same time and merge what they fi
 
 <details><summary>Source</summary>
 
-The live test runs this page's code on a real model: `OMEGA_DOCS_LIVE=1 OMEGA_VERTEX_CREDS=<key file> node --import tsx --test examples/docs/how-to/multi-agent/hma1/fan-out-research.live.test.ts`. CI does not run it. On Gemini 3.5 Flash through Vertex AI the run took four supersteps, with `advocate, skeptic, facts` in one, and ended `succeeded` with a For and an Against brief. The workflow's agents name `openai:gpt-4o-mini`, so the test registers the real model under that id and runs the page's definitions unchanged. The OpenAI command below has a key-gated live test, `examples/docs/how-to/multi-agent/hma1/multi-agent-commands.live.test.ts`; it has not been run: no OpenAI key was available.
+The live test runs this page's code on a real model: `OMEGA_DOCS_LIVE=1 OMEGA_VERTEX_CREDS=<key file> node --import tsx --test examples/docs/how-to/multi-agent/hma1/fan-out-research.live.test.ts`. CI does not run it. On Gemini 3.5 Flash through Vertex AI the run took four supersteps, with `advocate, skeptic, facts` in one, and ended `succeeded` with a For and an Against brief. The workflow's agents name `openai:gpt-6-luna`, so the test registers the real model under that id and runs the page's definitions unchanged. The OpenAI command below has a key-gated live test, `examples/docs/how-to/multi-agent/hma1/multi-agent-commands.live.test.ts`; it has not been run: no OpenAI key was available.
 
 </details>
 
@@ -52,14 +52,14 @@ export const advocate = agent({
   id: "advocate",
   name: "Advocate",
   instructions: "Argue for the proposal in the question, in at most two sentences.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [] // (1)
 });
 export const skeptic = agent({
   id: "skeptic",
   name: "Skeptic",
   instructions: "Argue against the proposal in the question, in at most two sentences.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: []
 });
 ```
@@ -142,7 +142,7 @@ export const research = defineWorkflow({
 <!-- include: examples/docs/how-to/multi-agent/hma1/fan-out-research.ts#L86-L95 -->
 ```ts
 export async function main(question = "Should our job queue move from Redis to SQLite?") {
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
   const run = await app.runWorkflow(research, question); // (1)
   const rounds: string[][] = [];
   for (const step of run.steps) (rounds[step.superstep] ??= []).push(step.nodeId);

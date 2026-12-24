@@ -8,7 +8,7 @@ import { withReplay, withRoutedReplay } from "@omega/core/testing";
 import { candidates, main as society, plan, roles } from "./review-research-with-a-society.ts";
 import { main as check, RECORDED, RESEARCH, REVIEW } from "./review-research-with-a-society-check.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 const GOAL = "Research how SQLite handles concurrent writers, then review";
 
 test("steps 1 to 3: the researcher researches, then the reviewer is handed the research", async (t) => {

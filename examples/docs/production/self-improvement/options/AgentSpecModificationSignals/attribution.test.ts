@@ -30,7 +30,7 @@ test("the proposed instruction change points at the recalled memory record", asy
 test("no attribution, no attributionRef; metadata is not read", async (t) => {
   t.mock.method(console, "log", () => {});
   const { result } = await withReplay({ exchanges: RECORDED }, main);
-  const spec = { id: "profile-desk", name: "Profile desk", instructions: "Answer briefly.", model: "openai:gpt-4o-mini" };
+  const spec = { id: "profile-desk", name: "Profile desk", instructions: "Answer briefly.", model: "openai:gpt-6-luna" };
   const criteria = { errorClassThreshold: 2, instructionGuards: { "stale-profile": "Confirm." } };
   const plain = proposeAgentSpecModification(spec, { errorClasses: { "stale-profile": 2 } }, criteria);
   assert.equal(plain.changes[0]?.attributionRef, undefined);

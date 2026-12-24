@@ -13,7 +13,7 @@ import {
 import { join } from "node:path";
 
 export async function main(dir: string) {
-  const vendors = ["openai:gpt-4o-mini", "anthropic:claude-sonnet-4-6"];
+  const vendors = ["openai:gpt-6-luna", "anthropic:claude-sonnet-4-6"];
   const router = () => modelRouter({
     id: "support-model",
     providers: vendors.map((id) => createProviderFromModel(id))

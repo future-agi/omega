@@ -500,8 +500,8 @@
     ]
   },
   "counts": {
-    "types": 1727,
-    "fields": 13980
+    "types": 1728,
+    "fields": 13997
   },
   "types": [
     {
@@ -9118,6 +9118,16 @@
         },
         {
           "name": "maxRoles",
+          "from": "DelegateSocietyOptions",
+          "in": "packages/core/src/delegate-society-tool.ts"
+        },
+        {
+          "name": "getWorkBlockReason",
+          "from": "DelegateSocietyOptions",
+          "in": "packages/core/src/delegate-society-tool.ts"
+        },
+        {
+          "name": "onNodeDiagnostic",
           "from": "DelegateSocietyOptions",
           "in": "packages/core/src/delegate-society-tool.ts"
         }
@@ -29470,6 +29480,11 @@
           "name": "rawStringToolResults",
           "from": "OmegaRuntimeRunOptions",
           "in": "packages/core/src/runtime.ts"
+        },
+        {
+          "name": "turnContext",
+          "from": "OmegaRuntimeRunOptions",
+          "in": "packages/core/src/runtime.ts"
         }
       ]
     },
@@ -36889,7 +36904,9 @@
         "forbiddenCommandTokens",
         "commandMutationExemptPaths",
         "commandMutationMetadataOnlyPaths",
-        "onViolation"
+        "onViolation",
+        "allowedReads",
+        "readRefusalHint"
       ]
     },
     {
@@ -38207,6 +38224,7 @@
         "queueFilePath",
         "inMemory",
         "resume",
+        "replan",
         "workerId",
         "recordMessages",
         "defaultPriority"
@@ -41948,6 +41966,22 @@
       ]
     },
     {
+      "id": "WorkQueueCheckpointOptions",
+      "name": "WorkQueueCheckpointOptions",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/harness-os/process-queue/types.ts",
+      "reachedFrom": "createWorkQueue().checkpoint(options) (@omega/core API imported by a docs example)",
+      "fields": [
+        "settledEventRetentionMs",
+        "keep",
+        {
+          "name": "now",
+          "from": "WorkQueueTimeOptions",
+          "in": "packages/core/src/harness-os/process-queue/types.ts"
+        }
+      ]
+    },
+    {
       "id": "WorkQueueLeaseOptions",
       "name": "WorkQueueLeaseOptions",
       "module": "@omega/core",
@@ -41973,6 +42007,12 @@
       "reachedFrom": "createWorkQueue(options) (@omega/core API imported by a docs example)",
       "fields": [
         "filePath",
+        "streamId",
+        "shardEpoch",
+        "leaseHistorySize",
+        "groupCommitSize",
+        "settledEventRetentionMs",
+        "takeoverGrace",
         "eventStore",
         "now",
         "pressureOf",
@@ -41998,6 +42038,7 @@
         "schema",
         "table",
         "psqlCommand",
+        "streamId",
         "queryTimeoutMs"
       ]
     },
@@ -42009,7 +42050,8 @@
       "reachedFrom": "createWorkQueueSqliteEventStore(options) (@omega/core API imported by a docs example)",
       "fields": [
         "databasePath",
-        "timeoutMs"
+        "timeoutMs",
+        "streamId"
       ]
     },
     {
@@ -42017,7 +42059,7 @@
       "name": "WorkQueueTimeOptions",
       "module": "@omega/core",
       "declaredIn": "packages/core/src/harness-os/process-queue/types.ts",
-      "reachedFrom": "createWorkQueue().enqueue(options) (@omega/core API imported by a docs example)",
+      "reachedFrom": "createWorkQueue().heartbeat(options) (@omega/core API imported by a docs example)",
       "fields": [
         "now"
       ]

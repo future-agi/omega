@@ -274,7 +274,7 @@ The quarantined record in this store was written with `--metadata '{"omegaQuaran
 | `--no-cascade` | flag | off | With `--verify`: keep the links. The receipt then reports them as dangling and the erasure as not verified. |
 | `--reason "<text>"` | string | none | With `--verify`: recorded on the receipt. |
 | `--requested-by <who>` | string | none | With `--verify`: recorded on the receipt. With `--all-tenants`: required, and recorded as the actor on the operation-log entry. |
-| `--receipt-out <file>` | path | none | With `--verify`: also write the receipt to this file. |
+| `--receipt-out <file>` | path | none | With `--verify`: also write the receipt to this file. A receipt of the same id there that reads `verified=false` stays, with a line on stderr, while another record holds the whole text in its content or a tag and this erase finds nothing under the id. |
 | `--workspace-id`, `--org-id`, `--agent-id` (`--agent-ids`), `--session-id`, `--owner-id` (`--user-id`) | string | none | Delete as this tenant: only its own records go, by `--tenancy`. With `--tenancy multi-tenant`, only records that name its `--org-id`, and any flag but `--org-id` needs `--org-id` beside it, or the command refuses. A record it sees but does not own, such as a `global` one, is kept, and the answer says `not deleted` (with `--verify`, `NOT erased`). |
 | `--tenancy <mode>` | `single-org` or `multi-tenant` | `single-org` | How the tenant flags treat organizations ([Tenancy](scopes-and-tenancy-admin.md#tenancy-one-organization-or-several)). `single-org`: a record that names no organization is its owner's, and the flags need no `--org-id`. `multi-tenant`: such a record is the administrator's, a flag below the organization needs `--org-id`, and a delete with no tenant flag needs `--all-tenants`. |
 | `--all-tenants` | flag | off | The platform administrator's delete across organizations: the tenant flags, which then need no `--org-id`, select whose record goes, in any organization. Needs `--requested-by`; refuses `--verify`. The store's operation log records the actor and the count. |
@@ -304,7 +304,7 @@ With `--tenancy multi-tenant` it also refuses an owner, workspace, agent or sess
 | `--transcripts` | flag | off | Also erase the saved `omega chat` sessions the selection names, one receipt per session as `<recordId>.json` in `--receipt-dir`: the sessions whose `userId` is `--user`, the sessions of the chat project `--workspace-id`, and the `--sessions` ids that name no other user. With `--user`, it also erases the user's local trajectories (the rows of `~/.omega/trajectories` and of `trajectories.jsonl` beside `--store` that name the user), and the `--json` answer adds `trajectoriesMatched` and `trajectoriesErased` when there are any, and `trajectoriesOfMaskedNames` when an earlier release stored some under a masked name: other masked ids share that name, so these stay. A copy sent to a TrajectDB server is not erased. The user's `/schedule` tasks go too (`.omega/scheduled-tasks.json` of the folder the command runs in and `scheduled-tasks.json` beside `--store`), and the answer adds `scheduledTasksMatched` and `scheduledTasksErased` when there are any. With `--org-id` it is refused (`MEMORY_ERASE_FLAG_REFUSED`, exit 2): a saved session carries no org. The `--json` answer adds `sessionStore`, `sessionsMatched`, `sessions`, `sessionsErased`, `sessionsVerified` and `sessionReceipts`; a session with saved tool output lists the files as `savedOutputs`. A session store that is, or holds, a link in place of its records or tool-output folder is refused (`MEMORY_ERASE_STORE`, exit 1) before anything is erased. A session receipt that reads `verified=false`, or a file of trajectories or tasks that cannot be changed, also makes the exit status 3. |
 | `--session-store <path>` | file path | `.omega/chat-sessions.json` | The `omega chat` session store `--transcripts` erases from, relative to the current directory. |
 | `--dry-run` | flag | off | Print the matching count and the first three ids, then `… N more (all with --verbose)` when more match; erase nothing and write no receipt. With `--verbose`, print every id. |
-| `--verify-receipts` | flag | off | Erase nothing: re-check every receipt JSON in `--receipt-dir` against `--store` as the store reads at the call (the id is absent, no live record or operation-log entry holds content or a tag with the receipt's keyed digest, and the receipt itself reads `verified=true`). One line per receipt that fails, then `N receipts re-checked: M verified`; exit 0 when all verify, 3 otherwise. Takes `--receipt-dir`, `--store` and `--json` only. A missing or empty folder is the `MEMORY_ERASE_RECEIPT_DIR` refusal and a missing store `MEMORY_ERASE_STORE` (exit 1). |
+| `--verify-receipts` | flag | off | Erase nothing: re-check every receipt JSON in `--receipt-dir` against `--store` as the store reads at the call (the id is absent, no live record or operation-log entry holds content or a tag with the receipt's keyed digest, and the receipt itself reads `verified=true`). One line per receipt that fails, then `N receipts re-checked: M verified`, and a line that names the receipts written when their record was already gone: only the id is checked for these, and a copy of their text in another record is not looked for. Exit 0 when all verify, 3 otherwise. Takes `--receipt-dir`, `--store` and `--json` only. A missing or empty folder is the `MEMORY_ERASE_RECEIPT_DIR` refusal and a missing store `MEMORY_ERASE_STORE` (exit 1). |
 | `--verbose` | flag | off | Print every receipt line (with `--dry-run`, every id) in place of the first three. |
 | `--json` | flag | off | Print `store`, `selection`, `dryRun`, `matched`, `erased`, `verified`, `receiptDir` and `receipts`. Its own refusal prints `{"refusal": {"kind", "code", "cause", "next", "docs", "retryable"}}` (kind `input`, `retryable: false`; the cause masks a key-shaped value and drops terminal control sequences) on stdout in place of its two stderr lines (the cause, then `Next:`). An unknown flag gets the shared `unknown-flag` refusal. |
 
@@ -507,7 +507,7 @@ memory conflict policy: review_required (critical); 1 pending gates, 0 failed ga
 
 <details><summary>Source</summary>
 
-The gates and their defaults are `MemoryConflictPolicyReviewOptions`, `packages/memory/src/stores/memory.ts:1705-1747`. The CLI rejects a negative budget and a cluster size below 1, `packages/cli/src/memory-command.ts:2267-2292`. The actions allowed per kind are `packages/memory/src/stores/memory.ts:13144-13146`.
+The gates and their defaults are `MemoryConflictPolicyReviewOptions`, `packages/memory/src/stores/memory.ts:1708-1750`. The CLI rejects a negative budget and a cluster size below 1, `packages/cli/src/memory-command.ts:2267-2292`. The actions allowed per kind are `packages/memory/src/stores/memory.ts:13147-13149`.
 
 </details>
 
@@ -723,7 +723,7 @@ Omitted memories due to budget: 3
 
 <details><summary>Source</summary>
 
-The projection filter is `matchesProjectionRecord`, `packages/memory/src/stores/memory.ts:12993-13007`. `export` snapshots before it writes the bundle, `packages/memory/src/stores/memory.ts:3854-3871`. `apply` restores only after the review passes, `packages/cli/src/memory-command.ts:1405-1430`, and `replay` builds a read-only agent from the flags, `packages/cli/src/memory-command.ts:2650-2672`.
+The projection filter is `matchesProjectionRecord`, `packages/memory/src/stores/memory.ts:12996-13010`. `export` snapshots before it writes the bundle, `packages/memory/src/stores/memory.ts:3857-3874`. `apply` restores only after the review passes, `packages/cli/src/memory-command.ts:1405-1430`, and `replay` builds a read-only agent from the flags, `packages/cli/src/memory-command.ts:2650-2672`.
 
 </details>
 
@@ -793,7 +793,7 @@ This store holds a working note, an episode at importance 0.9, and a procedure s
 
 <details><summary>Source</summary>
 
-The actions and their rules are `createMemoryConsolidationPlanFromBundle`, `packages/memory/src/stores/memory.ts:5853-6090`, and the keeper of a duplicate group is chosen at `packages/memory/src/stores/memory.ts:9957-9961`. The defaults are the TSDoc of `MemoryConsolidationOptions`, `packages/memory/src/stores/memory-consolidation-types.ts:113-160`.
+The actions and their rules are `createMemoryConsolidationPlanFromBundle`, `packages/memory/src/stores/memory.ts:5856-6093`, and the keeper of a duplicate group is chosen at `packages/memory/src/stores/memory.ts:9960-9964`. The defaults are the TSDoc of `MemoryConsolidationOptions`, `packages/memory/src/stores/memory-consolidation-types.ts:113-160`.
 
 </details>
 

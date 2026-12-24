@@ -265,8 +265,8 @@ describe("shell background security", () => {
     const surface = (tools: ToolDefinition[]) => createHash("sha256").update(JSON.stringify(tools.map((tool) => ({
       name: tool.name, description: tool.description, inputSchema: tool.inputSchema, annotations: tool.annotations
     })))).digest("hex");
-    // Re-pinned with shell's timeoutMs description and the name of the shell that runs the line.
-    const base = "b38998689eb7a0eb65e4b157f7ca4a7c547cf67e0f3500a5b76ad4e943825339";
+    // Re-pinned with shell's timeoutMs description and the name of the shell that runs the line, then with shorter descriptions of all but fetch_url.
+    const base = "8db4ea86ad378e203b29224808d4536fbe619ae3a42e5f1965faecf8327c981e";
     expect(surface(createBaselineBashTools())).toBe(base);
     expect(surface(createBaselineBashTools({ backgroundJobs: false }))).toBe(base);
     expect(createBaselineBashTools().map((tool) => tool.name)).toEqual(["shell", "grep", "find_files", "edit_file", "fetch_url"]);

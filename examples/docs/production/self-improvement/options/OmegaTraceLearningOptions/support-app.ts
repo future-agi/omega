@@ -18,7 +18,7 @@ export async function supportApp() {
     execute: ({ orderId }: { orderId: string }) => ({ orderId, status: "shipped" })
   });
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     tools: [searchKb, lookupOrder],
     trace: new InMemoryTraceSink(), // (1)
     agents: [
@@ -26,14 +26,14 @@ export async function supportApp() {
         id: "support-bot",
         name: "Support bot",
         instructions: "Check the knowledge base and the order, then answer.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: ["search_kb", "lookup_order"]
       },
       {
         id: "billing-bot",
         name: "Billing bot",
         instructions: "Answer billing questions.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         learning: { mode: "off" } // (2)
       }
     ],

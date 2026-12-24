@@ -69,7 +69,7 @@ export async function main() {
     {
       name: "Order desk",
       instructions: "Look orders up with get_order, then answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [getOrder]
     },
     "Where is order 1001?"

@@ -31,7 +31,7 @@ async function offered(spec: Record<string, unknown>, options: Record<string, un
   const seen: { provider?: ModelProvider; narrate?: unknown } = {};
   try {
     const executor = () => createAgentLoopExecutor({
-      provider: createProviderFromModel("openai:gpt-4o-mini"),
+      provider: createProviderFromModel("openai:gpt-6-luna"),
       buildTools: (provider, _spec, _context, _nested, narrate) => {
         seen.provider = provider;
         seen.narrate = narrate;
@@ -58,7 +58,7 @@ test("allowedTools narrows the tools after toolPolicy; a dynamic tool never repl
 
 test("buildTools gets the drive's provider, and a narration emitter only with observations", async () => {
   const plain = await offered({}, {});
-  assert.equal(plain.seen.provider?.id, "openai:gpt-4o-mini");
+  assert.equal(plain.seen.provider?.id, "openai:gpt-6-luna");
   assert.equal(plain.seen.narrate, undefined);
   const observed = await offered({}, { observations: { sink: { record: () => {} } } });
   assert.equal(typeof observed.seen.narrate, "function");

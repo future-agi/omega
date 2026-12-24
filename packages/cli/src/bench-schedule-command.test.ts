@@ -831,6 +831,39 @@ describe("bench schedule CLI commands", () => {
     }
   }, 60_000);
 
+  it.skipIf(process.platform === "win32")("reads a runner's version whole when its bytes arrive one at a time", async () => {
+    const tmp = await mkdtemp(path.join(tmpdir(), "omega-cli-schedule-version-"));
+    const writes: string[] = [];
+    const writeSpy = vi.spyOn(process.stdout, "write").mockImplementation(((chunk: unknown) => {
+      writes.push(String(chunk));
+      return true;
+    }) as typeof process.stdout.write);
+    const previousExitCode = process.exitCode;
+    try {
+      const harbor = path.join(tmp, "harbor");
+      const versionOn = async (stream: "stdout" | "stderr"): Promise<string> => {
+        await writeFile(harbor, `#!${process.execPath}
+const bytes = Buffer.from("harbor 1.0 (Zürich 咖啡 🏢)\\n");
+let i = 0;
+const timer = setInterval(() => (i < bytes.length ? process.${stream}.write(bytes.subarray(i, ++i)) : clearInterval(timer)), 5);
+`, { mode: 0o755 });
+        writes.length = 0;
+        await benchSchedulePreflightCommand([
+          "--schedule-id", "version", "--preset", "public-subset", "--omega-agent", "--model", "futureagi/omega-terminal",
+          "--now", "2026-06-04T00:00:00.000Z", "--force", "--run-id", "version", "--output-dir", path.join(tmp, "runs"),
+          "--harbor", harbor, "--json"
+        ]);
+        return writes.join("");
+      };
+      expect(await versionOn("stdout")).toContain("harbor 1.0 (Zürich 咖啡 🏢)");
+      expect(await versionOn("stderr")).toContain("harbor 1.0 (Zürich 咖啡 🏢)");
+    } finally {
+      process.exitCode = previousExitCode;
+      writeSpy.mockRestore();
+      await rm(tmp, { recursive: true, force: true });
+    }
+  }, 60_000);
+
   it("checks Omega bridge build freshness during schedule preflight", async () => {
     const tmp = await mkdtemp(path.join(tmpdir(), "omega-cli-schedule-preflight-bridge-"));
     const writes: string[] = [];

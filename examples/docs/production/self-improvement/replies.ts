@@ -2,7 +2,7 @@
 // the real OpenAI provider code by withReplay: no key, no network.
 import { type ReplayExchange, replyExchange } from "@omega/core/testing";
 
-export const MODEL = "openai:gpt-4o-mini";
+export const MODEL = "openai:gpt-6-luna";
 
 /** One billing question: the model calls search_kb, then answers from nothing. */
 export function kbReplies(id: string): ReplayExchange[] {

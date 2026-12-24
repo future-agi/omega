@@ -35,7 +35,7 @@ export function createTaskTreeElasticTool(
         },
         maxMembers: {
           type: "number",
-          description: "Maximum elastic members for this node: any number, 6 unless set.",
+          description: "Maximum elastic members for this node: any number, no limit unless set.",
         },
         maxConcurrent: {
           type: "number",

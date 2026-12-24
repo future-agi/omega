@@ -21,7 +21,9 @@ if (!process.env.OPENAI_API_KEY && !process.env.OMEGA_BASE_URL) {
 }
 const provider = createOmegaChatModelProvider({
   id: "openai",
-  model: process.env.OMEGA_MODEL ?? "gpt-4o-mini",
+  model: process.env.OMEGA_MODEL ?? "gpt-6-luna",
+  // OpenAI takes tools for gpt-6-luna on Chat Completions only with reasoning off.
+  ...(process.env.OMEGA_MODEL ? {} : { reasoningEffort: "none" }),
   baseUrl: process.env.OMEGA_BASE_URL ?? "https://api.openai.com/v1",
   apiKey: process.env.OPENAI_API_KEY
 });

@@ -262,7 +262,7 @@ A memory store holds [memory records](#memory-record) and answers searches over 
 
 ### Model
 
-The model is the string on an agent that names which [provider](#provider) runs it, such as `openai:gpt-4o-mini` or `echo`. With `runAgent` and no providers passed, a `vendor:model` string builds the vendor's provider for you.
+The model is the string on an agent that names which [provider](#provider) runs it, such as `openai:gpt-6-luna` or `echo`. With `runAgent` and no providers passed, a `vendor:model` string builds the vendor's provider for you.
 
 - **Also called:** model id
 - **Not to be confused with:** the [provider](#provider) object itself.
@@ -409,7 +409,7 @@ A task tree splits a goal into nodes that depend on each other, runs the nodes w
 
 - A verified task tree, `runVerifiedTaskTree`, accepts a node only on a `pass` certificate from a check it runs; a failed node is retried with the evidence, then split again.
 - A society tree, `runSocietyTree`, runs one society per node: child teams run at the same time and their parent runs on their results. An optional `verifyNode` can grow a helper team under a rejected node.
-- The terminal agent's task tree, `/task-tree run` in `omega chat`, has a planner write at most 8 nodes and dispatches them to background lanes. It does not verify the results; a node that wrote code waits for your merge.
+- The terminal agent's task tree, `/task-tree run` in `omega chat`, has a planner write the nodes the task needs and dispatches them to background lanes. It does not verify the results; a node that wrote code waits for your merge.
 
 - **Also called:** plan-and-execute, hierarchical teams, teams of teams
 - **API names:** `runVerifiedTaskTree`, `runSocietyTree`, `/task-tree`

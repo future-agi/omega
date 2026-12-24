@@ -262,10 +262,10 @@ export function createAgentMemoryRecall(options: AgentMemorySelectionRecordOptio
         signal: request.signal === undefined ? signal : AbortSignal.any([signal, request.signal]) }));
     }
   };
-  const bind = (budgetFirst: boolean): AgentMemoryRecall => (store, query) => {
+  const facts = factSelector(selector); const bind = (budgetFirst: boolean): AgentMemoryRecall => (store, query) => {
     // A host-owned data capability, never query/retrieval input. Do not enable an unrelated constructor
     // selector on a backend that ignores the second argument; inherited/accessor markers do not count.
-    if (!supportsAgentMemoryRecall(store)) return store.search(query);
+    if (!supportsAgentMemoryRecall(store)) return store.search(query); const picker = factSearch.getStore() === true ? facts : selector;
     // Exact, upstream and tool searches plan their own query. Carry only the run's no-pad opt-in.
     const retrieval = withMemoryAnswerTimeSelection(forwardRecallRetrieval(query.retrieval), true);
     const selectedQuery = { ...query, retrieval: noPad ? { ...retrieval, selectionNoPad: true } : retrieval };
@@ -276,11 +276,11 @@ export function createAgentMemoryRecall(options: AgentMemorySelectionRecordOptio
       const pickLimit = budgetFirstPickLimit(ownField(selectedQuery.retrieval, "selectionPool"));
       if (pickLimit < selectedQuery.limit) {
         // Only a store that declares it honors pickLimit keeps the widened limit; any other gets the r4 cut.
-        return supportsSelectionPickLimit(store) ? store.search(selectedQuery, { selector, pickLimit })
-          : store.search({ ...selectedQuery, limit: pickLimit }, { selector });
+        return supportsSelectionPickLimit(store) ? store.search(selectedQuery, { selector: picker, pickLimit })
+          : store.search({ ...selectedQuery, limit: pickLimit }, { selector: picker });
       }
     }
-    return store.search(selectedQuery, { selector });
+    return store.search(selectedQuery, { selector: picker });
   };
   const recall = bind(false);
   budgetFirstRecalls.set(recall, bind(true));
@@ -306,6 +306,7 @@ function forwardRecallRetrieval(policy: MemoryQuery["retrieval"]): NonNullable<M
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { isDerivedRecallText } from "./recall-fact-slots.js";
 import { modelResponseCutAtOutputCap } from "./model-finish-reason-output-cap.js";
 import { MEMORY_SELECTOR_BUDGET_CAP_REACHED, MEMORY_SELECTOR_BUDGET_UNCHECKABLE } from "./spend-budget.js";
 
@@ -476,6 +477,28 @@ export function pinRecallNow(recall: AgentMemoryRecall | undefined, now: string)
     if (budgetFirst !== recall) budgetFirstRecalls.set(pinned, pin(budgetFirst));
   }
   return pinned;
+}
+
+const factSearch = new AsyncLocalStorage<true>();
+
+/**
+ * Run the extra searches of recall-fact-slots.ts. They drop every episode, task and playbook they find, so the
+ * selection model is not shown one: it would pay to read them and could spend its picks on them. The search itself,
+ * its ranking and its live checks are the same. A scope and not a second recall, because the runtime wraps the recall.
+ */
+export function searchForFacts<T>(search: () => T): T {
+  return factSearch.run(true, search);
+}
+
+function factSelector(inner: MemorySelector): MemorySelector {
+  return {
+    ...inner,
+    select(request) {
+      const candidates = request.candidates.filter((candidate) => candidate.supportIds !== undefined || !isDerivedRecallText(candidate.content));
+      // Nothing to choose from: no call, and the search keeps its ranked rows.
+      return candidates.length === 0 ? Promise.resolve({ text: "" }) : inner.select({ ...request, candidates });
+    }
+  };
 }
 
 /** The budget-first pick for a selection pool: one below the clamped pool, at least 1. Declared last so cited lines keep their numbers. */

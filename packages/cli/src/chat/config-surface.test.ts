@@ -487,6 +487,8 @@ describe("config and permissions chat surface", () => {
         expect(enforcement.shell.writableRoots).toContain(await realpath(workspace));
         // The kernel rules are derived from chat's own policy — the ones every shell command runs under.
         expect(enforcement.shell.policyEnforcement).toBe("kernel-and-text-guard");
+      }
+      if (enforcement.shell.mechanism === "macos-seatbelt") {
         const rules = enforcement.shell.kernelRules!;
         expect(rules.secretPaths).toContain(path.join(await realpath(workspace), ".ssh"));
         // .env and secrets/ are toolchain config: never written; readable by programs the toolchain starts.
@@ -497,6 +499,16 @@ describe("config and permissions chat surface", () => {
         expect(rules.statePaths).toContain(path.join(await realpath(workspace), ".omega"));
         expect(rules.execDeniedPrograms).toEqual(["mkfs", "reboot", "shutdown", "sudo"]);
         expect(rules.textGuardOnlyPrograms.map((entry) => entry.program)).toEqual(["rm", "dd"]);
+      } else {
+        // No rule of the kernel names chat's paths and programs here; what a mount namespace holds is said beside it.
+        expect(enforcement.shell.kernelRules).toBeUndefined();
+        const mounted = enforcement.shell.mountNamespace?.enforced === true;
+        expect(enforcement.shell.policyLayers).toEqual({
+          secretReads: "text-guard-only",
+          protectedWrites: mounted ? "kernel-if-present" : "found-after-command",
+          homeStoreReads: mounted ? "kernel" : "text-guard-only",
+          deniedPrograms: "text-guard-only"
+        });
       }
       // rm: asked every time while the shell is kernel-confined, refused outright otherwise — and the
       // receipt says which, from the same confinement fact the sandbox enforces.
@@ -550,20 +562,31 @@ describe("config and permissions chat surface", () => {
         expect(text).toContain("shell            : PARTIALLY CONFINED — Linux mount + PID namespaces hide home credential stores; writes outside the workspace and network remain unconfined");
         expect(text).toContain(`shell reads      : home credential stores hidden (${CHAT_HOME_SECRET_DIRS.map((store) => `~/${store}`).join(", ")}); other user-readable files remain readable`);
         expect(text).toContain("shell writes     : NOT kernel-confined — a command can write anywhere this user can write");
-        expect(text).toContain("protected paths  : Linux mount namespace hides home credential stores + text guard checks command lines");
+        expect(text).toContain("protected paths  : no write, whatever program asks, to one that is there when the command starts");
         expect(text).not.toContain("shell            : NOT CONFINED");
         return;
       }
       expect(text).toContain("NOT CONFINED");
       // Which layer holds the protected paths is stated in words, whichever it is on this host.
-      expect(text).toMatch(/kernel: no read  : \.ssh[^\n]*\(contents|protected paths  : text guard only/);
-      if (!/kernel: no read/.test(text)) {
+      expect(text).toMatch(/kernel: no read  : \.ssh[^\n]*\(contents|protected paths  : (?:text guard only|no write, whatever program asks)/);
+      const landlock = text.includes("    shell writes     : confined by linux-landlock to ");
+      if (landlock) {
+        // Landlock holds writes outside the workspace and nothing else; the mount namespace, where there is one, two things more.
+        const mounted = text.includes("    protected paths  : no write");
+        expect(text).toContain(mounted ? "    ↳ reads          : text guard only" : "    ↳ changes        : a started program can change them");
+        expect(text).toContain(mounted ? "    home stores      : hidden from every program (~/.ssh, " : "    home stores      : a started program can read them (~/.ssh, ");
+        expect(text).toContain("    denied programs  : text guard only — a started program can run them");
+        expect(text).toContain(mounted ? "    ↳ but            : one that is a link can be replaced" : "    ↳ later          : a program left running can still change them");
+        expect(text).toContain("    ↳ which          : only the ones at the top of the workspace");
+        expect(text).toContain(`    shell reads      : NOT CONFINED${mounted ? " beyond those" : ""} — a command can read any other file`);
+      } else if (!/kernel: no read/.test(text)) {
         // Where no kernel confines the shell, the text says exactly what is and is not confined.
         expect(text).toContain(`shell reads      : NOT kernel-confined — a command can read any file this user can read, the home credential stores (${CHAT_HOME_SECRET_DIRS.map((store) => `~/${store}`).join(", ")}) included`);
         expect(text).toContain("shell writes     : NOT kernel-confined — a command can write anywhere this user can write");
         expect(text).toContain("text guard       : still applies — it refuses a command line that names a protected path; a program that starts another program (git, make, npm scripts, python -c) can reach them");
       }
       if (/kernel: no read/.test(text)) {
+        expect(text).toContain("    protected links  : not measured on macOS");
         expect(text).toContain("kernel: no write : .env, .git, .omega, secrets — whatever program asks (reads allowed: git status/diff/log and dotenv loaders work)");
         // The toolchain-config row states the owner's contract, and the caveat rows what the text guard
         // cannot stop: it sees names only, and chat runs a low-rated unnamed tree read without asking.
@@ -594,6 +617,7 @@ describe("config and permissions chat surface", () => {
         expect(text, mode).toMatch(kernel
           ? /kernel-enforced \(no read or write: \.ssh[^;]*; no write: \.env, \.git, \.omega, secrets;.*no exec: mkfs\*, reboot, shutdown, sudo/
           : /protected paths are checked by the text guard only/);
+        if (!kernel) expect(text, mode).not.toContain("kernel-enforced");
       } finally {
         if (previous === undefined) delete process.env["OMEGA_SHELL_CONFINEMENT"];
         else process.env["OMEGA_SHELL_CONFINEMENT"] = previous;

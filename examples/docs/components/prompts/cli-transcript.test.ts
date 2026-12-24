@@ -10,7 +10,7 @@ test("every command prints what the page shows, and render without a required va
   assert.equal(
     lines[9],
     [
-      "promptv_f2a92a0a4712a4cb v1 agent:order-support:instructions Order support instructions",
+      "promptv_e050897265bd7683 v1 agent:order-support:instructions Order support instructions",
       "promptv_53613fd7c9bc94fb v1 support-triage Support triage",
       "promptv_c3ba122ad12af183 v2 support-triage Support triage",
       "promptv_f989ac71b83e65b3 v1 ticket-message Ticket message"

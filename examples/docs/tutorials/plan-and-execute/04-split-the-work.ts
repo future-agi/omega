@@ -34,7 +34,7 @@ export function releaseTree(provider: ModelProvider): VerifiedTaskTreeOptions {
 }
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const tree = await runVerifiedTaskTree(GOAL, releaseTree(provider));
   printTree(tree);

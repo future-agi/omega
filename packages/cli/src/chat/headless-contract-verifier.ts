@@ -11,6 +11,7 @@
 import type { ModelProvider } from "@omega/core";
 import type { ChatVerifyMode } from "./config.js";
 import { OFFLINE_ECHO_PROVIDER_ID } from "./omega-runtime.js";
+import { resolveVerifyTreeMode } from "./verify-tree.js";
 
 export const CHAT_CONTRACT_VERIFIER_FLAG = "--contract-verifier";
 export const CHAT_CONTRACT_VERIFIER_ENV = "OMEGA_CONTRACT_VERIFIER";
@@ -48,6 +49,11 @@ export function resolveChatContractVerifierSetting(
   return "off";
 }
 
+/** Did this command ask for the check, by a flag or its environment? A saved `/verify deep` did not. */
+export function commandAsksForContractCheck(args: readonly string[], env: NodeJS.ProcessEnv): boolean {
+  return resolveChatContractVerifierSetting(args, env) === "on" || resolveVerifyTreeMode({ args, env }) === "deep";
+}
+
 export function isChatContractVerifierExplicitlyOff(
   args: readonly string[],
   env: NodeJS.ProcessEnv
@@ -77,12 +83,15 @@ export function chatHeadlessContractVerifierOption(input: {
   readonly env?: NodeJS.ProcessEnv;
   readonly provider: ModelProvider;
   readonly workspaceRoot: string;
+  /** One more check, of the last repair. Left out: yes. */
+  readonly checkLastRepair?: boolean;
 }): {
   readonly contractVerifier?: {
     readonly provider: ModelProvider;
     readonly workspaceRoot: string;
     readonly allowShellProbes: boolean;
     readonly maxRepairCycles: number;
+    readonly checkLastRepair: boolean;
     readonly maxTurns: number;
     // No output cap here: core has the same default, and leaves it out where a route refuses caps.
     readonly timeoutMs: number;
@@ -101,6 +110,7 @@ export function chatHeadlessContractVerifierOption(input: {
       workspaceRoot: input.workspaceRoot,
       allowShellProbes,
       maxRepairCycles: deepMode || apexFalsifier ? 2 : 1,
+      checkLastRepair: input.checkLastRepair !== false,
       maxTurns: apexFalsifier ? 12 : deepMode ? 8 : 6,
       timeoutMs: deepMode || apexFalsifier ? 240_000 : 90_000
     }

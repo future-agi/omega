@@ -39,7 +39,7 @@ async function sent(
   const fetch = markTestFetch((async (_url: unknown, init?: RequestInit) => {
     if (init?.body === undefined)
       return Response.json({
-        data: ["openrouter/free", NEMOTRON, "groq/compound"].map((id) => ({ id })),
+        data: ["openrouter/free", NEMOTRON].map((id) => ({ id })),
       });
     model = (JSON.parse(String(init.body)) as { model?: string }).model;
     return Response.json({
@@ -74,6 +74,11 @@ describe("a model whose own id starts with the provider's name", () => {
     [["--model", `nvidia/${NEMOTRON}`], NEMOTRON],
     [["--backend", "nvidia", "--model", NEMOTRON], NEMOTRON],
     [["--backend", "nvidia", "--model", `nvidia:${NEMOTRON}`], NEMOTRON],
+    [["--model", "nvidia/nemotron-3.5-lightning-30b-a3b"], "nvidia/nemotron-3.5-lightning-30b-a3b"],
+    [
+      ["--backend", "nvidia", "--model", "nvidia/nemotron-3.5-lightning-30b-a3b"],
+      "nvidia/nemotron-3.5-lightning-30b-a3b",
+    ],
   ])("omega chat %j sends %s", async (args, model) => {
     expect(await sent(args)).toBe(model);
   });
@@ -90,7 +95,7 @@ describe("a model whose own id starts with the provider's name", () => {
     [["--model", "openrouter/api/openrouter/free"], "openrouter/free"],
     [["--model", "nvidia/meta/llama-3.3-70b-instruct"], "meta/llama-3.3-70b-instruct"],
     [["--model", "nvidia/not-in-the-list"], "not-in-the-list"],
-    [["--model", "groq/llama-3.3-70b-versatile"], "llama-3.3-70b-versatile"],
+    [["--model", "groq/openai/gpt-oss-120b"], "openai/gpt-oss-120b"],
   ])("omega chat %j still sends %s", async (args, model) => {
     expect(await sent(args)).toBe(model);
   });
@@ -100,7 +105,7 @@ describe("a model whose own id starts with the provider's name", () => {
       AGENTCC_API_KEY: "sk-agentcc-test-fixture-12345678",
       AGENTCC_BASE_URL: "http://127.0.0.1:9/v1",
     };
-    for (const model of ["openrouter/free", NEMOTRON, "groq/compound"])
+    for (const model of ["openrouter/free", NEMOTRON])
       expect(await sent(["--model", model], env)).toBe(model);
   });
 
@@ -146,6 +151,7 @@ describe("a model whose own id starts with the provider's name", () => {
     expect(picked("openrouter/openai/gpt-4o-mini")).toBe("openrouter openai/gpt-4o-mini");
     expect(picked(NEMOTRON)).toBe(`nvidia ${NEMOTRON}`);
     expect(picked("nvidia/meta/llama-3.3-70b-instruct")).toBe("nvidia meta/llama-3.3-70b-instruct");
+    expect(picked("groq/openai/gpt-oss-120b")).toBe("groq openai/gpt-oss-120b");
   });
 
   it("/model in line mode", async () => {
@@ -218,5 +224,60 @@ describe("a model whose own id starts with the provider's name", () => {
     // Every OpenRouter id in the bundled list has a `/`, and none starts with `openrouter:`.
     const ids = bundledCatalogForVendor("openrouter")!.models;
     expect(ids.filter((id) => !id.includes("/") || id.startsWith("openrouter:"))).toEqual([]);
+  });
+});
+
+describe("a company rule for an id that starts with the provider's name", () => {
+  const RULES = [
+    [
+      "openrouter",
+      "openrouter/free",
+      ["openrouter/free", "openrouter:openrouter/free", "openrouter/openrouter/*", "free"],
+    ],
+    ["nvidia", NEMOTRON, [NEMOTRON, `nvidia:${NEMOTRON}`, `nvidia/${NEMOTRON}`]],
+  ] as const;
+  for (const [provider, id, rules] of RULES) {
+    for (const rule of rules) {
+      it.each([id, `${provider}:${id}`, `${provider}/${id}`])(
+        `${rule} judges %s on ${provider}`,
+        (typed) => {
+          expect(
+            checkManagedModelPolicy({ models: { denylist: [rule] } }, typed, provider).allowed,
+          ).toBe(false);
+          expect(
+            checkManagedModelPolicy({ models: { allowlist: [rule] } }, typed, provider).allowed,
+          ).toBe(true);
+        },
+      );
+    }
+  }
+
+  it("a denied id that no list knows is denied as well; an allowlist does not guess", () => {
+    const rule = "nvidia:nvidia/not-in-the-list";
+    const model = "nvidia/not-in-the-list";
+    expect(checkManagedModelPolicy({ models: { denylist: [rule] } }, model, "nvidia").allowed).toBe(
+      false,
+    );
+    expect(
+      checkManagedModelPolicy({ models: { allowlist: [rule] } }, model, "nvidia").allowed,
+    ).toBe(false);
+  });
+
+  it("says nothing about the provider's other models", () => {
+    for (const [provider, model, own] of [
+      ["openrouter", "openai/gpt-4o-mini", "openrouter:openrouter/*"],
+      ["openrouter", "openrouter/openai/gpt-4o-mini", "openrouter:openrouter/*"],
+      ["groq", "allam-2-7b", "groq:groq/*"],
+      ["groq", "groq/allam-2-7b", "groq:groq/*"],
+    ] as const) {
+      expect(
+        checkManagedModelPolicy({ models: { denylist: [own] } }, model, provider).allowed,
+        model,
+      ).toBe(true);
+      expect(
+        checkManagedModelPolicy({ models: { allowlist: [own] } }, model, provider).allowed,
+        model,
+      ).toBe(false);
+    }
   });
 });

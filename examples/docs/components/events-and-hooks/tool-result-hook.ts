@@ -16,7 +16,7 @@ export async function main(hook: "note" | "finalize") {
     inputSchema: { from: "string", to: "string" },
     execute: ({ from, to }: { from: string; to: string }) => ({ from, to, flights: 0 })
   });
-  const provider = createProviderFromModel("openai:gpt-4o-mini");
+  const provider = createProviderFromModel("openai:gpt-6-luna");
   const runtime = new OmegaRuntime({
     providers: new ProviderRegistry().register(provider),
     tools: new ToolRegistry({ validateInput: true }).register(searchFlights)

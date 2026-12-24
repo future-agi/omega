@@ -45,7 +45,7 @@ export interface ChatTurnSignal {
   readonly costUsd?: number;
   /**
    * Why some or all of this turn has no USD figure (`chat/turn-cost.ts`: `billed by your plan, not per token`,
-   * `the gateway reported no cost for this call`, `price unknown for this model`). This can accompany `costUsd`
+   * `the gateway reported no cost for this call`, `no list price known for <model>`). This can accompany `costUsd`
    * for the known portion of a mixed settlement. A USD budget cannot count the unpriced portion, and the sentinel
    * says so ({@link SentinelStatus.costBudgetNotice}) without discarding the known dollars.
    */

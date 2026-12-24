@@ -28,7 +28,7 @@ const row: OmegaWeakTaskDatasetRow = {
 /** A judge agent on a vendor model, as a scorer. */
 const judge: ModelGradedEvaluatorScorer = async (expected, actual) => {
   const verdict = await runAgent(
-    { name: "Judge", instructions: "Reply SCORE: 1 when the answers agree, else SCORE: 0.", model: "openai:gpt-4o-mini" },
+    { name: "Judge", instructions: "Reply SCORE: 1 when the answers agree, else SCORE: 0.", model: "openai:gpt-6-luna" },
     `Reference answer:\n${expected}\n\nCandidate answer:\n${actual}`
   );
   return Number(/SCORE:\s*([01])/.exec(String(verdict.content))?.[1] ?? 0);

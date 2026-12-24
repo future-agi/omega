@@ -46,7 +46,7 @@ Consult CrewAI's current documentation for its crew and Flow abstractions, persi
 
 CrewAI: [planning](https://docs.crewai.com/en/concepts/planning), [processes](https://docs.crewai.com/en/concepts/processes), [tasks](https://docs.crewai.com/en/concepts/tasks), [agents](https://docs.crewai.com/en/concepts/agents), [crews](https://docs.crewai.com/en/concepts/crews), [flows](https://docs.crewai.com/en/concepts/flows), [human in the loop](https://docs-platform.crewai.com/platform/en/guides/human-in-the-loop), all checked 2026-09-27.
 
-Omega: a node completes only on a `pass`, a `fail` is retried with the certificate's evidence and then decomposed, and `insufficient` does not pass (`packages/core/src/verified-task-tree.ts:290-304`); a parent needs verified children and a composition certificate (`packages/core/src/verified-task-tree.ts:776-806`). A hard-budget run refuses a tool whose model is bound to another ledger (`packages/core/src/runtime.ts:4056-4070`), and a society refuses a paid provider on another ledger (`packages/core/src/society-runtime.ts:2904-2908`). Every store ranks with one function (`packages/memory/src/stores/memory.ts:10881-10914`), which each backend calls through `searchAdmittedMemory` (`packages/memory/src/backends/memory-pgvector.ts:474`, `packages/memory/src/backends/memory-qdrant.ts:372`, `packages/memory/src/backends/memory-neo4j.ts:336`) and which admits a record through the scope and tenant gates before ranking it (`packages/memory/src/stores/memory.ts:10802-10808`, `packages/memory/src/stores/memory.ts:11974-11977`, `packages/memory/src/stores/memory.ts:12010-12016`). A forged tool is adopted only when its tests, run outside the tool's own code, pass (`packages/core/src/runtime-tool-forge.ts:599-654`) and is offered from the next turn (`packages/core/src/runtime.ts:9378-9392`); tool memory keeps versions (`packages/core/src/forged-tool-versioning.ts:169-175`), health (`packages/core/src/forged-tool-persistence.ts:522-528`) and hints, recipes and argument priors (`packages/core/src/tool-skill.ts:138-146`). A store recompiles tools adopted in earlier runs, and self-heal repairs or retires a failing tool (`packages/core/src/runtime-tool-forge.ts:125-144`). The organ switches: `packages/agent-harness/src/agent/profiles.ts:153-182`; a fresh start replaces the run's messages with a brief (`packages/core/src/runtime-context-manager.ts:432-435`). The `vendor:model` routes: `packages/core/src/models.ts:6956-6966` and `packages/core/src/models.ts:7185-7208`. A tool with an approval policy sends its calls to `approveTool`, and they are refused when there is none (`packages/core/src/framework.ts:3368-3371`, `packages/core/src/runtime.ts:11038-11054`). A society plans subtasks with dependencies into waves (`packages/core/src/society-runtime.ts:3406-3407`), and a verified task tree solves 4 nodes at a time by default (`packages/core/src/verified-task-tree.ts:366`). The mesh bus is `packages/core/src/society-mesh-bus.ts:154-270`; a society tree builds one when `mesh.enabled` is set (`packages/core/src/society-tree.ts:2548-2569`), and after a subtask a member sends the first 400 characters of its result to a member of another team whose part has not started (`packages/core/src/society-runtime.ts:6620-6645`). The terminal agent answers directly by default (`packages/cli/src/chat/tui/live-controller.ts:1864-1867`); plan nodes carry a role, a lane and dependencies (`packages/cli/src/chat/task-tree-tool.ts:30-54`); a coder lane gets its own branch and worktree (`packages/cli/src/chat/background-worktrees.ts:133-148`); a reviewer node is added (`packages/cli/src/chat/task-tree-review.ts:30-60`); and `run_task_tree` does not claim verification (`packages/cli/src/chat/task-tree-run/tool.ts:21-27`).
+Omega: a node completes only on a `pass`, a `fail` is retried with the certificate's evidence and then decomposed, and `insufficient` does not pass (`packages/core/src/verified-task-tree.ts:290-304`); a parent needs verified children and a composition certificate (`packages/core/src/verified-task-tree.ts:776-806`). A hard-budget run refuses a tool whose model is bound to another ledger (`packages/core/src/runtime.ts:4056-4070`), and a society refuses a paid provider on another ledger (`packages/core/src/society-runtime.ts:2958-2962`). Every store ranks with one function (`packages/memory/src/stores/memory.ts:10884-10917`), which each backend calls through `searchAdmittedMemory` (`packages/memory/src/backends/memory-pgvector.ts:474`, `packages/memory/src/backends/memory-qdrant.ts:372`, `packages/memory/src/backends/memory-neo4j.ts:336`) and which admits a record through the scope and tenant gates before ranking it (`packages/memory/src/stores/memory.ts:10805-10811`, `packages/memory/src/stores/memory.ts:11977-11980`, `packages/memory/src/stores/memory.ts:12013-12019`). A forged tool is adopted only when its tests, run outside the tool's own code, pass (`packages/core/src/runtime-tool-forge.ts:599-654`) and is offered from the next turn (`packages/core/src/runtime.ts:9378-9392`); tool memory keeps versions (`packages/core/src/forged-tool-versioning.ts:169-175`), health (`packages/core/src/forged-tool-persistence.ts:522-528`) and hints, recipes and argument priors (`packages/core/src/tool-skill.ts:138-146`). A store recompiles tools adopted in earlier runs, and self-heal repairs or retires a failing tool (`packages/core/src/runtime-tool-forge.ts:125-144`). The organ switches: `packages/agent-harness/src/agent/profiles.ts:153-182`; a fresh start replaces the run's messages with a brief (`packages/core/src/runtime-context-manager.ts:432-435`). The `vendor:model` routes: `packages/core/src/models.ts:6956-6966` and `packages/core/src/models.ts:7185-7208`. A tool with an approval policy sends its calls to `approveTool`, and they are refused when there is none (`packages/core/src/framework.ts:3368-3371`, `packages/core/src/runtime.ts:11038-11054`). A society plans subtasks with dependencies into waves (`packages/core/src/society-runtime.ts:3466-3467`), and a verified task tree solves 4 nodes at a time by default (`packages/core/src/verified-task-tree.ts:366`). The mesh bus is `packages/core/src/society-mesh-bus.ts:154-270`; a society tree builds one when `mesh.enabled` is set (`packages/core/src/society-tree.ts:2656-2677`), and after a subtask a member sends the first 400 characters of its result to a member of another team whose part has not started (`packages/core/src/society-runtime.ts:6753-6778`). The terminal agent answers directly by default (`packages/cli/src/chat/tui/live-controller.ts:1863-1866`); plan nodes carry a role, a lane and dependencies (`packages/cli/src/chat/task-tree-tool.ts:30-54`); a coder lane gets its own branch and worktree (`packages/cli/src/chat/background-worktrees.ts:216-231`); a reviewer node is added (`packages/cli/src/chat/task-tree-review.ts:30-60`); and `run_task_tree` does not claim verification (`packages/cli/src/chat/task-tree-run/tool.ts:21-27`).
 
 </details>
 
@@ -95,7 +95,7 @@ import {
   outputStep
 } from "@omega/core";
 
-const model = "openai:gpt-4o-mini";
+const model = "openai:gpt-6-luna";
 const researcher = {
   id: "researcher",
   name: "Senior Data Researcher",
@@ -244,7 +244,7 @@ export const certify: NodeCertifier = async (node) => {
 };
 
 export async function main(
-  model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini",
+  model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna",
   capUsd = 0.25
 ) {
   // One ledger for every model call on the team. The rates are placeholders.
@@ -379,7 +379,7 @@ export const supportFlow = defineWorkflow({
       id: "triage",
       name: "Triage",
       instructions: "Reply with exactly one word: urgent or normal.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: []
     }, { input: "{{input.ticket}}" }),
     toolStep("urgent", escalate, { arguments: { ticket: "{{input.ticket}}" } }),
@@ -401,7 +401,7 @@ export const supportFlow = defineWorkflow({
 });
 
 export async function main() {
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
   const runs = [];
   for (const ticket of ["Checkout is down for every customer.", "Typo on the pricing page."]) {
     const run = await app.runWorkflow(supportFlow, { ticket });
@@ -446,7 +446,7 @@ import { returnWithProof, runAgent, type Proof } from "@omega/core";
 const writer = {
   name: "Blog writer",
   instructions: "Write the blog summary you are asked for.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: []
 };
 
@@ -544,7 +544,7 @@ Knowledge sources become ingested documents: `ingestMemoryDocument` chunks a doc
 >
 <details><summary>Source</summary>
 
-A society member built from a `workerProvider` receives enabled `askMember` tools and adopted capability tools (`packages/core/src/society-runtime.ts:4288-4318`, `packages/core/src/society-runtime.ts:4305-4318`), run with the approval settings of `memberApproval` and no others (`packages/core/src/society-runtime.ts:4432-4465`, `packages/core/src/society-runtime.ts:7655-7663`); `maxConcurrentSubtasks` defaults to 1 (`packages/core/src/society-runtime.ts:3079`); success criteria are checked against tool evidence only when `workerCriterionVerifier` is set (`packages/core/src/society-runtime.ts:2044-2053`, `packages/core/src/society-runtime.ts:4564-4589`), and otherwise only when they quote exact text, against the member's artifact (`packages/core/src/society-runtime.ts:4590-4616`). The built-in prices: `packages/core/src/spend-budget.ts:124-127`; an unpriced model under a USD cap is refused in block mode (`packages/core/src/spend-budget.ts:155-159`).
+A society member built from a `workerProvider` receives enabled `askMember` tools and adopted capability tools (`packages/core/src/society-runtime.ts:4349-4379`, `packages/core/src/society-runtime.ts:4366-4379`), run with the approval settings of `memberApproval` and no others (`packages/core/src/society-runtime.ts:4494-4527`, `packages/core/src/society-runtime.ts:7806-7814`); `maxConcurrentSubtasks` defaults to 1 (`packages/core/src/society-runtime.ts:3133`); success criteria are checked against tool evidence only when `workerCriterionVerifier` is set (`packages/core/src/society-runtime.ts:2092-2101`, `packages/core/src/society-runtime.ts:4627-4652`), and otherwise only when they quote exact text, against the member's artifact (`packages/core/src/society-runtime.ts:4653-4679`). The built-in prices: `packages/core/src/spend-budget.ts:124-127`; an unpriced model under a USD cap is refused in block mode (`packages/core/src/spend-budget.ts:155-159`).
 
 
 `packages/core/src/workflow.ts:456-549`, `packages/core/src/workflow.ts:1058-1091`, `packages/core/src/runs.ts:1182-1228`, `packages/core/src/runs.ts:1325-1379`, `packages/core/src/runs.ts:932-1149`.

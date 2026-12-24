@@ -207,9 +207,9 @@ export function memberSafeTools(tools: readonly ToolDefinition[]): ToolDefinitio
  * (they would, e.g., browse the public internet instead of the task's isolated fixture). So the member
  * role is APPENDED after the inherited context: full context first, then "here is your slice of it".
  */
-function composeMemberInstructions(baseInstructions: string, roleFraming: string): string {
+function composeMemberInstructions(baseInstructions: string, roleFraming: string, tools?: readonly ToolDefinition[]): string {
   const base = baseInstructions.trim();
-  const role = `${roleFraming} ${MEMBER_INSPECTION_PLAN_GUIDANCE} ${MEMBER_SEARCH_QUERY_GUIDANCE}`;
+  const role = [roleFraming, tools?.length === 0 ? "" : MEMBER_INSPECTION_PLAN_GUIDANCE, reachesOutside(tools) ? MEMBER_SEARCH_QUERY_GUIDANCE : ""].filter((text) => text.length > 0).join(" ");
   return base.length > 0
     ? `${base}\n\n--- Your role on this task ---\n${role}`
     : role;
@@ -265,7 +265,7 @@ export function buildToolCapableElasticMemberAgent(input: {
     ...baseAgent,
     id: ELASTIC_MEMBER_AGENT_ID,
     name: "Elastic Society Member",
-    instructions: composeMemberInstructions(baseAgent.instructions, ELASTIC_MEMBER_ROLE),
+    instructions: composeMemberInstructions(baseAgent.instructions, input.tools.length === 0 ? ELASTIC_MEMBER_NO_TOOLS_ROLE : ELASTIC_MEMBER_ROLE, input.tools),
     tools: input.tools.map((tool) => tool.name),
     // One owner keeps dependent browser open/click/hover steps ordered. Stateless corroborators may
     // still issue independent reads concurrently.
@@ -297,7 +297,7 @@ function contentToText(content: RunOutput["content"]): string {
     .join("");
 }
 
-function memberRuntimePrompt(input: ElasticMemberRunnerInput): string {
+function memberRuntimePrompt(input: ElasticMemberRunnerInput, tools?: readonly ToolDefinition[]): string {
   const laneRole = input.laneRole ?? "primary";
   const statefulToolOwner = input.statefulToolOwner ?? true;
   const blocks = [
@@ -307,10 +307,10 @@ function memberRuntimePrompt(input: ElasticMemberRunnerInput): string {
     input.ownsPart === true ? "You own this part of the request: do all of it yourself, completely, and return your result for it. Other members own the other parts." : laneRole === "primary"
       ? "You are the primary end-to-end executor. Own acquisition through deterministic computation and return one evidence-linked candidate. For a finite collection, use a bounded batch-fetch tool when available instead of one model/tool round trip per item."
       : "You are a bounded corroborator. Verify one distinct ambiguity or source; do not repeat the primary executor's full collection or stateful browser sequence.",
-    statefulToolOwner
+    tools?.some(isStatefulTool) === false ? undefined : statefulToolOwner
       ? "You are the sole owner of shared stateful interactive tools for this society turn. Keep navigation and every dependent interaction in this lane and in causal order."
       : "Shared stateful interactive tools are intentionally not mounted in this lane; use stateless evidence tools only.",
-    "Use member-safe inspection and evidence-fetch tools when useful. Runtime-owned sandbox artifacts saved by an evidence fetch are allowed: cite their exact paths so the finalizer can inspect them. If deterministic computation needs an unavailable executor or any user/workspace mutation, return the validated artifact paths and schema, mark the candidate unresolved, and report the required next step instead of guessing or performing that mutation.",
+    !reachesOutside(tools) ? "If your part needs a command run or a file changed, say which one and mark your result unresolved instead of guessing." : "Use member-safe inspection and evidence-fetch tools when useful. Runtime-owned sandbox artifacts saved by an evidence fetch are allowed: cite their exact paths so the finalizer can inspect them. If deterministic computation needs an unavailable executor or any user/workspace mutation, return the validated artifact paths and schema, mark the candidate unresolved, and report the required next step instead of guessing or performing that mutation.",
     MEMBER_TERMINAL_CANDIDATE_GUIDANCE,
     ELASTIC_MEMBER_ASK_NOTE,
   ].filter((block): block is string => block !== undefined && block.trim().length > 0);
@@ -360,9 +360,9 @@ export function createToolCapableElasticMemberRunner(
 
   return async (input) => {
     const statefulToolOwner = input.statefulToolOwner ?? true;
-    const laneTools = statefulToolOwner
-      ? scopedTools
-      : scopedTools.filter((tool) => !tool.name.startsWith("browser_"));
+    const laneTools = scopedTools.filter((tool) => (statefulToolOwner || !isStatefulTool(tool))
+      && (input.needsFiles !== false || !WORKSPACE_READ_TOOL_NAMES.includes(tool.name))
+      && (!OMEGA_STATE_TOOL_NAMES.has(tool.name) || ASKS_ABOUT_OMEGA.test(`${input.question}\n${input.unit.subtask}`)));
     const memberAgent = buildToolCapableElasticMemberAgent({
       baseAgent: options.baseAgent,
       tools: laneTools,
@@ -372,7 +372,7 @@ export function createToolCapableElasticMemberRunner(
     const identities = createMemberToolIdentityTracker();
     const toolResults: ToolResult[] = [];
     const runInput: RunInput = {
-      input: memberRuntimePrompt(input),
+      input: memberRuntimePrompt(input, scopedTools),
       sessionId: `${options.sessionId}:elastic:${input.unit.id}`,
       workspaceId: options.workspaceId,
       ...(options.userId !== undefined ? { userId: options.userId } : {}),
@@ -646,3 +646,32 @@ export interface SocietyMemberCopyTools {
   /** The folder the run's copies are made under (`--copies-dir`). Default `.omega/society-copies` in the workspace. */
   readonly copiesDirectory?: string;
 }
+
+/** The chat tools that read and search the workspace. A member none of whose parts needs a file is not sent them. */
+export const WORKSPACE_READ_TOOL_NAMES: readonly string[] = Object.freeze(["file_list", "file_read", "file_search", "grep", "find_files"]);
+
+/** An elastic member with no tools: its part needs none. */
+const ELASTIC_MEMBER_NO_TOOLS_ROLE =
+  "You are one member of an elastic society working in parallel. Complete ONLY your assigned sub-task, from what the " +
+  "request says and what you know; you have no tools. Return a concise, self-contained result.";
+
+/** Browser tools share one page, so one member of a team operates them. */
+function isStatefulTool(tool: ToolDefinition): boolean {
+  return tool.name.startsWith("browser_");
+}
+
+/** Whether a member has more than the tools that read the workspace, such as a web search: only then is their guidance sent. */
+function reachesOutside(tools: readonly ToolDefinition[] | undefined): boolean {
+  return tools === undefined || tools.some((tool) => !WORKSPACE_READ_TOOL_NAMES.includes(tool.name));
+}
+
+/**
+ * Tools that report on Omega itself or plan and follow other work. They are a fifth of what a chat member is sent, on
+ * every call, and its part needs them only when the request is about Omega.
+ */
+const OMEGA_STATE_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "component_status", "framework_status", "harness_status", "memory_status", "organism_status", "realtime_status",
+  "safety_status", "society_status", "tooling_status", "workflow_status", "inspect_background_tasks", "inspect_task_tree",
+  "plan_task_tree", "search_connectors", "shell_output", "task_tree_receipts",
+]);
+const ASKS_ABOUT_OMEGA = /\bomega\b|_status\b|\bconnectors?\b|\btask[- _]trees?\b|\bbackground\s+(?:tasks?|lanes?|agents?|jobs?)\b/iu;

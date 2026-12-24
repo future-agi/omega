@@ -856,16 +856,23 @@ describe("omega society run --member-copies at a terminal", { timeout: 90_000 },
         if (json) expect(report.memberCopies.status).toMatch(named);
       }
       if (json) {
-        // A helper member that repeats an unfinished part leaves its own change out too: one entry for each member.
+        // A helper that repeats an unfinished part leaves its own change out too: one entry for each member. Working on
+        // one part at a time it uses its team's copy, and then the entry names the team.
         const left = report.memberCopies.notApplied;
-        expect(new Set(left.map(({ path: file }) => file))).toEqual(new Set(["where.txt"]));
-        const members = left.map(({ reason }) => /changed by (\S+ \(\w+\))/u.exec(reason)?.[1]);
-        expect(new Set(members).size).toBe(left.length);
-        expect(new Set(members.map((member) => /\((\w+)\)/u.exec(member ?? "")?.[1]))).toEqual(
-          new Set(missing),
+        const byMember = left.filter(({ reason }) => !/changed by \S+ \(team /u.test(reason));
+        expect(new Set(byMember.map(({ path: file }) => file))).toEqual(new Set(["where.txt"]));
+        const members = byMember.map(
+          ({ reason }) => /changed by (\S+ \([\w-]+\))/u.exec(reason)?.[1],
         );
+        expect(new Set(members).size).toBe(byMember.length);
+        expect(
+          new Set(members.map((member) => /\((?:again-)*(\w+)\)/u.exec(member ?? "")?.[1])),
+        ).toEqual(new Set(missing));
         expect(report.deliverable).toBe(false);
-        expect(report.terminatedBy).toContain("1 file could not be applied");
+        const files = new Set(left.map(({ path: file }) => file)).size;
+        expect(report.terminatedBy).toContain(
+          `${files} file${files === 1 ? "" : "s"} could not be applied`,
+        );
       }
       expect(code).toBe(1);
     },

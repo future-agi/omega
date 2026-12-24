@@ -44,7 +44,7 @@ import {
   type ModelStreamEvent,
   type ModelUsage
 } from "@omega/core";
-import { CHAT_GATEWAY_NO_COST_REASON, CHAT_NO_LIST_PRICE_REASON, CHAT_PLAN_BILLED_REASON } from "./chat/turn-cost.js";
+import { CHAT_GATEWAY_NO_COST_REASON, CHAT_PLAN_BILLED_REASON } from "./chat/turn-cost.js";
 import { declareRouteBilling } from "./providers/resolve-selection.js";
 import { societyCommand, type SocietyCommandIo } from "./society-command.js";
 import type { SocietyModelResolution } from "./society-run-command.js";
@@ -71,7 +71,7 @@ const PRICED_MODEL = "vertex:gemini-3.5-flash";
 const HOLD_MS = 8_000;
 const CALL: ModelUsage = { inputTokens: 100, outputTokens: 50, totalTokens: 150, costUsd: 0.001 };
 const SPENDING_CALL: ModelUsage = { inputTokens: 4_000, outputTokens: 1_000, totalTokens: 5_000, costUsd: 0.05 };
-const TOKEN_LIMIT = 2_000;
+/** Room for two members at once: an elastic member's prompt and tools are expected to use about 2,200 tokens. */ const TOKEN_LIMIT = 5_000;
 const COST_LIMIT = 0.02;
 const FLAGS = [
   { flag: "--token-budget", value: String(TOKEN_LIMIT), kind: "token" },
@@ -377,7 +377,7 @@ describe("controls", () => {
       const model = scriptedModel((prompt) => ({ text: routeAnswer(route, prompt), usage: CALL }));
       const result = await run(["--goal", GOAL, "--route", route, "--model", "openrouter:acme/unpriced-1", "--cost-budget-usd", "1", "--json"], { resolveModel: model.resolveModel });
       expect(result.code, route).toBe(2);
-      expect(result.err).toBe(unpricedRefusal("acme/unpriced-1", CHAT_NO_LIST_PRICE_REASON));
+      expect(result.err).toBe(unpricedRefusal("acme/unpriced-1", "no list price known for acme/unpriced-1"));
       expect(JSON.parse(result.out)).toEqual(usageJson(result.err));
       expect(model.requests).toEqual([]);
     }
@@ -386,7 +386,7 @@ describe("controls", () => {
       const model = scriptedModel((prompt) => ({ text: routeAnswer("fixed", prompt), usage: CALL }));
       const result = await run(["--goal", GOAL, "--route", "fixed", "--model", `openrouter:${name}`, "--cost-budget-usd", "0.0000001", "--json"], { resolveModel: model.resolveModel });
       expect(result.code, name).toBe(2);
-      expect(result.err).toBe(unpricedRefusal(name, CHAT_NO_LIST_PRICE_REASON));
+      expect(result.err).toBe(unpricedRefusal(name, `no list price known for ${name}`));
       expect(JSON.parse(result.out)).toEqual(usageJson(result.err));
       expect(model.requests).toEqual([]);
     }
@@ -632,7 +632,7 @@ describe("SOC-S2-spend-d-b-527: a cost budget prices each call as omega chat pri
     const unknown = onRoute({ ...OPENROUTER, modelId: "google/unpriced-1" });
     const refused = await run(["--goal", GOAL, "--route", "tree", "--model", "openrouter:google/unpriced-1", "--cost-budget-usd", "1", "--json"], { resolveModel: unknown.resolveModel });
     expect(refused.code).toBe(2);
-    expect(refused.err).toBe(unpricedRefusal("google/unpriced-1", CHAT_NO_LIST_PRICE_REASON));
+    expect(refused.err).toBe(unpricedRefusal("google/unpriced-1", "no list price known for google/unpriced-1, your own models.json can set one"));
     expect(unknown.requests).toEqual([]);
   }, 30_000);
 
@@ -652,7 +652,7 @@ describe("SOC-S2-spend-d-b-527: a cost budget prices each call as omega chat pri
     declareRouteBilling(gateway, "gateway");
     const cases = [
       // The Gemini API lists no price for gemini-3.5-flash, though Vertex AI does.
-      { spec: "google:gemini-3.5-flash", route: { providerId: "google", endpointId: "generate-content", modelId: "gemini-3.5-flash" }, reason: CHAT_NO_LIST_PRICE_REASON },
+      { spec: "google:gemini-3.5-flash", route: { providerId: "google", endpointId: "generate-content", modelId: "gemini-3.5-flash" }, reason: "no list price known for gemini-3.5-flash, your own models.json can set one" },
       // A model on Ollama is not priced as OpenRouter's, whatever its name.
       { spec: "ollama:google/gemini-3.5-flash", route: { providerId: "ollama", endpointId: "chat-completions", modelId: "google/gemini-3.5-flash" }, reason: "local usage · unpriced" },
       // A ChatGPT-account login is billed by the plan, by its endpoint, even for a model the list prices.

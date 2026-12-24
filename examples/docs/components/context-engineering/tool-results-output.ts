@@ -4,7 +4,7 @@
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { main as example } from "./tool-results.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 export const RECORDED = [
   replyExchange(MODEL, { id: "01", toolCalls: [{ id: "call_01", name: "find_flights", arguments: { from: "OPO", to: "LIS" } }] }),
   replyExchange(MODEL, { id: "02", text: "TP123 at 07:40 and TP125 at 12:15." })

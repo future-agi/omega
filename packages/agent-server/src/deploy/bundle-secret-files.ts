@@ -1,8 +1,9 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync, statSync, type Stats } from "node:fs";
+import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync, statSync, type BigIntStats, type Stats } from "node:fs";
 import path from "node:path";
 
-type Exclusion = (absolute: string, stat?: Stats) => boolean;
+/** With a `BigIntStats` the file numbers are compared exactly. As numbers, those of two neighbours on NTFS can read the same. */
+type Exclusion = (absolute: string, stat?: Stats | BigIntStats) => boolean;
 interface Snapshot {
   readonly excludes: Exclusion;
   readonly checkNames: () => void;
@@ -46,11 +47,17 @@ function canonical(file: string): string {
   }
 }
 
-function identity(stat: Stats | undefined): string | undefined {
+function identity(stat: BigIntStats | undefined): string | undefined {
   return stat && `${stat.dev}:${stat.ino}`;
 }
+/** Whether `stat` is the file of `id`; for a `Stats`, as far as its rounded numbers tell. */
+function isFile(id: string | undefined, stat: Stats | BigIntStats): boolean {
+  if (typeof stat.ino === "bigint" || id === undefined) return id === `${stat.dev}:${stat.ino}`;
+  const [dev, ino] = id.split(":");
+  return Number(dev) === stat.dev && Number(ino) === stat.ino;
+}
 function selectedIdentity(file: string): string | undefined {
-  try { return identity(statSync(file, { throwIfNoEntry: false })); }
+  try { return identity(statSync(file, { bigint: true, throwIfNoEntry: false })); }
   catch { throw new Error("Cannot establish the exclusions for this project bundle."); }
 }
 
@@ -80,16 +87,16 @@ function capture(paths: readonly string[]): Snapshot | undefined {
     if (walked) checkIdentities(); // watch must not adopt a new selector
     walked = true;
   }
-  function excludes(file: string, knownStat?: Stats): boolean {
+  function excludes(file: string, knownStat?: Stats | BigIntStats): boolean {
     if (changed) refuse();
     const absolute = path.resolve(file);
     if (names.has(absolute)) {
-      if (knownStat && names.get(absolute) !== identity(knownStat)) refuse();
+      if (knownStat && !isFile(names.get(absolute), knownStat)) refuse();
       return true;
     }
-    const stat = knownStat ?? statSync(absolute, { throwIfNoEntry: false });
+    const stat = knownStat ?? statSync(absolute, { bigint: true, throwIfNoEntry: false });
     if (!stat) return false;
-    if (identities.has(`${stat.dev}:${stat.ino}`)) return true;
+    if ([...identities].some((id) => isFile(id, stat))) return true;
     // A new hard link can be an alias of a rotated selector, even outside the project.
     // Never substitute its new identity for the one that validation observed.
     if (stat.isFile() && stat.nlink > 1) checkIdentities();
@@ -103,7 +110,7 @@ export function beginBundleWalk(): void {
 }
 
 /** Validation and stage readers may have reached the project through a directory alias. */
-export function requireBundleInput(file: string, stat?: Stats, excluded = bundleSecretFiles()): void {
+export function requireBundleInput(file: string, stat?: Stats | BigIntStats, excluded = bundleSecretFiles()): void {
   if (!excluded) return;
   const absolute = path.resolve(file), real = canonical(absolute);
   if (excluded(absolute, stat) || (real !== absolute && excluded(real, stat))) throw new Error("The project requires a file excluded from its bundle.");
@@ -115,7 +122,7 @@ export function readBundleInput(file: string): string {
   if (!excluded) return decodeProjectText(readFileSync(file));
   const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
-    const opened = fstatSync(fd);
+    const opened = fstatSync(fd, { bigint: true });
     if (!opened.isFile()) throw new Error("The project requires a regular file as a bundle input.");
     requireBundleInput(file, opened, excluded);
     return decodeProjectText(readFileSync(fd));

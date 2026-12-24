@@ -8,7 +8,7 @@ import { replyExchange, withReplay } from "@omega/core/testing";
 import { main } from "./turn-budget.ts";
 
 test("turn-limit messages are added once, where they were shown, and kept after that", async () => {
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const call = (id: string, topic: string) =>
     replyExchange(model, { id, toolCalls: [{ id: `call_${id}`, name: "look_up", arguments: { topic } }] });
   const exchanges = [

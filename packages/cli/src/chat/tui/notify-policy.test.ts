@@ -1,15 +1,91 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   LONG_TURN_NOTIFY_MS,
   NOTIFY_EVENT_KINDS,
   NOTIFY_PREVIEW_CHARS,
   decideTurnNotification,
+  maskNotifyEvent,
   notifyEventEnabled,
-  turnFailureHeadline
+  turnFailureHeadline,
+  type TuiNotifyEvent
 } from "./notify-policy.js";
 import { decorateTurnError } from "../auth-error-hint.js";
 import { formatTuiTurnError } from "./turn-error-copy.js";
 import { formatTuiTurnFailure, HostRejectedAnswerError } from "./turn-failure-disposition.js";
+
+describe("notification text is masked before it leaves the chat", () => {
+  const value = "sk-live-FAKE" + "0123456789abcdefABCDEF0123";
+  const turn = { elapsedMs: LONG_TURN_NOTIFY_MS, toolCalls: 1 };
+  const events: readonly TuiNotifyEvent[] = [
+    { kind: "approval", command: `echo (echo_echo) text="${value}"` },
+    { kind: "turn-complete", ...turn, replyPreview: `the value is ${value}` },
+    { kind: "turn-failed", ...turn, headline: `refused ${value}` },
+    { kind: "lane-settled", laneId: "bg-1", status: "done", task: `use ${value} here` },
+    { kind: "schedule-fired", taskId: "s1", prompt: `call with ${value}` },
+  ];
+
+  it.each(events)("$kind: message and event text show no value", (event) => {
+    const decision = decideTurnNotification(event)!;
+    expect(decision.message).toContain("[redacted");
+    expect(decision.message).not.toContain("FAKE");
+    expect(JSON.stringify(maskNotifyEvent(event))).not.toContain("FAKE");
+  });
+
+  it("masks before cutting, so a cut never leaves the start of a value", () => {
+    const pad = "x ".repeat(NOTIFY_PREVIEW_CHARS / 2 - 8);
+    const out = decideTurnNotification({ kind: "turn-complete", ...turn, replyPreview: `${pad}${value}` });
+    expect(out?.message).not.toMatch(/sk-|FAKE/);
+  });
+
+  it("masks what the approval card masks, and keeps ordinary commands, paths and commit ids", () => {
+    const shown = (command: string): string => decideTurnNotification({ kind: "approval", command })!.message;
+    expect(shown("deploy --password hunter2")).not.toContain("hunter2");
+    expect(shown("psql postgres://u:hunter2@db.example/x")).not.toContain("hunter2");
+    const plain = "git show 357c5bf29d9b4eac44d0052a59f08c981f4687b8 -- packages/cli/src/App2.tsx";
+    expect(shown(plain)).toBe(`Omega needs approval: ${plain}`);
+  });
+
+  it("keeps a last digit that is also the first one of a known key, and hides a longer start of it", () => {
+    vi.stubEnv("TELEGRAM_BOT_TOKEN", ["1234567890", "syntheticBotTokenFixtureValue"].join(":"));
+    try {
+      const shown = (command: string): string => decideTurnNotification({ kind: "approval", command })!.message;
+      expect(shown("sleep 1")).toBe("Omega needs approval: sleep 1");
+      expect(shown("echo 1234")).toBe("Omega needs approval: echo [redacted]");
+      expect(decideTurnNotification({ kind: "merge-pending", taskId: "bg-1" })?.message).toContain("/merge-task bg-1");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("keeps a run id and a long name readable, and hides a key or a seed next to them", () => {
+    const id = "01J8ZQ4T9WXYZ3N5K7M2P6R8AB";
+    const name = "getUserAuthenticationTokenFromRequestHeader2";
+    const seed = ["JBSWY3DP", "EHPK3PXP"].join("");
+    const both = (command: string): readonly string[] => [
+      decideTurnNotification({ kind: "approval", command })!.message,
+      JSON.stringify(maskNotifyEvent({ kind: "approval", command })),
+    ];
+    for (const text of both(`open ${id} ${value} ${name} ${seed}`)) {
+      expect(text).toContain(`open ${id} [redacted`);
+      expect(text).toContain(` ${name} [redacted]`);
+      expect(text).not.toMatch(/FAKE|JBSW|PXP/);
+    }
+    for (const place of [`omega chat --session=${id}`, `omega chat --session ${id}`, `open '${id}'`, "git switch billingRefactor20261224"]) {
+      const [message, event] = both(`${place} ${value}`);
+      expect(message).toContain(`${place} [redacted`);
+      expect(event).toContain(`${place} [redacted`);
+      expect(`${message}${event}`).not.toContain("FAKE");
+    }
+    for (const named of [`deploy --password ${id}`, `API_TOKEN=${id} deploy`]) {
+      for (const text of both(named)) expect(text).not.toContain(id);
+    }
+    // Only the whole id: longer, in lower case, or with a letter that such ids never use, it reads as a key. So does a
+    // name with a long number that is no date.
+    for (const run of [`${id}C`, id.toLowerCase(), id.replace("Q", "U"), "billingRefactor48213977"]) {
+      for (const text of both(`open ${run}`)) expect(text, run).not.toContain(run);
+    }
+  });
+});
 
 describe("decideTurnNotification (W1-04)", () => {
   it("stays silent for a quick, tool-less turn (the user never left)", () => {

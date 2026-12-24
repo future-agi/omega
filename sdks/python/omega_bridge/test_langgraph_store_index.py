@@ -193,6 +193,11 @@ REOPEN_SOURCE = SOURCE.replace("    backend: str\n", "    backend: str\n    writ
     '    if state.get("fresh"):\n'
     '        await store.aput(("vectors",), "fresh", {"text": "old field", "decoy": "fresh decoy"})\n'
     '    for key in (("south", "north", "diagonal") if state.get("write", True) else ()):\n')
+# Both Stores list an unscored search newest first, and SQLite dates items in whole seconds. The test that compares that order
+# writes its items in different seconds, natively and through the bridge; otherwise the clock decides whether two items tie.
+APART_SECONDS = 1.1
+APART_SOURCE = "import asyncio\n" + SOURCE.replace(
+    '"decoy": "must not embed"})\n', '"decoy": "must not embed"})\n        await asyncio.sleep(' + str(APART_SECONDS) + ")\n")
 STAGES = {"start", "oracle", "describe", "attribution", "readiness", "run", "result", "refusal",
           "reopen-describe", "reopen-run", "reopen-result"}
 # Baseline (edf6c2ef) outcome per case; every case must PASS once fixed. The baseline
@@ -288,7 +293,7 @@ def native_query_embed(texts):
 
 
 async def native_turn(database, indexed=True, write=True, whole=False, fields=("text",), query="north",
-                      embed=native_embed):
+                      embed=native_embed, apart=False):
     from langgraph.graph import StateGraph, START, END
     from langgraph.store.sqlite.aio import AsyncSqliteStore
 
@@ -296,6 +301,8 @@ async def native_turn(database, indexed=True, write=True, whole=False, fields=("
         if write:
             for label in ("south", "north", "diagonal"):
                 await store.aput(("vectors",), label, {"text": label, "decoy": "must not embed"})
+                if apart:
+                    await asyncio.sleep(APART_SECONDS)
         hits = await store.asearch(("vectors",), query=state["query"], limit=3)
         return {"rows": [{"key": hit.key, "score": hit.score} for hit in hits],
                 "backend": type(store).__name__}
@@ -678,20 +685,18 @@ def cases():
                 self.assertEqual(rows(actual), '[["north", 1.0], ["diagonal", 0.6], ["south", -1.0]]')
 
         def test_no_index_retains_native_unscored_store_behavior(self):
-            with project(index=None) as root:
+            with project(APART_SOURCE, index=None) as root:
                 # No index must not even import an otherwise available embed module.
                 marker = root / "embed-imported"
                 (root / "fixture_embed.py").write_text(
                     f"from pathlib import Path\nPath({str(marker)!r}).write_text('bad')\nraise RuntimeError('unused embed')\n",
                     encoding="utf-8")
                 self.stage = "oracle"
-                expected = asyncio.run(native_turn(root / "native.sqlite3", indexed=False))
-                if P.is_pg():
-                    # Native Postgres-backed LangGraph (AsyncPostgresStore) lists an unscored search newest-first
-                    # (ORDER BY updated_at DESC), SQLite oldest-first; proven by /tmp/oracles/pg_unindexed_order_oracle.py,
-                    # which prints rows diagonal, north, south (writes were south, north, diagonal), score None.
-                    expected = {"query": "north", "backend": "AsyncPostgresStore",
-                                "rows": [{"key": key, "score": None} for key in ("diagonal", "north", "south")]}
+                expected = asyncio.run(native_turn(root / "native.sqlite3", indexed=False, apart=True))
+                newest_first = [{"key": key, "score": None} for key in ("diagonal", "north", "south")]
+                self.assertEqual(expected["rows"], newest_first)
+                if P.is_pg():  # Native Postgres-backed LangGraph lists them in the same order.
+                    expected = {"query": "north", "backend": "AsyncPostgresStore", "rows": newest_first}
                 with S.child(root) as runtime:
                     self.stage = "describe"
                     self.assert_chosen_ready(self.describe_entries(runtime))

@@ -26,7 +26,7 @@ Give an agent the tools of a Model Context Protocol (MCP) server, local or remot
 
 <details><summary>Source</summary>
 
-`McpStdioClient` runs the server as a child process and speaks JSON-RPC over its standard streams (`packages/core/src/mcp.ts:1412-1420`, `packages/core/src/mcp.ts:1733-1793`), with an environment built from a fixed list plus `env` (`packages/core/src/mcp.ts:1059-1113`). `McpHttpClient` posts each request and reads a JSON body or an event stream, keeping the session id (`packages/core/src/mcp.ts:2408-2419`, `packages/core/src/mcp.ts:3262-3319`). `importMcpTools` reads only the tool list (`packages/core/src/mcp.ts:3668-3673`).
+`McpStdioClient` runs the server as a child process and speaks JSON-RPC over its standard streams (`packages/core/src/mcp.ts:1412-1420`, `packages/core/src/mcp.ts:1733-1793`), with an environment built from a fixed list plus `env` (`packages/core/src/mcp.ts:1059-1113`). `McpHttpClient` posts each request and reads a JSON body or an event stream, keeping the session id (`packages/core/src/mcp.ts:2408-2419`, `packages/core/src/mcp.ts:3262-3320`). `importMcpTools` reads only the tool list (`packages/core/src/mcp.ts:3669-3674`).
 
 </details>
 
@@ -89,7 +89,7 @@ export async function main() {
       {
         name: "Note taker",
         instructions: "Save the note with notes_add_note, then confirm in one sentence.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools
       },
       "Remember that the release is on Friday.",
@@ -142,7 +142,7 @@ The [injection screen](../../production/tool-result-screen.md) reads `content` a
 
 <details><summary>Source</summary>
 
-`importMcpTools` lists the server's tools and makes one tool per entry (`packages/core/src/mcp.ts:3668-3673`); each call sends `tools/call`, turns `isError` into a thrown error, and returns `content`, `structuredContent` and `isError` (`packages/core/src/mcp.ts:4543-4565`, `packages/core/src/mcp.ts:4903-4965`). The client starts the process on the first request (`packages/core/src/mcp.ts:1684-1731`). The injection screen keys on the tool's MCP provenance (`packages/core/src/mcp.ts:4602-4606`). The runtime refuses a call that needs approval when no handler is set (`packages/core/src/runtime.ts:11038-11054`), and the threshold defaults to `high` (`packages/core/src/runtime.ts:2460`). The providers replace characters outside `[a-zA-Z0-9_-]` in tool names and map the calls back (`packages/core/src/models.ts:1687-1690`, `packages/core/src/models.ts:3203-3208`, and for Anthropic `packages/core/src/models.ts:5290-5298`).
+`importMcpTools` lists the server's tools and makes one tool per entry (`packages/core/src/mcp.ts:3669-3674`); each call sends `tools/call`, turns `isError` into a thrown error, and returns `content`, `structuredContent` and `isError` (`packages/core/src/mcp.ts:4544-4566`, `packages/core/src/mcp.ts:4904-4966`). The client starts the process on the first request (`packages/core/src/mcp.ts:1684-1731`). The injection screen keys on the tool's MCP provenance (`packages/core/src/mcp.ts:4603-4607`). The runtime refuses a call that needs approval when no handler is set (`packages/core/src/runtime.ts:11038-11054`), and the threshold defaults to `high` (`packages/core/src/runtime.ts:2460`). The providers replace characters outside `[a-zA-Z0-9_-]` in tool names and map the calls back (`packages/core/src/models.ts:1687-1690`, `packages/core/src/models.ts:3203-3208`, and for Anthropic `packages/core/src/models.ts:5290-5298`).
 
 </details>
 
@@ -319,7 +319,7 @@ args-prompt -> {"type":"text","text":"What's weather in Lisbon?"}
 
 <details><summary>Source</summary>
 
-The methods are `packages/core/src/mcp.ts:1522-1626` for stdio and `packages/core/src/mcp.ts:2679-2799` for HTTP; each list follows `nextCursor`. A list that repeats a cursor, or runs past 1000 pages, fails with an error naming the method instead of looping. `importMcpTools` reads only `listTools` (`packages/core/src/mcp.ts:3668-3673`).
+The methods are `packages/core/src/mcp.ts:1522-1626` for stdio and `packages/core/src/mcp.ts:2679-2799` for HTTP; each list follows `nextCursor`. A list that repeats a cursor, or runs past 1000 pages, fails with an error naming the method instead of looping. `importMcpTools` reads only `listTools` (`packages/core/src/mcp.ts:3669-3674`).
 
 </details>
 
@@ -505,7 +505,7 @@ Neither path reads project-scope servers. Empty `env` values and `authTokenEnv` 
 
 <details><summary>Source</summary>
 
-The loader and the connection (`packages/core/src/mcp-config.ts:63-257`); `omega run` and `omega worker` (`packages/cli/src/run-mcp.ts:16-197`, `packages/cli/src/cli-main.ts:1575`, `packages/cli/src/cli-main.ts:5970`). The `--no-mcp` warning: `packages/cli/src/run-mcp.ts:365-380`, printed at `packages/cli/src/cli-main.ts:1601`; the worker's error: `packages/cli/src/run-mcp.ts:186-189`.
+The loader and the connection (`packages/core/src/mcp-config.ts:63-257`); `omega run` and `omega worker` (`packages/cli/src/run-mcp.ts:16-197`, `packages/cli/src/cli-main.ts:1594`, `packages/cli/src/cli-main.ts:5989`). The `--no-mcp` warning: `packages/cli/src/run-mcp.ts:365-380`, printed at `packages/cli/src/cli-main.ts:1620`; the worker's error: `packages/cli/src/run-mcp.ts:186-189`.
 
 </details>
 

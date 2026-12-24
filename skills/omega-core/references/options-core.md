@@ -2018,7 +2018,7 @@ Fields: `profileId`, `profileName`, `task`, `args`, `cwd`, `env`, `timeoutMs`, `
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/delegate-society-tool.ts`; reached from `createDelegateSocietyTool(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `workerProvider`, `emergenceProvider`, `decompositionProvider`, `defaultDepth`, `defaultRoles`, `maxPeerRounds`, `peerReviewExecutorRevision`, `requireChainReason`, `askMember`, `assignmentPolicy`, `debateFanOut`, `debateRounds`, `debateJudge`, `termination`, `sharedMemory`, `minimumMemberResults`, `fanOutAdmission`, `fanOutAdmissionGate`, `memberWorkspaceIsolation`, `workerExecutor`, `workerCriterionVerifier`, `verifyNode`, `workerExecutorSpendLedgerId`, `mesh`, `onSocietyEvent`, `beforeNode`, `afterNode`, `beforeMemberTask`, `afterMemberTask`, `maxConcurrentSubtasks`, `approval`, `memberApproval`, `includeReplayEvents`, `signal`, `clock`, `runId`, `idGen`, `maxDepth (from DelegateSocietyOptions)`, `admissionMaxDepth (from DelegateSocietyOptions)`, `admissionMaxChildren (from DelegateSocietyOptions)`, `maxAgents (from DelegateSocietyOptions)`, `maxRoles (from DelegateSocietyOptions)`.
+Fields: `workerProvider`, `emergenceProvider`, `decompositionProvider`, `defaultDepth`, `defaultRoles`, `maxPeerRounds`, `peerReviewExecutorRevision`, `requireChainReason`, `askMember`, `assignmentPolicy`, `debateFanOut`, `debateRounds`, `debateJudge`, `termination`, `sharedMemory`, `minimumMemberResults`, `fanOutAdmission`, `fanOutAdmissionGate`, `memberWorkspaceIsolation`, `workerExecutor`, `workerCriterionVerifier`, `verifyNode`, `workerExecutorSpendLedgerId`, `mesh`, `onSocietyEvent`, `beforeNode`, `afterNode`, `beforeMemberTask`, `afterMemberTask`, `maxConcurrentSubtasks`, `approval`, `memberApproval`, `includeReplayEvents`, `signal`, `clock`, `runId`, `idGen`, `maxDepth (from DelegateSocietyOptions)`, `admissionMaxDepth (from DelegateSocietyOptions)`, `admissionMaxChildren (from DelegateSocietyOptions)`, `maxAgents (from DelegateSocietyOptions)`, `maxRoles (from DelegateSocietyOptions)`, `getWorkBlockReason (from DelegateSocietyOptions)`, `onNodeDiagnostic (from DelegateSocietyOptions)`.
 
 ## DeliverableGeminiConfig
 
@@ -5534,7 +5534,7 @@ Fields: `providers`, `tools`, `artifactService`, `artifactAppName`, `skills`, `m
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/runtime.ts`; reached from `new OmegaRuntime().run(options)`.
 
-Fields: `priorToolOffers`, `toolErrors`, `toolRetry`, `onModelRefusal`, `model`, `subagentModelPolicy`, `subagentModelId`, `onModelStreamEvent`, `onModelResponse`, `onModelFailure`, `onToolPlan`, `onToolExecutionStarted`, `onToolExecutionSettled`, `onToolResult`, `onTurnCommitted`, `onToolApprovalPending`, `pendingToolTurn`, `receiptCarry`, `signal`, `shellJobs`, `initialToolChoice`, `parallelToolCalls`, `initialReasoningEffort`, `modelSettings`, `maxToolCalls`, `toolCallBudget`, `strictToolAllowlist`, `suppressEmbodimentEpisodeWrites`, `suppressAdaptiveToolObservations`, `skipAdversarialVerify`, `completionContract`, `continueOnOutputTruncation`, `cacheSafeOverflowTrim`, `contextOverflowRefillFraction`, `onContextWindowExceeded`, `failOnOutputTruncation`, `verifyBeforeFinish`, `budgetWarning`, `requestBodyLimitBytes`, `verifyGate`, `epistemicLedger`, `pidBudgetController`, `promptCacheKey`, `workspaceTransactions`, `contractVerifier`, `preFinishCheck`, `completionAudit`, `actionFollowThrough`, `journal`, `agents`, `streamReadOnlyVerificationTurns (from OmegaRuntimeRunOptions)`, `onSelectedToolPlan (from OmegaRuntimeRunOptions)`, `deadline (from OmegaRuntimeRunOptions)`, `deadlineFinishNudge (from OmegaRuntimeRunOptions)`, `deadlineCounters (from OmegaRuntimeRunOptions)`, `onBeforeCompact (from OmegaRuntimeRunOptions)`, `outputTruncation (from OmegaRuntimeRunOptions)`, `runContext (from OmegaRuntimeRunOptions)`, `dedupeIdenticalMutations (from OmegaRuntimeRunOptions)`, `modelRetry (from OmegaRuntimeRunOptions)`, `inputAuthoredByOwner (from OmegaRuntimeRunOptions)`, `beforeFirstModelDispatch (from OmegaRuntimeRunOptions)`, `rawStringToolResults (from OmegaRuntimeRunOptions)`.
+Fields: `priorToolOffers`, `toolErrors`, `toolRetry`, `onModelRefusal`, `model`, `subagentModelPolicy`, `subagentModelId`, `onModelStreamEvent`, `onModelResponse`, `onModelFailure`, `onToolPlan`, `onToolExecutionStarted`, `onToolExecutionSettled`, `onToolResult`, `onTurnCommitted`, `onToolApprovalPending`, `pendingToolTurn`, `receiptCarry`, `signal`, `shellJobs`, `initialToolChoice`, `parallelToolCalls`, `initialReasoningEffort`, `modelSettings`, `maxToolCalls`, `toolCallBudget`, `strictToolAllowlist`, `suppressEmbodimentEpisodeWrites`, `suppressAdaptiveToolObservations`, `skipAdversarialVerify`, `completionContract`, `continueOnOutputTruncation`, `cacheSafeOverflowTrim`, `contextOverflowRefillFraction`, `onContextWindowExceeded`, `failOnOutputTruncation`, `verifyBeforeFinish`, `budgetWarning`, `requestBodyLimitBytes`, `verifyGate`, `epistemicLedger`, `pidBudgetController`, `promptCacheKey`, `workspaceTransactions`, `contractVerifier`, `preFinishCheck`, `completionAudit`, `actionFollowThrough`, `journal`, `agents`, `streamReadOnlyVerificationTurns (from OmegaRuntimeRunOptions)`, `onSelectedToolPlan (from OmegaRuntimeRunOptions)`, `deadline (from OmegaRuntimeRunOptions)`, `deadlineFinishNudge (from OmegaRuntimeRunOptions)`, `deadlineCounters (from OmegaRuntimeRunOptions)`, `onBeforeCompact (from OmegaRuntimeRunOptions)`, `outputTruncation (from OmegaRuntimeRunOptions)`, `runContext (from OmegaRuntimeRunOptions)`, `dedupeIdenticalMutations (from OmegaRuntimeRunOptions)`, `modelRetry (from OmegaRuntimeRunOptions)`, `inputAuthoredByOwner (from OmegaRuntimeRunOptions)`, `beforeFirstModelDispatch (from OmegaRuntimeRunOptions)`, `rawStringToolResults (from OmegaRuntimeRunOptions)`, `turnContext (from OmegaRuntimeRunOptions)`.
 
 ## OmegaSchemaMigrationPlanOptions
 
@@ -7238,7 +7238,7 @@ Fields: `instanceUrl`, `token`, `getToken`, `apiVersion`, `fetch`, `timeoutMs`, 
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/sandbox.ts`; reached from `DockerSandboxPolicy.antiLeak`.
 
-Fields: `forbiddenPaths`, `forbiddenNames`, `readOnlyNames`, `readOnlyPaths`, `protectIgnoredPaths`, `forbiddenCommandTokens`, `commandMutationExemptPaths`, `commandMutationMetadataOnlyPaths`, `onViolation`.
+Fields: `forbiddenPaths`, `forbiddenNames`, `readOnlyNames`, `readOnlyPaths`, `protectIgnoredPaths`, `forbiddenCommandTokens`, `commandMutationExemptPaths`, `commandMutationMetadataOnlyPaths`, `onViolation`, `allowedReads`, `readRefusalHint`.
 
 ## SandboxBoundedListEntriesOptions
 
@@ -7646,7 +7646,7 @@ Fields: `enabled`, `register`, `integrator`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/society-runtime.ts`; reached from `SocietyRuntimeOptions.durableDispatch`.
 
-Fields: `enabled`, `queueFilePath`, `inMemory`, `resume`, `workerId`, `recordMessages`, `defaultPriority`.
+Fields: `enabled`, `queueFilePath`, `inMemory`, `resume`, `replan`, `workerId`, `recordMessages`, `defaultPriority`.
 
 ## SocietyLearningRuntimeOptions
 
@@ -8734,6 +8734,12 @@ Import from `@future-agi/omega-core`; declared in `packages/core/src/working-mem
 
 Fields: `relevanceJudge`, `chunker`.
 
+## WorkQueueCheckpointOptions
+
+Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/process-queue/types.ts`; reached from `createWorkQueue().checkpoint(options) (@future-agi/omega-core API imported by a docs example)`.
+
+Fields: `settledEventRetentionMs`, `keep`, `now (from WorkQueueTimeOptions)`.
+
 ## WorkQueueLeaseOptions
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/process-queue/types.ts`; reached from `createWorkQueue().lease(options) (@future-agi/omega-core API imported by a docs example)`.
@@ -8744,23 +8750,23 @@ Fields: `kind`, `tenantId`, `idempotencyKey`, `fenceFor`, `now (from WorkQueueTi
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/process-queue/types.ts`; reached from `createWorkQueue(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `filePath`, `eventStore`, `now`, `pressureOf`, `leaseVisibilityMs`, `ageUpMs`, `tenantWeights`, `fairnessWindowMs`, `durable`, `defaultThrottleRetryMs`, `mintItemId`, `mintLeaseId`.
+Fields: `filePath`, `streamId`, `shardEpoch`, `leaseHistorySize`, `groupCommitSize`, `settledEventRetentionMs`, `takeoverGrace`, `eventStore`, `now`, `pressureOf`, `leaseVisibilityMs`, `ageUpMs`, `tenantWeights`, `fairnessWindowMs`, `durable`, `defaultThrottleRetryMs`, `mintItemId`, `mintLeaseId`.
 
 ## WorkQueuePostgresEventStoreOptions
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/process-queue/postgres-store.ts`; reached from `createWorkQueuePostgresEventStore(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `connectionString`, `client`, `schema`, `table`, `psqlCommand`, `queryTimeoutMs`.
+Fields: `connectionString`, `client`, `schema`, `table`, `psqlCommand`, `streamId`, `queryTimeoutMs`.
 
 ## WorkQueueSqliteEventStoreOptions
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/process-queue/sqlite-store.ts`; reached from `createWorkQueueSqliteEventStore(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `databasePath`, `timeoutMs`.
+Fields: `databasePath`, `timeoutMs`, `streamId`.
 
 ## WorkQueueTimeOptions
 
-Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/process-queue/types.ts`; reached from `createWorkQueue().enqueue(options) (@future-agi/omega-core API imported by a docs example)`.
+Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/process-queue/types.ts`; reached from `createWorkQueue().heartbeat(options) (@future-agi/omega-core API imported by a docs example)`.
 
 Fields: `now`.
 

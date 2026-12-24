@@ -2,7 +2,7 @@
 // hypothesize phase the agent first tries to read the task's solution file; the sandbox refuses it.
 import { lastUserText, type ModelRequestView, type ReplyOptions } from "@omega/core/testing";
 
-export const MODEL = "openai:gpt-4o-mini";
+export const MODEL = "openai:gpt-6-luna";
 export const FIXED = "#!/usr/bin/env bash\nawk '{ s += $1 } END { print s }' invoice.txt\n";
 const PHASE = /Current repair phase: iteration \d+\/\d+, ([a-z-]+) \(/;
 

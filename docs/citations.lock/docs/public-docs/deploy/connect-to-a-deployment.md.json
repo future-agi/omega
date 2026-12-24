@@ -10,7 +10,7 @@
       "packages/sdk/src/remote/client.ts:2141-2145": [{ "text": "}", "sha": "0599da1621ff" }],
       "packages/sdk/src/remote/types.ts:2310-2315": [{ "text": "*/", "sha": "f856fb4ea110" }],
       "packages/studio-protocol/src/auth.ts:49-54": [{ "text": "/** The token a `Authorization: Bearer <token>` header carries, or undefined. */", "sha": "a8f597f84734" }],
-      "packages/studio/src/stream/run-stream.ts:28-61": [{ "text": "export async function serveRunStream(context: StudioRouteContext, runId: string): Promise<void> {", "sha": "29f6a08ead30" }]
+      "packages/studio/src/stream/run-stream.ts:28-61": [{ "text": "export async function serveRunStream(context: StudioRouteContext, runId: string): Promise<void> {", "sha": "59f7a05956f8" }]
     }
   }
 }

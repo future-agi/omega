@@ -17,12 +17,12 @@ export async function main() {
 
 function triageApp() {
   return createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [
       agent({
         name: "Ticket triage",
         instructions: "Classify the support ticket. Priority 1 is the most urgent.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         output: jsonObjectOutput({
           category: { type: "string", enum: ["billing", "bug", "other"] },
           priority: { type: "integer", minimum: 1, maximum: 3 },

@@ -21,7 +21,7 @@ describe("input cost preview", () => {
       formatInputCostPreview({
         chars: 8,
         tokens: 2,
-        priceUnknownReason: "price unknown for this model",
+        priceUnknownReason: "no list price known for some-model",
       }),
     ).toContain("~2 tokens");
   });

@@ -1592,8 +1592,9 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     // The default native reader needs no note; a chosen provider, or a fallback from one, does.
     if (resolvedFetch.requested === true || resolvedFetch.fallback === true) platformNotes.push(resolvedFetch.note);
     // gate web_fetch workspace artifact writes through chat's write-approval policy so
-    // remote response bodies never land in `.omega-artifacts/web-fetch/` without explicit consent.
+    // remote response bodies never land in `.omega-artifacts/web-fetch/` without explicit consent. Full access is that consent.
     const approveArtifactWrite = async (info: { readonly path: string; readonly bytes: number; readonly contentType?: string; readonly url: string }): Promise<boolean> => {
+      if (options.pageSavePreapproved?.(info.path) === true) return true;
       const confirmFn = options.browserConfirm?.() ?? options.io.confirm;
       if (confirmFn === undefined) return false;
       try {
@@ -1862,6 +1863,8 @@ import { isIsolatedLinuxContainer } from "./sandbox-policy.js";
 export interface CreateChatToolRuntimeOptions {
   /** True only when the operator explicitly requested full-access (`--dangerously-allow-all-tools`). */
   readonly fullAccess?: boolean;
+  /** Whether the session's current mode already approves saving a fetched page at this workspace path; read at each save, so `/mode` applies at once. Absent or false: the save asks. */
+  readonly pageSavePreapproved?: (path: string) => boolean;
   /** Optional sandbox policy overrides (network policy, egress allowlist, shell confinement). */
   readonly sandboxPolicyOptions?: import("./sandbox-policy.js").ChatSandboxPolicyOptions;
 }

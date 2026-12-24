@@ -44,6 +44,7 @@ export interface BackgroundMergeRoute {
   readonly taskId: string;
   readonly artifactId: string;
   readonly prompt: string;
+  readonly note?: string;
 }
 
 export interface BackgroundMergeUnavailable {
@@ -326,8 +327,8 @@ export function createBackgroundLaneSlashCommands<Ctx extends BackgroundLaneSlas
           writeOut(
             input.io,
             parsed.json
-              ? `${JSON.stringify({ mergeTask: { protocol: BACKGROUND_LANE_PROTOCOL, ok: true, artifactId: routed.artifactId, taskId: routed.taskId, mode: "main_governed_turn", ...outside } })}\n`
-              : `\n  Routing ${routed.artifactId} from ${routed.taskId} through the main governed turn. Existing approval/diff gates still apply.\n${note !== undefined ? formatBackgroundMergeOutsideLines(routed.taskId, note) : ""}`,
+              ? `${JSON.stringify({ mergeTask: { protocol: BACKGROUND_LANE_PROTOCOL, ok: true, artifactId: routed.artifactId, taskId: routed.taskId, mode: "main_governed_turn", ...(routed.note !== undefined ? { note: routed.note } : {}), ...outside } })}\n`
+              : `\n  Routing ${routed.artifactId} from ${routed.taskId} through the main governed turn. Existing approval/diff gates still apply.\n${routed.note !== undefined ? `    note      ${routed.note}\n` : ""}${note !== undefined ? formatBackgroundMergeOutsideLines(routed.taskId, note) : ""}`,
           );
           return;
         }

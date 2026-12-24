@@ -9,7 +9,7 @@ import { join } from "node:path";
 const apiKey = process.env.OPENAI_API_KEY;
 if (!apiKey) throw new Error("OPENAI_API_KEY is required for the separate model-backed square-function task.");
 const baseUrl = process.env.OPENAI_BASE_URL ?? process.env.OMEGA_MODEL_BASE_URL ?? "https://api.openai.com/v1";
-const provider = new ChatCompletionsCompatibleProvider({ id: "soc", model: process.env.OMEGA_MODEL ?? "gpt-4o-mini", baseUrl, apiKey });
+const provider = new ChatCompletionsCompatibleProvider({ id: "soc", model: process.env.OMEGA_MODEL ?? "gpt-6-luna", baseUrl, apiKey });
 
 // Three plain records use the metadata shape accepted by the function-string API.
 function newMember(name, role){ return { name, consciousness: { memory:[`born:${name}`], learnings:[], identity:{ name, role }, generation:0 } }; }
@@ -53,7 +53,7 @@ let SRC = "(n) => 0"; // initial function string
 const TESTS=[[1,1],[2,4],[3,9],[5,25],[8,64]]; // square(n)
 const artifact={ readSource:()=>SRC, writeSource:s=>{SRC=s;} };
 const evaluator={ async evaluate(src){ let f; try{ f=eval("("+src+")"); if(typeof f!=="function")return{passes:false,fitness:0}; }catch{return{passes:false,fitness:0};} let c=0,ran=true; for(const[i,e]of TESTS){try{if(f(i)===e)c++;}catch{ran=false;}} return{passes:ran,fitness:c/TESTS.length}; }};
-const codegen={ async improve(cur,goal){ const r=await provider.generate({agent:{id:"s",name:"s",instructions:"Rewrite the supplied function expression.",model:"gpt-4o-mini"},messages:[{role:"system",content:"Rewrite the JS arrow function to meet the goal. Output ONLY the function expression."},{role:"user",content:`Source:\n${cur}\nGoal: ${goal}`}],tools:[],modalities:["text"]}); return { source:(typeof r.content==="string"?r.content:"").trim().replace(/^```[a-z]*\n?/i,"").replace(/```$/,"").trim() }; }};
+const codegen={ async improve(cur,goal){ const r=await provider.generate({agent:{id:"s",name:"s",instructions:"Rewrite the supplied function expression.",model:"gpt-6-luna"},messages:[{role:"system",content:"Rewrite the JS arrow function to meet the goal. Output ONLY the function expression."},{role:"user",content:`Source:\n${cur}\nGoal: ${goal}`}],tools:[],modalities:["text"]}); return { source:(typeof r.content==="string"?r.content:"").trim().replace(/^```[a-z]*\n?/i,"").replace(/```$/,"").trim() }; }};
 
 console.log("\n=== SEPARATE SQUARE-FUNCTION TASK with reconstructed metadata gen="+smith.consciousness.generation+" ===");
 const res = await recursivelySelfImprove({ artifact, goal:"(n)=>n*n, the square of n", codegen, evaluator, consciousness: smith.consciousness }, { maxGenerations:3, budget:5 });

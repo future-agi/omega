@@ -278,9 +278,9 @@ export function chatToolSurfaceVisibleTools<T extends Pick<ToolDefinition, "name
  */
 export const CHAT_TOOL_SEARCH_OPTIONS: ToolSearchToolOptions = Object.freeze({
   description:
-    "Find and load tools by capability. Returns up to 5 matches (pass `limit` for more), each with its full " +
-    "definition: name, description and input schema. A match that is not yet in your tool list becomes " +
-    "callable on your next step. Pass `names` to load exact tools you already know by name.",
+    "Find and load tools by capability. Returns up to 5 matches (`limit` for more), each with its full " +
+    "definition. A match not yet in your tool list becomes " +
+    "callable on your next step. Pass `names` to load tools you know by name.",
   defaultLimit: 5,
 });
 

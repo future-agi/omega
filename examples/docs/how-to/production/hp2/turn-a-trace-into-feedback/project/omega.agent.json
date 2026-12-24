@@ -2,6 +2,6 @@
   "id": "order-desk",
   "name": "Order desk",
   "instructions": "Look the order up with lookup_order, then answer in one sentence.",
-  "model": "openai:gpt-4o-mini",
+  "model": "openai:gpt-6-luna",
   "tools": ["lookup_order"]
 }

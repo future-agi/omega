@@ -64,7 +64,7 @@ export async function answerAsJson(provider: ModelProvider, question: string) {
 }
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const text = await answerAsText(provider, PAYOUT_QUESTION);
   const json = await answerAsJson(provider, PAYOUT_QUESTION);

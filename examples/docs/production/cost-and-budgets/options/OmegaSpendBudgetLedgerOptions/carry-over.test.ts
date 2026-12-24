@@ -19,7 +19,7 @@ test("initialSpend carries the spend in; without it the budget starts again", as
 });
 
 test("the policy is checked when the ledger is built", () => {
-  const priceTable = { "openai:gpt-4o-mini": { inputPerMillionUsd: 5, outputPerMillionUsd: 20 } };
+  const priceTable = { "openai:gpt-6-luna": { inputPerMillionUsd: 5, outputPerMillionUsd: 20 } };
   assert.throws(() => createSpendBudgetLedger({ policy: { maxRunUsd: 1, priceTable, mode: "warn" } }), /requires block mode/);
   assert.throws(() => createSpendBudgetLedger({ policy: { priceTable } }), /must set maxRunTokens and\/or maxRunUsd/);
   assert.throws(

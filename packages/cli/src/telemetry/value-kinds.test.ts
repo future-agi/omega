@@ -220,6 +220,7 @@ describe("the lists of Omega's own names", () => {
       "claude-opus-4-5-20251101",
       "anthropic/claude-sonnet-4.5",
       "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+      "deepseek-ai/DeepSeek-V4-Flash-0731",
       "gemini-3.1-flash-lite-preview",
       "o3",
       "o4-mini",

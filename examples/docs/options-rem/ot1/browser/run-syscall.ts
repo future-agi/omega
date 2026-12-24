@@ -16,7 +16,7 @@ export async function main(site = "http://127.0.0.1:8080/") {
     grantsFor: () => capabilitySet([{ surface: "browser", grants: ["read"] }]) // (1)
   });
   const browserAgent = createGovernedBrowserAgent({
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     allowedDomains: [new URL(site).hostname],
     browser: { allowedOrigins: [new URL(site).origin], screenshot: false }
   });

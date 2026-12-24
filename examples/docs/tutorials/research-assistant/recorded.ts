@@ -33,7 +33,7 @@ import {
 } from "@omega/core/testing";
 import type { Web } from "./01-researcher.ts";
 
-export const MODEL = "openai:gpt-4o-mini";
+export const MODEL = "openai:gpt-6-luna";
 
 // ---------------------------------------------------------------------------------------------
 // The recorded web: what Brave answers for each query, and a copy of each page.

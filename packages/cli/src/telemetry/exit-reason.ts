@@ -6,6 +6,7 @@
  * never sent, and it only decides between words of this list where the command line itself was wrong.
  */
 import { ownField, regExpTest } from "../own-fields.js";
+import { isUserAgentSpecRefusal } from "./agent-spec-refusal.js";
 
 /** The names a failed sign-in uses too (cancelled, network, port_in_use, refused_by_vendor, store_not_writable) mean the same. */
 export const EXIT_REASONS = [
@@ -21,6 +22,8 @@ export const EXIT_REASONS = [
   "network",
   "port_in_use",
   "store_not_writable",
+  "check_failed",
+  "sandbox_not_ready",
   "cancelled",
   "other",
 ] as const;
@@ -110,10 +113,15 @@ function reasonOfStatus(status: number): ExitReason | undefined {
   return status >= 400 ? "refused_by_vendor" : undefined;
 }
 
-/** Read `error` and what caused it: the nearest status or code that says something wins. */
-export function exitNoteOf(error: unknown): ExitNote {
+/**
+ * Read `error` and what caused it: the nearest status or code that says something wins. With the `command` that ended, a
+ * refused agent spec the person wrote is told from one Omega built, which stays a crash.
+ */
+export function exitNoteOf(error: unknown, command?: string): ExitNote {
   const declared = declaredExitReason(error);
   if (declared !== undefined) return { reason: declared, declared: true };
+  if (isUserAgentSpecRefusal(error, command) === true)
+    return { reason: "invalid_spec", declared: true };
   let entry: unknown = error;
   for (
     let depth = 0;
@@ -138,13 +146,37 @@ export function exitNoteOf(error: unknown): ExitNote {
 }
 
 /** State why the command is about to set an exit code other than 0 without throwing. */
-export function noteExitReason(reason: ExitReason): void {
-  noted = { reason, declared: true };
+export function noteExitReason(reason: ExitReason, httpStatus?: number): void {
+  noted = { reason, declared: true, ...(httpStatus === undefined ? {} : { httpStatus }) };
+}
+
+/** `code`, with `reason` stated as why the command ends with it. */
+export function exitFor(reason: ExitReason, code: number): number {
+  if (code !== 0) noteExitReason(reason);
+  return code;
+}
+
+/** The exit code of a command that was asked to check something: other than 0, what it checked did not pass. */
+export function verdictCode(code: number): number {
+  return exitFor("check_failed", code);
 }
 
 /** Remember the error a command ended with, where it is caught before the usage-data code can see it. */
-export function noteExitError(error: unknown): void {
-  noted = exitNoteOf(error);
+export function noteExitError(error: unknown, command?: string): void {
+  noted = exitNoteOf(error, command);
+}
+
+/** The exit codes of a command that Ctrl-C or a request to stop ended. */
+const STOPPED: ReadonlySet<number> = new Set([130, 143]);
+
+/** What `cli_invoked` says about `exitCode`. A stopped command was cancelled, whatever failed before that. */
+export function exitReasonProperties(
+  note: ExitNote | undefined,
+  exitCode: number,
+): { readonly failure_reason?: ExitReason; readonly http_status?: number | undefined } {
+  if (exitCode === 0) return {};
+  if (STOPPED.has(exitCode)) return { failure_reason: "cancelled" };
+  return { failure_reason: note?.reason ?? "other", http_status: note?.httpStatus };
 }
 
 /** The note of this command, taken once. */

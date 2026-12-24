@@ -19,7 +19,7 @@ export const tripAssistant = agent({
   name: "Trip assistant",
   instructions:
     "Answer from the memory context if it holds the answer; otherwise say you have nothing noted.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   memory: {
     enabled: true,
     scopes: ["session"],

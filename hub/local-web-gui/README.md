@@ -33,7 +33,7 @@ stopped with SIGINT: exit 0
 
 ```bash
 export OPENAI_API_KEY=...
-omega hub run local-web-gui --live openai:gpt-4o-mini
+omega hub run local-web-gui --live openai:gpt-6-luna
 ```
 
 The endpoint answers with your model, capped at two calls, one per turn.

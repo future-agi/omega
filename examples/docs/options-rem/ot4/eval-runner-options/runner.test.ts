@@ -37,7 +37,7 @@ test("the agent is the one that runs every case, each in its own session", async
 });
 
 test("the agent's model must be one the runtime has: a runtime with no such provider throws", async () => {
-  const other = agent({ name: "Other", instructions: "x", model: "openai:gpt-4o-mini" });
+  const other = agent({ name: "Other", instructions: "x", model: "openai:gpt-6-luna" });
   const suite = evalSuite({ name: "S", cases: [{ input: "hi" }] });
   await assert.rejects(new EvalRunner({ runtime: new OmegaRuntime(), agent: other.spec }).runSuite(suite));
 });

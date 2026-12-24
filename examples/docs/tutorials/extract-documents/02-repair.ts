@@ -57,7 +57,7 @@ export function repairTurns(run: RunOutput): string[] {
 }
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   file = join(DOCUMENTS, "northwind-inv-0193.txt")
 ) {
   const app = createExtractor(provider);

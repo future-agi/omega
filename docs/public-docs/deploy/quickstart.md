@@ -51,6 +51,7 @@ omega deploy --control-plane https://deploy.example.com --token-file ~/deploy-to
 ```text
   Declared native entry "support" "agent" "./agent.ts"
 Deploying support-bot to https://deploy.example.com (3 files, sha256 ade5e0974691)
+  Left out        .omega/ (local state)
   revision 1: building
   revision 1: live
 Deployed support-bot revision 1: live
@@ -127,6 +128,7 @@ omega deploy --control-plane https://deploy.example.com --token-file ~/deploy-to
 ```text
   Declared native entry "support" "agent" "./agent.ts"
 Deploying support-bot to https://deploy.example.com (3 files, sha256 ade5e0974691)
+  Left out        .omega/ (local state)
   revision 2: building
   revision 2: live
 Deployed support-bot revision 2: live

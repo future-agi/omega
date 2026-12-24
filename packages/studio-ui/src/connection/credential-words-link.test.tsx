@@ -36,7 +36,7 @@ async function mount(connection: StudioConnection, body: React.ReactElement): Pr
 async function refusedLink(server: "omega serve" | "omega dev", key: string, ready: boolean): Promise<string> {
   const connection = new StudioConnection(window.location.origin, key);
   if (ready) vi.spyOn(connection.api, "info").mockResolvedValue(info(server, server === "omega serve" ? SERVER_TOKEN : undefined));
-  else vi.spyOn(connection.api, "info").mockRejectedValue(new StudioClientError(401, "unauthorized", "This request carries no valid Studio token. Open Studio from the link omega dev printed."));
+  else vi.spyOn(connection.api, "info").mockRejectedValue(new StudioClientError(401, "unauthorized", "This request carries no valid Studio key. The link needs this project's Studio key: it is in .omega/studio.key in the project, readable only by you, or in OMEGA_STUDIO_TOKEN when omega dev was started with it."));
   await connection.probe();
   const offers = new LinkKeyOffers(() => Promise.reject(new StudioClientError(401, "unauthorized", "no")));
   const page = await mount(connection, <KeyLinkPrompt offers={offers} />);

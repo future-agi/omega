@@ -7,7 +7,7 @@ import { main } from "./too-long.ts";
 
 const REFUSAL = {
   error: {
-    message: "This model's maximum context length is 128000 tokens.",
+    message: "This model's maximum context length is 1050000 tokens.",
     type: "invalid_request_error",
     param: "input",
     code: "context_length_exceeded"
@@ -25,6 +25,6 @@ test("the run rejects with the vendor's error, after one request that carried al
   assert.equal(requests[0]!.view.messages.length, 2001, "all 2000 history messages, then the input");
   assert.equal(
     result,
-    `Model provider openai:gpt-4o-mini failed: 400 ${JSON.stringify(REFUSAL)}`
+    `Model provider openai:gpt-6-luna failed: 400 ${JSON.stringify(REFUSAL)}`
   );
 });

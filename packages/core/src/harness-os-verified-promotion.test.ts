@@ -70,7 +70,27 @@ describe("promoteReleaseVerified - fresh reality verification under a demanded q
   it("promotes when the FRESH check passes: strong quorum receipt joins the medium record receipts", async () => {
     const root = scratchDir();
     const os = createHarnessOs({ rootDir: root });
-    const release = readyRelease([gate("eval", "passed")]);
+    const release = readyRelease([gate("eval", "passed")], {
+      evidence: [{
+        id: "opt_verified",
+        kind: "optimization_run",
+        status: "accepted",
+        passed: true,
+        score: 0.9,
+        summary: "Selected v1 at score 0.9",
+        metadata: {
+          candidateVerdict: {
+            candidateId: "v1",
+            score: 0.9,
+            bar: 0.8,
+            barLabel: "minScore",
+            baseline: { id: "v0", score: 0.7 },
+            delta: 0.2,
+            won: true
+          }
+        }
+      }]
+    });
 
     const promoted = await os.promoteReleaseVerified(release, {
       verifyCommand: [...PASSING_CMD],
@@ -85,6 +105,13 @@ describe("promoteReleaseVerified - fresh reality verification under a demanded q
     // the reality harness (not a translated record) — the thing plain promoteRelease can never produce.
     const entries = os.promotion.ledger.list();
     expect(entries.length).toBe(1);
+    expect(entries[0]!.decision.candidateVerdict).toMatchObject({
+      candidateId: "v1",
+      score: 0.9,
+      bar: 0.8,
+      baseline: { id: "v0", score: 0.7 },
+      won: true
+    });
     const receipts = entries[0]!.decision.groundTruthReceipts;
     const quorumReceipt = receipts.find((r) => r.metadata?.mode === "quorum");
     expect(quorumReceipt).toBeDefined();

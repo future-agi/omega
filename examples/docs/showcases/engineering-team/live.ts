@@ -47,7 +47,7 @@ export function providerFor(spec: string, env: NodeJS.ProcessEnv = process.env):
   return createProviderFromModel(spec, { env });
 }
 
-export async function main(spec = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(spec = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   return providerFor(spec).id;
 }
 

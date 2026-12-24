@@ -18,7 +18,7 @@ test("a vendor error is reported as a failed attempt with its message", async ()
       createMyAgent()({ taskId: "t1", goal: "Reply with the word PONG.", workdir })
     );
     assert.equal(result.status, "failed");
-    assert.match(result.error ?? "", /^Model provider openai:gpt-4o-mini failed: 500 /);
+    assert.match(result.error ?? "", /^Model provider openai:gpt-6-luna failed: 500 /);
     assert.equal(result.output, "");
   } finally {
     rmSync(workdir, { recursive: true, force: true });

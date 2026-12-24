@@ -106,7 +106,7 @@ def submit() -> InputAction:
 
 
 def start_actions() -> list[InputAction]:
-    return [wait_for("trust check"), write(b"\x1b"), wait_for("type a task")]
+    return [wait_for("Trust check"), write(b"\x1b"), wait_for("type a task")]
 
 
 def finish_actions() -> list[InputAction]:

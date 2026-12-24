@@ -39,6 +39,6 @@ export async function main(writer: ModelProvider, extractor: ModelProvider, quer
 
 /** Uses OPENAI_API_KEY; the test replays scripted replies instead. */
 if (process.argv[1] === import.meta.filename) {
-  const model = createProviderFromModel("openai:gpt-4o-mini");
+  const model = createProviderFromModel("openai:gpt-6-luna");
   await main(model, model);
 }

@@ -5,7 +5,7 @@
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { main as example } from "./tool-approval.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 export const ANSWER = "I could not refund order 42 myself: refunds over 100 dollars need a manager.";
 
 const refund = (id: string, amount: unknown) => ({

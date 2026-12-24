@@ -28,7 +28,7 @@ export async function buildVectorStore(file: string, embedder: MemoryEmbedder) {
 export const QUESTION = "Where do I get online in Norway?";
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   embedder: MemoryEmbedder = localEmbedder(),
   dir = mkdtempSync(join(tmpdir(), "document-qa-"))
 ) {

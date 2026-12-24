@@ -25,7 +25,7 @@ export async function main(enforce = true) {
   const agent = {
     name: "Support",
     instructions: "Help with orders.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [issueRefund],
     guardrails: [
       { id: "no-refunds", description: "Never issue refunds.", severity: "warn" as const } // (1)

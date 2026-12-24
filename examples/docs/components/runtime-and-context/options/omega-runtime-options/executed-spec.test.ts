@@ -36,7 +36,7 @@ test("without the eligibility function, the same question is blocked", async () 
     await assert.rejects(
       withReplay({ exchanges }, () =>
         runAgent(
-          { name: "Builder", instructions: "Answer.", model: "openai:gpt-4o-mini", sandbox: { mode: "local", root } },
+          { name: "Builder", instructions: "Answer.", model: "openai:gpt-6-luna", sandbox: { mode: "local", root } },
           "What does hello.txt hold?",
           { adversarialVerify: { mode: "executed_spec", maxRetries: 0 } }
         )
@@ -55,7 +55,7 @@ test("an eligibility function that throws leaves verification on", async () => {
     await assert.rejects(
       withReplay({ exchanges }, () =>
         runAgent(
-          { name: "Builder", instructions: "Answer.", model: "openai:gpt-4o-mini", sandbox: { mode: "local", root } },
+          { name: "Builder", instructions: "Answer.", model: "openai:gpt-6-luna", sandbox: { mode: "local", root } },
           "What does hello.txt hold?",
           {
             adversarialVerify: { mode: "executed_spec", maxRetries: 0 },

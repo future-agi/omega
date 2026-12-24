@@ -16,7 +16,7 @@ export async function main() {
   const support = {
     name: "Order support",
     instructions: "Answer questions about orders. Call lookup_order before you answer.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [lookupOrder]
   };
   const result = await runAgent(support, "Where is order A-1042?");

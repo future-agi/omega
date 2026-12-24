@@ -27,7 +27,7 @@ export async function main() {
     {
       name: "Research helper",
       instructions: "Search, then name the top paper.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [searchPapers]
     },
     "Find papers on retrieval."

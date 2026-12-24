@@ -8,7 +8,7 @@
  * and a seeded team or a grown helper draws from its parent's remainder. The entry implements `SocietyTokenBudget`,
  * so `tokenBudgetedModelProvider` (society-token-budget.ts) wraps providers with it unchanged.
  */
-import { SocietyTokenBudgetExceededError, createSocietyTokenBudget, type SocietyTokenBudget } from "./society-token-budget.js";
+import { SocietyTokenBudgetExceededError, createSocietyBudgetedCalls, createSocietyTokenBudget, societyBudgetStart, type SocietyBudgetedCalls, type SocietyTokenBudget } from "./society-token-budget.js";
 
 /** The model calls and tokens of one society tree node, its own and its subtree's. */
 export interface SocietyTreeNodeUsage {
@@ -42,7 +42,7 @@ interface Entry {
   subtreeTokens: number;
 }
 
-const ledgers = new WeakMap<object, Map<string, { readonly entry: Entry; readonly budget: SocietyTreeNodeBudget }>>();
+const ledgers = new WeakMap<object, Map<string, { readonly entry: Entry; readonly budget: SocietyTreeNodeBudget }>>(), budgetedCalls = new WeakMap<object, SocietyBudgetedCalls>();
 
 function chain(entry: Entry): Entry[] {
   const out: Entry[] = [];
@@ -76,7 +76,7 @@ export function emptySocietyTreeNodeUsage(tokenLimit: number | undefined): Socie
  */
 export function societyTreeNodeBudget(run: object, nodeId: string, parentId: string | undefined, tokenLimit: number | undefined): SocietyTreeNodeBudget {
   let ledger = ledgers.get(run);
-  if (ledger === undefined) { ledger = new Map(); ledgers.set(run, ledger); }
+  if (ledger === undefined) { ledger = new Map(); ledgers.set(run, ledger); budgetedCalls.set(run, createSocietyBudgetedCalls()); }
   const existing = ledger.get(nodeId);
   if (existing !== undefined) return existing.budget;
   const parent = parentId !== undefined ? ledger.get(parentId)?.entry : undefined;
@@ -85,6 +85,7 @@ export function societyTreeNodeBudget(run: object, nodeId: string, parentId: str
     ...(tokenLimit !== undefined ? { cap: createSocietyTokenBudget(tokenLimit), tokenLimit } : {}),
     ownCalls: 0, ownTokens: 0, subtreeCalls: 0, subtreeTokens: 0,
   };
+  const calls = budgetedCalls.get(run)!, caps = chain(entry).flatMap((e) => (e.cap !== undefined ? [e.cap] : [])); // one queue for the run: a call waits for room in every cap of its chain
   const budget: SocietyTreeNodeBudget = {
     /** The cap that stops this node (the spent one, else the nearest), `Infinity` when its chain has none. */
     get limit(): number {
@@ -96,7 +97,9 @@ export function societyTreeNodeBudget(run: object, nodeId: string, parentId: str
       return binding?.cap?.used() ?? entry.subtreeTokens;
     },
     blockReason: () => spentEntry(entry)?.cap?.blockReason(),
-    record(tokens: number): void {
+    start: societyBudgetStart(calls, caps.map(spendLimitOf), () => budget.blockReason() === undefined ? undefined : new SocietyTokenBudgetExceededError(budget.limit, budget.used())),
+    record(tokens: number, outputTokens?: number, expected?: () => number): void {
+      calls.output.finished(outputTokens); if (caps.length > 0 && expected !== undefined) calls.scale.finished(expected(), tokens);
       const counted = Number.isFinite(tokens) && tokens > 0 ? tokens : 0;
       entry.ownCalls += 1;
       entry.ownTokens += counted;
@@ -129,3 +132,12 @@ export function helperTokenBudget(parentTokens: number | undefined, parentBudget
 export function isSocietyTokenBudgetStop(error: unknown): boolean {
   return error instanceof SocietyTokenBudgetExceededError;
 }
+
+const spendLimits = new WeakMap<SocietyTokenBudget, SpendLimit>();
+/** One cap as the spend queue holds it: the same object for every node below it, so their calls share its room. */
+function spendLimitOf(cap: SocietyTokenBudget): SpendLimit {
+  const limit = spendLimits.get(cap) ?? { limit: cap.limit, spent: () => cap.used() };
+  spendLimits.set(cap, limit);
+  return limit;
+}
+import type { SpendLimit } from "./spend-queue.js";

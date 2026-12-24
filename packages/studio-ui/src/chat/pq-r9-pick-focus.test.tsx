@@ -4,7 +4,7 @@
 // first (router/useScreen.ts), so the chat is mounted again; focus must not be left on the page's body.
 import { act, useState, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { StudioPageRoute } from "../router/routes.js";
 import type { Navigate } from "../router/useRoute.js";
 
@@ -26,9 +26,14 @@ vi.mock("../threads/ThreadsRail.js", () => ({
   ThreadsRail: ({ navigate }: { readonly navigate: Navigate }) => (
     <aside data-testid="threads-rail">
       <button type="button" data-testid="pick" onClick={() => navigate({ kind: "thread", threadId: "thread_2", runId: undefined, xray: 0 })}>pick</button>
+      <button type="button" data-testid="pick-shown" onClick={() => navigate({ kind: "thread", threadId: "thread_1", runId: undefined, xray: 0 })}>shown</button>
     </aside>
   )
 }));
+
+// The chat's modules take seconds to load on a busy machine. That is not part of what a test here may take: the first one ran out
+// of time in its import, and the next then failed with it.
+beforeAll(async () => { await import("./ChatView.js"); }, 60_000);
 
 let root: Root | undefined;
 let host: HTMLElement | undefined;
@@ -74,5 +79,27 @@ describe("a conversation picked on a phone", () => {
     const transcript = host.querySelector<HTMLElement>('[data-testid="chat-transcript"]');
     expect(transcript).not.toBeNull();
     expect(document.activeElement === transcript, "focus is in the transcript").toBe(true);
+  });
+
+  it("puts it there too when the conversation picked is the one already shown", async () => {
+    const { ChatView } = await import("./ChatView.js");
+    const { ConnectionProvider } = await import("../connection/ConnectionProvider.js");
+    const { StudioConnection } = await import("../connection/connection.js");
+    const connection = new StudioConnection("http://127.0.0.1:4190", undefined);
+    const route = { kind: "thread", threadId: "thread_1", runId: undefined, xray: 0 } as const;
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => {
+      root!.render(
+        <ConnectionProvider connection={connection}>
+          <ChatView route={route} entryId="support" navigate={() => undefined} theme="light" onThreadChange={() => undefined} title="Support" runnable onGraph={() => undefined} />
+        </ConnectionProvider>
+      );
+    });
+    const pick = host.querySelector<HTMLButtonElement>('[data-testid="pick-shown"]')!;
+    pick.focus();
+    await act(async () => { pick.click(); });
+    expect(document.activeElement === host.querySelector('[data-testid="chat-transcript"]'), "focus is in the transcript").toBe(true);
   });
 });

@@ -10,7 +10,7 @@ import {
 } from "@omega/core";
 
 export async function main(log: (line: string) => void = console.log) {
-  const provider = createProviderFromModel("openai:gpt-4o-mini");
+  const provider = createProviderFromModel("openai:gpt-6-luna");
   const request: ModelRequest = {
     agent: { id: "writer", name: "Writer", instructions: "", model: provider.id },
     messages: [

@@ -29,6 +29,7 @@ import {
   rmSync,
   statfsSync,
   statSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { open } from "node:fs/promises";
@@ -410,7 +411,7 @@ function clearLeftovers(prefix: string, packageName: string): void {
   attempt(() => {
     const retired = npmRetiredPath(path.join(prefix, "bin", "omega"));
     const target = path.resolve(path.dirname(retired), readlinkSync(retired));
-    if (target.startsWith(live + path.sep) && ours(retired) && old(retired)) rmSync(retired);
+    if (target.startsWith(live + path.sep) && ours(retired) && old(retired)) unlinkSync(retired);
   });
 }
 

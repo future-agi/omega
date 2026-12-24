@@ -3,7 +3,7 @@
 import { agent, createOmega, createProviderFromModel, InMemoryMemoryStore } from "@omega/core";
 
 export async function main() {
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const store = new InMemoryMemoryStore();
   const assistant = agent({
     name: "Assistant",

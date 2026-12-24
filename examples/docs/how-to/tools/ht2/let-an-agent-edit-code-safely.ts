@@ -53,7 +53,7 @@ export async function main(project = process.cwd()) {
     {
       name: "Bug fixer",
       instructions: "Fix the bug that makes `node test.mjs` fail. Change as little as you can.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: editTools
     },
     "node test.mjs fails. Fix it.",

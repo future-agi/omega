@@ -7,7 +7,7 @@
 import { lastUserText, type ModelRequestView, type ReplyOptions, withRoutedReplay } from "@omega/core/testing";
 import { main as swarm } from "./run-a-heavy-swarm.ts";
 
-export const MODEL = "openai:gpt-4o-mini";
+export const MODEL = "openai:gpt-6-luna";
 
 export const SUB_QUESTIONS: Readonly<Record<string, string>> = {
   research: "How often are spot instances reclaimed in our region overnight?",

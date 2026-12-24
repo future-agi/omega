@@ -138,7 +138,7 @@ export async function main(baseUrl = "https://shop.example.com/v1") {
     {
       name: "Order desk",
       instructions: "Look orders up with getOrder, then answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools
     },
     "Where is order A-2?"

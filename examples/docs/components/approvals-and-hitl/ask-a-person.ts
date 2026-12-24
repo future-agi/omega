@@ -37,7 +37,7 @@ export async function main(queue: ReturnType<typeof createReviewQueue>, signal?:
     {
       name: "Payables agent",
       instructions: "Pay suppliers when asked.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [wireMoney]
     },
     "Pay Acme $1,200.",

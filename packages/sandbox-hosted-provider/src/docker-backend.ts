@@ -15,6 +15,7 @@
  */
 import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
+import { StringDecoder } from "node:string_decoder";
 import type {
   HostedBackend,
   HostedRunRequest,
@@ -167,15 +168,20 @@ function defaultSpawnDocker(
 
     options.signal?.addEventListener("abort", onAbort, { once: true });
 
+    // A piece can end inside a character: each stream's decoder keeps that part for the next piece.
+    const decoders = { stdout: new StringDecoder("utf8"), stderr: new StringDecoder("utf8") };
+    const observe = (stream: "stdout" | "stderr", data: string): void => {
+      if (options.onOutput === undefined || data === "") return;
+      try { options.onOutput({ stream, data }); } catch { /* observer isolation */ }
+    };
+
     child.stdout.on("data", (chunk: Buffer) => {
       if (outBytes < MAX_CAPTURED_BYTES) {
         const take = chunk.subarray(0, MAX_CAPTURED_BYTES - outBytes);
         outChunks.push(take);
         outBytes += take.length;
       }
-      if (options.onOutput !== undefined) {
-        try { options.onOutput({ stream: "stdout", data: chunk.toString("utf8") }); } catch { /* observer isolation */ }
-      }
+      observe("stdout", decoders.stdout.write(chunk));
     });
 
     child.stderr.on("data", (chunk: Buffer) => {
@@ -184,9 +190,7 @@ function defaultSpawnDocker(
         errChunks.push(take);
         errBytes += take.length;
       }
-      if (options.onOutput !== undefined) {
-        try { options.onOutput({ stream: "stderr", data: chunk.toString("utf8") }); } catch { /* observer isolation */ }
-      }
+      observe("stderr", decoders.stderr.write(chunk));
     });
 
     child.stdin.on("error", () => { /* ignore EPIPE if child exited early */ });
@@ -208,6 +212,8 @@ function defaultSpawnDocker(
       if (settled) return;
       settled = true;
       cleanup();
+      observe("stdout", decoders.stdout.end());
+      observe("stderr", decoders.stderr.end());
       resolve({
         stdout: Buffer.concat(outChunks).toString("utf8"),
         stderr: Buffer.concat(errChunks).toString("utf8"),

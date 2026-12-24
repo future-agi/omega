@@ -31,7 +31,7 @@ A keyless test replaces the model with a stand-in you control, then asserts what
 
 ## Smallest working example
 
-The code under test is an agent with one tool. It names `openai:gpt-4o-mini` and knows nothing about tests:
+The code under test is an agent with one tool. It names `openai:gpt-6-luna` and knows nothing about tests:
 
 <!-- include: examples/docs/production/testing/weather-agent.ts#L3-L25 -->
 ```ts
@@ -51,7 +51,7 @@ export const getWeather = tool({
 export const weatherAgent = agent({
   name: "Weather helper",
   instructions: "Call get_weather, then answer in one sentence.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [getWeather]
 });
 
@@ -71,7 +71,7 @@ import { main } from "./weather-agent.ts";
 
 test("calls get_weather for Lisbon, then answers from what it returned", async () => {
   const model = scriptedModel({
-    id: "openai:gpt-4o-mini",
+    id: "openai:gpt-6-luna",
     turns: [
       { toolCalls: [{ id: "call_1", name: "get_weather", arguments: { city: "Lisbon" } }] }, // (1)
       (request) => {
@@ -292,12 +292,12 @@ import { main } from "./weather-agent.ts";
 
 test("the OpenAI request carries the tool, then the tool's result", async () => {
   const exchanges = [
-    replyExchange("openai:gpt-4o-mini", {
+    replyExchange("openai:gpt-6-luna", {
       id: "01",
       toolCalls: [{ id: "call_1", name: "get_weather", arguments: { city: "Lisbon" } }]
     }), // (1)
     replyExchange(
-      "openai:gpt-4o-mini",
+      "openai:gpt-6-luna",
       { id: "02", text: "In Lisbon today it is sunny, 24 °C." },
       { toolResultIncludes: ["sunny, 24 °C"] } // (2)
     )
@@ -356,9 +356,9 @@ a tool body that throws -> failed tool result "orders database is down", then th
 an empty answer, twice -> throws OmegaFinalResponseRequiredError: The model returned no user-visible content during turn 1.
 a tool call on every turn, maxTurns 2 -> throws OmegaFinalResponseRequiredError: The model called a tool during the required final-response turn 3.
 a model call that throws -> throws Error: upstream returned 503
-fewer replies than the run needs -> throws Error: scriptedModel "openai:gpt-4o-mini": script exhausted. The run asked for model call 2, but only 1 turn(s) are scripted. Add a turn, or find out why the agent kept going.
+fewer replies than the run needs -> throws Error: scriptedModel "openai:gpt-6-luna": script exhausted. The run asked for model call 2, but only 1 turn(s) are scripted. Add a turn, or find out why the agent kept going.
 the vendor answers 401 -> throws Error: No API key for openai. Set OPENAI_API_KEY and run again. See https://docs.futureagi.com/docs/omega/help/troubleshooting/models-and-keys#no-api-key.
-the vendor answers 429 -> throws Error: Model provider openai:gpt-4o-mini failed: 429
+the vendor answers 429 -> throws Error: Model provider openai:gpt-6-luna failed: 429
 a run whose signal is already aborted -> throws AbortError: This operation was aborted
 ```
 
@@ -378,12 +378,12 @@ A simulation plays a fixed list of user turns against an agent, all in one sessi
 ```ts
 export async function main() {
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [
       agent({
         name: "Support desk",
         instructions: "Answer billing questions in one sentence.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         memory: "session" // (1)
       })
     ]
@@ -431,7 +431,7 @@ In its test, the second request holds only "How long does the refund take?", and
 
 ## Test a workflow
 
-A workflow test gives each agent its own scripted model, under the id the agent names. This [workflow](../orchestration/workflows.md) sends a ticket to a triage agent on `openai:gpt-4o-mini`, then to a writer on `anthropic:claude-sonnet-4-6`, with the triage answer in the writer's input:
+A workflow test gives each agent its own scripted model, under the id the agent names. This [workflow](../orchestration/workflows.md) sends a ticket to a triage agent on `openai:gpt-6-luna`, then to a writer on `anthropic:claude-sonnet-4-6`, with the triage answer in the writer's input:
 
 <!-- include: examples/docs/production/testing/support-flow.ts#L28-L36 -->
 ```ts
@@ -460,7 +460,7 @@ const userText = (request: ModelRequest) =>
   request.messages.filter((m) => m.role === "user").map(messageToText).join("\n");
 
 test("triage runs first, and the writer is sent its class", async () => {
-  const triage = scriptedModel({ id: "openai:gpt-4o-mini", turns: ["billing"] }); // (1)
+  const triage = scriptedModel({ id: "openai:gpt-6-luna", turns: ["billing"] }); // (1)
   const writer = scriptedModel({
     id: "anthropic:claude-sonnet-4-6",
     turns: ["Sorry for the double charge on A-100: we have refunded one of them."]
@@ -482,7 +482,7 @@ test("triage runs first, and the writer is sent its class", async () => {
 
 test("a failed model call fails the run, and the writer never runs", async () => {
   const triage = scriptedModel({
-    id: "openai:gpt-4o-mini",
+    id: "openai:gpt-6-luna",
     turns: [new Error("upstream returned 503")]
   });
   const writer = scriptedModel({ id: "anthropic:claude-sonnet-4-6", turns: ["Never sent."] });
@@ -597,7 +597,7 @@ Name a model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's k
 > A live run bills the account of the key you set. Keep `maxCalls` low.
 
 ```text title="Not run by CI"
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/01-first-agent/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/01-first-agent/index.mjs
 OMEGA_LIVE_VERTEX=1 OMEGA_VERTEX_CREDS=/path/to/key.json OMEGA_LIVE_SPEND_LOG=live-spend.jsonl node examples/cookbook/run-all.mjs --live
 ```
 

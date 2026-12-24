@@ -45,11 +45,13 @@ export type WorkQueueEventType =
 /** One appended queue mutation. Ordering is carried by `seq`, never by `at`. */
 export interface WorkQueueEvent {
   readonly protocol: typeof OMEGA_WORK_QUEUE_EVENT_PROTOCOL;
-  /** Monotonic 0-based append sequence across the whole queue. Ordering source of truth. */
+  /** Monotonic sequence within a stream. */
   readonly seq: number;
   readonly type: WorkQueueEventType;
   /** Epoch ms from the injected clock. Display/fairness input only; never sort by this. */
   readonly at: number;
+  /** Shard stream. Older logs omit this and are treated as the default stream. */
+  readonly streamId?: string;
   /** The mutated item's id (denormalized from `item.id` for cheap scanning). */
   readonly itemId: string;
   /** Full POST-event snapshot of the item; replay applies these last-write-wins per id. */
@@ -60,32 +62,69 @@ export interface WorkQueueEvent {
   readonly leaseId?: string;
   /** Present on `failed`/`dead_lettered`/`expired`: the failure message. */
   readonly error?: string;
-  /** Present on `rescheduled`/`expired`/`dead_lettered`: why (`budget_pressure`, `worker_deferred`, `lease_expired`, `retries_exhausted`). */
+  /** Present on `rescheduled`/`expired`/`dead_lettered`: why (`budget_pressure`, `worker_deferred`, `requeued`, `canceled`, `lease_expired`, `retries_exhausted`). */
   readonly reason?: string;
 }
+
+/** A compact replacement for the prefix of a stream. Only retained work is copied into it. */
+export interface WorkQueueCheckpointEvent {
+  readonly protocol: typeof OMEGA_WORK_QUEUE_EVENT_PROTOCOL;
+  readonly seq: number;
+  readonly type: "checkpoint";
+  readonly at: number;
+  readonly streamId?: string;
+  readonly items: readonly WorkQueueItem[];
+  /** Recent lease tokens needed to distinguish stale from unknown after compaction. */
+  readonly recentLeaseIds?: readonly string[];
+  /** Scheduler state retained so a restart after compaction makes the same choice. */
+  readonly fairness?: readonly { readonly tenant: string; readonly count: number; readonly lastServedAt: number }[];
+}
+
+/** What a log holds: mutations, and the checkpoints that replace settled history. */
+export type WorkQueueLogEvent = WorkQueueEvent | WorkQueueCheckpointEvent;
 
 /**
  * Structural guard used on rehydration. Torn (unparseable) lines are already skipped by
  * `readJsonlSync`; a line that PARSES but is not one of our events means the file is corrupt
  * or foreign, and the queue must refuse to boot on it (fail-closed) rather than guess.
  */
-export function isWorkQueueEvent(value: unknown): value is WorkQueueEvent {
+export function isWorkQueueEvent(value: unknown): value is WorkQueueLogEvent {
   if (typeof value !== "object" || value === null) {
     return false;
   }
-  const event = value as Partial<WorkQueueEvent>;
+  const event = value as Partial<WorkQueueEvent> & Partial<WorkQueueCheckpointEvent>;
+  if (
+    event.protocol !== OMEGA_WORK_QUEUE_EVENT_PROTOCOL ||
+    typeof event.seq !== "number" ||
+    !Number.isInteger(event.seq) ||
+    event.seq < 0 ||
+    typeof event.type !== "string" ||
+    typeof event.at !== "number" ||
+    !Number.isFinite(event.at)
+  ) {
+    return false;
+  }
+  if (event.type === "checkpoint") {
+    return Array.isArray(event.items) && event.items.every(isWorkQueueItemSnapshot);
+  }
   return (
-    event.protocol === OMEGA_WORK_QUEUE_EVENT_PROTOCOL &&
-    typeof event.seq === "number" &&
-    Number.isInteger(event.seq) &&
-    event.seq >= 0 &&
-    typeof event.type === "string" &&
-    typeof event.at === "number" &&
     typeof event.itemId === "string" &&
     typeof event.item === "object" &&
     event.item !== null &&
-    typeof event.item.id === "string" &&
-    typeof event.item.idempotencyKey === "string" &&
-    typeof event.item.state === "string"
+    isWorkQueueItemSnapshot(event.item)
+  );
+}
+
+function isWorkQueueItemSnapshot(value: unknown): value is WorkQueueItem {
+  if (typeof value !== "object" || value === null) return false;
+  const item = value as Partial<WorkQueueItem>;
+  return (
+    typeof item.id === "string" &&
+    typeof item.idempotencyKey === "string" &&
+    typeof item.kind === "string" &&
+    typeof item.state === "string" &&
+    typeof item.attempts === "number" &&
+    typeof item.maxAttempts === "number" &&
+    typeof item.enqueueAt === "number"
   );
 }

@@ -130,7 +130,7 @@ Three functions share the fan-out. Each takes one object.
 
 The tool's own arguments, which the model fills, are `items` (strings), `instruction`, and an optional `concurrency`.
 
-A wide sweep takes up to 100 items per call and runs up to 32 at once. Society fan-out runs as many lanes at once as its width, and admits 8 children per `delegate_to_society` call unless the host sets `admissionMaxChildren`. The terminal agent's society lanes take their width from `OMEGA_SOCIETY_FAN_OUT_CONCURRENCY`, 1 to 32 with a default of 4. For a larger batch of identical nodes, run a [workflow](workflows-execution.md#supersteps-fan-out-and-joins) with `maxConcurrency` set to the width you want.
+A wide sweep takes up to 100 items per call and runs up to 32 at once. Society fan-out runs as many lanes at once as its width, and admits 8 children per `delegate_to_society` call unless the host sets `admissionMaxChildren` (the terminal agent sets no limit). The terminal agent's society lanes take their width from `OMEGA_SOCIETY_FAN_OUT_CONCURRENCY`, 1 to 32 with a default of 4. For a larger batch of identical nodes, run a [workflow](workflows-execution.md#supersteps-fan-out-and-joins) with `maxConcurrency` set to the width you want.
 
 <details><summary>Source</summary>
 
@@ -144,7 +144,7 @@ A wide sweep takes up to 100 items per call and runs up to 32 at once. Society f
 
 <!-- include: examples/docs/gaps/gap-work/wide-research/tool.ts#L6-L32 -->
 ```ts
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const provider = createProviderFromModel(model);
   const wideResearch = createWideResearchTool({
     provider, // (1)
@@ -220,7 +220,7 @@ export async function main(capture: Capture = fetchPage) {
     `risky actions ${spec.approvalPolicy.riskyActions}, budget $${budget}`);
 
   // (2) Wide research: one model call per company, the file's body as the duty.
-  const model = process.env.OMEGA_LIVE_MODEL ?? definition.model ?? "openai:gpt-4o-mini";
+  const model = process.env.OMEGA_LIVE_MODEL ?? definition.model ?? "openai:gpt-6-luna";
   const worker = createModelWideResearchWorker({
     provider: createProviderFromModel(model),
     agent: { id: definition.name, name: definition.name, instructions: "", model },

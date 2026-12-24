@@ -15,9 +15,9 @@ const TASK_DIR = fileURLToPath(new URL("../fixtures/invoice-task/", import.meta.
 export async function main() {
   const task = await loadTerminalBenchTask(TASK_DIR);
   const cases: Record<string, TerminalBenchAgentOptions> = {
-    "model only": { model: "openai:gpt-4o-mini" }, // (1)
+    "model only": { model: "openai:gpt-6-luna" }, // (1)
     "all options": {
-      model: "openai:gpt-4o-mini", id: "desk-agent", name: "Desk agent", // (2)
+      model: "openai:gpt-6-luna", id: "desk-agent", name: "Desk agent", // (2)
       sandboxRoot: "/tmp/invoice-work", timeoutMs: 30_000, maxRepairIterations: 2 // (3)
     }
   };

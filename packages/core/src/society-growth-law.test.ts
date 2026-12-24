@@ -157,6 +157,43 @@ describe("grow-on-struggle (the law wired into runSocietyTree)", () => {
     expect(result.metrics.maxDepthReached).toBeLessThanOrEqual(2);
   }, 15000);
 
+  it("a helper that brought nothing back grows no helper of its own, however much depth is left", async () => {
+    const plans: number[] = [];
+    const grew = async (depth: number): Promise<number> => {
+      const traceSink: Array<{ kind: SocietyTreeEventKind; nodeId: string; metadata?: JsonObject }> = [];
+      let seq = 0;
+      const provider = createMockDecompositionProvider([
+        { id: "subtask-1", objective: "do the hard thing", role: "implement", dependsOn: [], successCriterion: "done" },
+      ]);
+      let planned = 0;
+      const result = await runSocietyTree(
+        { goal: "Solve a hard task", successCriteria: ["solution produced"], budget: { steps: 4, depthRemaining: depth }, authorityScope: ["solve"] },
+        [{ id: "a", name: "A", capabilities: "implement" }],
+        { quorum: 1, tenantId: "t", societyId: "nothing-back" },
+        {
+          clock: () => 1_700_000_000_000,
+          nowIso: () => "2026-06-17T00:00:00.000Z",
+          idGen: () => `n-${(seq += 1)}`,
+          maxDepth: depth,
+          traceSink,
+          runtimeOptions: {
+            emergenceProvider: createMockEmergenceProvider(),
+            decompositionProvider: { ...provider, decompose: async (...args: Parameters<typeof provider.decompose>) => { planned += 1; return provider.decompose(...args); } },
+            workerExecutor: async () => "",
+            maxPeerRounds: 0,
+            termination: { maxWallClockMs: 60_000, maxRounds: 1, maxMessages: 10, maxStallRounds: 1 },
+          },
+        }
+      );
+      plans.push(planned);
+      return result.metrics.totalNodes;
+    };
+    const shallow = await grew(2);
+    expect(shallow).toBeGreaterThanOrEqual(2); // it still asks for help once
+    expect(await grew(200)).toBe(shallow);
+    expect(plans[1]).toBe(plans[0]);
+  }, 15000);
+
   it("confident-wrong fix: a COMPLETED-but-unverified node STILL grows a verifier (correctness-driven)", async () => {
     // The exact extract-elf failure: the worker produces output → runSociety says 'completed' → the
     // society would declare a WRONG answer done and never grow. With an injected verifyNode that judges

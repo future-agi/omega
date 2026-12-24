@@ -73,7 +73,7 @@ export const myAgent: AgentRunner = async (task) => {
     {
       name: "Bench agent",
       instructions: "Do the task. Read files with read_file. Reply with only the answer.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [readFile]
     },
     task.goal,
@@ -132,7 +132,7 @@ export async function bench(name: string, agent: AgentRunner, root: string) {
   const run = await runBench(createSmokeAdapter(), agent, {
     benchId: "smoke",
     profileId: name,
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     outDir // (1)
   });
   const scored = await scoreRun(run);

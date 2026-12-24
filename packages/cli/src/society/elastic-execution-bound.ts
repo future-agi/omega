@@ -14,7 +14,7 @@ export function createElasticExecutionBound(caller: AbortSignal | undefined, dur
   if (!Number.isFinite(durationMs) || durationMs < 0) throw new RangeError("Elastic deadline must be a finite non-negative duration.");
   const controller = new AbortController();
   const startedAt = Date.now();
-  const deadlineAt = startedAt + durationMs;
+  let deadlineAt = startedAt + durationMs;
   let reason: "deadline" | "aborted" | "tool_budget_exhausted" | "spend_budget" | "provider_refusal" | "members_unable" | undefined;
   /** `detail` names the session budget a `spend_budget` stop reached (`session token budget`), or what a
    *  `provider_refusal` or `members_unable` stop found. */
@@ -30,13 +30,20 @@ export function createElasticExecutionBound(caller: AbortSignal | undefined, dur
   caller?.addEventListener("abort", onCallerAbort, { once: true });
   if (caller?.aborted) onCallerAbort();
   if (durationMs === 0) stop("deadline");
-  const timer = setTimeout(() => stop("deadline"), Math.min(durationMs, 2_147_483_647));
+  let timer = setTimeout(() => stop("deadline"), Math.min(durationMs, 2_147_483_647));
   const check = () => {
     if (Date.now() >= deadlineAt) stop("deadline");
     controller.signal.throwIfAborted();
   };
   return {
-    startedAt, deadlineAt, signal: controller.signal, stop, check,
+    startedAt, get deadlineAt() { return deadlineAt; }, signal: controller.signal, stop, check,
+    /** Sets the deadline again: a plan says how much time its work needs. */
+    setDeadline(at: number) {
+      if (reason !== undefined) return;
+      deadlineAt = at;
+      clearTimeout(timer);
+      timer = setTimeout(() => stop("deadline"), Math.min(at - Date.now(), 2_147_483_647));
+    },
     reason: () => reason,
     async run<T>(operation: (signal: AbortSignal) => Promise<T>): Promise<T> {
       check();

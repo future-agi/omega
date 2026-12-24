@@ -25,7 +25,7 @@ Search the project for these names and list every entry point that runs an agent
 | LangChain.js | Omega | Read |
 | --- | --- | --- |
 | `createAgent({ model, tools, systemPrompt })` | an agent object `{ name, instructions, model, tools }`, run with `runAgent` or registered with `createOmega` | [omega-core](../omega-core/SKILL.md#pick-one-way-to-run-an-agent) |
-| `model: "openai:gpt-4o-mini"` | the same `vendor:model` string | [providers](../omega-core/references/providers.md) |
+| `model: "openai:gpt-6-luna"` | the same `vendor:model` string | [providers](../omega-core/references/providers.md) |
 | `tool(fn, { name, description, schema })` with Zod | `tool({ name, description, inputSchema, execute })`. Omega takes JSON Schema or its shorthand `{ city: "string" }`, not Zod: convert each schema | [Defining a tool](../../docs/public-docs/components/tools.md) |
 | `agent.invoke({ messages })` | `runAgent(agent, input)` or `app.run(input)`; the answer is `result.content` | [cookbook 01](../../examples/cookbook/01-first-agent/README.md) |
 | `agent.stream` / `streamEvents` | `runAgent(agent, input, { run: { onModelStreamEvent } })` | [cookbook 06](../../examples/cookbook/06-streaming-agent/README.md) |
@@ -61,7 +61,7 @@ export async function main() {
     {
       name: "Weather assistant",
       instructions: "Call get_weather before you answer, then reply in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [getWeather]
     },
     "What is the weather in Lisbon?",

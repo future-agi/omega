@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/integrations/tools/web-search.md": {
       "examples/docs/integrations/tools/it2/web-search/live/recording.ts:37-65": [{ "text": "export function recordingFetch(exchanges: RecordedExchange[]): SearchFetch {", "sha": "5e0a0acb0e18" }],
-      "packages/core/src/web-research.ts:1114-1214": [{ "text": "const WEB_SEARCH_INPUT_SCHEMA: JsonObject = {", "sha": "9425eec83ca9" }],
+      "packages/core/src/web-research.ts:1114-1214": [{ "text": "const WEB_SEARCH_INPUT_SCHEMA: JsonObject = {", "sha": "e7e20019582e" }],
       "packages/core/src/web-research.ts:1171-1182": [{ "text": "annotations: withBuiltInToolIdentity(\"web_search\", {", "sha": "9b2d6c412a10" }],
       "packages/core/src/web-research.ts:1183-1212": [{ "text": "async execute(input: JsonObject): Promise<JsonValue> {", "sha": "4531657a3958" }],
       "packages/core/src/web-research.ts:1189-1211": [{ "text": "try {", "sha": "b1afa47aa480" }],

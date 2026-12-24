@@ -54,7 +54,7 @@ test("smallest: the replay rebuilds a completed and an interrupted turn; diagnos
     result.replay.timeline.filter((e) => JSON.stringify(e.data).includes("ships")).map((e) => e.kind)
   );
   assert.deepEqual([...withAnswerWords], ["realtime.response.delta"], "the answer's words are only in the delta events");
-  assert.equal(SMALLEST_MODEL, "openai:gpt-4o-mini");
+  assert.equal(SMALLEST_MODEL, "openai:gpt-6-luna");
   assert.equal(typeof smallest, "function");
 });
 
@@ -89,7 +89,7 @@ test("portable: loopback, WebSocket and a fresh session produce one semantic tra
   assert.equal(requests.length, 3, "one model call per run");
   assert.ok(requests.every((r) => r.view.messages.at(-1)!.text === "Where is order 88?"));
   assert.ok(result.cases[2]!.evidenceRefs.some((ref) => ref.startsWith("realtime-driver:")), "the adapter's driver ran the third case");
-  assert.equal(MODEL, "openai:gpt-4o-mini");
+  assert.equal(MODEL, "openai:gpt-6-luna");
   assert.equal(typeof answerOn, "function");
   assert.equal(typeof portable, "function");
 });
@@ -158,7 +158,7 @@ test("driver steps: the adapter's driver runs a scripted session per case and re
   ]);
   assert.equal(requests.length, 2, "one model call per case: the driver runs a fresh session each time");
   assert.equal(result.cases[1]!.metadata?.transportFamily, "continuous_duplex");
-  assert.equal(STEPS_MODEL, "openai:gpt-4o-mini");
+  assert.equal(STEPS_MODEL, "openai:gpt-6-luna");
   assert.equal(typeof driverSteps, "function");
 });
 

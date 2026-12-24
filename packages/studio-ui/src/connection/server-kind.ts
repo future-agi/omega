@@ -14,10 +14,18 @@ export function serverFromHealth(status: number, body: unknown): StudioServerKin
   return typeof fields.status === "string" && typeof fields.worker === "string" ? "serve" : "dev";
 }
 
-/** The server behind the page at `baseUrl`, from its health answer; one that cannot be read is dev. */
-export async function readServer(baseUrl: string): Promise<StudioServerKind> {
+/** The words a server refused the request with, when it did. */
+function refusalOf(status: number, body: unknown): string | undefined {
+  if (status !== 401) return undefined;
+  const message = (body as { readonly error?: { readonly message?: unknown } } | null | undefined)?.error?.message;
+  return typeof message === "string" ? message : undefined;
+}
+
+/** The server behind the page at `baseUrl`, from its health answer, with the words of a refusal; one that cannot be read is dev. */
+export async function readServer(baseUrl: string): Promise<{ readonly server: StudioServerKind; readonly refusal?: string | undefined }> {
   try {
     const response = await fetch(`${baseUrl}/health`, { method: "GET", cache: "no-store" });
-    return serverFromHealth(response.status, await response.json().catch(() => undefined) as unknown);
-  } catch { return "dev"; }
+    const body = await response.json().catch(() => undefined) as unknown;
+    return { server: serverFromHealth(response.status, body), refusal: refusalOf(response.status, body) };
+  } catch { return { server: "dev" }; }
 }

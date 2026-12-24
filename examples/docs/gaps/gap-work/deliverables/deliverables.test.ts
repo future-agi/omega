@@ -50,7 +50,7 @@ test("smallest: a passthrough engine makes a content-addressed doc with no model
 export const ENGINE_EXPECTED = [
   "title:  From cron to durable runs",
   "blocks: heading, paragraph, heading, list, callout",
-  "model:  openai:gpt-4o-mini",
+  "model:  openai:gpt-6-luna",
   "export: from-cron-to-durable-runs.md, text/markdown; charset=utf-8",
   "# From cron to durable runs"
 ];

@@ -67,6 +67,29 @@ describe("chat exploration budget", () => {
     expect(budget.used).toBe(2);
   });
 
+  it("lets every repeated read of a script run, as 1.9.0 did", async () => {
+    // A script's turn has no budget in its run context (repeated-reads.test.ts runs such a chat).
+    const execute = vi.fn(() => ({ content: "ok" }));
+    const tool = withChatExplorationBudget([readTool(execute)])[0]!;
+    for (let i = 0; i < 16; i += 1)
+      expect(await tool.execute({ path: "a.ts" }, {} as ToolExecutionContext)).toEqual({
+        content: "ok",
+      });
+    expect(execute).toHaveBeenCalledTimes(16);
+  });
+
+  it("keeps its hint for the next new call when the limit is passed by a repeat", () => {
+    const budget = createChatExplorationBudget("read a.ts");
+    const read = (path: string) => budget.claim("file_read", { path });
+    for (let i = 0; i < budget.limit; i += 1)
+      expect(read(`file-${i}.ts`).hint, String(i)).toBeUndefined();
+    const repeat = read("file-0.ts");
+    expect([repeat.allowed, repeat.hint]).toEqual([true, undefined]);
+    expect(budget.used).toBe(budget.limit + 1);
+    expect(read("b.ts").hint).toContain("read and search calls so far this turn");
+    expect(read("c.ts").hint).toBeUndefined();
+  });
+
   it("pages through one large file without calling it a repeated route", () => {
     const budget = createChatExplorationBudget("read big.ts");
     for (const offset of [1, 201, 401]) {
@@ -188,15 +211,4 @@ describe("chat exploration budget", () => {
       expect(execute).toHaveBeenCalledTimes(6);
     },
   );
-
-  it("does not cap tools when a host does not provide a task budget", async () => {
-    const execute = vi.fn(() => ({ content: "ok" }));
-    const tool = withChatExplorationBudget([readTool(execute)])[0]!;
-
-    await tool.execute({ path: "a.ts" }, {} as ToolExecutionContext);
-    await tool.execute({ path: "a.ts" }, {} as ToolExecutionContext);
-    await tool.execute({ path: "a.ts" }, {} as ToolExecutionContext);
-
-    expect(execute).toHaveBeenCalledTimes(3);
-  });
 });

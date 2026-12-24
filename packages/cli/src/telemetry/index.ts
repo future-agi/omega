@@ -22,6 +22,7 @@ export {
 export {
   EXIT_REASONS,
   exitNoteOf,
+  exitReasonProperties,
   noteExitError,
   noteExitReason,
   takeExitNote,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ChatSentinel, costBudgetUncountedNotice, type ChatTurnSignal } from "./chat-sentinel.js";
 
-const UNKNOWN = "price unknown for this model";
+const UNKNOWN = "no list price known for some-model";
 const PLAN = "billed by your plan, not per token";
 const signal = (turn: number, cost: Partial<ChatTurnSignal> = {}): ChatTurnSignal =>
   ({ turn, actionSignature: "", progressed: true, tokens: 10, ...cost });

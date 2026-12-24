@@ -44,7 +44,7 @@ export async function main() {
   });
 
   const result = await runAgent(
-    { name: "Math", instructions: "Use the add tool.", model: "openai:gpt-4o-mini", tools: [add] },
+    { name: "Math", instructions: "Use the add tool.", model: "openai:gpt-6-luna", tools: [add] },
     "What is 27 + 15?"
   );
   console.log(result.content);

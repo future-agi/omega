@@ -273,7 +273,7 @@ export const agents: Record<string, DefineAgentOptions> = {
     id: "writer",
     name: "Writer",
     instructions: "Write the requested release text in Markdown.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: []
   }
 };

@@ -26,9 +26,9 @@ test("both appended parts go to the model as one turn; the events rebuild the tu
 });
 
 test("the default runtime has no model provider, so a commit fails and is recorded as failed", async () => {
-  const session = new OmegaRealtimeSession({ agent: { id: "a", name: "A", instructions: "x", model: "openai:gpt-4o-mini" } });
+  const session = new OmegaRealtimeSession({ agent: { id: "a", name: "A", instructions: "x", model: "openai:gpt-6-luna" } });
   await session.appendInput("hi");
-  await assert.rejects(session.commitTurn(), /No provider is registered for model 'openai:gpt-4o-mini'/);
+  await assert.rejects(session.commitTurn(), /No provider is registered for model 'openai:gpt-6-luna'/);
   assert.equal((await session.events()).at(-1)!.kind, "realtime.response.failed");
   assert.equal(session.status, "active");
 });

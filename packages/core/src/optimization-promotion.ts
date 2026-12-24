@@ -89,7 +89,10 @@ export interface OptimizerPromotionResult {
    * candidate beat baseline under constraints AND passed the release readiness gate.
    */
   readonly promotedRelease?: AgentReleaseRecord;
-  /** Decision id minted by `promotionGate`, when promoted through a promotion kernel gate. */
+  /**
+   * Decision id minted by the supplied `promotionGate`. Without a gate, the caller's own
+   * `metadata.promotionDecisionId`, unchanged: that is not proof that a gate decided anything.
+   */
   readonly promotionDecisionId?: string;
   /** Why a candidate was not promoted (no proven winner, or the gate refused). */
   readonly reason?: string;
@@ -176,6 +179,8 @@ export function promoteOptimizerWinnerToRelease(
       ...(options.reason !== undefined ? { reason: options.reason } : {}),
       ...(options.promotionGate !== undefined ? { promotionGate: options.promotionGate } : {})
     });
+    // With a gate, createPromotedAgentReleaseRecord has overwritten this field with the gate's decision id.
+    // Without one it still holds whatever the caller put there, and is returned as it is.
     const rawDecisionId = promotedRelease.metadata !== undefined ? ownField(promotedRelease.metadata, "promotionDecisionId") : undefined;
     const decisionId = typeof rawDecisionId === "string" ? rawDecisionId : undefined;
     return {

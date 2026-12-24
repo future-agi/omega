@@ -69,8 +69,8 @@ function valueAfter(args: readonly string[], flag: string): string | undefined {
   return undefined;
 }
 
-function defaultSleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+function defaultSleep(ms: number, signal: AbortSignal): Promise<void> {
+  return pause(ms, signal);
 }
 
 function resolveGatewayUrlFromArgs(args: readonly string[], env: NodeJS.ProcessEnv): string {
@@ -210,11 +210,12 @@ export async function gatewayLoginCommand(args: readonly string[], io: GatewayCl
   }
 
   // Device-code login flow
+  const interrupt = interruptibleWait();
+  const send = io.fetchImpl ?? fetch;
+  const fetchImpl = ((input: Parameters<typeof fetch>[0], init?: RequestInit) =>
+    send(input, { ...init, signal: interrupt.signal })) as typeof fetch;
   try {
-    const started = await startGatewayDeviceAuth({
-      gatewayUrl,
-      ...(io.fetchImpl !== undefined ? { fetchImpl: io.fetchImpl } : {})
-    });
+    const started = await startGatewayDeviceAuth({ gatewayUrl, fetchImpl });
 
     if (!json) {
       writeOut(
@@ -247,14 +248,12 @@ export async function gatewayLoginCommand(args: readonly string[], io: GatewayCl
     const timeoutMsRaw = Number(valueAfter(args, "--timeout-ms") ?? started.expiresIn * 1000);
     const timeoutMs = Number.isFinite(timeoutMsRaw) && timeoutMsRaw > 0 ? timeoutMsRaw : 600_000;
     const deadline = Date.now() + timeoutMs;
-    const sleepFn = io.sleep ?? defaultSleep;
+    const sleepFn = io.sleep ?? ((ms: number) => defaultSleep(ms, interrupt.signal));
 
     while (Date.now() < deadline) {
-      const polled = await pollGatewayDeviceAuth({
-        gatewayUrl,
-        deviceCode: started.deviceCode,
-        ...(io.fetchImpl !== undefined ? { fetchImpl: io.fetchImpl } : {})
-      });
+      interrupt.signal.throwIfAborted();
+      const polled = await pollGatewayDeviceAuth({ gatewayUrl, deviceCode: started.deviceCode, fetchImpl });
+      interrupt.signal.throwIfAborted();
       if (polled.status === "approved") {
         const monthlyQuota = gatewayMonthlyQuota(polled.monthlyLimitUsd, polled.monthlySpendUsd, polled.monthlyLimitSource);
         const authPath = saveGatewayAuth(
@@ -308,10 +307,17 @@ export async function gatewayLoginCommand(args: readonly string[], io: GatewayCl
     else writeErr(io, `${msg}\n`);
     return 1;
   } catch (error) {
+    if (interrupt.signal.aborted) {
+      const line = "Login cancelled; nothing was stored.";
+      writeOut(io, json ? `${JSON.stringify({ ok: false, error: line })}\n` : `${line}\n`);
+      return 130;
+    }
     const msg = error instanceof Error ? error.message : String(error);
     if (json) writeOut(io, `${JSON.stringify({ ok: false, error: msg })}\n`);
     else writeErr(io, `Login failed: ${msg}\n`);
     return 1;
+  } finally {
+    interrupt.release();
   }
 }
 
@@ -779,4 +785,7 @@ export async function runCliLogoutCommand(args: readonly string[], io: GatewayCl
   }
   return await gatewayLogoutCommand(args, io);
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { interruptibleWait, pause } from "./connect/wait-interrupt.js";
 import { keyStores, noteSavedProfileHome, savedKeyStore, savedProfileHomes } from "./chat/key-stores.js"; // appended so no line above moves

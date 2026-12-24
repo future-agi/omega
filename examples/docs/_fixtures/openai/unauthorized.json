@@ -1,11 +1,11 @@
 {
-  "description": "openai:gpt-4o-mini: the API rejects the key with 401, the body OpenAI sends for a wrong or missing key.",
+  "description": "openai:gpt-6-luna: the API rejects the key with 401, the body OpenAI sends for a wrong or missing key.",
   "exchanges": [
     {
       "request": {
         "method": "POST",
         "url": "https://api.openai.com/v1/responses",
-        "expect": { "model": "gpt-4o-mini" }
+        "expect": { "model": "gpt-6-luna" }
       },
       "response": {
         "status": 401,

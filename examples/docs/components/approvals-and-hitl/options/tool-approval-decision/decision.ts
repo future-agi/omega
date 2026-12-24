@@ -32,7 +32,7 @@ export async function main(approveTool: ToolApprovalHandler = reviewer) {
     {
       name: "Mailer",
       instructions: "Send the emails you are asked to.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [sendEmail]
     },
     "Email ada@example.com and bob@elsewhere.test.",

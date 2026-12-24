@@ -134,7 +134,7 @@ export async function main() {
   const sam = agent({
     name: "Sam",
     instructions: "Answer in one sentence.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [],
     memory: { enabled: true, scopes: ["session"], sharedBlockIds: [human.id, persona.id] } // (4)
   });
@@ -159,7 +159,7 @@ A block's content longer than its `limit` is cut to that many characters, not re
 
 <details><summary>Source</summary>
 
-The block fields, and content cut to `limit`: `packages/memory/src/stores/memory.ts:1067-1074`. Blocks are rendered before recalled records: `packages/memory/src/stores/memory.ts:4243-4269`.
+The block fields, and content cut to `limit`: `packages/memory/src/stores/memory.ts:1070-1077`. Blocks are rendered before recalled records: `packages/memory/src/stores/memory.ts:4246-4272`.
 
 </details>
 

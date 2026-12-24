@@ -182,7 +182,7 @@ run_python -> {"exitCode":0,"stdout":"1 4 9 16 25\n","stderr":""}
 answer: The program printed 1 4 9 16 25.
 ```
 
-That run uses a scripted model and a fake Daytona server. With `OPENAI_API_KEY` and `DAYTONA_API_KEY` set, `daytona-agent.ts` runs it on `openai:gpt-4o-mini` and a real machine.
+That run uses a scripted model and a fake Daytona server. With `OPENAI_API_KEY` and `DAYTONA_API_KEY` set, `daytona-agent.ts` runs it on `openai:gpt-6-luna` and a real machine.
 
 <details><summary>Source</summary>
 

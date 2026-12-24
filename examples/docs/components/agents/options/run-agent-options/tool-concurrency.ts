@@ -22,7 +22,7 @@ export async function main(toolConcurrency?: number, perAgent?: number) {
   const stock = agent({
     name: "Stock",
     instructions: "Check every warehouse.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [checkStock]
   });
   const options = toolConcurrency !== undefined ? { toolConcurrency } : {}; // (2)

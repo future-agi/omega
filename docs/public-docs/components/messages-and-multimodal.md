@@ -39,7 +39,7 @@ Give `runAgent` a list of content parts instead of a string to send an image wit
 ```ts
 import { runAgent } from "@omega/core";
 
-export async function main(model = "openai:gpt-4o-mini") {
+export async function main(model = "openai:gpt-6-luna") {
   const result = await runAgent(
     { name: "Receipt reader", instructions: "Answer from the image only.", model },
     [
@@ -116,7 +116,7 @@ A history that replays a finished tool call:
 ```ts
 import { runAgent, type Message } from "@omega/core";
 
-export async function main(model = "openai:gpt-4o-mini") {
+export async function main(model = "openai:gpt-6-luna") {
   const history: Message[] = [
     { role: "user", content: "Where is order A-1001?", id: "m1", createdAt: "2026-09-24T09:00Z" },
     {
@@ -291,7 +291,7 @@ Each vendor route sends the roles in its own shape. Pass earlier turns in `histo
 ```ts
 import { runAgent, type Message } from "@omega/core";
 
-export async function main(model = "openai:gpt-4o-mini") {
+export async function main(model = "openai:gpt-6-luna") {
   const history: Message[] = [
     { role: "developer", content: "The customer is on the Pro plan." }, // (1)
     { role: "user", content: "My export failed." },
@@ -356,7 +356,7 @@ const lookUpOrder = tool({
 const support = {
   name: "Support",
   instructions: "Look up orders and answer briefly.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [lookUpOrder]
 };
 
@@ -412,7 +412,7 @@ node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/comp
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/messages-and-multimodal/wire-parts.ts -->
 ```text
-openai:gpt-4o-mini
+openai:gpt-6-luna
   image url, detail high  input_image image_url=https://example.com/c.png detail=high
   image data              input_image image_url=data:image/png;base6...
   file data               input_file filename=file.pdf file_data=data:application/pdf...
@@ -589,13 +589,13 @@ const vision = (imageDetailPolicy?: "standard" | "original") =>
   });
 
 export const ROUTES: readonly (readonly [string, () => ModelProvider | string])[] = [
-  ["openai:gpt-4o-mini", () => "openai:gpt-4o-mini"],
+  ["openai:gpt-6-luna", () => "openai:gpt-6-luna"],
   [
     "structuredResponsesModel, supportsOriginalImageDetail: true",
     () => structuredResponsesModel({
       id: "responses",
       baseUrl: "https://api.openai.com/v1",
-      model: "gpt-4o-mini",
+      model: "gpt-6-luna",
       supportsOriginalImageDetail: true
     })
   ],
@@ -614,7 +614,7 @@ node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/comp
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/messages-and-multimodal/image-detail.ts -->
 ```text
 imageDetail:                                                  (unset)   high      original
-openai:gpt-4o-mini                                            none      high      auto
+openai:gpt-6-luna                                             none      high      original
 structuredResponsesModel, supportsOriginalImageDetail: true   none      high      original
 chatCompletionsModel                                          none      none      none
 chatCompletionsModel, imageDetailPolicy: "standard"           none      high      auto
@@ -654,7 +654,7 @@ export const viewChart = tool({
   }
 });
 
-export async function main(model = "openai:gpt-4o-mini") {
+export async function main(model = "openai:gpt-6-luna") {
   const result = await runAgent(
     { name: "Analyst", instructions: "Look at the chart, then answer.", model, tools: [viewChart] },
     "Did sales go up today?"

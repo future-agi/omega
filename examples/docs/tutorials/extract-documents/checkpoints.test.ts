@@ -266,7 +266,7 @@ test("step 5: a file with no extraction scores every one of its fields as a miss
 });
 
 test("the stand-in model has no reply for a document it does not know", () => {
-  assert.throws(() => standIn({ wire: "responses", model: "gpt-4o-mini", stream: true, system: "", tools: [], messages: [{ role: "user", text: "Invoice X-1" }], toolResults: [] }),
+  assert.throws(() => standIn({ wire: "responses", model: "gpt-6-luna", stream: true, system: "", tools: [], messages: [{ role: "user", text: "Invoice X-1" }], toolResults: [] }),
     /no reply for: Invoice X-1/);
 });
 

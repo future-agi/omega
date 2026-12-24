@@ -33,7 +33,7 @@ async function run(escalateRotSeverity?: ContextRotDisposition) {
   });
   const trace = new InMemoryTraceSink();
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     trace,
     contextManager,
     rotDetector: createContextRotDetector({ // (3)
@@ -43,7 +43,7 @@ async function run(escalateRotSeverity?: ContextRotDisposition) {
       agent({
         name: "Searcher",
         instructions: "Search the report, then answer.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: [search]
       })
     ]

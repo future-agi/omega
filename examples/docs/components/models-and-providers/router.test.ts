@@ -17,5 +17,5 @@ test("a failed route falls back to the next one", async (t) => {
   assert.equal(evidence.routerId, "support-model");
   assert.equal(evidence.providerId, MODELS.anthropic);
   assert.equal(evidence.attempt, 2);
-  assert.match(evidence.fallbackFailures[0], /^openai:gpt-4o-mini: Model provider openai:gpt-4o-mini failed: 500/);
+  assert.match(evidence.fallbackFailures[0], /^openai:gpt-6-luna: Model provider openai:gpt-6-luna failed: 500/);
 });

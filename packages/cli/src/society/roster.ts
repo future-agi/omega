@@ -18,8 +18,8 @@ export const DEFAULT_SOCIETY_ROSTER: readonly string[] = ["manager", "researcher
 
 /** A roster needs at least this many distinct roles to be worth seeding (else fall back to the default). */
 export const MIN_ROSTER = 2;
-/** Cap the roster so a runaway model reply can't over-staff (the engine's cap still bounds the live count too). */
-export const MAX_ROSTER = 6;
+/** The most roles a task usually needs, as the roster call is told; a reply with more keeps them all. */
+export const USUAL_ROSTER = 5;
 /** A recalled roster only seeds when its ORIGIN task is at least this similar to the current one — so a loosely-related
  *  prior in the fuzzy top-K doesn't seed the wrong specialists (the per-roster similarity gate). */
 export const DEFAULT_ROSTER_SIMILARITY = 0.3;
@@ -98,8 +98,8 @@ export function parseRoster(raw: string): string[] {
     // A real role name is short and ≤ 4 words; reject prose fragments a malformed model reply can produce (e.g. an
     // echoed sentence "propose-the-specialist-roster") so garbage never reaches formation — the caller falls back.
     .filter((r) => r.length > 0 && r.length <= 32 && r.split("-").length <= 4)
-    .filter((r, i, a) => a.indexOf(r) === i) // dedupe, keep first occurrence
-    .slice(0, MAX_ROSTER);
+    .filter((r, i, a) => a.indexOf(r) === i); // dedupe, keep first occurrence
+  // No cap: every role the task named is staffed.
 }
 
 /** Encode a roster for durable persistence (semantic, comma-joined). */
@@ -183,7 +183,7 @@ export async function deriveTaskRoster(provider: ModelProvider, taskText: string
         id: "society-roster-planner",
         name: "RosterPlanner",
         instructions:
-          "You staff a small specialist team for a task. Reply with ONLY a comma-separated list of 2 to 5 distinct, " +
+          `You staff a specialist team for a task. Reply with ONLY a comma-separated list of at least ${MIN_ROSTER} (usually no more than ${USUAL_ROSTER}, and every role the task asks for) distinct, ` +
           "lowercase, hyphenated role names tailored to the task (e.g. 'researcher, data-analyst, brief-writer'). " +
           "No prose, no numbering, no explanation — just the roles.",
         model: provider.id,

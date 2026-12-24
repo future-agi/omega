@@ -18,7 +18,7 @@
       "release/version-policy.json:46-50": [{ "text": "\"deprecation\": {", "sha": "6f958cb52fc5" }],
       "release/version-policy.json:51-54": [{ "text": "\"securityFixes\": {", "sha": "6281a0eaf60a" }],
       "scripts/check-contract-drift.mjs:1-27": [{ "text": "/**", "sha": "1df7560e9aab" }],
-      "scripts/ci/publish/guard.mjs:64-107": [{ "text": "/**", "sha": "bde7c8d8d04a" }],
+      "scripts/ci/publish/guard.mjs:66-109": [{ "text": "/**", "sha": "bde7c8d8d04a" }],
       "scripts/docs/cli-experimental-families.json:1-13": [{ "text": "{", "sha": "7eb5caca9e88" }],
       "scripts/docs/gates/changelog-currency.mjs:1-24": [{ "text": "/**", "sha": "0d56bf9fdc91" }],
       "scripts/version-policy/api-reports.mjs:2-20": [{ "text": "/**", "sha": "913de516b8d7" }],

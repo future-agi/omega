@@ -160,7 +160,7 @@ Run it on one file with `app.runJson`:
 <!-- include: examples/docs/tutorials/extract-documents/01-one-invoice.ts#L80-L88 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   file = join(DOCUMENTS, "acme-inv-2041.txt")
 ) {
   const app = createExtractor(provider);
@@ -353,7 +353,7 @@ export function toCsv(results: readonly Extracted[]): string {
 }
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   folder = DOCUMENTS,
   table = ".omega/extract-documents/invoices.csv"
 ) {
@@ -424,7 +424,7 @@ export const textAndScans: DocumentReader = {
 ```
 
 <!-- annotations -->
-1. The file's bytes, base64-encoded. The model must take images, as `openai:gpt-4o-mini` does.
+1. The file's bytes, base64-encoded. The model must take images, as `openai:gpt-6-luna` does.
 2. An image part. Each vendor's route sends it in that vendor's own format.
 
 Pass the reader to `extractFolder`. Nothing else changes, and the repair turn of step 2 works on scans too; it sends the image again, with the rest of the conversation:
@@ -432,7 +432,7 @@ Pass the reader to `extractFolder`. Nothing else changes, and the repair turn of
 <!-- include: examples/docs/tutorials/extract-documents/04-scanned-invoices.ts#L28-L40 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   folder = DOCUMENTS
 ) {
   const app = createExtractor(provider);
@@ -510,7 +510,7 @@ export const BAR = 1; // (1)
 export const DATE_RULE = "Read a date such as 03/04/2026 day first unless the vendor is in the US.";
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   instructions = INSTRUCTIONS,
   folder = DOCUMENTS
 ) {
@@ -665,7 +665,7 @@ export const dueDateOutput = jsonObjectOutput<CheckedInvoice & { readonly dueDat
 );
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   file = join(DOCUMENTS, "acme-inv-2041.txt")
 ) {
   const app = createExtractor(provider);
