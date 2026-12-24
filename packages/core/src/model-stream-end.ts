@@ -6,10 +6,13 @@
  * read on for at most one second after it, for what some servers send late (usage in an event of its own, `[DONE]`),
  * and then close the connection. A stream that has not sent its end event is read as before, for as long as it takes.
  *
- * `response.completed` and `message_stop` are such end events. A Chat Completions `finish_reason` and a Gemini
- * `finishReason` alone are not: some servers send one with the first of several tool calls, with every piece of text,
- * ahead of a tool call, or on an empty first chunk while the model still thinks. {@link ChatAnswerEnd} and
- * {@link GeminiAnswerEnd} say when one of them can be believed.
+ * `response.completed` and `message_stop` are such end events. When another response, message or output item follows one
+ * within that second, the answer goes on to its next end event: a gateway that runs tools itself, as the LiteLLM proxy
+ * does with MCP servers, sends each round of the model with an end event of its own.
+ *
+ * A Chat Completions `finish_reason` and a Gemini `finishReason` alone are not: some servers send one with the first of
+ * several tool calls, with every piece of text, ahead of a tool call, or on an empty first chunk while the model still
+ * thinks. {@link ChatAnswerEnd} and {@link GeminiAnswerEnd} say when one of them can be believed.
  */
 import { readServerSentEventData, type SseStreamContext } from "./models.js";
 import { isJsonObject } from "./native-provider-support.js";
@@ -103,6 +106,8 @@ function answerBody(body: ReadableStream<Uint8Array>, ended: () => AnswerEnded) 
     cutOff: () => cutOff,
     eventTaken: () => {
       lastEvent = performance.now();
+      // The end of a further round may come in the same read as its beginning: it has a second of its own.
+      if (ended() !== true) wholeSince = undefined;
     },
   };
 }

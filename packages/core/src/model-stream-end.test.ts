@@ -469,6 +469,144 @@ describe.concurrent("a finished answer does not wait for the server to close", {
   });
 });
 
+describe.concurrent("an answer that goes on after its end event is read to its next one", {
+  timeout: 20_000,
+}, () => {
+  const mcpCall = { type: "mcp_call", id: "mcp_1", server_label: "demo", name: "echo" };
+  const created = sse({ type: "response.created", response: { id: "resp-2", model: "m" } });
+  const secondResponse =
+    sse({
+      type: "response.output_text.delta",
+      item_id: "i2",
+      output_index: 0,
+      content_index: 0,
+      delta: " And more.",
+    }) +
+    sse({
+      type: "response.output_item.done",
+      output_index: 1,
+      item: {
+        type: "function_call",
+        id: "fc2",
+        call_id: "call_2",
+        name: "lookup",
+        arguments: '{"q":2}',
+      },
+    }) +
+    responsesEnd({ ...responsesUsage, input_tokens: 300 });
+  const secondMessage = [
+    { type: "content_block_start", index: 2, content_block: { type: "text", text: "" } },
+    { type: "content_block_delta", index: 2, delta: { type: "text_delta", text: " And more." } },
+    {
+      type: "content_block_start",
+      index: 3,
+      content_block: { type: "tool_use", id: "call_2", name: "lookup", input: {} },
+    },
+    {
+      type: "content_block_delta",
+      index: 3,
+      delta: { type: "input_json_delta", partial_json: '{"q":2}' },
+    },
+    {
+      type: "message_delta",
+      delta: { stop_reason: "tool_use" },
+      usage: { ...anthropicUsage, input_tokens: 260 },
+    },
+    { type: "message_stop" },
+  ]
+    .map(sse)
+    .join("");
+  const chatPiece = (delta: object): string =>
+    sse(chat({ choices: [{ index: 0, delta, finish_reason: null }] }));
+  const secondCall = chatPiece({
+    tool_calls: [{ index: 1, id: "call_2", function: { name: "lookup", arguments: '{"q":2}' } }],
+  });
+  const secondChatEnd =
+    sse(chatEnd) + sse(chat({ choices: [], usage: { ...chatUsage, prompt_tokens: 300 } }));
+
+  /** The first event after the end event, and the rest of the answer. */
+  const rounds: readonly (readonly [string, Wire, string, string])[] = [
+    ["Responses: a new response", responses, created, secondResponse],
+    [
+      "Responses: a new output item",
+      responses,
+      sse({ type: "response.output_item.added", output_index: 2, item: mcpCall }),
+      created + secondResponse,
+    ],
+    [
+      "Responses: news of an output item",
+      responses,
+      sse({ type: "response.mcp_call.in_progress", output_index: 2, item_id: "mcp_1" }),
+      created + secondResponse,
+    ],
+    [
+      "Anthropic: a new message",
+      anthropic,
+      sse({ type: "message_start", message: { id: "msg-2", model: "m" } }),
+      secondMessage,
+    ],
+    [
+      "Chat Completions: more text",
+      completions,
+      chatPiece({ content: " And more." }),
+      secondCall + secondChatEnd,
+    ],
+    [
+      "Chat Completions: a further tool call",
+      completions,
+      secondCall,
+      chatPiece({ content: " And more." }) + secondChatEnd,
+    ],
+  ];
+
+  it.concurrent.each(rounds)(
+    "%s, and the rest more than a second later",
+    async (_name, wire, first, rest) => {
+      const [atOnce, paused] = await Promise.all([
+        read(wire, [wire.text, wire.end, first, rest]),
+        read(wire, [wire.text, wire.end, 300, first, 1_300, rest, HOLD]),
+      ]);
+      expect(paused.response).toMatchObject({
+        content: "Whole answer. And more.",
+        toolCalls: [
+          { id: "call_1", name: "lookup", arguments: { q: 1 } },
+          { id: "call_2", name: "lookup", arguments: { q: 2 } },
+        ],
+        usage: { inputTokens: 300 },
+      });
+      expect(all(paused.response)).toEqual(all(atOnce.response));
+      // The end event of the second round ends the wait like the first one would have.
+      expect(paused.ms).toBeLessThan(5_000);
+      expect(paused.cancelled).toBe(true);
+    },
+  );
+
+  it.concurrent.each([rounds[0]!, rounds[3]!])(
+    "%s that breaks off is a cut answer",
+    async (_name, wire, first) => {
+      await expect(read(wire, [wire.text, wire.end, first, 100, BREAK])).rejects.toMatchObject({
+        code: "MODEL_STREAM_INTERRUPTED",
+      });
+    },
+  );
+
+  it.concurrent("Responses: a second round that arrives in one piece has a second of its own", async () => {
+    const { response } = await read(responses, [
+      responses.text,
+      responses.end,
+      800,
+      created + secondResponse,
+      600,
+      sse({
+        type: "response.usage",
+        response: { usage: { ...responsesUsage, input_tokens: 700 } },
+      }),
+      HOLD,
+    ]);
+    expect(response.usage).toMatchObject({ inputTokens: 700 });
+  });
+});
+
 describe.concurrent("a finish reason that is not the end is not taken for it", {
   timeout: 20_000,
 }, () => {

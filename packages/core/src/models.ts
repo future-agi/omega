@@ -2982,7 +2982,7 @@ export class StructuredResponsesProvider implements ModelProvider {
     const state = new ResponsesStreamState(providerRequest);
     const responsesNameReverse = chatCompletionsToolNameMaps(providerRequest.tools, `responses:${this.id}`).reverse;
     // The answer is whole at `response.completed`, or at the output cap's `response.incomplete`: not when the server closes.
-    for await (const data of readAnswerEvents(response.body, signal, { providerId: this.id, api: "responses", expected: "response.completed" }, () => state.completed)) {
+    for await (const data of readAnswerEvents(response.body, signal, { providerId: this.id, api: "responses", expected: "response.completed" }, () => state.ended)) {
       if (data === "[DONE]") {
         if (!state.completed) {
           throw new ModelStreamInterruptedError(
@@ -4891,7 +4891,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
     }
     const state = new AnthropicMessagesStreamState(providerRequest);
     const { reverse: toolNameReverse, client: clientTools } = this.toolNameMaps(providerRequest.tools);
-    for await (const data of readAnswerEvents(response.body, signal, { providerId: this.id, api: "anthropic.messages", expected: "message_stop" }, () => state.stopped)) {
+    for await (const data of readAnswerEvents(response.body, signal, { providerId: this.id, api: "anthropic.messages", expected: "message_stop" }, () => state.ended)) {
       // Some gateways end the stream with a `[DONE]` of their own.
       if (data === "[DONE]" && state.stopped) break;
       const event = parseSseJson(data);
@@ -6464,6 +6464,7 @@ class AnthropicMessagesStreamState {
   private stopSequence: string | undefined;
   private stopDetails: unknown;
   stopped = false; // `message_stop` came
+  ended = false; // and no further message has begun since
 
   /** True once the stream sent `message_stop`, or a `message_delta` with its `stop_reason`. */
   get finished(): boolean {
@@ -6474,14 +6475,13 @@ class AnthropicMessagesStreamState {
     const type = typeof event.type === "string" ? event.type : "";
     const events: ModelStreamEvent[] = [];
     if (type === "message_stop") {
-      this.stopped = true;
+      this.stopped = this.ended = true;
       return events;
     }
     if (type === "message_start") {
+      this.ended = false;
       const message = isObject(event.message) ? event.message : undefined;
-      if (typeof message?.id === "string") {
-        this.messageId = message.id;
-      }
+      if (typeof message?.id === "string") this.messageId = message.id;
       if (typeof message?.model === "string") {
         this.model = message.model;
       }
@@ -9291,6 +9291,7 @@ class ResponsesStreamState {
   }
   usage: JsonObject | undefined;
   completed = false;
+  ended = false; // `completed`, and no further response or output item has come since
   private readonly functionCalls = new Map<string, PartialToolCall>();
   private readonly eventTypes = new Set<string>();
   private responseId: string | undefined;
@@ -9321,9 +9322,8 @@ class ResponsesStreamState {
 
   accept(event: JsonObject): ModelStreamEvent[] {
     const type = typeof event.type === "string" ? event.type : "";
-    if (type) {
-      this.eventTypes.add(type);
-    }
+    if (type) this.eventTypes.add(type);
+    if (type === "response.created" || isObject(event.item) || typeof event.item_id === "string") this.ended = false;
 
     const response = isObject(event.response) ? event.response : undefined;
     if (typeof response?.id === "string") {
@@ -9358,7 +9358,7 @@ class ResponsesStreamState {
           }
         ];
       }
-      this.completed = true;
+      this.completed = this.ended = true;
       const events: ModelStreamEvent[] = [];
       const output = Array.isArray(response?.output) ? response.output : [];
       if (output.length > 0) this.completedOutput = output;
@@ -9478,7 +9478,7 @@ class ResponsesStreamState {
       // The output cap cut the answer short. generate() returns the truncated text, so the stream does
       // too: the caller keeps what was written and the usage that was billed, and sees status
       // "incomplete" in the raw summary. Other incomplete reasons (content_filter) stay errors.
-      this.completed = true;
+      this.completed = this.ended = true;
       this.finishReason = "max_output_tokens";
       return [];
     }
