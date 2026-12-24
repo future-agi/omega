@@ -242,21 +242,8 @@ import {
   type DelegatedWorkAdapterRunCommandDeps,
   delegatedWorkAdapterSaveCommand
 } from "./delegated-work-adapter-command.js";
-import {
-  delegatedWorkFromSubagentCommand,
-  delegatedWorkMergeCommand,
-  delegatedWorkPatchReleaseGateCommand,
-  delegatedWorkRestCommand,
-  delegatedWorkReviewCommand,
-  type DelegatedWorkReceiptCommandDeps
-} from "./delegated-work-receipt-command.js";
-import {
-  delegatedWorkPatchCompareCommand,
-  delegatedWorkPatchCaptureCommand,
-  delegatedWorkPatchPolicyEvalCommand,
-  delegatedWorkRunCommand,
-  type DelegatedWorkRunCommandDeps
-} from "./delegated-work-run-command.js";
+import type { DelegatedWorkReceiptCommandDeps } from "./delegated-work-receipt-command.js";
+import type { DelegatedWorkRunCommandDeps } from "./delegated-work-run-command.js";
 import {
   delegatedWorkMailboxRunCommand,
   type DelegatedWorkMailboxRunCommandDeps
@@ -638,13 +625,7 @@ import {
   formatPersonalRecoveryPlan,
   type PersonalRecoveryPlan
 } from "./personal-recovery.js";
-import {
-  createPersonalServicePlan,
-  formatPersonalServicePlan,
-  serviceFlagEnabled,
-  type PersonalServiceCommand,
-  type PersonalServicePlan
-} from "./personal-service.js";
+import type { PersonalServiceCommand, PersonalServicePlan } from "./personal-service.js";
 import { createPersonalSupervisorPlan, formatPersonalSupervisorPlan, type PersonalSupervisorPlan } from "./personal-supervisor.js";
 import {
   acknowledgeRemoteAgentMailboxDelivery,
@@ -3146,19 +3127,19 @@ export async function delegatedWork(args: string[]): Promise<number> {
     return delegatedWorkLeaseTransitionCommand(commandArgs, delegatedWorkLeaseTransitionCommandDeps(), "conflict");
   }
   if (command === "run" || command === "worker-run") {
-    return delegatedWorkRunCommand(commandArgs, delegatedWorkRunCommandDeps());
+    return (await import("./delegated-work-run-command.js")).delegatedWorkRunCommand(commandArgs, delegatedWorkRunCommandDeps());
   }
   if (command === "patch-capture" || command === "capture-patch" || command === "patch") {
-    return delegatedWorkPatchCaptureCommand(commandArgs);
+    return (await import("./delegated-work-run-command.js")).delegatedWorkPatchCaptureCommand(commandArgs);
   }
   if (command === "patch-compare" || command === "compare-patches" || command === "patch-comparison") {
-    return delegatedWorkPatchCompareCommand(commandArgs);
+    return (await import("./delegated-work-run-command.js")).delegatedWorkPatchCompareCommand(commandArgs);
   }
   if (command === "patch-policy-eval" || command === "patch-risk" || command === "patch-policy") {
-    return delegatedWorkPatchPolicyEvalCommand(commandArgs);
+    return (await import("./delegated-work-run-command.js")).delegatedWorkPatchPolicyEvalCommand(commandArgs);
   }
   if (command === "patch-release-gate" || command === "patch-gate" || command === "code-worker-patch-release-gate") {
-    return delegatedWorkPatchReleaseGateCommand(commandArgs, delegatedWorkReceiptCommandDeps());
+    return (await import("./delegated-work-receipt-command.js")).delegatedWorkPatchReleaseGateCommand(commandArgs, delegatedWorkReceiptCommandDeps());
   }
   if (command === "adapter-save" || command === "save-adapter" || command === "worker-adapter-save") {
     return delegatedWorkAdapterSaveCommand(commandArgs);
@@ -3230,16 +3211,16 @@ export async function delegatedWork(args: string[]): Promise<number> {
     return delegatedWorkWorkerPoolRun(commandArgs);
   }
   if (command === "review" || command === "code-review") {
-    return delegatedWorkReviewCommand(commandArgs, delegatedWorkReceiptCommandDeps());
+    return (await import("./delegated-work-receipt-command.js")).delegatedWorkReviewCommand(commandArgs, delegatedWorkReceiptCommandDeps());
   }
   if (command === "merge" || command === "reconcile") {
-    return delegatedWorkMergeCommand(commandArgs, delegatedWorkReceiptCommandDeps());
+    return (await import("./delegated-work-receipt-command.js")).delegatedWorkMergeCommand(commandArgs, delegatedWorkReceiptCommandDeps());
   }
   if (command === "rest" || command === "consolidate" || command === "consolidation") {
-    return delegatedWorkRestCommand(commandArgs, delegatedWorkReceiptCommandDeps());
+    return (await import("./delegated-work-receipt-command.js")).delegatedWorkRestCommand(commandArgs, delegatedWorkReceiptCommandDeps());
   }
   if (command === "from-subagent" || command === "subagent-session") {
-    return delegatedWorkFromSubagentCommand(commandArgs, delegatedWorkReceiptCommandDeps());
+    return (await import("./delegated-work-receipt-command.js")).delegatedWorkFromSubagentCommand(commandArgs, delegatedWorkReceiptCommandDeps());
   }
   if (command === "list") {
     return delegatedWorkListCommand(commandArgs);
@@ -5721,6 +5702,7 @@ async function personalService(args: string[]): Promise<number> {
     return 1;
   }
 
+  const { createPersonalServicePlan, serviceFlagEnabled } = await import("./personal-service.js");
   await loadStudioProcessCommand(); const plan = createPersonalServicePlan(commandArgs, { // after help and unknown: they never load @omega/studio
     ...omegaProcess(),
     cwd: process.cwd(),
@@ -5733,12 +5715,12 @@ async function personalService(args: string[]): Promise<number> {
   const activate = serviceFlagEnabled(commandArgs, "--activate");
 
   if (dryRun) {
-    printPersonalServicePlan(plan, { json, action: command });
+    await printPersonalServicePlan(plan, { json, action: command });
     return 0;
   }
 
   await uninstallPersonalService(plan, activate);
-  printPersonalServicePlan(plan, { json, action: "uninstalled", activated: activate });
+  await printPersonalServicePlan(plan, { json, action: "uninstalled", activated: activate });
   return 0;
 }
 
@@ -5830,7 +5812,7 @@ async function loadPersonalHealthContext(
   const heartbeatStaleMs = optionalInt(args, "--stale-ms") ?? 30_000;
   const probeServer = !hasFlag(args, "--no-probe");
   const servicePlan = options.includeService
-    ? createPersonalServicePlan(options.serviceArgs ?? personalServiceArgsFromHealthArgs(args), {
+    ? (await import("./personal-service.js")).createPersonalServicePlan(options.serviceArgs ?? personalServiceArgsFromHealthArgs(args), {
         ...omegaProcess(),
         cwd: process.cwd(),
         homeDir: homedir(),
@@ -5995,10 +5977,10 @@ async function runProcessCommand(command: PersonalServiceCommand): Promise<void>
   });
 }
 
-function printPersonalServicePlan(
+async function printPersonalServicePlan(
   plan: PersonalServicePlan,
   options: { readonly json: boolean; readonly action: string; readonly activated?: boolean }
-): void {
+): Promise<void> {
   if (options.json) {
     writeJson({
       action: options.action,
@@ -6009,7 +5991,7 @@ function printPersonalServicePlan(
   }
   process.stdout.write(
     [
-      formatPersonalServicePlan(plan),
+      (await import("./personal-service.js")).formatPersonalServicePlan(plan),
       `  action: ${options.action}`,
       `  activated: ${options.activated ? "yes" : "no"}`
     ].join("\n") + "\n"
