@@ -65,7 +65,10 @@ describe("the names in settings files", () => {
   it("are plain in what a chat prints, which says once that a name was ignored", async () => {
     const { env, workspace } = folder({ model: `${BOLD}small`, backend: "echo" });
     let printed = "";
-    const write = (text: string) => (printed += text);
+    const write = (text: string) => {
+      printed += text;
+      return true;
+    };
     const io = { workspace, env, stdout: { write }, stderr: { write }, isTty: false };
     expect(await chatCommand(["hi"], io)).toBe(0);
     expect(printed).not.toMatch(UNSAFE);
@@ -95,17 +98,17 @@ describe("the names in flags and variables", () => {
 
   it("are plain in what a chat prints", async () => {
     const { env, workspace } = folder({});
-    let [out, err] = ["", ""];
+    const [out, err]: string[][] = [[], []];
     const io = {
       workspace,
       env,
-      stdout: { write: (text: string) => (out += text) },
-      stderr: { write: (text: string) => (err += text) },
+      stdout: { write: (text: string) => out!.push(text) > 0 },
+      stderr: { write: (text: string) => err!.push(text) > 0 },
       isTty: false,
     };
     expect(await chatCommand(["--backend", "echo", "--model", `${BOLD}small`, "hi"], io)).toBe(0);
-    expect(out + err).not.toMatch(UNSAFE);
-    expect(err).toContain(
+    expect([...out!, ...err!].join("")).not.toMatch(UNSAFE);
+    expect(err!.join("")).toContain(
       "omega chat: control characters were removed from the name in --model.\n",
     );
   });

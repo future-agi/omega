@@ -179,10 +179,10 @@ function readFastBootSeed(args: readonly string[], env: NodeJS.ProcessEnv): Fast
   let backend = demo
     ? undefined
     : (ownFlagValue(args, "--backend") ??
-      (typeof globalCfg?.["backend"] === "string" ? globalCfg["backend"] : undefined));
+      (isPlainConfigName(globalCfg?.["backend"]) ? globalCfg["backend"] : undefined));
   let model =
     ownFlagValue(args, "--model") ??
-    (!demo && typeof globalCfg?.["model"] === "string" ? globalCfg["model"] : undefined) ??
+    (!demo && isPlainConfigName(globalCfg?.["model"]) ? globalCfg["model"] : undefined) ??
     "echo";
 
   if (!demo && backend === undefined && model === "echo" && connectCfg !== undefined) {
@@ -782,3 +782,4 @@ export async function tryRunFastChatTui(
 // Imported last (hoisted) so the lines above keep their numbers.
 import { readJsonFileSync } from "../../json-file.js";
 import { withPlainNames } from "../../chat-command/plain-names.js";
+import { isPlainConfigName } from "../config-model-choice.js";
