@@ -154,7 +154,12 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("chat/auto-compaction.ts")]: { writes: ["tui-preferences.json"] },
   // Reads the records of earlier chats to tell whether this home is new.
   [cli("chat/default-model-notice.ts")]: { writes: ["default-model-notices.json"], other: ["trajectories.jsonl"] },
-  [cli("chat/unnamed-model.ts")]: { writes: ["chat-model-choice.json"] },
+  // chat/chat-model-memory.ts names the file and reads it; unnamed-model.ts writes it.
+  [cli("chat/unnamed-model.ts")]: {
+    writes: [],
+    spelledIn: { file: cli("chat/chat-model-memory.ts"), names: ["chat-model-choice.json"] }
+  },
+  [cli("chat/chat-model-memory.ts")]: { writes: [], other: ["chat-model-choice.json"] },
   [cli("chat/tui/keymap.ts")]: { writes: ["tui-keymap.json"] },
   [cli("chat/first-touch-hints.ts")]: { writes: ["chat-first-touch-hints.json"] },
   [cli("chat/notify-sinks.ts")]: { writes: ["notify-settings.json"], derived: ["notify-settings.json.corrupt-<time>"] },
