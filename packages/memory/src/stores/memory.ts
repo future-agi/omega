@@ -3224,7 +3224,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
       (opts !== undefined && ownField(opts, "deduplicate") === true)
       || (this.options !== undefined && ownField(this.options, "deduplicateOnPut") === true);
     let puts: FileMemoryPreparedPut[] = []; const change = (again = false): void => { for (const put of puts) if (!again || !this.records.has(put.saved.id)) this.applyPut(put); };
-    const prepare = async (): Promise<typeof change> => { await this.load(); puts = records.map((record) => createMemoryRecord(record, this.options)).map((saved) => ({ saved: this.sharedPuts.inOrder(saved), opts, shouldDeduplicate })); return change; }; // every record is screened before one is written
+    const prepare = async (): Promise<typeof change> => { await this.load(); const made = records.map((record) => createMemoryRecord(record, this.options)); const { createdAt, updatedAt } = this.sharedPuts.inOrder(made[0]!); puts = made.map((saved) => ({ saved: { ...saved, createdAt, updatedAt }, opts, shouldDeduplicate })); return change; }; // every record is screened before one is written; records of one call have one time, so a long document does not end ahead of the clock
     if (shouldDeduplicate || (opts != null && (ownField(opts, "signal") !== undefined || ownField(opts, "lockTimeoutMs") !== undefined))) { await prepare(); await this.flush(change, opts); } else await this.sharedPuts.put(prepare);
     boundedIndexByStore.delete(this);
     return puts.map((put) => put.deduplicated ?? put.saved);
