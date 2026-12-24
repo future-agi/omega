@@ -4004,15 +4004,19 @@ async function continueSessionSummaries(args: readonly string[], io: ChatCommand
  * The word after a bare `--continue`. With a prompt beside it (`--continue "<title>" "<prompt>"`) it is a title, as it
  * always was: one match gets the prompt, and no match exits 1. On its own it still reopens the session whose title it
  * matches. Both say which session was chosen. Where nothing matches, a word typed at a terminal is a prompt; without a
- * terminal it is refused, as before, so a script whose session was renamed never pays for a turn in another one.
+ * terminal, with `--json` and in CI it is refused, as before, so a script whose session was renamed never pays for a turn
+ * in another one. There a word after a second `--continue` is left out, as before.
  */
 async function resolveContinueWord(
-  args: readonly string[],
+  typed: readonly string[],
   io: ChatCommandIo,
   promptText: readonly string[] // what followed `--`: a prompt beside the word
 ): Promise<{ readonly args: readonly string[]; readonly exitCode?: number }> {
+  const json = hasFlag(typed, "--json"), ci = ciEnvironment(io.env ?? process.env), script = json || ci || !isTypedAtTerminal(io);
+  const args = script ? withoutLaterContinueWords(typed) : typed;
+  if (args.length < typed.length) (io.stderr ?? process.stderr).write("omega chat: the word after the second --continue was left out.\n");
   const at = chatContinueWordIndex(args);
-  const word = chatContinueWord(args);
+  const word = chatContinueWordIndex(typed) === typed.indexOf("--continue") + 1 || !script ? chatContinueWord(args) : undefined; // only the first one names a chat there
   if (word === undefined || parseChatContinueFlag(args).title !== undefined) return { args };
   const titled = [...args.slice(0, at - 1), `--continue=${word}`, ...args.slice(at + 1)];
   if (valueAfter(args, "--session") !== undefined) return { args: titled }; // the id wins and the title is ignored, as before
@@ -4022,12 +4026,11 @@ async function resolveContinueWord(
   try {
     summaries = await continueSessionSummaries(args, io, () => { unreadable += 1; });
   } catch { /* reported below: whether the word is a title is not known */ }
-  const atTerminal = io.resumeNamed !== true && isTypedAtTerminal(io);
+  const atTerminal = io.resumeNamed !== true && !script;
   const choice = resolveContinueWordAsTitle(summaries, word, { words, unreadable, atTerminal });
   if (choice.kind === "prompt") return { args };
-  const json = hasFlag(args, "--json");
   if (choice.kind === "refused") {
-    const asBefore = json || isInteractiveChatIo(io) || summaries === undefined ? undefined : resolveContinueTarget(summaries, word);
+    const asBefore = json || (isInteractiveChatIo(io) && !ci) || summaries === undefined ? undefined : resolveContinueTarget(summaries, word);
     if (asBefore?.kind === "no-match" || asBefore?.kind === "ambiguous") {
       // A script reads the refusal as 1.9.0 wrote it; what to do instead goes beside it.
       writeOut(io, formatContinueResolutionFailure(asBefore, false, "--continue "));
@@ -4042,7 +4045,7 @@ async function resolveContinueWord(
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { chatContinueWord, chatContinueWordIndex, formatContinueWordRefusal, resolveContinueWordAsTitle } from "./chat/session-switch.js";
+import { chatContinueWord, chatContinueWordIndex, formatContinueWordRefusal, resolveContinueWordAsTitle, withoutLaterContinueWords } from "./chat/session-switch.js";
 import { maskEchoedSpan, maskEchoedField, maskForDisplay } from "./environment-variable-name.js";
 import { approvedEdit, closeEarlierEdits, endRedo, notingOwnEdits, settleEdit } from "./chat/edit-history-surface.js";
 // (S4): the project's memory blocks in each turn's prompt (fenced, capped; --no-memory-blocks turns it off). Appended so no line above moves.
@@ -4251,3 +4254,4 @@ function noteChatWorkspace(args: readonly string[], io: ChatCommandIo): void {
 import { withDroppedProfileName } from "./profile-name.js"; // appended so no line above moves
 import { askedModel, refusedModelAdvice } from "./chat/refused-model-advice.js";
 import { forkEndedFold } from "./chat/compaction-fork.js";
+import { ciEnvironment } from "./chat/ci-environment.js";

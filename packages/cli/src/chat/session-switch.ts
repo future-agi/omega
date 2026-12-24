@@ -344,6 +344,11 @@ export function chatContinueWordIndex(args: readonly string[]): number {
 }
 
 /** The word right after a bare `--continue`, or undefined. */
+/** `args` without the word after a second `--continue`, which 1.9.0 passed over: a script's words are not sent as a prompt. */
+export function withoutLaterContinueWords(args: readonly string[]): readonly string[] {
+  const first = args.indexOf("--continue");
+  return args.filter((word, index) => index < first + 2 || args[index - 1] !== "--continue" || word === "-p" || word.startsWith("--"));
+}
 export function chatContinueWord(args: readonly string[]): string | undefined {
   return args[chatContinueWordIndex(args)]?.trim();
 }
@@ -380,7 +385,7 @@ export function resolveContinueWordAsTitle(rows: readonly ContinueSessionRow[] |
   if (match.kind !== "resolved" && unreadable > 0) return refused("sessions_unreadable", `${unreadable} saved session${unreadable === 1 ? "" : "s"} could not be read, so it may be a session title or a prompt`);
   if (match.kind === "no-match" && (words !== undefined || !atTerminal || word.startsWith("-") || regExpTest(CHAT_SESSION_ID, word))) {
     const detail = `no saved session in this project has that ${regExpTest(CHAT_SESSION_ID, word) ? "id or title" : "title"}`;
-    return { ...refused("title_not_found", words === undefined && !atTerminal ? `${detail}, and a prompt needs \`--\` before it` : detail), candidates: listed(match.candidates) };
+    return { ...refused("title_not_found", words === undefined && !atTerminal ? `${detail}, and a message needs \`-p\` before it` : detail), candidates: listed(match.candidates) };
   }
   if (match.kind !== "resolved") return { kind: "prompt" };
   const title = quotedForShell(match.title ?? word);
@@ -401,7 +406,7 @@ export function formatContinueWordRefusal(choice: Extract<ChatContinueWordChoice
   const sessionId = ownField(choice, "sessionId");
   const next = {
     title: sessionId !== undefined ? `omega chat --session ${regExpTest(/^[\w.:-]+$/u, sessionId) ? sessionId : quotedForShell(sessionId)}` : choice.reason === "sessions_unreadable" ? `omega chat --continue=${quotedForShell(choice.word)}` : "omega chat --session <id>",
-    prompt: `omega chat --continue -- ${quotedForShell(choice.prompt)}`
+    prompt: `omega chat --continue ${choice.prompt.startsWith("-") ? "--" : "-p"} ${quotedForShell(choice.prompt)}`
   };
   if (json) return `${JSON.stringify({ continue: { ok: false, reason: choice.reason, requested: choice.word, detail: choice.detail, ...(choice.candidates !== undefined ? { candidates: choice.candidates } : {}), next: { resume: "omega chat --session <id>", newest: "omega chat --continue", ...next } } })}\n`;
   return [
