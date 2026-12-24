@@ -1,5 +1,13 @@
 import { createHash, randomBytes } from "node:crypto";
-import { chmodSync, closeSync, mkdirSync, mkdtempSync, openSync, rmSync } from "node:fs";
+import {
+  chmodSync,
+  closeSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  rmSync,
+} from "node:fs";
 import type { IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -634,6 +642,27 @@ function keepPrivate(file: string): void {
 
 /** Creates a hub. With a `databasePath` it goes on with the swarms an earlier hub left there. */
 export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
+  return openSwarmHub(options).hub;
+}
+
+interface OpenSwarmHub {
+  readonly hub: SwarmHub;
+  /** Whether a swarm here has work that goes on without a request: a queued or running member, or an end not yet kept or shown. */
+  unfinished(): boolean;
+}
+
+function openSwarmHub(options: SwarmHubOptions): OpenSwarmHub {
+  const opened: (() => void)[] = [];
+  try {
+    return startSwarmHub(options, opened);
+  } catch (error) {
+    // A later request tries again, so what opened before the failure must not stay open.
+    for (const close of opened.reverse()) close();
+    throw error;
+  }
+}
+
+function startSwarmHub(options: SwarmHubOptions, opened: (() => void)[]): OpenSwarmHub {
   const shardCount = Math.max(1, Math.min(10_000, Math.floor(options.shardCount ?? 1)));
   const now = options.now ?? Date.now;
   const ownerId = text(
@@ -647,23 +676,28 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     options.queue === undefined && databasePath !== undefined
       ? createWorkQueueSqliteEventStore({ databasePath })
       : undefined;
+  opened.push(() => queueStore?.close?.());
   const leaseStore =
     options.leaseStore ??
     (databasePath === undefined
       ? createTenantLeaseSqliteStore({ databasePath: ":memory:" })
       : createTenantLeaseSqliteStore({ databasePath }));
+  if (options.leaseStore === undefined) opened.push(() => leaseStore.close());
   const queue =
     options.queue ??
     createWorkQueue({
       takeoverGrace: true,
       ...(queueStore === undefined ? {} : { eventStore: queueStore }),
     });
+  if (options.queue === undefined) opened.push(() => queue.close?.());
   const manager: TenantLeaseManager = createTenantLeaseManager({
     store: leaseStore,
     ownerId,
     clock: now,
   });
+  opened.push(() => manager.close());
   const database = new SwarmDatabase(databasePath);
+  opened.push(() => database.close());
   const results = new SwarmResultStore(database);
   const tokens = new Map<string, string>();
   const authDigests = new Map<string, string>();
@@ -713,6 +747,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     ...(options.board?.queueSize === undefined ? {} : { queueSize: options.board.queueSize }),
     ...(boardDatabasePath === undefined ? {} : { databasePath: boardDatabasePath }),
   });
+  opened.push(() => board.close());
   // Control events are minted by the board, so they continue the swarm's one run and sequence with its task events.
   const ledger = new SwarmControlLedger(database, (input) => board.createEvent(input));
   const boardEvent = (
@@ -1267,6 +1302,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     }
   }, SWEEP_MS);
   tender.unref();
+  opened.push(() => clearInterval(tender));
 
   for (let shard = 0; shard < shardCount; shard += 1) {
     // A server starts by attempting every shard. A second server can still acquire a shard after its
@@ -1275,7 +1311,18 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
   }
   manager.startHeartbeat();
 
-  return {
+  const unfinished = (): boolean => {
+    queue.refresh();
+    return (
+      queue.list({ state: "queued" }).length > 0 ||
+      queue.list({ state: "leased" }).length > 0 ||
+      (["done", "failed", "dead"] as const).some((state) =>
+        queue.list({ state }).some((item) => !results.has(item.id)),
+      ) ||
+      results.unboarded().length > 0
+    );
+  };
+  const hub: SwarmHub = {
     shardCount,
     ownerId,
 
@@ -1806,6 +1853,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       if (artifactDir !== undefined) rmSync(artifactDir, { recursive: true, force: true });
     },
   };
+  return { hub, unfinished };
 }
 
 function jsonResponse(context: ServeMountContext, status: number, value: unknown): void {
@@ -1863,7 +1911,7 @@ function controlActor(
 
 async function handleSwarm(
   context: ServeMountContext,
-  hub: SwarmHub,
+  lazy: LazySwarmHub,
   operatorToken: string | undefined,
   approvers: readonly string[],
   publicOrigin: string | undefined,
@@ -1879,7 +1927,8 @@ async function handleSwarm(
     const demandMatch = /^\/swarm\/v1\/swarms\/([^/]+)\/demand$/u.exec(context.pathname);
     if (demandMatch !== null && context.method === "GET") {
       const id = pathId(demandMatch[1]!);
-      if (!hub.authorize(id, bearer(context.req)))
+      const hub = lazy.existing();
+      if (hub?.authorize(id, bearer(context.req)) !== true)
         throw new SwarmHubError("unauthorized", 401, "A swarm credential is required.");
       context.req.resume();
       jsonResponse(context, 200, { demand: hub.demand(id), busyWorkers: hub.busyWorkers(id) });
@@ -1890,7 +1939,7 @@ async function handleSwarm(
         throw new SwarmHubError("unauthorized", 401, "A hub operator credential is required.");
       const body = await readJson(context.req);
       const token = Object.hasOwn(body, "token") ? body.token : undefined;
-      const created = hub.createSwarm(
+      const created = lazy.open().createSwarm(
         body.swarmId as string,
         typeof token === "string" ? token : undefined,
       );
@@ -1919,7 +1968,7 @@ async function handleSwarm(
         Array.isArray(input.payload)
       )
         throw new SwarmHubError("invalid_request", 400, "payload must be an object.");
-      jsonResponse(context, 202, hub.enqueue(input));
+      jsonResponse(context, 202, lazy.open().enqueue(input));
       return;
     }
     const control = context.method === "POST" ? CONTROL_ROUTE.exec(context.pathname) : null;
@@ -1927,7 +1976,7 @@ async function handleSwarm(
       const actor = controlActor(context, operatorToken, approvers);
       const body = await readJson(context.req);
       const member = control[2] === undefined ? undefined : pathId(control[3]!);
-      const result = hub.control({
+      const result = lazy.open().control({
         swarmId: pathId(control[1]!),
         scope: control[2] === undefined ? "swarm" : control[2] === "members" ? "member" : "squad",
         action: (control[4] ?? control[5]) as SwarmControlAction,
@@ -1945,7 +1994,7 @@ async function handleSwarm(
     if (receipts !== null) {
       controlActor(context, operatorToken, approvers);
       context.req.resume();
-      jsonResponse(context, 200, { receipts: hub.receipts(pathId(receipts[1]!)) });
+      jsonResponse(context, 200, { receipts: lazy.open().receipts(pathId(receipts[1]!)) });
       return;
     }
     const match = /^\/swarm\/v1\/swarms\/([^/]+)\/results$/u.exec(context.pathname);
@@ -1956,6 +2005,7 @@ async function handleSwarm(
         throw new SwarmHubError("unauthorized", 401, "A hub operator credential is required.");
       context.req.resume();
       const after = new URLSearchParams(context.search ?? "").get("after");
+      const hub = lazy.open();
       const results = hub.eachResult(
         id,
         after === null || after.trim() === "" ? -1 : Number(after),
@@ -1984,7 +2034,8 @@ async function handleSwarm(
     const boardMatch = /^\/swarm\/v1\/swarms\/([^/]+)\/(events|members)$/u.exec(context.pathname);
     if (boardMatch !== null && context.method === "GET") {
       const id = pathId(boardMatch[1]!);
-      if (!hub.authorize(id, bearer(context.req)))
+      const hub = lazy.existing();
+      if (hub?.authorize(id, bearer(context.req)) !== true)
         throw new SwarmHubError("unauthorized", 401, "A swarm credential is required.");
       context.req.resume();
       const params = new URLSearchParams(context.search ?? "");
@@ -2006,7 +2057,8 @@ async function handleSwarm(
       return;
     }
     // A caller without any swarm's token is refused before its body is read; the body then names the swarm.
-    if (!hub.knowsToken(bearer(context.req)))
+    const hub = lazy.existing();
+    if (hub?.knowsToken(bearer(context.req)) !== true)
       throw new SwarmHubError("unauthorized", 401, "A swarm credential is required.");
     const body = await readJson(
       context.req,
@@ -2140,13 +2192,66 @@ export interface SwarmMountOptions extends SwarmHubOptions {
   readonly mailbox?: AgentMailboxRoutesOptions;
 }
 
-export function createSwarmMount(options: SwarmMountOptions = {}): {
+/** The mount's one hub, opened when it is first needed. Opening is one synchronous step, so requests never open two. */
+interface LazySwarmHub {
+  open(): SwarmHub;
+  /** The hub, if there is one or its file is there. A swarm's token is known nowhere else, so a refused caller makes no file. */
+  existing(): SwarmHub | undefined;
+}
+
+/**
+ * The `/swarm/v1` and mailbox routes. A server where nobody uses a swarm has no file and no timer from them: the hub
+ * opens with the first request that needs it, or here when an earlier server left a swarm with work to finish. `warn`
+ * hears of a file that could not be read here; the server starts, and the swarm routes try again and answer the error.
+ */
+export function createSwarmMount(
+  options: SwarmMountOptions = {},
+  warn: (message: string) => void = () => undefined,
+): {
   readonly mount: ServeMount;
   readonly hub: SwarmHub;
   readonly mailbox: ReturnType<typeof createAgentMailboxRoutes>;
   close(): void;
 } {
-  const hub = createSwarmHub(options);
+  const file = options.databasePath === ":memory:" ? undefined : options.databasePath;
+  let hub: SwarmHub | undefined;
+  let closed = false;
+  const open = (): SwarmHub => {
+    if (hub === undefined && closed)
+      throw new SwarmHubError("closing", 503, "This server is stopping.");
+    return (hub ??= createSwarmHub(options));
+  };
+  // What a caller is told: the reason's code, never the path of the file.
+  const failed = (error: unknown): string => {
+    const code = (error as { readonly code?: unknown } | undefined)?.code;
+    return `The swarm store could not be opened${typeof code === "string" ? ` (${code})` : ""}.`;
+  };
+  const answering = (): SwarmHub => {
+    try {
+      return open();
+    } catch (error) {
+      if (error instanceof SwarmHubError) throw error;
+      throw new SwarmHubError("store_unavailable", 503, failed(error));
+    }
+  };
+  const lazy: LazySwarmHub = {
+    open: answering,
+    existing: () =>
+      hub === undefined && (file === undefined || !existsSync(file)) ? undefined : answering(),
+  };
+  if (options.queue !== undefined || options.leaseStore !== undefined) {
+    open(); // the caller's own stores may hold work already
+  } else if (file !== undefined && existsSync(file)) {
+    let found: OpenSwarmHub | undefined;
+    try {
+      found = openSwarmHub(options);
+      if (found.unfinished()) hub = found.hub;
+    } catch (error) {
+      warn(failed(error));
+    } finally {
+      if (hub === undefined) found?.hub.close();
+    }
+  }
   const mailbox = createAgentMailboxRoutes({
     ...(options.databasePath === undefined ? {} : { databasePath: options.databasePath }),
     ...options.mailbox,
@@ -2161,7 +2266,7 @@ export function createSwarmMount(options: SwarmMountOptions = {}): {
         ? mailbox.handle(context)
         : handleSwarm(
             context,
-            hub,
+            lazy,
             options.operatorToken,
             options.approvers ?? [],
             options.publicOrigin?.(),
@@ -2169,11 +2274,15 @@ export function createSwarmMount(options: SwarmMountOptions = {}): {
   };
   return {
     mount,
-    hub,
+    get hub() {
+      return open();
+    },
     mailbox,
     close: () => {
+      if (closed) return;
+      closed = true;
       mailbox.close();
-      hub.close();
+      hub?.close();
     },
   };
 }
