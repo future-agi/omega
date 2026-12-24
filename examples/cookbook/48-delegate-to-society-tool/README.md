@@ -240,7 +240,7 @@ The default tool, with no `fanOutAdmission` set, also takes `children` next to `
 2. **A role outside the specialist set.** The input schema refuses `researcher` before the tool runs, so the lead sees `Invalid input for delegate_to_society: …`.
 3. **A criterion with no quoted text.** Admission refuses `a thorough summary` with `uncheckable-criterion`. A criterion must say `exactly` and quote the text the member's tools should return.
 4. **Two valid lanes.** Admitted as `fan_out`. The lanes run in parallel, one member call each, and the `admission` receipt lists `admittedChildIds` and `executedChildIds`.
-5. **The same proposal again.** Refused with `delegation-limit`: the same delegation is not run, or paid, twice in one run. A different proposal is a new delegation and runs.
+5. **The same proposal again.** Refused with `delegation-limit`: a delegation that succeeded is not run, or paid, twice in one run. One that did not succeed runs again, and a different proposal is a new delegation and runs.
 
 A refused proposal costs no member call, so the drill makes two member calls in all.
 

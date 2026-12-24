@@ -840,7 +840,7 @@ The tool's risk: `packages/core/src/delegate-society-tool.ts:595-598`. The defau
 
 - `handoffs` gives an agent the `omega_handoff` tool, and `app.run` follows up to `maxHandoffs` handoffs. A route with `returnToSource: true` brings the specialist's answer back to the lead.
 - `createDelegateSocietyTool` turns a whole team into one tool. A model plans the subtasks and their dependencies, independent subtasks run at the same time, and `executionSucceeded` says whether it worked.
-- By default the model may name the lanes in `children`, and the tool refuses a malformed or second proposal before any member runs; `fanOutAdmission: true` requires the lanes and `false` turns admission off.
+- By default the model may name the lanes in `children`, and the tool refuses a malformed proposal, or a repeat of one that succeeded, before any member runs; `fanOutAdmission: true` requires the lanes and `false` turns admission off.
 - One ledger, bound to the provider, pays for the lead, the planner and every member. Under a hard budget, a team whose members sit outside it does not start.
 - `runSocietyTree` nests teams, checks each one with your `verifyNode`, and grows a helper team that is told why a check failed.
 
