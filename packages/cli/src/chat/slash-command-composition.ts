@@ -1293,9 +1293,8 @@ export function createChatSlashComposition(
           startup,
           live: startup
         });
-        if (target.kind !== "in-memory-only") {
-          switchLiveChatSession(input.sessionStore, { sessionId: target.sessionId, recordId: target.recordId });
-        }
+        // Also when its record cannot be made now: later turns never belong to the deleted chat.
+        switchLiveChatSession(input.sessionStore, { sessionId: target.sessionId, recordId: target.recordId });
       }
       return { recordDeleted: deleted, ...prompts, turnRecords };
     },

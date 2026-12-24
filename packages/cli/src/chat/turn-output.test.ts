@@ -339,6 +339,19 @@ describe("failed turn output", () => {
     expect(text).not.toContain("sk-fake");
   });
 
+  it("does not promise --continue for a chat that is not saved", () => {
+    for (const isTty of [true, false]) {
+      const [out, err] = [capture(), capture()];
+      renderFailedTurnOutput({
+        io: { stdout: out.stdout, stderr: err.stdout, isTty }, json: false, turn: 1, line: "hello", attempt: 1, maxAttempts: 4, unsaved: true,
+        message: 'Model provider gpt-4o failed: 401 {"error":{"message":"Incorrect API key provided: sk-fake."}}'
+      });
+      const text = (isTty ? out : err).text();
+      expect(text).toContain("This chat is not saved");
+      expect(text).not.toContain("--continue");
+    }
+  });
+
   it("withholds multiline provider errors in human failures", () => {
     const out = capture();
     const longMessage = `first line\n${"x".repeat(260)}\nsecret-ish tail should not render in human output`;

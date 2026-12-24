@@ -114,6 +114,24 @@ describe("a folder the chat cannot save in", () => {
     expect(out).not.toContain("session not saved");
   });
 
+  it("a new chat there answers too, and says at the end that it was not saved", async () => {
+    let err = "";
+    let answers = 0;
+    const stderr = { write: (text: string) => ((err += text), true) };
+    const { out } = await runLineChat(
+      unwritableWorkspace(),
+      new ScriptedModel(() => `answer ${++answers}`),
+      ["hi", "/new", "again", "/exit"],
+      [],
+      undefined,
+      { stderr },
+    );
+    expect(out.match(/answer \d/gu)).toHaveLength(2);
+    expect(out).toContain("Not saved durably");
+    expect(out).not.toContain("session saved");
+    expect(err).toMatch(/session not saved — .+\(E[A-Z]+\)/u);
+  });
+
   it("--json --events reports it on the event stream before the run ends", async () => {
     const { out } = await runLineChat(
       unwritableWorkspace(),

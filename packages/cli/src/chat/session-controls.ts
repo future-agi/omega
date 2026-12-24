@@ -36,7 +36,7 @@ import { chatStyle, sectionRule } from "./theme.js";
 import { replaceControlCharsWithSpaces, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { chatSessionFirstMessage } from "./session-first-message.js";
 import { liveChatSessionRef, noteChatSessionSave, resolveLiveChatSessionRecordId } from "./session-switch.js";
-import { isUnsavedSessionRecord, rememberSessionRecord, saveRemovedSessionAgain, sessionRecordDeletedHere, sessionRecordWasDeleted } from "./session-record-recovery.js";
+import { isUnsavedSessionRecord, keptSessionParts, rememberSessionRecord, saveRemovedSessionAgain, sessionRecordDeletedHere, sessionRecordWasDeleted } from "./session-record-recovery.js";
 import {
   ChatSessionStoreV2,
   peekChatSessionRecords,
@@ -2296,7 +2296,7 @@ async function boundSessionProjectId(store: DurableRunStore): Promise<string | n
     return undefined;
   }
   try {
-    const record = await store.get(live.recordId);
+    const record = isUnsavedSessionRecord(live.recordId) ? keptSessionParts(store, live.recordId) : await store.get(live.recordId);
     return record === undefined ? null : sessionProjectRef(record) ?? null;
   } catch {
     return null;

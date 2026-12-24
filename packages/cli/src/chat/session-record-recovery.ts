@@ -58,6 +58,11 @@ export function rememberUnsavedSession(store: object, parts: SessionRecordParts)
 
 export const isUnsavedSessionRecord = (recordId: string): boolean => recordId.startsWith(UNSAVED);
 
+/** What is kept of a session's record; undefined when it is none of the last few of this chat. */
+export function keptSessionParts(store: object, recordId: string): SessionRecordParts | undefined {
+  return states.get(store)?.kept.get(recordId);
+}
+
 function keepParts(store: object, recordId: string, parts: SessionRecordParts): void {
   const { [TRANSCRIPT_METADATA_KEY]: _transcript, ...metadata } = parts.metadata ?? {};
   const { kept } = stateOf(store);

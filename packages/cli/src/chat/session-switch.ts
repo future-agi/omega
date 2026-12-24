@@ -445,3 +445,7 @@ const switchListeners = new WeakMap<object, ChatSessionSwitchListener>();
 export function followLiveChatSession(store: object, listener: ChatSessionSwitchListener): void {
   switchListeners.set(store, listener);
 }
+
+/** The id of a session that has no record in the store (yet), so nothing can reopen it. */
+export const hasNoSavedRecord = (recordId: string | undefined): boolean =>
+  recordId !== undefined && /^chat-(?:ephemeral|unsaved)-/u.test(recordId);

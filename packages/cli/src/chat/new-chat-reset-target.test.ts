@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { InMemoryDurableRunStore, type AgentSpec, type DurableRunStore, type JsonObject, type Message } from "@omega/core";
-import { countTurns, persistTranscript, restoreTranscript } from "./session-controls.js";
+import { countTurns, loadSessionTranscript, persistTranscript, restoreTranscript } from "./session-controls.js";
 import { freshChatSessionId, resolveNewChatResetTarget } from "./new-chat-reset-target.js";
 import { sessionExitLine } from "./session-saves.js";
 import { bindLiveChatSession, liveChatSessionLoss, liveChatSessionRef, switchLiveChatSession } from "./session-switch.js";
@@ -183,6 +183,9 @@ describe("new-chat reset target (OMEGA-QA-044)", () => {
     const target = await resolveNewChatResetTarget({ store, agent, projectId: PROJECT, startup, live: startup });
     expect(target).toMatchObject({ kind: "in-memory-only", preserved: { sessionId: "chat-a", turns: 2 } });
     switchLiveChatSession(store, { sessionId: target.sessionId, recordId: target.recordId });
+    // `/resume` names no project: the chat it is typed in says which one, also when that has no record.
+    expect(await loadSessionTranscript(store, "chat-a")).toMatchObject({ ok: true, recordId: before });
+    expect(await loadSessionTranscript(store, "chat-of-nobody")).toEqual({ ok: false });
     const resume = "resume: omega chat --continue";
     expect(sessionExitLine({ recordId: target.recordId, resume })).toContain("session not saved");
 

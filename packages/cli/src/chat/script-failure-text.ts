@@ -27,6 +27,8 @@ export const TURN_REPLY_FORMAT =
   "Claude's reply did not match the required format, so nothing in it was used.";
 export const TURN_SIGN_IN_AGAIN =
   "/login shows how to sign in again. Then `omega chat --continue` picks this session up.";
+export const TURN_SIGN_IN_AGAIN_UNSAVED =
+  "/login shows how to sign in again. This chat is not saved, so it ends when you close it.";
 
 function hasStatus(message: string, code: string): boolean {
   return new RegExp(`(^|[^0-9])${code}([^0-9]|$)`).test(message);
@@ -191,6 +193,7 @@ export function writeTurnFailureBesideOutput(
     readonly message: string;
     readonly answerCut?: boolean;
     readonly noAnswer?: TurnWithoutAnswer;
+    readonly unsaved?: boolean;
   },
   refusedModel?: RefusedModelAdvice,
 ): void {
@@ -207,5 +210,8 @@ export function writeTurnFailureBesideOutput(
   else if (refusedModel !== undefined)
     writeBesideAnswer(io, `  ${refusedModel.what}\n  ${refusedModel.inChat}\n`);
   else if (isAuthError(input.message))
-    writeBesideAnswer(io, `  ${TURN_CREDENTIAL_REFUSED}\n  ${TURN_SIGN_IN_AGAIN}\n`);
+    writeBesideAnswer(
+      io,
+      `  ${TURN_CREDENTIAL_REFUSED}\n  ${input.unsaved === true ? TURN_SIGN_IN_AGAIN_UNSAVED : TURN_SIGN_IN_AGAIN}\n`,
+    );
 }
