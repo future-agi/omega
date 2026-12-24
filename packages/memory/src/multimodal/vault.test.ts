@@ -138,7 +138,7 @@ describe("magic-bytes: real binary signature verification across all 15 formats"
   });
 });
 
-describe("MediaVault: tenant isolation (403), 0600 atomic durability, and cascading cryptographic erasure", () => {
+describe("MediaVault: tenant isolation (403), 0600 atomic durability, and cascading erasure", () => {
   const tenantA: MediaVaultTenant = { scope: "workspace", orgId: "org-alpha", workspaceId: "ws-1" };
   const tenantB: MediaVaultTenant = { scope: "workspace", orgId: "org-beta", workspaceId: "ws-1" };
   const tenantAOtherWs: MediaVaultTenant = { scope: "workspace", orgId: "org-alpha", workspaceId: "ws-2" };
