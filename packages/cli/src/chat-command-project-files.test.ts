@@ -87,7 +87,7 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-async function chatAtTerminal(surface: "line chat" | "-p", verdicts: readonly (string | Error)[]) {
+async function chatAtTerminal(surface: "line chat" | "-p", verdicts: readonly (string | Error)[], flags: readonly string[] = []) {
   const root = mkdtempSync(path.join(tmpdir(), "omega-project-files-"));
   dirs.push(root);
   const [home, workspace, temporary] = ["home", "project", "tmp"].map((name) =>
@@ -124,6 +124,7 @@ async function chatAtTerminal(surface: "line chat" | "-p", verdicts: readonly (s
       provider.id,
       "--session",
       "project-files",
+      ...flags,
       ...(surface === "-p" ? ["-p", prompt] : []),
     ],
     {
@@ -164,7 +165,6 @@ describe("omega chat at a terminal leaves the project's files alone after its an
   for (const surface of ["line chat", "-p"] as const) {
     it.each([
       { name: "refuses twice", verdicts: [REFUSED, REFUSED] },
-      { name: "is rate limited twice", verdicts: [RATE_LIMITED, RATE_LIMITED] },
       { name: "refuses, then cannot run", verdicts: [REFUSED, RATE_LIMITED] },
     ])(`${surface}: the check $name`, async ({ verdicts }) => {
       const run = await chatAtTerminal(surface, verdicts);
@@ -176,6 +176,15 @@ describe("omega chat at a terminal leaves the project's files alone after its an
         notes: "# Notes\ncall Ana\n",
         todo: "buy milk\n",
       });
+    });
+
+    it(`${surface}: a check that is rate limited asks for no second round, and the turn's edit stays`, async () => {
+      // With -p, one more reminder asks for a check of a changed file; it is off here, so only the answer check could ask for a round.
+      const run = await chatAtTerminal(surface, [RATE_LIMITED], surface === "-p" ? ["--verify-gate", "off"] : []);
+      expect(run.code).toBe(0);
+      expect(run.provider.checks).toBe(1);
+      expect(run.provider.rounds).toBe(1);
+      expect(run.files).toEqual({ price: "round 1\n", notes: "# Notes\n", todo: undefined });
     });
   }
 
