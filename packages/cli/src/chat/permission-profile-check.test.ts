@@ -102,6 +102,11 @@ describe("a mistake in the permission profile a start asks for", () => {
       { tools: { requireApproval: ["terminal_exec"] } },
       '"requireApproval" in tools is not read (write it as ask)',
     ],
+    [
+      "hosts under a plain name",
+      { hosts: ["a.example"] },
+      '"hosts" is not read (write egressAllowlist)',
+    ],
     ["tools that are switched off", { disabledTools: ["terminal_exec"] }, '"disabledTools" is not'],
     [
       "a list that asks, with the word only",
@@ -490,6 +495,30 @@ describe("a mistake in the permission profile a start asks for", () => {
     expect(builtIn.out).toContain(`Fix it in ${file}.`);
   });
 
+  it("uses the profile in its place, with one line, when that one has every limit of the entry", async () => {
+    const plan = { mode: "Plan" };
+    for (const entry of [
+      { ...plan, sandboxNetwork: "off" },
+      { ...plan, sandboxNetwork: "offf" },
+      { ...plan, network: "off" },
+      { sandboxNetwork: "allowlist", egressAllowlist: ["a.example"] },
+    ]) {
+      profiles({ readonly: entry });
+      const { code, calls, notes } = await start(["--permission-profile", "readonly"]);
+      expect({ code, calls }, JSON.stringify(entry)).toEqual({ code: 0, calls: 1 });
+      expect(notes).toEqual([expect.stringContaining('and the built-in "readonly" is used')]);
+    }
+  });
+
+  it("does not open more hosts than an entry without a mode lists", async () => {
+    profiles({ "auto-edit": { sandboxNetwork: "allowlist", egressAllowlist: ["a.example"] } });
+    const args = ["--permission-profile", "auto-edit", "--sandbox-network", "allowlist"];
+    const more = { OMEGA_SANDBOX_EGRESS_ALLOWLIST: "a.example,b.example" };
+    expect(await start(args, more)).toMatchObject({ code: 2, calls: 0 });
+    const typed = [...args, "--sandbox-egress-allowlist", "b.example"];
+    expect(await start(typed)).toMatchObject({ code: 0, calls: 1 });
+  });
+
   it("looks at the project's entry that is passed over for the person's own", async () => {
     const own = path.join(dir, "home");
     const extra = { OMEGA_HOME: own };
@@ -513,10 +542,18 @@ describe("a mistake in the permission profile a start asks for", () => {
       ),
     ]);
     expect(lost.notes[0]).toContain(file);
-    profiles({ mine: { mode: "full" } });
-    const { code, notes } = await start(["--permission-profile", "mine"], extra);
-    expect(code).toBe(0);
-    expect(notes).toEqual([expect.stringContaining('the "mine" of your own file is used')]);
+    writeFileSync(
+      path.join(own, "permission-profiles.json"),
+      JSON.stringify({ profiles: { mine: { mode: "plan", tools: { deny: ["a", "b"] } } } }),
+    );
+    for (const entry of [{ mode: "full" }, { mode: "Plan", tools: { deny: ["a"], ask: ["b"] } }]) {
+      profiles({ mine: entry });
+      const { code, notes } = await start(["--permission-profile", "mine"], extra);
+      expect(code).toBe(0);
+      expect(notes).toEqual([
+        expect.stringMatching(/has a part without effect: .*the "mine" of your own file is used/),
+      ]);
+    }
   });
 
   it("never stops a start for a mistake in a project's file, and says which limit is missing", async () => {

@@ -17,6 +17,7 @@ import type { ChatPermissionMode } from "./operator-state.js";
 import {
   projectPermissionProfilesPath,
   userPermissionProfilesPath,
+  type PermissionProfile,
   type ResolvePermissionProfileResult,
 } from "./permission-profiles.js";
 import { printableLine } from "./terminal-text-sanitizer.js";
@@ -160,7 +161,7 @@ function isHeldAlready(key: string, value: unknown, tools: unknown): boolean {
 
 const NETWORK_KEY = /^(?:sandbox)?(?:net|network|internet)(?:policy|access|mode)?$/;
 const HOSTS_KEY =
-  /^(?:egress(?:hosts|domains|list)?|allowed?(?:hosts|domains)|(?:network|hosts?|domains?)allowlist)$/;
+  /^(?:egress(?:hosts|domains|list)?|allowed?(?:hosts|domains)|(?:network|hosts?|domains?)allowlist|hosts|domains)$/;
 
 /** Whether a network value that is not read may have been meant to limit the network. */
 function limitsNetwork(value: unknown): boolean {
@@ -337,26 +338,52 @@ export function checkEntry(
 const MODES: readonly ChatPermissionMode[] = ["plan", "default", "auto-edit", "full-access"];
 const isMode = (value: unknown): boolean => MODES.some((mode) => mode === value);
 
-/** Whether an entry without a usable mode sets a limit that `usedMode`, from another profile of the name, may not have. */
+/** Whether an entry without a usable mode sets a limit that `used`, the profile that takes its place, may not have. */
 function entryLimits(
   entry: unknown,
-  usedMode: ChatPermissionMode | undefined,
+  used: PermissionProfile | undefined,
   elsewhere: SetElsewhere,
 ): boolean {
   const typed = isFields(entry) ? ownField(entry, "mode") : entry;
-  if (typeof typed === "string" && usedMode !== undefined && elsewhere.mode !== true) {
+  if (typeof typed === "string" && used !== undefined && elsewhere.mode !== true) {
     const meant =
       letters(typed) === "readonly" ? 0 : MODES.findIndex((mode) => isSpellingOf(typed, mode));
-    if (meant >= 0 && meant < MODES.indexOf(usedMode)) return true;
+    if (meant >= 0 && meant < MODES.indexOf(used.mode)) return true;
   }
   if (!isFields(entry)) return false;
+  const decided = ownField(elsewhere, "network");
+  const inPlace = used?.sandboxNetwork ?? elsewhere.networkOtherwise;
+  const asked = ownField(entry, "sandboxNetwork");
+  if (
+    decided === undefined &&
+    inPlace !== "none" &&
+    limitsNetwork(asked) &&
+    !(inPlace === "egress" && normalizeSandboxNetworkPolicy(String(asked)) === "egress")
+  )
+    return true;
+  const network = decided ?? inPlace;
+  const hosts = ownField(entry, "egressAllowlist");
+  const usedHosts = used?.egressAllowlist ?? [];
+  if (
+    elsewhere.hosts !== true &&
+    (network === "egress" || (elsewhere.hostsLimit === true && network !== "none")) &&
+    limitsHosts(hosts) &&
+    !(usedHosts.length > 0 && usedHosts.every((host) => [hosts].flat().includes(host)))
+  )
+    return true;
   const tools = ownField(entry, "tools");
+  const isRuleLost = (list: "deny" | "ask"): boolean => {
+    const rules = isFields(tools) ? ownField(tools, list) : undefined;
+    const held = [
+      ...(used?.tools?.deny ?? []),
+      ...(list === "ask" ? (used?.tools?.ask ?? []) : []),
+    ];
+    return !isEmpty(rules) && ![rules].flat().every((rule) => held.some((name) => name === rule));
+  };
   return (
-    checkEntry(entry, undefined, elsewhere).lost.length > 0 ||
-    (ownField(elsewhere, "network") === undefined &&
-      elsewhere.networkOtherwise !== "none" &&
-      limitsNetwork(ownField(entry, "sandboxNetwork"))) ||
-    (isFields(tools) && (!isEmpty(ownField(tools, "deny")) || !isEmpty(ownField(tools, "ask"))))
+    isRuleLost("deny") ||
+    isRuleLost("ask") ||
+    checkEntry(entry, undefined, { ...elsewhere, networkOtherwise: inPlace }).lost.length > 0
   );
 }
 
@@ -403,7 +430,7 @@ export function checkProfileFiles(
   name: string,
   workspaceRoot: string,
   env: NodeJS.ProcessEnv,
-  usedMode?: ChatPermissionMode,
+  used?: PermissionProfile,
   elsewhereFor: (source: "project" | "user") => SetElsewhere = () => ({}),
 ): readonly ProfileFileCheck[] {
   const own = userPermissionProfilesPath(env);
@@ -433,7 +460,7 @@ export function checkProfileFiles(
     }
     const mode = isFields(entry) ? ownField(entry, "mode") : undefined;
     const why = `"${name}" there needs a mode: default, auto-edit, plan or full-access${mode === undefined ? "" : `, not ${quotedValue(mode)}`}`;
-    const isLost = entryLimits(entry, usedMode, elsewhere);
+    const isLost = entryLimits(entry, used, elsewhere);
     checks.push({
       file,
       own: file === own,
@@ -483,7 +510,7 @@ function checkTexts(
   const profile = found.ok ? found.profile : undefined;
   if (profile?.source === "managed" || (!found.ok && found.unknown !== true)) return {};
   const checksWith = (set: (source: "project" | "user") => SetElsewhere) =>
-    checkProfileFiles(name, workspaceRoot, env, profile?.mode, set);
+    checkProfileFiles(name, workspaceRoot, env, profile, set);
   const checks = checksWith(inForce);
   const first = checks[0];
   if (first === undefined) return {};
