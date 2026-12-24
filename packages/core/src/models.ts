@@ -2,7 +2,7 @@ import { maskModelRequestForProvider as maskModelRequestSecrets, composeProvider
 import { declareToolWireAliasRoute, toolWireBaseName, toolWireNameMaps, withToolWireNotices, type AliasRules, type ToolWireNameMaps } from "./tool-wire-aliases.js";
 import { providerDefaultCosts } from "./provider-defaults-report.js";
 import { canonicalJson } from "./canonical-json.js";
-import { defaultCacheSystemInInput, defaultPromptCacheRetention, errorNamesField, type ResponsesChainOutcome } from "./openai-responses-state.js";
+import { defaultPromptCacheRetention, errorNamesField, SYSTEM_IN_INPUT_INSTRUCTIONS, systemPromptGoesInInput, type ResponsesChainOutcome } from "./openai-responses-state.js";
 import { deniedToolNameSet, offersNoServerTools } from "./agent-tool-allowlist.js";
 import { assertHardBudgetPricesSearch, assertNoDeniedProviderSearch, assertSearchDenyHolds, baseUrlHostname } from "./denied-tool-unavailable.js";
 import { anthropicMcpToolsetsWithDeny, assertMcpBetaFilterable, assertNoDeniedMcpToolUse, declaresAnthropicMcpTool, type AnthropicMcpDeclaredServer } from "./anthropic-mcp-deny.js";
@@ -2004,7 +2004,7 @@ export interface StructuredResponsesOptions extends OmegaNativeStructuredOutputO
   /**
    * When `true`, keeps leading system/developer instructions inside `input` as chronological
    * `developer` items alongside a short constant `instructions` header so the full system prompt
-   * participates in provider prefix KV caching on `/v1/responses` endpoints. The default is `true` for GPT-6.2 and later on OpenAI's own API, which bills top-level `instructions` uncached on every request, and `false` elsewhere.
+   * participates in provider prefix KV caching on `/v1/responses` endpoints. The default is `true` for GPT-6.2 and later on OpenAI's own API, which bills top-level `instructions` uncached on every request, and `false` elsewhere. It is `false` too with `conversation`, `prompt`, `responsesChain` or `truncation: "auto"`, for which the API keeps, adds to or cuts the input.
    */
   readonly cacheSystemInInput?: boolean;
   /**
@@ -3229,7 +3229,7 @@ export class StructuredResponsesProvider implements ModelProvider {
       else if (searchable) chainOutcome = { mode: "full", reason: "tool_search" };
       else { chained = { previousResponseId: asked.previousResponseId, newMessagesFrom: asked.newMessagesFrom ?? 0 }; chainOutcome = { mode: "chained" }; }
     }
-    const cacheSystemInInput = this.options.cacheSystemInInput ?? defaultCacheSystemInInput(this.options.baseUrl, this.options.model); const splitAll = (messages: readonly Message[]) => splitInstructionsAndInput(
+    const truncation = readResponsesTruncation(request) ?? ownField(this.options, "truncation"); const cacheSystemInInput = this.options.cacheSystemInInput ?? systemPromptGoesInInput({ ...this.options, conversation: this.conversation, prompt: this.promptTemplate, truncation, responsesChain: asked }); const splitAll = (messages: readonly Message[]) => splitInstructionsAndInput(
       messages,
       nativeAudio,
       nativeVideo,
@@ -3286,7 +3286,7 @@ export class StructuredResponsesProvider implements ModelProvider {
     assertSearchDenyHolds(request.agent, { provider: this.id, model: this.options.model, baseUrl: this.options.baseUrl });
     const hostedToolList = hostedToolsWithoutDenied(this.hostedToolList, deniedToolNameSet(request.agent));
     const parallelToolCalls = request.parallelToolCalls ?? this.options.parallelToolCalls;
-    const truncation = readResponsesTruncation(request) ?? ownField(this.options, "truncation");
+    // `truncation` is read above: it takes part in the choice of the place of the system prompt.
     const maxOutputTokens = resolvedOutputTokenCap(request.maxOutputTokens, this.options.maxOutputTokens, this.id);
     if (maxOutputTokens !== undefined && !this.honorsMaxOutputTokens) {
       throw new Error(
@@ -8481,7 +8481,7 @@ function splitInstructionsAndInput(
       composedInstructions.length > 0
         ? composedInstructions
         : cacheSystemInInput && sawSystemInInput
-          ? "Follow the developer instructions and complete the user request accurately."
+          ? SYSTEM_IN_INPUT_INSTRUCTIONS
           : "",
     input
   };
