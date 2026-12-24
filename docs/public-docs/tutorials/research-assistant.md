@@ -154,7 +154,7 @@ The model asked for both searches in one turn. They are read-only, so with `tool
 
 <details><summary>Source</summary>
 
-`web_search` is annotated `readOnly: true` and `risk: "low"` (`packages/core/src/web-research.ts:983-994`). `web_fetch` is annotated `readOnly: false` because it writes an artifact, and its description tells the model to treat snippets as routing metadata (`packages/core/src/web-research.ts:1395-1411`). The default HTTP reader resolves every hop and refuses non-public addresses (`packages/core/src/web-research.ts:472-477`). A call runs alone unless its tool is `readOnly` and needs no approval (`packages/core/src/runtime.ts:8686-8707`); `toolConcurrency` defaults to 1 (`packages/core/src/runtime.ts:2413`).
+`web_search` is annotated `readOnly: true` and `risk: "low"` (`packages/core/src/web-research.ts:983-994`). `web_fetch` is annotated `readOnly: false` because it writes an artifact, and its description tells the model to treat snippets as routing metadata (`packages/core/src/web-research.ts:1395-1411`). The default HTTP reader resolves every hop and refuses non-public addresses (`packages/core/src/web-research.ts:472-477`). A call runs alone unless its tool is `readOnly` and needs no approval (`packages/core/src/runtime.ts:8688-8709`); `toolConcurrency` defaults to 1 (`packages/core/src/runtime.ts:2413`).
 
 </details>
 
@@ -583,8 +583,8 @@ node --import tsx examples/docs/tutorials/research-assistant/04-review.ts google
 | --- | --- | --- |
 | Groq | `groq:openai/gpt-oss-120b` | `GROQ_API_KEY` |
 | OpenRouter | `openrouter:qwen/qwen3-coder` | `OPENROUTER_API_KEY` |
-| xAI | `xai:grok-4` | `XAI_API_KEY` |
-| DeepSeek | `deepseek:deepseek-chat` | `DEEPSEEK_API_KEY` |
+| xAI | `xai:grok-4.3` | `XAI_API_KEY` |
+| DeepSeek | `deepseek:deepseek-flash` | `DEEPSEEK_API_KEY` |
 | Mistral | `mistral:mistral-large-latest` | `MISTRAL_API_KEY` |
 
 Native routes include `ollama:<model>` and `vertex:<model>[@region]`. [Native route configuration](../get-started/first-real-model.md#1-choose-a-vendor-and-set-its-key) covers `OLLAMA_HOST`, optional `OLLAMA_API_KEY`, Vertex's service-account file and project, and the explicit regional suffix. Use provider objects for custom configuration ([Use Vertex AI](../how-to/models/use-vertex-ai.md), [Use a local model](../how-to/models/use-a-local-model.md)).

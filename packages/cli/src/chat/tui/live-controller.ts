@@ -1785,6 +1785,8 @@ export interface LiveControllerOptions {
   readonly headless?: boolean;
   /** Opt-in automatic per-turn model selection mode. */
   readonly autoModel?: boolean;
+  /** The saved provider this chat runs on because nothing named one; its first line says which (`unnamed-model.ts`). */
+  readonly storedChoice?: StoredChatChoice;
 }
 
 /**
@@ -5774,6 +5776,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       mode: modeFn(),
       ...effortStatusFn(),
     });
+    if (switchOptions.automatic !== true) await rememberChatVendor(options.io.env ?? process.env, resolved.rebind.vendor);
     return {
       ok: true,
       vendor: resolved.rebind.vendor,
@@ -8933,6 +8936,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // Fresh startup (nothing resumed), before any held input drains below: the same one
         // Sandbox: line the line-mode first run prints, only where chat's own shell runs here without a mount namespace or
         // the workspace's project asks for a network-none sandbox this host cannot confine (chatSandboxStartLine).
+        if (options.storedChoice !== undefined) {
+          h.onMessage({ id: "sys-stored-choice", role: "system", text: storedChatChoiceLine(options.storedChoice, model) });
+        }
         if (resumedTranscript.length === 0) {
           const networkNoneNotice = await chatSessionSandboxStartLine(options.workspaceRoot, (project) => chatSandboxNetworkHost(project, options.io.sandboxNetworkHost), chatOwnShell(options.workspaceRoot, toolRuntime, options.io), chatOrchestrationScriptsRequested(options.args, options.io.env ?? process.env));
           if (networkNoneNotice !== undefined) {
@@ -14467,7 +14473,7 @@ function tagSyntheticHistoryTurns(messages: readonly Message[]): Message[] {
  * Best-effort check for git-ignored paths in `workspaceRoot` using `git check-ignore --stdin -z`.
  * Returns an empty set outside a git repository or on any git error so mention completion fails open.
  */
-async function gitCheckIgnoredPaths(
+export async function gitCheckIgnoredPaths(
   workspaceRoot: string,
   relPaths: readonly string[]
 ): Promise<ReadonlySet<string>> {
@@ -14506,6 +14512,8 @@ async function gitCheckIgnoredPaths(
         const ignored = new Set(out.split("\0").filter((p) => p.length > 0));
         finish(ignored);
       });
+      // Outside a git repository git ends without reading its input. Its exit code is the answer.
+      child.stdin?.on("error", () => undefined);
       child.stdin?.end(`${relPaths.join("\0")}\0`);
     } catch {
       finish(new Set());
@@ -14527,3 +14535,4 @@ import {
   formatFailoverSkippedReceipt,
   type FailoverFailureReason,
 } from "../durable-turn.js";
+import { rememberChatVendor, storedChatChoiceLine, type StoredChatChoice } from "../unnamed-model.js";

@@ -35,7 +35,7 @@ Run agents on xAI's Grok models by writing `xai:<model>`, or its alias `grok:<mo
 | Structured output | partial | The schema goes into the instructions and `runJson` checks the reply; no JSON mode is requested ([Structured output](../../components/structured-output.md#what-the-model-sees)) |
 | Built-in price | no | A spend budget needs your price for the model |
 
-- **Model id:** `xai:<model>` or `grok:<model>`, for example `xai:grok-4`. Both prefixes call the same endpoint with the same key. Everything after the first colon is sent to xAI as the model name.
+- **Model id:** `xai:<model>` or `grok:<model>`, for example `xai:grok-4.3`. Both prefixes call the same endpoint with the same key. Everything after the first colon is sent to xAI as the model name.
 - **Key:** `XAI_API_KEY`, sent as `Authorization: Bearer <key>`.
 - **Endpoint:** `POST https://api.x.ai/v1/chat/completions`.
 - **Provider:** `createProviderFromModel` builds a `ChatCompletionsCompatibleProvider` for the string; `runAgent` calls it for you.
@@ -43,7 +43,7 @@ Run agents on xAI's Grok models by writing `xai:<model>`, or its alias `grok:<mo
 
 <details><summary>Source</summary>
 
-The route and its key variable: `packages/core/src/models.ts:6940-6955`. Temperature and the output cap: `packages/core/src/runtime.ts:5426-5428`, `packages/core/src/runtime.ts:5402-5409`, `packages/core/src/models.ts:1679-1682`. The `grok` alias: `packages/core/src/models.ts:6951-6952`. The provider the prefix builds: `packages/core/src/models.ts:7218-7237`. What the provider supports and how it bills: `packages/core/src/models.ts:1117-1126`. Tool names: `packages/core/src/models.ts:8189-8209`. Images: `packages/core/src/models.ts:7781-7790`. Declines: `packages/core/src/models.ts:1308-1315`, `packages/core/src/models.ts:9078-9087`. Usage: `packages/core/src/models.ts:8738-8806`. Structured output: the contract is appended to the instructions, `packages/core/src/framework.ts:5444-5466`; `runJson` checks the reply, `packages/core/src/framework.ts:5272-5293`; the request body has a `response_format` only from a provider built with `nativeStructuredOutput`, which the prefix leaves off, `packages/core/src/models.ts:1629-1685`. The matrix is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130`.
+The route and its key variable: `packages/core/src/models.ts:6940-6955`. Temperature and the output cap: `packages/core/src/runtime.ts:5428-5430`, `packages/core/src/runtime.ts:5402-5409`, `packages/core/src/models.ts:1679-1682`. The `grok` alias: `packages/core/src/models.ts:6951-6952`. The provider the prefix builds: `packages/core/src/models.ts:7218-7237`. What the provider supports and how it bills: `packages/core/src/models.ts:1117-1126`. Tool names: `packages/core/src/models.ts:8189-8209`. Images: `packages/core/src/models.ts:7781-7790`. Declines: `packages/core/src/models.ts:1308-1315`, `packages/core/src/models.ts:9078-9087`. Usage: `packages/core/src/models.ts:8738-8806`. Structured output: the contract is appended to the instructions, `packages/core/src/framework.ts:5444-5466`; `runJson` checks the reply, `packages/core/src/framework.ts:5272-5293`; the request body has a `response_format` only from a provider built with `nativeStructuredOutput`, which the prefix leaves off, `packages/core/src/models.ts:1629-1685`. The matrix is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130`.
 
 </details>
 
@@ -66,7 +66,7 @@ The provider reads the variable when it is built, and `runAgent` builds it when 
 
 ### Choose a model
 
-Put the xAI model name after either prefix. Omega keeps no list of xAI models for this route and checks none: the name is sent as you write it. The provider's id is the whole string, so `xai:grok-4` and `grok:grok-4` are two ids for the same model.
+Put the xAI model name after either prefix. Omega keeps no list of xAI models for this route and checks none: the name is sent as you write it. The provider's id is the whole string, so `xai:grok-4.3` and `grok:grok-4.3` are two ids for the same model.
 
 ### Check the key and the endpoint
 
@@ -78,7 +78,7 @@ Not run by CI:
 ```text
 omega model smoke chat-completions-compatible \
   --base-url https://api.x.ai/v1 \
-  --model grok-4 --api-key-env XAI_API_KEY
+  --model grok-4.3 --api-key-env XAI_API_KEY
 ```
 
 It asks the model to repeat a one-time phrase, and exits 0 only when the reply matches. The output below is not from xAI: it is this command run against a local stand-in server that answers with the phrase. The one-time id and the duration change on every run, so they are placeholders. `live: yes` means the CLI made a real HTTP call, here to the stand-in. The last line is the stand-in's.
@@ -88,12 +88,12 @@ It asks the model to repeat a one-time phrase, and exits 0 only when the reply m
 model provider smoke: passed
 provider: gateway
 kind: chat-completions-compatible
-model: grok-4
+model: grok-4.3
 live: yes
 challenge: mpsc_<one-time id> passed
 duration: <ms>
 response chars: 41
-stand-in saw: POST /v1/chat/completions, model grok-4, the key as a bearer token
+stand-in saw: POST /v1/chat/completions, model grok-4.3, the key as a bearer token
 ```
 <!-- /steps -->
 
@@ -123,7 +123,7 @@ export async function main() {
     {
       name: "Weather helper",
       instructions: "Call get_weather, then answer in one sentence.",
-      model: "xai:grok-4", // (1)
+      model: "xai:grok-4.3", // (1)
       tools: [getWeather]
     },
     "What's the weather in Lisbon today?"
@@ -136,7 +136,7 @@ if (process.argv[1] === import.meta.filename) await main();
 ```
 
 <!-- annotations -->
-1. `xai:` picks xAI's endpoint and `XAI_API_KEY`; `grok:` does the same. xAI receives `grok-4` as the model name.
+1. `xai:` picks xAI's endpoint and `XAI_API_KEY`; `grok:` does the same. xAI receives `grok-4.3` as the model name.
 
 > [!NOTE]
 > Tested in CI against fixture responses; CI does not call xAI.
@@ -149,14 +149,14 @@ request 1: POST https://api.x.ai/v1/chat/completions
   accept: text/event-stream
   authorization: Bearer <XAI_API_KEY>
   content-type: application/json
-  body: model "grok-4", tools [get_weather], stream true
+  body: model "grok-4.3", tools [get_weather], stream true
         stream_options {"include_usage":true}
 request 2: POST https://api.x.ai/v1/chat/completions
-  body: model "grok-4", tool result {"city":"Lisbon","forecast":"sunny, 24 degrees"}
+  body: model "grok-4.3", tool result {"city":"Lisbon","forecast":"sunny, 24 degrees"}
 answer: In Lisbon today it is sunny and 24 degrees.
 ```
 
-The first request offers `get_weather`. Grok's reply asks for it, the runtime runs the tool in your process, and the second request carries its result. The test also checks that the answer's usage adds up both calls, and that `grok:grok-4` reaches the same endpoint with the same key.
+The first request offers `get_weather`. Grok's reply asks for it, the runtime runs the tool in your process, and the second request carries its result. The test also checks that the answer's usage adds up both calls, and that `grok:grok-4.3` reaches the same endpoint with the same key.
 
 > [!CAUTION]
 > This command calls xAI with your key, and xAI bills the calls.
@@ -242,7 +242,7 @@ XAI_API_KEY=<your key> node --import tsx --test examples/docs/integrations/model
 import { agent, createOmega, createProviderFromModel } from "@omega/core";
 
 export async function main(keyFromYourVault: string, fetchThroughProxy: typeof fetch) {
-  const grok = createProviderFromModel("xai:grok-4", {
+  const grok = createProviderFromModel("xai:grok-4.3", {
     apiKey: keyFromYourVault, // (1)
     fetch: fetchThroughProxy // (2)
   });
@@ -256,7 +256,7 @@ export async function main(keyFromYourVault: string, fetchThroughProxy: typeof f
 }
 
 export function grokForTenant(settings: Record<string, string | undefined>) {
-  return createProviderFromModel("xai:grok-4", { env: settings }); // (4)
+  return createProviderFromModel("xai:grok-4.3", { env: settings }); // (4)
 }
 
 if (process.argv[1] === import.meta.filename) await main(process.env.XAI_API_KEY ?? "", fetch);
@@ -265,7 +265,7 @@ if (process.argv[1] === import.meta.filename) await main(process.env.XAI_API_KEY
 <!-- annotations -->
 1. This key, whatever `XAI_API_KEY` holds.
 2. Every request of this provider goes through this function.
-3. Without it, `app.run` fails before any call: `No provider is registered for model 'xai:grok-4'`. The agent names the provider by its id, the whole string.
+3. Without it, `app.run` fails before any call: `No provider is registered for model 'xai:grok-4.3'`. The agent names the provider by its id, the whole string.
 4. Reads `XAI_API_KEY` from `settings` instead of `process.env`.
 
 The test checks the `Authorization` header of each request: the vault key over the environment's, the tenant's key from its map, and no header from an empty map or an empty `apiKey`. It also checks that the app's request reaches only the `fetch` it was given.
@@ -297,7 +297,7 @@ export async function main(timeoutMs = 60_000) {
   const grok = chatCompletionsModel({
     id: "grok", // (1)
     baseUrl: "https://api.x.ai/v1", // (2)
-    model: "grok-4",
+    model: "grok-4.3",
     apiKey: process.env.XAI_API_KEY ?? "", // (3)
     timeoutMs // (4)
   });
@@ -345,17 +345,17 @@ The test checks that `temperature: 0.2` and `max_tokens: 512` are in the request
 | What happened | What you get |
 | --- | --- |
 | xAI refuses the request: a `429` that is not a spent quota, `408`, `409`, `502`, `503`, `504` or `529` | With the default `createProviderFromModel` retry policy, an eligible refusal is sent again up to 3 times, after a backoff or the wait xAI's `Retry-After` asks for. Once retries are used up, or `Retry-After` asks for more than 60 s, the run rejects with the provider error. One-key gateway dispatch evidence can prevent a retry |
-| xAI answers with another HTTP error, such as `401`, `400` or `500` | The run rejects with `Model provider xai:grok-4 failed: <status> <body>`, where the body is xAI's |
+| xAI answers with another HTTP error, such as `401`, `400` or `500` | The run rejects with `Model provider xai:grok-4.3 failed: <status> <body>`, where the body is xAI's |
 | xAI does not answer in time | The call is aborted once nothing has arrived for 300,000 ms, or `timeoutMs`, and the run rejects with a `TimeoutError` |
 | xAI's filter withheld the answer | `result.decline` is `{ kind: "content_blocked", providerReason: "content_filter" }`, and `result.content` is empty |
 | A spend budget has no price for the model | `OmegaSpendBudgetExceededError` before the request is sent |
-| The input holds a file, audio or video | `Model provider xai:grok-4 does not support required modalities: file.` before the request is sent |
+| The input holds a file, audio or video | `Model provider xai:grok-4.3 does not support required modalities: file.` before the request is sent |
 
 HTTP errors are `ModelProviderHttpError`s carrying `status`, `retryAfterMs` and `refused`; `isTransientModelError(error)` classifies the failure, but a transient classification alone does not allow a retry.
 
 <details><summary>Source</summary>
 
-The HTTP error: `packages/core/src/models.ts:1286-1288`, `packages/core/src/models.ts:1409-1411`. The retry: `packages/core/src/models.ts:7119`, `packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:68`. The idle limit and the wall clock: `packages/core/src/models.ts:295-303`, `packages/core/src/model-call-deadline.ts:78-325`. The decline: `packages/core/src/models.ts:1308-1315`, `packages/core/src/models.ts:9078-9087`. The budget: `packages/core/src/spend-budget.ts:1017-1025`. The modality check: `packages/core/src/runtime.ts:10492-10495`. What `isTransientModelError` counts as worth another attempt: `packages/core/src/model-retry.ts:109-110`, `packages/core/src/model-retry.ts:334-356`. Every row but the first is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130` or `examples/docs/integrations/models/im2/options/OmegaChatCompletionsModelOptions/model-parameters.test.ts:1-86`; no test asserts the retry in the first row.
+The HTTP error: `packages/core/src/models.ts:1286-1288`, `packages/core/src/models.ts:1409-1411`. The retry: `packages/core/src/models.ts:7119`, `packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:68`. The idle limit and the wall clock: `packages/core/src/models.ts:295-303`, `packages/core/src/model-call-deadline.ts:78-325`. The decline: `packages/core/src/models.ts:1308-1315`, `packages/core/src/models.ts:9078-9087`. The budget: `packages/core/src/spend-budget.ts:1017-1025`. The modality check: `packages/core/src/runtime.ts:10494-10497`. What `isTransientModelError` counts as worth another attempt: `packages/core/src/model-retry.ts:109-110`, `packages/core/src/model-retry.ts:334-356`. Every row but the first is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130` or `examples/docs/integrations/models/im2/options/OmegaChatCompletionsModelOptions/model-parameters.test.ts:1-86`; no test asserts the retry in the first row.
 
 </details>
 
@@ -374,7 +374,7 @@ The HTTP error: `packages/core/src/models.ts:1286-1288`, `packages/core/src/mode
 
 <details><summary>Source</summary>
 
-The body fields the provider can send: `packages/core/src/models.ts:1629-1685`. The run's output cap and `top_p`: `packages/core/src/runtime.ts:5402-5409`, `packages/core/src/runtime.ts:5429`, else `defaultMaxOutputTokens`: `packages/core/src/models.ts:1679-1682`. What it reads from a reply: `packages/core/src/models.ts:1298-1356`, `packages/core/src/models.ts:8923-9029`. The error: `packages/core/src/models.ts:1286-1288`.
+The body fields the provider can send: `packages/core/src/models.ts:1629-1685`. The run's output cap and `top_p`: `packages/core/src/runtime.ts:5402-5409`, `packages/core/src/runtime.ts:5431`, else `defaultMaxOutputTokens`: `packages/core/src/models.ts:1679-1682`. What it reads from a reply: `packages/core/src/models.ts:1298-1356`, `packages/core/src/models.ts:8923-9029`. The error: `packages/core/src/models.ts:1286-1288`.
 
 </details>
 

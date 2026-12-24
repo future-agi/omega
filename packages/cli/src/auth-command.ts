@@ -2,7 +2,7 @@ import { lstatSync, readFileSync } from "node:fs";
 import { resolveOneKeyGateway, type SandboxNetworkNoneHostInput } from "@omega/core";
 import { gatewayCompletionsBaseUrl } from "./gateway-auth-store.js";
 import { createInterface } from "node:readline";
-import { defaultOpenBrowser } from "./open-browser.js";
+import { defaultOpenBrowser, openBrowserWithResult } from "./open-browser.js";
 import { RedactedSecret } from "./connect/redacted-secret.js";
 import {
   OmegaConnectStore,
@@ -950,7 +950,8 @@ async function authLogin(
       forceAdc: hasFlag(rest, "--adc"),
       ...(enterpriseUrl !== undefined ? { enterpriseUrl } : {}),
       ...(clientId !== undefined ? { clientId } : {}),
-      ...(account !== undefined ? { account } : {})
+      ...(account !== undefined ? { account } : {}),
+      ...(attemptOrg !== undefined && attemptOrg.length > 0 ? { orgId: attemptOrg } : {})
     });
   }
 
@@ -1154,6 +1155,8 @@ export interface OAuthLoginInvocationOptions {
   readonly clientId?: string;
   /** Account identifier used to build account-scoped OAuth endpoints (Snowflake Cortex). */
   readonly account?: string;
+  /** Optional org ID (`--org`) for managed login policy checks. */
+  readonly orgId?: string;
   /**
    * Stops a waiting browser or device login: the loopback callback listener closes (or polling stops), nothing is
    * stored, and the login returns 1 after reporting `{ kind: "cancelled" }` to {@link onFailure}.
@@ -1272,8 +1275,35 @@ async function oauthLogin(
     }
   }
 
-  // STEP 2: Vendor-specific terms gate (uses ONLY this vendor's `provider.termsNotice`).
+  // STEP 2: When Google OAuth has no configured client ID in an interactive session, route straight
+  // into the working API-key flow instead of aborting with exit 2 (preserving OAuth when
+  // OMEGA_OAUTH_GOOGLE_CLIENT_ID or --client-id is set, and preserving the existing non-TTY
+  // terms-gate / placeholder refusal behavior).
   const prompt = io.prompt ?? readLine;
+  if (vendor === "google" && isPlaceholderOAuthClientId(provider)) {
+    const canPrompt =
+      io.supportsCodePastePrompt !== false &&
+      (io.prompt !== undefined || (io.isTty ?? Boolean(process.stdin.isTTY)));
+    const loadedManaged = loadManagedSettings(env);
+    const attemptOrg = (Object.hasOwn(options, "orgId") ? options.orgId : undefined)?.trim() || env["OMEGA_ORG_ID"]?.trim();
+    const apiKeyPolicyAllowed =
+      loadedManaged.failClosed !== true &&
+      checkManagedLoginPolicy(loadedManaged.settings, {
+        method: "api-key",
+        provider: vendor,
+        ...(attemptOrg !== undefined && attemptOrg.length > 0 ? { orgId: attemptOrg } : {})
+      }).allowed;
+    if (canPrompt && apiKeyPolicyAllowed) {
+      writeOut(
+        io,
+        "Google browser sign-in requires OMEGA_OAUTH_GOOGLE_CLIENT_ID; continuing with Google API key setup instead (https://aistudio.google.com/apikey).\n"
+      );
+      const key = await prompt("Paste your google API key (input hidden): ", { masked: true });
+      return await storeApiKey(io, store, env, vendor, key, options.yesPassed === true, false);
+    }
+  }
+
+  // STEP 3: Vendor-specific terms gate (uses ONLY this vendor's `provider.termsNotice`).
   if (
     !(await ensureTosAcknowledged(io, store, prompt, {
       vendor,
@@ -1284,7 +1314,7 @@ async function oauthLogin(
   ) {
     return 1;
   }
-  if (isPlaceholderOAuthClientId(provider)) { writeErr(io, placeholderOAuthClientIdRefusal(provider, vendor)); return 2; } // STEP 3: never send a placeholder client ID upstream.
+  if (isPlaceholderOAuthClientId(provider)) { writeErr(io, placeholderOAuthClientIdRefusal(provider, vendor)); return 2; } // STEP 4: never send a placeholder client ID upstream.
   if (provider.caveat) {
     writeOut(io, `Note: ${provider.caveat}\n`);
   }
@@ -1341,7 +1371,7 @@ async function oauthLogin(
       if (io.prompt === undefined || io.prompt === readLine) {
         closeInteractivePrompt();
       }
-      const openBrowser = io.openBrowser ?? defaultOpenBrowser;
+      const openBrowser = io.openBrowser ?? ((url: string) => openBrowserWithResult(url, process.platform, env));
       result = await runOAuthLogin({
         provider,
         ...(signal !== undefined ? { signal } : {}),

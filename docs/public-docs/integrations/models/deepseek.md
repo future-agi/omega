@@ -15,7 +15,7 @@ Run agents on DeepSeek's models by writing `deepseek:<model>` as the agent's mod
 - **Typed JSON the vendor enforces.** This route puts the schema in the prompt; use [OpenAI](openai.md) or [Anthropic](anthropic.md) ([native structured output](../../components/structured-output.md#native-structured-output)).
 - **Tests and CI with no key.** Use [Scripted and echo models](scripted-and-echo.md).
 - **A spend cap without your own prices.** Omega has no built-in price for DeepSeek models: set a [price](../../how-to/models/cap-spend.md#price-the-model), or use [`vertex:gemini-3.5-flash`](vertex-ai.md), which has a built-in price.
-- **Fast short replies.** DeepSeek's reasoning model thinks before it answers; use `deepseek-chat`, or [Groq](groq.md) for speed.
+- **Fast short replies.** DeepSeek's models think before they answer; use [Groq](groq.md) for speed.
 
 ## At a glance
 
@@ -35,7 +35,7 @@ Run agents on DeepSeek's models by writing `deepseek:<model>` as the agent's mod
 | Reasoning text | no | The answer is `content` only. For DeepSeek's reasoner model a reply's `reasoning_content` is dropped; for other DeepSeek models it goes back as received on the assistant tool-call message (`replayReasoningContent: false` stops that) |
 | Built-in price | no | A spend budget needs your price for the model |
 
-- **Model id:** `deepseek:<model>`, for example `deepseek:deepseek-chat`. Everything after the first colon is sent to DeepSeek as the model name.
+- **Model id:** `deepseek:<model>`, for example `deepseek:deepseek-flash`. Everything after the first colon is sent to DeepSeek as the model name.
 - **Key:** `DEEPSEEK_API_KEY`, sent as `Authorization: Bearer <key>`.
 - **Endpoint:** `POST https://api.deepseek.com/v1/chat/completions`.
 - **Provider:** `createProviderFromModel` builds a `ChatCompletionsCompatibleProvider` for the string; `runAgent` calls it for you.
@@ -43,7 +43,7 @@ Run agents on DeepSeek's models by writing `deepseek:<model>` as the agent's mod
 
 <details><summary>Source</summary>
 
-The route and its key variable: `packages/core/src/models.ts:6953`. Temperature and the output cap: `packages/core/src/runtime.ts:5426-5428`, `packages/core/src/runtime.ts:5402-5409`, `packages/core/src/models.ts:1679-1682`. The provider the prefix builds: `packages/core/src/models.ts:7218-7237`. What the provider supports and how it bills: `packages/core/src/models.ts:1121-1126`. Tool names: `packages/core/src/models.ts:8189-8214`. Images: `packages/core/src/models.ts:7781-7790`. Declines: `packages/core/src/models.ts:1309-1315`, `packages/core/src/models.ts:9078-9087`. Usage: `packages/core/src/models.ts:8738-8806`. The provider takes the answer from `content`, tool calls from `tool_calls` and usage from `usage`: `packages/core/src/models.ts:1300-1356`, `packages/core/src/models.ts:8923-9029`. Structured output: the contract is appended to the instructions, `packages/core/src/framework.ts:5444-5466`; `runJson` checks the reply, `packages/core/src/framework.ts:5272-5293`; the request body has a `response_format` only from a provider built with `nativeStructuredOutput`, which the prefix leaves off, `packages/core/src/models.ts:1629-1685`. The matrix is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130`.
+The route and its key variable: `packages/core/src/models.ts:6953`. Temperature and the output cap: `packages/core/src/runtime.ts:5428-5430`, `packages/core/src/runtime.ts:5402-5409`, `packages/core/src/models.ts:1679-1682`. The provider the prefix builds: `packages/core/src/models.ts:7218-7237`. What the provider supports and how it bills: `packages/core/src/models.ts:1121-1126`. Tool names: `packages/core/src/models.ts:8189-8214`. Images: `packages/core/src/models.ts:7781-7790`. Declines: `packages/core/src/models.ts:1309-1315`, `packages/core/src/models.ts:9078-9087`. Usage: `packages/core/src/models.ts:8738-8806`. The provider takes the answer from `content`, tool calls from `tool_calls` and usage from `usage`: `packages/core/src/models.ts:1300-1356`, `packages/core/src/models.ts:8923-9029`. Structured output: the contract is appended to the instructions, `packages/core/src/framework.ts:5444-5466`; `runJson` checks the reply, `packages/core/src/framework.ts:5272-5293`; the request body has a `response_format` only from a provider built with `nativeStructuredOutput`, which the prefix leaves off, `packages/core/src/models.ts:1629-1685`. The matrix is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130`.
 
 </details>
 
@@ -78,7 +78,7 @@ Not run by CI:
 ```text
 omega model smoke chat-completions-compatible \
   --base-url https://api.deepseek.com/v1 \
-  --model deepseek-chat --api-key-env DEEPSEEK_API_KEY
+  --model deepseek-flash --api-key-env DEEPSEEK_API_KEY
 ```
 
 It asks the model to repeat a one-time phrase, and exits 0 only when the reply matches. The output below is not from DeepSeek: it is this command run against a local stand-in server that answers with the phrase. The one-time id and the duration change on every run, so they are placeholders. `live: yes` means the CLI made a real HTTP call, here to the stand-in. The last line is the stand-in's.
@@ -88,12 +88,12 @@ It asks the model to repeat a one-time phrase, and exits 0 only when the reply m
 model provider smoke: passed
 provider: gateway
 kind: chat-completions-compatible
-model: deepseek-chat
+model: deepseek-flash
 live: yes
 challenge: mpsc_<one-time id> passed
 duration: <ms>
 response chars: 41
-stand-in saw: POST /v1/chat/completions, model deepseek-chat, the key as a bearer token
+stand-in saw: POST /v1/chat/completions, model deepseek-flash, the key as a bearer token
 ```
 <!-- /steps -->
 
@@ -123,7 +123,7 @@ export async function main() {
     {
       name: "Weather helper",
       instructions: "Call get_weather, then answer in one sentence.",
-      model: "deepseek:deepseek-chat", // (1)
+      model: "deepseek:deepseek-flash", // (1)
       tools: [getWeather]
     },
     "What's the weather in Lisbon today?"
@@ -136,7 +136,7 @@ if (process.argv[1] === import.meta.filename) await main();
 ```
 
 <!-- annotations -->
-1. `deepseek:` picks DeepSeek's endpoint and `DEEPSEEK_API_KEY`. DeepSeek receives `deepseek-chat` as the model name.
+1. `deepseek:` picks DeepSeek's endpoint and `DEEPSEEK_API_KEY`. DeepSeek receives `deepseek-flash` as the model name.
 
 > [!NOTE]
 > Tested in CI against fixture responses; CI does not call DeepSeek.
@@ -149,10 +149,10 @@ request 1: POST https://api.deepseek.com/v1/chat/completions
   accept: text/event-stream
   authorization: Bearer <DEEPSEEK_API_KEY>
   content-type: application/json
-  body: model "deepseek-chat", tools [get_weather], stream true
+  body: model "deepseek-flash", tools [get_weather], stream true
         stream_options {"include_usage":true}
 request 2: POST https://api.deepseek.com/v1/chat/completions
-  body: model "deepseek-chat", tool result {"city":"Lisbon","forecast":"sunny, 24 degrees"}
+  body: model "deepseek-flash", tool result {"city":"Lisbon","forecast":"sunny, 24 degrees"}
 answer: In Lisbon today it is sunny and 24 degrees.
 ```
 
@@ -242,7 +242,7 @@ DEEPSEEK_API_KEY=<your key> node --import tsx --test examples/docs/integrations/
 import { agent, createOmega, createProviderFromModel } from "@omega/core";
 
 export async function main(keyFromYourVault: string, fetchThroughProxy: typeof fetch) {
-  const deepseek = createProviderFromModel("deepseek:deepseek-chat", {
+  const deepseek = createProviderFromModel("deepseek:deepseek-flash", {
     apiKey: keyFromYourVault, // (1)
     fetch: fetchThroughProxy // (2)
   });
@@ -256,7 +256,7 @@ export async function main(keyFromYourVault: string, fetchThroughProxy: typeof f
 }
 
 export function deepseekForTenant(settings: Record<string, string | undefined>) {
-  return createProviderFromModel("deepseek:deepseek-chat", { env: settings }); // (4)
+  return createProviderFromModel("deepseek:deepseek-flash", { env: settings }); // (4)
 }
 
 if (process.argv[1] === import.meta.filename) await main(process.env.DEEPSEEK_API_KEY ?? "", fetch);
@@ -265,7 +265,7 @@ if (process.argv[1] === import.meta.filename) await main(process.env.DEEPSEEK_AP
 <!-- annotations -->
 1. This key, whatever `DEEPSEEK_API_KEY` holds.
 2. Every request of this provider goes through this function.
-3. Without it, `app.run` fails before any call: `No provider is registered for model 'deepseek:deepseek-chat'`. The agent names the provider by its id, the whole string.
+3. Without it, `app.run` fails before any call: `No provider is registered for model 'deepseek:deepseek-flash'`. The agent names the provider by its id, the whole string.
 4. Reads `DEEPSEEK_API_KEY` from `settings` instead of `process.env`.
 
 The test checks the `Authorization` header of each request: the vault key over the environment's, the tenant's key from its map, and no header from an empty map or an empty `apiKey`. It also checks that the app's request reaches only the `fetch` it was given.
@@ -297,7 +297,7 @@ export async function main(timeoutMs = 60_000) {
   const deepseek = chatCompletionsModel({
     id: "deepseek", // (1)
     baseUrl: "https://api.deepseek.com/v1", // (2)
-    model: "deepseek-chat",
+    model: "deepseek-flash",
     apiKey: process.env.DEEPSEEK_API_KEY ?? "", // (3)
     timeoutMs // (4)
   });
@@ -344,18 +344,18 @@ The test checks that `temperature: 0.2` and `max_tokens: 512` are in the request
 
 | What happened | What you get |
 | --- | --- |
-| DeepSeek refuses the request: a `429` that is not a spent quota, `408`, `409`, `502`, `503`, `504` or `529` | It is sent again up to 3 times, after a backoff or the wait DeepSeek's `Retry-After` asks for. Once the retries are used up, or `Retry-After` asks for more than 60 s, the run rejects with `Model provider deepseek:deepseek-chat failed: <status> <body>` |
-| DeepSeek answers with another HTTP error, such as `401`, `400` or `500` | The run rejects with `Model provider deepseek:deepseek-chat failed: <status> <body>`, where the body is DeepSeek's |
+| DeepSeek refuses the request: a `429` that is not a spent quota, `408`, `409`, `502`, `503`, `504` or `529` | It is sent again up to 3 times, after a backoff or the wait DeepSeek's `Retry-After` asks for. Once the retries are used up, or `Retry-After` asks for more than 60 s, the run rejects with `Model provider deepseek:deepseek-flash failed: <status> <body>` |
+| DeepSeek answers with another HTTP error, such as `401`, `400` or `500` | The run rejects with `Model provider deepseek:deepseek-flash failed: <status> <body>`, where the body is DeepSeek's |
 | DeepSeek does not answer in time | The call is aborted once nothing has arrived for 300,000 ms, or `timeoutMs`, and the run rejects with a `TimeoutError` |
 | DeepSeek's filter withheld the answer | `result.decline` is `{ kind: "content_blocked", providerReason: "content_filter" }`, and `result.content` is empty |
 | A spend budget has no price for the model | `OmegaSpendBudgetExceededError` before the request is sent |
-| The input holds a file, audio or video | `Model provider deepseek:deepseek-chat does not support required modalities: file.` before the request is sent |
+| The input holds a file, audio or video | `Model provider deepseek:deepseek-flash does not support required modalities: file.` before the request is sent |
 
 HTTP errors are `ModelProviderHttpError`s carrying `status`, `retryAfterMs` and `refused`; `isTransientModelError(error)` says whether one is worth another attempt.
 
 <details><summary>Source</summary>
 
-The HTTP error: `packages/core/src/models.ts:1286-1288`, `packages/core/src/models.ts:1409-1411`. The retry: `packages/core/src/models.ts:7119`, `packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:68`. The idle limit and the wall clock: `packages/core/src/models.ts:303`, `packages/core/src/model-call-deadline.ts:78-329`. The decline: `packages/core/src/models.ts:1309-1315`, `packages/core/src/models.ts:9078-9087`. The budget: `packages/core/src/spend-budget.ts:1017-1025`. The modality check: `packages/core/src/runtime.ts:10492-10495`. What `isTransientModelError` counts as worth another attempt: `packages/core/src/model-retry.ts:109-110`, `packages/core/src/model-retry.ts:334-356`. Every row but the first is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130` or `examples/docs/integrations/models/im2/options/OmegaChatCompletionsModelOptions/model-parameters.test.ts:1-86`; no test asserts the retry in the first row.
+The HTTP error: `packages/core/src/models.ts:1286-1288`, `packages/core/src/models.ts:1409-1411`. The retry: `packages/core/src/models.ts:7119`, `packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:68`. The idle limit and the wall clock: `packages/core/src/models.ts:303`, `packages/core/src/model-call-deadline.ts:78-329`. The decline: `packages/core/src/models.ts:1309-1315`, `packages/core/src/models.ts:9078-9087`. The budget: `packages/core/src/spend-budget.ts:1017-1025`. The modality check: `packages/core/src/runtime.ts:10494-10497`. What `isTransientModelError` counts as worth another attempt: `packages/core/src/model-retry.ts:109-110`, `packages/core/src/model-retry.ts:334-356`. Every row but the first is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130` or `examples/docs/integrations/models/im2/options/OmegaChatCompletionsModelOptions/model-parameters.test.ts:1-86`; no test asserts the retry in the first row.
 
 </details>
 
@@ -375,7 +375,7 @@ The HTTP error: `packages/core/src/models.ts:1286-1288`, `packages/core/src/mode
 
 <details><summary>Source</summary>
 
-The body fields the provider can send: `packages/core/src/models.ts:1629-1685`. The run's output cap and `top_p`: `packages/core/src/runtime.ts:5402-5409`, `packages/core/src/runtime.ts:5429`, else `defaultMaxOutputTokens`: `packages/core/src/models.ts:1679-1682`. What it reads from a reply: `packages/core/src/models.ts:1300-1356`, `packages/core/src/models.ts:8738-8806`. The error: `packages/core/src/models.ts:1286-1288`, `packages/core/src/models.ts:1409-1411`.
+The body fields the provider can send: `packages/core/src/models.ts:1629-1685`. The run's output cap and `top_p`: `packages/core/src/runtime.ts:5402-5409`, `packages/core/src/runtime.ts:5431`, else `defaultMaxOutputTokens`: `packages/core/src/models.ts:1679-1682`. What it reads from a reply: `packages/core/src/models.ts:1300-1356`, `packages/core/src/models.ts:8738-8806`. The error: `packages/core/src/models.ts:1286-1288`, `packages/core/src/models.ts:1409-1411`.
 
 </details>
 
