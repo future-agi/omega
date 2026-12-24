@@ -8,7 +8,7 @@ import { guardShellCommand } from "./shell-line-guard.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 
-const LINE = `value=${"a".repeat(2_000)}; ${": $value; ".repeat(3_500)}`;
+const LINE = `value=${"a".repeat(5_000)}; ${": $value; ".repeat(4_000)}`;
 const command = { command: "bash", args: ["-lc", LINE] };
 const TOO_LONG = "too long to check";
 

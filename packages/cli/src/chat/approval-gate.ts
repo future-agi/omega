@@ -53,7 +53,8 @@ import {
 import { ORCHESTRATION_RUN_NOT_FOUND, ORCHESTRATION_RUN_NOT_FOUND_NEXT_STEP, orchestrationJournalPath } from "./orchestration-script-journal.js";
 import { CHAT_SUBAGENTS, type ChatSubAgentDescriptor } from "./subagents.js";
 import { describeApprovalFactor } from "./approval-risk-gloss.js";
-import { writeTargetInsideWorkspace } from "./approval-write-scope.js"; import { approvalToolSource, approvalToolSourceLabel, toolHintsCount, vouchedReadOnly } from "./approval-tool-source.js"; import { ownField, regExpTest } from "../own-fields.js";
+import { writeTargetInsideWorkspace } from "./approval-write-scope.js"; import { approvalToolSource, approvalToolSourceLabel, toolHintsCount, vouchedReadOnly } from "./approval-tool-source.js"; import { splitAdvice } from "./past-a-limit.js";
+import { ownField, regExpTest } from "../own-fields.js";
 import { approvalDeclineMetadata, approvalDeclineReason, ORCHESTRATION_SCRIPT_DENIED_NEXT_STEP, sandboxPolicyRefusalReason } from "./approval-decline-copy.js";
 import { declineElicitation, cancelElicitation, type ElicitationRequest, type ElicitationResult } from "./elicitation.js";
 import { browserAutonomyAutoApproveReason } from "./browser-approval-posture.js";
@@ -1322,7 +1323,7 @@ async function approveTerminalCommand(
       `this ${level}-risk command${factor !== undefined ? ` (${factor})` : ""}`,
       cause,
       `Declined: ${level}-risk command not confirmed${factor !== undefined ? ` (${factor})` : ""}.`, named.length > 0 && (inspection?.wayOut?.text ?? true), STARTS_POWERSHELL.test(command)
-    ) + (advice === undefined ? "" : ` ${advice}`),
+    ) + (advice === undefined ? "" : ` ${advice}`) + (cause === "no_interactive_channel" && unfinished === undefined ? splitAdvice(inspection) : ""),
     reviewerId: CHAT_CONFIRM_REVIEWER,
     ...approvalDeclineMetadata(cause)
   };

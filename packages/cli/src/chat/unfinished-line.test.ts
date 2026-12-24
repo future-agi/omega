@@ -41,7 +41,7 @@ import { startsWithoutQuestion } from "./unfinished-line.js";
 vi.setConfig({ testTimeout: 60_000 });
 
 /** A line the check does not read to its end, though the shell runs it in a moment. */
-const LINE = `touch made; value=${"a".repeat(2_000)}; ${": $value; ".repeat(3_500)}`;
+const LINE = `touch made; value=${"a".repeat(5_000)}; ${": $value; ".repeat(4_000)}`;
 const TOO_LONG = "too long to check";
 const CARD = { risk: "high", factor: "line_not_fully_checked", grants: [] };
 

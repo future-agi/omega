@@ -207,7 +207,7 @@ describe("a command line with very many levels", () => {
   });
 
   it("cutting many values by a long pattern counts too", async () => {
-    const line = `value=${"a".repeat(30_000)}; for i in ${Array.from({ length: 200 }, (_, i) => `v${i}`).join(" ")}; do echo \${value#*${"a".repeat(15_000)}b}; done`;
+    const line = `value=${"a".repeat(50_000)}; for i in ${Array.from({ length: 200 }, (_, i) => `v${i}`).join(" ")}; do echo \${value#*${"a".repeat(25_000)}b}; done`;
     const inspection = await sandbox.inspectCommand({ command: "bash", args: ["-lc", line] });
     expect(unfinishedLine(inspection)).toContain("too long to check");
   });

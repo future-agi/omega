@@ -221,41 +221,14 @@ describe("the guard reads each path once for a command", () => {
   const files = `cd src && rm -f ${Array.from({ length: 400 }, (_, k) => `old/file${k}.ts`).join(" ")}`;
   const behindSeparators = `cd src && tool ${Array.from({ length: 400 }, (_, k) => `x@old/file${k}.ts:1,'old/part${k}'`).join(" ")}`;
   const inline = `cd d0 && cd d1 && cd d2 && python3 -c "${"ratio = 1/2 # see a/b/c\n".repeat(330)}"`; // 8 KB
-  // Local: twelve changes are followed to the end, so the answer is about the file the line names.
+  // Twelve changes are followed to the end, so the answer is about the file the line names.
   const kept = /protected path: keys/u;
-  // In a container every directory counts, so twelve changes are still more than are checked.
-  const unchecked =
-    /unknown, because the line names more paths or directories than can be checked/u;
 
   it.each([
-    [
-      "local",
-      "twelve directory changes, then a file",
-      `${into} && cat value.txt`,
-      3_000,
-      undefined,
-    ],
-    [
-      "local",
-      "twelve directory changes and back",
-      `${into} && cat ${back}/keys/value.txt`,
-      3_000,
-      kept,
-    ],
-    [
-      "docker",
-      "twelve directory changes, then a file",
-      `${into} && cat value.txt`,
-      3_000,
-      unchecked,
-    ],
-    [
-      "docker",
-      "twelve directory changes and back",
-      `${into} && cat ${back}/keys/value.txt`,
-      3_000,
-      unchecked,
-    ],
+    ["local", "twelve directory changes, then a file", `${into} && cat value.txt`, 3_000, undefined],
+    ["local", "twelve directory changes and back", `${into} && cat ${back}/keys/value.txt`, 3_000, kept],
+    ["docker", "twelve directory changes, then a file", `${into} && cat value.txt`, 3_000, undefined],
+    ["docker", "twelve directory changes and back", `${into} && cat ${back}/keys/value.txt`, 3_000, kept],
     ["local", "twenty visits to one directory", rounds, 300, undefined],
     ["docker", "twenty visits to one directory", rounds, 300, undefined],
     ["local", "four hundred file names", files, 300, undefined],
