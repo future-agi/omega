@@ -200,10 +200,10 @@ omega provider check my-vllm --live             # its default model
 omega provider check my-vllm/qwen3 --live
 ```
 
-`--live` sends a small request with the fields and headers of a chat turn, for at most 256 output tokens. As in chat, it can be sent again, for example to an endpoint that has no `/responses` route or refuses `prompt_cache_key`. The check stops after 60 seconds or 1 MB and follows no redirect. Your provider may charge.
+`--live` sends a small request with the fields and headers of a chat turn, for at most 256 output tokens. As in chat, it can be sent again, for example to an endpoint without `/responses`, or one that refuses `prompt_cache_key`. It stops after 60 seconds or 1 MB and follows no redirect. Your provider may charge.
 
-- `active` (exit 0): the endpoint answered with text or a tool call, or up to the output limit, or its model or a filter declined the question, which the line then says.
-- `refused`, `unreachable` or `failed` (exit 1): the `Diagnosis:` line has status, cause and next step. For a refused parameter it adds the setting or chat option that leaves it out, if any.
+- `active` (exit 0): the endpoint answered with text or a tool call, reached the output limit, or declined the question, which the line then says.
+- `refused`, `unreachable` or `failed` (exit 1): the `Diagnosis:` line has status, cause and next step, and for a refused parameter the setting or option that leaves it out.
 
 For any provider, `--live` sends nothing for a model or provider that a managed policy refuses (exit 2), nor to another computer with `OMEGA_LOCAL_ONLY=1`.
 
