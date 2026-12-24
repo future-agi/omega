@@ -757,26 +757,30 @@ describe("omega worker --swarm against a local hub", () => {
     it.each([
       ["short", 400, 40],
       ["long", 20, 2_000],
-    ])("lets others take turns with many %s transcripts", async (_name, members, texts) => {
-      const entries = Array.from({ length: texts }, (_, i) => ({
-        text: `${i} ${"The limiter keeps a bucket for each key. ".repeat(20)}`,
-      }));
-      let longest = 0;
-      let last = performance.now();
-      let turns = 0;
-      const timer = setInterval(() => {
+    ])(
+      "lets others take turns with many %s transcripts",
+      async (_name, members, texts) => {
+        const entries = Array.from({ length: texts }, (_, i) => ({
+          text: `${i} ${"The limiter keeps a bucket for each key. ".repeat(20)}`,
+        }));
+        let longest = 0;
+        let last = performance.now();
+        let turns = 0;
+        const timer = setInterval(() => {
+          longest = Math.max(longest, performance.now() - last);
+          last = performance.now();
+          turns += 1;
+        }, 1);
+        cleanups.push(() => clearInterval(timer));
+        const startedAt = performance.now();
+        await Promise.all(Array.from({ length: members }, () => swarmTranscript(entries)));
+        const took = performance.now() - startedAt;
         longest = Math.max(longest, performance.now() - last);
-        last = performance.now();
-        turns += 1;
-      }, 1);
-      cleanups.push(() => clearInterval(timer));
-      const startedAt = performance.now();
-      await Promise.all(Array.from({ length: members }, () => swarmTranscript(entries)));
-      const took = performance.now() - startedAt;
-      longest = Math.max(longest, performance.now() - last);
-      expect(turns).toBeGreaterThan(4);
-      expect(longest).toBeLessThan(took / 2); // in one go, it is all of it
-    }, 30_000);
+        expect(turns).toBeGreaterThan(4);
+        expect(longest).toBeLessThan(took / 2); // in one go, it is all of it
+      },
+      30_000,
+    );
 
     it("reads only the start of a long answer, and shows no part of a key there", async () => {
       const answer = "u ".repeat(4 * 1024 * 1024);
@@ -1020,7 +1024,7 @@ process.stdin.on("data", (chunk) => (task += chunk));
 process.stdin.on("end", () => {
   const start = Date.now();
   setTimeout(() => {
-    fs.appendFileSync(process.env.FAKE_CLAUDE_MARKS, JSON.stringify({ task: task.trim(), start, end: Date.now() }) + "\\n");
+    fs.appendFileSync(process.env.FAKE_CLAUDE_MARKS, JSON.stringify({ task: task.trim(), start, end: Date.now(), env: Object.keys(process.env) }) + "\\n");
     process.stdout.write(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "done: " + task.trim() }) + "\\n");
   }, Number(process.env.FAKE_CLAUDE_MS));
 });
@@ -1030,7 +1034,12 @@ describe.skipIf(!existsSync(bin) || process.platform === "win32")(
   "omega worker --swarm (built CLI, local hub)",
   () => {
     /** Without `claudeMs` the worker runs members through the harness runtime (echo provider), not Claude Code. */
-    function startWorker(local: LoopbackSwarmHub, extra: readonly string[], claudeMs?: number) {
+    function startWorker(
+      local: LoopbackSwarmHub,
+      extra: readonly string[],
+      claudeMs?: number,
+      env: NodeJS.ProcessEnv = {},
+    ) {
       const scratch = mkdtempSync(path.join(os.tmpdir(), "omega-swarm-worker-"));
       const claude = path.join(scratch, "claude");
       writeFileSync(claude, FAKE_CLAUDE);
@@ -1063,6 +1072,7 @@ describe.skipIf(!existsSync(bin) || process.platform === "win32")(
             DO_NOT_TRACK: "1",
             FAKE_CLAUDE_MARKS: marks,
             FAKE_CLAUDE_MS: String(claudeMs ?? 0),
+            ...env,
           },
           stdio: ["ignore", "pipe", "pipe"],
         },
@@ -1088,7 +1098,7 @@ describe.skipIf(!existsSync(bin) || process.platform === "win32")(
             .trim()
             .split("\n")
             .filter(Boolean)
-            .map((line) => JSON.parse(line) as { start: number; end: number }),
+            .map((line) => JSON.parse(line) as { start: number; end: number; env: string[] }),
       };
     }
 
@@ -1169,6 +1179,39 @@ describe.skipIf(!existsSync(bin) || process.platform === "win32")(
       },
       60_000,
     );
+
+    it("starts Claude Code with the provider keys and the person's other variables", async () => {
+      const local = await localHub();
+      enqueueMembers(local, 1);
+      const without = {
+        OMEGA_SWARM_TOKEN: TOKEN,
+        TEAM_HUB: TOKEN, // the same token under a name of the person's own
+        OMEGA_HUB_TOKEN: "fixture-hub",
+        OMEGA_SERVE_TOKEN: "fixture-serve",
+        OMEGA_SERVER_API_KEY: "fixture-server",
+        OMEGA_SERVER_TOKEN: "fixture-server-token",
+        OMEGA_STORE_KEY: "fixture-store",
+        OMEGA_API_KEY: "fixture-api",
+        OMEGA_OS_API_KEY: "fixture-os",
+      };
+      const kept = {
+        OPENAI_API_KEY: "fixture-openai",
+        CLAUDE_CODE_OAUTH_TOKEN: "fixture-claude",
+        CLAUDE_CODE_USE_BEDROCK: "0",
+        ANTHROPIC_BASE_URL: "http://127.0.0.1:9",
+        AWS_SECRET_ACCESS_KEY: "fixture-aws",
+        GOOGLE_APPLICATION_CREDENTIALS: "/fixture/google.json",
+        GITHUB_TOKEN: "fixture-github",
+        OMEGA_MODEL_API_KEY: "fixture-model",
+        OMEGA_MAX_OUTPUT_TOKENS: "4096",
+        TEAM_NAME: "blue",
+      };
+      const worker = startWorker(local, [], 0, { ...without, ...kept });
+      expect(await worker.exited).toBe(0);
+      const [mark] = worker.marks();
+      expect(Object.keys(without).filter((name) => mark!.env.includes(name))).toEqual([]);
+      expect(mark!.env).toEqual(expect.arrayContaining(["PATH", "HOME", ...Object.keys(kept)]));
+    }, 60_000);
 
     it("runs four members at once with --slots 4 and completes all four", async () => {
       const local = await localHub();

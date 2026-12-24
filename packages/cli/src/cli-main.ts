@@ -6251,7 +6251,8 @@ async function swarmWorker(
   capabilities: Awaited<ReturnType<typeof projectRuntimeCapabilities>>,
   hubUrl: string
 ): Promise<number> {
-  const hub = createSwarmHubClient(swarmTargetFromArgs(args, hubUrl));
+  const target = swarmTargetFromArgs(args, hubUrl);
+  const hub = createSwarmHubClient(target);
   // A model the managed policy refuses stops the worker here, before it takes a member it could only fail.
   if (hasFlag(args, "--code-worker")) await swarmCodeWorkerModel(args, (line) => { process.stderr.write(`omega worker: ${line}\n`); });
   const specPath = valueAfter(args, "--spec");
@@ -6259,7 +6260,7 @@ async function swarmWorker(
   const runMember: SwarmMemberRunner = hasFlag(args, "--fake-executor")
     ? (lease, signal, report) => runSwarmFakeMember(lease, signal, report)
     : hasFlag(args, "--code-worker")
-      ? (lease, signal, report, takeSteers) => runSwarmCodeWorkerMember(args, lease, signal, report, takeSteers)
+      ? (lease, signal, report, takeSteers) => runSwarmCodeWorkerMember(args, target.token, lease, signal, report, takeSteers)
       : (lease, signal, report, takeSteers) => {
           const agent = spec ?? swarmMemberAgent(lease, provider);
           const trace = swarmProgressTrace(report);
@@ -6340,6 +6341,7 @@ async function swarmCodeWorkerModel(args: string[], notice?: (line: string) => v
 
 async function runSwarmCodeWorkerMember(
   args: string[],
+  swarmToken: string,
   ...[lease, signal, report, takeSteers]: Parameters<SwarmMemberRunner>
 ): Promise<SwarmMemberOutput> {
   const claudeBin = valueAfter(args, "--claude-bin");
@@ -6349,12 +6351,13 @@ async function runSwarmCodeWorkerMember(
   const maxTurns = optionalInt(args, "--max-turns");
   const model = await swarmCodeWorkerModel(args);
   const { permittedClaudeCodeEnv, withCheckedModelNote } = await import("./code-worker-claude-code-route.js");
+  const { swarmCodeWorkerEnv } = await import("./swarm-code-worker-env.js");
   // The hub chooses the task, never the directory or the permission mode: both stay this worker's own.
   const run = await runClaudeCodeWorker({
     binary: lookup.path,
     task: swarmMemberInput(lease, takeSteers()),
     cwd: process.cwd(),
-    env: permittedClaudeCodeEnv(model, process.env),
+    env: swarmCodeWorkerEnv(permittedClaudeCodeEnv(model, process.env), swarmToken),
     signal,
     ...(model !== undefined ? { model } : {}),
     ...(maxTurns !== undefined ? { maxTurns } : {})
