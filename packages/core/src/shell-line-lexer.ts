@@ -64,6 +64,12 @@ export interface ShellLexResult {
 export const EMPTY_QUOTES: ShellPart = Object.freeze({ kind: "text", text: "", quoted: true });
 
 const MAX_NESTING = 16;
+/** So many words of a line are read in both ways; a line that goes beyond is refused ({@link TOO_MANY_WAYS}). */
+const MAX_AGAIN = 10_000;
+/** Commands that are given names of variables. */
+const GIVEN_NAMES = new Set(["for", "select", "read", "export", "declare", "typeset", "local", "readonly", "mapfile", "readarray", "printf", "getopts", "unset", "let"]);
+const MORE_THAN_ONE_WAY = "an assignment that shells read in more than one way";
+export const TOO_MANY_WAYS = "too many assignments that shells read in more than one way";
 const PLAIN_PARAM = /^(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*#?$!\-])$/;
 const REDIRECT_AT = /^(?:[0-9]+|\{[A-Za-z_][A-Za-z0-9_]*\})?(<<<|<<-|<<|<>|<&|<|>>|>\||>&|>)/;
 const WORD_BREAK = new Set([" ", "\t", "\n", ";", "&", "|", "(", ")", "<", ">"]);
@@ -82,8 +88,19 @@ interface PendingHeredoc {
   readonly redirect: { heredoc?: readonly ShellPart[] };
 }
 
+/** The name a word is or begins with, as `a` and `a=b` do, and whether the word gives it a value. */
+function leadingName(word: ShellWord): readonly [name: string, sets: boolean] {
+  const first = word.parts[0];
+  const match = first?.kind === "text" && !first.quoted ? /^([A-Za-z_]\w*)(\[[^\]]*\])?(\+?=)?/.exec(first.text) : null;
+  return match === null ? ["", false] : [match[1]!, match[3] !== undefined];
+}
+
 class Lexer {
   private i = 0;
+  /** How many words are read, and how many of these once more ({@link bothWays}); one count for the whole line. */
+  private work = { read: 0, again: 0 };
+  /** The names in the line, each with the word that has it first. */
+  private names = new Map<string, ShellWord>();
   private pending: PendingHeredoc[] = [];
 
   /** `anomalies` is shared with every nested lexer, so one list reports the whole line. */
@@ -94,17 +111,49 @@ class Lexer {
     const tokens: ShellToken[] = [];
     let parens = 0;
     let cases = 0;
+    let behind = -1; // where a word may go on with an assignment
+    const joined = new Set<ShellToken>(); // the words that may belong to what stands before them
+    const near = new Set<ShellToken>(); // all words that start there
+    let from = 0; // where this command starts
+    let evaluated = -1; // where an `eval` stands
+    let naming = -1; // where a command stands that is given names
+    let again: { readonly words: ShellToken[]; readonly read: number } | undefined; // the part of this command that is read again
+    let level = 0; // in how many brackets this command stands
+    const nextCommand = (ends = false): void => {
+      if (parens > level && !ends) return; // in the list of an array
+      from = this.i;
+      if (again === undefined) return;
+      const size = this.work.read - again.read;
+      if (this.work.again + size > MAX_AGAIN) {
+        this.anomalies.push(TOO_MANY_WAYS);
+        for (const word of again.words) joined.delete(word);
+      } else {
+        this.work.again += size;
+        this.work.read += size;
+      }
+      again = undefined;
+    };
     const src = this.src;
     while (this.i < src.length) {
       const ch = src[this.i]!;
       if (ch === " " || ch === "\t") { this.i += 1; continue; }
-      if (ch === "\\" && src[this.i + 1] === "\n") { this.i += 2; continue; }
-      if (ch === "#") { while (this.i < src.length && src[this.i] !== "\n") this.i += 1; continue; }
-      if (ch === "\n") { this.i += 1; tokens.push({ kind: "op", op: "\n" }); this.readHeredocBodies(); continue; }
+      if (ch === "\\" && src[this.i + 1] === "\n") { if (behind === this.i) behind += 2; this.i += 2; continue; }
+      if (ch === "#") {
+        const start = this.i;
+        while (this.i < src.length && src[this.i] !== "\n") this.i += 1;
+        if (start === behind && src[this.i - 1] === "\\") behind = this.i + 1; // the line may go on
+        continue;
+      }
+      if (ch === "\n") { this.i += 1; tokens.push({ kind: "op", op: "\n" }); this.readHeredocBodies(); nextCommand(); continue; }
       if (ch === ")") {
         this.i += 1;
-        if (closeParen && parens === 0 && cases === 0) return tokens;
+        if (closeParen && parens === 0 && cases === 0) return nextCommand(true), this.bothWays(tokens, joined, near);
         if (parens > 0) parens -= 1;
+        if (parens < level) {
+          level = parens;
+          nextCommand();
+        }
+        behind = this.i;
         tokens.push({ kind: "op", op: ")" });
         continue;
       }
@@ -113,20 +162,27 @@ class Lexer {
         if (arith >= 0) {
           const body = src.slice(this.i + 2, arith);
           this.i = arith + 2;
+          behind = this.i;
           tokens.push({ kind: "arith-command", body, nested: this.nestedIn(body) });
           continue;
         }
         this.i += 1;
         parens += 1;
+        const last = tokens[tokens.length - 1];
+        if (last === undefined || last.kind === "op") {
+          level = parens; // a list of commands
+          nextCommand();
+        }
         tokens.push({ kind: "op", op: "(" });
         continue;
       }
       const op = /^(?:;;&|;;|;&|;|&&|\|\||\|&|\|)/.exec(src.slice(this.i, this.i + 3))?.[0];
-      if (op !== undefined) { this.i += op.length; tokens.push({ kind: "op", op }); continue; }
+      if (op !== undefined) { this.i += op.length; nextCommand(); tokens.push({ kind: "op", op }); continue; }
       if (ch === "&") {
         const both = src.startsWith("&>>", this.i) ? "&>>" : src.startsWith("&>", this.i) ? "&>" : undefined;
         if (both !== undefined) { this.i += both.length; tokens.push(this.redirect(both)); continue; }
         this.i += 1;
+        nextCommand();
         tokens.push({ kind: "op", op: "&" });
         continue;
       }
@@ -136,7 +192,20 @@ class Lexer {
         tokens.push(this.redirect(redirect[1]!));
         continue;
       }
+      const start = this.i;
       const word = this.word();
+      if (start === behind) near.add(word);
+      if ((start === behind || (evaluated >= from && behind > evaluated)) && this.mayBelong(word, start)) {
+        joined.add(word);
+        again ??= { words: [], read: this.work.read };
+        again.words.push(word);
+      }
+      this.work.read += 1;
+      const plain = plainText(word) ?? "";
+      if (plain === "eval") evaluated = start;
+      const [name, sets] = leadingName(word);
+      if (name.length > 0 && (sets || naming >= from) && !this.names.has(name)) this.names.set(name, word);
+      if (GIVEN_NAMES.has(plain)) naming = start;
       // `case … in pat)` inside `$(…)`: that `)` ends a pattern, not the substitution. Counted only at
       // a command position (first token, or after an operator), where `case`/`esac` are keywords.
       const previous = tokens[tokens.length - 1];
@@ -149,7 +218,72 @@ class Lexer {
     }
     if (closeParen) this.anomalies.push("unterminated $( or <(");
     if (this.pending.length > 0) this.pending = [];
-    return tokens;
+    nextCommand(true);
+    return this.bothWays(tokens, joined, near);
+  }
+
+  /** Whether `word` may belong to the assignment before it: shells do not agree on that. */
+  private mayBelong(word: ShellWord, start: number): boolean {
+    const written = this.src.slice(start, this.i);
+    const empty = (part: ShellPart): boolean => part.kind === "text" && part.quoted && part.text === "";
+    if (!written.includes("\"") || !word.parts.some(empty)) return false;
+    if (!word.parts.every(empty)) this.anomalies.push(MORE_THAN_ONE_WAY);
+    return true;
+  }
+
+  /** The commands of `tokens` that have a word of `joined`, read in both ways: as they are, and as the command that then follows. */
+  private bothWays(tokens: ShellToken[], joined: ReadonlySet<ShellToken>, near: ReadonlySet<ShellToken>): ShellToken[] {
+    if (joined.size === 0) return tokens;
+    const out: ShellToken[] = [];
+    let rest: ShellToken[] | undefined;
+    let open = 0;
+    const end = (): void => {
+      // `||`: what stood before may hold as well. The assignment: Bash reads no keyword behind one.
+      if (rest !== undefined && rest.length > 0) {
+        const certain = this.setsNewNames(rest);
+        if (certain) this.anomalies.push(MORE_THAN_ONE_WAY);
+        for (const token of [{ kind: "op", op: certain ? ";" : "||" } as const, this.emptyAssignment(), ...rest]) out.push(token);
+      }
+      rest = undefined;
+    };
+    for (const token of tokens) {
+      if (rest !== undefined && token.kind === "op") {
+        if (token.op === "(") open += 1;
+        else if (token.op === ")" && open > 0) open -= 1;
+        else if (open === 0) end();
+      }
+      out.push(token);
+      if (joined.has(token)) {
+        if (rest === undefined) open = 0;
+        rest ??= [];
+      } else if (!near.has(token)) rest?.push(token);
+    }
+    end();
+    return out;
+  }
+
+  /** Whether `command` only gives values to names that the line did not have before it. */
+  private setsNewNames(command: readonly ShellToken[]): boolean {
+    const own = new Set(command);
+    let open = 0;
+    return command.every((token) => {
+      if (token.kind === "op") open += token.op === "(" ? 1 : token.op === ")" ? -1 : 0;
+      if (token.kind !== "word" || open > 0) return token.kind !== "arith-command";
+      const [name, sets] = leadingName(token);
+      return sets && own.has(this.names.get(name)!);
+    });
+  }
+
+  /** `lexer`, which reads a part of this text, knows what stands around it. */
+  private inside(lexer: Lexer): Lexer {
+    lexer.work = this.work;
+    lexer.names = this.names;
+    return lexer;
+  }
+
+  private emptyAssignment(): ShellWord {
+    const word: ShellWord = { kind: "word", parts: [{ kind: "text", text: "_=", quoted: false }] };
+    return word;
   }
 
   private redirect(op: string): ShellRedirect {
@@ -318,7 +452,7 @@ class Lexer {
 
   private nestedList(): ShellToken[] {
     if (this.depth >= MAX_NESTING) { this.anomalies.push("nesting too deep"); this.i = this.src.length; return []; }
-    const lexer = new Lexer(this.src, this.depth + 1, this.anomalies);
+    const lexer = this.inside(new Lexer(this.src, this.depth + 1, this.anomalies));
     lexer.i = this.i;
     const tokens = lexer.list(true);
     this.i = lexer.i;
@@ -334,7 +468,7 @@ class Lexer {
       this.anomalies.push("nesting too deep");
       return new Lexer("", this.depth + 1, this.anomalies);
     }
-    return new Lexer(text, this.depth + 1, this.anomalies);
+    return this.inside(new Lexer(text, this.depth + 1, this.anomalies));
   }
 
   private until(close: string, what: string): string {

@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LocalSandbox } from "./sandbox.js";
+import { lexShellLine, type ShellToken } from "./shell-line-lexer.js";
 
 const DENIED = ["rm", "sudo", "shutdown", "reboot", "mkfs", "dd"];
 const PROTECTED = [".git", ".env", ".ssh", "secrets", ".omega"];
@@ -492,6 +493,118 @@ describe("shell-line guard — quoted patterns under a protected path", () => {
     expect(await sandbox.inspectCommand({ command: "zip", args: ["-r", "out.zip", ".", "-x", ".git/*"] })).toEqual({ unresolved: [] });
     expect(await sandbox.inspectCommand({ command: "tar", args: ["czf", "out.tgz", "--exclude=.git/*", "sub"] })).toEqual({ unresolved: [] });
     expect((await sandbox.inspectCommand({ command: "cat", args: [".env"] })).refusal).toContain("protected path: .env");
+  });
+});
+
+describe("a command that follows an assignment", () => {
+  const read = async (text: string, shell: string) => {
+    const { refusal, unresolved } = await new LocalSandbox({
+      mode: "local",
+      root,
+      inheritEnv: false,
+      env: { HOME: root },
+      commandDenylist: ["rm"],
+    }).inspectCommand({
+      command: shell,
+      args: ["-c", text],
+    });
+    return refusal !== undefined ? "refused" : (unresolved ?? []).length > 0 ? "asked" : "clean";
+  };
+
+  it.each([
+    'a=(b)"" rm f',
+    'a=()"" rm f',
+    'a+=(b)"" rm f',
+    'a[0]=(b)"" rm f',
+    'x=1 a=(b)"" rm f',
+    'a=(b)"""" rm f',
+    'a=(b)$"" rm f',
+    'a=(b)\\\n"" rm f',
+    'a=(b)""\\\n rm f',
+    'a=(b)"\\\n" rm f',
+    'a=(b)#\\\n"" rm f',
+    'a=(b)#c\\\n"" rm f',
+    'a=(b)""c=1 rm f',
+    'a=(b)""c=1 d=rm; $d f',
+    'a=(b)if"" rm f',
+    'a=(b)""if time rm f',
+    'a=(b)""for rm f',
+    'a=(b)""{ rm f',
+    'a=(b)""c rm f',
+    'a=(b)"" [[ ; rm f',
+    'a=(b)""[[ ; rm f',
+    'a=(b)"" c=1 rm f',
+    'a=(b)"" c=(d)"" rm f',
+    'a=(b)"" c=(d)e rm f',
+    'a=((b))"" \\\n rm f',
+    'a=((b))""c=1 \\\n rm f',
+    'eval a=(b) "" rm f',
+    'eval a=(\n  b\n) "" rm f',
+    '(eval a=(\n  b\n) "" rm f)',
+    'a=(\n  b # c\n)"" rm f',
+    'a=(b)"" >c rm f',
+    'true && a=(b)"" rm f',
+    '(a=(b)"" rm f)',
+    '{ a=(b)"" rm f; }',
+    'echo $(a=(b)"" rm f)',
+    'echo `a=(b)"" rm f`',
+    'a=(b)""rm f',
+    'c=rm; a=(b)""d c=e; $c f',
+    'c=e; a=(b)""d c=rm; $c f',
+    'echo d; a=(b)""c=1 d=rm; $d f',
+    'a=(b)"" c=rm; $c f',
+    'a=(b)"" c=e c=rm; $c f',
+    "a=(b)c=1 d=rm; $d f",
+  ])("is refused where it may run, case %#", async (text) => {
+    for (const shell of ["bash", "zsh"]) expect(await read(text, shell)).toBe("refused");
+  });
+
+  it("is asked about where shells read it in more than one way", async () => {
+    expect(await read('a=(b)""c echo a', "bash")).toBe("asked");
+    expect(await read('a=(b)"" c=echo; $c a', "bash")).toBe("asked");
+  });
+
+  it.each([
+    'a=(b)""',
+    'a=(b)""; echo rm',
+    'a=(b)"" && echo rm',
+    'a=(b)"" echo rm',
+    "a=(b c); echo rm",
+    "a=(b) # rm f",
+    "a=(b)&& echo rm",
+    "(a=(b)) && echo rm",
+    "case x in a)echo rm;; esac",
+    "(true) && echo rm",
+    '"" rm f',
+    '(true); "" rm f',
+  ])("needs no question where nothing is wrong, case %#", async (text) => {
+    expect(await read(text, "bash")).toBe("clean");
+  });
+
+  it("is not read again for every command around it", () => {
+    const line = (deep: number, inner: string): string =>
+      deep === 0 ? inner : `a=()"" c $(${line(deep - 1, inner)})`;
+    const count = (tokens: readonly ShellToken[]): number =>
+      tokens.reduce(
+        (sum, token) =>
+          sum +
+          1 +
+          (token.kind === "word"
+            ? token.parts.reduce(
+                (inner, part) => inner + (part.kind === "command-sub" ? count(part.body) : 0),
+                0,
+              )
+            : 0),
+        0,
+      );
+    const words = (text: string): number => count(lexShellLine(text).tokens);
+    expect(words(line(12, "true"))).toBeLessThan(30_000);
+    expect(words(line(5, "ls k; ".repeat(5_000)))).toBeLessThan(50_000);
+  });
+
+  it("is refused in a line that has too many of them", async () => {
+    expect(await read(`a=(b)"" c=$(${"ls k; ".repeat(10_000)})`, "bash")).toBe("refused");
+    expect(await read(`a=(b)"" c=$(${"ls k; ".repeat(1_000)})`, "bash")).not.toBe("refused");
   });
 });
 
