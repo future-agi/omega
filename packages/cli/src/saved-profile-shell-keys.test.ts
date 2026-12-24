@@ -322,7 +322,10 @@ describe("the shell with a profile saved by `omega profiles use`", () => {
     expect(kept.err).toContain('The profile "work" has a key of its own for openai');
     expect((await listed()).defaults).toEqual({ openai: account?.id });
     expect(await run("remove", inMain.id)).toMatchObject({ code: 0, err: there });
-    expect(await run("remove", account!.id)).toMatchObject({ code: 0, err: "" });
+    // The last account names no home, and says that none is left for the provider.
+    const last = await run("remove", account!.id);
+    expect(last.code).toBe(0);
+    expect(last.err).toMatch(/^ {2}No stored openai account is left\.\n {2}To see which key a model uses now, /u);
     expect((await listed()).accounts).toEqual([]);
   });
 
