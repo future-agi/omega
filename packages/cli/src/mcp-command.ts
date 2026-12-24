@@ -126,7 +126,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
       out(unknownFlagError("omega mcp list", unknown, MCP_LIST_FLAGS, "listed"));
       return 2;
     }
-    const diskServers = readServers(file);
+    const diskServers = shownServers(file);
     const mergedServers = scope === "user"
       ? mergePluginMcpServers(diskServers, { env: io.env ?? process.env, displayOnly: true }).servers
       : diskServers;
@@ -427,7 +427,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
     servers[index] = updated;
     writeServers(file, servers, io);
     if (rest.includes("--json")) {
-      out(`${JSON.stringify({ protocol: "omega-mcp-edit/v1", scope, name: updated.name, changed: sets.map((set) => set.slice(0, set.indexOf("="))), server: shownEntry(updated) })}\n`);
+      out(`${JSON.stringify({ protocol: "omega-mcp-edit/v1", scope, name: updated.name, changed: sets.map((set) => set.slice(0, set.indexOf("="))), server: shownEntry(shownServers(file)[index] ?? updated) })}\n`);
     } else {
       out(`Updated MCP server '${updated.name}' (${scope} scope): ${sets.map((set) => set.slice(0, set.indexOf("="))).join(", ")}.\n`);
     }
@@ -1613,10 +1613,15 @@ function signInTail(entry: McpServerEntry): string {
 }
 
 // Imported last (hoisted) so the lines above keep their numbers.
-import { mcpServersHost, serverAsWritten, withMcpServers, writtenMcpServerNotes, writtenMcpServers, type WrittenMcpServer } from "./mcp-written-servers.js";
+import { mcpServersHost, serverAsShown, serverAsWritten, withMcpServers, writtenMcpServerNotes, writtenMcpServers, type WrittenMcpServer } from "./mcp-written-servers.js";
 
 function writtenServers(file: string): readonly WrittenMcpServer[] | undefined {
   return writtenMcpServers(mcpServersHost(readRaw(file)).mcpServers);
+}
+
+/** The servers of a file as `omega mcp list` shows them, in the order and number of `readServers`. */
+function shownServers(file: string): readonly McpServerEntry[] {
+  return (writtenServers(file) ?? []).flatMap((entry) => serverAsShown(entry) ?? []);
 }
 
 const NAMES_ONE_SERVER = new Set(["get", "edit", "update", "enable", "disable", "tools", "test", "login", "logout", "remove", "rm"]);

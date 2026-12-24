@@ -154,6 +154,15 @@ export function serverAsWritten({ raw, server }: WrittenMcpServer): McpServerEnt
   return switchedOff(fields) as unknown as McpServerEntry;
 }
 
+/** A server for `omega mcp list`: the settings Omega uses, with the arguments of a list's entry as they were written. */
+export function serverAsShown({ raw, server }: WrittenMcpServer): McpServerEntry | undefined {
+  const fields = asFields(raw);
+  if (server === undefined || fields === undefined || own(fields, "name") !== server.name)
+    return server;
+  const args = own(fields, "args");
+  return Array.isArray(args) || isText(args) ? { ...server, args: args as string[] } : server;
+}
+
 /** What the chat reads its servers from: the entries of a list, and the servers of a map. */
 export function mcpServerEntries(value: unknown): readonly unknown[] {
   if (Array.isArray(value)) {
