@@ -395,7 +395,7 @@ A preemption reaches running code only through the process table. A `defineAgent
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process/tree.ts:61-100`, `packages/core/src/harness-os/process/tree.ts:241-308`, `packages/core/src/harness-os/process/kernel.ts:448-450`, `packages/core/src/harness-os/process/kernel.ts:509-516`, `packages/core/src/harness-os/process/snapshot.ts:33-61`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:53-83`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:125-184`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:191-217`. The controller pauses the process and defers its item: `packages/core/src/harness-os/runtime/preemption-controller.ts:112-121`; the task id is a receipt: `packages/core/src/harness-os/process-queue/scheduler.ts:181-184`.
+`packages/core/src/harness-os/process/tree.ts:61-100`, `packages/core/src/harness-os/process/tree.ts:241-308`, `packages/core/src/harness-os/process/kernel.ts:448-450`, `packages/core/src/harness-os/process/kernel.ts:509-516`, `packages/core/src/harness-os/process/snapshot.ts:33-61`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:54-84`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:126-185`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:193-222`. The controller pauses the process and defers its item: `packages/core/src/harness-os/runtime/preemption-controller.ts:112-121`; the task id is a receipt: `packages/core/src/harness-os/process-queue/scheduler.ts:181-184`.
 
 </details>
 
@@ -439,7 +439,7 @@ An edit made in place to the free-form `metadata` of a process or of one of its 
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/runtime/durable-process-kernel.ts:46-51`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:85-107`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:120-227`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:258-281`, `packages/core/src/harness-os/process/kernel.ts:91-117`.
+`packages/core/src/harness-os/runtime/durable-process-kernel.ts:47-52`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:86-108`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:121-348`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:379-402`, `packages/core/src/harness-os/process/kernel.ts:91-117`.
 
 </details>
 

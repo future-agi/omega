@@ -2257,6 +2257,7 @@ type SkillName = string;
 
 // @public
 interface SocietyAnswerQualification {
+    readonly answerNotice?: string;
     readonly enumerationTruncated: boolean;
     readonly failedDelegations: number;
     readonly notice: string;
@@ -2264,6 +2265,7 @@ interface SocietyAnswerQualification {
     readonly protocol: typeof OMEGA_SOCIETY_ANSWER_QUALIFICATION_PROTOCOL;
     // (undocumented)
     readonly totalCriteria: number;
+    readonly uncheckedCriteria?: number;
     readonly unverifiedCriteria: number;
     readonly verifiedCriteria: number;
 }

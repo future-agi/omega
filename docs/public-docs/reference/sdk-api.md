@@ -71,7 +71,7 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 
 | Import path | Summary | Source | Values |
 | --- | --- | --- | --- |
-| `@omega/core` | The package root. | `packages/core/src/index.ts` | 6851 |
+| `@omega/core` | The package root. | `packages/core/src/index.ts` | 6862 |
 | `@omega/core/agent-contract` | No module comment. Values include `OMEGA_AGENT_CONTRACT_POLICIES`, `assertAgentContractPolicy`, `assertAgentContractReady`, `createAgentContract`, `createAgentContractVersion` and 10 more. | `packages/core/src/agent-contract.ts` | 15 |
 | `@omega/core/schema` | JSON Schemas and runtime validators for Omega's portable documents: the agent spec, the Agent Interaction Protocol documents, and the runtime-adapter documents. | `packages/core/src/schema.ts` | 15 |
 | `@omega/core/schema-versioning` | Schema versions for Omega's portable artifacts, and migration plans for artifacts written against an older, newer or missing version. | `packages/core/src/schema-versioning.ts` | 15 |
@@ -126,7 +126,7 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 | `@omega/core/harness-os-sandbox-conformance` | Sandbox provider CONFORMANCE suite (Phase 6B.1/6D). | `packages/core/src/harness-os-sandbox-conformance.ts` | 6 |
 | `@omega/core/harness-os-sandbox-secrets` | Sandbox SECRET BROKER (Phase 6B.3). Re-export shim: the implementation lives under `./harness-os/sandbox-secrets/` (broker, types). | `packages/core/src/harness-os-sandbox-secrets.ts` | 3 |
 | `@omega/core/harness-os-forge` | Forge — GitHub connect + self-improve + PR seam (Pillar 3, P7). | `packages/core/src/harness-os-forge.ts` | 5 |
-| `@omega/core/harness-os-managed-sandbox` | Managed SANDBOX runtime (Phase 6C). Re-export shim: the implementation lives under `./harness-os/managed-sandbox/` (registry, lifecycle, snapshot, metering). | `packages/core/src/harness-os-managed-sandbox.ts` | 48 |
+| `@omega/core/harness-os-managed-sandbox` | Managed SANDBOX runtime (Phase 6C). Re-export shim: the implementation lives under `./harness-os/managed-sandbox/` (registry, lifecycle, snapshot, metering). | `packages/core/src/harness-os-managed-sandbox.ts` | 49 |
 | `@omega/core/harness-os-society-scheduler` | Compatibility shim. The society mesh + scheduler module was decomposed into `./harness-os/society/`; this file preserves the original public import path. | `packages/core/src/harness-os-society-scheduler.ts` | 34 |
 | `@omega/core/harness-os-realtime-rooms` | Compatibility shim. The realtime room provider module was decomposed into `./harness-os/realtime/`; this file preserves the original public import path. | `packages/core/src/harness-os-realtime-rooms.ts` | 33 |
 | `@omega/core/harness-os-runtime` | Omega Agent Harness OS - runtime composition root (stable public import path). | `packages/core/src/harness-os-runtime.ts` | 55 |

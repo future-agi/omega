@@ -183,7 +183,7 @@ The order was looked up once. The fork has fewer checkpoints because it starts f
 
 <details><summary>Source</summary>
 
-`resume` checks the ids a checkpoint names: `packages/core/src/workflow.ts:4462-4475`. The CLI's resume saves over the same record with `continueWorkflowRunRecord`: `packages/cli/src/cli-main.ts:5282-5408`, `packages/core/src/workflow-run-lineage.ts:123-177`. It refuses a tool its registry lacks before it runs anything: `packages/cli/src/cli-main.ts:5323`, `packages/cli/src/workflow-resume-claim.ts:216-245`. A declared tool is a stub: `packages/core/src/project-capabilities.ts:7-23`.
+`resume` checks the ids a checkpoint names: `packages/core/src/workflow.ts:4462-4475`. The CLI's resume saves over the same record with `continueWorkflowRunRecord`: `packages/cli/src/cli-main.ts:5228-5354`, `packages/core/src/workflow-run-lineage.ts:123-177`. It refuses a tool its registry lacks before it runs anything: `packages/cli/src/cli-main.ts:5269`, `packages/cli/src/workflow-resume-claim.ts:216-245`. A declared tool is a stub: `packages/core/src/project-capabilities.ts:7-23`.
 
 </details>
 

@@ -46,7 +46,7 @@ export async function main(baseUrl = "http://localhost:11434/v1") {
 
 <details><summary>Source</summary>
 
-The prefixes are `MODEL_VENDOR_ROUTES` plus `anthropic` and `claude` (`packages/core/src/models.ts:6956-6966`, `packages/core/src/models.ts:7185-7208`); `cohere`, `sap-ai-core`, `vertex-anthropic` and `watsonx` are the routes `packages/core/src/native-protocol-routes.ts:32-45` records, and `ollama` and `vertex` the two at `packages/core/src/native-protocol-routes.ts:50-51`, tried after `azure` and `bedrock` (`packages/core/src/models.ts:7217-7220`); any other prefix goes to the models.dev catalog (`packages/core/src/models.ts:7221-7223`), which throws for an id it does not have (`packages/core/src/models.ts:10178-10182`).
+The prefixes are `MODEL_VENDOR_ROUTES` plus `anthropic` and `claude` (`packages/core/src/models.ts:6969-6979`, `packages/core/src/models.ts:7198-7221`); `cohere`, `sap-ai-core`, `vertex-anthropic` and `watsonx` are the routes `packages/core/src/native-protocol-routes.ts:32-45` records, and `ollama` and `vertex` the two at `packages/core/src/native-protocol-routes.ts:50-51`, tried after `azure` and `bedrock` (`packages/core/src/models.ts:7230-7233`); any other prefix goes to the models.dev catalog (`packages/core/src/models.ts:7234-7236`), which throws for an id it does not have (`packages/core/src/models.ts:10195-10199`).
 
 </details>
 
@@ -130,7 +130,7 @@ Invalid model spec 'openai:'. Use 'vendor:model' (e.g. 'openai:gpt-6-luna').
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7175-7177`.
+`packages/core/src/models.ts:7188-7190`.
 
 </details>
 
@@ -166,7 +166,7 @@ The message names the vendor and the variable to set, for every built-in vendor.
 
 <details><summary>Source</summary>
 
-The variables are `packages/core/src/models.ts:6956-6966` and `packages/core/src/models.ts:7185-7186`. With no key the provider sends no `Authorization` header (`packages/core/src/models.ts:1245-1248`, `packages/core/src/models.ts:3064`), and Anthropic's `x-api-key` is the empty string (`packages/core/src/models.ts:7186`, `packages/core/src/models.ts:5137`).
+The variables are `packages/core/src/models.ts:6969-6979` and `packages/core/src/models.ts:7198-7199`. With no key the provider sends no `Authorization` header (`packages/core/src/models.ts:1245-1248`, `packages/core/src/models.ts:3064`), and Anthropic's `x-api-key` is the empty string (`packages/core/src/models.ts:7199`, `packages/core/src/models.ts:5182`).
 
 </details>
 
@@ -226,7 +226,7 @@ With `--debug`, the line has no hint, a second line says `No request was sent.`,
 
 <details><summary>Source</summary>
 
-The order and the message: `packages/cli/src/connect/backend.ts:1074-1103`, `packages/cli/src/connect/backend.ts:1244`. `omega run` prints the no-key line (`packages/cli/src/run-key-lines.ts`) and exits 1 (`packages/cli/src/cli-main.ts:1544-1551`).
+The order and the message: `packages/cli/src/connect/backend.ts:1074-1103`, `packages/cli/src/connect/backend.ts:1244`. `omega run` prints the no-key line (`packages/cli/src/run-key-lines.ts`) and exits 1 (`packages/cli/src/cli-main.ts:1490-1497`).
 
 </details>
 
@@ -340,7 +340,7 @@ The `--backend` value is not a vendor, an alias, a built-in (`echo`, `gateway`, 
 
 <details><summary>Source</summary>
 
-The refusal, before any key is read: `packages/cli/src/backend-provider.ts:51-57`; the names it knows and the closest: `packages/cli/src/backend-name-refusal.ts:16-76`; exit code 2: `packages/cli/src/cli-main.ts:1539-1540`. The custom providers file: `packages/cli/src/chat/custom-providers/path.ts:4-10`. Omega's own route for a known vendor: `packages/cli/src/run-spec-file.ts:147-149`.
+The refusal, before any key is read: `packages/cli/src/backend-provider.ts:51-57`; the names it knows and the closest: `packages/cli/src/backend-name-refusal.ts:16-76`; exit code 2: `packages/cli/src/cli-main.ts:1485-1486`. The custom providers file: `packages/cli/src/chat/custom-providers/path.ts:4-10`. Omega's own route for a known vendor: `packages/cli/src/run-spec-file.ts:147-149`.
 
 </details>
 
@@ -369,7 +369,7 @@ ran helper (agent.json, model echo) · to run it in Studio and see each step: om
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:1539-1555`.
+`packages/cli/src/cli-main.ts:1485-1501`.
 
 </details>
 

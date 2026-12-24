@@ -105,7 +105,7 @@ export function openQueue({ dir, store = "jsonl", clock, tenantWeights = TENANT_
 
 <details><summary>Source</summary>
 
-Log before memory, and one reducer for replay: `packages/core/src/harness-os/process-queue/queue.ts:79-298`. Torn JSONL lines are skipped: `packages/core/src/harness-os/runtime/persistence.ts:290-318`. The SQLite store: `packages/core/src/harness-os/process-queue/sqlite-store.ts:22-25`, `packages/core/src/harness-os/process-queue/sqlite-store.ts:296`. The defaults: `packages/core/src/harness-os/process-queue/queue.ts:56-60`.
+Log before memory, and one reducer for replay: `packages/core/src/harness-os/process-queue/queue.ts:79-298`. Torn JSONL lines are skipped: `packages/core/src/harness-os/runtime/persistence.ts:328-356`. The SQLite store: `packages/core/src/harness-os/process-queue/sqlite-store.ts:22-25`, `packages/core/src/harness-os/process-queue/sqlite-store.ts:296`. The defaults: `packages/core/src/harness-os/process-queue/queue.ts:56-60`.
 
 </details>
 
@@ -330,7 +330,7 @@ Resolving a lease, and its errors: `packages/core/src/harness-os/process-queue/q
 
 <details><summary>Source</summary>
 
-The log is read at open: `packages/core/src/harness-os/process-queue/queue.ts:328-347`. SQLite's `event_seq` key: `packages/core/src/harness-os/process-queue/sqlite-store.ts:199`. Attempts versus `maxAttempts`: `packages/core/src/harness-os/process-queue/types.ts:57-60`. Renewal: `packages/core/src/harness-os/process-queue/queue.ts:723-729`. The sweep entry points: `packages/core/src/harness-os/process-queue/queue.ts:660`, `packages/core/src/harness-os/process-queue/queue.ts:827-829`. The plain append: `packages/core/src/harness-os/process-queue/queue.ts:377-433`, `packages/core/src/harness-os/runtime/persistence.ts:209-227`. The harness's own queue: `packages/core/src/harness-os/runtime/create-harness-os.ts:664-690`, `packages/core/src/harness-os/runtime/types.ts:538`.
+The log is read at open: `packages/core/src/harness-os/process-queue/queue.ts:328-347`. SQLite's `event_seq` key: `packages/core/src/harness-os/process-queue/sqlite-store.ts:199`. Attempts versus `maxAttempts`: `packages/core/src/harness-os/process-queue/types.ts:57-60`. Renewal: `packages/core/src/harness-os/process-queue/queue.ts:723-729`. The sweep entry points: `packages/core/src/harness-os/process-queue/queue.ts:660`, `packages/core/src/harness-os/process-queue/queue.ts:827-829`. The plain append: `packages/core/src/harness-os/process-queue/queue.ts:377-433`, `packages/core/src/harness-os/runtime/persistence.ts:247-265`. The harness's own queue: `packages/core/src/harness-os/runtime/create-harness-os.ts:664-690`, `packages/core/src/harness-os/runtime/types.ts:538`.
 
 </details>
 

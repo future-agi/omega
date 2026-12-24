@@ -485,7 +485,7 @@ The sentence names the member and its part when `delegate_to_society` says whose
 
 <details><summary>Source</summary>
 
-`societyAnswerQualification` (`packages/core/src/society-answer-qualification.ts:531-588`); the two encodings of a failed delegation (`packages/core/src/society-answer-qualification.ts:273-277`); the runtime prepends the notice (`packages/core/src/runtime.ts:9814-9817`, `packages/core/src/society-answer-qualification.ts:614-625`); the carry (`packages/core/src/society-receipt-carry.ts:97-210`).
+`societyAnswerQualification` (`packages/core/src/society-answer-qualification.ts:836-900`); the two encodings of a failed delegation (`packages/core/src/society-answer-qualification.ts:467-471`); the runtime prepends the notice (`packages/core/src/runtime.ts:9877-9880`, `packages/core/src/society-answer-qualification.ts:928-940`); the carry (`packages/core/src/society-receipt-carry.ts:97-210`).
 
 </details>
 
@@ -699,7 +699,7 @@ Fitness rises from 0.33 to 0.67 to 1 because each move puts a task with a member
 
 <details><summary>Source</summary>
 
-Bid failures (`packages/core/src/society-emergence.ts:335-346`); `seedSociety` checks (`packages/core/src/society-evolution.ts:276-298`); admission refusals (`packages/core/src/specialist-admission.ts:202-249`); retirement refusals (`packages/core/src/specialist-admission.ts:294-300`); receipts that fail verification (`packages/core/src/society-answer-qualification.ts:208-214`).
+Bid failures (`packages/core/src/society-emergence.ts:335-346`); `seedSociety` checks (`packages/core/src/society-evolution.ts:276-298`); admission refusals (`packages/core/src/specialist-admission.ts:202-249`); retirement refusals (`packages/core/src/specialist-admission.ts:294-300`); receipts that fail verification (`packages/core/src/society-answer-qualification.ts:401-407`).
 
 </details>
 

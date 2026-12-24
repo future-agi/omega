@@ -550,7 +550,7 @@ A trace event is `{ id, traceId, runId, kind, timestamp, data }`; [Events and ho
 
 <details><summary>Source</summary>
 
-`TraceEvent` and `TraceEventKind` (`packages/core/src/types.ts:2539`, `packages/core/src/types.ts:2724-2731`); the `model.requested` data (`packages/core/src/runtime.ts:5417-5441`); the `tool.started` and `tool.finished` data (`packages/core/src/runtime.ts:8147-8168`, `packages/core/src/runtime.ts:8602-8611`); the hand-off message and its content (`packages/core/src/workflow.ts:3272-3296`).
+`TraceEvent` and `TraceEventKind` (`packages/core/src/types.ts:2547`, `packages/core/src/types.ts:2732-2739`); the `model.requested` data (`packages/core/src/runtime.ts:5421-5445`); the `tool.started` and `tool.finished` data (`packages/core/src/runtime.ts:8211-8232`, `packages/core/src/runtime.ts:8666-8675`); the hand-off message and its content (`packages/core/src/workflow.ts:3272-3296`).
 
 </details>
 
@@ -649,7 +649,7 @@ To keep a trace file instead, set `OMEGA_TRACE_FILE=<path>`, or pass a `FileTrac
 
 <details><summary>Source</summary>
 
-`omega run` tees the default transports (`packages/cli/src/cli-main.ts:1655-1664`); `--trace-out` writes the command's events when it finishes, as in `omega workflow run` (`packages/cli/src/cli-main.ts:2257-2261`). [Cookbook 57](../../../examples/cookbook/57-otlp-trace-export/README.md)'s test runs this command against a local collector.
+`omega run` tees the default transports (`packages/cli/src/cli-main.ts:1601-1610`); `--trace-out` writes the command's events when it finishes, as in `omega workflow run` (`packages/cli/src/cli-main.ts:2203-2207`). [Cookbook 57](../../../examples/cookbook/57-otlp-trace-export/README.md)'s test runs this command against a local collector.
 
 </details>
 
@@ -759,7 +759,7 @@ pnpm --filter @omega/core test src/otel-genai-public-run-ttft-tokens.test.ts
 
 <details><summary>Source</summary>
 
-Request timing and refit (`packages/core/src/runtime.ts:5515-5516`, `packages/core/src/runtime.ts:5526-5530`, `packages/core/src/runtime.ts:5947`), output detection (`packages/core/src/runtime.ts:10586-10707`, `packages/core/src/runtime.ts:10728-10730`) and measurement before callbacks (`packages/core/src/runtime.ts:10731-10749`). The terminal-kind gate (`packages/core/src/otel-genai-spans.ts:427-431`), per-call attributes (`packages/core/src/otel-genai-spans.ts:423-463`), count validation (`packages/core/src/otel-genai-spans.ts:636-647`), provider normalization (`packages/core/src/models.ts:8863-8892`, `packages/core/src/bedrock-converse-answer.ts:192-218`, `packages/core/src/vertex-gemini-stream.ts:795-827`), usage passed through to the exporter (`packages/core/src/runtime-model-response-telemetry.ts:119-147`), OTLP number encoding (`packages/core/src/otel-export.ts:191-194`, `packages/core/src/runtime-model-response-telemetry.ts:56-57`) and the default allowlist (`packages/core/src/otel-attribute-allowlist.ts:34-66`). The keyless fixture asserts both the streamed values and their absence in the controls (`packages/core/src/otel-genai-public-run-ttft-tokens.test.ts:104-145`). Root span lookup attributes and wire trace IDs (`packages/core/src/otel-genai-spans.ts:184-185`, `packages/core/src/otel-egress.ts:962-967`).
+Request timing and refit (`packages/core/src/runtime.ts:5520-5521`, `packages/core/src/runtime.ts:5531-5535`, `packages/core/src/runtime.ts:5967`), output detection (`packages/core/src/runtime.ts:10656-10777`, `packages/core/src/runtime.ts:10798-10800`) and measurement before callbacks (`packages/core/src/runtime.ts:10801-10819`). The terminal-kind gate (`packages/core/src/otel-genai-spans.ts:427-431`), per-call attributes (`packages/core/src/otel-genai-spans.ts:423-463`), count validation (`packages/core/src/otel-genai-spans.ts:636-647`), provider normalization (`packages/core/src/models.ts:8880-8909`, `packages/core/src/bedrock-converse-answer.ts:192-218`, `packages/core/src/vertex-gemini-stream.ts:795-827`), usage passed through to the exporter (`packages/core/src/runtime-model-response-telemetry.ts:119-147`), OTLP number encoding (`packages/core/src/otel-export.ts:191-194`, `packages/core/src/runtime-model-response-telemetry.ts:56-57`) and the default allowlist (`packages/core/src/otel-attribute-allowlist.ts:34-66`). The keyless fixture asserts both the streamed values and their absence in the controls (`packages/core/src/otel-genai-public-run-ttft-tokens.test.ts:104-145`). Root span lookup attributes and wire trace IDs (`packages/core/src/otel-genai-spans.ts:184-185`, `packages/core/src/otel-egress.ts:962-967`).
 
 </details>
 

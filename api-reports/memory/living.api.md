@@ -368,14 +368,14 @@ export interface CogneeCompatOptions {
 
 // @public
 export interface CogneePruneResult {
-    // (undocumented)
-    readonly cryptographicErasure: true;
+    readonly cryptographicErasure: boolean;
     // (undocumented)
     readonly datasetName: string;
-    // (undocumented)
     readonly erasedCount: number;
     // (undocumented)
     readonly protocol: typeof OMEGA_COGNEE_COMPAT_PROTOCOL;
+    readonly unfinished?: readonly MemoryErasureUnfinished[];
+    readonly verified?: boolean;
 }
 
 // @public
@@ -902,6 +902,12 @@ interface DreamUndoSnapshot {
     readonly updatedRecordAfterSha256?: Readonly<Record<string, string>>;
     readonly updatedRecordIds: readonly string[];
 }
+
+// @public
+export function eraseOwnedMemories(store: MemoryStore, identity: MemoryScopeIdentity, select: readonly string[] | ((record: MemoryRecord) => boolean), options?: {
+    readonly remote?: boolean;
+    readonly copyLeft?: MemoryCopyLeft;
+}): Promise<OwnedMemoryErasure[]>;
 
 // @public
 export function evaluatePlaybookLifecycle(metrics: PlaybookUtilityMetrics, policy?: PlaybookLifecyclePolicy): PlaybookLifecycleStatus;
@@ -1513,6 +1519,13 @@ interface MemoryCompactionReport {
 }
 
 // @public
+export type MemoryCopyLeft = (erased: {
+    readonly id: string;
+    readonly content?: string;
+    readonly owner: MemoryScopeIdentity;
+}) => string | undefined | Promise<string | undefined>;
+
+// @public
 interface MemoryDeleteOptions extends MemoryStoreMutationOptions, MemoryIdentityOptions, MemoryAllTenantsOption {
 }
 
@@ -1579,6 +1592,14 @@ export interface MemoryDoctorReport {
 
 // @public
 export type MemoryDoctorSeverity = "info" | "warning" | "error";
+
+// @public
+export interface MemoryErasureUnfinished {
+    readonly reason: string;
+    readonly recordDeleted: boolean;
+    // (undocumented)
+    readonly recordId: string;
+}
 
 // @public
 interface MemoryEvent {
@@ -2349,6 +2370,7 @@ export class OmegaMemoryMcpServer {
 
 // @public
 export interface OmegaMemoryMcpServerOptions {
+    readonly copyLeft?: MemoryCopyLeft;
     readonly defaultTenant?: LivingTenantBinding;
     readonly maxContentBytes?: number;
     readonly maxHttpBodyBytes?: number;
@@ -2416,6 +2438,19 @@ export interface OutcomeFeedbackEvent {
     readonly recordId: string;
     // (undocumented)
     readonly timestamp?: string;
+}
+
+// @public
+export interface OwnedMemoryErasure {
+    readonly erased: boolean;
+    readonly reason?: string;
+    readonly recordDeleted: boolean;
+    // (undocumented)
+    readonly recordId: string;
+    // (undocumented)
+    readonly remoteDetail?: string;
+    readonly remoteResidual?: boolean;
+    readonly verified: boolean;
 }
 
 // @public
@@ -3006,12 +3041,12 @@ export interface SupermemoryForgetInput {
 export interface SupermemoryForgetResult {
     // (undocumented)
     readonly containerTag: string;
-    // (undocumented)
-    readonly cryptographicErasure: true;
-    // (undocumented)
+    readonly cryptographicErasure: boolean;
     readonly erased: boolean;
-    // (undocumented)
     readonly erasedCount: number;
+    readonly reason?: string;
+    readonly unfinished?: readonly MemoryErasureUnfinished[];
+    readonly verified?: boolean;
 }
 
 // @public
@@ -3115,6 +3150,9 @@ export function toPageSlug(name: string): string;
 
 // @public
 export function toSkillSlug(input: string): string;
+
+// @public
+export function unfinishedErasures(erasures: readonly OwnedMemoryErasure[]): MemoryErasureUnfinished[];
 
 // (No @packageDocumentation comment for this package)
 

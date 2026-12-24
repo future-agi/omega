@@ -50,7 +50,7 @@
       "packages/memory/src/stores/memory-audit-erasure-copy.ts:1099-1104": [{ "text": "export function erasureCouldOwn(erased: ErasureIdentity, other: ErasureIdentity): boolean {", "sha": "344769a72a42" }],
       "packages/memory/src/stores/memory.ts:2108-2118": [{ "text": "/**", "sha": "68b711c5744e" }],
       "packages/memory/src/stores/memory.ts:2748-2754": [{ "text": "}", "sha": "1606327a106f" }],
-      "packages/memory/src/stores/memory.ts:4144-4150": [{ "text": "", "sha": "6091cfaeb992" }]
+      "packages/memory/src/stores/memory.ts:4144-4150": [{ "text": "", "sha": "e26e04e0a21b" }]
     }
   }
 }

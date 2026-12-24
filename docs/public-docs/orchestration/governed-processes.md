@@ -540,7 +540,7 @@ The rerun is a new process with a fresh budget; the dead process's spend stays o
 
 <details><summary>Source</summary>
 
-`heartbeat` and `markStale` are on the process kernel (`packages/core/src/harness-os/process/kernel.ts:266`, `:412-446`). The workspace is destroyed in a `finally` block that a killed host does not reach (`packages/core/src/harness-os/sdk/define-agent-process.ts:399-404`).
+`heartbeat` and `markStale` are on the process kernel (`packages/core/src/harness-os/process/kernel.ts:265`, `:368-403`). The workspace is destroyed in a `finally` block that a killed host does not reach (`packages/core/src/harness-os/sdk/define-agent-process.ts:399-404`).
 
 </details>
 

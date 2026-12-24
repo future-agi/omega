@@ -4,19 +4,19 @@
   "docs": {
     "examples/cookbook/12-approval-gated-ops-agent/README.md": {
       "packages/core/src/agent-toolkit.ts:216": [{ "text": "options = ownOptions(options, \"createFullAccessAgentToolkit options\"); const fullAccess = options.fullAccess !== false; // default ON; P-POLL: own options only, failing closed", "sha": "3d079110f493" }],
-      "packages/core/src/runtime.ts:10921": [{ "text": "return toolApprovalReason(tool, this.approvalRiskThreshold, this.unannotatedTools) ?? this.approvalRequired?.(tool, call);", "sha": "d4af17aa4c19" }],
-      "packages/core/src/runtime.ts:11038-11043": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "f93a0b9aab79" }],
-      "packages/core/src/runtime.ts:11053": [{ "text": "reason: \"Tool approval is required, but no approval handler is configured.\"", "sha": "a87b9faa4a85" }],
-      "packages/core/src/runtime.ts:11084-11096": [{ "text": "await this.trace.record(", "sha": "3c25775765a6" }],
-      "packages/core/src/runtime.ts:11518-11539": [{ "text": "if (typeof value === \"string\") { account(value); return value; }", "sha": "2e0ad2b83288" }],
-      "packages/core/src/runtime.ts:11796-11853": [{ "text": "function toolApprovalReason(", "sha": "382e128cf5ab" }],
-      "packages/core/src/runtime.ts:11868-11878": [{ "text": "function approvalRequestToJson(request: ToolApprovalRequest) {", "sha": "11cfc4ec5959" }],
+      "packages/core/src/runtime.ts:10991": [{ "text": "return toolApprovalReason(tool, this.approvalRiskThreshold, this.unannotatedTools) ?? this.approvalRequired?.(tool, call);", "sha": "d4af17aa4c19" }],
+      "packages/core/src/runtime.ts:11108-11113": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "f93a0b9aab79" }],
+      "packages/core/src/runtime.ts:11123": [{ "text": "reason: \"Tool approval is required, but no approval handler is configured.\"", "sha": "a87b9faa4a85" }],
+      "packages/core/src/runtime.ts:11154-11166": [{ "text": "await this.trace.record(", "sha": "3c25775765a6" }],
+      "packages/core/src/runtime.ts:11588-11609": [{ "text": "if (typeof value === \"string\") { account(value); return value; }", "sha": "2e0ad2b83288" }],
+      "packages/core/src/runtime.ts:11866-11923": [{ "text": "function toolApprovalReason(", "sha": "382e128cf5ab" }],
+      "packages/core/src/runtime.ts:11938-11948": [{ "text": "function approvalRequestToJson(request: ToolApprovalRequest) {", "sha": "11cfc4ec5959" }],
       "packages/core/src/runtime.ts:2460": [{ "text": "this.approvalRiskThreshold = runtimeGateOption(options, \"approvalRiskThreshold\") ?? \"high\";", "sha": "cc2d202d1b3f" }],
-      "packages/core/src/runtime.ts:6165-6229": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "4c13b3f38148" }],
-      "packages/core/src/runtime.ts:7259-7302": [{ "text": "metadata: {", "sha": "46b146b7b84a" }],
+      "packages/core/src/runtime.ts:6185-6272": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "0865d0df4e0d" }],
+      "packages/core/src/runtime.ts:7323-7366": [{ "text": "metadata: {", "sha": "46b146b7b84a" }],
       "packages/core/src/types.ts:2168": [{ "text": "export interface ToolApprovalRequest {", "sha": "4625640658c2" }],
       "packages/core/src/types.ts:2188": [{ "text": "export interface ToolApprovalDecision extends ToolApprovalEdit {", "sha": "a8e8936149cb" }],
-      "packages/core/src/types.ts:2836-2843": [{ "text": "* honoured only on a model that supports tool search; with `false` on the provider it is ignored. Every other", "sha": "e8fc09bcda2d" }]
+      "packages/core/src/types.ts:2844-2851": [{ "text": "* honoured only on a model that supports tool search; with `false` on the provider it is ignored. Every other", "sha": "e8fc09bcda2d" }]
     }
   }
 }

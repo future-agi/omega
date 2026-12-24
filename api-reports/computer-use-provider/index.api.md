@@ -279,6 +279,7 @@ export interface ComputerActionOutcome {
     readonly cursorPosition?: ComputerPoint;
     // (undocumented)
     readonly decision: ComputerActionDecision;
+    readonly note?: string;
     readonly png?: Uint8Array;
     readonly screenshot?: ComputerUseScreenshotRef & {
         readonly seq: number;
@@ -308,9 +309,7 @@ export interface ComputerDesktop {
     openViewer?(): Promise<ComputerViewerEndpoint>;
     perform(action: Exclude<ComputerAction, {
         readonly type: "screenshot" | "cursor_position" | "zoom";
-    }>, options?: {
-        readonly signal?: AbortSignal;
-    }): Promise<void>;
+    }>, options?: ComputerPerformOptions): Promise<void>;
     readFile(path: string): Promise<string>;
     readonly screen: ComputerScreen;
     screenshot(): Promise<Uint8Array>;
@@ -333,6 +332,11 @@ export interface ComputerDesktop {
 }
 
 // @public
+export interface ComputerDesktop {
+    readonly openableApps?: readonly string[];
+}
+
+// @public
 export class ComputerDesktopError extends Error {
     constructor(reason: ComputerDesktopErrorReason, message: string, options?: {
         readonly cause?: unknown;
@@ -350,7 +354,7 @@ export class ComputerDesktopError extends Error {
 }
 
 // @public
-export type ComputerDesktopErrorReason = "provider_cannot_host_desktop" | "root_user_refused" | "image_missing" | "docker_unavailable" | "display_not_ready" | "exec_timed_out" | "wait_timeout" | "machine_not_released" | "viewer_already_open" | "desktop_start_failed" | "person_in_control" | ComputerFileTransferReason | MachineErrorCode;
+export type ComputerDesktopErrorReason = "provider_cannot_host_desktop" | "root_user_refused" | "image_missing" | "docker_unavailable" | "display_not_ready" | "exec_timed_out" | "wait_timeout" | "machine_not_released" | "viewer_already_open" | "desktop_start_failed" | "person_in_control" | "app_not_installed" | "app_start_failed" | ComputerFileTransferReason | MachineErrorCode;
 
 // @public
 export class ComputerFileTransferError extends ComputerDesktopError {
@@ -398,6 +402,12 @@ export class ComputerImageScaleError extends Error {
 
 // @public
 export type ComputerMouseButton = "left" | "right" | "middle";
+
+// @public
+export interface ComputerPerformOptions {
+    readonly onNote?: (note: string) => void;
+    readonly signal?: AbortSignal;
+}
 
 // @public
 export interface ComputerPoint {
@@ -477,6 +487,7 @@ export class ComputerUseController {
     forgetApprovedCall(callId: string): void;
     get lifetime(): number;
     noteApprovedCall(callId: string, tool: string, args: JsonObject): void;
+    get openableApps(): readonly string[];
     perform(requested: ComputerAction, options?: PerformOptions): Promise<ComputerActionOutcome>;
     // (undocumented)
     readonly policy: ComputerUsePolicy;
@@ -767,15 +778,14 @@ export class DockerDesktop implements ComputerDesktop {
     // (undocumented)
     isRunning(): boolean;
     readonly name: string;
+    get openableApps(): readonly string[];
     // (undocumented)
     openViewer(): Promise<ComputerViewerEndpoint>;
     pendingFrames(): number;
     // (undocumented)
     perform(action: Exclude<ComputerAction, {
         readonly type: "screenshot" | "cursor_position" | "zoom";
-    }>, options?: {
-        readonly signal?: AbortSignal;
-    }): Promise<void>;
+    }>, options?: ComputerPerformOptions): Promise<void>;
     // (undocumented)
     readFile(path: string): Promise<string>;
     // (undocumented)
@@ -1138,19 +1148,16 @@ export class SandboxComputerDesktop implements ComputerDesktop {
     readonly frames?: (options: ComputerFramesOptions) => AsyncIterable<ComputerFrame>;
     // (undocumented)
     isRunning(): boolean;
+    get openableApps(): readonly string[];
     readonly openViewer?: () => Promise<ComputerViewerEndpoint>;
     pendingFrames(): number;
     // (undocumented)
     perform(action: Exclude<ComputerAction, {
         readonly type: "screenshot" | "cursor_position" | "zoom";
-    }>, options?: {
-        readonly signal?: AbortSignal;
-    }): Promise<void>;
+    }>, options?: ComputerPerformOptions): Promise<void>;
     performAndCapture(action: Exclude<ComputerAction, {
         readonly type: "screenshot" | "cursor_position" | "zoom";
-    }>, options?: {
-        readonly signal?: AbortSignal;
-    }): Promise<Uint8Array>;
+    }>, options?: ComputerPerformOptions): Promise<Uint8Array>;
     // (undocumented)
     readFile(path: string): Promise<string>;
     get screen(): ComputerScreen;

@@ -29,7 +29,7 @@ memory mem_1 stored (workspace) source=user gate=admitted at=<time>
 
 <details><summary>Source</summary>
 
-`packages/cli/src/memory-command.ts:2179-2185`.
+`packages/cli/src/memory-command.ts:2180-2186`.
 
 </details>
 

@@ -51,7 +51,7 @@
       "packages/memory/src/stores/memory.ts:2017-2045": [{ "text": "export interface MemorySnapshotRestoreOptions extends MemorySnapshotRestorePrecondition, MemorySnapshotOrgRehomeOptions {", "sha": "c572f3ea7e96" }],
       "packages/memory/src/stores/memory.ts:2917-2930": [{ "text": "async project(options: MemoryProjectionOptions = {}): Promise<MemoryProjection> {", "sha": "a4fbb6c1ce2b" }],
       "packages/memory/src/stores/memory.ts:2949-2982": [{ "text": "snapshot,", "sha": "17d8c4f11f3c" }],
-      "packages/memory/src/stores/memory.ts:2984-3013": [{ "text": "});", "sha": "19c2e31b6c52" }],
+      "packages/memory/src/stores/memory.ts:2984-3013": [{ "text": "});", "sha": "2cd2b841030c" }],
       "packages/memory/src/stores/memory.ts:4354-4362": [{ "text": "async createLink(): Promise<MemoryLink> {", "sha": "b42c73fad85a" }],
       "packages/memory/src/stores/memory.ts:4386-4666": [{ "text": "blocks: await this.listBlocks(memoryBlockFilterFromProjection(options)),", "sha": "54cff2dc91b8" }],
       "packages/memory/src/stores/memory.ts:5463-5494": [{ "text": "const unchanged: MemoryVersionRef[] = [];", "sha": "76e6b39058b8" }],

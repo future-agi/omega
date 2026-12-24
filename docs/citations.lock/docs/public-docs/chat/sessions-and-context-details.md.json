@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/chat/sessions-and-context-details.md": {
-      "packages/cli/src/chat-command.ts:1127-1155": [{ "text": "mcpDiagnostics,", "sha": "cd70426504ab" }],
-      "packages/cli/src/chat-command.ts:3502-3503": [{ "text": "...(turnTokens !== undefined ? { tokens: turnTokens } : {}),", "sha": "6be8f075d385" }],
+      "packages/cli/src/chat-command.ts:1141-1169": [{ "text": "mcpDiagnostics,", "sha": "cd70426504ab" }],
+      "packages/cli/src/chat-command.ts:3519-3520": [{ "text": "...(turnTokens !== undefined ? { tokens: turnTokens } : {}),", "sha": "6be8f075d385" }],
       "packages/cli/src/chat-command.ts:598-608": [{ "text": "// surface and left its twin silently accepting the cap. Placed above `maybeShowChatUpdateNotice`", "sha": "3f8ba2e67a8f" }],
       "packages/cli/src/chat/auto-compaction.ts:73-91": [{ "text": "evaluate(pressure: AutoCompactionPressure, isOptedIn: () => boolean): AutoCompactionAction | undefined {", "sha": "b6c67366e75f" }],
       "packages/cli/src/chat/memory-transparency-surface.ts:111-117": [{ "text": "", "sha": "4ae94a0c7ef3" }],
@@ -19,9 +19,9 @@
       "packages/cli/src/instruction-files.ts:32": [{ "text": "const COMPAT = [\"CLAUDE.md\", \"GEMINI.md\", \".cursorrules\", \".cursor/rules.md\", \".github/copilot-instructions.md\", \".omega/instructions.md\", \".omega/team-policy.md\"];", "sha": "8dd4a02a438f" }],
       "packages/cli/src/instruction-files.ts:345-362": [{ "text": "if (root) {", "sha": "9e667044dd40" }],
       "packages/core/src/context-budget.ts:39-52": [{ "text": "const DEFAULT_KEEP_RECENT = 6;", "sha": "f319a93e83e9" }],
-      "packages/core/src/context-dropped-digest.ts:23": [{ "text": "const DIGEST_HEADER = \"[EARLIER IN THIS TASK] The oldest part of this conversation was dropped from view to fit the context window.\";", "sha": "7229eaf537bd" }],
-      "packages/core/src/context-view-window.ts:49-66": [{ "text": "", "sha": "34c117ded23c" }],
-      "packages/core/src/runtime-context-manager.ts:1006-1052": [{ "text": "// so reserve their transcript cost too (floored at 25% of the window so pathological", "sha": "cfcdfb854f69" }]
+      "packages/core/src/context-dropped-digest.ts:25": [{ "text": "const DIGEST_HEADER = \"[EARLIER IN THIS TASK] The oldest part of this conversation was dropped from view to fit the context window.\";", "sha": "7229eaf537bd" }],
+      "packages/core/src/context-view-window.ts:49-67": [{ "text": "", "sha": "e70497f89e52" }],
+      "packages/core/src/runtime-context-manager.ts:1006-1053": [{ "text": "// schemas and goal block (`totalOverheadTokens`), the leading controls and the standing context (a chat's pinned", "sha": "fd38898b5103" }]
     }
   }
 }

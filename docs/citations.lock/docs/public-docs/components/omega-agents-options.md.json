@@ -54,10 +54,10 @@
       "packages/core/src/context-budget.ts:305-317": [{ "text": "const header = input.summaryHeader ?? ORGANIZED_COMPACTION_SUMMARY_HEADER;", "sha": "78ef51a300c5" }],
       "packages/core/src/mcp.ts:4473-4489": [{ "text": "/** Reads the import's own `deferLoading` option and returns the per-tool decision. Throws `TypeError` for a value that is not a boolean, a list of tool names or a function. */", "sha": "7c072512e20e" }],
       "packages/core/src/models.ts:3146-3147": [{ "text": "const serverSide = tools.filter((entry) => isObject(entry) && typeof ownField(entry, \"type\") === \"string\" && ownField(entry, \"type\") !== \"function\" && ownField(entry, \"type\") !== \"custom\")", "sha": "42c9fe6f026c" }],
-      "packages/core/src/models.ts:5222-5227": [{ "text": "...this.extraHeaders()", "sha": "2c19e88a459e" }],
-      "packages/core/src/runtime-context-manager.ts:1453": [{ "text": "return repaired.map(fenceProgressSummary);", "sha": "a394508285f2" }],
-      "packages/core/src/runtime-context-manager.ts:1469-1473": [{ "text": "function fenceProgressSummary(message: Message): Message {", "sha": "ee5a2555582c" }],
-      "packages/core/src/runtime.ts:9388-9396": [{ "text": ");", "sha": "25fdd30b0747" }]
+      "packages/core/src/models.ts:5267-5272": [{ "text": "...this.extraHeaders()", "sha": "2c19e88a459e" }],
+      "packages/core/src/runtime-context-manager.ts:1457": [{ "text": "const fenced = repaired.map(fenceProgressSummary);", "sha": "f49d09aca568" }],
+      "packages/core/src/runtime-context-manager.ts:1489-1493": [{ "text": "function fenceProgressSummary(message: Message): Message {", "sha": "ee5a2555582c" }],
+      "packages/core/src/runtime.ts:9452-9460": [{ "text": ");", "sha": "25fdd30b0747" }]
     }
   }
 }

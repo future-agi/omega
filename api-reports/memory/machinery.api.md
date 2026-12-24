@@ -7123,6 +7123,9 @@ export interface RemoteMemoryMirror {
     readonly label: string;
 }
 
+// @internal
+export function remoteMemoryMirrorCount(store: MemoryStore): number;
+
 // @public
 export interface RemoteMemoryMirrorErasureResult {
     // (undocumented)

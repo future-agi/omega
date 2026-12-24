@@ -158,7 +158,7 @@ With `--session-store <path>`, the records are beside that file, with `.v2/recor
 
 <details><summary>Source</summary>
 
-The store layout, atomic 0600 writes, quarantine, lock, deletion and retention deletion: `packages/cli/src/chat/session-store-v2.ts`. The policy and protected-record rules are in `packages/cli/src/chat/session-retention.ts`; `/sessions prune` is in `packages/cli/src/chat/sessions-surface.ts`. The self-ignoring `.omega/.gitignore` is written at `packages/cli/src/chat-command.ts:849-850`. Every record and index write is masked by shape and by selected credential values of at least 8 characters from the environment and from every key saved on this machine (the connect store, saved providers, the sign-in file and key files), at `packages/cli/src/chat/session-store-v2.ts` and `packages/cli/src/connect/known-secret-values.ts:32-73`. `/delete` wires session deletion at `packages/cli/src/chat/slash-command-composition.ts`.
+The store layout, atomic 0600 writes, quarantine, lock, deletion and retention deletion: `packages/cli/src/chat/session-store-v2.ts`. The policy and protected-record rules are in `packages/cli/src/chat/session-retention.ts`; `/sessions prune` is in `packages/cli/src/chat/sessions-surface.ts`. The self-ignoring `.omega/.gitignore` is written at `packages/cli/src/chat-command.ts:857-858`. Every record and index write is masked by shape and by selected credential values of at least 8 characters from the environment and from every key saved on this machine (the connect store, saved providers, the sign-in file and key files), at `packages/cli/src/chat/session-store-v2.ts` and `packages/cli/src/connect/known-secret-values.ts:41-73`. `/delete` wires session deletion at `packages/cli/src/chat/slash-command-composition.ts`.
 
 </details>
 
@@ -183,7 +183,7 @@ An entry over 64 KiB is not stored, nor is an immediate repeat of a line. Only y
 
 <details><summary>Source</summary>
 
-The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:12-31`, `packages/cli/src/chat/tui/input-history-store.ts:70-73` and `packages/cli/src/chat/tui/input-history-store.ts:333-370`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:197-202` and `packages/cli/src/connect/store.ts:223-227`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:986-1002`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:1003-1008` (called at `packages/cli/src/chat/tui/App.tsx:3335-3343`) and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:2705-2716`.
+The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:12-31`, `packages/cli/src/chat/tui/input-history-store.ts:70-73` and `packages/cli/src/chat/tui/input-history-store.ts:333-370`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:197-202` and `packages/cli/src/connect/store.ts:223-227`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:986-1002`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:1003-1008` (called at `packages/cli/src/chat/tui/App.tsx:3401-3409`) and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:2719-2730`.
 
 </details>
 
@@ -213,7 +213,7 @@ For project instructions, adding files to context, several chats in one project 
 
 <details><summary>Source</summary>
 
-Title matching: `packages/cli/src/chat-command.ts:676-702`. Quarantine and index rebuild: `packages/cli/src/chat/session-store-v2.ts:11-14`. A compaction that is stopped, returns an empty summary or races another change folds nothing: `packages/cli/src/chat/slash-command-composition.ts:1979-2250`.
+Title matching: `packages/cli/src/chat-command.ts:676-702`. Quarantine and index rebuild: `packages/cli/src/chat/session-store-v2.ts:11-14`. A compaction that is stopped, returns an empty summary or races another change folds nothing: `packages/cli/src/chat/slash-command-composition.ts:1995-2266`.
 
 </details>
 

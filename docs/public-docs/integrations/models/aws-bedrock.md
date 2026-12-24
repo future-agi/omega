@@ -44,7 +44,7 @@ Run agents on Amazon Bedrock models (Claude, Llama, Mistral, Amazon Nova) with `
 
 <details><summary>Source</summary>
 
-The prefix: `packages/core/src/models.ts:7218`. The provider and what it declares: `packages/core/src/bedrock-provider.ts:151-160`. The URL and the signature: `packages/core/src/bedrock-provider.ts:310-329`. The request body: `packages/core/src/bedrock-converse.ts:171-243`. Images and documents: `packages/core/src/bedrock-converse.ts:301-343`. Usage and declines: `packages/core/src/bedrock-converse-answer.ts:10`, `packages/core/src/bedrock-converse-answer.ts:149-151`, `packages/core/src/bedrock-converse-answer.ts:192-219`. The matrix is asserted by `packages/core/src/bedrock-converse.test.ts` and `packages/core/src/bedrock-provider.test.ts`. Audio and video are refused by the run's modality check, `packages/core/src/runtime.ts:10567-10570`, before the provider is called; `packages/core/src/bedrock-provider.test.ts:287-300` asserts it.
+The prefix: `packages/core/src/models.ts:7231`. The provider and what it declares: `packages/core/src/bedrock-provider.ts:151-160`. The URL and the signature: `packages/core/src/bedrock-provider.ts:310-329`. The request body: `packages/core/src/bedrock-converse.ts:172-244`. Images and documents: `packages/core/src/bedrock-converse.ts:308-350`. Usage and declines: `packages/core/src/bedrock-converse-answer.ts:10`, `packages/core/src/bedrock-converse-answer.ts:149-151`, `packages/core/src/bedrock-converse-answer.ts:192-219`. The matrix is asserted by `packages/core/src/bedrock-converse.test.ts` and `packages/core/src/bedrock-provider.test.ts`. Audio and video are refused by the run's modality check, `packages/core/src/runtime.ts:10637-10640`, before the provider is called; `packages/core/src/bedrock-provider.test.ts:287-300` asserts it.
 
 </details>
 
@@ -90,7 +90,7 @@ Any other id, such as an application inference profile ARN, streams its tool tur
 
 <details><summary>Source</summary>
 
-Where credentials come from: `packages/core/src/bedrock-provider.ts:396-409`, `packages/core/src/aws-credentials.ts:54-85`. The region: `packages/core/src/aws-credentials.ts:88-93`, `packages/core/src/bedrock-provider.ts:365-382`. The model families: `packages/core/src/bedrock-converse.ts:42-58`. Nova's thinking blocks and the re-ask: `packages/core/src/bedrock-converse-answer.ts:21-65`, `packages/core/src/bedrock-provider.ts:215-227`. Tool turns in one piece: `packages/core/src/bedrock-provider.ts:245-249`, `packages/core/src/bedrock-provider.ts:285-292`. Thinking and the temperature: `packages/core/src/bedrock-converse.ts:191-194`.
+Where credentials come from: `packages/core/src/bedrock-provider.ts:396-409`, `packages/core/src/aws-credentials.ts:54-85`. The region: `packages/core/src/aws-credentials.ts:88-93`, `packages/core/src/bedrock-provider.ts:365-382`. The model families: `packages/core/src/bedrock-converse.ts:42-58`. Nova's thinking blocks and the re-ask: `packages/core/src/bedrock-converse-answer.ts:21-65`, `packages/core/src/bedrock-provider.ts:215-227`. Tool turns in one piece: `packages/core/src/bedrock-provider.ts:245-249`, `packages/core/src/bedrock-provider.ts:285-292`. Thinking and the temperature: `packages/core/src/bedrock-converse.ts:192-195`.
 
 </details>
 
@@ -270,7 +270,7 @@ A hard spend budget reserves every input token at the dearest rate its price set
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/bedrock-provider.ts:38-133`. What `createProviderFromModel` passes on: `packages/core/src/models.ts:7218`, `packages/core/src/bedrock-provider.ts:421-438`. A profile skips the variables: `packages/core/src/aws-credentials.ts:56-63`, `packages/core/src/bedrock-provider.ts:401`. Keys, credentials and `env` are kept out of `JSON.stringify` and `util.inspect`: `packages/core/src/bedrock-provider.ts:486-495`.
+The options: `packages/core/src/bedrock-provider.ts:38-133`. What `createProviderFromModel` passes on: `packages/core/src/models.ts:7231`, `packages/core/src/bedrock-provider.ts:421-438`. A profile skips the variables: `packages/core/src/aws-credentials.ts:56-63`, `packages/core/src/bedrock-provider.ts:401`. Keys, credentials and `env` are kept out of `JSON.stringify` and `util.inspect`: `packages/core/src/bedrock-provider.ts:486-495`.
 
 </details>
 
@@ -365,7 +365,7 @@ Because `error.status` is set, `isTransientModelError(error)` counts throttling 
 
 <details><summary>Source</summary>
 
-The region and credential errors: `packages/core/src/bedrock-provider.ts:369-373`, `packages/core/src/bedrock-provider.ts:406-408`, `packages/core/src/aws-credentials.ts:72-84`. HTTP errors: `packages/core/src/bedrock-provider.ts:332-340`. Stream exceptions and their statuses: `packages/core/src/bedrock-provider.ts:344-356`, `packages/core/src/bedrock-provider.ts:440-451`. Images: `packages/core/src/bedrock-converse.ts:316-343`. The idle limit and the wall clock: `packages/core/src/bedrock-provider.ts:32-33`, `packages/core/src/bedrock-provider.ts:229`, `packages/core/src/model-call-deadline.ts:78-329`. A retry needs a failure named as safe to repeat: `packages/core/src/model-retry.ts:376-382`. Each row, and the retry, is asserted by `packages/core/src/bedrock-provider.test.ts` or `packages/core/src/bedrock-converse.test.ts`.
+The region and credential errors: `packages/core/src/bedrock-provider.ts:369-373`, `packages/core/src/bedrock-provider.ts:406-408`, `packages/core/src/aws-credentials.ts:72-84`. HTTP errors: `packages/core/src/bedrock-provider.ts:332-340`. Stream exceptions and their statuses: `packages/core/src/bedrock-provider.ts:344-356`, `packages/core/src/bedrock-provider.ts:440-451`. Images: `packages/core/src/bedrock-converse.ts:323-350`. The idle limit and the wall clock: `packages/core/src/bedrock-provider.ts:32-33`, `packages/core/src/bedrock-provider.ts:229`, `packages/core/src/model-call-deadline.ts:78-329`. A retry needs a failure named as safe to repeat: `packages/core/src/model-retry.ts:376-382`. Each row, and the retry, is asserted by `packages/core/src/bedrock-provider.test.ts` or `packages/core/src/bedrock-converse.test.ts`.
 
 </details>
 
@@ -384,7 +384,7 @@ The region and credential errors: `packages/core/src/bedrock-provider.ts:369-373
 
 <details><summary>Source</summary>
 
-What the provider reads from the environment: `packages/core/src/aws-credentials.ts:54-93`. Read once, and again after a 401 or 403: `packages/core/src/bedrock-provider.ts:385-394`, `packages/core/src/bedrock-provider.ts:333`. Tool choice: `packages/core/src/bedrock-converse.ts:214-219`, `packages/core/src/bedrock-converse.ts:195`. The request body has no other fields: `packages/core/src/bedrock-converse.ts:228-242`.
+What the provider reads from the environment: `packages/core/src/aws-credentials.ts:54-93`. Read once, and again after a 401 or 403: `packages/core/src/bedrock-provider.ts:385-394`, `packages/core/src/bedrock-provider.ts:333`. Tool choice: `packages/core/src/bedrock-converse.ts:215-220`, `packages/core/src/bedrock-converse.ts:196`. The request body has no other fields: `packages/core/src/bedrock-converse.ts:229-243`.
 
 </details>
 

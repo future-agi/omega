@@ -111,7 +111,7 @@ The build has a 15 minute limit.
 - `packages/agent-server/src/deploy/runtime-source.ts:105`: the `pnpm` arguments, including `--prefer-offline`.
 - `packages/agent-server/src/deploy/runtime-image.ts:104-105`: the `docker build` arguments and the 15 minute timeout.
 - `packages/agent-server/src/deploy/dockerfile.ts:45`: the default base image `node:22-bookworm-slim`.
-- `packages/agent-server/src/deploy/dockerfile.ts:125-151`: the Dockerfile's instructions.
+- `packages/agent-server/src/deploy/dockerfile.ts:133-159`: the Dockerfile's instructions.
 - `packages/agent-server/src/deploy/local-runtime.ts:40`: the base image for `build.node`.
 
 </details>
@@ -1026,7 +1026,7 @@ This is not [`omega deploy runs`](#omega-deploy-runs). That command reads the de
 
 `omega deploy run-history --control-plane <url> --token-file <path> --name <name> [--limit <n>] [--cursor <cursor>] [--all] [--json] [--region <name>]`
 
-The usage line is `packages/cli/src/cli-main.ts:10331`. The command reads one page per request after looking the deployment up by name (`packages/cli/src/deploy-run-history.ts:87-99`). It needs no `--yes`.
+The usage line is `packages/cli/src/cli-main.ts:10278`. The command reads one page per request after looking the deployment up by name (`packages/cli/src/deploy-run-history.ts:87-99`). It needs no `--yes`.
 
 ### Flags
 
@@ -1122,7 +1122,7 @@ Prints a deployment's audit trail from the control plane, oldest first: who crea
 
 `omega deploy events --control-plane <url> --token-file <path> (--name <name> | --id <dep-id>) [--limit <n>] [--json] [--region <name>]`
 
-(`packages/cli/src/cli-main.ts:10330`). Like the other remote verbs it takes the connection flags, and it falls back to the active profile's control plane and token file when no flag, saved target or region selects one (`packages/cli/src/deploy-profile-connection.ts:20-23`).
+(`packages/cli/src/cli-main.ts:10277`). Like the other remote verbs it takes the connection flags, and it falls back to the active profile's control plane and token file when no flag, saved target or region selects one (`packages/cli/src/deploy-profile-connection.ts:20-23`).
 
 ### Flags
 

@@ -3,9 +3,9 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/memory/erasure-and-retention-mechanics.md": {
+      "packages/core/src/sqlite-wal-checkpoint.ts:7-42": [{ "text": "/**", "sha": "7ea9c7cfc157" }],
       "packages/core/src/sqlite.ts:2800-2821": [{ "text": "function setupMemoryTextIndex(db: SqliteDatabase): void {", "sha": "9f6ee442145d" }],
       "packages/core/src/sqlite.ts:3911-3914": [{ "text": "function sqliteTenantRedactionAllowed(options: object | undefined, record: MemoryRecord | undefined, operations: () => MemoryOperation[]): boolean {", "sha": "ac7c599bd642" }],
-      "packages/core/src/sqlite-wal-checkpoint.ts:7-42": [{ "text": "/**", "sha": "7ea9c7cfc157" }],
       "packages/core/src/sqlite.ts:3985-3996": [{ "text": "/** The open's rebuild and the clear of the index-dirty marker, in one `BEGIN IMMEDIATE`: a delete another connection commits between them would otherwise have its mark cleared while its boundary keys stay in the index. */", "sha": "0d3dd055b596" }],
       "packages/core/src/sqlite.ts:3998-4030": [{ "text": "/**", "sha": "5d368bf1c407" }],
       "packages/core/src/sqlite.ts:4042-4049": [{ "text": "/**", "sha": "3fe020621900" }],

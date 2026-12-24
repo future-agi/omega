@@ -353,7 +353,7 @@ Every field, with its default and a tested example, is in [SocietyRuntimeOptions
 
 <details><summary>Source</summary>
 
-`runSociety` (`packages/core/src/society-runtime.ts:3039`), the blocked formation (`packages/core/src/society-runtime.ts:3354-3358`), and its options with their defaults (`packages/core/src/society-runtime.ts:1689-2154`, `:2032-2047`). The peer review rounds (`packages/core/src/society-peer-review.ts:62-119`), `ask_member` (`packages/core/src/society-member-ask.ts:159-259`) and the debate (`packages/core/src/society-runtime.ts:4535-4556`). Termination defaults (`packages/core/src/society-runtime.ts:490-539`), and the per-subtask deadline capped by the remaining wall clock (`packages/core/src/society-runtime.ts:6599-6600`). `createMockDecompositionProvider` (`packages/core/src/society-runtime.ts:2681`).
+`runSociety` (`packages/core/src/society-runtime.ts:3055`), the blocked formation (`packages/core/src/society-runtime.ts:3371-3375`), and its options with their defaults (`packages/core/src/society-runtime.ts:1698-2169`, `:2041-2056`). The peer review rounds (`packages/core/src/society-peer-review.ts:62-119`), `ask_member` (`packages/core/src/society-member-ask.ts:159-259`) and the debate (`packages/core/src/society-runtime.ts:4564-4585`). Termination defaults (`packages/core/src/society-runtime.ts:490-539`), and the per-subtask deadline capped by the remaining wall clock (`packages/core/src/society-runtime.ts:6633-6634`). `createMockDecompositionProvider` (`packages/core/src/society-runtime.ts:2697`).
 
 </details>
 
@@ -411,7 +411,7 @@ The tool's defaults differ: `assignmentPolicy` is `"contract-net"`, `minimumMemb
 
 <details><summary>Source</summary>
 
-`createDelegateSocietyTool` and its bounds (`packages/core/src/delegate-society-tool.ts:483-559`, `:1101-1125`); fan-out admission (`packages/core/src/delegate-society-tool.ts:1428-1469`, `:1395-1419`). The sentence above the answer (`packages/core/src/society-answer-qualification.ts:510-544`).
+`createDelegateSocietyTool` and its bounds (`packages/core/src/delegate-society-tool.ts:487-563`, `:1101-1125`); fan-out admission (`packages/core/src/delegate-society-tool.ts:1542-1583`, `:1395-1419`). The sentence above the answer (`packages/core/src/society-answer-qualification.ts:632`).
 
 </details>
 
@@ -450,7 +450,7 @@ eight -> OMEGA_SOCIETY_FAN_OUT_CONCURRENCY must be an integer between 1 and 32, 
 
 <details><summary>Source</summary>
 
-`resolveFanOutConcurrency` and the limits (`packages/core/src/fan-out-limits.ts:47-93`); the chat lanes read the variable in `packages/cli/src/chat/delegate-society-wiring.ts:64`; the tool's bound on `maxConcurrentSubtasks` (`packages/core/src/delegate-society-tool.ts:536-541`).
+`resolveFanOutConcurrency` and the limits (`packages/core/src/fan-out-limits.ts:47-93`); the chat lanes read the variable in `packages/cli/src/chat/delegate-society-wiring.ts:64`; the tool's bound on `maxConcurrentSubtasks` (`packages/core/src/delegate-society-tool.ts:540-545`).
 
 </details>
 
@@ -904,7 +904,7 @@ Every move is an `omega-society-event/v0` ledger event with a sequence number. F
 The handle (`packages/core/src/harness-os/sdk/define-society.ts:78-196`), the scheduler's moves and refusals (`packages/core/src/harness-os/society/scheduler.ts:409-439`, `:531-811`), the assignment states (`packages/core/src/harness-os/society/assignments.ts:42-49`), and the ledger paths (`packages/core/src/harness-os/runtime/society-file-paths.ts:20-59`) and ledger reads and summaries (`packages/core/src/harness-os/runtime/create-harness-os.ts:651-662`).
 
 
-`packages/core/src/society-runtime.ts:7451-7507`, `packages/core/src/society-runtime.ts:7546-7598`, `packages/core/src/society-run-outcome-events.ts:77-174`, `packages/core/src/agent-society-session.ts:419-454`.
+`packages/core/src/society-runtime.ts:7542-7598`, `packages/core/src/society-runtime.ts:7637-7689`, `packages/core/src/society-run-outcome-events.ts:77-174`, `packages/core/src/agent-society-session.ts:419-454`.
 
 </details>
 

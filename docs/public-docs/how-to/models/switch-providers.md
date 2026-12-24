@@ -103,7 +103,7 @@ AGENT_MODEL=google:gemini-3.5-flash node --import tsx examples/docs/how-to/model
 
 <details><summary>Source</summary>
 
-`runAgent` builds the provider from a model string with a colon when no `providers` are given: `packages/core/src/framework.ts:2989-2995`. The prefixes and their key variables: `packages/core/src/models.ts:6956-6966`, `packages/core/src/models.ts:7185-7186`. A missing price refuses the call: `packages/core/src/spend-budget.ts:1021-1029`. Built-in prices: `packages/core/src/spend-budget.ts:109-127`.
+`runAgent` builds the provider from a model string with a colon when no `providers` are given: `packages/core/src/framework.ts:2989-2995`. The prefixes and their key variables: `packages/core/src/models.ts:6969-6979`, `packages/core/src/models.ts:7198-7199`. A missing price refuses the call: `packages/core/src/spend-budget.ts:1074-1082`. Built-in prices: `packages/core/src/spend-budget.ts:110-128`.
 
 </details>
 
@@ -150,7 +150,7 @@ To run on a second vendor only when the first fails, route between them in one r
 
 <details><summary>Source</summary>
 
-`gatewayModel()` and its variables: `packages/core/src/framework.ts:4366-4383`. A supplied `priceTable` replaces the built-in prices: `packages/core/src/spend-budget.ts:667-673`.
+`gatewayModel()` and its variables: `packages/core/src/framework.ts:4366-4383`. A supplied `priceTable` replaces the built-in prices: `packages/core/src/spend-budget.ts:670-676`.
 
 </details>
 
@@ -167,7 +167,7 @@ To run on a second vendor only when the first fails, route between them in one r
 
 <details><summary>Source</summary>
 
-The unknown-prefix error: `packages/core/src/models.ts:7221-7223`, `packages/core/src/models.ts:10178-10182`. The key is read when the provider is built, with no check that it is set: `packages/core/src/models.ts:7185-7186`, `packages/core/src/models.ts:7225-7226`. With no key, the Responses and Chat Completions providers send no `authorization` header: `packages/core/src/models.ts:3060-3064`, `packages/core/src/models.ts:1245-1247`. The providers' HTTP error, on the Chat Completions, Responses and Anthropic streams: `packages/core/src/models.ts:1417-1418`, `packages/core/src/models.ts:2683-2704`, `packages/core/src/models.ts:4952`.
+The unknown-prefix error: `packages/core/src/models.ts:7234-7236`, `packages/core/src/models.ts:10195-10199`. The key is read when the provider is built, with no check that it is set: `packages/core/src/models.ts:7198-7199`, `packages/core/src/models.ts:7238-7239`. With no key, the Responses and Chat Completions providers send no `authorization` header: `packages/core/src/models.ts:3060-3064`, `packages/core/src/models.ts:1245-1247`. The providers' HTTP error, on the Chat Completions, Responses and Anthropic streams: `packages/core/src/models.ts:1417-1418`, `packages/core/src/models.ts:2683-2704`, `packages/core/src/models.ts:4959`.
 
 </details>
 

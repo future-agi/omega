@@ -7768,6 +7768,11 @@ interface SandboxBoundedListEntriesOptions extends SandboxListEntriesOptions {
 
 // @public
 interface SandboxCommandInspection {
+    readonly filledIn?: readonly {
+        readonly words: readonly (string | undefined)[];
+        readonly at: readonly number[];
+        readonly files: readonly string[];
+    }[];
     readonly refusal?: string;
     readonly requiresApproval?: string;
     readonly unresolved: readonly SandboxCommandUnresolved[];
@@ -8457,6 +8462,7 @@ export const SOCIETY_TRACE_MAX_BYTES: number;
 
 // @public
 interface SocietyAnswerQualification {
+    readonly answerNotice?: string;
     readonly enumerationTruncated: boolean;
     readonly failedDelegations: number;
     readonly notice: string;
@@ -8464,6 +8470,7 @@ interface SocietyAnswerQualification {
     readonly protocol: typeof OMEGA_SOCIETY_ANSWER_QUALIFICATION_PROTOCOL;
     // (undocumented)
     readonly totalCriteria: number;
+    readonly uncheckedCriteria?: number;
     readonly unverifiedCriteria: number;
     readonly verifiedCriteria: number;
 }
@@ -8749,6 +8756,7 @@ type SocietyMemberEvent = {
     readonly subtaskId: string;
     readonly ok: boolean;
     readonly summary: string;
+    readonly checked?: false;
     readonly spend?: SocietySpend;
 };
 
@@ -9107,6 +9115,7 @@ type SocietyWorker = NonNullable<SocietyRuntimeOptions["workerExecutor"]>;
 
 // @public
 interface SocietyWorkerCriterionDecision {
+    readonly checked?: boolean;
     readonly evidence: readonly SocietyCriterionToolEvidence[];
     readonly reason: string;
     readonly satisfied: boolean;
