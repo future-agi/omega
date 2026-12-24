@@ -182,17 +182,21 @@ export function chatSessionIndexEntry(record: DurableRunRecord): Omit<ChatSessio
 export class LinkedChatSessionStoreError extends Error {}
 
 /**
- * Throws when a folder of the store at `root` is a symbolic link. A checked-in `.omega` can carry one, and the store would
- * then read, quarantine (rename), chmod and erase files elsewhere: refused before anything is touched.
+ * Throws when a folder of the store at `root` is a symbolic link the person did not make. A checked-in `.omega` can carry one, and the store would
+ * then read, quarantine (rename), chmod and erase files elsewhere. A person's own link (chats kept on another drive) is followed, as in 1.9.0: git
+ * does not track it. The tool-output folder is newer than 1.9.0 and may never be one: nothing is saved in it or erased from it through a link.
  */
 export async function refuseLinkedChatSessionStore(root: string): Promise<void> {
-  for (const dir of [root, path.join(root, "records"), path.join(root, TOOL_OUTPUT_DIRECTORY)]) {
+  const outputs = path.join(root, TOOL_OUTPUT_DIRECTORY);
+  for (const dir of [root, path.join(root, "records"), outputs]) {
     const linked = await lstat(dir).then((info) => info.isSymbolicLink(), (error: unknown) => {
       if (isMissingFileError(error)) return false;
       throw error;
     });
+    if (!linked || (dir !== outputs && !cameWithUntrustedFolder(dir))) continue;
     // The folder by its name in `.omega` only: an error message reaches crash reports, a local path never should.
-    if (linked) throw new LinkedChatSessionStoreError(`chat session store folder ${path.relative(path.dirname(root), dir)} is a symbolic link; refusing to use it. Remove the link to start a fresh store.`);
+    const [what, orTrust] = dir === outputs ? ["", ""] : [" that may have come with this project", ", or run `omega permissions trust-directory trusted` in the project to use it"];
+    throw new LinkedChatSessionStoreError(`chat session store folder ${path.relative(path.dirname(root), dir)} is a symbolic link${what}; refusing to use it. Remove the link to start a fresh store${orTrust}.`);
   }
 }
 
@@ -1210,6 +1214,7 @@ import { readableCompactSummary } from "./auto-compaction.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { TOOL_OUTPUT_DIRECTORY, savedToolOutputFiles, toolOutputSessionDirectory } from "./tui/tool-output-artifacts.js";
 import { createSavedTextMemo, maskingAhead, stringifyForSaving, valuesToMaskWhenSaving } from "../saved-text-masking.js";
+import { cameWithUntrustedFolder } from "../project-data-gate.js";
 
 /**
  * When a version without the merge of session-controls.ts (1.10.0 and before) saved this record last: it writes its own
