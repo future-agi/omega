@@ -5,11 +5,11 @@
 
 Playwright-backed browser/computer-use tool provider for Omega personal agents.
 
-Publication receipt: `@future-agi/omega-browser-tools-provider@1.9.0` at `https://registry.npmjs.org/` (2026-12-21T05:35:03.202Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+Publication receipt: `@future-agi/omega-browser-tools-provider@1.9.1` at `https://registry.npmjs.org/` (2026-12-24T10:24:48.100Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
 
 ```sh
 npm config set @future-agi:registry https://registry.npmjs.org/
-npm install @future-agi/omega-browser-tools-provider@1.9.0
+npm install @future-agi/omega-browser-tools-provider@1.9.1
 ```
 
 ## Entry points
