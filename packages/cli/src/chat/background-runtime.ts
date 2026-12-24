@@ -722,7 +722,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   };
 
   let exiting = false;
-  /** The checkouts whose patch was found to have all their files, or was made, at this exit. */
+  /** The checkouts found at this exit to hold nothing more than their patch. Only both answers together say so. */
   const comparedAtExit = new Set<string>();
   /** Whether a patch now holds what the checkout holds. An earlier patch is compared: the checkout can have changed since. */
   const saveRecoveryPatch = async (task: ChatBackgroundTask, readings?: Map<string, Promise<unknown>>): Promise<boolean> => {
@@ -730,7 +730,6 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       return false;
     }
     const { path: checkout } = task.worktree;
-    const atExit = exiting;
     const recoveryPatch = await exportBackgroundWorktreePatch({
       workspaceRoot: input.workspaceRoot,
       taskId: task.id,
@@ -743,7 +742,6 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       task.recoveryPatch = recoveryPatch;
       await checkpointBackgroundTasks();
     }
-    if (atExit && recoveryPatch !== undefined) comparedAtExit.add(checkout);
     return recoveryPatch !== undefined;
   };
 
@@ -758,8 +756,12 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   const mayReleaseLane = async (task: ChatBackgroundTask, options: { readonly withinMs?: number; readonly branchStays?: boolean } = {}): Promise<boolean> => {
     // Both questions are about the same checkout, and an exit has a second for them.
     const readings = new Map<string, Promise<unknown>>();
-    return task.worktree === undefined ||
-      mayRemoveCheckout(task.worktree, { saved: recoveryPatchSecured(task, readings), readings, ...options });
+    const { worktree } = task;
+    if (worktree === undefined) return true;
+    const atExit = exiting;
+    const mayGo = await mayRemoveCheckout(worktree, { saved: recoveryPatchSecured(task, readings), readings, ...options });
+    if (mayGo && atExit) comparedAtExit.add(worktree.path);
+    return mayGo;
   };
 
   // Many old checkouts can take git a while: the chat opens after 2 s, and the sweep ends behind it.
@@ -831,7 +833,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     kept.filter((task) => task.worktree !== undefined && existsSync(task.worktree.path)),
     input.sessionRecord.id.startsWith("chat-ephemeral-") ? undefined : input.sessionId,
     saved,
-    ({ worktree }) => keptCheckouts.get(worktree!.path) ?? (comparedAtExit.has(worktree!.path) ? undefined : "it was not compared with a patch when the chat ended")
+    ({ worktree }) => keptCheckouts.get(worktree!.path) ?? (comparedAtExit.has(worktree!.path) ? undefined : "it was not checked whether a patch holds all of it")
   );
   /** The lanes this exit has neither named as kept nor removed yet. */
   let lanesLeft: readonly ChatBackgroundTask[] = [];

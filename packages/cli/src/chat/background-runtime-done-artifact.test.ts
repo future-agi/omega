@@ -534,6 +534,26 @@ describe("chat background runtime: a lane's checkout is removed only when the la
       await exit;
     }, 30_000);
 
+    it("calls no patch whole when the process ends before git has said what else the checkout holds", async () => {
+      const { runtime, lane, checkout } = await slowed(0, '*rev-list*');
+      git(checkout, "checkout", "-q", "--detach");
+      writeFileSync(path.join(checkout, "later.txt"), "later\n");
+      git(checkout, "add", "-A");
+      git(checkout, "commit", "-qm", "on no branch");
+      const begun = path.join(checkout, "..", "begun");
+      rmSync(begun, { force: true });
+      let exit: Promise<string> | undefined;
+      const said = await written(async () => {
+        exit = stderrOf(() => runtime.shutdown());
+        await vi.waitFor(() => expect(existsSync(begun)).toBe(true), { timeout: 10_000, interval: 5 });
+        await new Promise((resolve) => { setTimeout(resolve, 200); });
+        runtime.nameLanesLeft();
+      });
+      expect(said).toContain(`stays in ${checkout}. bg-1: it was not checked whether a patch holds all of it. An older or incomplete patch, which may not hold everything that is there: ${lane.recoveryPatch!.path} (bg-1).`);
+      expect(await exit).toMatch(/ bg-1: (?:it holds commits|git did not say in time)/u);
+      expect(existsSync(checkout)).toBe(true);
+    }, 30_000);
+
     it("names a lane whose checkout cannot be removed", async () => {
       const { runtime, checkout } = await slowed(0);
       chmodSync(path.dirname(checkout), 0o555);
