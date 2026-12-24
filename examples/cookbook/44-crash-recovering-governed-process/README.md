@@ -92,7 +92,7 @@ export async function bootHarness(root) {
 
 | File under `state/` | What it holds |
 | --- | --- |
-| `process/kernel.snapshot.json` | the process table: every process, its status, budget, spend and events |
+| `process/kernel.snapshot.json` | the process table: every process, its status, budget, spend and events; `kernel.snapshot.json.bak` next to it is the table one change earlier, used when the file is damaged |
 | `memory/events.jsonl` | the memory event log, hash-chained |
 | `artifacts/` | stored files, addressed by their SHA-256 |
 | `promotion/decisions.jsonl` | the promotion ledger: one decision per verified receipt |

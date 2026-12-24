@@ -407,8 +407,10 @@ The process table is in memory. A snapshot store keeps it: `createDurableProcess
 | Name | Type | Default | Description |
 | --- | --- | --- | --- |
 | `snapshotStore` | `AgentProcessKernelSnapshotStore` | none | Where snapshots are loaded from and saved to. |
-| `snapshotPath` | `string` | none | A JSON file to use as the store, written atomically. Ignored when `snapshotStore` is set. |
+| `snapshotPath` | `string` | none | A JSON file to use as the store, written atomically, with the version before it kept as `<snapshotPath>.bak`. Ignored when `snapshotStore` is set. |
 | `now` | `() => number` | `Date.now` | The kernel's clock. |
+
+With a damaged file at `snapshotPath`, `loadProcessKernel` starts from the `.bak` copy, keeps the damaged file as `<snapshotPath>.corrupt-<time>-<id>` and writes one line to the console with the time of the copy. Changes made after that time, recorded spending among them, may be missing. With no good copy it throws an error that names the file and says what to do. A file from a newer version is not damaged: it is refused with `unsupported_snapshot_version` as before, and the error names the file. A `snapshotStore` you pass is read as it is.
 
 With neither store, `loadProcessKernel` returns an in-memory kernel. The two built-in stores:
 
