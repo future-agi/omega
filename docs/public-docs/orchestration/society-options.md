@@ -684,6 +684,10 @@ With `askMember` on (the default), a member run from `workerProvider` can ask an
 
 `maxConcurrentSubtasks` runs up to that many subtasks of one wave at once, 1 unless set. Each keeps its own `perSubtaskMs`, and a wave ends when all have settled. A value that is not a positive integer throws `RangeError`.
 
+Above 1, `maxMessages` stops the run at the same subtasks as at 1 when members send no messages of their own. A started subtask whose delegation is not yet sent counts against it, so the next one waits for room. Members' own messages, such as an ask, can still take a wave past `maxMessages`. Then `terminatedBy` is `maxMessages:<n>`, even if every subtask completed.
+
+`maxSubtaskRuns` counts every started subtask that has not settled yet, including one that then ends without running, such as one whose dependency failed or whose artifact is reused on `resume`. So above 1 a wave can stop at `maxSubtaskRuns:<n>` before a subtask that would run at 1.
+
 <!-- include: examples/docs/orchestration/society/options/SocietyRuntimeOptions/assignment.ts#L3-L70 -->
 ```ts
 import {
@@ -1099,7 +1103,7 @@ The run checks dispatch limits before starting a subtask (`maxRounds` before sta
 
 - `maxRounds`, 20 unless set, is the most waves the run starts. A wave holds every subtask whose dependencies are done, so one wave of three independent subtasks counts once.
 - `maxSubtaskRuns`, 20 unless set, is the most subtask runs in the whole run, across waves. Use it to bound spend: before this option existed, `maxRounds` held this meaning. It counts subtask runs, not member calls: under `assignmentPolicy: "debate"` each run makes up to `debateFanOut × debateRounds` member calls.
-- `maxMessages`, 1,000 unless set, counts delivered messages: each dispatch, peer review question and model reply, `ask_member` question and reply, re-delegation and mesh post.
+- `maxMessages`, 1,000 unless set, counts delivered messages: each dispatch, peer review question and model reply, `ask_member` question and reply, re-delegation and mesh post. With `maxConcurrentSubtasks` above 1, a started subtask counts before its dispatch is sent; see [above](#assignment-and-pace-assignmentpolicy-debatefanout-debaterounds-maxpeerrounds-and-maxconcurrentsubtasks).
 - `maxWallClockMs` bounds the whole run; a value you set is used as given. Unset, it depends on the members:
   - With a worker (`workerProvider` or `workerExecutor`), it is the largest of 1,800,000 (30 minutes), the placeholder default below, and the time the plan needs when every subtask uses its whole `perSubtaskMs`. So the default does not cut any planned subtask's `perSubtaskMs`; the second attempt of a re-delegated subtask is not counted.
   - The time the plan needs is what the run spent before its first dispatch (formation, planning, `reviewPlan`), plus `perSubtaskMs` and `maxPeerRounds` peer waits (each `perSubtaskMs` / 30, from 1 to 10 seconds) for each sequential slot. A wave of n subtasks takes ceil(n / `maxConcurrentSubtasks`) slots, the first `maxRounds` waves count, and at most `maxSubtaskRuns` slots.
