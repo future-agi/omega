@@ -578,9 +578,9 @@ const ROOT_PINS = new Map<string, StoreDirectoryPin>();
 
 /** Pin the (dev, ino) of the directory that holds `resolved` (a store's document path, resolved once at construction); returns `resolved`. */
 export function registerStoreRootPin(resolved: string): string {
-  const directory = path.dirname(resolved);
-  ROOT_PINS.get(directory)?.release();
-  ROOT_PINS.set(directory, new StoreDirectoryPin(directory));
+  const directory = path.dirname(resolved), last = ROOT_PINS.get(directory); // stores of one directory share its pin: `refuseReplacedRootSync` tells the others apart by it
+  const shared = last?.isCurrentSync() === true;
+  if (!shared) { last?.release(); ROOT_PINS.set(directory, new StoreDirectoryPin(directory)); }
   storeRootPin(directory)?.holdSync(); // from the construction on, not from the first use
   return resolved;
 }
@@ -900,3 +900,15 @@ export function pinnedWriteOptions(take: () => StoreDirectoryPin): { readonly pi
 }
 /** Take the pin {@link pinnedWriteOptions} put with `options`, if any. */
 export function writePinOf(options: object): StoreDirectoryPin | undefined { return WRITE_PINS.get(options)?.(); }
+
+/**
+ * Throw `StoreFileRefusedError` when `own`, the root pin a store took when it was opened, is of another directory than the one at the path now. The pin
+ * registered for the path is the one of the store opened last, so without this a store opened over a new directory would lead the older ones there too.
+ */
+export function refuseReplacedRootSync(directory: string, own: StoreDirectoryPin | undefined, operation: StoreFileRefusedError["operation"]): void {
+  const last = ROOT_PINS.get(directory);
+  if (own === undefined || last === own) return;
+  const current = own.isCurrentSync();
+  own.release(); // outside the bounded set of held roots
+  if (!current) throw new StoreFileRefusedError("outside_store_root", operation);
+}

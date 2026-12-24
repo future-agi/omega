@@ -1,5 +1,5 @@
 import { mkdir, readFile, readlink, rename, rmdir, stat, unlink } from "node:fs/promises";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto"; import { refuseReplacedRootSync, storeRootPin, type StoreDirectoryPin } from "../store-file-write.js";
 import { hostname } from "node:os";
 import { memoryCallerQueryCopy, memoryCallerQueryTenancy, memoryRecapTenancyOf, predicatePairCaller } from "./memory-tenant-gate.js";
 import { applyBoundedLiveWindow, defineFindLiveProperty, MEMORY_FIND_LIVE_SYMBOL, validateBoundedLivePageOptions, type MemoryBoundedLiveQuery } from "./bounded-find-live.js";
@@ -3169,7 +3169,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
   // Ids erased from this store (id -> ISO time): the tombstone list persisted in the document, carried by our export bundles, refused on import.
   private erased = new Map<string, string>(); private erasedPlaces = new Map<string, ErasureIdentity>(); private erasedCounted = new Set<string>(); private erasedCounts = new Map<string, number>(); private dreamErased = new Set<string>(); // v3 F2: the places of the erased ids, written with the document and carried with every state of it; v3.8 H6 (review #18593 N-1): the erased ids a tenant view's erase listed, written with the document (no scrub writes their entries)
 
-  constructor(private readonly filePath: string, private readonly options: FileMemoryStoreOptions & MemoryLocalLexicalOptions & MemoryReadLogOptions & MemoryTombstoneRetentionOptions = {}) { validateMemoryTombstoneRetention(options); filePath = pinStoreFilePath(filePath); Object.defineProperty(this, "filePath", { value: filePath, writable: true, enumerable: true, configurable: true }); // the operator-configured root (it may be a symlink) is resolved once, here; every write below is named from this path and checked to lie in it
+  constructor(private readonly filePath: string, private readonly options: FileMemoryStoreOptions & MemoryLocalLexicalOptions & MemoryReadLogOptions & MemoryTombstoneRetentionOptions = {}) { validateMemoryTombstoneRetention(options); filePath = pinStoreFilePath(filePath); Object.defineProperty(this, "filePath", { value: filePath, writable: true, enumerable: true, configurable: true }); this.rootPin = storeRootPin(path.dirname(filePath)); // the operator-configured root (it may be a symlink) is resolved once, here; every write below is named from this path and checked to lie in it
     this.recallCandidateLimit = resolveMemoryRecallCandidateLimit(options); this.automaticRecordLimit = resolveAutomaticRecordLimit(options); this.automaticRecordLogText = resolveAutomaticRecordLogText(options);
     const readLog = resolveFileMemoryReadLog(options); // own data only; ON unless `readLog: false`; OFF on an encrypted store, where an opt-in throws (end of this file)
     if (readLog !== undefined) this.readLog = new MemoryReadLogSidecar(`${filePath}.reads.jsonl`, readLog.maxEntries, filePath);
@@ -4011,7 +4011,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
    * another writer's records only after writing itself. The check is one `stat`; the file is re-read
    * only when its size or mtime changed.
    */
-  private async load(): Promise<void> {
+  private async load(): Promise<void> { this.refuseReplacedRoot("read");
     if (this.loaded) {
       const stamp = await this.fileStamp();
       if (stamp !== this.writtenStamp) {
@@ -4079,7 +4079,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
       ...(replaceDocument === undefined ? {} : { replaceDocument }),
       ...(readFirst === undefined ? {} : { readFirst })
     }));
-    await mkdir(path.dirname(this.filePath), { recursive: true, mode: 0o700 });
+    this.refuseReplacedRoot("write"); await mkdir(path.dirname(this.filePath), { recursive: true, mode: 0o700 });
     const { serialized, adoptions, publishedStamp } = await withMemoryFileDispatchTurn(this.filePath, (remainingMs) =>
       this.flushWithinDispatchTurn(apply, Object.freeze(ownCopy({ ...captured, lockTimeoutMs: remainingMs }))), captured);
     const stamp = await this.stampForContents(serialized);
@@ -4095,7 +4095,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     let serialized: string | undefined, texts: ReadonlyMap<string, string> | undefined;
     const replaceDocument = ownField(options, "replaceDocument"), readFirst = ownField(options, "readFirst");
     const signal = ownField(options, "signal"), lockTimeoutMs = ownField(options, "lockTimeoutMs");
-    await writeFileExclusively(this.filePath, async () => {
+    await writeFileExclusively(this.filePath, async () => { this.refuseReplacedRoot("write"); // the directory is held by now
       // `restoreSnapshot` REPLACES the document: merging would resurrect the records it removed (with `readFirst` it
       // reads the document only to compare it, then replaces it). Every other mutation is additive and must merge.
       if (replaceDocument !== true || readFirst === true) {
@@ -4143,13 +4143,13 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
   }
 
   /** The document as parsed JSON: a sealed file is opened with the store's key, a clear-text one read as it is. */
-  private async readDocumentJson(): Promise<unknown> { return this.cipher.parse(await this.readDocumentText()); } private readonly checked = new CheckedMemoryFile(); private readonly sharedPuts = new SharedMemoryPuts((apply, options) => this.flush(apply, options), MEMORY_FILE_LOCK_TIMEOUT_MS); private async readDocumentText(): Promise<string> {
-    refuseLinkedDocument(this.filePath); return readStoreDocumentNoFollow(this.filePath); // a link at the document name is refused, not followed (a hard link too, R6 P1-1); an empty file is a new store; anything else is opened or refused
+  private async readDocumentJson(): Promise<unknown> { return this.cipher.parse(await this.readDocumentText()); } private readonly checked = new CheckedMemoryFile(); private readonly sharedPuts = new SharedMemoryPuts((apply, options) => this.flush(apply, options), MEMORY_FILE_LOCK_TIMEOUT_MS); private readonly rootPin: StoreDirectoryPin | undefined; private refuseReplacedRoot(operation: "read" | "write"): void { refuseReplacedRootSync(path.dirname(this.filePath), this.rootPin, operation); } private async readDocumentText(): Promise<string> {
+    refuseLinkedDocument(this.filePath); const text = await readStoreDocumentNoFollow(this.filePath); this.refuseReplacedRoot("read"); return text; // a link at the document name is refused, not followed (a hard link too, R6 P1-1); an empty file is a new store; anything else is opened or refused
   }
 
   /** The store's data key as base64, for backup (`omega memory key export`). Throws when the store has no key yet. */
   async exportEncryptionKey(): Promise<string> {
-    return this.cipher.exportKey();
+    this.refuseReplacedRoot("read"); return this.cipher.exportKey();
   }
 
   private fileState(): FileMemoryState {
@@ -4196,7 +4196,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
    * cached vectors. A read (on a stamp change) yields to any adoption made while it read; the flush's merge, under the
    * lock, is `authoritative`, so a slower read of an older document can never become the base the flush writes from.
    */
-  private async mergeExternalWrites(options: { readonly authoritative?: boolean } = {}): Promise<void> {
+  private async mergeExternalWrites(options: { readonly authoritative?: boolean } = {}): Promise<void> { this.refuseReplacedRoot("read");
     const adoptions = this.adoptions;
     const stamp = await this.fileStamp();
     if (stamp !== undefined && stamp === this.writtenStamp && this.adoptions === adoptions) {
