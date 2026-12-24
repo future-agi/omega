@@ -53,7 +53,7 @@ import {
   type ModelProvider, type ModelRequest
 } from "@omega/core";
 import { declareRouteBilling } from "../providers/resolve-selection.js";
-import { FUTURE_AGI_TOPUP_URL } from "../auth/plans.js";
+import { FUTURE_AGI_TOPUP_URL } from "../auth/plans.js"; import { reportSends } from "./model-sends.js";
 
 /** The response header the gateway puts its billed cost of a reply that is not streamed in, in US dollars. */
 export const GATEWAY_COST_HEADER = "x-agentcc-cost";
@@ -564,7 +564,7 @@ export function createGatewayChatProvider(
         : request;
   const defaultMaxOutputTokens = modelOutputLimit ?? resolveGatewayDefaultMaxOutputTokens(env);
   const anthropicNative = resolveGatewayAnthropicNative(env);
-  const futureAgi = options?.futureAgi === true || env.OMEGA_MODEL_API_KEY?.trim().startsWith("sk-agentcc-") === true; const modelFetch = options?.fetch ?? globalModelFetch(); const costFetch = gatewayCostRecordingFetch(futureAgi ? gatewayDispatchFetch(modelFetch, () => env.OMEGA_MODEL_API_KEY) : modelFetch); const recordingFetch = futureAgi ? silentAnswerAskedOnce(costFetch) : costFetch;
+  const futureAgi = options?.futureAgi === true || env.OMEGA_MODEL_API_KEY?.trim().startsWith("sk-agentcc-") === true; const modelFetch = options?.fetch ?? globalModelFetch(); const costFetch = reportSends(gatewayCostRecordingFetch(futureAgi ? gatewayDispatchFetch(modelFetch, () => env.OMEGA_MODEL_API_KEY) : modelFetch)); const recordingFetch = futureAgi ? silentAnswerAskedOnce(costFetch) : costFetch;
   let inner: ModelProvider;
   let endpointId: string;
   if (anthropicNative) {

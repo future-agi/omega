@@ -18,6 +18,7 @@ import {
 } from "@omega/core";
 import { saysKeyRefused } from "../key-refused-words.js";
 import { readWithin } from "../model-call-account.js";
+import { hearSends } from "../model-sends.js";
 
 export interface TypedRetryCount {
   /** A new count, for a call that nobody was sent yet. */
@@ -33,8 +34,9 @@ export interface TypedRetryCount {
   /** Whether the last request was given back. */
   isGivenBack(): boolean;
   /**
-   * Counts what `provider` sends; its methods are replaced. `ownRetry`: it may send a request again itself, which is not
-   * seen here. It is told how many are left. When it gives up after such a resend, the number counts as used up.
+   * Counts what `provider` sends; its methods are replaced. `ownRetry`: it may send a request again itself. It is told
+   * how many are left, and what it sends counts when its `fetch` reports it (see model-sends.ts). If that says nothing,
+   * the number counts as used up when it gives up after a resend.
    */
   count(provider: ModelProvider, ownRetry: boolean): void;
 }
@@ -65,8 +67,24 @@ export function createTypedRetryCount(options: {
     sent = 0;
     givenBack = 0;
   };
-  const judge = (error: unknown, most: number, provider: ModelProvider, ownRetry: boolean) => {
-    if (ownRetry && isModelTransportRetriesExhausted(error)) sent = most + 1;
+  /** Counts one call to a provider: as one request, or as those it reports. */
+  const begin = () => {
+    // A request that was given back takes none of the retries of the provider's own layer.
+    const before = sent - givenBack;
+    let reported = 0;
+    sent += 1;
+    lastGivenBack = false;
+    const onSend = (): void => {
+      reported += 1;
+      if (reported > 1) sent += 1;
+    };
+    return {
+      within: <T>(step: () => T): T => hearSends(onSend, () => inModelCallResends(before, step)),
+      isReported: () => reported > 0,
+    };
+  };
+  const judge = (error: unknown, most: number, provider: ModelProvider, unseenRetry: boolean) => {
+    if (unseenRetry && isModelTransportRetriesExhausted(error)) sent = most + 1;
     else lastGivenBack = most > 0 && isKeyRefused(error) && !refusedKey.has(provider.id);
     if (lastGivenBack) {
       refusedKey.add(provider.id);
@@ -102,15 +120,13 @@ export function createTypedRetryCount(options: {
         const most = options.most();
         if (most === undefined || !options.isForeground(request))
           return generate.call(provider, request);
-        const before = sent;
-        sent += 1;
-        lastGivenBack = false;
+        const call = begin();
         try {
-          const response = await inModelCallResends(before, () => generate.call(provider, request));
+          const response = await call.within(() => generate.call(provider, request));
           startAgain();
           return response;
         } catch (error) {
-          throw judge(error, most, provider, ownRetry);
+          throw judge(error, most, provider, ownRetry && !call.isReported());
         }
       };
       if (stream === undefined) return;
@@ -120,17 +136,12 @@ export function createTypedRetryCount(options: {
           yield* stream.call(provider, request);
           return;
         }
-        const before = sent;
-        sent += 1;
-        lastGivenBack = false;
+        const call = begin();
         try {
-          yield* readWithin(
-            (step) => inModelCallResends(before, step),
-            () => stream.call(provider, request),
-          );
+          yield* readWithin(call.within, () => stream.call(provider, request));
           startAgain();
         } catch (error) {
-          throw judge(error, most, provider, ownRetry);
+          throw judge(error, most, provider, ownRetry && !call.isReported());
         }
       };
     },
