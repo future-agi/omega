@@ -90,6 +90,7 @@ describe("with default options, each built-in provider's own idle limit", () => 
     const silent = silentStandIn();
     const provider = builtOn(silent.fetch, build);
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.stubEnv("OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS", "0");
     try {
       const call = start(provider);
       await silent.called;
@@ -102,6 +103,7 @@ describe("with default options, each built-in provider's own idle limit", () => 
       // One request: the default retry does not resend a timeout.
       expect(silent.calls).toHaveLength(1);
     } finally {
+      vi.unstubAllEnvs();
       vi.useRealTimers();
     }
   });
@@ -116,6 +118,7 @@ describe("with default options, each built-in provider's own idle limit", () => 
     const provider = builtOn(silent.fetch, build);
     const caller = new AbortController();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.stubEnv("OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS", "0");
     try {
       const call = start(provider, caller.signal);
       await silent.called;
@@ -124,6 +127,7 @@ describe("with default options, each built-in provider's own idle limit", () => 
       caller.abort(new Error("test over"));
       expect((await call.outcome)?.message).toBe("test over");
     } finally {
+      vi.unstubAllEnvs();
       vi.useRealTimers();
     }
   });
