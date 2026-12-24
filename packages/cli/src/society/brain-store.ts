@@ -61,6 +61,17 @@ async function readOwnFile(file: string): Promise<string> {
   }
 }
 
+/**
+ * {@link readOwnFile} before an erase. Windows has no O_NOFOLLOW, so a link is looked for by name there: the new file would
+ * take the link's place, and what the link leads to would keep the entry that is reported as erased.
+ */
+async function readToErase(file: string): Promise<string> {
+  if (constants.O_NOFOLLOW === undefined && isSymlink(file)) {
+    throw Object.assign(new Error("a symbolic link"), { code: "ELOOP" });
+  }
+  return await readOwnFile(file);
+}
+
 function isSymlink(target: string): boolean {
   try {
     return lstatSync(target).isSymbolicLink();
@@ -468,7 +479,7 @@ export async function eraseRememberedCopies(dir: string, facts: readonly MemoryR
       const memoryOf = rememberedMemoryOf(facts, secrets);
       const read = async (): Promise<BrainMemoryState> => {
         const backend = new BrainMemoryBackend();
-        backend.importState(JSON.parse(await readOwnFile(file)) as BrainMemoryState);
+        backend.importState(JSON.parse(await readToErase(file)) as BrainMemoryState);
         return backend.exportState();
       };
       const copies = (state: BrainMemoryState) => state.entries.flatMap((entry) => { const memoryId = memoryOf(entry); return memoryId === undefined ? [] : [{ id: entry.record.id, memoryId }]; });
@@ -681,7 +692,7 @@ async function countHashedRecords(file: string): Promise<number> {
 
 async function readBrainJson(file: string): Promise<object | undefined> {
   if (!isPresent(file)) return undefined;
-  const parsed: unknown = JSON.parse(await readOwnFile(file));
+  const parsed: unknown = JSON.parse(await readToErase(file));
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("not a brain");
   return parsed;
 }
