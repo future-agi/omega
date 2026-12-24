@@ -154,6 +154,17 @@ describe("a line of an earlier chat that had a key in it", () => {
     await vi.waitFor(() => expect(view.ran).toEqual([expect.stringContaining("echo it")]));
   });
 
+  it("does not say that it ran, and keeps the lines after it", async () => {
+    const view = await recalledLater(`! echo ${KEY}`);
+    await view.press("\rsecond one\rthird");
+    await view.shows("third");
+    await view.press("\r");
+    await view.shows(LACKS_KEY);
+    await view.shows("› ! echo [key left out] second one third");
+    expect(view.screen()).not.toContain("Only the first line ran");
+    expect(view.ran).toEqual([]);
+  });
+
   it.each([
     [`/login openai ${KEY}`, "log in / add a provider"],
     [`/secret DEMO_TOKEN ${KEY}`, "DEMO_TOKEN"],

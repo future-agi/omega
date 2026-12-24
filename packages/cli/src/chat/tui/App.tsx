@@ -3954,6 +3954,17 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       joinedLines.add(added.length, added.length);
     }
   };
+  /**
+   * Put a line that was not sent back into the message box. A line that ran later than its Enter can find newer
+   * text there: that text stays, under the line it was typed after. Returns what the box holds now.
+   */
+  const putBack = (line: string, later: boolean): string => {
+    const newer = later && liveInput().trim() !== "" ? `\n${liveInput()}` : "";
+    setInput(line + newer);
+    if (newer !== "") joinedLines.add(newer.length, 1);
+    return line + newer;
+  };
+  const missesKey = (line: string): boolean => lacksKey(expandPastePlaceholders(line, composerDraft.pastes()).text);
   const submit = (text: string, options: ComposerSubmitOptions = {}): void => {
     // The channel listener updates synchronously; an old composer callback can outlive its paint.
     if (liveSlashAnswer() !== undefined) return;
@@ -3961,9 +3972,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // quickly, or a pasted script. Only the command's own line runs, and the box keeps the rest.
     const lines = options.asMessage === true ? undefined : joinedLines.split(text);
     if (lines !== undefined) {
-      const pastes = pastesIn(lines.rest, composerDraft.pastes());
+      const pastes = pastesIn(lines.rest, composerDraft.pastes()); const stopped = missesKey(askForKey(lines.command.trim()));
       submit(lines.command, options);
-      keepUnsent([{ text: lines.rest, pastes }]);
+      keepUnsent([{ text: lines.rest, pastes }]); if (stopped) return;
       dispatch({ type: "system", text: "Only the first line ran. The rest is still in the message box: press Enter to send it." });
       return;
     }
@@ -3981,7 +3992,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
     setMessageDraft(undefined);
     fsTranscript.toLatest(); // a new turn jumps the full-screen transcript back to the bottom (newest)
-    if (lacksKey(expandPastePlaceholders(line, composerDraft.pastes()).text)) { setInput(submittedDraft); dispatch({ type: "system", text: LACKS_KEY }); return; }
+    if (missesKey(line)) { putBack(submittedDraft, options.later === true); dispatch({ type: "system", text: LACKS_KEY }); return; }
     if (line === "/attach" || line.startsWith("/attach ")) {
       dispatch({ type: "localEcho", text: line });
       const setAttachments = controller.setManagedAttachments;
@@ -4018,7 +4029,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       const answer = mcpBridgeOfferAnswer(line);
       if (answer !== "dismiss" && Date.now() - offer.askedAt < CONSENT_SHORTCUT_ARM_MS) {
         // Enter alone means yes here, so a key typed before the question could be read must not answer it.
-        if (line.length > 0) setInput(line);
+        if (line.length > 0) putBack(line, options.later === true);
         dispatch({ type: "system", text: `That key came before you could read the question about "${safeTuiText(offer.name)}", so it did not answer it. Press Enter again to answer.` });
         return;
       }
@@ -4052,7 +4063,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
     if (line.length === 0) return;
     const wholeMessage = expandPastePlaceholders(line, composerDraft.pastes()).text; // a key pasted by mistake is asked about first
-    if (lineReachesModel(line, options.asMessage === true) && outgoingKeys.holds(wholeMessage)) { setMessageDraft(submittedDraft); setInput(submittedDraft); dispatch({ type: "system", text: OUTGOING_KEY_HELD_LINE }); return; }
+    if (lineReachesModel(line, options.asMessage === true) && outgoingKeys.holds(wholeMessage)) { const kept = putBack(submittedDraft, options.later === true); setMessageDraft(kept); outgoingKeys.asks(expandPastePlaceholders(kept, composerDraft.pastes()).text); dispatch({ type: "system", text: OUTGOING_KEY_HELD_LINE }); return; }
     // W1-13 — swap the composer's atomic paste tokens back to their real payloads: what RUNS and
     // what the durable history REMEMBERS is the full paste (so the token's "sent in full" is true and
     // recall works across sessions); the transcript echo and this session's ↑ keep the short token so
