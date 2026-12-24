@@ -147,8 +147,8 @@ Source:
 - `sdks/python/omega_bridge/store_migrate.py:36-45`
 - `sdks/python/omega_bridge/store_migrate.py:108-119`
 - `sdks/python/omega_bridge/store_migrate.py:150-151`
-- `sdks/python/omega_bridge/bootstrap.py:121-123`
-- `sdks/python/omega_bridge/bootstrap.py:267-270`
+- `sdks/python/omega_bridge/bootstrap.py:122-124`
+- `sdks/python/omega_bridge/bootstrap.py:268-271`
 
 </details>
 
@@ -270,7 +270,7 @@ Source:
 
 - `packages/cli/src/society-run-command.ts:1-24`
 - `packages/cli/src/society-run-command.ts:55-64`
-- `packages/cli/src/society-run-command.ts:251-398`
+- `packages/cli/src/society-run-command.ts:251-399`
 
 </details>
 
@@ -370,8 +370,8 @@ Source:
 
 Source:
 
-- `packages/core/src/mcp.ts:3668-3672`
-- `packages/core/src/mcp.ts:4432-4448`
+- `packages/core/src/mcp.ts:3669-3673`
+- `packages/core/src/mcp.ts:4433-4449`
 - `packages/core/src/mcp-config.ts:139-143`
 - `packages/core/src/mcp-config.ts:188-197`
 - `packages/core/src/mcp-registry.ts:254-267`

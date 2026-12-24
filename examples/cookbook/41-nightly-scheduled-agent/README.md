@@ -129,7 +129,7 @@ export const readSchedule = (dir) => JSON.parse(readFileSync(join(dir, SCHEDULE_
 
 <details><summary>Source</summary>
 
-The `manual` default: `packages/cli/src/durable-task-command.ts:274`. The cadences and their intervals: `packages/core/src/durable-task.ts:70`, `packages/core/src/durable-task.ts:2543-2558`. The worker's one provider, `echo` by default: `packages/cli/src/cli-main.ts:8072-8074`.
+The `manual` default: `packages/cli/src/durable-task-command.ts:274`. The cadences and their intervals: `packages/core/src/durable-task.ts:70`, `packages/core/src/durable-task.ts:2543-2558`. The worker's one provider, `echo` by default: `packages/cli/src/cli-main.ts:8073-8075`.
 
 </details>
 

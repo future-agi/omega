@@ -38,11 +38,12 @@
       "packages/memory/src/ingest/detect-format.ts:57-81": [{ "text": "const CODE_EXTENSIONS: ReadonlyMap<string, string> = new Map([", "sha": "93d65414d63d" }],
       "packages/memory/src/ingest/detect-format.ts:94-135": [{ "text": "export function detectDocumentFormat(", "sha": "6fbe3adf08a0" }],
       "packages/memory/src/ingest/pipeline.ts:1008-1037": [{ "text": "let metadata: JsonObject = {", "sha": "87a0eca258ed" }],
-      "packages/memory/src/ingest/pipeline.ts:1041": [{ "text": "}", "sha": "d10b36aa74a5" }],
-      "packages/memory/src/ingest/pipeline.ts:1042": [{ "text": "await eraseReplacedChunks(options.store, replaced.filter((id) => !recordIds.includes(id)));", "sha": "0bf8c0aeb69b" }],
+      "packages/memory/src/ingest/pipeline.ts:1042": [{ "text": "await eraseReplacedChunks(options.store, replaced.filter((id) => !recordIds.includes(id)));", "sha": "0bf8c0aeb69b" }, { "text": "await eraseReplacedChunks(options.store, replaced.filter((id) => !recordIds.includes(id)));", "sha": "0bf8c0aeb69b" }],
       "packages/memory/src/ingest/pipeline.ts:1248-1260": [{ "text": "}", "sha": "ac6d568eb6e3" }],
       "packages/memory/src/ingest/pipeline.ts:129-156": [{ "text": "* `metadata.memoryGuard`, and the receipt's `masked` names the chunks and kinds masked. When omitted, the gate from `createMemoryWriteGate()` screens them: detected secret patterns block", "sha": "5b1551d0137b" }],
       "packages/memory/src/ingest/pipeline.ts:142-166": [{ "text": "export function requireDocumentBinding(binding: MemoryDocumentBinding | undefined, documentId: string): MemoryDocumentBinding {", "sha": "6aebbf032f41" }],
+      "packages/memory/src/ingest/pipeline.ts:1502-1541": [{ "text": "function openIngestBatch(options: MemoryIngestOptions, recordIds: readonly string[], chunkCount: number): void {", "sha": "3bf9d4f80db3" }],
+      "packages/memory/src/ingest/pipeline.ts:1515-1541": [{ "text": "function putChunkOrBatch(", "sha": "721fb8de81e6" }],
       "packages/memory/src/ingest/pipeline.ts:170-179": [{ "text": "", "sha": "960c98dd7667" }],
       "packages/memory/src/ingest/pipeline.ts:184-196": [{ "text": "for (const field of [\"sourceUri\", \"channel\", \"actor\"] as const) {", "sha": "d03a9261bcbc" }],
       "packages/memory/src/ingest/pipeline.ts:221-240": [{ "text": "/** Conversation store, optional fact writer and extraction timeout/abort controls, plus write-gate and serialization identity. */", "sha": "678e622779f9" }],
@@ -92,6 +93,7 @@
       "packages/memory/src/stores/memory.ts:11009-11011": [{ "text": "const clock = query.now === undefined ? undefined : { now: query.now };", "sha": "5bbdf596ff4b" }],
       "packages/memory/src/stores/memory.ts:11146-11151": [{ "text": "// `mode: \"exact\"` is excluded on the same rule `termSpecificity` states: literal lookup stays", "sha": "16f5630cce75" }],
       "packages/memory/src/stores/memory.ts:11539-11547": [{ "text": "? union", "sha": "fb79e05c5a2f" }],
+      "packages/memory/src/stores/memory.ts:18547-18555": [{ "text": "/**", "sha": "e60d1e7db35f" }],
       "packages/memory/src/types.ts:589-608": [{ "text": "/**", "sha": "003f49160d41" }],
       "packages/memory/src/types.ts:623-644": [{ "text": "/**", "sha": "99ba8549ada2" }]
     }

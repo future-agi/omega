@@ -250,7 +250,7 @@
       "packages/core/src/tools.ts:684-691": [{ "text": "if (executionOptions.toolRetry !== undefined) {", "sha": "886205d100ce" }, { "text": "if (executionOptions.toolRetry !== undefined) {", "sha": "886205d100ce" }],
       "packages/core/src/tools.ts:934-940": [{ "text": "const toolErrors = executionOptions.toolErrors ?? this.options.toolErrors ?? \"return\";", "sha": "343075c4fbcc" }, { "text": "const toolErrors = executionOptions.toolErrors ?? this.options.toolErrors ?? \"return\";", "sha": "343075c4fbcc" }],
       "packages/core/src/trace-context/carrier.ts:42-53": [{ "text": "/**", "sha": "c6097c7dc4d0" }],
-      "packages/core/src/types.ts:1101-1269": [{ "text": "export interface AgentSpec extends AgentSpecToolAccess {", "sha": "1683b688153f" }],
+      "packages/core/src/types.ts:1101-1269": [{ "text": "export interface AgentSpec extends AgentSpecToolAccess {", "sha": "bc19fa9f3614" }],
       "packages/core/src/types.ts:1121-1126": [{ "text": "readonly version?: string;", "sha": "052908d5fc2c" }],
       "packages/core/src/types.ts:1138-1142": [{ "text": "/**", "sha": "479e554ebba4" }],
       "packages/core/src/types.ts:1169-1176": [{ "text": "/**", "sha": "6aece323abf4" }],

@@ -139,7 +139,9 @@ export function addedProviderChoices(
   model: string | undefined,
   env: NodeJS.ProcessEnv,
 ): { readonly ids: readonly string[]; readonly listsModel: boolean } | undefined {
-  const providers = addedProviders(env).filter(({ id }) => shadowedProviderNote(id, "") === undefined);
+  const providers = addedProviders(env).filter(
+    ({ id }) => shadowedProviderNote(id, "") === undefined,
+  );
   if (providers.length === 0) return undefined;
   const listing =
     model === undefined ? [] : providers.filter((provider) => provider.models.includes(model));

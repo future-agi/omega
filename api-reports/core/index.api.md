@@ -93004,6 +93004,10 @@ export interface SocietyRunLimiterOptions {
 // @public
 export interface SocietyRunResult {
     readonly completionCheck?: SocietyCompletionCheckRecord;
+    readonly continues?: {
+        readonly societyId: string;
+        readonly subtaskIds: readonly string[];
+    };
     readonly criterionChecks?: readonly SocietyCriterionCheck[];
     readonly criterionVerificationReceipts?: readonly SocietyCriterionVerificationReceipt[];
     readonly debates?: readonly SocietyDebateRecord[];
@@ -93867,6 +93871,7 @@ export interface SocietyWorkDirectoryMerge {
     readonly copyBytes?: number;
     readonly copyMs?: number;
     readonly failed?: readonly SocietyWorkDirectoryMergeFailure[];
+    readonly keptCopy?: string;
     readonly memberId: string;
     readonly merged: readonly SocietyWorkDirectoryChange[];
     readonly mergeMs?: number;
@@ -93882,6 +93887,7 @@ export interface SocietyWorkDirectoryMergeFailure {
     readonly neverMerged?: true;
     readonly path: string;
     readonly reason: string;
+    readonly savedPath?: string;
 }
 
 // @public
@@ -98108,6 +98114,7 @@ export interface SwarmDispatchExecutorOptions {
 export interface SwarmDispatchHubClient {
     cancel?(request: Pick<SwarmDispatchRequest, "swarmId" | "idempotencyKey">): unknown;
     enqueue(request: SwarmDispatchRequest): unknown;
+    modelAway?(): string | undefined;
     serveRelay?(idempotencyKey: string, handler: SwarmMemberRelayHandler): () => void;
     waitForResult(request: Pick<SwarmDispatchRequest, "swarmId" | "nodeId" | "subtaskId" | "idempotencyKey" | "signal">): Promise<SwarmDispatchResult | string>;
 }

@@ -13,7 +13,7 @@
       "packages/cli/src/chat/vertex-backend.ts:116": [{ "text": "const location = env.GOOGLE_CLOUD_LOCATION?.trim() || \"global\";", "sha": "0b445e908457" }],
       "packages/cli/src/chat/vertex-backend.ts:37": [{ "text": "export const VERTEX_DEFAULT_MODEL = VERTEX_ENDPOINT?.defaultModel ?? \"gemini-3.5-flash\";", "sha": "7fe6dc53fa89" }],
       "packages/cli/src/cli-main.ts:947": [{ "text": "const subcommandHelp = resolveSubcommandHelp(args, fullHelpText());", "sha": "21ce9ef6435b" }],
-      "packages/cli/src/connect/model-list-refresh.ts:62": [{ "text": "export const MODEL_LIST_REFRESH_TTL_MS = 6 * 60 * 60 * 1000;", "sha": "2b189c07ff3f" }],
+      "packages/cli/src/connect/model-list-refresh.ts:63": [{ "text": "export const MODEL_LIST_REFRESH_TTL_MS = 6 * 60 * 60 * 1000;", "sha": "2b189c07ff3f" }],
       "packages/cli/src/connect/models-dev.ts:183": [{ "text": "const offline = env.OMEGA_OFFLINE === \"1\" || env.OMEGA_MODELS_DEV_REFRESH === \"0\";", "sha": "947bc87740ee" }],
       "packages/cli/src/connect/models-dev.ts:25-31": [{ "text": "export const MODELS_DEV_URL = \"https://models.dev/api.json\";", "sha": "4e668ed9f55e" }],
       "packages/cli/src/connect/store.ts:132-135": [{ "text": "const STORE_FILE = \"connect.json\";", "sha": "e861d0a6ff32" }],

@@ -16,7 +16,10 @@ const NAMED = `[\\w-]*(?:${MORE_NAMES}|api[_-]?keys?|secret|tokens?|passwords?|p
  * Each word is read once, from its first letter on, and only then for what makes it a name. Tried from every part of a word
  * such as `a-b-a-b...`, a long one took seconds.
  */
-const ASSIGNMENT = new RegExp(`\\b(?<!\\w-*)(?=${NAMED})([\\w-]+)\\\\*["']?[^\\S\\r\\n]*[:=][^\\S\\r\\n]*`, "gi");
+const ASSIGNMENT = new RegExp(
+  `\\b(?<!\\w-*)(?=${NAMED})([\\w-]+)\\\\*["']?[^\\S\\r\\n]*[:=][^\\S\\r\\n]*`,
+  "gi",
+);
 const ARGUMENT = new RegExp(`(?<![\\w-])(?=--?${NAMED})--?[\\w-]+[^\\S\\r\\n]+`, "gi");
 const URL_START = /\b[a-z](?<!\b[a-z][a-z0-9+.-]*?\b[a-z])[a-z0-9+.-]*:\/\//gi;
 const USERINFO = /[^\s/@:]+:[^\s/@]+@/y;

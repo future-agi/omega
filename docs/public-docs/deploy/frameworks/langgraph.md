@@ -614,7 +614,7 @@ How Studio checks answers on the other paths: [Answer an interrupt](../connect-f
 
 <details><summary>Source</summary>
 
-`sdks/python/omega_bridge/adapters/langgraph.py:151`, `sdks/python/omega_bridge/adapters/langgraph.py:2568-2580`.
+`sdks/python/omega_bridge/adapters/langgraph.py:152`, `sdks/python/omega_bridge/adapters/langgraph.py:2570-2582`.
 
 </details>
 

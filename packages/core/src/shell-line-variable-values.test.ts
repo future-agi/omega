@@ -154,7 +154,9 @@ describe("a variable the shell fills in itself, and a builtin it may not have", 
     for (const sets of ["declare x=a", "time -p x=a", "builtin export x=a", "a[1]=1 x=a"]) {
       expect(await check(`${sets}; ${READS}`, { x: "" }, "dash")).toBe("refused");
       // To a plain sh `a[1]=1` is the name of a program, so `x` is as unknown as in a line that does not set it.
-      expect(await check(`${sets}; cat "in.txt$x"`, {}, "dash")).toBe(sets.startsWith("a[") ? "asked" : "clean");
+      expect(await check(`${sets}; cat "in.txt$x"`, {}, "dash")).toBe(
+        sets.startsWith("a[") ? "asked" : "clean",
+      );
     }
     expect(await check(`declare x=a; ${READS}`)).toBe("clean");
   });

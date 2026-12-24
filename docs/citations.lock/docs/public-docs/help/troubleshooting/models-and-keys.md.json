@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/help/troubleshooting/models-and-keys.md": {
-      "packages/cli/src/backend-name-refusal.ts:16-76": [{ "text": "/** Every backend `--backend` takes: the catalog's (with its aliases), then the custom ones `OMEGA_PROVIDERS_FILE` declares. */", "sha": "419883863edf" }],
+      "packages/cli/src/backend-name-refusal.ts:16-76": [{ "text": "/** Every backend `--backend` takes: the catalog's (with its aliases), then the custom ones `OMEGA_PROVIDERS_FILE` declares. */", "sha": "3f803eab0467" }],
       "packages/cli/src/backend-provider.ts:51-57": [{ "text": "if ((/^unknown custom provider:/i.test(resolved.message) || builtInVendorStandsIn(backend, resolved.message, env)) && chatProviderVendor(backend) === undefined) {", "sha": "57e453d608ae" }],
       "packages/cli/src/chat/backend-resolution.ts:122-124": [{ "text": "/** The refusal for the gateway backend (`--backend gateway`, or OMEGA_CHAT_LIVE with no backend) when no endpoint is set. */", "sha": "a2f32cf68a01" }],
       "packages/cli/src/chat/backend-resolution.ts:175-183": [{ "text": "*/", "sha": "4c5c354a0e29" }],
@@ -17,7 +17,7 @@
       "packages/cli/src/cli-main.ts:1539-1540": [{ "text": "}", "sha": "412ca345ccf7" }],
       "packages/cli/src/cli-main.ts:1539-1555": [{ "text": "}", "sha": "8ca4eb3ac03e" }],
       "packages/cli/src/cli-main.ts:1544-1551": [{ "text": "// The family page (list, get and count included) is threads-admin.ts THREADS_HELP, printed once, before threads-command.ts can print its own.", "sha": "c3046a33c5c3" }],
-      "packages/cli/src/connect/backend.ts:1074-1103": [{ "text": "if (storedUsable !== undefined && storedUsable.authMode === \"oauth\" && !explicitOpenAiBaseUrlOverride) {", "sha": "c053a916e3b5" }],
+      "packages/cli/src/connect/backend.ts:1074-1103": [{ "text": "if (storedUsable !== undefined && storedUsable.authMode === \"oauth\" && !explicitOpenAiBaseUrlOverride) {", "sha": "1eee91368d6b" }],
       "packages/cli/src/connect/backend.ts:1262": [{ "text": "`No ${vendor} credential found. Run \\`omega setup\\` for guided setup, \\`omega login ${vendor} --api-key\\`, ` +", "sha": "67e39b69c42a" }],
       "packages/cli/src/model-resolver.ts:170-187": [{ "text": "export function installDefaultMemoryEmbedder(options: ResolveDefaultEmbedderOptions = {}): void {", "sha": "92bbdd2ec5cb" }],
       "packages/cli/src/model-resolver.ts:199-209": [{ "text": "/**", "sha": "7669b32a0a2e" }],
@@ -32,7 +32,7 @@
       "packages/core/src/models.ts:6956-6966": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }, { "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
       "packages/core/src/models.ts:7175-7177": [{ "text": "/** The Responses-only options set on `options` (own properties); empty when none is. */", "sha": "7b1580089819" }],
       "packages/core/src/models.ts:7185-7186": [{ "text": "/** Throws a value-free `TypeError` naming the first Responses-only option set, for a route that is not the OpenAI Responses route. */", "sha": "1179e54c5436" }],
-      "packages/core/src/models.ts:7185-7208": [{ "text": "/** Throws a value-free `TypeError` naming the first Responses-only option set, for a route that is not the OpenAI Responses route. */", "sha": "683f7741f422" }],
+      "packages/core/src/models.ts:7185-7208": [{ "text": "/** Throws a value-free `TypeError` naming the first Responses-only option set, for a route that is not the OpenAI Responses route. */", "sha": "99eea28c0b24" }],
       "packages/core/src/models.ts:7186": [{ "text": "function refuseResponsesOnlyOptions(modelSpec: string, options: CreateProviderFromModelOptions): void {", "sha": "6ce71698ccae" }],
       "packages/core/src/models.ts:7217-7220": [{ "text": "const gateway = oneKeyGatewayProviderFromModel(modelSpec, options);", "sha": "4d70f3ba5fcc" }],
       "packages/core/src/models.ts:7221-7223": [{ "text": "modelSpec.slice(0, Math.max(0, modelSpec.indexOf(\":\"))), physical", "sha": "17302ec99c8f" }],

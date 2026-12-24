@@ -92,10 +92,16 @@ describe("a message is saved when it is sent", () => {
 
   it("closing between Enter and the start of the first turn of a new chat keeps the question", async () => {
     const workspace = sessionWorkspace();
-    const window = await openWindow(workspace, new ScriptedModel((_request, call) => `answer ${call}`));
+    const window = await openWindow(
+      workspace,
+      new ScriptedModel((_request, call) => `answer ${call}`),
+    );
     window.controller.willSubmit?.("only question");
     await window.controller.shutdown?.();
-    expect(savedTexts(workspace)).toEqual(["only question", "[cut off: the chat closed before this turn finished]"]);
+    expect(savedTexts(workspace)).toEqual([
+      "only question",
+      "[cut off: the chat closed before this turn finished]",
+    ]);
   });
 
   it("the next chat says which message was never answered", async () => {
@@ -212,7 +218,9 @@ describe("the exit line", () => {
       stdout: "session saved — resume: omega chat --continue (or --session s1)\n",
       stderr: `with the same model — ${named}\n`,
     });
-    expect(sessionExitForScript({ recordId: "r3", resume: plainResume, plainResume }).stderr).toBe("");
+    expect(sessionExitForScript({ recordId: "r3", resume: plainResume, plainResume }).stderr).toBe(
+      "",
+    );
     noteTranscriptNotSaved("r3", [{ role: "user" }, { role: "assistant" }], "disk full (ENOSPC)");
     expect(sessionExitForScript({ recordId: "r3", resume: named, plainResume })).toEqual({
       stdout: "session saved — resume: omega chat --continue (or --session s1)\n",

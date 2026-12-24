@@ -27,7 +27,7 @@ Give an agent the tools of a Model Context Protocol (MCP) server, local or remot
 
 <details><summary>Source</summary>
 
-`McpStdioClient` runs the server as a child process and speaks JSON-RPC over its standard streams (`packages/core/src/mcp.ts:1412-1420`, `packages/core/src/mcp.ts:1733-1793`), with an environment built from a fixed list plus `env` (`packages/core/src/mcp.ts:1059-1113`). `McpHttpClient` posts each request and reads a JSON body or an event stream, keeping the session id (`packages/core/src/mcp.ts:2408-2419`, `packages/core/src/mcp.ts:3262-3319`). `importMcpTools` reads only the tool list (`packages/core/src/mcp.ts:3668-3673`).
+`McpStdioClient` runs the server as a child process and speaks JSON-RPC over its standard streams (`packages/core/src/mcp.ts:1412-1420`, `packages/core/src/mcp.ts:1733-1793`), with an environment built from a fixed list plus `env` (`packages/core/src/mcp.ts:1059-1113`). `McpHttpClient` posts each request and reads a JSON body or an event stream, keeping the session id (`packages/core/src/mcp.ts:2408-2419`, `packages/core/src/mcp.ts:3262-3320`). `importMcpTools` reads only the tool list (`packages/core/src/mcp.ts:3669-3674`).
 
 </details>
 
@@ -143,7 +143,7 @@ The [injection screen](../../production/tool-result-screen.md) reads `content` a
 
 <details><summary>Source</summary>
 
-`importMcpTools` lists the server's tools and makes one tool per entry (`packages/core/src/mcp.ts:3668-3673`); each call sends `tools/call`, turns `isError` into a thrown error, and returns `content`, `structuredContent` and `isError` (`packages/core/src/mcp.ts:4543-4565`, `packages/core/src/mcp.ts:4903-4965`). The client starts the process on the first request (`packages/core/src/mcp.ts:1684-1731`). The injection screen keys on the tool's MCP provenance (`packages/core/src/mcp.ts:4602-4606`). The runtime refuses a call that needs approval when no handler is set (`packages/core/src/runtime.ts:11038-11054`), and the threshold defaults to `high` (`packages/core/src/runtime.ts:2460`). The providers replace characters outside `[a-zA-Z0-9_-]` in tool names and map the calls back (`packages/core/src/models.ts:1687-1690`, `packages/core/src/models.ts:3203-3208`, and for Anthropic `packages/core/src/models.ts:5290-5298`).
+`importMcpTools` lists the server's tools and makes one tool per entry (`packages/core/src/mcp.ts:3669-3674`); each call sends `tools/call`, turns `isError` into a thrown error, and returns `content`, `structuredContent` and `isError` (`packages/core/src/mcp.ts:4544-4566`, `packages/core/src/mcp.ts:4904-4966`). The client starts the process on the first request (`packages/core/src/mcp.ts:1684-1731`). The injection screen keys on the tool's MCP provenance (`packages/core/src/mcp.ts:4603-4607`). The runtime refuses a call that needs approval when no handler is set (`packages/core/src/runtime.ts:11038-11054`), and the threshold defaults to `high` (`packages/core/src/runtime.ts:2460`). The providers replace characters outside `[a-zA-Z0-9_-]` in tool names and map the calls back (`packages/core/src/models.ts:1687-1690`, `packages/core/src/models.ts:3203-3208`, and for Anthropic `packages/core/src/models.ts:5290-5298`).
 
 </details>
 
@@ -320,7 +320,7 @@ args-prompt -> {"type":"text","text":"What's weather in Lisbon?"}
 
 <details><summary>Source</summary>
 
-The methods are `packages/core/src/mcp.ts:1522-1626` for stdio and `packages/core/src/mcp.ts:2679-2799` for HTTP; each list follows `nextCursor`. A list that repeats a cursor, or runs past 1000 pages, fails with an error naming the method instead of looping. `importMcpTools` reads only `listTools` (`packages/core/src/mcp.ts:3668-3673`).
+The methods are `packages/core/src/mcp.ts:1522-1626` for stdio and `packages/core/src/mcp.ts:2679-2799` for HTTP; each list follows `nextCursor`. A list that repeats a cursor, or runs past 1000 pages, fails with an error naming the method instead of looping. `importMcpTools` reads only `listTools` (`packages/core/src/mcp.ts:3669-3674`).
 
 </details>
 

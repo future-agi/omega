@@ -75,7 +75,11 @@ describe.each(e2eEngines())("W5 x W10 chat under --max-concurrent-runs 1 in %s (
       browser = await launchEngine(engine, ws.env);
       watched = await watchedContext(browser);
       page = await watched.context.newPage();
-      page.on("request", (request) => { if (request.method() === "POST") posts.push(new URL(request.url()).pathname); });
+      // The list of chats asks for its count again after a change, at a moment of its own; that reads and sends nothing.
+      page.on("request", (request) => {
+        const { pathname } = new URL(request.url());
+        if (request.method() === "POST" && !pathname.endsWith("/threads/count")) posts.push(pathname);
+      });
     }, 120_000);
 
     afterEach(async () => {

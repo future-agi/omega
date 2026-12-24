@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { memoryPutManyOf } from "./stores/memory-put-many.js";
 import { SharedMemoryPuts } from "./stores/memory-shared-puts.js";
 import { FileMemoryStore } from "./stores/memory.js";
 
@@ -167,6 +168,43 @@ describe("records put at the same time in one store", () => {
     expect(left).toContain("a3");
     expect(left).toContain("b3");
     expect(new Set(left).size).toBe(left.length);
+  });
+});
+
+describe("several records in one write (memory-put-many.ts) beside single ones", () => {
+  it("lie in the order of the calls, each with a later time than the one before it", async () => {
+    const store = new FileMemoryStore(file);
+    const [first, batch, last] = await Promise.all([
+      store.put(note("first")),
+      memoryPutManyOf(store)!([note("chunk 1"), note("chunk 2")]),
+      store.put(note("last")),
+    ]);
+    const saved = [first, ...batch, last];
+    expect(await onDisk()).toEqual(["first", "chunk 1", "chunk 2", "last"]);
+    const times = saved.map((record) => Date.parse(record.createdAt));
+    expect(times.every((time, index) => index === 0 || time > times[index - 1]!)).toBe(true);
+    expect(writesOf(store)).toBeLessThanOrEqual(2);
+  });
+  it("are stored once when a write that held them failed after the file was replaced", async () => {
+    const store = new FileMemoryStore(file);
+    const inner = store as unknown as { flush: (...given: unknown[]) => Promise<void> };
+    const flush = inner.flush.bind(store);
+    let failed = false;
+    inner.flush = async (...given) => {
+      const before = (await onDisk()).length;
+      await flush(...given);
+      if (failed || (await onDisk()).length - before <= 2) return;
+      failed = true; // this write held the batch and at least one other record
+      throw new Error("after the write");
+    };
+    const [, batch] = await Promise.all([
+      store.put(note("first")),
+      memoryPutManyOf(store)!([note("chunk 1"), note("chunk 2")]),
+      store.put(note("last")),
+    ]);
+    expect(failed).toBe(true);
+    expect(batch.map((record) => record.content)).toEqual(["chunk 1", "chunk 2"]);
+    expect(await onDisk()).toEqual(["first", "chunk 1", "chunk 2", "last"]);
   });
 });
 

@@ -19,8 +19,8 @@
       "packages/core/src/sandbox.ts:650-652": [{ "text": "async run(): Promise<SandboxCommandResult> {", "sha": "c7d7dc267339" }],
       "packages/core/src/sandbox.ts:7105-7113": [{ "text": "* arguments name; and a builtin other than the few free ones, or any builtin name behind a wrapper", "sha": "50a118340623" }],
       "packages/core/src/sandbox.ts:7145-7147": [{ "text": "const options = argv.slice(1, scan.command ?? argv.length);", "sha": "71e3e9c32857" }],
-      "packages/core/src/worker-command-approval.ts:658": [{ "text": "const maxRisk = ownField(policy, \"autoApproveMaxRisk\") ?? \"moderate\";", "sha": "2781a8bb7a62" }],
-      "packages/core/src/worker-command-approval.ts:661-682": [{ "text": "", "sha": "652d00ecc990" }]
+      "packages/core/src/worker-command-approval.ts:686": [{ "text": "const maxRisk = ownField(policy, \"autoApproveMaxRisk\") ?? \"moderate\";", "sha": "2781a8bb7a62" }],
+      "packages/core/src/worker-command-approval.ts:689-710": [{ "text": "", "sha": "652d00ecc990" }]
     }
   }
 }

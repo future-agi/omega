@@ -181,7 +181,7 @@ Trust never removes the gate from a tool that can write. It only lets you stop a
 
 <details><summary>Source</summary>
 
-The allowlist and catalog check: `packages/core/src/mcp-registry.ts:244`, `packages/core/src/mcp-registry.ts:250`. The import: `importMcpTools`, `packages/core/src/mcp.ts:3376`. The trust table: `mcpToolAnnotations`, `packages/core/src/mcp.ts:4281`. Chat's prefix: `packages/cli/src/chat/mcp-bridge.ts:697`.
+The allowlist and catalog check: `packages/core/src/mcp-registry.ts:244`, `packages/core/src/mcp-registry.ts:250`. The import: `importMcpTools`, `packages/core/src/mcp.ts:3377`. The trust table: `mcpToolAnnotations`, `packages/core/src/mcp.ts:4282`. Chat's prefix: `packages/cli/src/chat/mcp-bridge.ts:697`.
 
 </details>
 
@@ -240,7 +240,7 @@ When the server answers `isError: true`, the tool throws the server's text, so t
 
 <details><summary>Source</summary>
 
-The approval rule for annotated tools: `packages/core/src/runtime.ts:11796-11829`; the denial with no handler: `packages/core/src/runtime.ts:11038-11054`. An `isError` result throws: `packages/core/src/mcp.ts:4943-4981`.
+The approval rule for annotated tools: `packages/core/src/runtime.ts:11796-11829`; the denial with no handler: `packages/core/src/runtime.ts:11038-11054`. An `isError` result throws: `packages/core/src/mcp.ts:4944-4982`.
 
 </details>
 

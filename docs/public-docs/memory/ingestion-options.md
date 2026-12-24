@@ -360,7 +360,7 @@ export async function main() {
 
 - **A refused chunk** refuses the whole document with `MEMING_WRITE_BLOCKED`, whose `details` name the `chunkIndex` and the detectors in `blockedBy`. With the defaults, a detected secret pattern is refused.
 - **A refusal changes nothing in the store.** The screen runs before the replace step, so the earlier version of the document stays.
-- **The store screens again on `put`.** With `writeGate: false` here and a store that screens, a chunk the store refuses throws `MemoryWriteBlockedError`. The chunks this ingest already stored are erased and the earlier version stays, because the earlier version is erased only after every new chunk is stored. To store chunks as given, build the store with `writeGate: false` too.
+- **The store screens again on `put`.** With `writeGate: false` here and a store that screens, a chunk the store refuses throws `MemoryWriteBlockedError` and the earlier version stays, because the earlier version is erased only after every new chunk is stored. A `FileMemoryStore` whose `put` is not wrapped writes the whole document at once, so stores none of it. With `atomicRecords`, a store with an `automaticRecordLimit`, or any other store, the chunks this ingest already stored are erased. To store chunks as given, build the store with `writeGate: false` too.
 - **A chunk with a finding that is not refused** is extracted and stored as the redacted copy, with the findings under `metadata.memoryGuard`. Personal data is masked this way by default, and secrets too under `blockOn: { secrets: false }`.
 - **A masked chunk is reported.** The receipt's `masked` names the chunks (`chunk 0`, `chunk 3`), the kinds masked, such as `pii.email`, and the settings that keep personal data, but in no case the values. It covers this screen and the store's.
 - **A clean chunk** is stored exactly as without a gate.
@@ -511,7 +511,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The options are declared at `packages/memory/src/ingest/pipeline.ts:84-133`. The replace step is `packages/memory/src/ingest/pipeline.ts:964-971` and `packages/memory/src/ingest/pipeline.ts:1042`, with the rollback of a `put` that throws at `packages/memory/src/ingest/pipeline.ts:1257-1270`, the ontology default `packages/memory/src/ingest/pipeline.ts:883`, and the cascade call with `modelStage` `packages/memory/src/ingest/pipeline.ts:939-946`. The `writeGate` screen runs at `packages/memory/src/ingest/pipeline.ts:888-891`, before the replace step, and is `packages/memory/src/ingest/write-screen.ts:37-65`; its behaviour is tested in `packages/memory/src/memory-ingest-write-gate.test.ts`.
+The options are declared at `packages/memory/src/ingest/pipeline.ts:84-133`. The replace step is `packages/memory/src/ingest/pipeline.ts:964-971` and `packages/memory/src/ingest/pipeline.ts:1042`, with the one write of a `FileMemoryStore` at `packages/memory/src/ingest/pipeline.ts:1502-1541` and `packages/memory/src/stores/memory.ts:18547-18555`, the rollback of a `put` that throws on any other store at `packages/memory/src/ingest/pipeline.ts:1257-1270`, the ontology default `packages/memory/src/ingest/pipeline.ts:883`, and the cascade call with `modelStage` `packages/memory/src/ingest/pipeline.ts:939-946`. The `writeGate` screen runs at `packages/memory/src/ingest/pipeline.ts:888-891`, before the replace step, and is `packages/memory/src/ingest/write-screen.ts:37-65`; its behaviour is tested in `packages/memory/src/memory-ingest-write-gate.test.ts`.
 
 </details>
 

@@ -282,7 +282,7 @@ The default factory: `packages/core/src/runtime.ts:2407-2411`. `SandboxPolicy`: 
 
 <details><summary>Source</summary>
 
-Seatbelt's writable roots hold the sandbox's own temp directory, not the shared ones: `packages/core/src/sandbox.ts:776-780`. The denylist check: `packages/core/src/sandbox.ts:6889`. Rule matching: `matchesCommandRule`, `packages/core/src/worker-command-approval.ts:865`.
+Seatbelt's writable roots hold the sandbox's own temp directory, not the shared ones: `packages/core/src/sandbox.ts:776-780`. The denylist check: `packages/core/src/sandbox.ts:6889`. Rule matching: `matchesCommandRule`, `packages/core/src/worker-command-approval.ts:893`.
 
 </details>
 

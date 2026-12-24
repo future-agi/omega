@@ -64,8 +64,8 @@
       "packages/core/src/types.ts:1356-1363": [{ "text": "export interface SandboxPolicy {", "sha": "df2a9c8860dc" }],
       "packages/core/src/types.ts:2150-2154": [{ "text": "/**", "sha": "703851a2416c" }],
       "packages/core/src/types.ts:2458-2537": [{ "text": "export interface Sandbox {", "sha": "0554e7f29ba8" }],
-      "packages/core/src/worker-command-approval.ts:399": [{ "text": "* Strip literal quoted heredoc bodies fed strictly into plain file writers (`cat` / `tee` without", "sha": "3228a3e3a45b" }],
-      "packages/core/src/worker-command-approval.ts:642-650": [{ "text": "*/", "sha": "6bf020a76e4d" }]
+      "packages/core/src/worker-command-approval.ts:427": [{ "text": "* Strip literal quoted heredoc bodies fed strictly into plain file writers (`cat` / `tee` without", "sha": "3228a3e3a45b" }],
+      "packages/core/src/worker-command-approval.ts:670-678": [{ "text": "*/", "sha": "6bf020a76e4d" }]
     }
   }
 }

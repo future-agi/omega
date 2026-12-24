@@ -7,6 +7,7 @@
 import { AgentMailboxPostgresStoreOptions } from '@omega/core';
 import { AgentMailboxStore } from '@omega/core';
 import { ArtifactFS } from '@omega/core';
+import { BigIntStats } from 'node:fs';
 import { ContentPart } from '@omega/core';
 import { DreamReceipt } from '@omega/core';
 import { DreamScheduler } from '@omega/core';
@@ -1913,8 +1914,8 @@ export function envSetSettingsMalformedMessage(deployment: string, revision: num
 // @public
 export function escapeReleaseCommandForDisplay(command: string, secretValues?: readonly string[]): string;
 
-// @public (undocumented)
-type Exclusion = (absolute: string, stat?: Stats) => boolean;
+// @public
+type Exclusion = (absolute: string, stat?: Stats | BigIntStats) => boolean;
 
 // @public (undocumented)
 export interface ExportRuntime {
@@ -4716,6 +4717,7 @@ export interface SwarmHub {
         readonly token: string;
     };
     demand(swarmId: string): readonly SwarmDemandEntry[];
+    eachResult(swarmId: string, after?: number): Iterable<SwarmResult>;
     // (undocumented)
     enqueue(input: SwarmDispatchInput): {
         readonly item: SwarmWorkItem;
@@ -4730,6 +4732,8 @@ export interface SwarmHub {
         readonly error: string;
         readonly retryable?: boolean;
         readonly retryInMs?: number;
+        readonly notRun?: boolean;
+        readonly otherWorker?: boolean;
     }): WorkQueueItem;
     // (undocumented)
     heartbeat(input: {
@@ -4744,6 +4748,7 @@ export interface SwarmHub {
     knowsToken(token: string | undefined): boolean;
     // (undocumented)
     lease(request: SwarmLeaseRequest): Promise<SwarmLease | undefined>;
+    modelAway(swarmId: string): string | undefined;
     // (undocumented)
     readonly ownerId: string;
     // (undocumented)
@@ -4764,7 +4769,7 @@ export interface SwarmHub {
         readonly leaseId: string;
         readonly fence: number;
     }): WorkQueueItem;
-    results(swarmId: string, after?: number, limit?: number): readonly SwarmResult[];
+    results(swarmId: string, after?: number): readonly SwarmResult[];
     // (undocumented)
     readonly shardCount: number;
     storeTranscript(input: SwarmHeldLease & {

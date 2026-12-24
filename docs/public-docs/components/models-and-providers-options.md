@@ -237,7 +237,7 @@ A `fetch` you pass gets no dispatcher; `withModelDispatcher(yourFetch)` gives it
 
 <details><summary>Source</summary>
 
-The default `fetch`, the dispatcher and the warning: `packages/core/src/model-http-fetch.ts:42-293`. Omega's transport, which `vertex:` uses: `packages/core/src/model-http-fetch.ts:295-452`. The status reader: `packages/core/src/model-retry.ts:358-375`. The tests: `packages/core/src/model-transport-proxy.test.ts` (the proxies, the warning, an application's limits), `packages/core/src/model-http-fetch.test.ts` (the limits, `vertex:`), `packages/core/src/model-retry-typed-classifier.test.ts`.
+The default `fetch`, the dispatcher and the warning: `packages/core/src/model-http-fetch.ts:42-293`. Omega's transport, which `vertex:` uses: `packages/core/src/model-http-fetch.ts:295-453`. The status reader: `packages/core/src/model-retry.ts:358-375`. The tests: `packages/core/src/model-transport-proxy.test.ts` (the proxies, the warning, an application's limits), `packages/core/src/model-http-fetch.test.ts` (the limits, `vertex:`), `packages/core/src/model-retry-typed-classifier.test.ts`.
 
 </details>
 
@@ -610,7 +610,7 @@ The options: `packages/core/src/models.ts:1747-2058`. The provider, its headers 
 
 <details><summary>Source</summary>
 
-Compaction and continuation: `packages/core/src/models.ts:3563-3570`, `packages/core/src/models.ts:4583-4587`, `packages/core/src/models.ts:4687-4689`, `packages/core/src/models.ts:6378-6379`, `packages/core/src/runtime.ts:6466-6491`. Sampling and user metadata: `packages/core/src/models.ts:4565-4574`, `packages/core/src/models.ts:5545-5549`, `packages/core/src/models.ts:5510-5515`.
+Compaction and continuation: `packages/core/src/models.ts:3563-3570`, `packages/core/src/models.ts:4582-4586`, `packages/core/src/models.ts:4687-4689`, `packages/core/src/models.ts:6378-6379`, `packages/core/src/runtime.ts:6466-6491`. Sampling and user metadata: `packages/core/src/models.ts:4564-4573`, `packages/core/src/models.ts:5545-5549`, `packages/core/src/models.ts:5510-5515`.
 
 `packages/core/src/models.ts:4276-4345`, `packages/core/src/models.ts:4608-4618`.
 

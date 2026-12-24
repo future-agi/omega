@@ -204,7 +204,9 @@ describe("Studio run subagent model", { timeout: 30_000 }, () => {
     const request = walkthrough?.match(/^```bash\n([\s\S]*?)\n```$/m)?.[1]?.split("\njq ")[0];
     if (request === undefined) throw new Error("The documented fixed-choice request is missing.");
     // Run the documented helper and POST; inspect the saved response directly instead of using jq.
-    const command = `${request.replace("openai:gpt-6-luna", FAST)} --write-out '%{http_code}'`;
+    const documentedModel = "openai:gpt-6-luna";
+    expect(request, "the model the guide's request names").toContain(documentedModel);
+    const command = `${request.replace(documentedModel, FAST)} --write-out '%{http_code}'`;
     const { stdout } = await promisify(execFile)("bash", ["-ec", command], {
       cwd: dir, env: { ...process.env, ORIGIN: url, TOKEN_FILE: tokenFile }, timeout: 15_000
     });

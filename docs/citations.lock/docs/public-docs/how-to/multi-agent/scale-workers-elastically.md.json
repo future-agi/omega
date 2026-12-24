@@ -11,9 +11,9 @@
       "packages/core/src/elastic-society.ts:293-300": [{ "text": "const replicate = units.length < minMembers;", "sha": "c52dd24748cb" }],
       "packages/core/src/elastic-society.ts:309-425": [{ "text": "// FORK — solve units in PARALLEL (bounded concurrency), each isolated; a member failure is captured, not fatal.", "sha": "6a17847da0f9" }],
       "packages/core/src/elastic-society.ts:44-52": [{ "text": "/** One independent unit of parallel work the society will assign to a member. */", "sha": "ef8fde8def3a" }],
-      "packages/core/src/society-tree.ts:1863-1898": [{ "text": "", "sha": "83ab5c58ca1e" }],
-      "packages/core/src/society-tree.ts:2202-2243": [{ "text": "if (growth.kind !== \"none\") {", "sha": "86a20bbcefa5" }],
-      "packages/core/src/society-tree.ts:2518-2527": [{ "text": "export async function runSocietyTree(", "sha": "43fb7b20b56b" }],
+      "packages/core/src/society-tree.ts:1875-1910": [{ "text": "", "sha": "83ab5c58ca1e" }],
+      "packages/core/src/society-tree.ts:2215-2260": [{ "text": "if (growth.kind !== \"none\") {", "sha": "3a027a46207f" }],
+      "packages/core/src/society-tree.ts:2542-2551": [{ "text": "export async function runSocietyTree(", "sha": "43fb7b20b56b" }],
       "packages/core/src/society-tree.ts:991-1009": [{ "text": "/**", "sha": "c64d55fae2ef" }]
     }
   }

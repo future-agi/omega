@@ -37,7 +37,7 @@
       "packages/core/src/sandbox.ts:8287-8306": [{ "text": "async function assertCommandEndedAndSnapshotsUnchanged(", "sha": "04612c4bbfdb" }],
       "packages/core/src/sandbox.ts:986": [{ "text": "const timeoutMs = effectiveSandboxTimeout(command.timeoutMs, ownField(this.policy, \"timeoutMs\"), 30_000), commandLine = [command.command, ...(command.args ?? [])].join(\" \");", "sha": "29b8c3daa15d" }],
       "packages/core/src/terminal-exec-command.ts:264-270": [{ "text": "export function terminalExecShellLineRefusal(line: string, construct: TerminalExecShellConstruct): string {", "sha": "f9ecfef33f9f" }],
-      "packages/core/src/worker-command-approval.ts:642-689": [{ "text": "*/", "sha": "6253842a534d" }]
+      "packages/core/src/worker-command-approval.ts:670-717": [{ "text": "*/", "sha": "6253842a534d" }]
     }
   }
 }

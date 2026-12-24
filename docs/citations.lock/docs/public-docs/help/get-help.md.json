@@ -6,7 +6,7 @@
       ".github/ISSUE_TEMPLATE/bug_report.yml:1-60": [{ "text": "name: Bug report", "sha": "cedfe1def87d" }],
       ".github/ISSUE_TEMPLATE/config.yml:1-14": [{ "text": "blank_issues_enabled: false", "sha": "3aaef344a7f8" }],
       "packages/cli/src/doctor/checks.ts:76-358": [{ "text": "export function checkNodeVersion(version: string, min = NODE_FLOOR): DoctorCheckResult {", "sha": "337fa0dc5c07" }],
-      "packages/cli/src/doctor/doctor-command.ts:166-174": [{ "text": "return { results: withInitFindings(results, workspaceRoot), chatConfigPath };", "sha": "ca4fb5ec9654" }],
+      "packages/cli/src/doctor/doctor-command.ts:166-174": [{ "text": "return { results: withSharedKeyNote(withInitFindings(results, workspaceRoot, env), env), chatConfigPath };", "sha": "ca313cab3ab9" }],
       "packages/cli/src/doctor/doctor-command.ts:203-271": [{ "text": "if (unknown === undefined) return undefined;", "sha": "f6e326e731cd" }],
       "packages/cli/src/doctor/fixes.ts:31-51": [{ "text": "export function applyChatBackendFix(configPath: string, vendor: string, user: ChatConfig = {}): FixOutcome {", "sha": "2624c25bc552" }]
     }

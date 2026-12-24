@@ -15,7 +15,7 @@
       "packages/memory/src/stores/memory.ts:12201-12212": [{ "text": "", "sha": "749aced4c94a" }],
       "packages/memory/src/stores/memory.ts:12248-12258": [{ "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "ada36efe792f" }],
       "packages/memory/src/stores/memory.ts:12279-12289": [{ "text": "case \"session\":", "sha": "8951765e4e7f" }],
-      "packages/memory/src/stores/memory.ts:3243-3247": [{ "text": "this.recordOperation(\"record.put\", {", "sha": "c23fe6aeec79" }],
+      "packages/memory/src/stores/memory.ts:3247-3251": [{ "text": "this.recordOperation(\"record.put\", {", "sha": "c23fe6aeec79" }],
       "packages/memory/src/stores/memory.ts:3624-3630": [{ "text": "this.recordOperation(\"record.delete\", {", "sha": "3ece00b0f320" }],
       "packages/memory/src/stores/memory.ts:4118-4125": [{ "text": "const document = {", "sha": "b989e274d116" }]
     }

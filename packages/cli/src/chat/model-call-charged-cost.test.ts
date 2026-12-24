@@ -10,11 +10,7 @@ import { priceModelCalls } from "./model-call-cost.js";
 import { createModelCallMeter } from "./model-call-meter.js";
 import { createSocietyRunBudget } from "../society/run-budget.js";
 import { noteAddedProviderModel } from "./own-model-price.js";
-import {
-  CHAT_NO_LIST_PRICE,
-  type ChatSessionCost,
-  createChatSessionSpend,
-} from "./turn-cost.js";
+import { CHAT_NO_LIST_PRICE, type ChatSessionCost, createChatSessionSpend } from "./turn-cost.js";
 
 const request: ModelRequest = {
   agent: { id: "chat", name: "Chat", model: "fixture", instructions: "Answer." },

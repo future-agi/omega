@@ -75,7 +75,7 @@ const HARMLESS = [
   "echo a \\\n  b >\\\n  /dev/null",
   "cat <<E\na \\\nb\n${x:-c}\nE",
   "cat <<'E'\na\\\nE",
-  'trap "" TERM; trap \'\' INT HUP; ls',
+  "trap \"\" TERM; trap '' INT HUP; ls",
   "time ls; time -p ls; time -- ls",
 ];
 

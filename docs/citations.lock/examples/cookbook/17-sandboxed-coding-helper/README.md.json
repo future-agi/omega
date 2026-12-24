@@ -19,7 +19,7 @@
       "packages/core/src/sandbox.ts:826": [{ "text": "describeConfinement(): SandboxConfinementReport {", "sha": "65421bd0ef04" }],
       "packages/core/src/sandbox.ts:972-986": [{ "text": "/**", "sha": "00d0e213a770" }],
       "packages/core/src/types.ts:1356": [{ "text": "export interface SandboxPolicy {", "sha": "a94add566a53" }],
-      "packages/core/src/worker-command-approval.ts:865": [{ "text": "function matchesCommandRule(rule: string, command: string, wholeWords = false): boolean {", "sha": "f9157f502988" }]
+      "packages/core/src/worker-command-approval.ts:893": [{ "text": "function matchesCommandRule(rule: string, command: string, wholeWords = false): boolean {", "sha": "f9157f502988" }]
     }
   }
 }

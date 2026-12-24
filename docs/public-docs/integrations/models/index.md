@@ -615,6 +615,7 @@ The rates in Omega's snapshot of the [models.dev](models-dev.md) catalog are not
 | `zai:glm-4.6` | $0.60 | $0.11 | — | $2.20 | [Z.AI](https://docs.z.ai/guides/overview/pricing.md), read 2026-12-23 | no |
 | `zai:glm-4.5` | $0.60 | $0.11 | — | $2.20 | [Z.AI](https://docs.z.ai/guides/overview/pricing.md), read 2026-12-23 | no |
 | `zai:glm-4.5-air` | $0.20 | $0.03 | — | $1.10 | [Z.AI](https://docs.z.ai/guides/overview/pricing.md), read 2026-12-23 | no |
+| `doubleword:deepseek-ai/DeepSeek-V4-Flash-0731` | $0.09 | $0.02 | — | $0.18 | [Doubleword](https://docs.doubleword.ai/inference-api/models.md), read 2026-12-23 | no |
 | `together:zai-org/GLM-5.3-Flash` | $0.15 | $0.03 | — | $0.50 | [Together AI](https://docs.together.ai/docs/serverless/models.md), read 2026-12-23 | no |
 | `together:deepseek-ai/DeepSeek-V4.1-Flash-1214` | $0.24 | $0.0048 | — | $0.96 | [Together AI](https://docs.together.ai/docs/serverless/models.md), read 2026-12-23 | no |
 | `together:deepseek-ai/DeepSeek-V4.1-Flash-1214-fast` | $0.48 | $0.0096 | — | $1.92 | [Together AI](https://docs.together.ai/docs/serverless/models.md), read 2026-12-23 | no |
@@ -668,7 +669,7 @@ The list leaves out Gemini 2.5 Pro on Vertex AI, whose price changes with the pr
 
 <details><summary>Source</summary>
 
-`OMEGA_MODEL_LIST_PRICES`, with each row's page and date, and `modelListPrice`: `packages/core/src/model-list-prices.ts:112-284`, `packages/core/src/model-list-prices.ts:287-307`, and the rows of the other providers it takes in: `packages/core/src/provider-list-prices.ts:46-513`. The derived `openrouter:anthropic/` write rate: `packages/core/src/model-list-prices.ts:310-322`. The built-in prices derived from it: `packages/core/src/spend-budget.ts:107-127`. The saved copy of the pages and the test: `packages/core/src/model-list-prices.fixture.ts:1-21`, `packages/core/src/model-list-prices.test.ts:52-209`, `packages/core/src/provider-list-prices.fixture.ts:1-7`. The default models with no price, and why: `packages/core/src/provider-list-prices.test.ts:15-33`. How the chat prices a turn by its route's billing, and looks a provider up: `packages/cli/src/chat/turn-cost.ts:232-296`, `packages/cli/src/chat/turn-cost.ts:154-220`. The models.dev rates of the picker and of `omega os serve`: `packages/cli/src/chat/tui/model-catalog.ts:125-141`, `packages/cli/src/os-serve-provider.ts:195-209`.
+`OMEGA_MODEL_LIST_PRICES`, with each row's page and date, and `modelListPrice`: `packages/core/src/model-list-prices.ts:112-284`, `packages/core/src/model-list-prices.ts:288-307`, and the rows of the other providers it takes in: `packages/core/src/provider-list-prices.ts:46-520`. The derived `openrouter:anthropic/` write rate: `packages/core/src/model-list-prices.ts:319-322`. The built-in prices derived from it: `packages/core/src/spend-budget.ts:107-127`. The saved copy of the pages and the test: `packages/core/src/model-list-prices.fixture.ts:1-21`, `packages/core/src/model-list-prices.test.ts:52-209`, `packages/core/src/provider-list-prices.fixture.ts:1-7`. The default models with no price, and why: `packages/core/src/provider-list-prices.test.ts:15-32`. How the chat prices a turn by its route's billing, and looks a provider up: `packages/cli/src/chat/turn-cost.ts:253-320`, `packages/cli/src/chat/turn-cost.ts:154-241`. The models.dev rates of the picker and of `omega os serve`: `packages/cli/src/chat/tui/model-catalog.ts:125-141`, `packages/cli/src/os-serve-provider.ts:195-208`.
 
 </details>
 
@@ -685,7 +686,7 @@ OpenAI charges by the call's service tier and prompt length, and Anthropic by it
 
 <details><summary>Source</summary>
 
-The rate of one call, by its tier, speed and prompt length: `packages/core/src/model-list-prices.ts:336-419`, `packages/core/src/provider-list-prices.ts:514-553`. The chat applies it to each call of a turn: `packages/cli/src/chat/turn-cost.ts:232-296`.
+The rate of one call, by its tier, speed and prompt length: `packages/core/src/model-list-prices.ts:331-412`, `packages/core/src/provider-list-prices.ts:521-560`. The chat applies it to each call of a turn: `packages/cli/src/chat/turn-cost.ts:253-320`.
 
 </details>
 

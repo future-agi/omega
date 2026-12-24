@@ -584,9 +584,11 @@ for callers who want the other trade and can pay for it.
 **Chunking** is structure-aware and deterministic: headings → paragraphs →
 sentences → hard cut. Heading breadcrumbs are promoted into tags. Chunk ids are
 `<documentId>#<index>`, so **re-ingest replaces rather than accumulates**. The
-previous generation is erased only after every new chunk is stored, and a `put`
-that throws erases the new chunks first. A failure mid-write leaves the previous
-generation as it was (`eraseReplacedChunks` and `putChunkOrRollBack` in `ingest/pipeline.ts`).
+previous generation is erased only after every new chunk is stored. An unwrapped
+`FileMemoryStore` writes all new chunks at once by default, so a refusal stores none; with
+any other store a `put` that throws erases the new chunks first. A failure mid-write leaves the previous
+generation as it was (`eraseReplacedChunks`, `putChunkOrBatch` and `putChunkOrRollBack`
+in `ingest/pipeline.ts`).
 
 **Tenancy is declared, never inferred.** There is no default scope and no
 fallback tenant. A `workspace`-scoped document with no `workspaceId` is refused at
@@ -625,7 +627,7 @@ and with the two uuids elided.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/ingest/pipeline.ts:184-192`, `packages/memory/src/ingest/pipeline.ts:1042`, `packages/memory/src/ingest/pipeline.ts:1244-1249`, `packages/memory/src/ingest/pipeline.ts:1257-1270`.
+`packages/memory/src/ingest/pipeline.ts:184-192`, `packages/memory/src/ingest/pipeline.ts:1042`, `packages/memory/src/ingest/pipeline.ts:1244-1249`, `packages/memory/src/ingest/pipeline.ts:1257-1270`, `packages/memory/src/ingest/pipeline.ts:1502-1541`, `packages/memory/src/stores/memory.ts:18547-18555`.
 
 </details>
 

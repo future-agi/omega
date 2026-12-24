@@ -227,10 +227,21 @@ describe("withRowsWrittenOver", () => {
       ["u1", "a1", "o1", "b1", "u2", "a2"], // "o1" is no question here, so it belongs to the turn before
     );
     expect(back(["u1", "a1", "u2", "a2"], ["u1", "a1", "u3", "a3"])).toEqual([
-      "u1", "a1", "u2", "a2", "u3", "a3",
+      "u1",
+      "a1",
+      "u2",
+      "a2",
+      "u3",
+      "a3",
     ]);
     expect(back(["u1", "a1", "u2", "a2", "u3", "a3"], ["u1", "a1", "u3", "a3", "u4"])).toEqual([
-      "u1", "a1", "u2", "a2", "u3", "a3", "u4",
+      "u1",
+      "a1",
+      "u2",
+      "a2",
+      "u3",
+      "a3",
+      "u4",
     ]);
   });
 
@@ -244,9 +255,20 @@ describe("withRowsWrittenOver", () => {
   });
 
   it("keeps one row of a message, the one with more fields", () => {
-    expect(back(["u1", "a1+", "u2", "a2"], ["u1", "a1", "u3"])).toEqual(["u1", "a1+", "u2", "a2", "u3"]);
+    expect(back(["u1", "a1+", "u2", "a2"], ["u1", "a1", "u3"])).toEqual([
+      "u1",
+      "a1+",
+      "u2",
+      "a2",
+      "u3",
+    ]);
     expect(back(["u1", "a1"], ["u1", "a1+"])).toEqual(["u1", "a1+"]);
-    expect(back(["u1", "a1+", "u2", "a2+"], ["u2", "a2", "u1", "a1"]).sort()).toEqual(["a1+", "a2+", "u1", "u2"]);
+    expect(back(["u1", "a1+", "u2", "a2+"], ["u2", "a2", "u1", "a1"]).sort()).toEqual([
+      "a1+",
+      "a2+",
+      "u1",
+      "u2",
+    ]);
   });
 
   it("never comes between a question and its answer, and gives a question its lost answer back", () => {
@@ -273,17 +295,25 @@ type Rows = OlderRow[];
  * A window of 1.9.0: it knows the rows it opened with and its own, and writes them over the record. It takes the lock of
  * the store as 1.9.0 does, so it never writes in the middle of a save of the other window.
  */
-function olderWindow(workspace: string, records = path.join(workspace, ".omega", "chat-sessions.v2", "records")) {
+function olderWindow(
+  workspace: string,
+  records = path.join(workspace, ".omega", "chat-sessions.v2", "records"),
+) {
   const file = path.join(records, readdirSync(records).find((name) => name.endsWith(".json"))!);
   const read = () =>
-    JSON.parse(readFileSync(file, "utf8")) as { updatedAt: string; metadata: { transcript?: Rows } };
+    JSON.parse(readFileSync(file, "utf8")) as {
+      updatedAt: string;
+      metadata: { transcript?: Rows };
+    };
   // It keeps these four fields of a row and drops the others.
-  let own: Rows = (read().metadata.transcript ?? []).map(({ role, content, compactedTurns, author }) => ({
-    role,
-    content,
-    ...(compactedTurns !== undefined ? { compactedTurns } : {}),
-    ...(author !== undefined ? { author } : {}),
-  }));
+  let own: Rows = (read().metadata.transcript ?? []).map(
+    ({ role, content, compactedTurns, author }) => ({
+      role,
+      content,
+      ...(compactedTurns !== undefined ? { compactedTurns } : {}),
+      ...(author !== undefined ? { author } : {}),
+    }),
+  );
   const index = path.join(records, "..", "index.json");
   return async (act: string | ((rows: Rows) => Rows)): Promise<void> => {
     own =
@@ -292,7 +322,9 @@ function olderWindow(workspace: string, records = path.join(workspace, ".omega",
         : act(own);
     await withFileStoreLock(index, "chat session store v2", async () => {
       const record = read();
-      const updatedAt = new Date(Math.max(Date.now(), Date.parse(record.updatedAt) + 1)).toISOString();
+      const updatedAt = new Date(
+        Math.max(Date.now(), Date.parse(record.updatedAt) + 1),
+      ).toISOString();
       // `/delete confirm` there also leaves its time in the record.
       const deleted = own.length === 0 ? { deletedAt: updatedAt } : {};
       const metadata = { ...record.metadata, ...deleted, transcript: own };
@@ -344,7 +376,9 @@ describe("a window of an older version on the same session", () => {
       const answer = text.startsWith("old") ? `old: ${text}` : `reply to ${text}`;
       expect(texts[texts.indexOf(text) + 1]).toBe(answer);
     }
-    expect(printed(window.seen).split("An older version of Omega has this session open")).toHaveLength(2);
+    expect(
+      printed(window.seen).split("An older version of Omega has this session open"),
+    ).toHaveLength(2);
   }, 20_000);
 
   it("does not bring back what a window of this version removed", async () => {
@@ -433,7 +467,9 @@ describe("a window of an older version on the same session", () => {
     await ask("q3");
     const texts = async () => {
       const now = await new ChatSessionStoreV2(file).get(record.id);
-      const rows = (now?.metadata?.transcript ?? []) as unknown as (OlderRow & { caveat?: string })[];
+      const rows = (now?.metadata?.transcript ?? []) as unknown as (OlderRow & {
+        caveat?: string;
+      })[];
       return rows.map((saved) => saved.content + (saved.caveat !== undefined ? " (caveat)" : ""));
     };
     return { store, file, agent, record, history, old, ask, texts, user, answer, workspace: dir };
@@ -464,7 +500,9 @@ describe("a window of an older version on the same session", () => {
       const { store, record, history, ask, texts, workspace } = await threeTurns();
       const stamp = { deletedAt: new Date().toISOString() };
       history.length = 0;
-      expect(await persistTranscriptToRecord(store, record.id, [], undefined, { replace: true })).toEqual({ saved: true });
+      expect(
+        await persistTranscriptToRecord(store, record.id, [], undefined, { replace: true }),
+      ).toEqual({ saved: true });
       if (deleted) {
         const { metadata } = (await store.get(record.id))!;
         await store.update(record.id, { metadata: { ...metadata, ...stamp } });
@@ -541,7 +579,9 @@ describe("a window of an older version on the same session", () => {
     expect(line.out).toContain(
       `An older version of Omega has this session open too (process ${process.ppid}).`,
     );
-    expect(line.out).toContain("A /rewind or /compact there does not hold while this window is open.");
+    expect(line.out).toContain(
+      "A /rewind or /compact there does not hold while this window is open.",
+    );
     expect(line.out).not.toContain("Turns from both are saved");
     // A script reads the last line of 1.x on stdout; what is new goes to stderr.
     const note = `An older version of Omega still has this session open (process ${process.ppid}). Close it without sending a message there`;

@@ -21,7 +21,7 @@
       "packages/core/src/context-manager-monitor.ts:125-137": [{ "text": "/**", "sha": "d07c9231308f" }],
       "packages/core/src/context-manager-monitor.ts:288-293": [{ "text": "if (values.length === 0) {", "sha": "38eb7e4ae639" }],
       "packages/core/src/context-manager-monitor.ts:424-525": [{ "text": "// Rule 1: Budget — compact before the context window blows.", "sha": "be7341db869d" }],
-      "packages/core/src/contexts.ts:181-353": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "3b36fc4b5346" }],
+      "packages/core/src/contexts.ts:181-353": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "334043dd3c4f" }],
       "packages/core/src/contexts.ts:1947-1970": [{ "text": "", "sha": "17925d50c6d6" }],
       "packages/core/src/contexts.ts:4051-4082": [{ "text": "", "sha": "be1bc719e120" }],
       "packages/core/src/contexts.ts:4100-4200": [{ "text": "export async function assembleRepairedContextPack(", "sha": "a318ec30a933" }],
