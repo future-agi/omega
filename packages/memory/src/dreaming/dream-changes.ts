@@ -4,6 +4,7 @@ import path from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { ownField } from "../internal/own-fields.js";
 import { writeFileAtomically } from "../memory-file-lock.js";
+import { writeChecked } from "../store-folder-check.js";
 import type { MemoryStore } from "../stores/memory.js";
 import type { MemoryRecord, MemoryScope } from "../types.js";
 import { isThere } from "./dream-lock-owner.js";
@@ -63,7 +64,7 @@ export interface DreamChange {
 /** Where the folders are, and how the undo copies beside them are sealed. */
 export interface DreamChangesFiles {
   readonly dir: string;
-  /** Throws when the directory of `dir` was replaced: called right before each write and removal, and right after each read. */
+  /** Throws when the directory of `dir` was replaced: called right before each write, with its folder held, and each removal, and right after each read. */
   refuseMoved(operation: "read" | "write" | "erase"): void;
   /** Read the key, for notes that are written where nothing can be awaited. */
   sealer(): Promise<(plain: string) => string>;
@@ -222,8 +223,12 @@ export class DreamChanges implements DreamWrite {
       await remove(this.files, this.folder);
       await mkdir(this.folder);
       const header = (await this.files.sealer())(JSON.stringify(this.header));
-      this.files.refuseMoved("write");
-      await writeFileAtomically(path.join(this.folder, HEADER), header);
+      const files = this.files;
+      const file = path.join(this.folder, HEADER);
+      await writeChecked(
+        () => files.refuseMoved("write"),
+        () => writeFileAtomically(file, header),
+      );
     }
     this.started = true;
   }

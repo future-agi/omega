@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import path from "node:path";
 import { realDirectorySync } from "./memory-file-durability.js";
 import {
@@ -43,4 +44,16 @@ export class StoreFolderCheck {
     if (storeRootPin(this.directory) === this.pin && !this.pin.isCurrentSync())
       throw new StoreFileRefusedError("outside_store_root", operation);
   }
+}
+
+const CHECKS = new AsyncLocalStorage<() => void>();
+
+/** Run `write`, a call of `writeFileAtomically`, so that it calls `check` once it holds the directory: a directory that takes the path later gets nothing. */
+export function writeChecked(check: () => void, write: () => Promise<void>): Promise<void> {
+  return CHECKS.run(check, write);
+}
+
+/** Called by `writeFileAtomically` with the directory held, before anything is written. */
+export function checkBeforeWrite(): void {
+  CHECKS.getStore()?.();
 }

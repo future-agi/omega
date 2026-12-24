@@ -659,7 +659,7 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
     );
     const key = await this.sealKey();
     const body = key === undefined ? plain : sealDreamReceipts(key, plain);
-    this.folder.refuseMovedSync("write"); await writeFileAtomically(this.folder.filePath, body);
+    await writeChecked(() => this.folder.refuseMovedSync("write"), () => writeFileAtomically(this.folder.filePath, body));
   }
 
   private async writeUndoPayload(dreamId: string, undo: DreamUndoSnapshot): Promise<boolean> {
@@ -671,7 +671,7 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
     this.folder.refuseMovedSync("write"); await mkdir(this.undoDir, { recursive: true });
     const target = this.undoFilePath(dreamId);
     const body = key === undefined ? plain : sealDreamReceipts(key, plain);
-    this.folder.refuseMovedSync("write"); await writeFileAtomically(target, body);
+    await writeChecked(() => this.folder.refuseMovedSync("write"), () => writeFileAtomically(target, body));
     return true;
   }
 
@@ -3762,7 +3762,7 @@ export async function rollbackDreamCycle(
 async function readStoreDocument(storeFilePath: string): Promise<Buffer> {
   return (await readStoreFileDescriptor(await resolveStorePath(storeFilePath), { allowHardlink: true })).bytes;
 }
-import { readStoreFileDescriptor } from "../store-file-read.js"; import { pinnedWriteOptions, storeRootPin, type StoreDirectoryPin } from "../store-file-write.js"; import { StoreFolderCheck } from "../store-folder-check.js"; function folderBeside(filePath: string, keyStore: object | undefined): StoreFolderCheck { const store = keyStore === undefined ? undefined : memoryErasedDigestBacking(keyStore); return new StoreFolderCheck(filePath, store instanceof FileMemoryStore ? { filePath: store["filePath"], pin: store["rootPin"] } : undefined); } // at the end of the file so that no line above it moves
+import { readStoreFileDescriptor } from "../store-file-read.js"; import { pinnedWriteOptions, storeRootPin, type StoreDirectoryPin } from "../store-file-write.js"; import { StoreFolderCheck, writeChecked } from "../store-folder-check.js"; function folderBeside(filePath: string, keyStore: object | undefined): StoreFolderCheck { const store = keyStore === undefined ? undefined : memoryErasedDigestBacking(keyStore); return new StoreFolderCheck(filePath, store instanceof FileMemoryStore ? { filePath: store["filePath"], pin: store["rootPin"] } : undefined); } // at the end of the file so that no line above it moves
 /**
  * The memory file a rollback of `receipt` works on, and where it is now: the file `opened` with the store, the same one a dream locks. The
  * receipt has to match it; otherwise the rollback is refused before anything is locked, read or written.

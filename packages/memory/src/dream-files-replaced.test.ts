@@ -299,3 +299,62 @@ it("an erase cleans receipts under a name of their own, also when the link they 
     mkdirSync(ana);
   }
 });
+
+it("writes nothing into another directory that takes the path right after a check", async () => {
+  const kinds = {
+    receipts: (after: (operation: string) => void): (() => Promise<unknown>) => {
+      const own = receipts(ana);
+      const folder = own["folder"];
+      const check = folder.refuseMovedSync.bind(folder);
+      folder.refuseMovedSync = (operation) => {
+        check(operation);
+        after(operation);
+      };
+      return () => own.save(receipt("dream_1"));
+    },
+    notes: (after: (operation: string) => void): (() => Promise<unknown>) => {
+      const files = notes(ana);
+      const running = dream(
+        {
+          ...files,
+          refuseMoved: (operation) => {
+            files.refuseMoved(operation);
+            after(operation);
+          },
+        },
+        "dream_1",
+      );
+      return () => running.write(async () => undefined);
+    },
+  };
+  for (const [kind, prepare] of Object.entries(kinds)) {
+    let swapped = true;
+    for (let turn = 1; swapped; turn += 1) {
+      openStore(ana);
+      await receipts(bo).save(receipt("dream_of_bo"));
+      const bos = treeOf(bo);
+      let checks = 0;
+      swapped = false;
+      const write = prepare((operation) => {
+        if (operation !== "write" || swapped) return;
+        checks += 1;
+        if (checks !== turn) return;
+        swapped = true;
+        renameSync(ana, away);
+        renameSync(bo, ana);
+      });
+      const done = await write().then(
+        () => "written",
+        (error: { readonly code?: string }) => error.code,
+      );
+      expect(treeOf(swapped ? ana : bo), `${kind}, check ${turn}: ${done}`).toEqual(bos);
+      if (!swapped) {
+        expect(done).toBe("written");
+        expect(turn).toBeGreaterThan(2);
+      }
+      for (const directory of [ana, bo, away]) rmSync(directory, { recursive: true, force: true });
+      mkdirSync(ana);
+      mkdirSync(bo);
+    }
+  }
+});
