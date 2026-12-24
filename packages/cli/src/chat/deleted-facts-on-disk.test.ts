@@ -104,9 +104,7 @@ class RememberModel implements ModelProvider {
     if (asked.includes("Forget it"))
       return {
         content: "",
-        toolCalls: [
-          { id: "c-2", name: "forget", arguments: { query: FACT } },
-        ],
+        toolCalls: [{ id: "c-2", name: "forget", arguments: { query: FACT } }],
       };
     return { content: "Noted." };
   }

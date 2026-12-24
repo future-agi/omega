@@ -154,12 +154,16 @@ describe("closing the chat during a running turn", () => {
   it.each([
     ["", ["--lean"]],
     [", also before it is checked", []],
-  ])("does not call an answer cut off that the model had ended%s", async (_name, mode) => {
-    expect(await closeWhenEnded(undefined, mode)).toEqual([
-      { role: "user", content: "tell me about locks" },
-      { role: "assistant", content: "a whole answer" },
-    ]);
-  }, 30_000);
+  ])(
+    "does not call an answer cut off that the model had ended%s",
+    async (_name, mode) => {
+      expect(await closeWhenEnded(undefined, mode)).toEqual([
+        { role: "user", content: "tell me about locks" },
+        { role: "assistant", content: "a whole answer" },
+      ]);
+    },
+    30_000,
+  );
 
   it("still calls it cut off when the model had asked for a tool", async () => {
     const call: ToolCall = { id: "c1", name: "read_file", arguments: { path: "a.txt" } };

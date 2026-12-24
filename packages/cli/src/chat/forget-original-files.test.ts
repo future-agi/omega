@@ -103,8 +103,12 @@ class ForgetModel implements ModelProvider {
   private respond(request: ModelRequest): ModelResponse {
     if (request.agent.id !== "omega-chat") return SKEPTIC;
     const lastUser = request.messages.map(({ role }) => role).lastIndexOf("user");
-    const answer = request.messages.slice(lastUser + 1).filter(({ role }) => role === "tool").at(-1);
-    const offered = answer === undefined ? undefined : offeredIds(JSON.parse(String(answer.content)));
+    const answer = request.messages
+      .slice(lastUser + 1)
+      .filter(({ role }) => role === "tool")
+      .at(-1);
+    const offered =
+      answer === undefined ? undefined : offeredIds(JSON.parse(String(answer.content)));
     if (offered !== undefined)
       return {
         content: "",

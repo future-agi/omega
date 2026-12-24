@@ -251,7 +251,8 @@ describe("chat flags that protect a session or set a limit", () => {
       expect(said().split(line)).toHaveLength(2);
       const lines = (value: string, args: readonly string[] = []) =>
         limitsNotInForce(args, { OMEGA_MAX_OUTPUT_TOKENS: value });
-      for (const value of ["abc", "8k", "-5", "5000.7"]) expect(lines(value), value).toEqual([line]);
+      for (const value of ["abc", "8k", "-5", "5000.7"])
+        expect(lines(value), value).toEqual([line]);
       for (const value of ["", "  ", "off", "None", "0", "4096", " 4096 "])
         expect(lines(value), value).toEqual([]);
       // The flag wins over the variable where its own value can be used.

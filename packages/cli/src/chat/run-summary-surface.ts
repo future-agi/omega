@@ -278,7 +278,11 @@ async function readGitCommits(
   const args = ["log", "--format=%H%x09%s"];
   if (startedAt !== undefined) args.push(`--since=${startedAt}`);
   try {
-    const stdout = await execGit(args, { cwd: workspaceRoot, timeoutMs: 60_000, maxBufferBytes: 1024 * 1024 });
+    const stdout = await execGit(args, {
+      cwd: workspaceRoot,
+      timeoutMs: 60_000,
+      maxBufferBytes: 1024 * 1024,
+    });
     return stdout
       .split("\n")
       .filter((line) => line.length > 0)

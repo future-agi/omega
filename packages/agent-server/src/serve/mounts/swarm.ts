@@ -1923,10 +1923,9 @@ async function handleSwarm(
         throw new SwarmHubError("unauthorized", 401, "A hub operator credential is required.");
       const body = await readJson(context.req);
       const token = Object.hasOwn(body, "token") ? body.token : undefined;
-      const created = lazy.open().createSwarm(
-        body.swarmId as string,
-        typeof token === "string" ? token : undefined,
-      );
+      const created = lazy
+        .open()
+        .createSwarm(body.swarmId as string, typeof token === "string" ? token : undefined);
       jsonResponse(context, 201, created);
       return;
     }

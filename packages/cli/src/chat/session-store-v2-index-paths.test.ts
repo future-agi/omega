@@ -176,7 +176,11 @@ describe("chat session store v2 folders that are symbolic links", () => {
       const kept = await createChat("sess-kept");
       const root = chatSessionStoreV2Root(legacyPath);
       const linked =
-        which === "records" ? path.join(root, which) : which === "store" ? root : path.dirname(root);
+        which === "records"
+          ? path.join(root, which)
+          : which === "store"
+            ? root
+            : path.dirname(root);
       const moved = path.join(dir, "other-drive");
       await rename(linked, moved);
       await symlink(moved, linked);

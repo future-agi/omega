@@ -16,7 +16,12 @@ export function closedTerminalEndsProcess(
   stream: { readonly isTTY?: boolean },
   error: NodeJS.ErrnoException,
 ): boolean {
-  if (endProcess === undefined || stream.isTTY !== true || (error.code !== "EIO" && error.code !== "EBADF")) return false;
+  if (
+    endProcess === undefined ||
+    stream.isTTY !== true ||
+    (error.code !== "EIO" && error.code !== "EBADF")
+  )
+    return false;
   endProcess();
   return true;
 }

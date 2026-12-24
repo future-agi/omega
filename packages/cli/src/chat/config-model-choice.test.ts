@@ -65,7 +65,7 @@ describe("a config file's backend and model hold no terminal control characters"
     const { config, diagnostics } = loadChatConfigWithDiagnostics(workspace, env);
     expect(config).toMatchObject({ backend: "anthropic", model: "claude-opus-4-8" });
     expect(diagnostics.map(({ message }) => message)).toEqual([
-      'project chat config "backend" ignored because it holds control characters. Its "model" is not used either.'
+      'project chat config "backend" ignored because it holds control characters. Its "model" is not used either.',
     ]);
     // A model alone that is left out takes nothing with it.
     saveProject({ backend: "openai", model: unsafe["clear screen"] });

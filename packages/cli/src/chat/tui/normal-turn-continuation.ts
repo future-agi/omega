@@ -164,7 +164,10 @@ function withoutMarkerLines(text: string, marker: string): string {
   const escaped = escapeRegExp(marker);
   const markerLine = new RegExp(`^\\s*${escaped}\\s*$`, "muy");
   // A line start can only begin a match when the next thing after the space is a marker that ends its line.
-  const nextMarker = placeFinder(text, new RegExp(`${escaped}(?=[^\\S\\n\\r\\u2028\\u2029]*$)`, "gmu"));
+  const nextMarker = placeFinder(
+    text,
+    new RegExp(`${escaped}(?=[^\\S\\n\\r\\u2028\\u2029]*$)`, "gmu"),
+  );
   const nextWord = placeFinder(text, /\S/g);
   const mayMatch = (start: number) => {
     const word = nextWord(start);

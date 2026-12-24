@@ -275,21 +275,34 @@ describe("which models a rule of the admin's model policy is about", () => {
     });
   });
 
-  const cloudIds = ["us.anthropic.claude-opus-5-6-v1:0", "anthropic.claude-opus-5-6", "anthropic.claude-opus-5-6-v1:0[1m]", "claude-opus-5-6@20260801"];
+  const cloudIds = [
+    "us.anthropic.claude-opus-5-6-v1:0",
+    "anthropic.claude-opus-5-6",
+    "anthropic.claude-opus-5-6-v1:0[1m]",
+    "claude-opus-5-6@20260801",
+  ];
   it("reads the Bedrock and Vertex AI ids of Claude Code's models under the allowlist rules", () => {
     for (const id of cloudIds) {
-      for (const rule of ["claude-*", "claude-opus-5-6", "*"]) expect(allowed("allowlist", rule, id, "claude-code"), `${id} ${rule}`).toBe(true);
-      for (const rule of ["claude-sonnet-*", "claude-opus-5-5", "openai/*"]) expect(allowed("allowlist", rule, id, "claude-code"), `${id} ${rule}`).toBe(false);
+      for (const rule of ["claude-*", "claude-opus-5-6", "*"])
+        expect(allowed("allowlist", rule, id, "claude-code"), `${id} ${rule}`).toBe(true);
+      for (const rule of ["claude-sonnet-*", "claude-opus-5-5", "openai/*"])
+        expect(allowed("allowlist", rule, id, "claude-code"), `${id} ${rule}`).toBe(false);
     }
     // Names that say nothing about the model.
-    for (const id of ["my-opus", "arn:aws:bedrock:us-east-1:1:inference-profile/x", "us.other.claude-opus-5-6"])
+    for (const id of [
+      "my-opus",
+      "arn:aws:bedrock:us-east-1:1:inference-profile/x",
+      "us.other.claude-opus-5-6",
+    ])
       expect(allowed("allowlist", "claude-*", id, "claude-code"), id).toBe(false);
   });
 
   it("reads the Bedrock and Vertex AI ids of Claude Code's models under the denylist rules", () => {
     for (const id of cloudIds) {
-      for (const rule of ["claude-*", "claude-opus-5-6", "anthropic/claude-opus-5-6"]) expect(allowed("denylist", rule, id, "claude-code"), `${id} ${rule}`).toBe(false);
-      for (const rule of ["claude-sonnet-*", "claude-opus-5-5", "openai/*"]) expect(allowed("denylist", rule, id, "claude-code"), `${id} ${rule}`).toBe(true);
+      for (const rule of ["claude-*", "claude-opus-5-6", "anthropic/claude-opus-5-6"])
+        expect(allowed("denylist", rule, id, "claude-code"), `${id} ${rule}`).toBe(false);
+      for (const rule of ["claude-sonnet-*", "claude-opus-5-5", "openai/*"])
+        expect(allowed("denylist", rule, id, "claude-code"), `${id} ${rule}`).toBe(true);
     }
   });
 });

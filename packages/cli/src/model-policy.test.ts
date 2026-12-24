@@ -1,4 +1,12 @@
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -571,7 +579,9 @@ describe("a model nobody typed", () => {
     expect(started[started.indexOf("--model") + 1]).toMatch(/^claude-(?!opus)/u);
     await expect(run(["--model", "opus"])).rejects.toThrow(ModelPolicyRefusedError); // Claude Code's own short name for it
     policy({ models: { denylist: ["claude-code:*"] } });
-    await expect(run([])).rejects.toThrow(/^Model "claude-opus-[^"]+" is blocked by managed policy/u);
+    await expect(run([])).rejects.toThrow(
+      /^Model "claude-opus-[^"]+" is blocked by managed policy/u,
+    );
     await expect(run(["--model", "claude-haiku-4-5"])).rejects.toThrow(denied("claude-haiku-4-5"));
   });
 

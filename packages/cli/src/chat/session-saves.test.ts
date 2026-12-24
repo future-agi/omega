@@ -286,7 +286,10 @@ describe("the exit line", () => {
 
   it("knows of the save of a turn from the moment the turn has settled", async () => {
     const workspace = sessionWorkspace();
-    const window = await openWindow(workspace, new ScriptedModel((_request, call) => `answer ${call}`));
+    const window = await openWindow(
+      workspace,
+      new ScriptedModel((_request, call) => `answer ${call}`),
+    );
     await window.ask("first question");
     await vi.waitFor(() => expect(savedTexts(workspace)).toHaveLength(2), { timeout: 20_000 });
     const recordId = currentLiveChatSessionRef()!.recordId;
@@ -294,12 +297,18 @@ describe("the exit line", () => {
     const onStatus = window.seen.handlers.onStatus;
     window.seen.handlers.onStatus = (status) => {
       onStatus(status);
-      if (status.settledTurn === true) queueMicrotask(() => open.push(transcriptSaveIsOpen(recordId)));
+      if (status.settledTurn === true)
+        queueMicrotask(() => open.push(transcriptSaveIsOpen(recordId)));
     };
     await window.ask("second question");
     await vi.waitFor(() => expect(open).toEqual([true]));
     await runningTranscriptSaves(recordId);
-    expect(savedTexts(workspace)).toEqual(["first question", "answer 1", "second question", "answer 2"]);
+    expect(savedTexts(workspace)).toEqual([
+      "first question",
+      "answer 1",
+      "second question",
+      "answer 2",
+    ]);
   });
 
   it("the brief a carried session starts with is not an unanswered message", async () => {

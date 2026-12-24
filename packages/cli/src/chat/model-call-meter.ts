@@ -249,7 +249,12 @@ export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallM
           } catch (error) {
             const reported = tokensReported(errorUsage(error, request)) ?? reading.usage();
             const lost = request.signal?.aborted === true ? undefined : { characters };
-            if (lost && call.billed() && isFutureAgiRoute(leaf) && modelStreamStalledEnvelopeOf(error) !== undefined)
+            if (
+              lost &&
+              call.billed() &&
+              isFutureAgiRoute(leaf) &&
+              modelStreamStalledEnvelopeOf(error) !== undefined
+            )
               wentSilent.add(request.messages);
             call.finish(reported, false, undefined, lost);
             throw error;
@@ -387,7 +392,9 @@ export function chargedTerms(response: unknown): ModelCallTerms {
   const details = field(field(field(response, "raw"), "usage"), "cost_details");
   const upstream = field(details, "upstream_inference_cost");
   const upstreamUsd =
-    typeof upstream === "number" && Number.isFinite(upstream) && upstream > 0 ? upstream : undefined;
+    typeof upstream === "number" && Number.isFinite(upstream) && upstream > 0
+      ? upstream
+      : undefined;
   const ownKey = field(usage, "providerReportedByok");
   if (ownKey !== true && (ownKey === false || upstreamUsd === undefined || upstreamUsd <= 2 * cost))
     return { chargedUsd: cost };

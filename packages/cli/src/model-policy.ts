@@ -75,7 +75,12 @@ export function resolvedModelRefusal(
     route?.modelId ??
     resolved.provider.requestModel ??
     resolved.provider.id;
-  return modelRefusal(env, sent, provider, resolved.savedModelReplaced === true ? undefined : asked.model);
+  return modelRefusal(
+    env,
+    sent,
+    provider,
+    resolved.savedModelReplaced === true ? undefined : asked.model,
+  );
 }
 
 /**

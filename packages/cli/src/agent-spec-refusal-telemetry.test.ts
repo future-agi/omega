@@ -115,23 +115,27 @@ it.each([
   ["worker", "a key", ["--provider", "anthropic", "--model", "demo"]],
   ["model smoke", "an endpoint", ["--provider", "chat-completions"]],
   ["model smoke", "a model", ["--provider", "responses", "--base-url", "http://127.0.0.1:1/v1"]],
-])("omega %s without %s refuses and records no crash", async (command, _missing, flags) => {
-  for (const name of [
-    "OMEGA_MODEL_BASE_URL",
-    "MODEL_SERVING_BASE_URL",
-    "MODEL_SERVING_URL",
-    "OMEGA_MODEL",
-    "TURING_SMALL_MODEL",
-    "TURING_MODEL",
-    "ANTHROPIC_API_KEY",
-    "ANTHROPIC_AUTH_TOKEN",
-  ])
-    vi.stubEnv(name, undefined);
-  await expect(runMain([...command.split(" "), ...flags])).rejects.toThrow(
-    /^Missing (?:--(?:base-url|model) or OMEGA_MODEL|ANTHROPIC_API_KEY)/u,
-  );
-  expect(crashes).toEqual([]);
-}, 30_000);
+])(
+  "omega %s without %s refuses and records no crash",
+  async (command, _missing, flags) => {
+    for (const name of [
+      "OMEGA_MODEL_BASE_URL",
+      "MODEL_SERVING_BASE_URL",
+      "MODEL_SERVING_URL",
+      "OMEGA_MODEL",
+      "TURING_SMALL_MODEL",
+      "TURING_MODEL",
+      "ANTHROPIC_API_KEY",
+      "ANTHROPIC_AUTH_TOKEN",
+    ])
+      vi.stubEnv(name, undefined);
+    await expect(runMain([...command.split(" "), ...flags])).rejects.toThrow(
+      /^Missing (?:--(?:base-url|model) or OMEGA_MODEL|ANTHROPIC_API_KEY)/u,
+    );
+    expect(crashes).toEqual([]);
+  },
+  30_000,
+);
 
 it.each([
   ["feedback-from-trace", "for demo-trace in "],

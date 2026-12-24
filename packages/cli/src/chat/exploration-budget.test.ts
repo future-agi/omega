@@ -225,7 +225,9 @@ describe("chat exploration budget", () => {
       const budget = createChatExplorationBudget("watch a.txt");
       const context = contextWithBudget(budget);
       for (let n = 0; n < 14; n++)
-        expect(await search.execute({ path: ".", callId: `c${n}` }, context)).toEqual({ content: "same" });
+        expect(await search.execute({ path: ".", callId: `c${n}` }, context)).toEqual({
+          content: "same",
+        });
       expect(execute).toHaveBeenCalledTimes(14);
       expect(budget.used).toBe(1);
       for (let n = 0; n < budget.limit; n++) await read.execute({ path: `f${n}.txt` }, context);

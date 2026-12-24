@@ -1,7 +1,12 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { ChatCompletionsCompatibleProvider, createProviderFromModel, type ModelProvider, type ModelRequest } from "@omega/core";
+import {
+  ChatCompletionsCompatibleProvider,
+  createProviderFromModel,
+  type ModelProvider,
+  type ModelRequest,
+} from "@omega/core";
 import { describe, expect, it, vi } from "vitest";
 import { resetModelRegistryCache } from "../connect/model-registry-overlay.js";
 import { ChatHardBudgetExceededError, createChatHardBudgetController } from "./hard-budget.js";
@@ -50,7 +55,14 @@ function openRouter(model: string, reported: readonly object[], added = false): 
     });
   };
   // A provider from `models.json` is built like this: it has the model as its id and declares no route.
-  if (added) return new ChatCompletionsCompatibleProvider({ id: model, model, baseUrl: "https://openrouter.ai/api/v1", apiKey: "test-key", fetch });
+  if (added)
+    return new ChatCompletionsCompatibleProvider({
+      id: model,
+      model,
+      baseUrl: "https://openrouter.ai/api/v1",
+      apiKey: "test-key",
+      fetch,
+    });
   return createProviderFromModel(`openrouter:${model}`, { apiKey: "test-key", env: {}, fetch });
 }
 
@@ -79,7 +91,12 @@ async function calls(
 }
 
 /** What `omega society run --cost-budget-usd` counts for one call after another, when that spends its budget of `usd`. */
-async function societyUsd(provider: ModelProvider, count: number, how: "generate" | "stream", usd: number) {
+async function societyUsd(
+  provider: ModelProvider,
+  count: number,
+  how: "generate" | "stream",
+  usd: number,
+) {
   const budget = createSocietyRunBudget({ costUsd: Math.max(0, usd - 1e-12) }, provider.id);
   const member = budget.wrap(provider);
   for (let i = 0; i < count; i += 1) await send(member, how).catch(() => undefined);
@@ -181,13 +198,24 @@ it("OpenRouter's charge counts call by call before the person's own price, and /
         for (const call of made.calls) cap.recordCall(call, call);
         expect(priceModelCalls(made.calls).usd).toBeCloseTo(usd, 9);
         expect(cap.spentUsd()).toBeCloseTo(usd, 9);
-        expect(await societyUsd(Object.assign(openRouter(UNLISTED, reported), { route }), reported.length, how, usd)).toBeCloseTo(usd, 9);
+        expect(
+          await societyUsd(
+            Object.assign(openRouter(UNLISTED, reported), { route }),
+            reported.length,
+            how,
+            usd,
+          ),
+        ).toBeCloseTo(usd, 9);
       }
     }
     // The same at a provider the person added with OpenRouter's address, for a model another vendor lists.
     const model = "gpt-4o";
     const added = { baseUrl: "https://openrouter.ai/api/v1", auth: { env: "ROUTER_TWO_KEY" } };
-    const file = { version: 1, providers: { "router-two": added }, models: [{ provider: "router-two", id: model, pricing }] };
+    const file = {
+      version: 1,
+      providers: { "router-two": added },
+      models: [{ provider: "router-two", id: model, pricing }],
+    };
     writeFileSync(path.join(home, "models.json"), JSON.stringify(file));
     resetModelRegistryCache();
     noteAddedProviderModel("router-two", model);
@@ -206,7 +234,9 @@ it("OpenRouter's charge counts call by call before the person's own price, and /
         for (const call of made.calls) cap.recordCall(call, call);
         expect(priceModelCalls(made.calls).usd).toBeCloseTo(usd, 9);
         expect(cap.spentUsd()).toBeCloseTo(usd, 9);
-        expect(await societyUsd(openRouter(model, reported, true), reported.length, how, usd)).toBeCloseTo(usd, 9);
+        expect(
+          await societyUsd(openRouter(model, reported, true), reported.length, how, usd),
+        ).toBeCloseTo(usd, 9);
       }
     }
     // A model with a list price keeps it, and on the person's own key the fee comes on top.

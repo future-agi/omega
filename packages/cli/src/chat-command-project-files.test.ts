@@ -1,7 +1,15 @@
 // A chat works in the person's own folder. Its answer check may refuse an answer or be unable to run; either way the
 // files stay as the turn and the person left them, and the line chat keeps no copies of them in the temporary folder.
 // A scripted provider, a temp workspace and an in-memory session store; no network.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -11,7 +19,7 @@ import {
   type ModelProvider,
   type ModelRequest,
   type ModelResponse,
-  type ModelStreamEvent
+  type ModelStreamEvent,
 } from "@omega/core";
 import { chatCommand } from "./chat-command.js";
 import { recordDirectoryTrustDecision } from "./chat/directory-trust.js";
@@ -19,7 +27,11 @@ import { recordDirectoryTrustDecision } from "./chat/directory-trust.js";
 const REFUSED = "VERDICT: WRONG\nFLAW: the total is still wrong";
 const RATE_LIMITED = new Error("429 Too Many Requests");
 // The chat's own helpers call the same provider; their requests are not the agent's turn.
-const HELPERS: ReadonlySet<string> = new Set(["chat-metacognition-monitor", "chat-forage-relevance", "chat-forge-codegen"]);
+const HELPERS: ReadonlySet<string> = new Set([
+  "chat-metacognition-monitor",
+  "chat-forage-relevance",
+  "chat-forge-codegen",
+]);
 
 /** Writes price.js once in each round of work, then answers. `onSecondRound` runs just before the second round's edit. */
 class TwoRoundProvider implements ModelProvider {
@@ -27,7 +39,11 @@ class TwoRoundProvider implements ModelProvider {
   readonly supports = ["text"] as const;
   rounds = 0;
   checks = 0;
-  constructor(private readonly verdicts: readonly (string | Error)[], private readonly onRequest: () => void, private readonly onSecondRound: () => void) {}
+  constructor(
+    private readonly verdicts: readonly (string | Error)[],
+    private readonly onRequest: () => void,
+    private readonly onSecondRound: () => void,
+  ) {}
   private respond(request: ModelRequest): ModelResponse {
     if (request.agent.id === "chat-model-skeptic-verifier") {
       const verdict = this.verdicts[Math.min(this.checks, this.verdicts.length - 1)]!;
@@ -38,17 +54,28 @@ class TwoRoundProvider implements ModelProvider {
     if (HELPERS.has(request.agent.id)) return { content: "ok" };
     this.onRequest();
     // The chat may add its own system context after the tool result.
-    if (request.messages.filter((message) => message.role !== "system").at(-1)?.role === "tool") return { content: "Fixed price.js." };
+    if (request.messages.filter((message) => message.role !== "system").at(-1)?.role === "tool")
+      return { content: "Fixed price.js." };
     this.rounds += 1;
     if (this.rounds === 2) this.onSecondRound();
-    return { content: "", toolCalls: [{ id: `write-${this.rounds}`, name: "file_write", arguments: { path: "price.js", content: `round ${this.rounds}\n` } }] };
+    return {
+      content: "",
+      toolCalls: [
+        {
+          id: `write-${this.rounds}`,
+          name: "file_write",
+          arguments: { path: "price.js", content: `round ${this.rounds}\n` },
+        },
+      ],
+    };
   }
   async generate(request: ModelRequest): Promise<ModelResponse> {
     return this.respond(request);
   }
   async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
     const response = this.respond(request);
-    for (const toolCall of response.toolCalls ?? []) yield { kind: "model.stream.tool_call", toolCall };
+    for (const toolCall of response.toolCalls ?? [])
+      yield { kind: "model.stream.tool_call", toolCall };
     if (response.content) yield { kind: "model.stream.delta", content: response.content };
     yield { kind: "model.stream.completed", response };
   }
@@ -63,41 +90,74 @@ afterEach(() => {
 async function chatAtTerminal(surface: "line chat" | "-p", verdicts: readonly (string | Error)[]) {
   const root = mkdtempSync(path.join(tmpdir(), "omega-project-files-"));
   dirs.push(root);
-  const [home, workspace, temporary] = ["home", "project", "tmp"].map((name) => path.join(root, name)) as [string, string, string];
+  const [home, workspace, temporary] = ["home", "project", "tmp"].map((name) =>
+    path.join(root, name),
+  ) as [string, string, string];
   for (const dir of [home, workspace, temporary]) mkdirSync(dir);
   for (const name of ["TMPDIR", "TMP", "TEMP"]) vi.stubEnv(name, temporary);
   writeFileSync(path.join(workspace, "price.js"), "original\n");
   writeFileSync(path.join(workspace, "notes.md"), "# Notes\n");
   const env = { OMEGA_HOME: home } as NodeJS.ProcessEnv;
-  recordDirectoryTrustDecision({ workspaceRoot: workspace, decision: "trusted", sessionId: "fixture-trusted", env });
+  recordDirectoryTrustDecision({
+    workspaceRoot: workspace,
+    decision: "trusted",
+    sessionId: "fixture-trusted",
+    env,
+  });
   const copies = new Set<string>();
   const provider = new TwoRoundProvider(
     verdicts,
-    () => { for (const name of readdirSync(temporary)) if (name.startsWith("omega-txn-")) copies.add(name); },
+    () => {
+      for (const name of readdirSync(temporary))
+        if (name.startsWith("omega-txn-")) copies.add(name);
+    },
     () => {
       writeFileSync(path.join(workspace, "notes.md"), "# Notes\ncall Ana\n");
       writeFileSync(path.join(workspace, "todo.md"), "buy milk\n");
-    }
+    },
   );
   const prompt = "Fix the total in price.js";
   let text = "";
-  const code = await chatCommand(["--model", provider.id, "--session", "project-files", ...(surface === "-p" ? ["-p", prompt] : [])], {
-    stdout: { write: (value: string) => ((text += value), true) },
-    isTty: true,
-    env,
-    provider,
-    workspace,
-    memory: new InMemoryMemoryStore(),
-    sessionStore: new InMemoryDurableRunStore(),
-    sleep: async () => {},
-    confirm: async () => true,
-    ...(surface === "line chat" ? { stdin: (async function* () { yield prompt; yield "/tools"; yield "/exit"; })() } : {})
-  });
+  const code = await chatCommand(
+    [
+      "--model",
+      provider.id,
+      "--session",
+      "project-files",
+      ...(surface === "-p" ? ["-p", prompt] : []),
+    ],
+    {
+      stdout: { write: (value: string) => ((text += value), true) },
+      isTty: true,
+      env,
+      provider,
+      workspace,
+      memory: new InMemoryMemoryStore(),
+      sessionStore: new InMemoryDurableRunStore(),
+      sleep: async () => {},
+      confirm: async () => true,
+      ...(surface === "line chat"
+        ? {
+            stdin: (async function* () {
+              yield prompt;
+              yield "/tools";
+              yield "/exit";
+            })(),
+          }
+        : {}),
+    },
+  );
   const read = (name: string): string | undefined => {
     const file = path.join(workspace, name);
     return existsSync(file) ? readFileSync(file, "utf8") : undefined;
   };
-  return { code, text, provider, copies: [...copies], files: { price: read("price.js"), notes: read("notes.md"), todo: read("todo.md") } };
+  return {
+    code,
+    text,
+    provider,
+    copies: [...copies],
+    files: { price: read("price.js"), notes: read("notes.md"), todo: read("todo.md") },
+  };
 }
 
 describe("omega chat at a terminal leaves the project's files alone after its answer check", () => {
@@ -105,13 +165,17 @@ describe("omega chat at a terminal leaves the project's files alone after its an
     it.each([
       { name: "refuses twice", verdicts: [REFUSED, REFUSED] },
       { name: "is rate limited twice", verdicts: [RATE_LIMITED, RATE_LIMITED] },
-      { name: "refuses, then cannot run", verdicts: [REFUSED, RATE_LIMITED] }
+      { name: "refuses, then cannot run", verdicts: [REFUSED, RATE_LIMITED] },
     ])(`${surface}: the check $name`, async ({ verdicts }) => {
       const run = await chatAtTerminal(surface, verdicts);
       expect(run.code).toBe(0);
       expect(run.provider.checks).toBeGreaterThanOrEqual(2);
       expect(run.provider.rounds).toBeGreaterThanOrEqual(2);
-      expect(run.files).toEqual({ price: `round ${run.provider.rounds}\n`, notes: "# Notes\ncall Ana\n", todo: "buy milk\n" });
+      expect(run.files).toEqual({
+        price: `round ${run.provider.rounds}\n`,
+        notes: "# Notes\ncall Ana\n",
+        todo: "buy milk\n",
+      });
     });
   }
 

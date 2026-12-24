@@ -462,9 +462,9 @@ function failedResult(error: string): WorktreeSetupResult {
 }
 
 function errorSummary(error: unknown): string {
-  return error instanceof GitProgramRefusal ? error.tell() : (error instanceof Error ? error.message : String(error))
-    .replace(/\s+/gu, " ")
-    .slice(0, 300);
+  return error instanceof GitProgramRefusal
+    ? error.tell()
+    : (error instanceof Error ? error.message : String(error)).replace(/\s+/gu, " ").slice(0, 300);
 }
 
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.

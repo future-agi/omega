@@ -283,7 +283,10 @@ describe.each([false, true])("omega society run (Anthropic API: %s)", (native) =
     let used = 0;
     let error: unknown;
     try {
-      for await (const event of budget.wrap(watched.provider).stream!({ ...request, maxOutputTokens: 100 })) {
+      for await (const event of budget.wrap(watched.provider).stream!({
+        ...request,
+        maxOutputTokens: 100,
+      })) {
         if (event.kind !== "model.stream.completed") continue;
         const { inputTokens = 0, outputTokens = 0 } = event.response?.usage ?? {};
         used = inputTokens + outputTokens;
@@ -309,7 +312,12 @@ describe.each([false, true])("omega society run (Anthropic API: %s)", (native) =
   it("does not ask again when the rest does not cover it, and says so", async () => {
     const { budget, error, sent, total } = await run(["silent after text"], 1_500);
     expect(sent()).toBe(1);
-    const stop = { flag: "--token-budget", used: total, limit: 1_500, secondRequest: true } as const;
+    const stop = {
+      flag: "--token-budget",
+      used: total,
+      limit: 1_500,
+      secondRequest: true,
+    } as const;
     expect(budget.stopped()).toEqual(stop);
     expect(error).toMatchObject({ name: "SocietyRunBudgetSpentError" });
     expect(societyRunBudgetStopText(stop)).toBe(

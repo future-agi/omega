@@ -501,6 +501,8 @@ describe("a chat whose --model names another maker over a saved sign-in", () => 
       typedOver: { maker: "google", model: "google/fixture" },
     });
     await chat.started;
-    expect(chat.text()).toContain("answers, not your ChatGPT sign-in. To stay on the sign-in, start without --model");
+    expect(chat.text()).toContain(
+      "answers, not your ChatGPT sign-in. To stay on the sign-in, start without --model",
+    );
   }, 60_000);
 });

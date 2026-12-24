@@ -129,7 +129,10 @@ describe("a Claude reply that missed its required format", () => {
   it("takes nothing with it that an earlier call wrote, also when the answer was held back", () => {
     const box = io();
     const held = holdAnswer(box.io);
-    const write = (text: string) => { held.hold(); held.io.stdout!.write(text); };
+    const write = (text: string) => {
+      held.hold();
+      held.io.stdout!.write(text);
+    };
     held.asked();
     write("Part1. ");
     held.asked();

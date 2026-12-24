@@ -58,14 +58,7 @@ async function seeded(name: string, count = 6) {
 /** Without the ids and times, and with the names of the owner marks: each store has its own key. */
 const plain = (receipts: readonly MemoryDeletionReceipt[]) =>
   receipts.map(
-    ({
-      contentSha256,
-      deletedAt: _at,
-      recordId: _id,
-      cascadedLinkIds,
-      ownerMark,
-      ...rest
-    }) => ({
+    ({ contentSha256, deletedAt: _at, recordId: _id, cascadedLinkIds, ownerMark, ...rest }) => ({
       ...rest,
       links: cascadedLinkIds.length,
       digest: contentSha256 !== undefined,
@@ -160,9 +153,7 @@ describe("verifiablyDeleteMemories on a file store", () => {
         const receipts = inOneWrite ? await verifiablyDeleteMemories(store, order) : [];
         if (!inOneWrite)
           for (const id of order) receipts.push(await verifiablyDeleteMemory(store, id));
-        counts.push(
-          receipts.map((one) => [one.cascadedLinkIds.length, one.auditEntriesRedacted]),
-        );
+        counts.push(receipts.map((one) => [one.cascadedLinkIds.length, one.auditEntriesRedacted]));
       }
       expect(counts[1]).toEqual(counts[0]);
       // Two entries for each link, its making and its removal, beside that of the record.
