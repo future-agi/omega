@@ -332,6 +332,8 @@ async function generic(host: ShellProgramHost, fields: readonly ShellFieldInfo[]
  * rule) and an allowlist refuses it: nobody graded what those programs are.
  */
 export const UNFOLLOWED_PROGRAMS: readonly (string | undefined)[] = Object.freeze(["<programs past the guard's limit>"]);
+/** The same for a line with a part whose end is not certain. It counts only where a rule may name what was not read. */
+export const UNREAD_PROGRAMS: readonly (string | undefined)[] = Object.freeze(["<programs past an end that is not certain>"]);
 
 /** The words of a command some launcher already examined, and how many it followed as programs (see {@link generic}). */
 const examinedByLaunchers = new WeakMap<readonly ShellFieldInfo[], { readonly examined: Set<number>; followed: number }>();

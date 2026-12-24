@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { nowIso } from "./id.js";
 import type { JsonObject, JsonValue } from "./types.js";
-import { formatOmegaShellArgv, omegaShellCommandWordDetails, splitOmegaShellCommandSegments, type OmegaShellCommandWordDetails } from "./worker-command-segments.js";
+import { formatOmegaShellArgv, omegaShellCommandWordDetails, readShellSegments, type OmegaShellCommandWordDetails } from "./worker-command-segments.js";
 
 export { formatOmegaShellArgv, omegaShellCommandSegments, splitOmegaShellCommandSegments } from "./worker-command-segments.js";
 export type { OmegaShellCommandSegments } from "./worker-command-segments.js";
@@ -590,7 +590,12 @@ export function classifyOmegaCommandRisk(rawCommand: string): OmegaCommandRiskAs
       if (RISK_ORDER[rule.level] > RISK_ORDER[level]) level = rule.level;
     }
   }
-  for (const hit of windows ? windowsCommandRisks(command) : []) {
+  // A chain of wrappers (`env env … true`) hands this reading a command per wrapper, each nearly the whole line. Past its
+  // room the line is rated as one that `cmd` and PowerShell are given whole, so a command written out in it still counts.
+  const windowsRisks = !windows ? [] : withinOwnShellReadBudget(new ShellReadBudget(command.length), () => windowsCommandRisks(command),
+    () => [...windowsCommandRisks(command, (line) => ["cmd", "powershell"].map((shell) => ({ words: [shell, "-c", line], exact: [] }))),
+      { level: "high" as const, factor: TOO_LARGE_TO_GRADE }]);
+  for (const hit of windowsRisks) {
     if (!factors.includes(hit.factor)) factors.push(hit.factor);
     if (RISK_ORDER[hit.level] > RISK_ORDER[level]) level = hit.level;
   }
@@ -738,9 +743,9 @@ export function createOmegaWorkerCommandApproval(
     decision = "requires_approval";
     matchedRule = { kind: "require_approval", rule: approvalRule };
     reasons.push(`matched require-approval rule "${approvalRule}"`);
-  } else if (tooLarge || RISK_ORDER[risk.level] > RISK_ORDER[maxRisk]) {
+  } else if (tooLarge || graded.asks || RISK_ORDER[risk.level] > RISK_ORDER[maxRisk]) {
     const unread = staysDenied(command, policy, graded, maxRisk); decision = unread || (tooLarge && graded.denies) ? "denied" : "requires_approval"; // a deny rule may match a command never read
-    reasons.push(tooLarge ? TOO_LARGE_TO_GRADE_REASON : `risk ${risk.level} exceeds auto-approve max ${maxRisk}`, ...(unread ? [noAllowRuleReason(policy, "denied")] : []));
+    reasons.push(tooLarge ? TOO_LARGE_TO_GRADE_REASON : graded.asks ? NOT_READ_REASON : `risk ${risk.level} exceeds auto-approve max ${maxRisk}`, ...(unread ? [noAllowRuleReason(policy, "denied")] : []));
     const advice = !tooLarge && !unread && risk.factors.includes("deployment_change") ? writtenOutAdvice(command) : undefined;
     if (advice !== undefined) reasons.push(advice);
   } else if (ownField(policy, "allow") !== undefined || configuredDefaultDecision !== undefined) {
@@ -749,7 +754,7 @@ export function createOmegaWorkerCommandApproval(
       matchedRule = { kind: "allow", rule: allowRule };
       reasons.push(`matched allow rule "${allowRule}"`);
     } else {
-      decision = defaultDecision;
+      decision = defaultDecision; if (graded.notRead) reasons.push(NOT_READ_REASON);
       reasons.push(noAllowRuleReason(policy, defaultDecision)); // says so when the default is not the policy's own (lead ruling 411 A2)
     }
   } else {
@@ -1044,12 +1049,20 @@ interface LineRules {
   readonly allowRule: string | undefined;
   /** The line asked for more reading than its budget: it was not graded, and it is asked about. */
   readonly tooLarge: boolean;
+  /** The line may hold more than was read of it. */
+  readonly notRead: boolean;
+  /** So it is asked about: the policy has a deny or require-approval rule that may name what was not read. */
+  readonly asks: boolean;
   /** The policy holds a deny rule: a line too large to grade is refused rather than asked about. */
   readonly denies: boolean;
 }
 
 /** The reason given for a line too large, or too deeply chained, to grade within its budget. */
 const TOO_LARGE_TO_GRADE_REASON = "the command is too large or too deeply chained to grade against the rules";
+
+/** The reason given for a line that may hold more than was read of it ({@link LineRules.notRead}). */
+const NOT_READ_REASON = "the command is nested too deeply, or has a part whose end is not certain, so it was not checked against the rules to its end: "
+  + "split it into shorter commands, or save it as a script file and run that file";
 
 /**
  * Grade the line's rules and risk, spending every reading from ONE budget ({@link ShellReadBudget}): the line's simple
@@ -1063,16 +1076,23 @@ function gradeLineRules(command: string, policy: OmegaWorkerCommandApprovalPolic
   const denies = deny?.some((rule) => rule.trim() !== "") === true;
   try {
     return withinShellReadBudget(new ShellReadBudget(command.length), () => {
-      const segments = splitOmegaShellCommandSegments(command);
+      const segments = readShellSegments(command);
       const candidates = [...new Set([command, ...segments.all])];
       // Each pass below is linear in the text it reads; the candidates can hold far more text than the line.
-      spendShellReading(candidates.reduce((sum, candidate) => sum + candidate.length, 0));
+      const shown = [...candidates, ...segments.ruled]; // what the deny and ask rules see
+      spendShellReading(shown.reduce((sum, candidate) => sum + candidate.length, 0));
       // A rule for `git push` also names `git.exe push` on Windows. Allow rules below read the line only as written.
-      const { named, moved } = process.platform === "win32" ? withPlainNames(command, candidates) : { named: candidates, moved: [] };
+      const { named, moved } = process.platform === "win32" ? withPlainNames(command, shown) : { named: shown, moved: [] };
       const firstRule = (rules: readonly string[] | undefined): string | undefined =>
         firstRuleMatchingAny(rules, named) ?? firstRuleMatchingAny(rules, moved, true);
+      const { tooDeep, notCertain } = readShellLineAtAnyDepth(command);
+      const notRead = tooDeep || notCertain === true;
+      const asks = notRead && (denies || ownField(policy, "requireApprovalFor")?.some((rule) => rule.trim() !== "") === true);
+      const risk = classifyCandidates(candidates);
       return {
-        risk: classifyCandidates(candidates),
+        risk: asks && !risk.factors.includes("nested_too_deep") ? ratedNotRead(risk) : risk,
+        notRead,
+        asks,
         denyRule: firstRule(deny),
         approvalRule: firstRule(ownField(policy, "requireApprovalFor")),
         allowRule: allowRuleCoveringLine(ownField(policy, "allow"), command, segments.leaves),
@@ -1082,7 +1102,7 @@ function gradeLineRules(command: string, policy: OmegaWorkerCommandApprovalPolic
     });
   } catch (error) {
     if (!(error instanceof ShellReadingTooLarge || error instanceof RangeError)) throw error; // RangeError: nested too deep
-    return { risk: { level: "high", factors: [TOO_LARGE_TO_GRADE] }, denyRule: firstMatchingRule(deny, command), approvalRule: undefined, allowRule: undefined, tooLarge: true, denies };
+    return { risk: { level: "high", factors: [TOO_LARGE_TO_GRADE] }, denyRule: firstMatchingRule(deny, command), approvalRule: undefined, allowRule: undefined, notRead: false, asks: false, tooLarge: true, denies };
   }
 }
 
@@ -1184,6 +1204,10 @@ function withoutTrailing(text: string, characters: string): string {
  */
 function withNestingTooDeep(candidates: readonly string[], risk: OmegaCommandRiskAssessment): OmegaCommandRiskAssessment {
   if (!candidates.some((candidate) => readShellLineAtAnyDepth(candidate).tooDeep)) return risk;
+  return ratedNotRead(risk);
+}
+
+function ratedNotRead(risk: OmegaCommandRiskAssessment): OmegaCommandRiskAssessment {
   return { level: RISK_ORDER[risk.level] > RISK_ORDER.high ? risk.level : "high", factors: [...risk.factors, "nested_too_deep"] };
 }
 
@@ -1374,21 +1398,24 @@ function withoutRedirections(words: readonly string[]): string[] {
   return words.filter((word, index) => !/^\d?(?:<|>>?(?:&\d|[^&]*))$/u.test(word) && !/^\d?(?:<|>>?)$/u.test(words[index - 1] ?? ""));
 }
 
-/** The risks of a line that runs a Windows command: a delete, a disk format, or a line given to `cmd` or PowerShell. */
-function windowsCommandRisks(command: string): Omit<RiskRule, "pattern">[] {
+/**
+ * The risks of a line that runs a Windows command: a delete, a disk format, or a line given to `cmd` or PowerShell.
+ * `read` gives the commands of the line as the shell splits it; those between its spaces and separators count as well.
+ */
+function windowsCommandRisks(command: string, read = omegaShellCommandWords): Omit<RiskRule, "pattern">[] {
   const risks: Omit<RiskRule, "pattern">[] = [];
   const lines = [...new Set([command, withPlainPrograms(command, /\.(?:exe|cmd|bat|com)\.*(?=["'\s]|$)/gi)])]; // `.ps1` stays: it says that a word is a script
   const spaced = new Set<readonly string[]>(whitespaceCommands(command));
   const noInput = givesNoInput(command);
-  for (const words of [...lines.flatMap((line) => omegaShellCommandWords(line).map(({ words }) => words)), ...spaced]) {
+  for (const words of [...lines.flatMap((line) => read(line).map(({ words }) => words)), ...spaced]) {
     if (runsNoPowerShellLine(spaced.has(words) ? withoutRedirections(words) : words, noInput)) continue;
     const name = shellProgramName(words[0] ?? "");
     const shell = WINDOWS_SHELLS.has(name);
     const written = withoutProgramEndings([name, ...words.slice(1)].join(" "));
     const line = name === "cmd" ? written.replace(/(\s\/{1,2}(?:[^\s/]+\/)*[ckr])(?=\S)/iu, "$1 ") : written; // `cmd /cdel` runs `del`
-    const read = shell ? line : name; // an argument of `rd` or `format` is a folder or a disk, not a command
+    const text = shell ? line : name; // an argument of `rd` or `format` is a folder or a disk, not a command
     if ((shell || name === "format") && FORMAT_DISK.test(line)) risks.push({ level: "critical", factor: "format_filesystem" });
-    if ((name === "powershell" || name === "pwsh" ? POWERSHELL_DELETE : CMD_DELETE).test(read) || (REMOVE_FOLDER.test(read) && WHOLE_TREE.test(line))) {
+    if ((name === "powershell" || name === "pwsh" ? POWERSHELL_DELETE : CMD_DELETE).test(text) || (REMOVE_FOLDER.test(text) && WHOLE_TREE.test(line))) {
       risks.push({ level: "high", factor: "file_delete" });
     }
     if (!shell) continue;

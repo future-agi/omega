@@ -11,15 +11,15 @@
       "packages/core/src/sandbox-shell-confinement.ts:491": [{ "text": "if (platform !== \"darwin\") {", "sha": "eead83ce3cf3" }],
       "packages/core/src/sandbox.ts:1138": [{ "text": "const unconfined = this.shellConfinement.requested !== \"required\" ? undefined", "sha": "dc1e348d1639" }],
       "packages/core/src/sandbox.ts:1149": [{ "text": "includeMinimalEnv: true", "sha": "56fc10ce1b9b" }],
-      "packages/core/src/sandbox.ts:1840": [{ "text": "private resolveInsideRoot(inputPath: string): string {", "sha": "a67c8b259afb" }],
-      "packages/core/src/sandbox.ts:1940-1968": [{ "text": "private async assertCommandApprovalAllowed(command: SandboxRunCommand, ask: boolean): Promise<{ readonly line: string; readonly approved: boolean; readonly pending?: OmegaWorkerCommandApproval } | undefined> {", "sha": "b9e960382b21" }],
-      "packages/core/src/sandbox.ts:6906": [{ "text": "}", "sha": "d10b36aa74a5" }],
-      "packages/core/src/sandbox.ts:7094-7120": [{ "text": "* against the PATH the guard fixed. A name with a directory in it is not matched by its base name (a", "sha": "7825df90d851" }],
+      "packages/core/src/sandbox.ts:1841": [{ "text": "private resolveInsideRoot(inputPath: string): string {", "sha": "a67c8b259afb" }],
+      "packages/core/src/sandbox.ts:1941-1969": [{ "text": "private async assertCommandApprovalAllowed(command: SandboxRunCommand, ask: boolean): Promise<{ readonly line: string; readonly approved: boolean; readonly pending?: OmegaWorkerCommandApproval } | undefined> {", "sha": "b9e960382b21" }],
+      "packages/core/src/sandbox.ts:6907": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/core/src/sandbox.ts:7095-7121": [{ "text": "* against the PATH the guard fixed. A name with a directory in it is not matched by its base name (a", "sha": "7825df90d851" }],
       "packages/core/src/sandbox.ts:776-780": [{ "text": "private shellConfinementInputFor(directory: string | undefined): SandboxShellConfinementInput {", "sha": "63ce2f7b14eb" }],
       "packages/core/src/sandbox.ts:826": [{ "text": "describeConfinement(): SandboxConfinementReport {", "sha": "65421bd0ef04" }],
       "packages/core/src/sandbox.ts:989-1003": [{ "text": "/**", "sha": "00d0e213a770" }],
       "packages/core/src/types.ts:1356": [{ "text": "export interface SandboxPolicy {", "sha": "a94add566a53" }],
-      "packages/core/src/worker-command-approval.ts:936": [{ "text": "function matchesCommandRule(rule: string, command: string, wholeWords = false): boolean {", "sha": "f9157f502988" }]
+      "packages/core/src/worker-command-approval.ts:941": [{ "text": "function matchesCommandRule(rule: string, command: string, wholeWords = false): boolean {", "sha": "f9157f502988" }]
     }
   }
 }

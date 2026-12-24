@@ -83,7 +83,8 @@ describe("omega society run --goal-file", () => {
     expect(result.code, result.err).toBe(0);
     expect((JSON.parse(result.out) as { goal: string }).goal).toBe(goal);
     expect(model.prompts.some((prompt) => prompt.includes(END_MARKER))).toBe(true);
-  }, 60_000); // the first run also loads the files a society needs only when it runs
+    // The first run in this process also loads the society's code, which takes seconds on a busy machine.
+  }, 60_000);
 
   it("refuses --goal with --goal-file, a missing file and an empty one (exit 2), before any model resolves", async () => {
     const empty = path.join(root, "empty.txt");

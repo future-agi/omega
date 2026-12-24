@@ -86,9 +86,9 @@ const LIST_CONTINUES = new Set(["&&", "||", "|", "|&"]);
 type CommandEvent = { -readonly [K in keyof Extract<ShellEvent, { kind: "command" }>]: Extract<ShellEvent, { kind: "command" }>[K] };
 type Mode = "command" | "for-name" | "for-in" | "for-list" | "case-subject" | "case-in" | "case-pattern" | "cond" | "function-name";
 
-/** Parse lexed tokens into ordered command / data / pattern / arithmetic events. Pure; never throws. */
-export function parseShellEvents(tokens: readonly ShellToken[]): ShellEvent[] {
-  return parse(tokens, false) as ShellEvent[];
+/** Parse lexed tokens into ordered command / data / pattern / arithmetic events. Pure; never throws. `open` is called when the words of a `[[`, `case` or `for` have no end. */
+export function parseShellEvents(tokens: readonly ShellToken[], open?: () => void): ShellEvent[] {
+  return parse(tokens, false, false, open) as ShellEvent[];
 }
 
 /** The same events with the {@link ShellStep}s between them. `plainSh`: as an `sh` that is not Bash runs `tokens`, split for it. */
@@ -137,7 +137,7 @@ function startedIn(tokens: readonly ShellToken[], plainSh: boolean, exact: boole
   });
 }
 
-function parse(tokens: readonly ShellToken[], steps: boolean, plainSh = false): ShellStep[] {
+function parse(tokens: readonly ShellToken[], steps: boolean, plainSh = false, open?: () => void): ShellStep[] {
   const events: ShellStep[] = [];
   let assignments: ShellWord[] = [];
   let words: ShellWord[] = [];
@@ -366,6 +366,7 @@ function parse(tokens: readonly ShellToken[], steps: boolean, plainSh = false): 
     }
     words.push(token);
   }
+  if (data.length > 0) open?.();
   if (mode === "for-list") flushLoop();
   if (mode === "case-subject" || mode === "case-in" || mode === "cond") flushData("data", mode === "cond");
   if (mode === "case-pattern") flushData("pattern");

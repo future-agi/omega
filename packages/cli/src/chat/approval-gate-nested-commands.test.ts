@@ -29,7 +29,9 @@ const LEVELS = ["(", "${a:-", "@(", ">(", '"${a:-', "-c ", "-e ", "time -f ", "x
 const PARTS_IN_PARTS = new Set(["${a:-", ">(", '"${a:-']);
 const REFUSAL = (level: string): string => {
   if (PARTS_IN_PARTS.has(level)) return "nested too deeply to check";
-  return level === "@(" ? "has a file name pattern" : "explicit confirmation";
+  if (level === "@(") return "has a file name pattern";
+  // Parentheses that nothing closes are a part without an end, and the refusal says that.
+  return level === "(" ? "end is not certain" : "explicit confirmation";
 };
 const nested = (level: string): string => `touch made-by-the-line; ${level.repeat(20_000)}`;
 

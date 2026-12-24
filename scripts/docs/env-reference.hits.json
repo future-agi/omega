@@ -7387,7 +7387,7 @@
       ],
       "reads": [
         "packages/cli/src/model-resolver.ts:186",
-        "packages/cli/src/society/brain-store.ts:397"
+        "packages/cli/src/society/brain-store.ts:408"
       ],
       "named": [],
       "literals": []

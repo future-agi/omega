@@ -57,7 +57,7 @@
       "packages/core/src/runtime.ts:8629-8633": [{ "text": "} else {", "sha": "29f039e9f97e" }],
       "packages/core/src/runtime.ts:9540-9550": [{ "text": "// Reliability policy (default-OFF / forgiving ⇒ byte-identical). For an agent that opted a tool", "sha": "d3260943bf90" }],
       "packages/core/src/tool-withdrawal-nested.test.ts:313-326": [{ "text": "available = false;", "sha": "4d95044ed742" }],
-      "packages/core/src/worker-command-approval.ts:834-855": [{ "text": "*/", "sha": "d1c3a4b0d6d4" }],
+      "packages/core/src/worker-command-approval.ts:839-860": [{ "text": "*/", "sha": "d1c3a4b0d6d4" }],
       "packages/core/src/workflow.ts:3881-3912": [{ "text": "", "sha": "505e2f1963c9" }],
       "packages/studio/src/interrupts/decision.ts:31-34": [{ "text": "if (typeof reason !== \"string\" || !hasDecisionReason(reason)) {", "sha": "b0073fa00205" }],
       "packages/studio/src/interrupts/routes.ts:157-170": [{ "text": "const background = prefersAsync(req);", "sha": "544976cb0d66" }]

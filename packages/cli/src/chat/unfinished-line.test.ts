@@ -382,7 +382,8 @@ describe("a line with more levels, words or values than the check follows, in th
           expect(ran(), name).toBe(false);
         }
       }
-    });
+      // Two turns for each long line: about 15 seconds on Linux, about a minute on Windows.
+    }, 180_000);
     it("is refused when the check stopped before the end of the line", async () => {
       const { results, warnings } = await turn(nobody);
       expect(results[0]).toContain(TOO_LONG);

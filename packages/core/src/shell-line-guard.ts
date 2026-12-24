@@ -41,12 +41,12 @@ import { ownCopy, ownField, regExpTest } from "./own-fields.js";
 import { askDisk, lookupSpelling } from "./disk-paths.js"; import { checkReadingOnce, type PathReads } from "./path-lookups.js";
 import { mayNotOpen, onlyInPlainSh, parseShellSteps, type ShellEvent, type ShellStep } from "./shell-line-commands.js";
 import { charactersIn, expandShellWord, hasManyBraceWords, arithmeticHasSideEffects, type ShellExpansionScope, type ShellParamValue } from "./shell-line-expand.js";
-import { BASH_ONLY_SYNTAX, joinedLines, lexShellLine, plainText, type ShellRedirect, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
+import { BASH_ONLY_SYNTAX, joinedLines, READS_PARTLY, lexShellLine, NOT_FOLLOWED, OPEN_GROUP, TOO_DEEP, plainText, type ShellRedirect, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
 import type { ShellFolderState, ShellFunctionBody } from "./shell-line-folders.js";
 import { folderOperand } from "./shell-line-folders.js";
 import { exclusionOperands, hasPatternGroup, literalShellField, partsOfPattern, readsGitObjects, ReadingStopped, shellFieldInfo, ShellPathTracker, withoutWebAddresses, WORD_BREAK, type ShellFieldInfo } from "./shell-line-paths.js";
 import { INSTEAD_OF_BRACKETS, insteadOfPattern, insteadOfReading, mentionedWords, mentionOfInput, messageWords, patternUse, changesFiles, readWords, showsItsInput, type PatternUse, type ShellMention } from "./shell-line-mentions.js";
-import { checkLauncherAssignment, checkShellPrograms, CODE_VARIABLES, LAUNCHER_VARIABLE_ASSIGNMENT, MAY_BE_RUN, onlyIgnoresSignals, UNFOLLOWED_PROGRAMS, type ShellProgramHost } from "./shell-line-programs.js";
+import { checkLauncherAssignment, checkShellPrograms, CODE_VARIABLES, LAUNCHER_VARIABLE_ASSIGNMENT, MAY_BE_RUN, onlyIgnoresSignals, UNFOLLOWED_PROGRAMS, UNREAD_PROGRAMS, type ShellProgramHost } from "./shell-line-programs.js";
 import { gitTargetIsProtected, type PathKind } from "./shell-line-git-writes.js";
 import { CODE_VARIABLE_MENTION, DIGIT_VARIABLES, QUOTED_SUBSTITUTION, SET_BY_THE_SHELL, assignmentTargets, collectFunctionNames, collectShellVariableFacts, readsItsOwnAssignment, variablesRead, type ShellVariableFacts } from "./shell-line-variables.js";
 import { givesNoInput, isShellProgram, readsLinesLikeBash, scanShellInvocation, shellProgramName } from "./shell-line-wrappers.js";
@@ -309,6 +309,7 @@ async function walkShellCommand(argv: readonly string[], policy: ShellLineReadin
   if (spent <= MAX_SECOND_COST) for (const program of first) told.add(JSON.stringify(program));
   let found = inBash.verdict;
   if (inBash.differs) found = either(found, (await walkAs("simple", argv, once, reads, spent)).verdict, argv);
+  if (inBash.differs && found.denied === undefined && argv.some((word) => READS_PARTLY.test(word))) found = either(found, (await walkAs("partly", argv, once, reads, spent)).verdict, argv);
   if (text === undefined || found.denied !== undefined) return found;
   found = either(found, (await walkAs("plain sh", argv, once, reads)).verdict, argv);
   if (!onlyInPlainSh(text)) return found;
@@ -355,10 +356,10 @@ function either(one: ShellLineVerdict, other: ShellLineVerdict, argv: readonly s
   };
 }
 
-async function walkAs(way: "bash" | "plain sh" | "simple", argv: readonly string[], policy: ShellLineReadingPolicy, reads: PathReads, spent = 0): Promise<{ readonly verdict: ShellLineVerdict; readonly differs: boolean }> {
+async function walkAs(way: "bash" | "plain sh" | "simple" | "partly", argv: readonly string[], policy: ShellLineReadingPolicy, reads: PathReads, spent = 0): Promise<{ readonly verdict: ShellLineVerdict; readonly differs: boolean }> {
   const walk = new ShellLineWalk(policy, argv.join(" "), reads);
   walk.plainSh = way === "plain sh";
-  walk.simple = way === "simple";
+  walk.simple = way === "partly" ? way : way === "simple";
   walk.readingCost = spent;
   walk.noInput = argv.slice(1).every(givesNoInput);
   try {
@@ -462,7 +463,7 @@ class ShellLineWalk implements ShellProgramHost {
   /** Lines are split as a plain `sh` splits them (see {@link lexShellLine}), not as Bash does. */
   plainSh = false;
   /** Parts of a line end by the simpler rules of {@link lexShellLine}. */
-  simple = false;
+  simple: boolean | "partly" = false;
   /** Those rules give another reading of the line, or of one it starts. */
   differs = false;
   /** The shell reads `$'…'` as Bash 5 does. */
@@ -586,7 +587,7 @@ class ShellLineWalk implements ShellProgramHost {
   }
   /** Counts what the second reading of a line does, and stops it at its bound. */
   private spendAgain(cost: number): void {
-    if (this.simple && (this.readingCost += cost) > MAX_SECOND_COST) throw new ReadingStopped();
+    if (this.simple !== false && (this.readingCost += cost) > MAX_SECOND_COST) throw new ReadingStopped();
   }
   /** Analyse a command line bash will evaluate, with `$0…` from `positional` (if static). */
   async line(text: string, positional: readonly string[] | undefined): Promise<void> {
@@ -597,9 +598,11 @@ class ShellLineWalk implements ShellProgramHost {
     this.differs ||= lexed.differs;
     this.writesGroups ||= lexed.groups;
     if (lexed.unread) {
-      this.program(UNFOLLOWED_PROGRAMS, true);
+      this.program(lexed.anomalies.includes(NOT_FOLLOWED) ? UNFOLLOWED_PROGRAMS : UNREAD_PROGRAMS, true);
       this.stopped = undefined; // the rest of the line was not read, which counts for more than a part of it
-      this.leave("unresolvable_shell_construct", "the line cannot be read with certainty (nesting too deep)", NESTED_TOO_DEEPLY);
+      const deep = lexed.anomalies.some((anomaly) => anomaly.startsWith(TOO_DEEP));
+      const refusal = lexed.anomalies[0] === OPEN_GROUP ? PATTERN_NOT_READ : ENDS_NOT_CERTAIN;
+      this.leave("unresolvable_shell_construct", `the line cannot be read with certainty (${deep ? TOO_DEEP : lexed.anomalies[0]})`, deep ? NESTED_TOO_DEEPLY : refusal);
     } else if (lexed.anomalies.length > 0) this.unresolve("unresolvable_shell_construct", `the line cannot be read with certainty (${lexed.anomalies[0]})`);
     if (lexed.bashQuotes && !this.readsBashQuotes) this.unresolve("unresolvable_shell_construct", "a code in a $'…' string, which not every sh reads as Bash does");
     const names = joinedLines(text);
@@ -1427,6 +1430,10 @@ const TOO_LONG_TO_CHECK =
 /** The same for a line whose paths could not all be looked up. */
 const TOO_MANY_PATHS =
   "The command line names more paths or directories than can be checked, so it was not run. "
+  + "Save it as a script file and run that file, or split it into shorter commands.";
+/** The same for a line with a part that has no end, or ends where shells do not agree. */
+const ENDS_NOT_CERTAIN =
+  "The command line has a quote, a bracket or a here-document whose end is not certain, so it could not be checked and was not run. "
   + "Save it as a script file and run that file, or split it into shorter commands.";
 /** The same for a line with more levels than the readers can follow. */
 const NESTED_TOO_DEEPLY =
