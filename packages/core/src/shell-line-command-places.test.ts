@@ -77,12 +77,29 @@ describe("a line without a denied program or a protected path", () => {
   });
 
   it("reads a script twice only where an array element changes which words the line has", async () => {
-    const once = ["a[$i]=1", "a[${i}]+=1; ls", 'a["$k"]="$(date)"', "for i in 1 2; do a[$i + 1]=x\ndone", "(a[$((i+1))]=1)", "a[$i]=1 & ls", "echo a[$i]=1", "a[$i]"];
-    const twice = ["a[1 + 1]=2", "a[$i]=1 ls", "a=([$i]=1)", "a[$i]=1 > out", "a[$i]=1 &> out", "a[$i]=(1 2)", 'a[x;"$i"]=1'];
+    const once = [
+      "a[$i]=1",
+      "a[${i}]+=1; ls",
+      'a["$k"]="$(date)"',
+      "for i in 1 2; do a[$i + 1]=x\ndone",
+      "(a[$((i+1))]=1)",
+      "a[$i]=1 & ls",
+      "echo a[$i]=1",
+      "a[$i]",
+    ];
+    const twice = [
+      "a[1 + 1]=2",
+      "a[$i]=1 ls",
+      "a=([$i]=1)",
+      "a[$i]=1 > out",
+      "a[$i]=1 &> out",
+      "a[$i]=(1 2)",
+      'a[x;"$i"]=1',
+    ];
     expect(once.filter((line) => line !== once[3] && lexShellLine(line).differs)).toEqual([]);
     expect(twice.filter((line) => !lexShellLine(line).differs)).toEqual([]);
     // About 40,000 signs, as a long script of a system has them.
-    const script = `size[$i]="$(date)"\n${"if [ -n \"$a\" ]; then echo \"$a\"; fi\n".repeat(1_000)}`;
+    const script = `size[$i]="$(date)"\n${'if [ -n "$a" ]; then echo "$a"; fi\n'.repeat(1_000)}`;
     expect((await check(script)).unfinished).toBeUndefined();
     expect((await check("a[$i]=1 tool x")).denied).toBeDefined();
   }, 30_000);
