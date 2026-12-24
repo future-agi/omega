@@ -132,6 +132,20 @@ The line is `anotherChatNotice` in `packages/cli/src/chat/live-sessions.ts`, and
 
 </details>
 
+## Send a prompt to an open chat
+
+`omega chat send --session <id> "<prompt>"` hands a prompt to a full-screen chat that is open on this machine. `omega sessions message <session-id> --text <message>` sends a message to a chat started with `--session-messaging`. The chat takes either only from a program that can write in its Omega home, which the sandbox keeps the chat's own commands from.
+
+- **Refused, with the reason,** where the chat cannot tell its own commands from you: on a Linux host without user namespaces in a chat started in the folder that holds the Omega home, such as `~`, and on a host that gives the shell no isolation, where `omega doctor sandbox` says what is missing.
+- **A command can send prompts to the chat** with `OMEGA_SHELL_CONFINEMENT=off`, or in a chat started with full access in a Linux container. A command of another chat can too, if that chat lets it write in this Omega home.
+- **Not covered:** on a Linux host without user namespaces a command can still reach services that run as you, such as Docker, and work it hands them runs outside the sandbox.
+
+<details><summary>Source</summary>
+
+The check is `packages/cli/src/chat/tui/operator-channel.ts`, and the refusal is `packages/cli/src/chat/chat-send-refusal.ts`.
+
+</details>
+
 ## What the model sees after a restart
 
 A resumed session is more than its transcript. This example runs a scripted model behind `--backend gateway`, so the requests the chat really sends can be read. In the first process the user states a release rule and the model saves it with the chat's `remember` tool. The second process resumes with `--continue` and asks about it:
