@@ -195,8 +195,11 @@ export async function refuseLinkedChatSessionStore(root: string): Promise<void> 
     });
     if (!linked || (dir !== outputs && !cameWithUntrustedFolder(dir))) continue;
     // The folder by its name in `.omega` only: an error message reaches crash reports, a local path never should.
-    const [what, orTrust] = dir === outputs ? ["", ""] : [" that may have come with this project", ", or run `omega permissions trust-directory trusted` in the project to use it"];
-    throw new LinkedChatSessionStoreError(`chat session store folder ${path.relative(path.dirname(root), dir)} is a symbolic link${what}; refusing to use it. Remove the link to start a fresh store${orTrust}.`);
+    const name = path.relative(path.dirname(root), dir);
+    throw new LinkedChatSessionStoreError(dir === outputs
+      ? `chat session store folder ${name} is a symbolic link; refusing to use it. Remove the link to start a fresh store.`
+      // A chat shows the first 120 characters (background-runtime.ts), so both ways out come first.
+      : `chat folder ${name} is a symbolic link. Remove it, or run \`omega permissions trust-directory trusted\`. It may have come with this project, so nothing is read or saved through it.`);
   }
 }
 

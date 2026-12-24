@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AgentSpec } from "@omega/core";
+import { chatCommand } from "../chat-command.js";
 import { eraseChatSessions } from "../chat-session-erasure.js";
 import {
   CHAT_SESSION_INDEX_PROTOCOL,
@@ -136,6 +137,35 @@ describe("chat session store v2 folders that are symbolic links", () => {
         '{"theme":"dark"}\n',
       );
       expect((await stat(victims)).mode & 0o777).toBe(0o755);
+    },
+  );
+
+  it.each([["records"], ["store"]])(
+    "a script that may not save through the link of its %s folder reads both ways out",
+    async (which) => {
+      const git = (...args: string[]) => execFileSync("git", args, { cwd: dir });
+      git("init", "-q");
+      await createChat("sess-old");
+      const root = chatSessionStoreV2Root(legacyPath);
+      const linked = which === "records" ? path.join(root, "records") : root;
+      const moved = path.join(dir, "elsewhere");
+      await rename(linked, moved);
+      await symlink(moved, linked);
+      git("add", "-f", linked);
+      let printed = "";
+      const write = (text: string) => ((printed += text), true);
+      const exitCode = await chatCommand(["--workspace", dir, "--backend", "echo", "-p", "hello"], {
+        env: { HOME: dir, OMEGA_HOME: path.join(dir, "home") },
+        stdin: (async function* () {})(),
+        stdout: { write },
+        stderr: { write },
+        isTty: false,
+      });
+      expect(exitCode).toBe(0);
+      expect(printed).toContain("Echo: hello");
+      expect(printed).toContain(
+        `${path.relative(path.dirname(root), linked)} is a symbolic link. Remove it, or run \`omega permissions trust-directory trusted\`.`,
+      );
     },
   );
 
