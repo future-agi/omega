@@ -10,7 +10,11 @@ import type { ModelRequest, ModelResponse } from "./types.js";
  * `most`: the limit the provider sends without a budget. `least`: what the model needs to think and answer.
  * `always`: the model thinks whatever the request says, so asking again without thinking does not help it.
  */
-export interface ModelThinkingRoom { readonly least: number; readonly most: number; readonly always: boolean }
+export interface ModelThinkingRoom {
+  readonly least: number;
+  readonly most: number;
+  readonly always: boolean;
+}
 /** The room of one request; undefined when the model does not think on it. */
 type ThinkingRoomReader = (request: ModelRequest) => ModelThinkingRoom | undefined;
 
@@ -27,21 +31,36 @@ const FULL_SHARE = 8_192;
 const MOST_AFTER_FULL_CHARGE = 4_096;
 
 /** Spread into a provider's `hardBudget`. `most` is the limit the provider sends for a request that thinks. */
-export function thinkingRoomDeclaration(always: boolean, most: (request: ModelRequest) => number | undefined): object {
+export function thinkingRoomDeclaration(
+  always: boolean,
+  most: (request: ModelRequest) => number | undefined,
+): object {
   const read: ThinkingRoomReader = (request) => {
     const limit = most(request);
-    return limit === undefined ? undefined : { least: Math.min(LEAST_THINKING_ROOM, limit), most: limit, always };
+    return limit === undefined
+      ? undefined
+      : { least: Math.min(LEAST_THINKING_ROOM, limit), most: limit, always };
   };
   return { [THINKING_ROOM]: read };
 }
 
 /** The room of `request`, or undefined when the model does not think on it or somebody set the limit. */
-export function thinkingRoomOf(hardBudget: object | undefined, request: ModelRequest): ModelThinkingRoom | undefined {
+export function thinkingRoomOf(
+  hardBudget: object | undefined,
+  request: ModelRequest,
+): ModelThinkingRoom | undefined {
   if (hardBudget === undefined || !Object.hasOwn(hardBudget, THINKING_ROOM)) return undefined;
   if (request.maxOutputTokens !== undefined && !hasRoomLimit(request)) return undefined;
-  const room = (hardBudget as { readonly [THINKING_ROOM]: ThinkingRoomReader })[THINKING_ROOM](request);
-  return room === undefined || request.maxOutputTokens === undefined ? room
-    : { ...room, least: Math.min(room.least, request.maxOutputTokens), most: Math.min(room.most, request.maxOutputTokens) };
+  const room = (hardBudget as { readonly [THINKING_ROOM]: ThinkingRoomReader })[THINKING_ROOM](
+    request,
+  );
+  return room === undefined || request.maxOutputTokens === undefined
+    ? room
+    : {
+        ...room,
+        least: Math.min(room.least, request.maxOutputTokens),
+        most: Math.min(room.most, request.maxOutputTokens),
+      };
 }
 
 /** On a request of a run with a deadline: when the run ends, in epoch milliseconds. */
@@ -57,7 +76,10 @@ const ROOM_WAIT_MS = 120_000;
 
 /** Until when `request` may wait for budget: two minutes, or the end of its run when that comes first. */
 export function roomWaitEnd(request: ModelRequest): number {
-  return Math.min(Date.now() + ROOM_WAIT_MS, (request as { readonly [RUN_ENDS_AT]?: number })[RUN_ENDS_AT] ?? Infinity);
+  return Math.min(
+    Date.now() + ROOM_WAIT_MS,
+    (request as { readonly [RUN_ENDS_AT]?: number })[RUN_ENDS_AT] ?? Infinity,
+  );
 }
 
 export function hasRoomLimit(request: ModelRequest): boolean {
@@ -74,9 +96,21 @@ export const ROOM_LIMIT_MARK: object = { [ROOM_LIMIT]: true };
  * `chargedInFull`: a call of this budget was charged all it held because its real use is not known: it broke off after it
  * was sent, or finished without a usage report. A further one must cost less.
  */
-export function thinkingShare(room: ModelThinkingRoom, affordable: number, next: number, chargedInFull: boolean): number | undefined {
+export function thinkingShare(
+  room: ModelThinkingRoom,
+  affordable: number,
+  next: number,
+  chargedInFull: boolean,
+): number | undefined {
   const free = Math.floor(affordable - next);
-  return free < room.least ? undefined : Math.min(room.most, free, chargedInFull ? MOST_AFTER_FULL_CHARGE : Infinity, Math.max(Math.min(FULL_SHARE, free), Math.floor(affordable / 4)));
+  return free < room.least
+    ? undefined
+    : Math.min(
+        room.most,
+        free,
+        chargedInFull ? MOST_AFTER_FULL_CHARGE : Infinity,
+        Math.max(Math.min(FULL_SHARE, free), Math.floor(affordable / 4)),
+      );
 }
 
 /** Whether `key` of `request` belongs in the key of a response cache. A limit from the room follows what is left of the budget, so it does not. */
