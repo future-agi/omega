@@ -2524,7 +2524,7 @@ async function runChatCommand(
   })();
   // With no model at all, a person's first message leads into setup and is sent afterwards, instead of being echoed. Not when setup cannot read the saved keys.
   const holdsKeylessMessage = keylessFallback && !await (await import("./chat-command/env-key-question.js")).noteClosedSavedKeys(io) && person && io.firstMessage === undefined && !hasFlag(args, "--no-onboarding");
-  let jsonlLineNumber = 0; let jsonlSpeakerNamed = false;
+  let jsonlLineNumber = 0, promptGiven = false; let jsonlSpeakerNamed = false;
   const emitHardBudgetStop = (budgetErr: { readonly message: string; readonly budgetUsd: number; readonly spentUsd: number }): void => {
     hardBudgetExitCode = CHAT_HARD_BUDGET_EXIT_CODE;
     if (json) {
@@ -2549,7 +2549,7 @@ async function runChatCommand(
       emitHardBudgetStop(hardBudget.exceededError()!);
       break;
     }
-    let line = (typeof rawLine === "string" ? rawLine : String(rawLine)).replace(/\r?\n$/, "").trim();
+    let line = (typeof rawLine === "string" ? rawLine : String(rawLine)).replace(/\r?\n$/, "").trim(); promptGiven ||= line.length > 0;
     if (await instructionFileEvents.beginTurn(liveChatSessionRef(sessionStore)?.sessionId ?? sessionId) || instructionTrustChanged()) reloadProjectInstructions();
     const operatorInput = origin === "operator";
     if (operatorInput && lineNotifyTitlePending) {
@@ -3852,7 +3852,7 @@ async function runChatCommand(
     if (failure !== undefined) {
       structuredIoExitCode ??= 2;
       reportUnreadableInput(io, json, failure);
-    }
+    } else if (!promptGiven && !stdinIsTerminal && !lineModeOpensWizard(args)) await reportEmptyInput({ store: sessionStore, recordId: sessionRecord.id, namedSession: valueAfter(args, "--session") !== undefined });
     await settleLanesAfterInputEnded();
   }
 
@@ -4273,3 +4273,4 @@ import { forkEndedFold } from "./chat/compaction-fork.js";
 import { ciEnvironment } from "./chat/ci-environment.js";
 import { omegaHomeNotice } from "./state-folder-notice.js";
 import { plainNamesNotice, withPlainNames } from "./chat-command/plain-names.js";
+import { reportEmptyInput } from "./chat/empty-input.js";

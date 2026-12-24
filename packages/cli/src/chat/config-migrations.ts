@@ -52,6 +52,11 @@ export interface ConfigMigration {
   readonly migrate: (target: Record<string, unknown>) => { readonly summary: string; readonly keys: readonly string[] };
 }
 
+/** The start of a config file Omega creates: new data, so the next launch has nothing to upgrade or back up in it. */
+export function newConfigFile(): Record<string, unknown> {
+  return { [CONFIG_VERSION_KEY]: CURRENT_CONFIG_VERSION };
+}
+
 /** Read the stamped schema version (non-negative integer); an unstamped/invalid value is 0. */
 export function readConfigVersion(target: Record<string, unknown> | undefined): number {
   if (target === undefined) {

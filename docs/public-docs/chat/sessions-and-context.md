@@ -198,6 +198,7 @@ For project instructions, adding files to context, several chats in one project 
 
 ## How it behaves under failure
 
+- **An empty input**, such as `omega chat < /dev/null`, runs no turn and exits 0. One line on stderr says that no prompt was given and how to give one, and no session is saved unless you named it with `--session`.
 - **`--continue=<title>`, in one word,** is read only when you start the full screen at a terminal without a prompt. A title or id that matches nothing, or a title that matches several sessions, then starts a new session, and one line says so. In a script, or beside a prompt, chat passes over this form, as 1.9.0 did, and says so on stderr. Use `--continue "<title>"` there.
 - **A word after a bare `--continue` that matches one session's title,** whole or in part, reopens that session, runs no turn and says so. If it matches several sessions, chat lists them and exits 1 without starting a turn. It does the same when no title matches but a saved session cannot be read.
 - **A word after a bare `--continue` that matches no title** is a prompt when you type the command at a terminal: it runs as one turn in the most recently active session. In a script (no terminal, `--json`, or `CI` set) chat exits 1 and runs no turn; use `omega chat --continue -p "<prompt>"` there. A session id is refused in both places: use `--session <id>`.

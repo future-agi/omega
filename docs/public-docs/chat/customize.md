@@ -144,7 +144,7 @@ in force (/config):
   MCP servers: 0
 ```
 
-The two files merge key by key: the project's backend and theme apply, and your status line setting stays. When the project names another backend and no model, your saved model is used with that backend; a project that first-run setup configured uses its provider's default model instead. Flags on the command line override both files. On the first start in a [trusted folder](sandbox-and-safety-trust.md), the chat stamps a `_configVersion` into the project file.
+The two files merge key by key: the project's backend and theme apply, and your status line setting stays. When the project names another backend and no model, your saved model is used with that backend; a project that first-run setup configured uses its provider's default model instead. Flags on the command line override both files. On the first start in a [trusted folder](sandbox-and-safety-trust.md), the chat stamps a `_configVersion` into a project file that has none. A config file Omega creates has it from the start.
 
 Anthropic, OpenAI, Google and xAI run their own default when your saved model is another vendor's, and the start says so. Google still gets a Claude model.
 

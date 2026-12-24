@@ -951,7 +951,7 @@ export async function prepareChatTuiLaunch(
       // First run with nothing to talk to: the login menu opens by itself once trust is answered.
       ...(launchAutoOpensLoginMenu({ onboarding, args, env: io.env ?? process.env, savedRoute: config })
         ? { autoOpenLoginMenu: true }
-        : {}),
+        : {}), ...(initialStatus.keylessFallback === true && remoteWorkspace === undefined && !chatRouteNamed(args, io.env ?? process.env) ? { launchedWithoutModel: true } : {}),
       ...(trustCeremony !== undefined ? { trustCeremony } : {}),
       workspaceRoot: path.resolve(workspaceRoot),
       speechArgs: cfgArgs,

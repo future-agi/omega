@@ -149,6 +149,7 @@ Servers added in chat are forced to untrusted: `packages/cli/src/chat/mcp-add.ts
 <!-- include: examples/docs/chat/ch2/tracker/user-config.json -->
 ```json
 {
+  "_configVersion": 1,
   "mcpServers": [
     {
       "name": "tracker",

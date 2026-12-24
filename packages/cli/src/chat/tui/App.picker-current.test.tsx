@@ -12,7 +12,7 @@
  * said `theme=auto` — the App kept theme/vim/verbose/raw in React state and never told the controller's
  * operator state, which is what `/status` reads.
  */
-import { mkdtempSync, rmSync, existsSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -85,7 +85,7 @@ function withTempDirs<T>(run: (dirs: { readonly workspaceRoot: string; readonly 
 }
 
 describe("/model opens on the current vendor and model; Enter → Enter keeps it (F31)", () => {
-  it("Enter on the list as it opened is a no-op keep: no switch, nothing saved, a one-line receipt", async () => {
+  it("Enter on the list as it opened keeps the model: no switch, saved for the project like any other choice, a one-line receipt", async () => {
     await withTempDirs(async ({ workspaceRoot, env }) => {
       const controller = pickerController();
       const { lastFrame, stdin } = render(
@@ -102,12 +102,33 @@ describe("/model opens on the current vendor and model; Enter → Enter keeps it
       expect(row).toContain("claude-sonnet-4-6");
       expect(row).toContain("● current");
       stdin.write("\r"); // Enter meaning "keep it"
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("model unchanged — kept claude-sonnet-4-6"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("model unchanged — kept claude-sonnet-4-6 (saved for this project)"));
       expect(controller.switchModel).not.toHaveBeenCalled();
       expect(lastFrame() ?? "").not.toContain("✓ model →");
+      expect(JSON.parse(readFileSync(path.join(workspaceRoot, ".omega", "chat.config.json"), "utf8")))
+        .toMatchObject({ backend: "anthropic", model: "claude-sonnet-4-6" });
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task")); // picker closed
+    });
+  });
+
+  it("Tab sets the list to this session only: the current model is kept and nothing is saved for the project", async () => {
+    await withTempDirs(async ({ workspaceRoot, env }) => {
+      const controller = pickerController();
+      const { lastFrame, stdin } = render(
+        <ChatApp controller={controller} columns={110} workspaceRoot={workspaceRoot} env={env}
+          initialStatus={{ ...STATUS, model: "claude-sonnet-4-6", providerId: "claude-sonnet-4-6", vendor: "anthropic" }} />
+      );
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+      await submitSlashLine(stdin, lastFrame, "/model");
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("select model"));
+      stdin.write("\t");
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("session only"));
+      stdin.write("\r");
+      await vi.waitFor(() => expect(highlighted(lastFrame() ?? "")).toContain("● current"));
+      stdin.write("\r");
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("model unchanged — kept claude-sonnet-4-6"));
       expect(lastFrame() ?? "").not.toContain("saved for this project");
       expect(existsSync(path.join(workspaceRoot, ".omega", "chat.config.json"))).toBe(false);
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task")); // picker closed
     });
   });
 

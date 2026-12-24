@@ -81,7 +81,7 @@ import {
 import { ApprovalOverlay, approvalTimeoutFromEnv } from "./components/ApprovalOverlay.js";
 import { ApprovalWaitingBanner } from "./components/ApprovalWaitingBanner.js";
 import { approvalReleaseReason, useApprovalSubmission } from "./useApprovalSubmission.js";
-import { ModelPicker } from "./components/ModelPicker.js";
+import { OrderedModelPicker } from "./components/OrderedModelPicker.js";
 import { OnboardingWizard, type WizardState } from "./components/OnboardingWizard.js";
 import { answerLinks, openAnswerLink } from "./answer-links.js";
 import { TrustPrompt, trustCardFooterKeysForWidth, trustCardOpensOn, trustCommandCard, type TrustCardKeyState, type TrustCommandCard, type TrustPromptChoice } from "./components/TrustPrompt.js";
@@ -220,7 +220,7 @@ import {
   savedDirectoryTrustDecision,
   type TrustCeremonyModel,
 } from "../directory-trust.js";
-import { modelSwitchedLine, parseTuiModelPickerQuery, startTuiModelSwitch, typedModelName } from "./model-switch-action.js";
+import { modelSwitchedLine, parseTuiModelPickerQuery, saveKeptModel, startTuiModelSwitch, typedModelName } from "./model-switch-action.js";
 const loadModelListRefresh = () => import("../../connect/model-list-refresh.js");
 import {
   renderWorkflowModeInspect,
@@ -353,7 +353,7 @@ export interface ChatAppProps {
   readonly controller: ChatTuiController;
   readonly initialStatus: TuiStatus;
   readonly theme?: TuiTheme;
-  readonly onboarding?: boolean; /** First run with no model and no saved login (`shouldAutoOpenLoginMenu`): open the login menu once trust is answered. */ readonly autoOpenLoginMenu?: boolean;
+  readonly onboarding?: boolean; /** First run with no model and no saved login (`shouldAutoOpenLoginMenu`): open the login menu once trust is answered. */ readonly autoOpenLoginMenu?: boolean; /** The launch found no route to a model: the welcome box says so until one is connected. */ readonly launchedWithoutModel?: boolean;
   /** W3-05 — the resolved directory trust ceremony to run before the first turn (undefined = the
    *  directory is already decided or demo). TUI-B08: asked FIRST, before the setup wizard (never double-prompted). */
   readonly trustCeremony?: TrustCeremonyModel;
@@ -626,7 +626,7 @@ const LiveWorkingIndicator = memo(function LiveWorkingIndicator({
 });
 
 const EMPTY_LIVE_LAYOUT_SNAPSHOT = { streaming: "", thinking: undefined, statusLabel: undefined } as const;
-export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, speechArgs, speechFetch, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = () => readSystemClipboard({ env: env ?? process.env }), detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, composerDraftStore, fromTerminal = false, modelListEnv, keysWereTaken = false, initialSubmits, initialHeld = [], firstCtrlCAt, motionOverride, onRenderCrash }: ChatAppProps) {
+export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, launchedWithoutModel = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, speechArgs, speechFetch, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = () => readSystemClipboard({ env: env ?? process.env }), detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, composerDraftStore, fromTerminal = false, modelListEnv, keysWereTaken = false, initialSubmits, initialHeld = [], firstCtrlCAt, motionOverride, onRenderCrash }: ChatAppProps) {
   const remoteIdentity = controller.controllerIdentity?.kind === "remote"
     ? controller.controllerIdentity
     : undefined;
@@ -2673,9 +2673,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
   };
 
-  // Every overlay that owns the keyboard, other than an approval card. A card that takes over from any
-  // of them opens behind the arrival barrier below, so this one list keeps the two in step.
-  const menuOpen = (state.onboarding && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || resourceManagerOpen || processPanelOpen || authOverlayOpen || pendingLogoutConfirm !== undefined || termsCard !== undefined || apiKeyOverlayOpen || providerKeyPrompt !== undefined || mcpSecretEnvVar !== undefined || mcpToolsChecklist !== undefined || elicitation !== undefined || pagerOpen || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined; const otherOverlayActive = menuOpen && plainScreen === undefined; // the plain screen draws no menu, so none has its keys
+  // Every overlay that owns the keyboard: an approval card over one of them opens behind the arrival barrier below. A panel (`panelOpen`) also covers the start card.
+  const panelOpen = state.showModelPicker || state.showCommandPalette || sessionPickerOpen || resourceManagerOpen || processPanelOpen || authOverlayOpen || pendingLogoutConfirm !== undefined || termsCard !== undefined || apiKeyOverlayOpen || providerKeyPrompt !== undefined || mcpSecretEnvVar !== undefined || mcpToolsChecklist !== undefined || pagerOpen || quickHelpOpen || societyWatchOpen || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
+  const menuOpen = (state.onboarding && slashQuestion === undefined) || panelOpen || elicitation !== undefined || (trustCeremonyOpen && trustCeremony !== undefined); const otherOverlayActive = menuOpen && plainScreen === undefined; // the plain screen draws no menu, so none has its keys
   const overlayActive = otherOverlayActive || activeApproval !== undefined;
   // The escape hatch under every handler (terminal-input-guard.ts): escape sequences that crash Ink's
   // key parser are dropped (a colored paste used to kill the process), a key handler that throws
@@ -5881,7 +5881,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       <Branding
         theme={theme}
         model={state.status.model}
-        chatOnly={chatOnly}
+        chatOnly={chatOnly} noModel={launchedWithoutModel && state.status.keylessFallback === true}
         {...(remoteIdentity === undefined && state.status.branch !== undefined ? { branch: state.status.branch } : {})}
         sandbox={state.status.sandbox}
         {...(remoteIdentity === undefined ? { cwd: workspaceRoot ?? process.cwd() } : {})}
@@ -5900,7 +5900,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     cols,
     remoteIdentity,
     state.status.model,
-    chatOnly,
+    chatOnly, launchedWithoutModel, state.status.keylessFallback,
     state.status.branch,
     state.status.sandbox,
     workspaceRoot,
@@ -6145,7 +6145,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onStrayInput={(text) => keepStrayText(composerDraft.append, text, state.onboarding ? "key form" : "card")} onKeyState={setTrustKeyState} draftKept={composerDraft.hasNonWhitespace}
           onStrayErase={eraseStrayText}
         />
-      ) : state.onboarding && slashQuestion === undefined && !authOverlayOpen && !apiKeyOverlayOpen && mcpSecretEnvVar === undefined ? (
+      ) : state.onboarding && slashQuestion === undefined && !panelOpen ? (
         <OnboardingWizard
           theme={theme}
           columns={cols}
@@ -6482,7 +6482,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onClose={() => setToolsExplorer(undefined)}
         /></Suspense>
       ) : state.showModelPicker ? (
-        <ModelPicker
+        <OrderedModelPicker
           theme={theme}
           options={state.modelOptions}
           {...(env !== undefined ? { env } : {})}
@@ -6522,13 +6522,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           }}
           // The "↻ refresh model list" row: refresh now, keep the picker open, and put the outcome in the transcript too.
           onRefresh={() => runModelListRefresh(dispatch, () => controller.refreshModelOptions?.())}
-          // F31 / F26 — Enter on the model the list opened on, or Esc out of it, changes nothing: no
-          // rebind, no "saved for this project" write — and says so in one line, like /theme does.
-          onKeep={(vendor, modelId) => {
+          // F31 / F26 — Enter on the model in use rebinds nothing. It is a choice all the same, so it is saved for the project
+          // like any other, unless the list is set to this session only; Esc saves nothing. Both say what happened in one line, like /theme does.
+          onKeep={(vendor, modelId, sessionOnly) => {
             dispatch({ type: "showModelPicker", show: false });
             // After a sign-out it is the choice of the key or account that is left, so it does bind.
-            if (controller.awaitsModelChoice?.() === true) { pickModelOrAskForKey(vendor, modelId); return; }
-            dispatch({ type: "system", text: modelKeptLine(state.status, modelId) });
+            if (controller.awaitsModelChoice?.() === true) { pickModelOrAskForKey(vendor, modelId, undefined, sessionOnly); return; }
+            const saved = sessionOnly !== true && saveKeptModel(controller, state.status, vendor, modelId, workspaceRoot);
+            dispatch({ type: "system", text: `${modelKeptLine(state.status, modelId)}${saved ? " (saved for this project)" : ""}` });
           }}
           onCancel={() => {
             dispatch({ type: "showModelPicker", show: false });

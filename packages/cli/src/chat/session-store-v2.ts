@@ -216,7 +216,7 @@ export async function refuseLinkedChatSessionStore(root: string): Promise<void> 
   }
 }
 
-export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLookup, ChatSessionRecordDeletion, ChatSessionRetentionStore, ChatSessionIndexLookup {
+export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLookup, ChatSessionRecordDeletion, ChatSessionRetentionStore, ChatSessionIndexLookup, ChatSessionUnusedRemoval {
   private readonly legacyPath: string;
   private readonly root: string;
   private readonly recordsDir: string;
@@ -914,6 +914,18 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     return text;
   }
 
+  /** Remove record `id` when nothing was saved in it since it was created; every other record stays. */
+  async removeUnused(id: string): Promise<void> {
+    await this.ensureReady();
+    await withFileStoreLock(this.indexPath, STORE_NAME, async () => {
+      const file = chatSessionRecordFileName(id);
+      const record = await this.readRecordFile(file);
+      if (record?.id !== id || record.updatedAt !== record.createdAt) return;
+      await rm(path.join(this.recordsDir, file), { force: true });
+      await this.reconcileIndexLocked();
+    });
+  }
+
   /**
    * Masks `texts` before the record write that will hold them, a few milliseconds at a time, so that write finds them
    * done. `next` runs before every slice; false ends the work. Nothing is written, and a failure only ends it: the write
@@ -997,6 +1009,11 @@ function isWordCharCode(code: number): boolean {
     code === 46 ||
     code === 45
   );
+}
+
+/** Capability probe: take back a record nothing was saved in since it was created. */
+export interface ChatSessionUnusedRemoval {
+  removeUnused(id: string): Promise<void>;
 }
 
 const SEARCH_GRAM_LENGTH = 3;

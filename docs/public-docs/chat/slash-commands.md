@@ -421,7 +421,7 @@ In the full-screen terminal, `/logout [vendor|gateway|all]` names what to sign o
 
 ## Pick a model
 
-In the full-screen terminal, `/model` lists every provider, and `/model <provider> [model]` names one directly. A pick works whatever the provider needs:
+In the full-screen terminal, `/model` lists every provider, and `/model <provider> [model]` names one directly. The list starts with the provider in use and your other connected providers. A pick works whatever the provider needs:
 
 - **A provider with no key** opens the masked key field for that provider, titled `Together AI needs an API key` and naming the model it switches to. Enter stores the key in `~/.omega/connect.json` and switches to the model you picked. Esc stores nothing and prints `no key saved — the model is unchanged.`
 - **A local server** (Ollama or LM Studio) needs no key. A pick asks the server which models it has and binds the model you chose when it is installed.
@@ -429,7 +429,7 @@ In the full-screen terminal, `/model` lists every provider, and `/model <provide
 
 `/login`, then **Use an API key**, opens the same key field with a list of every vendor that takes a key, six rows at a time. ↑ and ↓ move through all 39, and `1` to `9` pick one of the first nine before you type the key.
 
-In the picker, typed or pasted text filters the list: by provider name, or by a model that a connected provider lists. Enter opens the highlighted provider's models, and Esc clears the filter before it closes the picker. In both lists, `1` to `9` only move the highlight and Enter chooses. Enter does nothing while no row matches the filter; in a model list, ↓ then reaches the row for a custom model id. The last row turns automatic model choice on or off. A typed `/model <name>` switches to a connected provider that lists the name; when only a provider you have not connected lists it, the picker opens and shows the command for each provider.
+In the picker, typed or pasted text filters the list: by provider name, or by a model that a connected provider lists. Enter opens the highlighted provider's models, and Esc clears the filter before it closes the picker. In both lists, `1` to `9` only move the highlight and Enter chooses. Enter does nothing while no row matches the filter; in a model list, ↓ then reaches the row for a custom model id. Every choice is saved for the project, also when you choose the model that is already in use: `model unchanged — kept <model> (saved for this project)`. After Tab has set the list to "session only", nothing is saved. Esc saves nothing. The last row turns automatic model choice on or off. A typed `/model <name>` switches to a connected provider that lists the name; when only a provider you have not connected lists it, the picker opens and shows the command for each provider.
 
 ### Keep the model list current
 
