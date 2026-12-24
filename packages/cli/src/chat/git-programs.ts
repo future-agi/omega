@@ -15,7 +15,7 @@ import type { GitExecError, GitExecOptions } from "./git-exec.js";
  * No hooks: a path below a file, where no folder can be. Git LFS puts its own hooks in the folder this names, and on
  * Windows it takes `/dev/null` for a folder of the project.
  */
-export const NO_HOOKS = `core.hooksPath=${process.platform === "win32" ? `${process.execPath.replaceAll("\\", "/")}/none` : "/dev/null"}`;
+export const NO_HOOKS = `core.hooksPath=${process.platform === "win32" ? `${process.env.SystemRoot ?? "C:/Windows"}/System32/cmd.exe/none`.replaceAll("\\", "/") : "/dev/null"}`;
 
 /**
  * Options for a git call that starts no filter or driver and writes neither the index nor a ref, such as `rev-parse`.
