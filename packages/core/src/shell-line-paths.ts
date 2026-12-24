@@ -738,7 +738,7 @@ function patternReach(pattern: string, names: readonly string[]): { readonly pla
       if (index < first) continue;
       const last = index === parts.length - 1;
       // A program that is given a pattern does not know groups such as `@(a|b)`.
-      const glob = fieldGlobSegments(part.split(/(\()/).map((text) => ({ kind: "lit", text, glob: text !== "(" })))?.segments[0];
+      const glob = fieldGlobSegments(part.split(/([(\\])/).map((text) => ({ kind: "lit", text, glob: text !== "(" && text !== "\\" })))?.segments[0];
       const matches = (name: string): boolean => (glob === undefined ? name === part : matchGlobSegment(glob, name, false, true));
       const matched = names.filter((name) => !(last && name === ".git") && matches(name));
       if (!/^.?[*?[]/su.test(part)) matched.forEach((name) => reached.add(name));

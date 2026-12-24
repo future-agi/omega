@@ -60,9 +60,15 @@ export interface FieldGlob {
 export function fieldGlobSegments(pieces: readonly ShellPiece[]): FieldGlob | undefined {
   if (!pieces.some((piece) => piece.kind === "digits" || (piece.kind === "lit" && piece.glob && /[*?[]|[+@!]\(/.test(piece.text)))) return undefined;
   const atoms: CharAtom[] = [];
+  let escaped = false;
   for (const piece of pieces) {
-    if (piece.kind === "digits") atoms.push({ digits: true });
-    else if (piece.kind === "lit") for (const ch of piece.text) atoms.push({ ch, active: piece.glob });
+    if (piece.kind === "digits") { atoms.push({ digits: true }); escaped = false; }
+    else if (piece.kind === "lit") for (const ch of piece.text) {
+      // A `\` that is left comes from the value of a variable: in a pattern it makes the next sign a plain one.
+      if (piece.glob && !escaped && ch === "\\") { escaped = true; continue; }
+      atoms.push({ ch, active: piece.glob && !escaped });
+      escaped = false;
+    }
   }
   const segments: GlobToken[][] = [[]];
   let wildcard = false;
