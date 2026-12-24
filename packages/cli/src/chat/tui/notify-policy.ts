@@ -205,7 +205,7 @@ function oneLinePreview(text: string): string {
 }
 
 // (at the end so no line above moves: the docs cite them by number)
-import { completeTextMasked, ECHO_PREFIX_FLOOR, maskSecretShapes, redactWithKnownValues } from "../../environment-variable-name.js";
+import { completeTextMasked, ECHO_PREFIX_FLOOR, looksLikeGeneratedToken, maskSecretShapes, redactWithKnownValues } from "../../environment-variable-name.js";
 import { regExpMatchAll, regExpTest } from "../../own-fields.js";
 import { redactApprovalVisibleText } from "../sensitive-text-redaction.js";
 
@@ -223,13 +223,14 @@ const PLAIN_ID = /(?<![A-Za-z0-9])(?:0[0-9A-HJKMNP-TV-Z]{25}|[a-z]+(?:[A-Z][a-z]
  */
 const SECRET_PLACE = new RegExp(
   [
-    String.raw`(?:^|\s)-(?:[pa]\s*["']?)?`,
+    String.raw`(?:^|\s)-(?:[pa][\s=]*["']?)?`,
     String.raw`(?:^|\s)(?:-u|--user)[\s=]*["']?[^\s:"']+:`,
     String.raw`[A-Za-z]-[A-Za-z]+:\s*["']?`,
-    String.raw`\bcookie:[^\n]*=\s*["']?`,
-    String.raw`[?&][\w.-]+=`,
-    String.raw`\b(?:password|passwd|passphrase|passcode|secret|token)s?(?:\s+(?:is|was))?[\s:="']*`,
-    String.raw`\b(?:code|otp|pin)(?:\s+(?:is|was)\s|\s*[:=])\s*["']?`,
+    String.raw`\bcookie:(?:[^\n]*=)?\s*["']?`,
+    String.raw`[?&](?!run=)[\w.-]+=`,
+    // The marks between the words and the value are quotes, or bold and code in a reply.
+    String.raw`\b(?:password|passwd|passphrase|passcode|secret|token|(?:api|access)[ _-]?key)s?(?:[^\n.:=]{0,40}\s(?:is|was)(?:\s+now)?)?[\s:="'*\x60]*`,
+    String.raw`\b(?<!\b(?:error|exit|status)\s)(?:code|otp|pin|pass|auth|sid)(?:\s+(?:is|was)\s|\*{0,2}\s*[:=])[\s"'*\x60]*`,
   ].map((place) => `(?:${place})$`).join("|"),
   "i",
 );
@@ -247,8 +248,9 @@ function maskAllButPlainIds(text: string): string {
   let shown = "";
   let from = 0;
   for (const match of regExpMatchAll(known, PLAIN_ID)) {
-    if (regExpTest(SECRET_PLACE, known.slice(Math.max(0, match.index - PLACE_LENGTH), match.index))) continue;
-    shown += pieceMasked(known.slice(from, match.index)) + match[0];
+    const isSecret = regExpTest(SECRET_PLACE, known.slice(Math.max(0, match.index - PLACE_LENGTH), match.index));
+    // By itself in both cases: `<id>.<key>` read as one piece would pass for a path, and nothing of it be hidden.
+    shown += pieceMasked(known.slice(from, match.index)) + (isSecret && looksLikeGeneratedToken(match[0]) ? "[redacted]" : match[0]);
     from = match.index + match[0].length;
   }
   return shown + pieceMasked(known.slice(from));
