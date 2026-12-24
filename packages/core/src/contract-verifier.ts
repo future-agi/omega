@@ -226,7 +226,7 @@ export function parseContractVerificationVerdict(rawText: string): {
   readonly counterexamples: readonly string[];
   readonly summary: string;
 } {
-  const text = rawText.trim();
+  const text = rawText.replace(/\r\n?/g, "\n").trim();
   if (text.length === 0) {
     return { verdict: "abstain", counterexamples: [], summary: "Empty verifier response." };
   }
