@@ -137,11 +137,11 @@ export interface ManagedBudgetLimit {
   readonly maxCostUsd?: number;
   readonly maxTokens?: number;
   /**
-   * Wall-clock ceiling in milliseconds. Under `perTask`, the agent-loop executor treats it as a
-   * drive/run deadline and aborts model/tool work in flight. Under `monthly`, it maps to the
-   * long-lived process's {@link AgentProcessBudget.maxWallMs}, enforced by the daemon watchdog from
-   * process start. The scopes are intentionally independent: a task deadline does not replace or
-   * reset the process-lifetime watchdog.
+   * Wall-clock ceiling in milliseconds. Under `perTask`, the agent-loop executor limits the time the task
+   * works, over all its drives, and aborts model/tool work in flight; time queued, paused, waiting for an
+   * approval or without a server is not counted. Under `monthly`, it maps to the long-lived process's
+   * {@link AgentProcessBudget.maxWallMs}, enforced by the daemon watchdog from process start. The scopes
+   * are intentionally independent: a task limit does not replace or reset the process-lifetime watchdog.
    */
   readonly maxWallMs?: number;
   /**
@@ -549,7 +549,7 @@ export interface ManagedModelRoutingRate {
   readonly outputPerMillionUsd: number;
 }
 
-/** The hard enforcement claims the v2 routing receipt makes explicit. */
+/** The hard enforcement claims the v2 routing receipt makes explicit. `deadlineOrigin` keeps its value because clients check it; the limit counts working time. */
 export interface ManagedModelRoutingHardLimits {
   readonly maxRunTokens: true;
   readonly maxRunCostUsd: true;
@@ -1400,7 +1400,7 @@ export interface ManagedTaskExecutionContext {
   readonly workspace: SandboxWorkspace;
   /**
    * Host-side directory for EXECUTOR-PRIVATE durable state: the tool journal, the transcript
-   * checkpoints (root and nested scopes), and the component-activation checkpoint. Absent ⇒
+   * checkpoints (root and nested scopes), the component-activation checkpoint, and the working time so far. Absent ⇒
    * {@link workspace}.rootDir — byte-identical to the historical layout, which is correct whenever the
    * workspace root is a host-visible path. Hosts MUST supply it when the bound sandbox provider's
    * workspace root is NOT a host filesystem path (e.g. a machine-exec workspace whose `rootDir` names a

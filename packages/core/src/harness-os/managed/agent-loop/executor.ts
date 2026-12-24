@@ -110,7 +110,6 @@ import type {
   TraceSink
 } from "../../../types.js";
 import { ManagedAgentError } from "../errors.js";
-import { MAX_NODE_TIMEOUT_MS } from "../spec.js";
 import { createCommandPlanExecutor } from "../executor.js";
 import {
   createManagedEffectiveModelRouting,
@@ -156,6 +155,7 @@ import {
   type WorkspaceArtifactHarvestOptions
 } from "./workspace-artifacts/options.js";
 import { LIVE_NARRATION_CAP_CHARS } from "./live-narration.js";
+import { createPerTaskDeadline, type PerTaskDeadline } from "./work-time.js";
 import {
   createBoundedManagedNestedAgentRuntime,
   type ManagedNestedAgentModel,
@@ -679,7 +679,7 @@ export function createAgentLoopExecutor(options: AgentLoopExecutorOptions): Agen
         }
         subagent = { ...subagent, physicalProvider };
       }
-      return runAgentGoal(ctx, input, {
+      return runTimedAgentGoal(ctx, input, {
         provider,
         ...(model !== undefined ? { model } : {}),
         ...(subagent !== undefined ? { subagent } : {}),
@@ -1660,11 +1660,26 @@ function resolveManagedSkills(
   return Object.freeze(requested.map((name) => byName.get(name)!));
 }
 
+/** Drive one agent-goal task and count its working time, also of a drive that is refused before its first model call. */
+async function runTimedAgentGoal(
+  ctx: ManagedTaskExecutionContext,
+  input: AgentGoalTaskInput,
+  cfg: RunAgentGoalConfig
+): Promise<ExecutorOutcome> {
+  const deadline = createPerTaskDeadline(ctx.signal, ctx.spec.budget?.perTask?.maxWallMs, ctx.task, executorHostStateDir(ctx));
+  try {
+    return await runAgentGoal(ctx, input, cfg, deadline);
+  } finally {
+    deadline.dispose();
+  }
+}
+
 /** Drive one canonical controller run for an agent-goal task, mapping it to a managed {@link ExecutorOutcome}. */
 async function runAgentGoal(
   ctx: ManagedTaskExecutionContext,
   input: AgentGoalTaskInput,
-  cfg: RunAgentGoalConfig
+  cfg: RunAgentGoalConfig,
+  deadline: PerTaskDeadline
 ): Promise<ExecutorOutcome> {
   const skillManifests = resolveManagedSkills(ctx, cfg.resolveSkills);
   const workspaceRunContext = trustedWorkspaceRunContext(ctx);
@@ -1687,7 +1702,6 @@ async function runAgentGoal(
   let nextIndex = priorResults.length;
   // Authoritative ToolResults for the in-flight turn (ok/content/metadata), keyed by call id.
   const resultsByCallId = new Map<string, ToolResult>();
-  const deadline = createPerTaskDeadline(ctx.signal, ctx.spec.budget?.perTask?.maxWallMs, ctx.task.createdAt);
   const taskSignal = deadline.signal;
   const taskCtx: ManagedTaskExecutionContext = taskSignal === ctx.signal
     ? ctx
@@ -2841,12 +2855,10 @@ async function runAgentGoal(
       return { kind: "failed", result: assembled(committedResults, "failed", "nested_finding_persistence_failed",
         "Managed nested member finding persistence failed.", undefined, durableModelSpend(), organActivation?.receipt()) };
     }
-    if (deadline.expired()) {
-      const reason = error instanceof Error && error.message.length > 0
-        ? error.message
-        : `Task exceeded perTask.maxWallMs (${deadline.maxWallMs} ms).`;
-      observeTerminal("run.failed", "budget_exceeded", reason, error);
-      return { kind: "failed", result: assembled(committedResults, "failed", "budget_exceeded", reason, undefined, durableModelSpend(), organActivation?.receipt()) };
+    const limitReason = deadline.expiredReason();
+    if (limitReason !== undefined) {
+      observeTerminal("run.failed", "budget_exceeded", limitReason, error);
+      return { kind: "failed", result: assembled(committedResults, "failed", "budget_exceeded", limitReason, undefined, durableModelSpend(), organActivation?.receipt()) };
     }
     const reason = error instanceof Error ? error.message : String(error);
     const code = error instanceof OmegaSpendBudgetExceededError ||
@@ -2860,7 +2872,6 @@ async function runAgentGoal(
       ...(admissionRefusal !== undefined ? { admissionRefusal } : {})
     } };
   } finally {
-    deadline.dispose();
     observations?.finish();
   }
 
@@ -2957,52 +2968,6 @@ function combineAbortSignals(
   if (parent === undefined) return child;
   if (child === undefined || child === parent) return parent;
   return AbortSignal.any([parent, child]);
-}
-
-interface PerTaskDeadline {
-  readonly signal: AbortSignal | undefined;
-  readonly maxWallMs: number | undefined;
-  expired(): boolean;
-  dispose(): void;
-}
-
-/** Create one drive-scoped wall deadline without changing the process-lifetime monthly watchdog. */
-function createPerTaskDeadline(
-  parent: AbortSignal | undefined,
-  maxWallMs: number | undefined,
-  taskCreatedAt: string
-): PerTaskDeadline {
-  if (maxWallMs === undefined) {
-    return { signal: parent, maxWallMs: undefined, expired: () => false, dispose: () => {} };
-  }
-  if (!Number.isSafeInteger(maxWallMs) || maxWallMs <= 0 || maxWallMs > MAX_NODE_TIMEOUT_MS) {
-    throw new ManagedAgentError(
-      "invalid_budget",
-      `budget.perTask.maxWallMs must be a positive safe integer no greater than ${MAX_NODE_TIMEOUT_MS}.`,
-      { value: String(maxWallMs), max: MAX_NODE_TIMEOUT_MS }
-    );
-  }
-  const controller = new AbortController();
-  let didExpire = false;
-  const expire = (): void => {
-    didExpire = true;
-    controller.abort(new Error(`Task exceeded perTask.maxWallMs (${maxWallMs} ms).`));
-  };
-  const createdAtMs = Date.parse(taskCreatedAt);
-  const elapsedMs = Number.isFinite(createdAtMs) ? Math.max(0, Date.now() - createdAtMs) : maxWallMs;
-  const remainingMs = maxWallMs - elapsedMs;
-  const timer = remainingMs > 0 ? setTimeout(expire, remainingMs) : undefined;
-  if (remainingMs <= 0) {
-    expire();
-  }
-  return {
-    signal: parent !== undefined ? AbortSignal.any([parent, controller.signal]) : controller.signal,
-    maxWallMs,
-    expired: () => didExpire,
-    dispose: () => {
-      if (timer !== undefined) clearTimeout(timer);
-    }
-  };
 }
 
 function sleepWithAbort(delayMs: number, signal: AbortSignal | undefined): Promise<void> {
