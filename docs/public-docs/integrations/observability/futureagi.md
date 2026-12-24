@@ -405,9 +405,18 @@ The retry policy and the per-attempt deadline (`packages/core/src/otel-egress-de
 > **Limits.**
 > - Content capture is off by default; opt in with `OMEGA_FI_CAPTURE_CONTENT=true` (redaction is pattern-based, so keep it off for data that must not leave your systems).
 > - The body is JSON over HTTP; there is no gRPC or protobuf transport.
-> - A trace is sent when its run ends. A long workflow under a caller's trace is sent in parts while it runs, each of whole agent runs; its top span comes with the last part. While more than half of the queue is in use, a run still going on can be split too: the cost on its own span then covers only its last part, and the spans of its model calls keep theirs. A run idle for 5 seconds sends the spans that have ended, and Future AGI joins the parts by trace id. A running model or tool call waits for its end; only a flush or the exit flush sends an open span.
+> - A trace is sent when its run ends, or in parts, which Future AGI joins by trace id (see [When a trace is sent in parts](#when-a-trace-is-sent-in-parts)).
 > - Run content is kept beside events only while a Future AGI sink or exporter exists, so an exporter built after a run exports that run without its prompts and tool payloads. An exporter releases each run's content only after exporting the run, so `close()` one you are done with.
 > - CI checks the request against a stand-in endpoint, not Future AGI's service. The live test has not been run (see [Run the live test](#run-the-live-test)).
+
+### When a trace is sent in parts
+
+| Case | What is sent |
+| --- | --- |
+| A long workflow under a caller's trace | Parts of whole agent runs while it runs; its top span comes with the last part |
+| More than half of the queue is in use | A run still going on can be split too: the cost on its own span then covers only its last part, and the spans of its model calls keep theirs |
+| A run idle for 5 seconds | The spans that have ended |
+| A model or tool call that still runs | Waits for its end; only a flush or the exit flush sends an open span |
 
 ## Run the live test
 

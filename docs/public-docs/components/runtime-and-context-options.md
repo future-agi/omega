@@ -2998,6 +2998,10 @@ The options (`packages/core/src/runtime.ts:1443-1489`).
 
 The settings cover the agent's own model turns, including the extra turn after `maxTurns` and the retry after a blank answer. Side calls such as a memory selector or an adversarial verifier keep their own settings. Delegated child runs and nested agent-as-tool runs do not inherit `modelSettings`, the same as `model` and `parallelToolCalls`.
 
+### turnContext
+
+`turnContext` is text the model reads for this run only, such as a setting that changed since the last run. On a route that keeps turn hints with prompt caching on, it stands behind the run's input and stays in the run's transcript, so the system prompt and the vendor's cache of it do not change from run to run. On any other route it ends the system prompt.
+
 ### signal and journal
 
 `signal` cancels the run when the input carries no `signal` of its own; the input's wins, even when it is not aborted at any point. `journal` replaces the runtime's `journal` for this call, with the same fields.

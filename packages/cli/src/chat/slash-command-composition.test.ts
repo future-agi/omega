@@ -37,7 +37,6 @@ import { resolveSlashMenuEnter } from "./tui/slash-menu-enter.js";
 import { computeSlashMenus } from "./tui/slash-menu-state.js";
 import { SLASH_NAMES_AFTER_1_9_0, SLASH_NAMES_THAT_RAN_ANOTHER } from "./tui/slash-newer-commands.js";
 import { adoptSavedTranscript, CHAT_TRANSCRIPT_METADATA_KEY, restoreTranscript } from "./session-controls.js";
-import { SLASH_NAMES_AFTER_1_9_0, SLASH_NAMES_THAT_RAN_ANOTHER } from "./tui/slash-newer-commands.js";
 import { liveChatSessionRef } from "./session-switch.js";
 import { pendingChatRelaunch, takeChatRelaunch } from "./chat-relaunch.js";
 import { createChatHardBudgetController } from "./hard-budget.js";

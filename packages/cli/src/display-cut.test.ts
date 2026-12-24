@@ -2451,10 +2451,10 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ["society/unfinished-parts.ts", "const said = parts.slice(0, SAID_PARTS).map(({ team, part, reason }) => {", "not-display", 1, ["BC-502"]],
 // swarm-worker.ts:145: shortLine cuts text whose known credential values are masked whole first (withoutKnownValues, swarm-worker.ts:128, called at :141 and again at :140 after the folding); a mask that fails withholds the text.
 ["swarm-worker.ts", ").slice(0, chars);", "masked-before-cut", 1, ["BC-492"]],
-// swarm-worker.ts:661: clipTranscript reads the head and an edge of twice the longest known value, then masks it; a value the edge's end cuts lies in that edge, which :663 and :664 never keep.
-["swarm-worker.ts", "const masked = withoutKnownValues(transcript.slice(0, TRANSCRIPT_CHARS + edge));", "masker-internal", 1, ["BC-493"]],
-// swarm-worker.ts:664: cuts `masked`, the text masked at swarm-worker.ts:661.
-["swarm-worker.ts", "return `${masked.slice(0, Math.max(0, end))}\\n[transcript cut at ${TRANSCRIPT_CHARS} characters]`;", "masked-before-cut", 1, ["BC-494"]],
+// swarm-worker.ts:681: maskedHead reads the head and an edge of twice the longest known value, then masks it; a value the edge's end cuts lies in that edge, which :682 never keeps.
+["swarm-worker.ts", "const masked = mask(whole ? text : text.slice(0, chars + edge));", "masker-internal", 1, ["BC-493"]],
+// swarm-worker.ts:682: cuts `masked`, the text masked at swarm-worker.ts:681.
+["swarm-worker.ts", "return { text: whole ? masked : masked.slice(0, Math.max(0, masked.length - edge)), whole };", "masked-before-cut", 1, ["BC-494"]],
 // providers/custom-provider-refs.ts:61: takes the provider's name in front of the first "/" or ":" of what was typed; nothing is shown cut.
 ["providers/custom-provider-refs.ts", "const name = (at < 0 ? raw : raw.slice(0, at)).trim();", "not-display", 1, ["BC-503"]],
 // providers/custom-provider-refs.ts:273: names the first six models and counts them all; slices an array to whole items; no text is cut.
@@ -2476,7 +2476,11 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 // skill-export.ts:65: caps the folder name made from a skill's name at 64 characters; content that looks like a credential is refused before.
 ["skill-export.ts", ".slice(0, 64);", "not-display", 1, ["BC-512"]],
 // skill-export.ts:74: shortens that folder name to make room for a number when two skills would share it.
-["skill-export.ts", "candidate = `${base.slice(0, Math.max(1, 64 - String(suffix).length - 1))}-${suffix++}`;", "not-display", 1, ["BC-513"]]
+["skill-export.ts", "candidate = `${base.slice(0, Math.max(1, 64 - String(suffix).length - 1))}-${suffix++}`;", "not-display", 1, ["BC-513"]],
+// swarm-worker.ts:690: clipTranscript cuts `text`, which maskedHead gave out masked (swarm-worker.ts:681).
+["swarm-worker.ts", "return `${text.slice(0, TRANSCRIPT_CHARS)}\\n[transcript cut at ${TRANSCRIPT_CHARS} characters]`;", "masked-before-cut", 1, ["BC-514"]],
+// own-memory-keys.ts:88: a file name made of half the hash of a path; nothing is shown.
+["own-memory-keys.ts", "`${createHash(\"sha256\").update(realMemoryFile(filePath)).digest(\"hex\").slice(0, 32)}.first`,", "not-display", 1, ["BC-515"]]
 ];
 /** Census sites bound to the helpers, with the helper calls each file holds (cutForDisplay/cutShaped/maskCutText/maskCapturedCut/maskForDisplay/displayText). */
 const HELPER_CALLS: Readonly<Record<string, number>> = {"deploy-agents-output.ts": 1, "bench-repair-artifacts-command.ts": 2, "update/checkout-rollback.ts": 1, "account-command.ts": 2, "bench-readiness-command.ts": 2, "capability-packs-command.ts": 2, "chat-command/run-turn.ts": 1, "chat-plan.ts": 1, "cli-main.ts": 3, "code-worker-case-file-read-model.ts": 1, "code-worker-chat-run-receipt.ts": 1, "code-worker-continuity-next-commands.ts": 1, "code-worker-delegated-session-persistence.ts": 1, "code-worker-interactive-session.ts": 1, "code-worker-mailbox-bridge.ts": 1, "code-worker-patch-capture-persistence.ts": 1, "code-worker-proof-learning-feedback.ts": 1, "code-worker-repl-command.ts": 1, "code-worker-supervisor-answer-response.ts": 1, "code-worker-tool-results.ts": 1, "hub/hub-command.ts": 1, "hub/registry/blocklist.ts": 2, "hub/registry/login.ts": 1, "hub/registry/outdated.ts": 3, "hub/registry/publish.ts": 2, "hub/registry/read.ts": 3, "hub/registry/resolve.ts": 1, "hub/registry/submissions.ts": 2, "plugin-command.ts": 3, "society-run-command.ts": 2, "society/elastic-turn.ts": 3, "society/execution-verifier.ts": 1, "society/fold-tree.ts": 6, "society/society-turn.ts": 3, "web-command.ts": 3, "web-turn-failure.ts": 1,
