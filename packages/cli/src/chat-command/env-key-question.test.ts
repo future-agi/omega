@@ -10,7 +10,6 @@ import {
   readChatModelMemory,
   refuseEnvKey,
   rememberEnvKey,
-  storedChatChoice,
   storedChatChoiceLine,
   withoutProviderKeys,
   withoutRefusedEnvKeys,
@@ -100,15 +99,15 @@ describe("who is asked about a key in the environment", () => {
     expect(await ask(place({ OPENAI_API_KEY: " ", OLLAMA_API_KEY: "local" }))).toBeUndefined();
   });
 
-  it("a yes is remembered for that variable: not asked again, used at a terminal, and never by a script", async () => {
+  it("a yes is remembered for that variable: not asked again, and used where nothing else is named", async () => {
     const at = place();
     expect(rememberEnvKey(at.env, "OPENAI_API_KEY")).toBe(true);
     expect(await ask(at)).toBeUndefined();
     expect(storedChatChoiceLine((await personChatChoice([], at.env))!, "gpt")).toBe(
       "Using OpenAI (gpt) with the key in OPENAI_API_KEY.",
     );
-    expect(await storedChatChoice([], at.env)).toBeUndefined();
     expect(await personChatChoice(["--backend", "echo"], at.env)).toBeUndefined();
+    expect(await personChatChoice(["--backend=--groq"], at.env)).toBeUndefined();
     const other = {
       ...at,
       env: { ...at.env, OPENAI_API_KEY: undefined, GROQ_API_KEY: "fake-groq" },

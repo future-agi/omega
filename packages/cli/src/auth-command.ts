@@ -1214,9 +1214,11 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
     } catch (error) {
       storeErrors.push(formatStoreError("update", "auth store backup", `${resolveGatewayAuthPath(env)}.bak`, error));
     }
+    const yes = takeBackEnvKeys(env);
+    if (yes.error !== undefined) storeErrors.push(yes.error);
     const scrubbedUpgradeBackups = [...new Set([backupsHome(store, env), connectHomeDir(env)])].reduce((sum, home) => sum + scrubConnectBackups(home), 0);
     const revokedRemote = removedGateway ? gatewayRemoteRevoked : oauthRevokedAny;
-    const removedLocal = removedVendors.length > 0 || scrubbedUpgradeBackups > 0;
+    const removedLocal = removedVendors.length > 0 || scrubbedUpgradeBackups > 0 || yes.line !== undefined;
     if (json) {
       if (storeErrors.length > 0) {
         writeJson({
@@ -1254,6 +1256,7 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
     } else if (scrubbedUpgradeBackups > 0 && storeErrors.length === 0) {
       writeOut(io, "Removed stored credentials from upgrade backups.\n");
     }
+    if (yes.line !== undefined) writeOut(io, `${yes.line}\n`);
     if (removedGateway && !gatewayRemoteRevoked) {
       writeErr(
         io,
@@ -1266,7 +1269,7 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
       }
       return 1;
     }
-    if (removedVendors.length === 0 && scrubbedUpgradeBackups === 0) {
+    if (!removedLocal) {
       writeOut(io, "No stored credentials; nothing removed.\n");
     }
     return 0;
@@ -1606,6 +1609,8 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
       storeErrors.push(formatStoreError("update", "auth store backup", `${resolveGatewayAuthPath(env)}.bak`, error));
     }
   }
+  const yes = takeBackEnvKeys(env, vendor);
+  if (yes.error !== undefined) storeErrors.push(yes.error);
   const removedAny = removedFromConnect || removedProviderAccounts > 0 || removedFromKeyring;
   if (removedAny) {
     // Repair global default backend in config.json if it pointed at the removed vendor so other projects stay usable.
@@ -1634,6 +1639,7 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
       }
     }
   }
+  if (!json && yes.line !== undefined) writeOut(io, `${yes.line}\n`);
   if (storeErrors.length > 0) {
     if (json) {
       writeJson({
@@ -1653,7 +1659,7 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
     return 1;
   }
   const scrubbedBackups = scrubConnectBackups(backupsHome(store, env), vendor);
-  const removedLocal = removedAny || scrubbedBackups > 0;
+  const removedLocal = removedAny || scrubbedBackups > 0 || yes.line !== undefined;
   if (json) {
     if (removedLocal) {
       writeJson({
@@ -2894,4 +2900,5 @@ function backupsHome(store: OmegaConnectStore, env: NodeJS.ProcessEnv): string {
 }
 import { keyStoreFor, keyStores, noteSavedProfileHome, savedKeyStore, savedProfileHomes } from "./chat/key-stores.js";
 import { holdsKeyFor } from "./chat/key-homes.js";
+import { takeBackEnvKeys } from "./chat/unnamed-model.js";
 import { defaultAtStart } from "./chat/start-default-model.js";

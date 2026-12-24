@@ -457,7 +457,9 @@ A model the server does not have, a server with no models and a server that does
 
 A provider you signed in to, or whose key you saved with `omega login`, answers a plain `omega chat` in the full screen, with `--no-tui`, from piped input, with a prompt argument and with `--json`. The chat's first line says which, for example `Using OpenAI (gpt-6.2-sol) with your saved key.` A script reads that line on stderr. With several saved providers it is the one you used last, else the first in the order `omega setup` lists them, and the line says how to change it. `--backend`, `--model` and a backend saved in the chat config come first, and `--backend echo` stays offline.
 
-A key that is only in the environment is not a choice, because it costs money on a provider you did not pick. At a terminal the chat asks once: `Found OPENAI_API_KEY. Use OpenAI (gpt-6.2-sol)? Enter yes, Esc no`. Enter uses it and remembers the variable's name, so later chats at a terminal do not ask. Esc opens setup, and the variable is not asked about again. `--no-onboarding` asks nothing. A script, piped input, a prompt argument, `--json` and a CI run are never asked and do not use the key: name it with `--backend openai`.
+A key that is only in the environment is not a choice, because it costs money on a provider you did not pick. At a terminal the chat asks once: `Found OPENAI_API_KEY. Use OpenAI (gpt-6.2-sol)? Enter yes, Esc no`. Enter uses it and remembers the variable's name, so later chats do not ask. Esc opens setup, and the variable is not asked about again. `--no-onboarding` asks nothing.
+
+A script, piped input, a prompt argument, `--json` and a CI run are never asked. With your yes in the same Omega home they use the key like a saved provider, and a line on stderr says so. `--backend`, `--model`, a backend in the chat config and a saved sign-in or key come first. Without a yes they do not use the key: name it with `--backend openai`. `omega logout openai`, and `/logout openai` in the full screen, take the yes back, and the next chat at a terminal asks again.
 
 ### When no model is in use
 

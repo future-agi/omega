@@ -3739,6 +3739,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           }
         }
 
+        const yes = (plan.requestedAll ? [undefined] : plan.vendorsToRemove).map((vendor) => takeBackEnvKeys(env ?? process.env, vendor));
+        storeErrors.push(...yes.flatMap(({ error }) => error ?? []));
+        const yesSuffix = yes.flatMap(({ line }) => line ?? []).map((line) => ` ${line}`).join("");
         if (removedNotes.length === 0 && storeErrors.length === 0) {
           dispatch({
             type: "system",
@@ -3757,7 +3760,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           : "";
         if (storeErrors.length > 0) {
           const header = removedNotes.length > 0
-            ? `⚠ Partial sign-out — removed ${removedNotes.join(" and ")} from disk, but some credential stores could not be read or updated.${withKeyHome("deleted", plan.homes, removedVendors)}${sessionSuffix}${remoteWarningSuffix}`
+            ? `⚠ Partial sign-out — removed ${removedNotes.join(" and ")} from disk, but some credential stores could not be read or updated.${withKeyHome("deleted", plan.homes, removedVendors)}${yesSuffix}${sessionSuffix}${remoteWarningSuffix}`
             : "⚠ Sign-out could not complete — some credential stores could not be read or updated.";
           dispatch({
             type: "system",
@@ -3767,7 +3770,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
         dispatch({
           type: "system",
-          text: `✓ Signed out — removed ${removedNotes.join(" and ")} from disk.${withKeyHome("deleted", plan.homes, removedVendors)}${sessionSuffix}${remoteWarningSuffix}`
+          text: `✓ Signed out — removed ${removedNotes.join(" and ")} from disk.${withKeyHome("deleted", plan.homes, removedVendors)}${yesSuffix}${sessionSuffix}${remoteWarningSuffix}`
         });
       })();
     },
@@ -5216,12 +5219,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               return;
             }
             const left = resolvedVendor === undefined ? undefined : keyLeftNote([resolvedVendor], chatKeyHomes, homes);
+            const yes = resolvedVendor !== undefined || requestedAll ? takeBackEnvKeys(env ?? process.env, resolvedVendor) : {};
+            const taken = yes.error ?? yes.line;
             const inUse = resolvedVendor !== undefined ? await controller.invalidateCredentials?.([resolvedVendor]).catch(() => undefined) : undefined;
             dispatch({
               type: "system",
               text: resolvedVendor !== undefined
-                ? `No stored credential found for "${safeTuiText(resolvedVendor)}".${inUse?.note !== undefined ? ` ${inUse.note}` : ""}${left !== undefined ? ` ${left}` : ""}`
-                : "Not logged in to any stored provider or Future AGI AI Gateway. Use /login to sign in."
+                ? `No stored credential found for "${safeTuiText(resolvedVendor)}".${taken !== undefined ? ` ${taken}` : ""}${inUse?.note !== undefined ? ` ${inUse.note}` : ""}${left !== undefined ? ` ${left}` : ""}`
+                : taken ?? "Not logged in to any stored provider or Future AGI AI Gateway. Use /login to sign in."
             });
             return;
           }
@@ -7310,7 +7315,7 @@ import { foundLoginRefusal } from "./found-login-rows.js";
 import { useFoundLogins } from "./use-found-logins.js";
 
 // Imported last (imports are hoisted) so the lines above keep their numbers.
-import { optionsWithoutRefusedKeys, withoutRefusedEnvKeys } from "../unnamed-model.js";
+import { optionsWithoutRefusedKeys, takeBackEnvKeys, withoutRefusedEnvKeys } from "../unnamed-model.js";
 import { listedInBrokenRegistryFile } from "../../connect/model-registry-problem.js"; // appended so no line above moves
 import { shadowedProviderInUse } from "../../connect/custom-provider-name.js"; // appended for the same reason
 import { keyHomeNote, keyHomeOf, keyHomes, keyLeftNote, signOutHomes } from "../key-homes.js";

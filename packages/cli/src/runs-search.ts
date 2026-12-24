@@ -203,12 +203,12 @@ function safePlan(plan: SearchPlan): SearchPlan {
 /** One configured, non-streaming call plans the query; only agent names leave the snapshot. */
 async function aiSearch(options: ReturnType<typeof parse>, out: (value: string) => void): Promise<number> {
   try {
-    const [{ resolveChatBackend }, { augmentArgsWithConfig, loadChatConfig }, { resolvedModelRefusal }, { storedChatChoice }] = await Promise.all([
+    const [{ resolveChatBackend }, { augmentArgsWithConfig, loadChatConfig }, { resolvedModelRefusal }, { envKeyChoiceRefusal, personChatChoice }] = await Promise.all([
       import("./chat/backend-resolution.js"), import("./chat/config.js"), import("./model-policy.js"), import("./chat/unnamed-model.js")
     ]);
     const env = process.env;
     const config = loadChatConfig(process.cwd(), env);
-    const saved = augmentArgsWithConfig([], config, env), choice = await storedChatChoice(saved, env);
+    const saved = augmentArgsWithConfig([], config, env), choice = await personChatChoice(saved, env), forbidden = envKeyChoiceRefusal(choice, env); if (forbidden !== undefined) { out(`${forbidden}\n`); return 2; }
     const backend = await resolveChatBackend({ env }, choice === undefined ? saved : [...saved, "--backend", choice.vendor], { config });
     if (!backend.ok || (Object.hasOwn(backend, "keylessFallback") && ownField(backend, "keylessFallback") === true)) {
       // Standard setup lead (setup-command.ts), with a shell command rather than chat's /login instruction.

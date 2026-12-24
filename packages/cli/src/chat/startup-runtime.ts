@@ -432,7 +432,7 @@ export async function resolveChatStartupRuntime(
   };
   const configLoad = loadChatConfigWithDiagnostics(workspaceRoot, profileResolution.env);
   const config = configLoad.config;
-  const cfgArgs = augmentArgsWithConfig(args, config, profileResolution.env); const storedChoice = io.provider === undefined ? await (personAtTerminal(sessionIo, json) ? personChatChoice : storedChatChoice)(cfgArgs, profileResolution.env) : undefined; if (storedChoice !== undefined) cfgArgs.push("--backend", storedChoice.vendor); // a saved provider answers without a flag
+  const cfgArgs = augmentArgsWithConfig(args, config, profileResolution.env); const storedChoice = io.provider === undefined ? await personChatChoice(cfgArgs, profileResolution.env) : undefined; if (storedChoice !== undefined) cfgArgs.push("--backend", storedChoice.vendor); // a saved provider answers without a flag
   const rich = !hasFlag(cfgArgs, "--plain") && isRichChatMode(sessionIo, json);
   const usingReadline = sessionIo.stdin === undefined && Boolean(process.stdin.isTTY);
   const backend = await resolveChatBackend(sessionIo, cfgArgs, { config, chatTurns: true, ...(options.keylessScriptRefusal === true ? { keylessScriptRefusal: true } : {}), ...(options.onNotice !== undefined ? { onNotice: options.onNotice } : {}) });
@@ -776,7 +776,7 @@ function addedProviderModelCard(model: string, added: NonNullable<ReturnType<typ
     ]
   };
 }
-import { personAtTerminal, personChatChoice, refusedKeyInUseLine, storedChatChoice, storedChatChoiceLine } from "./unnamed-model.js";
+import { personChatChoice, refusedKeyInUseLine, storedChatChoiceLine } from "./unnamed-model.js";
 
 /**
  * The launch chose the profile of this chat (`io.profile`), and its provider and home with it. A trust answer given

@@ -201,5 +201,5 @@ export const CHAT_MODEL_CHOICE_HELP: readonly string[] = [
   "saved, with several the one used last. Otherwise the offline echo model answers; each reply says so and names the",
   "provider you added, if any. A message given as an argument, and --json, are refused with the same names instead.",
   "An API key in the environment never picks a backend by itself: with only OPENAI_API_KEY set, the chat asks once at a",
-  `terminal and remembers a yes; a script stays on echo until --backend openai. ${localServerNote()}.`
+  `terminal. After a yes all chats use it; else scripts need --backend openai. ${localServerNote()}.`
 ];
