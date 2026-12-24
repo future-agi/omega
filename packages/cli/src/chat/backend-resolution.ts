@@ -33,6 +33,7 @@ import {
 } from "./vertex-backend.js";
 import { resolveVertexServiceAccount } from "../connect/vertex-service-account.js";
 import type { ChatConfig } from "./config.js";
+import { userModelForBackend } from "./config-model-choice.js";
 import { defaultModelNotice, gatewayDefaultModelNotice } from "./default-model-notice.js"; import { resolveDefaultConnectBackend, resolveGatewayDefault } from "./previous-default-model.js";
 import type { ChatCommandIo } from "./types.js";
 import { hasFlag, valueAfter } from "./utils.js";
@@ -48,6 +49,8 @@ export type ChatBackendResolution =
       readonly resolvedCredentialVendor?: string; /** The home where its saved key was looked for (key-homes.ts). */ readonly credentialHome?: string; /** Set when `--model <provider>/<model>` named the route: a rebuild in this session names it again. */ readonly modelRoute?: ChatModelRoute; readonly loginMethod?: ManagedLoginMethod;
       /** Set when NO backend was requested anywhere (flag/config) and chat fell back to the offline echo provider. */
       readonly keylessFallback?: true;
+      /** `model` is one Omega chose in place of the one in the settings, which the model rules don't permit. */
+      readonly savedModelReplaced?: true;
     }
   | { readonly ok: false; readonly message: string };
 
@@ -485,10 +488,13 @@ export async function resolveChatBackend(
       env: io.env ?? process.env,
       cwd: io.workspace ?? process.cwd(),
       totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env),
-      ...(requestedModel !== undefined ? { model: requestedModel } : {})
+      ...(requestedModel !== undefined ? { model: requestedModel } : {}),
+      // The settings' model comes as `--model` too. Nobody typed that one, so model rules can replace it.
+      ...(requestedModel !== undefined && [options?.config?.model, options?.config && userModelForBackend(options.config, backend)].includes(requestedModel) ? { savedModel: true } : {})
     });
+    if (resolution.ok && resolution.notice !== undefined) (options?.onNotice ?? writeStderrNotice)(resolution.notice);
     return resolution.ok
-      ? { ok: true, provider: resolution.provider, model: resolution.model }
+      ? { ok: true, provider: resolution.provider, model: resolution.model, ...(resolution.notice !== undefined ? { savedModelReplaced: true } : {}) }
       : { ok: false, message: resolution.reason };
   }
   if (backendId === "echo") {

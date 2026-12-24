@@ -225,4 +225,71 @@ describe("which models a rule of the admin's model policy is about", () => {
     }
     expect(allowed("allowlist", full, full, "claude-code")).toBe(true);
   });
+
+  it("reads the short names of Claude Code's models under the denylist rules", () => {
+    const full = canonicalizeModelAlias("anthropic", "sonnet");
+    const rules = [`anthropic/${full}`, `anthropic:${full}`, full, `claude-code/${full}`];
+    const names = ["anthropic/sonnet", "Anthropic/Sonnet", "anthropic:sonnet"];
+    for (const rule of [...rules, "anthropic/*", "sonnet", "claude-code/sonnet"]) {
+      expect(allowed("denylist", rule, "sonnet", "claude-code"), rule).toBe(false);
+      for (const name of [...names, "claude-code/anthropic/sonnet"])
+        expect(allowed("denylist", rule, name, "claude-code"), `${name} ${rule}`).toBe(false);
+    }
+    expect(allowed("denylist", `claude-code/${full}`, `anthropic/${full}`, "claude-code")).toBe(
+      false,
+    );
+    const others = [canonicalizeModelAlias("anthropic", "opus"), "anthropic/opus", "openai/*"];
+    for (const rule of [...others, "openai/sonnet"])
+      for (const name of names)
+        expect(allowed("denylist", rule, name, "claude-code"), `${name} ${rule}`).toBe(true);
+    // An allowlist rule permits what it did before.
+    for (const name of names)
+      for (const rule of [...rules, "sonnet"])
+        expect(allowed("allowlist", rule, name, "claude-code"), `${name} ${rule}`).toBe(false);
+    expect(allowed("allowlist", "anthropic/*", "anthropic/sonnet", "claude-code")).toBe(true);
+  });
+
+  it("reads a context size in the name of a Claude Code model under the denylist rules", () => {
+    const full = canonicalizeModelAlias("anthropic", "sonnet");
+    for (const name of ["sonnet[1m]", "Sonnet[1M]", "anthropic/sonnet[1m]", `${full}[1m]`]) {
+      for (const rule of [full, `anthropic/${full}`, `claude-code/${full}`])
+        expect(allowed("denylist", rule, name, "claude-code"), `${name} ${rule}`).toBe(false);
+      expect(allowed("denylist", "claude-opus-*", name, "claude-code"), name).toBe(true);
+      expect(allowed("allowlist", "*", name, "claude-code"), name).toBe(true);
+    }
+  });
+
+  it("refuses a name whose model Claude Code picks itself when a denylist rule can be about that model", () => {
+    for (const name of ["best", "Default", "opusplan", "best[1m]", "claude-code/best"]) {
+      for (const rule of ["claude-sonnet-5-6", "anthropic:*", "opus", "*-5-6", "claude*"])
+        expect(allowed("denylist", rule, name, "claude-code"), `${name} ${rule}`).toBe(false);
+      for (const rule of ["openai/*", "gpt-*", "openrouter:*"])
+        expect(allowed("denylist", rule, name, "claude-code"), `${name} ${rule}`).toBe(true);
+      expect(allowed("denylist", "claude-sonnet-5-6", name, "openrouter"), name).toBe(true);
+      expect(allowed("allowlist", "*", name, "claude-code"), name).toBe(true);
+    }
+    const models = { denylist: ["claude-sonnet-5-6"] };
+    expect(checkManagedModelPolicy({ models }, "best", "claude-code")).toEqual({
+      allowed: false,
+      reason: expect.stringMatching(/Claude Code picks the model itself.*such as "claude-/u),
+    });
+  });
+
+  const cloudIds = ["us.anthropic.claude-opus-5-6-v1:0", "anthropic.claude-opus-5-6", "anthropic.claude-opus-5-6-v1:0[1m]", "claude-opus-5-6@20260801"];
+  it("reads the Bedrock and Vertex AI ids of Claude Code's models under the allowlist rules", () => {
+    for (const id of cloudIds) {
+      for (const rule of ["claude-*", "claude-opus-5-6", "*"]) expect(allowed("allowlist", rule, id, "claude-code"), `${id} ${rule}`).toBe(true);
+      for (const rule of ["claude-sonnet-*", "claude-opus-5-5", "openai/*"]) expect(allowed("allowlist", rule, id, "claude-code"), `${id} ${rule}`).toBe(false);
+    }
+    // Names that say nothing about the model.
+    for (const id of ["my-opus", "arn:aws:bedrock:us-east-1:1:inference-profile/x", "us.other.claude-opus-5-6"])
+      expect(allowed("allowlist", "claude-*", id, "claude-code"), id).toBe(false);
+  });
+
+  it("reads the Bedrock and Vertex AI ids of Claude Code's models under the denylist rules", () => {
+    for (const id of cloudIds) {
+      for (const rule of ["claude-*", "claude-opus-5-6", "anthropic/claude-opus-5-6"]) expect(allowed("denylist", rule, id, "claude-code"), `${id} ${rule}`).toBe(false);
+      for (const rule of ["claude-sonnet-*", "claude-opus-5-5", "openai/*"]) expect(allowed("denylist", rule, id, "claude-code"), `${id} ${rule}`).toBe(true);
+    }
+  });
 });

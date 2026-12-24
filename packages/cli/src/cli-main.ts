@@ -6253,7 +6253,7 @@ async function swarmWorker(
 ): Promise<number> {
   const hub = createSwarmHubClient(swarmTargetFromArgs(args, hubUrl));
   // A model the managed policy refuses stops the worker here, before it takes a member it could only fail.
-  if (hasFlag(args, "--code-worker")) await swarmCodeWorkerModel(args);
+  if (hasFlag(args, "--code-worker")) await swarmCodeWorkerModel(args, (line) => { process.stderr.write(`omega worker: ${line}\n`); });
   const specPath = valueAfter(args, "--spec");
   const spec = specPath === undefined ? undefined : parseAgentSpec(JSON.parse(await readFile(specPath, "utf8")));
   const runMember: SwarmMemberRunner = hasFlag(args, "--fake-executor")
@@ -6333,9 +6333,9 @@ async function runSwarmFakeMember(
 }
 
 /** The model `omega worker --swarm --code-worker` starts Claude Code on, checked against the managed model policy. */
-async function swarmCodeWorkerModel(args: string[]): Promise<string | undefined> {
+async function swarmCodeWorkerModel(args: string[], notice?: (line: string) => void): Promise<string | undefined> {
   const { permittedClaudeCodeModel } = await import("./code-worker-claude-code-route.js");
-  return permittedClaudeCodeModel(valueAfter(args, "--model"), process.env);
+  return permittedClaudeCodeModel(valueAfter(args, "--model"), process.env, notice);
 }
 
 async function runSwarmCodeWorkerMember(
@@ -6348,16 +6348,18 @@ async function runSwarmCodeWorkerMember(
   report({ toolName: "claude-code", lastLine: "Claude Code started" });
   const maxTurns = optionalInt(args, "--max-turns");
   const model = await swarmCodeWorkerModel(args);
+  const { permittedClaudeCodeEnv, withCheckedModelNote } = await import("./code-worker-claude-code-route.js");
   // The hub chooses the task, never the directory or the permission mode: both stay this worker's own.
   const run = await runClaudeCodeWorker({
     binary: lookup.path,
     task: swarmMemberInput(lease, takeSteers()),
     cwd: process.cwd(),
+    env: permittedClaudeCodeEnv(model, process.env),
     signal,
     ...(model !== undefined ? { model } : {}),
     ...(maxTurns !== undefined ? { maxTurns } : {})
   });
-  if (!run.ok) throw new Error(run.reason ?? `Claude Code ended ${run.status}.`);
+  if (!run.ok) throw new Error(withCheckedModelNote(run, valueAfter(args, "--model"), model).reason ?? `Claude Code ended ${run.status}.`);
   const text = run.result?.result ?? "";
   report({ lastLine: text });
   return { output: text, transcript: JSON.stringify(run) };
