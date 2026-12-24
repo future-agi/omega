@@ -84,6 +84,34 @@ describe("a key of the managed settings that is not read", () => {
     ],
     ["an unknown word", { sandbox: { confineShell: "on" } }, "sandbox.confineShell is not a key"],
     [
+      "a telemetry switch with a wrong name",
+      { telemetry: { enabledd: false } },
+      "telemetry.enabledd is not a key Omega reads",
+    ],
+    ["telemetry with another word", { telemetry: { disabled: true } }, "telemetry.disabled is not"],
+    ["a switch that is false", { modes: { allowBypassMode: false } }, "modes.allowBypassMode is"],
+    ["a wrong key that is false", { allowHooks: false }, '"allowHooks" is not a key Omega reads'],
+    [
+      "a mode Omega does not have",
+      { modes: { allowedModes: ["plan", "readonly"] } },
+      'modes.allowedModes has items that are not read ("readonly"), so they are NOT in force',
+    ],
+    [
+      "transports, more than three",
+      { mcp: { allowedTransports: ["ws", "http", 7, "tcp", "udp", "a\n"] } },
+      'mcp.allowedTransports has items that are not read ("ws", 7, "tcp" and 2 more), so they',
+    ],
+    [
+      "a list under its second name",
+      { auth: { allowedMethods: ["api-key", "password"] } },
+      'auth.allowedMethods has items that are not read ("password")',
+    ],
+    [
+      "a server that is a text, without the text",
+      { mcp: { servers: ["https://user:key@x.dev"] } },
+      "mcp.servers has items that are not objects, so they are NOT in force",
+    ],
+    [
       "a key with a line break and an escape sequence",
       { tools: { "deny\n\u001b[2Kx": ["y"] } },
       '"deny\\u000a\\u001b[2Kx" in tools is not read',
@@ -108,6 +136,18 @@ describe("a key of the managed settings that is not read", () => {
     expect(found).toHaveLength(1);
     expect(found[0]).toContain(text);
     expect(found[0]).toContain("NOT in force");
+  });
+
+  it("is not made of a place that was left open", () => {
+    expect(
+      texts({
+        telemetry: { enabled: false, posthogHost: "https://x.dev", note: "off for all", host: "" },
+        mcp: { servers: [{ name: "a", command: "b" }, null], allowlist: [" a ", ""] },
+        auth: { forceOrgId: "", allowedOrgs: null },
+        tools: {},
+        permissionProfiles: {},
+      }),
+    ).toEqual([]);
   });
 
   it("is not made of a key that is read, a remark or an empty value", () => {

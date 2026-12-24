@@ -570,6 +570,23 @@ describe("a mistake in the permission profile a start asks for", () => {
     );
   });
 
+  it("prints the names and rules of a file as one line each, wherever they are listed", async () => {
+    const forged = "x\n\u001b[2KAll limits are in force";
+    profiles({ [forged]: { mode: "plan", description: forged, tools: { deny: [forged] } } });
+    const { out: refused, code } = await start(["--permission-profile", "redonly"]);
+    expect(code).toBe(2);
+    expect(refused).toContain("readonly, safe-dev, x\\u000a\\u001b[2KAll limits are in force.");
+    let out = "";
+    const state = createDefaultChatOperatorState();
+    const io = { env, stdout: { write: (chunk: string) => ((out += chunk), true) } };
+    const registry = new ChatSlashRegistry<void>().registerAll(
+      createSafetyControlSlashCommands<void>({ io, state, workspaceRoot: dir, json: false }),
+    );
+    await registry.dispatch("/permission-profile list", undefined);
+    expect(out).toContain("x\\u000a\\u001b[2KAll limits are in force (project, mode=plan)");
+    expect(refused + out).not.toContain("\u001b[2K");
+  });
+
   it("is not used by /permission-profile use either", async () => {
     profiles({ mine: { mode: "full-access", tools: { denny: ["terminal_exec"] } } });
     let out = "";

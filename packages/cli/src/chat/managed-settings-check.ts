@@ -8,11 +8,11 @@ import type { LoadedManagedSettings, ManagedSettingsSource } from "./managed-set
 import {
   checkEntry,
   checkTools,
-  isEmpty,
   isFields,
   isLostRule,
   isRemark,
   listFor,
+  quotedValue,
   type Mistakes,
 } from "./permission-profile-check.js";
 import { printableLine } from "./terminal-text-sanitizer.js";
@@ -33,13 +33,38 @@ const notInForce = (text: string): string =>
 const inForceTexts = (found: Mistakes): string[] =>
   [...found.lost, ...found.noEffect].map(notInForce);
 
+type Fields = Record<string, unknown>;
+
+/** A place that was left open. `false` is a setting: `"enabledd": false` leaves on what it was to turn off. */
+const isLeftOpen = (value: unknown): boolean =>
+  value === undefined || value === null || (typeof value === "string" && value.trim() === "");
+
 /** The keys of `written` that the parser did not take over into `read`. */
-function droppedKeys(written: object, read: object): string[] {
+function droppedKeys(written: Fields, read: object): string[] {
   return Object.keys(written).filter((key) => {
-    const value = ownField(written as Record<string, unknown>, key);
     const name = ownField(FIRST_NAMES, key) ?? key;
-    return !isEmpty(value) && !isRemark(key) && !Object.hasOwn(read, name);
+    return !isLeftOpen(ownField(written, key)) && !isRemark(key) && !Object.hasOwn(read, name);
   });
+}
+
+/** The items of the list `key` that the parser left out. The rest of the list is in force. */
+function droppedItems(written: Fields, read: object, key: string): readonly unknown[] {
+  const items = ownField(written, key);
+  const kept = ownField(read as Fields, ownField(FIRST_NAMES, key) ?? key);
+  if (!Array.isArray(items) || !Array.isArray(kept)) return [];
+  const known: readonly unknown[] = kept;
+  return items.filter(
+    (item: unknown) =>
+      !isLeftOpen(item) && !known.includes(typeof item === "string" ? item.trim() : item),
+  );
+}
+
+/** What is said of items that were left out. The text of a server may hold a key, so it is not quoted. */
+function droppedItemsText(name: string, items: readonly unknown[]): string {
+  if (name === "mcp.servers")
+    return "mcp.servers has items that are not objects, so they are NOT in force";
+  const more = items.length > 3 ? ` and ${items.length - 3} more` : "";
+  return `${name} has items that are not read (${items.slice(0, 3).map(quotedValue).join(", ")}${more}), so they are NOT in force`;
 }
 
 function unreadKeys({ written, settings }: ManagedSettingsSource): string[] {
@@ -66,10 +91,15 @@ function unreadKeys({ written, settings }: ManagedSettingsSource): string[] {
       ),
     );
   }
-  for (const block of ["mcp", "auth", "models", "modes", "sandbox"] as const) {
+  for (const block of ["telemetry", "mcp", "auth", "models", "modes", "sandbox"] as const) {
     const value = ownField(written, block);
     if (!isFields(value)) continue;
-    for (const key of droppedKeys(value, settings[block] ?? {})) {
+    const read = ownField(settings, block) ?? {};
+    for (const key of Object.keys(value)) {
+      const items = droppedItems(value, read, key);
+      if (items.length > 0) texts.push(droppedItemsText(`${block}.${key}`, items));
+    }
+    for (const key of droppedKeys(value, read)) {
       // The parser has its own words for this one.
       if (block === "sandbox" && key === "network") continue;
       texts.push(

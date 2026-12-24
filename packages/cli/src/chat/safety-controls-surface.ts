@@ -16,7 +16,7 @@ import {
 } from "./operator-state.js";
 import { checkManagedModePolicy, loadManagedSettings } from "./managed-settings.js";
 import { getTelemetryClient } from "../telemetry/index.js";
-import { profileCheckTexts } from "./permission-profile-check.js"; import { listPermissionProfiles, resolvePermissionProfile } from "./permission-profiles.js";
+import { profileCheckTexts } from "./permission-profile-check.js"; import { printableLine } from "./terminal-text-sanitizer.js"; import { listPermissionProfiles, resolvePermissionProfile } from "./permission-profiles.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js"; import { printableName } from "./directory-trust-preview.js";
 import {
@@ -690,7 +690,7 @@ function runPermissionProfileCommand(input: SafetyControlSlashCommandInput, line
       lines.push(`  ${marker} ${profile.name} (${profile.source}, mode=${profile.mode})${lock}${desc}`);
     }
     lines.push("Use `/permission-profile use <name>` to switch or `/permission-profile show <name>` to inspect rules.");
-    writeOut(input.io, `${lines.join("\n")}\n`);
+    writeOut(input.io, `${lines.map(printableLine).join("\n")}\n`);
     return;
   }
 
@@ -728,7 +728,7 @@ function runPermissionProfileCommand(input: SafetyControlSlashCommandInput, line
       ...(p.tools?.ask?.length ? [`  toolAsk: ${p.tools?.ask.join(", ")}`] : []),
       ...(p.tools?.deny?.length ? [`  toolDeny: ${p.tools?.deny.join(", ")}`] : [])
     ];
-    writeOut(input.io, `${lines.join("\n")}\n`);
+    writeOut(input.io, `${lines.map(printableLine).join("\n")}\n`);
     return;
   }
 

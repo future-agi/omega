@@ -31,7 +31,7 @@ User config (`~/.omega/config.json`), project config (`.omega/chat.config.json`)
 
 ## Managed settings reference
 
-Every supported top-level key in `managed-settings.json`. A key that is not in this table, or that has a value of another type, is not in force. A chat then starts with the other settings and says so in one line for each such key, and `omega doctor` lists them with the file they are in.
+Every supported top-level key in `managed-settings.json`. A key that is not in this table, or that has a value of another type, is not in force. A chat then starts with the other settings and says so in one line for each such key, and `omega doctor` lists them with the file they are in. A list with items Omega does not know gets a line too, and its other items stay in force.
 
 | Key | Type | Effect |
 | --- | --- | --- |
