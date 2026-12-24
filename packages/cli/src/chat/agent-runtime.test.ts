@@ -520,6 +520,24 @@ describe("chat agent runtime helpers", () => {
     }
   });
 
+  it("finds the earlier name of a renamed folder also after a first start with another --project", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-renamed-project-"));
+    const env = { HOME: path.join(root, "home") };
+    const [before, after] = [path.join(root, "before"), path.join(root, "after")];
+    try {
+      mkdirSync(before);
+      await saveSession(before, "before", env);
+      renameSync(before, after);
+      expect(readProjectId(["--project", "other"], after)).toBe("other");
+      expect(readdirSync(path.join(after, ".omega"))).not.toContain("workspace-id");
+      expect(resolveProjectId(["--project", "other"], after)).toBe("other");
+      await saveSession(after, "other", env);
+      expect(resolveProjectId([], after)).toBe("before");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("does not take a project name from the oldest session file, which names no folder", () => {
     const root = mkdtempSync(path.join(tmpdir(), "omega-oldest-store-"));
     try {

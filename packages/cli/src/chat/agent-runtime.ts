@@ -1084,9 +1084,6 @@ export function readProjectId(args: readonly string[], workspaceRoot: string): s
 
 function projectIdOf(args: readonly string[], workspaceRoot: string, save: boolean): string {
   const override = valueAfter(args, "--project") ?? valueAfter(args, "--workspace-id");
-  if (override !== undefined && override.length > 0) {
-    return override;
-  }
   const resolvedRoot = path.resolve(workspaceRoot);
   const base = path.basename(resolvedRoot) || "default-project";
   // Workspace-local stores are already isolated by directory. Persisting the historical basename
@@ -1094,6 +1091,11 @@ function projectIdOf(args: readonly string[], workspaceRoot: string, save: boole
   // Shared store overrides need a collision-safe, stable identity for same-named workspaces.
   const sharedStore = valueAfter(args, "--memory-store") !== undefined ||
     valueAfter(args, "--session-store") !== undefined;
+  if (override !== undefined && override.length > 0) {
+    // The folder's own id is saved first: sessions of another project would hide an earlier name of the folder.
+    if (save && !sharedStore) resolveWorkspaceId(resolvedRoot, base, true);
+    return override;
+  }
   if (!sharedStore) {
     return resolveWorkspaceId(resolvedRoot, base, save);
   }
