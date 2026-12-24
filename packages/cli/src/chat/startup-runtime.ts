@@ -438,16 +438,16 @@ export function chatWorkspaceRoot(args: readonly string[], io: Pick<ChatCommandI
 
 export async function resolveChatStartupRuntime(
   args: readonly string[],
-  io: ChatCommandIo, options: { readonly keylessScriptRefusal?: boolean } = {} // only chat-command's entry, never the TUI
+  io: ChatCommandIo, options: { readonly keylessScriptRefusal?: boolean; readonly onNotice?: (line: string) => void } = {} // keylessScriptRefusal: only chat-command's entry, never the TUI; onNotice: an interactive chat
 ): Promise<ChatStartupRuntimeResolution> {
   const json = hasFlag(args, "--json");
   const workspaceRoot = chatWorkspaceRoot(args, io);
   const configLoad = loadChatConfigWithDiagnostics(workspaceRoot, io.env);
   const config = configLoad.config;
-  const cfgArgs = augmentArgsWithConfig(args, config); const storedChoice = io.provider === undefined ? await storedChatChoice(cfgArgs, io.env ?? process.env) : undefined; if (storedChoice !== undefined) cfgArgs.push("--backend", storedChoice.vendor); // a saved provider answers without a flag
+  const cfgArgs = augmentArgsWithConfig(args, config); const storedChoice = io.provider === undefined ? await (personAtTerminal(io, json) ? personChatChoice : storedChatChoice)(cfgArgs, io.env ?? process.env) : undefined; if (storedChoice !== undefined) cfgArgs.push("--backend", storedChoice.vendor); // a saved provider answers without a flag
   const rich = !hasFlag(cfgArgs, "--plain") && isRichChatMode(io, json);
   const usingReadline = io.stdin === undefined && Boolean(process.stdin.isTTY);
-  const backend = await resolveChatBackend(io, cfgArgs, { config, ...(options.keylessScriptRefusal === true ? { keylessScriptRefusal: true } : {}) });
+  const backend = await resolveChatBackend(io, cfgArgs, { config, ...(options.keylessScriptRefusal === true ? { keylessScriptRefusal: true } : {}), ...(options.onNotice !== undefined ? { onNotice: options.onNotice } : {}) });
   if (!backend.ok) {
     // `--model openai/gpt-4o-mini` with no --backend asks for openai, and OMEGA_CHAT_LIVE the gateway: name it, never
     // the echo placeholder.
@@ -522,10 +522,10 @@ export async function resolveChatStartupRuntime(
   const effectiveTypedModel = autoModel ? undefined : typedModel;
   const requested = backend.model !== undefined ? chatRequestedModel(effectiveTypedModel, backend.model) : undefined;
   const model = requested?.model ?? effectiveTypedModel ?? backend.model ?? provider.id;
-  const activeProviderId = provider.id;
+  const activeProviderId = provider.id; const choiceLine = storedChoice !== undefined ? storedChatChoiceLine(storedChoice, model) : io.provider === undefined ? refusedKeyInUseLine(requestedChatBackend(cfgArgs), model, io.env ?? process.env) : undefined;
   const requestedBackend = valueAfter(cfgArgs, "--backend")?.trim() || undefined;
   const backendId = chatProviderBackendId(valueAfter(cfgArgs, "--backend"));
-  const chatVendor = chatProviderVendor(valueAfter(cfgArgs, "--backend")); if (chatVendor !== undefined) await rememberChatVendor(io.env ?? process.env, chatVendor);
+  const chatVendor = chatProviderVendor(valueAfter(cfgArgs, "--backend"));
   const liveTerminalUx = buildChatStartupLiveTerminalUx({
     json,
     rich,
@@ -552,7 +552,7 @@ export async function resolveChatStartupRuntime(
       activeProviderId,
       chatVendor,
       liveTerminalUx,
-      requestedBackend, ...(storedChoice !== undefined ? { storedChoiceLine: storedChatChoiceLine(storedChoice, model) } : {}),
+      requestedBackend, ...(choiceLine !== undefined ? { storedChoiceLine: choiceLine } : {}),
       keylessFallback: backend.keylessFallback === true
     }
   };
@@ -762,4 +762,4 @@ export function chatBackendNameForCard(backend: string, shown: (name: string) =>
   return name !== undefined ? shown(name) : notShown(providerNameNotShown("backend"));
 }
 import { augmentChatArgsWithMemoryBlocksConfig } from "./memory-block-flag.js"; // L4k, appended so no line above moves
-import { rememberChatVendor, storedChatChoice, storedChatChoiceLine } from "./unnamed-model.js";
+import { personAtTerminal, personChatChoice, refusedKeyInUseLine, storedChatChoice, storedChatChoiceLine } from "./unnamed-model.js";

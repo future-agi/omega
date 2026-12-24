@@ -2078,7 +2078,7 @@ async function writeJsonFile(outputPath: string, value: unknown): Promise<void> 
 
 async function readJsonObjectIfExists(inputPath: string): Promise<JsonObject | undefined> {
   try {
-    const parsed = JSON.parse(await readFile(inputPath, "utf8")) as unknown;
+    const parsed = await readJsonInput(inputPath, "omega code-worker");
     if (!isJsonObject(parsed)) {
       throw new Error(`${inputPath} must contain a JSON object.`);
     }
@@ -2300,3 +2300,6 @@ import { maskCaughtErrorText, maskEchoedField, maskEchoedValue } from "./environ
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { regExpReplace, splitLiteral } from "./own-fields.js";
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonInput } from "./run-spec-file.js";

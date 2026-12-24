@@ -36,6 +36,15 @@ export const VERIFICATION_NOT_PASSED_RETRACTION_REASON = "verification_not_passe
  */
 export const STREAM_CUT_AFTER_OUTPUT_REASON = "stream_cut_after_output";
 
+/**
+ * The provider's reason when a reply missed the format it was asked for: nothing of it may be used, so its text leaves
+ * the live region whether or not the call is sent again.
+ */
+export const SCHEMA_FAILURE_REASON = "schema_enforcement_failed";
+
+/** Line mode's note when such a reply is asked for again. Its printed text stays where it is, so stderr says that it does not count. */
+export const SCHEMA_FAILURE_ASKED_AGAIN = "omega chat: Claude's reply did not match the required format and is asked for again; nothing in the part already printed is used.\n";
+
 /** A retraction reason is runtime metadata; keep only a short identifier-shaped token, never free text. */
 export function streamRetractionReason(metadata: unknown): string | undefined {
   if (typeof metadata !== "object" || metadata === null || Array.isArray(metadata)) return undefined;
@@ -123,7 +132,8 @@ export function createProvisionalStreamDraft(): ProvisionalStreamDraft {
 
 /**
  * The live answer text of the current model call, provisional or not, which the runtime may replace once when it
- * resends that call after a mid-answer stream cut ({@link STREAM_CUT_AFTER_OUTPUT_REASON}). The draft is anchored to
+ * resends that call after a mid-answer stream cut ({@link STREAM_CUT_AFTER_OUTPUT_REASON}), or the provider withdraws
+ * because the reply missed its format ({@link SCHEMA_FAILURE_REASON}). The draft is anchored to
  * one model call: text of an earlier call of the run (narration before a tool card) is never part of it.
  */
 export interface ReplaceableStreamDraft {
@@ -157,7 +167,7 @@ export function createReplaceableStreamDraft(): ReplaceableStreamDraft {
       painted = false;
     },
     withdraw(reason, accumulatedLength, settledLength) {
-      if (reason !== STREAM_CUT_AFTER_OUTPUT_REASON || start === undefined) return undefined;
+      if ((reason !== STREAM_CUT_AFTER_OUTPUT_REASON && reason !== SCHEMA_FAILURE_REASON) || start === undefined) return undefined;
       const keepLength = Math.min(accumulatedLength, Math.max(start, settledLength, 0));
       const withdrawal = { keepLength, painted };
       start = undefined;

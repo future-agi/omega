@@ -482,7 +482,7 @@ jobs:
       - name: Run the CLI subagent command tests
         # Runs even when the core step failed, so one run reports both suites.
         if: ${{ always() }}
-        run: pnpm --filter @omega/cli exec vitest run src/subagent-command.test.ts --reporter=default --reporter=json "--outputFile.json=${{ runner.temp }}/subagents-windows-cli.json"
+        run: pnpm --filter @omega/cli exec vitest run src/subagent-command.test.ts src/chat/private-file-windows.win32.test.ts src/chat/windows-access-rights.test.ts --reporter=default --reporter=json "--outputFile.json=${{ runner.temp }}/subagents-windows-cli.json"
 
       - name: Keep the Windows subagent results of this run
         if: ${{ always() }}

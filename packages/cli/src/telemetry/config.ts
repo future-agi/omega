@@ -11,7 +11,7 @@
  * Workspace config and managed settings can only disable telemetry, never enable it.
  */
 import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { loadManagedSettings } from "../chat/managed-settings.js";
@@ -53,7 +53,7 @@ export type TelemetryDisableReason =
   | "test"
   | "managed_policy"
   | "user_opt_out"
-  | "config_opt_out";
+  | "config_opt_out" | "config_unreadable";
 
 export interface TelemetryStateFile {
   readonly enabled?: boolean;
@@ -82,7 +82,7 @@ export interface ResolveTelemetryOptions {
   /** Test seam: allow telemetry resolution even inside Vitest/NODE_ENV=test. */
   readonly allowInTest?: boolean;
   /** Optional workspace root to inspect `.omega/chat.config.json` for `telemetry: false`. */
-  readonly workspaceRoot?: string;
+  readonly workspaceRoot?: string; /** More roots to inspect, for a process that learns of them one by one. */ readonly workspaceRoots?: readonly string[];
 }
 
 function isFalsyEnv(raw: string | undefined): boolean {
@@ -130,29 +130,29 @@ export function telemetryStatePath(env: NodeJS.ProcessEnv = process.env): string
   return path.join(omegaHomeDirectory(env), "telemetry.json");
 }
 
-function readJsonRecord(filePath: string): Record<string, unknown> | undefined {
-  if (!existsSync(filePath)) return undefined;
+/** The object in a JSON file: undefined when there is no such file, null when it is there but cannot be read. */
+function readJsonRecord(filePath: string): Record<string, unknown> | null | undefined {
   try {
     const parsed: unknown = JSON.parse(readFileSync(filePath, "utf8"));
-    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : undefined;
+    return typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown> | null) : null;
   } catch {
-    return undefined;
+    return isAbsent(filePath) ? undefined : null;
   }
 }
 
 export function readTelemetryState(
   env: NodeJS.ProcessEnv = process.env,
 ): TelemetryStateFile | undefined {
-  const rec = readJsonRecord(telemetryStatePath(env));
-  if (rec === undefined) return undefined;
+  return telemetryStateIn(readJsonRecord(telemetryStatePath(env)));
+}
+function telemetryStateIn(rec: Record<string, unknown> | null | undefined): TelemetryStateFile | undefined {
+  if (rec === undefined || rec === null) return undefined;
   const installId = ownField(rec, "installId");
   const ownEnabled = ownField(rec, "enabled");
   const sharedSwitch = ownField(rec, "telemetry");
   // Any off wins: a CLI `enabled: false` or an off switch set by another Omega surface (even after `omega telemetry on`).
   const enabled =
-    ownEnabled === false || sharedSwitch === false ? false : ownEnabled === true ? true : undefined;
+    isOff(ownEnabled) || isOff(sharedSwitch) ? false : ownEnabled === true ? true : undefined;
   const noticeShown = ownField(rec, "noticeShown");
   const updatedAt = ownField(rec, "updatedAt");
   return {
@@ -186,7 +186,7 @@ export function writeTelemetryState(
     } catch {
       // ignore on platforms without POSIX chmod
     }
-    renameSync(tmpPath, filePath);
+    replaceFileSync(tmpPath, filePath);
   } catch {
     // Telemetry state persistence must never fail CLI execution.
   } finally {
@@ -194,29 +194,29 @@ export function writeTelemetryState(
   }
 }
 
-function configOptedOut(env: NodeJS.ProcessEnv, workspaceRoot?: string): boolean {
-  const candidates = [
-    path.join(omegaHomeDirectory(env), "config.json"),
-    ...(workspaceRoot ? [path.join(workspaceRoot, ".omega", "chat.config.json")] : []),
-  ];
+function configOff(env: NodeJS.ProcessEnv, workspaceRoots: readonly string[]): ReturnType<typeof filesOff> {
+  const projects = [...currentDirectory(), ...workspaceRoots].map(projectConfigPath);
+  return filesOff([path.join(omegaHomeDirectory(env), "config.json"), ...projects]);
+}
+function filesOff(candidates: readonly string[]): "config_opt_out" | "config_unreadable" | undefined {
+  let unreadable = false;
   for (const candidate of candidates) {
     const rec = readJsonRecord(candidate);
-    if (rec === undefined) continue;
-    if (ownField(rec, "telemetry") === false) return true;
+    if (rec === null) unreadable = true;
+    if (rec === undefined || rec === null) continue;
     const chat = ownField(rec, "chat");
-    if (chat !== null && typeof chat === "object" && !Array.isArray(chat)) {
-      if (ownField(chat as Record<string, unknown>, "telemetry") === false) return true;
-    }
+    const inChat = chat !== null && typeof chat === "object" ? ownField(chat as Record<string, unknown>, "telemetry") : undefined;
+    if (isOff(ownField(rec, "telemetry")) || isOff(inChat)) return "config_opt_out";
   }
-  return false;
+  return unreadable ? "config_unreadable" : undefined;
 }
 
 export function resolveTelemetryConfig(
   env: NodeJS.ProcessEnv = process.env,
   options: ResolveTelemetryOptions = {},
 ): ResolvedTelemetryConfig {
-  const statePath = telemetryStatePath(env);
-  const existing = readTelemetryState(env);
+  const statePath = telemetryStatePath(env); const stored = readJsonRecord(statePath);
+  const existing = telemetryStateIn(stored);
   const managedLoaded = loadManagedSettings(env);
   const managed = managedLoaded.settings.telemetry;
   const host = (
@@ -256,8 +256,9 @@ export function resolveTelemetryConfig(
   if (existing?.enabled === false) {
     return { ...base, enabled: false, reason: "user_opt_out" };
   }
-  if (configOptedOut(env, options.workspaceRoot)) {
-    return { ...base, enabled: false, reason: "config_opt_out" };
+  const fromConfig = configOff(env, [...(options.workspaceRoot ? [options.workspaceRoot] : []), ...(options.workspaceRoots ?? [])]);
+  if (fromConfig !== undefined || stored === null) {
+    return { ...base, enabled: false, reason: fromConfig ?? "config_unreadable" };
   }
   // On by default: nothing above turned it off.
   return { ...base, enabled: true, reason: "enabled" };
@@ -323,3 +324,37 @@ export function maybeConsumeFirstRunTelemetryNotice(
   writeTelemetryState(next, env);
   return FIRST_RUN_TELEMETRY_NOTICE;
 }
+
+function projectConfigPath(root: string): string {
+  return path.join(root, ".omega", "chat.config.json");
+}
+
+/** Whether this project's own file turns telemetry off, or cannot be read, whatever the other switches say. */
+export function projectTurnsTelemetryOff(root: string): boolean {
+  return filesOff([projectConfigPath(root)]) !== undefined;
+}
+
+/** The folder the command runs in is a project too, whether or not the caller names one. */
+function currentDirectory(): readonly string[] {
+  try {
+    return [process.cwd()];
+  } catch {
+    return []; // the folder was removed
+  }
+}
+
+/** A file that is there but cannot be reached or read is not absent: it may turn telemetry off. */
+function isAbsent(filePath: string): boolean {
+  try {
+    return lstatSync(filePath, { throwIfNoEntry: false }) === undefined;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOTDIR";
+  }
+}
+
+/** A switch that is there and is not `true` counts as off, so `"false"` or `0` is never taken for on. */
+function isOff(value: unknown): boolean {
+  return value !== undefined && value !== true;
+}
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { replaceFileSync } from "../replace-file.js";

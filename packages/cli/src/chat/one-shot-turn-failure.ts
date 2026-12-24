@@ -10,9 +10,9 @@
  * `omega chat --continue` would reopen it on the configured default backend, often the offline echo model, so the
  * resume command carries the launch's own --backend and --model. The caller exits 1.
  */
-import { VENDOR_PROFILES } from "../connect/backend.js";
-import { isAuthError, isNetworkError, isQuotaError, isRateLimitError } from "./auth-error-hint.js";
-import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
+import { VENDOR_PROFILES } from "../connect/backend.js"; import { inspectFastAuthStatus } from "../startup-fast-path.js";
+import { TOOL_CALLS_ON_FIX, isAuthError, isNetworkError, isQuotaError, isRateLimitError, toolsRefusal, withoutQuotedText } from "./auth-error-hint.js";
+import { isContextWindowFullError } from "./context-window-full.js"; import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 import { requestedChatBackend } from "./requested-backend.js";
 import { safeTuiDetailText } from "./tui/error-safety.js";
 import { oneLine, truncateText, valueAfter } from "./utils.js";
@@ -29,6 +29,8 @@ export interface OneShotTurnFailureInput {
   readonly sessionId?: string;
   /** The shell command that reopens that session on the launch's backend and model (see {@link oneShotFailureContext}). */
   readonly resume?: string;
+  /** The command that renews the stored account sign-in of that backend; undefined when it runs on an API key. */
+  readonly signIn?: string;
 }
 
 export interface OneShotTurnFailure {
@@ -42,29 +44,29 @@ export interface OneShotTurnFailure {
   readonly session?: { readonly id: string; readonly resume: string };
 }
 
-const NOT_FOUND = /(^|[^0-9])404([^0-9]|$)|not[_ ]found|unknown model|no such model|does not exist|invalid model/iu;
+const NOT_FOUND = /(^|[^0-9])404([^0-9]|$)|not[_ ]found|unknown model|no such model|does not exist|invalid model|decommissioned|reached its end of life/iu;
 
 /** The provider's own words: `401 Incorrect API key provided: ...` from `Model provider x failed: 401 {"error":{...}}`. */
 export function oneShotFailureDetail(message: string): string {
   const flat = oneLine(message);
-  const body = /(?:^|\s)(\d{3})\s*(\{.*\})\s*$/u.exec(flat);
+  const body = /(?:^|\s)(\d{3})\s*(\{.*\}|\[.*\])(\s+[A-Z].*)?\s*$/u.exec(flat);
   if (body !== null) {
     try {
       const parsed = JSON.parse(body[2]!) as { error?: { message?: unknown } | string; message?: unknown };
-      const text = typeof parsed.error === "string" ? parsed.error : parsed.error?.message ?? parsed.message;
+      const text = typeof parsed.error === "string" ? parsed.error : parsed.error?.message ?? parsed.message ?? vendorReplyMessage(parsed);
       if (typeof text === "string" && text.trim().length > 0) {
-        return truncateText(safeTuiDetailText(`${body[1]} ${oneLine(text)}`, Number.MAX_SAFE_INTEGER), 300);
+        return truncateText(safeTuiDetailText(`${body[1]} ${oneLine(text)}${body[3] === undefined ? "" : ` (${body[3].trim()})`}`, Number.MAX_SAFE_INTEGER), 300);
       }
     } catch {
       // Not JSON after all: the whole line below.
     }
   }
-  const stripped = flat.replace(/^Model provider \S+ failed:\s*/u, "");
+  const stripped = errorPage(flat) ?? flat.replace(/^Model provider \S+ failed:\s*/u, "");
   return truncateText(safeTuiDetailText(stripped.length > 0 ? stripped : "the provider returned an empty error", Number.MAX_SAFE_INTEGER), 300);
 }
 
-export function classifyOneShotTurnFailure(message: string): OneShotTurnFailureCause {
-  if (isAuthError(message)) return "credential";
+export function classifyOneShotTurnFailure(reply: string): OneShotTurnFailureCause {
+  const message = withoutQuotedText(reply); if (isAuthError(message)) return "credential";
   if (isQuotaError(message)) return "quota";
   if (isRateLimitError(message)) return "rate-limit";
   if (isNetworkError(message)) return "unreachable";
@@ -74,7 +76,9 @@ export function classifyOneShotTurnFailure(message: string): OneShotTurnFailureC
 
 export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShotTurnFailure {
   const kind = classifyOneShotTurnFailure(input.message);
-  const detail = oneShotFailureDetail(input.message);
+  const refusal = kind === "model-not-found" ? modelRequestRefusal(input.message) : undefined;
+  const refused = refusal === undefined ? undefined : modelRequestRefusalAdvice(refusal, input.model);
+  const detail = refused?.detail ?? oneShotFailureDetail(input.message);
   const entry = chatProviderCatalogEntryForBackend(input.backend);
   const backend = entry?.backend ?? input.backend?.trim().toLowerCase();
   const name = backend ?? "the model backend";
@@ -82,12 +86,16 @@ export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShot
   const fixes: { fix: string; next: string[] } = (() => {
     switch (kind) {
       case "credential":
+        if (input.signIn !== undefined) {
+          return { fix: `${name} no longer accepts your sign-in. Sign in again with \`${input.signIn}\`, ${again}.`, next: [input.signIn] };
+        }
         return entry?.credential === "omega-connect"
           ? { fix: `${name} refused the key. Store a working one with \`omega login ${entry.backend} --api-key\`${entry.apiKeyEnv !== undefined ? ` (or set ${entry.apiKeyEnv})` : ""}, ${again}.`, next: [`omega login ${entry.backend} --api-key`] }
           : entry?.credential === "service-account" && entry.apiKeyEnv !== undefined
             ? { fix: `${name} refused the credential. Point ${entry.apiKeyEnv} at a service-account key file that can use this model, ${again}.`, next: [] }
             : { fix: `${name} refused the credential. Fix it, ${again}.`, next: [] };
       case "model-not-found":
+        if (refused !== undefined) return { fix: refused.fix, next: [...refused.next] };
         return backend === "ollama"
           ? { fix: `Ollama has no model named "${input.model}". Download it with \`ollama pull ${input.model}\`, or pick one that \`ollama list\` shows, ${again}.`, next: [`ollama pull ${input.model}`, "ollama list"] }
           : { fix: `${name} has no model named "${input.model}". \`omega models\` lists the model ids this install knows; run this command again with one of them.`, next: ["omega models"] };
@@ -99,8 +107,17 @@ export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShot
         return { fix: `${name} is rate-limiting or overloaded. Wait a minute, ${again}.`, next: [] };
       case "quota":
         return { fix: `The ${name} account is out of credit or quota. Add credit with the provider, ${again}.`, next: [] };
-      default:
-        return { fix: `Fix the cause above, ${again}.`, next: [] };
+      default: {
+        const message = withoutQuotedText(input.message);
+        if (isContextWindowFullError(message)) return { fix: "The chat, or this message, is longer than the model can read at once. Reopen the chat and type /compact, or /rewind until the long message is gone. Or send a shorter message in a new chat.", next: [] };
+        const tools = toolsRefusal(message);
+        if (tools === "server") return { fix: `S${TOOL_CALLS_ON_FIX.slice(1)}, ${again}.`, next: [] };
+        if (tools === "model" && backend === "ollama") {
+          return { fix: "Omega works with tools, and this model has none. Download one that has (`ollama pull qwen3:4b`), then run this command again with --model qwen3:4b.", next: ["ollama pull qwen3:4b"] };
+        }
+        if (tools === "model") return { fix: `Omega works with tools, and this model has none. Run this command again with a model that can call tools.`, next: [] };
+        return { fix: otherFailureFix(input.message, name, input.model, again), next: [] };
+      }
     }
   })();
   const resume = input.sessionId === undefined ? undefined : input.resume ?? `omega chat --session ${input.sessionId}`;
@@ -139,9 +156,11 @@ export function oneShotFailureContext(
   args: readonly string[],
   model: string,
   sessionId: string,
-  sessionRecordId: string
+  sessionRecordId: string,
+  env: NodeJS.ProcessEnv = process.env
 ): Omit<OneShotTurnFailureInput, "message"> {
   const backend = requestedChatBackend(args);
+  const signIn = accountSignInCommand(args, backend, env);
   const saved = !sessionRecordId.startsWith("chat-ephemeral-");
   const flags = (["--backend", "--model"] as const).flatMap((flag) => {
     const value = valueAfter(args, flag);
@@ -150,8 +169,26 @@ export function oneShotFailureContext(
   return {
     ...(backend !== undefined ? { backend } : {}),
     model: modelOnBackend(args, model),
+    ...(signIn !== undefined ? { signIn } : {}),
     ...(saved ? { sessionId, resume: ["omega chat --session", sessionId, ...flags].join(" ") } : {})
   };
+}
+
+/**
+ * How to renew the account sign-in stored for a backend: the way it was stored, `--oauth` or `--reuse`. Undefined
+ * when the launch sent a key instead: `--model openai/<model>` (also `gpt/` and `codex/`) runs on the OpenAI API,
+ * which takes no account. `openai/codex/<model>` and a model without a prefix run on the account.
+ */
+function accountSignInCommand(args: readonly string[], backend: string | undefined, env: NodeJS.ProcessEnv): string | undefined {
+  const entry = chatProviderCatalogEntryForBackend(backend);
+  if (entry?.credential !== "omega-connect" || entry.vendor === undefined) return undefined;
+  const model = valueAfter(args, "--model")?.trim().toLowerCase() ?? "";
+  if (entry.vendor === "openai" && ["openai/", "gpt/", "codex/"].some((prefix) => model.startsWith(prefix) && !model.startsWith("codex/", prefix.length))) {
+    return undefined;
+  }
+  const stored = inspectFastAuthStatus(env, undefined, [entry.vendor]).vendors.find((status) => status.vendor === entry.vendor);
+  if (stored?.source !== "store" || stored.authMode !== "oauth") return undefined;
+  return `omega login ${entry.backend} ${stored.credentialSource === "reuse" ? "--reuse" : "--oauth"}`;
 }
 
 /**
@@ -162,10 +199,29 @@ export function oneShotFailureContext(
 function modelOnBackend(args: readonly string[], model: string): string {
   const slash = model.indexOf("/");
   if (valueAfter(args, "--backend") !== undefined || slash <= 0) return model;
-  return chatProviderCatalogEntryForBackend(model.slice(0, slash)) !== undefined ? model.slice(slash + 1) : model;
+  const entry = chatProviderCatalogEntryForBackend(model.slice(0, slash));
+  return entry === undefined ? model : wholeModelId(entry.vendor ?? entry.backend, model.slice(slash + 1)) ?? model.slice(slash + 1);
 }
 
 /** A flag value as a shell word: bare when it is plain, single-quoted otherwise. */
 function shellWord(value: string): string {
   return /^[A-Za-z0-9_./:@+=-]+$/u.test(value) ? value : `'${value.replace(/'/gu, "'\\''")}'`;
 }
+
+/** The next step for a failure without a class of its own: its status or wording says whether waiting, another model or the network can help. */
+function otherFailureFix(message: string, name: string, model: string, again: string): string {
+  const status = /(?:^|\bfailed: )([45]\d\d)\b/u.exec(oneLine(message))?.[1];
+  if (status?.startsWith("5") === true) return `The fault is at ${name}, or at a proxy on the way to it. Wait a minute, ${again}.`;
+  if (status === "403") return `${name} does not let this account use "${model}". Allow it in the account, or choose another model with --model, ${again}.`;
+  if (/\bstream (?:interrupted|terminated|stalled)\b/iu.test(message)) return "The connection ended before the answer was complete. Run this command again. If it happens every time, look at the network connection and any proxy.";
+  if (/no user-visible content/iu.test(message)) return "The model sent back an empty answer. Run this command again, or choose another model with --model.";
+  return `Fix the cause above, ${again}.`;
+}
+
+/** A gateway's or proxy's HTML error page, as its status alone; `undefined` for any other text. */
+function errorPage(flat: string): string | undefined {
+  const status = /(?:^|\s)(\d{3})\s*<(?:!doctype|html)\b/iu.exec(flat)?.[1];
+  return status === undefined ? undefined : `${status} with a web page in place of an answer`;
+}
+
+import { modelRequestRefusal, modelRequestRefusalAdvice } from "./model-request-refusal.js"; import { wholeModelId } from "../providers/typed-model-id.js"; import { vendorReplyMessage } from "../model-network-error.js"; // last, so the documented line numbers above stay right

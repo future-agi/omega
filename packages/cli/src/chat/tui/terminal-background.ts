@@ -141,6 +141,24 @@ export function findDa1Response(buffer: string): number {
   return buffer.search(DA1_REPLY);
 }
 
+/** One escape sequence: OSC (up to BEL or ST), CSI, SS3, or ESC with one character. Unfinished ones reach the end. */
+const ESCAPE_SEQUENCE = /\x1b(?:\][^\x07\x1b]*(?:\x07|\x1b\\|$)|\[[0-?]*[ -/]*(?:[@-~]|$)|O(?:[^]|$)|[^]|$)/g;
+
+/**
+ * The text a person typed while the query was reading the terminal, pure: `buffer` (one character per byte)
+ * without the terminal's replies, other escape sequences and control characters; Backspace takes the character
+ * before it. Empty when fewer than two characters are left: a lone key or a bare Enter is not a message, and
+ * it must not answer a card the person has not seen.
+ */
+export function typedDuringQuery(buffer: string): string {
+  let typed = "";
+  for (const char of buffer.replace(ESCAPE_SEQUENCE, "")) {
+    if (char === "\x7f" || char === "\b") typed = typed.replace(/[^\x80-\xbf\r\n]?[\x80-\xbf]*$/, "");
+    else if (char >= " " || char === "\t" || char === "\n" || char === "\r") typed += char;
+  }
+  return Buffer.from(typed.trim(), "latin1").toString("utf8").length >= 2 ? typed : "";
+}
+
 /**
  * `COLORFGBG` is `"<fg>;<bg>"` (sometimes `"<fg>;default;<bg>"`); the LAST field is the background's
  * ANSI index. 0-6 and 8 are the dark palette half; 7 and 9-15 the light half. Non-numeric ("default")
@@ -165,6 +183,8 @@ export interface TerminalBackgroundIo {
   readonly isTTY: boolean;
   readonly write: (data: string) => void;
   readonly subscribe: (listener: (chunk: string) => void) => () => void;
+  /** Puts typed text back for the next reader of the terminal; called after the detach. */
+  readonly giveBack?: (text: string) => void;
 }
 
 /**
@@ -173,7 +193,7 @@ export interface TerminalBackgroundIo {
  * one, `undefined` at once (the terminal has no OSC 11). On the timeout it settles with an OSC 11
  * reply seen so far, else `undefined`; also `undefined` on a non-tty io, a garbage flood or a write
  * failure — callers fall through the cascade. Never rejects; never holds the process open (the timer
- * is unref'd where supported).
+ * is unref'd where supported). What the person typed meanwhile goes back through `io.giveBack`.
  */
 export function queryTerminalBackground(
   io: TerminalBackgroundIo,
@@ -191,8 +211,14 @@ export function queryTerminalBackground(
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      detach?.();
+      release();
       resolve(result);
+    }
+    function release(): void {
+      if (detach === undefined) return;
+      detach();
+      const typed = typedDuringQuery(buffer);
+      if (typed.length > 0) io.giveBack?.(typed);
     }
     detach = io.subscribe((chunk) => {
       if (settled) return;
@@ -208,7 +234,7 @@ export function queryTerminalBackground(
         finish(measured); // garbage flood — stop buffering, fall through the cascade
       }
     });
-    if (settled) { detach(); return; } // a synchronous emit settled before detach was assigned
+    if (settled) { release(); return; } // a synchronous emit settled before detach was assigned
     try {
       io.write(OSC11_QUERY + DA1_QUERY);
     } catch {
@@ -317,10 +343,13 @@ export function nodeTerminalBackgroundIo(
         listener(typeof chunk === "string" ? chunk : chunk.toString("latin1"));
       };
       stdin.on("data", onData);
+      stdin.resume(); // a reader before us may have paused it; unread, the wait below would keep nothing alive and the chat would end
       return () => {
         stdin.off("data", onData);
         stdin.pause();
       };
     },
+    // Before what the tty still holds, so Ink reads it first.
+    giveBack: (text) => { stdin.unshift(Buffer.from(text, "latin1")); },
   };
 }

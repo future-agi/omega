@@ -263,7 +263,7 @@ export function createChatHardBudgetController(input: {
       }
       return;
     }
-    const priced = priceChatTurn({ ...pricing, usage });
+    const priced = priceChatTurn({ ...pricing, usage, oneCall: true });
     if (priced?.usd === undefined || !Number.isFinite(priced.usd)) {
       latch(
         `Hard spend cap (--max-budget-usd) cannot price a call on ${pricing.model} (${priced?.unpricedReason ?? "price unknown for this model"}); ` +

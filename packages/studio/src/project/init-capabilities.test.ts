@@ -150,7 +150,7 @@ describe("an omega init project's JSON workflow", () => {
     });
     const { project } = await loadStudioProject(discoverStudioProject(dir), { env: {} });
     const byId = new Map(project.entries.map((entry) => [entry.id, entry]));
-    expect(byId.get("workflow")!.loadError).toEqual({ code: "invalid_entry", message: "./omega.capabilities.json is not valid JSON: JSON Unexpected character", hint: null });
+    expect(byId.get("workflow")!.loadError).toEqual({ code: "invalid_entry", message: "./omega.capabilities.json is not valid JSON: JSON Unexpected character at line 1 column 14", hint: null });
     expect(byId.get("agent")!.loadError).toEqual(byId.get("workflow")!.loadError);
     const wrong = await initProject({ "omega.workflow.json": workflow([], []), "omega.capabilities.json": { protocol: "other/v9", tools: [] } });
     expect((await workflowEntry(wrong)).loadError!.message).toBe(

@@ -450,7 +450,7 @@ describe("omega setup (interactive) with a local model server", () => {
     expect(out.text()).toContain(`Saved: \`omega chat\` now uses ollama/stub-model:latest (${file}).\n`);
     expect(out.text()).not.toContain("Nothing stored");
     expect(out.text().slice(out.text().indexOf("ollama is running"))).not.toContain("omega login");
-    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ backend: "ollama", model: "stub-model:latest" });
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ _configVersion: 1, backend: "ollama", model: "stub-model:latest" });
     expect(existsSync(path.join(home, "connect.json"))).toBe(false);
   });
 
@@ -511,7 +511,7 @@ describe("omega setup (interactive) with a local model server", () => {
       "ollama answered at http://localhost:11434 without a model list, so llama3.3 is saved without checking that it is installed.\n" +
       `Saved: \`omega chat\` now uses ollama/llama3.3 (${file}).\n`
     );
-    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ backend: "ollama", model: "llama3.3" });
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ _configVersion: 1, backend: "ollama", model: "llama3.3" });
   });
 
   it("a model named in OMEGA_OLLAMA_MODEL must be installed: otherwise nothing is saved and the installed ones are named", async () => {
@@ -656,9 +656,8 @@ describe("omega setup recognizes Anthropic OAuth as ready and supports interacti
       expect(out.text()).toContain("Claude Code found: /usr/local/bin/claude (signed in · max)");
       expect(out.text()).toContain("Ready. Model: claude-opus-5-5");
       expect((await freshStore.load()).credentials.anthropic).toBeUndefined();
-      expect(JSON.parse(readFileSync(path.join(freshHome, "config.json"), "utf8"))).toMatchObject({
-        backend: "claude-code",
-        model: "claude-opus-5-5"
+      expect(JSON.parse(readFileSync(path.join(freshHome, "config.json"), "utf8"))).toEqual({ _configVersion: 1,
+        backend: "claude-code"
       });
     } finally {
       rmSync(freshHome, { recursive: true, force: true });
@@ -670,6 +669,36 @@ describe("omega setup recognizes Anthropic OAuth as ready and supports interacti
     expect(r.code).toBe(2);
     expect(r.text).toContain("Unknown vendor");
     expect(r.text).not.toContain("Skipped.");
+  });
+
+  it("asks again after a mistyped vendor and after a refused key, and stores the key that works", async () => {
+    const freshHome = mkdtempSync(path.join(tmpdir(), "omega-setup-again-"));
+    try {
+      const freshStore = new OmegaConnectStore({ dir: freshHome });
+      const out = capture();
+      const prompts: string[] = [];
+      const answers = ["openruter", "openrouter", "cut-short", "whole-key"];
+      const code = await setupCommand([], {
+        stdout: out.stdout,
+        env: { OMEGA_HOME: freshHome } as NodeJS.ProcessEnv,
+        store: freshStore,
+        workspaceRoot: workspace,
+        isTty: true,
+        prompt: async (question: string) => (prompts.push(question), answers.shift() ?? ""),
+        fetch: (async (_url: string | URL, init?: RequestInit) => {
+          const right = new Headers(init?.headers).get("authorization") === "Bearer whole-key";
+          return new Response(JSON.stringify(right ? { data: [] } : { error: { message: "User not found." } }), { status: right ? 200 : 401 });
+        }) as typeof fetch
+      });
+      expect(code).toBe(0);
+      expect(out.text()).toContain("Did you mean openrouter?");
+      expect(out.text()).toContain("✗ Rejected openrouter API key (HTTP 401");
+      expect(out.text()).toContain("✓ Stored openrouter API key.");
+      expect(prompts.at(-1)).toContain("Paste your openrouter API key");
+      expect((await freshStore.load()).credentials.openrouter?.secret.reveal()).toBe("whole-key");
+    } finally {
+      rmSync(freshHome, { recursive: true, force: true });
+    }
   });
 
   it("interactive setup lists neutral connection options and lets Enter start OAuth on an OAuth-capable vendor", async () => {

@@ -19,7 +19,9 @@ function containsSpan(tokens: readonly string[], span: readonly string[], exclud
 }
 
 const NAMES = /(?<![\p{L}\p{N}_])\p{Lu}[\p{L}\p{M}\p{N}_-]*(?:\s+\p{Lu}[\p{L}\p{M}\p{N}_-]*)*/gu;
-const POSSESSIVES = /([\p{L}\p{M}\p{N}_-]+)['’]s\b/gu;
+// A subject starts where a word starts, or right after the possessive before it. A start at every letter would read a
+// long text without breaks (a token, Thai) again from each letter.
+const POSSESSIVES = /(?<=^|[^\p{L}\p{M}\p{N}_-]|['’]s)([\p{L}\p{M}\p{N}_-]+)['’]s\b/gu;
 
 const QUOTED = /"([^"]+)"|“([^”]+)”|(?<![\p{L}\p{N}_])'((?:[^']|'(?=[\p{L}\p{N}]))+)'|‘((?:[^’]|’(?=[\p{L}\p{N}]))+)’/gu;
 

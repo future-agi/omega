@@ -1,6 +1,7 @@
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
+import { claudeCodeBinaryPresent } from "./claude-code-backend.js";
 
 /**
  * detectReusableLogins — is there already a coding-agent login on THIS machine?
@@ -29,15 +30,25 @@ import path from "node:path";
  */
 export type ReusableLoginVendor = "codex" | "claude-code" | "github-copilot";
 
+export interface ReusableLoginEntry {
+  readonly vendor: ReusableLoginVendor;
+  /** `"file"` when a non-empty credential file exists on disk; `"binary-unchecked"` when only the `claude` CLI is on PATH (keychain is never opened to draw a menu). */
+  readonly source: "file" | "binary-unchecked";
+}
+
 export interface ReusableLoginProbeOptions {
   /** Test seam: the home directory to probe. Defaults to the real one. */
-  readonly home?: string;
+  readonly home?: string | undefined;
   /** Test seam: the Codex home. */
-  readonly codexHome?: string;
+  readonly codexHome?: string | undefined;
   /** Test seam: Claude Code config directory. Defaults to CLAUDE_CONFIG_DIR then <home>/.claude. */
-  readonly claudeConfigDir?: string;
+  readonly claudeConfigDir?: string | undefined;
   /** Test seam: an explicit GitHub Copilot `apps.json` path. */
-  readonly copilotAppsPath?: string;
+  readonly copilotAppsPath?: string | undefined;
+  /** Environment used when probing PATH for the `claude` binary. */
+  readonly env?: NodeJS.ProcessEnv | undefined;
+  /** Test seam: override `claude` binary presence check without touching PATH or Keychain. */
+  readonly claudeBinaryPresent?: (() => boolean) | undefined;
 }
 
 /** Non-empty regular file? Any error (missing, EACCES, a directory) is simply "no". */
@@ -73,11 +84,64 @@ export function reusableLoginPaths(options: ReusableLoginProbeOptions = {}): rea
   ];
 }
 
-/** Which vendors have a login store on disk right now. Empty when there is nothing to reuse. */
+/**
+ * Which vendors have a login store on disk right now, plus an unchecked Claude Code entry when the
+ * `claude` binary is on PATH (e.g. macOS Keychain-backed Claude Code sign-ins where `.credentials.json`
+ * does not exist). Never opens the Keychain or reads credential files.
+ */
+export function detectReusableLoginEntries(options: ReusableLoginProbeOptions = {}): readonly ReusableLoginEntry[] {
+  const entries: ReusableLoginEntry[] = [];
+  const shouldCheckClaudeBinary =
+    options.claudeBinaryPresent !== undefined ||
+    options.env !== undefined ||
+    (options.home === undefined && options.claudeConfigDir === undefined);
+
+  for (const candidate of reusableLoginPaths(options)) {
+    if (hasFile(candidate.file)) {
+      entries.push({ vendor: candidate.vendor, source: "file" });
+      continue;
+    }
+    if (candidate.vendor === "claude-code" && shouldCheckClaudeBinary) {
+      let binaryFound = false;
+      try {
+        binaryFound = options.claudeBinaryPresent
+          ? options.claudeBinaryPresent()
+          : claudeCodeBinaryPresent(options.env ?? process.env);
+      } catch {
+        binaryFound = false;
+      }
+      if (binaryFound) {
+        entries.push({ vendor: "claude-code", source: "binary-unchecked" });
+      }
+    }
+  }
+  return entries;
+}
+
+/** Which vendors have a login store on disk (or an unchecked `claude` CLI on PATH) right now. */
 export function detectReusableLogins(options: ReusableLoginProbeOptions = {}): readonly ReusableLoginVendor[] {
-  return reusableLoginPaths(options)
-    .filter((entry) => hasFile(entry.file))
-    .map((entry) => entry.vendor);
+  return detectReusableLoginEntries(options).map((entry) => entry.vendor);
+}
+
+/** Short menu label for a detected reusable login entry (never claims sign-in for binary-only Claude Code). */
+export function reusableLoginEntryLabel(entry: ReusableLoginEntry): string {
+  return entry.source === "binary-unchecked"
+    ? `Check and reuse ${reusableLoginLabel(entry.vendor)} login`
+    : `Continue with your ${reusableLoginLabel(entry.vendor)} login`;
+}
+
+/** Terminal notice for a detected reusable login entry (never claims sign-in for binary-only Claude Code). */
+export function reusableLoginDetectedNotice(entry: ReusableLoginEntry): string {
+  return entry.source === "binary-unchecked"
+    ? "Detected Claude Code CLI (sign-in not checked yet)"
+    : `Found on this computer: ${reusableLoginLabel(entry.vendor)} sign-in`;
+}
+
+/** Short menu hint for a detected reusable login entry. */
+export function reusableLoginEntryHint(entry: ReusableLoginEntry): string {
+  return entry.source === "binary-unchecked"
+    ? "sign-in not checked — press Enter to check and reuse"
+    : "found on this machine — no browser, no key, ready in seconds";
 }
 
 /** The product name for a vendor, as the operator knows it from the other tool. */

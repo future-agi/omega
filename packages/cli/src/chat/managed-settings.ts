@@ -705,7 +705,7 @@ function loadManagedSettingsFile(
         error: `Managed settings file "${filePath}" exceeds ${MAX_MANAGED_SETTINGS_BYTES} bytes.`,
       };
     }
-    const raw = readFileSync(filePath, "utf8");
+    const raw = readTextFileSync(filePath);
     const parsed = stripForbiddenKeys(raw);
     if (!isPlainObject(parsed)) {
       return {
@@ -1127,7 +1127,7 @@ export function checkManagedModelPolicy(
       : [modelId];
   if (
     models.denylist !== undefined &&
-    models.denylist.some((pat) => candidates.some((c) => matchesPolicyPattern(pat, c)))
+    models.denylist.some((pat) => [...candidates, ...idAfterProviderName(modelId, providerId)].some((c) => matchesPolicyPattern(pat, c)))
   ) {
     return {
       allowed: false,
@@ -1146,6 +1146,15 @@ export function checkManagedModelPolicy(
     }
   }
   return { allowed: true };
+}
+
+/**
+ * `free` for `openrouter/free` on openrouter: a deny rule may name a model without the provider's name that its id starts
+ * with, so the short name is judged beside the id that is sent.
+ */
+function idAfterProviderName(modelId: string, providerId: string | undefined): readonly string[] {
+  const prefix = `${providerId ?? ""}/`;
+  return prefix !== "/" && modelId.toLowerCase().startsWith(prefix.toLowerCase()) ? [modelId.slice(prefix.length)] : [];
 }
 
 /** Enforce managed permission mode locks (e.g. disableBypassMode / disableAutoMode / allowedModes). */
@@ -1181,3 +1190,6 @@ export function checkManagedModePolicy(
   }
   return { allowed: true };
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readTextFileSync } from "../json-file.js";

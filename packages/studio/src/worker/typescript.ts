@@ -109,10 +109,13 @@ function sourceLine(error: unknown, root: string): string | undefined {
   let real = root;
   try { real = realpathSync(root); } catch { /* the given root stands */ }
   for (const line of stack.split("\n")) {
-    const match = line.match(/^\s*(?:at .*?\()?(?:file:\/\/)?(\/[^():]+\.(?:c|m)?[jt]sx?):(\d+)/);
+    const match = line.match(/^\s*(?:at (?:.*?\()?|)(?:file:\/\/)?((?:[A-Za-z]:[\\/]|\/)[^()\n]+?\.(?:c|m)?[jt]sx?):(\d+)/u);
     if (match === null) continue;
+    const rawPath = match[1]!;
+    const sourcePath = /^\/[A-Za-z]:[\\/]/u.test(rawPath) ? rawPath.slice(1) : rawPath;
     for (const base of new Set([root, real])) {
-      const relative = path.relative(base, match[1]!).split(path.sep).join("/");
+      const pathApi = /^[A-Za-z]:[\\/]/u.test(sourcePath) || /^[A-Za-z]:[\\/]/u.test(base) ? path.win32 : path;
+      const relative = pathApi.relative(base, sourcePath).split(pathApi.sep).join("/");
       if (!relative.startsWith("..") && !relative.includes("node_modules/")) return `./${relative}:${match[2]}`;
     }
   }

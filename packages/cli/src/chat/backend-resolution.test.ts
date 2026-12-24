@@ -432,7 +432,7 @@ describe("a --model shorthand is checked against the catalog as the id it names"
     );
     return dir;
   }
-  const FULL_ANTHROPIC = ["claude-fable-5-1", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-4-8", "claude-sonnet-4-6", "claude-haiku-4-5-20251001"];
+  const FULL_ANTHROPIC = ["claude-fable-5-1", "claude-opus-5-6", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-4-8", "claude-sonnet-4-6", "claude-haiku-4-5-20251001"];
 
   async function launch(home: string, backend: string, model: string) {
     return await resolveChatBackend({ env: { OMEGA_HOME: home } as NodeJS.ProcessEnv }, ["--backend", backend, "--model", model]);
@@ -444,7 +444,7 @@ describe("a --model shorthand is checked against the catalog as the id it names"
       for (const [backend, typed, canonical] of [
         ["anthropic", "fable", "claude-fable-5-1"],
         ["anthropic", "FABLE", "claude-fable-5-1"],
-        ["anthropic", "opus", "claude-opus-5-5"],
+        ["anthropic", "opus", "claude-opus-5-6"],
         ["openai", "gpt5", "gpt-5.5"],
         ["openai", "4o", "gpt-4o"],
         ["openai", "GPT-4O", "gpt-4o"],

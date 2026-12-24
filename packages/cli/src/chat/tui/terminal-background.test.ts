@@ -1,4 +1,5 @@
 import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   backgroundFromColorFgBg,
@@ -18,6 +19,7 @@ import {
   resolveTerminalBackground,
   shouldQueryTerminalBackground,
   terminalProfileKey,
+  typedDuringQuery,
   type TerminalBackground,
   type TerminalBackgroundIo,
 } from "./terminal-background.js";
@@ -346,7 +348,7 @@ describe("TERM=dumb or a stream that is not a terminal never asks and never wait
   function launchStreams(stdinTTY: boolean, stdoutTTY: boolean) {
     const writes: string[] = [];
     const stdin = Object.assign(new EventEmitter(), {
-      isTTY: stdinTTY, isRaw: false, setRawMode: () => stdin, pause: () => stdin,
+      isTTY: stdinTTY, isRaw: false, setRawMode: () => stdin, resume: () => stdin, pause: () => stdin,
     });
     const stdout = { isTTY: stdoutTTY, write: (data: string) => { writes.push(data); return true; } };
     return { stdin: stdin as unknown as NodeJS.ReadStream, stdout: stdout as unknown as NodeJS.WriteStream, writes };
@@ -414,7 +416,7 @@ describe("ruling 272 — an explicitly chosen theme wins whether or not detectio
   ) {
     vi.useFakeTimers();
     const writes: string[] = [];
-    const stdin = Object.assign(new EventEmitter(), { isTTY: true, isRaw: false, setRawMode: () => stdin, pause: () => stdin });
+    const stdin = Object.assign(new EventEmitter(), { isTTY: true, isRaw: false, setRawMode: () => stdin, resume: () => stdin, pause: () => stdin });
     const stdout = {
       isTTY: true,
       write: (data: string) => {
@@ -514,6 +516,7 @@ describe("nodeTerminalBackgroundIo (adapter surface)", () => {
       isTTY: true, isRaw,
       setRawMode(mode: boolean) { modes.push(mode); stdin.isRaw = mode; return stdin; },
       pause() { paused = true; return stdin; },
+      resume() { paused = false; return stdin; },
     });
     return { stdin, modes, paused: () => paused };
   };
@@ -529,6 +532,13 @@ describe("nodeTerminalBackgroundIo (adapter surface)", () => {
     expect(tty.stdin.listenerCount("data")).toBe(0);
   });
 
+  it("reads a stdin an earlier question paused, so the launch does not run dry", () => {
+    const tty = ttyStdin(false);
+    tty.stdin.pause();
+    nodeTerminalBackgroundIo(tty.stdin as unknown as NodeJS.ReadStream, ttyStdout).subscribe(() => {});
+    expect(tty.paused()).toBe(false);
+  });
+
   it("does not touch the mode of a stdin that was already raw", () => {
     const tty = ttyStdin(true);
     const detach = nodeTerminalBackgroundIo(tty.stdin as unknown as NodeJS.ReadStream, ttyStdout).subscribe(() => {});
@@ -536,5 +546,53 @@ describe("nodeTerminalBackgroundIo (adapter surface)", () => {
     expect(tty.modes).toEqual([]);
     expect(tty.stdin.isRaw).toBe(true);
     expect(tty.stdin.listenerCount("data")).toBe(0);
+  });
+});
+
+describe("text typed while the terminal is asked for its background", () => {
+  const reply = "\x1b]11;rgb:0000/0000/0000\x07\x1b[?62;22c";
+  afterEach(() => { vi.useRealTimers(); });
+
+  /** Ask over a real stream, type `chunks` meanwhile, then read the terminal the way Ink does. */
+  async function askWhileTyping(chunks: readonly string[]) {
+    vi.useFakeTimers();
+    const stdin = Object.assign(new PassThrough(), { isTTY: true, isRaw: false, setRawMode: () => stdin });
+    const stdout = { isTTY: true, write: () => true };
+    const pending = queryTerminalBackground(nodeTerminalBackgroundIo(stdin as unknown as NodeJS.ReadStream, stdout as unknown as NodeJS.WriteStream));
+    for (const chunk of chunks) stdin.write(Buffer.from(chunk, "utf8"));
+    await vi.advanceTimersByTimeAsync(OSC11_DEFAULT_TIMEOUT_MS);
+    const measured = await pending;
+    stdin.write("later\r");
+    stdin.setEncoding("utf8");
+    let read = "";
+    for (let chunk: string | null; (chunk = stdin.read() as string | null) !== null;) read += chunk;
+    return { measured, read };
+  }
+
+  it.each([
+    ["a terminal that answers nothing", ["explain this repo\n"], undefined],
+    ["a terminal that answers after the text", ["explain this repo\n", reply], "dark"],
+    ["a terminal that answers inside the text", ["explain ", reply + "this repo\n"], "dark"],
+  ] as const)("%s: the next reader gets the text first, without the answer", async (_label, chunks, background) => {
+    const { measured, read } = await askWhileTyping(chunks);
+    expect(measured?.background).toBe(background);
+    // Read up to the DA1 answer; what comes in that same chunk is typed text too.
+    expect(read).toBe("explain this repo\nlater\r");
+  });
+
+  it("keeps characters outside ASCII and several lines", async () => {
+    expect((await askWhileTyping(["où est l’erreur ?\n", "日本語\n"])).read).toBe("où est l’erreur ?\n日本語\nlater\r");
+  });
+
+  it.each([
+    ["Backspace takes one character", "fix thé\x7fe bug\r", "fix the bug\r"],
+    ["arrow, function and Alt keys are left out", "\x1b[Afix \x1bOP\x1b[1;5Cit\x03\r", "fix it\r"],
+    ["an unfinished answer is left out", "fix it\n\x1b]11;rgb:ffff/ff", "fix it\n"],
+  ])("%s", (_label, bytes, typed) => {
+    expect(typedDuringQuery(Buffer.from(bytes, "utf8").toString("latin1"))).toBe(typed);
+  });
+
+  it.each(["\r", "\n\n", "y", "1\r", " \r", "\x1b[A\r", "\x1b[A \r", reply])("a lone key is not a message, so nothing answers the first card unseen: %j", async (bytes) => {
+    expect((await askWhileTyping([bytes])).read).toBe("later\r");
   });
 });

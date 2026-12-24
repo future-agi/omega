@@ -7,7 +7,7 @@ import { OmegaConnectStore } from "./connect/store.js";
 import { DEFAULT_MODELS, resolveConnectBackend } from "./connect/backend.js";
 import { saveProviderCredential } from "./auth/keyring.js";
 import { CLAUDE_CODE_DEFAULT_MODEL } from "./chat/claude-code-backend.js";
-import { authCommand, loginCommand, loginViaOAuth, type AuthCommandIo } from "./auth-command.js";
+import { authCommand, loginCommand, loginViaOAuth, PromptInterruptedError, type AuthCommandIo } from "./auth-command.js";
 import { setupCommand } from "./setup-command.js";
 
 function capture(): { stdout: { write(v: string): boolean }; text: () => string } {
@@ -384,6 +384,25 @@ describe("omega login (smooth entry point)", () => {
     expect((await new OmegaConnectStore({ dir: home }).load()).credentials.openai?.secret.reveal()).toBe(
       "sk-openai-DEFAULTKEY"
     );
+  });
+
+  it.each([
+    ["the picker", [], []],
+    ["the picker's Console choice", [], ["2"]],
+    ["login claude", ["claude"], []],
+    ["login openai", ["openai"], []]
+  ])("Ctrl-C at %s ends with 130 and one line, a closed input with 1, never as an error", async (_label, args, answers) => {
+    for (const [signal, exit] of [["SIGINT", 130], ["EOF", 1]] as const) {
+      const out = capture();
+      const left = [...answers];
+      const prompt = async (): Promise<string> => {
+        const answer = left.shift();
+        if (answer === undefined) throw new PromptInterruptedError(signal);
+        return answer;
+      };
+      expect(await loginCommand(args, { ...io(), stdout: out.stdout, isTty: true, prompt, openBrowser: () => undefined })).toBe(exit);
+      expect(out.text().endsWith("Cancelled; nothing stored.\n")).toBe(true);
+    }
   });
 
   it("`login codex` (no method) also defaults to the API-key path", async () => {
@@ -896,8 +915,8 @@ describe("resolveConnectBackend", () => {
     expect(r.ok).toBe(true);
     if (r.ok) {
       // The provider registers under the model name (the agent's routing key), not a vendor label.
-      expect(r.provider.id).toBe("claude-opus-5-5");
-      expect(r.model).toBe("claude-opus-5-5");
+      expect(r.provider.id).toBe("claude-opus-5-6");
+      expect(r.model).toBe("claude-opus-5-6");
       expect(r.source).toBe("store");
     }
   });

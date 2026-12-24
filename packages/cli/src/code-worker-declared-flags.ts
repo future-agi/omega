@@ -59,7 +59,7 @@ export const CODE_WORKER_DECLARED_FLAGS: ReadonlySet<string> = new Set(
 --orchestration-receipt --orchestration-scripts --out --owner-id --pair --parent-delivery-id --participant --participant-id --paste
 --patch-base --patch-capture-id --patch-capture-record-id --patch-out --patch-record-id --patch-source
 --patch-summary --peer-edge --pending --permission-mode --plain --plan-id --policy-metadata-json --poll-ms --preaction-deny
---priority --profile --prompt --prompt-file --proof-learning-out --proof-out --proof-record-id
+--priority --profile --project --prompt --prompt-file --proof-learning-out --proof-out --proof-record-id
 --proof-release-evidence-out --proof-source --proof-tag --prototype-readiness-id --prototype-readiness-out
 --provider --provider-id --question-delivery-id --quiet --readiness-out --realtime-speech-conformance
 --reasoning-effort --recent --recent-deliveries --recent-turns --record-id --recover-before-run

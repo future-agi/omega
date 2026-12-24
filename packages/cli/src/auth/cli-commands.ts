@@ -269,7 +269,9 @@ export async function multiProviderLoginCommand(args: readonly string[], io: Mul
 
   const provider = normalizeProviderId(rawProvider);
   if (!provider) {
-    const msg = `Unsupported provider "${rawProvider}". Supported providers: ${ALL_AUTH_PROVIDERS.join(", ")}.`;
+    const vendor = vendorForBackend(rawProvider);
+    const msg = `Unsupported provider "${rawProvider}". Supported providers: ${ALL_AUTH_PROVIDERS.join(", ")}.` +
+      `${vendor !== undefined ? ` To connect ${vendor}, run it without --provider: omega login ${vendor}` : ""}`;
     if (json) writeOut(io, `${JSON.stringify({ ok: false, error: msg })}\n`);
     else writeErr(io, `${msg}\n`);
     return 1;
@@ -352,11 +354,12 @@ export async function multiProviderLoginCommand(args: readonly string[], io: Mul
       env[profile.apiKeyEnvVar]?.trim() ??
       (provider === "future-agi" ? env["AGENTCC_API_KEY"]?.trim() : undefined);
     if (!rawSecret) {
-      const msg = isApiKeyOnlyProvider(provider)
+      const msg = (isApiKeyOnlyProvider(provider)
         ? `No credential provided for ${profile.label}. Pass --api-key <key> or set ${profile.apiKeyEnvVar}. ` +
           `${profile.label} takes an API key only: Omega does not sign in to Claude plans.`
         : `No credential provided for ${profile.label}. Pass --api-key <key>, --token <token>, ` +
-          `set ${profile.apiKeyEnvVar}, or use --oauth / --device with --client-id <id>.`;
+          `set ${profile.apiKeyEnvVar}, or use --oauth / --device with --client-id <id>.`) +
+        (vendorForBackend(provider) !== undefined ? ` To paste a key instead, run: omega login ${provider}` : "");
       if (json) writeOut(io, `${JSON.stringify({ ok: false, error: msg })}\n`);
       else writeErr(io, `${msg}\n`);
       return 1;

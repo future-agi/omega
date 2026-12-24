@@ -3,17 +3,20 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/deploy/deploy-from-python.md": {
-      "sdks/python/omega_client/src/omega_client/bundle.py:272-342": [{ "text": "def bundle_project(root, *, max_bytes=100 * 1024 * 1024, max_files=20000, allow_secret_files=()) -> ProjectBundle:", "sha": "c75611be150a" }],
-      "sdks/python/omega_client/src/omega_client/bundle.py:30-104": [{ "text": "# The same rules as packages/agent-server/src/deploy/bundle.ts, which is the source of truth.", "sha": "cab20b126f77" }],
-      "sdks/python/omega_client/src/omega_client/deployments.py:233-259": [{ "text": "def __init__(self, base_url, token, *, timeout=30.0, region=None):", "sha": "b315a72e6c57" }],
-      "sdks/python/omega_client/src/omega_client/deployments.py:261-274": [{ "text": "def list(self):", "sha": "44083209a400" }],
-      "sdks/python/omega_client/src/omega_client/deployments.py:276-298": [{ "text": "def create(self, name, archive, *, content_sha256, env=None, secret_refs=(), studio=False, image=None, on_access_token=None):", "sha": "787ac843af98" }],
-      "sdks/python/omega_client/src/omega_client/deployments.py:300-302": [{ "text": "def revisions(self, id):", "sha": "396f5cddbc21" }],
-      "sdks/python/omega_client/src/omega_client/deployments.py:304-323": [{ "text": "def rollback(self, id, revision, *, expect_live, reason=None, idempotency_key=None):", "sha": "0b64fe0ed8eb" }],
-      "sdks/python/omega_client/src/omega_client/deployments.py:325-352": [{ "text": "def delete(self, id, *, idempotency_key=None):", "sha": "738ab9bfaf55" }],
-      "sdks/python/omega_client/src/omega_client/deployments.py:410-421": [{ "text": "if not 200 <= status < 300:", "sha": "ec004cf0b347" }],
-      "sdks/python/omega_client/src/omega_client/deployments.py:64-81": [{ "text": "def _refusal_facts(raw, retry_header, token):", "sha": "8cbb00ae8a41" }],
-      "sdks/python/omega_client/src/omega_client/deployments.py:83-109": [{ "text": "def _endpoint_ok(value):", "sha": "458f1421a3b7" }]
+      "sdks/python/omega_client/src/omega_client/bundle.py:104-129": [{ "text": "def _langgraph_env_file(root):", "sha": "c1fa0e9e977c" }],
+      "sdks/python/omega_client/src/omega_client/bundle.py:138-185": [{ "text": "# Code or a template that fills a value in, which is no value itself: `{pw}`, `{os.environ[\"PW\"]}`, `${PW}`, `{{pw}}`,", "sha": "5cf9ff2eeb89" }],
+      "sdks/python/omega_client/src/omega_client/bundle.py:223-263": [{ "text": "def _ignore_rules(root):", "sha": "a555c73d38ff" }],
+      "sdks/python/omega_client/src/omega_client/bundle.py:313-383": [{ "text": "def bundle_project(root, *, max_bytes=100 * 1024 * 1024, max_files=20000, allow_secret_files=()) -> ProjectBundle:", "sha": "9260a5de8b0a" }],
+      "sdks/python/omega_client/src/omega_client/bundle.py:32-85": [{ "text": "_DIRECTORIES = {", "sha": "b1a53ae74480" }],
+      "sdks/python/omega_client/src/omega_client/deployments.py:235-261": [{ "text": "def __init__(self, base_url, token, *, timeout=30.0, region=None):", "sha": "b315a72e6c57" }],
+      "sdks/python/omega_client/src/omega_client/deployments.py:263-276": [{ "text": "def list(self):", "sha": "44083209a400" }],
+      "sdks/python/omega_client/src/omega_client/deployments.py:278-305": [{ "text": "def create(self, name, archive, *, content_sha256, env=None, secret_refs=(), studio=False, image=None, on_access_token=None):", "sha": "e0b9cbd8dfc9" }],
+      "sdks/python/omega_client/src/omega_client/deployments.py:307-309": [{ "text": "def revisions(self, id):", "sha": "396f5cddbc21" }],
+      "sdks/python/omega_client/src/omega_client/deployments.py:311-330": [{ "text": "def rollback(self, id, revision, *, expect_live, reason=None, idempotency_key=None):", "sha": "0b64fe0ed8eb" }],
+      "sdks/python/omega_client/src/omega_client/deployments.py:332-359": [{ "text": "def delete(self, id, *, idempotency_key=None):", "sha": "738ab9bfaf55" }],
+      "sdks/python/omega_client/src/omega_client/deployments.py:417-428": [{ "text": "if not 200 <= status < 300:", "sha": "ec004cf0b347" }],
+      "sdks/python/omega_client/src/omega_client/deployments.py:66-83": [{ "text": "def _refusal_facts(raw, retry_header, token):", "sha": "8cbb00ae8a41" }],
+      "sdks/python/omega_client/src/omega_client/deployments.py:85-111": [{ "text": "def _endpoint_ok(value):", "sha": "458f1421a3b7" }]
     }
   }
 }

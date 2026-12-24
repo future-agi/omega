@@ -27,207 +27,248 @@ class ProjectBundle:
     content_sha256: str
 
 
-# The same rules as packages/agent-server/src/deploy/bundle.ts, which is the source of truth.
+# These tables and rules follow packages/agent-server/src/deploy/bundle.ts, so both clients send
+# the same files and refuse the same projects. tests/bundle-vector-cases.json holds the shared cases; both clients run them.
 _DIRECTORIES = {
-    ".omega": "local-state", ".omega-artifacts": "local-state", "node_modules": "dependencies",
-    ".venv": "dependencies", "venv": "dependencies", "__pycache__": "local-state", ".pytest_cache": "local-state",
-    "dist": "local-state", ".next": "local-state", "coverage": "local-state",
+    ".omega": "local-state", ".omega-artifacts": "local-state",
+    "node_modules": "dependencies", ".venv": "dependencies", "venv": "dependencies",
+    "__pycache__": "local-state", ".pytest_cache": "local-state", "dist": "local-state",
+    ".next": "local-state", "coverage": "local-state",
     ".git": "version-control", ".hg": "version-control", ".svn": "version-control",
     "secrets": "secret", ".secrets": "secret", ".ssh": "secret", ".aws": "secret", ".kube": "secret",
 }
-
-_SECRET_NAMES = frozenset((
-    ".npmrc", ".netrc", ".pypirc", ".htpasswd", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519",
-    "credentials.json", "token.json", "secrets.json", "secrets.yaml", "secrets.yml",
-    "kubeconfig", "kubeconfig.yaml", "kubeconfig.yml",
-))
-
-# JS /i (without /u) folds ASCII only; JS $ does not allow a final newline, so \Z stands for it.
-_FOLD = re.IGNORECASE | re.ASCII
-_CREDENTIALS_JSON = re.compile(r"^credentials[^/]*\.json\Z", _FOLD)
-_SERVICE_ACCOUNT = re.compile(r"(?:^|[-_.])service[-_]?account(?:[-_.]|\Z)", _FOLD)
-_TERRAFORM = (re.compile(r"\.tfstate(?:\.backup)?\Z", _FOLD), re.compile(r"\.tfvars(?:\.json)?\Z", _FOLD))
-_KEY_FILE = re.compile(r"\.(pem|key|p12|pfx|jks|keystore)\Z", _FOLD)
-
-# High-confidence literal secret shapes refused in bundled text files.
-_CONTENT_SECRET_RULES = tuple((re.compile(pattern, flags), label) for pattern, flags, label in (
-    (r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----", re.ASCII, "an embedded private key"),
-    (r"\bsk-(?:ant-|proj-|live-|test-)[A-Za-z0-9_-]{16,}", re.ASCII, "an API key"),
-    (r"\b(?:sk|rk)_live_[A-Za-z0-9]{16,}", re.ASCII, "a live API key"),
-    (r"\bwhsec_[A-Za-z0-9_-]{16,}", re.ASCII, "a webhook secret"),
-    (r"\b(?:ghp|gho|ghs|ghu|ghr)_[A-Za-z0-9]{20,}", re.ASCII, "a GitHub token"),
-    (r"\bgithub_pat_[A-Za-z0-9_]{20,}", re.ASCII, "a GitHub personal access token"),
-    (r"\bglpat-[A-Za-z0-9_-]{16,}", re.ASCII, "a GitLab token"),
-    (r"\bhf_[A-Za-z0-9]{20,}", re.ASCII, "a Hugging Face token"),
-    (r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b", re.ASCII, "an AWS access key id"),
-    (r"\bAIza[0-9A-Za-z_-]{35}\b", re.ASCII, "a Google API key"),
-    (r"\bxox[baprs]-[A-Za-z0-9-]{16,}", re.ASCII, "a Slack token"),
-    (r"\bnpm_[A-Za-z0-9]{36}\b", re.ASCII, "an npm token"),
-    (r"\b(?:postgres(?:ql)?|rediss?|mongodb(?:\+srv)?)://[^/\s:@]+:[^/\s@]+@", _FOLD,
-     "a connection URI with an embedded password"),
-))
-
-_CONFIG_MAX_BYTES = 1024 * 1024
+_EXCLUDED_FILES = {
+    "os": [".DS_Store", "Thumbs.db"],
+    "kept": [".env.example"],
+    "names": [
+        ".env", ".envrc", ".dev.vars", ".npmrc", ".netrc", ".pypirc", ".htpasswd",
+        "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519",
+        "credentials.json", "token.json", "secrets.json", "secrets.yaml", "secrets.yml",
+        "kubeconfig", "kubeconfig.yaml", "kubeconfig.yml",
+    ],
+    "startsWith": [".env.", ".dev.vars."],
+    "patterns": [
+        [r"^credentials[^/]*\.json$", "i"],
+        [r"(?:^|[-_.])service[-_]?account(?:[-_.][^/]*)?\.json$", "i"],
+        [r"\.tfstate(?:\.backup)?$", "i"],
+        [r"\.tfvars(?:\.json)?$", "i"],
+        [r"\.(?:pem|key|p12|pfx|jks|keystore)$", "i"],
+    ],
+}
+# JS /i (without /u) folds ASCII only here; its $ does not allow a final newline.
+_FILE_PATTERNS = tuple(re.compile(source.replace("$", r"\Z"), re.ASCII | (re.IGNORECASE if "i" in flags else 0))
+                       for source, flags in _EXCLUDED_FILES["patterns"])
 
 
 def file_exclusion(name):
-    if name in (".DS_Store", "Thumbs.db"):
+    """Why a file is never bundled, or None when it is."""
+    if name in _EXCLUDED_FILES["os"]:
         return "os"
     lower = name.lower()
-    if (lower in (".env", ".envrc") or lower.startswith(".env.")) and lower != ".env.example":
-        return "secret"
-    if lower == ".dev.vars" or lower.startswith(".dev.vars."):
-        return "secret"
-    if _CREDENTIALS_JSON.search(name) or lower in _SECRET_NAMES:
-        return "secret"
-    if re.search(r"\.json\Z", name, _FOLD) and _SERVICE_ACCOUNT.search(name[:-5]):
-        return "secret"
-    if any(pattern.search(name) for pattern in _TERRAFORM) or _KEY_FILE.search(name):
+    if lower in _EXCLUDED_FILES["kept"]:
+        return None
+    if (lower in _EXCLUDED_FILES["names"] or lower.startswith(tuple(_EXCLUDED_FILES["startsWith"]))
+            or any(pattern.search(name) for pattern in _FILE_PATTERNS)):
         return "secret"
     return None
 
 
 def directory_exclusion(name):
+    """Why a directory is never bundled, or None when it is."""
     return _DIRECTORIES.get(name)
 
 
-def _content_secret_problem(rel, content):
-    lower = rel.rsplit("/", 1)[-1].lower()
-    if lower == ".env.example" or lower.endswith(".sample") or lower.endswith(".template"):
+def is_excluded_from_bundle(relative_path):
+    """True when a project-relative path is left out of every bundle by its name."""
+    parts = [part for part in relative_path.split("/") if part not in ("", ".")]
+    return (any(directory_exclusion(part) is not None for part in parts[:-1]) or
+            bool(parts and (file_exclusion(parts[-1]) is not None or directory_exclusion(parts[-1]) is not None)))
+
+
+_CONFIG_MAX_BYTES = 1024 * 1024
+
+
+def _read_text(path):
+    # UTF-8, or UTF-16 with its byte-order mark, as Windows writes; undecodable bytes become U+FFFD. The JS client reads these files the same way.
+    with open(path, "rb") as source:
+        data = source.read()
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return data[2:].decode("utf-16-le" if data[0] == 0xFF else "utf-16-be", "replace")
+    return data.decode("utf-8", "replace").removeprefix("\ufeff")
+
+
+def _refuse_constant(name):
+    raise ValueError(f"{name} is not JSON")
+
+
+def _langgraph_env_file(root):
+    """The project-relative path of the dotenv file langgraph.json `env` names, or None. It is left out whatever its name."""
+    config = os.path.join(root, "langgraph.json")
+    try:
+        info = os.lstat(config)
+    except FileNotFoundError:
         return None
-    if not content or b"\0" in content[:8192]:
+    if not stat.S_ISREG(info.st_mode):
         return None
-    text = content.decode("utf-8", errors="replace")
-    for pattern, label in _CONTENT_SECRET_RULES:
-        if pattern.search(text):
-            return (f"Refusing to bundle {rel}: it appears to contain {label}. Remove the secret from project files "
-                    "and pass it with --secret NAME or --env-file instead.")
-    return None
+    # A config that cannot be read cannot say which file is its dotenv file: refuse the bundle instead of guessing.
+    try:
+        if info.st_size > _CONFIG_MAX_BYTES:
+            raise ValueError("too large")
+        parsed = json.loads(_read_text(config), parse_constant=_refuse_constant, parse_int=float)
+    except (OSError, ValueError, RecursionError):
+        raise BundleError("langgraph.json exists but cannot be read as JSON, so the bundle cannot tell which file is its env file. Fix langgraph.json and deploy again.") from None
+    setting = parsed.get("env") if isinstance(parsed, dict) else None
+    if not isinstance(setting, str) or setting == "":
+        return None
+    try:
+        relative = os.path.relpath(os.path.join(root, setting), root)
+    except ValueError:  # another Windows drive
+        return None
+    if relative in (os.curdir, os.pardir) or relative.startswith(os.pardir + os.sep):
+        return None
+    return relative.replace(os.sep, "/")
+
+
+# What JS trim() removes; str.strip() leaves the byte-order mark and removes some control characters.
+_JS_SPACE = ("\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
+             "\u2028\u2029\u202f\u205f\u3000\ufeff")
+_JS_DOT = "[^\\n\\r\\u2028\\u2029]"  # JS `.` without /s
+
+
+# Code or a template that fills a value in, which is no value itself: `{pw}`, `{os.environ["PW"]}`, `${PW}`, `{{pw}}`,
+# `$PW`, `%s`, `%(pw)s`, `<password>` and `"+pw+"`. `${PW:-text}` is not one of them, since the text is a value.
+_NAME = r"""\\?["'][\w.-]{1,64}\\?["']"""
+_CODE = r"(?:[\w$.?!()[\]]|\[" + _NAME + r"\]|(?:get|getenv|env)\(" + _NAME + r"\)){0,200}"
+_PLACEHOLDERS = "|".join((
+    r"\$?\{(?:\d{0,2}|[A-Za-z_$]" + _CODE + r"(?::?-|:\?[\w.-]{0,64})?)\}",
+    r"\$?\{\{[A-Za-z_$][\w$.]{0,200}\}\}",
+    r"\$[A-Za-z_]\w{0,200}",
+    r"%(?:\([\w.-]{1,64}\))?s",
+    r"<[A-Za-z_][\w.-]{0,64}>",
+    r"""["'\x60]\+[A-Za-z_$]""" + _CODE + r"""\+["'\x60]""",
+))
+# The user name of a connection URI; it may be a shell variable with a default (`${DB_USER:-app}`).
+_URI_USER = r"(?:[^/\s:@]*\$\{\w{1,128}:[-?][^{}\s/:@]*\}){0,8}[^/\s:@]*"
+
+# The literal secret shapes a bundle refuses in a file's text, and the words the refusal names each by. The patterns and
+# flags are the JavaScript client's, character for character; the test compares the two tables.
+_CONTENT_RULES = (
+    (r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----", "", "an embedded private key"),
+    (r"\bsk-(?:ant-|proj-|live-|test-)[A-Za-z0-9_-]{16,}", "", "an API key"),
+    (r"\b(?:sk|rk)_live_[A-Za-z0-9]{16,}", "", "a live API key"),
+    (r"\bwhsec_[A-Za-z0-9_-]{16,}", "", "a webhook secret"),
+    (r"\b(?:ghp|gho|ghs|ghu|ghr)_[A-Za-z0-9]{20,}", "", "a GitHub token"),
+    (r"\bgithub_pat_[A-Za-z0-9_]{20,}", "", "a GitHub personal access token"),
+    (r"\bglpat-[A-Za-z0-9_-]{16,}", "", "a GitLab token"),
+    (r"\bhf_[A-Za-z0-9]{20,}", "", "a Hugging Face token"),
+    (r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b", "", "an AWS access key id"),
+    (r"\bAIza[0-9A-Za-z_-]{35}\b", "", "a Google API key"),
+    (r"\bxox[baprs]-[A-Za-z0-9-]{16,}", "", "a Slack token"),
+    (r"\bnpm_[A-Za-z0-9]{36}\b", "", "an npm token"),
+    # Not when the password is placeholders only; a second `@` means that it goes on after them.
+    (r"\b(?:postgres(?:ql)?|rediss?|mongodb(?:\+srv)?):\/\/(?!" + _URI_USER + "(?::(?:" + _PLACEHOLDERS + r"""){1,16})?@(?![^/\s@"'\x60]{0,1000}@))"""
+     r"[^/\s:@]+:[^/\s@]+@", "i", "a connection URI with an embedded password"),
+)
+# ASCII keeps \b and letter case as JS has them; JS \s also covers the Unicode spaces of _JS_SPACE.
+_CONTENT_PATTERNS = tuple((re.compile(source.replace(r"\s", _JS_SPACE), re.ASCII | (re.IGNORECASE if "i" in flags else 0)), label)
+                          for source, flags, label in _CONTENT_RULES)
+
+
+def _content_secret(path, content):
+    """The words for the first secret shape in a bundled file's text, or None. Example files are not read."""
+    name = path.rsplit("/", 1)[-1].lower()
+    if name.endswith((".example", ".sample", ".template")):
+        return None
+    if b"\0" in content[:8192]:
+        return None
+    text = content.decode("utf-8", "replace")
+    return next((label for pattern, label in _CONTENT_PATTERNS if pattern.search(text)), None)
+
+
+def _allowed_path(path):
+    path = path.replace("\\", "/")
+    return (path[2:] if path.startswith("./") else path).lstrip("/")
+
+
+def _code_units(text):
+    """`text` with one character per UTF-16 code unit, which is what a JS pattern without /u matches."""
+    if all(ord(char) <= 0xFFFF for char in text):
+        return text
+    data = text.encode("utf-16-le", "surrogatepass")
+    return "".join(chr(data[at] | data[at + 1] << 8) for at in range(0, len(data), 2))
 
 
 def _glob_source(pattern):
-    out, index = [], 0
+    """One ignore line as a regular expression body: `*`, `**` and `?`; every other character stands for itself."""
+    out = []
+    index = 0
     while index < len(pattern):
         char = pattern[index]
-        if char == "*":
-            if pattern[index + 1:index + 2] == "*":
-                if pattern[index + 2:index + 3] == "/":
-                    out.append("(?:.*/)?")
-                    index += 2
-                else:
-                    out.append(".*")
-                    index += 1
-            else:
-                out.append("[^/]*")
+        if pattern.startswith("**/", index):
+            out.append(f"(?:{_JS_DOT}*/)?")
+            index += 2
+        elif pattern.startswith("**", index):
+            out.append(f"{_JS_DOT}*")
+            index += 1
+        elif char == "*":
+            out.append("[^/]*")
         elif char == "?":
             out.append("[^/]")
-        elif char in ".+^$()|[]{}\\":
-            out.append("\\" + char)
         else:
-            out.append(char)
+            out.append(re.escape(char))
         index += 1
     return "".join(out)
 
 
-def _js_trim(text):
-    """String.prototype.trim(): Unicode whitespace plus the byte-order mark (U+FEFF)."""
-    return text.strip().strip("\ufeff").strip()
-
-
-def _parse_ignore_rules(raw):
-    rules = []
-    for raw_line in re.split(r"\r?\n", raw):
-        line = _js_trim(raw_line)
-        if not line or line.startswith("#"):
-            continue
-        negated = line.startswith("!")
-        body = _js_trim(line[1:]) if negated else line
-        if not body:
-            continue
-        dir_only = body.endswith("/")
-        if dir_only:
-            body = body.rstrip("/")
-        anchored = body.startswith("/") or "/" in body
-        body = body.lstrip("/")
-        if not body:
-            continue
-        source = _glob_source(body)
-        regex = re.compile(("^" if anchored else "(?:^|/)") + source + r"(?:/.*)?\Z")
-        rules.append((negated, dir_only, regex))
-    return rules
-
-
-def _load_ignore_rules(root):
-    """Rules from the project's .dockerignore and .omegaignore; an unreadable file adds none."""
+def _ignore_rules(root):
+    """(negated, directory only, pattern) for each line of the root .dockerignore, then the root .omegaignore."""
     rules = []
     for filename in (".dockerignore", ".omegaignore"):
         path = os.path.join(root, filename)
         try:
             info = os.lstat(path)
+            if not stat.S_ISREG(info.st_mode) or info.st_size > _CONFIG_MAX_BYTES:
+                continue
+            raw = _read_text(path)
         except OSError:
             continue
-        if not stat.S_ISREG(info.st_mode) or info.st_size > _CONFIG_MAX_BYTES:
-            continue
-        try:
-            with open(path, "rb") as source:
-                rules.extend(_parse_ignore_rules(source.read().decode("utf-8", errors="replace")))
-        except (OSError, re.error):
-            continue
+        for raw_line in raw.split("\n"):
+            line = _code_units(raw_line).strip(_JS_SPACE)
+            if line == "" or line.startswith("#"):
+                continue
+            negated = line.startswith("!")
+            body = line[1:].strip(_JS_SPACE) if negated else line
+            if body == "":
+                continue
+            directory_only = body.endswith("/")
+            body = body.rstrip("/")
+            anchored = "/" in body
+            body = body.lstrip("/")
+            if body == "":
+                continue
+            start = "^" if anchored else "(?:^|/)"
+            rules.append((negated, directory_only, re.compile(f"{start}{_glob_source(body)}(?:/{_JS_DOT}*)?\\Z")))
     return rules
 
 
-def _matches_ignore_rules(rules, rel, is_dir):
+def _ignored(rules, relative, is_directory):
+    relative = _code_units(relative)
     ignored = False
-    for negated, dir_only, regex in rules:
-        if dir_only and not is_dir:
-            if regex.search(rel) and "/" in rel:
-                ignored = not negated
+    for negated, directory_only, pattern in rules:
+        # A directory-only rule reaches a file through a folder above it, never a file at the root.
+        if directory_only and not is_directory and "/" not in relative:
             continue
-        if regex.search(rel):
+        if pattern.search(relative):
             ignored = not negated
     return ignored
 
 
-def _langgraph_env_file(root):
-    """The project-relative dotenv file the root langgraph.json `env` string names, or None."""
-    config = os.path.join(root, "langgraph.json")
-    try:
-        info = os.lstat(config)
-    except OSError:
-        return None
-    if not stat.S_ISREG(info.st_mode):
-        return None
-    try:
-        if info.st_size > _CONFIG_MAX_BYTES:
-            raise ValueError("too large")
-        with open(config, "rb") as source:
-            parsed = json.loads(source.read().decode("utf-8", errors="replace"))
-    except (OSError, ValueError):
-        raise BundleError("langgraph.json exists but cannot be read as JSON, so the bundle cannot tell which file is its "
-                          "env file. Fix langgraph.json and deploy again.") from None
-    setting = parsed.get("env") if isinstance(parsed, dict) else None
-    if not isinstance(setting, str) or setting == "":
-        return None
-    try:
-        relative = os.path.relpath(os.path.normpath(os.path.join(root, setting)), root)
-    except ValueError:  # another drive on Windows: outside the project
-        return None
-    if relative in (".", "..") or relative.startswith(".." + os.sep) or os.path.isabs(relative):
-        return None
-    return relative.replace(os.sep, "/")
+# Windows has no O_NOFOLLOW, and there the two stat calls need not give one file the same identity.
+_CHECK_OPENED = hasattr(os, "O_NOFOLLOW")
 
 
-def _normalize_allowed(path):
-    normalized = path.replace("\\", "/")
-    if normalized.startswith("./"):
-        normalized = normalized[2:]
-    return normalized.lstrip("/")
-
-
-def is_excluded_from_bundle(relative_path):
-    parts = [part for part in relative_path.split("/") if part not in ("", ".")]
-    return (any(directory_exclusion(part) is not None for part in parts[:-1]) or
-            bool(parts and (file_exclusion(parts[-1]) is not None or directory_exclusion(parts[-1]) is not None)))
+def _open_checked(path, flags):
+    return os.open(path, flags | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
 
 
 def _split_path(path):
@@ -270,17 +311,19 @@ def write_tar(entries):
 
 
 def bundle_project(root, *, max_bytes=100 * 1024 * 1024, max_files=20000, allow_secret_files=()) -> ProjectBundle:
-    """`allow_secret_files`: project-relative paths let past the content secret scan (`--allow-secret-file`)."""
-    if isinstance(allow_secret_files, (str, bytes)):
-        raise TypeError("allow_secret_files is a list of paths, not one string")
+    """Bundle the folder. A file whose text looks like it holds a secret raises BundleError; `allow_secret_files` names
+    project-relative paths that are bundled without that check, as `omega deploy --allow-secret-file` does."""
+    if isinstance(allow_secret_files, str):
+        raise BundleError("allow_secret_files is a list of project-relative paths, not one string.")
     absolute = os.path.abspath(root)
+    allowed = {_allowed_path(path) for path in allow_secret_files}
     entries: list[dict] = []
     excluded: list[tuple] = []
     total = 0
     dotenv_file = _langgraph_env_file(absolute)
-    ignore_rules = _load_ignore_rules(absolute)
-    ignore_has_negation = any(negated for negated, _, _ in ignore_rules)
-    allowed = {_normalize_allowed(path) for path in allow_secret_files}
+    rules = _ignore_rules(absolute)
+    # A re-include can name a file in an ignored folder, so folders are only skipped whole when there is none.
+    skip_folders = bool(rules) and not any(negated for negated, _, _ in rules)
 
     def walk(directory, relative):
         nonlocal total
@@ -289,7 +332,6 @@ def bundle_project(root, *, max_bytes=100 * 1024 * 1024, max_files=20000, allow_
             rel = f"{relative}/{name}" if relative else name
             info = os.lstat(full)
             if stat.S_ISLNK(info.st_mode):
-                # A link named like an excluded directory is left out as that directory, unread.
                 reason = directory_exclusion(name)
                 if reason is not None:
                     excluded.append((rel + "/", reason))
@@ -297,7 +339,7 @@ def bundle_project(root, *, max_bytes=100 * 1024 * 1024, max_files=20000, allow_
                 raise BundleError(f"The project has a symbolic link, which a bundle does not follow: {rel}. Copy the file in instead.")
             if stat.S_ISDIR(info.st_mode):
                 reason = directory_exclusion(name)
-                if reason is None and not ignore_has_negation and ignore_rules and _matches_ignore_rules(ignore_rules, rel, True):
+                if reason is None and skip_folders and _ignored(rules, rel, True):
                     reason = "local-state"
                 if reason is not None:
                     excluded.append((rel + "/", reason))
@@ -309,27 +351,26 @@ def bundle_project(root, *, max_bytes=100 * 1024 * 1024, max_files=20000, allow_
             reason = file_exclusion(name)
             if reason is None and rel == dotenv_file:
                 reason = "secret"
-            if reason is None and ignore_rules and _matches_ignore_rules(ignore_rules, rel, False):
+            if reason is None and _ignored(rules, rel, False):
                 reason = "local-state"
             if reason is not None:
                 excluded.append((rel, reason))
                 continue
-            # Read through the checked descriptor: a swap after lstat must not smuggle another file in.
-            descriptor = os.open(full, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
-            with os.fdopen(descriptor, "rb") as source:
+            # Read the file that was checked: one put in its place after the check is refused, not bundled.
+            with open(full, "rb", opener=_open_checked) as source:
                 opened = os.fstat(source.fileno())
-                if not stat.S_ISREG(opened.st_mode) or (opened.st_dev, opened.st_ino) != (info.st_dev, info.st_ino):
+                if not stat.S_ISREG(opened.st_mode) or (_CHECK_OPENED and not os.path.samestat(opened, info)):
                     raise BundleError("A project file changed while bundling. Retry the deploy.")
                 total += opened.st_size
                 if total > max_bytes:
                     raise BundleError(f"The project is larger than {math.floor(max_bytes / 1024 / 1024 + 0.5)} MB without its excluded files; a bundle holds source, not data.")
                 if len(entries) + 1 > max_files:
                     raise BundleError(f"The project has more than {max_files} files; a bundle holds source, not data.")
-                content = source.read()
-            problem = None if _normalize_allowed(rel) in allowed else _content_secret_problem(rel, content)
-            if problem is not None:
-                raise BundleError(problem)
-            entries.append({"path": rel, "data": content, "executable": bool(opened.st_mode & 0o111)})
+                data = source.read()
+            label = None if _allowed_path(rel) in allowed else _content_secret(rel, data)
+            if label is not None:
+                raise BundleError(f"Refusing to bundle {rel}: it appears to contain {label}. Remove the secret from the project files and name it in secret_refs. If it is no secret, pass allow_secret_files=[{json.dumps(rel, ensure_ascii=False)}].")
+            entries.append({"path": rel, "data": data, "executable": bool(opened.st_mode & 0o111)})
 
     walk(absolute, "")
     if not entries:

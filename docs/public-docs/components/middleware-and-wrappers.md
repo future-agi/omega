@@ -450,7 +450,7 @@ The configured tool-call journal keys each call by the model's arguments, so a r
 
 <details><summary>Source</summary>
 
-The runtime option (`packages/core/src/runtime-middleware.ts:283-294`). One state map per run (`packages/core/src/runtime.ts:3151`). `beforeModel` runs on the assembled request (`packages/core/src/runtime.ts:5321-5323`), and `afterModel` after `onModelResponse` and before the run acts on the response (`packages/core/src/runtime.ts:5963-5968`). `beforeTool` runs before validation (`packages/core/src/runtime.ts:7211-7225`), so approval gets the edited call (`packages/core/src/runtime.ts:7212`); `afterTool` runs right after the tool, before the journal and the screening (`packages/core/src/runtime.ts:8436-8496`), and its media replaces the call's in the run's budget (`packages/core/src/tool-media-window.ts:92-151`). With `approvalRequired` also set, every call is serial (`packages/core/src/runtime.ts:8692-8694`). The journal records name the middleware (`packages/core/src/runtime.ts:7326-7335`, `packages/core/src/runtime.ts:8497-8499`), and a replay reports the recorded lists (`packages/core/src/runtime.ts:7454-7455`, `packages/core/src/runtime-middleware.ts:882-895`). A composite's step goes through the same middleware (`packages/core/src/runtime.ts:8222`, `packages/core/src/nested-tool-call.ts:194-198`, `packages/core/src/nested-tool-call.ts:252-277`).
+The runtime option (`packages/core/src/runtime-middleware.ts:283-294`). One state map per run (`packages/core/src/runtime.ts:3151`). `beforeModel` runs on the assembled request (`packages/core/src/runtime.ts:5322-5324`), and `afterModel` after `onModelResponse` and before the run acts on the response (`packages/core/src/runtime.ts:5964-5969`). `beforeTool` runs before validation (`packages/core/src/runtime.ts:7212-7226`), so approval gets the edited call (`packages/core/src/runtime.ts:7213`); `afterTool` runs right after the tool, before the journal and the screening (`packages/core/src/runtime.ts:8437-8497`), and its media replaces the call's in the run's budget (`packages/core/src/tool-media-window.ts:92-151`). With `approvalRequired` also set, every call is serial (`packages/core/src/runtime.ts:8693-8695`). The journal records name the middleware (`packages/core/src/runtime.ts:7327-7336`, `packages/core/src/runtime.ts:8498-8500`), and a replay reports the recorded lists (`packages/core/src/runtime.ts:7455-7456`, `packages/core/src/runtime-middleware.ts:882-895`). A composite's step goes through the same middleware (`packages/core/src/runtime.ts:8223`, `packages/core/src/nested-tool-call.ts:194-198`, `packages/core/src/nested-tool-call.ts:252-277`).
 
 </details>
 
@@ -497,7 +497,7 @@ The inner wrapper handles a failure first, and the outer one sees only what the 
 
 <details><summary>Source</summary>
 
-The router tries its routes in order and does not fall back past a budget refusal (`packages/core/src/framework.ts:4471-4540`); the retry wrapper (`packages/core/src/model-retry.ts:390-589`); the runtime wraps the run's provider in the budget (`packages/core/src/runtime.ts:3934-3948`), which moves through the built-in wrappers to each physical provider (`packages/core/src/spend-budget.ts:1061-1078`).
+The router tries its routes in order and does not fall back past a budget refusal (`packages/core/src/framework.ts:4471-4540`); the retry wrapper (`packages/core/src/model-retry.ts:390-593`); the runtime wraps the run's provider in the budget (`packages/core/src/runtime.ts:3934-3948`), which moves through the built-in wrappers to each physical provider (`packages/core/src/spend-budget.ts:1061-1078`).
 
 </details>
 
@@ -560,7 +560,7 @@ The run's transcript keeps the agent's own instructions; only the request that l
 
 <details><summary>Source</summary>
 
-The run's `metadata` reaches each model request (`packages/core/src/runtime.ts:2871`, `packages/core/src/runtime.ts:2891-2893`, `packages/core/src/types.ts:461-465`), and the system message is the first request message (`packages/core/src/runtime.ts:11159-11163`).
+The run's `metadata` reaches each model request (`packages/core/src/runtime.ts:2871`, `packages/core/src/runtime.ts:2891-2893`, `packages/core/src/types.ts:461-465`), and the system message is the first request message (`packages/core/src/runtime.ts:11162-11166`).
 
 </details>
 
@@ -791,7 +791,7 @@ LangChain's custom middleware hooks map to these seams:
 
 <details><summary>Source</summary>
 
-A thrown tool error becomes a failed result (`packages/core/src/types.ts:2124-2128`). The `shell`, `grep` and `find_files` tools (`packages/core/src/baseline-bash-tools.ts:211`, `packages/core/src/baseline-bash-tools.ts:295`, `packages/core/src/baseline-bash-tools.ts:376`); the Anthropic caching flag (`packages/core/src/models.ts:3498-3505`). The system message is the first request message (`packages/core/src/runtime.ts:11159-11163`). The router's routes and policy (`packages/core/src/framework.ts:1530-1601`), and the `finalize` directive (`packages/core/src/runtime.ts:1245-1254`). A pre-action decision carries no arguments to change, and an approval decision carries edited arguments only for the approval gate to check and run (`packages/core/src/pre-action-authorization.ts:40-47`, `packages/core/src/types.ts:2798-2805`, `packages/core/src/types.ts:2797-2805`). `searchTools` (`packages/core/src/tool-search.ts:89-92`) and the toolkit's `tool_search` (`packages/core/src/agent-toolkit.ts:271`). The prebuilt middleware: `toolRetryMiddleware` (`packages/core/src/prebuilt-retry.ts:17`), `piiRedactionMiddleware` (`packages/core/src/prebuilt-middleware.ts:591`), `toolSelectionMiddleware` (`packages/core/src/tool-selection-middleware.ts:61`), `emulateTools` (`packages/core/src/tool-emulator.ts:52`) and `todoListMiddleware` (`packages/core/src/todo-list-middleware.ts:183`). The run limits (`packages/core/src/runtime.ts:1701`, `packages/core/src/runtime.ts:1693-1708`, `packages/core/src/runtime-middleware.ts:256-282`), and the middleware hooks with their per-run `state` (`packages/core/src/runtime-middleware.ts:11-20`, `packages/core/src/runtime-middleware.ts:125-250`).
+A thrown tool error becomes a failed result (`packages/core/src/types.ts:2124-2128`). The `shell`, `grep` and `find_files` tools (`packages/core/src/baseline-bash-tools.ts:211`, `packages/core/src/baseline-bash-tools.ts:295`, `packages/core/src/baseline-bash-tools.ts:376`); the Anthropic caching flag (`packages/core/src/models.ts:3498-3505`). The system message is the first request message (`packages/core/src/runtime.ts:11162-11166`). The router's routes and policy (`packages/core/src/framework.ts:1530-1601`), and the `finalize` directive (`packages/core/src/runtime.ts:1245-1254`). A pre-action decision carries no arguments to change, and an approval decision carries edited arguments only for the approval gate to check and run (`packages/core/src/pre-action-authorization.ts:40-47`, `packages/core/src/types.ts:2798-2805`, `packages/core/src/types.ts:2797-2805`). `searchTools` (`packages/core/src/tool-search.ts:89-92`) and the toolkit's `tool_search` (`packages/core/src/agent-toolkit.ts:271`). The prebuilt middleware: `toolRetryMiddleware` (`packages/core/src/prebuilt-retry.ts:17`), `piiRedactionMiddleware` (`packages/core/src/prebuilt-middleware.ts:591`), `toolSelectionMiddleware` (`packages/core/src/tool-selection-middleware.ts:61`), `emulateTools` (`packages/core/src/tool-emulator.ts:52`) and `todoListMiddleware` (`packages/core/src/todo-list-middleware.ts:183`). The run limits (`packages/core/src/runtime.ts:1701`, `packages/core/src/runtime.ts:1693-1708`, `packages/core/src/runtime-middleware.ts:256-282`), and the middleware hooks with their per-run `state` (`packages/core/src/runtime-middleware.ts:11-20`, `packages/core/src/runtime-middleware.ts:125-250`).
 
 </details>
 
@@ -810,7 +810,7 @@ A thrown tool error becomes a failed result (`packages/core/src/types.ts:2124-21
 
 <details><summary>Source</summary>
 
-The router's fallback and its errors (`packages/core/src/framework.ts:4516-4539`); the retry conditions (`packages/core/src/model-retry.ts:486-504`, `packages/core/src/model-retry.ts:413-438`, `packages/core/src/model-retry.ts:397-399`).
+The router's fallback and its errors (`packages/core/src/framework.ts:4516-4539`); the retry conditions (`packages/core/src/model-retry.ts:486-505`, `packages/core/src/model-retry.ts:413-438`, `packages/core/src/model-retry.ts:397-399`).
 
 </details>
 

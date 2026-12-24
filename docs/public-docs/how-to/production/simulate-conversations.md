@@ -118,7 +118,7 @@ omega simulate --spec omega.agent.json --scenario omega.simulation.json \
 
 <details><summary>Source</summary>
 
-One session for the whole scenario, unless it sets `sessionId`: `packages/core/src/simulation.ts:120`. Each turn is a run with that turn's input only, and the persona goes into the run's metadata: `packages/core/src/simulation.ts:262-298`, which also merges the judges and decides the turn. The command and its exit code: `packages/cli/src/cli-main.ts:6203-6240`. The JSON fields: `packages/core/src/simulation.ts:440-470`.
+One session for the whole scenario, unless it sets `sessionId`: `packages/core/src/simulation.ts:120`. Each turn is a run with that turn's input only, and the persona goes into the run's metadata: `packages/core/src/simulation.ts:262-298`, which also merges the judges and decides the turn. The command and its exit code: `packages/cli/src/cli-main.ts:6204-6241`. The JSON fields: `packages/core/src/simulation.ts:440-470`.
 
 </details>
 
@@ -170,7 +170,7 @@ With no provider flags, `omega simulate` runs on the built-in `echo` model, and 
 
 <details><summary>Source</summary>
 
-`app.simulate` takes a `SimulationScenario` or the shorthand form: `packages/core/src/framework.ts:1152`, `packages/core/src/framework.ts:2518-2522`. A plan's `simulationScenarios` are files, read relative to the plan: `packages/cli/src/cli-main.ts:6328-6330`, and every candidate plays them: `packages/core/src/optimization.ts:196-199`. The CLI's default provider is `echo`: `packages/cli/src/cli-main.ts:7732-7736`.
+`app.simulate` takes a `SimulationScenario` or the shorthand form: `packages/core/src/framework.ts:1152`, `packages/core/src/framework.ts:2518-2522`. A plan's `simulationScenarios` are files, read relative to the plan: `packages/cli/src/cli-main.ts:6329-6331`, and every candidate plays them: `packages/core/src/optimization.ts:196-199`. The CLI's default provider is `echo`: `packages/cli/src/cli-main.ts:7733-7737`.
 
 </details>
 
@@ -191,7 +191,7 @@ The turns run in order from the scenario, and a run that throws is not caught: `
 ## If something goes wrong
 
 - **`SimulationScenario requires at least one turn.`** The scenario's `turns` is empty or missing. The command stops before any model call.
-- **`No provider is registered for model '…'. Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent, or registry.register(model) on a ProviderRegistry for createAgentContract/OmegaRuntime. runAgent's providerFromModel is consulted only for vendor:model ids when no providers are given.`** `--provider-id` is missing or differs from the spec's `model`.
+- **`No provider is registered for model '…'.`** `--provider-id` is missing or differs from the spec's `model`.
 - **`The model returned no user-visible content during turn 1.`** The model's reply was empty, so the simulation stopped there, printed no result, and exited 1. Small local models such as `qwen2.5:3b` do this on some runs; run it again, or use a larger model.
 - [Evals and releases](../../help/troubleshooting/evals-and-releases.md): a scenario or judge that does not load.
 

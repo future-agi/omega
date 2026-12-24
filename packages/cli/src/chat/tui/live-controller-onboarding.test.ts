@@ -35,19 +35,19 @@ describe("live TUI onboarding completion", () => {
       expect(completion).toMatchObject({
         ok: true,
         backend: "anthropic",
-        model: "claude-opus-5-5",
-        providerId: "claude-opus-5-5",
+        model: "claude-opus-5-6",
+        providerId: "claude-opus-5-6",
         liveRebound: false,
       });
       const stored = pickChatConfig(readJsonFileSafely(file));
       expect(stored).toMatchObject({
         backend: "anthropic",
-        model: "claude-opus-5-5",
         learning: true,
         setup: {
           projectId: "project-a",
         },
       });
+      expect(stored.model).toBeUndefined();
       expect(stored.setup?.completedAt).toEqual(expect.any(String));
     } finally {
       rmSync(workspaceRoot, { recursive: true, force: true });

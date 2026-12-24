@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { regExpTest } from "../own-fields.js";
@@ -93,25 +93,53 @@ function legacyConfigFilePath(dir: string): string {
   return path.join(dir, "config.json");
 }
 
-function readJsonRecord(filePath: string): Record<string, unknown> | undefined {
+/** The object in a JSON file: undefined when there is no such file, null when it is there but cannot be read. */
+function readJsonRecord(filePath: string): Record<string, unknown> | null | undefined {
   try {
-    if (!existsSync(filePath)) return undefined;
-    const raw = readFileSync(filePath, "utf8");
-    const parsed: unknown = JSON.parse(raw);
-    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return undefined;
-    return parsed as Record<string, unknown>;
+    const parsed: unknown = JSON.parse(readFileSync(filePath, "utf8"));
+    return typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown> | null) : null;
   } catch {
-    return undefined;
+    return isAbsent(filePath) ? undefined : null;
   }
+}
+
+/** A file that is there but cannot be reached or read is not absent: it may turn telemetry off. */
+function isAbsent(filePath: string): boolean {
+  try {
+    return lstatSync(filePath, { throwIfNoEntry: false }) === undefined;
+  } catch (error) {
+    return ownString(error, "code") === "ENOTDIR";
+  }
+}
+
+/** The settings file of the project this process runs in; undefined when it has none. */
+function readProjectConfig(): Record<string, unknown> | null | undefined {
+  let folder: string;
+  try {
+    folder = process.cwd();
+  } catch {
+    return undefined; // the folder was removed
+  }
+  return readJsonRecord(path.join(folder, ".omega", "chat.config.json"));
+}
+
+/** A switch that is there and is not `true` counts as off, so `"false"` or `0` is never taken for on. */
+function isOff(value: unknown): boolean {
+  return value !== undefined && value !== true;
 }
 
 function readStoredConfig(dir: string): StoredTelemetryConfig {
   const primary = readJsonRecord(telemetryFilePath(dir));
   const fallback = readJsonRecord(legacyConfigFilePath(dir));
 
-  const primaryTelemetry = ownBoolean(primary, "telemetry");
-  const fallbackTelemetry = ownBoolean(fallback, "telemetry");
-  const telemetry = primaryTelemetry ?? fallbackTelemetry;
+  const settings = [fallback, readProjectConfig()];
+  // One off anywhere wins, whatever the other files say, and so does a file that cannot be read.
+  const off = primary === null || settings.includes(null) || [
+    ownValue(primary, "telemetry"),
+    ownValue(primary, "enabled"), // the CLI's own switch in the shared file
+    ...settings.flatMap((record) => [ownValue(record, "telemetry"), ownValue(ownValue(record, "chat"), "telemetry")])
+  ].some(isOff);
+  const telemetry = off ? false : ownBoolean(primary, "telemetry") ?? ownBoolean(fallback, "telemetry");
 
   const primaryId = ownString(primary, "installId");
   const fallbackId = ownString(fallback, "installId");
@@ -199,8 +227,8 @@ function isTestEnvironment(env: Readonly<Record<string, string | undefined>>): b
 
 /**
  * Evaluate the effective OSS telemetry status without writing any files.
- * Any opt-out signal (`OMEGA_TELEMETRY=0`, `DO_NOT_TRACK=1`, `CI=true`, test env, or `telemetry: false` in `~/.omega/`)
- * immediately disables telemetry.
+ * Any opt-out signal (`OMEGA_TELEMETRY=0`, `DO_NOT_TRACK=1`, `CI=true`, test env, or `telemetry: false` in `~/.omega/`
+ * or in the `.omega/chat.config.json` of the folder this process runs in) immediately disables telemetry.
  */
 export function readOssTelemetryStatus(options: OssTelemetryConfigOptions = {}): OssTelemetryStatus {
   const env = (ownValue(options, "env") as Readonly<Record<string, string | undefined>> | undefined) ?? process.env;
@@ -254,6 +282,7 @@ export function setOssTelemetryEnabled(enabled: boolean, options: OssTelemetryCo
   const nextPrimary: Record<string, unknown> = {
     ...existingPrimary,
     telemetry: Boolean(enabled),
+    ...(ownValue(existingPrimary, "enabled") === undefined ? {} : { enabled: Boolean(enabled) }),
     ...(installId === undefined ? {} : { installId }),
     updatedAt: new Date().toISOString()
   };
@@ -262,7 +291,7 @@ export function setOssTelemetryEnabled(enabled: boolean, options: OssTelemetryCo
   // Sync `~/.omega/config.json` only if it already exists with a boolean `telemetry` field.
   const legacyPath = legacyConfigFilePath(dir);
   const legacy = readJsonRecord(legacyPath);
-  if (legacy !== undefined && ownBoolean(legacy, "telemetry") !== undefined) {
+  if (legacy !== undefined && legacy !== null && ownBoolean(legacy, "telemetry") !== undefined) {
     try {
       writeJsonAtomic(legacyPath, { ...legacy, telemetry: Boolean(enabled) });
     } catch {
@@ -290,10 +319,10 @@ export function getOrCreateOssInstallId(
   if (!persist) return freshId;
 
   try {
-    const existingPrimary = readJsonRecord(telemetryFilePath(dir)) ?? {};
+    const existingPrimary = readJsonRecord(telemetryFilePath(dir));
+    if (existingPrimary === null) return freshId; // never replace a file that may say off
     writeJsonAtomic(telemetryFilePath(dir), {
       ...existingPrimary,
-      ...(existing.telemetry === undefined ? {} : { telemetry: existing.telemetry }),
       installId: freshId,
       updatedAt: new Date().toISOString()
     });

@@ -26,7 +26,7 @@ fail-open scope.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12945-12997`.
+`packages/memory/src/stores/memory.ts:12973-13025`.
 
 </details>
 
@@ -49,7 +49,7 @@ deliberately: a reader needs to know the gate was wrong twice and in which direc
 
 <details><summary>Source</summary>
 
-The `org` fix and its note: `packages/memory/src/stores/memory.ts:13172-13177`. The `agent` clause and its note: `packages/memory/src/stores/memory.ts:13191-13199`.
+The `org` fix and its note: `packages/memory/src/stores/memory.ts:13200-13205`. The `agent` clause and its note: `packages/memory/src/stores/memory.ts:13219-13227`.
 
 </details>
 
@@ -71,7 +71,7 @@ scope leak. One predicate, two callers."
 
 <details><summary>Source</summary>
 
-`admittedMemoryRecords`: `packages/memory/src/stores/memory.ts:11765`.
+`admittedMemoryRecords`: `packages/memory/src/stores/memory.ts:11793`.
 
 </details>
 

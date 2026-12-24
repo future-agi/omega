@@ -236,6 +236,10 @@ describe("cli-fast-dispatch upgrade safety and parity", () => {
     expect(shouldStepAsideForChatFastBoot([], env, freshWs)).toBe(false);
   });
 
+  it("leaves omega logout <vendor> to omega auth logout, which removes that vendor's key", async () => {
+    expect(await tryRunFastCommand(["logout", "openai"])).toBe(false);
+  });
+
   it("routes omega model <sub> --help to full path like models while keeping top-level --help fast", async () => {
     expect(await tryRunFastCommand(["model", "add", "--help"])).toBe(false);
     expect(await tryRunFastCommand(["models", "add", "--help"])).toBe(false);

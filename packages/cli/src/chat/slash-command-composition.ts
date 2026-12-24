@@ -520,6 +520,7 @@ export function createChatSlashComposition(
       if (input.chatVendor === undefined) {
         return { ok: false, reason: "This chat process was not started with a Connect backend." };
       }
+      await dropRefusedEnvKeys(io.env ?? process.env);
       const switched = await resolveConnectBackend({
         vendor: input.chatVendor,
         model: target,
@@ -1760,7 +1761,7 @@ export function createChatSlashComposition(
           const dispatchProvider = input.app.runtime.providers.get(provider.id);
           const response = await generateViaStream(dispatchProvider, {
             agent: { id: "chat-compaction", name: "Chat compaction", model: provider.id, instructions },
-            messages, tools: [], toolChoice: "none", modalities: ["text"], maxOutputTokens,
+            messages, tools: [], toolChoice: "none", modalities: ["text"], ...(dispatchProvider.honorsMaxOutputTokens === false ? {} : { maxOutputTokens }), // Omega's own cap: a route that takes none (a ChatGPT sign-in) runs without it
             ...(signal !== undefined ? { signal } : {})
           }, { stream: spendBudgetLedgerForProvider(provider) === undefined });
           summaryUsage = reportedUsageForSpendResponse(response);
@@ -1779,8 +1780,8 @@ export function createChatSlashComposition(
             input: prompt, sessionId: liveSessionId(), workspaceId: input.projectId, history: [transcript],
             ...(input.userId !== undefined ? { userId: input.userId } : {}),
             ...(signal !== undefined ? { signal } : {})
-          }, { strictToolAllowlist: true, skipAdversarialVerify: true, modelSettings: { maxOutputTokens }, failOnOutputTruncation: true });
-          summaryRun = run;
+          }, { strictToolAllowlist: true, skipAdversarialVerify: true, modelSettings: provider.honorsMaxOutputTokens === false ? {} : { maxOutputTokens }, failOnOutputTruncation: true }).catch((error: unknown) => compactSummaryFailure(error, signal));
+          if ("failed" in run) return foldedNothing("refused", run.failed); summaryRun = run;
           summaryUsage = run.usage;
         }
         // A stop that raced the summary's arrival still means stop: nothing is folded.
@@ -2528,4 +2529,5 @@ function foldedTurnsLine(toSummarize: readonly Message[]): string {
 
 // Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
 import { compactionStrategyInstruction, effectiveCompactionSettings, overlaySessionContextWindow, overlaySessionVendor } from "../connect/model-registry-overlay.js";
-import { modelRegistryConfigView } from "./model-registry-config.js";
+import { modelRegistryConfigView } from "./model-registry-config.js"; import { compactSummaryFailure } from "./compact-summary-failure.js";
+import { dropRefusedEnvKeys } from "./unnamed-model.js";

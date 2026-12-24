@@ -15,15 +15,15 @@
       "packages/memory/src/stores/memory-file-document.ts:56-87": [{ "text": "export function parseMemoryFileDocument<R, B, L, O>(", "sha": "d1b96154e131" }],
       "packages/memory/src/stores/memory-file-document.ts:92-100": [{ "text": "const entries = lists[list];", "sha": "03267744946e" }],
       "packages/memory/src/stores/memory-store-guards.ts:23-44": [{ "text": "export function assertMemoryQuery(query: MemoryQuery): void {", "sha": "3c6ab286e6ff" }],
-      "packages/memory/src/stores/memory.ts:11736-11742": [{ "text": "if (explicitExact?.[2] !== undefined) {", "sha": "4f04ad154b71" }],
-      "packages/memory/src/stores/memory.ts:12285": [{ "text": ").map((hit) => [hit.id, hit] as const)", "sha": "6f3268961bde" }],
-      "packages/memory/src/stores/memory.ts:2853": [{ "text": "/**", "sha": "8d64a30d9de1" }],
-      "packages/memory/src/stores/memory.ts:2966-2974": [{ "text": "*", "sha": "7df1d04d5cdf" }],
-      "packages/memory/src/stores/memory.ts:3463": [{ "text": "}", "sha": "d10b36aa74a5" }],
-      "packages/memory/src/stores/memory.ts:3643-3652": [{ "text": "*/", "sha": "6723b14a4bcd" }],
+      "packages/memory/src/stores/memory.ts:11764-11770": [{ "text": "if (explicitExact?.[2] !== undefined) {", "sha": "4f04ad154b71" }],
+      "packages/memory/src/stores/memory.ts:12313": [{ "text": ").map((hit) => [hit.id, hit] as const)", "sha": "6f3268961bde" }],
+      "packages/memory/src/stores/memory.ts:2881": [{ "text": "/**", "sha": "8d64a30d9de1" }],
+      "packages/memory/src/stores/memory.ts:2994-3002": [{ "text": "*", "sha": "7df1d04d5cdf" }],
+      "packages/memory/src/stores/memory.ts:3491": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/memory/src/stores/memory.ts:3671-3680": [{ "text": "*/", "sha": "6723b14a4bcd" }],
       "packages/memory/src/stores/memory.ts:435-479": [{ "text": "*", "sha": "68097f4b3f54" }],
       "packages/memory/src/stores/memory.ts:472-488": [{ "text": "// the first answer stands and a retry keeps the bounded one.", "sha": "328b523d3e70" }],
-      "packages/memory/src/stores/memory.ts:4849-4872": [{ "text": "const records = (await this.listUnlogged(ownField(options, \"scope\"), { allTenants: true })).filter((record) => matchesProjectionRecord(record, options));", "sha": "3ecaeb177f10" }]
+      "packages/memory/src/stores/memory.ts:4877-4900": [{ "text": "const records = (await this.listUnlogged(ownField(options, \"scope\"), { allTenants: true })).filter((record) => matchesProjectionRecord(record, options));", "sha": "3ecaeb177f10" }]
     }
   }
 }

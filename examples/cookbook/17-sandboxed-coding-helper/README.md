@@ -40,7 +40,7 @@ tool shell ok=true -> exit 1: FAIL add(2, 3) = -1
 tool edit_file ok=true -> edited src/math.mjs (1 replacement)
 tool file_write ok=false -> Sandbox path escapes root: ../FIXED.txt
 tool shell ok=true -> exit 0: PASS add(2, 3) = 5
-tool shell ok=false -> Sandbox command-approval requires_approval (risk high): bash -c 'rm -rf src' — risk high exceeds auto-approve max moderate; risk factors: recursive_force_remove, recursive_remove
+tool shell ok=false -> Sandbox command-approval requires_approval (risk high): bash -c 'rm -rf src' — risk high exceeds auto-approve max moderate; risk factors: recursive_force_remove, recursive_remove. To let it run, set `commandApproval.autoApproveMaxRisk` to "high" or approve it with a `commandApprover`; an `allow` rule does not lift this limit.
 tool shell ok=true -> exit 0: token=unset
 approvals asked: shell, edit_file, file_write, shell, shell, shell
 answer: Fixed src/math.mjs (a - b became a + b) and node test.mjs passes. The sandbox refused 2 call(s).
@@ -66,7 +66,7 @@ The live run gives the model up to five tool turns (`maxTurns: 5`), in which it 
 
 <details><summary>Source</summary>
 
-Seatbelt (macOS) and Landlock (Linux) are the kernel confinement mechanisms, and elsewhere the report says `none` (`packages/core/src/sandbox-shell-confinement.ts:487`). Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:5676-5692`).
+Seatbelt (macOS) and Landlock (Linux) are the kernel confinement mechanisms, and elsewhere the report says `none` (`packages/core/src/sandbox-shell-confinement.ts:487`). Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:5677-5693`).
 
 </details>
 
@@ -119,7 +119,7 @@ Each option closes a different hole. The last column is what you get when you le
 
 <details><summary>Source</summary>
 
-Path resolution: `packages/core/src/sandbox.ts:1646`. The environment: `packages/core/src/sandbox.ts:6749-6775`, with the minimal environment as the local default at `packages/core/src/sandbox.ts:936`. Command grading: `packages/core/src/sandbox.ts:1742-1770`. `"required"` refuses when confinement is inactive: `packages/core/src/sandbox.ts:925`. The timeout: `LocalSandbox.run`, `packages/core/src/sandbox.ts:830-844`, and the `shell` tool's default at `packages/core/src/baseline-bash-tools.ts:101`. The report: `packages/core/src/sandbox.ts:685`.
+Path resolution: `packages/core/src/sandbox.ts:1646`. The environment: `packages/core/src/sandbox.ts:6755-6781`, with the minimal environment as the local default at `packages/core/src/sandbox.ts:936`. Command grading: `packages/core/src/sandbox.ts:1742-1770`. `"required"` refuses when confinement is inactive: `packages/core/src/sandbox.ts:925`. The timeout: `LocalSandbox.run`, `packages/core/src/sandbox.ts:830-844`, and the `shell` tool's default at `packages/core/src/baseline-bash-tools.ts:101`. The report: `packages/core/src/sandbox.ts:685`.
 
 </details>
 
@@ -282,7 +282,7 @@ The default factory: `packages/core/src/runtime.ts:2391-2395`. `SandboxPolicy`: 
 
 <details><summary>Source</summary>
 
-Seatbelt's writable roots hold the sandbox's own temp directory, not the shared ones: `packages/core/src/sandbox.ts:635-639`. The denylist check: `packages/core/src/sandbox.ts:6566`. Rule matching: `matchesCommandRule`, `packages/core/src/worker-command-approval.ts:511`.
+Seatbelt's writable roots hold the sandbox's own temp directory, not the shared ones: `packages/core/src/sandbox.ts:635-639`. The denylist check: `packages/core/src/sandbox.ts:6572`. Rule matching: `matchesCommandRule`, `packages/core/src/worker-command-approval.ts:511`.
 
 </details>
 

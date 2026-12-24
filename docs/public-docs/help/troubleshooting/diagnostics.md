@@ -111,21 +111,21 @@ $ omega doctor
     ▲ chat default model · chat pinned to the offline 'echo' model while anthropic is connected — replies are fake · backend from ./.omega/chat.config.json · model from ~/.omega/config.json · fix: omega doctor --fix
   …
   1 fixable issue — re-run `omega doctor --fix` to repair:
-    • point the chat default at anthropic (currently claude-opus-5-5) in project config ./.omega/chat.config.json
+    • point the chat default at anthropic (currently claude-opus-5-6) in project config ./.omega/chat.config.json
   …
   ▲ 1 warning: chat default model. Next: omega doctor --fix
 
 $ omega doctor --fix
   …
-    ✓ chat default model · backend=anthropic · model=claude-opus-5-5 · backend from ./.omega/chat.config.json · model from ./.omega/chat.config.json
+    ✓ chat default model · backend=anthropic · model=claude-opus-5-6 · backend from ./.omega/chat.config.json · model from ./.omega/chat.config.json
   …
-  ✓ fixed: point the chat default at anthropic (currently claude-opus-5-5) in project config ./.omega/chat.config.json → wrote anthropic/claude-opus-5-5 (backed up to ./.omega/chat.config.json.bak)
+  ✓ fixed: point the chat default at anthropic (currently claude-opus-5-6) in project config ./.omega/chat.config.json → wrote anthropic/claude-opus-5-6 (backed up to ./.omega/chat.config.json.bak)
   …
 
 $ cat .omega/chat.config.json
 {
   "backend": "anthropic",
-  "model": "claude-opus-5-5"
+  "model": "claude-opus-5-6"
 }
 ```
 
@@ -185,7 +185,7 @@ It lists every vendor the CLI can sign in to. A stored key shows only its last 4
 
 <details><summary>Source</summary>
 
-The listing is `packages/cli/src/startup-fast-path.ts:484-526`, and the preview `packages/cli/src/connect/redacted-secret.ts:63-69`. The CLI resolves a backend's key from this store, the variable or a key file (`packages/cli/src/connect/backend.ts:1042-1084`). `createProviderFromModel` reads only `apiKey` or the variable (`packages/core/src/models.ts:7199-7200`).
+The listing is `packages/cli/src/startup-fast-path.ts:490-535`, and the preview `packages/cli/src/connect/redacted-secret.ts:63-69`. The CLI resolves a backend's key from this store, the variable or a key file (`packages/cli/src/connect/backend.ts:1057-1099`). `createProviderFromModel` reads only `apiKey` or the variable (`packages/core/src/models.ts:7260-7261`).
 
 </details>
 
@@ -207,7 +207,7 @@ It runs the same resolver as `omega chat --model <provider>/<model>`, without se
 
 <details><summary>Source</summary>
 
-`packages/cli/src/providers/providers-command.ts:424-515`, `packages/cli/src/providers/resolve-selection.ts:66`. `omega chat --model` calls the same `resolveModelSelection`: `packages/cli/src/chat/backend-resolution.ts:545-554`.
+`packages/cli/src/providers/providers-command.ts:474-565`, `packages/cli/src/providers/resolve-selection.ts:66`. `omega chat --model` calls the same `resolveModelSelection`: `packages/cli/src/chat/backend-resolution.ts:555-564`.
 
 </details>
 
@@ -272,7 +272,7 @@ It connects to the server and lists its tools; it reads the configuration and wr
 
 <details><summary>Source</summary>
 
-`packages/cli/src/mcp-command.ts:390-393`.
+`packages/cli/src/mcp-command.ts:415-418`.
 
 </details>
 
@@ -356,7 +356,7 @@ A local record does not prove that a remote collector accepted a trace:
 
 <details><summary>Source</summary>
 
-Local sink selection: `packages/core/src/default-trace-sink.ts:281-309`; web trace listing: `packages/cli/src/web-command.ts:502-506`; Studio store and startup path: `packages/cli/src/dev/dev-start.ts:203-204`, `packages/cli/src/dev/dev-print.ts:96`; export failures are counted, not thrown into the run: `packages/core/src/futureagi-tracing.ts:150-158`.
+Local sink selection: `packages/core/src/default-trace-sink.ts:281-309`; web trace listing: `packages/cli/src/web-command.ts:503-507`; Studio store and startup path: `packages/cli/src/dev/dev-start.ts:203-204`, `packages/cli/src/dev/dev-print.ts:96`; export failures are counted, not thrown into the run: `packages/core/src/futureagi-tracing.ts:150-158`.
 
 </details>
 
@@ -457,9 +457,9 @@ Use the existing refusal rather than adding FI credentials: these errors concern
 
 <details><summary>Source</summary>
 
-[Web console setup and options](../../deploy/web-gui.md#options); backend resolution: `packages/cli/src/web-command.ts:162-197`; CLI validation and loopback refusal: `packages/cli/src/web-command.ts:1568-1625`; request origin checks: `packages/cli/src/web-command.ts:331-366`.
+[Web console setup and options](../../deploy/web-gui.md#options); backend resolution: `packages/cli/src/web-command.ts:163-198`; CLI validation and loopback refusal: `packages/cli/src/web-command.ts:1569-1626`; request origin checks: `packages/cli/src/web-command.ts:332-367`.
 
-Connect's vendor list: `packages/cli/src/connect/store.ts:52-90`; login vendor validation: `packages/cli/src/auth-command.ts:442-449`; native-only fallback and named configuration refusals: `packages/cli/src/backend-provider.ts:45-59`, `packages/cli/src/run-spec-file.ts:154-175`.
+Connect's vendor list: `packages/cli/src/connect/store.ts:52-90`; login vendor validation: `packages/cli/src/auth-command.ts:527-534`; native-only fallback and named configuration refusals: `packages/cli/src/backend-provider.ts:45-59`, `packages/cli/src/run-spec-file.ts:141-162`.
 
 </details>
 

@@ -15,6 +15,7 @@ const savedCiEnv = vi.hoisted(() => {
 vi.mock("../reusable-login.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../reusable-login.js")>()),
   detectReusableLogins: () => [],
+  detectReusableLoginEntries: () => [],
 }));
 
 import { render as inkRender } from "ink";

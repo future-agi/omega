@@ -108,7 +108,7 @@ export async function resolveFileMentions(
           // Fall through to the generic no-leak report.
         }
       }
-      if (!isExplicitPathMention(rel)) {
+      if (!isExplicitPathMention(rel) || (isMissingFileError(error) && isPackageOfInstallCommand(rel, prompt))) {
         continue;
       }
       notices.push(`  \u21b3 could not include ${rel}: ${errorDetail(error)}`);
@@ -473,4 +473,47 @@ function tokenizeCommand(line: string): string[] {
 
 function errorDetail(error: unknown): string {
   return (error instanceof Error ? error.message : String(error)).slice(0, 100);
+}
+
+/** Whether the read failed because nothing is there. */
+function isMissingFileError(error: unknown): boolean {
+  return (error as { code?: string } | null)?.code === "ENOENT" || /\bENOENT\b|No such file or directory/i.test(errorDetail(error));
+}
+
+/** The package a run command starts comes right after it, with only flags in between: `npx -y @scope/name`. */
+const PACKAGE_RUN_BEFORE = /(?:^|[\s"'`])(?:npx|bunx|(?:pnpm|yarn)\s+dlx|npm\s+exec|(?:npm|pnpm|yarn|bun)\s+x)\s+(?:-\S*\s+)*$/iu;
+/** An install command takes several packages: `npm i -D typescript @scope/name`. A small word between them ends the list. */
+const PACKAGE_INSTALL_BEFORE =
+  /(?:^|[\s"'`])(?:npm|pnpm|yarn|bun)\s+(?:global\s+)?(?:-\S+\s+)*(?:i|install|add)\s+(?:(?:-\S+|(?!(?:and|at|for|from|in|of|on|see|the|to|with)\s)@?\w(?:[\w./~^@-]*\w)?)\s+)*$/iu;
+
+/**
+ * Whether `@scope/name` is what an install or run command on the same line names, so not a file to include. In doubt it
+ * is not: `npm test fails, look at @src/none.ts` must still say that the file was not sent.
+ */
+function isPackageOfInstallCommand(rel: string, prompt: string): boolean {
+  if (!/^[a-z0-9~-][\w.~-]*\/[a-z0-9~-][\w.~-]*["'`]?$/iu.test(rel) || /\.[a-z]\w{0,4}["'`]?$/iu.test(rel)) return false;
+  return prompt.split("\n").some((line) => {
+    const at = line.indexOf(`@${rel}`);
+    const before = line.slice(Math.max(0, at - 400), Math.max(0, at));
+    return PACKAGE_RUN_BEFORE.test(before) || PACKAGE_INSTALL_BEFORE.test(before);
+  });
+}
+
+/** What to type in the chat instead of one of Omega's shell commands. */
+const CHAT_FORM_OF_SHELL_COMMAND: Readonly<Record<string, string>> = {
+  chat: "/resume to open an earlier chat", login: "/login", setup: "/login", mcp: "/mcp",
+  model: "/model", models: "/models", doctor: "/doctor", config: "/config", sessions: "/sessions"
+};
+
+/**
+ * One line for a chat message that is really a shell command (`omega mcp add …`), or undefined. The message is still
+ * sent as typed. A question about Omega ("omega login fails, why?") is no command, so only `mcp` may carry plain words.
+ */
+export function shellCommandTypedInChatNotice(text: string): string | undefined {
+  const [, command = "", rest = ""] = /^(?:npx\s+(?:-y\s+)?)?omega\s+([a-z]+)([^\n]*)$/u.exec(text.trim()) ?? [];
+  if (!Object.hasOwn(CHAT_FORM_OF_SHELL_COMMAND, command)) return undefined;
+  if (!(command === "mcp" ? /^(?:\s+(?:add|list|remove|get|enable|disable|test)\b.*)?$/u : /^(?:\s+-.*|\s+[a-z0-9-]+)?$/u).test(rest)) return undefined;
+  const mcpVerb = command === "mcp" ? /^\s+(add|list|get|enable|disable)\b/u.exec(rest)?.[1] : undefined;
+  const chatForm = `${CHAT_FORM_OF_SHELL_COMMAND[command]}${mcpVerb === undefined ? "" : ` ${mcpVerb}${mcpVerb === "list" ? "" : " …"}`}`;
+  return `that is a command for your shell — here, type ${chatForm}`;
 }

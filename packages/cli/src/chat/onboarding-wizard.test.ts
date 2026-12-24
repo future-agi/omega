@@ -57,18 +57,18 @@ describe("onboarding provider detection", () => {
     expect(connectConfiguredVendors({} as NodeJS.ProcessEnv, () => '{"credentials":{"groq":{}}}').has("groq")).toBe(true);
   });
 
-  it("advertises the Codex default (gpt-5.6-terra) for openai on the OAuth path, NOT the api-key default gpt-4o", () => {
+  it("advertises the Codex default (gpt-6-luna) for openai on the OAuth path, NOT the api-key default", () => {
     // The user-facing bug: the picker advertised openai's default as gpt-4o even after a Codex login,
     // and switchLiveModel passes that default EXPLICITLY → the ChatGPT-account backend rejects gpt-4o.
     const oauth = detectProviders({} as NodeJS.ProcessEnv, new Set(["openai"]), new Map([["openai", "oauth"]]));
     const openaiOauth = oauth.find((p) => p.vendor === "openai")!;
-    expect(openaiOauth.defaultModel).toBe("gpt-5.6-terra");
+    expect(openaiOauth.defaultModel).toBe("gpt-6-luna");
     expect(openaiOauth.authMode).toBe("oauth");
 
-    // An api-key openai credential keeps the standard gpt-4o default (the Codex default is oauth-only).
+    // An api-key openai credential keeps the standard default (the Codex default is oauth-only).
     const apiKey = detectProviders({ OPENAI_API_KEY: "sk-x" } as NodeJS.ProcessEnv, new Set());
     const openaiKey = apiKey.find((p) => p.vendor === "openai")!;
-    expect(openaiKey.defaultModel).toBe("gpt-4o");
+    expect(openaiKey.defaultModel).toBe("gpt-6.2-sol");
     expect(openaiKey.authMode).toBe("apiKey");
   });
 
@@ -129,7 +129,7 @@ describe("/getstarted wizard", () => {
     const out = capture();
     const persist = vi.fn();
     await runOnboarding({ ...base, io: out.io, json: true, persist }, "/getstarted use anthropic");
-    expect(persist).toHaveBeenCalledWith("/repo", "anthropic", "claude-opus-5-5");
+    expect(persist).toHaveBeenCalledWith("/repo", "anthropic", "claude-opus-5-6");
     const parsed = JSON.parse(out.text().trim()) as { onboarding: { status: string; backend: string; persisted: boolean; setupCompleted: boolean } };
     expect(parsed.onboarding.status).toBe("provider-set");
     expect(parsed.onboarding.backend).toBe("anthropic");
@@ -233,13 +233,13 @@ describe("/getstarted wizard", () => {
       const stored = pickChatConfig(readJsonFileSafely(file));
       expect(stored).toMatchObject({
         backend: "anthropic",
-        model: "claude-opus-5-5",
         learning: true,
         setup: {
           projectId: "existing-project",
           completedAt: "2026-06-29T00:00:00.000Z"
         }
       });
+      expect(stored.model).toBeUndefined(); // the default is not saved, so a newer one applies
       expect(stored.backend).not.toBe("echo");
       const parsed = JSON.parse(out.text().trim()) as { onboarding: { setupCompleted: boolean; completedAt: string } };
       expect(parsed.onboarding).toMatchObject({
@@ -264,10 +264,7 @@ describe("/getstarted wizard", () => {
       }, "/getstarted use anthropic");
 
       const stored = pickChatConfig(readJsonFileSafely(projectChatConfigPath(workspaceRoot)));
-      expect(stored).toMatchObject({
-        backend: "anthropic",
-        model: "claude-opus-5-5"
-      });
+      expect(stored).toEqual({ backend: "anthropic" });
       expect(stored.setup?.completedAt).toBeUndefined();
       // The pending marker is written to the raw config file (ChatConfig's typed parser only
       // surfaces the fields it knows; the on-disk record is what future launches inspect).

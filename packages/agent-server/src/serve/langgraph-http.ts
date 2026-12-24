@@ -18,7 +18,10 @@ export function readLangGraphHttp(projectPath: string): StudioLangGraphHttpConfi
     throw new Error("langgraph.json must be a regular file inside the project, at most 1 MiB.");
   }
   let raw: unknown;
-  try { raw = JSON.parse(readFileSync(real, "utf8")); } catch { throw new Error("langgraph.json is not valid JSON."); }
+  try { raw = JSON.parse(decodeProjectText(readFileSync(real))); } catch { throw new Error("langgraph.json is not valid JSON."); }
   if (raw === null || typeof raw !== "object" || Array.isArray(raw) || !Object.hasOwn(raw, "http")) return undefined;
   return parseLangGraphHttp((raw as Record<string, unknown>).http);
 }
+
+// Imported last (imports are hoisted) so the cited line numbers above are unchanged.
+import { decodeProjectText } from "../project-text.js";

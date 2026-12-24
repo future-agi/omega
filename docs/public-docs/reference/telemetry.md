@@ -38,6 +38,7 @@ Any of the following immediately disables telemetry with zero outbound network r
 | `CI=true` (any truthy `CI` value) | Disabled automatically in CI |
 | `NODE_ENV=test`, `VITEST`, `JEST_WORKER_ID`, `PYTEST_CURRENT_TEST` | Disabled automatically in tests |
 | `~/.omega/telemetry.json` (`{"telemetry": false}`) | Persistent opt-out across local Omega surfaces (respects `OMEGA_HOME`) |
+| `"telemetry": false` in `~/.omega/config.json`, or in the `.omega/chat.config.json` of the folder the process runs in or that `omega serve` or `omega dev` names with `--project` (read once, at the start) | Omega Studio, Agent Server and TypeScript SDK in that project. A settings file that is there but cannot be read counts as off. A deployed container holds no `.omega` folder: set `OMEGA_TELEMETRY=0` in its environment |
 | Omega Studio UI (`?` -> **Help** -> **Privacy & telemetry**) | Reads and updates `~/.omega/telemetry.json` via `/api/telemetry/toggle` |
 | VS Code global telemetry (`telemetry.telemetryLevel: off`) or `omega.telemetry.enabled: false` | Omega VS Code extension |
 

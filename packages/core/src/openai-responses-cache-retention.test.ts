@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { StructuredResponsesProvider, type AgentSpec, type ModelRequest } from "./index.js";
+import { createProviderFromModel, StructuredResponsesProvider, type AgentSpec, type ModelRequest } from "./index.js";
 
 // OpenAI's prompt caching: `prompt_cache_retention` is "in_memory" or "24h" (extended retention, listed models only).
 // Deterministic wire fixtures: a fake fetch, no network.
@@ -156,5 +156,70 @@ describe("OpenAI Responses promptCacheRetention default by billing source and de
     const { provider, bodies } = build("gpt-5.1", OPENAI, {}, 1);
     await Object.assign(provider, { billingSource: "managed" as const }).generate(request());
     expect(bodies.map((b) => b.prompt_cache_retention)).toEqual(["in_memory", undefined]);
+  });
+});
+
+describe("OpenAI Responses: where the system text goes", () => {
+  const withSystem = (): ModelRequest => ({ ...request(), messages: [{ role: "system", content: "Be brief." }, { role: "user", content: "hi" }] }) as never;
+
+  it("GPT-6.2 and later get it as the first developer message, which is the part OpenAI can cache", async () => {
+    for (const model of ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.3-astra"]) {
+      const { provider, bodies } = build(model, OPENAI);
+      await provider.generate(withSystem());
+      expect(bodies[0]?.input[0], model).toEqual({ role: "developer", content: "Be brief." });
+      expect(bodies[0]?.instructions, model).not.toContain("Be brief.");
+    }
+  });
+
+  it("earlier models, another base URL and an explicit false keep it in instructions", async () => {
+    const cases: [string, string, Record<string, unknown>][] = [
+      ["gpt-4o", OPENAI, {}], ["gpt-6-luna", OPENAI, {}], ["gpt-6.1-terra", OPENAI, {}],
+      ["gpt-6.2-sol", "https://gateway.example.test/v1", {}], ["gpt-6.2-sol", OPENAI, { cacheSystemInInput: false }]
+    ];
+    for (const [model, baseUrl, extra] of cases) {
+      const { provider, bodies } = build(model, baseUrl, extra);
+      await provider.generate(withSystem());
+      expect(bodies[0]?.instructions, `${model} ${baseUrl}`).toBe("Be brief.");
+    }
+  });
+
+  const chain = { previousResponseId: "resp_1", newMessagesFrom: 1 };
+  it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
+    ["conversation", { conversation: "conv_1" }, {}],
+    ["prompt", { prompt: { id: "pmpt_1" } }, {}],
+    ["truncation of the provider", { truncation: "auto" }, {}],
+    ["truncation of the request", {}, { truncation: "auto" }],
+    ["the first call of a chain", {}, { responsesChain: {} }],
+    ["a chained call", {}, { responsesChain: chain }],
+    ["a response id as an option", { previousResponseId: "resp_1" }, {}],
+    ["compaction by the server", { contextManagement: [{ type: "compaction" }] }, {}],
+    ["an option nobody knows", { somethingNew: true }, {}]
+  ])("stays in instructions, as for earlier models, with %s", async (_name, options, extra) => {
+    for (const model of ["gpt-4o", "gpt-6.3-astra"]) {
+      const { provider, bodies } = build(model, OPENAI, options);
+      await provider.generate({ ...withSystem(), ...extra });
+      expect(bodies[0]?.instructions, model).toBe("Be brief.");
+      expect(bodies[0]?.input.map((item: { role: string }) => item.role), model).toEqual(["user"]);
+      expect(bodies[0]?.previous_response_id, model).toBe(extra.responsesChain === chain ? "resp_1" : undefined);
+    }
+  });
+
+  it("goes in input with options that leave the input alone, for a model given as text too, and wherever cacheSystemInInput is true", async () => {
+    const bodies: Record<string, any>[] = [];
+    const named = createProviderFromModel("openai:gpt-6.3-astra", {
+      env: { OPENAI_API_KEY: "k" }, reasoningEffort: "low", timeoutMs: 1000,
+      fetch: (async (_url: unknown, init?: RequestInit) => { bodies.push(JSON.parse(String(init?.body))); return Response.json(completed); }) as typeof fetch
+    });
+    await named.generate(withSystem());
+    for (const options of [
+      { truncation: "disabled", store: false, metadata: { team: "a" }, serviceTier: "flex", include: ["reasoning.encrypted_content"], conversation: undefined },
+      { conversation: "conv_1", cacheSystemInInput: true }
+    ]) {
+      const built = build("gpt-6.3-astra", OPENAI, options);
+      await built.provider.generate(withSystem());
+      bodies.push(built.bodies[0]!);
+    }
+    expect(bodies.map((body) => body.input[0])).toEqual(bodies.map(() => ({ role: "developer", content: "Be brief." })));
+    expect(bodies).toHaveLength(3);
   });
 });

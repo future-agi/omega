@@ -10,7 +10,9 @@ export const EXPECTED: Readonly<Record<string, string>> = {
   "not-in-allowlist": "Sandbox command is not in commandAllowlist: bash",
   "requires-approval":
     "Sandbox command-approval requires_approval (risk high): rm -rf build — " +
-    "risk high exceeds auto-approve max moderate; risk factors: recursive_force_remove, recursive_remove",
+    "risk high exceeds auto-approve max moderate; risk factors: recursive_force_remove, recursive_remove. " +
+    'To let it run, set `commandApproval.autoApproveMaxRisk` to "high" or approve it with a `commandApprover`; ' +
+    "an `allow` rule does not lift this limit.",
   "protected-path": "Sandbox anti-leak policy forbids read of protected path: .env",
   "shell-line":
     "terminal_exec runs one program with an argument list and does not evaluate shell syntax " +

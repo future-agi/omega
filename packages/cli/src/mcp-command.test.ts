@@ -149,6 +149,23 @@ describe("omega mcp command", () => {
     });
   });
 
+  it("shows where the literal -- goes, quoted on Windows, where PowerShell drops a bare one", async () => {
+    const line = ["add", "browser", "npx", "@playwright/mcp@latest", "--headless", "--scope", "project"];
+    expect(await mcpCommand(line, { ...io(), platform: "linux" })).toBe(2);
+    expect(out.join("")).toContain("omega mcp add <name> -- <command> --port 8080\n");
+    out.length = 0;
+    expect(await mcpCommand(line, { ...io(), platform: "win32" })).toBe(2);
+    expect(out.join("")).toContain('omega mcp add <name> "--" <command> --port 8080   (keep the quotes: PowerShell drops a bare --)');
+  });
+
+  it("gives an example that works on each system", async () => {
+    await mcpCommand(["list", "--scope", "project"], { ...io(), platform: "win32" });
+    expect(out.join("")).toContain("server-filesystem .\n");
+    out.length = 0;
+    await mcpCommand(["list", "--scope", "project"], { ...io(), platform: "linux" });
+    expect(out.join("")).toContain("server-filesystem /tmp\n");
+  });
+
   it("add-json rejects unknown flags outside the JSON blob", async () => {
     const { access } = await import("node:fs/promises");
     const code = await mcpCommand(

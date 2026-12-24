@@ -142,8 +142,21 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("chat-command/update-notice.ts")]: { writes: [], other: ["config.json"] },
   [cli("chat/tui/fast-boot.tsx")]: {
     writes: [],
-    other: ["tui-preferences.json", "config.json", "connect.json", "managed-settings.json", "chat.config.json"]
+    other: ["tui-preferences.json", "config.json", "connect.json", "managed-settings.json", "chat.config.json", "chat-model-choice.json"]
   },
+  // Remembers the provider a chat used last and the key variables the person answered (never a key).
+  [cli("chat/unnamed-model.ts")]: { writes: ["chat-model-choice.json"] },
+  [cli("chat/default-model-notice.ts")]: { writes: ["default-model-notices.json"], other: ["trajectories.jsonl"] },
+  // `omega migrate apply` adds the person's own instructions to ~/.omega/AGENTS.md; chat-servers.json goes in the workspace backup.
+  [cli("migrate/chat-takeover.ts")]: { writes: ["AGENTS.md"], other: ["chat-servers.json"] },
+  // Read-only: other editors' MCP configs that `omega import` offers to bring in.
+  [cli("import/editor-readers.ts")]: { writes: [], other: ["claude_desktop_config.json", "config.json", "mcp_config.json", "mcp.json", "opencode.json"] },
+  // Reads the saved sign-ins to pick a backend before the full CLI loads; writes nothing.
+  [cli("startup-fast-path.ts")]: { writes: [], other: ["apps.json", "auth.json", "connect.json", "providers.json"] },
+  // Writes only the file a caller names, with Windows access rights; resolves ~/.omega to judge the folder.
+  [cli("chat/private-file-windows.ts")]: { writes: [] },
+  // Words the error for a refused read or write in Omega's folder; touches nothing.
+  [cli("omega-home-permission.ts")]: { writes: [] },
   [cli("chat/tui/provider-rebind.ts")]: { writes: [] },
   [cli("features/feature-catalog.ts")]: { writes: ["config.json", "tui-preferences.json"], other: ["chat.config.json"] },
   [cli("chat/approval-gate.ts")]: { writes: [] },

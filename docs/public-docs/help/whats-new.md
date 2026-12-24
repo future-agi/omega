@@ -162,8 +162,8 @@ The Anthropic provider sends `strict: true` on each function tool whose schema t
 
 Source:
 
-- `packages/core/src/models.ts:5284-5293`
-- `packages/core/src/models.ts:10335-10340`
+- `packages/core/src/models.ts:5337-5346`
+- `packages/core/src/models.ts:10396-10401`
 - `packages/core/src/structured-output-native.ts:137-158`
 
 </details>
@@ -221,8 +221,8 @@ Source:
 
 - `packages/memory/src/stores/memory-read-log.ts:1-11`
 - `packages/memory/src/stores/memory-read-log.ts:80-93`
-- `packages/memory/src/stores/memory.ts:3354-3355`
-- `packages/memory/src/stores/memory.ts:3427-3437`
+- `packages/memory/src/stores/memory.ts:3382-3383`
+- `packages/memory/src/stores/memory.ts:3455-3465`
 
 </details>
 
@@ -269,8 +269,8 @@ Source:
 Source:
 
 - `packages/cli/src/society-run-command.ts:1-24`
-- `packages/cli/src/society-run-command.ts:45-54`
-- `packages/cli/src/society-run-command.ts:238-346`
+- `packages/cli/src/society-run-command.ts:46-55`
+- `packages/cli/src/society-run-command.ts:242-350`
 
 </details>
 
@@ -339,7 +339,7 @@ In local and Docker sandboxes, `commandAllowlist` is checked against every progr
 
 Source:
 
-- `packages/core/src/sandbox.ts:6765-6836`
+- `packages/core/src/sandbox.ts:6771-6842`
 
 </details>
 

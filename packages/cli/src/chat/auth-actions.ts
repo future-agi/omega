@@ -12,7 +12,7 @@
  */
 import type { ConnectCredential, ConnectVendor } from "../connect/store.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
-import { VENDOR_PROFILES } from "../connect/backend.js";
+import { VENDOR_PROFILES, vendorEnvApiKey } from "../connect/backend.js";
 import { API_KEY_VENDORS as CONNECT_API_KEY_VENDORS } from "../connect/vendor-argument.js";
 import { readClaudeCodeCredential, readCodexCredential, readCopilotAppsCredential, type ForeignCredentialResult } from "../connect/foreign-readers.js";
 import { CLAUDE_CODE_ROUTE_COMMAND } from "../auth-claude-routes.js";
@@ -122,7 +122,7 @@ export function importAgentsScanText(
   env: Readonly<Record<string, string | undefined>>
 ): string {
   if (installed.length === 0) {
-    return "No other agent CLIs detected on this machine (looked for Claude Code, Codex, Gemini, Cursor). Nothing to import.";
+    return "No other agent CLIs detected on this machine (looked for Claude Code, Claude Desktop, Codex, Gemini, Cursor, VS Code, Windsurf, OpenCode). Nothing to import.";
   }
   const lines = installed.map((agent) => {
     const imp = agent.importable;
@@ -134,14 +134,15 @@ export function importAgentsScanText(
     if (imp.instructions.length > 0) bits.push(`${imp.instructions.length} instruction file${imp.instructions.length === 1 ? "" : "s"}`);
     if (imp.subagents > 0) bits.push(`${imp.subagents} subagent${imp.subagents === 1 ? "" : "s"}`);
     if (imp.modelPref !== undefined) bits.push(`model: ${imp.modelPref}`);
-    return `  • ${agent.displayName} — ${bits.length > 0 ? bits.join(" · ") : "nothing importable"}`;
+    const found = bits.length > 0 ? bits.join(" · ") : agent.warnings.length > 0 ? "settings not readable" : "nothing importable";
+    return [`  • ${agent.displayName} — ${found}`, ...agent.warnings.map((warning) => `    ⚠ ${warning}`)].join("\n");
   });
   const names = AUTH_MENU_REUSABLE_LOGINS.map(reusableLoginLabel);
   const loginTrailer = names.length > 0
     ? `A ${names.join(" / ")} login is reused via /login; pick a model via /model.`
     : "Pick a model via /model.";
   return `Found ${installed.length} agent${installed.length === 1 ? "" : "s"} you already use:\n${lines.join("\n")}\n\n` +
-    "`/import agents apply` brings in the MCP servers + instructions (reversible). " + loginTrailer;
+    "`/import agents apply` brings in the MCP servers, with the keys they use, and the instructions. " + loginTrailer;
 }
 
 /**
@@ -217,6 +218,8 @@ export interface StoredCredentialReader {
 /** {@link storeProviderApiKey}'s result: `notice`, when present, is shown to the user as it is. */
 export interface ApiKeyStoreResult extends AuthActionResult {
   readonly notice?: string;
+  /** The vendor refused the key: the chat asks for it again instead of going back to the menu. */
+  readonly keyRefused?: true;
 }
 
 /**
@@ -227,3 +230,70 @@ export function importedProviderKeysNote(tool: string, imported: readonly string
   const head = imported.length > 0 ? `imported ${imported.join(", ")} from ${tool} (values not shown)` : "nothing imported";
   return [head, ...notices].join(". ");
 }
+
+/** Key prefixes that belong to one vendor. A bare `sk-` is left out: OpenAI, DeepSeek, Moonshot and others share it. */
+const API_KEY_PREFIXES: readonly (readonly [prefix: RegExp, vendor: ConnectVendor])[] = [
+  [/^sk-ant-/u, "anthropic"],
+  [/^sk-or-/u, "openrouter"],
+  [/^sk-(?:proj|svcacct|admin)-/u, "openai"],
+  [/^AIza/u, "google"],
+  [/^gsk_/u, "groq"],
+  [/^xai-/u, "xai"],
+  [/^nvapi-/u, "nvidia"],
+  [/^hf_/u, "huggingface"],
+  [/^pplx-/u, "perplexity"],
+  [/^csk-/u, "cerebras"]
+];
+
+/** The vendor whose key prefix `key` starts with, or `undefined` when the prefix does not say. */
+export function vendorOfApiKey(key: string): ConnectVendor | undefined {
+  return API_KEY_PREFIXES.find(([prefix]) => prefix.test(key))?.[1];
+}
+
+/** Why `key` can not be a whole key of `vendor`, with what to do; `undefined` when nothing speaks against it. */
+export function incompleteApiKeyNotice(vendor: string, key: string): string | undefined {
+  const v = vendor.trim().toLowerCase();
+  const reason = isApiKeyVendor(v) && key.length > 0 ? incompleteApiKeyReason(v, key) : undefined;
+  return reason === undefined ? undefined : `${reason} Nothing was saved.`;
+}
+
+/**
+ * Asks the vendor whether it accepts `key` before the chat saves it, with the same request as `omega login`. Returns
+ * the line to show when the vendor refuses the key; `undefined` when it accepts it or the check could not decide
+ * (no network, no address to check at), in which case the key is saved as `omega login` saves it.
+ */
+export async function apiKeyRefusalNotice(
+  vendor: string,
+  key: string,
+  options: { readonly env?: NodeJS.ProcessEnv; readonly fetch?: typeof fetch } = {}
+): Promise<string | undefined> {
+  const v = vendor.trim().toLowerCase();
+  if (!isApiKeyVendor(v) || key.trim().length === 0) return undefined;
+  const checked = await verifyVendorApiKey(v, key, options).catch(() => undefined);
+  if (checked?.status !== "rejected") return undefined;
+  const why = checked.reason === undefined ? `HTTP ${checked.httpStatus}` : `HTTP ${checked.httpStatus}: ${checked.reason}`;
+  return `${VENDOR_PROFILES[v].label} did not accept this key (${why}). Nothing was saved. Copy the whole key and paste it again.`;
+}
+
+/**
+ * Why a key just saved for `vendor` is not the one in use: a variable or a `<vendor>.key` file is read before it
+ * (the order of `resolveConnectBackend`). `undefined` when neither exists or it holds the same key.
+ */
+export async function savedKeyNotInUseLine(vendor: string, key: string, env: NodeJS.ProcessEnv, storeDir: string): Promise<string | undefined> {
+  const v = vendor.trim().toLowerCase();
+  if (!isApiKeyVendor(v)) return undefined;
+  const line = (where: string, what: string): string => `${where} is used first. To use the new key, remove that ${what} and start omega again.`;
+  const fromEnv = vendorEnvApiKey(v, env);
+  if (fromEnv !== undefined) return fromEnv.value === key.trim() ? undefined : line(`${fromEnv.envVar} in the environment`, "variable");
+  for (const name of providerKeyFileNames(v, VENDOR_PROFILES[v].aliases ?? [])) {
+    const fromFile = await readProviderKeyFile(storeDir, name.slice(0, -".key".length));
+    if (fromFile !== undefined) return fromFile === key.trim() ? undefined : line(`The key in ${path.join(storeDir, name)}`, "file");
+  }
+  return undefined;
+}
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import path from "node:path";
+import { providerKeyFileNames, readProviderKeyFile } from "../connect/key-file.js";
+import { verifyVendorApiKey } from "../providers/live-key-check.js";
+import { incompleteApiKeyReason } from "../auth/pasted-api-key.js";

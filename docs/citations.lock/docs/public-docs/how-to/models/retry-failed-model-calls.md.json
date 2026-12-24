@@ -17,10 +17,10 @@
       "packages/core/src/model-retry.ts:41-46": [{ "text": "export const DEFAULT_MODEL_TRANSPORT_RETRY_POLICY = {", "sha": "97e2f702b690" }],
       "packages/core/src/model-retry.ts:418-426": [{ "text": "const maxRetryAfterMs = finiteNonNegativeNumber(options.maxRetryAfterMs, DEFAULT_MODEL_MAX_RETRY_AFTER_MS);", "sha": "3a7a3c8311da" }, { "text": "const maxRetryAfterMs = finiteNonNegativeNumber(options.maxRetryAfterMs, DEFAULT_MODEL_MAX_RETRY_AFTER_MS);", "sha": "3a7a3c8311da" }],
       "packages/core/src/model-retry.ts:470": [{ "text": "", "sha": "e3b0c44298fc" }],
-      "packages/core/src/model-retry.ts:526-528": [{ "text": "} finally {", "sha": "ff89b9e3fcaa" }],
-      "packages/core/src/model-retry.ts:534-587": [{ "text": "if (inner.stream !== undefined) {", "sha": "f54117a4e942" }],
-      "packages/core/src/model-retry.ts:551-557": [{ "text": "let suppressPrefix = replacingReasoning;", "sha": "5dd77ef5aa96" }],
-      "packages/core/src/model-retry.ts:735-752": [{ "text": "if (code !== undefined) return RETRYABLE_NETWORK_CODES.has(code) || RETRYABLE_HTTP2_CODES.has(code) || code === \"ERR_STREAM_PREMATURE_CLOSE\";", "sha": "91eb10c12498" }]
+      "packages/core/src/model-retry.ts:528-530": [{ "text": "} finally {", "sha": "ff89b9e3fcaa" }],
+      "packages/core/src/model-retry.ts:536-591": [{ "text": "if (inner.stream !== undefined) {", "sha": "a4437b571d0b" }],
+      "packages/core/src/model-retry.ts:553-560": [{ "text": "let suppressPrefix = replacingReasoning;", "sha": "50eaeb6bb0a3" }],
+      "packages/core/src/model-retry.ts:739-756": [{ "text": "if (code !== undefined) return RETRYABLE_NETWORK_CODES.has(code) || RETRYABLE_HTTP2_CODES.has(code) || code === \"ERR_STREAM_PREMATURE_CLOSE\";", "sha": "91eb10c12498" }]
     }
   }
 }

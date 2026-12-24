@@ -14,16 +14,19 @@ export interface HistorySearchState {
 }
 
 /** The newest-first `skip`-th history entry containing `query` (case-insensitive), if any. */
-export function historySearchMatch(
-  history: readonly string[],
-  state: HistorySearchState
-): string | undefined {
+export function historySearchMatch(history: readonly string[], state: HistorySearchState): string | undefined {
+  const index = historySearchIndex(history, state);
+  return index === undefined ? undefined : history[index];
+}
+
+/** The position of {@link historySearchMatch} in `history`: two entries can read the same and hold other pastes. */
+function historySearchIndex(history: readonly string[], state: HistorySearchState): number | undefined {
   const needle = state.query.toLowerCase();
   let remaining = state.skip;
   for (let i = history.length - 1; i >= 0; i -= 1) {
     const entry = history[i]!;
     if (needle.length === 0 || entry.toLowerCase().includes(needle)) {
-      if (remaining === 0) return entry;
+      if (remaining === 0) return i;
       remaining -= 1;
     }
   }
@@ -32,7 +35,7 @@ export function historySearchMatch(
 
 export type HistorySearchAction =
   | { readonly kind: "update"; readonly state: HistorySearchState }
-  | { readonly kind: "accept"; readonly value: string }
+  | { readonly kind: "accept"; readonly value: string; readonly index?: number }
   | { readonly kind: "cancel" }
   | { readonly kind: "none" };
 
@@ -75,8 +78,8 @@ export function historySearchAction(
     return historySearchMatch(history, next) !== undefined ? { kind: "update", state: next } : { kind: "none" };
   }
   if (key.return || key.tab || key.upArrow || key.downArrow || key.leftArrow || key.rightArrow) {
-    const match = historySearchMatch(history, state);
-    return { kind: "accept", value: match ?? state.query };
+    const index = historySearchIndex(history, state);
+    return index === undefined ? { kind: "accept", value: state.query } : { kind: "accept", value: history[index]!, index };
   }
   if (key.backspace || key.delete) {
     if (state.query.length === 0) return { kind: "cancel" };

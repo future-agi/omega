@@ -6,7 +6,7 @@ import {
   appendMcpOAuthReceipt,
   canonicalMcpResource,
   compareAndSetMcpToken,
-  createMcpTokenBinding,
+  assertMcpTokensCanBeSaved, createMcpTokenBinding,
   getMcpToken,
   removeMcpToken,
   setMcpToken,
@@ -428,6 +428,7 @@ export async function refreshMcpServerToken(options: {
     client_id: existing.clientId,
     resource: binding.resource
   });
+  assertMcpTokensCanBeSaved(env); // Windows: a refresh token that works once is not spent when nothing can be saved.
   const deadline = AbortSignal.timeout(options.timeoutMs ?? 30_000);
   const response = await fetchImpl(existing.tokenUrl, {
     method: "POST",
@@ -476,6 +477,7 @@ export interface McpLogoutResult {
 
 /** Revoke a server's stored token (delete it) and write a `revoke` receipt when one existed. */
 export function logoutMcpServer(server: string, env: NodeJS.ProcessEnv = process.env, now: () => Date = () => new Date()): McpLogoutResult {
+  assertMcpTokensCanBeSaved(env); // Windows: the login is not removed when its receipt cannot be written.
   const removed = removeMcpToken(server, env);
   if (!removed) {
     return { server, removed: false };
@@ -488,7 +490,7 @@ export function logoutMcpServer(server: string, env: NodeJS.ProcessEnv = process
 export function mcpLoginReceiptLine(result: McpLoginResult): string {
   const scopes = result.scopes.length > 0 ? ` (scopes: ${result.scopes.join(", ")})` : "";
   return (
-    `✓ logged in to MCP "${result.server}"${scopes} — token stored 0600, grant receipt ${result.receipt.entryId}. ` +
+    `✓ logged in to MCP "${result.server}"${scopes} — token stored ${process.platform === "win32" ? "so that only you and the administrators can read it" : "0600"}, grant receipt ${result.receipt.entryId}. ` +
     `It loads on the next 'omega chat', or run /mcp reconnect ${result.server} now.`
   );
 }

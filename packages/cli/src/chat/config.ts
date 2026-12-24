@@ -1,11 +1,12 @@
-import { copyFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError } from "@omega/core";
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { chatProviderBackendId } from "./provider-catalog.js";
+import { isOmegaDefaultModel, oldDefaultModel } from "./old-default-models.js";
 import { connectHomeDir } from "../connect/store.js";
-import { applyConfigMigrations } from "./config-migrations.js";
-import { appendConfigHistory, recordConfigWrite } from "./config-forensics.js";
+import { applyConfigMigrations, CONFIG_VERSION_KEY, CURRENT_CONFIG_VERSION } from "./config-migrations.js";
+import { appendConfigHistory, loadConfigHistory, recordConfigWrite } from "./config-forensics.js";
 import { ensurePrivateOmegaDir } from "./omega-dir.js";
 import { ensureOmegaDirGitignoreFor } from "./omega-dir-gitignore.js";
 export { ensurePrivateOmegaDir };
@@ -102,6 +103,8 @@ export interface ChatGatewayConfig {
 export interface ChatConfig {
   readonly model?: string;
   readonly backend?: string;
+  /** Set by the loader, never saved: an earlier default that Omega wrote into `file`. An ended one is not in `model`. */
+  readonly savedOldDefault?: { readonly backend: string; readonly model: string; readonly file: string; readonly ended: boolean };
   readonly maxRetries?: number;
   /** First streamed model byte deadline in milliseconds; 0 disables it. */
   readonly firstByteTimeoutMs?: number;
@@ -172,7 +175,7 @@ type MutableChatConfig = {
 
 export function readJsonFileSafely(file: string): Record<string, unknown> | undefined {
   try {
-    const parsed = JSON.parse(readFileSync(file, "utf8")) as unknown;
+    const parsed = readJsonFileSync(file);
     return parsed !== null && typeof parsed === "object" ? (parsed as Record<string, unknown>) : undefined;
   } catch {
     return undefined;
@@ -187,7 +190,7 @@ function readJsonFileWithDiagnostics(
     return { raw: undefined, diagnostics: [] };
   }
   try {
-    const parsed = JSON.parse(readFileSync(file, "utf8")) as unknown;
+    const parsed = readJsonFileSync(file);
     if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
       return { raw: parsed as Record<string, unknown>, diagnostics: [] };
     }
@@ -427,8 +430,9 @@ export function userChatConfigPath(env: NodeJS.ProcessEnv = process.env): string
  * Persist a default `backend` and `model` into `<storeDir>/config.json` after `omega setup` or
  * `omega login <vendor>` stores a credential, matching `saveLocalServerChoice` so the immediate next
  * `omega chat` connects to the configured provider instead of falling back to offline `echo`.
- * Preserves an already-configured model when re-authenticating the same backend. Best-effort: never
- * mutates a corrupt config file and never fails credential storage.
+ * Omega's own default model is not saved, so the next version's default applies by itself. Preserves an
+ * already-configured model when re-authenticating the same backend, unless it is an old Omega default
+ * the provider has ended. Best-effort: never mutates a corrupt config file and never fails credential storage.
  */
 export function persistDefaultUserChatBackend(
   storeDir: string,
@@ -440,7 +444,7 @@ export function persistDefaultUserChatBackend(
   try {
     let raw: Record<string, unknown> = {};
     if (existsSync(file)) {
-      const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+      const parsed: unknown = readJsonFileSync(file);
       if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
         return false;
       }
@@ -465,10 +469,11 @@ export function persistDefaultUserChatBackend(
     const hasModel =
       Object.hasOwn(target, "model") &&
       typeof target.model === "string" &&
-      target.model.trim().length > 0;
+      target.model.trim().length > 0 &&
+      oldDefaultModel(backend, target.model)?.ended !== true;
     target.backend = backend;
     if (!sameBackend || !hasModel) {
-      target.model = defaultModel;
+      setModelUnlessDefault(target, backend, defaultModel);
     }
     writeChatConfigFileAtomically(file, raw);
     return true;
@@ -490,7 +495,7 @@ export function repairDefaultUserChatBackendOnLogout(
   const file = path.join(storeDir, "config.json");
   if (!existsSync(file)) return false;
   try {
-    const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+    const parsed: unknown = readJsonFileSync(file);
     if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
       return false;
     }
@@ -507,7 +512,7 @@ export function repairDefaultUserChatBackendOnLogout(
     }
     if (fallback !== undefined) {
       target.backend = fallback.backend;
-      target.model = fallback.model;
+      setModelUnlessDefault(target, fallback.backend, fallback.model);
     } else {
       delete target.backend;
       delete target.model;
@@ -516,6 +521,77 @@ export function repairDefaultUserChatBackendOnLogout(
     return true;
   } catch {
     return false;
+  }
+}
+
+/** Save `model`, or no model when it is Omega's own default, so that a newer default applies without another login. */
+export function setModelUnlessDefault(target: Record<string, unknown>, backend: string, model: string): void {
+  if (isOmegaDefaultModel(backend, model)) delete target.model;
+  else target.model = model;
+}
+
+/** Note an earlier Omega default in a loaded config; drop it from `model` once its provider has ended it. */
+function noteSavedOldDefault(config: ChatConfig, file: string, omegaWroteIt: () => boolean = () => true): ChatConfig {
+  const { model, ...rest } = config;
+  const old = model === undefined || config.backend === undefined ? undefined : oldDefaultModel(config.backend, model);
+  if (model === undefined || config.backend === undefined || old === undefined || !omegaWroteIt()) return config;
+  const savedOldDefault = { backend: chatProviderBackendId(config.backend), model: model.trim(), file, ended: old.ended };
+  return old.ended ? { ...rest, savedOldDefault } : { ...config, savedOldDefault };
+}
+
+/**
+ * First-run setup in the full-screen chat stamps `setup` and leaves no history entry for the model it saved. `/model`
+ * and `omega setup --answers` leave one, and a file without the stamp was written by hand: those name a person's choice.
+ */
+function firstRunSetupWroteModel(workspaceRoot: string, config: ChatConfig, raw: Record<string, unknown> | undefined): boolean {
+  if (!hasSetupStamp(config, raw)) return false;
+  const history = loadConfigHistory(workspaceRoot);
+  return history.chainOk && !history.entries.some((entry) => entry.actor !== "migration" && entry.keys.includes("model"));
+}
+
+function hasSetupStamp(config: ChatConfig, raw: Record<string, unknown> | undefined): boolean {
+  return config.setup?.completedAt !== undefined || setupPendingProvider(raw) !== undefined;
+}
+
+/**
+ * The user's settings as they apply beside this project. First-run setup saves its provider without a model when that is
+ * the default, so the user's model for another provider does not go there; a project file a person wrote still gets it.
+ * A project that names its own model has no use for a note about the user's.
+ */
+function userConfigBeside(user: ChatConfig, project: ChatConfig, projectRaw: Record<string, unknown> | undefined): ChatConfig {
+  const { model, savedOldDefault, ...rest } = user;
+  if (project.model !== undefined) return { ...rest, ...(model !== undefined ? { model } : {}) };
+  const otherProvider = project.backend !== undefined &&
+    (user.backend === undefined || chatProviderBackendId(project.backend) !== chatProviderBackendId(user.backend));
+  return otherProvider && hasSetupStamp(project, projectRaw) ? { ...rest, ...(savedOldDefault !== undefined ? { savedOldDefault } : {}) } : user;
+}
+
+function setupPendingProvider(raw: Record<string, unknown> | undefined): unknown {
+  const setup = raw === undefined ? undefined : chatSection(raw).setup;
+  return setup !== null && typeof setup === "object" && Object.hasOwn(setup, "pendingProvider") ? (setup as Record<string, unknown>).pendingProvider : undefined;
+}
+
+function chatSection(raw: Record<string, unknown>): Record<string, unknown> {
+  return Object.hasOwn(raw, "chat") && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
+    ? (raw.chat as Record<string, unknown>)
+    : raw;
+}
+
+/** Take an ended old default out of the file that holds it. False when it is gone already or the file cannot be written. */
+export function removeSavedOldDefault(saved: NonNullable<ChatConfig["savedOldDefault"]>): boolean {
+  const raw = readJsonFileSafely(saved.file);
+  if (raw === undefined || Array.isArray(raw)) return false;
+  const target = chatSection(raw);
+  if (!Object.hasOwn(target, "model") || typeof target.model !== "string" || target.model.trim() !== saved.model) return false;
+  delete target.model;
+  try {
+    const file = realpathSync(saved.file); // a link to the person's own settings stays a link
+    const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
+    writeFileSync(tmp, `${JSON.stringify(raw, null, 2)}\n`, { mode: 0o600 });
+    replaceFileSync(tmp, file);
+    return true;
+  } catch {
+    return false; // read-only settings: the ended model is left out of every load, so this chat still works
   }
 }
 
@@ -538,8 +614,9 @@ export function loadChatConfigWithDiagnostics(
   const projectFile = projectChatConfigPath(workspaceRoot);
   const userRead = readJsonFileWithDiagnostics(userFile, "user");
   const projectRead = readJsonFileWithDiagnostics(projectFile, "project");
-  const user = pickChatConfig(userRead.raw);
-  const projectAsRead = pickChatConfig(projectRead.raw);
+  const user = noteSavedOldDefault(pickChatConfig(userRead.raw), userFile);
+  const projectPicked = pickChatConfig(projectRead.raw);
+  const projectAsRead = noteSavedOldDefault(projectPicked, projectFile, () => firstRunSetupWroteModel(workspaceRoot, projectPicked, projectRead.raw));
   // The repo's own config text reaches the prompt only in a trusted directory: outside one, the trust-gated setup fields
   // are left out of the merge, so the user's own values apply. The diagnostic names the field and holds no content.
   const dirTrusted =
@@ -549,7 +626,7 @@ export function loadChatConfigWithDiagnostics(
     ? { project: projectAsRead, diagnostics: [] as ChatConfigDiagnostic[] }
     : withholdTrustGatedProjectSetup(projectAsRead, projectFile);
   const project = trustWithheld.project;
-  const merged = mergeChatConfigs(user, project);
+  const merged = mergeChatConfigs(userConfigBeside(user, projectAsRead, projectRead.raw), project);
   // A project note the load left out is recorded as the project's, so `/instructions` still lists it as withheld.
   const withheldNote = projectAsRead.setup?.projectInstructions;
   if (project !== projectAsRead && withheldNote !== undefined) recordWithheldProjectSetupInstructions(merged.config, user.setup?.projectInstructions, withheldNote);
@@ -799,7 +876,7 @@ export function projectChatConfigPath(workspaceRoot: string): string {
 }
 
 /**
- * Read a chat config file for a read-merge-write. A MISSING file yields `{}` (a fresh write is
+ * Read a chat config file for a read-merge-write. A MISSING or EMPTY file yields `{}` (a fresh write is
  * fine); a file that EXISTS but does not parse as a JSON object is quarantined (copied
  * byte-for-byte to `chat.config.json.corrupt-<timestamp>`) and the write is REFUSED with a loud
  * error — silently rebuilding from `{}` would destroy every setting in the file over one bad byte.
@@ -810,13 +887,16 @@ export function readChatConfigFileForWrite(file: string): Record<string, unknown
   if (!existsSync(file)) {
     return {};
   }
+  let reason = "";
   try {
-    const parsed = JSON.parse(readFileSync(file, "utf8")) as unknown;
+    const text = readTextFileSync(file);
+    if (text.trim() === "") return {}; // an empty file (`touch config.json`) holds no setting that could be lost
+    const parsed = parseJsonText(text);
     if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
       return parsed as Record<string, unknown>;
     }
-  } catch {
-    // fall through — quarantine and refuse below
+  } catch (error) {
+    reason = `: ${(error as Error).message}`; // quarantine and refuse below
   }
   const quarantine = `${file}.corrupt-${new Date().toISOString().replace(/[:.]/g, "-")}`;
   let preserved = false;
@@ -827,7 +907,7 @@ export function readChatConfigFileForWrite(file: string): Record<string, unknown
     // even without a quarantine copy, the refusal below still protects the original
   }
   throw new Error(
-    `refusing to overwrite ${file}: the existing file is not valid JSON, and rewriting it would destroy every setting in it.` +
+    `refusing to overwrite ${file}: the existing file is not valid JSON, and rewriting it would destroy every setting in it${reason}.` +
     (preserved ? ` A byte-for-byte copy is preserved at ${quarantine}.` : "") +
     " Repair or delete the file, then retry (`omega doctor` diagnoses it)."
   );
@@ -836,17 +916,17 @@ export function readChatConfigFileForWrite(file: string): Record<string, unknown
 /**
  * Write a chat config document atomically (owner-only temp file + rename), so an interrupted write
  * can never leave a half-written — i.e. corrupt — chat.config.json behind: the exact file the
- * corrupt-file guard above then refuses to clobber.
+ * corrupt-file guard above then refuses to clobber. A NEW file is stamped with the current schema version, so the
+ * next start has nothing to upgrade, back up or announce; `isConfig` is false for the small notes kept beside a config.
  */
 
-
-export function writeChatConfigFileAtomically(file: string, raw: Record<string, unknown>): void {
+export function writeChatConfigFileAtomically(file: string, raw: Record<string, unknown>, isConfig = true): void {
   ensurePrivateOmegaDir(path.dirname(file));
   // Onboarding / `/model` can write this before any session store opens: keep `.omega/` out of git.
   ensureOmegaDirGitignoreFor(file);
   const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
-  writeFileSync(tmp, `${JSON.stringify(raw, null, 2)}\n`, { mode: 0o600 });
-  renameSync(tmp, file);
+  writeFileSync(tmp, `${JSON.stringify(!isConfig || existsSync(file) ? raw : { [CONFIG_VERSION_KEY]: CURRENT_CONFIG_VERSION, ...raw }, null, 2)}\n`, { mode: 0o600 });
+  replaceFileSync(tmp, file);
 }
 
 export function writeProjectChatConfig(workspaceRoot: string, config: ChatConfig): void {
@@ -892,9 +972,9 @@ export function writeProjectChatConfig(workspaceRoot: string, config: ChatConfig
  * Surgically persist just the chosen provider/model into the project chat config (preserving every other
  * field). This is what makes the onboarding model pick "stick": on the next launch `mergeConfigIntoArgs`
  * re-injects `--backend`/`--model`, so the next session runs on the chosen provider — the execute-not-
- * inspect contract for the wizard.
+ * inspect contract for the wizard. With `named` false the person chose only the provider: its default is not saved.
  */
-export function setProjectChatModelChoice(workspaceRoot: string, backend: string, model: string): void {
+export function setProjectChatModelChoice(workspaceRoot: string, backend: string, model: string, named = true): void {
   const file = projectChatConfigPath(workspaceRoot);
   const raw = readChatConfigFileForWrite(file);
   const before = pickChatConfig(raw);
@@ -902,7 +982,9 @@ export function setProjectChatModelChoice(workspaceRoot: string, backend: string
     ? raw.chat as Record<string, unknown>
     : raw;
   target.backend = backend;
-  target.model = model;
+  if (named) target.model = model;
+  else if (oldDefaultModel(backend, model) !== undefined) delete target.model; // used because the provider refused the default
+  else setModelUnlessDefault(target, backend, model);
   writeChatConfigFileAtomically(file, raw);
   // W3-09 — attribute the provider/model pick in the config history (fail-soft, only if changed).
   recordConfigWrite(workspaceRoot, { before, after: { ...before, backend, model }, actor: "model-pick" });
@@ -1313,3 +1395,6 @@ export function persistUserChatTrajectDbConfig(
     return { saved: false, error: error instanceof Error ? error.message : String(error) };
   }
 }
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { replaceFileSync } from "../replace-file.js";
+import { parseJsonText, readJsonFileSync, readTextFileSync } from "../json-file.js";

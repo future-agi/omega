@@ -53,11 +53,12 @@ describe("cli connection-class backoff at Omega's own client sites", () => {
     expect(vi.mocked(createRetryingModelProvider).mock.calls[0]![1]).toMatchObject({ connectionBackoff: {}, resendGatewayErrorStatus: true });
   });
 
-  it("the live chat provider asks for the connection-class backoff", async () => {
+  /** Starts the full-screen chat's controller on a provider that answers. */
+  async function startLiveChat(env?: NodeJS.ProcessEnv): Promise<void> {
     ws = await mkdtemp(path.join(tmpdir(), "omega-backoff-"));
     const provider: ModelProvider = { id: "fixture", supports: ["text"], async generate() { return { content: "ok" }; } };
     const live = createLiveTuiController({
-      io: { provider, memory: new InMemoryMemoryStore(), workspace: ws },
+      io: { provider, memory: new InMemoryMemoryStore(), workspace: ws, ...(env !== undefined ? { env } : {}) },
       args: ["--model", "fixture", "--no-society-auto"],
       workspaceRoot: ws
     });
@@ -67,7 +68,16 @@ describe("cli connection-class backoff at Omega's own client sites", () => {
       onStatus: () => {}, onApproval: () => {}, onModelOptions: () => {}, onSocietyTree: () => {}, onExit: () => {}
     };
     await live.start(events);
+  }
+
+  it("the live chat provider asks for the connection-class backoff", async () => {
+    await startLiveChat();
     expect(createRetryingModelProvider).toHaveBeenCalled();
     expect(vi.mocked(createRetryingModelProvider).mock.calls[0]![1]).toMatchObject({ connectionBackoff: {}, resendGatewayErrorStatus: true });
+  }, 45_000);
+
+  it("the live chat provider has no retry when model retry is off", async () => {
+    await startLiveChat({ ...process.env, OMEGA_MODEL_RETRY: "off" });
+    expect(createRetryingModelProvider).not.toHaveBeenCalled();
   }, 45_000);
 });

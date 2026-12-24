@@ -299,3 +299,14 @@ function missingChatLaunchValues(args: readonly string[]): string[] {
   }
   return missing;
 }
+
+/**
+ * `--resume` is what other terminal agents call `--continue`: read it as that, with its optional title. A second
+ * `--continue` or a `--session` already says which session to open, so the argv is then left as typed.
+ */
+export function chatArgsWithResume(args: readonly string[]): readonly string[] {
+  const end = args.indexOf("--"), index = args.findIndex((token) => token === "--resume" || token.startsWith("--resume="));
+  if (index < 0 || (end >= 0 && index > end) || args.includes("--continue") || args.includes("--session")) return args;
+  const value = args[index]!.slice("--resume=".length);
+  return [...args.slice(0, index), "--continue", ...(value === "" ? [] : [value]), ...args.slice(index + 1)];
+}

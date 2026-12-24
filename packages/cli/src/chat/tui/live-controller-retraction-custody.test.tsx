@@ -21,6 +21,7 @@ import type { ChatTuiController, TuiEventHandlers, TuiStatus } from "./types.js"
 vi.mock("../reusable-login.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../reusable-login.js")>()),
   detectReusableLogins: () => [],
+  detectReusableLoginEntries: () => [],
 }));
 
 function gate() {

@@ -12,11 +12,15 @@
  * atomic step: `⌃Z` removes the whole `[pasted N lines — sent in full]` token, never char-by-char.
  */
 
+import type { CollapsedPaste } from "./paste-collapse.js";
+
 /** A point-in-time composer state. */
 export interface ComposerSnapshot {
   readonly value: string;
   /** Caret index into `value` (0..length). */
   readonly cursor: number;
+  /** The payloads behind the paste tokens in `value`. */
+  readonly pastes?: readonly CollapsedPaste[] | undefined;
 }
 
 /** Immutable undo/redo history. Both stacks are oldest→newest; the top (last element) is the target. */

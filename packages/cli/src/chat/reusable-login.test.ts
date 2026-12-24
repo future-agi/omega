@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { readClaudeCodeCredential } from "../connect/foreign-readers.js";
 import {
+  detectReusableLoginEntries,
   detectReusableLogins,
+  reusableLoginEntryHint,
   reusableLoginLabel,
   reusableLoginOffer,
   reusableLoginPaths
@@ -118,5 +121,25 @@ describe("reusableLoginPaths — environment edge cases", () => {
     const home = tempHome();
     const [codex] = reusableLoginPaths({ home, codexHome: "" });
     expect(codex!.file).toBe(path.join(home, ".codex", "auth.json"));
+  });
+
+  it("offers Claude Code with sign-in-not-checked when claude binary is present and .credentials.json is absent (no Keychain access)", async () => {
+    const home = tempHome();
+    const entries = detectReusableLoginEntries({ home, claudeBinaryPresent: () => true });
+    expect(entries).toEqual([{ vendor: "claude-code", source: "binary-unchecked" }]);
+    expect(reusableLoginEntryHint(entries[0]!)).toContain("sign-in not checked");
+    expect(detectReusableLogins({ home, claudeBinaryPresent: () => true })).toEqual(["claude-code"]);
+
+    // Missing claude binary and missing file -> no row.
+    expect(detectReusableLoginEntries({ home, claudeBinaryPresent: () => false })).toEqual([]);
+
+    // When picked while signed out, readClaudeCodeCredential names `claude auth login`.
+    const signedOut = await readClaudeCodeCredential({
+      home,
+      platform: "darwin",
+      keychainPayload: async () => undefined
+    });
+    expect(signedOut.ok).toBe(false);
+    expect(signedOut.reason).toContain("claude auth login");
   });
 });

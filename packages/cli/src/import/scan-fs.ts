@@ -12,7 +12,7 @@
  * There is deliberately NO write/append/mkdir/rename here: this module cannot mutate a foreign tool's
  * files even by accident.
  */
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readdirSync, statSync } from "node:fs";
 import path from "node:path";
 
 export interface ScanFs {
@@ -28,12 +28,18 @@ export interface ScanFs {
   isDirectory(dirPath: string): boolean;
 }
 
+/**
+ * Text of a settings file as other tools and shells write it: UTF-8 with or without a byte order mark, and the
+ * UTF-16 that Windows PowerShell writes by default.
+ */
+export { decodeTextFile as decodeSettingsText } from "../json-file.js";
+
 /** The real, node-backed port. Every operation is guarded so a reader can never throw. */
 export function nodeScanFs(): ScanFs {
   return {
     readFile(filePath) {
       try {
-        return statSync(filePath).isFile() ? readFileSync(filePath, "utf8") : undefined;
+        return statSync(filePath).isFile() ? readTextFileSync(filePath) : undefined;
       } catch {
         return undefined;
       }
@@ -118,3 +124,6 @@ export function fixtureScanFs(root: string, files: Readonly<Record<string, strin
     isDirectory: (dirPath) => dirs.has(norm(dirPath))
   };
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readTextFileSync } from "../json-file.js";

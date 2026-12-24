@@ -197,6 +197,7 @@ export async function gatewayLoginCommand(args: readonly string[], io: GatewayCl
         writeOut(io, `${JSON.stringify({ ok: false, error: msg })}\n`);
       } else {
         writeErr(io, `Login failed: ${msg}\n`);
+        writeErr(io, "This form of omega login is for a key of the Future AGI gateway. For another vendor's key, name the vendor: omega login openai\n");
       }
       return 1;
     }
@@ -600,4 +601,10 @@ export async function gatewayCreditsCommand(args: readonly string[], io: Gateway
     else writeErr(io, `Credits check failed: ${msg}\n`);
     return 1;
   }
+}
+
+/** Whether `omega logout <args>` names a model vendor (`omega logout openai`), whose key `omega auth logout` removes. */
+export function logoutNamesVendor(args: readonly string[]): boolean {
+  if (args.includes("--json")) return false; // a script keeps the gateway's answer
+  return args.some((arg) => vendorForBackend(arg.replace(/^--/u, "")) !== undefined);
 }

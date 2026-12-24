@@ -212,7 +212,7 @@ export async function readClaudeCodeCredential(options: {
     }
   }
   if (rawJson === undefined) {
-    return { ok: false, reason: `No Claude Code credentials at ${file} or the Claude Code Keychain item.` };
+    return { ok: false, reason: `No Claude Code credentials at ${file} or the Claude Code Keychain item. Sign in with \`claude auth login\`.` };
   }
 
   let parsed: Record<string, unknown>;

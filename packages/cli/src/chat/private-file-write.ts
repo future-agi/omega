@@ -15,18 +15,18 @@ export class PrivateFileWriteError extends Error {
   }
 }
 
-export class PrivateFileUnsupportedPlatformError extends PrivateFileWriteError {
-  override readonly code = "PRIVATE_WRITE_UNSUPPORTED_PLATFORM";
-  constructor() {
-    super();
-    this.name = "PrivateFileUnsupportedPlatformError";
-    this.message = "saving this file isn't supported on Windows in this release";
+// Windows has its own way (private-file-windows.ts).
+// Its fixed sentences, which name no path, reach the person as one of these errors.
+function onWindows<T>(operation: () => T): T {
+  try {
+    return operation();
+  } catch (error) {
+    const known = asWindowsPrivateFileError(error);
+    if (known === undefined) throw error;
+    const refusal = known.unsafe ? new PrivateFileUnsafePathError() : new PrivateFileWriteError();
+    refusal.message = known.message;
+    throw refusal;
   }
-}
-
-/** Call-time check, also used before stores read or serialize a pending update. */
-export function assertPrivateFileWriteSupported(): void {
-  if (process.platform === "win32") throw new PrivateFileUnsupportedPlatformError();
 }
 
 export class PrivateFileUnsafePathError extends PrivateFileWriteError {
@@ -82,7 +82,7 @@ function checkParent(directory: string, fd: number, before: Stats, uid: number):
 
 /** Validate an existing private directory without opening or consuming any child file. */
 export function assertPrivateDirectory(directory: string): void {
-  if (process.platform === "win32") throw new PrivateFileUnsafePathError();
+  if (process.platform === "win32") return onWindows(() => void prepareWindowsPrivateFolder(directory));
   let fd: number | undefined;
   try {
     const uid = currentUid();
@@ -109,7 +109,7 @@ function privateInput(info: Stats, uid: number): boolean {
 
 /** Missing is empty; present-but-unsafe is never consumed or repaired. */
 export function readPrivateFile(file: string): string | undefined {
-  if (process.platform === "win32") throw new PrivateFileUnsafePathError();
+  if (process.platform === "win32") return onWindows(() => readWindowsPrivateFile(file));
   let directoryFd: number | undefined;
   let fileFd: number | undefined;
   try {
@@ -180,7 +180,7 @@ export function writePrivateFileAtomic(
   bytes: string | Uint8Array,
   options: PrivateFileWriteOptions = {}
 ): void {
-  if (process.platform === "win32") throw new PrivateFileUnsupportedPlatformError();
+  if (process.platform === "win32") return onWindows(() => writeOnWindows(file, bytes, options));
   const uid = currentUid();
   let directoryFd: number | undefined;
   let cleanupFd: number | undefined;
@@ -289,3 +289,35 @@ export function writePrivateFileAtomic(
   }
   if (failure !== undefined) throw failure;
 }
+
+function writeOnWindows(file: string, bytes: string | Uint8Array, options: PrivateFileWriteOptions): void {
+  const content = Buffer.from(bytes as Uint8Array);
+  if (options.screen !== undefined) {
+    let result: unknown;
+    try { result = options.screen(Buffer.from(content)); } catch { throw new PrivateFileScreenError(); }
+    if (result !== undefined) throw new PrivateFileScreenError();
+  }
+  writeWindowsPrivateFile(file, content);
+}
+
+/**
+ * On Windows two Omega processes take turns for read, change and write of `file`, and a turn ends with its process.
+ * Elsewhere this only runs the operation.
+ */
+export function takeTurnsOnWindows<T>(file: string, operation: () => T): T {
+  return process.platform === "win32" ? onWindows(() => withWindowsFileLock(file, operation)) : operation();
+}
+
+/**
+ * A credential store calls this for content that is not what it writes. For a reader it counts as empty, so one damaged
+ * file stops no chat. A save would replace the file: on Windows it ends here, with a sentence for the person.
+ */
+export function keepUnreadableOnWindows(forSave: boolean): void {
+  if (forSave && process.platform === "win32") onWindows(refuseNotUnderstood);
+}
+
+// Imports are hoisted; this one sits last so the lines above keep the numbers the docs cite.
+import {
+  asWindowsPrivateFileError, prepareWindowsPrivateFolder, readWindowsPrivateFile, refuseNotUnderstood, withWindowsFileLock,
+  writeWindowsPrivateFile
+} from "./private-file-windows.js";

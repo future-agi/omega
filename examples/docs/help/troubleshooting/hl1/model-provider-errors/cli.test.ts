@@ -18,7 +18,7 @@ test("the CLI prints the provider's HTTP failure and exits 1", async () => {
       `${COMMAND[0]} OMEGA_MODEL_API_KEY=wrong-key \\`,
       `    ${COMMAND[1]} "What is the capital of Portugal?" \\`,
       "    --backend gateway",
-      'Model provider gateway failed: 401 {"error":{"message":"Invalid API key","type":"invalid_request_error","code":"invalid_api_key"}}',
+      'Omega Gateway refused the key (401: Invalid API key). Set OMEGA_MODEL_API_KEY to a valid key and run again. See https://docs.futureagi.com/docs/omega/help/troubleshooting/models-and-keys#the-model-provider-refused-the-key-401-or-403. Run with --debug for the full error.',
       "(exit status 1)"
     ].join("\n")
   );

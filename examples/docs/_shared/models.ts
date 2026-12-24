@@ -46,11 +46,23 @@ export const MEASURED_MODELS = [
 ] as const;
 
 /**
+ * Model ids the CHANGELOG names in its release notes only: the defaults Omega moved away from (ended by their vendor,
+ * or never served) and the ones it moved to that no page shows as an example. No page or example uses them.
+ */
+export const CHANGELOG_MODEL_IDS: readonly string[] = Object.freeze([
+  "google:gemini-3-flash", "deepseek:deepseek-chat", "google:gemini-3.5-flash-lite",
+  "deepseek-reasoner", "deepseek-v4-pro", "grok-4"
+]);
+
+/**
  * The current OpenAI model the README's setup steps and its hello-agent, crew and durable-run snippets name.
  * Newer than the docs' `MODELS.openai` default; the built-in price table knows it
  * (packages/core/src/model-list-prices.ts).
  */
 export const README_OPENAI_MODEL = "openai:gpt-6.3-astra";
+
+/** Default models of the CLI that its pages show: in `omega doctor` output, the list of shorthands and the price table. */
+export const CLI_DEFAULT_MODEL_IDS: readonly string[] = Object.freeze(["claude-opus-5-6", "openai:gpt-6.2-sol"]);
 
 /** A key of `MODELS`: a `vendor:` prefix, an alias, or `vertex`. */
 export type ModelVendor = keyof typeof MODELS;

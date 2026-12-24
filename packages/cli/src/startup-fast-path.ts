@@ -7,7 +7,7 @@
  * (P-POLL ruling 51) and stderr secret redaction.
  */
 
-import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { redactPreview } from "./connect/redacted-secret.js";
@@ -46,8 +46,9 @@ export interface FastAuthStatusReport {
   readonly vendors: readonly FastAuthVendorStatus[];
 }
 
-const FAST_VENDORS: ReadonlyArray<readonly [string, string]> = [
-  ["anthropic", "ANTHROPIC_API_KEY"],
+/** Each vendor and the variables its key is read from, first one first: a copy of the vendor table, which this path does not load. */
+const FAST_VENDORS: ReadonlyArray<readonly [string, ...string[]]> = [
+  ["anthropic", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"],
   ["openai", "OPENAI_API_KEY"],
   ["google", "GEMINI_API_KEY"],
   ["groq", "GROQ_API_KEY"],
@@ -75,13 +76,19 @@ const FAST_VENDORS: ReadonlyArray<readonly [string, string]> = [
   ["deepinfra", "DEEPINFRA_API_KEY"],
   ["sambanova", "SAMBANOVA_API_KEY"],
   ["aimlapi", "AIMLAPI_API_KEY"],
-  ["clova", "CLOVA_API_KEY"],
+  ["clova", "CLOVASTUDIO_API_KEY", "CLOVA_API_KEY"],
   ["featherless", "FEATHERLESS_API_KEY"],
   ["telnyx", "TELNYX_API_KEY"],
   ["apertis", "APERTIS_API_KEY"],
   ["doubleword", "DOUBLEWORD_API_KEY"],
   ["github-copilot", "GITHUB_TOKEN"],
-  ["opencode", "OPENCODE_API_KEY"]
+  ["opencode", "OPENCODE_API_KEY"],
+  // Later than the rows above: a script may read the rows by their place, so a new vendor goes to the end.
+  ["poe", "POE_API_KEY"],
+  ["snowflake-cortex", "SNOWFLAKE_CORTEX_PAT"],
+  ["azure", "AZURE_OPENAI_API_KEY"],
+  ["gitlab", "GITLAB_TOKEN"],
+  ["digitalocean", "DIGITALOCEAN_ACCESS_TOKEN", "DIGITALOCEAN_API_KEY", "DO_INFERENCE_API_KEY"]
 ];
 
 const OVERRIDE_KEYS = [
@@ -295,7 +302,7 @@ function readJsonFileChecked(
         };
       }
     }
-    const parsed: unknown = JSON.parse(readFileSync(fd, "utf8"));
+    const parsed: unknown = options.requirePrivatePerms === true ? JSON.parse(readFileSync(fd, "utf8")) : readJsonFileSync(fd);
     if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
       return { doc: parsed as Record<string, unknown> };
     }
@@ -318,7 +325,7 @@ function readJsonFileChecked(
  */
 export function inspectFastAuthStatus(
   env: NodeJS.ProcessEnv = process.env,
-  homeDir?: string
+  homeDir?: string, alsoVendors: readonly string[] = [] // looked up in the stores too, for a caller that asks about one vendor
 ): FastAuthStatusReport {
   const omegaHome = resolveOmegaHome(env, homeDir);
   const storePath = path.join(omegaHome, "connect.json");
@@ -344,7 +351,7 @@ export function inspectFastAuthStatus(
       ? (connectDoc["credentials"] as Record<string, Record<string, unknown>>)
       : {};
 
-  const vendors: FastAuthVendorStatus[] = FAST_VENDORS.map(([vendor, envVar]) => {
+  const vendors: FastAuthVendorStatus[] = [...FAST_VENDORS, ...alsoVendors.map((vendor) => [vendor] as const)].map(([vendor, ...envCandidates]) => {
     const stored = Object.hasOwn(creds, vendor) ? creds[vendor] : undefined;
     if (stored && typeof stored === "object") {
       const secretVal = typeof stored["secret"] === "string" ? stored["secret"].trim() : "";
@@ -387,7 +394,7 @@ export function inspectFastAuthStatus(
       }
     }
     const providerAccount = providerAccounts.find(
-      (acct) => typeof acct["providerId"] === "string" && acct["providerId"].toLowerCase() === vendor && (Object.hasOwn(acct, "status") ? acct["status"] : undefined) !== "revoked"
+      (acct) => typeof acct?.["providerId"] === "string" && acct["providerId"].toLowerCase() === vendor && (Object.hasOwn(acct, "status") ? acct["status"] : undefined) !== "revoked"
     );
     if (providerAccount !== undefined) {
       const hint = typeof providerAccount["hint"] === "string" && providerAccount["hint"].trim().length > 0
@@ -430,7 +437,6 @@ export function inspectFastAuthStatus(
         };
       }
     }
-    const envCandidates = vendor === "anthropic" ? [envVar, "ANTHROPIC_AUTH_TOKEN"] : [envVar];
     for (const candidateVar of envCandidates) {
       const envVal = ownEnv(env, candidateVar)?.trim();
       if (envVal && envVal.length > 0) {
@@ -481,7 +487,7 @@ export function inspectFastAuthStatus(
 }
 
 /** Render human-readable `omega auth status` output without printing any raw secrets. */
-export function formatFastAuthStatus(report: FastAuthStatusReport): string {
+export function formatFastAuthStatus(report: FastAuthStatusReport, foundNotUsedYet: readonly string[] = []): string {
   const lines: string[] = [
     `omega auth · store: ${report.storePath}`,
     `ToS acknowledged for subscription/OAuth paths: ${report.tosAcknowledged ? "yes" : "no"}`,
@@ -519,19 +525,57 @@ export function formatFastAuthStatus(report: FastAuthStatusReport): string {
   if (configured.length === 0 && !report.gatewayAuthenticated && !report.oneKeyGateway?.configured && report.storeError === undefined) {
     lines.push("  No model providers configured yet. Run `omega setup` or `omega login <vendor> --api-key`.");
   }
+  if (foundNotUsedYet.length > 0) {
+    lines.push(`  found, not used yet: ${foundNotUsedYet.join(", ")}`);
+  }
   if (unconfigured.length > 0) {
     lines.push(`  not configured (${unconfigured.length}): ${unconfigured.map((entry) => entry.vendor).join(", ")}`);
   }
   return `${lines.join("\n")}\n`;
 }
 
+function hasNonEmptyRegularFile(file: string): boolean {
+  try {
+    const st = statSync(file);
+    return st.isFile() && st.size > 0;
+  } catch {
+    return false;
+  }
+}
+
+function fastFoundNotUsedYetLabels(
+  report: FastAuthStatusReport,
+  env: NodeJS.ProcessEnv,
+  homeDir?: string
+): readonly string[] {
+  const home = homeDir ?? env.HOME?.trim() ?? env.USERPROFILE?.trim() ?? os.homedir();
+  const codexHome = env.CODEX_HOME?.trim() || path.join(home, ".codex");
+  const claudeDir = env.CLAUDE_CONFIG_DIR?.trim() || path.join(home, ".claude");
+  const copilotHome = process.platform === "win32"
+    ? env.LOCALAPPDATA?.trim() || path.join(home, "AppData", "Local")
+    : path.join(home, ".config");
+  const storedVendors = new Set(report.vendors.filter((v) => v.source === "store").map((v) => v.vendor));
+  const labels: string[] = [];
+  if (!storedVendors.has("openai") && hasNonEmptyRegularFile(path.join(codexHome, "auth.json"))) {
+    labels.push("ChatGPT (Codex)");
+  }
+  if (!storedVendors.has("anthropic") && hasNonEmptyRegularFile(path.join(claudeDir, ".credentials.json"))) {
+    labels.push("Anthropic Claude Code");
+  }
+  if (!storedVendors.has("github-copilot") && hasNonEmptyRegularFile(path.join(copilotHome, "github-copilot", "apps.json"))) {
+    labels.push("GitHub Copilot (editor)");
+  }
+  return labels;
+}
+
 /** Execute `omega auth status [--json]` on the zero-`@omega/core` fast path. */
 export function runFastAuthStatus(args: readonly string[], io: FastPathIo): number {
-  const report = inspectFastAuthStatus(io.env ?? process.env, io.homeDir);
+  const env = io.env ?? process.env;
+  const report = inspectFastAuthStatus(env, io.homeDir);
   if (args.includes("--json")) {
     io.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   } else {
-    io.stdout.write(formatFastAuthStatus(report));
+    io.stdout.write(formatFastAuthStatus(report, fastFoundNotUsedYetLabels(report, env, io.homeDir)));
   }
   return report.storeError !== undefined ? 1 : 0;
 }
@@ -563,3 +607,6 @@ export function tryRunStartupFastPath(
   }
   return { handled: false };
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonFileSync } from "./json-file.js";

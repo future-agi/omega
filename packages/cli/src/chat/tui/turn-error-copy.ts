@@ -14,12 +14,14 @@ import {
 import { DECLINED_WRITE_REFUSAL_PREFIX } from "@omega/core";
 import { APPROVAL_CHOSE_DENY_MARK, APPROVAL_NO_ANSWER_MARK, withoutScriptDeniedNextStep } from "../approval-decline-copy.js";
 import {
+  CLASSIFIED_TURN_FAILURE_HEADLINES,
   decorateTurnError,
   formatTlsSetupCard,
   isNetworkError,
-  isTlsCertificateVerificationError,
+  isTlsCertificateVerificationError, withoutQuotedText,
 } from "../auth-error-hint.js";
 import { PLAN_MODE_REFUSAL_PREFIX } from "../operator-state.js";
+import { localServerNotRunning } from "../../model-network-error.js";
 import { ORCHESTRATION_OUTCOME_TOOL_NAME, orchestrationScriptGateRefusal } from "../orchestration-script-outcome.js";
 import { loadSkillTrustRefusal } from "../load-skill-trust-refusal.js";
 import { toolAllowlistRefusal } from "../tool-allowlist-refusal.js";
@@ -115,7 +117,15 @@ export function formatTuiTurnError(error: unknown): string {
   if (isTlsCertificateVerificationError(error)) {
     return formatTlsSetupCard("turn", TUI_TURN_CODE);
   }
-  return `${decorateTurnError(cause)}\n[${TUI_TURN_CODE}]`;
+  const notRunning = localServerNotRunning(error);
+  if (notRunning !== undefined) {
+    return [
+      CLASSIFIED_TURN_FAILURE_HEADLINES.network,
+      `Fix: ${notRunning.what}. ${notRunning.start}, then resend.`,
+      `[${TUI_TURN_CODE}]`
+    ].join("\n");
+  }
+  return `${decorateTurnError(`${withoutQuotedText(cause)} ${providerReason(error)}`)}\n[${TUI_TURN_CODE}]`; // the reason can stand late in a long reply
 }
 
 const TUI_CRASH_CODE = "TUI-CRASH-001";
@@ -406,3 +416,28 @@ export function formatTuiToolNotRun(toolName: string, error: string, content?: u
   }
   return undefined;
 }
+
+/**
+ * What a provider's reply says about the failure, from anywhere in it: its codes, the names of the quotas Google counts,
+ * and its own sentence. Nothing else, because the rest can be the model's or the person's own words. Only for choosing
+ * the copy; it is not masked.
+ */
+function providerReason(error: unknown): string {
+  const body = regExpExec(/\d{3}\s*(\{.*\}|\[.*\])/su, error instanceof Error ? error.message : String(error))?.[1];
+  if (body === undefined) return "";
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return "";
+  }
+  const outer: unknown = Array.isArray(parsed) ? parsed[0] : parsed;
+  const field = (value: unknown, key: string): unknown => (value === null || value === undefined ? undefined : ownField(value, key));
+  const codes = [outer, field(outer, "error")].flatMap((part) => ["code", "type", "status"].map((key) => field(part, key)));
+  const quotas = regExpMatchAll(body, /"quotaId"\s*:\s*"([^"]*)"/gu).map((match) => match[1]);
+  return withoutQuotedText([...codes, ...quotas, vendorReplyMessage(parsed)].filter((part) => typeof part === "string" || typeof part === "number").join(" "));
+}
+
+// Last, so the documented line numbers above stay right.
+import { vendorReplyMessage } from "../../model-network-error.js";
+import { ownField, regExpExec, regExpMatchAll } from "../../own-fields.js";

@@ -120,11 +120,14 @@ export class ShellPathTracker {
     if (field.literal !== undefined) return [field.literal];
     const glob = field.unknown ? undefined : fieldGlobSegments(field.field.pieces);
     if (glob === undefined || field.field.pieces.some((piece) => piece.kind === "digits")) return undefined;
-    const base = glob.absolute ? "/" : [...this.cwds][0]!;
-    const matches = await expandGlobOnDisk(base, glob.segments, !this.globRelaxed, this.budget);
-    if (matches === "overflow") return undefined;
-    if (matches.length === 0) return [field.field.pieces.map((piece) => (piece.kind === "lit" ? piece.text : "")).join("")];
-    return matches.map((match) => (glob.absolute ? match : path.relative(base, match)));
+    const found = new Set<string>();
+    for (const base of glob.absolute ? ["/"] : [...this.cwds]) {
+      const matches = await expandGlobOnDisk(base, glob.segments, !this.globRelaxed, this.budget);
+      if (matches === "overflow") return undefined;
+      if (matches.length === 0) found.add(field.field.pieces.map((piece) => (piece.kind === "lit" ? piece.text : "")).join(""));
+      for (const match of matches) found.add(glob.absolute ? match : path.relative(base, match));
+    }
+    return [...found];
   }
 
   /** Every directory the line may be in at this point, or undefined after a `cd` the guard cannot follow. */

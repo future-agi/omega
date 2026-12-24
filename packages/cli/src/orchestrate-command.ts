@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { } from "node:fs/promises";
 import {
   createAgentOrchestrationPlan,
   createAgentOrchestrationScheduler,
@@ -207,7 +207,7 @@ async function loadTrace(
     valueAfter(args, "--trace-file");
 
   if (tracePath !== undefined) {
-    const raw = JSON.parse(await readFile(tracePath, "utf8")) as unknown;
+    const raw = await readJsonInput(tracePath, "omega orchestrate");
     if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
       throw new Error("Trace input must be a JSON object.");
     }
@@ -238,7 +238,7 @@ async function loadPlanInput(
     valueAfter(args, "--input");
 
   if (planPath !== undefined) {
-    const raw = JSON.parse(await readFile(planPath, "utf8")) as unknown;
+    const raw = await readJsonInput(planPath, "omega orchestrate");
     return validatePlanInput(raw);
   }
 
@@ -333,3 +333,6 @@ function cleanJson(value: Record<string, unknown>): JsonObject {
     )
   ) as JsonObject;
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonInput } from "./run-spec-file.js";

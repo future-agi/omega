@@ -1,7 +1,7 @@
 /** Shared 70/90 crossing policy for chat. Both surfaces dispatch `/compact --dry-run`
  * for forecasts and `/compact` for folds; an explicit opt-out keeps folding manual.
  */
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
 
@@ -104,7 +104,7 @@ export function autoCompactOptInFilePath(env: NodeJS.ProcessEnv = process.env): 
 /** No file means no preference. An unreadable file may contain an opt-out. */
 function readRawPreferences(filePath: string): Record<string, unknown> | undefined {
   try {
-    const parsed = JSON.parse(readFileSync(filePath, "utf8")) as unknown;
+    const parsed = readJsonFileSync(filePath);
     return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
       : undefined;
@@ -147,7 +147,7 @@ export function saveAutoCompactOptIn(on: boolean, filePath = autoCompactOptInFil
     const next = { ...readRawPreferences(filePath), autoCompact: on };
     mkdirSync(path.dirname(filePath), { recursive: true });
     writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
-    renameSync(tmp, filePath);
+    replaceFileSync(tmp, filePath);
     return true;
   } catch {
     try { rmSync(tmp, { force: true }); } catch { /* best-effort tmp cleanup */ }
@@ -259,3 +259,6 @@ export function readableCompactSummary(content: string): string | undefined {
 
 // Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
 import { effectiveCompactionSettings } from "../connect/model-registry-overlay.js";
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { replaceFileSync } from "../replace-file.js";
+import { readJsonFileSync } from "../json-file.js";

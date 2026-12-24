@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { authCommand } from "../auth-command.js";
 import type { ManagedSettings } from "../chat/managed-settings.js";
 import { browserOpenCommand, openBrowserWithResult } from "../open-browser.js";
+import { setupCommand } from "../setup-command.js";
 import { OAuthError, runOAuthLogin } from "./oauth-flow.js";
 import type { ConnectOAuthProviderConfig } from "./providers.js";
 import { OmegaConnectStore } from "./store.js";
@@ -297,5 +298,53 @@ describe("OAuth browser sign-in resilience and login failure reason telemetry", 
       opened: false,
       errorCode: "INVALID_URL",
     });
+  });
+
+  it("enforces managed login policy for vendor API keys in omega setup and blocks headless --oauth device switch when only oauth-browser is allowed", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-managed-gaps-"));
+    managedPolicy.settings = { auth: { allowedLoginMethods: ["oauth-browser"] } };
+    try {
+      const env: NodeJS.ProcessEnv = {
+        HOME: home,
+        USERPROFILE: home,
+        SSH_CONNECTION: "10.0.0.1 55555 10.0.0.2 22",
+      };
+
+      // 1. omega setup must block storing a vendor API key when managed policy forbids api-key.
+      const setupErr: string[] = [];
+      const setupStore = new OmegaConnectStore({ dir: path.join(home, "setup-store") });
+      const setupAnswers = ["openai", ["sk", "fake", "12345678901234567890"].join("-")];
+      let setupIdx = 0;
+      const setupCode = await setupCommand([], {
+        stdout: { write: () => true },
+        stderr: { write: (s: string) => (setupErr.push(s), true) },
+        env,
+        store: setupStore,
+        isTty: true,
+        prompt: async () => setupAnswers[setupIdx++] ?? "",
+      });
+      expect(setupCode).toBe(2);
+      expect(setupErr.join("")).toContain("managed settings");
+      expect((await setupStore.load()).credentials.openai).toBeUndefined();
+
+      // 2. Headless --oauth must NOT silently switch to device-code when managed policy allows only oauth-browser.
+      const oauthErr: string[] = [];
+      const oauthStore = new OmegaConnectStore({ dir: path.join(home, "oauth-store") });
+      const oauthCode = await authCommand(
+        ["login", "--openai", "--oauth", "--accept-subscription-terms"],
+        {
+          stdout: { write: () => true },
+          stderr: { write: (s: string) => (oauthErr.push(s), true) },
+          env,
+          store: oauthStore,
+          isTty: false,
+        },
+      );
+      expect(oauthCode).toBe(2);
+      expect(oauthErr.join("")).toContain("managed settings");
+    } finally {
+      managedPolicy.settings = undefined;
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 });

@@ -903,7 +903,7 @@ Local file-tool confinement, host-user privileges and otherwise unconfined reads
 
 ## Secrets
 
-**Local MCP servers receive minimal environments.** The `McpStdioClient` supplies only `PATH`, `HOME`, temp-directory variables, `LANG`, Windows system variables and your `env`, not the rest of your process environment:
+**Local MCP servers receive minimal environments.** The `McpStdioClient` supplies only `PATH`, `HOME`, temp-directory variables, `LANG`, Windows system, profile and program-folder variables and your `env`, not the rest of your process environment:
 
 <!-- include: examples/docs/production/security/mcp-env.ts#L4-L18 -->
 ```ts
@@ -990,7 +990,7 @@ A throwing projection fails closed: the model reads `{ projectionFailed: true, e
 
 <details><summary>Source</summary>
 
-The MCP stdio environment, `buildMcpStdioEnvironment` (`packages/core/src/mcp.ts:1044-1056`, `packages/core/src/mcp.ts:1655-1660`); `importMcpTools` and untrusted annotations (`packages/core/src/mcp.ts:388-421`, `packages/core/src/mcp.ts:3502-3508`); projection failure withholds the result (`packages/core/src/runtime-tool-result-screen.ts:77-123`), then the runtime applies the screen (`packages/core/src/runtime.ts:10792-10844`). The SDK screen is on unless `redactToolResultSecrets` is `false` (`packages/core/src/runtime.ts:2457`); `omega run` enables it (`packages/cli/src/cli-main.ts:1525`), as does chat (`packages/cli/src/chat/omega-runtime.ts:1301`). It matches secret-like field names and secret-shaped spans (`packages/core/src/runtime-tool-result-screen.ts:174-191`). The managed executor separately redacts step evidence (`packages/core/src/harness-os/managed/agent-loop/tool-output.ts:1-52`).
+The MCP stdio environment, `buildMcpStdioEnvironment` (`packages/core/src/mcp.ts:1044-1056`, `packages/core/src/mcp.ts:1655-1660`); `importMcpTools` and untrusted annotations (`packages/core/src/mcp.ts:388-421`, `packages/core/src/mcp.ts:3502-3508`); projection failure withholds the result (`packages/core/src/runtime-tool-result-screen.ts:77-123`), then the runtime applies the screen (`packages/core/src/runtime.ts:10795-10847`). The SDK screen is on unless `redactToolResultSecrets` is `false` (`packages/core/src/runtime.ts:2457`); `omega run` enables it (`packages/cli/src/cli-main.ts:1525`), as does chat (`packages/cli/src/chat/omega-runtime.ts:1301`). It matches secret-like field names and secret-shaped spans (`packages/core/src/runtime-tool-result-screen.ts:174-191`). The managed executor separately redacts step evidence (`packages/core/src/harness-os/managed/agent-loop/tool-output.ts:1-52`).
 
 </details>
 
@@ -1117,7 +1117,7 @@ The table maps mechanisms, not certifications, to common requirements: meeting o
 
 <details><summary>Source</summary>
 
-Poison blocking defaults off (`packages/memory/src/guards/gate.ts:245-267`); the gate returns findings under `memoryGuard` (`packages/memory/src/guards/gate.ts:324-344`), and default record-store writes merge those findings without adding quarantine (`packages/memory/src/stores/memory-store-write-gate.ts:67-133`). Quarantine requires the separate `omegaQuarantine` verdict (`packages/memory/src/memory-quarantine.ts:34-35`, `packages/memory/src/memory-quarantine.ts:79-83`); otherwise admissible records stay recallable, and quarantine excludes them unless `includeQuarantined: true` (`packages/memory/src/stores/memory.ts:12908-12926`). `verifiablyDeleteMemory` (`packages/memory/src/memory-deletion.ts:120-129`); bundle export and verification (`packages/memory/src/memory-portability.ts:220-465`); the event log's chain check (`packages/memory/src/event-log/event-log.ts:376`); `explainMemoryRecall` (`packages/memory/src/memory-explain.ts:195`).
+Poison blocking defaults off (`packages/memory/src/guards/gate.ts:245-267`); the gate returns findings under `memoryGuard` (`packages/memory/src/guards/gate.ts:324-344`), and default record-store writes merge those findings without adding quarantine (`packages/memory/src/stores/memory-store-write-gate.ts:67-133`). Quarantine requires the separate `omegaQuarantine` verdict (`packages/memory/src/memory-quarantine.ts:34-35`, `packages/memory/src/memory-quarantine.ts:79-83`); otherwise admissible records stay recallable, and quarantine excludes them unless `includeQuarantined: true` (`packages/memory/src/stores/memory.ts:12936-12954`). `verifiablyDeleteMemory` (`packages/memory/src/memory-deletion.ts:120-129`); bundle export and verification (`packages/memory/src/memory-portability.ts:220-465`); the event log's chain check (`packages/memory/src/event-log/event-log.ts:376`); `explainMemoryRecall` (`packages/memory/src/memory-explain.ts:195`).
 
 </details>
 

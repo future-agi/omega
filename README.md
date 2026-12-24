@@ -103,7 +103,7 @@ npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memor
 pip install omega-client
 
 # Prebuilt multi-arch container images (GHCR)
-docker pull ghcr.io/future-agi/omega-server:1.9.0   # ghcr.io/future-agi/omega-*
+docker pull ghcr.io/future-agi/omega-server:1.9.2   # ghcr.io/future-agi/omega-*
 
 # Or GitHub Releases installer (SHA-256 verified against SHA256SUMS.txt, self-updating → ~/.local/bin/omega; requires Node.js >=22.18.0 and exits non-zero if missing)
 # Don't have Node 22.18+? Use Homebrew above (it installs Node for you) or install Node 22 first: nvm install 22  (https://nodejs.org)
@@ -664,8 +664,8 @@ Pass any `vendor:model` string—Omega speaks OpenAI Responses, Anthropic Messag
 | Google Gemini | `google:gemini-3.5-flash` | `GEMINI_API_KEY` |
 | Groq | `groq:openai/gpt-oss-120b` | `GROQ_API_KEY` |
 | OpenRouter | `openrouter:qwen/qwen3-coder` | `OPENROUTER_API_KEY` |
-| xAI | `xai:grok-4` | `XAI_API_KEY` |
-| DeepSeek | `deepseek:deepseek-chat` | `DEEPSEEK_API_KEY` |
+| xAI | `xai:grok-4.3` | `XAI_API_KEY` |
+| DeepSeek | `deepseek:deepseek-flash` | `DEEPSEEK_API_KEY` |
 | Mistral | `mistral:mistral-large-latest` | `MISTRAL_API_KEY` |
 | Azure OpenAI | `azure:my-gpt-4o` | `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_ENDPOINT` |
 

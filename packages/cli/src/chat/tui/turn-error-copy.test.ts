@@ -188,3 +188,68 @@ describe("formatTuiRenderCrash", () => {
     expect(text).toContain("[TUI-CRASH-001]");
   });
 });
+
+describe("a model server of this computer that is not running", () => {
+  const refusedAt = (address: string, port: number): TypeError => new TypeError("fetch failed", {
+    cause: Object.assign(new Error(`connect ECONNREFUSED ${address}:${port}`), { code: "ECONNREFUSED", syscall: "connect", address, port })
+  });
+
+  it("is named with its address and how to start it", () => {
+    for (const [address, shown] of [["127.0.0.1", "127.0.0.1:11434"], ["::1", "[::1]:11434"]] as const) {
+      expect(formatTuiTurnError(refusedAt(address, 11434))).toBe([
+        "Message failed: couldn't reach the AI provider.",
+        `Fix: nothing is listening at ${shown} (connection refused). Start your model server there (for Ollama: \`ollama serve\`), then resend.`,
+        "[TUI-TURN-001]"
+      ].join("\n"));
+    }
+  });
+
+  it("is not guessed for an address elsewhere", () => {
+    expect(formatTuiTurnError(refusedAt("192.0.2.7", 443))).toContain("Fix: check your internet connection, or start your local model server, and resend.");
+  });
+});
+
+describe("a reply longer than the detail line", () => {
+  it.each([
+    [
+      "Google's free-tier limit",
+      'Model provider gemini-3.5-flash-lite failed: 429 [{"error":{"code":429,"message":"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. * Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 10, model: gemini-3.5-flash-lite Please retry in 36.2s.","status":"RESOURCE_EXHAUSTED"}}]',
+      "rate-limiting"
+    ],
+    [
+      "Google's model outside the free tier",
+      'Model provider gemini-3.1-pro failed: 429 [{"error":{"code":429,"message":"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. * Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0, model: gemini-3.1-pro Please retry in 34.07s.","status":"RESOURCE_EXHAUSTED"}}]',
+      "out of credit"
+    ],
+    [
+      "Google's daily limit",
+      'Model provider gemini-3.5-flash failed: 429 [{"error":{"code":429,"message":"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. * Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: gemini-3.5-flash Please retry in 34.07s.","status":"RESOURCE_EXHAUSTED","details":[{"@type":"type.googleapis.com/google.rpc.QuotaFailure","violations":[{"quotaId":"GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]}]}}]',
+      "out of credit"
+    ],
+    [
+      "Alibaba Cloud's unpaid account",
+      'Model provider qwen3.8-plus failed: 400 {"error":{"message":"Access denied, please make sure your account is in good standing. For details, see: https://www.alibabacloud.com/help/en/model-studio/error-code#overdue-payment","id":"00000000-0000-0000-0000-000000000000","type":"Arrearage","code":"Arrearage"}}',
+      "out of credit"
+    ]
+  ])("reads %s to its end", (_name, message, words) => {
+    expect(message.length).toBeGreaterThan(240);
+    expect(formatTuiTurnError(new Error(message))).toContain(words);
+  });
+});
+
+describe("a reply that quotes the model or the person", () => {
+  it.each([
+    ["billing", String.raw`Model provider m failed: 400 {"error":{"message":"Failed to call a function. Please adjust your prompt. See 'failed_generation' for more details.","type":"invalid_request_error","code":"tool_use_failed","failed_generation":"<function=write_file>{\"path\":\"src/billing/invoice.ts\"}</function>"}}`],
+    ["401", String.raw`Model provider m failed: 400 {"error":{"message":"Failed to call a function. Please adjust your prompt. See 'failed_generation' for more details.","type":"invalid_request_error","code":"tool_use_failed","failed_generation":"<function=write_file>{\"content\":\"res.status(401).send(Unauthorized)\"}</function>"}}`],
+    ["the person's words", 'Model provider m failed: 422 {"detail":[{"type":"string_type","loc":["body","messages"],"msg":"Input should be a valid string","input":"fix the billing page, it returns 401 unauthorized"}]}'],
+    ["a field Omega does not know", `Model provider m failed: 400 {"error":{"message":"${"The request was refused. ".repeat(10)}","code":"bad_request","request_body":"fix the billing page, it returns 401 unauthorized"}}`]
+  ])("is not judged by what it quotes: %s", (_words, message) => {
+    const text = formatTuiTurnError(new Error(message));
+    expect(text).toContain("Use /model to choose another model.");
+    expect(text).not.toMatch(/credit|credential/u);
+  });
+});
+
+it.each(["[null]", "[]", "{}", '{"error":null}', '{"error":"refused"}', "[1]", '"text"', "{not json}"])("reads an odd reply without failing: %s", (body) => {
+  expect(formatTuiTurnError(new Error(`Model provider m failed: 400 ${body}`))).toContain("Use /model to choose another model.");
+});

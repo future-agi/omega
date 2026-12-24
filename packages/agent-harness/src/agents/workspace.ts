@@ -12,7 +12,7 @@ export function protectedWorkspacePath(input: string): boolean {
 export async function resolveWorkspace(root: string): Promise<string> {
   if (typeof root !== "string" || !path.isAbsolute(root)) throw new Error("workspaceRoot must be an explicit absolute directory");
   const directoryMessage = () => `workspaceRoot must be an existing directory, not a symlink: ${JSON.stringify(root)}. `
-    + `If a file or symlink blocks the path, choose another path; create the directory first, e.g. mkdir -p '${root.replace(/'/g, "'\\''")}'`;
+    + `If a file or symlink blocks the path, choose another path; create the directory first, e.g. ${process.platform === "win32" ? `mkdir "${root}"` : `mkdir -p '${root.replace(/'/g, "'\\''")}'`}`;
   const info = await lstat(root).catch((error: NodeJS.ErrnoException) => {
     // Keep the original filesystem error (including its type, code, errno, syscall and path).
     if (error.code === "ENOENT" || error.code === "ENOTDIR") error.message = directoryMessage();

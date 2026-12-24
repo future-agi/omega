@@ -8,7 +8,7 @@
       "packages/cli/src/dev/dev-command.ts:308-317": [{ "text": "const print = (line: string) => { process.stdout.write(`${line}\\n`); };", "sha": "418a0fa08cb0" }],
       "packages/cli/src/dev/dev-start.ts:205-216": [{ "text": "// A run that names an https webhook has its callback sent straight there (no setup, unsigned).", "sha": "e8b6858ad4c8" }],
       "packages/cli/src/quiet-sqlite-warning.ts:12-22": [{ "text": "export function installQuietSqliteWarning(proc: NodeJS.Process = process): void {", "sha": "ea34cf436cba" }],
-      "packages/cli/src/serve-command.ts:232-241": [{ "text": "let handle: AgentServerHandle;", "sha": "de78442d1889" }],
+      "packages/cli/src/serve-command.ts:232-241": [{ "text": "let handle: AgentServerHandle;", "sha": "7efa775df37a" }],
       "packages/cli/src/update/installer-release-source.ts:54-88": [{ "text": "/** The source recorded beside the install that holds `packageDir`, when an installer owns it and wrote one. */", "sha": "48b471ff671b" }],
       "packages/cli/src/update/release-source.ts:114-121": [{ "text": "export function resolveReleaseBaseUrl(ctx: ReleaseSourceContext = {}): string {", "sha": "314a94cc1e1d" }],
       "packages/cli/src/update/release-source.ts:29": [{ "text": "export const DEFAULT_RELEASE_BASE_URL = \"\";", "sha": "5fc010068f13" }],
@@ -16,8 +16,8 @@
       "packages/cli/src/update/update-command.ts:356-357": [{ "text": "const NO_RELEASE_SERVER_MESSAGE =", "sha": "80881dfc67da" }],
       "packages/cli/src/update/update-command.ts:438-444": [{ "text": "if (source.baseUrl.length === 0) {", "sha": "1557afd14b09" }],
       "packages/cli/src/update/update-command.ts:84-110": [{ "text": "}", "sha": "f5dacdcd60cc" }],
-      "packages/cli/src/web-command.ts:1641-1651": [{ "text": "process.stderr.write(\"\\n  --token-file requires a path.\\n\");", "sha": "389065e98cb3" }],
-      "packages/cli/src/web-command.ts:579-581": [{ "text": "await new Promise<void>((resolve, reject) => {", "sha": "750f50fd4109" }]
+      "packages/cli/src/web-command.ts:1642-1652": [{ "text": "process.stderr.write(\"\\n  --token-file requires a path.\\n\");", "sha": "389065e98cb3" }],
+      "packages/cli/src/web-command.ts:580-582": [{ "text": "await new Promise<void>((resolve, reject) => {", "sha": "750f50fd4109" }]
     }
   }
 }

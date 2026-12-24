@@ -1,3 +1,4 @@
+import { cliVersion } from "../cli-version.js";
 import { ownField, regExpTest } from "../own-fields.js";
 /**
  * @module telemetry/client
@@ -19,6 +20,7 @@ import {
   type ResolvedTelemetryConfig,
   type ResolveTelemetryOptions,
 } from "./config.js";
+import { crashHookContext } from "./crash-hook.js";
 import { buildScrubbedCrashReport, type CrashScrubOptions } from "./crash-scrub.js";
 import {
   postTelemetryBatch,
@@ -54,6 +56,8 @@ export interface TelemetryClientOptions extends ResolveTelemetryOptions {
 
 export interface TelemetryClient {
   readonly isEnabled: () => boolean;
+  /** Also obey `"telemetry": false` of the project in this folder, from now on. */
+  readonly addWorkspaceRoot: (root: string) => void;
   readonly getConfig: () => ResolvedTelemetryConfig;
   readonly capture: (
     event: TelemetryEventName,
@@ -121,8 +125,8 @@ export function createTelemetryClient(options: TelemetryClientOptions = {}): Tel
   const now = options.now ?? (() => Date.now());
   const resolveOpts: ResolveTelemetryOptions = {
     ...(options.allowInTest !== undefined ? { allowInTest: options.allowInTest } : {}),
-    ...(options.workspaceRoot !== undefined ? { workspaceRoot: options.workspaceRoot } : {}),
   };
+  const workspaceRoots = new Set(options.workspaceRoot !== undefined ? [options.workspaceRoot] : []);
 
   let buffer: QueuedTelemetryEvent[] = [];
   const breadcrumbs: string[] = [];
@@ -137,12 +141,18 @@ export function createTelemetryClient(options: TelemetryClientOptions = {}): Tel
     if (cachedConfig !== undefined && cachedEpoch === epoch) {
       return cachedConfig;
     }
-    cachedConfig = resolveTelemetryConfig(env, resolveOpts);
+    cachedConfig = resolveTelemetryConfig(env, { ...resolveOpts, workspaceRoots: [...workspaceRoots] });
     cachedEpoch = epoch;
     if (cachedConfig.installId !== undefined) {
       cachedInstallId = cachedConfig.installId;
     }
     return cachedConfig;
+  };
+
+  const addWorkspaceRoot = (root: string): void => {
+    if (workspaceRoots.has(root)) return;
+    workspaceRoots.add(root);
+    cachedConfig = undefined; // this project may have telemetry off
   };
 
   const commonEnvelope = (): Record<string, unknown> => ({
@@ -225,6 +235,7 @@ export function createTelemetryClient(options: TelemetryClientOptions = {}): Tel
     extra?: Readonly<Record<string, unknown>>,
     scrubOptions?: CrashScrubOptions,
   ): void => {
+    cachedConfig = undefined; // a crash goes to disk at once: read every off switch again
     const cfg = currentConfig();
     if (!cfg.enabled) return;
     const report = buildScrubbedCrashReport(error, {
@@ -247,6 +258,7 @@ export function createTelemetryClient(options: TelemetryClientOptions = {}): Tel
   };
 
   const flush = async (flushOpts?: { readonly timeoutMs?: number }): Promise<boolean> => {
+    cachedConfig = undefined; // telemetry may have been turned off since the events were kept
     const cfg = currentConfig();
     if (!cfg.enabled) {
       buffer = [];
@@ -279,6 +291,7 @@ export function createTelemetryClient(options: TelemetryClientOptions = {}): Tel
   };
 
   const flushDetached = async (): Promise<boolean> => {
+    cachedConfig = undefined;
     const cfg = currentConfig();
     if (!cfg.enabled || !cfg.apiKey) {
       buffer = [];
@@ -308,6 +321,7 @@ export function createTelemetryClient(options: TelemetryClientOptions = {}): Tel
 
   return {
     isEnabled: () => currentConfig().enabled,
+    addWorkspaceRoot,
     getConfig: currentConfig,
     capture,
     captureCrash,
@@ -322,7 +336,12 @@ let singletonClient: TelemetryClient | undefined;
 
 export function getTelemetryClient(options?: TelemetryClientOptions): TelemetryClient {
   if (singletonClient === undefined) {
-    singletonClient = createTelemetryClient(options);
+    // The first caller decides: in a chat that is not always one that names the version, and every event needs it.
+    // Nor always one that names the project, whose `"telemetry": false` counts for each event: the hook knows it.
+    const { workspaceRoot } = crashHookContext();
+    singletonClient = createTelemetryClient({ version: cliVersion(), ...(workspaceRoot !== undefined ? { workspaceRoot } : {}), ...options });
+  } else if (options?.workspaceRoot !== undefined) {
+    singletonClient.addWorkspaceRoot(options.workspaceRoot);
   }
   return singletonClient;
 }

@@ -44,9 +44,14 @@ export function isPortTaken(error: unknown): boolean {
   return typeof error === "object" && error !== null && (error as { code?: unknown }).code === "EADDRINUSE";
 }
 
+/** True for the error `listen` gives when this user may not have the port: Windows keeps some for itself and its services. */
+function isPortRefused(error: unknown): boolean {
+  return typeof error === "object" && error !== null && (error as { code?: unknown }).code === "EACCES" && (error as { syscall?: unknown }).syscall === "listen";
+}
+
 /**
  * Starts on the first port that is free: `start(port)` is tried for each candidate in order, and only "port taken"
- * moves on to the next. Other failures are unchanged; a taken exact port gets a named error with EADDRINUSE.
+ * or "port refused" moves on to the next. Other failures are unchanged; an exact port gets a named error with the same code.
  */
 export async function startOnFreePort<T>(port: StudioDevPort, start: (port: number) => Promise<T>, tries = DEFAULT_PORT_TRIES): Promise<T> {
   if (port.kind === "exact") {
@@ -57,7 +62,9 @@ export async function startOnFreePort<T>(port: StudioDevPort, start: (port: numb
   for (const [index, candidate] of ports.entries()) {
     try { return await start(candidate); }
     catch (error) {
-      if (!isPortTaken(error)) throw error;
+      const refused = isPortRefused(error);
+      if (!refused && !isPortTaken(error)) throw error;
+      if (refused && port.kind === "exact") throw Object.assign(new Error(`Port ${candidate} is kept by the system on this machine. Start omega dev without --port to take the next free one.`), { code: "EACCES" });
       if (port.kind === "exact") throw Object.assign(new Error(`Port ${candidate} is in use. Stop what holds it, or start omega dev without --port to take the next free one.`), { code: "EADDRINUSE" });
       if (index === ports.length - 1) {
         throw new Error(`Ports ${ports[0]} to ${candidate} are all in use. Pass --port <n> for another one, or --port 0 for any free port.`);

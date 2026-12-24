@@ -33,6 +33,7 @@ import type { ReusableLoginVendor } from "../reusable-login.js";
 vi.mock("../reusable-login.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../reusable-login.js")>()),
   detectReusableLogins: () => [],
+  detectReusableLoginEntries: () => [],
 }));
 
 /**
@@ -595,6 +596,110 @@ describe("ChatApp (Ink integration)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("enter an API key"));
     expect(loginReuse).not.toHaveBeenCalled();
     expect(completeOnboarding).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  const rowsReadable = () => new Promise((resolve) => setTimeout(resolve, 700)); // a found sign-in is used only after its row could be read
+
+  it("starts with the found sign-in that was picked; nothing is read before that Enter", async () => {
+    const base = createMockTuiController({ schedule: () => {} });
+    const loginReuse = vi.fn(async () => ({ ok: true as const, vendor: "openai" }));
+    const completeOnboarding = vi.fn(() => ({ ok: true as const, backend: "openai", model: "gpt-5.6-terra", completedAt: "2026-06-29T00:00:00.000Z" }));
+    const controller = {
+      ...base,
+      start(h: TuiEventHandlers) {
+        h.onModelOptions([{ vendor: "openai", label: "OpenAI", defaultModel: "gpt-5.6-terra", configured: false, via: "none" }]);
+        h.onStatus({ statusLabel: "ready", busy: false });
+      },
+      loginReuse,
+      completeOnboarding,
+    };
+    const { lastFrame, stdin, unmount } = render(<ChatApp controller={controller} initialStatus={STATUS} onboarding columns={100} detectReusableLogins={() => ["codex", "claude-code"] as const} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("3. use your ChatGPT sign-in from Codex"));
+    expect(lastFrame() ?? "").toContain("4. use your Claude sign-in from Claude Code");
+    await rowsReadable();
+    stdin.write("3");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("▸ 3. use your ChatGPT sign-in from Codex"));
+    expect(loginReuse).not.toHaveBeenCalled();
+    stdin.write("\r");
+    stdin.write("\r");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("setup complete — using your ChatGPT sign-in from Codex"));
+    expect(loginReuse).toHaveBeenCalledTimes(1);
+    expect(loginReuse).toHaveBeenCalledWith(["codex"]);
+    expect(completeOnboarding).toHaveBeenCalledWith("openai");
+    expect(lastFrame() ?? "").not.toContain("how do you want to start?");
+    unmount();
+  });
+
+  it("never shows a key pasted on the start screen, or right after the key field opened from it", async () => {
+    const pasted = `test-key-${"x1".repeat(12)}`;
+    const base = createMockTuiController({ schedule: () => {} });
+    const loginReuse = vi.fn(async () => ({ ok: true as const, vendor: "openai" }));
+    const loginApiKey = vi.fn(async () => ({ ok: false as const, reason: "not in this test" }));
+    const controller = {
+      ...base,
+      start(h: TuiEventHandlers) {
+        h.onModelOptions([{ vendor: "openai", label: "OpenAI", defaultModel: "gpt-5.6-terra", configured: false, via: "none" }]);
+        h.onStatus({ statusLabel: "ready", busy: false });
+      },
+      loginReuse,
+      loginApiKey,
+    };
+    const open = async () => {
+      const app = render(<ChatApp controller={controller} initialStatus={STATUS} onboarding columns={100} detectReusableLogins={() => ["codex"] as const} />);
+      await vi.waitFor(() => expect(app.lastFrame() ?? "").toContain("3. use your ChatGPT sign-in from Codex"));
+      await settleInkInput();
+      return app;
+    };
+    const first = await open();
+    first.stdin.write(`\u001b[200~${pasted}\u001b[201~`);
+    await vi.waitFor(() => expect(first.lastFrame() ?? "").toContain("that text is not kept, because it may hold an API key"));
+    first.stdin.write("\r"); // the Enter behind a pasted key chooses nothing
+    await settleInkInput();
+    first.stdin.write("\u001b"); // closes the start screen: the message box is on screen
+    await vi.waitFor(() => expect(first.lastFrame() ?? "").not.toContain("how do you want to start?"));
+    expect(first.frames.join("\n")).not.toContain(pasted);
+    first.unmount();
+
+    const second = await open();
+    second.stdin.write("\r");
+    await vi.waitFor(() => expect(second.lastFrame() ?? "").toContain("1. Use an API key"));
+    await settleInkInput();
+    second.stdin.write("1");
+    second.stdin.write(`\u001b[200~${pasted}\u001b[201~`);
+    await vi.waitFor(() => expect(second.lastFrame() ?? "").toContain("enter an API key"));
+    await settleInkInput();
+    expect(second.frames.join("\n")).not.toContain(pasted);
+    expect(loginReuse).not.toHaveBeenCalled();
+    expect(loginApiKey).not.toHaveBeenCalled();
+    second.unmount();
+  });
+
+  it("starts with no found sign-in while a message typed on the start screen waits in the message box", async () => {
+    const base = createMockTuiController({ schedule: () => {} });
+    const loginReuse = vi.fn(async () => ({ ok: true as const, vendor: "openai" }));
+    const controller = {
+      ...base,
+      start(h: TuiEventHandlers) {
+        h.onModelOptions([{ vendor: "openai", label: "OpenAI", defaultModel: "gpt-5.6-terra", configured: false, via: "none" }]);
+        h.onStatus({ statusLabel: "ready", busy: false });
+      },
+      loginReuse,
+    };
+    const { lastFrame, stdin, unmount } = render(<ChatApp controller={controller} initialStatus={STATUS} onboarding columns={100} detectReusableLogins={() => ["codex"] as const} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("3. use your ChatGPT sign-in from Codex"));
+    await rowsReadable();
+    for (const key of [..."3 bugs to fix", "\r", "\u001b[A", "\u001b[B", "\u001b[B"]) {
+      stdin.write(key);
+      await settleInkInput();
+    }
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("▸ 3. use your ChatGPT sign-in from Codex"));
+    await rowsReadable();
+    stdin.write("\r");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("your text waits in the message box"));
+    stdin.write("\u001b");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("3 bugs to fix"));
+    expect(loginReuse).not.toHaveBeenCalled();
     unmount();
   });
 

@@ -115,7 +115,7 @@ export async function main(workspace = process.cwd()) {
 
 <details><summary>Source</summary>
 
-`LocalSandbox.run` grades the line, resolves the working directory inside the root and builds the environment before it spawns (`packages/core/src/sandbox.ts:923-937`). Without `inheritEnv`, it copies only `PATH`, `HOME`, `TMPDIR`, `TMP`, `TEMP` and the Windows system keys (`packages/core/src/sandbox.ts:6777-6785`). The grade must not pass `autoApproveMaxRisk`, `moderate` by default (`packages/core/src/sandbox.ts:1742-1770`, `packages/core/src/worker-command-approval.ts:306`). The shell confinement report records Seatbelt on macOS and Landlock on Linux (`packages/core/src/sandbox-shell-confinement.ts:358-370`). The `shell` tool runs `bash -c` or `bash -lc` through `context.sandbox`, with an `on-risk` policy at `high` risk (`packages/core/src/baseline-bash-tools.ts:202`, `packages/core/src/baseline-bash-tools.ts:228-256`). `fetch_url` is added only when `allowNetwork` is not `false` (`packages/core/src/baseline-bash-tools.ts:659`).
+`LocalSandbox.run` grades the line, resolves the working directory inside the root and builds the environment before it spawns (`packages/core/src/sandbox.ts:923-937`). Without `inheritEnv`, it copies only `PATH`, `HOME`, `TMPDIR`, `TMP`, `TEMP` and the Windows system keys (`packages/core/src/sandbox.ts:6783-6791`). The grade must not pass `autoApproveMaxRisk`, `moderate` by default (`packages/core/src/sandbox.ts:1742-1770`, `packages/core/src/worker-command-approval.ts:306`). The shell confinement report records Seatbelt on macOS and Landlock on Linux (`packages/core/src/sandbox-shell-confinement.ts:358-370`). The `shell` tool runs `bash -c` or `bash -lc` through `context.sandbox`, with an `on-risk` policy at `high` risk (`packages/core/src/baseline-bash-tools.ts:202`, `packages/core/src/baseline-bash-tools.ts:228-256`). `fetch_url` is added only when `allowNetwork` is not `false` (`packages/core/src/baseline-bash-tools.ts:659`).
 
 </details>
 
@@ -134,7 +134,7 @@ $ node test.mjs
 $ rm -rf build
 $ echo token=${DEPLOY_TOKEN:-unset}
 exit 0: PASS 3 tests
-refused: Sandbox command-approval requires_approval (risk high): bash -c 'rm -rf build' — risk high exceeds auto-approve max moderate; risk factors: recursive_force_remove, recursive_remove
+refused: Sandbox command-approval requires_approval (risk high): bash -c 'rm -rf build' — risk high exceeds auto-approve max moderate; risk factors: recursive_force_remove, recursive_remove. To let it run, set `commandApproval.autoApproveMaxRisk` to "high" or approve it with a `commandApprover`; an `allow` rule does not lift this limit.
 exit 0: token=unset
 answer: The tests pass. Deleting build was refused, and the shell sees no deploy token.
 build folder still there: true
@@ -173,7 +173,7 @@ CI builds this sandbox and checks its file rules. The Docker test under [When to
 
 <details><summary>Source</summary>
 
-Each `run` creates a container from `image`, with the root mounted and the network mode from the policy (`packages/core/src/sandbox.ts:2105-2147`); only `"none"` turns the network off (`packages/core/src/sandbox.ts:6814-6816`). The CLI path must be absolute (`packages/core/src/sandbox.ts:2831-2838`). The field is optional (`packages/core/src/sandbox.ts:1933-1934`); without it, the constructor resolves `docker` from `PATH` (`packages/core/src/sandbox.ts:2816-2830`, `packages/core/src/sandbox.ts:2907-2937`).
+Each `run` creates a container from `image`, with the root mounted and the network mode from the policy (`packages/core/src/sandbox.ts:2105-2147`); only `"none"` turns the network off (`packages/core/src/sandbox.ts:6820-6822`). The CLI path must be absolute (`packages/core/src/sandbox.ts:2831-2838`). The field is optional (`packages/core/src/sandbox.ts:1933-1934`); without it, the constructor resolves `docker` from `PATH` (`packages/core/src/sandbox.ts:2816-2830`, `packages/core/src/sandbox.ts:2907-2937`).
 
 </details>
 

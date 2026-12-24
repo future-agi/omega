@@ -667,6 +667,29 @@ describe("@-mention completion → submit round-trip (anti-theater, I4)", () => 
       const prompt = "Originally posted by @Hardy7cc in https://github.com/pytest-dev/pytest.";
       await expect(resolveFileMentions(prompt, sandbox)).resolves.toEqual({ input: prompt, notices: [] });
 
+      // `npx -y @scope/name` names a package: no "could not include …" note, while the same words without npx still get one.
+      for (const install of [
+        "/mcp add memory npx -y @modelcontextprotocol/server-memory",
+        "run `npm i @scope/pkg` please",
+        "npm install -D typescript @types/node @scope/pkg",
+        "pnpm dlx @scope/pkg",
+      ]) {
+        await expect(resolveFileMentions(install, sandbox)).resolves.toEqual({ input: install, notices: [] });
+      }
+      // The same words in a sentence: a file that is not there is reported, or the person believes it was sent.
+      for (const [sentence, notes] of [
+        ["npm test fails, look at @src/none.ts", 1],
+        ["npm test fails, look at @src/none.ts and @src/helper", 2],
+        ["npx vitest fails, look at @src/helper", 1],
+        ["npm install fails, look at @src/helper", 1],
+        ["npm install fails look at @src/none.ts", 1],
+        ["npm install breaks in @src/helper", 1],
+        ["npx @src/none.ts", 1],
+      ] as const) {
+        expect((await resolveFileMentions(sentence, sandbox)).notices, sentence).toHaveLength(notes);
+      }
+      expect((await resolveFileMentions("read @scope/pkg", sandbox)).notices).toHaveLength(1);
+      expect((await resolveFileMentions("use npm test, then\nread @scope/pkg", sandbox)).notices).toHaveLength(1);
       const missingPath = await resolveFileMentions("inspect @src/missing.ts", sandbox);
       expect(missingPath.input).toBe("inspect @src/missing.ts");
       expect(missingPath.notices).toHaveLength(1);

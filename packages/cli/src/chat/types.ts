@@ -36,6 +36,8 @@ export interface ChatCommandIo {
    * command instead, or nothing.
    */
   readonly oneShot?: boolean;
+  /** A message typed before a model was connected: the restarted line-mode chat sends it first (chat-command.ts). */
+  readonly firstMessage?: string;
   readonly isTty?: boolean;
   /**
    * Whether a person types stdin at a terminal. Unset: `process.stdin.isTTY` when `stdin` is not injected, else `isTty`.

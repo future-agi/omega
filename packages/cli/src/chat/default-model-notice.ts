@@ -1,0 +1,141 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { modelListPrice } from "@omega/core";
+import { connectHomeDir } from "../connect/store.js";
+import { VENDOR_PROFILES } from "../connect/vendor-metadata.js";
+import type { ConnectVendor } from "../connect/store.js";
+import {
+  readJsonFileSafely,
+  removeSavedOldDefault,
+  writeChatConfigFileAtomically,
+  type ChatConfig,
+} from "./config.js";
+import { defaultModelIn190, oldDefaultModel } from "./old-default-models.js";
+
+/** Per provider, the default Omega last used or announced; under `refused`, the default the provider refused. */
+const noticeFile = (env: NodeJS.ProcessEnv): string =>
+  path.join(connectHomeDir(env), "default-model-notices.json");
+
+function rememberedDefaults(env: NodeJS.ProcessEnv): Record<string, unknown> {
+  const read = readJsonFileSafely(noticeFile(env));
+  return read === undefined || Array.isArray(read) ? {} : read;
+}
+
+/** False when `model` is already the one remembered for `key`. A home that cannot be written never stops the command. */
+export function rememberDefaultModel(key: string, model: string, env: NodeJS.ProcessEnv): boolean {
+  const known = rememberedDefaults(env);
+  if (Object.hasOwn(known, key) && known[key] === model) return false;
+  try {
+    writeChatConfigFileAtomically(noticeFile(env), { ...known, [key]: model }, false);
+  } catch {
+    // Shown again next time.
+  }
+  return true;
+}
+
+/** Whether `vendor` refused `model`, its default, for this account the last time. */
+export function isRefusedDefaultModel(
+  vendor: string,
+  model: string,
+  env: NodeJS.ProcessEnv,
+): boolean {
+  return refusedDefaults(env)[vendor] === model;
+}
+
+/** Remembers that `vendor` refused `model`. A newer default is tried again. */
+export function rememberRefusedDefaultModel(
+  vendor: string,
+  model: string,
+  env: NodeJS.ProcessEnv,
+): void {
+  try {
+    writeChatConfigFileAtomically(
+      noticeFile(env),
+      {
+        ...rememberedDefaults(env),
+        refused: { ...refusedDefaults(env), [vendor]: model },
+      },
+      false,
+    );
+  } catch {
+    // The next start asks the provider again.
+  }
+}
+
+function refusedDefaults(env: NodeJS.ProcessEnv): Record<string, unknown> {
+  const { refused } = rememberedDefaults(env);
+  return typeof refused === "object" && refused !== null ? { ...refused } : {};
+}
+
+/** The default this person's last chat could use: the remembered one, or that of 1.9.0, which remembered none. */
+function lastDefaultModel(key: string, env: NodeJS.ProcessEnv): string | undefined {
+  const known = rememberedDefaults(env);
+  if (Object.hasOwn(known, key) && typeof known[key] === "string") return known[key];
+  // Every chat turn leaves a record in this file; the first start has not written one yet.
+  const usedBefore = existsSync(
+    path.join(connectHomeDir(env), "trajectories", "trajectories.jsonl"),
+  );
+  return usedBefore ? defaultModelIn190(key) : undefined;
+}
+
+/**
+ * What to tell a person who never chose a model, or whose saved model is an earlier Omega default. `requested` is the
+ * model this start named (with a flag or from the settings), `used` the one it runs on, `standard` the default now.
+ * - Omega saved it and the provider ended it: the start already uses the default, so take it out of the settings.
+ * - The person named it and the provider ended it: say so, change nothing.
+ * - Omega saved it and it still works: keep it, and offer the new default once in an interactive chat, if it costs no more.
+ * - No model is named or saved: say in an interactive chat when the default is not the one of the last time.
+ */
+export function defaultModelNotice(input: {
+  readonly config: ChatConfig | undefined;
+  readonly vendor: ConnectVendor;
+  readonly requested: string | undefined;
+  readonly used: string;
+  readonly standard: string;
+  readonly interactive: boolean;
+  readonly env: NodeJS.ProcessEnv;
+}): string | undefined {
+  const { config, vendor, requested, standard } = input;
+  const { label } = VENDOR_PROFILES[vendor];
+  const saved = config?.savedOldDefault?.backend === vendor ? config.savedOldDefault : undefined;
+  // A ChatGPT sign-in has a default of its own, and OpenAI no longer lists the old one for it.
+  const chatGpt = vendor === "openai-chatgpt" || standard !== VENDOR_PROFILES[vendor].defaultModel;
+  const key = chatGpt ? "openai-chatgpt" : vendor;
+  if (requested === undefined) {
+    if (saved?.ended === true) {
+      removeSavedOldDefault(saved);
+      rememberDefaultModel(key, standard, input.env); // the line below names it
+      return `${saved.model} has ended at ${label}; using ${input.used}. To choose another: /model`;
+    }
+    if (input.used !== standard) return undefined;
+    const last = lastDefaultModel(key, input.env) ?? standard;
+    if (last !== standard && !input.interactive) return undefined; // the next interactive chat says it
+    rememberDefaultModel(key, standard, input.env);
+    if (last === standard) return undefined;
+    const keep = !chatGpt && oldDefaultModel(vendor, last)?.ended === false;
+    return `Omega's default for ${label} is now ${standard}; ${keep ? `keep the old one with /model ${last}` : "/model changes it"}`;
+  }
+  if (requested !== config?.model) return undefined;
+  if (oldDefaultModel(vendor, requested)?.ended === true)
+    return `${requested} has ended at ${label}. To choose another: /model ${standard}`;
+  if (
+    !input.interactive ||
+    saved?.model !== requested ||
+    !costsNoMore(vendor, standard, requested) ||
+    !rememberDefaultModel(key, standard, input.env)
+  )
+    return undefined;
+  return `Your saved model ${requested} was Omega's default for ${label}; the default is now ${standard}. To switch: /model ${standard}`;
+}
+
+/** Whether both list prices are known and `model` is not dearer than `than`: an offer must not raise a bill unsaid. */
+function costsNoMore(vendor: ConnectVendor, model: string, than: string): boolean {
+  const now = modelListPrice(`${vendor}:${model}`);
+  const before = modelListPrice(`${vendor}:${than}`);
+  return (
+    now !== undefined &&
+    before !== undefined &&
+    now.inputPerMillionUsd <= before.inputPerMillionUsd &&
+    now.outputPerMillionUsd <= before.outputPerMillionUsd
+  );
+}

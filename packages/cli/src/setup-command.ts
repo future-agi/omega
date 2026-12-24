@@ -21,6 +21,7 @@ import { localServerNextStep, setupProviderFlag, setupProviderRefusal, setupVend
 import { authCommand, loginViaOAuth, readLine, closeInteractivePrompt, PromptInterruptedError, type AuthCommandIo } from "./auth-command.js";
 import { claudeCodeSubscriptionRoute, replaceUnusedClaudeTokenWithApiKey } from "./auth-claude-routes.js";
 import { CLAUDE_CODE_BACKEND, CLAUDE_CODE_DEFAULT_MODEL, claudeCodeBinaryPresent } from "./chat/claude-code-backend.js";
+import { detectReusableLoginEntries, reusableLoginDetectedNotice, type ReusableLoginEntry } from "./chat/reusable-login.js";
 import { checkManagedLoginPolicy, loadManagedSettings } from "./chat/managed-settings.js";
 import { defaultOpenBrowser } from "./open-browser.js";
 import {
@@ -209,27 +210,47 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
   }
 
   const sandboxBlock = setupSandboxBlock(workspaceRoot, io.sandboxNetworkHost);
-  if (sandboxBlock !== undefined) {
+  // At a terminal `omega setup openai` sets up that vendor, as --provider does; the word was ignored, and still is without one.
+  const askedVendor = namedVendor ?? (json || !interactive || args[0] === undefined || args[0].startsWith("-") ? undefined : setupAnswerVendor(args[0]));
+  const ready = (await detectReadySetupBackends(config, env, store.dir)).filter((backend) => askedVendor === undefined || backend.backend === askedVendor);
+  const savedChatCfg = loadChatConfig(workspaceRoot, env);
+  const claudeCodeConfiguredReady =
+    askedVendor === undefined &&
+    savedChatCfg.backend?.trim().toLowerCase() === CLAUDE_CODE_BACKEND &&
+    (io.locateClaudeCode !== undefined ? io.locateClaudeCode().ok : claudeCodeBinaryPresent(env));
+  // A project whose shell cannot run here can still chat, so a person with no model yet connects one all the same.
+  // `omega init` writes such a project on Windows without Docker, and setup used to end there before any question.
+  const connects = !json && interactive &&
+    (args.includes("--add") || args.includes("--force") || namedClaudeCode || (ready.length === 0 && !claudeCodeConfiguredReady));
+  if (sandboxBlock !== undefined && !connects) {
     if (json) {
-      const ready = (await detectReadySetupBackends(config, env, store.dir)).filter((backend) => namedVendor === undefined || backend.backend === namedVendor);
       const receipt = buildSetupChatOnboardingReceipt({ ready, workspaceRoot, projectId, env, sandboxBlock });
       writeOut(io, `${JSON.stringify({ setupOnboarding: receipt })}\n`);
     } else {
       writeOut(io, formatSetupSandboxBlock(sandboxBlock));
+      const saved = savedChatCfg.backend === undefined ? undefined : vendorForBackend(savedChatCfg.backend);
+      const start = claudeCodeConfiguredReady || ready.some((backend) => backend.backend === saved) ? "omega chat" : ready[0]?.startCommand ?? "omega chat";
+      if (interactive) writeOut(io, `  A model is connected, so you can still chat, without shell commands: ${start}\n`);
     }
     return 1;
   }
+  const connected = (code: number): number => {
+    if (code === 0 && sandboxBlock !== undefined) {
+      writeOut(io, `Shell commands are refused in this project: ${sandboxBlock.project.file} sets a ${sandboxBlock.project.mode} sandbox with ` +
+        `network "${sandboxBlock.project.network}", which this computer cannot run. The chat answers without them. How to change it: omega doctor sandbox\n`);
+    }
+    return code;
+  };
 
   if (namedClaudeCode) {
     const makeDefault = args.includes("--default") || args.includes("--set-default");
     return await emitSetupTelemetry(
-      await runSetupClaudeCode(io, store, env, workspaceRoot, makeDefault, args),
+      connected(await runSetupClaudeCode(io, store, env, workspaceRoot, makeDefault, args)),
       "claude-code"
     );
   }
 
   // 1. Already configured?
-  const ready = (await detectReadySetupBackends(config, env, store.dir)).filter((backend) => namedVendor === undefined || backend.backend === namedVendor);
   if (!json && isUnusedClaudeToken("anthropic", config.credentials.anthropic?.authMode)) {
     writeOut(io, `Not used: ${UNUSED_CLAUDE_TOKEN_REASON}\n\n`);
   }
@@ -244,11 +265,6 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
     return 0;
   }
   const readyLabels = ready.map((backend) => backend.label);
-  const savedChatCfg = loadChatConfig(workspaceRoot, env);
-  const claudeCodeConfiguredReady =
-    namedVendor === undefined &&
-    savedChatCfg.backend?.trim().toLowerCase() === CLAUDE_CODE_BACKEND &&
-    (io.locateClaudeCode !== undefined ? io.locateClaudeCode().ok : claudeCodeBinaryPresent(env));
   if (readyLabels.length === 0 && claudeCodeConfiguredReady) {
     const model = savedChatCfg.model?.trim() || CLAUDE_CODE_DEFAULT_MODEL;
     writeOut(io, "✓ Ready to chat with: claude-code (local Claude Code CLI).\n");
@@ -257,12 +273,22 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
       return 0;
     }
   }
+  const detectedReusables: readonly ReusableLoginEntry[] =
+    interactive && askedVendor === undefined && !claudeCodeConfiguredReady
+      ? detectReusableLoginEntries({
+          ...(env.HOME?.trim() || env.USERPROFILE?.trim() ? { home: env.HOME?.trim() || env.USERPROFILE?.trim() } : {}),
+          ...(env.CODEX_HOME?.trim() ? { codexHome: env.CODEX_HOME.trim() } : {}),
+          ...(env.CLAUDE_CONFIG_DIR?.trim() ? { claudeConfigDir: env.CLAUDE_CONFIG_DIR.trim() } : {}),
+          env
+        })
+      : [];
   if (readyLabels.length > 0) {
     const receipt = buildSetupChatOnboardingReceipt({
       ready,
       workspaceRoot,
       projectId,
-      env
+      env,
+      ...(sandboxBlock === undefined ? {} : { sandboxBlock })
     });
     writeOut(io, receipt.status === "ready"
       ? `✓ Ready to chat with: ${readyLabels.join(", ")}.\n`
@@ -278,7 +304,10 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
     if (!args.includes("--add") && !args.includes("--force")) {
       return 0;
     }
-  } else if (interactive && namedVendor === undefined && !claudeCodeConfiguredReady) {
+  } else if (interactive && askedVendor === undefined && !claudeCodeConfiguredReady) {
+    if (detectedReusables.length > 0) {
+      writeOut(io, `${reusableLoginDetectedNotice(detectedReusables[0]!)}. Type "reuse" to use it (or press Enter to skip).\n`);
+    }
     writeOut(io, "No model backend is configured yet. Ways to connect:\n");
     writeOut(io, "  • API key: choose a vendor below and paste a key.\n");
     writeOut(io, "  • Claude subscription (Pro / Max): type `claude oauth` or `claude-code` (runs your local Claude Code CLI — no token stored by Omega), or run `omega login --reuse`.\n");
@@ -302,89 +331,139 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
   }
   const prompt = io.prompt ?? readLine;
 
+  // A mistake at the terminal is said and asked again; leaving after one keeps its exit code (connect/setup-answers.ts).
+  let mistakes = 0;
+  let mistakeCode: number | undefined;
+  let vendorToKey = askedVendor;
+  const askAgain = (code: number, sameVendor?: ConnectVendor): boolean => {
+    if (code === 0 || code === 130) return false;
+    mistakes += 1;
+    mistakeCode = code;
+    vendorToKey = namedVendor ?? sameVendor;
+    return mistakes < SETUP_ANSWER_LIMIT;
+  };
+  if (io.prompt === undefined && !process.stdout.isTTY && process.stderr.isTTY) process.stderr.write(SETUP_OUTPUT_REDIRECTED_NOTE);
+  if (vendorToKey === undefined) writeOut(io, SETUP_FIRST_QUESTION_NOTE);
   try {
-    const which = namedVendor ?? await prompt("Configure which? [claude-code/anthropic/openai/xai/opencode/google/ollama/… or '<vendor> oauth', skip]: "); // --provider names it
-    const chosenRaw = which.trim();
-    if (chosenRaw.length === 0 || /^(?:skip|none|q|quit)$/iu.test(chosenRaw)) {
-      writeOut(io, "Skipped. You can run `omega setup` again any time.\n");
-      return 0;
-    }
-    const makeDefault = args.includes("--default") || args.includes("--set-default");
-    if (/^(?:claude-code|claude-sub|claude-subscription)$/iu.test(chosenRaw)) {
-      return await runSetupClaudeCode(io, store, env, workspaceRoot, makeDefault, args);
-    }
-    const wantsInlineOAuth = args.includes("--oauth") || /\s+(?:--)?oauth$/iu.test(chosenRaw);
-    const vendorToken = chosenRaw.replace(/\s+(?:--)?oauth$/iu, "").trim();
-    const vendor = vendorForBackend(vendorToken);
-    if (vendor === undefined) {
-      const msg = `Unknown vendor "${maskEchoedSpan(chosenRaw)}". Choose a supported vendor (e.g. claude-code, anthropic, openai, xai, opencode, google, ollama) or type "skip".\n`;
-      (io.stderr ?? io.stdout).write(msg);
-      return 2;
-    }
-    if (wantsInlineOAuth) {
-      if (vendor === "anthropic") {
-        return await runSetupClaudeCode(io, store, env, workspaceRoot, makeDefault, args);
+    for (;;) {
+      const which = vendorToKey ?? await prompt("Configure which? [claude-code/anthropic/openai/xai/opencode/google/ollama/… or '<vendor> oauth', skip]: "); // --provider names it, or the key before was refused
+      const chosenRaw = which.trim();
+      if (chosenRaw.length === 0 || /^(?:skip|none|q|quit)$/iu.test(chosenRaw)) {
+        writeOut(io, mistakeCode === undefined ? "Skipped. You can run `omega setup` again any time.\n" : "Nothing set up. You can run `omega setup` again any time.\n");
+        return mistakeCode ?? 0;
       }
-      return await runSetupOAuth(io, store, vendor, args, env, workspaceRoot, makeDefault, prompt);
-    }
+      const makeDefault = args.includes("--default") || args.includes("--set-default");
+      if (vendorToKey === undefined && detectedReusables.length > 0 && /^(?:reuse|y|yes)$/iu.test(chosenRaw)) {
+        const firstReuse = detectedReusables[0]!.vendor;
+        const code = firstReuse === "claude-code"
+          ? await runSetupClaudeCode(io, store, env, workspaceRoot, makeDefault, args)
+          : await authCommand(["login", firstReuse === "github-copilot" ? "--github-copilot" : "--openai", "--reuse"], { ...io, env, store, prompt });
+        if (askAgain(code)) continue;
+        return connected(code);
+      }
+      if (isClaudeCodeAnswer(chosenRaw)) {
+        const code = await runSetupClaudeCode(io, store, env, workspaceRoot, makeDefault, args);
+        if (askAgain(code)) continue;
+        return connected(code);
+      }
+      const wantsInlineOAuth = args.includes("--oauth") || /\s+(?:--)?oauth$/iu.test(chosenRaw);
+      const vendorToken = chosenRaw.replace(/\s+(?:--)?oauth$/iu, "").trim();
+      const vendor = vendorToKey ?? setupAnswerVendor(vendorToken);
+      if (vendor === undefined) {
+        (io.stderr ?? io.stdout).write(unknownSetupAnswer(chosenRaw, maskEchoedSpan(chosenRaw)));
+        if (askAgain(2)) continue;
+        return 2;
+      }
+      if (wantsInlineOAuth) {
+        const code = vendor === "anthropic"
+          ? await runSetupClaudeCode(io, store, env, workspaceRoot, makeDefault, args)
+          : await runSetupOAuth(io, store, vendor, args, env, workspaceRoot, makeDefault, prompt);
+        if (namedVendor === undefined && !args.includes("--oauth") && askAgain(code)) continue;
+        return connected(code);
+      }
 
-    // A local server answers with no key; a key is stored only for one that asks for it.
-    const keyless = LOCAL_SERVER_VENDORS.includes(vendor);
-    const setupClientId = valueAfter(args, "--client-id");
-    const allowEnterOAuth = namedVendor === undefined && hasUsableOAuthClient(vendor, { env, ...(setupClientId !== undefined ? { clientId: setupClientId } : {}) });
-    const keyPrompt = keyless
-      ? `${vendor} is a local model server and needs no key. Paste one only if your server asks for it, else press Enter: `
-      : allowEnterOAuth
-        ? `Paste your ${vendor} API key (input hidden), or press Enter for OAuth sign-in: `
-        : `Paste your ${vendor} API key (input hidden): `;
-    const key = (await prompt(keyPrompt, { masked: true })).trim();
-    if (key.length === 0) {
-      if (keyless && isLocalServerVendor(vendor)) {
-        return await saveLocalServerChoice(io, vendor, env, workspaceRoot, makeDefault);
+      // A local server answers with no key; a key is stored only for one that asks for it.
+      const keyless = LOCAL_SERVER_VENDORS.includes(vendor);
+      const setupClientId = valueAfter(args, "--client-id");
+      const allowEnterOAuth = namedVendor === undefined && hasUsableOAuthClient(vendor, { env, ...(setupClientId !== undefined ? { clientId: setupClientId } : {}) });
+      const keyPrompt = keyless
+        ? `${vendor} is a local model server and needs no key. Paste one only if your server asks for it, else press Enter: `
+        : allowEnterOAuth
+          ? `Paste your ${vendor} API key (input hidden), or press Enter for OAuth sign-in: `
+          : `Paste your ${vendor} API key (input hidden): `;
+      if (!keyless) writeOut(io, setupKeyNote(vendor));
+      const key = pastedApiKey(await prompt(keyPrompt, { masked: true })), incomplete = key.length === 0 ? undefined : incompleteApiKeyReason(vendor, key); if (incomplete !== undefined) { (io.stderr ?? io.stdout).write(`${incomplete} Nothing stored.\n`); if (askAgain(1, vendor)) continue; return 1; }
+      if (key.length === 0) {
+        if (keyless && isLocalServerVendor(vendor)) {
+          const code = await saveLocalServerChoice(io, vendor, env, workspaceRoot, makeDefault);
+          if (namedVendor === undefined && askAgain(code)) continue;
+          return connected(code);
+        }
+        if (allowEnterOAuth) {
+          const code = await runSetupOAuth(io, store, vendor, args, env, workspaceRoot, makeDefault, prompt);
+          if (askAgain(code)) continue;
+          return connected(code);
+        }
+        writeOut(io, noSetupKeyEntered());
+        if (namedVendor === undefined && askAgain(1)) continue; // --provider asks for that one key only
+        return 1;
       }
-      if (allowEnterOAuth) {
-        return await runSetupOAuth(io, store, vendor, args, env, workspaceRoot, makeDefault, prompt);
+      const loadedManaged = loadManagedSettings(env);
+      if (loadedManaged.failClosed === true) {
+        (io.stderr ?? io.stdout).write(
+          `Login blocked by managed settings: managed settings failed closed (${loadedManaged.errors.join("; ") || "malformed admin file"}).\n`
+        );
+        return 2;
       }
-      writeOut(io, "No key entered; nothing stored.\n");
-      return 1;
+      const attemptOrg = valueAfter(args, "--org") ?? env["OMEGA_ORG_ID"]?.trim();
+      const managedKeyCheck = checkManagedLoginPolicy(loadedManaged.settings, {
+        method: "api-key",
+        provider: vendor,
+        ...(attemptOrg !== undefined && attemptOrg.length > 0 ? { orgId: attemptOrg } : {})
+      });
+      if (!managedKeyCheck.allowed) {
+        (io.stderr ?? io.stdout).write(`Login blocked by managed settings: ${managedKeyCheck.reason}\n`);
+        return 2;
+      }
+      const verification = await verifyVendorApiKey(vendor, key, { env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) });
+      if (verification.status === "rejected") {
+        const detail = verification.reason !== undefined ? `: ${maskEchoedSpan(verification.reason)}` : "";
+        (io.stderr ?? io.stdout).write(setupKeyRefused(vendor, verification.httpStatus, detail));
+        if (askAgain(1, vendor)) continue;
+        return 1;
+      }
+      const credential = { vendor, authMode: "apiKey" as const, secret: new RedactedSecret(key, `${vendor}-apiKey`), source: "manual" as const };
+      // An anthropic key over a Claude subscription token an earlier version stored: said, and asked first.
+      const overToken = await replaceUnusedClaudeTokenWithApiKey({ out: (text) => writeOut(io, text), err: (text) => writeOut(io, text), prompt }, store, credential, false);
+      if (overToken === 1) {
+        return 1;
+      }
+      if (overToken === "none") {
+        await store.setCredential(credential);
+      }
+      const defaultUpdated = persistDefaultUserChatBackend(store.dir, vendor, DEFAULT_MODELS[vendor], { onlyIfUnset: !makeDefault });
+      const refreshed = await store.load();
+      const refreshedReady = await detectReadySetupBackends(refreshed, env, store.dir);
+      const receipt = buildSetupChatOnboardingReceipt({
+        ready: refreshedReady,
+        workspaceRoot,
+        projectId,
+        env
+      });
+      // A verified key needs no tag (a refused key is never stored); only a key that could not be checked says so.
+      const verifyTag = verification.status === "offline" ? ` (could not verify — offline: ${verification.reason})` : "";
+      writeOut(io, `✓ Stored ${vendor} API key${verifyTag}.\n`);
+      if (!defaultUpdated && !makeDefault) {
+        writeOut(io, `Global default backend unchanged (pass --default to make ${vendor} the default).\n`);
+      }
+      writeOut(io, setupReadyLine(vendor, workspaceRoot, env, "apiKey"));
+      if (verbose) writeOut(io, formatSetupChatOnboardingReceipt(receipt));
+      return connected(0);
     }
-    const verification = await verifyVendorApiKey(vendor, key, { env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) });
-    if (verification.status === "rejected") {
-      const detail = verification.reason !== undefined ? `: ${maskEchoedSpan(verification.reason)}` : "";
-      (io.stderr ?? io.stdout).write(`✗ Rejected ${vendor} API key (HTTP ${verification.httpStatus}${detail}); nothing stored.\n`);
-      return 1;
-    }
-    const credential = { vendor, authMode: "apiKey" as const, secret: new RedactedSecret(key, `${vendor}-apiKey`), source: "manual" as const };
-    // An anthropic key over a Claude subscription token an earlier version stored: said, and asked first.
-    const overToken = await replaceUnusedClaudeTokenWithApiKey({ out: (text) => writeOut(io, text), err: (text) => writeOut(io, text), prompt }, store, credential, false);
-    if (overToken === 1) {
-      return 1;
-    }
-    if (overToken === "none") {
-      await store.setCredential(credential);
-    }
-    const defaultUpdated = persistDefaultUserChatBackend(store.dir, vendor, DEFAULT_MODELS[vendor], { onlyIfUnset: !makeDefault });
-    const refreshed = await store.load();
-    const refreshedReady = await detectReadySetupBackends(refreshed, env, store.dir);
-    const receipt = buildSetupChatOnboardingReceipt({
-      ready: refreshedReady,
-      workspaceRoot,
-      projectId,
-      env
-    });
-    // A verified key needs no tag (a refused key is never stored); only a key that could not be checked says so.
-    const verifyTag = verification.status === "offline" ? ` (could not verify — offline: ${verification.reason})` : "";
-    writeOut(io, `✓ Stored ${vendor} API key${verifyTag}.\n`);
-    if (!defaultUpdated && !makeDefault) {
-      writeOut(io, `Global default backend unchanged (pass --default to make ${vendor} the default).\n`);
-    }
-    writeOut(io, setupReadyLine(vendor, workspaceRoot, env, "apiKey"));
-    if (verbose) writeOut(io, formatSetupChatOnboardingReceipt(receipt));
-    return 0;
   } catch (error) {
     if (error instanceof PromptInterruptedError) {
       writeOut(io, "Cancelled; nothing stored.\n");
-      return error.signal === "SIGINT" ? 130 : 1;
+      return error.signal === "SIGINT" ? 130 : mistakeCode ?? 1;
     }
     throw error;
   } finally {
@@ -473,7 +552,8 @@ function setupReadyLine(
     || env[VENDOR_PROFILES[vendor].modelEnv]?.trim()
     || defaultModelForVendor(vendor, authMode);
   const next = configured ? "omega chat" : `omega chat --backend ${vendor}`;
-  return `Ready. Model: ${model} (change with /model). Next: ${next}\n`;
+  const ended = defaultModelNotice({ config, vendor, requested: undefined, used: model, standard: model, interactive: false, env });
+  return `${ended !== undefined ? `${ended}\n` : ""}Ready. Model: ${model} (change with /model). Next: ${next}\n`;
 }
 
 interface ReadySetupBackend {
@@ -1095,7 +1175,7 @@ function readHeadlessSetupAnswers(
   try {
     const trimmed = raw.trim();
     const source = trimmed.startsWith("{") ? undefined : path.resolve(workspaceRoot, trimmed);
-    const text = source === undefined ? trimmed : readFileSync(source, "utf8");
+    const text = source === undefined ? trimmed : answersFileText(readFileSync(source));
     const parsed = JSON.parse(text) as unknown;
     if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
       return { ok: false, reason: "answers JSON must be an object" };
@@ -1107,7 +1187,7 @@ function readHeadlessSetupAnswers(
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return { ok: false, reason: maskCaughtErrorText(error, `could not read setup answers: ${message}`) };
+    return { ok: false, reason: maskCaughtErrorText(error, `could not read setup answers: ${message}${inlineAnswersHint(raw)}`) };
   }
 }
 
@@ -1367,5 +1447,8 @@ export { authCommand };
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText, maskEchoedField, maskEchoedSpan } from "./environment-variable-name.js";
+import { SETUP_ANSWER_LIMIT, SETUP_FIRST_QUESTION_NOTE, SETUP_OUTPUT_REDIRECTED_NOTE, answersFileText, inlineAnswersHint, isClaudeCodeAnswer, noSetupKeyEntered, setupKeyNote, setupAnswerVendor, setupKeyRefused, unknownSetupAnswer } from "./connect/setup-answers.js";
 
 import { verifyVendorApiKey } from "./providers/live-key-check.js";
+import { defaultModelNotice } from "./chat/default-model-notice.js";
+import { incompleteApiKeyReason, pastedApiKey } from "./auth/pasted-api-key.js";

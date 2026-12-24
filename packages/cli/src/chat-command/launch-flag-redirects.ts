@@ -86,5 +86,14 @@ export function chatLaunchFlagRedirect(flag: string): string | undefined {
   if (CHAT_TUI_HARNESS_VALUE_FLAGS.includes(flag)) {
     return `${flag} is a TUI simulation harness input: omega chat accepts it only with ${CHAT_TUI_SIM_ENV}=1 set, as the harness does.`;
   }
-  return undefined;
+  return OTHER_CHAT_FLAG_FOR[flag];
 }
+
+/** Flags people bring from other command-line chats, and how omega chat takes the same thing. */
+const OTHER_CHAT_FLAG_FOR: Readonly<Record<string, string>> = {
+  "--print": "To send one message and get the answer, write it after the command: omega chat \"<message>\".",
+  "--prompt": "To send one message and get the answer, write it after the command: omega chat \"<message>\".",
+  "--message": "To send one message and get the answer, write it after the command: omega chat \"<message>\".",
+  "--resume": "--continue opens the most recent session again, --session <id> a certain one.",
+  "--base-url": "Set OMEGA_MODEL_BASE_URL to the address of an OpenAI-compatible server and start with --backend gateway --model <id>.",
+};

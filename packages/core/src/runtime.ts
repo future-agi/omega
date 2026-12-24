@@ -4331,6 +4331,7 @@ export class OmegaRuntime {
               verifier: runAdversarialVerify.verifier
             };
       let finalResponse: ModelResponse | undefined;
+      let toolChoiceNotMet: JsonValue | undefined;
       // Follow the canonical answer when produced, before awaited traces, checkpoints and memory writes.
       // Terminal exits that retain its content (halt/handoff/decline) retain its production time too.
       let finalResponseProducedAtMs: number | undefined = runStartedAtMs;
@@ -5078,7 +5079,7 @@ export class OmegaRuntime {
           pidBudgetController !== undefined &&
           resumedToolTurn === undefined &&
           !finalizationOnly
-            ? pidBudgetController.planTurn(turn)
+            ? { ...pidBudgetController.planTurn(turn), ...(provider.honorsMaxOutputTokens === false ? { maxOutputTokens: undefined } : {}) } // this route refuses capped requests: leave the controller's cap out, as 1.9.1 and 1.9.2 do
             : undefined;
         const clthSuffixChars = (epistemicAdvisory?.message.length ?? 0) + (pidDecision?.advisory?.length ?? 0);
         // The provider prompt the model reads is instructions + tool schemas + messages +
@@ -5399,9 +5400,9 @@ export class OmegaRuntime {
           // A run-level cap never raises a spend budget's per-call cap. A warn plan's cap (when present) is
           // taken here; for any hard ledger the run cap rides as a default allowance, which the ledger lowers
           // to its own per-call allowance instead of treating it as a caller override.
-          // The pacing cap is Omega's own, never the caller's: a route that takes no output cap (a ChatGPT sign-in) runs
-          // without it. A cap the caller set still goes out, and such a route refuses it.
-          const pidCap = provider.honorsMaxOutputTokens === false ? undefined : pidDecision?.maxOutputTokens;
+          // On a route that takes no output cap (a ChatGPT sign-in) the plan above already left the controller's cap out.
+          // A cap set in `modelSettings` still goes out, and such a route refuses it.
+          const pidCap = pidDecision?.maxOutputTokens;
           const baseAllowance = modelSettings?.maxOutputTokens !== undefined && pidCap !== undefined
             ? Math.min(modelSettings.maxOutputTokens, pidCap)
             : (modelSettings?.maxOutputTokens ?? pidCap);
@@ -6093,7 +6094,7 @@ export class OmegaRuntime {
             });
           streamCollected = true;
           if (verifierDraftForTurn !== undefined) verifierDraftForTurn.snapshot(response); foldReportedUsage(response.usage);
-          contextOverflowGuard.observeUsage(response.usage?.inputTokens);
+          contextOverflowGuard.observeUsage(requestInputTokens(response)); toolChoiceNotMet ??= ownField(response.metadata ?? {}, "toolChoiceNotMet");
           lastTurnOutputTokens = (response.usage?.outputTokens ?? 0) + (response.usage?.reasoningTokens ?? 0);
           lastTurnReasoningTokens = response.usage?.reasoningTokens;
           // Usage is internal; the response hook can publish content or tool arguments externally.
@@ -10252,6 +10253,8 @@ export class OmegaRuntime {
           ...(selectorUsageUnknown > 0 ? { memorySelectionUsage: { unknownCalls: selectorUsageUnknown } } : {}), ...memorySelectionSkippedMetadata(memorySelectionSkipped),
           ...(selectorCalls > 0 ? { usageItems: { selector: { calls: selectorCalls, ...selectorUsage } } } : {}),
           ...(outputTruncation !== undefined ? { outputTruncated: true, outputTruncation } : {}),
+          // The run asked for a tool that the model can not be made to call, and the reply called none.
+          ...(toolChoiceNotMet !== undefined ? { toolChoiceNotMet } : {}),
           // The agent's version and prompt version (agentPromptIdentity): a run traces back to its prompt.
           ...agentPromptIdentity(agent),
           contextPack: summarizeContextPack(initial.contextPack),
@@ -13607,6 +13610,7 @@ function adversarialVerifyPriorHistoryToolCalls(
 }
 import { middlewareModelCallRoom } from "./model-call-room.js";
 import { middlewareToolCallRoomsFit } from "./tool-call-room.js";
+import { requestInputTokens } from "./anthropic-schema-failure.js";
 import type { OmegaPreActionAuthorizationInput } from "./pre-action-authorization.js";
 
 /** Opt-in run option: keep string tool results raw instead of double-JSON-encoding them. */

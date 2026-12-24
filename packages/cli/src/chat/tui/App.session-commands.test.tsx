@@ -16,6 +16,7 @@ import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiStatus } from 
 vi.mock("../reusable-login.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../reusable-login.js")>()),
   detectReusableLogins: () => [],
+  detectReusableLoginEntries: () => [],
 }));
 
 const { render, cleanup: cleanupInkRenders } = createTrackedInkRenderer();

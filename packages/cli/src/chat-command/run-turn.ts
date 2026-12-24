@@ -91,6 +91,7 @@ export async function runChatCommandTurnRuntime(
   const toolCalls: ChatToolCallRecord[] = [];
   const toolResults: ToolResult[] = [];
   let streamed = "";
+  let streamedBeforeCall = 0;
   let completedContent = "";
   let output: RunOutput | undefined;
   let runError: unknown;
@@ -165,6 +166,14 @@ export async function runChatCommandTurnRuntime(
               completedContent = "";
             }
           }
+          // Nothing of a reply that missed its format is kept, so a failed turn does not save its text either.
+          if (event.kind === "model.stream.retracted" && streamRetractionReason(event.metadata) === SCHEMA_FAILURE_REASON) {
+            const shown = streamed;
+            streamed = streamed.slice(0, streamedBeforeCall);
+            completedContent = "";
+            if (!input.json && typeof event.metadata?.retry === "number" && shown !== streamed && (!input.turnRich || input.turnLiveStream)) (input.io.stderr ?? process.stderr).write(SCHEMA_FAILURE_ASKED_AGAIN);
+          }
+          if (event.kind === "model.stream.started") streamedBeforeCall = streamed.length;
           if (event.kind === "model.stream.completed") {
             const completedText = contentToText(event.response?.content);
             if (completedText.length > 0) {
@@ -261,7 +270,7 @@ export async function runChatCommandTurnRuntime(
     }
     if (runError !== undefined && attempt <= input.maxRetries && isTransientChatError(runError)) {
       input.activity.stop();
-      const detail = cutForDisplay(maskCaughtErrorText(runError, runError instanceof Error ? runError.message : String(runError)), 60);
+      const detail = cutForDisplay(oneShotFailureDetail(maskCaughtErrorText(runError, runError instanceof Error ? runError.message : String(runError))), 60);
       if (!input.json) {
         writeOut(input.io, `\n  ↻ transient error (${detail}); retrying ${attempt}/${input.maxRetries}…\n  `);
       }
@@ -299,3 +308,5 @@ import { maskCaughtErrorText } from "../environment-variable-name.js";
 
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
 import { cutForDisplay } from "../display-cut.js";
+import { oneShotFailureDetail } from "../chat/one-shot-turn-failure.js";
+import { SCHEMA_FAILURE_ASKED_AGAIN, SCHEMA_FAILURE_REASON, streamRetractionReason } from "../chat/tui/live-controller-stream-draft.js";

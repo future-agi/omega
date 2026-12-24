@@ -17,7 +17,7 @@
  *  - OpenClaw (~/.openclaw):  sessions/*.json|history/*.json · OPENCLAW.md|AGENTS.md +
  *                            openclaw.json ".instructions" · openclaw.json ".mcpServers"
  */
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 
@@ -87,7 +87,7 @@ export function nodeWorldImportFs(): WorldImportFs {
   return {
     readFile(filePath) {
       try {
-        return readFileSync(filePath, "utf8");
+        return readTextFileSync(filePath);
       } catch {
         return undefined;
       }
@@ -371,3 +371,6 @@ export function fixtureWorldImportFs(root: string, files: Readonly<Record<string
     isDirectory: (dirPath) => dirs.has(norm(dirPath))
   };
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readTextFileSync } from "../json-file.js";

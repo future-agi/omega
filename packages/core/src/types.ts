@@ -494,7 +494,7 @@ export interface ModelUsage {
    */
   readonly cacheReadInputTokens?: number;
   /**
-   * Prompt tokens written to the provider's prompt cache (Anthropic `cache_creation_input_tokens`, OpenRouter `prompt_tokens_details.cache_write_tokens`).
+   * Prompt tokens written to the provider's prompt cache (Anthropic `cache_creation_input_tokens`, Chat Completions `prompt_tokens_details.cache_write_tokens`, Responses `input_tokens_details.cache_write_tokens`).
    * Already inside {@link inputTokens} for built-in providers; custom providers' reported counts pass through without reconciliation.
    */
   readonly cacheWriteInputTokens?: number;
@@ -2759,8 +2759,8 @@ export interface ModelRequest {
   readonly mcpApprover?: (ask: { readonly server: string; readonly tool: string; readonly arguments: string; readonly id: string }) => Promise<{ readonly approved: boolean; readonly reason?: string; readonly shareReason?: boolean }>;
   /**
    * Continue a stored Responses API response instead of sending the whole history: the OpenAI Responses provider
-   * sends `previous_response_id` and only `messages` from `newMessagesFrom` on (the system messages still give the
-   * instructions). Other providers ignore it. The provider refuses it with `store: false`, sends the whole history
+   * sends `previous_response_id` and only `messages` from `newMessagesFrom` on (the system text goes again as
+   * `instructions`). Other providers ignore it. The provider refuses it with `store: false`, sends the whole history
    * when OpenAI rejects the id, and reports how the call went out in `response.metadata.responsesChain`. An empty
    * object sends the whole history and only adds the response id to `response.metadata.providerResponseId`; without
    * the field the response carries no id. The runtime sets it under `responsesChaining`.

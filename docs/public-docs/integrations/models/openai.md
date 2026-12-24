@@ -139,7 +139,7 @@ answer: 27 + 15 = 42.
 usage: 142 input and 27 output tokens over 2 calls
 ```
 
-- **The system prompt** goes in `instructions`, and the conversation in `input`. A system message that comes after the conversation has started (a per-turn hint such as memory recall or a budget warning) goes in `input` as a `developer` item where it was shown, so `instructions` stay the same from one request to the next and the cached prefix holds.
+- **The system prompt** goes in `instructions`, and the conversation in `input`. A system message that comes after the conversation has started (a per-turn hint such as memory recall or a budget warning) goes in `input` as a `developer` item where it was shown, so `instructions` stay the same from one request to the next and the cached prefix holds. For GPT-6.2 and later on `https://api.openai.com/v1`, unless `conversation`, `prompt`, `responsesChaining` or `truncation: "auto"` is set, the system prompt goes in `input` too, as its first `developer` message: OpenAI bills `instructions` uncached on every request to these models.
 - **Tools** are sent as `function` tools. A tool's call and result come back to OpenAI as `function_call` and `function_call_output` items, so the model sees what it asked for and what it got.
 - **Streaming** is on: the runtime sends `stream: true` whenever the provider can stream, and text arrives as it is written.
 - **Stream events** other than text, tool arguments and refusals are read safely. An `error` event fails the stream with a typed error whose status follows its `code` (`rate_limit_exceeded` is a 429, `server_error` a 500), so the retry policy applies to it. Progress events of a provider tool call (`web_search_call`, `file_search_call`, `code_interpreter_call`, `image_generation_call`) are listed by call in `response.raw.providerToolCalls` with the call's last status. Code deltas, partial images, custom tool input, reasoning summary events and unknown event types are not added to the answer.
@@ -149,7 +149,7 @@ OpenAI Responses [wire names](../../components/tools-options.md#provider-wire-na
 
 <details><summary>Source</summary>
 
-The request body: `packages/core/src/models.ts:3228-3283`. Tool names: `packages/core/src/models.ts:8216-8232`. Tool calls and results as input items: `packages/core/src/models.ts:8245-8323`. The runtime streams when the provider has `stream()`: `packages/core/src/runtime.ts:10512`.
+The request body: `packages/core/src/models.ts:3228-3283`. Tool names: `packages/core/src/models.ts:8277-8293`. Tool calls and results as input items: `packages/core/src/models.ts:8306-8384`. The runtime streams when the provider has `stream()`: `packages/core/src/runtime.ts:10515`.
 
 </details>
 
@@ -161,7 +161,7 @@ The route also reads the temperature fact: it leaves the agent's `temperature` o
 
 <details><summary>Source</summary>
 
-The route reads the original-detail and temperature facts: `packages/core/src/models.ts:7201-7217`, `packages/core/src/model-registry/transport-flags.ts:82-102`. Temperature is sent whenever the request carries one and `supportsTemperature` is not `false`: `packages/core/src/models.ts:3266-3268`. The registry's model facts: `packages/core/src/model-registry/builtin-models.ts:46-54`.
+The route reads the original-detail and temperature facts: `packages/core/src/models.ts:7262-7278`, `packages/core/src/model-registry/transport-flags.ts:82-102`. Temperature is sent whenever the request carries one and `supportsTemperature` is not `false`: `packages/core/src/models.ts:3266-3268`. The registry's model facts: `packages/core/src/model-registry/builtin-models.ts:46-54`.
 
 </details>
 
@@ -219,7 +219,7 @@ OPENAI_API_KEY=<your key> node --import tsx --test examples/docs/integrations/mo
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7000-7001`, `packages/core/src/models.ts:7201-7217`, `packages/core/src/models.ts:7221-7226`.
+`packages/core/src/models.ts:7061-7062`, `packages/core/src/models.ts:7262-7278`, `packages/core/src/models.ts:7282-7287`.
 
 </details>
 
@@ -327,7 +327,7 @@ For logprobs, included results and remote MCP servers on the Responses API, see 
 
 <details><summary>Source</summary>
 
-The spend budget's image bound: `packages/core/src/models.ts:2424-2466`, `packages/core/src/image-token-bound.ts:1-60`. The file item: `packages/core/src/models.ts:8391-8404`.
+The spend budget's image bound: `packages/core/src/models.ts:2424-2466`, `packages/core/src/image-token-bound.ts:1-60`. The file item: `packages/core/src/models.ts:8452-8465`.
 
 </details>
 

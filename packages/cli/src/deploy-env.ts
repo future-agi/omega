@@ -6,7 +6,7 @@
 // an error or JSON. Secret references are names in the workspace's vault (--secret NAME), never values. pull is the one verb that writes
 // values, and only into the local file it is asked for (deploy-env-pull.ts).
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readTextFileSync } from "./json-file.js";
 import { LiveRevisionUnproven, recordedReleaseProvenHere, refuseUnprovenLiveEnvChange, withLocalRecordLocked } from "@omega/agent-server";
 import { changeLocalDockerEnv, deployEnvNameProblem, localDockerEnv, readLocalRecord, recordRelease, ReleaseCommandUnproven, escapeReleaseCommandForDisplay, DeploymentClientError, RESERVED_ENV_NAMES, type DeploymentDetail, type DeploymentEnvChange } from "@omega/agent-server";
 import { isSensitiveSecretFieldName } from "@omega/core";
@@ -663,7 +663,7 @@ function changeOf(parsed: DeployArgs, verb: "set" | "unset"): DeploymentEnvChang
 /** A dotenv file's settings; a refusal names the file and the line number, never a line's text. */
 function readSettingsFile(file: string): Record<string, string> {
   let text: string;
-  try { text = readFileSync(file, "utf8"); } catch (error) {
+  try { text = readTextFileSync(file); } catch (error) {
     const code = error !== null && typeof error === "object" ? ownField(error as { code?: unknown }, "code") : undefined;
     throw new Error(`--env-file ${file}: could not read it (${typeof code === "string" ? code : "unknown error"}).`);
   }
