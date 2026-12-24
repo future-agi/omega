@@ -5,6 +5,7 @@ import { formatSocietyBudgetStops } from "./turn-cost.js";
 import { renderRecallStrip } from "../chat-recall-strip.js";
 import { learnedConventionRecord, renderLearnedCard } from "./learning-workflow.js";
 import { formatMemoryMaskedNotice, withMaskedMemoryWrites } from "./memory-masked-notice.js"; import { formatRememberSecretsNotice, toolSecretNoticeLines, type ToolSecretTraceEvent } from "./tool-secret-notice.js";
+import { isAuthError, isReplyFormatError } from "./auth-error-hint.js";
 import { buildOneShotTurnFailure, formatOneShotTurnFailure, type OneShotTurnFailureInput } from "./one-shot-turn-failure.js";
 export { oneShotFailureContext } from "./one-shot-turn-failure.js";
 import { CHAT_FAILURE_RECOVERY_COMMANDS } from "./retry-surface.js";
@@ -203,6 +204,11 @@ export function buildTurnFailureRecovery(input: {
   };
 }
 
+/** A retry can not help a refused or expired credential, so that failure names the sign-in instead of /retry. */
+const TURN_CREDENTIAL_REFUSED = "  Turn failed. The provider refused your sign-in or key.";
+const TURN_REPLY_FORMAT = "  Turn failed. Claude's reply did not match the required format, so nothing in it was used.";
+const TURN_SIGN_IN_AGAIN = "  /login shows how to sign in again. Then `omega chat --continue` picks this session up.";
+
 export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void {
   if (input.oneShot !== undefined) {
     const failure = buildOneShotTurnFailure({ ...input.oneShot, message: input.message });
@@ -223,14 +229,14 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
   }
   const style = chatStyleFor(input.io);
   const columns = chatOutputColumns(input.io) ?? 80;
-  const full = isContextWindowFullError(input.message); const secondary = [ // a full chat is named, with what to do; every other cause stays withheld
+  const full = isContextWindowFullError(input.message); const refused = !full && isAuthError(input.message); const secondary = [ // a full chat is named, with what to do; every other cause stays withheld
     ...(full ? [] : ["  Details withheld."]),
     `  State: ${formatFailureState(recovery.failure)}`
   ].flatMap((line) => wrapReceiptLine(line, columns)).map((line) => style.muted(line));
   writeOut(input.io, [
     "",
-    "  Turn failed.",
-    ...(full ? ["  This chat is longer than the model can read at once.", `  ${CONTEXT_WINDOW_FULL_FIX}`] : [`  Use ${recovery.commands.previewRetry} to preview the last request.`]).flatMap((line) => wrapReceiptLine(line, columns))
+    ...(refused || isReplyFormatError(input.message) ? wrapReceiptLine(refused ? TURN_CREDENTIAL_REFUSED : TURN_REPLY_FORMAT, columns) : ["  Turn failed."]),
+    ...(full ? ["  This chat is longer than the model can read at once.", `  ${CONTEXT_WINDOW_FULL_FIX}`] : [refused ? TURN_SIGN_IN_AGAIN : `  Use ${recovery.commands.previewRetry} to preview the last request.`]).flatMap((line) => wrapReceiptLine(line, columns))
       .map((line) => style.bold(line)),
     ...secondary,
     ""

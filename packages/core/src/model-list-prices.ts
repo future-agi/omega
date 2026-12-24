@@ -17,7 +17,7 @@
  * Left out on purpose:
  * - models whose rate depends on the prompt's length (GPT-5.5 above 272,000 input tokens, Claude Haiku 5.5 above
  *   100,000): one rate per token class would misprice a long prompt, and a turn's summed usage cannot tell the tier.
- *   The Gemini API's Pro models and GPT-6.3 Astra are listed at the short-context rate their `source.row` names;
+ *   The Gemini API's Pro models, GPT-6.3 Astra and GPT-6.2 Sol are listed at the short-context rate their `source.row` names;
  * - models no price page lists: `gemini-3.5-flash` on the Gemini API (`google:`), whose price page
  *   does not list it, and Gemini 3.5 Pro, which no Google price page lists.
  *
@@ -103,7 +103,7 @@ const DEEPSEEK_ROW = "Standard: Input (Cache Miss), Output, Input (Cache Hit)";
 const OPENROUTER_ROW = "OpenRouter Models: Input, Output, Cached input";
 
 /**
- * Every list price Omega carries, read from the vendors' public price pages on 2026-10-24 (UTC; GPT-6.3 Astra: 2026-12-15; Gemini 3.5 Flash-Lite: 2026-12-18).
+ * Every list price Omega carries, read from the vendors' public price pages on 2026-10-24 (UTC; GPT-6.3 Astra: 2026-12-15; Gemini 3.5 Flash-Lite: 2026-12-18; GPT-6.2 Sol, Claude Opus 5.6: 2026-12-23).
  * All mainstream entries are marked `builtIn: true` so both `OMEGA_KNOWN_MODEL_PRICES` / `knownModelPrice`
  * (SDK spend budgets) and `modelListPrice` (`omega chat` `/cost`, `omega society run --cost-budget-usd`,
  * and OTel run cost readouts) work out of the box across Vertex, OpenAI, Anthropic, Google Gemini,
@@ -130,6 +130,7 @@ export const OMEGA_MODEL_LIST_PRICES: readonly OmegaModelListPrice[] = Object.fr
   // Anthropic
   entry(claude("claude-fable-5-1"), anthropicPrice(10, 50, 12.5, 0.25), ANTHROPIC, `${ANTHROPIC_ROW}: Claude Fable 5.1`),
   entry(claude("claude-fable-5"), anthropicPrice(10, 50, 12.5, 1), ANTHROPIC, `${ANTHROPIC_ROW}: Claude Fable 5`),
+  entry(claude("claude-opus-5-6"), anthropicPrice(4, 20, 5, 0.2), { ...ANTHROPIC, url: `${ANTHROPIC.url}.md`, accessed: "2026-12-23" }, `${ANTHROPIC_ROW}: Claude Opus 5.6`),
   entry(claude("claude-opus-5-5"), anthropicPrice(4, 20, 5, 0.2), ANTHROPIC, `${ANTHROPIC_ROW}: Claude Opus 5.5`),
   entry(claude("claude-opus-5"), anthropicPrice(5, 25, 6.25, 0.5), ANTHROPIC, `${ANTHROPIC_ROW}: Claude Opus 5`),
   entry(claude("claude-opus-4-8"), anthropicPrice(5, 25, 6.25, 0.5), ANTHROPIC, `${ANTHROPIC_ROW}: Claude Opus 4.8`),
@@ -146,6 +147,10 @@ export const OMEGA_MODEL_LIST_PRICES: readonly OmegaModelListPrice[] = Object.fr
   entry([...claude("claude-haiku-4-5"), ...claude("claude-haiku-4-5-20251001")], anthropicPrice(1, 5, 1.25, 0.1), ANTHROPIC,
     `${ANTHROPIC_ROW}: Claude Haiku 4.5`),
   // OpenAI
+  entry(["openai:gpt-6.2-sol"],
+    { inputPerMillionUsd: 2, outputPerMillionUsd: 10, cacheReadPerMillionUsd: 0.1, cacheWritePerMillionUsd: 2.5 },
+    { vendor: "OpenAI", url: "https://developers.openai.com/api/docs/models/gpt-6.2-sol", accessed: "2026-12-23" },
+    "Text tokens, up to 272,000 input tokens: Input, Cached input, Cache writes (30 minutes), Output"),
   entry(["openai:gpt-6.3-astra"],
     { inputPerMillionUsd: 8, outputPerMillionUsd: 40, cacheReadPerMillionUsd: 0.4, cacheWritePerMillionUsd: 10 },
     { vendor: "OpenAI", url: "https://developers.openai.com/api/docs/models/gpt-6.3-astra", accessed: "2026-12-15" },

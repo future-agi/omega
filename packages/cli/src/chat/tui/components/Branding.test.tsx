@@ -59,5 +59,6 @@ describe("Branding (UXC-4 + FUT-1 — futuristic session welcome)", () => {
     expect(prettyPath("/home/me", "/home/me")).toBe("~");
     expect(prettyPath("/a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p/q/r/s/t/u/v/w/x/y/z/end", "/none")).toBe("…/z/end");
     expect(prettyPath("/short/path", "/none")).toBe("/short/path");
+    expect(prettyPath("C:\\Users\\me\\proj", "C:\\Users\\me", "win32")).toBe("~/proj");
   });
 });

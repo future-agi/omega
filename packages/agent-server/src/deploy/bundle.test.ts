@@ -266,7 +266,8 @@ describe("bundleProject and the langgraph.json env file", () => {
 
     const fakeKey = ["sk-proj-", "A1b2C3d4E5f6G7h8I9j0K1l2"].join("");
     await writeFile(path.join(root, "entries", "fixture.ts"), `export const k = "${fakeKey}";\n`);
-    expect(() => bundleProject(root)).toThrow(BundleError);
+    expect(() => bundleProject(root)).toThrow(new BundleError(
+      "Refusing to bundle entries/fixture.ts: it appears to contain an API key. Remove the secret from project files and pass it with --secret NAME or --env-file instead."));
     const allowed = bundleProject(root, { allowSecretFiles: ["entries/fixture.ts"] });
     const allowedPaths = readTar(gunzipSync(allowed.archive)).map((file) => file.path);
     expect(allowedPaths).toContain("entries/fixture.ts");

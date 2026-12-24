@@ -21,6 +21,6 @@ test("exit codes, the regression file, and the provider the spec's model must ma
   assert.deepEqual(models, ["openai/gpt-oss-120b", "openai/gpt-oss-120b"], "--model is the name sent to the endpoint");
 
   const blocked = at("eval --spec chat.agent.json --suite omega.eval.json");
-  assert.equal(lines[blocked + 1], "Agent contract blocked:\n$.model: No provider is registered for model 'local-llama'. Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent, or registry.register(model) on a ProviderRegistry for createAgentContract/OmegaRuntime. runAgent's providerFromModel is consulted only for vendor:model ids when no providers are given.");
+  assert.equal(lines[blocked + 1], "Agent contract blocked:\n$.model: No provider is registered for model 'local-llama'.\nNext: write the model in the agent spec as vendor:model, for example \"openai:gpt-5.4-mini\", or pass --provider openai --model gpt-5.4-mini.");
   assert.equal(lines[blocked + 2], "(exit 1)");
 });

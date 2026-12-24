@@ -1,6 +1,12 @@
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, realpathSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { collectLocalAgentImportables } from "../import/local-agent-scan.js";
+import { normalizeMcpServer, type McpReferenceContext } from "../import/mcp-normalize.js";
+import { SettingsJsonError, normalizeInstructionText, parseSettingsJson } from "../import/read-helpers.js";
+import { carriesKey, shownAddress, shownCommand } from "../import/settings-secrets.js";
+import type { AgentImportables, ImportedMcpServer } from "../import/types.js";
+import { carryServer } from "./chat-takeover.js";
 import type {
   DetectedFrameworkConfig,
   DetectedInstruction,
@@ -18,13 +24,16 @@ const SOURCE_LABELS: Readonly<Record<MigrationSourceId, string>> = {
   codex: "Codex CLI",
   cursor: "Cursor",
   windsurf: "Windsurf",
+  "gemini-cli": "Gemini CLI",
+  "claude-desktop": "Claude Desktop",
+  vscode: "VS Code",
   langgraph: "LangGraph",
   crewai: "CrewAI",
   mem0: "Mem0",
   composio: "Composio"
 };
 
-const SECRET_KEY_RE = /(key|token|secret|password|passwd|auth|bearer|credential|cookie)/i;
+const SECRET_KEY_RE = /key|token|secret|password|passwd|auth|bearer|credential|cookie|pass$/i;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -64,23 +73,21 @@ function readTextSafe(filePath: string, allowedRoots?: readonly string[]): strin
     if (!isConfinedNonSymlinkPath(filePath, allowedRoots)) return undefined;
     const st = statSync(filePath);
     if (!st.isFile() || st.size > 2_000_000) return undefined;
-    return readFileSync(filePath, "utf8");
+    return readTextFileSync(filePath);
   } catch {
     return undefined;
   }
 }
 
-function readJsonSafe(filePath: string, allowedRoots?: readonly string[]): Record<string, unknown> | undefined {
+/** `warnings` gets one line when the file is there but broken; it names the place and never quotes the file. */
+function readJsonSafe(filePath: string, allowedRoots?: readonly string[], warnings?: string[]): Record<string, unknown> | undefined {
   const raw = readTextSafe(filePath, allowedRoots);
-  if (raw === undefined) return undefined;
+  if (raw === undefined || raw.trim() === "") return undefined;
   try {
-    // Allow simple JSONC comments without touching URLs.
-    const stripped = raw
-      .replace(/^\s*\/\/.*$/gm, "")
-      .replace(/\/\*[\s\S]*?\*\//g, "");
-    const parsed: unknown = JSON.parse(stripped);
+    const parsed = parseSettingsJson(raw);
     return isRecord(parsed) ? parsed : undefined;
-  } catch {
+  } catch (error) {
+    if (error instanceof SettingsJsonError) warnings?.push(`${filePath} was not read: ${error.message}. Correct it, then run this again.`);
     return undefined;
   }
 }
@@ -100,7 +107,7 @@ function displayRelPath(filePath: string, workspaceRoot: string, homeDir: string
 
 /**
  * Convert an arbitrary env map into a safe reference map:
- * - Already `${VAR}` or `$VAR` references are preserved.
+ * - Already `${VAR}` references are preserved. `$VAR` is one only in Gemini CLI, whose reader writes it as `${VAR}`.
  * - Secret-looking keys or raw credential values are NEVER copied literally; they become `${KEY}`.
  * - Benign non-secret values (like `NODE_ENV=production`) are preserved safely.
  */
@@ -115,9 +122,9 @@ function sanitizeEnvMap(rawEnv: unknown): {
     if (typeof val !== "string") continue;
     keys.push(key);
     const trimmed = val.trim();
-    if (/^\$\{[A-Z0-9_]+\}$/i.test(trimmed) || /^\$[A-Z0-9_]+$/i.test(trimmed)) {
+    if (/^(?:\$\{(?:env:)?[A-Z0-9_]+\}|\{env:[A-Z0-9_]+\})$/i.test(trimmed)) {
       safeEnv[key] = trimmed;
-    } else if (SECRET_KEY_RE.test(key) || trimmed.length >= 20 || /^(sk-|ghp_|gho_|xoxb-|AIza|AKIA)/i.test(trimmed)) {
+    } else if (SECRET_KEY_RE.test(key) || trimmed.length >= 20 || trimmed.includes(":-") || carriesKey(key, trimmed)) {
       safeEnv[key] = `\${${key}}`;
     } else {
       safeEnv[key] = trimmed;
@@ -126,52 +133,47 @@ function sanitizeEnvMap(rawEnv: unknown): {
   return { envKeys: keys, safeEnv };
 }
 
+/**
+ * A server as the screen, `--json` and `.omega/mcp.json` show it. A key can stand anywhere in an address or an
+ * argument, so only the program or the host is shown, and always as written: a reference stays a name.
+ */
+function describeServer(sourceId: MigrationSourceId, sourcePath: string, server: ImportedMcpServer, fromFolder: boolean): DetectedMcpServer {
+  const { command, url, env } = server.written ?? {};
+  const { envKeys, safeEnv } = sanitizeEnvMap(env);
+  const detected: DetectedMcpServer = {
+    sourceId,
+    sourcePath,
+    name: server.name,
+    transport: server.url === undefined ? "stdio" : server.remoteTransport === "sse" ? "sse" : "http",
+    ...(command !== undefined ? { command: shownCommand(command, existsSync) } : {}),
+    ...(url !== undefined ? { url: shownAddress(url) } : {}),
+    envKeys,
+    safeEnv,
+    ...(fromFolder ? { fromFolder } : {})
+  };
+  carryServer(detected, server);
+  return detected;
+}
+
+/** What every detector needs besides the two folders. */
+interface DetectContext {
+  readonly references: McpReferenceContext;
+  readonly warnings: string[];
+}
+
 function extractMcpServersFromRecord(
   sourceId: MigrationSourceId,
   sourcePath: string,
-  container: unknown
+  container: unknown,
+  context: DetectContext
 ): DetectedMcpServer[] {
   if (!isRecord(container)) return [];
-  const out: DetectedMcpServer[] = [];
-  for (const [name, rawEntry] of Object.entries(container)) {
-    if (!isRecord(rawEntry)) continue;
-    const url = typeof rawEntry["url"] === "string" ? rawEntry["url"].trim() : undefined;
-    const rawCmd = rawEntry["command"];
-    let command: string | undefined;
-    let args: string[] | undefined;
-
-    if (typeof rawCmd === "string" && rawCmd.trim().length > 0) {
-      command = rawCmd.trim();
-      if (Array.isArray(rawEntry["args"])) {
-        args = rawEntry["args"].filter((a): a is string => typeof a === "string");
-      }
-    } else if (Array.isArray(rawCmd) && rawCmd.length > 0 && typeof rawCmd[0] === "string") {
-      // OpenCode style: command: ["npx", "-y", "@modelcontextprotocol/server-filesystem"]
-      command = rawCmd[0];
-      args = rawCmd.slice(1).filter((a): a is string => typeof a === "string");
-    }
-
-    if (!command && !url) continue;
-    const rawType = typeof rawEntry["type"] === "string" ? rawEntry["type"].toLowerCase() : "";
-    const transport: "stdio" | "http" | "sse" = url
-      ? rawType === "sse"
-        ? "sse"
-        : "http"
-      : "stdio";
-    const { envKeys, safeEnv } = sanitizeEnvMap(rawEntry["env"] ?? rawEntry["environment"]);
-    out.push({
-      sourceId,
-      sourcePath,
-      name,
-      transport,
-      ...(command !== undefined ? { command } : {}),
-      ...(args !== undefined ? { args } : {}),
-      ...(url !== undefined ? { url } : {}),
-      envKeys,
-      safeEnv
-    });
-  }
-  return out;
+  const fromFolder = isPathWithinRoot(sourcePath, context.references.workspaceRoot!);
+  const references = { ...context.references, fromFolder, ...(sourceId === "gemini-cli" ? { shortReferences: true } : {}) };
+  return Object.entries(container).flatMap(([name, rawEntry]) => {
+    const server = normalizeMcpServer(name, rawEntry, references);
+    return server === undefined ? [] : [describeServer(sourceId, sourcePath, server, fromFolder)];
+  });
 }
 
 /**
@@ -253,7 +255,11 @@ function makeInstruction(
   homeDir: string
 ): DetectedInstruction {
   const trimmed = content.trim();
+  // Outside the open folder; or, when that folder is the home folder, inside another tool's folder there.
+  const own = !isPathWithinRoot(filePath, workspaceRoot) ||
+    (isPathWithinRoot(homeDir, workspaceRoot) && isPathWithinRoot(filePath, homeDir) && path.dirname(filePath) !== workspaceRoot);
   return {
+    ...(own ? { own } : {}),
     sourceId,
     sourcePath: filePath,
     displayPath: displayRelPath(filePath, workspaceRoot, homeDir),
@@ -280,7 +286,7 @@ function listFilesWithExt(dirPath: string, ext: string, allowedRoots?: readonly 
   }
 }
 
-function detectClaudeCode(workspaceRoot: string, homeDir: string): DetectedMigrationSource {
+function detectClaudeCode(workspaceRoot: string, homeDir: string, context: DetectContext): DetectedMigrationSource {
   const files: string[] = [];
   const instructions: DetectedInstruction[] = [];
   const mcpServers: DetectedMcpServer[] = [];
@@ -292,7 +298,7 @@ function detectClaudeCode(workspaceRoot: string, homeDir: string): DetectedMigra
     { p: path.join(workspaceRoot, ".claude", "settings.json"), root: workspaceRoot }
   ];
   for (const { p, root } of settingsCandidates) {
-    const json = readJsonSafe(p, [root]);
+    const json = readJsonSafe(p, [root], root === workspaceRoot ? context.warnings : undefined);
     if (!json) continue;
     files.push(p);
     if (typeof json["model"] === "string" && json["model"].trim().length > 0) {
@@ -330,7 +336,7 @@ function detectClaudeCode(workspaceRoot: string, homeDir: string): DetectedMigra
       }
     }
     if (isRecord(json["mcpServers"])) {
-      mcpServers.push(...extractMcpServersFromRecord("claude-code", p, json["mcpServers"]));
+      mcpServers.push(...extractMcpServersFromRecord("claude-code", p, json["mcpServers"], context));
     }
   }
 
@@ -349,9 +355,9 @@ function detectClaudeCode(workspaceRoot: string, homeDir: string): DetectedMigra
     { p: path.join(workspaceRoot, ".mcp.json"), root: workspaceRoot },
     { p: path.join(homeDir, ".claude.json"), root: homeDir }
   ]) {
-    const json = readJsonSafe(mcpPath, [root]);
+    const json = readJsonSafe(mcpPath, [root], root === workspaceRoot ? context.warnings : undefined);
     if (!json) continue;
-    const servers = extractMcpServersFromRecord("claude-code", mcpPath, json["mcpServers"]);
+    const servers = extractMcpServersFromRecord("claude-code", mcpPath, json["mcpServers"], context);
     if (servers.length > 0) {
       files.push(mcpPath);
       mcpServers.push(...servers);
@@ -391,7 +397,7 @@ function detectClaudeCode(workspaceRoot: string, homeDir: string): DetectedMigra
   };
 }
 
-function detectOpenCode(workspaceRoot: string, homeDir: string): DetectedMigrationSource {
+function detectOpenCode(workspaceRoot: string, homeDir: string, context: DetectContext): DetectedMigrationSource {
   const files: string[] = [];
   const instructions: DetectedInstruction[] = [];
   const mcpServers: DetectedMcpServer[] = [];
@@ -400,12 +406,14 @@ function detectOpenCode(workspaceRoot: string, homeDir: string): DetectedMigrati
 
   const configCandidates: readonly { readonly p: string; readonly root: string }[] = [
     { p: path.join(workspaceRoot, "opencode.json"), root: workspaceRoot },
+    { p: path.join(workspaceRoot, "opencode.jsonc"), root: workspaceRoot },
     { p: path.join(workspaceRoot, ".opencode", "opencode.json"), root: workspaceRoot },
+    { p: path.join(workspaceRoot, ".opencode", "opencode.jsonc"), root: workspaceRoot },
     { p: path.join(homeDir, ".config", "opencode", "opencode.json"), root: homeDir }
   ];
 
   for (const { p: cfgPath, root } of configCandidates) {
-    const json = readJsonSafe(cfgPath, [root]);
+    const json = readJsonSafe(cfgPath, [root], root === workspaceRoot ? context.warnings : undefined);
     if (!json) continue;
     files.push(cfgPath);
     if (typeof json["model"] === "string" && json["model"].trim().length > 0) {
@@ -417,8 +425,8 @@ function detectOpenCode(workspaceRoot: string, homeDir: string): DetectedMigrati
         ...(slash > 0 ? { provider: rawModel.slice(0, slash), model: rawModel } : { model: rawModel })
       });
     }
-    const mcpContainer = json["mcp"] ?? json["mcpServers"];
-    mcpServers.push(...extractMcpServersFromRecord("opencode", cfgPath, mcpContainer));
+    const mcpContainer = isRecord(json["mcp"]) && isRecord(json["mcp"]["servers"]) ? json["mcp"]["servers"] : json["mcp"] ?? json["mcpServers"];
+    mcpServers.push(...extractMcpServersFromRecord("opencode", cfgPath, mcpContainer, context));
 
     if (Array.isArray(json["instructions"])) {
       for (const item of json["instructions"]) {
@@ -464,7 +472,7 @@ function detectOpenCode(workspaceRoot: string, homeDir: string): DetectedMigrati
   };
 }
 
-function detectCodex(workspaceRoot: string, homeDir: string): DetectedMigrationSource {
+function detectCodex(workspaceRoot: string, homeDir: string, context: DetectContext): DetectedMigrationSource {
   const files: string[] = [];
   const instructions: DetectedInstruction[] = [];
   const mcpServers: DetectedMcpServer[] = [];
@@ -483,7 +491,7 @@ function detectCodex(workspaceRoot: string, homeDir: string): DetectedMigrationS
         ...(parsed.model !== undefined ? { model: parsed.model } : {})
       });
     }
-    mcpServers.push(...extractMcpServersFromRecord("codex", tomlPath, parsed.mcpServers));
+    mcpServers.push(...extractMcpServersFromRecord("codex", tomlPath, parsed.mcpServers, context));
   }
 
   for (const { p: agentsMd, root } of [
@@ -513,7 +521,8 @@ function detectCodex(workspaceRoot: string, homeDir: string): DetectedMigrationS
 function detectCursorOrWindsurf(
   id: "cursor" | "windsurf",
   workspaceRoot: string,
-  homeDir: string
+  homeDir: string,
+  context: DetectContext
 ): DetectedMigrationSource {
   const files: string[] = [];
   const instructions: DetectedInstruction[] = [];
@@ -532,9 +541,9 @@ function detectCursorOrWindsurf(
     { p: path.join(workspaceRoot, dotDir, "mcp.json"), root: workspaceRoot },
     { p: path.join(homeDir, dotDir, "mcp.json"), root: homeDir }
   ]) {
-    const json = readJsonSafe(mcpPath, [root]);
+    const json = readJsonSafe(mcpPath, [root], root === workspaceRoot ? context.warnings : undefined);
     if (!json) continue;
-    const servers = extractMcpServersFromRecord(id, mcpPath, json["mcpServers"] ?? json["servers"]);
+    const servers = extractMcpServersFromRecord(id, mcpPath, json["mcpServers"] ?? json["servers"], context);
     if (servers.length > 0) {
       files.push(mcpPath);
       mcpServers.push(...servers);
@@ -653,9 +662,56 @@ function detectFrameworkSource(
   };
 }
 
+/** A tool whose settings the import readers know, plus the one file it reads from the open folder. */
+function detectBySettingsFile(id: "gemini-cli" | "vscode" | "claude-desktop", workspaceRoot: string, context: DetectContext): DetectedMigrationSource {
+  const file = id === "claude-desktop" ? undefined : path.join(workspaceRoot, id === "vscode" ? ".vscode" : ".gemini", id === "vscode" ? "mcp.json" : "settings.json");
+  const json = file === undefined ? undefined : readJsonSafe(file, [workspaceRoot], context.warnings);
+  const mcpServers = json === undefined ? [] : extractMcpServersFromRecord(id, file!, json["servers"] ?? json["mcpServers"], context);
+  return {
+    id,
+    label: SOURCE_LABELS[id],
+    detected: mcpServers.length > 0,
+    files: mcpServers.length > 0 ? [file!] : [],
+    instructions: [],
+    mcpServers,
+    rulesAndHooks: [],
+    providerPrefs: [],
+    frameworkConfigs: []
+  };
+}
+
+/** Add what the import readers found in the person's own settings. The plan decides about a name the folder has too. */
+function withOwnSettings(source: DetectedMigrationSource, own: AgentImportables | undefined, workspaceRoot: string, homeDir: string): DetectedMigrationSource {
+  if (own === undefined) return source;
+  const mcpServers = own.mcpServers.map((server) => {
+    const seen = source.mcpServers.find((item) => item.name === server.name && !isPathWithinRoot(item.sourcePath, workspaceRoot));
+    return describeServer(source.id, seen?.sourcePath ?? own.configDir, server, false);
+  });
+  const names = new Set(mcpServers.map((server) => server.name));
+  const known = new Set(source.instructions.map((item) => normalizeInstructionText(item.content)));
+  const instructions = own.instructions.filter((item) => !known.has(item.content)).map((item) =>
+    makeInstruction(source.id, path.join(own.id === "codex" ? own.configDir : homeDir, item.sourcePath), `${own.displayName} Instructions`, item.content, workspaceRoot, homeDir));
+  const pref = source.providerPrefs.length === 0 ? own.modelPref : undefined;
+  const files = [...source.files, ...instructions.map((item) => item.sourcePath)];
+  const added = mcpServers.length > 0 || instructions.length > 0 || pref !== undefined;
+  return {
+    ...source,
+    detected: source.detected || added,
+    files: added && files.length === 0 ? [own.configDir] : files,
+    instructions: [...source.instructions, ...instructions],
+    mcpServers: [...mcpServers, ...source.mcpServers.filter((server) => !names.has(server.name) || (server.fromFolder === true && workspaceRoot !== homeDir))],
+    providerPrefs: pref === undefined ? source.providerPrefs : [{
+      sourceId: source.id,
+      sourcePath: path.join(own.configDir, path.basename(pref.sourcePath)),
+      ...(pref.provider !== undefined ? { provider: pref.provider } : {}),
+      model: pref.model
+    }]
+  };
+}
+
 /**
  * Auto-detect existing local & project setups across Claude Code, OpenCode, Codex CLI,
- * Cursor, Windsurf, LangGraph, CrewAI, Mem0, and Composio.
+ * Cursor, Windsurf, Gemini CLI, Claude Desktop, VS Code, LangGraph, CrewAI, Mem0, and Composio.
  *
  * Strictly READ-ONLY: never creates, edits, or touches any source file.
  */
@@ -671,19 +727,28 @@ export function detectMigrationSources(options: {
     options.homeDir ?? env["HOME"] ?? env["USERPROFILE"] ?? os.homedir()
   );
 
+  const context: DetectContext = { references: { env, home: homeDir, workspaceRoot }, warnings: [] };
+  const own = collectLocalAgentImportables({ home: homeDir, homeExplicit: options.homeDir !== undefined, env, workspaceRoot });
+  const tools = [
+    detectClaudeCode(workspaceRoot, homeDir, context),
+    detectOpenCode(workspaceRoot, homeDir, context),
+    detectCodex(workspaceRoot, homeDir, context),
+    detectCursorOrWindsurf("cursor", workspaceRoot, homeDir, context),
+    detectCursorOrWindsurf("windsurf", workspaceRoot, homeDir, context),
+    detectBySettingsFile("gemini-cli", workspaceRoot, context),
+    detectBySettingsFile("claude-desktop", workspaceRoot, context),
+    detectBySettingsFile("vscode", workspaceRoot, context)
+  ].map((source) => withOwnSettings(source, own.find((bundle) => bundle.id === source.id), workspaceRoot, homeDir));
+
   const all: DetectedMigrationSource[] = [
-    detectClaudeCode(workspaceRoot, homeDir),
-    detectOpenCode(workspaceRoot, homeDir),
-    detectCodex(workspaceRoot, homeDir),
-    detectCursorOrWindsurf("cursor", workspaceRoot, homeDir),
-    detectCursorOrWindsurf("windsurf", workspaceRoot, homeDir),
+    ...tools,
     detectFrameworkSource("langgraph", workspaceRoot, homeDir),
     detectFrameworkSource("crewai", workspaceRoot, homeDir),
     detectFrameworkSource("mem0", workspaceRoot, homeDir),
     detectFrameworkSource("composio", workspaceRoot, homeDir)
   ];
 
-  const filterSet =
+  const filterSet: ReadonlySet<string> | undefined =
     options.filterSources !== undefined && options.filterSources.length > 0
       ? new Set(options.filterSources)
       : undefined;
@@ -699,6 +764,10 @@ export function detectMigrationSources(options: {
     totalMcpServers: sources.reduce((acc, s) => acc + s.mcpServers.length, 0),
     totalRulesAndHooks: sources.reduce((acc, s) => acc + s.rulesAndHooks.length, 0),
     totalProviderPrefs: sources.reduce((acc, s) => acc + s.providerPrefs.length, 0),
-    totalFrameworkConfigs: sources.reduce((acc, s) => acc + s.frameworkConfigs.length, 0)
+    totalFrameworkConfigs: sources.reduce((acc, s) => acc + s.frameworkConfigs.length, 0),
+    warnings: [...own.filter((bundle) => filterSet === undefined || filterSet.has(bundle.id)).flatMap((bundle) => bundle.warnings), ...context.warnings]
   };
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readTextFileSync } from "../json-file.js";

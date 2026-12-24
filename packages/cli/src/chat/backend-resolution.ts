@@ -10,7 +10,7 @@ import {
 import { OmegaProviderStore } from "../providers/provider-store.js";
 import { resolveModelSelection } from "../providers/resolve-selection.js";
 import { catalogBackedRegistry } from "../providers/catalog-registry.js";
-import { CONNECT_VENDORS, VENDOR_PROFILES, defaultModelForVendor, isCodexBackend, resolveConnectBackend, vendorEnvApiKey } from "../connect/backend.js";
+import { CONNECT_VENDORS, VENDOR_PROFILES, defaultModelForVendor, isCodexBackend, vendorEnvApiKey } from "../connect/backend.js";
 import { canonicalizeModelAlias } from "../connect/model-aliases.js";
 import { isCodexSupportedModel } from "../connect/codex-models.js";
 import { catalogModelIdsForVendor } from "../connect/models-dev.js";
@@ -33,7 +33,7 @@ import {
 } from "./vertex-backend.js";
 import { resolveVertexServiceAccount } from "../connect/vertex-service-account.js";
 import type { ChatConfig } from "./config.js";
-import { savedOldDefaultNotice } from "./default-model-notice.js";
+import { defaultModelNotice } from "./default-model-notice.js"; import { resolveDefaultConnectBackend } from "./previous-default-model.js";
 import type { ChatCommandIo } from "./types.js";
 import { hasFlag, valueAfter } from "./utils.js";
 
@@ -245,12 +245,12 @@ export async function resolveChatBackend(
   if (io.provider !== undefined) {
     return { ok: true, provider: io.provider };
   }
-
+  await dropRefusedEnvKeys(io.env ?? process.env);
   const stallOptions = modelStallTimeoutOptions(options?.config);
   const backend = valueAfter(args, "--backend");
   const rawRequestedModel = valueAfter(args, "--model");
   const autoModelRequested = rawRequestedModel?.trim().toLowerCase() === "auto";
-  const requestedModel = autoModelRequested ? undefined : rawRequestedModel;
+  const requestedModel = autoModelRequested || rawRequestedModel === undefined ? undefined : modelIdAfterRepeatedBackend(backend, rawRequestedModel);
 
   // Explicit `futureagi:<catalogue-id>` model spec routes through the Future AGI one-key gateway.
   if (backend === undefined && requestedModel !== undefined && /^futureagi:/iu.test(requestedModel.trim())) {
@@ -303,8 +303,8 @@ export async function resolveChatBackend(
 
   const vendor = chatProviderVendor(backend);
   if (vendor !== undefined) {
-    const noticeSavedOldDefault = (used: string, authMode?: ConnectCredential["authMode"]): void => {
-      const notice = savedOldDefaultNotice({
+    const noticeDefaultModel = (used: string, authMode?: ConnectCredential["authMode"]): void => {
+      const notice = defaultModelNotice({
         config: options?.config, vendor, requested: requestedModel, used, standard: defaultModelForVendor(vendor, authMode),
         interactive: options?.onNotice !== undefined, env: io.env ?? process.env
       });
@@ -313,12 +313,12 @@ export async function resolveChatBackend(
     // W3-14 — resolve the model credential from the ACTIVE profile's isolated store. For the default
     // profile this is the base connect store (unchanged); for a named tenant it is that tenant's own
     // `connect.json`, so one profile's run can never pick up another profile's key.
-    const resolution = await resolveConnectBackend({
+    const resolution = await resolveDefaultConnectBackend({
       vendor,
       store: profileConnectStore(io.env ?? process.env),
       ...(requestedModel !== undefined ? { model: requestedModel } : {}),
       ...(io.env !== undefined ? { env: io.env } : {}), totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env), ...stallOptions,
-    });
+    }, options?.onNotice ?? writeStderrNotice);
     if (resolution.ok && requestedModel !== undefined) {
       // A bare `--model <id>` typo silently ran on the provider's default model — refuse legibly
       // when the catalog knows this provider's model set (unknown-provider catalogs skip: a custom
@@ -362,12 +362,12 @@ export async function resolveChatBackend(
       );
       const oneKeyProvider = tryCreateOneKeyGatewayProvider(`${vendor}:${effectiveModel}`, env, io.fetch, stallOptions);
       if (oneKeyProvider !== undefined) {
-        noticeSavedOldDefault(effectiveModel);
+        noticeDefaultModel(effectiveModel);
         return { ok: true, provider: oneKeyProvider, model: effectiveModel };
       }
       return { ok: false, message: resolution.reason };
     }
-    noticeSavedOldDefault(resolution.model, resolution.authMode);
+    noticeDefaultModel(resolution.model, resolution.authMode);
     return { ok: true, provider: resolution.provider, model: resolution.model };
   }
 
@@ -480,13 +480,13 @@ export async function resolveChatBackend(
         const envKey = stored === undefined ? firstEnvKeyVendor(io.env ?? process.env) : undefined;
         const autoVendor = stored ?? envKey;
         if (autoVendor !== undefined) {
-          const autoResolution = await resolveConnectBackend({
+          const autoResolution = await resolveDefaultConnectBackend({
             vendor: autoVendor,
             store: profileConnectStore(io.env ?? process.env),
             ...(io.env !== undefined ? { env: io.env } : {}),
             totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env),
             ...stallOptions,
-          });
+          }, options?.onNotice ?? writeStderrNotice);
           if (autoResolution.ok) {
             return { ok: true, provider: autoResolution.provider, model: autoResolution.model };
           }
@@ -582,7 +582,7 @@ async function resolveCanonicalModelSelection(
     }
   }
   const resolution = await resolveModelSelection({
-    selection: { ref: parsed.ref },
+    selection: { ref: withWholeModelId(parsed.ref, registry) },
     registry,
     store: new OmegaProviderStore({ env }),
     env,
@@ -665,6 +665,13 @@ export function isKeylessFallbackRefusal(message: string): boolean {
     || message.startsWith("No backend was selected, so this non-interactive run was not sent.");
 }
 
+/** `--backend openrouter --model openrouter:openrouter/free`: the model without the backend's name before the colon. */
+function modelIdAfterRepeatedBackend(backend: string | undefined, typed: string): string {
+  return /^[^/]*:/u.test(typed) ? modelIdTypedForBackend(backend, typed) ?? typed : typed;
+}
+
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { clientModelTotalTimeoutMs } from "../model-total-timeout.js";
+import { modelIdTypedForBackend, withWholeModelId } from "../providers/typed-model-id.js";
 import { resolveExplicitMaxRetries } from "./retry-policy.js";
+import { dropRefusedEnvKeys } from "./unnamed-model.js";

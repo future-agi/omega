@@ -21,6 +21,6 @@ test("login, auth status, the offline notice and the resolved model", async (t) 
   assert.match(text, /^Note: could not verify anthropic API key \(offline: OMEGA_OFFLINE=1\); key saved unverified\. Run `omega doctor --online` once online\.$/m);
   for (const vendor of VENDORS) assert.match(statusText, new RegExp(`\\b${vendor}\\b`));
   assert.equal(reply, "Echo: hello");
-  assert.match(text, /^    current   : claude-opus-5-5$/m);
+  assert.match(text, /^    current   : claude-opus-5-6$/m);
   assert.match(text, /^    safety    : no model turn \| no network call \| no credential mutation \| no secret output$/m);
 });

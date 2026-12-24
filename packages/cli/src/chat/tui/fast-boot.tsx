@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createElement, useEffect, useRef, useState } from "react";
@@ -9,7 +9,7 @@ import { chatLaunchError, shouldRouteToChatTui } from "../../chat-command/tui-ro
 import { chatPromptArgument, expandBackendModelArgument } from "../../chat-command/launch-args.js";
 import { maybeShowChatUpdateNotice } from "../../chat-command/update-notice.js";
 import { chatProviderCatalogEntryForBackend } from "../provider-catalog-data.js";
-import { CONNECT_VENDORS, DEFAULT_MODELS } from "../../connect/vendor-metadata.js";
+import { CONNECT_VENDORS, DEFAULT_MODELS, vendorEnvApiKey } from "../../connect/vendor-metadata.js";
 import { useComposerDraft } from "./composer-draft.js";
 import { Branding } from "./components/Branding.js";
 import { Composer, type ComposerSubmitOptions } from "./components/Composer.js";
@@ -65,7 +65,7 @@ function ownFlagValue(args: readonly string[], flag: string): string | undefined
 function readJsonSafe(file: string): Record<string, unknown> | undefined {
   if (!existsSync(file)) return undefined;
   try {
-    const parsed = JSON.parse(readFileSync(file, "utf8")) as unknown;
+    const parsed = readJsonFileSync(file);
     return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
       : undefined;
@@ -567,6 +567,12 @@ export async function tryRunFastChatTui(
     return false;
   }
 
+  // A key only in the environment is asked about once, in one plain line before the full screen (env-key-question.ts).
+  if (CONNECT_VENDORS.some((vendor) => vendorEnvApiKey(vendor, env) !== undefined)) {
+    const { envKeyToAsk } = await import("../../chat-command/env-key-question.js");
+    if (await envKeyToAsk(expandedArgs, { env }) !== undefined) return false;
+  }
+
   // The fast path IS the bin: claim process ownership so `/cd` relaunch and `omega sessions --live`
   // behave identically to `chatCommand`, and kick off the non-blocking update check.
   (hooks?.markOwnsProcess ?? markBinOwnsProcess)();
@@ -665,3 +671,6 @@ export async function tryRunFastChatTui(
   process.exitCode = exitCode;
   return true;
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonFileSync } from "../../json-file.js";

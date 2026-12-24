@@ -48,9 +48,9 @@
       "packages/memory/src/service/gate.ts:327-357": [{ "text": "write(input: ManagedMemoryGateWriteInput): MemoryEvent {", "sha": "4833facb03f7" }],
       "packages/memory/src/service/service.ts:230-259": [{ "text": "write(principal: MemoryPrincipal, node: string, input: MemoryWriteInput): MemoryEvent {", "sha": "0a24dcc7ad37" }],
       "packages/memory/src/stores/memory-audit-erasure-copy.ts:1096-1101": [{ "text": "export function erasureCouldOwn(erased: ErasureIdentity, other: ErasureIdentity): boolean {", "sha": "344769a72a42" }],
-      "packages/memory/src/stores/memory.ts:3068-3078": [{ "text": "/**", "sha": "68b711c5744e" }],
-      "packages/memory/src/stores/memory.ts:3708-3714": [{ "text": "}", "sha": "1606327a106f" }],
-      "packages/memory/src/stores/memory.ts:5104-5110": [{ "text": "", "sha": "a7b7d118bce0" }]
+      "packages/memory/src/stores/memory.ts:3096-3106": [{ "text": "/**", "sha": "68b711c5744e" }],
+      "packages/memory/src/stores/memory.ts:3736-3742": [{ "text": "}", "sha": "1606327a106f" }],
+      "packages/memory/src/stores/memory.ts:5132-5138": [{ "text": "", "sha": "a7b7d118bce0" }]
     }
   }
 }

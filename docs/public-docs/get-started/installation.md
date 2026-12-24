@@ -1,9 +1,9 @@
 # Installation
 <!-- page: type=how-to status=ready backed-by=examples/docs/get-started/setup.test.ts -->
 
-Install Omega `v1.9.1` from [GitHub](https://github.com/future-agi/omega), npm, PyPI, Homebrew, or GHCR, or build from source below.
+Install Omega `v1.9.2` from [GitHub](https://github.com/future-agi/omega), npm, PyPI, Homebrew, or GHCR, or build from source below.
 
-## Quick install (GA `v1.9.1`)
+## Quick install (GA `v1.9.2`)
 
 <!-- verified-by: scripts/release/install-remote.test.mjs -->
 ```bash
@@ -23,7 +23,7 @@ npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memor
 pip install omega-client
 
 # Prebuilt container images (GHCR)
-docker pull ghcr.io/future-agi/omega-server:1.9.1   # ghcr.io/future-agi/omega-*
+docker pull ghcr.io/future-agi/omega-server:1.9.2   # ghcr.io/future-agi/omega-*
 
 # Standalone GitHub Releases installer (SHA-256 verified; needs Node.js >=22.18.0 and exits non-zero without it or on download failure)
 sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubusercontent.com/future-agi/omega/main/scripts/install-remote.sh -o "$f" && sh "$f" --github'
@@ -149,7 +149,7 @@ Continue to the [Quickstart](quickstart.md).
 <!-- verified-by: scripts/pack-cli.test.mjs -->
 ```text title="pnpm pack:cli --out /tmp/packs (your paths differ)"
 
-> @future-agi/omega-workspace@1.9.1 pack:cli /home/me/omega
+> @future-agi/omega-workspace@1.9.2 pack:cli /home/me/omega
 > node scripts/pack-cli.mjs --out /tmp/packs
 
 pack-cli: step 1/4 (.) pnpm install --frozen-lockfile
@@ -157,8 +157,8 @@ pack-cli: step 2/4 (.) pnpm -r --sort build
 pack-cli: step 3/4 (.) node packages/cli/scripts/bundle.mjs
 pack-cli: step 4/4 (packages/cli/dist-bundle) npm pack --silent --pack-destination /tmp/packs
 pack-cli: the steps' output is in /tmp/packs/pack-cli.log
-CLI tarball: /tmp/packs/omega-cli-1.9.1.tgz
-npm install -g /tmp/packs/omega-cli-1.9.1.tgz
+CLI tarball: /tmp/packs/omega-cli-1.9.2.tgz
+npm install -g /tmp/packs/omega-cli-1.9.2.tgz
 ```
 
 ### One-command install
@@ -227,7 +227,7 @@ State writes, paid-cloud triggers and automatic contacts; the [environment varia
 | `~/.omega/update-check.json`, `~/.omega/auto-update.lock/owner.json`, `~/.omega/auto-update.log` | the update check and the background auto-update | When updates were last checked, the lock held while an auto-update runs, and npm's output from the last background update of a global npm install. A corrupt check file moves to `update-check.json.corrupt-<time>` |
 | `~/.omega/telemetry.json` | `omega telemetry on` / `off`, and CLI/TUI telemetry when enabled | Telemetry choice, notice state and an anonymous install ID, readable only by you |
 | `~/.omega/models-dev.json`, `~/.omega/model-list.json` | full-screen `omega chat`, `omega models` | Cached copies of the models.dev catalog and refreshed per-provider model lists (0600, model IDs and timestamps only) |
-| `~/.omega/default-model-notices.json` | interactive `omega chat` | Per provider, the default model Omega already told you about, so it says it once |
+| `~/.omega/default-model-notices.json` | `omega chat`, `omega run`, `omega society run` | Per provider, the default model Omega last used, so a chat tells you once when it changes |
 | `~/.omega/models.json` | `omega models` overlay edits (and user-edited `models.yaml` / `models.yml`) | Global model-registry overlay merged underneath `<workspace>/.omega/models.json` (0600) |
 | `~/.omega/chat-input-history.jsonl` | full-screen `omega chat` | Lines you submit, trimmed, and drafts as typed; some lines are not saved. Secrets are included, without masking. When a chat trims the file, it keeps at most 1,000 entries and 4 MiB. Delete it with every chat closed to clear it. See [Input history](../chat/sessions-and-context.md#input-history) |
 | `~/.omega/tui-preferences.json`, `~/.omega/tui-keymap.json`, `~/.omega/chat-first-touch-hints.json`, `~/.omega/notify-settings.json` | full-screen `omega chat` | Display settings and the saved chat auto-compaction preference, key bindings, which first-use hints were shown, and notification settings. A notification-settings file that does not parse is moved to `notify-settings.json.corrupt-<time>` |

@@ -2,8 +2,8 @@ import { Box, Text, useInput } from "ink";
 import { useEffect, useRef, useState } from "react";
 import type { WithTheme } from "../types.js";
 import { sanitizeStrayPromptText } from "../terminal-input.js";
-import { API_KEY_VENDOR_CHOICES } from "../../auth-actions.js";
-import { truncateText } from "../../utils.js";
+import { API_KEY_VENDOR_CHOICES, vendorOfApiKey } from "../../auth-actions.js";
+import { truncateText } from "../../utils.js"; import { pastedApiKey } from "../../../auth/pasted-api-key.js";
 import { boundedOverlayWidth } from "./overlay-width.js";
 import { terminalQuietBefore } from "../terminal-input-guard.js";
 import { TYPING_PAUSE_MS } from "../typing-pause.js";
@@ -52,10 +52,11 @@ const PRINTABLE_KEY_RUN = /^[\x21-\x7e]+$/;
  * this overlay has no paste decoder, so Ink hands it the markers as printable chunks (`[200~`,
  * `[201~`, ESC stripped): accepted verbatim they were stored INSIDE the key, masked, and every turn
  * then failed authentication. A key copied with its trailing newline was rejected whole instead.
- * Markers, escape sequences and line breaks are dropped; what remains must be visible ASCII.
+ * Markers, escape sequences, line breaks and the spaces copied around a key are dropped; what remains must be
+ * visible ASCII.
  */
 export function secretInputText(ch: string): string | undefined {
-  const cleaned = sanitizeStrayPromptText(ch)?.replace(/[\r\n\t]/g, "");
+  const cleaned = sanitizeStrayPromptText(ch)?.replace(/[\r\n\t]/g, "").trim();
   return cleaned !== undefined && cleaned.length > 0 && PRINTABLE_KEY_RUN.test(cleaned) ? cleaned : undefined;
 }
 
@@ -87,6 +88,8 @@ export interface ApiKeyOverlayProps extends WithTheme {
    * opens the field for it. The vendor list is not shown, ↑/↓ do nothing, and digits are part of the key.
    */
   readonly vendor?: string;
+  /** The provider highlighted first when the list is shown (a key that was refused is asked for again). */
+  readonly startVendor?: string;
   /** With `vendor`: the model the switch goes to once the key is saved (shown, so the user knows what Enter does). */
   readonly switchTo?: string;
   readonly columns?: number;
@@ -103,13 +106,16 @@ export interface ApiKeyOverlayProps extends WithTheme {
 /**
  * Secure in-TUI API-key entry (Phase AUTH). Pick a vendor (↑/↓ or Tab), paste/type the key (MASKED — never
  * echoed to the screen/scrollback), Enter to store it. The key never appears in the transcript. With
- * `vendor`, the field is for that vendor alone.
+ * `vendor`, the field is for that vendor alone. Until the user picks a vendor, a key whose prefix belongs to
+ * one vendor moves the highlight to it ({@link vendorOfApiKey}): a Google key pasted into the field as it
+ * opens used to be saved as an Anthropic key.
  */
-export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, switchTo, columns, openedItself = false, takeEarlyText }: ApiKeyOverlayProps) {
+export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, startVendor, switchTo, columns, openedItself = false, takeEarlyText }: ApiKeyOverlayProps) {
   const vendors = API_KEY_OVERLAY_VENDORS;
   const lockedIndex = vendor !== undefined ? vendors.findIndex((v) => v.id === vendor) : -1;
   const locked = lockedIndex >= 0 ? vendors[lockedIndex] : undefined;
-  const [vendorSel, setVendorSelState] = useState(Math.max(0, lockedIndex));
+  const firstIndex = Math.max(0, lockedIndex >= 0 ? lockedIndex : vendors.findIndex((v) => v.id === startVendor));
+  const [vendorSel, setVendorSelState] = useState(firstIndex);
   const [key, setKeyState] = useState("");
   const [emptyNotice, setEmptyNotice] = useState(false);
   // The input handler reads the latest key and vendor from refs, not from the render it was created in: Ink
@@ -119,20 +125,26 @@ export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, switchTo, col
   const [earlyNotice, setEarlyNotice] = useState<string | undefined>(undefined);
   /** What was typed, with the spaces that a key does not keep. */
   const typedRef = useRef("");
-  const vendorSelRef = useRef(Math.max(0, lockedIndex));
+  const vendorSelRef = useRef(firstIndex);
+  const vendorPickedRef = useRef(false);
   const setKey = (next: string): void => {
     keyRef.current = next;
     setKeyState(next);
     if (next.length > 0) setEmptyNotice(false);
   };
   const setVendorSel = (next: number): void => { vendorSelRef.current = next; setVendorSelState(next); };
+  const appendKey = (text: string): void => {
+    setKey(keyRef.current + text);
+    const owner = locked === undefined && !vendorPickedRef.current ? vendorOfApiKey(pastedApiKey(keyRef.current)) : undefined;
+    if (owner !== undefined) { setVendorSel(vendors.findIndex((v) => v.id === owner)); }
+  };
 
   useInput((ch, k) => {
     const action = apiKeyOverlayAction(ch, k);
     setEarlyNotice(undefined);
     if (!k.ctrl && !k.meta && !k.return && !k.tab) typedRef.current += sanitizeStrayPromptText(ch)?.replace(/[\r\n]/gu, "") ?? "";
     if (openedItself && action.kind === "submit") {
-      if (/\s\S/u.test(typedRef.current)) {
+      if (/\s\S/u.test(typedRef.current.trim())) { // the spaces copied around a key are none of it
         typedRef.current = "";
         setKey("");
         setEarlyNotice("nothing was saved, and the field is empty again: a key has no spaces. paste only the key, or press esc to write a message");
@@ -144,12 +156,16 @@ export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, switchTo, col
       }
     }
     if (action.kind === "submit") {
-      if (keyRef.current.trim().length > 0) {
-        onSubmit((locked ?? vendors[vendorSelRef.current]!).id, keyRef.current.trim());
+      const entered = keyRef.current.trim();
+      if (entered.length > 0) {
+        typedRef.current = "";
+        setKey(""); // the field may be shown again for the next key: it starts empty
+        onSubmit((locked ?? vendors[vendorSelRef.current]!).id, entered);
       } else {
         setEmptyNotice(true);
       }
     } else if (action.kind === "moveVendor") {
+      vendorPickedRef.current = true;
       if (locked === undefined) { setVendorSel(Math.min(Math.max(0, vendorSelRef.current + action.delta), vendors.length - 1)); }
     } else if (action.kind === "pickVendor") {
       if (action.index < vendors.length) { setVendorSel(action.index); }
@@ -157,7 +173,7 @@ export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, switchTo, col
       typedRef.current = typedRef.current.slice(0, -1);
       setKey(keyRef.current.slice(0, -1));
     } else if (action.kind === "append") {
-      setKey(keyRef.current + action.ch);
+      appendKey(action.ch);
     } else if (action.kind === "cancel") {
       onCancel?.();
     }
@@ -167,7 +183,7 @@ export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, switchTo, col
     const early = takeEarlyText?.() ?? "";
     typedRef.current += early;
     const text = secretInputText(early);
-    if (text !== undefined) setKey(keyRef.current + text);
+    if (text !== undefined) appendKey(text);
   }, []);
 
   const masked = key.length > 0 ? "•".repeat(Math.min(key.length, 40)) : "";

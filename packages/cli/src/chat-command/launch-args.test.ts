@@ -4,7 +4,22 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
-import { chatPromptArgument, expandBackendModelArgument, singleTurnInput } from "./launch-args.js";
+import { chatPromptArgument, expandBackendModelArgument, singleTurnInput, splitBackendAndModelFlags } from "./launch-args.js";
+import { chatArgsWithResume } from "./tui-routing.js";
+
+describe("expandBackendModelArgument: the glued form and the echo model", () => {
+  it("reads --backend=x and --model=x as --backend x and --model x, and leaves prompt text after -- alone", () => {
+    expect(expandBackendModelArgument(["--backend=echo", "hi"])).toEqual(["--backend", "echo", "hi"]);
+    expect(expandBackendModelArgument(["--model=openai:gpt-4o"])).toEqual(["--backend", "openai", "--model", "gpt-4o"]);
+    expect(expandBackendModelArgument(["--backend="])).toEqual(["--backend="]);
+    expect(expandBackendModelArgument(["--", "--model=echo"])).toEqual(["--", "--model=echo"]);
+  });
+
+  it("--model echo names the echo backend, so a saved backend does not answer for it", () => {
+    expect(expandBackendModelArgument(["--model", "echo"])).toEqual(["--backend", "echo", "--model", "echo"]);
+    expect(expandBackendModelArgument(["--backend", "groq", "--model", "echo"])).toEqual(["--backend", "groq", "--model", "echo"]);
+  });
+});
 
 describe("chatPromptArgument", () => {
   it("collects the positional tokens into one prompt and keeps the flags", () => {
@@ -233,4 +248,29 @@ describe.skipIf(!existsSync(bin))("omega chat --json from a script (built CLI, n
     expect(result.stdout).toContain("start again with --model <vendor>:gpt-4o-mini");
     expect(result.stdout).not.toMatch(/echo could not start|<vendor>\/<model>|\/retry-start|Echo:/u);
   }, 150_000);
+});
+
+describe("splitBackendAndModelFlags", () => {
+  it("reads --backend=<name> and --model=<id> as the two-word form", () => {
+    expect(splitBackendAndModelFlags(["--backend=openai", "--model=gpt-4o-mini", "hi"])).toEqual(["--backend", "openai", "--model", "gpt-4o-mini", "hi"]);
+  });
+
+  it("leaves other flags, an empty value and everything after -- alone", () => {
+    const args = ["--max-turns=3", "--backend=", "--", "--model=x"];
+    expect(splitBackendAndModelFlags(args)).toEqual(args);
+  });
+});
+
+describe("chatArgsWithResume", () => {
+  it("reads --resume, with or without a title, as --continue", () => {
+    expect(chatArgsWithResume(["--resume"])).toEqual(["--continue"]);
+    expect(chatArgsWithResume(["--model", "m", "--resume", "release notes"])).toEqual(["--model", "m", "--continue", "release notes"]);
+    expect(chatArgsWithResume(["--resume=release notes", "--json"])).toEqual(["--continue", "release notes", "--json"]);
+  });
+
+  it("leaves argv alone without the flag, after --, or when another flag already picks the session", () => {
+    for (const args of [["-p", "hi"], ["--json", "--", "--resume"], ["--continue", "--resume"], ["--session", "s", "--resume"]]) {
+      expect(chatArgsWithResume(args)).toEqual(args);
+    }
+  });
 });

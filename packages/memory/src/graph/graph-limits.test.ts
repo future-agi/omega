@@ -17,6 +17,23 @@ describe("graph ingest", () => {
     expect(index.has("m2")).toBe(false);
   });
 
+  it("joins older memories to a name first written later, and gives the same graph in one batch or in several", async () => {
+    const texts = ["the vega cluster was drained", "Vega Cluster runs the nightly job", "the Vega Cluster and Orion Queue", "the orion queue is empty"];
+    const sources = texts.map((text, at) => ({ id: `m${at}`, text }));
+    const read = async (batches: (typeof sources)[]) => {
+      const index = createMemoryGraphIndex();
+      for (const batch of batches) await index.ingest(batch);
+      return ["vega cluster", "orion queue"].map((name) => {
+        const found = index.entity(`ent:proper:${name}`);
+        return [name, found?.mentions, [...(found?.sourceEventIds ?? [])].sort()];
+      });
+    };
+    const whole = await read([sources]);
+    expect(whole).toEqual([["vega cluster", 3, ["m0", "m1", "m2"]], ["orion queue", 2, ["m2", "m3"]]]);
+    expect(await read(sources.map((source) => [source]))).toEqual(whole);
+    expect(await read([sources.slice(0, 1), sources.slice(1)])).toEqual(whole);
+  });
+
   it.each([
     ["an empty id", { id: "", text: "Vega Cluster" }],
     ["null", null]

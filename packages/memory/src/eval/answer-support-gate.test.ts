@@ -394,3 +394,24 @@ describe("set-off opening name with a pronoun stays an anchor", () => {
     expect(gate.hasAnswerSubjectSupport("Priya, where does she work?", ["Priya works at the bakery."])).toBe(true);
   });
 });
+
+describe("long texts", () => {
+  const ms = (text: string): number => {
+    const start = performance.now();
+    gate.hasJointAnswerSubjectSupport(text, ["Priya likes tea"]);
+    return performance.now() - start;
+  };
+
+  it.each([["Chinese", "你好世界"], ["Thai", "สวัสดีชาวโลก"], ["a token", "Ab3_x-"]])("reads 40,000 characters of %s without a break in one pass", (_name, unit) => {
+    expect(ms(unit.repeat(Math.ceil(40_000 / unit.length)))).toBeLessThan(2_000);
+  });
+
+  it("still finds each possessive, also one that follows another without a break", () => {
+    const both = "what is a's你's plan";
+    expect(gate.hasJointAnswerSubjectSupport(both, ["a", "你"])).toBe(true);
+    expect(gate.hasJointAnswerSubjectSupport(both, ["a"])).toBe(false);
+    expect(gate.hasJointAnswerSubjectSupport(both, ["你"])).toBe(false);
+    expect(gate.hasJointAnswerSubjectSupport("what is jean-luc’s plan", ["jean-luc has a plan"])).toBe(true);
+    expect(gate.hasJointAnswerSubjectSupport("what is jean-luc’s plan", ["luc has a plan"])).toBe(false);
+  });
+});

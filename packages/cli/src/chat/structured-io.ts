@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { parseJsonText, readTextFileSync } from "../json-file.js";
 import path from "node:path";
 
 export type ChatInputFormat = "text" | "jsonl";
@@ -139,7 +139,7 @@ export function loadOutputSchemaFlag(
   const resolved = path.isAbsolute(found.value) ? found.value : path.resolve(baseDir, found.value);
   let raw: string;
   try {
-    raw = readFileSync(resolved, "utf8");
+    raw = readTextFileSync(resolved);
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
     return {
@@ -148,7 +148,7 @@ export function loadOutputSchemaFlag(
   }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(raw);
+    parsed = parseJsonText(raw);
   } catch (err) {
     const detail = err instanceof Error ? err.message : "invalid JSON";
     return {

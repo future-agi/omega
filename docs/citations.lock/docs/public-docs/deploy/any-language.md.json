@@ -7,7 +7,7 @@
       "packages/agent-server/src/deploy/local-docker.ts:1782-1788": [{ "text": "const args = runArgs({ container, image, port: servePort, volume: names.volume, prefix, name, revision, environment: environmentIdentity?.environment, stopped: record?.stopped ?? null, studio, publicOrigin: url,", "sha": "1a19d685573c" }],
       "packages/agent-server/src/deploy/local-docker.ts:2060-2148": [{ "text": "}", "sha": "5f563707033f" }],
       "packages/agent-server/src/deploy/local-docker.ts:2972-2991": [{ "text": "/**", "sha": "21f84a43380d" }],
-      "packages/agent-server/src/deploy/project-check.ts:213-233": [{ "text": "/**", "sha": "fbf1071c5e0b" }],
+      "packages/agent-server/src/deploy/project-check.ts:213-235": [{ "text": "/**", "sha": "bf46a5e44466" }],
       "packages/agent-server/src/deploy/project-check.ts:78-157": [{ "text": "export function checkDeployProject(projectPath: string, buildOverrides?: BuildOverrides, options: DeployProjectCheckOptions = {}): DeployProject {", "sha": "12f6546457e8" }],
       "packages/studio-adapter-bridge/conformance/python-callable-c1-c2.mjs:23-24": [{ "text": "const report = { checks: [], notRun: [\"C3\", \"C4\", \"C5\", \"C6\", \"C7\", \"C8\"], deployCode: null, teardownCode: null, unchanged: null, ok: false };", "sha": "802a0da0d49c" }],
       "packages/studio-adapter-bridge/conformance/python-callable-c1-c2.mjs:42-69": [{ "text": "const deployed = cli([\"deploy\", \"--project\", work, \"--local-docker\", \"--name\", name, \"--port\", port, \"--json\", \"--timeout\", \"600\"], \"p3-deploy\");", "sha": "6ffd731f5b3a" }],

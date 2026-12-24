@@ -1,7 +1,8 @@
+import { McpHttpClient } from "@omega/core";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { McpClient } from "@omega/core";
 import {
   describeMcpProbeAuth,
@@ -231,6 +232,20 @@ describe("omega mcp test report + JSON receipt", () => {
     expect(report).not.toContain("/mcp key");
   });
 
+  it("an unreachable remote server is named with its address and the network's reason", async () => {
+    const server = { name: "docs", url: "https://docs.example/mcp" };
+    const refused = Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error("refused"), { code: "ECONNREFUSED" }) });
+    const fetchImpl = (async () => { throw refused; }) as unknown as typeof fetch;
+    const probe = await probeMcpServer(server, {
+      env: env(), surface: "line", mcpClientFactory: () => new McpHttpClient({ url: server.url, fetch: fetchImpl })
+    });
+    const report = formatMcpTestReport(server, probe, "user", env());
+    expect(report).toContain('MCP "docs" could not be reached — check its address (omega mcp get docs) and your network');
+    expect(report).toContain("details: MCP server 'docs' unavailable: MCP HTTP request failed (");
+    expect(report).toContain("docs.example");
+    expect(report).toContain("ECONNREFUSED");
+  });
+
   it("JSON receipt is the omega-mcp-test/v1 shape and never contains a secret value", async () => {
     const server = { name: "r", url: "https://x", authTokenEnv: "TOK" };
     const probe = await probeMcpServer(server, { mcpClientFactory: () => fakeClient(["a"]), env: env({ TOK: "supersecret" }) });
@@ -249,3 +264,54 @@ describe("omega mcp test report + JSON receipt", () => {
     expect(JSON.stringify(receipt)).not.toContain("supersecret");
   });
 });
+
+describe("a remote server that wants a sign-in", () => {
+  const server = { name: "docs", url: "https://docs.example/mcp" };
+  const signIn = "sign-in needed (omega mcp login docs)";
+
+  it("the report and the receipt say so instead of \"none required\"", async () => {
+    const refused = await probeMcpServer(server, {
+      mcpClientFactory: () => throwingClient("MCP HTTP request failed with status 401."), env: env(), surface: "line"
+    });
+    const report = formatMcpTestReport(server, refused, "user", env());
+    expect(report).toContain(`auth:      ${signIn}`);
+    expect(report).toContain("needs you to sign in — run: omega mcp login docs");
+    expect(mcpTestJsonReceipt("user", server, refused, env())).toMatchObject({ connected: false, failure: "needs-oauth", auth: signIn });
+    // Saved disabled by the in-chat add: enable loads it, reconnect would not.
+    const added = formatMcpAddProbeNote("docs", await probeMcpServer(server, {
+      mcpClientFactory: () => throwingClient("MCP HTTP request failed with status 401."), env: env()
+    }));
+    expect(added).toContain("omega mcp login docs, then /mcp enable docs");
+    expect(added).not.toContain("/mcp reconnect");
+  });
+
+  it("a signed-in server reads signed in, an open one none required", async () => {
+    const connected = await probeMcpServer(server, { mcpClientFactory: () => fakeClient(["search"]), env: env() });
+    expect(describeMcpProbeAuth({ ...server, oauth: { clientId: "omega" } }, env(), connected)).toBe("signed in");
+    expect(describeMcpProbeAuth(server, env(), connected)).toBe("none required");
+  });
+});
+describe("how long a server may take", () => {
+  afterEach(() => { vi.useRealTimers(); });
+  const silent = (): McpClient => ({ listTools: () => new Promise(() => undefined), async callTool() { return { content: [] }; } });
+
+  it("waits a minute for a command, whose first start downloads it, and 10 seconds for a URL", async () => {
+    vi.useFakeTimers();
+    const done: string[] = [];
+    void probeMcpServer({ name: "local", command: "npx" }, { mcpClientFactory: silent, env: env() }).then(() => done.push("local"));
+    void probeMcpServer({ name: "remote", url: "https://mcp.example/mcp" }, { mcpClientFactory: silent, env: env() }).then(() => done.push("remote"));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(done).toEqual(["remote"]);
+    await vi.advanceTimersByTimeAsync(49_000);
+    expect(done).toEqual(["remote"]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(done).toEqual(["remote", "local"]);
+  });
+
+  it("gives one request to a local server two minutes", async () => {
+    const client = createChatMcpClient({ name: "local", command: "npx" }, env());
+    expect((client as unknown as { requestTimeoutMs: number }).requestTimeoutMs).toBe(120_000);
+  });
+});
+
+import { createChatMcpClient } from "./mcp-bridge.js";

@@ -33,6 +33,8 @@ export type ShellEvent =
       readonly inLoop: boolean;
       /** `NAME=(…)`: an array assignment, whose elements the guard does not track. */
       readonly array: boolean;
+      /** In a list that ends with `&` (`a=1 && b &`): it runs in a subshell, though `certain` says how it stands in the list. */
+      readonly background?: true;
     }
   /** `cond`: the operands of a `[[ … ]]` test (whose `-eq`, `-v`… operators evaluate their operands as arithmetic). */
   | { readonly kind: "data"; readonly words: readonly ShellWord[]; readonly cond?: true }
@@ -40,9 +42,21 @@ export type ShellEvent =
    * `for NAME in WORDS` (`words` undefined for `for NAME; do`, which iterates `"$@"`). `inLoop`: the loop
    * is itself inside another loop, so its variable can reach reads earlier in the text.
    */
-  | { readonly kind: "for"; readonly name: string; readonly words?: readonly ShellWord[]; readonly inLoop: boolean }
+  | { readonly kind: "for"; readonly name: string; readonly words?: readonly ShellWord[]; readonly inLoop: boolean; readonly select?: true }
   | { readonly kind: "pattern"; readonly words: readonly ShellWord[] }
   | { readonly kind: "arith"; readonly body: string; readonly nested: readonly (readonly ShellToken[])[] };
+
+/**
+ * What {@link parseShellSteps} reports besides the events, for a reader that follows values:
+ * - `done`: the end of a `for` or `select` over `name`. `certain`: the loop itself certainly ran, if its list has a word.
+ * - `mark` and `join`: bash leaves the rest of an input line after an error in an expansion. What stands between the two
+ *   ran, or it did not.
+ */
+export type ShellStep =
+  | ShellEvent
+  | { readonly kind: "done"; readonly name: string; certain: boolean; background?: true }
+  | { readonly kind: "mark" }
+  | { readonly kind: "join" };
 
 const RESETTING_RESERVED = new Set(["if", "then", "else", "elif", "fi", "do", "done", "while", "until", "{", "}", "!", "time", "coproc"]);
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?\+?=/;
@@ -54,7 +68,16 @@ type Mode = "command" | "for-name" | "for-in" | "for-list" | "case-subject" | "c
 
 /** Parse lexed tokens into ordered command / data / pattern / arithmetic events. Pure; never throws. */
 export function parseShellEvents(tokens: readonly ShellToken[]): ShellEvent[] {
-  const events: ShellEvent[] = [];
+  return parse(tokens, false) as ShellEvent[];
+}
+
+/** The same events with the {@link ShellStep}s between them. */
+export function parseShellSteps(tokens: readonly ShellToken[]): ShellStep[] {
+  return parse(tokens, true);
+}
+
+function parse(tokens: readonly ShellToken[], steps: boolean): ShellStep[] {
+  const events: ShellStep[] = [];
   let assignments: ShellWord[] = [];
   let words: ShellWord[] = [];
   let redirects: ShellRedirect[] = [];
@@ -63,8 +86,35 @@ export function parseShellEvents(tokens: readonly ShellToken[]): ShellEvent[] {
   let data: ShellWord[] = [];
   let skipTimeFlag = false;
   let loopName = "";
+  let loopSelects = false;
   // Structure, for `certain`/`inLoop`: open compound commands, and what the current command follows.
-  const blocks: ("loop" | "other")[] = [];
+  const blocks: { readonly kind: "loop" | "other"; readonly certain: boolean; readonly list: { background?: true }[]; name?: string }[] = [];
+  let loops = 0; // the `loop` entries of `blocks`
+  let list: { background?: true }[] = []; // what ran so far in the list being read (`a && b`)
+  let loopEnd: { certain: boolean } | undefined; // the loop that ended in this command
+  let failing: number | undefined; // the first event of this input line that may end it
+  const openBlock = (kind: "loop" | "other"): void => {
+    blocks.push({ kind, certain: blocks.length === 0 && !afterAndOr && !pipedIn && !coprocNext, list });
+    list = [];
+    if (kind === "loop") loops += 1;
+  };
+  const openLoop = (): void => openBlock("loop");
+  const closeBlock = (): void => {
+    const closed = blocks.pop();
+    if (closed === undefined) return;
+    if (closed.kind === "loop") loops -= 1;
+    list = closed.list;
+    if (!steps || closed.name === undefined) return;
+    const end: Extract<ShellStep, { kind: "done" }> = { kind: "done", name: closed.name, certain: closed.certain };
+    events.push(end);
+    list.push(end);
+    loopEnd = end;
+  };
+  const openFor = (words?: readonly ShellWord[]): void => {
+    events.push({ kind: "for", name: loopName, ...(words !== undefined ? { words } : {}), inLoop: nestedLoop(), ...(loopSelects ? { select: true as const } : {}) });
+    const loop = blocks.at(-1);
+    if (loop !== undefined) loop.name = loopName;
+  };
   let afterAndOr = false;
   let pipedIn = false;
   let coprocNext = false;
@@ -75,10 +125,11 @@ export function parseShellEvents(tokens: readonly ShellToken[]): ShellEvent[] {
       ended = {
         kind: "command", assignments, words, redirects,
         certain: blocks.length === 0 && !afterAndOr && !pipedIn && !coprocNext,
-        inLoop: blocks.includes("loop"),
+        inLoop: loops > 0,
         array: false
       };
       events.push(ended);
+      list.push(ended);
       pipedIn = false;
       coprocNext = false;
     }
@@ -91,9 +142,9 @@ export function parseShellEvents(tokens: readonly ShellToken[]): ShellEvent[] {
     if (data.length > 0) events.push(cond ? { kind: "data", words: data, cond: true } : { kind, words: data });
     data = [];
   };
-  const nestedLoop = (): boolean => blocks.filter((block) => block === "loop").length > 1;
+  const nestedLoop = (): boolean => loops > 1;
   const flushLoop = (): void => {
-    events.push({ kind: "for", name: loopName, words: data, inLoop: nestedLoop() });
+    openFor(data);
     data = [];
   };
 
@@ -101,6 +152,7 @@ export function parseShellEvents(tokens: readonly ShellToken[]): ShellEvent[] {
   for (const token of tokens) {
     const before = previous;
     previous = token;
+    if (steps && failing === undefined && mayEndTheLine(token)) failing = events.length;
     if (mode === "cond") {
       // Inside `[[ … ]]` operators and `<`/`>` are comparisons, not control flow or redirects.
       if (token.kind === "word" && plainText(token) === "]]") { flushData("data", true); mode = "command"; continue; }
@@ -110,7 +162,7 @@ export function parseShellEvents(tokens: readonly ShellToken[]): ShellEvent[] {
       continue;
     }
     if (mode === "case-pattern") {
-      if (token.kind === "word" && plainText(token) === "esac") { flushData("pattern"); caseDepth -= 1; blocks.pop(); mode = "command"; continue; }
+      if (token.kind === "word" && plainText(token) === "esac") { flushData("pattern"); caseDepth -= 1; closeBlock(); mode = "command"; continue; }
       if (token.kind === "word") { data.push(token); continue; }
       if (token.kind === "op" && token.op === ")") { flushData("pattern"); mode = "command"; continue; }
       continue; // `(`, `|` and newlines between patterns
@@ -125,16 +177,27 @@ export function parseShellEvents(tokens: readonly ShellToken[]): ShellEvent[] {
     if (token.kind === "op" && token.op === "\n" && before?.kind === "op" && LIST_CONTINUES.has(before.op)) { previous = before; continue; }
     if (token.kind === "op") {
       if (mode === "for-list") flushLoop();
-      else if (mode === "for-in") events.push({ kind: "for", name: loopName, inLoop: nestedLoop() });
+      else if (mode === "for-in") openFor();
       else if (mode === "case-subject" || mode === "case-in") flushData("data");
       const ended = finish();
       if (ended !== undefined && (token.op === "|" || token.op === "|&" || token.op === "&")) ended.certain = false;
+      if (loopEnd !== undefined && (token.op === "|" || token.op === "|&")) loopEnd.certain = false;
+      loopEnd = undefined;
+      if (token.op === "&") for (const each of list) each.background = true;
+      if (!LIST_CONTINUES.has(token.op) && token.op !== "(" && token.op !== ")") list = [];
       if (ended !== undefined && token.op === "(" && ended.words.length === 0 && ended.assignments.length > 0) ended.array = true;
       if (token.op === "|" || token.op === "|&") pipedIn = true;
       else if (token.op === "&&" || token.op === "||") afterAndOr = true;
-      else if (token.op === "(") blocks.push("other");
-      else if (token.op === ")") blocks.pop();
+      else if (token.op === "(") openBlock("other");
+      else if (token.op === ")") closeBlock();
       else afterAndOr = false; // `;` `&` newline and the case terminators end the list
+      if (token.op === "\n" && blocks.length === 0) {
+        if (failing !== undefined && failing < events.length) {
+          events.splice(failing, 0, { kind: "mark" });
+          events.push({ kind: "join" });
+        }
+        failing = undefined;
+      }
       if (mode === "case-in") {
         // `case x` followed by a newline before `in`: keep waiting for `in`.
         if (token.op === "\n") continue;
@@ -143,6 +206,7 @@ export function parseShellEvents(tokens: readonly ShellToken[]): ShellEvent[] {
       continue;
     }
     if (token.kind === "redirect") {
+      if (loopEnd !== undefined && mayNotOpen(token)) loopEnd.certain = false; // then the loop does not run
       if (mode === "command") redirects.push(token);
       else if (token.target !== undefined) data.push(token.target);
       continue;
@@ -156,7 +220,7 @@ export function parseShellEvents(tokens: readonly ShellToken[]): ShellEvent[] {
         continue;
       case "for-in":
         if (text === "in") { mode = "for-list"; continue; }
-        events.push({ kind: "for", name: loopName, inLoop: nestedLoop() });
+        openFor();
         mode = "command";
         break; // `for x do …` — this word starts the body
       case "for-list":
@@ -183,17 +247,17 @@ export function parseShellEvents(tokens: readonly ShellToken[]): ShellEvent[] {
     if (text !== undefined && assignments.length === 0 && redirects.length === 0) {
       if (RESETTING_RESERVED.has(text)) {
         skipTimeFlag = text === "time";
-        if (text === "while" || text === "until") blocks.push("loop");
-        else if (text === "if" || text === "{") blocks.push("other");
-        else if (text === "fi" || text === "done" || text === "}") blocks.pop();
+        if (text === "while" || text === "until") openLoop();
+        else if (text === "if" || text === "{") openBlock("other");
+        else if (text === "fi" || text === "done" || text === "}") closeBlock();
         else if (text === "coproc") coprocNext = true;
         continue;
       }
-      if (text === "for" || text === "select") { blocks.push("loop"); mode = "for-name"; continue; }
-      if (text === "case") { blocks.push("other"); mode = "case-subject"; continue; }
+      if (text === "for" || text === "select") { openLoop(); loopSelects = text === "select"; mode = "for-name"; continue; }
+      if (text === "case") { openBlock("other"); mode = "case-subject"; continue; }
       if (text === "function") { mode = "function-name"; continue; }
       if (text === "[[") { mode = "cond"; continue; }
-      if (text === "esac" && caseDepth > 0) { caseDepth -= 1; blocks.pop(); continue; }
+      if (text === "esac" && caseDepth > 0) { caseDepth -= 1; closeBlock(); continue; }
     }
     words.push(token);
   }
@@ -201,9 +265,34 @@ export function parseShellEvents(tokens: readonly ShellToken[]): ShellEvent[] {
   if (mode === "case-subject" || mode === "case-in" || mode === "cond") flushData("data", mode === "cond");
   if (mode === "case-pattern") flushData("pattern");
   finish();
+  // A loop whose end was not found (`for x in a; { …; }`) is read as one that may not run.
+  if (steps) for (const { name } of blocks) {
+    if (name === undefined) continue;
+    const at = events.findIndex((event) => event.kind === "for" && event.name === name);
+    events.splice(at + 1, 0, { kind: "done", name, certain: false });
+  }
   return events;
 }
 
+/** Whether opening the target may fail: not for `/dev/null`, a descriptor that is always open, or text given in the line. */
+export function mayNotOpen(redirect: ShellRedirect): boolean {
+  if (redirect.heredoc !== undefined || redirect.target === undefined || redirect.op === "<<<") return false;
+  const target = plainText(redirect.target);
+  return target !== "/dev/null" && !(/^[<>]&$/.test(redirect.op) && /^[012-]$/.test(target ?? ""));
+}
+
+/** `$((…))` over plain numbers, and the forms of `${…}` that give a value whatever the variable holds: an expansion that can not fail. */
+const SURE_ARITHMETIC = /^\s*(?:0|[1-9]\d*)(?:\s*[-+*]\s*(?:0|[1-9]\d*))*\s*$/;
+const SURE_PARAMETER = /^(?:#?[A-Za-z_]\w*$|[A-Za-z_]\w*(?:%|#|\/|\^|,|:?[-+]|:\d+(?::\d+)?$))/;
+
+/** Whether bash may fail to expand a word of `token`, which ends the input line it stands in. */
+function mayEndTheLine(token: ShellToken): boolean {
+  if (token.kind === "op") return false;
+  if (token.kind === "arith-command") return /[$`]/.test(token.body);
+  const parts = token.kind === "word" ? token.parts : [...(token.target?.parts ?? []), ...(token.heredoc ?? [])];
+  return parts.some((part) => (part.kind === "arith" && !SURE_ARITHMETIC.test(part.body))
+    || (part.kind === "complex-param" && (!SURE_PARAMETER.test(part.text) || /\$[([{]|`/.test(part.text))));
+}
 /** `NAME=value`, `NAME+=value`, `NAME[i]=value` — the name part is unquoted text, the value may be anything. */
 function isAssignmentWord(word: ShellWord): boolean {
   const first = word.parts[0];

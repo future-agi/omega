@@ -3,6 +3,7 @@ import { vendorForBackend } from "../../connect/vendor-metadata.js";
 import { isConnectVendor } from "../../connect/store.js";
 import { modelsForVendor } from "./model-catalog.js";
 import type { TuiModelOption } from "./types.js";
+import { modelIdTypedForBackend, wholeModelId } from "../../providers/typed-model-id.js";
 
 /**
  * What a TYPED `/model <query>` means.
@@ -76,7 +77,9 @@ export function resolveTypedModelTarget(
             option.vendor.toLowerCase() === canonicalPrefix.toLowerCase()
         );
         if (slashVendor !== undefined) {
-          slashMatch = { kind: "switch", vendor: slashVendor.vendor, modelId };
+          // `openrouter/free` is an id of its own: the vendor's name in front of it is part of the model.
+          const whole = head[sepIndex] === "/" ? wholeModelId(slashVendor.vendor, modelId) : modelIdTypedForBackend(slashVendor.vendor, modelId);
+          slashMatch = { kind: "switch", vendor: slashVendor.vendor, modelId: whole ?? modelId };
           if (slashVendor.configured) {
             return slashMatch;
           }

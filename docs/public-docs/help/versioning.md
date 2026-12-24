@@ -17,7 +17,7 @@ Each release line, and the date its fixes end, is listed here as releases are pu
 
 <details><summary>Source</summary>
 
-Release package names and membership are in `release/distribution.json`; workspace manifests are not publication receipts. The rules as data: `release/version-policy.json:1-159`.
+Release package names and membership are in `release/distribution.json`; workspace manifests are not publication receipts. The rules as data: `release/version-policy.json:1-164`.
 </details>
 
 ## The version promise
@@ -350,7 +350,7 @@ Some protocol ids, strings that end in a version such as `/v1`, are declared in 
 
 <details><summary>Source</summary>
 
-`scripts/docs/gates/changelog-currency.mjs:1-24`. The release notes: `scripts/version-policy/release-plan.mjs:116-131`. The changelogs they copy and count: `scripts/version-policy/release-plan.mjs:456-487`. What is fenced code: `scripts/version-policy/lib/changelog.mjs:11-40`. The forms a changelog may not use: `scripts/version-policy/lib/changelog.mjs:100-141`. When an entry counts as a changeset's: `scripts/version-policy/release-plan.mjs:295-306`. Where the links point, and the warning: `scripts/version-policy/release-plan.mjs:357-416`. The publish's refusal: `scripts/ci/publish/guard.mjs:61-104`.
+`scripts/docs/gates/changelog-currency.mjs:1-24`. The release notes: `scripts/version-policy/release-plan.mjs:116-131`. The changelogs they copy and count: `scripts/version-policy/release-plan.mjs:456-487`. What is fenced code: `scripts/version-policy/lib/changelog.mjs:11-40`. The forms a changelog may not use: `scripts/version-policy/lib/changelog.mjs:100-141`. When an entry counts as a changeset's: `scripts/version-policy/release-plan.mjs:295-306`. Where the links point, and the warning: `scripts/version-policy/release-plan.mjs:357-416`. The publish's refusal: `scripts/ci/publish/guard.mjs:62-105`.
 
 </details>
 

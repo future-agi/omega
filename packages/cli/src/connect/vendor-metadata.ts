@@ -31,7 +31,7 @@ export interface VendorProfile {
 export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
   anthropic: {
     label: "Anthropic (Claude)",
-    defaultModel: "claude-opus-5-5",
+    defaultModel: "claude-opus-5-6",
     apiKeyEnv: "ANTHROPIC_API_KEY",
     apiKeyEnvAliases: ["ANTHROPIC_AUTH_TOKEN"],
     modelEnv: "OMEGA_ANTHROPIC_MODEL",
@@ -40,7 +40,7 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
   },
   openai: {
     label: "OpenAI",
-    defaultModel: "gpt-4o",
+    defaultModel: "gpt-6.2-sol",
     apiKeyEnv: "OPENAI_API_KEY",
     modelEnv: "OMEGA_OPENAI_MODEL",
     kind: "openai-responses",
@@ -48,7 +48,7 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
   },
   "openai-chatgpt": {
     label: "ChatGPT subscription (token sharing)",
-    defaultModel: "gpt-5.6-terra",
+    defaultModel: "gpt-6-luna",
     apiKeyEnv: "OPENAI_API_KEY",
     modelEnv: "OMEGA_OPENAI_MODEL",
     kind: "openai-responses",
@@ -82,7 +82,7 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
   },
   poe: {
     label: "Poe",
-    defaultModel: "Claude-Sonnet-4.5",
+    defaultModel: "claude-sonnet-5.5",
     apiKeyEnv: "POE_API_KEY",
     modelEnv: "OMEGA_POE_MODEL",
     kind: "openai-compatible",
@@ -115,7 +115,7 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
   },
   qwen: {
     label: "Qwen (Alibaba)",
-    defaultModel: "qwen-max",
+    defaultModel: "qwen4-max",
     apiKeyEnv: "DASHSCOPE_API_KEY",
     modelEnv: "OMEGA_QWEN_MODEL",
     kind: "openai-compatible",
@@ -133,7 +133,7 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
   },
   zai: {
     label: "Z.AI (GLM)",
-    defaultModel: "glm-4.6",
+    defaultModel: "glm-5.3-flashx",
     apiKeyEnv: "ZAI_API_KEY",
     modelEnv: "OMEGA_ZAI_MODEL",
     kind: "openai-compatible",
@@ -292,7 +292,7 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
   clova: {
     label: "Naver CLOVA Studio",
     defaultModel: "HCX-005",
-    apiKeyEnv: "CLOVASTUDIO_API_KEY",
+    apiKeyEnv: "CLOVASTUDIO_API_KEY", apiKeyEnvAliases: ["CLOVA_API_KEY"],
     modelEnv: "OMEGA_CLOVA_MODEL",
     kind: "openai-compatible",
     baseUrl: "https://clovastudio.stream.ntruss.com/v1/openai",

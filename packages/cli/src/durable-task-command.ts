@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   DurableRunController,
@@ -388,14 +388,14 @@ async function readAgentSpec(specPath: string): Promise<AgentSpec> {
 }
 
 async function readJsonFile(filePath: string): Promise<unknown> {
-  return JSON.parse(await readFile(filePath, "utf8"));
+  return readJsonInput(filePath, "omega durable-task");
 }
 
 async function writeJsonFile(filePath: string, value: unknown): Promise<void> {
   await mkdir(path.dirname(filePath), { recursive: true });
   const tmpPath = `${filePath}.${process.pid}.tmp`;
   await writeFile(tmpPath, `${JSON.stringify(value, null, 2)}\n`, "utf8");
-  await rename(tmpPath, filePath);
+  await replaceFile(tmpPath, filePath);
 }
 
 function metadataFromArgs(args: readonly string[]): JsonObject | undefined {
@@ -556,3 +556,6 @@ queued. --reason replaces the default reason ("Queued durable-task schedule <id>
 because <dueReason>.") on the run's run.queued trace event and, with --paused, its pause reason.
 `);
 }
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { replaceFile } from "./replace-file.js";
+import { readJsonInput } from "./run-spec-file.js";

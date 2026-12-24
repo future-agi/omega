@@ -129,7 +129,7 @@ async function runLogin(args: readonly string[], io: AccountCommandIo): Promise<
     write(io, `Signed in as ${attachment.account.email}.\n\n`);
     write(io, renderAttachment(attachment));
     return 0;
-  } catch (error) {
+  } catch (error) { if (error instanceof Error && error.name === "PromptInterruptedError") throw error; // Ctrl-C is no failed sign-in
     return reportFailure(io, error, {
       url: serverUrl,
       hint: "Pass --server URL (or set OMEGA_SERVER_URL) to sign in to a different server."

@@ -46,8 +46,9 @@ export interface FastAuthStatusReport {
   readonly vendors: readonly FastAuthVendorStatus[];
 }
 
-const FAST_VENDORS: ReadonlyArray<readonly [string, string]> = [
-  ["anthropic", "ANTHROPIC_API_KEY"],
+/** Each vendor and the variables its key is read from, first one first: a copy of the vendor table, which this path does not load. */
+const FAST_VENDORS: ReadonlyArray<readonly [string, ...string[]]> = [
+  ["anthropic", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"],
   ["openai", "OPENAI_API_KEY"],
   ["google", "GEMINI_API_KEY"],
   ["groq", "GROQ_API_KEY"],
@@ -75,13 +76,19 @@ const FAST_VENDORS: ReadonlyArray<readonly [string, string]> = [
   ["deepinfra", "DEEPINFRA_API_KEY"],
   ["sambanova", "SAMBANOVA_API_KEY"],
   ["aimlapi", "AIMLAPI_API_KEY"],
-  ["clova", "CLOVA_API_KEY"],
+  ["clova", "CLOVASTUDIO_API_KEY", "CLOVA_API_KEY"],
   ["featherless", "FEATHERLESS_API_KEY"],
   ["telnyx", "TELNYX_API_KEY"],
   ["apertis", "APERTIS_API_KEY"],
   ["doubleword", "DOUBLEWORD_API_KEY"],
   ["github-copilot", "GITHUB_TOKEN"],
-  ["opencode", "OPENCODE_API_KEY"]
+  ["opencode", "OPENCODE_API_KEY"],
+  // Later than the rows above: a script may read the rows by their place, so a new vendor goes to the end.
+  ["poe", "POE_API_KEY"],
+  ["snowflake-cortex", "SNOWFLAKE_CORTEX_PAT"],
+  ["azure", "AZURE_OPENAI_API_KEY"],
+  ["gitlab", "GITLAB_TOKEN"],
+  ["digitalocean", "DIGITALOCEAN_ACCESS_TOKEN", "DIGITALOCEAN_API_KEY", "DO_INFERENCE_API_KEY"]
 ];
 
 const OVERRIDE_KEYS = [
@@ -295,7 +302,7 @@ function readJsonFileChecked(
         };
       }
     }
-    const parsed: unknown = JSON.parse(readFileSync(fd, "utf8"));
+    const parsed: unknown = options.requirePrivatePerms === true ? JSON.parse(readFileSync(fd, "utf8")) : readJsonFileSync(fd);
     if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
       return { doc: parsed as Record<string, unknown> };
     }
@@ -318,7 +325,7 @@ function readJsonFileChecked(
  */
 export function inspectFastAuthStatus(
   env: NodeJS.ProcessEnv = process.env,
-  homeDir?: string
+  homeDir?: string, alsoVendors: readonly string[] = [] // looked up in the stores too, for a caller that asks about one vendor
 ): FastAuthStatusReport {
   const omegaHome = resolveOmegaHome(env, homeDir);
   const storePath = path.join(omegaHome, "connect.json");
@@ -344,7 +351,7 @@ export function inspectFastAuthStatus(
       ? (connectDoc["credentials"] as Record<string, Record<string, unknown>>)
       : {};
 
-  const vendors: FastAuthVendorStatus[] = FAST_VENDORS.map(([vendor, envVar]) => {
+  const vendors: FastAuthVendorStatus[] = [...FAST_VENDORS, ...alsoVendors.map((vendor) => [vendor] as const)].map(([vendor, ...envCandidates]) => {
     const stored = Object.hasOwn(creds, vendor) ? creds[vendor] : undefined;
     if (stored && typeof stored === "object") {
       const secretVal = typeof stored["secret"] === "string" ? stored["secret"].trim() : "";
@@ -387,7 +394,7 @@ export function inspectFastAuthStatus(
       }
     }
     const providerAccount = providerAccounts.find(
-      (acct) => typeof acct["providerId"] === "string" && acct["providerId"].toLowerCase() === vendor && (Object.hasOwn(acct, "status") ? acct["status"] : undefined) !== "revoked"
+      (acct) => typeof acct?.["providerId"] === "string" && acct["providerId"].toLowerCase() === vendor && (Object.hasOwn(acct, "status") ? acct["status"] : undefined) !== "revoked"
     );
     if (providerAccount !== undefined) {
       const hint = typeof providerAccount["hint"] === "string" && providerAccount["hint"].trim().length > 0
@@ -430,7 +437,6 @@ export function inspectFastAuthStatus(
         };
       }
     }
-    const envCandidates = vendor === "anthropic" ? [envVar, "ANTHROPIC_AUTH_TOKEN"] : [envVar];
     for (const candidateVar of envCandidates) {
       const envVal = ownEnv(env, candidateVar)?.trim();
       if (envVal && envVal.length > 0) {
@@ -601,3 +607,6 @@ export function tryRunStartupFastPath(
   }
   return { handled: false };
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonFileSync } from "./json-file.js";

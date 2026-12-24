@@ -53,7 +53,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`NoopSandbox` throws on every call (`packages/core/src/sandbox.ts:509-537`), and it is what `createSandbox` builds for no policy (`packages/core/src/sandbox.ts:6352-6355`), the runtime's default sandbox factory (`packages/core/src/runtime.ts:2391-2395`).
+`NoopSandbox` throws on every call (`packages/core/src/sandbox.ts:509-537`), and it is what `createSandbox` builds for no policy (`packages/core/src/sandbox.ts:6354-6357`), the runtime's default sandbox factory (`packages/core/src/runtime.ts:2391-2395`).
 
 </details>
 
@@ -156,7 +156,7 @@ export async function main(root: string, line = "ls && rm notes.txt") {
 
 <details><summary>Source</summary>
 
-The list check (`packages/core/src/sandbox.ts:6556-6578`) and the guard's refusal (`packages/core/src/sandbox.ts:948-952`).
+The list check (`packages/core/src/sandbox.ts:6562-6584`) and the guard's refusal (`packages/core/src/sandbox.ts:948-952`).
 
 </details>
 
@@ -197,7 +197,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`packages/core/src/sandbox.ts:6570-6577`.
+`packages/core/src/sandbox.ts:6576-6583`.
 
 </details>
 
@@ -207,7 +207,7 @@ export async function main(root: string) {
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl2/sandbox/what-you-see.ts requires-approval -->
 ```text
-Sandbox command-approval requires_approval (risk high): rm -rf build — risk high exceeds auto-approve max moderate; risk factors: recursive_force_remove, recursive_remove
+Sandbox command-approval requires_approval (risk high): rm -rf build — risk high exceeds auto-approve max moderate; risk factors: recursive_force_remove, recursive_remove. To let it run, set `commandApproval.autoApproveMaxRisk` to "high" or approve it with a `commandApprover`; an `allow` rule does not lift this limit.
 ```
 
 **Why.** `commandApproval` grades each line by risk, and every simple command inside it, and runs only what it grades `allowed`. The default runs up to `moderate`. A line graded `requires_approval` is refused unless the policy has a `commandApprover` that says yes.
@@ -480,7 +480,7 @@ SandboxProtectedPathMutationError: Sandbox anti-leak policy detected command mut
 
 <details><summary>Source</summary>
 
-The comparison and the restore (`packages/core/src/sandbox.ts:6896-6941`, `packages/core/src/sandbox-read-only-restore.ts:99-125`).
+The comparison and the restore (`packages/core/src/sandbox.ts:6902-6947`, `packages/core/src/sandbox-read-only-restore.ts:99-125`).
 
 </details>
 
@@ -535,7 +535,7 @@ export function policies(root: string): Record<"local" | "docker", SandboxPolicy
 
 <details><summary>Source</summary>
 
-`createSandbox` (`packages/core/src/sandbox.ts:6356-6377`).
+`createSandbox` (`packages/core/src/sandbox.ts:6358-6379`).
 
 </details>
 
@@ -560,7 +560,7 @@ docker version
 
 <details><summary>Source</summary>
 
-`packages/core/src/sandbox.ts:6365-6368`.
+`packages/core/src/sandbox.ts:6367-6370`.
 
 </details>
 

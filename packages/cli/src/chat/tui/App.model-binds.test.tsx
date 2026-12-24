@@ -321,3 +321,93 @@ describe("closing setup with a key in the environment says it is not in use (FR-
     expect(flat(lastFrame())).not.toContain("OpenAI is ready.");
   });
 });
+
+describe("/login <provider>: the key a person pastes there", () => {
+  /** `/login together`, then the menu's first row: the key field of Together AI. */
+  async function openLoginKeyField(stdin: { write: (s: string) => void }, lastFrame: () => string | undefined): Promise<void> {
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/login together");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain('connect "together"'));
+    await settle();
+    stdin.write("1");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Together AI needs an API key"));
+    await settle();
+  }
+  async function paste(stdin: { write: (s: string) => void }, lastFrame: () => string | undefined, key: string): Promise<void> {
+    stdin.write(key);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("•"));
+    stdin.write("\r");
+  }
+
+  it("is used at once when the chat has no model yet", async () => {
+    const controller = scriptedController();
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} detectReusableLogins={NO_SAVED_LOGIN} />);
+    await openLoginKeyField(stdin, lastFrame);
+    await paste(stdin, lastFrame, TEST_KEY);
+    await vi.waitFor(() => expect(controller.switchModel).toHaveBeenCalledWith("together", undefined));
+    expect(flat(lastFrame())).not.toContain("Your project model is unchanged");
+  });
+
+  it("names the key that is used first when the chat has no model yet", async () => {
+    const controller = scriptedController();
+    const save = controller.loginApiKey.getMockImplementation()!;
+    controller.loginApiKey.mockImplementationOnce(async (vendor: string, key: string) => ({ ...(await save(vendor, key)), notInUse: "TOGETHER_API_KEY in the environment is used first." }));
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} detectReusableLogins={NO_SAVED_LOGIN} />);
+    await openLoginKeyField(stdin, lastFrame);
+    await paste(stdin, lastFrame, TEST_KEY);
+    await vi.waitFor(() => expect(controller.switchModel).toHaveBeenCalledWith("together", undefined));
+    expect(flat(lastFrame())).toContain("together API key saved. TOGETHER_API_KEY in the environment is used first.");
+  });
+
+  it("leaves a model that is in use alone", async () => {
+    const controller = scriptedController();
+    const start = controller.start.bind(controller);
+    controller.start = (h) => { void start(h); h.onStatus({ keylessFallback: false }); };
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={{ ...STATUS, keylessFallback: false }} columns={100} detectReusableLogins={NO_SAVED_LOGIN} />);
+    await openLoginKeyField(stdin, lastFrame);
+    await paste(stdin, lastFrame, TEST_KEY);
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Your project model is unchanged"));
+    expect(controller.switchModel).not.toHaveBeenCalled();
+  });
+
+  it("replaces the key of the provider in use at once and keeps the model", async () => {
+    const controller = scriptedController();
+    const inUse = { model: TOGETHER_MODEL, providerId: TOGETHER_MODEL, vendor: "together", keylessFallback: false };
+    const start = controller.start.bind(controller);
+    controller.start = (h) => { void start(h); h.onStatus(inUse); };
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={{ ...STATUS, ...inUse }} columns={100} detectReusableLogins={NO_SAVED_LOGIN} />);
+    await openLoginKeyField(stdin, lastFrame);
+    await paste(stdin, lastFrame, TEST_KEY);
+    await vi.waitFor(() => expect(controller.switchModel).toHaveBeenCalledWith("together", TOGETHER_MODEL));
+  });
+
+  it("is not called in use when another key of that provider is read first", async () => {
+    const controller = scriptedController();
+    const notInUse = "TOGETHER_API_KEY in the environment is used first. To use the new key, remove that variable and start omega again.";
+    controller.loginApiKey.mockImplementationOnce(async (vendor: string) => ({ ok: true, vendor, notInUse }));
+    const inUse = { model: TOGETHER_MODEL, providerId: TOGETHER_MODEL, vendor: "together", keylessFallback: false };
+    const start = controller.start.bind(controller);
+    controller.start = (h) => { void start(h); h.onStatus(inUse); };
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={{ ...STATUS, ...inUse }} columns={100} detectReusableLogins={NO_SAVED_LOGIN} />);
+    await openLoginKeyField(stdin, lastFrame);
+    await paste(stdin, lastFrame, TEST_KEY);
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain(`together API key saved. ${notInUse}`));
+    expect(flat(lastFrame())).not.toContain("Keeping");
+    expect(controller.switchModel).not.toHaveBeenCalled();
+  });
+
+  it("is asked for again when the provider refuses it, and the right key then works", async () => {
+    const controller = scriptedController();
+    const notice = "Together AI did not accept this key (HTTP 401). Nothing was saved. Copy the whole key and paste it again.";
+    controller.loginApiKey.mockImplementationOnce(async (vendor: string) => ({ ok: false, vendor, notice, keyRefused: true }));
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} detectReusableLogins={NO_SAVED_LOGIN} />);
+    await openLoginKeyField(stdin, lastFrame);
+    await paste(stdin, lastFrame, "test-wrong-key");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain(notice));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Together AI needs an API key"));
+    await settle();
+    await paste(stdin, lastFrame, TEST_KEY);
+    await vi.waitFor(() => expect(controller.loginApiKey).toHaveBeenLastCalledWith("together", TEST_KEY));
+    await vi.waitFor(() => expect(controller.switchModel).toHaveBeenCalledWith("together", undefined));
+  });
+});

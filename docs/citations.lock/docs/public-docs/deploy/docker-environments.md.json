@@ -31,7 +31,7 @@
       "packages/cli/src/deploy-github.ts:17-30": [{ "text": "export function deployGithubHelp(): string[] { return [", "sha": "ce19e94a5c94" }],
       "packages/cli/src/deploy-local-environments.test.ts:69-99": [{ "text": "}", "sha": "a2e7ddeb17bb" }],
       "packages/cli/src/deploy-local-management.ts:1081-1089": [{ "text": "lines.forEach((line, index) => io.print(json ? jsonLine({ kind: \"line\", sequence: index + 1, line }, output) : text(line, output)));", "sha": "b26adffb3430" }],
-      "packages/cli/src/deploy-local-management.ts:113-143": [{ "text": "if ((stopped !== undefined && stopped !== null) || typeof generation !== \"number\" || !Number.isSafeInteger(generation) || generation < 0) return {};", "sha": "628896e04764" }],
+      "packages/cli/src/deploy-local-management.ts:113-143": [{ "text": "if ((stopped !== undefined && stopped !== null) || typeof generation !== \"number\" || !Number.isSafeInteger(generation) || generation < 0) return {};", "sha": "fbfa6eb89285" }],
       "packages/cli/src/deploy-local-management.ts:170-173": [{ "text": "const DROPPED = /^\\[omega: \\d+ log lines dropped while the reader was slow\\]$/;", "sha": "7d643f63e44f" }],
       "packages/cli/src/deploy-walk-output.ts:105-111": [{ "text": "export function noDockerLines(name: string, root: string, options: { readonly watch: boolean; readonly dockerSetting: string | undefined; readonly environment?: string | undefined }): string[] {", "sha": "4e6bd8c1df38" }]
     }

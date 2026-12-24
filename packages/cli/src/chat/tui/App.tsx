@@ -230,7 +230,7 @@ import {
   tuiSteerOf,
   type TuiSteerController,
 } from "../steer-delivery.js";
-import { collapsePaste, expandPastePlaceholders, type CollapsedPaste } from "./paste-collapse.js";
+import { collapsePaste, expandPastePlaceholders, pastesIn, samePastes, type CollapsedPaste } from "./paste-collapse.js";
 import { deliverClipboardText } from "../clipboard-delivery.js";
 import { useLiveState } from "./live-state.js";
 import {
@@ -354,7 +354,7 @@ export interface ChatAppProps {
   /** Test seam: how long an approval decision may go unacknowledged (defaults to 15s). */
   readonly approvalSubmitTimeoutMs?: number;
   /** Draft typed during fast-boot before the full controller finished hydrating. */
-  readonly initialDraft?: string; /** Started by a person in a terminal, who may have typed ahead: the setup guide ignores Enter in its first moment. */ readonly fromTerminal?: boolean;
+  readonly initialDraft?: string; /** Started by a person in a terminal, who may have typed ahead: the setup guide ignores Enter in its first moment. */ readonly fromTerminal?: boolean; /** What the model list of this launch may use instead of the environment. */ readonly modelListEnv?: NodeJS.ProcessEnv;
   /** Prompts submitted during fast-boot before the full controller finished hydrating. */
   readonly initialSubmits?: readonly { readonly text: string; readonly options?: ComposerSubmitOptions }[];
   /** The launch's session-only motion level (`OMEGA_REDUCED_MOTION`, a non-TTY stdout); beats the saved `/motion`. */
@@ -570,7 +570,7 @@ const LiveWorkingIndicator = memo(function LiveWorkingIndicator({
   );
 });
 
-export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, fromTerminal = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = readSystemClipboard, detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, initialSubmits, motionOverride, onRenderCrash }: ChatAppProps) {
+export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, fromTerminal = false, modelListEnv, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = readSystemClipboard, detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, initialSubmits, motionOverride, onRenderCrash }: ChatAppProps) {
   const remoteIdentity = controller.controllerIdentity?.kind === "remote"
     ? controller.controllerIdentity
     : undefined;
@@ -739,12 +739,24 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // double-Esc immediately after submit). Keep the current value in a ref too so recall does not
   // depend on render timing under a busy event loop.
   const historyRef = useRef<readonly string[]>(history);
-  const recordInputHistory = (entry: string): void => {
+  // The payloads behind the paste tokens of `history[index]`, for lines THIS session remembered in token form (see
+  // `rememberInputLine`). ↑/⌃R/double-Esc give back the short token, so the payload must come back with it or "sent in
+  // full" would be a lie on the second send. By position, not by text: two lines can read the same and hold other pastes.
+  const historyPastesRef = useRef(new Map<number, readonly CollapsedPaste[]>());
+  const historyPastes = useCallback((index: number) => historyPastesRef.current.get(index) ?? [], []);
+  const recordInputHistory = (entry: string, pastes: readonly CollapsedPaste[] = []): void => {
     const current = historyRef.current;
-    if (current[current.length - 1] === entry) {
+    if (current[current.length - 1] === entry && samePastes(historyPastes(current.length - 1), pastes)) {
       return;
     }
     const next = [...current, entry];
+    if (pastes.length > 0) historyPastesRef.current.set(current.length, pastes);
+    // Beyond the limit an old line keeps its paste as plain text, never a token with nothing behind it.
+    for (const [index, held] of historyPastesRef.current) {
+      if (historyPastesRef.current.size <= RECALLED_PASTE_LINES_MAX) break;
+      next[index] = expandPastePlaceholders(next[index] ?? "", held).text;
+      historyPastesRef.current.delete(index);
+    }
     historyRef.current = next;
     setHistory(next);
   };
@@ -763,10 +775,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // W1-13 — payloads behind the composer's atomic `[pasted N lines — sent in full]` tokens, in
   // paste order (capped — a draft can't reasonably hold more). Swapped back in at submit; cleared
   // with the draft (submit always empties the composer, so leftover entries are dead either way).
-  // The payloads behind the tokens of lines THIS session remembered in token form (see
-  // `rememberInputLine`), keyed by the exact line. ↑/⌃R/double-Esc give back the short token, so the
-  // payload must come back with it or "sent in full" would be a lie on the second send.
-  const recalledPastesRef = useRef(new Map<string, readonly CollapsedPaste[]>());
   /**
    * Remember one line in the ↑ history and the durable store, and return what it stands for with every
    * paste token expanded. In THIS session the line is remembered as it was on screen: a big paste
@@ -779,15 +787,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     const expansion = expandPastePlaceholders(line, ledger);
     const full = expansion.text;
     if (expansion.expanded > 0) {
-      const recalled = recalledPastesRef.current;
-      recalled.delete(line);
-      recalled.set(line, ledger.filter((entry) => line.includes(entry.placeholder)));
-      while (recalled.size > RECALLED_PASTE_LINES_MAX) {
-        const oldest = recalled.keys().next().value;
-        if (oldest === undefined) { break; }
-        recalled.delete(oldest);
-      }
-      recordInputHistory(line);
+      recordInputHistory(line, pastesIn(line, ledger));
     } else {
       recordInputHistory(full);
     }
@@ -799,14 +799,19 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (draft.trim().length > 0) rememberInputLine(draft);
     composerDraft.clear();
   };
-  /** A recalled line's paste payloads go back in the ledger, so its tokens expand when it is sent. */
-  const restoreRecalledPastes = (line: string): void => {
-    const entries = recalledPastesRef.current.get(line);
-    if (entries === undefined || entries.length === 0) { return; }
-    composerDraft.setPastes([
-      ...composerDraft.pastes().filter((entry) => !entries.includes(entry)),
-      ...entries
-    ].slice(-PASTE_LEDGER_MAX));
+  /**
+   * A recalled line's paste payloads go back in the ledger, so its tokens expand when it is sent. `later`: how many
+   * lines that read the same were sent after it.
+   */
+  const restoreRecalledPastes = (line: string, later = 0): void => {
+    const lines = historyRef.current.flatMap((entry, index) => (entry === line ? [index] : []));
+    composerDraft.setPastes(historyPastes(lines.at(-1 - later) ?? -1));
+  };
+  const addPaste = (paste: CollapsedPaste): void => {
+    const draft = liveInput();
+    const pastes = [...composerDraft.pastes(), paste];
+    // Entries whose token left the draft go first; what the draft shows always keeps its payload.
+    composerDraft.setPastes(pastes.filter((entry, index) => index >= pastes.length - PASTE_LEDGER_MAX || draft.includes(entry.placeholder)));
   };
   // W2-06 — a probed `/mcp add` success leaves a one-shot "bridge now? [Y/n/select]" offer; the
   // NEXT submitted line answers it (any non-answer input dismisses it and routes normally).
@@ -894,7 +899,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     setProcesses(rows);
     return rows;
   };
-  const [authOverlayOpen, setAuthOverlayOpen] = useState(false); const loginMenuUnaskedRef = useRef(false); const keyFieldUnaskedRef = useRef(false); const keyFieldTextRef = useRef(""); const openLoginMenuUnasked = (): void => { loginMenuUnaskedRef.current = true; keyFieldTextRef.current = ""; setAuthOverlayOpen(true); }; const pendingLogin = usePendingLogin(controller.cancelOAuthLogin !== undefined ? () => controller.cancelOAuthLogin!() : undefined); // the waiting browser/device login's status line, Esc and /login cancel
+  const [authOverlayOpen, setAuthOverlayOpen] = useState(false); const setupOptions = useMemo(() => optionsWithoutRefusedKeys(state.modelOptions, env ?? process.env), [state.modelOptions, env]); const loginMenuUnaskedRef = useRef(false); const keyFieldUnaskedRef = useRef(false); const keyFieldTextRef = useRef(""); const openLoginMenuUnasked = (): void => { loginMenuUnaskedRef.current = true; keyFieldTextRef.current = ""; setAuthOverlayOpen(true); }; const pendingLogin = usePendingLogin(controller.cancelOAuthLogin !== undefined ? () => controller.cancelOAuthLogin!() : undefined); // the waiting browser/device login's status line, Esc and /login cancel
   const [gatewayAuth, setGatewayAuth] = useState<StoredGatewayAuth | undefined>(() => loadGatewayAuth(env));
   const [gatewayBillingSnap, setGatewayBillingSnap] = useState(() => getLatestGatewayBillingSnapshot());
   const [creditsOverlay, setCreditsOverlay] = useState<GatewayCreditsResponse | undefined>(undefined);
@@ -951,7 +956,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const [apiKeyOverlayOpen, setApiKeyOverlayOpen] = useState(false);
   // TUI-B06 (FR-03): a /model pick of a provider with no key opens the key field for THAT provider; once
   // the key is saved, the switch goes on to the model already chosen.
-  const [apiKeyPick, setApiKeyPick] = useState<{ readonly vendor: string; readonly modelId?: string; readonly requestedName?: string; readonly source?: "login" | "model" } | undefined>(undefined);
+  const [apiKeyPick, setApiKeyPick] = useState<{ readonly vendor: string; readonly modelId?: string; readonly requestedName?: string; readonly source?: "login" | "model" | "retry" } | undefined>(undefined);
   // WOW-5 — detection stats a known Codex store without reading credentials. The shared menu rule
   // filters the result, so a detected store cannot restore the hidden reuse action.
   // A sign-in that managed settings refuse is offered nowhere, neither on the start screen nor in the login menu.
@@ -972,7 +977,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // The launch card blocks the controller's start (below): it starts once the card is answered. Undefined with no launch card.
   const [launchTrustGate] = useState(() => (launchTrustCeremony !== undefined ? launchTrustAnswerSignal() : undefined));
   const [trustCommand, setTrustCommand] = useState<(TrustCommandCard & { readonly ceremony: TrustCeremonyModel }) | undefined>(undefined);
-  const trustCeremony = trustCommand?.ceremony ?? launchTrustCeremony; const trustInventory = useDirectoryTrustInventory(trustCeremonyOpen ? trustCeremony : undefined, env); useFirstRunLoginMenu(autoOpenLoginMenu && state.onboarding && !(trustCeremonyOpen && trustCeremony !== undefined) && controller.signInRefusal === undefined && state.modelOptions.length > 0 && !state.modelOptions.some((option) => option.configured && option.vendor !== "echo"), () => { dispatch({ type: "system", text: FIRST_RUN_LOGIN_MENU_LINE }); openLoginMenuUnasked(); }); // what the open card's folder brings; first run with nothing to talk to: the login menu opens by itself, after trust
+  const trustCeremony = trustCommand?.ceremony ?? launchTrustCeremony; const trustInventory = useDirectoryTrustInventory(trustCeremonyOpen ? trustCeremony : undefined, env); useFirstRunLoginMenu(autoOpenLoginMenu && state.onboarding && !(trustCeremonyOpen && trustCeremony !== undefined) && controller.signInRefusal === undefined && state.modelOptions.length > 0 && !state.modelOptions.some((option) => option.configured && option.vendor !== "echo"), () => { dispatch({ type: "system", text: [FIRST_RUN_LOGIN_MENU_LINE, dotenvKeyLine(workspaceRoot, env ?? process.env)].filter((line) => line !== undefined).join("\n") }); openLoginMenuUnasked(); }); // what the open card's folder brings; first run with nothing to talk to: the login menu opens by itself, after trust
   const foundLogins = useFoundLogins({ atLaunch: reusableLogins, read: readFoundLogins, watching: state.onboarding && !trustCeremonyOpen && controller.signInRefusal === undefined, menuOpen: authOverlayOpen, options: state.modelOptions, env, onStoreChanged: () => controller.refreshModelOptions?.(), say: (text) => dispatch({ type: "system", text }) }); const reusableLoginOfferLine = reusableLoginOffer(foundLogins.inMenu.map((entry) => entry.vendor)); // also those finished in another window
   const foundLoginRows = useFoundLoginRows({ found: foundLogins.now, controller, env, say: (text) => dispatch({ type: "system", text }), onStarted: () => { setOnboardingNotice(undefined); dispatch({ type: "onboarding", show: false }); }, onFailed: openLoginMenuUnasked }); // the start screen's rows for these logins
   // Phase MCP 3b — when set, the masked MCP-secret overlay is open for this env var.
@@ -1450,7 +1455,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // fresher ids. Never blocks and never throws (refreshModelList is fail-soft; OMEGA_OFFLINE=1 makes no request).
   useEffect(() => {
     if (remoteIdentity === undefined) {
-      void loadModelListRefresh().then((m) => m.refreshModelList({ trigger: "startup" }));
+      void loadModelListRefresh().then((m) => m.refreshModelList({ trigger: "startup", env: modelListEnv ?? withoutRefusedEnvKeys(process.env) }));
     }
   }, [remoteIdentity]);
 
@@ -1495,6 +1500,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         return;
       }
       setMessageDraft(trimmed);
+      restoreRecalledPastes(trimmed);
       setInput(trimmed);
     });
   };
@@ -2411,7 +2417,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       }
       const collapsed = collapsePaste(text, liveInput());
       if (collapsed !== undefined) {
-        composerDraft.setPastes([...composerDraft.pastes(), collapsed].slice(-PASTE_LEDGER_MAX));
+        addPaste(collapsed);
       }
       composerDraft.edit(`${draft}${lead}${collapsed?.placeholder ?? text}`);
       dispatch({ type: "system", text: `✓ clipboard pasted into the prompt (${text.length} chars) — edit it, then ⏎ to send` });
@@ -3024,6 +3030,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       deferControllerSubmitUntilInkFlush(() => {
         try {
           controller.submit(payload);
+          if (state.status.keylessFallback === true && controller.signInRefusal === undefined) openLoginMenuUnasked(); // the message is kept and sent once a model is connected
         } catch (error) {
           dispatch({ type: "system", text: safeTuiError("TUI-TURN-001", "Starting the turn", error) });
         } finally {
@@ -4123,22 +4130,23 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         dispatch({ type: "localEcho", text: line });
         const root = workspaceRoot ?? process.cwd();
         const sub = argv[0]?.toLowerCase();
-        void loadMigrate().then((mig) => {
+        void loadMigrate().then(async (mig) => {
           if (sub === "rollback") {
-            const rolled = mig.rollbackMigration(root, argv[1]);
-            dispatch({ type: "system", text: rolled.ok ? `✓ ${rolled.summary}` : `Rollback: ${rolled.summary}` });
+            const { rolled, notes } = await mig.undoMigration(root, argv[1], env ?? process.env);
+            dispatch({ type: "system", text: rolled.ok ? [`✓ ${rolled.summary}`, ...notes].join("\n") : `Rollback: ${rolled.summary}` });
             return;
           }
           const report = mig.detectMigrationSources({ workspaceRoot: root, ...(env !== undefined ? { env } : {}) });
           const plan = mig.buildMigrationPlan(report);
           if (sub === "apply") {
             const dryRun = argv.includes("--dry-run");
-            const applied = mig.applyMigrationPlan(plan, { dryRun });
+            const { applied, notes } = await mig.migrateIntoChat(plan, { env: env ?? process.env, dryRun });
             setMigrateOverlay({
               plan,
-              statusMessage: `${dryRun ? "ℹ" : "✓"} ${applied.summary}`,
+              statusMessage: `${!applied.ok ? "⚠" : dryRun ? "ℹ" : "✓"} ${applied.summary}`,
               ...(applied.backupId !== undefined ? { lastBackupId: applied.backupId } : {})
             });
+            if (notes.length > 0) dispatch({ type: "system", text: notes.join("\n") });
             return;
           }
           setMigrateOverlay({ plan });
@@ -4508,8 +4516,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   submitRef.current = submit;
   const submitQuestionRef = useRef(submitSlashAnswer);
   submitQuestionRef.current = submitSlashAnswer;
-  const restorePastesRef = useRef(restoreRecalledPastes);
-  restorePastesRef.current = restoreRecalledPastes;
+  const addPasteRef = useRef(addPaste);
+  addPasteRef.current = addPaste;
   const slashQuestionIdRef = useRef(slashQuestion?.id);
   slashQuestionIdRef.current = slashQuestion?.id;
 
@@ -4520,9 +4528,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       setSlashAnswer({ ...live, draft: next });
     } else {
       composerDraft.edit(next);
-      restorePastesRef.current(liveInput());
     }
-  }, [composerDraft, liveInput]);
+  }, [composerDraft]);
   const stableComposerSubmit = useCallback((text: string, options?: ComposerSubmitOptions) => {
     submitRef.current(text, options);
   }, []);
@@ -4539,9 +4546,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const stableQuickHelp = useCallback(() => setQuickHelpOpen(true), []);
   const stablePasteCollapsed = useCallback((paste: CollapsedPaste) => {
     if (liveSlashAnswer() === undefined) {
-      composerDraft.setPastes([...composerDraft.pastes(), paste].slice(-PASTE_LEDGER_MAX));
+      addPasteRef.current(paste);
     }
-  }, [composerDraft]);
+  }, []);
   const historySearchBinding = useMemo(() => resolvedKeymap.get("history-search"), [resolvedKeymap]);
   const clipboardBinding = useMemo(() => resolvedKeymap.get("clipboard-paste"), [resolvedKeymap]);
 
@@ -4815,7 +4822,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           theme={theme}
           columns={cols}
           rows={rows}
-          options={state.modelOptions}
+          options={setupOptions}
           connectors={connectors} {...foundLoginRows} messageWaits={composerDraft.hasNonWhitespace}
           {...(remoteOrigin !== undefined ? { remoteOrigin } : {})}
           {...(onboardingNotice !== undefined ? { notice: onboardingNotice } : {})}
@@ -4827,7 +4834,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onPickModel={(vendor) => {
             // TUI-B06 (FR-03): a provider with no key opens the key field for it; saving the key completes
             // setup with it (the API-key overlay's onboarding path below).
-            if (controller.signInRefusal === undefined && controller.loginApiKey !== undefined && modelPickNeedsApiKey(state.modelOptions.find((o) => o.vendor === vendor))) {
+            if (controller.signInRefusal === undefined && controller.loginApiKey !== undefined && modelPickNeedsApiKey(setupOptions.find((o) => o.vendor === vendor))) {
               setApiKeyPick({ vendor });
               setApiKeyOverlayOpen(true);
               return;
@@ -4850,7 +4857,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             runBackendSlash("/init");
           }}
           onFinish={() => {
-            const configured = state.modelOptions.find((o) => o.configured);
+            const configured = setupOptions.find((o) => o.configured);
             setOnboardingNotice(undefined);
             dispatch({ type: "onboarding", show: false });
             // W1-11 (finding 27) — finishing on the LAST step (Enter or `s`) is an explicit exit
@@ -4867,7 +4874,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onQuickStart={() => {
             // Express path: adopt the best already-configured model and drop straight into chat.
             // (The wizard only offers this when a configured model exists; this guard is a fallback.)
-            const pick = pickQuickStartModelOption(state.modelOptions);
+            const pick = pickQuickStartModelOption(setupOptions);
             if (pick === undefined) {
               dispatch({ type: "system", text: "no AI model is connected yet — press L to log in (about a minute)." });
               return;
@@ -4995,30 +5002,31 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             });
           }}
           onApply={() => {
-            void loadMigrate().then((mig) => {
-              const applied = mig.applyMigrationPlan(migrateOverlay.plan, { dryRun: false });
+            void loadMigrate().then(async (mig) => {
+              const { applied, notes } = await mig.migrateIntoChat(migrateOverlay.plan, { env: env ?? process.env });
+              const mark = applied.ok ? "✓" : "⚠";
               setMigrateOverlay((prev) =>
                 prev !== undefined
                   ? {
                       ...prev,
-                      statusMessage: `✓ ${applied.summary}`,
+                      statusMessage: `${mark} ${applied.summary}`,
                       ...(applied.backupId !== undefined ? { lastBackupId: applied.backupId } : {})
                     }
                   : undefined
               );
-              dispatch({ type: "system", text: `✓ ${applied.summary}` });
+              dispatch({ type: "system", text: [`${mark} ${applied.summary}`, ...notes].join("\n") });
             });
           }}
           onRollback={() => {
             const root = workspaceRoot ?? process.cwd();
-            void loadMigrate().then((mig) => {
-              const rolled = mig.rollbackMigration(root, migrateOverlay.lastBackupId);
+            void loadMigrate().then(async (mig) => {
+              const { rolled, notes } = await mig.undoMigration(root, migrateOverlay.lastBackupId, env ?? process.env);
               setMigrateOverlay((prev) =>
                 prev !== undefined
                   ? { ...prev, statusMessage: rolled.ok ? `✓ ${rolled.summary}` : `Rollback: ${rolled.summary}` }
                   : undefined
               );
-              dispatch({ type: "system", text: rolled.ok ? `✓ ${rolled.summary}` : `Rollback: ${rolled.summary}` });
+              dispatch({ type: "system", text: rolled.ok ? [`✓ ${rolled.summary}`, ...notes].join("\n") : `Rollback: ${rolled.summary}` });
             });
           }}
           onClose={() => setMigrateOverlay(undefined)}
@@ -5519,7 +5527,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           {...(keyFieldUnaskedRef.current && apiKeyPick === undefined
             ? { openedItself: true, takeEarlyText: () => { const text = keyFieldTextRef.current; keyFieldTextRef.current = ""; return text; } }
             : {})}
-          {...(apiKeyPick !== undefined ? { vendor: apiKeyPick.vendor } : {})}
+          {...(apiKeyPick === undefined ? {} : apiKeyPick.source === "retry" ? { startVendor: apiKeyPick.vendor } : { vendor: apiKeyPick.vendor })}
           {...(apiKeyPick?.modelId !== undefined ? { switchTo: apiKeyPick.modelId } : {})}
           onCancel={() => {
             keyFieldUnaskedRef.current = false;
@@ -5539,13 +5547,19 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               if (!r.ok && r.notice !== undefined) {
                 // Not stored, and why (an anthropic key over a quarantined Claude subscription token).
                 dispatch({ type: "system", text: r.notice });
+                if (r.keyRefused === true) {
+                  // A wrong key: the same field again, with the provider kept, so the next paste is one step away.
+                  setApiKeyPick(pick ?? { vendor, source: "retry" });
+                  setApiKeyOverlayOpen(true);
+                  return;
+                }
                 if (state.onboarding) openLoginMenuUnasked(); // keep wizard progress — back to the method menu
                 return;
               }
-              const completed = await completeTuiOnboardingAfterProviderAuth(controller, r, state.onboarding);
+              const completed = await completeTuiOnboardingAfterProviderAuth(controller, r, state.onboarding); const notInUse = r.notInUse === undefined ? "" : ` ${r.notInUse}`;
               if (completed?.ok) {
                 dispatch({ type: "onboarding", show: false });
-                dispatch({ type: "system", text: `✓ setup complete — saved your ${completed.vendor} API key.` });
+                dispatch({ type: "system", text: `✓ setup complete — saved your ${completed.vendor} API key.${notInUse}` });
                 return;
               }
               if (!r.ok && completed === undefined) {
@@ -5567,7 +5581,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               // BUG-015: updating the API key for the CURRENT active vendor preserves the user's selected
               // model instead of resetting it back to the vendor default.
               if (controller.hasStartupFailure?.()) {
-                dispatch({ type: "system", text: `✓ ${vendor} API key saved. Starting session…` });
+                dispatch({ type: "system", text: `✓ ${vendor} API key saved.${notInUse} Starting session…` });
                 try {
                   const restarted = await controller.retryStart?.(vendor);
                   if (restarted?.ok) {
@@ -5580,11 +5594,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 }
                 return;
               }
-              if (pick?.source === "login") {
-                dispatch({ type: "system", text: `✓ ${vendor} API key saved. Your project model is unchanged (use /model ${vendor} to switch).` });
+              const activeVendorId = (state.status.vendor ?? state.status.providerId ?? "").toLowerCase();
+              // Another provider is in use: it stays. With no model yet, or a new key for the provider in use, go on below.
+              if (pick?.source === "login" && state.status.keylessFallback !== true && activeVendorId !== vendor.toLowerCase()) {
+                dispatch({ type: "system", text: `✓ ${vendor} API key saved. Your project model is unchanged (use /model ${vendor} to switch).${notInUse}` });
                 return;
               }
-              const activeVendorId = (state.status.vendor ?? state.status.providerId ?? "").toLowerCase();
               const preserveActiveModel =
                 pick?.modelId === undefined &&
                 state.status.keylessFallback !== true &&
@@ -5595,10 +5610,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               const targetRequested = pick?.requestedName ?? (preserveActiveModel ? state.status.requestedModel?.name : undefined);
               dispatch({ type: "system", text: pick?.modelId !== undefined
                 ? `✓ ${vendor} API key saved. Switching to ${pick.modelId}…`
-                : preserveActiveModel
+                : notInUse !== "" ? `✓ ${vendor} API key saved.${notInUse}` : preserveActiveModel
                   ? `✓ ${vendor} API key saved. Keeping ${targetModelId}…`
                   : `✓ ${vendor} API key saved. Switching to it…` });
-              switchModelFromPicker(vendor, targetModelId, targetRequested);
+              if (notInUse === "" || !preserveActiveModel) switchModelFromPicker(vendor, targetModelId, targetRequested);
             }).catch(() => {
               // No floating rejection: mirror the !r.ok failure copy so a store/IO throw reads the same.
               if (state.onboarding) {
@@ -5712,7 +5727,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             ...(messageDraft !== undefined ? { messageDraft } : {}),
             ...(controller.listPathEntries !== undefined ? { listPathEntries: controller.listPathEntries } : {}),
             onQuickHelp: stableQuickHelp,
-            onPasteCollapsed: stablePasteCollapsed
+            onPasteCollapsed: stablePasteCollapsed, onPastesRestored: composerDraft.setPastes, historyPastes,
+            pasteLedger: composerDraft.pastes
           } : {})}
           readClipboard={readClipboard}
           slashArgChoiceOverrides={modelAwareSlashArgChoices(state.status)}
@@ -5809,7 +5825,7 @@ function mcpCommandFailureText(error: unknown, code: string, action: string): st
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
 import { useDirectoryTrustInventory } from "./use-directory-trust-inventory.js";
 import { useFirstRunLoginMenu, usePendingLogin } from "./use-pending-login.js";
-import { FIRST_RUN_LOGIN_MENU_LINE } from "./first-run-login.js";
+import { dotenvKeyLine, FIRST_RUN_LOGIN_MENU_LINE } from "./first-run-login.js";
 import { NO_PENDING_LOGIN_LINE, isLoginCancelRequest } from "./pending-login.js";
 import { PendingLoginLine } from "./components/PendingLoginLine.js";
 // Imported last for the same reason: the live activity line, its settled summary and the background tray.
@@ -5847,3 +5863,4 @@ import { createModelRegistrySlash, runModelRegistryArgv } from "./model-registry
 import { useFoundLoginRows } from "./start-with-found-login.js";
 import { foundLoginRefusal } from "./found-login-rows.js";
 import { useFoundLogins } from "./use-found-logins.js";
+import { optionsWithoutRefusedKeys, withoutRefusedEnvKeys } from "../unnamed-model.js";

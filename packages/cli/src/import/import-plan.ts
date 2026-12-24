@@ -12,6 +12,7 @@
  * auto-spawn (see the S0 floor in `chat/config.ts`: MCP servers run as local processes with the user's
  * env BEFORE any approval). The user re-enables each explicitly after import.
  */
+import { shownAddress } from "./settings-secrets.js";
 import type {
   AgentImportables,
   AgentImportSelection,
@@ -187,7 +188,8 @@ export function describeImportAction(action: ImportAction): string {
       return `reuse ${action.vendor} login from ${action.agentId}`;
     case "mcpServer": {
       const { server } = action;
-      const target = server.transport === "http" ? server.url ?? "(url)" : server.command ?? "(command)";
+      const { url, command } = server.written ?? server;
+      const target = server.transport === "http" ? shownAddress(url ?? "") : command ?? "(command)";
       const envKeys = server.env !== undefined ? Object.keys(server.env) : [];
       const envNote = envKeys.length > 0 ? ` · env: ${envKeys.join(", ")}` : "";
       return `add MCP server "${server.name}" (${server.transport}: ${target}${envNote}) — disabled until you enable it`;

@@ -12,6 +12,8 @@
  *    `OMEGA_ALLOW_INTRINSIC_MUTATION` is set (checked by `index.ts` before importing this module).
  */
 
+import { installBrokenPipeHandlers, isReaderGone } from "./broken-pipe.js";
+
 const OVERRIDE_KEYS = [
   "constructor",
   "toString",
@@ -116,21 +118,17 @@ async function writeHostedHelpBanner(command: string, rest: readonly string[]): 
 /**
  * The same closed-pipe rules as the entry point's (`index.ts`), which registers them only after this fast path has
  * run: a write error is reported on a later tick, so without these a fast command whose reader went away crashed with
- * an uncaught `write EPIPE` and exit code 1. stdout carries the command's result, so a gone reader ends the command
- * quietly; stderr carries diagnostics, so the command finishes with its own exit code. Any other error still throws.
+ * an uncaught `write EPIPE` (`write EIO` for a closed terminal) and exit code 1. stdout carries the command's result,
+ * so a gone reader ends the command quietly; stderr carries diagnostics, so the command finishes with its own exit
+ * code. Any other error still throws.
  */
 let closedStdioHandled = false;
 function handleClosedStdio(): void {
   if (closedStdioHandled) return;
   closedStdioHandled = true;
-  process.stdout.on("error", (error: NodeJS.ErrnoException) => {
-    if (error.code !== "EPIPE") {
-      throw error;
-    }
-    process.exit(typeof process.exitCode === "number" ? process.exitCode : 0);
-  });
+  installBrokenPipeHandlers([process.stdout]);
   process.stderr.on("error", (error: NodeJS.ErrnoException) => {
-    if (error.code !== "EPIPE") {
+    if (!isReaderGone(error)) {
       throw error;
     }
   });
@@ -143,7 +141,7 @@ function handleClosedStdio(): void {
 export async function tryRunFastCommand(args: readonly string[]): Promise<boolean> {
   handleClosedStdio();
   const command = args[0];
-  if (command === undefined) return false;
+  if (command === undefined || asksInsteadOfRunning(args)) return false; // `omega logout --version` is cli-main's to answer
   const rest = args.slice(1);
   const interactive = process.stdin.isTTY === true;
 
@@ -208,7 +206,8 @@ export async function tryRunFastCommand(args: readonly string[]): Promise<boolea
 
   if (command === "logout") {
     hardenIntrinsicsFast();
-    const { gatewayLogoutCommand } = await import("./gateway-cli-commands.js");
+    const { gatewayLogoutCommand, logoutNamesVendor } = await import("./gateway-cli-commands.js");
+    if (logoutNamesVendor(rest)) return false;
     process.exitCode = await gatewayLogoutCommand(rest, {
       stdout: process.stdout,
       stderr: stderrProxy,
@@ -345,3 +344,6 @@ export async function tryRunFastCommand(args: readonly string[]): Promise<boolea
 
   return false;
 }
+
+// Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
+import { asksInsteadOfRunning } from "./typed-command.js";

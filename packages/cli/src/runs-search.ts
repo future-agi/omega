@@ -203,12 +203,13 @@ function safePlan(plan: SearchPlan): SearchPlan {
 /** One configured, non-streaming call plans the query; only agent names leave the snapshot. */
 async function aiSearch(options: ReturnType<typeof parse>, out: (value: string) => void): Promise<number> {
   try {
-    const [{ resolveChatBackend }, { augmentArgsWithConfig, loadChatConfig }] = await Promise.all([
-      import("./chat/backend-resolution.js"), import("./chat/config.js")
+    const [{ resolveChatBackend }, { augmentArgsWithConfig, loadChatConfig }, { storedChatChoice }] = await Promise.all([
+      import("./chat/backend-resolution.js"), import("./chat/config.js"), import("./chat/unnamed-model.js")
     ]);
     const env = process.env;
     const config = loadChatConfig(process.cwd(), env);
-    const backend = await resolveChatBackend({ env }, augmentArgsWithConfig([], config), { config });
+    const saved = augmentArgsWithConfig([], config), choice = await storedChatChoice(saved, env);
+    const backend = await resolveChatBackend({ env }, choice === undefined ? saved : [...saved, "--backend", choice.vendor], { config });
     if (!backend.ok || (Object.hasOwn(backend, "keylessFallback") && ownField(backend, "keylessFallback") === true)) {
       // Standard setup lead (setup-command.ts), with a shell command rather than chat's /login instruction.
       out("No model backend is configured yet. Ways to connect:\nRun `omega setup` to configure a model.\n");

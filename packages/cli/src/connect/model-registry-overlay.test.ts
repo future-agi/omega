@@ -216,7 +216,7 @@ describe("overlay schema validation", () => {
     );
     expect(parsed.ok).toBe(false);
     if (!parsed.ok) {
-      expect(parsed.error).toMatch(/^not valid JSON: Unexpected token/);
+      expect(parsed.error).toMatch(/^not valid JSON: invalid JSON syntax at position 56 /);
       expect(parsed.error).not.toContain("sk-proj");
     }
   });

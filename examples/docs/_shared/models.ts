@@ -51,6 +51,9 @@ export const MEASURED_MODELS = [
  */
 export const README_OPENAI_MODEL = "openai:gpt-6.3-astra";
 
+/** Default models of the CLI that its pages show: in `omega doctor` output, the list of shorthands and the price table. */
+export const CLI_DEFAULT_MODEL_IDS: readonly string[] = Object.freeze(["claude-opus-5-6", "openai:gpt-6.2-sol"]);
+
 /** A key of `MODELS`: a `vendor:` prefix, an alias, or `vertex`. */
 export type ModelVendor = keyof typeof MODELS;
 

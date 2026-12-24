@@ -29,16 +29,16 @@ describe("modelsForVendor (derived from the connect tables — no hand-written l
     process.env.CODEX_HOME = mkdtempSync(path.join(tmpdir(), "omega-empty-codex-"));
     let rows: readonly string[];
     try {
-      rows = modelsForVendor("openai", "gpt-5.6-terra", "oauth");
+      rows = modelsForVendor("openai", "gpt-6-luna", "oauth");
     } finally {
       if (previous === undefined) delete process.env.CODEX_HOME;
       else process.env.CODEX_HOME = previous;
     }
     expect(rows).toEqual([
-      "gpt-5.6-terra",
+      "gpt-6-luna",
       "gpt-6-astra",
       "gpt-6-sol",
-      "gpt-6-luna",
+      "gpt-5.6-terra",
       "gpt-5.6-sol",
       "gpt-5.6-luna",
       "gpt-5.5",

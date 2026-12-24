@@ -1,7 +1,7 @@
 import { suspendableTool } from "./tool-suspension.js"; import { omegaVersion } from "./omega-version.js";
 import { createHash, randomUUID } from "node:crypto";
 import { spawn, type ChildProcessWithoutNullStreams, type SpawnOptionsWithoutStdio } from "node:child_process";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises"; import { defaultMcpStdioSpawnHost, mcpStdioSpawnPlan, terminateMcpStdioChild } from "./mcp-stdio-spawn.js";
 import { activeTraceHeaders } from "./trace-context/active-trace-headers.js";
 import path from "node:path";
 import { nowIso } from "./id.js";
@@ -1034,7 +1034,7 @@ const MCP_STDIO_MINIMAL_ENV_KEYS = [
   "TMPDIR",
   "TMP",
   "TEMP",
-  "LANG",
+  "LANG", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)",
   "SystemRoot",
   "WINDIR",
   "ComSpec",
@@ -1598,7 +1598,7 @@ export class McpStdioClient implements McpClient {
     this.stdoutBuffer = "";
     child.stdout.removeAllListeners("data");
     child.stdout.destroy();
-    child.kill();
+    terminateMcpStdioChild(child);
     this.rejectAll(new Error("MCP stdio client closed."));
     // Embedder abort listeners may synchronously reconnect; old requests must already be settled.
     this.abortElicitations(child);
@@ -1652,13 +1652,13 @@ export class McpStdioClient implements McpClient {
       return;
     }
 
-    const spawnOptions: SpawnOptionsWithoutStdio = {
-      stdio: "pipe",
-      ...(this.options.cwd !== undefined ? { cwd: this.options.cwd } : {}),
-      // MCP servers are third-party code. Never expose the daemon's ambient credentials.
-      env: buildMcpStdioEnvironment(this.options.env)
-    };
-    const child = spawn(this.options.command, [...(this.options.args ?? [])], spawnOptions);
+    // MCP servers are third-party code. Never expose the daemon's ambient credentials.
+    const env = buildMcpStdioEnvironment(this.options.env), cwd = this.options.cwd !== undefined ? { cwd: this.options.cwd } : {};
+    // Direct spawn everywhere; only a Windows .cmd/.bat shim (npx, npm) runs via a quoted cmd.exe line.
+    const plan = mcpStdioSpawnPlan(this.options.command, this.options.args ?? [], defaultMcpStdioSpawnHost(env, this.options.cwd));
+    const verbatim = plan.windowsVerbatimArguments === true ? { windowsVerbatimArguments: true } : {};
+    const spawnOptions: SpawnOptionsWithoutStdio = { stdio: "pipe", ...cwd, env, ...verbatim };
+    const child = spawn(plan.command, [...plan.args], spawnOptions);
     this.child = child;
     this.stdoutBuffer = "";
 
@@ -2013,7 +2013,7 @@ export class McpStdioClient implements McpClient {
 
   private failAndTerminateChild(child: ChildProcessWithoutNullStreams, error: Error): void {
     if (this.failChild(child, error)) {
-      child.kill();
+      terminateMcpStdioChild(child);
     }
   }
 }
@@ -3112,7 +3112,7 @@ export class McpHttpClient implements McpClient {
       }
       if (notification) {
         const notificationBody = await readBoundedMcpHttpText(res, this.maxResponseBytes, deadline.signal);
-        if (notificationBody.length > 0) {
+        if (notificationBody.length > 0 && !isMcpAcknowledgement(notificationBody)) {
           throw new McpHttpTransportError("MCP HTTP notification response contained an unexpected body.");
         }
         return { response: undefined, generation, epoch: responseEpoch };
@@ -6266,4 +6266,14 @@ const MCP_CLIENT_GRANTED_VALUES = new WeakMap<McpClient, () => readonly string[]
 function mcpClientGrantedValues(client: McpClient): string[] {
   const read = MCP_CLIENT_GRANTED_VALUES.get(client);
   return read === undefined ? [] : read().filter((value) => typeof value === "string" && value.length >= KNOWN_SECRET_ENV_MIN_LENGTH);
+}
+
+/** A JSON-RPC answer without an error: some servers send an empty result for a notification although nothing was asked. */
+function isMcpAcknowledgement(body: string): boolean {
+  try {
+    const answer: unknown = JSON.parse(body);
+    return isObject(answer) && answer.jsonrpc === "2.0" && !Object.hasOwn(answer, "error");
+  } catch {
+    return false;
+  }
 }

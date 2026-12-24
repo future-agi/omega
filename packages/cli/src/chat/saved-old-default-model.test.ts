@@ -22,6 +22,7 @@ import {
 } from "./config.js";
 import { oldDefaultModel } from "./old-default-models.js";
 import { persistOnboardingProviderChoice } from "./onboarding-persistence.js";
+import { startTuiModelSwitch } from "./tui/model-switch-action.js";
 
 const DEEPSEEK = VENDOR_PROFILES.deepseek.defaultModel;
 const ANTHROPIC = VENDOR_PROFILES.anthropic.defaultModel;
@@ -51,7 +52,12 @@ afterEach(() => {
 
 const userFile = () => path.join(home, "config.json");
 const projectFile = () => path.join(workspace, ".omega", "chat.config.json");
-const read = (file: string): Record<string, unknown> => JSON.parse(readFileSync(file, "utf8"));
+/** A settings file without its schema version, which every new file starts with. */
+const read = (file: string): Record<string, unknown> => {
+  const settings = JSON.parse(readFileSync(file, "utf8"));
+  delete settings._configVersion;
+  return settings;
+};
 const write = (file: string, value: unknown) => writeFileSync(file, JSON.stringify(value));
 
 /** One start of a chat: `interactive` hands notices to the chat, a script gets them on stderr. */
@@ -129,6 +135,23 @@ describe("a saved model that is an ended Omega default", () => {
       `deepseek-chat has ended at ${VENDOR_PROFILES.deepseek.label}. To choose another: /model ${DEEPSEEK}`,
     ]);
     expect(read(projectFile()).model).toBe("deepseek-chat");
+  });
+
+  it("/model with a provider alone saves the provider, not the default it runs on", async () => {
+    for (const model of [VENDOR_PROFILES.openai.defaultModel, "gpt-4o"]) {
+      const action = startTuiModelSwitch(
+        { switchModel: async () => ({ ok: true, vendor: "openai", model, providerId: model }) },
+        "openai",
+        undefined,
+        { workspaceRoot: workspace },
+      );
+      expect(action.kind === "controller-switch" && (await action.result)).toMatchObject({
+        savedForProject: true,
+      });
+      expect(read(projectFile())).toEqual({ backend: "openai" });
+    }
+    setProjectChatModelChoice(workspace, "openai", "gpt-4o");
+    expect(read(projectFile())).toEqual({ backend: "openai", model: "gpt-4o" });
   });
 
   it("is never changed in a project file a person wrote", async () => {

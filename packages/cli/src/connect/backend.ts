@@ -14,6 +14,7 @@ import {
   withVendorToolChoiceNoneRecovery,
   createVertexGeminiStreamingProvider,
   type ModelCapabilitySet,
+  type ModelLimits,
   type ModelProvider
 } from "@omega/core";
 import { request as httpsRequest } from "node:https";
@@ -78,7 +79,7 @@ export {
  * only Codex-supported ids in the picker. An explicit `/model <id>` or `OMEGA_OPENAI_MODEL` still
  * overrides the default (and then the backend's own clear 400 explains an unsupported choice).
  */
-const CODEX_OAUTH_DEFAULT_MODEL = "gpt-5.6-terra";
+const CODEX_OAUTH_DEFAULT_MODEL = "gpt-6-luna";
 
 /**
  * Models the ChatGPT-account Codex backend actually accepts (evidence-based; extend if OpenAI widens
@@ -89,7 +90,7 @@ export const CODEX_SUPPORTED_MODELS: readonly string[] = [
   CODEX_OAUTH_DEFAULT_MODEL,
   "gpt-6-astra",
   "gpt-6-sol",
-  "gpt-6-luna",
+  "gpt-5.6-terra",
   "gpt-5.6-sol",
   "gpt-5.6-luna",
   "gpt-5.5"
@@ -102,7 +103,7 @@ export function isCodexBackend(vendor: ConnectVendor, authMode: ConnectCredentia
 
 /**
  * The default model a vendor should ADVERTISE + resolve to, given how it is authenticated. openai on the
- * Codex (oauth) path defaults to `gpt-5.6-terra` (api-key `gpt-4o` is Codex-rejected); everything else keeps
+ * Codex (oauth) path defaults to `gpt-6-luna` (the api-key default is not on its list); everything else keeps
  * its profile default. This is the single source both `resolveConnectBackend` and the picker's advertised
  * default read, so what the picker shows can never drift from what actually resolves.
  */
@@ -799,6 +800,17 @@ export type ConnectBackendResolution =
   | { readonly ok: false; readonly reason: string };
 
 /**
+ * The input a default model is given when nobody named a model: the tokens its list price covers. A longer prompt is billed at twice
+ * the price (developers.openai.com/api/docs/models/gpt-6.2-sol). A model that a person named keeps its whole window.
+ */
+const DEFAULT_MODEL_INPUT_TOKENS: Readonly<Record<string, number>> = { "openai/gpt-6.2-sol": 272_000 };
+
+function defaultModelLimits(vendor: string, model: string): ModelLimits {
+  const value = DEFAULT_MODEL_INPUT_TOKENS[`${vendor}/${model}`];
+  return value === undefined ? {} : { inputTokens: { value, source: "builtin" } };
+}
+
+/**
  * Resolve a chat model backend for a vendor. Credential precedence (live-audited defect,
  * a 2026-08-05 live society audit, "Defect 0" — a DEAD stored apiKey in
  * connect.json shadowed a working `~/.omega/openrouter.key` and every chat turn 401'd
@@ -834,7 +846,7 @@ export async function resolveConnectBackend(
   });
   const storedUsable = stored;
 
-  // Codex ChatGPT-account (openai + oauth) rejects the standard `gpt-4o` default — pick the Codex
+  // Codex ChatGPT-account (openai + oauth) rejects the standard api-key default — pick the Codex
   // default instead when the caller didn't ask for a specific model. Every other path keeps the
   // vendor's api-key default. Canonicalize a model-NAME shorthand (M7): `/model opus` →
   // `claude-opus-4-8`; canonical ids and unknown strings pass through untouched.
@@ -862,7 +874,7 @@ export async function resolveConnectBackend(
   }
   const model = canonicalizeModelAlias(
     vendor,
-    explicitModel ?? configuredOAuthForModel?.defaultModel ?? defaultModelForVendor(vendor, storedUsable?.authMode)
+    explicitModel ?? configuredOAuthForModel?.defaultModel ?? await installedLocalDefaultModel(vendor, options) ?? defaultModelForVendor(vendor, storedUsable?.authMode)
   );
 
   if (vendor === "vertex") {
@@ -1003,7 +1015,10 @@ export async function resolveConnectBackend(
       ok: true,
       provider: withRouteIdentity(built, {
         ...resolved.route,
-        limits: meetLimits(built.limits ?? {}, resolved.route.limits)
+        limits: meetLimits(
+          meetLimits(built.limits ?? {}, resolved.route.limits),
+          explicitModel === undefined && credential.authMode !== "oauth" ? defaultModelLimits(vendor, model) : {}
+        )
       }, undefined, authMethod) // an OAuth route is plan-billed: omega chat gives its turns no USD figure
     };
   };
@@ -1764,7 +1779,7 @@ function buildProvider(
         instanceUrl: credential.meta?.gitlabInstanceUrl?.trim() || effectiveEnv["GITLAB_INSTANCE_URL"]?.trim() || "https://gitlab.com"
       })
     : options.fetch;
-  return withVendorToolChoiceNoneRecovery(vendor, new ChatCompletionsCompatibleProvider({
+  return withLocalContextWindow(withVendorToolChoiceNoneRecovery(vendor, new ChatCompletionsCompatibleProvider({
     id: model,
     model,
     baseUrl: compatBaseUrl,
@@ -1774,7 +1789,20 @@ function buildProvider(
       ...(options.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
       ...(options.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}),
     ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}), ...(gitlabApiKeyFetch !== undefined ? { fetch: gitlabApiKeyFetch } : {})
-  }));
+  })));
+  function withLocalContextWindow(provider: ModelProvider): ModelProvider {
+    if (vendor !== "ollama") return provider;
+    const apiKey = credential.secret.reveal();
+    const { totalTimeoutMs, firstByteTimeoutMs, streamIdleTimeoutMs, fetch: fetchImpl } = options;
+    return withOllamaContextWindow(provider, {
+      model, baseUrl: compatBaseUrl,
+      ...(apiKey !== "local" ? { apiKey } : {}),
+      ...(totalTimeoutMs !== undefined ? { totalTimeoutMs } : {}),
+      ...(firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs } : {}),
+      ...(streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs } : {}),
+      ...(fetchImpl !== undefined ? { fetch: fetchImpl } : {})
+    });
+  }
 }
 
 export { DEFAULT_MODELS, API_KEY_ENV };
@@ -1790,3 +1818,6 @@ import {
   resolveGoogleAdcCredential
 } from "./vertex-adc.js";
 import { createGitLabOAuthFetch } from "./gitlab-token-exchange.js";
+// A local server answers with a model it has, and Ollama with a window the chat fits in.
+import { installedLocalDefaultModel } from "./local-server-probe.js";
+import { withOllamaContextWindow } from "./ollama-context.js";

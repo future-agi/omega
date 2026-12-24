@@ -319,7 +319,7 @@ describe("omega doctor in an omega init project (RC walk R8)", () => {
       writeSpec("echo");
       const { out } = await run([], { ANTHROPIC_API_KEY: "sk-ant-doctor-fixture-only-0000" });
       expect(out.split("\n")).toContain(
-        "    ✓ AI connection · key found: anthropic (API-key env var, not stored), not checked with anthropic. Check it: omega provider check anthropic/claude-opus-5-5 --live"
+        "    ✓ AI connection · key found: anthropic (API-key env var, not stored), not checked with anthropic. Check it: omega provider check anthropic/claude-opus-5-6 --live"
       );
       expect(out).not.toContain("echo model needs none");
     });

@@ -62,7 +62,7 @@ then redactMemoryOperations: content in []
 
 <details><summary>Source</summary>
 
-`MemoryStoreMutationOptions.redactContent`: `packages/memory/src/stores/memory.ts:229-248`. The delete entry: `packages/memory/src/stores/memory.ts:3715-3721`. The redaction transform: `packages/memory/src/stores/memory.ts:3100-3125`. The digest: `packages/memory/src/stores/memory-store-guards.ts:120-136`. The SQLite store's delete and scrub: `packages/core/src/sqlite.ts:420-486`.
+`MemoryStoreMutationOptions.redactContent`: `packages/memory/src/stores/memory.ts:229-248`. The delete entry: `packages/memory/src/stores/memory.ts:3743-3749`. The redaction transform: `packages/memory/src/stores/memory.ts:3128-3153`. The digest: `packages/memory/src/stores/memory-store-guards.ts:120-136`. The SQLite store's delete and scrub: `packages/core/src/sqlite.ts:420-486`.
 
 </details>
 
@@ -320,6 +320,6 @@ Keep personal data you may have to erase out of the event log, and delete or re-
 
 <details><summary>Source</summary>
 
-The restore entry: `packages/memory/src/stores/memory.ts:3935-3940`. The event log keeps the original line: `packages/memory/src/mgmt/export.ts:1-11`. The event log's vector cache: `packages/memory/src/event-log/vector-store.ts:1-45`.
+The restore entry: `packages/memory/src/stores/memory.ts:3963-3968`. The event log keeps the original line: `packages/memory/src/mgmt/export.ts:1-11`. The event log's vector cache: `packages/memory/src/event-log/vector-store.ts:1-45`.
 
 </details>

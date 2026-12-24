@@ -2,7 +2,7 @@
  * 1-Command Zero-Friction Migrations (`omega migrate` / `/migrate`).
  *
  * Strictly read-only on all source competitor config files (Claude Code, OpenCode, Codex CLI,
- * Cursor, Windsurf, LangGraph, CrewAI, Mem0, Composio). All target writes are atomic with a
+ * Cursor, Windsurf, Gemini CLI, Claude Desktop, VS Code, LangGraph, CrewAI, Mem0, Composio). All target writes are atomic with a
  * timestamped backup under `.omega/backups/` for 1-click rollback.
  */
 
@@ -12,6 +12,9 @@ export type MigrationSourceId =
   | "codex"
   | "cursor"
   | "windsurf"
+  | "gemini-cli"
+  | "claude-desktop"
+  | "vscode"
   | "langgraph"
   | "crewai"
   | "mem0"
@@ -23,6 +26,9 @@ export const ALL_MIGRATION_SOURCES: readonly MigrationSourceId[] = [
   "codex",
   "cursor",
   "windsurf",
+  "gemini-cli",
+  "claude-desktop",
+  "vscode",
   "langgraph",
   "crewai",
   "mem0",
@@ -30,6 +36,8 @@ export const ALL_MIGRATION_SOURCES: readonly MigrationSourceId[] = [
 ] as const;
 
 export interface DetectedInstruction {
+  /** The person's own, from another tool's folder in their home. It never goes into a file of the project that git sees. */
+  readonly own?: true;
   readonly sourceId: MigrationSourceId;
   readonly sourcePath: string;
   readonly displayPath: string;
@@ -44,13 +52,16 @@ export interface DetectedMcpServer {
   readonly sourcePath: string;
   readonly name: string;
   readonly transport: "stdio" | "http" | "sse";
+  /** The program only. Its arguments can hold a key, so they go to the person's own settings and nowhere else. */
   readonly command?: string;
-  readonly args?: readonly string[];
+  /** Scheme, host and port only, for the same reason. */
   readonly url?: string;
   /** Env var keys only (or `${VAR}` placeholders). Secret values are NEVER echoed or stored raw. */
   readonly envKeys: readonly string[];
   /** Masked env map suitable for `.omega/mcp.json` (`${ENV_VAR}` references, never raw literals). */
   readonly safeEnv: Readonly<Record<string, string>>;
+  /** True when a file in the open folder names it, not the person's own settings. */
+  readonly fromFolder?: boolean;
 }
 
 export interface DetectedRuleOrHook {
@@ -101,6 +112,8 @@ export interface MigrationDetectionReport {
   readonly totalRulesAndHooks: number;
   readonly totalProviderPrefs: number;
   readonly totalFrameworkConfigs: number;
+  /** Settings files that are there but could not be read, each with where it is broken. */
+  readonly warnings: readonly string[];
 }
 
 export interface MigrationMappingRow {
@@ -122,6 +135,7 @@ export interface MigrationPlan {
   readonly rulesAndHooks: readonly DetectedRuleOrHook[];
   readonly providerPref?: DetectedProviderPref;
   readonly frameworkConfigs: readonly DetectedFrameworkConfig[];
+  readonly warnings?: readonly string[];
 }
 
 export interface MigrationBackupFileEntry {

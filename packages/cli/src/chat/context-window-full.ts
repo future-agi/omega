@@ -4,9 +4,13 @@
  * The chat screens say so in fixed text; the provider's text is never repeated.
  */
 
-/** The one thing the person can do about it, for a chat that is still open. */
+/** What helps in a chat that is still open. A shorter message does not: the refused one stays in the chat and is sent again. */
 export const CONTEXT_WINDOW_FULL_FIX =
-  "Type /compact to shorten the chat, send a shorter message, or type /new to start a fresh chat.";
+  "Type /compact to shorten a long chat, /rewind to take back a message that is too long, or /new to start a fresh chat.";
+
+/** Why a typed `/compact` folded nothing when even the summary request was too long. */
+export const COMPACT_CHAT_TOO_LONG =
+  "the chat is too long for the model to summarize in one request — /new starts a fresh chat";
 
 const OVERFLOW_TEXT: readonly RegExp[] = [
   /^(?:[A-Za-z]*Error: )?Model request to \S+ is too large: /u,

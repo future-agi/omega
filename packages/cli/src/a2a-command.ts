@@ -1416,7 +1416,7 @@ function stringArrayField(value: Record<string, JsonValue>, key: string): string
 }
 
 async function readJsonFile(filePath: string): Promise<unknown> {
-  return JSON.parse(await readFile(filePath, "utf8")) as unknown;
+  return readJsonInput(filePath, "omega a2a");
 }
 
 async function writeJsonFile(outputPath: string, value: unknown): Promise<void> {
@@ -1712,3 +1712,6 @@ async function writeJsonText(outputPath: string, content: string): Promise<void>
     throw error;
   }
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonInput } from "./run-spec-file.js";

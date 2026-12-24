@@ -4,7 +4,7 @@
 // so two entries that set the same variable to different values cannot both have it: the later entry gets
 // an `env_conflict` load error instead of silently running with the other's value.
 
-import { readFileSync, realpathSync } from "node:fs";
+import { realpathSync } from "node:fs";
 import path from "node:path";
 import { studioProjectEnvNameProblem, type StudioManifestEnv } from "@omega/studio-protocol";
 import { StudioEntryLoadFailure } from "./kinds/kind.js";
@@ -31,7 +31,7 @@ export function parseDotenv(text: string): Record<string, string> {
 export function readManifestEnv(env: StudioManifestEnv, baseDir: string): Record<string, string> {
   if (typeof env !== "string") return { ...env };
   const file = path.resolve(baseDir, env);
-  try { return parseDotenv(readFileSync(file, "utf8")); }
+  try { return parseDotenv(readProjectText(file)); }
   catch (error) {
     const reason = (error as NodeJS.ErrnoException).code === "ENOENT" ? "does not exist" : "could not be read";
     throw new StudioEntryLoadFailure("env_unreadable", `The env file ${env} ${reason}.`, "Create it, or remove `env` from omega.studio.json.");
@@ -138,3 +138,6 @@ export class StudioEnvironment {
     return [...this.declared];
   }
 }
+
+// Imported last (imports are hoisted) so the cited line numbers above are unchanged.
+import { readProjectText } from "./project-text.js";

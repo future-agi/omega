@@ -21,6 +21,33 @@ async function server(body: string): Promise<{ command: string; args: string[] }
 }
 const HANDSHAKE = `if (m.method === "initialize") return init(m.id); if (m.id === undefined) return;`;
 
+describe("McpStdioClient through a Windows .cmd shim", () => {
+  // npx/npm are .cmd shims (under C:\Program Files\nodejs on a stock install) that only cmd.exe runs.
+  // This shim lives in a directory with a space and re-passes its arguments with %*, as npm's shims do.
+  it.runIf(process.platform === "win32")(
+    "starts a shim whose path has a space and passes every argument through verbatim",
+    async () => {
+      const dir = await mkdtemp(path.join(tmpdir(), "omega mcp shim "));
+      await writeFile(
+        path.join(dir, "server.cjs"),
+        `${PRELUDE}\nrl.on("line", (line) => { const m = JSON.parse(line); ${HANDSHAKE} if (m.method === "tools/call") send({ id: m.id, result: { content: [{ type: "text", text: JSON.stringify(process.argv.slice(2)) }] } }); });`,
+        "utf8",
+      );
+      const shim = path.join(dir, "run server.cmd");
+      await writeFile(shim, `@"${process.execPath}" "%~dp0server.cjs" %*\r\n`, "utf8");
+      const args = ["a b", "x&y|z", "%PATH%", 'say "hi"', "C:\\dir\\", "^!(1)", ""];
+      const client = new McpStdioClient({ command: shim, args, requestTimeoutMs: 10_000 });
+      try {
+        const result = await client.callTool("argv", {});
+        expect(JSON.parse((result.content[0] as { text: string }).text)).toEqual(args);
+      } finally {
+        await client.close();
+      }
+    },
+    20_000,
+  );
+});
+
 describe("McpStdioClient failure modes", () => {
   it("rejects when the command does not exist, rather than hanging", async () => {
     const client = new McpStdioClient({ command: "/nonexistent/omega-mcp-server", requestTimeoutMs: 1_000 });
@@ -106,6 +133,24 @@ describe("McpStdioClient failure modes", () => {
       }
     } finally {
       delete process.env.OMEGA_DEEP_SECRET;
+    }
+  });
+
+  it("gives the server the Windows profile and program folders, which npx and browser servers need", async () => {
+    const keys = ["USERPROFILE", "APPDATA", "LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)"];
+    const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+    const target = await server(`${HANDSHAKE} if (m.method === "tools/call") send({ id: m.id, result: { content: [{ type: "text", text: JSON.stringify(${JSON.stringify(keys)}.map((key) => process.env[key] || null)) }] } });`);
+    for (const key of keys) process.env[key] = `value of ${key}`;
+    const client = new McpStdioClient({ ...target, requestTimeoutMs: 10_000 });
+    try {
+      const result = await client.callTool("env", {});
+      expect(JSON.parse((result.content as Array<{ text: string }>)[0]!.text)).toEqual(keys.map((key) => `value of ${key}`));
+    } finally {
+      for (const key of keys) {
+        if (previous[key] === undefined) delete process.env[key];
+        else process.env[key] = previous[key];
+      }
+      await client.close();
     }
   });
 

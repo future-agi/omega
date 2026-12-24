@@ -24,16 +24,16 @@
       "packages/cli/src/strict-flag-tables.ts:40-59": [{ "text": "/** `omega memory list` (memory-command.ts `memoryList` and the store, scope, kind, tag and tenancy readers it calls). */", "sha": "2f006beeffbf" }],
       "packages/memory/src/memory-quarantine.ts:79-84": [{ "text": "export function isQuarantinedMemoryRecord(record: Pick<MemoryRecord, \"metadata\">): boolean {", "sha": "55cf22022e82" }],
       "packages/memory/src/memory-supersession.ts:81-100": [{ "text": "export function memorySupersessionMarks(records: readonly MemoryRecord[]): Map<string, MemorySupersessionMark> {", "sha": "e5f0858cd9ae" }],
-      "packages/memory/src/stores/memory.ts:10920-10924": [{ "text": "}", "sha": "327b59c3d58a" }],
-      "packages/memory/src/stores/memory.ts:13956-13970": [{ "text": "risk,", "sha": "17e4fb15d273" }],
-      "packages/memory/src/stores/memory.ts:14107-14109": [{ "text": "tags: [...block.tags],", "sha": "e7bce5e6d906" }],
-      "packages/memory/src/stores/memory.ts:1657-1699": [{ "text": "export interface MemoryConflictPolicyReviewOptions {", "sha": "29497f34e194" }],
-      "packages/memory/src/stores/memory.ts:2037-2084": [{ "text": "export interface MemoryConsolidationOptions {", "sha": "b4eab2066fe9" }],
-      "packages/memory/src/stores/memory.ts:2160-2457": [{ "text": "/**", "sha": "bd4eafca39eb" }],
-      "packages/memory/src/stores/memory.ts:2502-2690": [{ "text": "/**", "sha": "d179f6dff6f8" }],
-      "packages/memory/src/stores/memory.ts:2869-2874": [{ "text": "/**", "sha": "b3f0953f5759" }],
-      "packages/memory/src/stores/memory.ts:4817-4834": [{ "text": "async project(options: MemoryProjectionOptions = {}): Promise<MemoryProjection> {", "sha": "919e88cc45ae" }],
-      "packages/memory/src/stores/memory.ts:6816-7053": [{ "text": "};", "sha": "f8363e29cae2" }]
+      "packages/memory/src/stores/memory.ts:10948-10952": [{ "text": "}", "sha": "327b59c3d58a" }],
+      "packages/memory/src/stores/memory.ts:13984-13998": [{ "text": "risk,", "sha": "17e4fb15d273" }],
+      "packages/memory/src/stores/memory.ts:14135-14137": [{ "text": "tags: [...block.tags],", "sha": "e7bce5e6d906" }],
+      "packages/memory/src/stores/memory.ts:1685-1727": [{ "text": "export interface MemoryConflictPolicyReviewOptions {", "sha": "29497f34e194" }],
+      "packages/memory/src/stores/memory.ts:2065-2112": [{ "text": "export interface MemoryConsolidationOptions {", "sha": "b4eab2066fe9" }],
+      "packages/memory/src/stores/memory.ts:2188-2485": [{ "text": "/**", "sha": "bd4eafca39eb" }],
+      "packages/memory/src/stores/memory.ts:2530-2718": [{ "text": "/**", "sha": "d179f6dff6f8" }],
+      "packages/memory/src/stores/memory.ts:2897-2902": [{ "text": "/**", "sha": "b3f0953f5759" }],
+      "packages/memory/src/stores/memory.ts:4845-4862": [{ "text": "async project(options: MemoryProjectionOptions = {}): Promise<MemoryProjection> {", "sha": "919e88cc45ae" }],
+      "packages/memory/src/stores/memory.ts:6844-7081": [{ "text": "};", "sha": "f8363e29cae2" }]
     }
   }
 }

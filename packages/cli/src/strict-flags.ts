@@ -1,7 +1,7 @@
 /**
  * STRICT FLAG PARSING FOR A COMMAND THAT READS ITS FLAGS BY LITERAL LOOKUP.
  *
- * Most `omega` commands read flags with `valueAfter(args, "--x")` and `hasFlag(args, "--x")`, so a flag
+ * Most `omega` commands read flags with `valueAfter(args, flag)` and `hasFlag(args, flag)`, so a flag
  * the command does not read is dropped without a word, and so is the `--flag=value` spelling (the
  * lookup searches for the bare `--flag` token). On a gate that is the worst failure: `omega run --spec S
  * --polcy release` and `omega run --spec S --policy=release` both ran the stub scaffold the release

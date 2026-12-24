@@ -16,7 +16,7 @@
  * option, and the next save writes it sealed. `encryption: false` opts out and reads and writes clear text.
  */
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { link, mkdir, open, rename, rm, stat } from "node:fs/promises";
+import { link, mkdir, open, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { refuseLinkedDocument, resolveStoreTarget, syncDirectory, writeSynced } from "../memory-file-durability.js";
 
@@ -286,8 +286,8 @@ export class MemoryFileCipher {
   }
 
   private key(create: boolean): Promise<Buffer> {
-    // A failure is not cached: a keyfile restored later is picked up by the next call.
-    this.resolved ??= this.resolveKey(create).then((key) => (this.keyBuffer = key), (error: unknown) => { this.resolved = undefined; throw error; }); // the resolved key is kept for the sidecar seal
+    // A failure is not cached: a keyfile restored later is picked up by the next call. Calls share one lookup, but one that may create the key does not take over the "missing" of a running one that may not.
+    if (this.resolved === undefined || (create && !this.resolvedMayCreate)) this.resolved = this.lookUpKey(create, this.resolved); // the resolved key is kept for the sidecar seal
     return this.resolved;
   }
 
@@ -347,7 +347,8 @@ export class MemoryFileCipher {
   /**
    * Publish `keyFile` whole: write a temp file beside it (mode 0600), force its bytes to stable storage, link it
    * into place (exclusive: EEXIST when another writer won), then force the directory entry. A reader sees no
-   * keyfile or a complete one, and a failed write leaves no keyfile behind.
+   * keyfile or a complete one, and a failed write leaves no keyfile behind. (Without hard links a reader can meet
+   * the key half written: that refuses its one read and never replaces a key.)
    */
   private async writeKeyFileDurably(keyFile: string, key: Buffer): Promise<void> {
     const temp = `${keyFile}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
@@ -358,13 +359,15 @@ export class MemoryFileCipher {
         await link(temp, keyFile);
       } catch (error) {
         const code = (error as NodeJS.ErrnoException).code;
-        if (code !== "EPERM" && code !== "ENOSYS" && code !== "ENOTSUP" && code !== "EOPNOTSUPP") throw error;
-        // A filesystem without hard links: rename, after checking the name is still free.
-        if (await exists(keyFile)) throw Object.assign(new Error("EEXIST: key file exists"), { code: "EEXIST" });
-        await rename(temp, keyFile);
+        if (code !== "EACCES" && code !== "EPERM" && code !== "ENOSYS" && code !== "ENOTSUP" && code !== "EOPNOTSUPP") throw error;
+        // No hard links here (Android answers EACCES): write the key file itself, created exclusively, so another writer's key is never replaced.
+        await writeSynced(keyFile, `${key.toString("base64")}\n`).catch(async (failure: NodeJS.ErrnoException) => {
+          if (failure.code !== "EEXIST") await rm(keyFile, { force: true });
+          throw failure;
+        });
       }
     } finally {
-      await rm(temp, { force: true });
+      await onceFileIsFree(() => rm(temp, { force: true }));
       releaseStoreTemp(temp);
     }
     await syncDirectory(path.dirname(keyFile));
@@ -384,6 +387,24 @@ export class MemoryFileCipher {
    */
   async readyKey(create: boolean): Promise<Buffer> {
     return await this.key(create);
+  }
+
+  /** Whether {@link resolved} may create the key. */
+  private resolvedMayCreate = false;
+
+  /** One lookup of the key, begun when `running` (one that may not create it) has failed, so there is never more than one that creates. */
+  private lookUpKey(create: boolean, running: Promise<Buffer> | undefined): Promise<Buffer> {
+    this.resolvedMayCreate = create;
+    // A key is on disk before any sealed byte. So when a file is sealed and its key was missing, another writer may have made both in between: look once more.
+    const look = (): Promise<Buffer> => this.resolveKey(create).catch((error: unknown) => {
+      if (create && error instanceof MemoryFileKeyError && error.code === "key_missing") return this.resolveKey(create);
+      throw error;
+    });
+    const lookup: Promise<Buffer> = (running === undefined ? look() : running.catch(look)).then(
+      (key) => (this.keyBuffer = key),
+      (error: unknown) => { if (this.resolved === lookup) this.resolved = undefined; throw error; }
+    );
+    return lookup;
   }
 }
 
@@ -535,7 +556,7 @@ export function openMemoryTombstoneSidecar(key: Buffer, documentPath: string, ra
 }
 
 // ---- R6-F-D: the keyfile temp is held while its writer lives ----
-import { holdStoreTemp, releaseStoreTemp } from "../store-file-write.js";
+import { holdStoreTemp, releaseStoreTemp } from "../store-file-write.js"; import { onceFileIsFree } from "../windows-open-file.js";
 
 // ---- R6 R5-P3-a: the default key file is opened without following a link ----
 import { readStoreFileDescriptor } from "../store-file-read.js"; import { readStoreDocumentNoFollow } from "../memory-file-durability.js"; // R6 P1-1: the document read refuses a second hard link
@@ -547,7 +568,7 @@ import { readStoreFileDescriptor } from "../store-file-read.js"; import { readSt
  * `fstat`. A configured `keyFile` is opened as named.
  */
 async function readKeyFileNoFollow(keyFile: string): Promise<string> {
-  const { bytes, stats } = await readStoreFileDescriptor(keyFile, { allowHardlink: false });
+  const { bytes, stats } = await readStoreFileDescriptor(keyFile, { allowHardlink: false }).catch((refusal: unknown) => readKeyFileBeingPublished(keyFile, refusal));
   if (typeof process.getuid === "function" && process.platform !== "win32") refuseSharedKeyFile(keyFile, stats);
   return bytes.toString("utf8");
 }
@@ -567,4 +588,25 @@ const CONFIGURED_KEY_READ_FLAGS = fsConstants.O_RDONLY | fsConstants.O_NONBLOCK;
 function refuseConfiguredKeyFile(stats: { isFile(): boolean; readonly nlink: number }): void {
   if (!stats.isFile()) throw new StoreFileRefusedError("target_is_not_a_file", "read");
   if (stats.nlink > 1) throw new StoreFileRefusedError("target_is_hardlinked", "read");
+}
+
+// ---- A key file that another writer is putting in place ----
+import { lstat, readdir } from "node:fs/promises";
+
+/**
+ * `writeKeyFileDurably` links a whole temp to the key's name and then removes the temp, so for a moment (for good, when the process ends there) the key
+ * has a second name. That one name is accepted: `<key file>.<pid>.<12 hex digits>.tmp`, in the same directory, of the same file. Any other second name, or
+ * a third one, is refused as before.
+ */
+async function readKeyFileBeingPublished(keyFile: string, refusal: unknown): Promise<Awaited<ReturnType<typeof readStoreFileDescriptor>>> {
+  if (!(refusal instanceof StoreFileRefusedError) || refusal.reason !== "target_is_hardlinked") throw refusal;
+  const read = await readStoreFileDescriptor(keyFile, { allowHardlink: true }), { dev, ino, nlink } = read.stats;
+  if (nlink === 1) return read; // the temp is gone
+  const directory = path.dirname(keyFile), name = path.basename(keyFile);
+  for (const entry of nlink === 2 ? await readdir(directory) : []) {
+    if (!entry.startsWith(name) || !/^\.\d+\.[0-9a-f]{12}\.tmp$/.test(entry.slice(name.length))) continue;
+    const temp = await lstat(path.join(directory, entry)).catch(() => undefined);
+    if (temp?.isFile() === true && temp.dev === dev && temp.ino === ino) return read;
+  }
+  return await readStoreFileDescriptor(keyFile, { allowHardlink: false }); // removed while this looked, or refused
 }

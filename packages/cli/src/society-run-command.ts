@@ -29,6 +29,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { DockerSandbox, LocalSandbox, OMEGA_FAN_OUT_MAX_CONCURRENCY, resolveSocietyFanOutConcurrency, type ModelProvider, type Sandbox } from "@omega/core";
 import { parseMaxOutputTokens, withMaxOutputTokens } from "./cli-model-providers.js";
+import { wrapEachDefault } from "./chat/previous-default-model.js";
 import type { SocietyEvent, SocietyTree } from "./society/contract.js";
 import type { ExecutionVerdict, RunnableLang } from "./society/execution-verifier.js";
 import { societyWorkingNotesFinalAnswer } from "./society/final-answer.js";
@@ -111,14 +112,17 @@ export async function resolveSocietyModel(
   workspace: string = process.cwd()
 ): Promise<SocietyModelResolution> {
   if (spec === undefined) {
-    const [{ resolveChatBackend }, { augmentArgsWithConfig, loadChatConfig }] = await Promise.all([
+    const [{ resolveChatBackend }, { augmentArgsWithConfig, loadChatConfig }, { storedChatChoice }] = await Promise.all([
       import("./chat/backend-resolution.js"),
-      import("./chat/config.js")
+      import("./chat/config.js"),
+      import("./chat/unnamed-model.js")
     ]);
     // As omega chat with no flags (chat/startup-runtime.ts): the saved config becomes its --backend/--model. Read
     // only: unlike the chat's startup load, this never migrates the project config file.
     const config = loadChatConfig(workspace, env);
-    const chat = await resolveChatBackend({ env }, augmentArgsWithConfig([], config), { config });
+    const saved = augmentArgsWithConfig([], config);
+    const choice = await storedChatChoice(saved, env);
+    const chat = await resolveChatBackend({ env }, choice === undefined ? saved : [...saved, "--backend", choice.vendor], { config });
     if (!chat.ok) return { ok: false, message: chat.message };
     if (chat.keylessFallback === true) return { ok: false, message: NO_MODEL };
     const { wrapCliModelRetry } = await import("./backend-provider.js");
@@ -295,7 +299,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     ? createSocietyRunBudget({ ...(tokenBudget !== undefined ? { tokens: tokenBudget } : {}),
       ...(costBudgetUsd !== undefined ? { costUsd: costBudgetUsd } : {}) }, modelId)
     : undefined;
-  const capped = cap.tokens !== undefined ? withMaxOutputTokens(model.provider, cap.tokens) : model.provider;
+  const capped = cap.tokens !== undefined ? wrapEachDefault(model.provider, (each) => withMaxOutputTokens(each, cap.tokens!)) : model.provider;
   const provider = budget?.wrap(capped) ?? capped;
 
   let rootRollup: string | undefined;

@@ -1,4 +1,4 @@
-import { mkdir, open, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, rename, stat, writeFile } from "node:fs/promises"; import { onceFileIsFree } from "./windows-open-file.js";
 import path from "node:path";
 import { withFileStoreLock } from "./file-store-lock.js";
 import type { TraceEvent } from "./types.js";
@@ -136,7 +136,7 @@ export class FileTraceSink implements TraceStore {
     const tmpPath = `${this.filePath}.${process.pid}.tmp`;
     const content = `[\n${this.events.map((item) => JSON.stringify(item)).join(",\n")}${ARRAY_CLOSE}`;
     await writeFile(tmpPath, content, "utf8");
-    await rename(tmpPath, this.filePath);
+    await onceFileIsFree(() => rename(tmpPath, this.filePath)); // under the lock; on Windows a reader holds the file for a moment
     this.writtenBytes = Buffer.byteLength(content, "utf8");
   }
 

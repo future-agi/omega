@@ -627,8 +627,10 @@ describe("evalErrorSummaryLines masks the key it sent", () => {
     expect(lines.filter((line) => line.startsWith("Error: "))).toEqual(["Error: refused [redacted] (2 of 2 cases)"]);
   });
 
-  it("with no key given, keeps today's line", () => {
-    expect(evalErrorSummaryLines(suite(["Model provider omega-gateway failed: 500 busy"]))).toEqual(["", "Error: Model provider omega-gateway failed: 500 busy (1 of 1 cases)"]);
+  it("says a provider's failure as its cause and next step, or as it came when a Fix line follows", () => {
+    const failed = suite(["Model provider omega-gateway failed: 500 busy"]);
+    expect(evalErrorSummaryLines(failed)).toEqual(["", "Error: The model provider had an error of its own (500). Wait a minute, then run again. If it stays, choose another model. (1 of 1 cases)"]);
+    expect(evalErrorSummaryLines(failed, undefined, false)).toEqual(["", "Error: Model provider omega-gateway failed: 500 busy (1 of 1 cases)"]);
   });
 });
 

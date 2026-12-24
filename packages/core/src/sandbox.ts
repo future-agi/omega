@@ -66,7 +66,7 @@ import {
   realpathSync,
   type BigIntStats,
   type Dirent,
-  type Stats
+  type Stats, existsSync
 } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import {
@@ -1752,7 +1752,7 @@ export class LocalSandbox implements Sandbox {
       return { line, approved: false };
     }
     const refuse = (outcome: string): Error =>
-      new Error(`Sandbox command-approval ${outcome} (risk ${approval.riskLevel}): ${line} — ${approval.reasons.join("; ")}`);
+      new Error(`Sandbox command-approval ${outcome} (risk ${approval.riskLevel}): ${line} — ${approval.reasons.join("; ")}${outcome === "requires_approval" ? riskLimitWayOut(approval, (autoApproveMaxRisk) => gradeSandboxCommandApproval({ command: line, ...(stdin !== undefined ? { stdin } : {}), policy: { ...this.commandApproval, autoApproveMaxRisk } })) : ""}`);
     const own = approval.decision === "denied" ? undefined : ownField(this.policy, "commandApprover");
     if (approval.decision === "denied" || (own === undefined && !commandApprovalAsksGate(this.policy))) {
       throw refuse(approval.decision);
@@ -6200,7 +6200,9 @@ function runSpawnedCommandImmediate(options: SpawnOptions): Promise<SandboxComma
     const detached = process.platform !== "win32";
     let child: ChildProcess;
     try {
-      child = spawn(options.command, options.args, {
+      const program: McpStdioSpawnPlan = detached ? options : windowsCommandSpawn(options.command, options.args, windowsSpawnHost(options.env));
+      child = spawn(program.command, program.args, {
+        ...(program.windowsVerbatimArguments === true ? { windowsVerbatimArguments: true } : {}),
         cwd: options.cwd,
         env: options.env,
         stdio: options.channel === undefined ? ["pipe", "pipe", "pipe"] : ["pipe", "pipe", "pipe", "pipe"],
@@ -6293,7 +6295,7 @@ function runSpawnedCommandImmediate(options: SpawnOptions): Promise<SandboxComma
       const result = {
         exitCode: cancelled ? 130 : 1,
         ...output,
-        stderr: output.stderr || (cancelled ? "Command cancelled." : error.message),
+        stderr: output.stderr || (cancelled ? "Command cancelled." : (detached ? undefined : windowsMissingCommandMessage(options.command, options.args, error, windowsSpawnHost(options.env))) ?? spawnFailureText(error, options)),
         timedOut,
         timeoutMs: options.timeoutMs,
         ...(cancelled ? { cancelled: true } : {}),
@@ -6471,6 +6473,10 @@ function terminateChild(pid: number | undefined, detached: boolean, signal: Node
       process.kill(-pid, signal);
       return;
     }
+    if (process.platform === "win32") {
+      killWindowsProcessTree(pid);
+      return;
+    }
     process.kill(pid, signal);
   } catch {
     // The process may already be gone; close/error handlers perform final resolution.
@@ -6626,14 +6632,14 @@ async function assertDockerCommandLineNotDenied(
     const own = ownField(policy, "commandApprover");
     const gated: { approval: OmegaWorkerCommandApproval; program?: string }[] = [];
     for (const [line, context] of graded) {
-      const approval = gradeSandboxCommandApproval({
+      const grade = (rules: OmegaWorkerCommandApprovalPolicy): OmegaWorkerCommandApproval => gradeSandboxCommandApproval({
         command: line,
         ...(context.program === undefined && stdin !== undefined ? { stdin } : {}),
-        policy: approvalPolicy
-      });
+        policy: rules
+      }), approval = grade(approvalPolicy);
       if (approval.decision === "allowed") continue;
       const refuse = (outcome: string): Error =>
-        new Error(`Sandbox command-approval ${outcome} (risk ${approval.riskLevel}): ${line} — ${approval.reasons.join("; ")}`);
+        new Error(`Sandbox command-approval ${outcome} (risk ${approval.riskLevel}): ${line} — ${approval.reasons.join("; ")}${outcome === "requires_approval" ? riskLimitWayOut(approval, (autoApproveMaxRisk) => grade({ ...approvalPolicy, autoApproveMaxRisk })) : ""}`);
       if (approval.decision === "denied" || (own === undefined && !commandApprovalAsksGate(policy))) throw refuse(approval.decision);
       if (own === undefined) { gated.push({ approval, ...(context.program !== undefined ? { program: line } : {}) }); continue; } // the run's gate is asked once for the line, below
       if (!ask) continue; // inspectCommand reports a line the approver would decide as runnable, as LocalSandbox does
@@ -7308,7 +7314,7 @@ async function canonicalizeFromNearestExistingAncestor(resolved: string, mustExi
 
 function relativeToRoot(root: string, resolved: string): string {
   const relative = path.relative(root, resolved);
-  return relative === "" ? "." : relative;
+  return relative === "" ? "." : relative.split(path.sep).join("/");
 }
 
 /**
@@ -7606,6 +7612,8 @@ function settleOnExitAfterDrain(child: ChildProcess, settled: () => boolean, set
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import type { ChildProcess } from "node:child_process";
 import { SANDBOX_REAP_TOKEN_ENV, getSandboxReapToken, reapLocalSandboxCommandGroups, trackLocalSandboxCommandGroup } from "./sandbox-orphan-reap.js";
+import type { McpStdioSpawnPlan } from "./mcp-stdio-spawn.js";
+import { killWindowsProcessTree, windowsCommandSpawn, windowsMissingCommandMessage, windowsSpawnHost } from "./windows-command-spawn.js";
 
 // The spawn observer (background shell jobs and the run-end orphan reap). At the end so that no line above it moves (the docs cite this file by line number).
 /** A run command may carry a function under this symbol: the sandbox tells it what it started (the local process id, which is also its process group id, or the Docker container id). Observation only; it changes nothing about the command. */
@@ -7621,4 +7629,25 @@ function withSpawnObserverOf(original: SandboxRunCommand, copy: SandboxRunComman
 }
 function notifySandboxSpawn(command: SandboxRunCommand, spawn: SandboxSpawn): void {
   try { sandboxSpawnObservers.get(command)?.(spawn); } catch { /* an observer cannot change or fail the command */ }
+}
+
+/** A missing bash (Alpine has none) is named, with the next step, after Node's own text. ENOENT also means a missing cwd, which is left as it is. */
+function spawnFailureText(error: Error, options: { readonly command: string; readonly cwd: string }): string {
+  const missing = (error as NodeJS.ErrnoException).code === "ENOENT" && options.command === "bash" && process.platform !== "win32" && existsSync(options.cwd);
+  return missing ? `${error.message}: bash is not installed, and shell commands need it. Install it with the package manager of this system (Alpine: apk add bash), then try again.` : error.message;
+}
+
+/**
+ * The end of a refusal that only the risk limit causes, where nobody can be asked: what lets the line run. "" for any other refusal.
+ * `gradeAt` grades the same line under another limit: the limit is named only where the line runs with it. A `critical` line names the
+ * approver alone, since that limit would let every line run.
+ */
+function riskLimitWayOut(
+  approval: OmegaWorkerCommandApproval,
+  gradeAt: (autoApproveMaxRisk: OmegaWorkerCommandApproval["riskLevel"]) => OmegaWorkerCommandApproval
+): string {
+  const { decision, riskLevel, reasons } = approval;
+  if (decision !== "requires_approval" || !reasons.some((reason) => reason.startsWith(`risk ${riskLevel} exceeds auto-approve max `))) return "";
+  const limit = riskLevel !== "critical" && gradeAt(riskLevel).decision === "allowed" ? `set \`commandApproval.autoApproveMaxRisk\` to "${riskLevel}" or ` : "";
+  return `. To let it run, ${limit}approve it with a \`commandApprover\`; an \`allow\` rule does not lift this limit.`;
 }

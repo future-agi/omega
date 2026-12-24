@@ -52,6 +52,14 @@ export function defaultPromptCacheRetention(
   return context.billingSource === "caller" && managedDeploymentSignal(context.env) === undefined ? "24h" : "in_memory";
 }
 
+/**
+ * From GPT-6.2 on, OpenAI places top-level `instructions` after `input` and bills them uncached on every request; its
+ * prompt-caching guide (read 2026-12-23) says to send them as the first `developer` message instead.
+ */
+export function defaultCacheSystemInInput(baseUrl: string, model: string): boolean {
+  return baseUrl.replace(/\/+$/, "") === OPENAI_API_BASE_URL && /^gpt-(?:6\.(?:[2-9]|\d{2})|[7-9]|\d{2})/.test(model);
+}
+
 /** Whether a failed request's error text names the field, so the request may be sent once more without it. */
 export function errorNamesField(error: unknown, field: string, statuses: readonly number[]): boolean {
   if (!(error instanceof Error)) return false;
@@ -139,3 +147,35 @@ export class ResponsesChainTracker {
     return { fallback: reason };
   }
 }
+
+/** The `instructions` of a request whose system prompt is in `input`. */
+export const SYSTEM_IN_INPUT_INSTRUCTIONS = "Follow the developer instructions and complete the user request accurately.";
+
+type OptionsThatTouchTheInput = "conversation" | "prompt" | "truncation";
+
+/** Every other option of the Responses provider. A new one has to be put here, or above when the API keeps, adds to or cuts the input for it. */
+const OPTIONS_THAT_LEAVE_THE_INPUT_ALONE = {
+  id: true, model: true, baseUrl: true, apiKey: true, token: true, defaultHeaders: true, fetch: true,
+  timeoutMs: true, totalTimeoutMs: true, firstByteTimeoutMs: true, streamIdleTimeoutMs: true, requireStream: true,
+  store: true, background: true, backgroundPoll: true, metadata: true, safetyIdentifier: true, serviceTier: true,
+  limits: true, maxOutputTokens: true, honorsMaxOutputTokens: true, maxToolCalls: true,
+  supportsToolChoiceNone: true, supportsTemperature: true, supportsOriginalImageDetail: true,
+  parallelToolCalls: true, strictTools: true, allowedTools: true, toolSearch: true, hostedTools: true,
+  mcpServers: true, mcpApproval: true, mcpApprovalBridge: true, include: true, verbosity: true,
+  nativeStructuredOutput: true, nativeStructuredOutputDefault: true,
+  reasoningModel: true, reasoningEffort: true, reasoningSummary: true,
+  promptCacheRetention: true, defaultPromptCacheKey: true, keepsTurnHints: true, cacheSystemInInput: true
+} satisfies Record<Exclude<keyof StructuredResponsesOptions, OptionsThatTouchTheInput> | "nativeStructuredOutputDefault", true>;
+
+/**
+ * Whether a request carries the system prompt as the first message of `input` when `cacheSystemInInput` is not set: only
+ * for a model that bills `instructions` uncached, and only when each option set is known to leave the input alone. In a
+ * stored conversation or a chained response the prompt would stay for good, and truncation could cut it off.
+ */
+export function systemPromptGoesInInput(options: Readonly<Record<string, unknown>> & { readonly baseUrl: string; readonly model: string }): boolean {
+  return defaultCacheSystemInInput(options.baseUrl, options.model) && Object.entries(options).every(([name, value]) =>
+    value === undefined || Object.hasOwn(OPTIONS_THAT_LEAVE_THE_INPUT_ALONE, name) || (name === "truncation" && value === "disabled"));
+}
+
+// Imported last (imports are hoisted) so the line numbers above stay put.
+import type { StructuredResponsesOptions } from "./models.js";

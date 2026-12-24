@@ -255,7 +255,7 @@ describe("registry install: a history entry omega did not write is refused when 
 describe("npmRollbackLine on Windows", () => {
   it("leaves a plain Windows prefix bare and never single-quotes (cmd.exe has no single quotes)", () => {
     const entry = { packageName: "@omega/cli", version: "1.2.3", prefix: "C:\\Users\\dev\\AppData\\Roaming\\npm", recordedAt: 0 };
-    expect(npmRollbackLine(entry, "win32")).toBe("npm i -g --prefix C:\\Users\\dev\\AppData\\Roaming\\npm @omega/cli@1.2.3");
-    expect(npmRollbackLine({ ...entry, prefix: "C:\\Program Files\\npm" }, "win32")).toBe('npm i -g --prefix "C:\\Program Files\\npm" @omega/cli@1.2.3');
+    expect(npmRollbackLine(entry, "win32")).toBe("npm.cmd i -g --prefix C:\\Users\\dev\\AppData\\Roaming\\npm @omega/cli@1.2.3");
+    expect(npmRollbackLine({ ...entry, prefix: "C:\\Program Files\\npm" }, "win32")).toBe('npm.cmd i -g --prefix "C:\\Program Files\\npm" @omega/cli@1.2.3');
   });
 });

@@ -197,7 +197,7 @@ export async function delegatedWorkMailboxWorkerControlResponderProfile(
     return delegatedWorkMailboxWorkerControlResponderProfileFromValue(parsed, undefined);
   }
   const profilePath = path.isAbsolute(file!) ? file! : path.resolve(cwd, file!);
-  const parsed = JSON.parse(await readFile(profilePath, "utf8")) as unknown;
+  const parsed = await readJsonInput(profilePath, "omega delegated-work");
   if (!isJsonObject(parsed)) {
     throw new Error(`Worker control responder profile must contain a JSON object: ${profilePath}`);
   }
@@ -617,3 +617,6 @@ function uniqueStrings(values: readonly string[]): string[] {
 function sanitizeCliId(value: string): string {
   return value.trim().replace(/[^a-zA-Z0-9_-]+/g, "_").replace(/^_+|_+$/g, "") || "id";
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonInput } from "./run-spec-file.js";

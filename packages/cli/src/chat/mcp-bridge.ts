@@ -19,10 +19,11 @@ import {
   classifyMcpFailure,
   mcpFailureCatalogHintFor,
   mcpPlaceholderEnvKeys,
+  mcpPlaceholderSource,
   type McpFailureHintSurface,
   type McpFailureKind
 } from "./mcp-failure-hints.js";
-import { getMcpSecret, mcpSecretNames } from "./mcp-secrets.js";
+import { getMcpSecret, makeMcpHomePrivate, mcpSecretNames } from "./mcp-secrets.js";
 import { ownField } from "../own-fields.js";
 import {
   computeMcpSmartRoutingPlan,
@@ -426,9 +427,9 @@ async function bridgeChatMcpServer(
       }
     };
   }
-  try {
+  let opened: McpClient | undefined; try {
     options.supervisor?.observeAttempt(server.name);
-    const client: McpClient = io.mcpClientFactory?.(server) ?? createChatMcpClient(server, io.env ?? process.env);
+    const client: McpClient = opened = io.mcpClientFactory?.(server) ?? createChatMcpClient(server, io.env ?? process.env);
     openedClients.push(client);
     options.onClient?.(client);
     const imported = await importMcpToolsWithStartupBudget(
@@ -491,7 +492,7 @@ async function bridgeChatMcpServer(
         ...(server.command !== undefined ? { command: server.command } : {}),
         ...(serverUrl !== undefined ? { url: serverUrl } : {}),
         placeholderEnvKeys: mcpPlaceholderEnvKeys(server.env),
-        ...(server.authTokenEnv !== undefined ? { authTokenEnv: server.authTokenEnv } : {})
+        ...(server.authTokenEnv !== undefined ? { authTokenEnv: server.authTokenEnv } : {}), headerNames: Object.keys(server.headers ?? {})
       },
       raw,
       env,
@@ -500,9 +501,9 @@ async function bridgeChatMcpServer(
       options.hintSurface ?? "interactive",
       shown
     );
-    return {
+    const note = hint.note + await mcpServerSaid(opened); return {
       kind: "unavailable",
-      note: hint.note,
+      note,
       diagnostic: {
         name: server.name,
         transport,
@@ -510,7 +511,7 @@ async function bridgeChatMcpServer(
         status: "unavailable",
         toolCount: 0,
         toolNames: [],
-        note: hint.note,
+        note,
         error: detail,
         failure: hint.kind
       }
@@ -655,11 +656,11 @@ export function createChatMcpClient(server: ChatMcpServerConfig, env: NodeJS.Pro
   // shell-set `NOTION_TOKEN` reaches it only when named here. An empty placeholder (`{NOTION_TOKEN: ""}`) is filled
   // from the shell, then the in-chat secret store; one still unset is left out rather than sent as an empty value.
   const resolvedEnv = server.env ? resolvePlaceholderEnv(server.env, env, secretLookup) : undefined;
-  return new McpStdioClient({
-    command: server.command ?? "",
+  const words = mcpServerWords(resolvedEnv, server.args); return words.attach(new McpStdioClient({
+    command: server.command ?? "", stderr: words.stderr, requestTimeoutMs: CHAT_MCP_STDIO_REQUEST_TIMEOUT_MS,
     ...(server.args ? { args: server.args } : {}),
     ...(resolvedEnv && Object.keys(resolvedEnv).length > 0 ? { env: resolvedEnv } : {})
-  });
+  }));
 }
 
 /**
@@ -690,6 +691,7 @@ export function resolveMcpHttpAuthToken(
 ): string | undefined {
   const entry = currentMcpOAuthEntry(server, env);
   const binding = resolveMcpServerBinding(entry);
+  makeMcpHomePrivate(env);
   const oauthToken = getMcpBearerToken(server.name, env, binding);
   if (oauthToken !== undefined && oauthToken.length > 0) return oauthToken;
   let requiresReauth = entry.oauth !== undefined;
@@ -708,7 +710,7 @@ export function resolveMcpHttpAuthToken(
     throw new McpOAuthError("Unauthorized", 401);
   }
   if (!server.authTokenEnv) return undefined;
-  const fromEnv = env[server.authTokenEnv];
+  const fromEnv = toolServerVariable(env, server.authTokenEnv);
   if (fromEnv !== undefined) registerMcpEnvironmentValues({ [server.authTokenEnv]: fromEnv });
   if (fromEnv) return fromEnv;
   const fromStore = secretLookup(server.authTokenEnv);
@@ -717,8 +719,8 @@ export function resolveMcpHttpAuthToken(
 }
 
 /**
- * Resolve empty-string placeholder env entries (the connector catalog uses `""` to mean "the user supplies this via
- * their shell / a credential"): each is filled from `env`, then the in-chat secret store, and left out when neither
+ * Resolve placeholder env entries: an empty string (the connector catalog uses `""` to mean "the user supplies this via
+ * their shell / a credential") stands for the variable of the same name, `${NAME}` for the one it names. Each is filled from `env`, then the in-chat secret store, and left out when neither
  * has it, so it is never sent empty. A non-empty configured value is kept as-is. Never logs a value.
  */
 export function resolvePlaceholderEnv(
@@ -730,17 +732,18 @@ export function resolvePlaceholderEnv(
   registerMcpEnvironmentValues(configEnv);
   const out: Record<string, string> = {};
   for (const [key, value] of Object.entries(configEnv)) {
-    if (value !== "") {
+    const source = mcpPlaceholderSource(key, value);
+    if (source === undefined) {
       out[key] = value; // explicit config value wins
       continue;
     }
-    const fromEnv = env[key];
-    if (fromEnv !== undefined) registerMcpEnvironmentValues({ [key]: fromEnv });
+    const fromEnv = toolServerVariable(env, source);
+    if (fromEnv !== undefined) registerMcpEnvironmentValues({ [key]: fromEnv, [source]: fromEnv });
     if (fromEnv !== undefined && fromEnv !== "") {
       out[key] = fromEnv; // placeholder satisfied by the environment (the shell wins) → pass it through
       continue;
     }
-    const fromStore = secretLookup?.(key);
+    const fromStore = secretLookup?.(source);
     // Every returned secret-store value is a credential, whatever its name.
     if (fromStore !== undefined) registerMcpHeldValues([fromStore]);
     if (fromStore !== undefined && fromStore !== "") {
@@ -839,3 +842,13 @@ function heldMcpBearer(bearer: string): string {
   registerMcpHeldValues([bearer]);
   return bearer;
 }
+
+// Imports are hoisted; this one sits last so the lines above keep the numbers the docs cite.
+import { mcpServerSaid, mcpServerWords } from "./mcp-server-words.js";
+
+/**
+ * How long one request to a local server may take. Real tools (a browser step, a test run, a build) pass the client's
+ * 30-second default. Chat start still gives up after MCP_BRIDGE_STARTUP_BUDGET_MS and a test after its own wait.
+ */
+const CHAT_MCP_STDIO_REQUEST_TIMEOUT_MS = 120_000;
+import { toolServerVariable } from "./taken-env-keys.js"; // last, so the documented line numbers above stay

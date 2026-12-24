@@ -29,7 +29,7 @@ export async function terminalWorkerProfileFromArgs(args: readonly string[]): Pr
   if (profilePath === undefined) {
     return undefined;
   }
-  return parseOmegaTerminalWorkerProfile(JSON.parse(await readFile(profilePath, "utf8")) as unknown);
+  return parseOmegaTerminalWorkerProfile(await readJsonInput(profilePath, "omega code-worker"));
 }
 
 /**
@@ -267,3 +267,6 @@ function cleanJsonObject(value: Record<string, unknown>): JsonObject {
   }
   return output as JsonObject;
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonInput } from "./run-spec-file.js";

@@ -139,7 +139,7 @@ Three more prefixes speak the vendor's own API, not Chat Completions. watsonx.ai
 
 <details><summary>Source</summary>
 
-`MODEL_VENDOR_ROUTES` and `createProviderFromModel`: `packages/core/src/models.ts:6945-7123`. The `azure:` route: `packages/core/src/azure-openai-provider.ts:205-230`. The native-protocol prefixes, their variables and default roots (`NATIVE_PROTOCOL_VENDOR_INFO`): `packages/core/src/native-protocol-routes.ts:81-113`. The fallthrough to the models.dev catalog: `packages/core/src/models.ts:10031-10086`.
+`MODEL_VENDOR_ROUTES` and `createProviderFromModel`: `packages/core/src/models.ts:7006-7184`. The `azure:` route: `packages/core/src/azure-openai-provider.ts:205-230`. The native-protocol prefixes, their variables and default roots (`NATIVE_PROTOCOL_VENDOR_INFO`): `packages/core/src/native-protocol-routes.ts:81-113`. The fallthrough to the models.dev catalog: `packages/core/src/models.ts:10092-10147`.
 
 </details>
 
@@ -202,13 +202,14 @@ The built-in model registry holds capability facts about a few models, read from
 <!-- table: matrix -->
 | Model | Provider | Temperature | Tool calls | Reasoning | Images | Files | Audio | Video | `detail: original` | Context tokens | Output tokens | Price in / out |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `gpt-5.6-terra` | openai | no | yes | yes | yes | yes | no | no | yes | 1,050,000 | 128,000 | — |
+| `gpt-6-luna` | openai | no | yes | yes | yes | yes | no | no | yes | 1,050,000 | 128,000 | — |
 | `gpt-6-astra` | openai | no | yes | yes | yes | yes | no | no | yes | 1,050,000 | 128,000 | — |
 | `gpt-6-sol` | openai | no | yes | yes | yes | yes | no | no | yes | 1,050,000 | 128,000 | — |
-| `gpt-6-luna` | openai | no | yes | yes | yes | yes | no | no | yes | 1,050,000 | 128,000 | — |
+| `gpt-5.6-terra` | openai | no | yes | yes | yes | yes | no | no | yes | 1,050,000 | 128,000 | — |
 | `gpt-5.6-sol` | openai | no | yes | yes | yes | yes | no | no | yes | 1,050,000 | 128,000 | — |
 | `gpt-5.6-luna` | openai | no | yes | yes | yes | yes | no | no | yes | 1,050,000 | 128,000 | — |
 | `gpt-5.5` | openai | no | yes | yes | yes | yes | no | no | yes | 1,050,000 | 128,000 | — |
+| `gpt-6.2-sol` | openai | no | yes | yes | yes | yes | no | no | — | — | 128,000 | — |
 | `gpt-5.4` | openai | — | — | — | yes | — | — | — | yes | — | — | — |
 | `gpt-5.4-pro` | openai | — | — | — | yes | — | — | — | yes | — | — | — |
 | `gpt-5.5-pro` | openai | — | — | — | yes | — | — | — | yes | — | — | — |
@@ -223,7 +224,7 @@ A dash means the registry has no fact for that model, and a route treats it as u
 
 <details><summary>Source</summary>
 
-`BUILTIN_MODELS`: `packages/core/src/model-registry/builtin-models.ts:140-189`. The `openai:` route's lookup: `packages/core/src/model-registry/transport-flags.ts:82-89`. The native Vertex AI provider's limits: `packages/core/src/vertex-gemini-stream.ts:880-888`. An unknown capability behaves like an absent one: `packages/core/src/model-registry/transport-flags.ts:9-10`.
+`BUILTIN_MODELS`: `packages/core/src/model-registry/builtin-models.ts:140-191`. The `openai:` route's lookup: `packages/core/src/model-registry/transport-flags.ts:82-89`. The native Vertex AI provider's limits: `packages/core/src/vertex-gemini-stream.ts:880-888`. An unknown capability behaves like an absent one: `packages/core/src/model-registry/transport-flags.ts:9-10`.
 
 </details>
 
@@ -236,21 +237,21 @@ A dash means the registry has no fact for that model, and a route treats it as u
 <!-- table: matrix -->
 | Route | Provider | Wire | Endpoint | Credential | Key variable | Default model | `vendor:` prefix in code |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `anthropic/api` | Anthropic (Claude) | anthropic-messages | `https://api.anthropic.com` | api-key, oauth | `ANTHROPIC_API_KEY` | `claude-opus-5-5` | yes |
-| `openai/api` | OpenAI | responses | `https://api.openai.com/v1` | api-key | `OPENAI_API_KEY` | `gpt-4o` | yes |
-| `openai/codex` | OpenAI | responses | `https://chatgpt.com/backend-api/codex` | oauth | — | `gpt-5.6-terra` | no |
+| `anthropic/api` | Anthropic (Claude) | anthropic-messages | `https://api.anthropic.com` | api-key, oauth | `ANTHROPIC_API_KEY` | `claude-opus-5-6` | yes |
+| `openai/api` | OpenAI | responses | `https://api.openai.com/v1` | api-key | `OPENAI_API_KEY` | `gpt-6.2-sol` | yes |
+| `openai/codex` | OpenAI | responses | `https://chatgpt.com/backend-api/codex` | oauth | — | `gpt-6-luna` | no |
 | `google/vertex` | Google (Gemini) | vertex-gemini-stream | `https://{region}-aiplatform.googleapis.com` | service-account | — | `gemini-3.5-flash` | no |
 | `google/api` | Google (Gemini) | chat-completions | `https://generativelanguage.googleapis.com/v1beta/openai` | api-key, oauth | `GEMINI_API_KEY` | `gemini-3.5-flash-lite` | yes |
 | `azure/api` | Azure OpenAI / AI Services | chat-completions | `https://{resource}.openai.azure.com` | api-key, oauth | `AZURE_OPENAI_API_KEY` | `azure-deployment` | no |
 | `groq/api` | Groq | chat-completions | `https://api.groq.com/openai/v1` | api-key | `GROQ_API_KEY` | `openai/gpt-oss-120b` | yes |
 | `openrouter/api` | OpenRouter | chat-completions | `https://openrouter.ai/api/v1` | api-key, oauth | `OPENROUTER_API_KEY` | `openai/gpt-4o-mini` | yes |
-| `poe/api` | Poe | chat-completions | `https://api.poe.com/v1` | api-key, oauth | `POE_API_KEY` | `Claude-Sonnet-4.5` | yes |
+| `poe/api` | Poe | chat-completions | `https://api.poe.com/v1` | api-key, oauth | `POE_API_KEY` | `claude-sonnet-5.5` | yes |
 | `xai/api` | xAI (Grok) | chat-completions | `https://api.x.ai/v1` | api-key, oauth | `XAI_API_KEY` | `grok-4.3` | yes |
 | `deepseek/api` | DeepSeek | chat-completions | `https://api.deepseek.com/v1` | api-key | `DEEPSEEK_API_KEY` | `deepseek-flash` | yes |
 | `mistral/api` | Mistral | chat-completions | `https://api.mistral.ai/v1` | api-key | `MISTRAL_API_KEY` | `mistral-large-latest` | yes |
-| `qwen/api` | Qwen (Alibaba) | chat-completions | `https://dashscope-intl.aliyuncs.com/compatible-mode/v1` | api-key, oauth | `DASHSCOPE_API_KEY` | `qwen-max` | yes |
+| `qwen/api` | Qwen (Alibaba) | chat-completions | `https://dashscope-intl.aliyuncs.com/compatible-mode/v1` | api-key, oauth | `DASHSCOPE_API_KEY` | `qwen4-max` | yes |
 | `moonshot/api` | Moonshot (Kimi) | chat-completions | `https://api.moonshot.ai/v1` | api-key, oauth | `MOONSHOT_API_KEY` | `kimi-k3.1-pro` | yes |
-| `zai/api` | Z.AI (GLM) | chat-completions | `https://api.z.ai/api/paas/v4` | api-key | `ZAI_API_KEY` | `glm-4.6` | yes |
+| `zai/api` | Z.AI (GLM) | chat-completions | `https://api.z.ai/api/paas/v4` | api-key | `ZAI_API_KEY` | `glm-5.3-flashx` | yes |
 | `nvidia/api` | NVIDIA NIM | chat-completions | `https://integrate.api.nvidia.com/v1` | api-key | `NVIDIA_API_KEY` | `nvidia/nemotron-3-ultra-550b-a55b` | yes |
 | `together/api` | Together AI | chat-completions | `https://api.together.xyz/v1` | api-key | `TOGETHER_API_KEY` | `zai-org/GLM-5.3-Flash` | yes |
 | `fireworks/api` | Fireworks AI | chat-completions | `https://api.fireworks.ai/inference/v1` | api-key | `FIREWORKS_API_KEY` | `accounts/fireworks/models/glm-5p3-flash` | yes |
@@ -306,6 +307,8 @@ In its default `block` mode, a spend budget refuses a call to a paid model that 
 | `claude:claude-fable-5-1` | $10.00 | $50.00 |
 | `anthropic:claude-fable-5` | $10.00 | $50.00 |
 | `claude:claude-fable-5` | $10.00 | $50.00 |
+| `anthropic:claude-opus-5-6` | $4.00 | $20.00 |
+| `claude:claude-opus-5-6` | $4.00 | $20.00 |
 | `anthropic:claude-opus-5-5` | $4.00 | $20.00 |
 | `claude:claude-opus-5-5` | $4.00 | $20.00 |
 | `anthropic:claude-opus-5` | $5.00 | $25.00 |
@@ -336,6 +339,7 @@ In its default `block` mode, a spend budget refuses a call to a paid model that 
 | `claude:claude-haiku-4-5` | $1.00 | $5.00 |
 | `anthropic:claude-haiku-4-5-20251001` | $1.00 | $5.00 |
 | `claude:claude-haiku-4-5-20251001` | $1.00 | $5.00 |
+| `openai:gpt-6.2-sol` | $2.00 | $10.00 |
 | `openai:gpt-6.3-astra` | $8.00 | $40.00 |
 | `openai:gpt-6.2` | $3.00 | $18.00 |
 | `openai:gpt-6.2-astra` | $3.00 | $18.00 |
@@ -457,6 +461,7 @@ The rates in Omega's snapshot of the [models.dev](models-dev.md) catalog are not
 | `openrouter:google/gemini-3.5-flash` | $1.50 | $0.15 | $0.08333 | $9.00 | [OpenRouter](https://openrouter.ai/google/gemini-3.5-flash), read 2026-10-24 | yes |
 | `anthropic:claude-fable-5-1`, `claude:claude-fable-5-1` | $10.00 | $0.25 | $12.50 | $50.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
 | `anthropic:claude-fable-5`, `claude:claude-fable-5` | $10.00 | $1.00 | $12.50 | $50.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
+| `anthropic:claude-opus-5-6`, `claude:claude-opus-5-6` | $4.00 | $0.20 | $5.00 | $20.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing.md), read 2026-12-23 | yes |
 | `anthropic:claude-opus-5-5`, `claude:claude-opus-5-5` | $4.00 | $0.20 | $5.00 | $20.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
 | `anthropic:claude-opus-5`, `claude:claude-opus-5` | $5.00 | $0.50 | $6.25 | $25.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
 | `anthropic:claude-opus-4-8`, `claude:claude-opus-4-8` | $5.00 | $0.50 | $6.25 | $25.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
@@ -468,6 +473,7 @@ The rates in Omega's snapshot of the [models.dev](models-dev.md) catalog are not
 | `anthropic:claude-sonnet-4-5`, `claude:claude-sonnet-4-5`, `anthropic:claude-sonnet-4-5-20250929`, `claude:claude-sonnet-4-5-20250929` | $3.00 | $0.30 | $3.75 | $15.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
 | `anthropic:claude-sonnet-4-0`, `claude:claude-sonnet-4-0`, `anthropic:claude-sonnet-4-20250514`, `claude:claude-sonnet-4-20250514` | $3.00 | $0.30 | $3.75 | $15.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
 | `anthropic:claude-haiku-4-5`, `claude:claude-haiku-4-5`, `anthropic:claude-haiku-4-5-20251001`, `claude:claude-haiku-4-5-20251001` | $1.00 | $0.10 | $1.25 | $5.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
+| `openai:gpt-6.2-sol` | $2.00 | $0.10 | $2.50 | $10.00 | [OpenAI](https://developers.openai.com/api/docs/models/gpt-6.2-sol), read 2026-12-23 | yes |
 | `openai:gpt-6.3-astra` | $8.00 | $0.40 | $10.00 | $40.00 | [OpenAI](https://developers.openai.com/api/docs/models/gpt-6.3-astra), read 2026-12-15 | yes |
 | `openai:gpt-6.2`, `openai:gpt-6.2-astra` | $3.00 | $0.30 | — | $18.00 | [OpenAI](https://developers.openai.com/api/docs/pricing), read 2026-10-24 | yes |
 | `openai:gpt-5.4` | $2.50 | $0.25 | — | $15.00 | [OpenAI](https://developers.openai.com/api/docs/pricing), read 2026-10-24 | yes |
@@ -539,7 +545,7 @@ The list leaves out models whose price changes with the prompt's length (Gemini 
 
 <details><summary>Source</summary>
 
-`OMEGA_MODEL_LIST_PRICES`, with each row's page and date, and `modelListPrice`: `packages/core/src/model-list-prices.ts:105-260`, `packages/core/src/model-list-prices.ts:264-283`. The derived `openrouter:anthropic/` write rate: `packages/core/src/model-list-prices.ts:295-298`. The built-in prices derived from it: `packages/core/src/spend-budget.ts:107-127`. The saved copy of the pages and the test: `packages/core/src/model-list-prices.fixture.ts:1-21`, `packages/core/src/model-list-prices.test.ts:52-209`. How the chat prices a turn by its route's billing, and looks a provider up: `packages/cli/src/chat/turn-cost.ts:124-163`, `packages/cli/src/chat/turn-cost.ts:56-122`. The models.dev rates of the picker and of `omega os serve`: `packages/cli/src/chat/tui/model-catalog.ts:118-134`, `packages/cli/src/os-serve-provider.ts:191-204`.
+`OMEGA_MODEL_LIST_PRICES`, with each row's page and date, and `modelListPrice`: `packages/core/src/model-list-prices.ts:105-265`, `packages/core/src/model-list-prices.ts:269-288`. The derived `openrouter:anthropic/` write rate: `packages/core/src/model-list-prices.ts:300-303`. The built-in prices derived from it: `packages/core/src/spend-budget.ts:107-127`. The saved copy of the pages and the test: `packages/core/src/model-list-prices.fixture.ts:1-21`, `packages/core/src/model-list-prices.test.ts:52-209`. How the chat prices a turn by its route's billing, and looks a provider up: `packages/cli/src/chat/turn-cost.ts:144-185`, `packages/cli/src/chat/turn-cost.ts:56-142`. The models.dev rates of the picker and of `omega os serve`: `packages/cli/src/chat/tui/model-catalog.ts:118-134`, `packages/cli/src/os-serve-provider.ts:191-204`.
 
 </details>
 
@@ -558,7 +564,7 @@ These have no route in Omega today:
 
 <details><summary>Source</summary>
 
-The routes: `packages/core/src/models.ts:6945-6955`, `packages/core/src/models.ts:7169-7197`. The Chat Completions endpoint is `<baseUrl>/chat/completions` with no query: `packages/core/src/models.ts:1061-1063`. What each provider accepts: `packages/core/src/models.ts:1121-1122`, `packages/core/src/models.ts:1160`, `packages/core/src/models.ts:2347`, `packages/core/src/models.ts:4466`, `packages/core/src/vertex-gemini-stream.ts:209-210`. Cache markers: `packages/core/src/models.ts:5262-5271`, `packages/core/src/bedrock-converse.ts:145-157`, `packages/core/src/prompt-cache.ts:60-79`. The OpenRouter Anthropic default: `packages/core/src/models.ts:10575-10598`, `packages/core/src/prompt-cache.ts:107-110`.
+The routes: `packages/core/src/models.ts:7006-7016`, `packages/core/src/models.ts:7230-7258`. The Chat Completions endpoint is `<baseUrl>/chat/completions` with no query: `packages/core/src/models.ts:1061-1063`. What each provider accepts: `packages/core/src/models.ts:1121-1122`, `packages/core/src/models.ts:1160`, `packages/core/src/models.ts:2347`, `packages/core/src/models.ts:4466`, `packages/core/src/vertex-gemini-stream.ts:209-210`. Cache markers: `packages/core/src/models.ts:5315-5324`, `packages/core/src/bedrock-converse.ts:145-157`, `packages/core/src/prompt-cache.ts:60-79`. The OpenRouter Anthropic default: `packages/core/src/models.ts:10636-10659`, `packages/core/src/prompt-cache.ts:107-110`.
 
 </details>
 

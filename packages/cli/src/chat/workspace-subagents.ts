@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import path from "node:path";
 import { parseAgentSpec } from "@omega/core";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
@@ -40,7 +40,7 @@ export interface WorkspaceSubagentIo {
 export function loadWorkspaceSubagents(workspaceRoot: string, io: WorkspaceSubagentIo = {}): readonly ChatSubAgentDescriptor[] {
   const dir = path.join(workspaceRoot, WORKSPACE_AGENTS_DIR);
   const readDir = io.readDir ?? ((d: string) => readdirSync(d));
-  const readFile = io.readFile ?? ((f: string) => readFileSync(f, "utf8"));
+  const readFile = io.readFile ?? readTextFileSync;
   let names: readonly string[];
   try {
     names = [...readDir(dir)].filter((name) => name.toLowerCase().endsWith(".json")).sort();
@@ -89,3 +89,6 @@ function readWorkspaceSubagent(file: string, readFile: (file: string) => string)
     return undefined;
   }
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readTextFileSync } from "../json-file.js";
