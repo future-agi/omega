@@ -1627,10 +1627,10 @@ export class DreamingEngine {
     const backingPath = this.storeFilePath ?? storeBackingPath(this.store);
     if (this.receiptStore instanceof FileDreamReceiptStore) {
       if (backingPath !== undefined) {
-        registerPathReceiptFile(backingPath, this.receiptStore.filePath);
+        for (const file of new Set([backingPath, storeBackingPath(this.store) ?? backingPath])) registerPathReceiptFile(file, this.receiptStore["folder"].filePath); // an erase names the store's own path, links resolved
       } else {
-        registerStoreReceiptFilePath(this.store, this.receiptStore.filePath);
-        if (backing !== this.store) registerStoreReceiptFilePath(backing, this.receiptStore.filePath);
+        registerStoreReceiptFilePath(this.store, this.receiptStore["folder"].filePath);
+        if (backing !== this.store) registerStoreReceiptFilePath(backing, this.receiptStore["folder"].filePath);
       }
     } else {
       registerMemoryReceiptStore(this.store, this.receiptStore);

@@ -23,7 +23,7 @@ import {
   openDreamChanges,
   readDreamChanges,
 } from "./dreaming/dream-changes.js";
-import { FileDreamReceiptStore } from "./dreaming/engine.js";
+import { DreamingEngine, FileDreamReceiptStore } from "./dreaming/engine.js";
 import type { DreamReceipt } from "./dreaming/types.js";
 import { treeOf } from "./pinned-stores.test-support.js";
 import { StoreFolderCheck } from "./store-folder-check.js";
@@ -63,6 +63,16 @@ const receipt = (dreamId: string): DreamReceipt =>
     finishedAt: "2026-01-01T00:00:00.000Z",
     undo: { priorRecords: [{ id: "one", content: `kept by ${dreamId}` }] },
   }) as never;
+/** The undo copy of a dream that changed `saved`. */
+const undoOf = (saved: unknown): object => ({
+  capturedAt: "2026-01-01T00:00:00.000Z",
+  priorStateSha256: "0".repeat(64),
+  priorRecords: [saved],
+  addedRecordIds: [],
+  updatedRecordIds: [],
+  tombstonedRecordIds: [],
+  purgedRecordIds: [],
+});
 const record = (id: string): MemoryRecord => ({ id, content: `note ${id}` }) as never;
 const notes = (directory: string): DreamChangesFiles => {
   const folder = new StoreFolderCheck(`${file(directory)}.dreams.json`);
@@ -171,7 +181,7 @@ for (const openedAgain of [false, true])
           tags: [],
           importance: 0.5,
         } as never);
-        const undo = { priorRecords: [saved] };
+        const undo = undoOf(saved);
         await receipts(ana).save({ ...receipt("dream_1"), undo } as never);
         if (!empty) await receipts(bo).save({ ...receipt("dream_1"), undo } as never);
         let bos: Record<string, string> = {};
@@ -192,7 +202,10 @@ for (const openedAgain of [false, true])
             allTenants: true,
             actor: { agentId: "test" },
           }),
-        ).rejects.toMatchObject({ code: "MEMORY_DREAM_RECEIPT_SCRUB_FAILED" });
+        ).rejects.toMatchObject({
+          code: "MEMORY_DREAM_RECEIPT_SCRUB_FAILED",
+          errors: [REFUSED],
+        });
         expect(treeOf(ana)).toEqual(bos);
         for (const directory of [ana, away]) rmSync(directory, { recursive: true });
         mkdirSync(ana);
@@ -240,4 +253,49 @@ it("follows a link that is turned to another directory where no store is, and st
   mkdirSync(bo);
   await expect(before.list()).rejects.toEqual(REFUSED);
   expect(await receipts(bo).list()).toEqual([]);
+});
+
+it("an erase cleans receipts under a name of their own, also when the link they were opened through is turned", async () => {
+  const link = path.join(top, "link");
+  for (const [named, turned] of [
+    [false, false],
+    [false, true],
+    [true, false],
+    [true, true],
+  ]) {
+    symlinkSync(ana, link);
+    const store = openStore(link);
+    const own = new FileDreamReceiptStore(path.join(link, "own.json"), { keyStore: store });
+    new DreamingEngine({
+      store,
+      receiptStore: own,
+      ...(named ? { storeFilePath: file(link) } : {}),
+    });
+    const saved = await store.put({
+      scope: "workspace",
+      workspaceId: "ws",
+      kind: "episodic",
+      content: "only here",
+      tags: [],
+      importance: 0.5,
+    } as never);
+    await own.save({ ...receipt("dream_1"), undo: undoOf(saved) } as never);
+    const copies = (): string =>
+      JSON.stringify(Object.entries(treeOf(ana)).filter(([name]) => name.includes(".undo")));
+    expect(copies()).toContain("only here");
+    unlinkSync(link);
+    if (turned) symlinkSync(bo, link);
+    else symlinkSync(ana, link);
+    const erased = store.delete(saved.id, {
+      redactContent: true,
+      allTenants: true,
+      actor: { agentId: "test" },
+    });
+    expect(await erased, `named: ${named}, turned: ${turned}`).toBe(true);
+    expect(copies(), `named: ${named}, turned: ${turned}`).not.toContain("only here");
+    expect(treeOf(bo)).toEqual({});
+    unlinkSync(link);
+    rmSync(ana, { recursive: true });
+    mkdirSync(ana);
+  }
 });
