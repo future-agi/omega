@@ -84,7 +84,7 @@ import { modelProviderDeclaration } from "./model-provider-declaration.js";
 import type { ModelLimits } from "./model-registry/capabilities.js";
 import { routeModelLimits } from "./model-registry/route-limits.js";
 import { vendorChatCompletionsOptions, withPdfFileParts, withVendorToolChoiceNoneRecovery, type ChatCompletionsRouteOptions } from "./chat-completions-vendor-options.js";
-import { ModelProviderHttpError, isRefusedModelRequest, modelProviderHttpError, retryAfterMsFromHeaders } from "./model-provider-http-error.js";
+import { ModelProviderHttpError, isRefusedModelRequest, retryAfterMsFromHeaders } from "./model-provider-http-error.js";
 import { forwardedCountTokens, type ModelTokenCount, type ModelTokenCountOmitted } from "./model-token-count.js";
 import { globalModelFetch } from "./model-http-fetch.js";
 import { isMarkedNonIdempotentRequest, keepModelFetchOnHost, singlePostModelFetch } from "./model-no-send.js";
@@ -4803,7 +4803,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
         false,
         modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS)
       );
-      const raw = (await response.json()) as JsonObject;
+      const mask = anthropicFailureMask(response); const raw = maskModelFailureDiagnostics((await response.json().catch((error: unknown) => { throw maskedJsonFailure(error, mask); })) as JsonObject, mask);
       assertNoDeniedProviderSearch(providerRequest.agent, this.id, raw, this.vendorQualifiedId);
       assertNoDeniedMcpToolUse(providerRequest.agent, this.id, raw);
       const parsed = withUnmetToolChoice(this.parseMessage(raw, providerRequest.tools, this.continuesCompaction(response)), providerRequest, this.options.model);
@@ -4877,11 +4877,11 @@ export class AnthropicMessagesProvider implements ModelProvider {
     const state = new AnthropicMessagesStreamState(providerRequest);
     const { reverse: toolNameReverse, client: clientTools } = this.toolNameMaps(providerRequest.tools);
     for await (const data of readServerSentEventData(response.body, signal, { providerId: this.id, api: "anthropic.messages", expected: "message_stop" })) {
-      const event = parseSseJson(data);
+      const event = parseSseJson(data, undefined, anthropicFailureMask(response));
       // Anthropic's documented mid-stream failure (`event: error`, e.g. `overloaded_error`, which "would normally
       // correspond to an HTTP 529"): an error with the status its type maps to, never the text so far as an answer.
       if (event.type === "error") {
-        throw anthropicStreamError(this.id, event);
+        throw anthropicStreamError(this.id, event, anthropicFailureMask(response));
       }
       assertNoDeniedProviderSearch(providerRequest.agent, this.id, event, this.vendorQualifiedId);
       assertNoDeniedMcpToolUse(providerRequest.agent, this.id, event);
@@ -5025,7 +5025,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
     let defaultsRetried = false;
     while (true) {
       if (attempt > 0) request = refreshProviderRequestMask(request);
-      const { response, tokens, token, headers, body } = await this.sendOnce(request, stream, call, count);
+      const { response, tokens, token, mask, body } = await this.sendOnce(request, stream, call, count);
       if (response.ok) {
         return response;
       }
@@ -5039,7 +5039,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
         request = refreshProviderRequestMask(request);
         continue;
       }
-      if (count !== undefined) throw withKeyErrorMessage(this, await anthropicCountTokensError(this.id, response), (text) => modelFailureDiagnosticMask(request, headers, token)(text));
+      if (count !== undefined) throw withKeyErrorMessage(this, await anthropicCountTokensError(this.id, response), mask);
       // A 400 that names a feature this provider turned on by default is retried once without it; the provider then stops
       // sending it. A feature the caller set is kept, and a second failure is the error as it came.
       if (response.status === 400 && !thinkingRefused && !defaultsRetried && !isOneKeyResendForbidden(response)) {
@@ -5049,16 +5049,16 @@ export class AnthropicMessagesProvider implements ModelProvider {
           const retried = await this.sendOnce(request, stream, call, undefined);
           if (retried.response.ok) return retried.response;
           if (retried.response.status === 400) undo();
-          throw redactAnthropicMcpTokens(await modelProviderHttpError(this.id, retried.response), retried.tokens);
+          throw redactAnthropicMcpTokens(await promptCacheHttpError(this.id, retried.response, retried.mask), retried.tokens);
         }
       }
-      // An error body can echo the request, MCP tokens included: they are replaced before the error leaves. A key error's vendor reply is masked as other routes mask it.
-      throw withKeyErrorMessage(this, redactAnthropicMcpTokens(await modelProviderHttpError(this.id, response), tokens), (text) => modelFailureDiagnosticMask(request, headers, token)(text));
+      // An error body can echo the request, its key and MCP tokens included: they are replaced before the error leaves, as other routes do.
+      throw withKeyErrorMessage(this, redactAnthropicMcpTokens(await promptCacheHttpError(this.id, response, mask), tokens), mask);
     }
   }
 
   /** One POST of `/v1/messages`, with the token resolved fresh. */
-  private async sendOnce(request: ModelRequest, stream: boolean, call: ModelCall, count?: AnthropicCountSink): Promise<{ readonly response: Response; readonly tokens: readonly string[]; readonly token: string; readonly headers: Readonly<Record<string, string>>; readonly body: JsonObject }> {
+  private async sendOnce(request: ModelRequest, stream: boolean, call: ModelCall, count?: AnthropicCountSink): Promise<{ readonly response: Response; readonly tokens: readonly string[]; readonly token: string; readonly mask: (text: string) => string; readonly body: JsonObject }> {
     const { body: withTokens, tokens } = await this.withMcpTokens(count === undefined ? this.body(request, stream, false, true) : this.countBody(request, count));
     const body = JSON.stringify(withTokens);
     const { headers: builtHeaders, token } = await this.buildHeaders(stream);
@@ -5075,7 +5075,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
       body,
       ...signalInit(call.signal)
     });
-    return { response, tokens, token, headers, body: withTokens };
+    return { response, tokens, token, mask: keepAnthropicFailureMask(response, modelFailureDiagnosticMask(request, headers, token), tokens), body: withTokens };
   }
 
   /** The body with each MCP server's token resolved for this request; the token is in the outgoing body only. */
@@ -10171,9 +10171,9 @@ function modelFailureDiagnosticMask(
   const values: string[] = [];
   if (apiKey !== undefined) values.push(apiKey);
   for (const [name, value] of Object.entries(headers)) {
-    // These two framing constants are not route credentials. Explicit route/header values are known,
+    // These framing constants are not route credentials. Explicit route/header values are known,
     // not guessed from their shape; authorization additionally identifies its sent credential component.
-    if (name.toLowerCase() === "content-type" || name.toLowerCase() === "accept") continue;
+    if (["content-type", "accept", "anthropic-version", "anthropic-beta"].includes(name.toLowerCase())) continue;
     values.push(value);
     if (name.toLowerCase() === "authorization" || name.toLowerCase() === "proxy-authorization") {
       const credential = /^(?:Bearer|Basic)\s+(.+)$/i.exec(value)?.[1];
@@ -10405,7 +10405,7 @@ function declineFromResponsesIncomplete(raw: JsonObject): ModelDecline | undefin
 // Provider masking imports are kept with the other value imports above.
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { carryProviderRequestMask, refreshProviderRequestMask, isProtectedProviderMessageOrigin } from "./provider-secret-mask.js";
+import { carryProviderRequestMask, maskKnownCredentialValues, refreshProviderRequestMask, isProtectedProviderMessageOrigin } from "./provider-secret-mask.js";
 
 // One Gateway API key (ONE-KEY, mock-first): a `vendor:model` call with no key of its own, and every
 // `futureagi:<catalogue-id>` call, goes through the Future AGI gateway with the key in AGENTCC_API_KEY (the rule is in
@@ -10747,4 +10747,32 @@ function withToolProperties(schema: JsonObject): JsonObject {
   if (properties !== null && typeof properties === "object" && !Array.isArray(properties)) return schema;
   if (type !== "object" && (type !== undefined || ["anyOf", "oneOf", "allOf", "$ref"].some((key) => Object.hasOwn(schema, key)))) return schema;
   return { ...schema, type: "object", properties: {} };
+}
+
+/** The failure mask of each Anthropic Messages answer: the values its request was sent with, the MCP tokens in its body included. */
+const anthropicFailureMasks = new WeakMap<Response, (text: string) => string>();
+
+function keepAnthropicFailureMask(
+  response: Response,
+  mask: (text: string, evidence?: OneKeyGatewayEvidence) => string,
+  tokens: readonly string[]
+): (text: string) => string {
+  // Longest first, and before the route's own values, so no part of a longer value is left behind.
+  const longestFirst = tokens.filter((token) => token !== "").sort((a, b) => b.length - a.length);
+  const masked = (text: string): string =>
+    mask(longestFirst.reduce((out, token) => out.split(token).join("[redacted]"), text), oneKeyGatewayEvidenceOf(response));
+  anthropicFailureMasks.set(response, masked);
+  return masked;
+}
+
+function anthropicFailureMask(response: Response): (text: string) => string {
+  return anthropicFailureMasks.get(response) ?? maskKnownCredentialValues;
+}
+
+/** `error`, or its masked copy when it is a JSON syntax error: those quote the text they could not read. */
+function maskedJsonFailure(error: unknown, mask: (text: string) => string): unknown {
+  if (!(error instanceof SyntaxError)) return error;
+  const masked = new SyntaxError(mask(error.message));
+  if (error.stack !== undefined) masked.stack = mask(error.stack);
+  return masked;
 }
