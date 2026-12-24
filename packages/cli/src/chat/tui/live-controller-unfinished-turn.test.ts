@@ -2,10 +2,15 @@
  * The chat's history keeps a turn without its tool calls. After a turn that was stopped or failed, the next turn's
  * model request names the steps that turn finished, so "go on" does not do them a second time.
  */
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  collector,
+  createPressureController,
   lastBusyFrame,
   runSettleCleanups,
+  settleTurn,
   startPressureController,
 } from "./settle-fixture.test-helper.js";
 
@@ -79,5 +84,55 @@ describe("TUI: the finished steps of a turn that did not finish", () => {
       throw new Error("500 Internal Server Error: fixture turn failure");
     });
     expectTheStepOnce(await goOn());
+  }, 90_000);
+});
+
+describe("TUI: /rewind after a turn that did not finish", () => {
+  it.each(["stopped", "failed"])("takes a %s turn away whole, its files and its words", async (end) => {
+    const { controller, provider, workspaceRoot } = await createPressureController({ autoFold: false, trusted: true });
+    const c = collector();
+    const usage = { inputTokens: 100, outputTokens: 5 };
+    let isLastStep = false;
+    const fixture = provider as unknown as { reply: () => Promise<unknown> };
+    fixture.reply = async () => {
+      const sent = JSON.stringify(provider.requests.at(-1)!.messages);
+      const file = sent.includes("write two") ? "two.txt" : "one.txt";
+      if (sent.includes("go on") || (file === "one.txt" && sent.includes("call-one.txt"))) return { content: "ok", usage };
+      if (!sent.includes(`call-${file}`)) {
+        return { content: "", toolCalls: [{ id: `call-${file}`, name: "file_write", arguments: { path: file, content: "text\n" } }], usage };
+      }
+      isLastStep = true;
+      if (end === "failed") throw new Error("500 Internal Server Error: fixture turn failure");
+      return new Promise(() => {});
+    };
+    await controller.start({ ...c.handlers, onApproval: (request) => void controller.resolveApproval(request.id, "once") });
+    controller.setWorkflowMode?.("direct");
+    const at = (file: string): string => path.join(workspaceRoot, file);
+    const shown = (from: number): string => c.messages.slice(from).map(({ text }) => text).join("\n");
+
+    await settleTurn(controller, c, "write one");
+    controller.submit("write two");
+    await vi.waitFor(() => expect(isLastStep).toBe(true), { timeout: 30_000 });
+    if (end === "stopped") await controller.interrupt();
+    await vi.waitFor(() => expect(lastBusyFrame(c.status)?.busy).toBe(false), { timeout: 30_000 });
+    expect([existsSync(at("one.txt")), existsSync(at("two.txt"))]).toEqual([true, true]);
+
+    let from = c.messages.length;
+    controller.dispatchSlash!("/rewind 1 --both --dry-run");
+    await vi.waitFor(() => expect(shown(from)).toMatch(/would rewind 1 turn\(s\)/u), { timeout: 30_000 });
+    const left = /; (\d+) message\(s\) would remain/u.exec(shown(from))![1];
+    from = c.messages.length;
+    controller.dispatchSlash!("/rewind 1 --both --yes");
+    await vi.waitFor(() => expect(shown(from)).toMatch(/Rewound 1 turn\(s\)/u), { timeout: 30_000 });
+    expect(shown(from)).toContain(`${left} message(s) remain.`);
+    expect([existsSync(at("one.txt")), existsSync(at("two.txt"))]).toEqual([true, false]);
+
+    const before = provider.requests.length;
+    controller.submit("go on");
+    await vi.waitFor(() => expect(provider.requests.length).toBeGreaterThan(before), { timeout: 30_000 });
+    const sent = JSON.stringify(provider.requests[before]!.messages);
+    expect(sent).toContain("write one");
+    expect(sent).not.toContain("write two");
+    expect(sent).not.toContain(NOTE);
   }, 90_000);
 });
