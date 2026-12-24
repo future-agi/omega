@@ -1,7 +1,9 @@
 import path from "node:path"; import { COMPACT_SUMMARY_FENCE_HEADER, COMPACT_SUMMARY_HEADER } from "./auto-compaction.js"; import { fencedJsonString } from "@omega/memory";
+import { isTurnHistoryMarker } from "./turn-history-markers.js";
 import { parseBackgroundExecutionReceipt, type BackgroundExecutionReceipt } from "./background-execution-receipt.js";
 import type {
   AgentSpec,
+  DurableRunCreate,
   DurableRunRecord,
   DurableRunStore,
   JsonObject,
@@ -31,7 +33,7 @@ import {
 import { chatStyle, sectionRule } from "./theme.js";
 import { replaceControlCharsWithSpaces, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { liveChatSessionRef, resolveLiveChatSessionRecordId } from "./session-switch.js";
-import { ChatSessionStoreV2, type ChatSessionRecordLookup } from "./session-store-v2.js";
+import { ChatSessionStoreV2, type ChatSessionDeferredCreate, type ChatSessionRecordLookup } from "./session-store-v2.js";
 import { boundIdentifier, createBoundedPrefixedIdentifier } from "../identifiers.js";
 import { ownField } from "../own-fields.js";
 import {
@@ -231,7 +233,7 @@ export async function resolveSessionRecord(
     return existing;
   }
   try {
-    return await store.create({
+    const run: DurableRunCreate = {
       agent,
       input: { input: "", sessionId, workspaceId: projectId },
       metadata: {
@@ -241,7 +243,10 @@ export async function resolveSessionRecord(
         projectId,
         ...sessionUserMetadata(userId)
       }
-    });
+    };
+    // A store that can defer the write does: a session that ends before its first turn leaves no record.
+    const createDeferred = (store as Partial<ChatSessionDeferredCreate>).createDeferred;
+    return typeof createDeferred === "function" ? await createDeferred.call(store, run) : await store.create(run);
   } catch {
     return ephemeralSessionRecord(agent, sessionId, projectId, userId);
   }
@@ -309,7 +314,6 @@ export function findChatSessionRecord(
   return candidates[0];
 }
 
-/** Reconstruct the ordered user/assistant `Message[]` history from a durable record's transcript. */
 export function restoreChatUsageAccounting(record: DurableRunRecord): ChatUsageAccounting | undefined {
   const value = record.metadata?.[CHAT_USAGE_ACCOUNTING_METADATA_KEY];
   if (value === undefined || value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
@@ -355,7 +359,21 @@ export function zeroChatUsageAccounting(): ChatUsageAccounting {
   };
 }
 
+/** Reconstruct the ordered user/assistant `Message[]` conversation from a durable record's transcript. */
 export function restoreTranscript(record: DurableRunRecord): Message[] {
+  return restoreTranscriptRows(record, false);
+}
+
+/**
+ * The model history a resume continues from: the conversation plus the chat's fixed turn markers
+ * (turn-history-markers.ts), so the model sees the same cut-off and no-reply notes it saw before.
+ * Search, summaries, counts and repaints read {@link restoreTranscript}, which leaves them out.
+ */
+export function restoreModelHistory(record: DurableRunRecord): Message[] {
+  return restoreTranscriptRows(record, true);
+}
+
+function restoreTranscriptRows(record: DurableRunRecord, withTurnMarkers: boolean): Message[] {
   const raw = record.metadata?.[CHAT_TRANSCRIPT_METADATA_KEY];
   if (!Array.isArray(raw)) {
     return [];
@@ -368,6 +386,11 @@ export function restoreTranscript(record: DurableRunRecord): Message[] {
     const entryObj = entry as Record<string, unknown>;
     const role = entryObj.role;
     const content = entryObj.content;
+    if (role === "system" && typeof content === "string") {
+      // Only the chat's own fixed turn markers come back; any other system text in a record is dropped.
+      if (withTurnMarkers && isTurnHistoryMarker({ role, content })) messages.push({ role, content });
+      continue;
+    }
     if ((role === "user" || role === "assistant") && typeof content === "string") {
       const message: Message = { role, content: role === "user" ? fenceRestoredCompactSummary(content) : content };
       const compactedTurns = validCompactedTurns(ownField(entryObj, "compactedTurns"));
@@ -454,6 +477,13 @@ export async function persistTranscriptToRecord(
     }
   }
   return { saved: false, warning: "not saved to session transcript: the session store is busy" };
+}
+
+/** Whether the record already holds a background task or artifact list (possibly empty). */
+export function recordHasBackgroundLists(record: DurableRunRecord): boolean {
+  const metadata = backgroundObjectField(record, "metadata");
+  return Array.isArray(backgroundArrayField(metadata, CHAT_BACKGROUND_TASKS_METADATA_KEY))
+    || Array.isArray(backgroundArrayField(metadata, CHAT_BACKGROUND_ARTIFACTS_METADATA_KEY));
 }
 
 export function restoreBackgroundArtifacts(record: DurableRunRecord): ChatSessionBackgroundArtifact[] {
@@ -1077,6 +1107,9 @@ export async function createForkedSession(
     return { ok: false, sessionId, forkedFrom: baseSessionId, turns: countTurns(history), reason: "session_exists" };
   }
   try {
+    // The fork keeps the base session's `/title`.
+    const baseRecord = await findSessionRecord(store, baseSessionId, projectId, userId).catch(() => undefined);
+    const title = baseRecord !== undefined ? restoreSessionTitle(baseRecord) : undefined;
     const record = await store.create({
       agent,
       input: { input: "", sessionId, workspaceId: projectId },
@@ -1091,6 +1124,7 @@ export async function createForkedSession(
         forkedFrom: baseSessionId,
         forkedAt: new Date().toISOString(),
         forkedAtTurn: countTurns(history),
+        ...(title !== undefined ? { [CHAT_SESSION_TITLE_METADATA_KEY]: title } : {}),
         ...sessionUserMetadata(userId)
       }
     });
@@ -1118,7 +1152,7 @@ function sanitizeChatSessionId(value: string): string | undefined {
 function transcriptMessages(history: readonly Message[]): PersistedTranscriptMessage[] {
   return history
     .filter((message): message is Message & { content: string } => typeof message.content === "string")
-    .filter((message) => message.role === "user" || message.role === "assistant")
+    .filter((message) => message.role === "user" || message.role === "assistant" || isTurnHistoryMarker(message))
     .map((message) => {
       const compactedTurns = compactedTurnsOf(message);
       return persistedTranscriptMessage(
@@ -1713,7 +1747,7 @@ export async function loadSessionTranscript(
   const usage = restoreChatUsageAccounting(record);
   return {
     ok: true,
-    history: restoreTranscript(record),
+    history: restoreModelHistory(record),
     recordId: record.id,
     taskTreeReceipts: restoreTaskTreeReceipts(record),
     ...(title !== undefined ? { title } : {}),

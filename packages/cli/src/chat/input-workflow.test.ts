@@ -415,3 +415,66 @@ function chatTerminalExec(): ToolDefinition {
   const provider: ModelProvider = { id: "fake-provider", supports: ["text"], generate: async () => ({ content: "" }) };
   return chatTools(provider).find((tool) => tool.name === "terminal_exec")!;
 }
+
+/**
+ * A `!` command's output is shown in the transcript, so it is bounded: one `!yes | head -c 2000000` used to paint a
+ * million rows and crash chat with a heap OOM. Progress frames (`\r`) show their final frame, not every frame glued.
+ */
+describe("quick shell output display", () => {
+  async function runWithOutput(stdout: string, stderr = ""): Promise<string> {
+    const out = capture();
+    const sandbox = {
+      async run() {
+        return { stdout, stderr, exitCode: 0, timedOut: false };
+      }
+    } as unknown as LocalSandbox;
+    await handleQuickShell({
+      command: "cmd",
+      sandbox,
+      io: { stdout: out.stdout },
+      json: false,
+      escalation: () => undefined,
+      confirm: async () => false
+    });
+    return out.text();
+  }
+
+  it("bounds a huge output to a short head and tail with a hidden-lines note", async () => {
+    const text = await runWithOutput("y\n".repeat(1_000_000));
+    expect(text.split("\n").length).toBeLessThan(400);
+    expect(text.length).toBeLessThan(40_000);
+    expect(text).toMatch(/lines hidden/u);
+    expect(text).toContain("↳ exit 0");
+  });
+
+  it("bounds a huge output with distinct lines too", async () => {
+    const lines = Array.from({ length: 50_000 }, (_, i) => `row-${i.toString(36)}-${"z".repeat(i % 17)}`);
+    const text = await runWithOutput(`${lines.join("\n")}\n`);
+    expect(text.split("\n").length).toBeLessThan(400);
+    expect(text).toContain(lines[0]!);
+    expect(text).toContain(lines[lines.length - 1]!);
+  });
+
+  it("bounds one very long line by characters", async () => {
+    const text = await runWithOutput("x".repeat(2_000_000));
+    expect(text.length).toBeLessThan(40_000);
+  });
+
+  it("shows the final carriage-return frame instead of every frame glued together", async () => {
+    const text = await runWithOutput("a\rb\nprogress 10%\rprogress 20%\rprogress 30%\n");
+    expect(text).toContain("│ b\n");
+    expect(text).toContain("│ progress 30%\n");
+    expect(text).not.toContain("progress 10%");
+    expect(text).not.toContain("\r");
+  });
+
+  it("applies the same bounds to stderr", async () => {
+    const text = await runWithOutput("", "e\n".repeat(200_000));
+    expect(text.split("\n").length).toBeLessThan(400);
+  });
+
+  it("leaves a small output unchanged", async () => {
+    const text = await runWithOutput("one\ntwo\n");
+    expect(text).toContain("  │ one\n  │ two\n");
+  });
+});

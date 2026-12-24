@@ -23,7 +23,7 @@ import { createCorePersonalTools, FILE_READ_MAX_BYTES, type CorePersonalToolOpti
 import { COMMAND_OUTPUT_DEFAULT_CHARS, COMMAND_OUTPUT_SANDBOX_KEEP_BYTES, COMMAND_STDERR_DEFAULT_CHARS, spillCommandOutput } from "./command-output-spill.js";
 import { unifiedDiff } from "./unified-diff.js"; import { withBuiltInToolIdentity } from "./built-in-tool-identity.js";
 import { applyFileEdits, type FileEditRequest } from "./file-edit-apply.js";
-import { fileMutationKey, withFileMutationLock, withSandboxFileLock } from "./file-mutation-queue.js";
+import { fileMutationKey, withFileMutationLock, withSandboxFileLock, type FileMutationGuard } from "./file-mutation-queue.js";
 import { filterPathsByGlob, ripgrepFileListArgs } from "./file-glob.js";
 import { buildGrepArgs, type GrepOutputMode, type GrepToolRequest } from "./file-grep-args.js";
 import { detectShellNetworkIsolation } from "./network-isolation.js";
@@ -63,6 +63,8 @@ export interface BaselineBashToolOptions {
   /** Approval policy for `shell`. `editApproval` covers `edit_file`, and `networkApproval` covers `fetch_url`. */
   readonly shellApproval?: ToolApprovalPolicy;
   readonly editApproval?: ToolApprovalPolicy;
+  /** Checked under the file's lock before `edit_file` reads it; a returned reason refuses the edit. */
+  readonly fileMutationGuard?: FileMutationGuard;
   readonly multiFilePatch?: boolean; // Host/model opt-in to UTF-8 create/update operations; not a transaction.
   /** Approval policy for `fetch_url`. It decides who is asked; `fetch_url` refuses non-public destinations either way. */
   readonly networkApproval?: ToolApprovalPolicy;
@@ -558,6 +560,8 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         // The whole read-match-write runs under the file's lock. Without it two parallel edits both
         // report success and one is silently discarded — a lost update presented as a win.
         return withSandboxFileLock(context.sandbox, path, async (): Promise<JsonValue> => {
+          const refused = await options.fileMutationGuard?.({ toolName: "edit_file", path, ...(context.toolCallId !== undefined ? { toolCallId: context.toolCallId } : {}) });
+          if (refused !== undefined) return { ok: false, path, error: refused };
           let content: string;
           try {
             content = await readFileEditText(context.sandbox, path, FILE_READ_MAX_BYTES);

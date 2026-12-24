@@ -5511,7 +5511,7 @@ function runInputFromValue(value: OmegaRunValue, options: OmegaAppRunOptions = {
   return {
     input: base.input,
     ...(ownField(base, "traceParent") !== undefined || ownField(options, "traceParent") !== undefined ? { traceParent: (ownField(options, "traceParent") ?? ownField(base, "traceParent"))! } : {}), // own contexts only (P-POLL)
-    ...(base.signal !== undefined || options.signal !== undefined ? { signal: options.signal ?? base.signal } : {}), ...runRecallTextField(base, options), ...(ownField(base, "currentDate") !== undefined || ownField(options, "currentDate") !== undefined ? { currentDate: (ownField(options, "currentDate") !== undefined ? ownField(options, "currentDate") : ownField(base, "currentDate"))! } : {}), // currentDate: own values only, a null is kept so the run refuses it; the run validates it
+    ...(base.signal !== undefined || options.signal !== undefined ? { signal: options.signal ?? base.signal } : {}), ...runRecallTextField(base, options), ...runRecallTextField(base, options, "memoryText"), ...(ownField(base, "currentDate") !== undefined || ownField(options, "currentDate") !== undefined ? { currentDate: (ownField(options, "currentDate") !== undefined ? ownField(options, "currentDate") : ownField(base, "currentDate"))! } : {}), // currentDate: own values only, a null is kept so the run refuses it; the run validates it
     ...(base.history !== undefined || options.history !== undefined ? { history: options.history ?? base.history } : {}),
     ...(sessionId !== undefined ? { sessionId } : {}), // checked descriptor-backed ids, never a Proxy get trap
     ...(runInputScopeId(base, "userId") !== undefined || runOptionsScopeId(options, "userId") !== undefined ? { userId: (runOptionsScopeId(options, "userId") ?? runInputScopeId(base, "userId"))! } : {}),
@@ -7754,7 +7754,7 @@ function isToolDefinition(value: OmegaAgentTool): value is ToolDefinition {
 // which always has `input`, so an object without `input` holding one of these keys (traceParent included)
 // can only be options. otel-inbound.test.ts pins both readings.
 function isRunOptions(value: unknown): value is OmegaAppRunOptions {
-  const optionKeys = ["agentId", "currentDate", "recallText", "sessionId", "userId", "orgId", "workspaceId", "metadata", "output", "includeRaw", "strategy", "onStructuredPartial", "maxRepairs", "maxHandoffs", "approveHandoff", "handoffPendingKey", "preserveHandoffHistory", "handoffHistory", "handoffResume", "history", "signal", "traceParent", "onAgentStart", "onAgentEnd", "onHandoff", ...FORWARDED_RUN_OPTION_KEYS];
+  const optionKeys = ["agentId", "currentDate", "recallText", "memoryText", "sessionId", "userId", "orgId", "workspaceId", "metadata", "output", "includeRaw", "strategy", "onStructuredPartial", "maxRepairs", "maxHandoffs", "approveHandoff", "handoffPendingKey", "preserveHandoffHistory", "handoffHistory", "handoffResume", "history", "signal", "traceParent", "onAgentStart", "onAgentEnd", "onHandoff", ...FORWARDED_RUN_OPTION_KEYS];
   return isObject(value) &&
     value.input === undefined &&
     (
@@ -9246,13 +9246,13 @@ import { askAgentRunSpec, askAgentToolsFor, askAgentWorkflowScope, askPolicyFiel
 import { ASK_AGENT_RESULT_TOOL_NAME, ASK_AGENT_TOOL_NAME, type AgentAskPolicy, type AskAgentAppOptions } from "./ask-agent.js";
 
 /**
- * `recallText` for the run input, from the run options first, else from the run input. The own property
- * descriptor is copied, so an accessor is not invoked here; context assembly reads only an own data string.
+ * `recallText` (or `memoryText`) for the run input, from the run options first, else from the run input. The
+ * own property descriptor is copied, so an accessor is not invoked here; the runtime reads only an own data string.
  */
-function runRecallTextField(base: RunInput, options: OmegaAppRunOptions): { recallText?: string } {
-  const descriptor = Reflect.getOwnPropertyDescriptor(options, "recallText") ?? Reflect.getOwnPropertyDescriptor(base, "recallText");
+function runRecallTextField<K extends "recallText" | "memoryText" = "recallText">(base: RunInput, options: OmegaAppRunOptions, key: K = "recallText" as K): { [P in K]?: string } {
+  const descriptor = Reflect.getOwnPropertyDescriptor(options, key) ?? Reflect.getOwnPropertyDescriptor(base, key);
   if (descriptor === undefined) return {};
-  return Object.defineProperty({}, "recallText", { ...descriptor, enumerable: true, configurable: true }) as { recallText?: string };
+  return Object.defineProperty({}, key, { ...descriptor, enumerable: true, configurable: true }) as { [P in K]?: string };
 }
 // One stream-cut resend per call chain across a router's routes. Imported last so the cited lines above stay put.
 import { streamInCutResendChain } from "./model-stream-cut-resend.js";

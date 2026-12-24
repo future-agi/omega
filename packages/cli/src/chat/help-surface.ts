@@ -318,7 +318,7 @@ const USER_HELP_SECTIONS: readonly {
     commands: [
       { name: "/new", hint: "start a fresh chat" },
       { name: "/resume", hint: "pick up a past conversation" },
-      { name: "/model", hint: "choose which AI model or backend to use (also /backend)" },
+      { name: "/model", hint: "choose which AI model to use (also /backend)" },
       { name: "/login", hint: "how to connect a provider (prints the omega login commands)" }
     ]
   },

@@ -48,6 +48,28 @@ describe("historySearchAction (I7)", () => {
     expect(clamped).toEqual({ kind: "none" });
   });
 
+  it("a rebound search chord steps instead of Ctrl-R", () => {
+    const stepBinding = { ctrl: true, meta: false, input: "o" };
+    expect(historySearchAction({ query: "fix", skip: 0 }, "o", key({ ctrl: true }), history, { stepBinding }))
+      .toEqual({ kind: "update", state: { query: "fix", skip: 1 } });
+    expect(historySearchAction({ query: "fix", skip: 0 }, "r", key({ ctrl: true }), history, { stepBinding }))
+      .toEqual({ kind: "none" });
+    // ctrl+g cancels by default, but steps when it is the search chord.
+    expect(historySearchAction({ query: "fix", skip: 0 }, "g", key({ ctrl: true }), history, { stepBinding: { ctrl: true, meta: false, input: "g" } }))
+      .toEqual({ kind: "update", state: { query: "fix", skip: 1 } });
+  });
+
+  it("searches the expanded text of a paste token but returns the entry as remembered", () => {
+    const token = "see [pasted 1313 chars — sent in full]";
+    const searchText = (entry: string) => (entry === token ? "see PASTED qqq OSCAR" : entry);
+    const withPaste = ["older", token, "newer"];
+    expect(historySearchMatch(withPaste, { query: "oscar", skip: 0 }, searchText)).toBe(token);
+    expect(historySearchMatch(withPaste, { query: "oscar", skip: 0 })).toBeUndefined();
+    expect(historySearchAction({ query: "oscar", skip: 0 }, "", key({ return: true }), withPaste, { searchText }))
+      .toEqual({ kind: "accept", value: token });
+    expect(historySearchHint(withPaste, { query: "oscar", skip: 0 }, searchText)).toBe(`(reverse-i-search)\`oscar\`: ${token}`);
+  });
+
   it("Enter accepts the match; falls back to the raw query when nothing matches", () => {
     expect(historySearchAction({ query: "hello", skip: 0 }, "", key({ return: true }), history))
       .toEqual({ kind: "accept", value: "hello world" });

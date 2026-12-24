@@ -137,6 +137,17 @@ describe("/compact --keep-recent <n> keeps the last n turns", () => {
     expect(planned!.plan.keepTurns).toBe(2);
   }, 60_000);
 
+  it("the preview suggests keeping one more turn only when that still folds a turn", async () => {
+    const out = await run(new TurnsProvider(), [...TURNS, "/compact --dry-run --keep-recent 2", "/compact --dry-run --keep-recent 3 --json", "/compact --dry-run --keep-recent 4"]);
+    expect(out).toContain("Next: /compact folds it · /compact --keep-recent 3 keeps more");
+    const suggested = compactJson(compactJsonLines(out)[0]!);
+    expect(suggested.plan).toEqual(expect.objectContaining({ keepTurns: 3, summarizeTurns: 2 }));
+    expect(out).toContain("would fold 1 earlier turn into a summary and keep the last 4 turns as written.");
+    expect(out).toMatch(/Next: \/compact folds it\n/);
+    expect(out).not.toContain("--keep-recent 5 keeps more");
+    expect(out).not.toContain("--keep-recent 6");
+  }, 60_000);
+
   it("--keep-recent 0 keeps no turn", async () => {
     const out = await run(new TurnsProvider(), [...TURNS, "/compact --dry-run --keep-recent 0 --json"]);
     const receipt = compactJson(compactJsonLines(out)[0]!);
@@ -169,6 +180,10 @@ describe("/compact --keep-recent <n> keeps the last n turns", () => {
     expect(out).toContain("/compact preview: would fold 3 earlier turns into a summary and keep the last 2 turns as written.");
     const lines = compactJsonLines(out).map((line) => line.split(workspace).join("<ws>").replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, "<time>"));
     expect(lines.length, out).toBe(2);
+    // The preview now suggests one more turn than it keeps; BASE printed the fixed `--keep-recent 6`. Map that entry back.
+    const nextKeepMore = "\"/compact --keep-recent 3\",\"/context --json\"";
+    expect(lines[0]).toContain(nextKeepMore);
+    lines[0] = lines[0]!.replace(nextKeepMore, "\"/compact --keep-recent 6\",\"/context --json\"");
     const sha = (value: string): string => createHash("sha256").update(value).digest("hex");
     // Recorded at BASE e427f767 (tree e5a58ca6), time and workspace masked.
     expect({ dryRun: sha(lines[0]!), landed: sha(lines[1]!) }, lines.join("\n")).toEqual({

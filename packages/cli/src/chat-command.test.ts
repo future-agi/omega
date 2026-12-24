@@ -11169,7 +11169,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
     });
 
     const text = out.text();
-    expect(text).toContain("statusline: statusline=off");
+    expect(text).toContain("statusline: off");
     expect(text).not.toContain("\n  status: turn=");
     expect(provider.lastUserInput).toBe("hello");
   });
@@ -11214,9 +11214,9 @@ describe("chatCommand (X7 /init + command palette)", () => {
       expect(text).toContain("verboseMode=on");
       expect(text).toContain("fixture-capture has no fast tier and takes no effort setting, so fast mode changes nothing on it");
     expect(text).toContain("fixture-capture takes no reasoning-effort setting. medium is kept for reasoning models.");
-    expect(text).toContain("title: title=Roadmap Sync");
-    expect(text).toContain("theme: theme=plain");
-    expect(text).toContain("statusline: statusline=off");
+    expect(text).toContain("title: Roadmap Sync");
+    expect(text).toContain("theme: plain");
+    expect(text).toContain("statusline: off");
     // OT-FIX-TUI-2: line mode refuses /keymap vim and /vim off (no vim editing) and changes nothing.
     expect(text).toContain("Command not run: /keymap vim \u2014 line mode has no vim editing.");
     expect(text).toContain("Command not run: /vim off \u2014 line mode has no vim editing.");
@@ -11468,7 +11468,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(text).toContain("Restored 1 turn(s).");
     expect(text).toContain("archive:");
     // W1-12 exit hint: quitting prints a paste-ready resume command for the live session.
-    expect(text).toContain("session saved — resume: omega chat --continue (or --session x-session-controls)");
+    expect(text).toContain("session saved — resume: omega chat --session x-session-controls");
     const records = await store.list();
     expect(records.some((record) => record.metadata?.chatSessionId === "child-session")).toBe(true);
   });
@@ -14121,7 +14121,7 @@ describe("chatCommand (Phase 1A interactive loop)", () => {
         status: turn=2 | status=ready | model=fixture | session=snap-session | project=omega-chat-fixture-ws | ctx=4msg/0pin | tok=0 | cost=n/a | bg=0
 
       session snap-session ended (2 turns).
-      session saved — resume: omega chat --continue (or --session snap-session)
+      session saved — resume: omega chat --session snap-session
       "
     `);
 

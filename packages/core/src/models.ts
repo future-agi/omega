@@ -9091,6 +9091,20 @@ class ChatCompletionStreamState {
       if (typeof delta?.reasoning === "string") {
         this.reasoningText += delta.reasoning;
       }
+      // One reasoning event per delta: some servers mirror `reasoning` beside `reasoning_content`.
+      const reasoningDelta = typeof delta?.reasoning_content === "string" && delta.reasoning_content !== ""
+        ? delta.reasoning_content
+        : typeof delta?.reasoning === "string" ? delta.reasoning : "";
+      if (reasoningDelta !== "") {
+        events.push({
+          kind: "model.stream.reasoning",
+          content: reasoningDelta,
+          metadata: {
+            source: "chat.completions.reasoning",
+            ...(typeof rawChoice.index === "number" ? { choiceIndex: rawChoice.index } : {})
+          }
+        });
+      }
       if (Array.isArray(delta?.reasoning_details)) {
         this.sawReasoningDetails = true;
         for (const detail of delta.reasoning_details) this.reasoningDetails.push(detail as JsonValue);

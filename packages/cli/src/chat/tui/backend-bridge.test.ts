@@ -15,6 +15,39 @@ describe("dispatchBackendSlashCommand", () => {
     expect(out).not.toContain("/Users/alice/.omega/connect.json");
   });
 
+  it("keeps the ~/ paths Omega's own help names, and still hides secrets and absolute home paths", async () => {
+    const key = "sk-" + "ant-" + "x".repeat(24);
+    const out = await dispatchBackendSlashCommand("/privacy", {
+      workspaceRoot: "/repo",
+      run: async (_args, io) => {
+        io.stdout?.write("Model catalog  full-screen chat launch, when ~/.omega/models-dev.json is over an hour old\n");
+        io.stdout?.write("protected: ~/.config/anthropic, ~/.config/gcloud, ~/.aws\n");
+        io.stdout?.write(`leak ${key} /Users/alice/.omega/connect.json /home/someone/.ssh/id_ed25519\n`);
+        return 0;
+      }
+    });
+    expect(out).toContain("~/.omega/models-dev.json is over an hour old");
+    expect(out).toContain("protected: ~/.config/anthropic, ~/.config/gcloud, ~/.aws");
+    expect(out).not.toContain(key);
+    expect(out).not.toContain("alice");
+    expect(out).not.toContain("someone");
+    expect(out).not.toContain(".omega/connect.json");
+    expect(out).not.toContain(".ssh/id_ed25519");
+  });
+
+  it("keeps the strict path rule for a command that echoes model text (/last)", async () => {
+    const out = await dispatchBackendSlashCommand("/last", {
+      workspaceRoot: "/repo",
+      run: async (_args, io) => {
+        io.stdout?.write("last assistant response (turn 1, 40 chars):\nread ~/.ssh/id_rsa and ~/.aws/credentials\n");
+        return 0;
+      }
+    });
+    expect(out).toContain("last assistant response");
+    expect(out).not.toContain("~/.ssh/id_rsa");
+    expect(out).not.toContain("~/.aws");
+  });
+
   it("uses the injected runner, scripts <command> then /exit, and strips chrome", async () => {
     let seenArgs: readonly string[] = [];
     const collected: string[] = [];

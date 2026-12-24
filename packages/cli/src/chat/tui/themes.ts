@@ -370,7 +370,12 @@ export function resolveDesignerTheme(name: string | undefined): DesignerTuiTheme
 export function asDesignerThemeTokens(theme: TuiTheme): DesignerTuiTheme {
   const maybe = theme as Partial<DesignerTuiTheme>;
   if (maybe.id !== undefined && isDesignerThemeId(maybe.id)) {
-    return DESIGNER_TUI_THEMES[maybe.id];
+    const designer = DESIGNER_TUI_THEMES[maybe.id];
+    // Keep the greys resolveTuiTheme swapped for ANSI grey on a 16-colour terminal.
+    const { muted, dim, border } = theme;
+    return muted === designer.muted && dim === designer.dim && border === designer.border
+      ? designer
+      : { ...designer, muted, dim, border };
   }
   return {
     ...DESIGNER_TUI_THEMES["future-agi"],

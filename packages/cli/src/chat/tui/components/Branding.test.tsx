@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { render } from "ink-testing-library";
+import { Box } from "ink";
 import { Branding, prettyPath } from "./Branding.js";
 import { defaultTuiTheme } from "../theme.js";
 
@@ -59,5 +60,14 @@ describe("Branding (UXC-4 + FUT-1 — futuristic session welcome)", () => {
     expect(prettyPath("/home/me", "/home/me")).toBe("~");
     expect(prettyPath("/a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p/q/r/s/t/u/v/w/x/y/z/end", "/none")).toBe("…/z/end");
     expect(prettyPath("/short/path", "/none")).toBe("/short/path");
+  });
+
+  it("rd-R6 — keeps the full mark and wordmark in a narrow terminal; the tagline wraps instead", () => {
+    const frame = render(
+      <Box width={40}>
+        <Branding theme={defaultTuiTheme} model="m" sandbox={false} columns={40} />
+      </Box>
+    ).lastFrame() ?? "";
+    expect(frame).toContain("Ω OMEGA");
   });
 });

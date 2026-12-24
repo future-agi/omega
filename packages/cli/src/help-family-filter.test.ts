@@ -1,13 +1,9 @@
-import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { afterAll, describe, expect, it } from "vitest";
+import { existsSync } from "node:fs";
+import { describe, expect, it } from "vitest";
 import { familyHelpFilter, subcommandHelpFilter } from "./help-family-filter.js";
+import { AWAITING_OPTION_CLASSIFICATION, bin, inBatches, linesWithFamily, run, useScratch } from "./help-family-filter.test-helper.js";
 import { feedable, hiddenOptions, inputOptionsIn, OPTION_SOURCES, publicCommand, sourcesOf, withoutHiddenGroups } from "./help-option-sources.js";
 import { entryShows, PUBLIC_HELP_GROUPS, usageWords, type PublicHelpGroup } from "./help-public.js";
-import { RELEASE_SUBCOMMAND_FLAGS } from "./release-flag-table.js";
 import { PERMISSIONS_COMMANDS } from "./family-command-lines.js";
 
 /** PUBLIC_HELP_GROUPS with one family's subcommand list changed. */
@@ -130,57 +126,9 @@ describe("a public page's options follow from who writes their inputs (help-opti
   });
 });
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const bin = path.resolve(here, "..", "dist", "index.js");
-const docsRoot = path.resolve(here, "..", "..", "..", "docs", "public-docs");
-const scratch = mkdtempSync(path.join(os.tmpdir(), "omega-public-options-"));
-afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+useScratch();
 
-const run = (args: readonly string[]): Promise<{ status: number | null; stdout: string }> =>
-  new Promise((resolve) => {
-    const child = spawn(process.execPath, [bin, ...args], {
-      cwd: scratch,
-      env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: scratch, NO_COLOR: "1", OMEGA_NO_UPDATE_CHECK: "1", OMEGA_OFFLINE: "1", NODE_NO_WARNINGS: "1" },
-      stdio: ["ignore", "pipe", "pipe"]
-    });
-    let stdout = "";
-    child.stdout.on("data", (chunk: Buffer) => (stdout += chunk.toString("utf8")));
-    child.on("close", (status) => resolve({ status, stdout }));
-  });
-
-async function inBatches<T, R>(items: readonly T[], size: number, work: (item: T) => Promise<R>): Promise<R[]> {
-  const results: R[] = [];
-  for (let start = 0; start < items.length; start += size) results.push(...(await Promise.all(items.slice(start, start + size).map(work))));
-  return results;
-}
-
-function markdownFiles(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const full = path.join(dir, name);
-    return statSync(full).isDirectory() ? markdownFiles(full) : name.endsWith(".md") ? [full] : [];
-  });
-}
-
-/** Each line of a page with the family it belongs to: the page's own, or in `help`/`help --all` the last usage line's. */
-function linesWithFamily(page: string, text: string): Array<[string | undefined, string]> {
-  const own = page.startsWith("help") ? undefined : page.split(" ")[0];
-  let family = own;
-  return text.split("\n").map((line) => {
-    if (own === undefined) family = usageWords(line)?.family ?? (/^\s{4,}\S/u.test(line) ? family : undefined);
-    return [family, line];
-  });
-}
-
-/**
- * Families `omega help --all` lists since the unlisted `--internal` view was retired. Their pages show input options the
- * option registry (help-option-sources-data.ts) has not classified yet, so the "registry knows every input option"
- * check skips them. The list may only shrink: classify a family's options, then remove it here.
- */
-const AWAITING_OPTION_CLASSIFICATION = [
-  "account", "agent-mailbox", "attribute", "bench", "blueprint", "code-worker", "delegated-work", "experiment", "first-run", "gaia", "learn",
-  "living-agents", "orchestrate", "os", "personal", "portable", "prototype", "realtime", "runtime-session", "speech-provider", "worker-runtime", "workers"
-];
-
+// The other built-CLI checks are in help-family-filter-part2.test.ts, side by side with this file.
 describe.skipIf(!existsSync(bin))("public help pages (built CLI)", () => {
   it("show no input option the registry does not know, and none whose input nothing public writes", async () => {
     const families = PUBLIC_HELP_GROUPS.flatMap((group) => group.families);
@@ -210,114 +158,4 @@ describe.skipIf(!existsSync(bin))("public help pages (built CLI)", () => {
     expect([...unknown], "add each to help-option-sources-data.ts with who writes what it reads").toEqual([]);
     expect([...shownHidden]).toEqual([]);
   }, 600_000);
-
-  it("list only public subcommands, name no internal one in their prose, and never fall back to another page", async () => {
-    // runtime-adapter's page listed `promote|accept|reject|retire` (read as no subcommand, so never filtered) and its
-    // prose named `invocation-poll`; `runtime-adapter promote --help` then fell through to the internal family page.
-    const internal = new Map<string, Set<string>>();
-    for (const line of (await run(["help", "--internal"])).stdout.split("\n")) {
-      const words = usageWords(line);
-      for (const subcommand of words?.subcommands ?? []) {
-        if (!publicCommand(`${words!.family} ${subcommand}`, PUBLIC_HELP_GROUPS)) internal.set(words!.family, (internal.get(words!.family) ?? new Set()).add(subcommand));
-      }
-    }
-    const problems: string[] = [];
-    const entries = PUBLIC_HELP_GROUPS.flatMap((group) => group.families);
-    const pages = entries.flatMap((entry) => [[entry.family], ...(entry.subcommands ?? []).map((word) => [entry.family, word])]);
-    for (const [args, result] of await inBatches(pages, 10, async (words) => [words, await run([...words, "--help"])] as const)) {
-      const page = `${args.join(" ")} --help`;
-      expect(result.status, page).toBe(0);
-      if (result.stdout.includes("No separate usage line documents")) problems.push(`${page}: falls back to another page`);
-      for (const line of result.stdout.split("\n")) {
-        const words = usageWords(line);
-        for (const subcommand of words?.subcommands ?? []) {
-          if (!publicCommand(`${words!.family} ${subcommand}`, PUBLIC_HELP_GROUPS)) problems.push(`${page}: lists ${words!.family} ${subcommand}`);
-        }
-        if (words !== undefined) continue;
-        for (const subcommand of internal.get(args[0]!) ?? []) {
-          if (subcommand.includes("-") && new RegExp(`(?<![\\w-])${subcommand}(?![\\w-])`, "u").test(line)) problems.push(`${page}: prose names ${subcommand}`);
-        }
-      }
-    }
-    expect(problems).toEqual([]);
-  }, 600_000);
-
-  it("every option the registry feeds is on a page, and every command the registry names exists", async () => {
-    const complete = (await run(["help", "--internal"])).stdout;
-    const commands = new Set<string>();
-    const optionsOf = new Map<string, Set<string>>();
-    const note = (family: string, text: string): void => {
-      const known = optionsOf.get(family) ?? new Set<string>();
-      for (const option of text.match(/--[a-z0-9][a-z0-9-]*/gu) ?? []) known.add(option);
-      optionsOf.set(family, known);
-    };
-    for (const [family, line] of linesWithFamily("help --internal", complete)) {
-      const words = usageWords(line);
-      if (words !== undefined) {
-        commands.add(words.family);
-        for (const subcommand of words.subcommands) commands.add(`${words.family} ${subcommand}`);
-      }
-      if (family !== undefined) note(family, line);
-    }
-    // A family's own complete page also documents options in prose and option tables.
-    const publicFamilies = PUBLIC_HELP_GROUPS.flatMap((group) => group.families.map((entry) => entry.family));
-    for (const [family, result] of await inBatches(publicFamilies, 10, async (family) => [family, await run([family, "--help", "--internal"])] as const)) {
-      note(family, result.stdout);
-    }
-    // `help --all` folds a long usage line to its synopsis, so a subcommand page is where the rest of its options are read.
-    for (const [family, words] of [["workflow", ["communication-policy"]]] as const) note(family, (await run([family, ...words, "--help"])).stdout);
-    // So does each `omega release <subcommand>` page: it lists every flag that subcommand reads, aliases included.
-    for (const [, result] of await inBatches(Object.keys(RELEASE_SUBCOMMAND_FLAGS), 10, async (name) => [name, await run(["release", name, "--help", "--internal"])] as const)) {
-      note("release", result.stdout);
-    }
-    const missingCommands = OPTION_SOURCES.flatMap((source) => (source.writtenBy ?? []).filter((command) => !commands.has(command)));
-    expect(missingCommands).toEqual([]);
-    for (const source of OPTION_SOURCES.filter((candidate) => candidate.tool !== undefined)) {
-      expect(existsSync(path.join(docsRoot, source.tool!.guide)), source.tool!.guide).toBe(true);
-    }
-    // Every option the registry names is one some printed page shows for a family in its scope: nothing is hidden.
-    const stale = OPTION_SOURCES.flatMap((source) =>
-      source.options.filter((option) => !(source.families ?? publicFamilies).some((family) => optionsOf.get(family)?.has(option)))
-    );
-    expect(stale).toEqual([]);
-    const releaseCreate = (await run(["release", "create", "--help", "--internal"])).stdout;
-    expect(releaseCreate).toContain("--agent-orchestration-receipt");
-    expect(releaseCreate).toContain("--require-a2a-trust-recovery-rehearsal");
-  }, 120_000);
-
-  it("every `omega <family> <subcommand>` the guides teach is on public help", async () => {
-    const guides = markdownFiles(docsRoot).filter((file) => !file.endsWith(path.join("reference", "cli.md"))).map((file) => readFileSync(file, "utf8"));
-    const complete = (await run(["help", "--all"])).stdout;
-    const hidden = new Set<string>();
-    for (const line of complete.split("\n")) {
-      const words = usageWords(line);
-      for (const subcommand of words?.subcommands ?? []) {
-        if (!publicCommand(`${words!.family} ${subcommand}`, PUBLIC_HELP_GROUPS)) hidden.add(`${words!.family} ${subcommand}`);
-      }
-    }
-    // Every family and subcommand is listed, so nothing a guide teaches can be left out of help.
-    expect([...hidden].filter((command) => guides.some((text) => new RegExp(`omega ${command}(?![a-z0-9-])`, "u").test(text)))).toEqual([]);
-  }, 120_000);
-
-  it("the public docs do not document an option the help hides", () => {
-    const leaks: string[] = [];
-    for (const file of markdownFiles(docsRoot).filter((candidate) => !candidate.endsWith(path.join("reference", "cli.md")))) {
-      const text = readFileSync(file, "utf8");
-      // A family's own reference page (reference/cli/<family>.md) tables that family's flags: its rows are another
-      // family's options only where the row names that family's command.
-      const pageFamily = /^reference\/cli\/([a-z0-9-]+)\.md$/u.exec(path.relative(docsRoot, file).split(path.sep).join("/"))?.[1];
-      for (const entry of PUBLIC_HELP_GROUPS.flatMap((group) => group.families)) {
-        if (!text.includes(`omega ${entry.family}`)) continue;
-        const hidden = hiddenOptions(entry.family, PUBLIC_HELP_GROUPS);
-        const rowsAreThisFamily = pageFamily === undefined || pageFamily === entry.family;
-        text.split("\n").forEach((line, index) => {
-          if (!line.includes(`omega ${entry.family}`) && !(line.startsWith("|") && rowsAreThisFamily)) return;
-          for (const option of line.match(/--[a-z0-9][a-z0-9-]*/gu) ?? []) {
-            if (hidden.has(option)) leaks.push(`${path.relative(docsRoot, file)}:${index + 1} ${option}`);
-          }
-        });
-      }
-    }
-    expect(leaks).toEqual([]);
-  });
 });

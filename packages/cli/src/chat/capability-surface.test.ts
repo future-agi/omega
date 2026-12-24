@@ -799,12 +799,30 @@ describe("capability chat surface", () => {
     expect(text).toContain("── prompt registry · ");
     // server row keeps all data (name + transport/trust/status/tool count)
     expect(text).toContain("· demo");
-    expect(text).toContain("stdio · gated · configured · 1 tool(s)");
+    expect(text).toContain("stdio · gated · connected · 1 tool(s)");
     // detail row data preserved on /mcp get
     expect(text).toContain("config     command=yes · url=no · args=0 · env keys=0 · headers=0");
     // muted footers carry safety + next actions
-    expect(text).toContain("safety: no auto-start · no network probe · no secrets · no model turn");
+    expect(text).toContain("safety: this view starts no server and sends no network probe");
+    expect(text).not.toContain("no auto-start");
     expect(text).toContain("/mcp get <name> --json  ·  /resources --json");
+  });
+
+  it("gives a bridged server the same state word in /mcp, /mcp list and /mcp get", async () => {
+    const { commands, out } = capabilityCommands({ color: false });
+
+    await expect(dispatchCapabilityCommand(commands, "/mcp")).resolves.toBe(true);
+    const inventory = out.text();
+    await expect(dispatchCapabilityCommand(commands, "/mcp list")).resolves.toBe(true);
+    const afterList = out.text();
+    const list = afterList.slice(inventory.length);
+    await expect(dispatchCapabilityCommand(commands, "/mcp get demo")).resolves.toBe(true);
+    const get = out.text().slice(afterList.length);
+
+    expect(inventory).toMatch(/demo\s+stdio gated\s+connected\s+1 tool\(s\)/);
+    expect(list).toContain("stdio · gated · connected · 1 tool(s)");
+    expect(get).toMatch(/status\s+connected/);
+    for (const view of [inventory, list, get]) expect(view).not.toContain("configured ·");
   });
 
   it("emits no ANSI in MCP human receipts when color is off and styles them when color is on", async () => {

@@ -10,7 +10,23 @@ import {
   createProvisionalStreamDraft,
   createReplaceableStreamDraft,
   streamRetractionReason,
+  streamWithdrawalNotice,
 } from "./live-controller-stream-draft.js";
+
+describe("streamWithdrawalNotice", () => {
+  it("names an output-limit withdrawal in plain words", () => {
+    expect(streamWithdrawalNotice("output_truncation")).toBe(
+      "Reply hit the output limit and was withdrawn. Asking the model to finish more briefly."
+    );
+    expect(streamWithdrawalNotice("output_limit")).toBe("Reply hit the output limit and was withdrawn.");
+  });
+
+  it("never shows a raw reason code", () => {
+    for (const reason of ["verification_not_passed", "completion_contract_unmet", "toString", undefined]) {
+      expect(streamWithdrawalNotice(reason)).toBe("Draft reply withdrawn.");
+    }
+  });
+});
 
 describe("streamRetractionReason", () => {
   it("keeps only an identifier-shaped own string token", () => {

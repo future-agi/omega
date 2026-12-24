@@ -75,6 +75,9 @@ const CODE_ANSWER = "Here is code:\n\n```js\n"
 const ESC = String.fromCharCode(27);
 const PAGE_UP = `${ESC}[5~`;
 const PAGE_DOWN = `${ESC}[6~`;
+const SHIFT_PAGE_UP = `${ESC}[5;2~`;
+const SHIFT_PAGE_DOWN = `${ESC}[6;2~`;
+const ALT_PAGE_UP = `${ESC}[5;3~`;
 
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -99,7 +102,7 @@ afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup();
 });
 
-async function mountFullscreen(columns: number, rows: number): Promise<Harness> {
+async function mountFullscreen(columns: number, rows: number, ready: RegExp = /type a task/): Promise<Harness> {
   const terminal = new Terminal({ cols: columns, rows, scrollback: 1000, allowProposedApi: true, convertEol: true });
   // What `omega chat --fullscreen` writes before the first frame (entry.tsx): alt-screen + cursor home.
   terminal.write(`${ESC}[?1049h${ESC}[H`);
@@ -129,7 +132,7 @@ async function mountFullscreen(columns: number, rows: number): Promise<Harness> 
   );
   cleanups.push(() => { instance.unmount(); instance.cleanup(); terminal.dispose(); });
   await vi.waitFor(() => expect(terminal.buffer.active.type).toBe("alternate"));
-  await vi.waitFor(() => expect(screen(terminal).join("\n")).toContain("type a task"));
+  await vi.waitFor(() => expect(screen(terminal).join("\n")).toMatch(ready));
   const liveHandlers = (): TuiEventHandlers => {
     // A render loop or a thrown render unmounts the app, which stops the controller: say so, with the screen.
     if (handlers === undefined) throw new Error(`the app stopped its controller mid-session:\n${screen(terminal).join("\n")}`);
@@ -246,6 +249,108 @@ describe("--fullscreen settled transcript (F35)", () => {
         expectIntactFrame(frame, `after ${press + 1} PageDown`);
       }
       expect(rowIndex(frame, /^ {2}Done\.$/), frame.join("\n")).toBeGreaterThan(0);
+    }, 30_000);
+  }
+});
+
+/** The transcript rows (between the header and the composer), without the hints. */
+function transcriptRows(rows: readonly string[]): string[] {
+  return rows.filter((row) => /const v\d+ =|Here is code|Done\.|^▌ (you|omega)$|show code/.test(row));
+}
+
+describe("--fullscreen scroll position", () => {
+  it("a message that arrives while scrolled up leaves the view where it was and says a new message came", async () => {
+    const harness = await mountFullscreen(80, 24);
+    await askForCode(harness);
+    harness.stdin.type(PAGE_UP);
+    await vi.waitFor(() => expect(screen(harness.terminal).join("\n")).toMatch(/lines newer · PgDn/));
+    await pause(150);
+    const before = screen(harness.terminal);
+    const reading = transcriptRows(before);
+    const newer = Number(/↓ (\d+) lines? newer/.exec(before.join("\n"))![1]);
+
+    // A scheduled turn (no submit) appends its prompt and answer below the view.
+    harness.handlers().onMessage({ id: "sched-you", role: "user", text: "SCHEDULED prompt" });
+    harness.handlers().onMessage({ id: "sched-answer", role: "assistant", text: "SCHEDULED answer" });
+    await vi.waitFor(() => expect(screen(harness.terminal).join("\n")).toMatch(/new messages · PgDn/));
+    await pause(150);
+    const after = screen(harness.terminal);
+    expect(transcriptRows(after), after.join("\n")).toEqual(reading);
+    expect(after.join("\n")).not.toContain("SCHEDULED");
+    const grown = Number(/↓ (\d+) lines? newer · 2 new messages · PgDn/.exec(after.join("\n"))![1]);
+    expect(grown, after.join("\n")).toBeGreaterThan(newer);
+
+    // Shift-PgDn jumps to the newest line.
+    harness.stdin.type(SHIFT_PAGE_DOWN);
+    await vi.waitFor(() => expect(screen(harness.terminal).join("\n")).toContain("SCHEDULED answer"));
+    expect(screen(harness.terminal).join("\n")).not.toMatch(/lines? newer/);
+  }, 30_000);
+
+  it("PgUp pressed while the stream fills the screen does not leave the settled answer scrolled away", async () => {
+    const harness = await mountFullscreen(80, 24);
+    harness.stdin.type("show code");
+    await pause(60);
+    harness.stdin.type("\r");
+    await vi.waitFor(() => expect(harness.submitted).toContain("show code"));
+    for (let at = 0; at < CODE_ANSWER.length; at += 8) {
+      harness.handlers().onStreamDelta(CODE_ANSWER.slice(at, at + 8));
+      await pause(6);
+    }
+    await vi.waitFor(() => expect(screen(harness.terminal).join("\n")).toMatch(/earlier lines — /), { timeout: 10_000 });
+    await pause(200);
+    for (let press = 0; press < 3; press += 1) {
+      harness.stdin.type(PAGE_UP);
+      await pause(60);
+    }
+    harness.handlers().onStreamEnd();
+    harness.handlers().onStatus({ busy: false, statusLabel: "ready", settledTurn: true });
+    await vi.waitFor(() => expect(screen(harness.terminal).join("\n")).not.toMatch(/working…|Esc or Ctrl-C to interrupt/));
+    await pause(300);
+    const settled = screen(harness.terminal);
+    expect(rowIndex(settled, /^ {2}Done\.$/), settled.join("\n")).toBeGreaterThan(0);
+    expect(settled.join("\n")).not.toMatch(/lines? newer/);
+  }, 30_000);
+
+  it("Shift-PgUp jumps to the first message and Shift-PgDn back to the newest line", async () => {
+    const harness = await mountFullscreen(80, 24);
+    await askForCode(harness);
+    harness.stdin.type(SHIFT_PAGE_UP);
+    await vi.waitFor(() => expect(rowIndex(screen(harness.terminal), /^▌ you$/)).toBeGreaterThanOrEqual(0));
+    const top = screen(harness.terminal);
+    expect(top[rowIndex(top, /^▌ you$/) + 1], top.join("\n")).toBe("  show code");
+    expect(top.join("\n")).not.toMatch(/earlier lines|older message/);
+    harness.stdin.type(SHIFT_PAGE_DOWN);
+    await vi.waitFor(() => expect(rowIndex(screen(harness.terminal), /^ {2}Done\.$/)).toBeGreaterThan(0));
+    expect(screen(harness.terminal).join("\n")).not.toMatch(/lines? newer/);
+    // Alt-PgUp jumps too, for terminals that keep Shift-PgUp for their own scrollback.
+    harness.stdin.type(ALT_PAGE_UP);
+    await vi.waitFor(() => expect(rowIndex(screen(harness.terminal), /^▌ you$/)).toBeGreaterThanOrEqual(0));
+  }, 30_000);
+});
+
+describe("--fullscreen approval card at small sizes", () => {
+  for (const [columns, rows] of [[30, 10], [40, 12]] as const) {
+    it(`keeps the choices, the key hint and the bottom border on screen at ${columns}x${rows} mid-stream`, async () => {
+      const harness = await mountFullscreen(columns, rows, /›/);
+      harness.stdin.type("go");
+      await pause(60);
+      harness.stdin.type("\r");
+      await vi.waitFor(() => expect(harness.submitted).toContain("go"));
+      harness.handlers().onStreamDelta("working on it");
+      await pause(100);
+      harness.handlers().onApproval({ id: "ap-small", command: "echo second", risk: "medium", kind: "shell" });
+      await vi.waitFor(() => expect(screen(harness.terminal).join("\n")).toContain("echo second"));
+      await pause(300);
+      const frame = screen(harness.terminal);
+      const text = frame.join("\n");
+      expect(text, text).toMatch(/deny/);
+      expect(text, text).toMatch(/once/);
+      const bottom = frame.findIndex((row) => /^\s*╚═*╝\s*$/.test(row));
+      expect(bottom, text).toBeGreaterThan(0);
+      // The command stays on screen above the choices and the border.
+      const command = frame.findIndex((row) => row.includes("echo second"));
+      expect(command, text).toBeGreaterThanOrEqual(0);
+      expect(command, text).toBeLessThan(bottom);
     }, 30_000);
   }
 });

@@ -66,10 +66,18 @@ describe("access-profile (W2-12)", () => {
     expect(on).toContain("focus-only");
     expect(on.endsWith(" (saved)")).toBe(true);
 
-    const off = accessProfileReceipt(false, "");
+    const off = accessProfileReceipt(false, "", true);
     expect(off).toContain("accessibility off");
     expect(off).toContain("restored previous settings");
     expect(off.endsWith("notifications")).toBe(true);
+  });
+
+  it("OFF with nothing saved from /access on (e.g. after a restart) says it reset to defaults", () => {
+    const off = accessProfileReceipt(false, " (saved)");
+    expect(off).toContain("accessibility off");
+    expect(off).toContain("reset to defaults");
+    expect(off).not.toContain("restored previous settings");
+    expect(off.endsWith(" (saved)")).toBe(true);
   });
 });
 

@@ -354,7 +354,7 @@ function canonicalJson(value: unknown, ancestors = new Set<object>()): string {
 const scopeKeys = ["userId", "orgId", "workspaceId"] as const;
 const commonFields = {
   traceParent: true, history: true, sessionId: true, userId: true, orgId: true,
-  workspaceId: true, metadata: true, signal: true, currentDate: true, recallText: true
+  workspaceId: true, metadata: true, signal: true, currentDate: true, recallText: true, memoryText: true
 } as const satisfies Record<Exclude<keyof RunInput, "input">, true>;
 const inputFields = { ...commonFields, input: true } as const satisfies Record<keyof RunInput, true>;
 // The framework's forwarding list is private. Exhaustiveness keeps this snapshot aligned with the

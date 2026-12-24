@@ -43,7 +43,7 @@
  * tested without Ink; {@link installTerminalInputGuard} is the thin emitter hook.
  */
 
-import { COMPOSER_ALT_ENTER_MS, createTerminalReplyFilter } from "./terminal-input.js";
+import { COMPOSER_ALT_ENTER_MS, createTerminalReplyFilter, isComposerNewlineSequence } from "./terminal-input.js";
 
 const ESC = "\u001b";
 
@@ -195,7 +195,7 @@ export function createTerminalInputGuard(options: TerminalInputGuardOptions): Te
         return undefined;
       }
 
-      const normalized = modifyOtherKeysAsKitty(event) ?? normalizeKittyKeypadEnter(event) ?? event;
+      const normalized = modifyOtherKeysAsKitty(event) ?? normalizeKittyKeypadEnter(event) ?? legacyShiftEnterAsKitty(event) ?? event;
 
       if (isCtrlCEvent(normalized)) {
         if (lastCtrlCAt !== undefined && at - lastCtrlCAt < options.exitWindowMs) {
@@ -223,6 +223,9 @@ export function createTerminalInputGuard(options: TerminalInputGuardOptions): Te
     },
     disarm() {
       lastCtrlCAt = undefined;
+    },
+    isPasting() {
+      return pasting && now() - lastEventAt <= PASTE_STALE_MS;
     },
   };
 }
@@ -292,11 +295,22 @@ export function installTerminalInputGuard(
       return originalEmit.call(this, event, ...args);
     }
     const raw = typeof args[0] === "string" ? args[0] : String(args[0] ?? "");
-    if (held !== undefined) {
-      held.queue.push(raw);
-      return true;
+    // Ink hands a run of plain bytes over as ONE event; outside a paste, each key in it is its own event.
+    const pieces = guard.isPasting() ? [raw] : splitKeyBurst(raw);
+    let delivered = false;
+    for (const piece of pieces) {
+      if (held !== undefined) {
+        held.queue.push(piece);
+        delivered = true;
+        continue;
+      }
+      const sent = deliver(piece);
+      if (!sent && isCtrlCEvent(piece)) {
+        break; // the second Ctrl-C exited: nothing after it is delivered
+      }
+      delivered ||= sent;
     }
-    return deliver(raw);
+    return delivered;
   };
   emitter.emit = guardedEmit;
   return () => {
@@ -374,6 +388,57 @@ export function normalizeKittyKeypadEnter(event: string): string | undefined {
   return `${ESC}[13${match[1] ?? ""}u`;
 }
 
+// Declared here, not above, so the lines the docs cite keep their numbers.
+export interface TerminalInputGuard {
+  /** True while a bracketed paste is open (and not stale): its events are clipboard content, never keys. */
+  isPasting(): boolean;
+}
+
+/** C0 controls other than TAB, LF and CR, plus DEL: each one is a key of its own. */
+const LONE_CONTROL_KEY = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
+
+/**
+ * Split one Ink event into the keys it holds. Ink's input parser emits a whole run of plain bytes as one
+ * event, so `xyz` + Backspace, or Ctrl-C twice, arrive together when the terminal coalesces a fast burst;
+ * the composer then rejected the run and no handler saw a Ctrl-C. Each control byte becomes its own event,
+ * and the text between them stays one run. TAB, LF and CR stay inside the run: the composer's decoder
+ * reads them as part of the text (a coalesced Enter, or an unbracketed paste that must never submit).
+ * An event that holds an escape sequence is left whole. Pure.
+ */
+export function splitKeyBurst(event: string): readonly string[] {
+  if (event.length < 2 || event.includes(ESC) || !regExpTest(LONE_CONTROL_KEY, event)) {
+    return [event];
+  }
+  const keys: string[] = [];
+  let run = "";
+  for (const char of event) {
+    if (regExpTest(LONE_CONTROL_KEY, char)) {
+      if (run.length > 0) { keys.push(run); }
+      run = "";
+      keys.push(char);
+    } else {
+      run += char;
+    }
+  }
+  if (run.length > 0) { keys.push(run); }
+  return keys;
+}
+
+const LEGACY_ENTER_EVENT = /^\u001b\[13;(\d+)(?::\d+)?~$/;
+
+/**
+ * Rewrite the legacy Shift/Alt+Enter report `ESC[13;<mod>~` into the kitty report `ESC[13;<mod>u`. Ink
+ * names `ESC[13~` F3 and blanks the input, so the newline key was dropped. Only the modifiers the
+ * composer reads as a newline are rewritten; plain F3 and other chords are left alone. Pure.
+ */
+export function legacyShiftEnterAsKitty(event: string): string | undefined {
+  const match = regExpExec(LEGACY_ENTER_EVENT, event);
+  if (match === null || !isComposerNewlineSequence(event)) {
+    return undefined;
+  }
+  return `${ESC}[13;${match[1]}u`;
+}
+
 // ── Rule 6: an Esc that arrived in the same read as the next key ─────────────────────────────────
 //
 // A terminal using the legacy key encoding sends Alt+f as ESC then `f`, and a lone Esc as ESC alone.
@@ -385,6 +450,12 @@ export function normalizeKittyKeypadEnter(event: string): string | undefined {
 // otherwise the guard delivers Esc now and the key after ESC_SPLIT_CHAR_DELAY_MS. The App defers every
 // Esc action by COMPOSER_ALT_ENTER_MS, so the key lands after those timers, exactly like Esc, a pause,
 // then the key. The kitty keyboard protocol never merges (Esc is `ESC[27u`), so it is unaffected.
+//
+// The trust card is the exception: it keeps every merged ESC + key whole. Split, an Alt chord there closed the
+// card as "decide later" and typed its letter. The cost: a real Esc merged with the next key is not delivered
+// either, so the card stays open and the key is not typed. The card reads the chord as a gesture that holds
+// Enter back as typing does (TrustPrompt's `chord`), so a following Enter is refused instead of committing the
+// highlighted option; a lone Esc still decides later.
 
 /** What `filter` returns for a merged ESC + key that is no live chord: deliver Esc, then `char`. */
 export interface SplitEscape {
@@ -395,7 +466,8 @@ export interface SplitEscape {
 export interface TerminalInputGuardOptions {
   /**
    * Rule 6: would Alt+`ch` act right now? Asked only for a legacy ESC + printable ASCII event. False
-   * splits it into Esc then `ch`. Omitted: every chord is live (the event passes as before).
+   * splits it into Esc then `ch`. Omitted: every chord is live (the event passes as before). True for every
+   * `ch` while the trust card is up (see the rule 6 note).
    */
   readonly metaChordIsLive?: (ch: string) => boolean;
 }
@@ -450,4 +522,4 @@ export function splitCoalescedEscape(event: string): string | undefined {
 }
 
 // Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
-import { regExpExec } from "../../own-fields.js";
+import { regExpExec, regExpTest } from "../../own-fields.js";

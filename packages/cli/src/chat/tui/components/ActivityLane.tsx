@@ -27,6 +27,11 @@ function Spinner({ color, frames = TUI_SPINNER_FRAMES, motion = DEFAULT_MOTION_L
   return <Text color={color}>{cels[frame % cels.length] ?? ""}</Text>;
 }
 
+/** The words after the tool name on a row that has not started: why it is waiting. */
+export function pendingToolRowLabel(tool: Pick<TuiTool, "state">): string {
+  return tool.state === "awaiting-approval" ? "awaiting approval" : "queued";
+}
+
 export interface ActivityLaneProps extends WithTheme {
   readonly tools: readonly TuiTool[];
   readonly frames?: readonly string[];
@@ -89,11 +94,11 @@ export const ActivityLane = memo(function ActivityLane({ theme, tools, frames, c
         const detail = tool.detail !== undefined && tool.detail.length > 0 ? ` · ${tool.detail}` : "";
         return (
           <Box key={tool.id}>
-            {tool.state === "queued" ? (
+            {tool.state === "queued" || tool.state === "awaiting-approval" ? (
               <Text color={theme.muted} dimColor>
                 {"· "}
                 {toolDisplayName(tool.name)}
-                {" · queued"}
+                {` · ${pendingToolRowLabel(tool)}`}
                 {detail}
               </Text>
             ) : tool.state === "running" ? (

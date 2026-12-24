@@ -173,6 +173,7 @@ export interface CorePersonalToolOptions {
     readonly enableViewImage?: boolean;
     // (undocumented)
     readonly fileDeleteApproval?: ToolApprovalPolicy;
+    readonly fileMutationGuard?: FileMutationGuard;
     readonly fileReadToolName?: string;
     // (undocumented)
     readonly fileWriteApproval?: ToolApprovalPolicy;
@@ -222,6 +223,18 @@ export const EXTRACT_PDF_MAX_BYTES: number;
 
 // @public
 export const FILE_READ_MAX_BYTES: number;
+
+// @public
+type FileMutationGuard = (call: FileMutationGuardCall) => Promise<string | undefined> | string | undefined;
+
+// @public
+interface FileMutationGuardCall {
+    // (undocumented)
+    readonly path: string;
+    readonly toolCallId?: string;
+    // (undocumented)
+    readonly toolName: "file_write" | "edit_file";
+}
 
 // @public (undocumented)
 export function getBuiltInPersonalTool(id: string): BuiltInPersonalToolDefinition | undefined;

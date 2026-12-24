@@ -12977,6 +12977,7 @@ export interface BaselineBashToolOptions {
     };
     readonly fetchUrlAllow?: FetchUrlAllowOptions;
     readonly fetchUrlResolve?: FetchUrlResolver;
+    readonly fileMutationGuard?: FileMutationGuard;
     readonly fileReadToolName?: string;
     readonly findFilesTimeoutMs?: number;
     readonly loginShell?: boolean;
@@ -21218,6 +21219,7 @@ export interface CorePersonalToolOptions {
     readonly enableViewImage?: boolean;
     // (undocumented)
     readonly fileDeleteApproval?: ToolApprovalPolicy;
+    readonly fileMutationGuard?: FileMutationGuard;
     readonly fileReadToolName?: string;
     // (undocumented)
     readonly fileWriteApproval?: ToolApprovalPolicy;
@@ -35011,6 +35013,18 @@ export class FileModelRoutePolicyStore implements ModelRoutePolicyStore {
 }
 
 // @public
+export type FileMutationGuard = (call: FileMutationGuardCall) => Promise<string | undefined> | string | undefined;
+
+// @public
+export interface FileMutationGuardCall {
+    // (undocumented)
+    readonly path: string;
+    readonly toolCallId?: string;
+    // (undocumented)
+    readonly toolName: "file_write" | "edit_file";
+}
+
+// @public
 export function fileMutationKey(sandbox: Sandbox, filePath: string): Promise<string>;
 
 // @public
@@ -42521,6 +42535,9 @@ export function isNonNegativeFinite(value: unknown): value is number;
 
 // @public (undocumented)
 export function isNonNegativeSafeInteger(value: unknown): value is number;
+
+// @public
+export function isNonPublicHostname(hostname: string): boolean;
 
 // @public
 export function isObservationExpired(observation: ModelCapabilityObservation, now: number, ttlMs?: number): boolean;
@@ -83506,6 +83523,7 @@ export interface RunInput {
 
 // @public (undocumented)
 export interface RunInput {
+    readonly memoryText?: string;
     readonly recallText?: string;
 }
 
@@ -85491,6 +85509,9 @@ export interface SandboxExecutePortOptions {
 
 // @public (undocumented)
 export type SandboxFactory = (agent: AgentSpec, input: RunInput, context: RuntimeContext) => Sandbox | Promise<Sandbox>;
+
+// @public
+export function sandboxHomeShorthandRefusal(inputPath: string): string | undefined;
 
 // @public
 export interface SandboxIsolatedVerificationAttempt {
@@ -91836,6 +91857,7 @@ export interface SocietyRuntimeOptions {
         readonly context: SocietyWorkerExecutorContext;
         readonly signal?: AbortSignal;
         readonly onModelStreamEvent?: RuntimeModelStreamEventHandler;
+        readonly pauseTimeout?: () => () => void;
     }) => Promise<string>;
     readonly workerExecutorSpendLedgerId?: string;
     readonly workerProvider?: ModelProvider;

@@ -317,9 +317,12 @@ export function ingestMcpBridgeOutcomes(
     readonly status: string;
     readonly toolCount: number;
     readonly error?: string;
+    readonly skipped?: boolean;
   }[],
 ): void {
   for (const d of diagnostics) {
+    // A server the operator skipped at startup was never tried to the end: no attempt, no strike.
+    if (d.skipped === true) continue;
     sink.observeAttempt(d.name);
     if (d.status === "imported") sink.observeReady(d.name, d.toolCount);
     else sink.observeFailure(d.name, d.error);

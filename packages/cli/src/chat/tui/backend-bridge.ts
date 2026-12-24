@@ -1,5 +1,5 @@
 import type { ChatCommandIo } from "../types.js";
-import { safeTuiError, safeTuiText } from "./error-safety.js";
+import { safeTuiError, safeTuiSlashOutputText, safeTuiText } from "./error-safety.js";
 import { formatBackendSlashSilentReceipt } from "./slash-failure-copy.js";
 
 /**
@@ -143,7 +143,7 @@ export async function dispatchBackendSlashCommand(
   // or was never a command at all.
   const rendered = (): string => {
     const cleaned = cleanCapturedOutput(buffer.join(""));
-    return cleaned.length > 0 ? safeTuiText(cleaned) : formatBackendSlashSilentReceipt(command);
+    return cleaned.length > 0 ? safeTuiSlashOutputText(command, cleaned) : formatBackendSlashSilentReceipt(command);
   };
   try {
     // `echo` backend: slash commands are command-only, so no real model is needed and it stays offline.

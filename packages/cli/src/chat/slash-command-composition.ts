@@ -111,7 +111,7 @@ import { createTaskTreeSlashCommand } from "./task-tree-surface.js";
 import { createPrefixedIdentifier } from "../identifiers.js";
 import { createPlanSlashCommand } from "./plan-surface.js";
 import { createWhySlashCommand } from "./why-surface.js";
-import { COMPACT_HELPER_INSTRUCTIONS, COMPACT_KEPT_TURNS, COMPACT_TOO_SHORT_REASON, COMPACT_TRANSCRIPT_HEADER, buildCompactPrompt, buildCompactReceipt, compactArgsForModel, compactFoldedTurnsText, compactKeepRecentMessages, compactSpanTooShort, compactTooShortReceipt, estimateCompactionOnLiveHistory, landCompactionOnLiveHistory } from "./compact-surface.js";
+import { COMPACT_HELPER_INSTRUCTIONS, COMPACT_KEPT_TURNS, COMPACT_TOO_SHORT_REASON, COMPACT_TRANSCRIPT_HEADER, autoCompactKeepRecentMessages, buildCompactPrompt, buildCompactReceipt, compactArgsForModel, compactFoldedTurnsText, compactKeepRecentMessages, compactSpanTooShort, compactTooShortReceipt, estimateCompactionOnLiveHistory, landCompactionOnLiveHistory } from "./compact-surface.js";
 // W2-01 — anti-stale summary framing + the persisted auto-compaction opt-in behind `/compact --auto`.
 import { COMPACT_SUMMARY_FENCE_HEADER, COMPACT_SUMMARY_HEADER, autoCompactOptInFilePath, autoCompactPreferencesUnreadable, autoCompactSavedOptIn, autoCompactionThresholdsFor, loadAutoCompactOptIn, saveAutoCompactOptIn } from "./auto-compaction.js"; import { compactionSummaryMetadata, turnsFoldedBy } from "./transcript-turns.js";
 import {
@@ -119,7 +119,7 @@ import {
   chatAgent,
   latestAssistantMessageText,
   nthLatestAssistantMessageText,
-  resolveMemoryStorePath
+  resolveMemoryStorePath, withoutAutomaticConversationWrites
 } from "./agent-runtime.js";
 import { countTurns, resolveSessionStorePath, persistTaskTreeReceipts, persistTranscript, persistSessionTitle } from "./session-controls.js";
 import { liveChatSessionRef, switchLiveChatSession } from "./session-switch.js";
@@ -377,6 +377,12 @@ export function createChatSlashComposition(
   const liveSessionRecordId = (): string =>
     liveChatSessionRef(input.sessionStore)?.recordId ?? input.sessionRecord.id;
   const historyCharCount = input.historyCharCount ?? createHistoryCharCount(input.history);
+  // The record of a session restored from disk (at startup, or by `/resume`): its earlier edits are on
+  // disk but on no undo stack of this process. `/undo` says so only while that record is still the live one,
+  // so `/new` and `/fork` (which switch to another record) end it.
+  let resumedSessionRecordId: string | undefined = input.history.length > 0 ? input.sessionRecord.id : undefined;
+  const resumedSessionIsLive = (): boolean =>
+    resumedSessionRecordId !== undefined && liveSessionRecordId() === resumedSessionRecordId;
   // one reading of the live route for every diagnostic. A live `/model` switch rebinds the route in the
   // surface that owns it; the startup `--backend` in `cfgArgs` is only the fallback for a surface with no live route.
   const liveRouteBackend = (): string | undefined => {
@@ -877,7 +883,7 @@ export function createChatSlashComposition(
     json: input.json,
     mainAgentId: CHAT_AGENT_ID,
     currentAgentId: input.getAgent().spec.id,
-    model: input.getModel(),
+    getModel: input.getModel,
     state: input.operatorState,
     subagents: chatSubagentsFor(input.workspaceRoot, { env: io.env ?? process.env }),
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
@@ -1086,6 +1092,7 @@ export function createChatSlashComposition(
       input.setTurn(0);
     },
     afterResume: async (turns) => {
+      resumedSessionRecordId = input.history.length > 0 ? liveChatSessionRef(input.sessionStore)?.recordId : undefined;
       input.invalidateContextLedger?.();
       historyCharCount.replace(input.history);
       input.setLastAssistantMessage(latestAssistantMessageText(input.history));
@@ -1120,6 +1127,7 @@ export function createChatSlashComposition(
     undoStack: input.editUndoStack,
     redoStack: input.editRedoStack,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+    resumedSession: resumedSessionIsLive,
     ...(rewindCheckpoints !== undefined
       ? { redoRewindRestore: createRewindRedoHandler(rewindCheckpoints) }
       : {})
@@ -1682,7 +1690,10 @@ export function createChatSlashComposition(
         const compactArgs = compactArgsForModel(requestedArgs, input.getModel(), overlayVendor());
         // The history this fold reads; anything appended while the summary runs is kept on landing.
         const snapshot = [...input.history];
-        const plan = planContextCompaction(snapshot, { maxTokens: 0, keepRecent: compactKeepRecentMessages(snapshot, compactArgs), force: true }); // --keep-recent <n> keeps the last n turns
+        // --keep-recent <n> keeps the last n turns; bare /compact (manual or automatic) may keep fewer when the default span is too short.
+        const keepRecent = compactArgs.keepRecentUnit === undefined
+          ? autoCompactKeepRecentMessages(snapshot) : compactKeepRecentMessages(snapshot, compactArgs);
+        const plan = planContextCompaction(snapshot, { maxTokens: 0, keepRecent, force: true });
         if (plan.toSummarize.length === 0) {
           return buildCompactReceipt({
             args: compactArgs,
@@ -1773,13 +1784,13 @@ export function createChatSlashComposition(
           summaryRun = { id, traceId: id, content: response.content };
         } else {
           // Keep manual compaction's memory selection and metering, but pin the complete rendered
-          // transcript outside its context manager's evictable working set.
-          const { toolAccess: _toolAccess, ...restrictedAgent } = agent;
+          // transcript outside its context manager's evictable working set. Nothing of this run is written to memory.
+          const { toolAccess: _toolAccess, ...restrictedAgent } = withoutAutomaticConversationWrites(agent);
           const run = await input.app.runtime.run({ ...restrictedAgent, tools: [], handoffs: [] }, {
             input: prompt, sessionId: liveSessionId(), workspaceId: input.projectId, history: [transcript],
             ...(input.userId !== undefined ? { userId: input.userId } : {}),
             ...(signal !== undefined ? { signal } : {})
-          }, { strictToolAllowlist: true, skipAdversarialVerify: true, modelSettings: { maxOutputTokens }, failOnOutputTruncation: true });
+          }, { strictToolAllowlist: true, skipAdversarialVerify: true, suppressEmbodimentEpisodeWrites: true, modelSettings: { maxOutputTokens }, failOnOutputTruncation: true });
           summaryRun = run;
           summaryUsage = run.usage;
         }
@@ -2074,6 +2085,7 @@ export function createChatSlashComposition(
   });
   return {
     ...runtime,
+    resumedSessionIsLive,
     emptyLineWizardCommand: () =>
       onboardingWizardActiveStep(onboardingWizardInput) !== undefined ? "/getstarted next" : undefined
   };
@@ -2083,6 +2095,8 @@ export function createChatSlashComposition(
 export interface ChatSlashCompositionRuntime extends ChatSlashRuntime<ChatSlashContext> {
   /** The command a bare Enter should dispatch (a /getstarted wizard is mid-flight), or undefined to ignore it. */
   readonly emptyLineWizardCommand: () => string | undefined;
+  /** True while the live session is one restored from disk, whose earlier edits `/undo` cannot reach. */
+  readonly resumedSessionIsLive: () => boolean;
 }
 
 export type ChatSlashComposition = ReturnType<typeof createChatSlashComposition>;

@@ -14,7 +14,9 @@ import {
   formatUnknownModelMessage,
   isUnknownModelResolutionMessage,
   resolveChatBackend,
+  resolveGatewayLaunchModel,
 } from "./backend-resolution.js";
+import { saveGatewayAuth } from "../gateway-auth-store.js";
 import type { ChatCommandIo } from "./types.js";
 import { VENDOR_PROFILES } from "../connect/backend.js";
 import { OmegaConnectStore } from "../connect/store.js";
@@ -1103,5 +1105,48 @@ describe("--backend claude-code", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("resolveGatewayLaunchModel matches the model resolveChatBackend picks on every gateway route", () => {
+  const oneKey = (): string => "sk-" + "agentcc-" + "x".repeat(24);
+  const cases: ReadonlyArray<{ name: string; args: string[]; env: Record<string, string>; signedIn?: { defaultModel?: string } }> = [
+    { name: "gateway, nothing set", args: ["--backend", "gateway"], env: { OMEGA_MODEL_BASE_URL: "http://127.0.0.1:9/v1" } },
+    { name: "gateway, OMEGA_MODEL", args: ["--backend", "gateway"], env: { OMEGA_MODEL_BASE_URL: "http://127.0.0.1:9/v1", OMEGA_MODEL: " env-model " } },
+    { name: "gateway, futureagi: --model", args: ["--backend", "gateway", "--model", "futureagi:m1"], env: { OMEGA_MODEL_BASE_URL: "http://127.0.0.1:9/v1" } },
+    { name: "auto-routed, stored default", args: [], env: {}, signedIn: { defaultModel: "stored-default" } },
+    { name: "auto-routed, OMEGA_MODEL", args: [], env: { OMEGA_MODEL: "env-model" }, signedIn: {} },
+    { name: "auto-routed, nothing set", args: [], env: {}, signedIn: {} },
+    { name: "gateway + stored default", args: ["--backend", "gateway"], env: {}, signedIn: { defaultModel: "stored-default" } },
+    { name: "gateway + stored, OMEGA_MODEL wins", args: ["--backend", "gateway"], env: { OMEGA_MODEL: "env-model" }, signedIn: { defaultModel: "stored-default" } },
+    { name: "one-key gateway", args: ["--backend", "gateway"], env: { AGENTCC_API_KEY: oneKey() } },
+    { name: "one-key futureagi: spec", args: ["--model", "futureagi:openai/gpt-5"], env: { AGENTCC_API_KEY: oneKey() } },
+  ];
+  for (const c of cases) {
+    it(c.name, async () => {
+      const home = mkdtempSync(path.join(tmpdir(), "omega-gateway-launch-model-"));
+      try {
+        const env = { OMEGA_HOME: home, ...c.env } as NodeJS.ProcessEnv;
+        if (c.signedIn !== undefined) {
+          saveGatewayAuth({
+            gatewayUrl: "https://gateway.example.test",
+            authMode: "api_key",
+            accessToken: "test-access-token",
+            user: { id: "u1", email: "user@example.com", name: "User" },
+            org: { id: "o1", name: "Org", plan: "developer" },
+            ...c.signedIn,
+          }, env);
+        }
+        const resolved = await resolveChatBackend({ env }, c.args);
+        expect(resolved.ok).toBe(true);
+        expect(resolveGatewayLaunchModel(c.args, env)).toBe(resolved.ok ? resolved.model : undefined);
+      } finally {
+        rmSync(home, { recursive: true, force: true });
+      }
+    });
+  }
+
+  it("is undefined for a launch that does not route to the gateway", () => {
+    expect(resolveGatewayLaunchModel(["--backend", "anthropic", "--model", "x"], { OMEGA_HOME: EMPTY_OMEGA_HOME })).toBeUndefined();
   });
 });

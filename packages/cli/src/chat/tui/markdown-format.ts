@@ -5,6 +5,9 @@
  * they're unit-testable without Ink; the `Markdown` component turns these into `<Box>`/`<Text>`.
  */
 
+import { encodeInline, inlineReferenceLinks, normalizeLinkLabel, paintedInlineText, paintedSpanText, parseInline, type InlineSpan } from "./inline-markdown.js";
+import { scanInlineMath, type MathSourceSegment } from "./math-format.js";
+
 export type TableAlign = "left" | "center" | "right";
 
 export interface ParsedTable {
@@ -66,9 +69,47 @@ export function parseTableAt(lines: readonly string[], start: number): ParsedTab
   return { headers, align, rows, next: i };
 }
 
-/** Strip inline markdown markers (`code`, **bold**, *italic*) so table column widths match rendered cells. */
+/** Strip inline markdown markers (code, emphasis, escapes; links as `label (url)`) so table column widths match rendered cells. */
 export function visibleInlineText(s: string): string {
-  return s.replace(/`([^`]+)`|\*\*([^*]+)\*\*|\*([^*]+)\*/g, (_m, code, bold, italic) => code ?? bold ?? italic ?? "");
+  return paintedInlineText(s);
+}
+
+const LINK_DEF_RE = /^ {0,3}\[((?:[^\]\\]|\\.)+)\]:\s*(?:<([^>\s]+)>|(\S+))(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*$/;
+/** A destination that looks like a link (scheme, path or fragment), so `[Note]: important` stays prose. */
+const LINK_DEST_RE = /^(?:[a-z][a-z0-9+.-]*:|\/|#|\.\.?\/)\S*$/i;
+
+/**
+ * Resolve reference-style links: collect `[id]: url` definitions outside code fences, rewrite
+ * `[text][id]` / `[text][]` / `[id]` uses into inline links, and drop the definition lines that were
+ * used. Unused definitions and undefined references stay literal, so no text silently disappears.
+ */
+export function resolveLinkReferences(lines: readonly string[]): string[] {
+  if (!lines.some((l) => LINK_DEF_RE.test(l))) return [...lines];
+  const refs = new Map<string, string>();
+  const defs = new Map<number, string>();
+  const outsideFence: boolean[] = [];
+  let fence: FenceOpener | null = null;
+  lines.forEach((line, i) => {
+    if (fence !== null) {
+      if (isMatchingFenceClose(line, fence)) fence = null;
+      outsideFence.push(false);
+      return;
+    }
+    const opened = parseFenceOpen(line);
+    outsideFence.push(opened === null);
+    if (opened !== null) { fence = opened; return; }
+    const m = LINK_DEF_RE.exec(line);
+    if (m === null) return;
+    const key = normalizeLinkLabel(m[1] ?? "");
+    const url = m[2] ?? m[3] ?? "";
+    if (key.length === 0 || !LINK_DEST_RE.test(url)) return;
+    if (!refs.has(key)) refs.set(key, url);
+    defs.set(i, key);
+  });
+  if (defs.size === 0) return [...lines];
+  const used = new Set<string>();
+  const rewritten = lines.map((line, i) => (outsideFence[i] && !defs.has(i) ? inlineReferenceLinks(line, refs, used) : line));
+  return rewritten.filter((_line, i) => { const key = defs.get(i); return key === undefined || !used.has(key); });
 }
 
 const ANSI_STRIP_RE = /(?:\u001b\[[0-?]*[ -/]*[@-~]|\u001b\][\s\S]*?(?:\u0007|\u001b\\)|\u009b[0-?]*[ -/]*[@-~])/g;
@@ -259,6 +300,8 @@ function diffLineKindAt(lines: readonly string[], i: number): DiffLineKind {
  * headers/hunks/meta carry no numbers. Pure + testable.
  */
 export function annotateDiffLines(lines: readonly string[]): DiffAnnotatedLine[] {
+  // Line numbers are unknown until a hunk header gives them; rows before it get a blank gutter.
+  let numbered = false;
   let oldNo = 0;
   let newNo = 0;
   const out: DiffAnnotatedLine[] = [];
@@ -267,11 +310,13 @@ export function annotateDiffLines(lines: readonly string[]): DiffAnnotatedLine[]
     const kind = diffLineKindAt(lines, i);
     if (kind === "hunk") {
       const m = HUNK_RE.exec(text);
-      if (m) { oldNo = Number.parseInt(m[1]!, 10); newNo = Number.parseInt(m[2]!, 10); }
+      if (m) { oldNo = Number.parseInt(m[1]!, 10); newNo = Number.parseInt(m[2]!, 10); numbered = true; }
       out.push({ text, kind });
       continue;
     }
-    if (kind === "add") {
+    if ((kind === "add" || kind === "del" || kind === "context") && !numbered) {
+      out.push({ text, kind });
+    } else if (kind === "add") {
       out.push({ text, kind, newNo });
       newNo += 1;
     } else if (kind === "del") {
@@ -302,7 +347,10 @@ export interface PreparedToolDiff {
 }
 
 export function prepareToolDiff(text: string, maxRows: number): PreparedToolDiff {
-  const annotated = annotateDiffLines(text.split("\n"));
+  // A final newline leaves one empty element that is not a line of the diff.
+  const lines = text.split("\n");
+  if (lines.length > 1 && lines[lines.length - 1] === "") lines.pop();
+  const annotated = annotateDiffLines(lines);
   // S5 — a MULTI-file diff body otherwise runs the files together (the `--- / +++` headers are dropped). When there
   // is more than one file, keep a compact `file` separator at each boundary so you can tell where one file's change
   // ends and the next begins; a single-file diff drops all headers (the `DiffSummaryHeader` already names the file).
@@ -512,14 +560,43 @@ export function sanitizeLinkUrl(raw: string): string | null {
   return url;
 }
 
+/** False on a terminal that declares no escape support (`TERM=dumb`), where OSC-8 would print raw. */
+export function supportsHyperlinks(env: Readonly<Record<string, string | undefined>> = process.env): boolean {
+  return env.TERM !== "dumb";
+}
+
 /**
  * Wrap `label` in an OSC-8 hyperlink to `url` (BEL-terminated — the widely supported form).
  * Supporting terminals make the label clickable; others ignore the zero-width sequence, which is
- * why the renderer keeps the muted ` (url)` suffix next to it. `url` must come from
- * `sanitizeLinkUrl` — this function does not validate.
+ * why the renderer keeps the muted ` (url)` suffix next to it. A dumb terminal gets the plain label.
+ * `url` must come from `sanitizeLinkUrl` — this function does not validate.
  */
-export function osc8Link(label: string, url: string): string {
+export function osc8Link(label: string, url: string, env: Readonly<Record<string, string | undefined>> = process.env): string {
+  if (!supportsHyperlinks(env)) return label;
   return `\u001B]8;;${url}\u0007${label}\u001B]8;;\u0007`;
+}
+
+const QUOTE_MARK_RE = /^\s*>\s?/;
+
+/** A blockquote line: how many `>` levels it opens and the text after them. */
+export function parseQuote(line: string): { readonly depth: number; readonly text: string } | null {
+  let depth = 0;
+  let rest = line;
+  for (let m = QUOTE_MARK_RE.exec(rest); m !== null; m = QUOTE_MARK_RE.exec(rest)) {
+    depth += 1;
+    rest = rest.slice(m[0].length);
+  }
+  return depth > 0 ? { depth, text: rest } : null;
+}
+
+const WRAP_LEAD_RE = /^((?:\u001B\[[0-9;]*m|\u001B\]8;;[^\u0007]*\u0007)*) /;
+
+/**
+ * An Ink `<Transform>` callback for wrapped prose: Ink wraps with `trim: false`, so the space a row
+ * broke at starts the next row. Drop it on every row but the first, past any leading style codes.
+ */
+export function trimWrapLead(line: string, index: number): string {
+  return index > 0 ? line.replace(WRAP_LEAD_RE, "$1") : line;
 }
 
 // ── CommonMark fenced code block helpers ─────────────────────────────────────
@@ -528,20 +605,29 @@ export interface FenceOpener {
   readonly marker: "`" | "~";
   readonly length: number;
   readonly info: string;
+  /** Columns of whitespace before the opener (e.g. 2 for a fence nested under a list item). */
+  readonly indent: number;
 }
 
-const FENCE_OPEN_RE = /^\s*(`{3,}|~{3,})(.*)$/;
+const FENCE_OPEN_RE = /^(\s*)(`{3,}|~{3,})(.*)$/;
 
 /** Parse a fenced code block opener line (3+ backticks or 3+ tildes). Backtick info strings may not contain backticks. */
 export function parseFenceOpen(line: string): FenceOpener | null {
   const match = FENCE_OPEN_RE.exec(line);
   if (match === null) return null;
-  const run = match[1]!;
+  const run = match[2]!;
   const marker = run[0] as "`" | "~";
-  const info = (match[2] ?? "").trim();
+  const info = (match[3] ?? "").trim();
   // CommonMark: backtick fence info strings cannot contain backticks (inline code like ```a``` is not a fence).
   if (marker === "`" && info.includes("`")) return null;
-  return { marker, length: run.length, info };
+  return { marker, length: run.length, info, indent: match[1]!.length };
+}
+
+/** Remove up to `indent` leading spaces from a fence body line (CommonMark: the opener's indent). */
+export function stripFenceIndent(line: string, indent: number): string {
+  let n = 0;
+  while (n < indent && line[n] === " ") n += 1;
+  return line.slice(n);
 }
 
 /** True only when `line` closes `opener`: same marker char, length >= opener.length, and NO trailing info string. */
@@ -641,8 +727,119 @@ const SLIM_SEP = "│";
 /** Narrowest a wrapped column may get — below this per-word wrapping degenerates. */
 const MIN_WRAP_COL = 5;
 
-/** Word-wrap one cell's text to `width` terminal columns; wide CJK/emoji tokens break cleanly on grapheme boundaries. Never drops content. */
+/**
+ * Word-wrap one cell's text to `width` terminal columns; wide CJK/emoji tokens break cleanly on grapheme
+ * boundaries. Never drops content. Inline markdown is wrapped on its painted text and each line is
+ * re-encoded, so a style cut by a line break is closed and re-opened rather than split raw.
+ */
 export function wrapCellText(text: string, width: number): string[] {
+  const segs = scanInlineMath(text);
+  if (segs.every((s) => s.kind === "text") && paintedInlineText(text) === text) return wrapPlainCellText(text, width);
+  return wrapStyledCellText(segs, width);
+}
+
+/** One wrap unit: a parsed inline span of a prose segment, or an inline `$…$` formula kept verbatim. */
+type CellUnit =
+  | { readonly kind: "text"; readonly seg: number; readonly span: InlineSpan }
+  | { readonly kind: "math"; readonly seg: number; readonly source: string };
+
+interface CellAtom {
+  readonly g: string;
+  readonly w: number;
+  /** Index of the unit the atom belongs to. */
+  readonly span: number;
+  readonly breakable: boolean;
+}
+
+/**
+ * Math is split out first (as the renderer does) so formulas are never parsed as emphasis or escaped;
+ * each formula is one unbreakable atom re-emitted as its source.
+ */
+function wrapStyledCellText(segs: readonly MathSourceSegment[], width: number): string[] {
+  const w = Math.max(1, width);
+  const units: CellUnit[] = [];
+  segs.forEach((seg, k) => {
+    if (seg.kind === "math") units.push({ kind: "math", seg: k, source: seg.source });
+    else for (const span of parseInline(seg.value)) units.push({ kind: "text", seg: k, span });
+  });
+  const atoms: CellAtom[] = [];
+  units.forEach((unit, si) => {
+    if (unit.kind === "math") {
+      atoms.push({ g: unit.source, w: terminalDisplayWidth(unit.source), span: si, breakable: false });
+      return;
+    }
+    const span = unit.span;
+    const painted = paintedSpanText(span);
+    // A link that fits one line stays whole; a longer one may break at its spaces.
+    const glued = span.link !== undefined && terminalDisplayWidth(painted) <= w;
+    for (const g of splitGraphemes(painted)) {
+      atoms.push({ g, w: graphemeDisplayWidth(g), span: si, breakable: !glued && /^\s+$/u.test(g) });
+    }
+  });
+  const words: { readonly gap: number; readonly atoms: CellAtom[] }[] = [];
+  let gap = -1;
+  let word: CellAtom[] = [];
+  for (const a of atoms) {
+    if (!a.breakable) { word.push(a); continue; }
+    if (word.length > 0) { words.push({ gap, atoms: word }); word = []; gap = -1; }
+    if (gap < 0) gap = a.span;
+  }
+  if (word.length > 0) words.push({ gap, atoms: word });
+  const widthOf = (xs: readonly CellAtom[]): number => xs.reduce((n, a) => n + a.w, 0);
+  const lines: CellAtom[][] = [];
+  let line: CellAtom[] = [];
+  let lineWidth = 0;
+  for (const wd of words) {
+    let tok = wd.atoms;
+    while (widthOf(tok) > w) {
+      if (line.length > 0) { lines.push(line); line = []; lineWidth = 0; }
+      let sliceW = 0;
+      let taken = 0;
+      for (const a of tok) {
+        if (taken > 0 && sliceW + a.w > w) break;
+        sliceW += a.w;
+        taken += 1;
+        if (sliceW >= w) break;
+      }
+      lines.push(tok.slice(0, Math.max(1, taken)));
+      tok = tok.slice(Math.max(1, taken));
+    }
+    const tokW = widthOf(tok);
+    if (line.length === 0) { line = tok; lineWidth = tokW; }
+    else if (lineWidth + 1 + tokW <= w) {
+      line = [...line, { g: " ", w: 1, span: wd.gap < 0 ? (tok[0]?.span ?? 0) : wd.gap, breakable: true }, ...tok];
+      lineWidth += 1 + tokW;
+    } else { lines.push(line); line = tok; lineWidth = tokW; }
+  }
+  if (line.length > 0) lines.push(line);
+  if (lines.length === 0) return [""];
+  return lines.map((ln) => {
+    let encoded = "";
+    let out: InlineSpan[] = [];
+    let outSeg = -1;
+    const flushText = (): void => { encoded += encodeInline(out); out = []; };
+    let k = 0;
+    while (k < ln.length) {
+      const si = ln[k]!.span;
+      let piece = "";
+      while (k < ln.length && ln[k]!.span === si) { piece += ln[k]!.g; k += 1; }
+      const unit = units[si]!;
+      if (unit.kind === "math") {
+        flushText();
+        encoded += piece === unit.source ? piece : encodeInline([{ text: piece }]);
+        continue;
+      }
+      if (unit.seg !== outSeg) { flushText(); outSeg = unit.seg; }
+      const span = unit.span;
+      if (span.link === undefined || piece === paintedSpanText(span)) out.push(span.link === undefined ? { ...span, text: piece } : span);
+      else out.push({ text: piece, ...(span.bold ? { bold: true } : {}), ...(span.italic ? { italic: true } : {}), ...(span.strike ? { strike: true } : {}) });
+    }
+    flushText();
+    return encoded;
+  });
+}
+
+function wrapPlainCellText(text: string, width: number): string[] {
   const w = Math.max(1, width);
   const out: string[] = [];
   let line = "";

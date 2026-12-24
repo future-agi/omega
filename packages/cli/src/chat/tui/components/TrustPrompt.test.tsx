@@ -1,11 +1,12 @@
 import { CONSENT_SHORTCUT_ARM_MS } from "../consent-gesture.js";
 import { describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
-import { TRUST_OPTIONS, TrustPrompt, trustCardOpensOn, trustCommandCard, trustDefaultIndex, trustPromptAction, trustRememberLine,
+import { TRUST_OPTIONS, TrustPrompt, trustCardEraseDraft, trustCardKeptDraft, trustCardOpensOn, trustCommandCard, trustDefaultIndex, trustPromptAction, trustRememberLine,
   trustSafeIndex, type TrustPromptChoice
 } from "./TrustPrompt.js";
 import { buildTrustCeremony } from "../../directory-trust.js";
 import { defaultTuiTheme } from "../theme.js";
+import { collapsePaste } from "../paste-collapse.js";
 
 /** Raw terminal bytes: Esc, and the arrow sequences. */
 const ESC = "\u001b";
@@ -730,5 +731,175 @@ describe("TrustPrompt short card (polish #4)", () => {
     // TUI-B08 — no taller than the card it replaced (15 rows at 100 columns, borders included).
     const lines = frame.split("\n").filter((line) => line.trim().length > 0);
     expect(lines.length).toBeLessThanOrEqual(15);
+  });
+});
+
+describe("trust card input: paste, Backspace, Alt chords", () => {
+  it("a pasted lone line break never decides, even after ↑ to 'trust'", async () => {
+    for (const writes of [["[200~", "\r", "[201~"], [`${ESC}[200~\r${ESC}[201~`]]) {
+      for (const before of [[], [UP]]) {
+        const onDecide = vi.fn();
+        const { stdin, unmount, lastFrame } = render(
+          <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} opensOn="reduced" onDecide={onDecide} onStrayInput={() => {}} />
+        );
+        await sleep(SETTLE);
+        for (const bytes of [...before, ...writes]) {
+          stdin.write(bytes);
+          await sleep(5);
+        }
+        await sleep(SETTLE);
+        expect(onDecide).not.toHaveBeenCalled();
+        expect(flatten(lastFrame() ?? "")).toMatch(/you were typing, so Enter did not decide/);
+        // A paste is typing: one key hands the keys back without moving, and Enter then takes the safe row.
+        stdin.write(DOWN);
+        await sleep(SETTLE);
+        stdin.write("\r");
+        await sleep(SETTLE);
+        expect(onDecide).toHaveBeenCalledWith(REDUCED_SESSION);
+        unmount();
+      }
+    }
+  });
+
+  it("Backspace erases from the kept draft and does not arm or decide", async () => {
+    const onDecide = vi.fn();
+    const onStrayErase = vi.fn();
+    const { stdin } = render(
+      <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} opensOn="reduced" onDecide={onDecide}
+        onStrayInput={() => {}} onStrayErase={onStrayErase} />
+    );
+    await sleep(SETTLE);
+    await type(stdin, "teh");
+    for (const bytes of ["\u007f", "\b"]) {
+      stdin.write(bytes);
+      await sleep(SETTLE);
+    }
+    expect(onStrayErase).toHaveBeenCalledTimes(2);
+    expect(onDecide).not.toHaveBeenCalled();
+  });
+
+  it("Backspace on an untouched card leaves Enter working", async () => {
+    const onDecide = vi.fn();
+    const { stdin } = render(
+      <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} opensOn="reduced" onDecide={onDecide}
+        onStrayInput={() => {}} onStrayErase={() => {}} />
+    );
+    await sleep(SETTLE);
+    stdin.write("\u007f");
+    await sleep(SETTLE);
+    stdin.write("\r");
+    await sleep(SETTLE);
+    expect(onDecide).toHaveBeenCalledWith(REDUCED_SESSION);
+  });
+
+  it("an Alt chord is not text: nothing is kept, Enter waits for a navigation key, and remember stays available", async () => {
+    const clock = testClock();
+    const onDecide = vi.fn();
+    const onStrayInput = vi.fn();
+    const { stdin } = render(
+      <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} opensOn="reduced" onDecide={onDecide} onStrayInput={onStrayInput} now={clock.now} />
+    );
+    await sleep(SETTLE);
+    clock.advance(CONSENT_SHORTCUT_ARM_MS * 10);
+    for (const bytes of [`${ESC}x`, `${ESC} `]) {
+      stdin.write(bytes);
+      await sleep(SETTLE);
+    }
+    expect(onStrayInput).not.toHaveBeenCalled();
+    // The chord may be a real Esc merged with a key, so Enter is refused until a navigation key hands the keys back.
+    stdin.write("\r");
+    await sleep(SETTLE);
+    expect(onDecide).not.toHaveBeenCalled();
+    stdin.write("\t");
+    await sleep(SETTLE);
+    stdin.write(" ");
+    await sleep(SETTLE);
+    stdin.write("\r");
+    await sleep(SETTLE);
+    expect(onDecide).toHaveBeenCalledWith({ kind: "decide", decision: "reduced", remember: true });
+  });
+
+  it("Shift-Tab moves the highlight back", async () => {
+    const onDecide = vi.fn();
+    const { stdin } = render(
+      <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} opensOn="reduced" onDecide={onDecide} onStrayInput={() => {}} />
+    );
+    await sleep(SETTLE);
+    stdin.write(`${ESC}[Z`);
+    await sleep(SETTLE);
+    stdin.write("\r");
+    await sleep(SETTLE);
+    expect(onDecide).toHaveBeenCalledWith(TRUSTED_SESSION);
+  });
+
+  it("pure key map: Shift-Tab moves back and clamps; after typing it only disarms", () => {
+    expect(trustPromptAction("", { tab: true, shift: true }, trustSafeIndex())).toEqual({ kind: "move", delta: -1 });
+    expect(trustPromptAction("", { tab: true, shift: true }, 0)).toEqual({ kind: "noop" });
+    expect(trustPromptAction("", { tab: true, shift: true }, trustSafeIndex(), true)).toEqual({ kind: "disarm" });
+    expect(trustPromptAction("", { tab: true }, trustSafeIndex())).toEqual({ kind: "move", delta: 1 });
+  });
+
+  it("pure key map: Backspace and Delete erase, Alt letters are a chord that types nothing", () => {
+    expect(trustPromptAction("", { backspace: true }, trustSafeIndex())).toEqual({ kind: "erase" });
+    expect(trustPromptAction("", { delete: true }, trustSafeIndex(), true)).toEqual({ kind: "erase" });
+    expect(trustPromptAction("x", { meta: true }, trustSafeIndex())).toEqual({ kind: "chord" });
+    expect(trustPromptAction(" ", { meta: true }, trustSafeIndex(), false, true)).toEqual({ kind: "chord" });
+    expect(trustPromptAction("1", { meta: true }, 0, false, true)).toEqual({ kind: "chord" });
+  });
+
+  it("the kept draft: whitespace alone never starts it, Backspace removes one character", () => {
+    expect(trustCardKeptDraft("", " ")).toBe("");
+    expect(trustCardKeptDraft("", "\n")).toBe("");
+    expect(trustCardKeptDraft("fix the", " ")).toBe("fix the ");
+    expect(trustCardKeptDraft("", "go")).toBe("go");
+    expect(trustCardEraseDraft("tehe")).toBe("teh");
+    expect(trustCardEraseDraft("ok 🙂")).toBe("ok ");
+    expect(trustCardEraseDraft("")).toBe("");
+  });
+
+  it("Backspace takes a paste token off the draft as one unit, as the composer does", () => {
+    const token = collapsePaste("line\n".repeat(20), "")?.placeholder ?? "";
+    expect(token).not.toBe("");
+    expect(trustCardEraseDraft(`see ${token}`)).toBe("see ");
+  });
+
+  it("keys inside a bracketed paste never move, disarm or decide", async () => {
+    const pastes = [
+      [UP, UP, "\r"],
+      [`${ESC}[Z`, `${ESC}[Z`, "\r"],
+      ["\t", "\r"],
+      ["rm ", UP, UP, "\r", ESC, "\r"]
+    ];
+    for (const inner of pastes) {
+      for (const whole of [false, true]) {
+        const onDecide = vi.fn();
+        const onStrayInput = vi.fn();
+        const { stdin, unmount } = render(
+          <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} opensOn="reduced" onDecide={onDecide} onStrayInput={onStrayInput} />
+        );
+        await sleep(SETTLE);
+        const events = [`${ESC}[200~`, ...inner, `${ESC}[201~`];
+        if (whole) {
+          stdin.write(events.join(""));
+        } else {
+          for (const bytes of events) {
+            stdin.write(bytes);
+            await sleep(5);
+          }
+        }
+        await sleep(SETTLE);
+        expect(onDecide).not.toHaveBeenCalled();
+        // Typing still holds Enter after the end marker; a real key then hands it back on the safe row.
+        stdin.write("\r");
+        await sleep(SETTLE);
+        expect(onDecide).not.toHaveBeenCalled();
+        stdin.write(DOWN);
+        await sleep(SETTLE);
+        stdin.write("\r");
+        await sleep(SETTLE);
+        expect(onDecide).toHaveBeenCalledWith(REDUCED_SESSION);
+        unmount();
+      }
+    }
   });
 });

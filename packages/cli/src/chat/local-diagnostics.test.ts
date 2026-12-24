@@ -115,9 +115,58 @@ describe("local diagnostics — redaction", () => {
     expect(redacted).toContain("[redacted]");
   });
 
+  it.each([
+    ["OpenAI project key", "sk-" + "proj-" + "Zq8vT3xL".repeat(5)], // gitleaks:allow -- fixture
+    ["OpenAI service-account key", "sk-" + "svcacct-" + "Zq8vT3xL".repeat(4) + "_" + "Zq8vT3xL"], // gitleaks:allow -- fixture
+    ["OpenAI admin key", "sk-" + "admin-" + "Zq8vT3xL".repeat(5)], // gitleaks:allow -- fixture
+    ["OpenRouter key", "sk-or-" + "v1-" + "0a1b2c3d".repeat(8)] // gitleaks:allow -- fixture
+  ])("redacts a dashed %s echoed in a provider error body", (_label, key) => {
+    const redacted = redactSensitiveText(`404 {"error":"model not found for key ${key}"}`);
+    expect(redacted).not.toContain(key);
+    expect(redacted).not.toContain(key.slice(-16));
+    expect(redacted).toContain("[redacted-key]");
+  });
+
+  it.each([
+    ["Groq key", "gsk" + "_" + "Zq8vT3xL".repeat(4)], // gitleaks:allow -- fixture
+    ["xAI key", "xai" + "-" + "Zq8vT3xL".repeat(4)], // gitleaks:allow -- fixture
+    ["Hugging Face token", "hf" + "_" + "Zq8vT3xL".repeat(4) + "eU"], // gitleaks:allow -- fixture
+    ["Stripe live secret key", "sk_" + "live_" + "Zq8vT3xL".repeat(3)], // gitleaks:allow -- fixture
+    ["Stripe test restricted key", "rk_" + "test_" + "Zq8vT3xL".repeat(3)], // gitleaks:allow -- fixture
+    ["webhook secret", "whsec" + "_" + "Zq8vT3xL".repeat(3) + "H1jK"] // gitleaks:allow -- fixture
+  ])("redacts a %s echoed in free text", (_label, key) => {
+    const redacted = redactSensitiveText(`401 invalid key ${key}`);
+    expect(redacted).not.toContain(key);
+    expect(redacted).toContain("[redacted-key]");
+  });
+
+  const DASHED_KEY = "sk-" + "proj-" + "Zq8vT3xL".repeat(5); // gitleaks:allow -- fixture
+  it.each([
+    ["a JSON \\n escape", `Model provider gateway failed: 404 ${JSON.stringify({ error: { message: `Invalid API key:\n${DASHED_KEY}` } })}`],
+    ["a JSON \\t escape", `failed: ${JSON.stringify(`key:\t${DASHED_KEY}`)}`],
+    ["a JSON \\u0022 escape", `failed: key \\u0022${DASHED_KEY}\\u0022`],
+    ["percent-encoded =", `GET /v1?key%3D${DASHED_KEY}`],
+    ["percent-encoded space", `Authorization: Bearer%20${DASHED_KEY}`],
+    ["percent-encoded quote", `body=%22${DASHED_KEY}%22`],
+    ["an underscore", `key_${DASHED_KEY}`]
+  ])("redacts a key that follows %s", (_label, text) => {
+    const redacted = redactSensitiveText(text);
+    expect(redacted).not.toContain("Zq8vT3xL".repeat(3).slice(0, 20));
+  });
+
+  it("still leaves a word that merely contains sk- alone", () => {
+    expect(redactSensitiveText("see task-abcdefghijklmnopqrst and disk-abcdefghijklmnopqrst")).toBe(
+      "see task-abcdefghijklmnopqrst and disk-abcdefghijklmnopqrst"
+    );
+  });
+
   it("collapses Windows home paths too", () => {
     expect(redactSensitiveText("saw C:\\Users\\alice\\creds")).toContain("~\\creds");
     expect(redactSensitiveText("saw C:\\Users\\alice\\creds")).not.toContain("alice");
+  });
+
+  it("collapses a JSON-escaped Windows home path", () => {
+    expect(redactSensitiveText('{"p":"C:\\\\Users\\\\alice\\\\x"}')).toBe('{"p":"~\\\\x"}');
   });
 });
 
@@ -369,5 +418,44 @@ describe("passphrase separator consistency in free text", () => {
       expect(safe).toContain("[redacted]");
       expect(safe).toContain(key);
     });
+  });
+});
+
+describe("home-path rule keeps an Omega file under a folder named home (sl-B6)", () => {
+  it("leaves a custom OMEGA_HOME file path alone", () => {
+    expect(redactSensitiveText("user config : /tmp/qa/hrp/home/config.json"))
+      .toBe("user config : /tmp/qa/hrp/home/config.json");
+    expect(redactSensitiveText("/tmp/var/home/config.json")).toBe("/tmp/var/home/config.json");
+    expect(redactSensitiveText("key: /srv/omega/home/local-diagnostics.key")).toBe("key: /srv/omega/home/local-diagnostics.key");
+  });
+
+  it.each([
+    ["start of text", "/home/alice/x", "~/x"],
+    ["after a space", "at /Users/alice/x", "at ~/x"],
+    ["after a quote", "\"/home/alice/x\"", "\"~/x\""],
+    ["after =", "HOME=/Users/alice", "HOME=~"],
+    ["after :", "path:/home/alice/x", "path:~/x"],
+    ["after (", "(/Users/alice/x)", "(~/x)"],
+    ["a file URL", "file:///Users/alice/x", "file://~/x"],
+    ["a JSON escape", String.raw`line\n/home/alice/x`, String.raw`line\n~/x`],
+    ["a WSL mount", "/mnt/c/Users/alice/x", "/mnt/c~/x"],
+    ["a macOS data volume", "/System/Volumes/Data/Users/alice/x", "/System/Volumes/Data~/x"],
+    ["an atomic-desktop home", "/var/home/alice/x", "/var~/x"],
+    ["a FreeBSD home", "cwd: /usr/home/alice/proj", "cwd: /usr~/proj"],
+    ["a Solaris home", "/export/home/alice/proj", "/export~/proj"],
+    ["an NFS home", "/srv/nfs/home/alice/.ssh/id_rsa", "/srv/nfs~/.ssh/id_rsa"],
+    ["a relative home", "./home/alice/x", ".~/x"],
+    ["a dotted username", "/data/home/alice.json/x", "/data~/x"],
+    ["a dotted username at the end", "/usr/home/alice.smith", "/usr~"],
+    ["a JSON-escaped newline before a file name", String.raw`/home/alice\nconfig.json\n`, "~"],
+    ["a semicolon before a file name", "/home/alice;x.json;", "~"],
+    ["a comma before a key file", "/home/alice,notes.key)", "~"],
+    ["a username that ends in .json", "/home/alice.json", "~"],
+    ["a dotted file name as a username with more path", "/home/alice.config.json/x", "~/x"],
+    ["a file name as a username with more path", "/home/config.json/x", "~/x"]
+  ])("still hides the username %s", (_label, raw, expected) => {
+    const redacted = redactSensitiveText(raw);
+    expect(redacted).toBe(expected);
+    expect(redacted).not.toContain("alice");
   });
 });

@@ -23,10 +23,13 @@ const CREDENTIAL_REDACTION_RULES: readonly RedactionRule[] = [
     replace: "[redacted-jwt]",
   },
   {
-    // OpenAI/Anthropic, GitHub, Slack, AWS access-key, Google API/OAuth prefixes.
+    // OpenAI (incl. dashed sk-proj-/sk-svcacct-/sk-admin-), OpenRouter sk-or-v1-, Anthropic, GitHub, Slack,
+    // AWS access-key, Google API/OAuth, Groq, xAI, Hugging Face, Stripe and webhook-secret prefixes.
+    // The key may follow a JSON escape (`\nsk-…`, `\u0022sk-…`) or percent-encoding (`%3Dsk-…`), where
+    // `\b` would not fire; a preceding letter or digit otherwise still blocks (`task-…` is not a key).
     name: "known-key-prefix",
     pattern:
-      /\b(?:sk-(?:ant|proj|svcacct|or-v1)-[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9]{16,}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,}|ya29\.[0-9A-Za-z_-]+)\b/g,
+      /(?:(?<![A-Za-z0-9])|(?<=\\[nrtbf])|(?<=\\u[0-9A-Fa-f]{4})|(?<=%[0-9A-Fa-f]{2}))(?:sk-(?:ant|proj|svcacct|or-v1)-[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9][A-Za-z0-9_-]{15,}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,}|ya29\.[0-9A-Za-z_-]+|gsk_[A-Za-z0-9]{20,}|xai-[A-Za-z0-9]{20,}|hf_[A-Za-z0-9]{30,}|[sr]k_(?:live|test)_[A-Za-z0-9]{16,}|whsec_[A-Za-z0-9]{24,})\b/g,
     replace: "[redacted-key]",
   },
   {
@@ -57,8 +60,16 @@ const CREDENTIAL_REDACTION_RULES: readonly RedactionRule[] = [
 ];
 
 const HOME_PATH_REDACTION_RULES: readonly RedactionRule[] = [
-  { name: "home-path-unix", pattern: /(?:\/Users\/|\/home\/)[^/\s:"']+/g, replace: "~" },
-  { name: "home-path-windows", pattern: /[A-Za-z]:\\Users\\[^\\/\s:"']+/g, replace: "~" },
+  {
+    // `/Users/<name>` and `/home/<name>` name a user wherever they sit (`/usr/home/…`, `/export/home/…`,
+    // `/mnt/c/Users/…`). Only a `/home/` whose whole next segment, up to whitespace, `:`, a quote or the end, is
+    // a file Omega writes there (`config.json`, `local-diagnostics.key`) is a folder, e.g. a custom OMEGA_HOME.
+    name: "home-path-unix",
+    pattern: /(?:\/Users\/|\/home\/(?!(?:config\.json|local-diagnostics\.key)(?![^\s:"'])))[^/\s:"']+/g,
+    replace: "~",
+  },
+  // One or more backslashes, so a JSON-escaped path (`C:\\Users\\<name>`) is caught too.
+  { name: "home-path-windows", pattern: /[A-Za-z]:\\+Users\\+[^\\/\s:"']+/g, replace: "~" },
 ];
 
 /**

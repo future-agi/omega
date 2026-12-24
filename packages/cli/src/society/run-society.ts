@@ -256,23 +256,12 @@ const HISTORY_TURNS = 8;
 const HISTORY_CHARS = 1200;
 
 /**
- * Build the charter goal: the current request, prefixed with recent conversation context (if any) so the
- * society reasons "like a normal chat" — a follow-up sees what came before. No history → just the request.
+ * Build the charter goal: the current request FIRST, then recent conversation context and shared-brain priors
+ * (if any) so the society reasons "like a normal chat" — a follow-up sees what came before. The forge guidance
+ * is for members only: it joins the goal only when no `workerExecutor` carries it in the member's inbox, so the
+ * planner never reads it as work. No context → just the request.
  */
-function buildGoal(task: SocietyTask): string {
-  const sections: string[] = [];
-  const prior = task.priorKnowledge?.trim();
-  if (prior !== undefined && prior.length > 0) {
-    sections.push(prior);
-  }
-  const history = task.history ?? [];
-  if (history.length > 0) {
-    const recent = history.slice(-HISTORY_TURNS);
-    const transcript = recent
-      .map((m) => `${m.role}: ${m.content.length > HISTORY_CHARS ? `${m.content.slice(0, HISTORY_CHARS)}…` : m.content}`)
-      .join("\n");
-    sections.push(`Conversation so far:\n${transcript}`);
-  }
+function buildGoal(task: SocietyTask, forgeInGoal: boolean): string {
   const address = task.address?.trim();
   // The address is a routing BIAS folded into the request line (not a binding to a persistent agent — a fresh
   // society forms each turn). An unknown role simply reads as a free-text directive: degrades to a hint, no error.
@@ -280,15 +269,65 @@ function buildGoal(task: SocietyTask): string {
     address !== undefined && address.length > 0
       ? `The user is addressing the ${address} — have the ${address} lead this response; other members support. Current request: ${task.text}`
       : `Current request: ${task.text}`;
+  const context: string[] = [];
+  const prior = task.priorKnowledge?.trim();
+  if (prior !== undefined && prior.length > 0) {
+    context.push(prior);
+  }
+  const history = task.history ?? [];
+  if (history.length > 0) {
+    const recent = history.slice(-HISTORY_TURNS);
+    const transcript = recent
+      .map((m) => `${m.role}: ${m.content.length > HISTORY_CHARS ? `${m.content.slice(0, HISTORY_CHARS)}…` : m.content}`)
+      .join("\n");
+    context.push(`Conversation so far:\n${transcript}`);
+  }
   const forge = task.forgeGuidance?.trim();
-  if (sections.length === 0 && (forge === undefined || forge.length === 0)) {
+  if (forgeInGoal && forge !== undefined && forge.length > 0) {
+    context.push(forge);
+  }
+  if (context.length === 0) {
     return address !== undefined && address.length > 0 ? requestLine : task.text;
   }
-  sections.push(requestLine);
-  if (forge !== undefined && forge.length > 0) {
-    sections.push(forge);
+  return [requestLine, ...context].join("\n\n");
+}
+
+const flatText = (text: string): string => text.replace(/\s+/g, " ");
+
+/**
+ * The engine quotes the charter goal in node titles and member objectives (whole, or clipped with "..."). The UI
+ * shows the user's request there, never the context the goal carries for the models.
+ */
+export function presentGoalText(text: string, goal: string, request: string): string {
+  if (goal === request) return text;
+  const quoted = flatText(goal);
+  const head = flatText(goal.split("\n\n")[0] ?? goal);
+  const shown = flatText(request).trim();
+  let line = flatText(text);
+  let from = 0;
+  let replaced = false;
+  for (let at = line.indexOf(head, from); at >= 0; at = line.indexOf(head, from)) {
+    let matched = head.length;
+    while (at + matched < line.length && matched < quoted.length && line[at + matched] === quoted[matched]) matched += 1;
+    let end = at + matched;
+    if (matched < quoted.length) {
+      if (line.startsWith("...", end)) end += 3;
+      else if (line.startsWith("…", end)) end += 1;
+    }
+    line = `${line.slice(0, at)}${shown}${line.slice(end)}`;
+    from = at + shown.length;
+    replaced = true;
   }
-  return sections.join("\n\n");
+  return replaced ? line : text;
+}
+
+/** An addressed standing or seeded role leads, so it is seated first; any other name stays a hint. */
+function withAddressedRole(roles: readonly string[], address: string | undefined): readonly string[] {
+  const role = address?.trim().toLowerCase();
+  if (role === undefined || role.length === 0) return roles;
+  const known = DEFAULT_ROLES.some((name) => name === role) || roles.some((name) => name.toLowerCase() === role);
+  if (!known) return roles;
+  return [role, ...roles.filter((name) => name.toLowerCase() !== role)];
 }
 
 /**
@@ -303,14 +342,14 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
   // Resolve the ceiling before seeding the roster: survival selection happens after work, so it cannot
   // enforce --max-agents on the initial formation or the tree's candidate-based expansion.
   const cap = resolveSocietyBudget(opts);
-  const seedRoles = opts.roles !== undefined && opts.roles.length > 0 ? opts.roles : [...DEFAULT_ROLES];
+  const seedRoles = withAddressedRole(opts.roles !== undefined && opts.roles.length > 0 ? opts.roles : [...DEFAULT_ROLES], task.address);
   const roles = opts.budget?.maxAgents !== undefined ? seedRoles.slice(0, cap.maxAgents) : seedRoles;
   // Named role roster (Phase L1) so the engine staffs DISTINCT members per role. Chat passed none → the core's 3
   // generic roles → keyword mismatch → every subtask collapsed onto the lead. First two roles are required.
   const roleDefs = roles.map((name, i) => ({ name, description: `${name} — contributes its specialty toward the goal`, required: i < 2 }));
   const authorityScope = ["execute", "decompose", "delegate"];
   const charter: Charter = {
-    goal: buildGoal(task),
+    goal: buildGoal(task, opts.workerExecutor === undefined),
     successCriteria: task.successCriteria !== undefined ? [...task.successCriteria] : [task.text.slice(0, 80)],
     budget: { steps: DEFAULT_STEPS, depthRemaining: cap.maxDepth },
     authorityScope,
@@ -369,6 +408,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
             },
             meshInbox: [
               task.priorKnowledge !== undefined ? `SHARED BRAIN PRIORS:\n${task.priorKnowledge}` : "",
+              task.forgeGuidance ?? "",
               input.meshInbox,
             ].filter((part) => part.trim().length > 0).join("\n\n"),
           }),
@@ -392,8 +432,9 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
     seen.add(event.nodeId);
     const isRoot = event.nodeId === rootNodeId;
     const nodeGoal = str(event.metadata?.["goal"]);
-    const title = isRoot ? task.text : ((nodeGoal !== undefined ? teamTitles.get(nodeGoal) ?? nodeGoal : undefined)
-      ?? str(event.metadata?.["objective"]) ?? `subtask ${seen.size - 1}`);
+    const engineTitle = (nodeGoal !== undefined ? teamTitles.get(nodeGoal) ?? nodeGoal : undefined)
+      ?? str(event.metadata?.["objective"]);
+    const title = isRoot ? task.text : engineTitle !== undefined ? presentGoalText(engineTitle, charter.goal, task.text) : `subtask ${seen.size - 1}`;
     // `at` = wall-clock stamp so the UI can show live per-agent + society-total elapsed (RAPID-R6 "society deeper").
     out({
       kind: "plan",
@@ -410,7 +451,8 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
     // without inventing a running member that can never receive a member completion event.
     const memberId = str(event.metadata?.["memberId"]);
     if (event.kind === "agent.task.delegated" && memberId !== undefined) {
-      const objective = str(event.metadata?.["objective"]);
+      const engineObjective = str(event.metadata?.["objective"]);
+      const objective = engineObjective !== undefined ? presentGoalText(engineObjective, charter.goal, task.text) : undefined;
       const label = roleOfMemberLabel(memberId) ?? memberId;
       out({ kind: "agent.start", nodeId: event.nodeId, agentId: memberId, label, ...(objective !== undefined ? { task: objective } : {}), at: Date.now() });
     } else if (event.kind === "agent.task.progress" && memberId !== undefined) {

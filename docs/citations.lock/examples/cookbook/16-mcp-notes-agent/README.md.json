@@ -4,10 +4,10 @@
   "docs": {
     "examples/cookbook/16-mcp-notes-agent/README.md": {
       "packages/cli/src/chat/config.ts:674-692": [{ "text": "// SECURITY FLOOR (S0): MCP servers are spawned as local processes with the user's privileges on chat", "sha": "4be59bc63141" }],
-      "packages/cli/src/chat/mcp-bridge.ts:386": [{ "text": "trustedServer: trusted", "sha": "9a4f98e85b91" }],
-      "packages/cli/src/chat/mcp-bridge.ts:433": [{ "text": "options.onClient?.(client);", "sha": "38b9f71af3ce" }],
-      "packages/cli/src/chat/mcp-bridge.ts:657": [{ "text": "const resolvedEnv = server.env ? resolvePlaceholderEnv(server.env, env, secretLookup) : undefined;", "sha": "f71457bc3562" }],
-      "packages/cli/src/chat/mcp-bridge.ts:719-752": [{ "text": "/**", "sha": "6fb9cc5e9a58" }],
+      "packages/cli/src/chat/mcp-bridge.ts:398": [{ "text": "trustedServer: trusted", "sha": "9a4f98e85b91" }],
+      "packages/cli/src/chat/mcp-bridge.ts:445": [{ "text": "options.onClient?.(client);", "sha": "38b9f71af3ce" }],
+      "packages/cli/src/chat/mcp-bridge.ts:701": [{ "text": "const resolvedEnv = server.env ? resolvePlaceholderEnv(server.env, env, secretLookup) : undefined;", "sha": "f71457bc3562" }],
+      "packages/cli/src/chat/mcp-bridge.ts:763-796": [{ "text": "/**", "sha": "6fb9cc5e9a58" }],
       "packages/cli/src/mcp-command.ts:23": [{ "text": "* `omega mcp` — manage the MCP (Model Context Protocol) servers whose tools the chat agent bridges", "sha": "b11a3483555c" }],
       "packages/cli/src/mcp-command.ts:427": [{ "text": "return result.connected ? 0 : 1;", "sha": "233a39410c9f" }],
       "packages/cli/src/mcp-command.ts:579": [{ "text": "`omega mcp — manage Model Context Protocol servers for 'omega chat'.\\n\\n` +", "sha": "7921e1d2d047" }],

@@ -165,6 +165,29 @@ export interface TerminalBackgroundIo {
   readonly isTTY: boolean;
   readonly write: (data: string) => void;
   readonly subscribe: (listener: (chunk: string) => void) => () => void;
+  /**
+   * Put text typed during the query back for the chat to read, after detaching. Chunks and this text
+   * are latin1 byte strings (one char per byte), so UTF-8 survives the round trip. Absent ⇒ dropped.
+   */
+  readonly unread?: (text: string) => void;
+}
+
+/** A complete OSC string (`ESC ]` … BEL or ST), or an unfinished one cut off at the end of the buffer. */
+const QUERY_OSC = /\x1b\][\s\S]*?(?:\x07|\x1b\\|$)/g;
+/** A CSI sequence (a DA1 reply, an arrow key), complete or cut off at the end of the buffer. */
+const QUERY_CSI = /\x1b\[[0-?]*[ -/]*[@-~]?/g;
+/** Any other escape: `ESC x`, or a lone ESC. */
+const QUERY_ESC = /\x1b.?/g;
+/** C0 control bytes and DEL, line breaks and tabs included: keys, never text. Bytes ≥ 0x80 are UTF-8. */
+const QUERY_CONTROL = /[\x00-\x1f\x7f]/g;
+
+/**
+ * The text the user typed while the query was waiting, from its raw buffer: the replies, every other
+ * escape sequence and every control byte (Enter, Tab, Ctrl keys) removed. Only text is handed back, so
+ * typeahead can fill the composer but can never answer a card drawn after it. Pure.
+ */
+export function typeaheadFromQueryBuffer(buffer: string): string {
+  return buffer.replace(QUERY_OSC, "").replace(QUERY_CSI, "").replace(QUERY_ESC, "").replace(QUERY_CONTROL, "");
 }
 
 /**
@@ -192,6 +215,8 @@ export function queryTerminalBackground(
       settled = true;
       clearTimeout(timer);
       detach?.();
+      const typed = typeaheadFromQueryBuffer(buffer);
+      if (typed.length > 0) io.unread?.(typed);
       resolve(result);
     }
     detach = io.subscribe((chunk) => {
@@ -302,6 +327,7 @@ export function persistTerminalBackgroundProfile(
  * tty would echo an answer that arrives after the bounded wait (`^[]11;rgb:...` on the screen) when
  * Ink takes stdin late, as on a slow start; raw, the answer waits for Ink, whose input guard drops
  * it. Ink restores the mode when it unmounts, and the TUI's exit path restores it on every exit.
+ * Text typed during the query is put back on stdin (`unshift`), where Ink reads it first.
  */
 export function nodeTerminalBackgroundIo(
   stdin: NodeJS.ReadStream = process.stdin,
@@ -309,7 +335,7 @@ export function nodeTerminalBackgroundIo(
 ): TerminalBackgroundIo {
   return {
     isTTY: stdin.isTTY === true && stdout.isTTY === true,
-    write: (data) => { stdout.write(data); },
+    write: (data) => { writeTtyControlSequence(stdout, data); }, // past the output mask, which would hold back the DA1 `c`
     subscribe: (listener) => {
       const wasRaw = stdin.isRaw === true;
       if (stdin.isTTY === true && !wasRaw) stdin.setRawMode(true);
@@ -322,5 +348,9 @@ export function nodeTerminalBackgroundIo(
         stdin.pause();
       };
     },
+    unread: (text) => { stdin.unshift(Buffer.from(text, "latin1")); },
   };
 }
+
+// Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
+import { writeTtyControlSequence } from "./terminal-input.js";

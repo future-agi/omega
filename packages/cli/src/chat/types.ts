@@ -282,6 +282,8 @@ export interface ChatTurnRecord {
 
 export interface ChatEditDelta {
   readonly path: string;
+  /** null: the edit created the file. */
   readonly before: string | null;
-  readonly after: string;
+  /** null: the edit removed the file (the source of a move). */
+  readonly after: string | null;
 }

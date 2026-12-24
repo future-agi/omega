@@ -83,6 +83,51 @@ describe("applyVimKey (K2)", () => {
     expect(applyVimKey(VIM_NORMAL, "ab", 0, "q", key())).toEqual({ kind: "swallow" });
   });
 
+  it("h stops at the line start, so x never joins two lines", () => {
+    // `first\nsecond`, cursor on the `s` of the second line (index 6).
+    const h = run("first\nsecond", 6, ["h"]);
+    expect(h.cursor).toBe(6);
+    expect(run("first\nsecond", 6, ["h", "x"]).value).toBe("first\necond");
+    expect(run("first\nsecond", 8, ["h"]).cursor).toBe(7);
+  });
+
+  it("x on a line break (an empty line, or past the last char) deletes nothing", () => {
+    expect(run("a\n\nb", 2, ["x"]).value).toBe("a\n\nb");
+    expect(run("ab\ncd", 2, ["x"]).value).toBe("ab\ncd");
+  });
+
+  it("a on a line break appends on the same line", () => {
+    const a = run("ab\ncd", 2, ["a"]);
+    expect(a.cursor).toBe(2);
+    expect(a.vim.mode).toBe("insert");
+    expect(run("a\n\nb", 2, ["a"]).cursor).toBe(2);
+  });
+
+  it("arrows, Home/End and the composer's editing chords pass through to the composer in NORMAL", () => {
+    for (const k of [{ upArrow: true }, { downArrow: true }, { leftArrow: true }, { rightArrow: true }, { home: true }, { end: true }]) {
+      expect(applyVimKey(VIM_NORMAL, "ab\ncd", 4, "", key(k)), JSON.stringify(k)).toEqual({ kind: "passthrough" });
+    }
+    for (const ch of ["a", "e", "w", "k", "u", "z"]) {
+      expect(applyVimKey(VIM_NORMAL, "ab", 1, ch, key({ ctrl: true })), `ctrl+${ch}`).toEqual({ kind: "passthrough" });
+    }
+    expect(applyVimKey(VIM_NORMAL, "ab cd", 4, "b", key({ meta: true }))).toEqual({ kind: "passthrough" });
+  });
+
+  it("chords that would type text stay swallowed in NORMAL", () => {
+    expect(applyVimKey(VIM_NORMAL, "ab", 1, "j", key({ ctrl: true }))).toEqual({ kind: "swallow" });
+    expect(applyVimKey(VIM_NORMAL, "ab", 1, "y", key({ ctrl: true }))).toEqual({ kind: "swallow" });
+    expect(applyVimKey(VIM_NORMAL, "ab", 1, "\t", key({ tab: true }))).toEqual({ kind: "swallow" });
+  });
+
+  it("Backspace in NORMAL moves left like h and never erases", () => {
+    for (const k of [{ backspace: true }, { delete: true }]) {
+      const a = applyVimKey(VIM_NORMAL, "ab\ncd", 4, "", key(k));
+      expect(a).toEqual({ kind: "edit", vim: VIM_NORMAL, edit: { value: "ab\ncd", cursor: 3 } });
+      const atStart = applyVimKey(VIM_NORMAL, "ab\ncd", 3, "", key(k));
+      expect(atStart).toEqual({ kind: "edit", vim: VIM_NORMAL, edit: { value: "ab\ncd", cursor: 3 } });
+    }
+  });
+
   it("grapheme-aware: x deletes a whole emoji; h/l step over clusters", () => {
     const family = "👩‍👩‍👧‍👦";
     expect(run(`a${family}b`, 1, ["x"]).value).toBe("ab");

@@ -16,7 +16,8 @@ export interface AgentControlSlashCommandInput {
   readonly json: boolean;
   readonly mainAgentId: string;
   readonly currentAgentId: string;
-  readonly model: string;
+  /** Read on each /agent run, so a /model switch shows up. */
+  readonly getModel: () => string;
   readonly state: ChatOperatorState;
   readonly subagents: readonly ChatSubAgentDescriptor[];
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
@@ -48,7 +49,7 @@ function runAgentCommand(input: AgentControlSlashCommandInput, line: string): vo
     writeOut(input.io, formatAgentControlStatus({
       json: parsed.json,
       mainAgentId: input.mainAgentId,
-      model: input.model,
+      model: input.getModel(),
       activeAgent: input.state.activeAgent,
       subagents: input.subagents,
       ...agentWorkflowCockpit(input)

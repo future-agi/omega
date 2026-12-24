@@ -11,14 +11,24 @@
  *    message steers from here" false.
  *  - The HOST refused the draft (a final gate found it unfit: no executor evidence for an exact
  *    answer, computed labels not preserved, no accepted final answer). That draft must never settle
- *    as an answer, so the live text is discarded and history is left alone.
+ *    as an answer, so the live text is discarded. Text already settled on screen before a tool call
+ *    joins history marked withheld, so the model knows it was shown but not accepted.
+ *
+ * Either way the failure itself is one assistant row, the failed-turn record the checkpoint saves
+ * (live-controller); turnFailureHistoryRows adds only what was shown before it.
  */
 import { modelStreamStalledEnvelopeOf } from "@omega/core";
-import { isStreamStallError, CLASSIFIED_TURN_FAILURE_HEADLINES } from "../auth-error-hint.js";
+import { isStreamStallError, CLASSIFIED_TURN_FAILURE_HEADLINES, type TurnErrorContext } from "../auth-error-hint.js";
 import { APPROVAL_CHOSE_DENY_MARK } from "../approval-decline-copy.js";
 import { ORCHESTRATION_OUTCOME_TOOL_NAME } from "../orchestration-script-outcome.js";
 import { formatTuiTurnError } from "./turn-error-copy.js";
 import { safeTuiDetailText } from "./error-safety.js";
+import {
+  TURN_FAILED_CUT_OFF_MARKER,
+  TURN_TOOL_LOOP_SHOWN_MARKER,
+  TURN_WITHHELD_DRAFT_MARKER,
+} from "../turn-history-markers.js";
+import type { Message } from "@omega/core";
 
 export const HOST_REJECTED_ANSWER_HEADLINE =
   "Message failed: omega did not accept the draft answer, so it was withheld.";
@@ -27,23 +37,34 @@ export const HOST_REJECTED_ANSWER_HEADLINE =
 export const SCRIPT_DECLINED_ANSWER_HEADLINE =
   "Message stopped: you declined the script, so it did not run and no computed answer was given.";
 
+/** A turn the tool-loop guard flagged or stopped, or the per-turn tool-call limit stopped, and the model then gave no text. */
+export const TOOL_LOOP_NO_ANSWER_HEADLINE =
+  "Message stopped: the model kept calling tools and gave no answer.";
+
 const EXACT_ANSWER_WITHHELD_REASON = "An exact deterministic answer cannot settle without successful local-executor evidence.";
 
 const TUI_TURN_CODE = "TUI-TURN-001";
 
 /** Marker the model sees after a partial reply the failed turn left on screen. */
-export const TURN_FAILED_CUT_OFF_MARKER =
-  "[the assistant reply above was cut off — the turn failed before it finished]";
+export { TURN_FAILED_CUT_OFF_MARKER } from "../turn-history-markers.js";
 
 /** The host refused to settle this turn's draft answer. The message is the refusal reason. */
 export class HostRejectedAnswerError extends Error {
   /** True when the operator chose deny on this turn's orchestration-script card; only the card's wording reads it. */
   readonly scriptDeclined: boolean;
-  constructor(message: string, scriptDeclined = false) {
+  /** True when no draft existed: Omega stopped a tool loop and the model returned no text. */
+  readonly toolLoopStopped: boolean;
+  constructor(message: string, scriptDeclined = false, toolLoopStopped = false) {
     super(message);
     this.name = "HostRejectedAnswerError";
     this.scriptDeclined = scriptDeclined;
+    this.toolLoopStopped = toolLoopStopped;
   }
+}
+
+/** The empty-answer failure of a turn whose tool loop Omega stopped (repetition guard or tool-call limit). */
+export function toolLoopNoAnswerError(): HostRejectedAnswerError {
+  return new HostRejectedAnswerError("Omega stopped the turn's tool calls and the model returned no answer.", false, true);
 }
 
 /** Turns (keyed by the turn's evidence ledger) in which the operator chose deny on an orchestration-script card. */
@@ -94,16 +115,52 @@ export function turnFailureDisposition(input: {
 }
 
 /**
+ * The rows a failed turn adds to model history before its failure row, so it says what the screen
+ * shows: a salvaged partial with its cut-off marker, or, for a refused draft, only the text already
+ * settled on screen before a tool call (`shownBeforeTool`), marked withheld (or, for a stopped tool
+ * loop, marked stopped). A turn that showed nothing, or whose answer was already committed, adds
+ * nothing: the failure row that follows is its only record.
+ */
+export function turnFailureHistoryRows(input: {
+  readonly error: unknown;
+  readonly disposition: TurnFailureDisposition;
+  readonly answerCommitted: boolean;
+  readonly shownBeforeTool: string;
+}): Message[] {
+  if (input.disposition.salvagedReply.length > 0) {
+    return [
+      { role: "assistant", content: input.disposition.salvagedReply },
+      { role: "system", content: TURN_FAILED_CUT_OFF_MARKER },
+    ];
+  }
+  if (input.answerCommitted || !(input.error instanceof HostRejectedAnswerError)) return [];
+  if (input.shownBeforeTool.trim().length === 0) return [];
+  // A stopped tool loop had no draft to withhold, so its marker says the loop was stopped, as its card does.
+  return [
+    { role: "assistant", content: input.shownBeforeTool },
+    { role: "system", content: input.error.toolLoopStopped ? TURN_TOOL_LOOP_SHOWN_MARKER : TURN_WITHHELD_DRAFT_MARKER },
+  ];
+}
+
+/**
  * The error card for a failed turn. A host refusal says the draft was withheld and why, in the
  * card itself: the gate receipts that explain it are /verbose-only, so the card is the one place a
  * compact transcript learns the reason.
  */
-export function formatTuiTurnFailure(error: unknown, timing?: { elapsedMs: number; retries: number }): string {
+export function formatTuiTurnFailure(error: unknown, timing?: { elapsedMs: number; retries: number }, context: TurnErrorContext = {}): string {
   if (error instanceof HostRejectedAnswerError && error.scriptDeclined) {
     return [
       SCRIPT_DECLINED_ANSWER_HEADLINE,
       "Why: an exact answer comes only from a script that ran, and you chose deny on the script card.",
       "To run it: ask again in the chat; the script card opens again, and tab then ⏎ runs it once.",
+      `[${TUI_TURN_CODE}]`
+    ].join("\n");
+  }
+  if (error instanceof HostRejectedAnswerError && error.toolLoopStopped) {
+    return [
+      TOOL_LOOP_NO_ANSWER_HEADLINE,
+      "Why: it kept calling tools until Omega's limit stopped it, then returned no text.",
+      "Fix: ask again more narrowly, or switch models with /model; /verbose shows the guard as it runs.",
       `[${TUI_TURN_CODE}]`
     ].join("\n");
   }
@@ -123,5 +180,5 @@ export function formatTuiTurnFailure(error: unknown, timing?: { elapsedMs: numbe
       `[${TUI_TURN_CODE}]`
     ].join("\n");
   }
-  return formatTuiTurnError(error);
+  return formatTuiTurnError(error, context);
 }

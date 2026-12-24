@@ -1,0 +1,107 @@
+/**
+ * A failed automatic memory write is reported only as a `memory.write.failed` trace event (core runtime). Line mode and
+ * the TUI both turn those events into the same short warnings here.
+ */
+import type { ToolSecretTraceEvent } from "./tool-secret-notice.js";
+
+export interface MemoryWriteWarnings {
+  /** A record write at any scope but `session` failed this turn. */
+  readonly project?: string;
+  /** A session record write failed this turn. */
+  readonly session?: string;
+}
+
+const eventDatum = (event: ToolSecretTraceEvent, key: string): unknown =>
+  event.data !== null && typeof event.data === "object"
+    ? Object.getOwnPropertyDescriptor(event.data, key)?.value
+    : undefined;
+
+const failedWriteReason = (events: readonly ToolSecretTraceEvent[]): string =>
+  events.some((event) => /lock|lease|busy/i.test(String(eventDatum(event, "error") ?? "")))
+    ? "the project is busy"
+    : "write failed";
+
+/**
+ * The turn's memory write warnings. Only a record write names a `scope`; the maintenance sweep and session digests
+ * (`operation`) are housekeeping, and their failure does not mean the turn was not saved.
+ */
+export function memoryWriteWarnings(events: readonly ToolSecretTraceEvent[]): MemoryWriteWarnings {
+  const failed = events.filter(
+    (event) =>
+      event.kind === "memory.write.failed" && typeof eventDatum(event, "scope") === "string",
+  );
+  const session = failed.filter((event) => eventDatum(event, "scope") === "session");
+  const project = failed.filter((event) => eventDatum(event, "scope") !== "session");
+  return {
+    ...(project.length > 0
+      ? { project: `not saved to project memory: ${failedWriteReason(project)}` }
+      : {}),
+    ...(session.length > 0
+      ? { session: `not saved to session memory: ${failedWriteReason(session)}` }
+      : {}),
+  };
+}
+
+/** The notice the TUI shows under a turn whose memory write failed. */
+export function memoryWriteFailureNotice(warnings: MemoryWriteWarnings): string | undefined {
+  const parts = [warnings.session, warnings.project].filter(
+    (part): part is string => part !== undefined,
+  );
+  if (parts.length === 0) return undefined;
+  return `⚠ ${parts.join("; ")}. The memory file may be unreadable or not a memory store; chat goes on without saving to it.`;
+}
+
+interface MemoryWarningRoute {
+  readonly original: NodeJS.Process["emitWarning"];
+  readonly routed: NodeJS.Process["emitWarning"];
+  readonly notifiers: Array<(text: string) => boolean>;
+}
+
+const routes = new WeakMap<NodeJS.Process, MemoryWarningRoute>();
+
+/**
+ * While the TUI owns the screen, a memory store warning (`OmegaMemoryWarning`, such as an empty sealed store) goes to
+ * `notify` instead of being printed over the frame. `notify` returns false when it cannot show it; the warning then
+ * prints as before. One wrapper is installed per process and the most recent live route gets the warning, so routes
+ * may be removed in any order. Returns the function that removes this route; the last one puts `emitWarning` back.
+ */
+export function routeMemoryWarnings(
+  notify: (text: string) => boolean,
+  proc: NodeJS.Process = process,
+): () => void {
+  let route = routes.get(proc);
+  if (route === undefined) {
+    const notifiers: Array<(text: string) => boolean> = [];
+    const original = proc.emitWarning;
+    const routed = ((warning: unknown, ...rest: unknown[]) => {
+      const first = rest[0];
+      const type =
+        typeof first === "string" ? first : (first as { type?: unknown } | undefined)?.type;
+      const name = typeof type === "string" ? type : warning instanceof Error ? warning.name : "";
+      const message =
+        typeof warning === "string" ? warning : warning instanceof Error ? warning.message : "";
+      if (name === "OmegaMemoryWarning" && message.length > 0) {
+        const text = `⚠ memory: ${message}`;
+        for (let index = notifiers.length - 1; index >= 0; index -= 1) {
+          if (notifiers[index]?.(text) === true) return;
+        }
+      }
+      (original as (...args: unknown[]) => void).call(proc, warning, ...rest);
+    }) as NodeJS.Process["emitWarning"];
+    route = { original, routed, notifiers };
+    routes.set(proc, route);
+    proc.emitWarning = routed;
+  }
+  const active = route;
+  active.notifiers.push(notify);
+  let removed = false;
+  return () => {
+    if (removed) return;
+    removed = true;
+    const index = active.notifiers.lastIndexOf(notify);
+    if (index >= 0) active.notifiers.splice(index, 1);
+    if (active.notifiers.length > 0) return;
+    routes.delete(proc);
+    if (proc.emitWarning === active.routed) proc.emitWarning = active.original;
+  };
+}

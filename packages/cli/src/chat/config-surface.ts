@@ -31,7 +31,7 @@ import {
   parseBooleanToggle, formatFullScreenOnlyRefusal,
   type ChatOperatorState
 } from "./operator-state.js";
-import { CHAT_CONFINED_DELETE_PROGRAMS, CHAT_HOME_SECRET_DIRS, CHAT_SHELL_KERNEL_READABLE_ENV_VAR, chatConfinedDeletePosture, chatSandboxReceipt, ignoredChatKernelReadablePaths } from "./sandbox-policy.js";
+import { CHAT_CONFINED_DELETE_PROGRAMS, CHAT_HOME_SECRET_DIRS, CHAT_SHELL_KERNEL_READABLE_ENV_VAR, chatConfinedDeletePosture, chatSandboxReceipt, homeRelativeDisplayPath, ignoredChatKernelReadablePaths } from "./sandbox-policy.js";
 import { normalizeChatEffortMode } from "./operator-effort.js";
 import { applyFastModePosture, readEffortPosture, writeEffortPosture } from "./operator-effort-posture.js";
 import { applyChatEffortSelection, applyChatFastSelection } from "./operator-effort-selection.js";
@@ -866,7 +866,7 @@ function formatSandboxStatus(input: ChatPermissionsStatusInput, parsed: ParsedSa
 function kernelRuleLines(confinement: SandboxConfinementReport, workspaceRoot: string): string[] {
   const rules = confinement.shell.kernelRules;
   if (rules === undefined) return [];
-  const rel = (entries: readonly string[]): string => relativeToRoot(entries, workspaceRoot);
+  const rel = (entries: readonly string[]): string => relativeToRoot(entries, workspaceRoot).split(", ").map(homeRelativeDisplayPath).join(", ");
   const readable = readableSecretEntries(rules);
   const ignored = ignoredChatKernelReadablePaths(workspaceRoot);
   const writeOnly = [...rules.toolchainConfigPaths, ...rules.statePaths];

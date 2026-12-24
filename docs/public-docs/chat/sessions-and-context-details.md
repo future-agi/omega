@@ -23,7 +23,7 @@ The file list: `packages/cli/src/instruction-files.ts:32` and `:355`; the limits
 
 ## Add files to the context, and teach conventions
 
-`/add` pins a file to every turn and `@path` attaches one to a single message. On the echo backend the reply repeats what the model was sent, so this transcript shows exactly how the files arrive. A convention taught with `/learn` in one session is listed by `/learned` in the next:
+`/add` pins a file to every turn and `@path` attaches one to a single message. Write a path with a space in quotes (`@"my dir/notes.txt"`). The `@` file list leaves out files that `.gitignore` excludes, but a path you type in full is still attached. On the echo backend the reply repeats what the model was sent, so this transcript shows exactly how the files arrive. A convention taught with `/learn` in one session is listed by `/learned` in the next:
 
 <!-- verified-by: examples/docs/chat/ch1/context.test.ts -->
 ```bash

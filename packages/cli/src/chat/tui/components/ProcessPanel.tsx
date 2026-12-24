@@ -9,7 +9,7 @@
  */
 import { Box, Text, useInput } from "ink";
 import type { WithTheme } from "../types.js";
-import { processStatusGlyph, summarizeProcesses, type ProcessStatus, type RunningProcess } from "../../process-registry.js";
+import { processRowKeyHint, processStatusGlyph, summarizeProcesses, type ProcessStatus, type RunningProcess } from "../../process-registry.js";
 import { parseMouseEvent } from "../mouse.js";
 
 /** What a key means while the panel is on screen. */
@@ -147,7 +147,7 @@ export function ProcessPanel({ theme, processes, selectedId, onCancel, onKey }: 
       </Box>
       {processes.length > 0 && onCancel !== undefined ? (
         <Box marginTop={1}>
-          <Text color={theme.dim}>{"↑/↓ select · k cancel · esc close"}</Text>
+          <Text color={theme.dim}>{processRowKeyHint(processes.find((proc) => proc.id === selectedId))}</Text>
         </Box>
       ) : onKey !== undefined ? (
         <Box marginTop={1}>

@@ -79,6 +79,21 @@ function isObj(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** The joined `text` parts of an MCP `content: [{ type: "text", text }]` array, when it has any. */
+export function mcpTextContent(content: unknown): string | undefined {
+  if (!isObj(content) || !Array.isArray(content.content)) return undefined;
+  const texts = content.content
+    .filter((part): part is { type: "text"; text: string } => isObj(part) && part.type === "text" && typeof part.text === "string")
+    .map((part) => part.text.replace(/\s+$/, ""))
+    .filter((text) => text.length > 0);
+  return texts.length > 0 ? texts.join("\n") : undefined;
+}
+
+/** The `error` of a result whose own content says it failed (`{ ok: false, error }`). */
+function contentFailureError(parsed: Record<string, unknown>): string | undefined {
+  return parsed.ok === false && typeof parsed.error === "string" && parsed.error.trim().length > 0 ? parsed.error : undefined;
+}
+
 /** Fields that NAME a row (what/where it is). The first present one heads the line. */
 const ROW_LABEL_FIELDS = ["title", "name", "path", "file", "label", "id"] as const;
 /** Fields that LOCATE a row inside its label (a line number, a status, a count). */
@@ -169,6 +184,7 @@ export function toolCardBody(raw: string, summary?: string): ToolCardBody {
     isObj(parsed)
     && extractableText(parsed) === undefined
     && extractableList(parsed) === undefined
+    && contentFailureError(parsed) === undefined
     && !Object.keys(parsed).some((key) => ENVELOPE_MARKER_FIELDS.has(key))
   ) {
     return { text: raw, condensed: false };
@@ -217,6 +233,10 @@ function extractableText(parsed: Record<string, unknown>): string | undefined {
       }
     }
   }
+  const mcpText = mcpTextContent(parsed);
+  if (mcpText !== undefined) {
+    parts.push(mcpText);
+  }
   return parts.length > 0 ? parts.join("\n") : undefined;
 }
 
@@ -240,6 +260,12 @@ function bodyFromValue(parsed: unknown, raw: string, summary?: string): ToolCard
   }
   if (!isObj(parsed)) {
     return { text: raw, condensed: false };
+  }
+
+  // 0. A result whose content reports a failure: its error, not the summary or another field.
+  const failure = contentFailureError(parsed);
+  if (failure !== undefined) {
+    return { text: failure, condensed: true };
   }
 
   // 1. The dominant text field(s).

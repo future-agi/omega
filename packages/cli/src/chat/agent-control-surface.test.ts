@@ -33,7 +33,7 @@ function capture(): { readonly stdout: { write(value: string): boolean }; readon
   };
 }
 
-function createHarness(globalJson = false, workflowReceipt?: ChatWorkflowTurnReceipt) {
+function createHarness(globalJson = false, workflowReceipt?: ChatWorkflowTurnReceipt, getModel: () => string = () => "fixture-model") {
   const out = capture();
   const state = createDefaultChatOperatorState();
   const command = createAgentControlSlashCommand<unknown>({
@@ -41,7 +41,7 @@ function createHarness(globalJson = false, workflowReceipt?: ChatWorkflowTurnRec
     json: globalJson,
     mainAgentId: "omega-chat",
     currentAgentId: "interactive-agent",
-    model: "fixture-model",
+    getModel,
     state,
     subagents: SUBAGENTS,
     ...(workflowReceipt !== undefined ? { getLastWorkflowReceipt: () => workflowReceipt } : {})
@@ -92,6 +92,16 @@ describe("agent control slash command", () => {
         ]
       }
     });
+  });
+
+  it("shows the model in effect now, after a /model switch", () => {
+    let model = "launch-model";
+    const h = createHarness(false, undefined, () => model);
+    model = "switched-model";
+
+    h.run("/agent --json");
+
+    expect((jsonLines(h.out.text())[0] as { agent: { model: string } }).agent.model).toBe("switched-model");
   });
 
   it("threads latest workflow cockpit evidence through status and lane-switch receipts", () => {

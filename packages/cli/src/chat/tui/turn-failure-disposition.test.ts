@@ -5,8 +5,16 @@ import {
   HostRejectedAnswerError,
   noteScriptDeclined,
   SCRIPT_DECLINED_ANSWER_HEADLINE,
+  toolLoopNoAnswerError,
   turnFailureDisposition,
+  turnFailureHistoryRows,
 } from "./turn-failure-disposition.js";
+import {
+  TURN_FAILED_CUT_OFF_MARKER,
+  TURN_TOOL_LOOP_SHOWN_MARKER,
+  TURN_WITHHELD_DRAFT_MARKER,
+  isTurnHistoryMarker,
+} from "../turn-history-markers.js";
 import { approvalDeclineReason } from "../approval-decline-copy.js";
 import { turnFailureHeadline } from "./notify-policy.js";
 
@@ -43,6 +51,26 @@ describe("turnFailureDisposition", () => {
 });
 
 describe("formatTuiTurnFailure", () => {
+  it("a stopped tool loop with no answer says the model kept calling tools, not that a draft was withheld", () => {
+    const error = toolLoopNoAnswerError();
+    const card = formatTuiTurnFailure(error);
+    expect(card.split("\n")).toEqual([
+      "Message stopped: the model kept calling tools and gave no answer.",
+      "Why: it kept calling tools until Omega's limit stopped it, then returned no text.",
+      "Fix: ask again more narrowly, or switch models with /model; /verbose shows the guard as it runs.",
+      "[TUI-TURN-001]",
+    ]);
+    expect(card).not.toMatch(/draft|withheld|resend/u);
+    expect(turnFailureHeadline(card)).toBe("Message stopped: the model kept calling tools and gave no answer.");
+    expect(turnFailureDisposition({ error, streamedText: "", answerCommitted: false, streamHidden: false }))
+      .toEqual({ liveStream: "discard", salvagedReply: "" });
+  });
+
+  it("passes the credential source through to the classified provider copy", () => {
+    const card = formatTuiTurnFailure(new Error("401 Unauthorized"), undefined, { credentialEnv: "OMEGA_MODEL_API_KEY" });
+    expect(card.split("\n")[1]).toBe("Fix: check the key in OMEGA_MODEL_API_KEY, then restart omega; /login does not replace it.");
+  });
+
   it("names a host refusal as a withheld draft, with the reason and one next step", () => {
     const card = formatTuiTurnFailure(
       new HostRejectedAnswerError("An exact deterministic answer cannot settle without successful local-executor evidence."),
@@ -87,5 +115,59 @@ describe("formatTuiTurnFailure", () => {
     const card = formatTuiTurnFailure(new Error("401 Unauthorized: invalid api key"));
     expect(card).toContain("rejected the current credential");
     expect(card).toContain("[TUI-TURN-001]");
+  });
+});
+
+describe("turnFailureHistoryRows — model history says what the screen shows", () => {
+  const rows = (error: unknown, streamedText: string, shownBeforeTool: string, answerCommitted = false) =>
+    turnFailureHistoryRows({
+      error,
+      disposition: turnFailureDisposition({ error, streamedText, answerCommitted, streamHidden: false }),
+      answerCommitted,
+      shownBeforeTool,
+    });
+
+  it("a provider failure keeps the partial with a cut-off marker", () => {
+    expect(rows(new Error("socket hang up"), "half a reply", "")).toEqual([
+      { role: "assistant", content: "half a reply" },
+      { role: "system", content: TURN_FAILED_CUT_OFF_MARKER },
+    ]);
+  });
+
+  it("a failure before any text adds nothing: the failure row is its only record", () => {
+    expect(rows(new Error("503"), "", "")).toEqual([]);
+  });
+
+  it("a refused draft keeps only the text settled on screen before a tool call, marked withheld", () => {
+    const refused = new HostRejectedAnswerError("Omega runtime completed without an accepted final answer.");
+    expect(rows(refused, "I received 400 lines.\n\nmore draft never shown", "I received 400 lines.\n\n")).toEqual([
+      { role: "assistant", content: "I received 400 lines.\n\n" },
+      { role: "system", content: TURN_WITHHELD_DRAFT_MARKER },
+    ]);
+  });
+
+  it("a refused draft with nothing shown adds nothing", () => {
+    const refused = new HostRejectedAnswerError("no accepted final answer");
+    expect(rows(refused, "never shown", "")).toEqual([]);
+  });
+
+  it("a stopped tool loop says in history what its card says: stopped, with no draft withheld", () => {
+    const error = toolLoopNoAnswerError();
+    const card = formatTuiTurnFailure(error);
+    expect(card).toContain("kept calling tools and gave no answer");
+    expect(card).not.toMatch(/withheld|draft/u);
+    expect(rows(error, "", "")).toEqual([]);
+    const shown = rows(error, "Let me look.\n\n", "Let me look.\n\n");
+    expect(shown).toEqual([
+      { role: "assistant", content: "Let me look.\n\n" },
+      { role: "system", content: TURN_TOOL_LOOP_SHOWN_MARKER },
+    ]);
+    expect(isTurnHistoryMarker(shown[1]!)).toBe(true);
+    for (const row of shown) expect(String(row.content)).not.toMatch(/withheld|draft/u);
+  });
+
+  it("an answer already committed adds nothing", () => {
+    expect(rows(new Error("late failure"), "answer", "", true)).toEqual([]);
+    expect(rows(new HostRejectedAnswerError("x"), "answer", "answer", true)).toEqual([]);
   });
 });

@@ -67,18 +67,18 @@ omega
   status: turn=1 | status=ready | model=echo | session=chat-<id> | project=project | ctx=2msg/0pin | tok=0 | cost=n/a | bg=0
 
 session chat-<id> ended (1 turn).
-session saved — resume: omega chat --continue (or --session chat-<id>)
+session saved — resume: omega chat --session chat-<id>
 ```
 
-The banner names the directory the agent works in and the model. Your message and the reply follow, then a status line with the turn count, model, session id, context size, spend and background tasks. At the end of input the session is saved: `omega chat --continue` reopens it. Typed into a terminal instead of piped, the same command opens the full-screen interface.
+The banner names the directory the agent works in and the model. Your message and the reply follow, then a status line with the turn count, model, session id, context size, spend and background tasks. At the end of input the session is saved: the command on the last line reopens it with the launch's workspace, store, project and user flags, and `omega chat --continue` reopens the last saved session. Typed into a terminal instead of piped, the same command opens the full-screen interface.
 
 ## Answer display and check calls
 
-In local interactive `omega chat` (TTY, no `--json`, default `flagship` organs), answer text appears after the built-in check decision, not token by token. Watch the live activity line for progress while you wait; tool or approval views may take its place in the full-screen interface.
+In local interactive `omega chat` (TTY, no `--json`, default `flagship` organs), answer text appears after the built-in check decision, not token by token. Watch the live activity line while you wait; in the full-screen interface, tool or approval views may replace it.
 
-The skeptic asks a model to review completion claims about executed work; it does not guarantee correctness. The skeptic adds one model call for each answer it actually checks. Repairs and continuations can add checks; skipped answers add no skeptic call. See [Checking work before it finishes](approvals-and-safety.md#checking-work-before-it-finishes) for eligibility and exceptions.
+The skeptic asks a model to review completion claims about executed work; it does not guarantee correctness. Each answer it checks adds one model call, and repairs and continuations can add checks; a skipped answer adds none. See [Checking work before it finishes](approvals-and-safety.md#checking-work-before-it-finishes) for eligibility and exceptions.
 
-For live reply text without waiting for the skeptic, use `--lean` (or `--organs lean`). It builds no organs, so there are no skeptic calls or skeptic-triggered repairs. Streaming still needs a streaming provider and no other output check. Separate full-screen completion checks can still run and can add model calls. If both flags are supplied, `--organs` takes precedence over `--lean`.
+For live reply text, use `--lean` (or `--organs lean`). It builds no organs: no skeptic calls or repairs. Streaming still needs a streaming provider and no other output check. Separate full-screen completion checks can still add model calls. `--organs` takes precedence over `--lean`.
 
 ## Options
 
@@ -91,7 +91,7 @@ The launch flags, from `omega chat --help`. A flag the chat does not know stops 
 | `--model <name>` | model id, `provider/model` or `provider:model` | the backend's default | The model on that backend. `provider/model` and `provider:model` also name the backend |
 | `--continue [title]` | flag, or a title | off | Reopen the most recently active session that has a saved turn, or the one whose title matches |
 | `--session <id>` | session id | a new session | Reopen one saved session by id |
-| `--workspace <dir>` | path | the current directory | The sandbox root for the file, shell and search tools. Chat state goes to `<dir>/.omega/` |
+| `--workspace <dir>` | path | the current directory | The sandbox root for the file, shell and search tools. Chat state goes to `<dir>/.omega/`. The folder must exist |
 | `--memory-store <path>` | path | `.omega/chat-memory.json` | Where governed memory for this project is kept |
 | `--session-store <path>` | path | records in `.omega/chat-sessions.v2/` | Where session transcripts are kept; the records go in a directory beside the path, named `<path without .json>.v2/` |
 | `--orchestration-scripts`, `--no-orchestration-scripts` | flag | off | Enable or disable experimental JavaScript orchestration scripts. The off switch wins. [Turn it on and check it](orchestration-script-runs.md#turn-it-on-and-check-it) gives both launch commands, the `/scripts list --json` check and recovery steps |
@@ -169,7 +169,7 @@ The forge embeds the descriptions of its tools with a model only when `OMEGA_SEM
 
 <details><summary>Source</summary>
 
-The flag descriptions are the chat's help text (`omega chat --help`). The launch allowlist is `packages/cli/src/chat-command/tui-routing.ts:41-84`, and the surface choice is `shouldRouteToChatTui`, `packages/cli/src/chat-command/tui-routing.ts:9-27`. Unknown flags and the `--spend-*` family are refused before startup at `packages/cli/src/chat-command.ts:510-553`. A saved backend is injected by `augmentArgsWithConfig`, `packages/cli/src/chat/config.ts:691-744`. An explicit `--backend` that disagrees with a `provider/model` wins at `packages/cli/src/chat/backend-resolution.ts:523-545`. The full-access posture is set at `packages/cli/src/chat-command.ts:739-814`. `--lean` and `--organs` are in the launch allowlist and read by `resolveChatOrganPosture`, `packages/cli/src/chat/omega-runtime.ts:339-351`. The session records directory is `chatSessionStoreV2Root`, `packages/cli/src/chat/session-store-v2.ts:68-72`. `--rsi` calls `applyGovernedChatRsiTurn` with no evaluation input (`packages/cli/src/chat-command.ts:2953-2959`), which returns the proposal unapplied, `packages/cli/src/chat/rsi-session.ts:187-197`. The wizard flags are read by `shouldOnboard`, `packages/cli/src/chat/tui/entry.tsx:541-553`, and `--workspace-server` by the full-screen workspace controller, `packages/cli/src/chat/tui/workspace-controller.ts:73-75`. `--no-forge-tools` wins at `packages/cli/src/chat/omega-runtime.ts:462-464`, and `--preaction-deny` builds a default-deny authorizer at `:465-477`.
+The flag descriptions are the chat's help text (`omega chat --help`). The launch allowlist is `packages/cli/src/chat-command/tui-routing.ts:50-93`, and the surface choice is `shouldRouteToChatTui`, `packages/cli/src/chat-command/tui-routing.ts:11-29`. Unknown flags and the `--spend-*` family are refused before startup at `packages/cli/src/chat-command.ts:510-553`. A saved backend is injected by `augmentArgsWithConfig`, `packages/cli/src/chat/config.ts:691-744`. An explicit `--backend` that disagrees with a `provider/model` wins at `packages/cli/src/chat/backend-resolution.ts:573-595`. The full-access posture is set at `packages/cli/src/chat-command.ts:739-814`. `--lean` and `--organs` are in the launch allowlist and read by `resolveChatOrganPosture`, `packages/cli/src/chat/omega-runtime.ts:341-353`. The session records directory is `chatSessionStoreV2Root`, `packages/cli/src/chat/session-store-v2.ts:78-82`. `--rsi` calls `applyGovernedChatRsiTurn` with no evaluation input (`packages/cli/src/chat-command.ts:2964-2970`), which returns the proposal unapplied, `packages/cli/src/chat/rsi-session.ts:187-197`. The wizard flags are read by `shouldOnboard`, `packages/cli/src/chat/tui/entry.tsx:570-582`, and `--workspace-server` by the full-screen workspace controller, `packages/cli/src/chat/tui/workspace-controller.ts:73-75`. `--no-forge-tools` wins at `packages/cli/src/chat/omega-runtime.ts:466-468`, and `--preaction-deny` builds a default-deny authorizer at `:490-502`.
 
 </details>
 
@@ -188,7 +188,7 @@ It is also simple enough for a one-line question.
 
 <details><summary>Source</summary>
 
-The chat's `delegate_to_society` wraps core's `createDelegateSocietyTool`, with member questions, the mesh enabled, bounded concurrent subtasks and no peer-review rounds: `packages/cli/src/chat/delegate-society-wiring.ts:264-281`. When runtime bindings are attached, it supplies a tool-capable member runner (`packages/cli/src/chat/delegate-society-wiring.ts:335-352`, `packages/cli/src/chat/delegate-society-wiring.ts:363-364`) whose tools are filtered before the member agent is built (`packages/cli/src/society/tool-member-runner.ts:191-192`, `packages/cli/src/society/tool-member-runner.ts:418-425`). For core societies that enable peer review, an executor revises its draft by default when a `workerProvider` can answer the review; `peerReviewExecutorRevision: false` keeps the draft: `packages/core/src/society-runtime.ts:2943-2944`, `packages/core/src/society-runtime.ts:4378-4400`. The model's task tree becomes a plan record through `createAgentOrchestrationPlan`, `packages/cli/src/chat/task-tree-tool.ts:303-316`; the fixed-roster team runs core `runSocietyTree`, `packages/cli/src/society/run-society.ts:466`; the elastic team runs `runElasticSociety`, `packages/cli/src/society/elastic-turn.ts:454-460`. All are re-exported from `@omega/core` through its package index: `agent-orchestration`, `society-tree`, `delegate-society-tool`, `fan-out-limits` and `elastic-society`. The `auto` workflow selects no society lane: `packages/cli/src/chat/workflow-route-override.ts:84-95`.
+The chat's `delegate_to_society` wraps core's `createDelegateSocietyTool`, with member questions, the mesh enabled, bounded concurrent subtasks and no peer-review rounds: `packages/cli/src/chat/delegate-society-wiring.ts:264-281`. When runtime bindings are attached, it supplies a tool-capable member runner (`packages/cli/src/chat/delegate-society-wiring.ts:335-352`, `packages/cli/src/chat/delegate-society-wiring.ts:363-364`) whose tools are filtered before the member agent is built (`packages/cli/src/society/tool-member-runner.ts:192-193`, `packages/cli/src/society/tool-member-runner.ts:428-435`). For core societies that enable peer review, an executor revises its draft by default when a `workerProvider` can answer the review; `peerReviewExecutorRevision: false` keeps the draft: `packages/core/src/society-runtime.ts:2943-2944`, `packages/core/src/society-runtime.ts:4378-4400`. The model's task tree becomes a plan record through `createAgentOrchestrationPlan`, `packages/cli/src/chat/task-tree-tool.ts:303-316`; the fixed-roster team runs core `runSocietyTree`, `packages/cli/src/society/run-society.ts:508`; the elastic team runs `runElasticSociety`, `packages/cli/src/society/elastic-turn.ts:454-460`. All are re-exported from `@omega/core` through its package index: `agent-orchestration`, `society-tree`, `delegate-society-tool`, `fan-out-limits` and `elastic-society`. The `auto` workflow selects no society lane: `packages/cli/src/chat/workflow-route-override.ts:84-95`.
 
 </details>
 
@@ -286,7 +286,7 @@ A live planner writes its own tree instead of the two-node fallback, so the plan
 
 <details><summary>Source</summary>
 
-Routes and aliases: `packages/cli/src/chat/workflow-route-override.ts:3-60`, descriptions `:61-74`. Explicit asks: `packages/cli/src/chat/organism-workflow-choice/explicit-request.ts:3-24`. Subagents: `packages/cli/src/chat/subagents.ts:32-50`. Plan nodes, roles and lanes: `packages/cli/src/chat/task-tree-tool.ts:30-56`, the 8-node default `:87`. `run_task_tree` "does not re-plan, merge, or claim verification": `packages/cli/src/chat/task-tree-run/tool.ts:21-27`. The reviewer node: `packages/cli/src/chat/task-tree-review.ts:30-62`. The plan checklist, live tree, crew strip and ⌃A overlay: `packages/cli/src/chat/tui/components/TodoPanel.tsx:2-7`, `packages/cli/src/chat/tui/components/SocietyTreePanel.tsx:1-5`, `packages/cli/src/chat/tui/components/CrewStrip.tsx:2-9`, `packages/cli/src/chat/tui/keybindings.ts:55-56`. Coder lanes run on a branch in their own worktree, `packages/cli/src/chat/background-worktrees.ts:56-75`, and wait for merge review, `packages/cli/src/chat/background-merge-review.ts:13-34`. Merge command availability: `packages/cli/src/chat/background-tasks.ts:1042-1046`. The approval card for task-tree orchestration: `packages/cli/src/chat/approval-gate.ts:822-828`.
+Routes and aliases: `packages/cli/src/chat/workflow-route-override.ts:3-60`, descriptions `:61-74`. Explicit asks: `packages/cli/src/chat/organism-workflow-choice/explicit-request.ts:3-24`. Subagents: `packages/cli/src/chat/subagents.ts:32-50`. Plan nodes, roles and lanes: `packages/cli/src/chat/task-tree-tool.ts:30-56`, the 8-node default `:87`. `run_task_tree` "does not re-plan, merge, or claim verification": `packages/cli/src/chat/task-tree-run/tool.ts:21-27`. The reviewer node: `packages/cli/src/chat/task-tree-review.ts:30-62`. The plan checklist, live tree, crew strip and ⌃A overlay: `packages/cli/src/chat/tui/components/TodoPanel.tsx:2-7`, `packages/cli/src/chat/tui/components/SocietyTreePanel.tsx:1-5`, `packages/cli/src/chat/tui/components/CrewStrip.tsx:2-9`, `packages/cli/src/chat/tui/keybindings.ts:55-56`. Coder lanes run on a branch in their own worktree, `packages/cli/src/chat/background-worktrees.ts:56-75`, and wait for merge review, `packages/cli/src/chat/background-merge-review.ts:13-34`. Merge command availability: `packages/cli/src/chat/background-tasks.ts:1042-1046`. The approval card for task-tree orchestration: `packages/cli/src/chat/approval-gate.ts:886-892`.
 
 </details>
 
@@ -330,7 +330,7 @@ Without [directory trust](sandbox-and-safety-trust.md#directory-trust), as in th
 
 <details><summary>Source</summary>
 
-The shared composition: `createAlphaParityRuntimeComposition`, `packages/agent-harness/src/agent/runtime-composition.ts:169-184`, used by the chat at `packages/cli/src/chat/omega-runtime.ts:195`; its organs, `alphaParityProfile`, `packages/agent-harness/src/agent/profiles.ts:433-464`. Organs are built on every assembly and `--lean` is the switch: `packages/cli/src/chat/omega-runtime.ts:313-351`; the skeptic is armed only on an interactive terminal, `:345-382`. Which tools a request carries: `chatToolSurfaceLoad`, `packages/cli/src/chat/deferred-tools-provider.ts:142-212`. The core tools are what [Set up and log in](setup-and-login.md#use-a-model-on-your-machine-or-your-own-endpoint) shows an endpoint receiving. The forge: `resolveChatForgeEnabled`, `packages/cli/src/chat/omega-runtime.ts:462-464`, and its engine, `:1062-1069`; where forged tools run: `packages/cli/src/chat/forge-sandbox.ts:18-66`.
+The shared composition: `createAlphaParityRuntimeComposition`, `packages/agent-harness/src/agent/runtime-composition.ts:169-184`, used by the chat at `packages/cli/src/chat/omega-runtime.ts:197`; its organs, `alphaParityProfile`, `packages/agent-harness/src/agent/profiles.ts:433-464`. Organs are built on every assembly and `--lean` is the switch: `packages/cli/src/chat/omega-runtime.ts:315-353`; the skeptic is armed only on an interactive terminal, `:345-382`. Which tools a request carries: `chatToolSurfaceLoad`, `packages/cli/src/chat/deferred-tools-provider.ts:142-212`. The core tools are what [Set up and log in](setup-and-login.md#use-a-model-on-your-machine-or-your-own-endpoint) shows an endpoint receiving. The forge: `resolveChatForgeEnabled`, `packages/cli/src/chat/omega-runtime.ts:464-466`, and its engine, `:1062-1069`; where forged tools run: `packages/cli/src/chat/forge-sandbox.ts:18-66`.
 
 </details>
 
@@ -424,7 +424,7 @@ Sources, checked 2026-09-27: [pi.dev](https://pi.dev); [the coding agent README]
 
 <details><summary>Source</summary>
 
-Unknown and spend flags: `packages/cli/src/chat-command.ts:510-553`, the refusal text `packages/cli/src/chat/spend-cap-guard.ts:1-32`. The implicit Vertex AI route and its notice: `packages/cli/src/chat/backend-resolution.ts:332-373` and `:152-166`. Headless approvals: `packages/cli/src/chat/approval-gate.ts:67-104` and `:449-467`.
+Unknown and spend flags: `packages/cli/src/chat-command.ts:510-553`, the refusal text `packages/cli/src/chat/spend-cap-guard.ts:1-32`. The implicit Vertex AI route and its notice: `packages/cli/src/chat/backend-resolution.ts:381-422` and `:152-166`. Headless approvals: `packages/cli/src/chat/approval-gate.ts:74-112` and `:449-467`.
 
 </details>
 
@@ -449,7 +449,7 @@ Unknown and spend flags: `packages/cli/src/chat-command.ts:510-553`, the refusal
 >
 <details><summary>Source</summary>
 
-The elastic team's check: `packages/cli/src/society/elastic-turn.ts:9-13`. Background lanes and the verifier: `packages/cli/src/chat/background-runtime.ts:880-911`. The confinement platform check: `packages/core/src/sandbox-shell-confinement.ts:447-458`.
+The elastic team's check: `packages/cli/src/society/elastic-turn.ts:9-13`. Background lanes and the verifier: `packages/cli/src/chat/background-runtime.ts:888-919`. The confinement platform check: `packages/core/src/sandbox-shell-confinement.ts:447-458`.
 
 </details>
 

@@ -2908,6 +2908,12 @@ export interface RunInput {
    * See `ContextAssemblyOptions.recallText`.
    */
   readonly recallText?: string;
+  /**
+   * The user's own words inside `input`, when `input` also carries context for this turn only (recalled facts, attached
+   * file bodies). The automatic memory write of the user turn stores this text instead of the whole `input`. It is used
+   * only when it is a non-blank string found verbatim in the turn the model received; otherwise `input` is stored.
+   */
+  readonly memoryText?: string;
 }
 
 /**

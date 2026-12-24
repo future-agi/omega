@@ -34,7 +34,7 @@ const SENSITIVE_KEY_NAMES: ReadonlySet<string> = new Set([
 
 /** Vendor-issued key shapes. A match is proof on its own — no key name required. */
 const KNOWN_SECRET_SHAPE_RE =
-  /^(?:sk-(?:ant|proj|svcacct|or-v1)-[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9]{16,}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,}|ya29\.[0-9A-Za-z_-]+|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/u;
+  /^(?:sk-(?:ant|proj|svcacct|or-v1)-[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9][A-Za-z0-9_-]{15,}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,}|ya29\.[0-9A-Za-z_-]+|gsk_[A-Za-z0-9]{20,}|xai-[A-Za-z0-9]{20,}|hf_[A-Za-z0-9]{30,}|[sr]k_(?:live|test)_[A-Za-z0-9]{16,}|whsec_[A-Za-z0-9]{24,}|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/u;
 
 /** Shortest opaque blob treated as key material on entropy alone (real keys are far longer). */
 const MIN_OPAQUE_LENGTH = 24;
@@ -60,6 +60,9 @@ const PLAIN_SCALAR_RE = /^(?:-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?|true|false|null)$/
  * runbook's fill-in slots — every one of them lived under a field named `token`.
  */
 const PLACEHOLDER_RE = /^(?:<[^<>]*>|\[[^[\]]*\]|\{[^{}]*\})$/u;
+
+/** An angle placeholder that closes an optional flag in usage text: `[--token-file <absolute-path>]`. */
+const BRACKETED_PLACEHOLDER_RE = /^<[^<>]*>\]+$/u;
 
 /**
  * This module's own output. A square-bracket placeholder shape, but NOT something to preserve: an
@@ -128,6 +131,7 @@ export function isNotSecretValue(value: string): boolean {
   if (PLAIN_SCALAR_RE.test(v)) return true;                  // 1000, true, null
   if (REDACTION_MARKER_RE.test(v)) return false;             // already redacted — let the sweep normalise it
   if (PLACEHOLDER_RE.test(v)) return true;                   // <answers.json>, <file>, [command], {name}
+  if (BRACKETED_PLACEHOLDER_RE.test(v)) return true;         // <absolute-path>] in `[--flag <absolute-path>]`
   if (/^\.{3}$|^…$/u.test(v)) return true;                   // an elided example
   if (v.startsWith("/") || v.startsWith("~") || v.startsWith("./") || v.startsWith("../")) return true;
   if (/^[A-Za-z]:[\\/]/u.test(v)) return true;               // C:\path

@@ -59,6 +59,39 @@ export function opensTranscriptTurn(message: Message): boolean {
   return !isRuntimeGeneratedUserMessage(message);
 }
 
+/** True for a user row the controller wrote to steer the model: tagged `steering`, or untagged with a steering header. */
+function isSteeringRow(message: Message): boolean {
+  if (message.role !== "user" || isCompactionSummaryMessage(message)) return false;
+  if (message.metadata !== undefined) {
+    const tag = ownField(message.metadata, SYNTHETIC_TURN_METADATA_KEY);
+    if (typeof tag === "string") return tag === "steering";
+  }
+  return typeof message.content === "string" && isRuntimeSteeringText(message.content);
+}
+
+/**
+ * Prior history for the model's next request, without the steering rows the controller raised inside
+ * a turn (`[tool convergence guard]`, `[implementation completion gate]`, ...). They speak to the turn
+ * that raised them; replayed later they read as stale user instructions, and a failed turn left them
+ * as unanswered user rows. A steering row that opens a turn, and a `/compact` summary, are kept.
+ */
+export function withoutSettledSteeringRows(messages: readonly Message[]): Message[] {
+  let turnOpen = false;
+  return messages.filter((message) => {
+    if (message.role !== "user") {
+      if (message.role === "assistant") turnOpen = false;
+      return true;
+    }
+    if (isCompactionSummaryMessage(message) || (isTaggedSyntheticTurn(message) && !isSteeringRow(message))) {
+      turnOpen = false;
+      return true;
+    }
+    if (isSteeringRow(message) && turnOpen) return false;
+    turnOpen = true;
+    return true;
+  });
+}
+
 /** The number of turns a summary row folded, when the fold recorded it. */
 export function compactedTurnsOf(message: Message): number | undefined {
   if (!isCompactionSummaryMessage(message)) return undefined;

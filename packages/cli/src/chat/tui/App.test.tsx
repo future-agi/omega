@@ -1180,6 +1180,58 @@ describe("ChatApp — address control (Phase G: /talk, 1-in/1-out)", () => {
     expect(controller.societyMode?.()).toBe(true);         // addressing implies society routing
   });
 
+  it("/talk <role> <question> addresses the role AND sends the question", async () => {
+    const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
+    const submitted: string[] = [];
+    const submit = controller.submit.bind(controller);
+    controller.submit = (text: string) => { submitted.push(text); submit(text); };
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/talk researcher what is a bloom filter");
+    await vi.waitFor(() => expect(submitted).toEqual(["what is a bloom filter"]));
+    expect(controller.addressee?.()).toBe("researcher");
+  });
+
+  it("/talk <role> <pasted text> sends the whole paste, and echoes the short token", async () => {
+    const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
+    const submitted: string[] = [];
+    const submit = controller.submit.bind(controller);
+    controller.submit = (text: string) => { submitted.push(text); submit(text); };
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    stdin.write("/talk researcher ");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/talk researcher"));
+    await settleInkInput();
+    const paste = Array.from({ length: 9 }, (_, i) => `log line ${i} PASTE_MARKER_${i}`).join("\n");
+    stdin.write(paste);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("[pasted 9 lines — sent in full]"));
+    await settleInkInput();
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    if (/· esc(?: dismiss)?\s*$/mu.test(lastFrame() ?? "")) stdin.write(String.fromCharCode(27));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/run command|run typed/i));
+    await settleInkInput();
+    await new Promise((resolve) => setTimeout(resolve, COMPOSER_ALT_ENTER_MS + 10));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(submitted).toEqual([paste]));
+    expect(controller.addressee?.()).toBe("researcher");
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain("[pasted 9 lines — sent in full]");
+    expect(frame).not.toContain("PASTE_MARKER_7");
+  });
+
+  it("/talk <unknown> <question> sends nothing and addresses no one", async () => {
+    const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
+    const submitted: string[] = [];
+    const submit = controller.submit.bind(controller);
+    controller.submit = (text: string) => { submitted.push(text); submit(text); };
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/talk what is a bloom filter");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/isn't a team role, so nothing was sent/));
+    expect(submitted).toEqual([]);
+    expect(controller.addressee?.()).toBeUndefined();
+  });
+
   // NOTE: the REAL 1-in/1-out-under-addressing invariant is proven at the controller level
   // (live-controller.test.ts "Phase G: an ADDRESSED turn routes the address…" — the mock here ignores the
   // addressee, so this only proves the App settles a society turn into ONE message, which is still worth holding.)
@@ -2430,9 +2482,25 @@ describe("ChatApp — exit epilogue truthfulness (finding 32)", () => {
     controller.fire((h) => h.onExit());
     await vi.waitFor(() =>
       expect(frames.join("\n")).toContain(
-        "session saved — resume: omega chat --continue (or --session chat-epilogue-durable)"
+        "session saved — resume: omega chat --session chat-epilogue-durable"
       )
     );
+  });
+
+  it("says 'not saved' when the last transcript write did not land", async () => {
+    bindLiveChatSession({}, { sessionId: "chat-epilogue-unsaved", recordId: "rec-epilogue-unsaved" });
+    const controller = Object.assign(createExitProbeController(), {
+      transcriptDurability: () => ({ pendingWrites: 0, lastWriteFailed: true }),
+    });
+    const { frames } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await tick();
+    controller.fire((h) => h.onMessage({ id: "u1", role: "user", text: "a turn whose write failed" }));
+    await tick();
+    controller.fire((h) => h.onExit());
+    await vi.waitFor(() =>
+      expect(frames.join("\n")).toContain("session not saved — the last turn could not be written to the session store")
+    );
+    expect(frames.join("\n")).not.toContain("session saved —");
   });
 
   it("stays silent on a zero-turn exit — slash echoes are not saved turns (line-mode parity)", async () => {
@@ -2486,7 +2554,7 @@ describe("ChatApp — exit epilogue truthfulness (finding 32)", () => {
     await vi.waitFor(() => {
       const out = frames.join("\n");
       expect(out).toContain("─ 18.0k tokens · $0.0421 · 1 file touched ─");
-      expect(out).toContain("session saved — resume: omega chat --continue (or --session chat-epilogue-stats)");
+      expect(out).toContain("session saved — resume: omega chat --session chat-epilogue-stats");
     });
   });
 

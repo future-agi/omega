@@ -25,6 +25,7 @@ const MUST_KEEP: readonly [string, string][] = [
   ["bracket placeholder", "<path-to-service-account.json>"],
   ["square-bracket placeholder", "[command]"],
   ["curly placeholder", "{name}"],
+  ["placeholder closing an optional flag", "<absolute-path>]"],
   ["token budget", "1000"],
   ["cost budget", "1.5"],
   ["boolean", "false"],
@@ -58,8 +59,13 @@ const MUST_REDACT: readonly [string, string][] = [
   ["sentence under a credential key", "no obvious secret values in chat config"],
   ["openai key", "sk-abcdefghijklmnop1234"],
   ["anthropic key", "sk-ant-api03-AbCdEfGhIjKlMnOp"],
-  ["openai project key", "sk-proj-AbCdEfGhIjKlMnOpQrSt"],
-  ["openrouter key", "sk-or-v1-AbCdEfGhIjKlMnOpQrSt"],
+  ["openai project key", "sk-" + "proj-" + "zq8vt3xl".repeat(4)], // gitleaks:allow -- fixture
+  ["openrouter key", "sk-or-" + "v1-" + "0a1b2c3d".repeat(4)], // gitleaks:allow -- fixture
+  ["groq key", "gsk" + "_" + "Zq8vT3xL".repeat(4)], // gitleaks:allow -- fixture
+  ["xai key", "xai" + "-" + "Zq8vT3xL".repeat(4)], // gitleaks:allow -- fixture
+  ["hugging face token", "hf" + "_" + "Zq8vT3xL".repeat(4) + "eU"], // gitleaks:allow -- fixture
+  ["stripe live key", "sk_" + "live_" + "Zq8vT3xL".repeat(3)], // gitleaks:allow -- fixture
+  ["webhook secret", "whsec" + "_" + "Zq8vT3xL".repeat(3) + "H1jK"], // gitleaks:allow -- fixture
   ["github pat", "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"],
   ["slack bot token", "xoxb-1111111111-2222222222-abcdefghijklmnop"], // gitleaks:allow -- fixture
   ["aws access key id", "AKIAIOSFODNN7EXAMPLE"],
@@ -68,6 +74,7 @@ const MUST_REDACT: readonly [string, string][] = [
   ["hex blob", createHash("sha256").update("omega-fixture-os-api-key").digest("hex").slice(0, 48)], // derived at runtime: no key-shaped literal in the tree
   ["aws secret access key", "wJalrXUtnFEMIK7MDENGbPxRfiCYEXAMPLEKEY"],
   ["opaque word under a credential key", "opaque-value"],
+  ["opaque word closing an optional flag", "opaque-value]"],
   ["argv secret", "omega-argv-api-secret"],
   ["escaped json secret", "omega-escaped-client-secret"],
   ["this module's own marker, so a later rule can normalise it", "[redacted-key]"],

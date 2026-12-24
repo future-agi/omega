@@ -1644,6 +1644,8 @@ export class LocalSandbox implements Sandbox {
   }
 
   private resolveInsideRoot(inputPath: string): string {
+    const shorthand = sandboxHomeShorthandRefusal(inputPath);
+    if (shorthand !== undefined) throw new Error(shorthand);
     const resolved = path.resolve(this.root, inputPath);
     if (!isPathInsideRoot(this.root, resolved)) {
       throw new Error(`Sandbox path escapes root: ${inputPath}`);
@@ -1652,6 +1654,8 @@ export class LocalSandbox implements Sandbox {
   }
 
   private resolveReadablePath(inputPath: string): { readonly resolved: string; readonly allowedRoot: string } {
+    const shorthand = sandboxHomeShorthandRefusal(inputPath);
+    if (shorthand !== undefined) throw new Error(shorthand);
     const resolved = path.resolve(this.root, inputPath);
     if (isPathInsideRoot(this.root, resolved)) {
       return { resolved, allowedRoot: this.root };
@@ -7621,4 +7625,14 @@ function withSpawnObserverOf(original: SandboxRunCommand, copy: SandboxRunComman
 }
 function notifySandboxSpawn(command: SandboxRunCommand, spawn: SandboxSpawn): void {
   try { sandboxSpawnObservers.get(command)?.(spawn); } catch { /* an observer cannot change or fail the command */ }
+}
+
+/**
+ * Why a sandbox path that starts with `~` is refused, or `undefined` when it does not. Sandbox paths
+ * are workspace-relative and `~` is never expanded, so `~/notes.txt` would otherwise land in a folder
+ * named `~` inside the workspace while the caller meant the home directory.
+ */
+export function sandboxHomeShorthandRefusal(inputPath: string): string | undefined {
+  if (!/^~(?:$|[\\/])/u.test(inputPath)) return undefined;
+  return `Sandbox paths are relative to the workspace and "~" is not expanded: ${inputPath}. Use a workspace-relative path.`;
 }

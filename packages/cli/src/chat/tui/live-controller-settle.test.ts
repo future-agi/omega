@@ -46,8 +46,9 @@ describe("settle lane — the post-turn context fold never strands busy", () => 
     const { controller, provider, c } = await startPressureController(true);
     provider.promptTokens = HIGH_PRESSURE_PROMPT_TOKENS;
     await settleTurn(controller, c, "hi one ".repeat(256));
+    // The last 4 messages are the whole history, so the fold keeps only the last turn and folds the large first one.
     await settleTurn(controller, c, "hi two");
-    expect(provider.compactRequests).toBe(0);
+    expect(provider.compactRequests).toBe(1);
     await settleTurn(controller, c, "hi three");
     expect(provider.compactRequests).toBe(1);
     await settleTurn(controller, c, "hi four");
@@ -193,6 +194,21 @@ describe("settle lane — the 90% consent prompt only answers to /compact", () =
     controller.dispatchSlash!("/compact");
     await vi.waitFor(() => expect(settledCount(c.status)).toBeGreaterThan(before), { timeout: 20_000 });
     expect(provider.compactRequests).toBe(1);
+  }, 90_000);
+
+  it("behind a tiny first turn, the /compact the prompt suggests folds instead of keeping a span too short", async () => {
+    const { controller, provider, c } = await startPressureController(false);
+    for (const text of ["hi", "Amber archive notes. ".repeat(64)]) await settleTurn(controller, c, text);
+    provider.promptTokens = HIGH_PRESSURE_PROMPT_TOKENS;
+    await settleTurn(controller, c, "Cobalt survey notes. ".repeat(64));
+    await vi.waitFor(() => expect(systemText(c.messages)).toContain("compact now?"), { timeout: 10_000 });
+
+    const before = settledCount(c.status);
+    controller.dispatchSlash!("/compact");
+    await vi.waitFor(() => expect(settledCount(c.status)).toBeGreaterThan(before), { timeout: 20_000 });
+    expect(provider.compactRequests, systemText(c.messages)).toBe(1);
+    expect(systemText(c.messages)).not.toContain("too short to summarize");
+    expect(systemText(c.messages)).toMatch(/\/compact: folded 2 earlier turns into a summary/);
   }, 90_000);
 });
 

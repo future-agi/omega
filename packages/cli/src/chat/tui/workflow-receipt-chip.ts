@@ -82,6 +82,16 @@ export function workflowReceiptHudChip(receipt: ChatWorkflowTurnReceipt): TuiWor
     };
   }
 
+  const society = receipt.execution.society;
+  const failedAgents = society?.failedAgents ?? 0;
+  if (society !== undefined && failedAgents > 0) {
+    // A member that failed or timed out is not "finished", whatever its own tool runs reported.
+    return {
+      label: `done · ${failedAgents} of ${Math.max(society.totalAgents, failedAgents)} agents failed`,
+      tone: "warn",
+    };
+  }
+
   const memberTools = summarizeWorkflowMemberTools(receipt.execution.memberTools);
   if (memberTools.length > 0) {
     const runs = memberTools.reduce((total, item) => total + item.count, 0);
@@ -94,7 +104,6 @@ export function workflowReceiptHudChip(receipt: ChatWorkflowTurnReceipt): TuiWor
     };
   }
 
-  const society = receipt.execution.society;
   if (society !== undefined) {
     return {
       label: society.totalAgents > 0 ? `done · ${society.totalAgents}-agent team` : "done · agent team",
@@ -184,20 +193,20 @@ export function workflowReceiptSettledLine(receipt: ChatWorkflowTurnReceipt): Tu
     const agents = society.totalAgents;
     // OMEGA-QA-047 — "9 agents finished" was printed over a fan-out in which every lane failed. The
     // agents' own tool runs are the evidence of what happened, so a run with failures reports them
-    // instead of a check mark; `/agents` is where the errors are.
+    // instead of a check mark; the /verbose report lists the team and its tool errors.
     const failures = summarizeWorkflowMemberTools(receipt.execution.memberTools)
       .reduce((total, item) => total + item.failed, 0);
     if (failures > 0) {
       return {
         label: `${agents > 0 ? `${agents} agent${agents === 1 ? "" : "s"} ran` : "the agent team ran"}`
-          + ` · ${failures} tool run${failures === 1 ? "" : "s"} FAILED · /agents for the errors`,
+          + ` · ${failures} tool run${failures === 1 ? "" : "s"} FAILED · /verbose for the errors`,
         tone: "warn",
       };
     }
     return {
       label: agents > 0
-        ? `✓ ${agents} agent${agents === 1 ? "" : "s"} finished · /agents for details`
-        : "✓ agent team finished · /agents for details",
+        ? `✓ ${agents} agent${agents === 1 ? "" : "s"} finished · /verbose for details`
+        : "✓ agent team finished · /verbose for details",
       tone: "muted",
     };
   }
@@ -206,7 +215,7 @@ export function workflowReceiptSettledLine(receipt: ChatWorkflowTurnReceipt): Tu
   if (memberTools.length > 0) {
     const runs = memberTools.reduce((total, item) => total + item.count, 0);
     return {
-      label: `✓ agents finished · ${runs} tool run${runs === 1 ? "" : "s"} · /agents for details`,
+      label: `✓ agents finished · ${runs} tool run${runs === 1 ? "" : "s"} · /verbose for details`,
       tone: "muted",
     };
   }

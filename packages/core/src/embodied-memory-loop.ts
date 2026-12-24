@@ -37,7 +37,7 @@
  *   - exactOptionalPropertyTypes + noUncheckedIndexedAccess ON.
  */
 
-import { createId } from "./id.js"; import { fencedJsonString } from "@omega/memory/stores";
+import { createId } from "./id.js"; import { fencedJsonString } from "@omega/memory/stores"; import { boundedRecallEntry } from "./embodied-recall-entry.js";
 import {
   MemoryLifecycle,
   type MemoryLifecycleOptions
@@ -271,7 +271,7 @@ export class EmbodiedMemoryLoop {
     for (let rank = 0; rank < receipt.hits.length; rank += 1) {
       const hit = receipt.hits[rank]!;
       const why = scoreWhy(hit.breakdown, rank);
-      lines.push(`• [${rank + 1}/${receipt.hits.length} | ${why}] ${fencedJsonString(hit.content)}`);
+      lines.push(`• [${rank + 1}/${receipt.hits.length} | ${why}] ${fencedJsonString(boundedRecallEntry(hit.content))}`);
     }
     lines.push("[END MEMORY CONTEXT]");
     return lines.join("\n");

@@ -47,14 +47,14 @@ export function builtInToolCallName(request: { readonly toolName: string; readon
 
 /**
  * The names a forged or team-written tool may not take: every name an Omega approval gate gives a built-in branch
- * (the chat gate's file tools, command tools and plan-mode reads, its task-tree orchestration card, the web gate's
+ * (the chat gate's file tools including `file_move`'s overwrite card, command tools and plan-mode reads, its task-tree orchestration card, the web gate's
  * command line, the declined-write ledger's file and command tools), two tools Omega's evidence checks read as its
  * own, `fetch_url` (`evidence-ledger.ts`) and the code worker's `terminal.exec` (`executed-completion-claim.ts`), and
  * the CLI's read-only `load_skill` (learned skills), and `omega_sandbox_command`, the approval request a sandbox command raises. Every browser tool name (`browser`, or `browser` then `_`, `-` or
  * `:`) is reserved as well; {@link reservedBuiltInToolNameReason} checks both.
  */
 export const RESERVED_BUILT_IN_TOOL_NAMES: ReadonlySet<string> = new Set([
-  "file_write", "edit_file", "file_delete",
+  "file_write", "edit_file", "file_delete", "file_move",
   "terminal_exec", "shell", "bash", "exec", "run_command",
   "web_fetch", "web_fetch_many",
   "run_task_tree", "drive_task_tree", "advance_task_tree", "dispatch_task_tree", "continue_task_tree",

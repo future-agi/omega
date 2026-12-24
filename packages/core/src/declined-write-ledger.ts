@@ -314,9 +314,7 @@ export function withDeclinedWriteEnforcement<TContext>(
         options.onRefused?.({ toolName, paths: blocked });
         return {
           approved: false,
-          reason: declinedWriteRefusalReason(blocked, root) + (unknownEffects
-            ? " This command has effects that cannot be resolved to specific paths, so it is refused for the rest of this turn while a declined path remains. Use file_write or edit_file for an explicit review, or run it after the operator's next message."
-            : ""),
+          reason: unknownEffects ? unprovenEffectsRefusalReason(blocked, root) : declinedWriteRefusalReason(blocked, root),
           reviewerId: DECLINED_WRITE_REVIEWER,
           metadata: { declinedWritePaths: [...blocked] }
         };
@@ -359,6 +357,19 @@ export function declinedWriteRefusalReason(paths: readonly string[], root: strin
     `${DECLINED_WRITE_REFUSAL_PREFIX} the operator declined a write to ${describePaths(paths, root)},`,
     "so this call will not write it either. Do not try another way in this turn — no redirect, tee,",
     "cp/mv, sed -i or heredoc reaches a path the operator has closed. Say what you would have written.",
+    DECLINED_WRITE_NEXT_STEP
+  ].join(" ");
+}
+
+/**
+ * The refusal of a command whose effects cannot be resolved to paths. It leads with the real reason (the
+ * command may write nothing at all): a card that clips the tail still says why, and never blames a write.
+ */
+function unprovenEffectsRefusalReason(paths: readonly string[], root: string): string {
+  return [
+    `${DECLINED_WRITE_REFUSAL_PREFIX} Omega can't prove this command avoids ${describePaths(paths, root)}, which the operator declined a write to.`,
+    "It has effects that cannot be resolved to specific paths, so it is refused for the rest of this turn while a declined path remains.",
+    "Use file_write or edit_file for an explicit review, or run it after the operator's next message.",
     DECLINED_WRITE_NEXT_STEP
   ].join(" ");
 }

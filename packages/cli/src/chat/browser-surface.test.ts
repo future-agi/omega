@@ -221,3 +221,21 @@ describe("DX9-B05 browser availability requires inventory evidence", () => {
     expect(receipts[1].safety.startsBrowser).toBe(false);
   });
 });
+
+describe("/browser arguments", () => {
+  it("refuses an unknown word instead of printing the status", async () => {
+    const out = capture();
+    const commands = createBrowserSlashCommands({ io: out.io, json: false });
+    await commands[0]!.run("/browser zzbogus", undefined);
+    expect(out.text()).toContain("Command not run: /browser");
+    expect(out.text()).toContain("Extra arguments: zzbogus");
+  });
+
+  it("keeps the bare, status and --json forms", async () => {
+    const out = capture();
+    const commands = createBrowserSlashCommands({ io: out.io, json: false });
+    await commands[0]!.run("/browser status --json", undefined);
+    expect(JSON.parse(out.text().trim())).toHaveProperty("browser");
+  });
+});
+

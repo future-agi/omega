@@ -9,6 +9,7 @@ import {
   CHAT_IMAGE_INPUT_MAX_COUNT,
   CHAT_IMAGE_INPUT_MAX_RAW_BYTES,
   detectImageRefs,
+  stripLocalImageRefs,
   detectLocalImageAttachmentRefs,
   hasImageRefs,
   loadImagePart,
@@ -114,6 +115,19 @@ describe("detectImageRefs", () => {
 
     expect(refs).toEqual([{ kind: "file", value: "/tmp/My Image.png" }]);
     expect(cleanedText).toBe("look now");
+  });
+});
+
+describe("image markdown and models without vision", () => {
+  it("keeps the space before a markdown image when its URL is taken out", () => {
+    const { refs, cleanedText } = detectImageRefs("see ![alt text](https://e.x/a.png) here");
+    expect(refs).toEqual([{ kind: "url", value: "https://e.x/a.png" }]);
+    expect(cleanedText).toBe("see ![alt text]() here");
+  });
+
+  it("strips only local image refs, so a model without vision still gets the URL", () => {
+    expect(stripLocalImageRefs("see ![alt text](https://e.x/a.png) here")).toBe("see ![alt text](https://e.x/a.png) here");
+    expect(stripLocalImageRefs("compare @shot.png with https://e.x/b.png, please")).toBe("compare with https://e.x/b.png, please");
   });
 });
 

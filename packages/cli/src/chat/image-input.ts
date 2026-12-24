@@ -145,8 +145,36 @@ export function detectLocalImageAttachmentRefs(text: string): readonly ImageRef[
  * matched before bare paths so neither can be split or double-counted as an ordinary file token.
  */
 export function detectImageRefs(text: string): { refs: ImageRef[]; cleanedText: string } {
-  const refs: ImageRef[] = [];
-  const consumed: Array<{ start: number; end: number }> = [];
+  const found = findImageRefs(text);
+  return { refs: found.map((f) => f.ref), cleanedText: removeSpans(text, found) };
+}
+
+/**
+ * Retained history for a turn sent to a model that cannot see images: image URLs stay as the text the
+ * model was sent; local image paths are still omitted and counted in the marker.
+ */
+export function textOnlyImageHistoryText(text: string): string {
+  const local = findImageRefs(text).filter((f) => f.ref.kind === "file").length;
+  const prose = stripLocalImageRefs(text);
+  return local > 0 ? imageAttachmentHistoryText(prose, local) : prose;
+}
+
+/**
+ * The text with only the LOCAL image refs stripped: what a model that cannot see images gets, so an
+ * image URL stays readable as a link instead of being dropped with the image.
+ */
+export function stripLocalImageRefs(text: string): string {
+  return removeSpans(text, findImageRefs(text).filter((f) => f.ref.kind === "file"));
+}
+
+interface FoundImageRef {
+  readonly ref: ImageRef;
+  readonly start: number;
+  readonly end: number;
+}
+
+function findImageRefs(text: string): FoundImageRef[] {
+  const consumed: FoundImageRef[] = [];
   const isConsumed = (start: number, end: number): boolean =>
     consumed.some((c) => start < c.end && end > c.start);
 
@@ -162,8 +190,7 @@ export function detectImageRefs(text: string): { refs: ImageRef[]; cleanedText: 
       continue;
     }
     if (typeof path === "string" && path.length > 0 && looksLikeImagePath(path)) {
-      refs.push({ kind: "file", value: path });
-      consumed.push({ start, end });
+      consumed.push({ ref: { kind: "file", value: path }, start, end });
     }
   }
 
@@ -173,8 +200,7 @@ export function detectImageRefs(text: string): { refs: ImageRef[]; cleanedText: 
     const trimmed = trimTrailingPunct(raw);
     const start = m.index;
     if (!isConsumed(start, start + raw.length) && trimmed.length > 0 && looksLikeImagePath(trimmed)) {
-      refs.push({ kind: "url", value: trimmed });
-      consumed.push({ start, end: start + trimmed.length });
+      consumed.push({ ref: { kind: "url", value: trimmed }, start, end: start + trimmed.length });
     }
   }
 
@@ -187,8 +213,7 @@ export function detectImageRefs(text: string): { refs: ImageRef[]; cleanedText: 
     }
     const path = trimTrailingPunct(m[1] ?? "");
     if (path.length > 0 && looksLikeImagePath(path)) {
-      refs.push({ kind: "file", value: path });
-      consumed.push({ start, end });
+      consumed.push({ ref: { kind: "file", value: path }, start, end });
     }
   }
 
@@ -205,31 +230,41 @@ export function detectImageRefs(text: string): { refs: ImageRef[]; cleanedText: 
       continue;
     }
     if (looksLikeImagePath(token) && isUnambiguousBareLocalPath(token)) {
-      refs.push({ kind: "file", value: token });
-      consumed.push({ start, end: start + token.length });
+      consumed.push({ ref: { kind: "file", value: token }, start, end: start + token.length });
     }
   }
 
-  // Build cleanedText by removing consumed spans, then collapse the resulting whitespace gaps.
-  let cleanedText = text;
-  if (consumed.length > 0) {
-    const sorted = [...consumed].sort((a, b) => a.start - b.start);
-    let out = "";
-    let cursor = 0;
-    for (const span of sorted) {
-      if (span.start < cursor) {
-        continue; // overlap guard (shouldn't happen given the consumed checks, but be safe)
-      }
-      out += text.slice(cursor, span.start);
-      cursor = span.end;
-    }
-    out += text.slice(cursor);
-    cleanedText = out;
-  }
-  // Collapse runs of spaces/tabs left by stripping, tidy space-before-punctuation, then trim.
-  cleanedText = cleanedText.replace(/[ \t]{2,}/g, " ").replace(/[ \t]+([.,;:!?])/g, "$1").trim();
+  return consumed;
+}
 
-  return { refs, cleanedText };
+/**
+ * Remove the spans and tidy only the seams they leave: one space where two met, none before
+ * punctuation that followed a removed ref. The rest of the text is left exactly as typed.
+ */
+function removeSpans(text: string, spans: readonly { readonly start: number; readonly end: number }[]): string {
+  if (spans.length === 0) {
+    return text;
+  }
+  const sorted = [...spans].sort((a, b) => a.start - b.start);
+  let out = "";
+  let cursor = 0;
+  for (const span of sorted) {
+    if (span.start < cursor) {
+      continue;
+    }
+    out += text.slice(cursor, span.start);
+    cursor = span.end;
+    const rest = text.slice(cursor);
+    const lead = /^[ \t]*/.exec(rest)![0].length;
+    if (/^[.,;:!?](?:\s|$)/.test(rest.slice(lead))) {
+      out = out.replace(/[ \t]+$/, "");
+      cursor += lead;
+    } else if (/[ \t]$/.test(out) && lead > 0) {
+      cursor += lead;
+    }
+  }
+  out += text.slice(cursor);
+  return out.trim();
 }
 
 /** Cheap predicate for the composer to decide whether to take the multimodal path. */

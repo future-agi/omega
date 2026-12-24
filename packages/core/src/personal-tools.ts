@@ -13,7 +13,7 @@ import { detectShellNetworkIsolation } from "./network-isolation.js";
 import { FILE_READ_DEFAULT_LINE_LIMIT, FILE_READ_HARD_CHAR_CAP, windowFileContent } from "./file-read-window.js";
 import { documentSourceMaxBytes, isDocumentTextSource } from "./document-text.js";
 import { documentFileReadResult } from "./file-read-document.js";
-import { fileMutationKey, withFileMutationLock, withSandboxFileLock } from "./file-mutation-queue.js";
+import { fileMutationKey, withFileMutationLock, withSandboxFileLock, type FileMutationGuard } from "./file-mutation-queue.js";
 import { readBeforeWrite, replacedFields } from "./file-write-replaced.js";
 import { COMMAND_OUTPUT_DEFAULT_CHARS, COMMAND_OUTPUT_SANDBOX_KEEP_BYTES, COMMAND_STDERR_DEFAULT_CHARS, spillCommandOutput } from "./command-output-spill.js";
 import { decodeBase64FileContent, resolveBinaryWriteMaxBytes } from "./file-write-binary.js";
@@ -109,6 +109,8 @@ export interface CorePersonalToolOptions {
    * 32 MiB, the managed exec-workspace transport's per-file bound. Larger binaries come from a script.
    */
   readonly maxBinaryWriteBytes?: number;
+  /** Checked under the file's lock before `file_write` writes; a returned reason refuses the write. */
+  readonly fileMutationGuard?: FileMutationGuard;
 }
 
 export interface ToolPermissionPrompt {
@@ -1042,6 +1044,8 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
           }
           const bytes = decoded.bytes;
           return withSandboxFileLock(context.sandbox, filePath, async () => {
+            const refused = await options.fileMutationGuard?.({ toolName: "file_write", path: filePath, ...(context.toolCallId !== undefined ? { toolCallId: context.toolCallId } : {}) });
+            if (refused !== undefined) return { path: filePath, ok: false, error: refused, evidence: { path: filePath } };
             await writeBytes.call(context.sandbox, filePath, bytes);
             return {
               path: filePath,
@@ -1066,6 +1070,8 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
         // Serialized against edit_file on the same file: both are read-modify-write, and unserialized
         // they interleave into a lost update that BOTH calls report as success.
         return withSandboxFileLock(context.sandbox, filePath, async () => {
+          const refused = await options.fileMutationGuard?.({ toolName: "file_write", path: filePath, ...(context.toolCallId !== undefined ? { toolCallId: context.toolCallId } : {}) });
+          if (refused !== undefined) return { path: filePath, ok: false, error: refused, evidence: { path: filePath } };
           // UI-G5: read the prior content (if any) BEFORE writing so we can emit a real unified diff for the TUI.
           // Missing file ⇒ old="" ⇒ the diff is rendered as an Added file. A file that is there but could not be
           // read gets no diff: one from "" would present it as Added too. A read failure never blocks the write.

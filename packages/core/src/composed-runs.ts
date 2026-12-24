@@ -34,7 +34,7 @@ export function nativeAppJournal(app: unknown): unknown {
 // chooses agentId; journal/resume state is rejected below. Never enumerate unknown caller fields.
 const RUN_OPTION_KEYS: Record<keyof OmegaAppRunOptions, boolean> = {
   agentId: false, traceParent: true, history: true, sessionId: true, userId: true, orgId: true,
-  workspaceId: true, metadata: true, signal: true, currentDate: true, recallText: true, parallelToolCalls: true, model: true, modelSettings: true,
+  workspaceId: true, metadata: true, signal: true, currentDate: true, recallText: true, memoryText: true, parallelToolCalls: true, model: true, modelSettings: true,
   onModelStreamEvent: true, onModelResponse: true, onModelFailure: true, onModelRefusal: true, onToolPlan: true,
   onSelectedToolPlan: true, onToolExecutionStarted: true, onToolExecutionSettled: true,
   onToolResult: true, onTurnCommitted: true, maxToolCalls: true, toolCallBudget: true,

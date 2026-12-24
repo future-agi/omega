@@ -15,6 +15,7 @@ import { forgeToolCardSummary } from "../forge-surface.js";
 import { isRefusedLookup } from "./tool-result-status.js";
 import { orchestrationScriptGateRefusal, orchestrationScriptOutcomeLines } from "../orchestration-script-outcome.js";
 import { releasedWorktreeContinuation } from "../background-continue-presentation.js";
+import { mcpTextContent } from "./tool-card-body.js";
 
 /** Pluralize a count noun: `count(1,"file") → "1 file"`, `count(9,"file") → "9 files"`,
  *  `count(5,"match") → "5 matches"` (sibilant endings take -es). */
@@ -52,6 +53,9 @@ function numField(obj: Record<string, unknown>, keys: readonly string[]): number
   }
   return undefined;
 }
+
+/** Write / edit tools: a refused write (`ok: false`, e.g. the file changed since the approval) wrote nothing. */
+const WRITE_TOOL_RE = /(?:^|_)(?:file_write|write_file|write|edit|apply_patch|create_file)$/;
 
 /** Normalize a tool name for family matching (lowercase; strip a leading MCP `server__` / `server:` prefix). */
 function normalizeName(name: string): string {
@@ -101,6 +105,13 @@ export function summarizeToolResult(name: string, content: unknown, ok = true): 
   // A refused session_search / recall lookup names its reason (`refused · query too broad`), not "done".
   if (isRefusedLookup(name, content) && isObj(content) && typeof content.reason === "string") {
     return `refused · ${content.reason.replace(/_/gu, " ")}`;
+  }
+
+  // A result whose own content reports a failure (`{ ok: false, error }`) says so, with its reason.
+  if (isObj(content) && content.ok === false) {
+    const word = WRITE_TOOL_RE.test(n) ? "not written" : "failed";
+    const reason = [content.error, content.message, content.reason].find((v): v is string => typeof v === "string" && v.trim().length > 0);
+    return reason !== undefined ? `${word} · ${firstLine(reason, 60)}` : word;
   }
 
   if (n === "browser_dom_query" && isObj(content)) {
@@ -166,7 +177,7 @@ export function summarizeToolResult(name: string, content: unknown, ok = true): 
   }
 
   // Write / edit: the path written (a diff summary is handled separately by the card).
-  if (/(?:^|_)(?:file_write|write_file|write|edit|apply_patch|create_file)$/.test(n)) {
+  if (WRITE_TOOL_RE.test(n)) {
     if (isObj(content)) {
       const path = typeof content.path === "string" ? content.path : typeof content.file === "string" ? content.file : undefined;
       if (path !== undefined) return `wrote ${firstLine(path, 48)}`;
@@ -185,6 +196,8 @@ export function summarizeToolResult(name: string, content: unknown, ok = true): 
     // An object with no obvious count: prefer a short human field over JSON.
     const msg = typeof content.message === "string" ? content.message : typeof content.summary === "string" ? content.summary : typeof content.status === "string" ? content.status : undefined;
     if (msg !== undefined) return firstLine(msg, 60);
+    const mcpText = mcpTextContent(content);
+    if (mcpText !== undefined) return firstLine(mcpText, 60);
     return "done"; // never the raw object
   }
   if (typeof content === "string") {

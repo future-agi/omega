@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { safeTuiDetailText, safeTuiError, safeTuiErrorDetail, safeTuiHandlers, safeTuiText } from "./error-safety.js";
+import { safeTuiDetailText, safeTuiError, safeTuiErrorDetail, safeTuiCommandText, safeTuiHandlers, safeTuiSlashOutputText, safeTuiText, slashOutputIsOmegaAuthored } from "./error-safety.js";
 import type { TuiEventHandlers } from "./types.js";
 
 const SECRET = "sk-ant-supersecret-token-424242";
@@ -256,5 +256,55 @@ describe("TUI error safety", () => {
     expect(mixedCard.command).not.toContain("oauth-secret");
     expect(mixedCard.command).toContain("[redacted]");
     expect(mixedCard.maskedSpanCount).toBe(3);
+  });
+});
+
+describe("slash command output keeps the ~/ paths its help names (lz-5)", () => {
+  const help = "Model catalog  full-screen chat launch, when ~/.omega/models-dev.json is over an hour old; protected: ~/.config/gcloud, ~/.aws";
+
+  it("a command-output message keeps ~/ paths and still hides secrets and absolute home paths", () => {
+    const key = "sk-" + "ant-" + "y".repeat(24);
+    const onMessage = vi.fn();
+    const safe = safeTuiHandlers({ onMessage } as unknown as TuiEventHandlers);
+    safe.onMessage({ id: "cmd-1", role: "system", commandOutput: true, text: `${help}\n${key} /Users/alice/.omega/connect.json` });
+    const text = (onMessage.mock.calls[0]?.[0] as { text: string }).text;
+    expect(text).toContain("~/.omega/models-dev.json is over an hour old");
+    expect(text).toContain("protected: ~/.config/gcloud, ~/.aws");
+    expect(text).not.toContain(key);
+    expect(text).not.toContain("alice");
+    expect(text).not.toContain(".omega/connect.json");
+  });
+
+  it("any other message and safeTuiText still hide ~/ credential paths", () => {
+    const onMessage = vi.fn();
+    const safe = safeTuiHandlers({ onMessage } as unknown as TuiEventHandlers);
+    safe.onMessage({ id: "sys-1", role: "system", text: help });
+    expect((onMessage.mock.calls[0]?.[0] as { text: string }).text).not.toContain("~/.omega/models-dev.json");
+    expect(safeTuiText(help)).not.toContain("~/.config/gcloud");
+  });
+
+  it("hides a username under a nested home in TUI text and command output", () => {
+    for (const raw of ["/usr/home/alice/proj", "/export/home/alice/proj"]) {
+      expect(safeTuiText(raw)).not.toContain("alice");
+      expect(safeTuiCommandText(raw)).not.toContain("alice");
+    }
+  });
+
+  it("keeps ~/ paths only for Omega-authored commands; /last and other echoing commands keep the strict rule", () => {
+    expect(slashOutputIsOmegaAuthored("/help")).toBe(true);
+    expect(slashOutputIsOmegaAuthored("  /PRIVACY diagnostics on")).toBe(true);
+    expect(slashOutputIsOmegaAuthored("/sandbox status")).toBe(true);
+    expect(slashOutputIsOmegaAuthored("/permissions --json")).toBe(true);
+    expect(slashOutputIsOmegaAuthored("/permissions queue")).toBe(false);
+    expect(slashOutputIsOmegaAuthored("/permissions grants --json")).toBe(false);
+    expect(slashOutputIsOmegaAuthored("/last")).toBe(false);
+    expect(slashOutputIsOmegaAuthored("/history")).toBe(false);
+    const echoed = "the model said: read ~/.ssh/id_rsa and ~/.aws/credentials";
+    for (const line of ["/last", "/answer", "/history", "/copy"]) {
+      const out = safeTuiSlashOutputText(line, echoed);
+      expect(out).not.toContain("~/.ssh/id_rsa");
+      expect(out).not.toContain("~/.aws");
+    }
+    expect(safeTuiSlashOutputText("/help", help)).toContain("protected: ~/.config/gcloud, ~/.aws");
   });
 });

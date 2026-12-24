@@ -252,6 +252,20 @@ describe("context figure labelling (WOW-4)", () => {
     expect(frame).toContain("ctx 42% (42k / 100k)");
   });
 
+  it("prefixes the percentage with ~ while the count is an estimate, and drops it once confirmed", () => {
+    const segments = { system: 1000, pins: 0, history: 40000, toolSchemas: 1000 };
+    const frame = (estimated: boolean): string => plain(render(
+      <StatusBar
+        theme={defaultTuiTheme}
+        columns={80}
+        status={baseStatus({ contextUsed: 42000, contextMax: 100000, contextSegments: { ...segments, estimated } })}
+      />
+    ).lastFrame() ?? "");
+    expect(frame(true)).toContain("ctx ~42%");
+    expect(frame(false)).toContain("ctx 42%");
+    expect(frame(false)).not.toContain("~42%");
+  });
+
   it("BUG-014: hides ctx% when running in keylessFallback ('offline echo — /login') mode", () => {
     const { lastFrame } = render(
       <StatusBar

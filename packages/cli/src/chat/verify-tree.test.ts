@@ -1,4 +1,5 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -7,9 +8,11 @@ import { ChatSlashRegistry } from "../chat-slash-registry.js";
 import { createRewindCheckpointStore } from "./rewind-checkpoints.js";
 import { createVerificationSlashCommand } from "./verification-surface.js";
 import {
+  captureWorkspaceDiffBaseline,
   collectWorkspaceDiffStats,
   countLineDiff,
   createRewindCheckpointDriver,
+  extractChangedFilesFromToolResults,
   createVerifyTreeController,
   evaluateMonotoneAscent,
   extractShellWrittenFilesFromToolResults,
@@ -311,6 +314,133 @@ describe("/verify slash command live toggles and backwards compatibility", () =>
   });
 });
 
+function git(ws: string, ...args: string[]): void {
+  const out = spawnSync("git", ["-c", "user.email=qa@example.invalid", "-c", "user.name=qa", "-c", "commit.gpgsign=false", ...args], { cwd: ws, encoding: "utf8" });
+  if (out.status !== 0) throw new Error(`git ${args.join(" ")}: ${out.stderr}`);
+}
+
+function gitWorkspace(files: Record<string, string>): string {
+  const ws = makeTempDir("omega-vt-git-");
+  git(ws, "init", "-q");
+  for (const [file, text] of Object.entries(files)) {
+    mkdirSync(path.dirname(path.join(ws, file)), { recursive: true });
+    writeFileSync(path.join(ws, file), text, "utf8");
+  }
+  git(ws, "add", "-A");
+  git(ws, "commit", "-q", "-m", "base");
+  return ws;
+}
+
+const MATH_JS = Array.from({ length: 12 }, (_, i) => `export const v${i} = ${i};`).join("\n") + "\n";
+
+describe("fast verify gate: failed edits, test runners and per-turn diff stats", () => {
+  const failedEdit: ToolResult = {
+    id: "e1",
+    name: "edit_file",
+    ok: true,
+    content: { ok: false, path: "math.js", error: "edit 1: oldString not found" }
+  };
+
+  it("does not count an edit whose content reports ok:false as a changed file", async () => {
+    const ws = gitWorkspace({ "math.js": MATH_JS });
+    expect(extractChangedFilesFromToolResults([failedEdit], ws)).toEqual([]);
+    const receipt = await runFastVerifyGate({ workspaceRoot: ws, goal: "fix average in math.js", toolResults: [failedEdit] });
+    expect(receipt.verdict).toBe("skipped");
+  });
+
+  it.each([
+    ["readback mismatch", { ok: false, path: "math.js", verification: { status: "mismatch" }, error: "Persisted bytes differ" }],
+    ["failed formatter", { ok: false, path: "math.js", editApplied: true, formatting: { status: "failed" }, error: "fmt" }],
+    ["partly applied multi-file patch", { ok: false, phase: "apply", committed: ["math.js"], failedPath: "util.js", failedWriteMayHaveChanged: true, error: "EIO" }]
+  ])("counts an ok:false edit that still wrote (%s) as a mutation", async (_label, content) => {
+    const ws = gitWorkspace({ "math.js": MATH_JS });
+    writeFileSync(path.join(ws, "math.js"), MATH_JS.replace("v0 = 0", "v0 = 100"), "utf8");
+    const wrote: ToolResult = { id: "e2", name: "edit_file", ok: true, content };
+    expect(extractChangedFilesFromToolResults([wrote], ws)).toEqual(["math.js"]);
+    const receipt = await runFastVerifyGate({ workspaceRoot: ws, goal: "fix average in math.js", toolResults: [wrote] });
+    expect(receipt.verdict).not.toBe("skipped");
+    expect(receipt.findings.map((f) => f.code)).toContain("missing-verification-signal");
+  });
+
+  it("does not count a tracked, unchanged hint file as wholly added", async () => {
+    const ws = gitWorkspace({ "math.js": MATH_JS });
+    expect(await collectWorkspaceDiffStats(ws, ["math.js"])).toEqual([]);
+  });
+
+  it.each(["node --test", "node --test test/math.test.js", "bun test", "deno test"])(
+    "treats `%s` after the last edit as a verification signal",
+    async (command) => {
+      const ws = makeTempDir("omega-vt-runner-");
+      writeFileSync(path.join(ws, "math.js"), MATH_JS, "utf8");
+      const edit: ToolResult = { id: "t1", name: "edit_file", ok: true, content: { path: "math.js" } };
+      const pass = await runFastVerifyGate({
+        workspaceRoot: ws,
+        goal: "fix average in math.js",
+        filesChanged: ["math.js"],
+        diffStats: [{ path: "math.js", added: 1, removed: 1 }],
+        toolResults: [edit, { id: "t2", name: "shell", ok: true, content: { evidence: { commandLine: ["bash", "-lc", command] }, exitCode: 0, stdout: "pass 2" } }]
+      });
+      expect(pass.findings.map((f) => f.code)).not.toContain("missing-verification-signal");
+      expect(pass.verdict).toBe("pass");
+      const fail = await runFastVerifyGate({
+        workspaceRoot: ws,
+        goal: "fix average in math.js",
+        filesChanged: ["math.js"],
+        diffStats: [{ path: "math.js", added: 1, removed: 1 }],
+        toolResults: [edit, { id: "t2", name: "shell", ok: false, content: { command, exitCode: 1, stdout: "fail 1" } }]
+      });
+      expect(fail.findings.map((f) => f.code)).toContain("verification-command-failed");
+    }
+  );
+
+  it("a failed edit after a passing test run does not void the verification signal", async () => {
+    const ws = makeTempDir("omega-vt-late-fail-");
+    writeFileSync(path.join(ws, "math.js"), MATH_JS, "utf8");
+    const receipt = await runFastVerifyGate({
+      workspaceRoot: ws,
+      goal: "fix average in math.js",
+      filesChanged: ["math.js"],
+      diffStats: [{ path: "math.js", added: 1, removed: 1 }],
+      toolResults: [
+        { id: "t1", name: "edit_file", ok: true, content: { path: "math.js" } },
+        { id: "t2", name: "shell", ok: true, content: { command: "npm test", exitCode: 0 } },
+        failedEdit
+      ]
+    });
+    expect(receipt.findings.map((f) => f.code)).not.toContain("missing-verification-signal");
+  });
+
+  it("reports only this turn's changes against a baseline taken at turn start", async () => {
+    const ws = gitWorkspace({ "math.js": MATH_JS, "test/math.test.js": "test 1\n" });
+    // An earlier turn left math.js changed and uncommitted.
+    writeFileSync(path.join(ws, "math.js"), MATH_JS.replace("v0 = 0", "v0 = 100"), "utf8");
+    const baseline = await captureWorkspaceDiffBaseline(ws);
+    expect(baseline).toMatch(/^[0-9a-f]{40,64}$/u);
+    // This turn adds one test line only.
+    writeFileSync(path.join(ws, "test/math.test.js"), "test 1\ntest 2\n", "utf8");
+    expect(await collectWorkspaceDiffStats(ws, ["test/math.test.js"], baseline)).toEqual([
+      { path: "test/math.test.js", added: 1, removed: 0, deleted: false }
+    ]);
+    // Changing the same file again counts only the new change.
+    writeFileSync(path.join(ws, "math.js"), MATH_JS.replace("v0 = 0", "v0 = 100").replace("v1 = 1", "v1 = 101"), "utf8");
+    expect(await collectWorkspaceDiffStats(ws, ["math.js"], baseline)).toEqual([
+      { path: "math.js", added: 1, removed: 1, deleted: false },
+      { path: "test/math.test.js", added: 1, removed: 0, deleted: false }
+    ]);
+  });
+
+  it("falls back to HEAD when the tree is clean at turn start", async () => {
+    const ws = gitWorkspace({ "math.js": MATH_JS });
+    const baseline = await captureWorkspaceDiffBaseline(ws);
+    writeFileSync(path.join(ws, "math.js"), MATH_JS.replace("v0 = 0", "v0 = 100"), "utf8");
+    expect(await collectWorkspaceDiffStats(ws, ["math.js"], baseline)).toEqual([
+      { path: "math.js", added: 1, removed: 1, deleted: false }
+    ]);
+    expect(await captureWorkspaceDiffBaseline(makeTempDir("omega-vt-nogit-"))).toBeUndefined();
+  });
+});
+
+
 describe("shell-written files and the diff stat outside Git", () => {
   it("counts lines added and removed like git diff --numstat", () => {
     expect(countLineDiff(null, "a\nb\n")).toEqual({ added: 2, removed: 0 });
@@ -336,7 +466,7 @@ describe("shell-written files and the diff stat outside Git", () => {
     rememberTurnBaseline(baselines, dir, "app.py"); // a later touch keeps the first baseline
     expect(baselines.get("app.py")).toBe(original);
 
-    const stats = await collectWorkspaceDiffStats(dir, ["./app.py", "new.txt"], baselines);
+    const stats = await collectWorkspaceDiffStats(dir, ["./app.py", "new.txt"], undefined, baselines);
     // A hint spelled `./app.py` (as a shell redirect writes it) still finds the kept text.
     expect(stats).toEqual([
       { path: "./app.py", added: 2, removed: 2, deleted: false },

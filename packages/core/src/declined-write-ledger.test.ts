@@ -5,6 +5,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   createDeclinedWriteLedger,
+  DECLINED_WRITE_NEXT_STEP,
   DECLINED_WRITE_REFUSAL_PREFIX,
   approvalWriteTargets,
   liftDeclinedWritesForNewUserTurn,
@@ -208,6 +209,17 @@ describe("withDeclinedWriteEnforcement", () => {
       expect(decision.reason).toContain("effects that cannot be resolved");
     }
     expect(seen).toHaveLength(4);
+  });
+
+  // A command whose effects are unknown may write nothing (`seq 1 1000`): its refusal leads with what is true,
+  // that Omega can't prove it avoids the declined path, and never says it would write that path.
+  it("an unproven command's refusal leads with 'can't prove this command avoids <path>'", async () => {
+    const { handler } = gate({ approve: () => true, backing: ["/work/hello.txt"] });
+    const decision = await handler(request("shell", { command: "seq 1 1000" }), undefined);
+    expect(decision.approved).toBe(false);
+    expect(decision.reason).toMatch(/^Declined earlier in this turn: Omega can't prove this command avoids hello\.txt, which the operator declined a write to\./u);
+    expect(decision.reason).not.toContain("will not write it either");
+    expect(decision.reason).toContain(DECLINED_WRITE_NEXT_STEP);
   });
 
   it("does not reinterpret structured echo argv as executable shell syntax", async () => {

@@ -5658,6 +5658,19 @@ describe("live TUI controller (real runtime turn)", () => {
     expect(detail).not.toContain("/Users/alice");
   });
 
+  it("redacts a dashed key escaped inside a prefixed JSON provider body in lifecycle detail", () => {
+    const key = "sk-" + "proj-" + "Zq8vT3xL".repeat(5); // gitleaks:allow -- fixture
+    const body = JSON.stringify({ error: { message: `Invalid API key:\n${key}` } });
+    const detail = safeTuiLifecycleErrorDetail(new Error(`Model provider gateway failed: 404 ${body}`));
+    expect(detail).not.toContain("Zq8vT3xL".repeat(3).slice(0, 20));
+  });
+
+  it("feeds the /debug failure ring only redacted details", async () => {
+    const controllerSource = await readFile(new URL("./live-controller.ts", import.meta.url), "utf8");
+    expect(controllerSource).toContain('emitLifecycle("memory.lesson.error", safeTuiLifecycleErrorDetail(error))');
+    expect(controllerSource).toContain('detail !== undefined ? redactSensitiveText(detail) : "no cause reported"');
+  });
+
   it("runs a real turn through app.controller.run and streams the reply", async () => {
     const controllerSource = await readFile(new URL("./live-controller.ts", import.meta.url), "utf8");
     expect(controllerSource).toContain("omega.app.controller.run(");
@@ -7251,6 +7264,34 @@ describe("live TUI controller (real runtime turn)", () => {
     expect(durableText).not.toContain("HIGH_RISK_PRIVATE_MARKER_CANARY");
     expect(durableText).not.toContain("OMEGA_CANDIDATE_RESOLUTION");
     expect(JSON.stringify(await memory.list())).not.toContain("HIGH_RISK_PROVISIONAL_CANARY");
+  }, 30000);
+
+  it("discards a provisional high-risk stream from the durable transcript on /exit", async () => {
+    const provider = new HighRiskMarkerUntilAbortProvider();
+    const sessionStore = new InMemoryDurableRunStore();
+    const sessionId = "candidate-resolution-exit-private-buffer";
+    const c = collector();
+    const controller = createLiveTuiController({
+      io: { provider, memory: new InMemoryMemoryStore(), sessionStore, workspace: workspaceRoot },
+      args: ["--model", "fixture", "--session", sessionId, "--max-retries", "0", "--no-society-auto"],
+      workspaceRoot,
+    });
+    await controller.start(c.handlers);
+    controller.setWorkflowMode?.("direct");
+    controller.submit(
+      "According to the publisher's displayed chart, report the unadjusted threshold crossing.",
+    );
+    await provider.streamStarted;
+    await tick(50);
+
+    controller.stop();
+    await controller.shutdown!();
+
+    const durableText = JSON.stringify(await sessionStore.list());
+    expect(durableText).toContain("unadjusted threshold crossing");
+    expect(durableText).not.toContain("HIGH_RISK_PROVISIONAL_CANARY");
+    expect(durableText).not.toContain("HIGH_RISK_PRIVATE_MARKER_CANARY");
+    expect(durableText).not.toContain("OMEGA_CANDIDATE_RESOLUTION");
   }, 30000);
 
   it("preserves a high-risk runtime handoff without treating it as an unsupported answer", async () => {
@@ -8991,7 +9032,7 @@ describe("live TUI controller (real runtime turn)", () => {
     // The elastic lane engaged (its prompts hit the provider) and its collapse is on the record…
     expect(provider.seen.join(" ")).toContain("tool-capable member of an elastic society");
     expect(c.messages.some((message) =>
-      message.role === "system" && message.text.includes("synthesizing its completed work directly instead")
+      message.role === "system" && message.text.includes("no member finished its work — answering directly instead")
     )).toBe(true);
     expect(provider.seen.join(" ")).toContain("[automatic continuation context]");
     expect(provider.seen.join(" ")).toContain("Current candidate answer:");
@@ -12333,6 +12374,24 @@ describe("live TUI controller — society mode (Phase F: single in/out, live tre
     // single output preserved even when addressed
     expect(assistantMessagesText(c.messages)).toContain("a society reply");
   }, 30000);
+
+  it("an ADDRESSED short question reaches the team instead of being answered directly", async () => {
+    const capture = new CapturingProvider();
+    const c = collector();
+    const controller = createLiveTuiController({
+      io: { provider: capture, memory: new InMemoryMemoryStore(), workspace: process.cwd() },
+      args: ["--model", "fixture", "--brain-dir", brainDir],
+      workspaceRoot: process.cwd()
+    });
+    await controller.start(c.handlers);
+    controller.setSocietyMode?.(true);
+    controller.setAddressee?.("researcher");
+    controller.submit("what is a bloom filter, explain briefly");
+    await vi.waitFor(() => {
+      expect(capture.seen.join(" ")).toContain("addressing the researcher");
+    }, { timeout: 5_000 });
+    expect(c.messages.map((m) => m.text).join(" ")).not.toContain("answered directly");
+  }, 30000);
 });
 
 describe("live TUI controller — resume (Phase H: turns persist + restore; brain present)", () => {
@@ -13383,6 +13442,52 @@ describe("live TUI controller — image input (Phase Q)", () => {
     expect(c.messages.some((m) => m.role === "system" && /can't see images/.test(m.text))).toBe(true);
     expect(c.deltas.join("")).toContain("ack"); // text-only turn still went through
     await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  }, 30000);
+
+  it("a text-only model gets an image URL as text, this turn and in later turns' history", async () => {
+    const cap = new CapturingProvider();
+    const c = collector();
+    const controller = createLiveTuiController({
+      io: { provider: cap, memory: new InMemoryMemoryStore(), workspace: process.cwd() },
+      args: ["--model", "fixture"],
+      workspaceRoot: process.cwd()
+    });
+    await controller.start(c.handlers);
+    const url = "https://example.com/pics/cat.png";
+    controller.submit(`describe ${url} please`);
+    await vi.waitFor(() => {
+      expect(c.status.filter((status) => status.settledTurn === true)).toHaveLength(1);
+    }, { timeout: 8_000 });
+    expect(c.messages.some((m) => m.role === "system" && /can't see images/.test(m.text))).toBe(true);
+    expect(cap.seen.join("\n")).toContain(`describe ${url} please`);
+    const firstTurnCalls = cap.seen.length;
+    controller.submit("and what colour is it?");
+    await vi.waitFor(() => {
+      expect(c.status.filter((status) => status.settledTurn === true)).toHaveLength(2);
+    }, { timeout: 8_000 });
+    const laterTurn = cap.seen.slice(firstTurnCalls).join("\n");
+    expect(laterTurn).toContain("what colour is it?");
+    expect(laterTurn).toContain(url);
+  }, 30000);
+
+  it("keeps image URLs as text when no image part is sent (over the image count limit)", async () => {
+    const cap = new VisionCapturingProvider();
+    const c = collector();
+    const controller = createLiveTuiController({
+      io: { provider: cap, memory: new InMemoryMemoryStore(), workspace: process.cwd() },
+      args: ["--model", "fixture"],
+      workspaceRoot: process.cwd()
+    });
+    await controller.start(c.handlers);
+    const urls = Array.from({ length: 17 }, (_, i) => `https://example.com/p${i}.png`);
+    controller.submit(`compare ${urls.join(" ")}`);
+    await vi.waitFor(() => {
+      expect(c.status.some((status) => status.settledTurn === true)).toBe(true);
+    }, { timeout: 8_000 });
+    expect(c.messages.some((m) => m.role === "system" && /image/.test(m.text))).toBe(true);
+    const seen = cap.seen.join("\n");
+    expect(seen).not.toContain('"type":"image"');
+    expect(seen).toContain(urls[16]);
   }, 30000);
 });
 
@@ -17677,7 +17782,7 @@ describe("live controller — MCP.4 hot-reconnect (no restart)", () => {
 
   it("/mcp list reports a FAILED reconnect as unavailable, not the startup 'configured' (f0000)", async () => {
     // Pre-fix the per-server status came from the STARTUP bridge outcomes only: a server added this
-    // session whose `/mcp reconnect` just failed (TUI-MCP-006) still listed as "configured · auth ok".
+    // session whose `/mcp reconnect` just failed still listed as "configured · auth ok".
     const c = collector();
     const controller = createLiveTuiController({
       io: {
@@ -17703,6 +17808,71 @@ describe("live controller — MCP.4 hot-reconnect (no restart)", () => {
     const line = c.messages.slice(before).find((m) => m.text.includes('"mcpList"'))!.text;
     const parsed = JSON.parse(line.slice(line.indexOf("{"))) as { mcpList: { servers: Array<{ name: string; status: string }> } };
     expect(parsed.mcpList.servers.find((sv) => sv.name === "downsrv")?.status).toBe("unavailable");
+  }, 30000);
+
+  it("a failed reconnect shows the classified fix, not a generic connection error", async () => {
+    await writeFile(path.join(home, "config.json"), JSON.stringify({ mcpServers: [{ name: "grafana", command: "mcp-grafana-missing" }] }) + "\n");
+    const c = collector();
+    const controller = createLiveTuiController({
+      io: {
+        provider: new FixtureProvider("hi"),
+        memory: new InMemoryMemoryStore(),
+        workspace: process.cwd(),
+        env: { ...process.env, OMEGA_HOME: home },
+        mcpClientFactory: () =>
+          ({ async listTools() { throw new Error("spawn mcp-grafana-missing ENOENT"); }, async callTool() { throw new Error("down"); } }) as McpClient
+      },
+      args: [],
+      workspaceRoot: process.cwd()
+    });
+    await controller.start(c.handlers);
+    const named = await controller.reconnectMcp!("grafana");
+    expect(named.ok).toBe(false);
+    expect(named.note).toContain(`command "mcp-grafana-missing" not found on PATH`);
+    expect(named.note).toContain("/mcp reconnect grafana");
+    // A bare sweep keeps the retry delay, so it reports that instead, still naming the server.
+    const bare = await controller.reconnectMcp!();
+    expect(bare.ok).toBe(false);
+    expect(bare.note).not.toContain("couldn't complete");
+    expect(bare.note).toContain("grafana");
+  }, 30000);
+
+  it("Esc during startup skips the MCP server it is waiting on, names it, and reconnect can retry it", async () => {
+    await writeFile(path.join(home, "config.json"), JSON.stringify({ mcpServers: [{ name: "slowsrv", command: "noop" }] }) + "\n");
+    let calls = 0;
+    let closed = false;
+    const c = collector();
+    const controller = createLiveTuiController({
+      io: {
+        provider: new FixtureProvider("hi"),
+        memory: new InMemoryMemoryStore(),
+        workspace: process.cwd(),
+        env: { ...process.env, OMEGA_HOME: home },
+        mcpClientFactory: () => {
+          calls += 1;
+          if (calls === 1) {
+            return { listTools: () => new Promise<never>(() => undefined), async callTool() { return {}; }, async close() { closed = true; } } as McpClient;
+          }
+          return fakeMcpClient();
+        }
+      },
+      args: [],
+      workspaceRoot: process.cwd()
+    });
+    const started = controller.start(c.handlers);
+    await vi.waitFor(() => {
+      expect(c.status.some((s) => typeof s.statusLabel === "string" && s.statusLabel.includes('"slowsrv"'))).toBe(true);
+    }, { timeout: 10_000 });
+    const waitLabel = c.status.map((s) => s.statusLabel).find((label) => typeof label === "string" && label.includes('"slowsrv"'))!;
+    expect(waitLabel).toMatch(/esc/i);
+    controller.interrupt();
+    await started;
+    expect(closed).toBe(true);
+    expect(c.status.some((s) => s.sessionReady === true)).toBe(true);
+    expect(c.messages.some((m) => m.text.includes("/mcp reconnect slowsrv"))).toBe(true);
+    const res = await controller.reconnectMcp!("slowsrv");
+    expect(res.ok).toBe(true);
+    expect(res.note).toMatch(/\+1 tool/);
   }, 30000);
 });
 

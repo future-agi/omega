@@ -1,7 +1,7 @@
 import { measureElement, useStdout, type DOMElement } from "ink";
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { installLiveRegionCap } from "./live-region-cap.js";
-import { liveBlockRowBudget, liveRegionRowLimit } from "./live-viewport.js";
+import { MIN_LIVE_BLOCK_ROWS, composerRowBudget, liveBlockRowBudget, liveRegionRowLimit } from "./live-viewport.js";
 
 /**
  * Rows assumed for the rest of the live region until the first layout has been measured. The live
@@ -19,8 +19,12 @@ export interface LiveBlockBudget {
   readonly liveRef: BoxRef;
   /** The full-screen transcript region (viewport + its hints): it takes whatever rows the fixed-height root has left. */
   readonly windowRef: BoxRef;
+  /** The box around the composer (its menus, box and key hints). */
+  readonly composerRef: BoxRef;
   /** Rows the live block may paint. */
   readonly maxRows: number;
+  /** Rows the whole composer may take, or undefined when the terminal height is unknown (no cap). */
+  readonly composerMaxRows: number | undefined;
 }
 
 const heightOf = (ref: BoxRef): number => (ref.current !== null ? measureElement(ref.current).height : 0);
@@ -42,11 +46,19 @@ export function useLiveBlockBudget(rows: number, fullscreen = false): LiveBlockB
   const rootRef = useRef<DOMElement | null>(null);
   const liveRef = useRef<DOMElement | null>(null);
   const windowRef = useRef<DOMElement | null>(null);
+  const composerRef = useRef<DOMElement | null>(null);
   const [chromeRows, setChromeRows] = useState(LIVE_CHROME_FALLBACK_ROWS);
+  // The composer's budget leaves the composer out: its own menus and hints change inside it (no App
+  // commit), so it measures those itself and fits its draft into the rest.
+  const [nonComposerRows, setNonComposerRows] = useState(LIVE_CHROME_FALLBACK_ROWS);
+  const [liveShown, setLiveShown] = useState(false);
   useLayoutEffect(() => {
     if (rootRef.current === null) return;
     const measured = Math.max(0, heightOf(rootRef) - heightOf(liveRef) - heightOf(windowRef));
     setChromeRows((previous) => (previous === measured ? previous : measured));
+    const others = Math.max(0, measured - heightOf(composerRef));
+    setNonComposerRows((previous) => (previous === others ? previous : others));
+    setLiveShown(liveRef.current !== null);
   });
 
   // Read at layout time (during a commit), so it always sees the rows and mode this render committed.
@@ -61,5 +73,9 @@ export function useLiveBlockBudget(rows: number, fullscreen = false): LiveBlockB
     limit: () => limitRef.current
   }), []);
 
-  return { rootRef, liveRef, windowRef, maxRows: liveBlockRowBudget(rows, chromeRows) };
+  // The live block (or, full screen, the transcript) keeps its minimum rows next to a tall draft.
+  const composerMaxRows = heightKnown || fullscreen
+    ? composerRowBudget(rows, nonComposerRows, liveShown || fullscreen ? MIN_LIVE_BLOCK_ROWS : 0)
+    : undefined;
+  return { rootRef, liveRef, windowRef, composerRef, maxRows: liveBlockRowBudget(rows, chromeRows), composerMaxRows };
 }

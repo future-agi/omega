@@ -12,6 +12,7 @@ import {
   type RedGreenReproducer,
   type RedGreenVoid,
 } from "./red-green-evidence.js";
+import { contentReportsFailure } from "./tool-result-status.js";
 
 export {
   implementationActionClauseCount,
@@ -211,7 +212,7 @@ export function createImplementationProgressGuard(
         }
         return undefined;
       }
-      if (result.ok && WORKSPACE_MUTATION_TOOLS.has(result.name.toLowerCase())) {
+      if (result.ok && !contentReportsFailure(result.content) && WORKSPACE_MUTATION_TOOLS.has(result.name.toLowerCase())) {
         mutationObserved = true;
         if (proportional && independentReviewEnabled && redGreen.hasReproducer() && redGreen.voided() === undefined) {
           // The pre-edit reproducer the completion gate asks for already exists; its rerun decides.

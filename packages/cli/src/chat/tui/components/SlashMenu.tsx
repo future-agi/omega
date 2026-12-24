@@ -502,15 +502,15 @@ function footerCandidatesFor(surface: SlashMenuSurface, hasTabs: boolean, quickP
   }
   return hasTabs
     ? [
-        `  ↑↓ choose${jump} · Enter run · ←→ groups · Esc close · /help all`,
-        "  ↑↓ choose · Enter run · ←→ groups · Esc close · /help all",
+        `  ↑↓ choose${jump} · Enter run/complete · ←→ groups · Esc close · /help all`,
+        "  ↑↓ choose · Enter run/complete · ←→ groups · Esc close · /help all",
         "  ↑↓ · Enter · ←→ groups · Esc · /help all",
-        "  ↑↓ · Enter run · Esc close",
+        "  ↑↓ · Enter · Esc close",
       ]
     : [
-        `  ↑↓ choose${jump} · Enter run · Esc close · /help all`,
-        "  ↑↓ choose · Enter run · Esc close · /help all",
-        "  ↑↓ · Enter run · Esc close",
+        `  ↑↓ choose${jump} · Enter run/complete · Esc close · /help all`,
+        "  ↑↓ choose · Enter run/complete · Esc close · /help all",
+        "  ↑↓ · Enter · Esc close",
       ];
 }
 
@@ -641,9 +641,11 @@ export function SlashMenu({ theme, entries, selected, columns, maxRows, tabEntri
       })}
       {below > 0 ? <Text color={theme.dim}>{`  ↓ ${below} more`}</Text> : null}
       {plan.hiddenLine ? (
-        <Text wrap="truncate" color={theme.dim}>{narrow
-          ? `  … ${hiddenCount} more — /help all`
-          : `  … ${hiddenCount} more — keep typing to search, or /help all`}</Text>
+        <Text wrap="truncate" color={theme.dim}>{fileRows
+          ? `  … ${hiddenCount} more — keep typing to narrow`
+          : narrow
+            ? `  … ${hiddenCount} more — /help all`
+            : `  … ${hiddenCount} more — keep typing to search, or /help all`}</Text>
       ) : null}
       {selectedPreview !== undefined && plan.previewRows > 0 ? (
         // `showSummary={false}` — the highlighted row directly above already prints this summary;

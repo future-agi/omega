@@ -36,6 +36,17 @@ import type { ChatConfig } from "./config.js";
 import type { ChatCommandIo } from "./types.js";
 import { hasFlag, valueAfter } from "./utils.js";
 
+/** The key the gateway backend sends when its endpoint comes from the environment. */
+export const GATEWAY_ENV_CREDENTIAL = "OMEGA_MODEL_API_KEY";
+
+/**
+ * True when the gateway backend takes its endpoint and key from the environment (OMEGA_MODEL_BASE_URL).
+ * The stored gateway login and the one-key route are then skipped, so /login cannot change the key.
+ */
+export function gatewayUsesEnvEndpoint(env: NodeJS.ProcessEnv): boolean {
+  return Boolean(env.OMEGA_MODEL_BASE_URL?.trim());
+}
+
 export type ChatBackendResolution =
   | {
       readonly ok: true;
@@ -236,6 +247,44 @@ function tryCreateOneKeyGatewayProvider(
   }
 }
 
+/**
+ * The model id a gateway launch sends for these args, or `undefined` when the launch does not route to the gateway.
+ * Mirrors the gateway branches of {@link resolveChatBackend} without building a provider, so the first TUI frame
+ * names the model the first turn uses: `futureagi:` one-key, signed-in auto-route, then `--backend gateway` /
+ * OMEGA_CHAT_LIVE (stored auth, one-key, or OMEGA_MODEL_BASE_URL).
+ */
+export function resolveGatewayLaunchModel(args: readonly string[], env: NodeJS.ProcessEnv): string | undefined {
+  const backend = valueAfter(args, "--backend");
+  const requestedModel = valueAfter(args, "--model");
+  if (backend === undefined && requestedModel !== undefined && /^futureagi:/iu.test(requestedModel.trim())
+    && resolveOneKeyGateway(withOneKeyGatewayUrl(env)).configured) {
+    return requestedModel.trim().slice("futureagi:".length);
+  }
+  if (backend === undefined) {
+    const storedGateway = loadGatewayAuth(env);
+    if (storedGateway !== undefined) {
+      return resolveGatewayModelId(
+        { OMEGA_MODEL: requestedModel?.trim() || storedGateway.defaultModel || env.OMEGA_MODEL?.trim() || "openai/gpt-5-mini" },
+        requestedModel
+      );
+    }
+  }
+  if (chatProviderBackendId(backend) !== "gateway" && !liveGatewayRequested(env, backend)) return undefined;
+  const normalizedRequestedModel = requestedModel?.trim().replace(/^futureagi:/iu, "");
+  const fromEnv = env.OMEGA_MODEL?.trim();
+  if (!env.OMEGA_MODEL_BASE_URL?.trim()) {
+    const storedGateway = loadGatewayAuth(env);
+    if (storedGateway !== undefined) {
+      return resolveGatewayModelId({ OMEGA_MODEL: fromEnv || storedGateway.defaultModel }, normalizedRequestedModel);
+    }
+    const oneKey = resolveOneKeyGateway(withOneKeyGatewayUrl(env));
+    if (oneKey.configured && oneKey.baseUrl !== undefined) {
+      return resolveGatewayModelId({ OMEGA_MODEL: fromEnv || (normalizedRequestedModel ? undefined : "openai/gpt-5-mini") }, normalizedRequestedModel);
+    }
+  }
+  return resolveGatewayModelId(env, normalizedRequestedModel);
+}
+
 export async function resolveChatBackend(
   io: ChatCommandIo,
   args: readonly string[],
@@ -395,12 +444,13 @@ export async function resolveChatBackend(
   const backendId = chatProviderBackendId(backend);
   if (backendId === "gateway" || liveGatewayRequested(io.env, backend)) {
     const gatewayEnv = io.env ?? process.env;
-    const storedGateway = !gatewayEnv.OMEGA_MODEL_BASE_URL?.trim() ? loadGatewayAuth(gatewayEnv) : undefined;
+    const envEndpoint = gatewayUsesEnvEndpoint(gatewayEnv);
+    const storedGateway = !envEndpoint ? loadGatewayAuth(gatewayEnv) : undefined;
     const oneKeyEnv = withOneKeyGatewayUrl(gatewayEnv);
-    const oneKey = !gatewayEnv.OMEGA_MODEL_BASE_URL?.trim() && storedGateway === undefined
+    const oneKey = !envEndpoint && storedGateway === undefined
       ? resolveOneKeyGateway(oneKeyEnv)
       : undefined;
-    if (!gatewayEnv.OMEGA_MODEL_BASE_URL?.trim() && storedGateway === undefined && !oneKey?.configured) {
+    if (!envEndpoint && storedGateway === undefined && !oneKey?.configured) {
       return { ok: false, message: GATEWAY_BASE_URL_MISSING };
     }
     const normalizedRequestedModel = requestedModel?.trim().replace(/^futureagi:/iu, "");

@@ -3,7 +3,7 @@ import { ownField } from "../own-fields.js";
 import type { BackgroundExecutionReceipt } from "./background-execution-receipt.js";
 import { outcomeLine, type TurnOutcomes } from "./turn-outcomes.js";
 import { chatStyle, sectionRule, type ChatStyle } from "./theme.js"; import { countTranscriptTurns, type TranscriptTurnCount } from "./transcript-turns.js";
-import { chatSandboxReceipt } from "./sandbox-policy.js";
+import { chatSandboxReceipt, homeRelativeRuleList } from "./sandbox-policy.js";
 import { parseWebFetchAllowedDomains } from "./web-fetch-egress-gate.js";
 import { formatChatModelLabel, requestedModelName, type ChatRequestedModel } from "./session-model-label.js";
 import { formatSocietyLaneTreeLine, type SocietyLaneTreeSummary } from "./society-lane-tree.js";
@@ -743,6 +743,15 @@ export function formatCapabilityInventory(input: ChatCapabilityInventoryInput): 
   ].join("\n");
 }
 
+/** What the /mcp views themselves do; chat startup does connect every enabled server. */
+export const MCP_VIEW_SAFETY = "this view starts no server and sends no network probe · it lists environment and header names, never values";
+
+/** The row's state word: an outage first, then "connected" for a server whose tools were bridged. */
+export function mcpServerStateLabel(server: ChatMcpServerInventory): string {
+  if (server.outage !== undefined) return server.outage.state;
+  return server.diagnostic?.status === "imported" ? "connected" : server.status;
+}
+
 export function formatMcpInventory(input: ChatMcpInventoryInput): string {
   const inventory = buildMcpInventory(input);
   if (input.json) {
@@ -764,7 +773,7 @@ export function formatMcpInventory(input: ChatMcpInventoryInput): string {
       server.config.envKeys.length > 0 ? `env:${server.config.envKeys.join(",")}` : undefined,
       server.config.headerNames.length > 0 ? `headers:${server.config.headerNames.join(",")}` : undefined
     ].filter((value): value is string => value !== undefined).join(" · ");
-    return `   ${dot} ${s.accent(server.name.padEnd(nameWidth))}  ${s.muted(server.transport.padEnd(5))} ${trust} ${s.muted((server.outage?.state ?? server.status).padEnd(11))} ${s.muted(`${server.tools.length} tool(s)`)}${auth}${configKeys.length > 0 ? ` · ${s.muted(configKeys)}` : ""}`;
+    return `   ${dot} ${s.accent(server.name.padEnd(nameWidth))}  ${s.muted(server.transport.padEnd(5))} ${trust} ${s.muted(mcpServerStateLabel(server).padEnd(11))} ${s.muted(`${server.tools.length} tool(s)`)}${auth}${configKeys.length > 0 ? ` · ${s.muted(configKeys)}` : ""}`;
   });
   return [
     "",
@@ -777,7 +786,7 @@ export function formatMcpInventory(input: ChatMcpInventoryInput): string {
     styledKv(s, "sampling/elicit", `${inventory.sampling.status} · ${inventory.sampling.gate}`, 19),
     ...(inventory.smartRouting?.active === true ? [styledKv(s, "smart routing", inventory.smartRouting.receipt, 19)] : []),
     ...(inventory.workflow !== undefined ? [styledKv(s, "workflow", formatWorkflowCockpitSummary(inventory.workflow), 19)] : []),
-    styledKv(s, "safety", "no server auto-start, no default network probe, configuration lists environment and header names", 19),
+    styledKv(s, "safety", MCP_VIEW_SAFETY, 19),
     `  ${s.muted(inventory.manage.join("  ·  "))}`,
     ""
   ].join("\n");
@@ -918,10 +927,11 @@ export function formatMcpReviewSurface(input: ChatMcpReviewSurfaceInput): string
   }
   const label = input.kind === "resources" ? "mcp resources" : "mcp prompts";
   const nameWidth = Math.min(Math.max(0, ...review.servers.map((server) => server.name.length)), 18);
-  const serverRows = review.servers.map((server) => {
+  const serverRows = review.servers.map((server, index) => {
     const dot = server.trusted ? s.accent("●") : s.warn("·");
     const trust = server.trusted ? s.success("trusted") : s.warn("gated  ");
-    return `   ${dot} ${s.accent(server.name.padEnd(nameWidth))}  ${s.muted(server.transport.padEnd(5))} ${trust} ${s.muted(server.status.padEnd(11))} ${s.muted(`${server.gate} · ${server.bridgedTools.length} bridged tool(s)`)}`;
+    const state = inventory.servers[index] !== undefined ? mcpServerStateLabel(inventory.servers[index]) : server.status;
+    return `   ${dot} ${s.accent(server.name.padEnd(nameWidth))}  ${s.muted(server.transport.padEnd(5))} ${trust} ${s.muted(state.padEnd(11))} ${s.muted(`${server.gate} · ${server.bridgedTools.length} bridged tool(s)`)}`;
   });
   return [
     "",
@@ -932,7 +942,7 @@ export function formatMcpReviewSurface(input: ChatMcpReviewSurfaceInput): string
     "",
     ...(serverRows.length > 0 ? serverRows : [`    ${s.muted("servers: none yet — add one with /mcp add to give Omega extra tools (optional)")}`]),
     "",
-    styledKv(s, "safety", s.muted("no server auto-start · no default network probe · configuration lists environment and header names"), 11),
+    styledKv(s, "safety", s.muted(MCP_VIEW_SAFETY), 11),
     `  ${s.muted(review.next.join("  ·  "))}`,
     ""
   ].join("\n");
@@ -2483,7 +2493,7 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
     ...(shellGate === UNCONFINED_SHELL_GATE ? [`    Shell commands: ${UNCONFINED_SHELL_GATE}`] : []),
     `    Workspace: ${input.workspaceRoot} — file-tool writes stay inside it (${input.forbiddenPaths.length} protected path(s), ${input.deniedCommands.length} blocked command(s))`,
     `    Shell: ${confinement.shell.writeConfinement === "enforced" && confinement.shell.kernelRules !== undefined
-      ? `writes confined by ${confinement.shell.mechanism}; kernel-enforced (${describeKernelRules(confinement.shell.kernelRules, input.workspaceRoot)}); other reads NOT confined`
+      ? `writes confined by ${confinement.shell.mechanism}; kernel-enforced (${homeRelativeRuleList(describeKernelRules(confinement.shell.kernelRules, input.workspaceRoot))}); other reads NOT confined`
       : confinement.shell.writeConfinement === "enforced"
         ? `writes confined by ${confinement.shell.mechanism}; other reads NOT confined`
         : "NOT confined — a command can read AND write outside the workspace; protected paths are checked by the text guard only"} · /sandbox for the rules`,

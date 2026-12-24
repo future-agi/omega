@@ -14,7 +14,7 @@ import {
   setMcpReauthListener,
   setMcpRuntimeFailureSink
 } from "./mcp-bridge.js";
-import { McpProcessSupervisor } from "./mcp-supervisor.js";
+import { ingestMcpBridgeOutcomes, McpProcessSupervisor } from "./mcp-supervisor.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
 import { setMcpToken } from "./mcp-token-store.js";
 
@@ -689,5 +689,64 @@ describe("execution-layer disable gate", () => {
     });
     await registryKept.execute({}, {} as never);
     expect(calls).toEqual(["v1:search", "v2:search"]);
+  });
+});
+
+describe("startup wait on a slow MCP server", () => {
+  beforeEach(() => {
+    resetMcpLiveGateForTests();
+  });
+
+  it("names each server as it starts and lets the caller skip a hung one without blocking the rest", async () => {
+    const started: string[] = [];
+    let slowClosed = false;
+    const slowClient: McpClient = {
+      listTools: () => new Promise<never>(() => undefined),
+      async callTool() { return {}; },
+      async close() { slowClosed = true; }
+    };
+    const supervisor = new McpProcessSupervisor({ now: () => 0 });
+    const result = await loadChatMcpTools(
+      [
+        { name: "slow", command: "slow-mcp" },
+        { name: "fast", command: "fast-mcp" }
+      ],
+      { mcpClientFactory: (server) => (server.name === "slow" ? slowClient : fakeMcpClient(server.name, [])) },
+      {
+        supervisor,
+        onServerStart: (name, skip) => {
+          started.push(name);
+          if (name === "slow") setTimeout(skip, 5);
+        }
+      }
+    );
+    expect(started).toEqual(["slow", "fast"]);
+    expect(slowClosed).toBe(true);
+    expect(result.tools.map((tool) => tool.name)).toEqual(["fast_echo"]);
+    expect(result.diagnostics.find((d) => d.name === "slow")).toMatchObject({ status: "unavailable", toolCount: 0, skipped: true });
+    expect(result.diagnostics.find((d) => d.name === "fast")).toMatchObject({ status: "imported", toolCount: 1 });
+    expect(result.notes.find((note) => note.includes("slow"))).toContain("/mcp reconnect slow");
+    // A skip is not a failure: no supervisor strike, so a later reconnect is not held back.
+    expect(supervisor.lifecycle("slow")?.consecutiveFailures ?? 0).toBe(0);
+    expect(supervisor.canRetry("slow")).toBe(true);
+  });
+
+  it("a skip after the server already answered changes nothing", async () => {
+    let skipLater: (() => void) | undefined;
+    const result = await loadChatMcpTools(
+      [{ name: "quick", command: "quick-mcp" }],
+      { mcpClientFactory: (server) => fakeMcpClient(server.name, []) },
+      { onServerStart: (_name, skip) => { skipLater = skip; } }
+    );
+    skipLater?.();
+    expect(result.diagnostics[0]).toMatchObject({ name: "quick", status: "imported" });
+    expect(result.diagnostics[0]).not.toHaveProperty("skipped");
+  });
+
+  it("seeding the session supervisor from startup outcomes leaves a skipped server untouched", () => {
+    const supervisor = new McpProcessSupervisor({ now: () => 0 });
+    ingestMcpBridgeOutcomes(supervisor, [{ name: "slow", status: "unavailable", toolCount: 0, error: "skipped", skipped: true }]);
+    expect(supervisor.lifecycle("slow")).toBeUndefined();
+    expect(supervisor.canRetry("slow")).toBe(true);
   });
 });

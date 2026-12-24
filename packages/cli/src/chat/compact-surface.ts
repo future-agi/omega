@@ -17,14 +17,34 @@ const AUTO_COMPACT_OPT_IN_PROTOCOL = "omega-chat-auto-compact/v1";
 const DEFAULT_KEEP_RECENT = 4;
 
 /**
- * Use the same tool-safe split as bare `/compact` before consuming an automatic fold. `keepRecentTurns` is the count
- * the model's compaction settings keep (the model registry overlay); undefined keeps the default split.
+ * Use the same tool-safe split as bare `/compact` (manual or automatic) before consuming an automatic fold.
+ * `keepRecentTurns` is the count the model's compaction settings keep (the model registry overlay); undefined keeps
+ * the default split.
  */
 export function canFoldDefaultHistory(history: readonly Message[], keepRecentTurns?: number): boolean {
-  const keep = keepRecentTurns === undefined ? DEFAULT_KEEP_RECENT : compactKeepRecentMessages(history, { keepRecent: keepRecentTurns, keepRecentUnit: "turns" });
-  return history.length > keep && planContextCompaction(history, {
-    maxTokens: 0, keepRecent: keep, force: true
-  }).toSummarize.length > 0;
+  const keep = keepRecentTurns === undefined
+    ? autoCompactKeepRecentMessages(history)
+    : compactKeepRecentMessages(history, { keepRecent: keepRecentTurns, keepRecentUnit: "turns" });
+  return foldedSpan(history, keep).length > 0;
+}
+
+function foldedSpan(history: readonly Message[], keepRecent: number): Message[] {
+  return planContextCompaction(history, { maxTokens: 0, keepRecent, force: true }).toSummarize;
+}
+
+/**
+ * The message count bare `/compact` (manual or automatic) keeps: the last DEFAULT_KEEP_RECENT messages, unless the span before
+ * them is too short to summarize (large recent turns behind a tiny first one). Then it keeps the most recent
+ * turns, at least one, whose older span is long enough to fold. When no split clears the floor, the default stays.
+ */
+export function autoCompactKeepRecentMessages(history: readonly Message[]): number {
+  if (!compactSpanTooShort(estimateContextTokens(foldedSpan(history, DEFAULT_KEEP_RECENT)))) return DEFAULT_KEEP_RECENT;
+  const turns = history.filter(opensTranscriptTurn).length;
+  for (let keepTurns = turns - 1; keepTurns >= 1; keepTurns -= 1) {
+    const keep = compactKeepRecentMessages(history, { keepRecent: keepTurns, keepRecentUnit: "turns" });
+    if (!compactSpanTooShort(estimateContextTokens(foldedSpan(history, keep)))) return keep;
+  }
+  return DEFAULT_KEEP_RECENT;
 }
 
 /**
@@ -573,11 +593,18 @@ export function buildCompactReceipt(input: {
       writesTranscript
     },
     next: input.status === "planned"
-      ? ["/compact", "/compact --keep-recent 6", "/context --json"]
+      ? ["/compact", ...keepMoreSuggestion(input.plan), "/context --json"]
       : foldedNothing
         ? ["/compact", "/context --json"]
         : ["/context --json", "/handoff --json", "/health --json"]
   };
+}
+
+/** `/compact --keep-recent <kept + 1>` when keeping one more turn still folds a turn; nothing otherwise. */
+function keepMoreSuggestion(plan: ContextCompactionPlan): string[] {
+  const folded = plan.toSummarize.filter(opensTranscriptTurn).length;
+  const kept = plan.keep.filter(opensTranscriptTurn).length;
+  return folded > 1 ? [`/compact --keep-recent ${kept + 1}`] : [];
 }
 
 /**
@@ -735,13 +762,14 @@ export function formatCompactReceipt(receipt: ChatCompactReceipt, json: boolean)
   }
   if (receipt.status === "planned") {
     const keep = keptTurnsPhrase(receipt.plan);
+    const keepMore = receipt.next.find((command) => command.startsWith("/compact --keep-recent "));
     return [
       "",
       `  /compact preview: would fold ${foldedTurnsPhrase(receipt)} into a summary and keep ${keep} as written.`,
       `  The conversation is about ${receipt.plan.estimatedTokens} tokens. Nothing was folded and no model was asked.`,
       ...focus,
       ...lastTurn,
-      "  Next: /compact folds it · /compact --keep-recent 6 keeps more",
+      `  Next: /compact folds it${keepMore !== undefined ? ` · ${keepMore} keeps more` : ""}`,
       ""
     ].join("\n");
   }
@@ -761,8 +789,8 @@ export function formatCompactReceipt(receipt: ChatCompactReceipt, json: boolean)
  * `--keep-recent <n>` (and its alias `--keep <n>`) keeps the last n TURNS as written. A turn is a
  * row that opens one (a user row that is neither a summary nor a steering row, see opensTranscriptTurn) and
  * every row after it up to the next one, so its replies and tool rows stay with it. The parse marks the
- * count with `keepRecentUnit: "turns"`. Bare `/compact` keeps the last DEFAULT_KEEP_RECENT messages, the
- * split the automatic fold shares (canFoldDefaultHistory).
+ * count with `keepRecentUnit: "turns"`. Bare `/compact` keeps the last DEFAULT_KEEP_RECENT messages, or fewer
+ * when the span before them is too short (autoCompactKeepRecentMessages), the split the automatic fold shares.
  */
 export interface ChatCompactArgs {
   /** Set by `--keep-recent <n>` or `--keep <n>`: `keepRecent` counts turns. Absent: it counts messages. */

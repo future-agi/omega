@@ -29,6 +29,8 @@ describe("chat help text", () => {
     }
     expect(text).toContain("Model backend; `/models --json` lists them, with no secrets. Accepted:");
     expect(text).toContain("--continue [title]");
+    // The store's records live in a .v2/ folder beside the named file (lc-B8).
+    expect(text).toContain("records: chat-sessions.v2/");
     expect(text.replace(/\n\s+/gu, " ")).toContain("Last-active saved-turn session in this project, or unique [title] match.");
     // The old copy promised "default 8; explicit maximum 256" for a flag `omega chat` never even
     // parsed. Chat now honours the flag; the documented default must match what the runtime does.

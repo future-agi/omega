@@ -1,4 +1,5 @@
 import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   backgroundFromColorFgBg,
@@ -18,6 +19,7 @@ import {
   resolveTerminalBackground,
   shouldQueryTerminalBackground,
   terminalProfileKey,
+  typeaheadFromQueryBuffer,
   type TerminalBackground,
   type TerminalBackgroundIo,
 } from "./terminal-background.js";
@@ -536,5 +538,85 @@ describe("nodeTerminalBackgroundIo (adapter surface)", () => {
     expect(tty.modes).toEqual([]);
     expect(tty.stdin.isRaw).toBe(true);
     expect(tty.stdin.listenerCount("data")).toBe(0);
+  });
+});
+
+describe("typing during the background query reaches the chat, as text only", () => {
+  const DA1_REPLY = "\x1b[?62;22c";
+  const WHITE = "\x1b]11;rgb:ffff/ffff/ffff\x1b\\";
+  /** A fake io that records what the query hands back for Ink. */
+  function unreadIo(chunks: readonly string[]) {
+    const base = fakeIo(undefined, { chunks });
+    const unread: string[] = [];
+    const io: TerminalBackgroundIo = { ...base.io, unread: (text) => { unread.push(text); } };
+    return { io, unread };
+  }
+
+  it("hands back what was typed before, between and after the replies, without the replies", async () => {
+    const { io, unread } = unreadIo(["fix the", " tests", WHITE, "!", DA1_REPLY]);
+    await expect(queryTerminalBackground(io, 10_000)).resolves.toMatchObject({ background: "light" });
+    expect(unread).toEqual(["fix the tests!"]);
+  });
+
+  it("hands back nothing when only the replies arrived", async () => {
+    const { io, unread } = unreadIo([WHITE + DA1_REPLY]);
+    await queryTerminalBackground(io, 10_000);
+    expect(unread).toEqual([]);
+  });
+
+  it("never hands back keys: line breaks, arrows, Esc and control bytes are dropped, so typeahead cannot answer a card", () => {
+    expect(typeaheadFromQueryBuffer("ok\r")).toBe("ok");
+    expect(typeaheadFromQueryBuffer("a\nb\tc")).toBe("abc");
+    expect(typeaheadFromQueryBuffer("\x1b[A\r")).toBe("");
+    expect(typeaheadFromQueryBuffer("\x1b")).toBe("");
+    expect(typeaheadFromQueryBuffer("x\x03y\x7f")).toBe("xy");
+    expect(typeaheadFromQueryBuffer(`${WHITE}hi${DA1_REPLY}`)).toBe("hi");
+  });
+
+  it("drops an unfinished reply cut off by the timeout", async () => {
+    expect(typeaheadFromQueryBuffer("go\x1b]11;rgb:ffff/ff")).toBe("go");
+    expect(typeaheadFromQueryBuffer("go\x1b[?62;2")).toBe("go");
+    const { io, unread } = unreadIo(["go", "\x1b]11;rgb:ffff/ff"]);
+    await queryTerminalBackground(io, 20);
+    expect(unread).toEqual(["go"]);
+  });
+
+  it("keeps UTF-8 bytes, which the node adapter reads as latin1, unchanged", () => {
+    const latin1 = Buffer.from("é 漢字 🙂", "utf8").toString("latin1");
+    expect(Buffer.from(typeaheadFromQueryBuffer(latin1), "latin1").toString("utf8")).toBe("é 漢字 🙂");
+  });
+
+  it("on a real stream, the typed bytes are read back first through 'readable', as Ink reads", async () => {
+    const stream = Object.assign(new PassThrough(), { isTTY: true, isRaw: true, setRawMode() { return stream; } });
+    const io = nodeTerminalBackgroundIo(stream as unknown as NodeJS.ReadStream, { isTTY: true, write: () => true } as unknown as NodeJS.WriteStream);
+    const seen: string[] = [];
+    const detach = io.subscribe((chunk) => { seen.push(chunk); });
+    stream.write(Buffer.from("fix é", "utf8"));
+    await new Promise((resolve) => setImmediate(resolve));
+    detach();
+    io.unread?.(typeaheadFromQueryBuffer(seen.join("")));
+    stream.write("later");
+    const read = await new Promise<string>((resolve) => {
+      stream.once("readable", () => {
+        let out = "";
+        let chunk: Buffer | null;
+        while ((chunk = stream.read() as Buffer | null) !== null) out += chunk.toString("utf8");
+        resolve(out);
+      });
+    });
+    expect(read).toBe("fix élater");
+  });
+
+  it("the node adapter puts the typed bytes back on stdin for Ink to read", () => {
+    const pushed: Buffer[] = [];
+    const stdin = Object.assign(new EventEmitter(), {
+      isTTY: true, isRaw: true,
+      setRawMode() { return stdin; },
+      pause() { return stdin; },
+      unshift(chunk: Buffer) { pushed.push(chunk); },
+    });
+    const io = nodeTerminalBackgroundIo(stdin as unknown as NodeJS.ReadStream, { isTTY: true, write: () => true } as unknown as NodeJS.WriteStream);
+    io.unread?.(Buffer.from("é", "utf8").toString("latin1"));
+    expect(pushed.map((b) => b.toString("utf8"))).toEqual(["é"]);
   });
 });

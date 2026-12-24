@@ -116,6 +116,17 @@ describe("resolveTuiSlash", () => {
     expect(resolveTuiSlash("/address critic").kind).toBe("talk");
   });
 
+  it("/talk takes ONE word as the role and the rest of the line as a message", () => {
+    expect(resolveTuiSlash("/talk researcher what is a bloom filter")).toEqual({ kind: "talk", target: "researcher", message: "what is a bloom filter" });
+    expect(resolveTuiSlash("/talk --json researcher")).toEqual({ kind: "talk", target: "researcher" });
+    expect(resolveTuiSlash("/talk Critic   review  this")).toEqual({ kind: "talk", target: "Critic", message: "review  this" });
+    // A receipt flag after the role is not a message: it must never be sent to the member as a turn.
+    expect(resolveTuiSlash("/talk researcher --json")).toEqual({ kind: "talk", target: "researcher" });
+    expect(resolveTuiSlash("/talk researcher --JSON  --json")).toEqual({ kind: "talk", target: "researcher" });
+    expect(resolveTuiSlash("/talk researcher why  so --json")).toEqual({ kind: "talk", target: "researcher", message: "why  so" });
+    expect(resolveTuiSlash("/talk researcher what does --json do")).toEqual({ kind: "talk", target: "researcher", message: "what does --json do" });
+  });
+
   it("does NOT intercept the bare /society backend command (must reach the slash registry)", () => {
     // Regression guard: /society is a real backend command (form/optimize/schedule-plan); the toggle is
     // /society-mode. Shadowing /society here would make the backend command unreachable from the TUI.
@@ -147,10 +158,11 @@ describe("resolveTuiSlash", () => {
   it("routes `/schedule …` to the TUI-native local scheduler (casing preserved)", () => {
     expect(resolveTuiSlash("/schedule in 5m Summarize My Inbox")).toEqual({
       kind: "schedule",
-      argv: ["in", "5m", "Summarize", "My", "Inbox"]
+      argv: ["in", "5m", "Summarize", "My", "Inbox"],
+      rawArgs: "in 5m Summarize My Inbox"
     });
-    expect(resolveTuiSlash("/schedule list")).toEqual({ kind: "schedule", argv: ["list"] });
-    expect(resolveTuiSlash("/schedule")).toEqual({ kind: "schedule", argv: [] });
+    expect(resolveTuiSlash("/schedule list")).toEqual({ kind: "schedule", argv: ["list"], rawArgs: "list" });
+    expect(resolveTuiSlash("/schedule")).toEqual({ kind: "schedule", argv: [], rawArgs: "" });
   });
 
   it("routes `/import [tool]` to the import preview", () => {
@@ -564,6 +576,8 @@ describe("routeChatSubmit", () => {
     expect(h.calls.talk).toEqual(["researcher"]);
     routeChatSubmit("/talk", h);
     expect(h.calls.talk).toEqual([undefined]);
+    routeChatSubmit("/talk researcher what is raft", h);
+    expect(h.calls.talk).toEqual(["researcher", "what is raft"]);
   });
 
   it("routes /mode to the mode handler with the parsed target (undefined = cycle)", () => {
@@ -619,7 +633,7 @@ describe("competitor command aliases (literal 1:1 parity)", () => {
     expect(h.calls.backendSlash).toEqual(["/compact"]);
     expect(routeChatSubmit("/chat", h)).toBe("newSession");      // → /new native (falls back to clear until wired)
     expect(routeChatSubmit("/after in 5m check", h)).toBe("schedule");
-    expect(h.calls.schedule).toEqual([["in", "5m", "check"]]);
+    expect(h.calls.schedule).toEqual([["in", "5m", "check"], "in 5m check"]);
   });
   it("leaves a non-alias command untouched", () => {
     expect(normalizeCompetitorAlias("/review --uncommitted")).toBe("/review --uncommitted");
@@ -751,9 +765,9 @@ describe("native command arguments — each command does what its usage line say
   it("/every and /after reach a /schedule create instead of an unknown subcommand", () => {
     const h = spyHandlers();
     expect(routeChatSubmit("/every 1h check CI", h)).toBe("schedule");
-    expect(h.calls.schedule).toEqual([["every", "1h", "check", "CI"]]);
+    expect(h.calls.schedule).toEqual([["every", "1h", "check", "CI"], "every 1h check CI"]);
     expect(routeChatSubmit("/after 5m remind me", h)).toBe("schedule");
-    expect(h.calls.schedule).toEqual([["in", "5m", "remind", "me"]]);
+    expect(h.calls.schedule).toEqual([["in", "5m", "remind", "me"], "in 5m remind me"]);
   });
 
   it("/chat list|resume map to the session verbs; other /chat subcommands get a hint, never a reset", () => {

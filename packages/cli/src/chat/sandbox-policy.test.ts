@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { LocalSandbox, SANDBOX_DEFAULT_HOME_SECRET_PATHS } from "@omega/core";
-import { CHAT_HOME_SECRET_DIRS, chatSandboxPolicy, ignoredChatKernelReadablePaths, isIsolatedLinuxContainer } from "./sandbox-policy.js";
+import { CHAT_HOME_SECRET_DIRS, chatSandboxPolicy, homeRelativeDisplayPath, homeRelativeRuleList, ignoredChatKernelReadablePaths, isIsolatedLinuxContainer } from "./sandbox-policy.js";
 
 const roots: string[] = [];
 
@@ -229,6 +229,25 @@ describe("chatSandboxPolicy containerFullAccess mode", () => {
       if (savedTool === undefined) delete process.env.OMEGA_TEST_TOOLCHAIN_VAR; else process.env.OMEGA_TEST_TOOLCHAIN_VAR = savedTool;
       if (savedKey === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = savedKey;
     }
+  });
+});
+
+describe("homeRelativeDisplayPath (lz-5)", () => {
+  it("writes a path under the home as ~/… and leaves every other path alone", () => {
+    const home = os.homedir();
+    expect(homeRelativeDisplayPath(path.join(home, ".config", "gcloud"))).toBe(`~${path.sep}.config${path.sep}gcloud`);
+    expect(homeRelativeDisplayPath(home)).toBe("~");
+    expect(homeRelativeDisplayPath(`${home}-other${path.sep}.aws`)).toBe(`${home}-other${path.sep}.aws`);
+    expect(homeRelativeDisplayPath(".ssh")).toBe(".ssh");
+  });
+});
+
+describe("homeRelativeRuleList (lz-5)", () => {
+  it("rewrites home paths in each `label: a, b` segment of a kernel-rules line", () => {
+    const home = os.homedir();
+    const aws = path.join(home, ".aws"), gcloud = path.join(home, ".config", "gcloud");
+    expect(homeRelativeRuleList(`no read or write: .ssh, ${aws}, ${gcloud}; no write: .env, .git; no exec: sudo`))
+      .toBe(`no read or write: .ssh, ~${path.sep}.aws, ~${path.sep}.config${path.sep}gcloud; no write: .env, .git; no exec: sudo`);
   });
 });
 

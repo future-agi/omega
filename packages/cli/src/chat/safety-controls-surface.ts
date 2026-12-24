@@ -142,7 +142,7 @@ function runPermissionsRulesCommand(input: SafetyControlSlashCommandInput, line:
     return;
   }
   const quarantineWarnings = (snapshot.quarantined ?? []).map((notice) =>
-    `  ⚠ quarantined: ${notice.file} — a store that failed verification was moved aside; review it, then delete the file to clear this warning`);
+    `  ⚠ quarantined: ${notice.file} — rules that could not be verified with this Omega home's key (saved under another Omega home or profile, or edited) were moved aside; review it, then delete the file to clear this warning`);
   if (snapshot.rules.length === 0) {
     const corruptNote = snapshot.chainOk ? "" : "  (the store file failed verification and was ignored)\n";
     const quarantineNote = quarantineWarnings.length > 0 ? `${quarantineWarnings.join("\n")}\n` : "";

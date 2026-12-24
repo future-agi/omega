@@ -6,7 +6,7 @@
  * Everything else (the ~250 backend slash commands) is routed to the controller, which bridges them to
  * the real `slashRegistry` (next step). Keeping this resolver pure makes it fully unit-testable.
  */
-import type { ChatWorkflowRouteOverride } from "../workflow-route-override.js";
+import type { ChatWorkflowRouteOverride } from "../workflow-route-override.js"; import { parseReviewScope } from "../git-diff.js"; import { isWorkflowGuideArgument } from "../workflow-guide-aliases.js"; import { SKILLS_LIFECYCLE_SUBCOMMANDS } from "../skills-surface.js";
 import { parseBrowserCommandIntent } from "./browser-command-intent.js";
 import {
   CHAT_COMMAND_CATEGORY_LABELS,
@@ -58,7 +58,7 @@ export type TuiSlashAction =
   | { readonly kind: "keymapConfig"; readonly argv: readonly string[] }
   | TuiWorkflowSlashAction
   | { readonly kind: "societyMode"; readonly mode: "toggle" | "on" | "off" | "auto" | "elastic" }
-  | { readonly kind: "talk"; readonly target?: string }
+  | { readonly kind: "talk"; readonly target?: string; readonly message?: string }
   | { readonly kind: "processes" }
   | { readonly kind: "memory" }
   | { readonly kind: "memorySearch"; readonly query?: string }
@@ -80,7 +80,7 @@ export type TuiSlashAction =
   | { readonly kind: "mcpReconnect"; readonly target?: string }
   | { readonly kind: "mcpToggle"; readonly enable: boolean; readonly target: string }
   | { readonly kind: "mcpKey"; readonly envVar: string }
-  | { readonly kind: "schedule"; readonly argv: readonly string[] }
+  | { readonly kind: "schedule"; readonly argv: readonly string[]; readonly rawArgs: string }
   | { readonly kind: "import"; readonly tool?: string }
   | { readonly kind: "diff"; readonly argv: readonly string[] }
   | { readonly kind: "undo" }
@@ -115,7 +115,7 @@ export interface TuiSlashCommandInfo {
 export const TUI_NATIVE_COMMANDS: readonly TuiSlashCommandInfo[] = [
   { name: "/help", summary: "see what you can do here", aliases: ["/?", "/commands"] },
   { name: "/new", summary: "start a fresh chat" },
-  { name: "/model", summary: "choose which AI model to use — /model add · edit · import · remove change ~/.omega/models.json", aliases: ["/models"] }, { name: "/provider", summary: "add or list model providers — /provider add (OpenAI-compatible URL) · list · discover · remove", aliases: ["/providers"] },
+  { name: "/model", summary: "choose which AI model to use (also /backend) — /model add · edit · import · remove change ~/.omega/models.json", aliases: ["/models"] }, { name: "/provider", summary: "add or list model providers — /provider add (OpenAI-compatible URL) · list · discover · remove", aliases: ["/providers"] },
   { name: "/features", summary: "list or toggle Omega features live — /features [list|show|set|reset]", aliases: ["/feature"] },
   // `/tour` is NOT an alias of /onboard (W1-11): it routes to the backend capability tour, whose
   // entry (name + real summary) comes from the command palette records. `/onboarding` is NOT an
@@ -385,6 +385,19 @@ function slashArgTail(trimmed: string): string {
   return slashArgWords(trimmed).join(" ").trim();
 }
 
+/** The text after `/talk <role>`, as typed; receipt flags around the role and at the ends of the message are dropped. */
+function talkMessageOf(trimmed: string): string {
+  let rest = slashRawTail(trimmed);
+  for (let word = /^\s*(\S+)/.exec(rest); word !== null; word = /^\s*(\S+)/.exec(rest)) {
+    rest = rest.slice(word[0].length);
+    if (!SLASH_RECEIPT_FLAGS.has(word[1]!.toLowerCase())) break;
+  }
+  const words = rest.trim().split(/(\s+)/);
+  while (words.length > 0 && SLASH_RECEIPT_FLAGS.has(words[0]!.toLowerCase())) words.splice(0, 2);
+  while (words.length > 0 && SLASH_RECEIPT_FLAGS.has(words[words.length - 1]!.toLowerCase())) words.splice(-2, 2);
+  return words.join("").trim();
+}
+
 /** True when the line carried a receipt flag — a request to be TOLD something, never to change it. */
 function hasReceiptFlag(trimmed: string): boolean {
   return trimmed.split(/\s+/).slice(1).some((word) => SLASH_RECEIPT_FLAGS.has(word.toLowerCase()));
@@ -485,11 +498,11 @@ const TUI_ARGUMENT_HINTS: Readonly<Record<string, string>> = {
 };
 
 /** A one-line "that argument isn't understood" answer built from the command's own argument grammar. */
-function usageAction(command: string, trimmed: string): TuiSlashAction {
+function usageAction(command: string, trimmed: string, hint?: string): TuiSlashAction {
   const args = slashArgTail(trimmed);
   const shown = args.length > 40 ? `${args.slice(0, 40)}…` : args;
   const what = shown.length > 0 ? `doesn't understand "${shown}"` : "needs different arguments";
-  return { kind: "usage", command, text: `${command} ${what} — usage: ${TUI_ARGUMENT_HINTS[command] ?? tuiNativeUsage(command)}` };
+  return { kind: "usage", command, text: `${command} ${what} — usage: ${hint ?? TUI_ARGUMENT_HINTS[command] ?? tuiNativeUsage(command)}` };
 }
 
 /**
@@ -631,7 +644,7 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
     case "/exit":
     case "/quit":
     case "/q":
-      return { kind: "exit" };
+      return noArgumentAction(token, trimmed, { kind: "exit" });
     case "/trust": {
       // TUI-B08 (X15) — the directory trust card on demand, and the in-app undo the card's footer names. Any other
       // argument is answered with the usage line, never a guess — `--json` too: a receipt flag must never reset.
@@ -642,7 +655,7 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
     }
     case "/stop":
     case "/cancel":
-      return { kind: "interrupt" };
+      return noArgumentAction(token, trimmed, { kind: "interrupt" });
     case "/sessions": {
       // `/sessions live` lists the chats running on this machine (the backend command); any other form opens the picker.
       const words = slashArgWords(trimmed);
@@ -731,7 +744,7 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
     }
     case "/keys":
     case "/keybindings":
-      return { kind: "keys" };
+      return noArgumentAction(token, trimmed, { kind: "keys" });
     case "/keymap": {
       // K1 — bare `/keymap` keeps its historical alias (the keys card); with args it configures
       // rebinding: `/keymap list | set <action> <key> | reset [action]`; `/keymap vim|default` switches vim keys.
@@ -800,12 +813,15 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
     case "/address": {
       // `/talk` (no arg) → list addressable solvers; `/talk all|off|none` → clear; `/talk <role>` → address it.
       // X-7 — `/talk --json` used to address a solver literally named "--json".
-      const target = slashArgTail(trimmed);
-      return target.length > 0 ? { kind: "talk", target } : { kind: "talk" };
+      // The role is ONE word; the rest of the line is a message for that role (`/talk researcher <question>`).
+      const target = slashArgWords(trimmed)[0];
+      if (target === undefined) return { kind: "talk" };
+      const message = talkMessageOf(trimmed);
+      return message.length > 0 ? { kind: "talk", target, message } : { kind: "talk", target };
     }
     case "/processes":
     case "/ps":
-      return { kind: "processes" };
+      return noArgumentAction(token, trimmed, { kind: "processes" });
     // Inspect the governed cross-session memory — "what do you remember about me". `/remember` with NO arg lists
     // (a bare query); `/remember <fact>` writes a user-fact and reads it back before claiming success.
     case "/memory":
@@ -854,11 +870,17 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
         : { kind: "correction", command: token as "/correct" | "/learn" };
     }
     case "/skills":
-    case "/forged":
-      return { kind: "skills" };
+    case "/forged": {
+      // Lifecycle verbs (add/sign/activate/...) run in the backend `/skills`; other words get the usage line.
+      const sub = slashArgWords(trimmed)[0]?.toLowerCase();
+      if (sub === undefined) return { kind: "skills" };
+      return SKILLS_LIFECYCLE_SUBCOMMANDS.has(sub)
+        ? { kind: "passthrough", text: trimmed.replace(/^\S+/, "/skills") }
+        : usageAction(token, trimmed, `${token} [${[...SKILLS_LIFECYCLE_SUBCOMMANDS].join("|")}] ...`);
+    }
     case "/overview":
     case "/glance":
-      return { kind: "overview" };
+      return noArgumentAction(token, trimmed, { kind: "overview" });
     case "/society-config":
     case "/societyconfig":
     case "/society-settings": {
@@ -904,11 +926,11 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
     }
     case "/credits":
     case "/billing": {
-      if (hasReceiptFlag(trimmed)) return { kind: "passthrough", text: trimmed };
+      // No backend command answers `/credits --json`, so the flag-only form opens the view.
       return { kind: "credits" };
     }
     case "/subscribe": {
-      if (hasReceiptFlag(trimmed)) return { kind: "passthrough", text: trimmed };
+      // Same for `/subscribe --json`.
       return { kind: "subscribe" };
     }
     case "/migrate": {
@@ -988,12 +1010,20 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
       // Phase V — TUI-native LOCAL scheduler (run a prompt later/recurring). The hosted `/platforms schedule`
       // pointer stays reachable under `/platforms`; this is the real in-chat scheduler the owner asked for.
       // Casing preserved (prompts + ISO times are case-sensitive).
-      return { kind: "schedule", argv: slashArgWords(trimmed) };
+      // The raw tail keeps the prompt as typed: `--json` and spacing inside it are the user's words.
+      return { kind: "schedule", argv: slashArgWords(trimmed), rawArgs: slashRawTail(trimmed) };
     }
     case "/diff": {
       // UI-G4 — show the working-tree diff in the transcript, rendered through the clean ST12 diff card.
       // Bare `/diff` = uncommitted (`git diff HEAD`); flags (--staged/--base/--commit) pass to parseReviewScope.
-      return { kind: "diff", argv: slashArgWords(trimmed) };
+      const argv = slashArgWords(trimmed);
+      return parseReviewScope(argv.join(" ")).rest.length === 0 ? { kind: "diff", argv } : usageAction("/diff", trimmed);
+    }
+    case "/workflow": {
+      // Route modes were matched above. The backend `/workflow` recipes stay reachable; any other word
+      // gets the route usage. `/workflow-mode` is a backend `/route` alias, so it keeps the default passthrough.
+      const first = slashArgWords(trimmed)[0];
+      return first === undefined || isWorkflowGuideArgument(first) ? { kind: "passthrough", text: trimmed } : usageAction("/workflow", trimmed);
     }
     case "/config":
     case "/settings":
@@ -1084,7 +1114,7 @@ export interface TuiSubmitHandlers {
   /** Toggle/set society routing — turns run through the multi-agent society + live tree. */
   readonly societyMode: (mode: "toggle" | "on" | "off" | "auto" | "elastic") => void;
   /** Address a solver (or list/clear) — routes society turns to a role; still 1-in/1-out. */
-  readonly talk: (target?: string) => void;
+  readonly talk: (target?: string, message?: string) => void;
   /** Open the running-process / task manager (Phase U). */
   readonly processes: () => void;
   /** Show what Omega remembers about the user (R14) — the governed-memory differentiator, made inspectable. */
@@ -1134,7 +1164,7 @@ export interface TuiSubmitHandlers {
   /** Phase MCP 3b — `/mcp key <ENV_VAR>`: open the masked overlay to store a server secret. */
   readonly mcpKey: (envVar: string) => void;
   /** Phase V — `/schedule …`: create/list/cancel a locally-scheduled prompt. */
-  readonly schedule: (argv: readonly string[]) => void;
+  readonly schedule: (argv: readonly string[], rawArgs?: string) => void;
   /** Phase IMPORT — `/import [hermes|openclaw]`: preview importable config from another agent CLI. */
   readonly importConfig: (tool?: string) => void;
   /** UI-G4 — `/diff [--staged|--base [ref]|--commit <ref>]`: render the working-tree diff into the transcript. */
@@ -1200,7 +1230,10 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
     case "keymapConfig": handlers.keymapConfig?.(action.argv); return "keymapConfig";
     case "workflowMode": handlers.workflowMode(action.mode); return "workflowMode";
     case "societyMode": handlers.societyMode(action.mode); return "societyMode";
-    case "talk": handlers.talk(action.target); return "talk";
+    case "talk":
+      if (action.message !== undefined) handlers.talk(action.target, action.message);
+      else handlers.talk(action.target);
+      return "talk";
     case "mode": handlers.mode(action.target); return "mode";
     case "browserMode": handlers.browserMode(action.target); return "browserMode";
     case "login": if (action.requested !== undefined) { handlers.login(action.requested); } else { handlers.login(); } return "login";
@@ -1214,7 +1247,7 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
     case "mcpReconnect": handlers.mcpReconnect(action.target); return "mcpReconnect";
     case "mcpToggle": handlers.mcpToggle?.(action.enable, action.target); return "mcpToggle";
     case "mcpKey": handlers.mcpKey(action.envVar); return "mcpKey";
-    case "schedule": handlers.schedule(action.argv); return "schedule";
+    case "schedule": handlers.schedule(action.argv, action.rawArgs); return "schedule";
     case "import": handlers.importConfig(action.tool); return "import";
     case "diff": handlers.diff(action.argv); return "diff";
     case "undo": handlers.undo(); return "undo";
@@ -1650,6 +1683,16 @@ function isLineModeImportArgument(words: readonly string[]): boolean {
   const first = words[0];
   if (first === undefined) return false;
   return /[.\/\\~]/.test(first) || (words.length === 1 && first.toLowerCase() === "status");
+}
+
+/** The argument text exactly as typed (receipt flags and spacing kept), for free-text payloads such as prompts. */
+function slashRawTail(trimmed: string): string {
+  return trimmed.replace(/^\S+\s*/, "");
+}
+
+/** `action` when the line has no argument besides receipt flags, else the "doesn't understand" usage line. */
+function noArgumentAction(token: string, trimmed: string, action: TuiSlashAction): TuiSlashAction {
+  return slashArgWords(trimmed).length === 0 ? action : usageAction(token, trimmed, `${token} (no arguments)`);
 }
 
 /** `/model …` and `/models …` verbs that edit the model registry overlay instead of opening the picker. */

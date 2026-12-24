@@ -1,4 +1,5 @@
-import { redactApprovalVisibleText, redactVisibleCredentialAndPathText } from "../sensitive-text-redaction.js";
+import { redactApprovalVisibleText, redactSensitiveText, redactVisibleCredentialAndPathText } from "../sensitive-text-redaction.js";
+import { regExpReplace } from "../../own-fields.js";
 import { credentialValueMustBeHidden, isCredentialKeyName } from "../credential-value.js";
 import { countAddedRedactionSpans, hasHiddenApprovalText, sanitizeExternalTerminalText, stringifyTerminalSafeJson } from "../terminal-text-sanitizer.js";
 import type { TuiApprovalRequest, TuiEventHandlers, TuiMessage, TuiThinking, TuiTool } from "./types.js";
@@ -82,11 +83,26 @@ export function safeTuiError(code: string, action: string, cause?: unknown): str
   return `${head} ${detail}\n${tail}`;
 }
 
-function redactVisibleTextWithCount(value: string, maskLocalPaths = true): { readonly text: string; readonly maskedSpans: number } {
-  const text = maskLocalPaths ? redactVisibleCredentialAndPathText(value) : redactApprovalVisibleText(value);
+function redactVisibleTextWithCount(value: string, maskLocalPaths = true, redact?: TextRedactor): { readonly text: string; readonly maskedSpans: number } {
+  const text = redact !== undefined ? redact(value) : maskLocalPaths ? redactVisibleCredentialAndPathText(value) : redactApprovalVisibleText(value);
   const counted = countAddedRedactionSpans(value, text);
   return { text, maskedSpans: text !== value && counted === 0 ? 1 : counted };
 }
+
+/** The credential-path rule above without its `~` form: an absolute home path still names a user. */
+const ABSOLUTE_LOCAL_CREDENTIAL_PATH_RE = /(?:\/Users\/[^/\s]+|\/home\/[^/\s]+)\/(?:\.?(?:aws|config|credentials)|\.omega\/[^\s:]+|\.config\/[^\s:]+|\.ssh\/[^\s:]+)/g;
+
+/**
+ * {@link redactVisibleCredentialAndPathText} for Omega's own command output. A `~/.omega/…` or `~/.config/…` path the
+ * command wrote names no user and is what its help documents, so it stays. Absolute home paths are
+ * hidden first, before the home-path rule could shorten them to `~/…`.
+ */
+function redactCommandVisibleText(value: string): string {
+  const withoutAbsolutePaths = regExpReplace(value, ABSOLUTE_LOCAL_CREDENTIAL_PATH_RE, "[redacted-local-path]");
+  return regExpReplace(redactSensitiveText(withoutAbsolutePaths), /\b([a-z][a-z0-9+.-]*):\/\/[^\s/@:]+:[^\s/@]+@/gi, "$1://[redacted]@");
+}
+
+type TextRedactor = (value: string) => string;
 
 /**
  * Redact a parsed receipt by SHAPE, not by key name alone.
@@ -99,7 +115,7 @@ function redactVisibleTextWithCount(value: string, maskLocalPaths = true): { rea
  * A non-credential key still recurses and still passes every string through the free-text pass, so
  * a key blob under an innocuous name is caught by the prefix/JWT rules regardless.
  */
-function redactJsonValue(value: unknown, key?: string, masked?: { count: number }, maskLocalPaths = true): unknown {
+function redactJsonValue(value: unknown, key?: string, masked?: { count: number }, maskLocalPaths = true, redact?: TextRedactor): unknown {
   if (typeof value === "string") {
     if (key !== undefined && isCredentialKeyName(key) && credentialValueMustBeHidden(value)) {
       if (masked !== undefined && countAddedRedactionSpans(value, "[redacted]") > 0) {
@@ -107,39 +123,39 @@ function redactJsonValue(value: unknown, key?: string, masked?: { count: number 
       }
       return "[redacted]";
     }
-    const next = redactVisibleTextWithCount(value, maskLocalPaths);
+    const next = redactVisibleTextWithCount(value, maskLocalPaths, redact);
     if (masked !== undefined) masked.count += next.maskedSpans;
     return next.text;
   }
   if (Array.isArray(value)) {
     // The key travels into the array so `"credentials": ["sk-…"]` is judged like a bare value.
-    return value.map((item) => redactJsonValue(item, key, masked, maskLocalPaths));
+    return value.map((item) => redactJsonValue(item, key, masked, maskLocalPaths, redact));
   }
   if (value !== null && typeof value === "object") {
     return Object.fromEntries(
       Object.entries(value as Record<string, unknown>).map(([entryKey, entryValue]) => [
         entryKey,
-        redactJsonValue(entryValue, entryKey, masked, maskLocalPaths)
+        redactJsonValue(entryValue, entryKey, masked, maskLocalPaths, redact)
       ])
     );
   }
   return value;
 }
 
-function safeTuiTextDetailed(value: string, maskLocalPaths = true): { readonly text: string; readonly maskedSpans: number } {
+function safeTuiTextDetailed(value: string, maskLocalPaths = true, redact?: TextRedactor): { readonly text: string; readonly maskedSpans: number } {
   const sanitized = sanitizeExternalTerminalText(value);
   const trimmed = sanitized.trim();
   if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
     try {
       const parsed = JSON.parse(trimmed) as unknown;
       const masked = { count: 0 };
-      const jsonText = stringifyTerminalSafeJson(redactJsonValue(parsed, undefined, masked, maskLocalPaths), sanitized.includes("\n") ? 2 : undefined);
+      const jsonText = stringifyTerminalSafeJson(redactJsonValue(parsed, undefined, masked, maskLocalPaths, redact), sanitized.includes("\n") ? 2 : undefined);
       return { text: jsonText, maskedSpans: masked.count };
     } catch {
       // Non-JSON external text follows the normal free-text redaction path.
     }
   }
-  return redactVisibleTextWithCount(sanitized, maskLocalPaths);
+  return redactVisibleTextWithCount(sanitized, maskLocalPaths, redact);
 }
 
 /** Sanitize text that is expected to be user-visible, including successful external tool output. */
@@ -147,8 +163,35 @@ export function safeTuiText(value: string): string {
   return safeTuiTextDetailed(value).text;
 }
 
+/** {@link safeTuiText} for a slash command's own output: written `~/…` paths stay readable. */
+export function safeTuiCommandText(value: string): string {
+  return safeTuiTextDetailed(value, true, redactCommandVisibleText).text;
+}
+
+/**
+ * Commands whose output Omega writes whole (help, settings, sandbox, storage) and names its own `~/…` paths in.
+ * Any other command (`/last`, `/history`, …) can echo model or tool text, so it keeps {@link safeTuiText}.
+ */
+const OMEGA_AUTHORED_OUTPUT_COMMANDS: ReadonlySet<string> = new Set([
+  "/help", "/?", "/commands", "/privacy", "/sandbox", "/permissions", "/config", "/settings", "/debug-config", "/profiles"
+]);
+
+/** Whether `line` (a slash command as typed) prints only Omega-written text, so its `~/…` paths may stay. */
+export function slashOutputIsOmegaAuthored(line: string): boolean {
+  const [token = "", ...args] = line.trim().split(/\s+/u);
+  const command = token.toLowerCase();
+  // `/permissions queue|grants` list model-proposed commands; only the bare status is Omega's own text.
+  if (command === "/permissions") return args.every((arg) => arg.startsWith("-"));
+  return OMEGA_AUTHORED_OUTPUT_COMMANDS.has(command);
+}
+
+/** {@link safeTuiCommandText} for an Omega-authored command (`slashOutputIsOmegaAuthored`), {@link safeTuiText} otherwise. */
+export function safeTuiSlashOutputText(line: string, value: string): string {
+  return slashOutputIsOmegaAuthored(line) ? safeTuiCommandText(value) : safeTuiText(value);
+}
+
 function safeMessage(message: TuiMessage): TuiMessage {
-  return { ...message, text: safeTuiText(message.text) };
+  return { ...message, text: message.commandOutput === true ? safeTuiCommandText(message.text) : safeTuiText(message.text) };
 }
 
 function safeTool(tool: TuiTool): TuiTool {

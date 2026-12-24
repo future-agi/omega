@@ -1299,3 +1299,70 @@ it("records a member call the runtime did not run, on a declined or cut turn, as
   expect(rows[2]).toMatchObject({ executionStatus: "failed", error: "ENOENT" });
   expect(rows[2]).not.toHaveProperty("skippedReason");
 });
+
+describe("team members that failed", () => {
+  const choice = decideOrganismWorkflowChoice({ text: "use the team: compare three options" });
+  const tree: SocietyTree = {
+    rootId: "root",
+    nodes: new Map([
+      ["root", {
+        id: "root",
+        title: "team",
+        status: "failed",
+        agents: [
+          { id: "a1", label: "member 1", status: "failed", toolCount: 0 },
+          { id: "a2", label: "member 2", status: "failed", toolCount: 1 },
+        ],
+        childIds: [],
+      }],
+    ]),
+    totalAgents: 2,
+    totalTools: 1,
+  };
+
+  it("are counted on the team receipt", () => {
+    const receipt = buildChatWorkflowSocietyTurnReceipt({
+      choice,
+      route: { routeMode: "auto", source: "auto" },
+      societyRoute: "fixed",
+      tree,
+      text: "",
+      usage: { inputTokens: 10, outputTokens: 4 },
+    });
+    expect(receipt.execution.society).toMatchObject({ totalAgents: 2, failedAgents: 2 });
+  });
+
+  it("leave no failure count when every member finished", () => {
+    const okTree: SocietyTree = {
+      ...tree,
+      nodes: new Map([["root", { ...tree.nodes.get("root")!, status: "ok", agents: tree.nodes.get("root")!.agents.map((agent) => ({ ...agent, status: "ok" as const })) }]]),
+    };
+    const receipt = buildChatWorkflowSocietyTurnReceipt({
+      choice,
+      route: { routeMode: "auto", source: "auto" },
+      societyRoute: "fixed",
+      tree: okTree,
+      text: "answer",
+      usage: { inputTokens: 10, outputTokens: 4 },
+    });
+    expect(receipt.execution.society).not.toHaveProperty("failedAgents");
+  });
+
+  it("stay on the receipt of the direct pass that answered after the team", () => {
+    const team = buildChatWorkflowSocietyTurnReceipt({
+      choice,
+      route: { routeMode: "auto", source: "auto" },
+      societyRoute: "fixed",
+      tree,
+      text: "",
+      usage: { inputTokens: 10, outputTokens: 4 },
+    }).execution.society!;
+    const direct = buildChatWorkflowTurnReceipt({
+      choice,
+      route: { routeMode: "auto", source: "auto" },
+      run: { toolResults: [{ id: "m1", name: "society:file_read", ok: true, content: { memberId: "a1" } }] },
+      society: team,
+    });
+    expect(direct.execution.society).toEqual(team);
+  });
+});

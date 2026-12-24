@@ -1,5 +1,6 @@
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { omegaDocsUrl } from "../docs-urls.js";
+import { WORKFLOW_GUIDE_ALIASES } from "./workflow-guide-aliases.js";
 import { workflowApprovalDisplayText } from "../workflow-approval-display.js";
 import type { ChatBackgroundTask } from "./background-tasks.js";
 import { CHAT_COMMAND_RELEASE_V1_NEXT_COMMANDS } from "./command-center.js";
@@ -153,10 +154,6 @@ export interface ChatWorkflowsReceipt {
   };
 }
 
-const WORKFLOW_GUIDE_ALIASES = {
-  contextToDiff: ["context-diff", "context-to-diff", "first-task", "coding", "m1.3"],
-  m1Acceptance: ["m1", "m1-acceptance", "acceptance", "daily-driver", "readiness"]
-} as const;
 
 const CONTEXT_TO_DIFF_REVIEW_LOOP: ChatWorkflowDiffReviewLoop = {
   protocol: "omega-chat-workflow-diff-review-loop/v0",

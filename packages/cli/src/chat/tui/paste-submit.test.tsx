@@ -181,9 +181,10 @@ describe("T3 — Enter submits however it arrives", () => {
     expect(submitted).toEqual([line]);
   });
 
-  it("Enter coalesced as LF submits identically", async () => {
-    const { submitted } = await drive([`${line}\n`]);
-    expect(submitted).toEqual([line]);
+  it("a coalesced LF is ⌃J, a newline like a lone LF, never a submit", async () => {
+    const { submitted, draft } = await drive([`${line}\n`]);
+    expect(submitted).toEqual([]);
+    expect(draft).toBe(`${line}\n`);
   });
 
   it.each([10, 20, 40])("a burst typed at %i chars/s then Enter submits the whole line", async (rate) => {

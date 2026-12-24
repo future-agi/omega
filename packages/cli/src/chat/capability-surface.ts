@@ -25,6 +25,8 @@ import {
   formatMcpInventory,
   formatMcpToolOutage,
   formatMcpReviewSurface,
+  MCP_VIEW_SAFETY,
+  mcpServerStateLabel,
   formatSkillsStatus,
   formatToolsInventory,
   type ChatMcpLiveReview,
@@ -783,7 +785,7 @@ function formatMcpInventoryAction(
       }
       const authTag = mcpAuthStateTag(server.auth);
       const auth = server.auth.state === "ready" ? s.muted(authTag) : s.warn(authTag);
-      const meta = s.muted(`${server.transport} · ${server.trusted ? "trusted" : "gated"} · ${server.outage?.state ?? server.status} · ${server.tools.length} tool(s)${pluginTag} · `);
+      const meta = s.muted(`${server.transport} · ${server.trusted ? "trusted" : "gated"} · ${mcpServerStateLabel(server)} · ${server.tools.length} tool(s)${pluginTag} · `);
       return `   ${dot} ${name}  ${meta}${auth}`;
     });
     return [
@@ -792,7 +794,7 @@ function formatMcpInventoryAction(
       ...(rows.length > 0 ? rows : [`   ${s.muted("none configured")}`]),
       ...inventory.servers.flatMap(({ outage }) => outage ? [`    ${s.warn(formatMcpToolOutage(outage))}`] : []),
       "",
-      `  ${s.muted(`safety: no auto-start · no network probe · no secrets · no model turn`)}`,
+      `  ${s.muted(`safety: ${MCP_VIEW_SAFETY} · no model turn`)}`,
       `  ${s.muted(`receipt ${receipt.protocol}  ·  release ${formatMcpReleaseLink(receipt.releaseLink)}`)}`,
       `  ${s.muted(receipt.next.join("  ·  "))}`,
       ""
@@ -837,7 +839,7 @@ function formatMcpInventoryAction(
       `  ${sectionRule("mcp server · not found", width, s)}`,
       `   ${s.muted("·")} ${s.accent(action.name)}  ${s.muted("not configured")}`,
       "",
-      `  ${s.muted(`safety: no auto-start · no network probe · no secrets · no model turn`)}`,
+      `  ${s.muted(`safety: ${MCP_VIEW_SAFETY} · no model turn`)}`,
       `  ${s.muted(`receipt omega-chat-mcp-server/v0  ·  release ${formatMcpReleaseLink(releaseLink)}`)}`,
       `  ${s.muted((receipt.next as readonly string[]).join("  ·  "))}`,
       ""
@@ -847,7 +849,7 @@ function formatMcpInventoryAction(
   const detailRows = [
     ["transport", server.transport],
     ["trust", server.trusted ? "trusted" : "gated"],
-    ["status", server.outage?.state ?? server.status],
+    ["status", mcpServerStateLabel(server)],
     ...(server.pluginId !== undefined ? [["source", `plugin ${server.pluginId} (managed by plugin — run: omega plugins disable ${server.pluginId})`]] : []),
     ["tools", server.tools.length > 0 ? server.tools.join(", ") : "none bridged"],
     ...(server.cachedDiagnostic !== undefined && server.cachedDiagnostic.toolNames.length > 0
@@ -863,7 +865,7 @@ function formatMcpInventoryAction(
     ...detailRows.map(([label, value]) => `     ${s.muted(label.padEnd(labelWidth))}  ${value}`),
     ...(server.outage ? [`    ${s.warn(formatMcpToolOutage(server.outage))}`] : []),
     "",
-    `  ${s.muted(`safety: no auto-start · no network probe · no secrets · no model turn`)}`,
+    `  ${s.muted(`safety: ${MCP_VIEW_SAFETY} · no model turn`)}`,
     `  ${s.muted(`receipt omega-chat-mcp-server/v0  ·  release ${formatMcpReleaseLink(releaseLink)}`)}`,
     `  ${s.muted((receipt.next as readonly string[]).join("  ·  "))}`,
     ""

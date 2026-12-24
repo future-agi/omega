@@ -804,6 +804,12 @@ export function ApprovalOverlay({
       setTypedHint(false);
       setRefusal(undefined);
       const next = Math.min(Math.max(0, selRef.current + action.delta), opts.length - 1);
+      if (opts[next] !== SAFE_DECISION && (!warningVisibleRef.current || !paintFitsRef.current || !editReviewRef.current.allowed)) {
+        // The highlight cannot rest on an approval yet (the render below would put it back on deny
+        // with no word); say why instead.
+        setRefusal(fullViewAvailableRef.current && !browserLoginTakeover ? APPROVAL_REVIEW_REQUIRED_HINT : APPROVAL_UNREVIEWABLE_HINT);
+        return;
+      }
       selRef.current = next;
       setSel(next);
       chosenRef.current = true;

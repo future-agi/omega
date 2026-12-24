@@ -334,8 +334,9 @@ describe("Composer (Ink render states)", () => {
     const frame = lastFrame() ?? "";
     expect(frame).toContain("send");
     expect(frame).toContain("newline");
-    expect(frame).toContain("history");
-    expect(frame).toContain("stop");
+    expect(frame).toContain("⌃R history");
+    // Idle: nothing is running, so ⌃C is not offered as "stop" (it clears the draft or exits).
+    expect(frame).not.toContain("stop");
   });
 
   it("renders a multiline value with the prompt only on the first line", () => {
@@ -824,6 +825,30 @@ describe("Composer @-mention completion (rendered — I4)", () => {
     });
   });
 
+  it("says how many matches the capped list left out", async () => {
+    const many: ChatCompletionListPathEntries = async () =>
+      Array.from({ length: 100 }, (_, i) => ({ name: `f${String(i).padStart(3, "0")}.txt`, kind: "file" as const }));
+    const { stdin, lastFrame } = render(<MentionHarness listPathEntries={many} />);
+    stdin.write("@f");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("… 40 more — keep typing to narrow"));
+  });
+
+  it("a folder with a space is inserted quoted and Tab drills into it", async () => {
+    const spaced: ChatCompletionListPathEntries = async (dir) =>
+      dir === "." ? [{ name: "my dir", kind: "directory" }] : dir === "my dir" ? [{ name: "space file.txt", kind: "file" }] : [];
+    const { stdin, lastFrame } = render(<MentionHarness listPathEntries={spaced} />);
+    stdin.write("@my");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain('@"my dir/'));
+    stdin.write("\t");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain('@"my dir/space file.txt"'));
+    stdin.write("\t");
+    await vi.waitFor(() => {
+      const f = lastFrame() ?? "";
+      expect(f).toContain('@"my dir/space file.txt"');
+      expect(f).not.toContain("dir/space file.txt\"\"");
+    });
+  });
+
   it("keeps @-mention completion ahead of passive slash argument help inside a command", async () => {
     const { lastFrame } = render(
       <Composer
@@ -1014,6 +1039,36 @@ describe("Composer — I7 reverse history search (rendered)", () => {
   });
 });
 
+describe("Composer — rebound history search chord (rendered)", () => {
+  const ctrlO = { ctrl: true, meta: false, input: "o" } as const;
+  function ReboundHarness({ history }: { readonly history: readonly string[] }) {
+    const [value, setValue] = useState("");
+    return (
+      <Composer theme={defaultTuiTheme} value={value} onChange={setValue} onSubmit={() => {}} history={history} historySearchBinding={ctrlO} columns={140} />
+    );
+  }
+
+  it("pressing the bound chord again steps to the older match, and Ctrl-R does not", async () => {
+    const { stdin, lastFrame } = render(<ReboundHarness history={["qq1", "qq2", "qq3"]} />);
+    stdin.write("\x0f"); // Ctrl-O
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("(reverse-i-search)"));
+    stdin.write("qq");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("`qq`: qq3"));
+    stdin.write("\x0f");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("`qq`: qq2"));
+    stdin.write("\x12"); // Ctrl-R is no longer the search chord
+    await new Promise((r) => setTimeout(r, 20));
+    expect(lastFrame() ?? "").toContain("`qq`: qq2");
+  });
+
+  it("the idle footer names the bound chord and does not offer ⌃C stop", async () => {
+    const { lastFrame } = render(<ReboundHarness history={[]} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("↑/⌃O history"));
+    expect(lastFrame() ?? "").not.toContain("⌃R history");
+    expect(lastFrame() ?? "").not.toContain("⌃C stop");
+  });
+});
+
 describe("applyComposerKey — I5 paste chunks", () => {
   it("inserts a multi-line paste at the cursor without submitting", () => {
     const r = applyComposerKey({ value: "ab", historyIndex: 0, cursor: 1 }, "one\r\ntwo", noKeys, []);
@@ -1078,6 +1133,20 @@ describe("Composer — K2 vim mode (rendered)", () => {
     stdin.write("ihello"); // insert-entering key mid-chunk: the rest types as text
     await vi.waitFor(() => expect((lastFrame() ?? "").replace(/▍/g, "")).toContain("hello"));
     expect(lastFrame() ?? "").toContain("-- INSERT --");
+  });
+
+  it("Up in NORMAL recalls history like in INSERT", async () => {
+    function HistoryVimHarness() {
+      const [value, setValue] = useState("");
+      return <Composer theme={defaultTuiTheme} value={value} onChange={setValue} onSubmit={() => {}} history={["/vim on"]} vimEnabled />;
+    }
+    const { stdin, lastFrame } = render(<HistoryVimHarness />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("-- INSERT --"));
+    stdin.write("\x1b");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("-- NORMAL --"));
+    stdin.write("\x1b[A"); // Up
+    await vi.waitFor(() => expect((lastFrame() ?? "").replace(/▍/g, "")).toContain("/vim on"));
+    expect(lastFrame() ?? "").toContain("-- NORMAL --");
   });
 
   it("NORMAL mode never types text (letters are motions or swallowed)", async () => {
@@ -1680,5 +1749,45 @@ describe("Composer — mid-line cursor fallback when ANSI styling is disabled", 
       vi.useRealTimers();
       vi.unstubAllEnvs();
     }
+  });
+});
+
+describe("Composer tabs (a tab must not corrupt the box border)", () => {
+  it("measures a tab as a fixed number of cells when wrapping", () => {
+    // x(1) + tab(4) + "jun"(3) fills 8 cells; "k" wraps.
+    expect(composerVisualLines("x\tjunk", 0, 8).map((l) => l.text)).toEqual(["x\tjun", "k"]);
+  });
+
+  it("draws a tab as spaces so every box row keeps the same width", () => {
+    const { lastFrame, unmount } = render(
+      <Composer theme={plainTuiTheme} value={"x\tjunk"} onChange={() => {}} onSubmit={() => {}} columns={30} />
+    );
+    const frame = lastFrame() ?? "";
+    expect(frame).not.toContain("\t");
+    expect(frame).toContain("x    junk");
+    const boxRows = frame.split("\n").filter((row) => /[╭╰│]/.test(row));
+    expect(boxRows.length).toBeGreaterThanOrEqual(3);
+    for (const row of boxRows) expect(row.trimEnd().length).toBe(30);
+    unmount();
+  });
+});
+
+describe("applyComposerKey — Ctrl-D deletes the character under the cursor", () => {
+  it("deletes forward mid-line and keeps the cursor", () => {
+    const r = applyComposerKey({ value: "abcdef", historyIndex: 0, cursor: 0 }, "d", k({ ctrl: true }), []);
+    expect(r).toMatchObject({ value: "bcdef", cursor: 0 });
+    const mid = applyComposerKey({ value: "abcdef", historyIndex: 0, cursor: 3 }, "d", k({ ctrl: true }), []);
+    expect(mid).toMatchObject({ value: "abcef", cursor: 3 });
+  });
+
+  it("deletes a whole grapheme, and a paste token as one unit", () => {
+    expect(applyComposerKey({ value: "a👍🏽b", historyIndex: 0, cursor: 1 }, "d", k({ ctrl: true }), []).value).toBe("ab");
+    const token = "[pasted 10 lines — sent in full]";
+    expect(applyComposerKey({ value: `x${token}y`, historyIndex: 0, cursor: 1 }, "d", k({ ctrl: true }), []).value).toBe("xy");
+  });
+
+  it("does nothing at the end of the draft or on an empty draft", () => {
+    expect(applyComposerKey({ value: "abc", historyIndex: 0, cursor: 3 }, "d", k({ ctrl: true }), [])).toMatchObject({ value: "abc", cursor: 3 });
+    expect(applyComposerKey({ value: "", historyIndex: 0, cursor: 0 }, "d", k({ ctrl: true }), [])).toMatchObject({ value: "" });
   });
 });

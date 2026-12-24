@@ -1,7 +1,7 @@
-import { readTuiExitEpilogue } from "./exit-epilogue.js";
+import { readTuiExitEpilogue, type TuiExitEpilogue } from "./exit-epilogue.js";
 import { writeFileSync, writeSync } from "node:fs";
 import path from "node:path";
-import { render } from "ink";
+import { render, renderToString, Text } from "ink";
 import { stopStartupProgress } from "../../startup-progress.js";
 import { createElement } from "react";
 import { ChatApp, type ChatAppProps } from "./App.js";
@@ -35,6 +35,7 @@ import {
 import { applyDirectoryTrustArgv, trustCeremonyNeededAfterArgv } from "../directory-trust-argv.js";
 import { ciEnvironment } from "../directory-trust-line-card.js";
 import { detectProviders } from "../onboarding-wizard.js";
+import { resolveGatewayLaunchModel } from "../backend-resolution.js";
 import { defaultModelForVendor } from "../../connect/backend.js";
 import { fileTuiPreferencesStore, tuiPreferencesFilePath } from "./preferences.js";
 import {
@@ -43,10 +44,11 @@ import {
   registeredTerminalBackground, resolveTerminalBackground, shouldQueryTerminalBackground,
   terminalProfileKey,
 } from "./terminal-background.js";
-import { DEFAULT_TUI_THEME_NAME, resolveTuiTheme, setAutoThemeBackground } from "./theme.js";
-import { consumeKeyboardEnhanceRestore, KEYBOARD_ENHANCE_DISABLE } from "./terminal-input.js";
+import { colorCapabilityOfFrame, DEFAULT_TUI_THEME_NAME, resolveTuiTheme, setAutoThemeBackground, setTuiColorCapability } from "./theme.js";
+import { consumeKeyboardEnhanceRestore, enableKeyboardEnhance, KEYBOARD_ENHANCE_DISABLE, writeTtyControlSequence, type TtyControlStream } from "./terminal-input.js";
 import type { ChatCommandIo } from "../types.js";
 import type { ChatTuiController, TuiStatus } from "./types.js";
+import { chatSessionResumeCommand } from "../session-resume-command.js";
 import { TERMINAL_BENCH_RELEASE_GATE_ENV } from "../../terminal-bench-release-policy.js";
 import {
   TUI_RELEASE_STARTUP_DIAGNOSTIC_KIND,
@@ -275,6 +277,22 @@ interface TuiLifecycleProcess {
  */
 export const TUI_INPUT_MODES_RESTORE = `\x1b[?1006l\x1b[?1000l${KEYBOARD_ENHANCE_DISABLE}\x1b[?2004l`;
 
+/** Bracketed paste on (DECSET 2004); the App's unmount turns it off. */
+export const TUI_BRACKETED_PASTE_ENABLE = "\x1b[?2004h";
+
+/**
+ * Turn the terminal modes on before Ink's first frame, while stdout is still blocking and holds no
+ * frame. Written from the App's mount effect they went to the descriptor while part of that frame was
+ * still queued, and landed inside an SGR sequence (`;246m│  try` on the welcome box).
+ */
+export function enterTuiTerminalModes(output: TtyControlStream & { readonly isTTY?: boolean }, alternateScreen: boolean): boolean {
+  if (alternateScreen) writeTtyControlSequence(output, "\x1b[?1049h\x1b[H"); // enter alt-screen + cursor home
+  if (output.isTTY !== true) return false;
+  writeTtyControlSequence(output, TUI_BRACKETED_PASTE_ENABLE);
+  enableKeyboardEnhance(output);
+  return true;
+}
+
 interface TuiLifecycleOutput {
   write(value: string): unknown;
   /** Present on a real stdout; absent on the fake outputs the lifecycle tests pass. */
@@ -380,6 +398,8 @@ export interface TuiLifecycleCleanupOptions {
   readonly freezeRenderer?: () => void;
   /** Print terminal-owned output after restoration, never through a live Ink renderer. */
   readonly afterRestore?: () => void;
+  /** Print output that depends on shutdown's writes, once bounded shutdown has finished. */
+  readonly afterShutdown?: () => void;
   /** Also disable mouse reporting and bracketed paste ({@link TUI_INPUT_MODES_RESTORE}); set on a real TTY. */
   readonly restoreInputModes?: boolean; readonly restoreKeyboardEnhance?: () => boolean;
   readonly process?: TuiLifecycleProcess;
@@ -460,6 +480,7 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
     const requestedTimeout = options.shutdownTimeoutMs ?? TUI_SHUTDOWN_TIMEOUT_MS;
     const timeoutMs = Number.isFinite(requestedTimeout) ? Math.max(0, requestedTimeout) : TUI_SHUTDOWN_TIMEOUT_MS;
     void awaitBounded(shutdown(), timeoutMs).then(() => {
+      try { options.afterShutdown?.(); } catch { /* a detached terminal must not prevent exit */ }
       dispose();
       (options.terminate ?? ((exitCode: number) => process.exit(exitCode === 0 ? relaunchChatAfterTuiExit() ?? exitCode : exitCode)))(code); // /cd restarts the chat in its new folder
     });
@@ -515,6 +536,14 @@ function valueAfter(args: readonly string[], flag: string): string | undefined {
   return value !== undefined && value.trim().length > 0 && !value.startsWith("-")
     ? value
     : undefined;
+}
+
+/**
+ * The model the first status frame shows before the live controller is ready: on a gateway launch (explicit or
+ * auto-routed) the id that route sends (backend-resolution.ts `resolveGatewayLaunchModel`), else `--model`, else `echo`.
+ */
+export function resolveFirstFrameModel(args: readonly string[], env: NodeJS.ProcessEnv): string {
+  return resolveGatewayLaunchModel(args, env) ?? valueAfter(args, "--model") ?? "echo";
 }
 
 /**
@@ -587,6 +616,8 @@ export interface PreparedChatTuiLaunch {
 
 export interface PrepareChatTuiHooks {
   readonly alreadyInAltScreen?: boolean;
+  /** Ink is already drawing a frame (fast boot), so the terminal modes are left to the App's mount. */
+  readonly framePainted?: boolean;
   readonly existingUnmount?: () => void;
   readonly skipOsc11Probe?: boolean;
 }
@@ -615,7 +646,7 @@ export async function prepareChatTuiLaunch(
   const config = demo ? undefined : loadChatConfig(workspaceRoot, io.env);
   const cfgArgs = config !== undefined ? [...augmentArgsWithConfig(args, config)] : [...args];
   const remoteWorkspace = demo ? undefined : resolveWorkspaceTuiControllerSelection(args, io.env ?? process.env, io.fetch);
-  let model = remoteWorkspace !== undefined ? "workspace" : valueAfter(cfgArgs, "--model") ?? "echo";
+  let model = remoteWorkspace !== undefined ? "workspace" : resolveFirstFrameModel(cfgArgs, io.env ?? process.env);
   let backend = remoteWorkspace !== undefined ? "workspace" : valueAfter(cfgArgs, "--backend");
   const managedEnv = io.env ?? process.env;
   const managedDaemonConfigured = !demo && remoteWorkspace === undefined && hasManagedTuiDaemonConfiguration(args, managedEnv);
@@ -786,6 +817,8 @@ export async function prepareChatTuiLaunch(
   }
   // X02 — a launch with no saved theme opens on `auto` (DEFAULT_TUI_THEME_NAME), resolved for the
   // background registered above; the App seeds it as the fallback palette.
+  // rd-R5 — register the depth Ink itself renders at (chalk's level), not an env guess.
+  setTuiColorCapability(colorCapabilityOfFrame(renderToString(createElement(Text, { color: "#ff0000" }, "x"))));
   const launchTheme = resolveTuiTheme(DEFAULT_TUI_THEME_NAME);
 
   // R3 — full-screen app mode (opt-in `--fullscreen`): take over the terminal via the alternate-screen buffer so the
@@ -795,7 +828,14 @@ export async function prepareChatTuiLaunch(
   const plain = args.includes("--plain");
   const out = process.stdout;
   const altScreen = fullscreen && out.isTTY === true;
-  if (altScreen && !hooks?.alreadyInAltScreen) { out.write("\x1b[?1049h\x1b[H"); } // enter alt-screen + cursor home
+  // Fast boot (fast-boot.tsx) already has Ink drawing, so a direct TTY write now could land inside a queued
+  // frame; there the App's mount turns the input modes on, as before. Otherwise they go on before the first frame.
+  const enterAltScreen = altScreen && hooks?.alreadyInAltScreen !== true;
+  const framePainted = hooks?.framePainted === true;
+  // GATE-CT-004 — erase the startup indicator before any mode write: those go to the TTY past its stdout guard.
+  stopStartupProgress();
+  if (framePainted && enterAltScreen) { out.write("\x1b[?1049h\x1b[H"); } // enter alt-screen + cursor home
+  const inputModesEnabled = !framePainted && enterTuiTerminalModes(out, enterAltScreen);
   setTuiStdoutNonBlocking(out);
   // The window/tab title: "omega · <task>" instead of "node" (terminal-title.ts). Off without a terminal, in CI, on
   // TERM=dumb and with OMEGA_NO_TERMINAL_TITLE set, and then notifications write no title either.
@@ -806,16 +846,20 @@ export async function prepareChatTuiLaunch(
   else silenceTerminalTitle();
   const originalStop = controller.stop.bind(controller);
   let unmountRenderer: (() => void) | undefined = hooks?.existingUnmount;
-  let exitText = "";
+  let exitEpilogue: TuiExitEpilogue = { text: "" };
   const lifecycle = installTuiLifecycleCleanup({
     controller: { stop: originalStop, ...(controller.shutdown !== undefined ? { shutdown: controller.shutdown.bind(controller) } : {}) },
     freezeRenderer: () => {
       try {
-        exitText = readTuiExitEpilogue(controller);
+        exitEpilogue = readTuiExitEpilogue(controller);
         unmountRenderer?.();
       } finally { terminalTitle?.close((sequence) => writeTerminalRestore(out, sequence)); } // every exit path (/exit, Ctrl-C, a signal, a crash) gets the terminal's own title back, even when the renderer throws
     },
-    afterRestore: () => { if (exitText.length > 0) out.write(exitText); },
+    afterRestore: () => { if (exitEpilogue.text.length > 0) out.write(exitEpilogue.text); },
+    afterShutdown: () => {
+      const text = exitEpilogue.afterShutdown?.() ?? "";
+      if (text.length > 0) out.write(text);
+    },
     output: out,
     input: process.stdin,
     alternateScreen: altScreen,
@@ -862,8 +906,10 @@ export async function prepareChatTuiLaunch(
       workspaceRoot: path.resolve(workspaceRoot),
       ...(fullscreen ? { fullscreen: true } : {}),
       ...(plain ? { plain: true } : {}),
+      ...(inputModesEnabled ? { inputModesEnabled: true } : {}),
       ...(io.env !== undefined ? { env: io.env } : {}), ...launchMotionProps(io.env ?? process.env, process.stdout.isTTY === true),
       onRenderCrash: exitOnCrash,
+      resumeCommand: (sessionId: string) => chatSessionResumeCommand(args, sessionId),
     },
     lifecycle,
     disposeRejectionHandler,

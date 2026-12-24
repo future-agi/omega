@@ -49,6 +49,8 @@ export interface FullscreenWindow {
   readonly rowsAbove: number;
   /** Messages wholly above the viewport. */
   readonly messagesAbove: number;
+  /** Messages that arrived below the view while it was scrolled up. */
+  readonly newMessages?: number;
 }
 
 export const EMPTY_FULLSCREEN_WINDOW: FullscreenWindow = { visible: [], olderHidden: 0, offset: 0, maxOffset: 0, rowsAbove: 0, messagesAbove: 0 };
@@ -101,6 +103,26 @@ export function fullscreenWindow(
   return { visible: messages.slice(start), olderHidden: start, offset, maxOffset, rowsAbove, messagesAbove };
 }
 
+/**
+ * The rows and count of the messages after `anchorId`. A view scrolled up keeps its distance from its
+ * anchor (the newest message when the scroll began), so a message appended below never moves the rows
+ * being read. An anchor no longer in the transcript adds nothing.
+ */
+export function rowsNewerThan(
+  messages: readonly TuiMessage[],
+  anchorId: string,
+  columns = 80,
+  heightOf: (message: TuiMessage) => number | undefined = () => undefined,
+): { readonly rows: number; readonly messages: number } {
+  let rows = 0;
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const message = messages[i]!;
+    if (message.id === anchorId) return { rows, messages: messages.length - 1 - i };
+    rows += heightOf(message) ?? estimateMessageLines(message, columns);
+  }
+  return { rows: 0, messages: 0 };
+}
+
 /** The "more above" hint, or undefined when the viewport shows the transcript's first row. */
 export function fullscreenAboveHint(window: FullscreenWindow): string | undefined {
   const parts: string[] = [];
@@ -111,5 +133,8 @@ export function fullscreenAboveHint(window: FullscreenWindow): string | undefine
 
 /** The "more below" hint, or undefined when the viewport is pinned to the newest line. */
 export function fullscreenBelowHint(window: FullscreenWindow): string | undefined {
-  return window.offset > 0 ? `↓ ${window.offset} line${window.offset === 1 ? "" : "s"} newer · PgDn` : undefined;
+  if (window.offset <= 0) return undefined;
+  const fresh = window.newMessages ?? 0;
+  const arrived = fresh > 0 ? ` · ${fresh} new message${fresh === 1 ? "" : "s"}` : "";
+  return `↓ ${window.offset} line${window.offset === 1 ? "" : "s"} newer${arrived} · PgDn`;
 }

@@ -82,7 +82,7 @@ export interface ChatBackgroundMergeEdit {
 export interface ChatBackgroundMergeEditDelta {
   readonly path: string;
   readonly before: string | null;
-  readonly after: string;
+  readonly after: string | null;
 }
 
 export interface ChatTeamProtocol {
@@ -582,7 +582,7 @@ export function appendBackgroundMergeReceipt(
   deltas: readonly ChatBackgroundMergeEditDelta[]
 ): ChatBackgroundArtifact {
   const edits = deltas.map((delta) => {
-    const diff = lineDiffCounts(delta.before ?? "", delta.after);
+    const diff = lineDiffCounts(delta.before ?? "", delta.after ?? "");
     return {
       path: delta.path,
       action: delta.before === null ? "created" as const : "modified" as const,

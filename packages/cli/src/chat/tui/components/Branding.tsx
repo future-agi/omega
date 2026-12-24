@@ -68,8 +68,11 @@ export const Branding = memo(function Branding({ theme, branch, cwd, columns, ti
     // A bordered HERO PANEL (depth + section): a contained first-impression card that GLOWS (copper edge), not a flat line.
     <Box borderStyle="round" borderColor={theme.glow} paddingX={2} paddingY={0} flexDirection="column" backgroundColor={theme.panel}>
       <Box>
-        <Text color={theme.highlight} bold>{mark}</Text>
-        <Text color={theme.brand} bold>{wordmark}</Text>
+        {/* The mark and wordmark never shrink: on a narrow terminal the tagline wraps instead. */}
+        <Box flexShrink={0}>
+          <Text color={theme.highlight} bold>{mark}</Text>
+          <Text color={theme.brand} bold>{wordmark}</Text>
+        </Box>
         <Text color={theme.muted}>{`   ${BRANDING_TAGLINE}`}</Text>
       </Box>
       {where.length > 0 ? (

@@ -401,7 +401,7 @@ export function buildChatStartupActionableFailure(input: {
     // The gateway's start fails on a missing endpoint: OMEGA_MODEL_API_KEY alone would not start it.
     fixes.push({ label: "set", text: GATEWAY_ENDPOINT_FIX });
   } else if (entry?.credential === "local-cli") {
-    fixes.push({ label: "sign in", text: "run `omega login --reuse` (or `claude auth login --claudeai`)" });
+    fixes.push(isClaudeCodeNotFoundDetail(detail) ? { label: "install", text: "install Claude Code, run `claude` once to sign in, then retry" } : { label: "sign in", text: "run `omega login --reuse` (or `claude auth login --claudeai`)" });
     fixes.push({ label: "or API key", text: "omega login claude  (metered Anthropic Console key)" });
   } else if (entry !== undefined && entry.apiKeyEnv !== undefined) {
     fixes.push({ label: "set", text: `${entry.apiKeyEnv}=… in this shell` });
@@ -762,4 +762,5 @@ export function chatBackendNameForCard(backend: string, shown: (name: string) =>
   return name !== undefined ? shown(name) : notShown(providerNameNotShown("backend"));
 }
 import { augmentChatArgsWithMemoryBlocksConfig } from "./memory-block-flag.js"; // L4k, appended so no line above moves
+import { isClaudeCodeNotFoundDetail } from "./claude-code-backend.js"; // appended so no cited line above moves
 import { rememberChatVendor, storedChatChoice, storedChatChoiceLine } from "./unnamed-model.js";

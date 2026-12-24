@@ -68,7 +68,7 @@ The first process saved two turns and a title. The second restored both, listed 
 | `/rewind [turns]` | command | 1 | Remove the last turns from the context and the saved transcript. Alias `/checkpoint` |
 | `/fork [id]`, `/export [file]`, `/title <title>` | command | none | Copy the session into a new one and switch to it; write the transcript as Markdown; name the session |
 | `/new`, `/clear [chat\|context\|screen]` | command | none | Start a fresh session (memory stays); clear the context or the screen |
-| `/compact [--dry-run] [--keep-recent <turns>] [instructions]` | command | keeps the 4 most recent messages; `--keep-recent <n>` keeps the last n turns | Fold older turns into a summary written by the model |
+| `/compact [--dry-run] [--keep-recent <turns>] [instructions]` | command | keeps the 4 most recent messages, or fewer recent turns when the older ones are too short to summarize; `--keep-recent <n>` keeps the last n turns | Fold older turns into a summary written by the model |
 | `/compact --auto on` / `/compact --auto off` | command | on | Save whether interactive chat folds older turns at 90% pressure |
 | `--no-auto-compact` | launch flag | unset | Skip automatic folds for this invocation without changing the saved preference |
 | `/instructions [reload]` | command | none | Show which project instruction files are in the prompt, or read them again |
@@ -121,7 +121,7 @@ If you started chat with `--session-store <path>`, the records are beside that f
 
 <details><summary>Source</summary>
 
-The store layout, atomic 0600 writes, quarantine and lock: `packages/cli/src/chat/session-store-v2.ts:1-15`. The self-ignoring `.omega/.gitignore` is written at `packages/cli/src/chat-command.ts:722-723`. Every record and index write is masked by shape and by selected credential values of at least 8 characters from the environment and connect store, at `packages/cli/src/chat/session-store-v2.ts:376-386` and `packages/cli/src/connect/known-secret-values.ts:14-32`. `/delete confirm` empties the stored transcript at `packages/cli/src/chat/session-lifecycle-surface.ts:207-211`.
+The store layout, atomic 0600 writes, quarantine and lock: `packages/cli/src/chat/session-store-v2.ts:1-15`. The self-ignoring `.omega/.gitignore` is written at `packages/cli/src/chat-command.ts:722-723`. Every record and index write is masked by shape and by selected credential values of at least 8 characters from the environment and connect store, at `packages/cli/src/chat/session-store-v2.ts:457-467` and `packages/cli/src/connect/known-secret-values.ts:14-32`. `/delete confirm` empties the stored transcript at `packages/cli/src/chat/session-lifecycle-surface.ts:207-211`.
 
 </details>
 
@@ -139,7 +139,7 @@ There is no setting to turn it off in this release. Line mode writes no history 
 
 <details><summary>Source</summary>
 
-The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:18-22`, `packages/cli/src/chat/tui/input-history-store.ts:35-38` and `packages/cli/src/chat/tui/input-history-store.ts:110-147`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:172-177` and `packages/cli/src/connect/store.ts:198-202`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:770-796`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:797-801` (called at `packages/cli/src/chat/tui/App.tsx:2661-2669`) and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:2078-2089`.
+The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:21-25`, `packages/cli/src/chat/tui/input-history-store.ts:38-41` and `packages/cli/src/chat/tui/input-history-store.ts:150-187`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:172-177` and `packages/cli/src/connect/store.ts:198-202`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:788-814`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:820-824` (called at `packages/cli/src/chat/tui/App.tsx:2730-2740`) and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:2134-2145`.
 
 </details>
 
@@ -152,9 +152,9 @@ The `session_search` tool reads this project's sessions; `recent: true` lists th
 
 ### Read the pressure percentage
 
-Each automatic trigger fires once per crossing. A 90% fold or prompt also uses up the forecast, so pressure that falls back to between 70% and 90% shows no forecast. At 90% or more with too few older turns to fold, chat shows neither and checks again after the next turn.
+Each automatic trigger fires once per crossing. A 90% fold or prompt also uses up the forecast, so pressure that falls back to between 70% and 90% shows no forecast. At 90% or more with too few older turns to fold, chat shows neither and checks again after the next turn. When the turns before the last 4 messages are too short to summarize, the automatic fold and a bare `/compact` keep fewer recent turns, always at least the last one.
 
-The percentage in the forecast and fold notices, and the `pct` field of the line-mode JSON record `{"autoCompaction":{"kind":"forecast","pct":89}}`, is tokens used divided by the model's context window, times 100, rounded. It can pass 100. Tokens used is the larger of two counts:
+The percentage in the forecast and fold notices, and the `pct` field of the line-mode JSON record `{"autoCompaction":{"kind":"forecast","pct":89}}`, is tokens used divided by the model's context window, times 100, rounded. It can pass 100. The full-screen status bar shows it as `ctx ~N%` while the count is still an estimate; the `~` goes once the provider's reported usage confirms it. Tokens used is the larger of two counts:
 
 - An estimate of the next request at about four characters per token: the conversation history, the agent instructions and the tool schemas. The full-screen interface also counts pinned files, and after a turn with a single model call it scales the estimate to match the provider's reported tokens.
 - The token count the provider reported for the latest model call: input plus output tokens in line mode, input tokens in the full-screen interface.
@@ -173,7 +173,7 @@ For a dropped summary that line is `[Earlier conversation summary — reference 
 
 <details><summary>Source</summary>
 
-The percentage: `packages/cli/src/chat/auto-compaction.ts:71-89`, `packages/cli/src/chat-command.ts:3025-3026`, `packages/cli/src/chat/tui/context-ledger.ts:153-154`, `packages/core/src/context-budget.ts:38-51`. Dropped history and its note: `packages/core/src/runtime-context-manager.ts:1002-1048`, `packages/core/src/context-view-window.ts:49-66`, `packages/core/src/context-dropped-digest.ts:23`.
+The percentage: `packages/cli/src/chat/auto-compaction.ts:71-89`, `packages/cli/src/chat-command.ts:3036-3037`, `packages/cli/src/chat/tui/context-ledger.ts:153-154`, `packages/core/src/context-budget.ts:38-51`. Dropped history and its note: `packages/core/src/runtime-context-manager.ts:1002-1048`, `packages/core/src/context-view-window.ts:49-66`, `packages/core/src/context-dropped-digest.ts:23`.
 
 </details>
 
@@ -190,7 +190,7 @@ For project instructions, adding files to context and what the model sees after 
 
 <details><summary>Source</summary>
 
-Title matching: `packages/cli/src/chat-command.ts:587-597`. Quarantine and index rebuild: `packages/cli/src/chat/session-store-v2.ts:11-14`. A compaction that is stopped, returns an empty summary or races another change folds nothing: `packages/cli/src/chat/slash-command-composition.ts:1675-1765`.
+Title matching: `packages/cli/src/chat-command.ts:587-597`. Quarantine and index rebuild: `packages/cli/src/chat/session-store-v2.ts:11-14`. A compaction that is stopped, returns an empty summary or races another change folds nothing: `packages/cli/src/chat/slash-command-composition.ts:1683-1776`.
 
 </details>
 
@@ -200,10 +200,10 @@ Title matching: `packages/cli/src/chat-command.ts:587-597`. Quarantine and index
 > **Limits.**
 > - `/rewind` removes turns from the conversation, not their effects: use `/undo` to revert the agent's last file edit.
 > - Turn numbers restart at 1 in a resumed process; the session id and the restored turn count identify the session.
+> - `/undo` and `/redo` cover only edits made in the current process. After `--continue`, `--session` or `/resume`, earlier edits stay on disk and `/undo` says they are not tracked, in the TUI and in `--no-tui` line mode; use `/diff` to see them.
 > - With `--no-auto-compact` or a saved `/compact --auto off`, line mode prints no forecast, no 90% prompt and no `autoCompaction` JSON line; run `/compact` yourself.
 > - For a preview without a summary call, run `/compact --dry-run` in either interactive surface.
 > - Project instruction files over the caps (8,000 characters each, or 24,000 together, by default) are cut.
-> - `omega chat --help` gives the session store's base name, `.omega/chat-sessions.json`; the records are in `.omega/chat-sessions.v2/` beside it.
 
 ## Project memory blocks
 

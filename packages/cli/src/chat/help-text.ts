@@ -49,7 +49,7 @@ export function chatHelpText(): string {
     ...helpOption("--project <id>", "Project id for memory (default: the folder's name). Alias: --workspace-id."),
     ...helpOption("--user <id>", "User for memory and saved sessions in this project. Alias: --user-id."),
     ...helpOption("--memory-store <p>", "Memory store file (default: <workspace>/.omega/chat-memory.json)."), ...helpOption("--no-memory-blocks", "Send no project memory block to the model."),
-    ...helpOption("--session-store <p>", "Transcript store file (default: <workspace>/.omega/chat-sessions.json)."),
+    ...helpOption("--session-store <p>", "Transcripts (default .omega/chat-sessions.json; records: chat-sessions.v2/)."),
     ...helpOption("--mcp <name>", "Select a configured MCP server by name for this chat session."),
     ...helpOption("--no-learning", "Save no conventions from this session (alias: --learning off)."),
     ...helpOption("--no-learned-skills", "Load no stored skill or runbook this session: no index or load_skill tool."),

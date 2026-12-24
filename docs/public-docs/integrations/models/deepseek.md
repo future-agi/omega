@@ -32,7 +32,7 @@ Run agents on DeepSeek's models by writing `deepseek:<model>` as the agent's mod
 | Reasoning effort, extra headers | partial | Through `chatCompletionsModel`, not the prefix |
 | Content-filter stops | yes | Reported as `result.decline` |
 | Structured output | partial | The schema goes into the instructions and `runJson` checks the reply; no JSON mode is requested ([Structured output](../../components/structured-output.md#what-the-model-sees)) |
-| Reasoning text | no | The answer is `content` only. For DeepSeek's reasoner model a reply's `reasoning_content` is dropped; for other DeepSeek models it goes back as received on the assistant tool-call message (`replayReasoningContent: false` stops that) |
+| Reasoning text | no | The answer is `content` only. For DeepSeek's reasoner model a reply's `reasoning_content` is dropped; for other DeepSeek models it goes back as received on the assistant tool-call message (`replayReasoningContent: false` stops that). A stream yields it as `model.stream.reasoning` events |
 | Built-in price | no | A spend budget needs your price for the model |
 
 - **Model id:** `deepseek:<model>`, for example `deepseek:deepseek-flash`. Everything after the first colon is sent to DeepSeek as the model name.
@@ -270,7 +270,7 @@ The test checks the `Authorization` header of each request: the vault key over t
 
 <details><summary>Source</summary>
 
-The options and where the key is read: `packages/core/src/models.ts:6975-7071`, `packages/core/src/models.ts:6945-6955`, `packages/core/src/models.ts:7199-7200`. Only `runAgent` builds a provider from the model string: `packages/core/src/framework.ts:2991-2995`. The provider keeps the `fetch` it was built with: `packages/core/src/models.ts:1141-1158`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10182-10228`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
+The options and where the key is read: `packages/core/src/models.ts:6975-7071`, `packages/core/src/models.ts:6945-6955`, `packages/core/src/models.ts:7199-7200`. Only `runAgent` builds a provider from the model string: `packages/core/src/framework.ts:2991-2995`. The provider keeps the `fetch` it was built with: `packages/core/src/models.ts:1141-1158`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10196-10242`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
 
 </details>
 

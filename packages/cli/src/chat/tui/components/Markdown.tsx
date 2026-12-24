@@ -1,9 +1,11 @@
-import { Box, Text, useStdout } from "ink";
+import { Box, Text, Transform, useStdout } from "ink";
 import { memo, type ReactNode } from "react";
 import type { WithTheme } from "../types.js";
-import { parseTableAt, renderTableLines, fenceBareJson, unwrapMarkdownFence, tintCodeLine, parseFenceOpen, isMatchingFenceClose, type TintKind, type TableSegmentKind, diffLineKind, type DiffLineKind, annotateDiffLines, parseListItem, isThematicBreak, sanitizeLinkUrl, osc8Link } from "../markdown-format.js";
+import { parseTableAt, renderTableLines, fenceBareJson, unwrapMarkdownFence, tintCodeLine, parseFenceOpen, isMatchingFenceClose, type TintKind, type TableSegmentKind, diffLineKind, type DiffLineKind, annotateDiffLines, parseListItem, isThematicBreak, sanitizeLinkUrl, osc8Link, resolveLinkReferences, parseQuote, stripFenceIndent, trimWrapLead } from "../markdown-format.js";
+import { parseInline } from "../inline-markdown.js";
 import { guessLanguage, highlightLines, type SyntaxKind, type SyntaxToken } from "../syntax-highlight.js";
 import { splitInlineMath, parseBlockMathAt, hasInlineMath } from "../math-format.js";
+import { expandTabs } from "../tab-expand.js";
 
 export interface MarkdownProps extends WithTheme {
   /** Markdown source. Rendered pragmatically: headings, bold/italic/code, fenced blocks, lists, quotes. */
@@ -12,71 +14,47 @@ export interface MarkdownProps extends WithTheme {
   readonly columns?: number;
 }
 
-// Inline tokens, in priority order. Alternation is leftmost-first, so longer
-// markers (`**`) must precede their shorter prefixes (`*`). Each alternative
-// owns one capture group; the renderer dispatches on which group matched.
-//   1/2 link  [text](url)
-//   3  code   `code`
-//   4  bold   **bold**
-//   5  italic *italic*
-const INLINE_RE = /\[([^\]]+)\]\(([^)]+)\)|`([^`]+)`|\*\*([^*]+)\*\*|\*([^*]+)\*/g;
-
-/** Parse one line of inline markdown into styled <Text> fragments (link/bold/italic/code). */
+/** Render one line of inline markdown as styled <Text> fragments (emphasis, strike, code, links). */
 function renderInline(theme: WithTheme["theme"], text: string): ReactNode {
   const parts: ReactNode[] = [];
-  let last = 0;
-
-  for (const m of text.matchAll(INLINE_RE)) {
-    const i = m.index ?? 0;
-    if (i > last) {
-      parts.push(<Text key={parts.length}>{text.slice(last, i)}</Text>);
-    }
-
-    if (m[1] !== undefined && m[2] !== undefined) {
+  for (const span of parseInline(text)) {
+    const style = {
+      ...(span.bold ? { bold: true } : {}),
+      ...(span.italic ? { italic: true } : {}),
+      ...(span.strike ? { strikethrough: true } : {})
+    };
+    if (span.link !== undefined) {
       // Link: underlined accent label; http/https labels also carry an OSC-8 hyperlink (clickable
       // in supporting terminals — the sequence is zero-width elsewhere). The bare URL stays as a
       // muted suffix when it isn't already the label, so non-supporting terminals lose nothing.
-      const label = m[1];
-      const url = m[2];
+      const url = span.link.url;
       const safeUrl = sanitizeLinkUrl(url);
       parts.push(
-        <Text key={parts.length} color={theme.accent} underline>
-          {safeUrl !== null ? osc8Link(label, safeUrl) : label}
+        <Text key={parts.length} color={theme.accent} underline {...style}>
+          {safeUrl !== null ? osc8Link(span.text, safeUrl) : span.text}
         </Text>
       );
-      if (url !== label) {
+      if (url !== span.text) {
         parts.push(
           <Text key={parts.length} color={theme.muted}>
             {` (${url})`}
           </Text>
         );
       }
-    } else if (m[3] !== undefined) {
+    } else if (span.code) {
       // Inline code is verbatim — a distinct color, never re-parsed.
       parts.push(
-        <Text key={parts.length} color={theme.accentBright}>
-          {m[3]}
+        <Text key={parts.length} color={theme.accentBright} {...style}>
+          {span.text}
         </Text>
       );
-    } else if (m[4] !== undefined) {
+    } else {
       parts.push(
-        <Text key={parts.length} bold>
-          {m[4]}
-        </Text>
-      );
-    } else if (m[5] !== undefined) {
-      parts.push(
-        <Text key={parts.length} italic>
-          {m[5]}
+        <Text key={parts.length} {...style}>
+          {span.text}
         </Text>
       );
     }
-
-    last = i + m[0].length;
-  }
-
-  if (last < text.length) {
-    parts.push(<Text key={parts.length}>{text.slice(last)}</Text>);
   }
 
   // Empty input still needs a child so the row isn't collapsed.
@@ -103,6 +81,15 @@ function renderInlineMath(theme: WithTheme["theme"], text: string): ReactNode {
     )
   );
   return parts;
+}
+
+/** Wrapped prose whose continuation rows don't start with the space the row broke at. */
+function ProseText({ children, ...props }: { readonly children: ReactNode; readonly color?: string; readonly bold?: boolean }) {
+  return (
+    <Transform transform={trimWrapLead}>
+      <Text wrap="wrap" {...props}>{children}</Text>
+    </Transform>
+  );
 }
 
 /** Theme styling for a token-level syntax kind (W4-05). Every color is a theme role, so `plain`/NO_COLOR
@@ -162,7 +149,7 @@ function DiffLine({ theme, line, gutterWidth }: WithTheme & { readonly line: { t
   const num = (n: number | undefined): string => (n === undefined ? "" : String(n)).padStart(gutterWidth);
   // Header/hunk/meta rows span the gutter (no numbers); content rows show old/new with a crisp separator.
   const isContent = line.kind === "add" || line.kind === "del" || line.kind === "context";
-  const gutter = isContent
+  const gutter = gutterWidth === 0 ? "" : isContent
     ? `${num(line.oldNo)} ${num(line.newNo)} │ `
     : `${" ".repeat(gutterWidth)} ${" ".repeat(gutterWidth)} │ `;
   const hasSign = (line.kind === "add" || line.kind === "del") && line.text.length > 0;
@@ -182,7 +169,6 @@ function DiffLine({ theme, line, gutterWidth }: WithTheme & { readonly line: { t
 }
 
 const HEADING_RE = /^\s{0,3}(#{1,6})\s+(.*)$/;
-const QUOTE_RE = /^\s*>\s?(.*)$/;
 const BOX_DRAWING_RE = /[─-▟]/u;
 
 /**
@@ -200,7 +186,8 @@ export const Markdown = memo(function Markdown({ theme, text, columns }: Markdow
   const cols = Math.max(20, columns ?? stdout?.columns ?? 80);
   const blockWidth = Math.max(24, cols - 2);
   // W2-14: a whole-message ```md wrapper renders as markdown, not one giant code block.
-  const lines = unwrapMarkdownFence(fenceBareJson(text)).split("\n");
+  // Tabs are expanded up front: Ink measures a raw tab as 0 cells, so it would break borders and tables.
+  const lines = resolveLinkReferences(expandTabs(unwrapMarkdownFence(fenceBareJson(text))).split("\n"));
   const rows: ReactNode[] = [];
   let i = 0;
 
@@ -214,7 +201,7 @@ export const Markdown = memo(function Markdown({ theme, text, columns }: Markdow
       const body: string[] = [];
       i += 1;
       while (i < lines.length && !isMatchingFenceClose(lines[i] ?? "", fenceOpen)) {
-        body.push(lines[i] ?? "");
+        body.push(stripFenceIndent(lines[i] ?? "", fenceOpen.indent));
         i += 1;
       }
       // Consume the closing fence if present.
@@ -232,7 +219,8 @@ export const Markdown = memo(function Markdown({ theme, text, columns }: Markdow
           borderStyle="round"
           borderColor={theme.border}
           paddingX={1}
-          width={blockWidth}
+          marginLeft={fenceOpen.indent}
+          width={Math.max(8, blockWidth - fenceOpen.indent)}
         >
           {lang ? (
             <Text color={theme.dim} dimColor>
@@ -244,7 +232,9 @@ export const Markdown = memo(function Markdown({ theme, text, columns }: Markdow
               (() => {
                 const annotated = annotateDiffLines(body);
                 const maxNo = annotated.reduce((m, a) => Math.max(m, a.oldNo ?? 0, a.newNo ?? 0), 0);
-                const gutterWidth = Math.max(2, String(maxNo).length);
+                // No @@ hunk means no known line numbers: drop the gutter.
+                const numbered = annotated.some((a) => a.oldNo !== undefined || a.newNo !== undefined);
+                const gutterWidth = numbered ? Math.max(2, String(maxNo).length) : 0;
                 return annotated.map((a, j) => <DiffLine key={j} theme={theme} line={a} gutterWidth={gutterWidth} />);
               })()
             ) : (
@@ -331,22 +321,22 @@ export const Markdown = memo(function Markdown({ theme, text, columns }: Markdow
     const heading = line.match(HEADING_RE);
     if (heading) {
       rows.push(
-        <Text key={`row-${rows.length}`} bold color={theme.accent} wrap="wrap">
+        <ProseText key={`row-${rows.length}`} bold color={theme.accent}>
           {renderInlineMath(theme, heading[2] ?? "")}
-        </Text>
+        </ProseText>
       );
       i += 1;
       continue;
     }
 
     // ── Blockquote ─────────────────────────────────────────────────────
-    const quote = line.match(QUOTE_RE);
+    const quote = parseQuote(line);
     if (quote) {
       rows.push(
-        <Text key={`row-${rows.length}`} color={theme.muted} wrap="wrap">
-          <Text color={theme.muted}>{"│ "}</Text>
-          {renderInlineMath(theme, quote[1] ?? "")}
-        </Text>
+        <ProseText key={`row-${rows.length}`} color={theme.muted}>
+          <Text color={theme.muted}>{"│ ".repeat(quote.depth)}</Text>
+          {renderInlineMath(theme, quote.text)}
+        </ProseText>
       );
       i += 1;
       continue;
@@ -382,9 +372,9 @@ export const Markdown = memo(function Markdown({ theme, text, columns }: Markdow
           <Box flexShrink={0}>
             <Text color={done ? theme.dim : theme.accent}>{item.marker}</Text>
           </Box>
-          <Text wrap="wrap" {...(done ? { color: theme.dim } : {})}>
+          <ProseText {...(done ? { color: theme.dim } : {})}>
             {renderInline(theme, item.text)}
-          </Text>
+          </ProseText>
         </Box>
       );
       i += 1;
@@ -393,9 +383,9 @@ export const Markdown = memo(function Markdown({ theme, text, columns }: Markdow
 
     // ── Paragraph ──────────────────────────────────────────────────────
     rows.push(
-      <Text key={`row-${rows.length}`} color={theme.text} wrap="wrap">
+      <ProseText key={`row-${rows.length}`} color={theme.text}>
         {renderInlineMath(theme, line)}
-      </Text>
+      </ProseText>
     );
     i += 1;
   }

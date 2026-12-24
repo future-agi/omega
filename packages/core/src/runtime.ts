@@ -106,7 +106,7 @@ import { resolveSubagentModel, type SubagentModelPolicy, type SubagentModelSelec
 import { takeSubagentChildScope } from "./subagent-model-scope.js";
 import type { OmegaSpeechProvider } from "./speech.js";
 import { planAudioPartTranscription, type OmegaAudioPartTranscription } from "./speech-audio-parts.js";
-import { projectSemanticGoal } from "./semantic-goal.js";
+import { projectSemanticGoal } from "./semantic-goal.js"; import { runInputMemoryText } from "./run-input-memory-text.js";
 import { createRuntimeStreamHold, runtimeHasOutputCheck } from "./runtime-stream-hold.js";
 import { adversarialVerificationEvidence } from "./runtime-adversarial-evidence.js";
 import {
@@ -3965,11 +3965,11 @@ export class OmegaRuntime {
           : [...pendingToolTurn.messages.slice(0, -1)];
         throwIfRuntimeAborted(runSignal); if (this.screenUntrustedToolResults && pendingToolTurn === undefined) noteRunInjectionFromMessages(context, messages); // a flagged result in the caller's history taints the run
         const latestUserContent = [...messages].reverse().find((message) => message.role === "user")?.content; rememberConversationUserTurns(messages, pendingToolTurn === undefined);
-        const semanticGoal = projectSemanticGoal(latestUserContent ?? input.input);
+        const semanticGoal = projectSemanticGoal(latestUserContent ?? input.input); const storedUserTurn = runInputMemoryText(input, latestUserContent) ?? semanticGoal; // the automatic user write stores RunInput.memoryText when the turn holds it
         const pendingAssistant = pendingToolTurn?.messages.at(-1);
         const pendingResponse: ModelResponse | undefined = pendingAssistant === undefined
           ? undefined : { content: pendingAssistant.content, toolCalls: [...pendingAssistant.toolCalls!] };
-        return { initial, messages, semanticGoal, pendingResponse };
+        return { initial, messages, semanticGoal, storedUserTurn, pendingResponse };
       };
       const originalInitialInput = earlyRecall ? undefined : await prepareInitialInput();
       if (earlyRecall) throwIfRuntimeAborted(runSignal);
@@ -4171,7 +4171,7 @@ export class OmegaRuntime {
         }
       });
       const prepared = originalInitialInput ?? await prepareInitialInput(recallMemory);
-      const { messages, semanticGoal, pendingResponse } = prepared;
+      const { messages, semanticGoal, storedUserTurn, pendingResponse } = prepared;
       let initial = prepared.initial, blockEditScreened = false;
       // The run started right after the user answered the agent's question proposing a specific action (the rule is on
       // `actionFollowThroughProposal`); undefined otherwise. The send-back below also needs that action to be a mutating tool offered in the turn.
@@ -10118,7 +10118,7 @@ export class OmegaRuntime {
           ...(ownField(runScope, "userId") !== undefined ? { ownerId: ownField(runScope, "userId")! } : {}),
           ...(ownField(runScope, "orgId") !== undefined ? { orgId: ownField(runScope, "orgId")! } : {}),
           ...(ownField(runScope, "workspaceId") !== undefined ? { workspaceId: ownField(runScope, "workspaceId")! } : {}),
-          content: semanticGoal,
+          content: storedUserTurn,
           tags: agent.memory.tags ?? ["conversation"],
           importance: 0.3,
           metadata: { runId, ...(automaticSessionBound ? {} : { sessionId, omegaAutomaticWrite: true }), ...automaticTurnRole("user"), ...(sourceTimestamps && inputAcceptedAtMs !== undefined ? { source: { timestamp: new Date(inputAcceptedAtMs).toISOString() } } : {}) }
@@ -12444,7 +12444,7 @@ function inputTraceSnapshot(value: unknown, ancestors = new Set<object>()): unkn
  * getter supplies them; spreading alone loses the conversation and metadata for multipart input.
  */
 function guardedRunInput(input: RunInput, scope: RunScope, fields: {
-  [K in Exclude<keyof RunInput, keyof RunScope | "currentDate" | "recallText">]: RunInput[K] // currentDate and recallText are ordinary own fields: the extension copy below carries them
+  [K in Exclude<keyof RunInput, keyof RunScope | "currentDate" | "recallText" | "memoryText">]: RunInput[K] // currentDate, recallText and memoryText are ordinary own fields: the extension copy below carries them
 }): RunInput {
   const copy: Record<PropertyKey, unknown> = {}; // Public sandbox factories receive an ordinary object.
   for (const [key, value] of Object.entries(scope)) setOwn(copy, key, value);
@@ -13338,8 +13338,13 @@ async function recordConversationFactScreen(trace: TraceSink, traceId: string, r
 import { isUserTurn } from "./context-dropped-digest.js";
 import { isPinnedSummaryMessage } from "./context-budget.js";
 
-/** The user's own turns of a multi-turn run, keyed by the run's transcript array. */
-const conversationUserTurnsByTranscript = new WeakMap<readonly Message[], readonly Message[]>();
+/** The user's own turns of a multi-turn run, the run's current turn last when it has one, keyed by the run's transcript array. */
+interface ConversationUserTurns {
+  readonly turns: readonly Message[];
+  /** The run's own input, when it is one of the user's turns (the last of `turns`). */
+  readonly current: Message | undefined;
+}
+const conversationUserTurnsByTranscript = new WeakMap<readonly Message[], ConversationUserTurns>();
 
 /**
  * Records the user's own turns of a multi-turn run from its starting transcript `[system, ...history,
@@ -13363,6 +13368,7 @@ function conversationTurnText(content: Message["content"]): string {
 
 function rememberConversationUserTurns(messages: readonly Message[], startingTranscript: boolean): void {
   let turns: Message[];
+  let current: Message | undefined;
   if (startingTranscript) {
     const last = messages.at(-1);
     const lastIsTurn = last !== undefined && isConversationTurn(last);
@@ -13371,60 +13377,78 @@ function rememberConversationUserTurns(messages: readonly Message[], startingTra
       isConversationTurn(message) && (currentText.length === 0 || conversationTurnText(message.content) !== currentText)
     );
     turns = lastIsTurn ? [...prior, last] : prior;
+    current = lastIsTurn ? last : undefined;
   } else {
     turns = messages.slice(1).filter(isConversationTurn);
+    current = turns.at(-1);
   }
   if (turns.length < 2) return;
-  conversationUserTurnsByTranscript.set(messages, turns);
+  conversationUserTurnsByTranscript.set(messages, { turns, current });
 }
 
 /**
- * The context manager's goal anchor for a multi-turn run: the conversation's first request, projected
- * like the run's own goal, so a short follow-up ("Yes, proceed") does not replace the task the
- * conversation is about. Undefined for a single-shot run, which keeps its own input as the goal.
+ * The goal anchor of a multi-turn run, for the context manager, the fresh-start brief and the contract
+ * verifier: the run's current turn as the goal, then the conversation's first request as context. A
+ * fresh start works on what the user asks now, and a short follow-up ("Yes, proceed") keeps the task it
+ * refers to. The first request alone when the current turn has no text. Undefined for a single-shot run,
+ * which keeps its own input as the goal.
  */
 function conversationAnchorGoal(messages: readonly Message[]): string | undefined {
-  const first = conversationUserTurnsByTranscript.get(messages)?.[0];
-  if (first === undefined) return undefined;
-  const text = conversationTurnText(first.content);
-  return text.trim().length === 0 ? undefined : projectSemanticGoal(text);
+  const recorded = conversationUserTurnsByTranscript.get(messages);
+  if (recorded === undefined) return undefined;
+  const first = conversationTurnText(recorded.turns[0]!.content);
+  const current = recorded.current === undefined ? "" : conversationTurnText(recorded.current.content);
+  const hasFirst = first.trim().length > 0;
+  if (current.trim().length === 0) return hasFirst ? projectSemanticGoal(first) : undefined;
+  const goal = projectSemanticGoal(current);
+  if (!hasFirst || recorded.current === recorded.turns[0]) return goal;
+  return `${goal}\n${CONVERSATION_CONTEXT_PREFIX}${projectSemanticGoal(first)}`;
 }
+
+/** Marks the first request in a multi-turn goal anchor as context for the current turn above it. */
+const CONVERSATION_CONTEXT_PREFIX = "[CONVERSATION CONTEXT] This conversation began with the request: ";
 
 const MAX_FRESH_START_CONVERSATION_CHARS = 32_000;
 const MIN_CLIPPED_TURN_CHARS = 64;
 
+/** `text` whole when it fits in `budget`, else clipped head and tail; undefined when too little room is left. */
+function fitConversationTurn(text: string, budget: number): string | undefined {
+  if (text.length <= budget) return text;
+  if (budget < MIN_CLIPPED_TURN_CHARS) return undefined;
+  const clipped = projectSemanticGoal(text, budget);
+  return clipped.trim().length > 0 ? clipped : undefined;
+}
+
 /**
  * What a fresh start keeps of a multi-turn conversation before the brief: the user turns of the
  * history and the run's own input, text only and in order, bounded to 32,000 characters total.
- * The first turn is kept first; older subsequent turns drop first; a single oversized turn clips
- * head and tail via projectSemanticGoal. Empty for a single-shot run.
+ * The last turn (the current request) is kept first, then the first turn, then the turns between,
+ * newest first; an oversized turn clips head and tail via projectSemanticGoal. Empty for a
+ * single-shot run.
  */
 function freshStartConversationTurns(messages: readonly Message[]): Message[] {
-  const texts = (conversationUserTurnsByTranscript.get(messages) ?? [])
+  const texts = (conversationUserTurnsByTranscript.get(messages)?.turns ?? [])
     .map(({ content }) => conversationTurnText(content))
     .filter((text) => text.trim().length > 0);
   if (texts.length === 0) return [];
-  const firstRaw = texts[0]!;
-  const first = firstRaw.length <= MAX_FRESH_START_CONVERSATION_CHARS
-    ? firstRaw
-    : projectSemanticGoal(firstRaw, MAX_FRESH_START_CONVERSATION_CHARS);
-  let remaining = MAX_FRESH_START_CONVERSATION_CHARS - first.length;
-  const tail: string[] = [];
-  for (let index = texts.length - 1; index >= 1 && remaining > 0; index -= 1) {
-    const text = texts[index]!;
-    if (text.length <= remaining) {
-      tail.push(text);
-      remaining -= text.length;
-    } else if (tail.length === 0 && remaining >= MIN_CLIPPED_TURN_CHARS) {
-      const clipped = projectSemanticGoal(text, remaining);
-      if (clipped.trim().length > 0) tail.push(clipped);
-      break;
-    } else {
-      break;
-    }
+  const last = fitConversationTurn(texts.at(-1)!, MAX_FRESH_START_CONVERSATION_CHARS);
+  if (last === undefined) return [];
+  if (texts.length === 1) return [{ role: "user", content: last }];
+  let remaining = MAX_FRESH_START_CONVERSATION_CHARS - last.length;
+  const first = fitConversationTurn(texts[0]!, remaining);
+  if (first !== undefined) remaining -= first.length;
+  const middle: string[] = [];
+  for (let index = texts.length - 2; index >= 1; index -= 1) {
+    const whole = texts[index]!;
+    if (whole.length > remaining && middle.length > 0) break;
+    const text = fitConversationTurn(whole, remaining);
+    if (text === undefined) break;
+    middle.push(text);
+    remaining -= text.length;
+    if (text !== whole) break;
   }
-  tail.reverse();
-  return [first, ...tail].map((content) => ({ role: "user" as const, content }));
+  middle.reverse();
+  return [...(first === undefined ? [] : [first]), ...middle, last].map((content) => ({ role: "user" as const, content }));
 }
 
 function freshStartReseedMessages(messages: readonly Message[], freshStartMessages: readonly Message[]): Message[] {

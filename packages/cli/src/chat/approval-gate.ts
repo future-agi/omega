@@ -1,6 +1,7 @@
 import {
   builtInToolCallName, builtInToolIdentity, classifyHardenedCommandRisk, classifyOmegaCommandRisk, hasPipedCodeReadingInterpreter, isCodeReadingStdinProgram,
   planTerminalExecCommand,
+  sandboxHomeShorthandRefusal,
   shellCommandWritesFiles,
   stripQuotedDataHeredocBodies,
   terminalExecArgumentsNeedShell,
@@ -32,9 +33,9 @@ import { computeLineDiff, editDiffFullyShown, renderEditDiffCard } from "./edit-
 // The network half of a REDUCED directory is the rule `omega web` and `omega code-worker` share: a tool that
 // declares `openWorld` or a network permission is sent to this gate, which asks ({@link reducedDirectoryNetworkCall}).
 import { firstApprovalRequirement, reducedNetworkApprovalRequirement, toolReachesNetwork } from "./unattended-trust-gate.js";
-import { assessWebFetchEgress, isWebFetchToolName, webFetchEgressApprovalRequirement } from "./web-fetch-egress-gate.js";
+import { assessWebFetchEgress, extractWebFetchTargets, isWebFetchToolName, webFetchEgressApprovalRequirement, webFetchTargetRefusal } from "./web-fetch-egress-gate.js";
 import { matchApprovalRule, type ApprovalRule } from "./approval-rules.js";
-import { APPROVAL_PREVIEW_MAX_LINES, editApprovalPreview, writeApprovalPreviewWithCount } from "./approval-edit-preview.js";
+import { APPROVAL_PREVIEW_MAX_LINES, editApprovalPreview, isUnreviewableApprovalPreview, writeApprovalPreviewWithCount } from "./approval-edit-preview.js";
 import { isTaskTreeOrchestrationRequest, taskTreeOrchestrationSummary } from "./approval-orchestration.js";
 import { buildOrchestrationScriptCard, escapeOrchestrationAgentId, orchestrationScriptApprovalFactor, renderOrchestrationScriptCard } from "./orchestration-script-card.js";
 import { loadOrchestrationScriptParser, orchestrationNetworkScanError, scanOrchestrationScript } from "./orchestration-script-scan.js";
@@ -43,8 +44,11 @@ import {
   recordOrchestrationScriptApproval, type OrchestrationApprovalContext
 } from "./orchestration-script-approval.js";
 import { ORCHESTRATION_RUN_NOT_FOUND, ORCHESTRATION_RUN_NOT_FOUND_NEXT_STEP, orchestrationJournalPath } from "./orchestration-script-journal.js";
-import { CHAT_SUBAGENTS, type ChatSubAgentDescriptor } from "./subagents.js";
+import { CHAT_SUBAGENTS, type ChatSubAgentDescriptor } from "./subagents.js"; import { currentApprovalOwner, withApprovalOwnerSignal } from "./approval-owner-scope.js";
 import { describeApprovalFactor } from "./approval-risk-gloss.js";
+import { askingForToolCall } from "./approval-call-scope.js";
+import { holdApprovedFileEdit, releaseApprovedFileEdit } from "./approval-file-edit-pin.js";
+import { fileMoveOverwriteDetail, fileMoveOverwriteTarget, holdFileMoveUndo, planFileMoveOverwrite, type FileMoveOverwritePlan } from "./approval-file-move.js";
 import { writeTargetInsideWorkspace } from "./approval-write-scope.js"; import { approvalToolSource, approvalToolSourceLabel, toolHintsCount, vouchedReadOnly } from "./approval-tool-source.js"; import { ownField, regExpTest } from "../own-fields.js";
 import { approvalDeclineMetadata, approvalDeclineReason, ORCHESTRATION_SCRIPT_DENIED_NEXT_STEP, sandboxPolicyRefusalReason } from "./approval-decline-copy.js";
 import { declineElicitation, cancelElicitation, type ElicitationRequest, type ElicitationResult } from "./elicitation.js";
@@ -64,6 +68,9 @@ import {
   writeOut
 } from "./utils.js";
 
+/** Omega's own file tools whose `path` / `from` / `to` the sandbox resolves inside the workspace. */
+const OWN_FILE_PATH_TOOLS: ReadonlySet<string> = new Set(["file_write", "edit_file", "file_delete", "file_move"]);
+
 /**
  * X5 file_write diff-review (02-ux-spec §5.1). Interactive: render a diff card (current vs proposed)
  * and ask apply/reject — a decline returns a blocked result (no write), fail-closed. Non-interactive:
@@ -74,7 +81,8 @@ async function approveFileWrite(
   io: ChatCommandIo,
   isTty: boolean,
   sandbox: LocalSandbox,
-  json: boolean
+  json: boolean,
+  onShown?: (shown: string | null) => void
 ): Promise<ToolApprovalDecision> {
   const pathArg = stringField(request.arguments, "path") ?? "";
   // Diff-review is the interactive (TTY) affordance. Headless writes are not allowed to silently land:
@@ -113,6 +121,7 @@ async function approveFileWrite(
   } catch {
     isNew = true; // a new file (or unreadable) → treat as all-added
   }
+  onShown?.(isNew ? null : current);
   const diff = computeLineDiff(current, proposed);
   const renderDiff = (origin?: string) => {
     if (!json) {
@@ -134,6 +143,7 @@ async function approveFileWrite(
       // Once, "allow edits this session" (X07: the card's switch to auto-edit) or deny, like `approveFileEdit`:
       // the two edit-style cards look the same and must offer the same choices.
       const preview = writeApprovalPreviewWithCount(pathArg, isNew ? undefined : current, proposed, Number.POSITIVE_INFINITY);
+      const detail = preview.text;
       ({ approved, cause } = await confirmOutcome(io, {
         command: `write ${pathArg}`,
         ...(hasHiddenApprovalText([request.toolName, request.arguments, current]) ? { hasHiddenControlCharacters: true } : {}),
@@ -142,11 +152,15 @@ async function approveFileWrite(
         factor: "file_edit",
         kind: "file_edit",
         tool: String(request.toolName),
-        detail: preview.text,
+        detail,
         grants: ["session"],
         // The TUI opens an edit card on "once" only when this is true (approval-default-tier.ts).
         ...editWorkspaceScope(sandbox, pathArg)
       }));
+      // A change too large to show was never reviewed, whatever the surface answered.
+      if (approved && isUnreviewableApprovalPreview(detail)) {
+        return { approved: false, reason: FILE_WRITE_UNREVIEWABLE_REASON(pathArg), reviewerId: CHAT_CONFIRM_REVIEWER };
+      }
     } else {
       approved = await confirmOnLine(io, { command: `write ${pathArg}`, risk: "high", factor: "file_edit" },
         (_request, origin) => renderDiff(origin),
@@ -195,6 +209,8 @@ function editWorkspaceScope(sandbox: LocalSandbox, pathArg: string): { readonly 
  */
 const FILE_WRITE_DECLINED_REASON = (pathArg: string): string =>
   `Declined: the operator did not confirm the write to ${pathArg || "(unknown path)"}.`;
+const FILE_WRITE_UNREVIEWABLE_REASON = (pathArg: string): string =>
+  `Declined: the write to ${pathArg || "(unknown path)"} is too large to show for review.`;
 
 /**
  * F4 — `edit_file` is reviewed as the CHANGE it makes. It used to fall through to the generic tool gate,
@@ -210,7 +226,8 @@ async function approveFileEdit(
   request: ToolApprovalRequest,
   io: ChatCommandIo,
   isTty: boolean,
-  sandbox: LocalSandbox
+  sandbox: LocalSandbox,
+  onShown?: (shown: string | null) => void
 ): Promise<ToolApprovalDecision> {
   const pathArg = stringField(request.arguments, "path") ?? "";
   let current: string | undefined;
@@ -219,6 +236,7 @@ async function approveFileEdit(
   } catch {
     current = undefined;
   }
+  onShown?.(current ?? null);
   const { approved, cause } = await requestChatConfirmationOutcome(ioWithSandboxScope(io, sandbox), isTty, {
     command: `edit ${pathArg || "(unknown path)"}`,
     ...(hasHiddenApprovalText([request.toolName, request.arguments, current]) ? { hasHiddenControlCharacters: true } : {}),
@@ -593,7 +611,7 @@ function makeChatApproveToolBase(
   sandbox: LocalSandbox,
   json: boolean,
   foregroundPrefixes: () => readonly string[],
-  recordForegroundEdit?: (path: string, before: string | null, after: string) => void,
+  recordForegroundEdit?: (path: string, before: string | null, after: string | null) => void,
   addForegroundPrefix?: (prefix: string) => void,
   permissionMode?: () => ChatPermissionMode,
   /**
@@ -638,9 +656,11 @@ function makeChatApproveToolBase(
   // Per-session allowlist of public hosts the operator approved for clean `web_fetch` / `web_fetch_many` calls.
   const sessionAllowedFetchHosts = new Set<string>(), sessionApprovedNonShellCommands = new Set<string>();
   return async function approveTool(request: ToolApprovalRequest, context?: OrchestrationApprovalContext): Promise<ToolApprovalDecision> {
+    // A reused call id must not inherit an earlier call's held edit; the branches below hold afresh.
+    releaseApprovedFileEdit(request.callId);
     const lane = currentLaneApprovalScope();
     const surfaceIo = lane?.io ?? foregroundIo;
-    const signal = surfaceIo.getControlPromptSignal?.();
+    const signal = withApprovalOwnerSignal(surfaceIo.getControlPromptSignal?.());
     const io = { ...surfaceIo, getControlPromptSignal: () => signal };
     const surfaceIsTty = lane?.isTty ?? foregroundIsTty;
     const isTty = surfaceIsTty && (!json || io.confirm !== undefined);
@@ -688,6 +708,14 @@ function makeChatApproveToolBase(
         reviewerId: CHAT_CONFIRM_REVIEWER,
         metadata: { posture: "plan" }
       };
+    }
+    // The sandbox refuses a `~` path whatever the answer (it is never expanded), so no card asks about it.
+    const homeShorthand = OWN_FILE_PATH_TOOLS.has(builtIn)
+      ? ["path", "from", "to"].map((field) => stringField(request.arguments, field)).flatMap((value) => value === undefined ? [] : [sandboxHomeShorthandRefusal(value)]).find((refusal) => refusal !== undefined)
+      : undefined;
+    if (homeShorthand !== undefined) {
+      // Not a person declining this file: the marker keeps the path out of the declined-write ledger.
+      return { approved: false, reason: homeShorthand, metadata: { posture: "sandbox-path" } };
     }
     if (mode === "full-access") {
       // `rm` under kernel confinement is ASKED EVERY TIME — here too (it was refused in every mode; "ask" must not run it unasked).
@@ -748,7 +776,10 @@ function makeChatApproveToolBase(
       let approved: boolean;
       let cause: ChatConfirmDeclineCause | undefined;
       const resumeActivity = pauseChatActivity(io);
-      const confirmRequest: ChatConfirmRequest = { command: `delete ${pathArg}`, risk: "high", factor: "file_delete", grants: [] };
+      const recursive = ownField(request.arguments, "recursive") === true;
+      const confirmRequest: ChatConfirmRequest = recursive
+        ? { command: `delete ${pathArg} and everything under it`, risk: "high", factor: "file_delete_recursive", grants: [] }
+        : { command: `delete ${pathArg}`, risk: "high", factor: "file_delete", grants: [] };
       try {
         if (io.confirm !== undefined) {
           ({ approved, cause } = await confirmOutcome(io, confirmRequest));
@@ -772,6 +803,13 @@ function makeChatApproveToolBase(
           ...approvalDeclineMetadata(cause)
         };
     }
+    // A move or copy that replaces an existing file destroys it like a delete: the card names and shows
+    // the file, offers once or deny only (no remembered grant skips it), and `/undo` gets a snapshot.
+    const moveOverwrite = builtIn === "file_move" ? fileMoveOverwriteTarget(request.arguments) : undefined;
+    const moveOverwritePlan = moveOverwrite !== undefined ? await planFileMoveOverwrite(sandbox, moveOverwrite) : undefined;
+    if (moveOverwritePlan !== undefined) {
+      return approveFileMoveOverwrite(request, io, isTty, sandbox, moveOverwritePlan, onEditApplied);
+    }
     // X5: a file_write is diff-reviewed (apply/reject) in an interactive session; non-interactively it
     // requires an explicit confirmation handler and otherwise fails closed.
     // Only OMEGA's own file tools take the two edit branches below. An imported, forged or team-written tool
@@ -794,20 +832,46 @@ function makeChatApproveToolBase(
       }
       // auto-edit mode auto-approves the write (the sandbox anti-leak still governs WHERE it can write); the
       // /undo delta is still captured via onEditApplied. Otherwise the normal diff-review/confirm path runs.
+      let shown: string | null | undefined;
       const decision = mode === "auto-edit" && !forcedAskByPolicy
         ? { approved: true, reason: "auto-edit mode: in-workspace file edit auto-approved.", reviewerId: CHAT_CONFIRM_REVIEWER }
-        : await approveFileWrite(request, io, surfaceIsTty, sandbox, json);
-      if (decision.approved && onEditApplied !== undefined && pathArg.length > 0) {
-        onEditApplied(pathArg, before, stringField(request.arguments, "content") ?? "");
+        : await approveFileWrite(request, io, surfaceIsTty, sandbox, json, (content) => { shown = content; });
+      // The write is applied only to the content the card showed, and /undo gets the content it replaced,
+      // both checked under the file's lock when the tool runs (approval-file-edit-pin.ts).
+      if (decision.approved && pathArg.length > 0) {
+        holdApprovedFileEdit(request.callId, {
+          path: pathArg,
+          read: (target) => sandbox.readFile(target),
+          ...(shown !== undefined ? { shown } : {}),
+          ...(onEditApplied !== undefined
+            ? { undo: { before, after: stringField(request.arguments, "content") ?? "", record: onEditApplied } }
+            : {})
+        });
       }
       return decision;
     }
     // F4 — `edit_file` is a file edit like `file_write`: auto-edit mode runs it (the posture promises
     // "file edits auto-approved; delete & shell still ask"), otherwise the card shows the diff.
     if (ownFileTool && builtIn === "edit_file") {
-      return mode === "auto-edit" && !forcedAskByPolicy
+      let shown: string | null | undefined;
+      const decision = mode === "auto-edit" && !forcedAskByPolicy
         ? { approved: true, reason: "auto-edit mode: in-workspace file edit auto-approved.", reviewerId: CHAT_CONFIRM_REVIEWER }
-        : approveFileEdit(request, io, isTty, sandbox);
+        : await approveFileEdit(request, io, isTty, sandbox, (content) => { shown = content; });
+      const pathArg = stringField(request.arguments, "path") ?? "";
+      // The /undo entry is recorded here too: a /plan step runs outside the turn that collects edit diffs.
+      if (decision.approved && (shown !== undefined || onEditApplied !== undefined)) {
+        const read = (target: string) => sandbox.readFile(target);
+        const before = onEditApplied === undefined || shown !== undefined
+          ? shown ?? null
+          : await read(pathArg).catch(() => null);
+        holdApprovedFileEdit(request.callId, {
+          path: pathArg,
+          read,
+          ...(shown !== undefined ? { shown } : {}),
+          ...(onEditApplied !== undefined ? { undo: { before, record: onEditApplied } } : {})
+        });
+      }
+      return decision;
     }
     // `run_orchestration_script` asks with a card that shows every byte of the script (escaped), pins its
     // sha256 and offers once or deny only. The tool carries no built-in identity, so this keys on its name and its
@@ -1173,13 +1237,17 @@ async function approveTerminalCommand(
   // mechanisms are scoped to the structured, no-shell-evaluation `terminal_exec` tool only.
   // Interpreter stdin payloads and outside-workspace path/symlink reads also withhold remembered grants
   // because prefix/exact-command matching never covers stdin contents or mutated symlinks.
-  if (honorRememberedApprovals && !hiddenInput && !stdinEscalated && !untrustedArtifactEscalated && outsidePath === undefined) {
-    const autoApprovalsAllowed = trustAllowsAutoApprovals?.() === true;
+  // Whether THIS call honours remembered grants: it gates the matching below and whether the card offers
+  // `2 session` / `3 always` (the TUI overlay matches saved rules only when `always` is offered), so no card
+  // offers a grant the gate would ignore for this call shape.
+  const callHonoursRemembered = honorRememberedApprovals && trustAllowsAutoApprovals?.() === true
+    && !hiddenInput && !stdinEscalated && !untrustedArtifactEscalated && outsidePath === undefined && unresolved === undefined;
+  if (callHonoursRemembered) {
     const approvedPrefix = canonicalArgv === undefined ? undefined
       : approvedCommandPrefixes().find((prefix) => commandMatchesApprovedPrefix(canonicalArgv, prefix));
     // A session grant, like a saved rule below, never covers a call the sandbox guard could not check in
     // advance: `/approve nice` must not let a later structured `nice sh -c <anything>` skip the card.
-    if (autoApprovalsAllowed && approvedPrefix !== undefined && unresolved === undefined) {
+    if (approvedPrefix !== undefined) {
       return {
         approved: true,
         reason: `Session approval matched '${approvedPrefix}' (risk ${level}${factor !== undefined ? `, ${factor}` : ""}).`,
@@ -1192,7 +1260,7 @@ async function approveTerminalCommand(
     // this branch, a destructive/opaque command shape refuses the skip right here (the command keeps
     // prompting even with a matching rule), the sandbox denylist/anti-leak still governs at execution time
     // (1B), and outside a trusted directory it is withheld entirely — a rule is not a free pass.
-    if (autoApprovalsAllowed && durableApprovalRules !== undefined && unresolved === undefined && !looksUnclassifiedDestructive(command) && !looksOpaqueOrEgressCapable(command)) {
+    if (durableApprovalRules !== undefined && !looksUnclassifiedDestructive(command) && !looksOpaqueOrEgressCapable(command)) {
       const rule = matchApprovalRule(durableApprovalRules(), command);
       if (rule !== undefined) {
         return {
@@ -1222,7 +1290,9 @@ async function approveTerminalCommand(
     // A confined delete, untrusted artifact execution, or shell-like call (where remembered grants are intentionally never honored)
     // is once-or-deny: never advertise `2 session` / `3 always` choices that would silently no-op (SC-003). so is a
     // command on a host that gives chat's shell no mount namespace, where session grants and saved rules are withheld.
-    ...(confinedDelete !== undefined || !honorRememberedApprovals || untrustedArtifactEscalated || shellUnconfined ? { grants: [] } : {})
+    // So is any call that withholds remembered grants (a reduced directory, stdin code, an outside-workspace path,
+    // a call the sandbox could not check in advance) or that has no session store to register into.
+    ...(confinedDelete !== undefined || !callHonoursRemembered || addApprovedCommandPrefix === undefined || shellUnconfined ? { grants: [] } : {})
   };
   const { approved, cause } = await requestChatConfirmationOutcome(ioWithSandboxScope(io, sandbox), isTty, confirmRequest);
   if (approved) {
@@ -1242,6 +1312,43 @@ async function approveTerminalCommand(
     reviewerId: CHAT_CONFIRM_REVIEWER,
     ...approvalDeclineMetadata(cause)
   };
+}
+
+async function approveFileMoveOverwrite(
+  request: ToolApprovalRequest,
+  io: ChatCommandIo,
+  isTty: boolean,
+  sandbox: LocalSandbox,
+  plan: FileMoveOverwritePlan,
+  onEditApplied?: (path: string, before: string | null, after: string | null) => void
+): Promise<ToolApprovalDecision> {
+  const { from, to, copy } = plan.target;
+  const verb = copy ? "copy" : "move";
+  const confirmRequest: ChatConfirmRequest = {
+    command: `${verb} ${from} -> ${to} (replaces existing ${to})`,
+    detail: fileMoveOverwriteDetail(plan, onEditApplied !== undefined),
+    ...(hasHiddenApprovalText([from, to, plan.destinationPreview]) ? { hasHiddenControlCharacters: true } : {}),
+    risk: "high",
+    factor: "file_move_overwrite",
+    tool: "file_move",
+    grants: []
+  };
+  const { approved, cause } = await requestChatConfirmationOutcome(ioWithSandboxScope(io, sandbox), isTty, confirmRequest);
+  if (!approved) {
+    return {
+      approved: false,
+      reason: approvalDeclineReason(`the ${verb} over ${to}`, cause, `Overwrite declined: ${to} was not replaced.`),
+      reviewerId: CHAT_CONFIRM_REVIEWER,
+      ...approvalDeclineMetadata(cause)
+    };
+  }
+  // Snapshot again now (the files may have changed while the card was open); the deltas reach
+  // `/undo` only after the move succeeds (`settleFileMoveUndo`).
+  const current = onEditApplied !== undefined ? await planFileMoveOverwrite(sandbox, plan.target) : undefined;
+  if (onEditApplied !== undefined && current?.deltas !== undefined) {
+    holdFileMoveUndo(request.callId, { plan: current, sandbox, record: onEditApplied });
+  }
+  return { approved: true, reason: `Overwrite approved: ${verb} ${from} -> ${to}.`, reviewerId: CHAT_CONFIRM_REVIEWER };
 }
 
 async function approveNonShellTool(
@@ -1264,6 +1371,17 @@ async function approveNonShellTool(
         : {})
     })
     : undefined;
+  // Omega's own fetcher refuses these targets whatever the answer, so no card offers to approve them.
+  const fetchRefusals = isOwnWebFetch && io.fetch === undefined
+    ? extractWebFetchTargets(toolName, ownField(request, "arguments")).map((target) => ({ url: target.rawUrl, refusal: webFetchTargetRefusal(target) }))
+    : [];
+  if (fetchRefusals.length > 0 && fetchRefusals.every((target) => target.refusal !== undefined)) {
+    return {
+      approved: false,
+      reason: `${toolName} not run. ${fetchRefusals.map((target) => `${target.url}: ${target.refusal}`).join(" ")} Only public http(s) URLs can be fetched.`,
+      metadata: { posture: "web-fetch-destination" }
+    };
+  }
   if (webFetchEgress !== undefined && !webFetchEgress.requiresApproval && !reducedNetwork) {
     for (const host of webFetchEgress.hosts) {
       onEgressHostRecorded?.(host, "contacted");
@@ -1304,9 +1422,15 @@ async function approveNonShellTool(
   const canonicalRuleKey = typeof ownField(baseRuleFields, "ruleKey") === "string"
     ? (ownField(baseRuleFields, "ruleKey") as string)
     : assessment.preview;
-  const rememberedNonShell = matchRememberedNonShellApproval(canonicalRuleKey, assessment.preview, effectiveLevel, effectiveFactor, webFetchEgress?.highEntropy === true, sessionApprovedNonShellCommands, durableApprovalRules);
+  // Like a command's, a tool's remembered grants (session and saved rule) hold only in a trusted directory; elsewhere
+  // they re-prompt, and the card offers once or deny only.
+  const directoryTrusted = trustAllowsAutoApprovals?.() === true;
+  const rememberedNonShell = directoryTrusted
+    ? matchRememberedNonShellApproval(canonicalRuleKey, assessment.preview, effectiveLevel, effectiveFactor, webFetchEgress?.highEntropy === true, sessionApprovedNonShellCommands, durableApprovalRules)
+    : undefined;
   if (rememberedNonShell !== undefined) return rememberedNonShell;
-  const ruleFields = withRememberedNonShellScope(baseRuleFields, allowSessionHostGrant, webFetchEgress?.highEntropy === true, effectiveLevel, effectiveFactor, canonicalRuleKey, sessionApprovedNonShellCommands); const fullArgsDetail = nonShellFullArgsDetail(request, assessment.preview);
+  const ruleFields = !directoryTrusted ? { ...baseRuleFields, grants: [] as const }
+    : withRememberedNonShellScope(baseRuleFields, allowSessionHostGrant, webFetchEgress?.highEntropy === true, effectiveLevel, effectiveFactor, canonicalRuleKey, sessionApprovedNonShellCommands); const fullArgsDetail = nonShellFullArgsDetail(request, assessment.preview);
   const confirmRequest: ChatConfirmRequest = {
     command: assessment.preview, ...(fullArgsDetail !== undefined ? { detail: fullArgsDetail } : {}),
     ...(hasHiddenApprovalText([request.toolName, request.arguments, ownField(request, "annotations")?.title]) ? { hasHiddenControlCharacters: true } : {}),
@@ -2280,6 +2404,8 @@ async function confirmOnLine(
 ): Promise<boolean> {
   if (io.oneShot === true || io.stdinIsTty === false) return false;
   const signal = request.signal ?? io.getControlPromptSignal?.();
+  // Display only: a society member's card names the member; the request's own origin keeps grant semantics.
+  const askingMember = currentApprovalOwner()?.label;
   return laneAwareConfirm(async (lineRequest) => {
     const promptSignal = lineRequest.signal ?? signal;
     let displayed = false;
@@ -2290,7 +2416,7 @@ async function confirmOnLine(
       allowLineSourceFallback: lineRequest.origin === undefined && io.stdin !== undefined
     }, async (session) => {
       const answer = await session.readLine((origin) => {
-        render(lineRequest, origin);
+        render(lineRequest, lineRequest.origin ?? askingMember ?? origin);
         displayed = true;
       });
       if (session.signal.aborted) return undefined;
@@ -2579,13 +2705,18 @@ function withRememberedNonShellScope<T extends Record<string, unknown>>(
   effectiveFactor: string | undefined,
   preview: string,
   sessionApprovedNonShellCommands?: Set<string>
-): T | (T & { readonly onApprovalScope: NonNullable<ChatConfirmRequest["onApprovalScope"]> }) {
+): T | (T & { readonly grants: readonly ["always"] }) | (T & { readonly onApprovalScope: NonNullable<ChatConfirmRequest["onApprovalScope"]> }) {
   const isDestructive = effectiveFactor === "destructive_tool" || effectiveLevel === "critical";
   const ownGrants = ownField(baseRuleFields, "grants");
   const grantsEmpty = Array.isArray(ownGrants) && ownGrants.length === 0;
-  if (allowSessionHostGrant || highEntropy || isDestructive || sessionApprovedNonShellCommands === undefined || grantsEmpty) {
+  // A session grant never covers a destructive or critical tool (matchRememberedNonShellApproval skips it), so its
+  // card does not offer one; a saved rule still can, where the overlay matches rules (a trusted directory).
+  if (isDestructive && !allowSessionHostGrant && !highEntropy && !grantsEmpty) return { ...baseRuleFields, grants: ["always"] as const };
+  if (allowSessionHostGrant || highEntropy || isDestructive || grantsEmpty) {
     return baseRuleFields;
   }
+  // No session store to register into (a lane, which also gets no saved rules): no grant would be honoured.
+  if (sessionApprovedNonShellCommands === undefined) return { ...baseRuleFields, grants: [] as const };
   return {
     ...baseRuleFields,
     onApprovalScope: laneLocalApprovalGrant((scope) => {
@@ -2709,7 +2840,7 @@ export function makeChatApproveTool(
         args.length > 14 ? args[14] : undefined
       );
   return async (request, context) => {
-    const decision = await inner(request, context);
+    const resumeOwnerTimeout = currentApprovalOwner()?.pauseTimeout?.(); let decision: ToolApprovalDecision; try { decision = await askingForToolCall(request.callId, () => inner(request, context)); } finally { resumeOwnerTimeout?.(); } // a society member's wait on its card does not count toward its timeout
     try {
       const reasonLower = (decision.reason ?? "").toLowerCase();
       const asked = !reasonLower.includes("auto-approved") && !reasonLower.includes("blocked by managed") && !reasonLower.includes("blocked by permission profile");

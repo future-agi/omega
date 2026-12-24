@@ -300,6 +300,90 @@ export function detectedAutoThemeBackground(): "light" | "dark" | undefined {
   return autoThemeBackground;
 }
 
+/** The colour depth Ink renders at, registered once at launch by entry.tsx; `undefined` in tests and bare mounts. */
+let registeredColorCapability: TuiColorCapability | undefined;
+
+/** Register the launch-time colour capability (entry.tsx; tests reset with undefined). */
+export function setTuiColorCapability(capability: TuiColorCapability | undefined): void {
+  registeredColorCapability = capability;
+}
+
+/**
+ * The SGR foreground code chalk draws `hex` with at level 1 (16 colours): ansi-styles' hex → ANSI-256 →
+ * ANSI-16 path. `undefined` for anything that is not a `#rrggbb` hex (names, modifiers, the default foreground).
+ */
+export function ansi16ForegroundCode(hex: string): number | undefined {
+  const match = /^#([0-9a-f]{6})$/i.exec(hex);
+  if (match === null) {
+    return undefined;
+  }
+  const n = Number.parseInt(match[1] as string, 16);
+  const [r, g, b] = [(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff];
+  let code: number;
+  if (r === g && g === b) {
+    code = r < 8 ? 16 : r > 248 ? 231 : Math.round(((r - 8) / 247) * 24) + 232;
+  } else {
+    code = 16 + 36 * Math.round((r / 255) * 5) + 6 * Math.round((g / 255) * 5) + Math.round((b / 255) * 5);
+  }
+  let red: number;
+  let green: number;
+  let blue: number;
+  if (code >= 232) {
+    red = ((code - 232) * 10 + 8) / 255;
+    green = red;
+    blue = red;
+  } else {
+    const c = code - 16;
+    red = Math.floor(c / 36) / 5;
+    green = Math.floor((c % 36) / 6) / 5;
+    blue = (c % 6) / 5;
+  }
+  const value = Math.max(red, green, blue) * 2;
+  if (value === 0) {
+    return 30;
+  }
+  const result = 30 + ((Math.round(blue) << 2) | (Math.round(green) << 1) | Math.round(red));
+  return value === 2 ? result + 60 : result;
+}
+
+/** One stable 16-colour copy per palette and ground, so a re-resolve returns the same object. */
+const ansi16Variants = new Map<string, Map<TuiTheme, TuiTheme>>();
+
+/**
+ * rd-R5 — `palette` as drawn on a 16-colour terminal. There a hex grey downsamples to black (30) or
+ * white (37/97), which vanishes on a dark or a light ground; muted, dim and border that would vanish
+ * on `ground` (either extreme when the ground is unknown) become the terminal's own grey (90).
+ */
+function onAnsi16(palette: TuiTheme, ground: "light" | "dark" | undefined): TuiTheme {
+  const key = ground ?? "unknown";
+  let variants = ansi16Variants.get(key);
+  if (variants === undefined) {
+    variants = new Map();
+    ansi16Variants.set(key, variants);
+  }
+  const cached = variants.get(palette);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const vanishes = (color: string): boolean => {
+    const code = ansi16ForegroundCode(color);
+    const dark = code === 30;
+    const light = code === 37 || code === 97;
+    return ground === "dark" ? dark : ground === "light" ? light : dark || light;
+  };
+  const greyed = { ...palette };
+  let changed = false;
+  for (const field of ["muted", "dim", "border"] as const) {
+    if (vanishes(palette[field])) {
+      greyed[field] = "gray";
+      changed = true;
+    }
+  }
+  const variant = changed ? greyed : palette;
+  variants.set(palette, variant);
+  return variant;
+}
+
 /** One stable panel-less copy per palette, so a re-resolve returns the same object (React state, `toBe`). */
 const panelless = new Map<TuiTheme, TuiTheme>();
 
@@ -328,8 +412,14 @@ function onGround(palette: TuiTheme, ground: "light" | "dark"): TuiTheme {
  * name is an explicit choice and wins whether or not the terminal answers: `color`/`dark` → the default
  * palette, `forge` → forge-light only on a known light ground, then `light`/`plain`/`nebula`/`matrix`/
  * `ice`. Bar forge, its hues never change; its fill is dropped only on a known other ground ({@link TuiTheme.panel}).
+ * On a registered 16-colour terminal, greys that would vanish on the ground become ANSI grey (`onAnsi16`).
  */
 export function resolveTuiTheme(name: string): TuiTheme {
+  const palette = resolvePalette(name);
+  return registeredColorCapability === "ansi16" ? onAnsi16(palette, autoThemeBackground) : palette;
+}
+
+function resolvePalette(name: string): TuiTheme {
   const designer = resolveDesignerTheme(name);
   if (designer !== undefined) {
     return designer;
@@ -361,8 +451,8 @@ export function resolveTuiTheme(name: string): TuiTheme {
 /**
  * The terminal's color depth (T3). Ordered least → most capable. `mono` = no color at all (NO_COLOR / a
  * hueless terminal); the other three describe how many colors the terminal can show. Chalk/Ink already downsample
- * hex → the nearest ANSI for `ansi256`/`ansi16` at render time, so this classification's load-bearing branch is
- * `mono` (→ the `plainTuiTheme`, which carries no colour at all); the rest inform capability reporting.
+ * hex → the nearest ANSI for `ansi256`/`ansi16` at render time. The load-bearing branches are `mono` (→ the
+ * `plainTuiTheme`, which carries no colour at all) and `ansi16` (→ greys that would vanish become ANSI grey).
  */
 export type TuiColorCapability = "mono" | "truecolor" | "ansi256" | "ansi16";
 
@@ -385,6 +475,21 @@ export function detectColorCapability(env: NodeJS.ProcessEnv): TuiColorCapabilit
     return "ansi256";
   }
   return "ansi16";
+}
+
+/**
+ * The colour depth a sample frame was drawn at: Ink's `<Text color="#ff0000">` rendered by chalk. This is
+ * the level Ink really renders at (supports-color: FORCE_COLOR, TERM_PROGRAM, WT_SESSION, CI, …), which
+ * {@link detectColorCapability}'s env read can miss.
+ */
+export function colorCapabilityOfFrame(frame: string): TuiColorCapability {
+  if (frame.includes("\u001b[38;2;")) {
+    return "truecolor";
+  }
+  if (frame.includes("\u001b[38;5;")) {
+    return "ansi256";
+  }
+  return /\u001b\[(3[0-7]|9[0-7])m/.test(frame) ? "ansi16" : "mono";
 }
 
 /** Premium braille spinner frames (shared with the line-based chat). */

@@ -213,7 +213,7 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/mcp", "MCP servers, bridged tools, and safe control guidance"],
   ["/resources", "MCP resources available (no servers contacted)"],
   ["/prompts", "MCP prompt templates available (no servers contacted)"],
-  ["/model", "show or switch the model mid-session — /model <name>"],
+  ["/model", "choose which AI model to use (also /backend) — /model <name>"],
   ["/models", "show model/provider and how to switch"],
   ["/compact", "fold older turns into a summary — /compact [instructions]"],
   ["/delegate", "hand a task to a focused sub-agent — /delegate <researcher|coder> <task>"],

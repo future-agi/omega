@@ -282,9 +282,22 @@ const isDigit = (c: string | undefined): boolean => c !== undefined && /\d/.test
  * `$20,000 and $30,000` and other currency literal. `\$` is always a literal dollar. Never throws.
  */
 export function splitInlineMath(line: string): MathSegment[] {
-  const segments: MathSegment[] = [];
+  return scanInlineMath(line).map(({ kind, value }) => ({ kind, value }));
+}
+
+/** A {@link MathSegment} plus the exact source slice it came from (`$…$` delimiters and `\$` escapes kept). */
+export interface MathSourceSegment extends MathSegment {
+  readonly source: string;
+}
+
+/** {@link splitInlineMath} that also keeps each segment's source, so a caller can re-emit it verbatim. */
+export function scanInlineMath(line: string): MathSourceSegment[] {
+  const segments: MathSourceSegment[] = [];
   let text = "";
-  const flush = (): void => { if (text.length > 0) { segments.push({ kind: "text", value: text }); text = ""; } };
+  let start = 0;
+  const flush = (end: number): void => {
+    if (text.length > 0) { segments.push({ kind: "text", value: text, source: line.slice(start, end) }); text = ""; }
+  };
   let i = 0;
   const n = line.length;
   while (i < n) {
@@ -302,9 +315,10 @@ export function splitInlineMath(line: string): MathSegment[] {
           j += 1;
         }
         if (close !== -1) {
-          flush();
-          segments.push({ kind: "math", value: latexToUnicode(line.slice(i + 1, close)) });
+          flush(i);
+          segments.push({ kind: "math", value: latexToUnicode(line.slice(i + 1, close)), source: line.slice(i, close + 1) });
           i = close + 1;
+          start = i;
           continue;
         }
       }
@@ -313,7 +327,7 @@ export function splitInlineMath(line: string): MathSegment[] {
     text += ch;
     i += 1;
   }
-  flush();
+  flush(n);
   return segments;
 }
 

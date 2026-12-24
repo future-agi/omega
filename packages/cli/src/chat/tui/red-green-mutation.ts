@@ -18,6 +18,7 @@
  */
 import { OBSERVATIONAL_CACHE_WRITE_TOOLS } from "../interactive-verification.js";
 import { isTestCommandPiece, RED_GREEN_TEST_TOOL, toolLeaf } from "./red-green-invocation.js";
+import { contentReportsFailure } from "./tool-result-status.js";
 import {
   commandText,
   INLINE_PROBE,
@@ -117,6 +118,9 @@ function editToolPaths(result: RedGreenToolResult): string[] {
   ]) {
     if (typeof value === "string" && value.trim().length > 0) paths.push(value.trim());
   }
+  if (Array.isArray(content?.committed)) {
+    for (const value of content.committed) if (typeof value === "string" && value.trim().length > 0) paths.push(value.trim());
+  }
   for (const text of [args?.patch, args?.input, args?.diff, content?.diff, evidence?.diff]) {
     if (typeof text === "string") paths.push(...patchPaths(text));
   }
@@ -144,6 +148,7 @@ export function workspaceMutation(result: RedGreenToolResult, workspaceRoot?: st
     };
   }
   if (WORKSPACE_MUTATION_TOOLS.has(leaf) || EXTRA_MUTATION_TOOLS.has(leaf)) {
+    if (contentReportsFailure(result.content)) return undefined;
     const paths = editToolPaths(result).map((named) => resolveWorkspacePath("", named, workspaceRoot));
     return { paths, unwitnessed: paths.length === 0 };
   }

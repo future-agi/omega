@@ -13,7 +13,7 @@
       "packages/core/src/framework.ts:2834-2852": [{ "text": "}", "sha": "75a3db7d221a" }],
       "packages/core/src/framework.ts:7677-7688": [{ "text": "if (Array.isArray(value)) {", "sha": "2d0685c8bfe9" }],
       "packages/core/src/framework.ts:7762-7765": [{ "text": "optionKeys.some((key) => key in value)", "sha": "7fbf10ae4421" }],
-      "packages/core/src/runtime.ts:10113-10126": [{ "text": "if (automaticMemoryWrites && agent.memory?.writeUserMessages) {", "sha": "ce00578b6827" }],
+      "packages/core/src/runtime.ts:10113-10126": [{ "text": "if (automaticMemoryWrites && agent.memory?.writeUserMessages) {", "sha": "5725982b6479" }],
       "packages/core/src/runtime.ts:10147-10162": [{ "text": "if (automaticMemoryWrites && agent.memory?.writeAssistantMessages && finalResponse) {", "sha": "001ad86581aa" }],
       "packages/core/src/runtime.ts:10784-10785": [{ "text": "scope: record.scope,", "sha": "c6efeaa131b1" }],
       "packages/core/src/runtime.ts:11046": [{ "text": "const contextPack = await assembleRunContextPack({", "sha": "c1bb05447590" }],

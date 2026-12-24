@@ -1,3 +1,4 @@
+import { ownField } from "../../own-fields.js";
 import type { TuiToolState } from "./types.js";
 
 type SettledToolState = Extract<TuiToolState, "ok" | "failed">;
@@ -56,6 +57,26 @@ function textProvesNonzeroExit(name: string, text: string): boolean {
   if (!isShellTool(name)) return false;
   const processExit = matchedExitCode(text, /\bexit(?:ed)?(?:\s+(?:with\s+)?code)?\s*[:=]?\s*(-?\d+)\b/iu);
   return processExit !== undefined && processExit !== 0;
+}
+
+/**
+ * True when a failed result still reports that it wrote: core edit_file returns `ok: false` after
+ * writing on a readback mismatch, a failed formatter (`editApplied`) and a partly applied multi-file patch.
+ */
+function contentReportsWrite(content: Record<string, unknown>): boolean {
+  if (ownField(content, "editApplied") === true || ownField(content, "failedWriteMayHaveChanged") === true) return true;
+  const verification = ownField(content, "verification");
+  if (isRecord(verification) && ownField(verification, "status") === "mismatch") return true;
+  const committed = ownField(content, "committed");
+  return Array.isArray(committed) && committed.length > 0;
+}
+
+/**
+ * True when a result the runtime settled as ok reports its own failure in its content
+ * (`{ ok: false, error }`, e.g. an edit whose oldString was not found) and shows no write happened.
+ */
+export function contentReportsFailure(content: unknown): boolean {
+  return isRecord(content) && ownField(content, "ok") === false && !contentReportsWrite(content);
 }
 
 /** Lookup refusals a memory tool returns as `ok: false` with a `reason`: a declined query, not a crash. */

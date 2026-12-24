@@ -41,6 +41,14 @@ export function formatWorkflowCockpitSummary(summary: ChatWorkflowCockpitSummary
 }
 
 /**
+ * {@link formatWorkflowCockpitSummary} with its summary in user terms and a task-tree diagnostics summary read as
+ * the route line (sl-B13). The tail stays raw and the text is recorded, so default output still drops the line.
+ */
+export function formatWorkflowCockpitRouteSummary(summary: ChatWorkflowCockpitSummary): string {
+  return formatWorkflowCockpitSummary({ ...summary, summary: toUserTerms(userFacingSummaryLine(summary)) });
+}
+
+/**
  * the cockpit line as a terminal user reads it in human (non --json) receipts. Internal runtime
  * words become user terms and the route control points at the plain `/route` command; the --json receipts
  * keep the raw `summary`/`control` values.

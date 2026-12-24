@@ -29,6 +29,7 @@ describe("edit history surface", () => {
       io: { stdout: out.stdout },
       json: false,
       sandbox: {
+        readFile: async () => writes.at(-1)?.content ?? "after",
         writeFile: async (path, content) => { writes.push({ path, content }); },
         deleteFile: async (path) => { deletes.push(path); }
       },
@@ -86,6 +87,7 @@ describe("edit history surface", () => {
       io: { stdout: out.stdout },
       json: true,
       sandbox: {
+        readFile: async () => { throw new Error("Unexpected read"); },
         writeFile: async () => undefined,
         deleteFile: async () => undefined
       },
@@ -116,6 +118,7 @@ describe("edit history surface", () => {
       io: { stdout: out.stdout },
       json: false,
       sandbox: {
+        readFile: async () => { throw new Error("Unexpected read"); },
         writeFile: async () => undefined,
         deleteFile: async () => undefined
       },
@@ -133,6 +136,36 @@ describe("edit history surface", () => {
   });
 });
 
+describe("empty /undo in a resumed session", () => {
+  it.each([false, true] as const)("says earlier edits are not tracked (workflow=%s), and keeps the JSON receipt", async (workflow) => {
+    const out = capture();
+    const sandbox = {
+      readFile: async () => { throw new Error("Unexpected read"); },
+      writeFile: async () => undefined,
+      deleteFile: async () => undefined
+    };
+    const base = { io: { stdout: out.stdout }, sandbox, undoStack: [] as ChatEditDelta[], redoStack: [] as ChatEditDelta[], resumedSession: () => true, ...(workflow ? { getLastWorkflowReceipt: editWorkflowReceipt } : {}) };
+    const [undo] = createEditHistorySlashCommands({ ...base, json: false });
+    await undo?.run("/undo", undefined as never);
+    expect(out.text()).toContain("\n  Nothing to undo (edits made before this session was resumed are not tracked by /undo).\n");
+    expect(out.text()).toContain("  next: /diff -> /redo -> Ask: revert a change -> /undo\n");
+    expect(out.text()).not.toContain("no edits applied this session");
+
+    if (!workflow) {
+      const json = capture();
+      const [undoJson] = createEditHistorySlashCommands({ ...base, io: { stdout: json.stdout }, json: true });
+      await undoJson?.run("/undo", undefined as never);
+      expect(JSON.parse(json.text().trim())).toEqual({
+        protocol: "omega-chat-edit-history/v0",
+        command: "undo",
+        status: "nothing",
+        undo: "nothing",
+        next: { help: "/help undo" }
+      });
+    }
+  });
+});
+
 describe("line-mode empty edit-history guidance", () => {
   it.each([
     ["undo", false], ["redo", false], ["undo", true], ["redo", true]
@@ -145,6 +178,7 @@ describe("line-mode empty edit-history guidance", () => {
     const commands = createEditHistorySlashCommands({
       io: { stdout: out.stdout }, json: false, undoStack, redoStack,
       sandbox: {
+        readFile: async () => { throw new Error("Unexpected read"); },
         writeFile: async () => { mutations.push("write"); },
         deleteFile: async () => { mutations.push("delete"); }
       },
@@ -176,7 +210,7 @@ describe("line-mode empty edit-history guidance", () => {
     const out = capture();
     const commands = createEditHistorySlashCommands({
       io: { stdout: out.stdout }, json: false, undoStack: [], redoStack: [],
-      sandbox: { writeFile: async () => { throw new Error("Unexpected write"); }, deleteFile: async () => { throw new Error("Unexpected delete"); } },
+      sandbox: { readFile: async () => { throw new Error("Unexpected read"); }, writeFile: async () => { throw new Error("Unexpected write"); }, deleteFile: async () => { throw new Error("Unexpected delete"); } },
       ...(workflow ? { getLastWorkflowReceipt: editWorkflowReceipt } : {})
     });
 
@@ -205,6 +239,7 @@ describe("line-mode empty edit-history guidance", () => {
     const commands = createEditHistorySlashCommands({
       io: { stdout: out.stdout }, json: false, undoStack, redoStack,
       sandbox: {
+        readFile: async () => (command === "undo" ? "after" : "before"),
         writeFile: async (path, content) => { mutations.push({ path, content }); if (fail) throw new Error("fixture refusal"); },
         deleteFile: async (path) => { mutations.push({ path, deleted: true }); if (fail) throw new Error("fixture refusal"); }
       }
@@ -221,6 +256,64 @@ describe("line-mode empty edit-history guidance", () => {
     expect(out.text()).not.toContain("next:");
     if (fail) expect(out.text()).toContain(`could not ${command} owned-fixture.txt: fixture refusal`);
     else expect(out.text()).toContain(command === "undo" ? "undid edit" : "redid edit");
+  });
+});
+
+describe("/undo and /redo leave a file alone when it changed since", () => {
+  function harness(files: Map<string, string>, undoStack: ChatEditDelta[], redoStack: ChatEditDelta[] = []) {
+    const out = capture();
+    const missing = (): Error => Object.assign(new Error("ENOENT: no such file"), { code: "ENOENT" });
+    const commands = createEditHistorySlashCommands({
+      io: { stdout: out.stdout }, json: false, undoStack, redoStack,
+      sandbox: {
+        readFile: async (path) => { const text = files.get(path); if (text === undefined) throw missing(); return text; },
+        writeFile: async (path, content) => { files.set(path, content); },
+        deleteFile: async (path) => { files.delete(path); }
+      }
+    });
+    const run = async (name: "/undo" | "/redo") => commands.find((command) => command.name === name)!.run(name, undefined as never);
+    return { out, run };
+  }
+
+  it("/undo refuses to overwrite a hand edit made after the agent's write, and keeps the entry", async () => {
+    const entry: ChatEditDelta = { path: "calc.py", before: "v1\n", after: "v2\n" };
+    const files = new Map([["calc.py", "v2\nUSER_ADDED_LINE\n"]]);
+    const undoStack = [entry];
+    const { out, run } = harness(files, undoStack);
+    await run("/undo");
+    expect(files.get("calc.py")).toBe("v2\nUSER_ADDED_LINE\n");
+    expect(out.text()).toContain("could not undo calc.py: file changed since this edit, not undoing");
+    expect(undoStack).toEqual([entry]);
+  });
+
+  it("/undo of a created file refuses when the file was deleted since, and /redo refuses when it was recreated", async () => {
+    const created: ChatEditDelta = { path: "new.txt", before: null, after: "x\n" };
+    const files = new Map<string, string>();
+    const { out, run } = harness(files, [created]);
+    await run("/undo");
+    expect(out.text()).toContain("file changed since this edit, not undoing");
+
+    const redoFiles = new Map([["new.txt", "someone else\n"]]);
+    const redo = harness(redoFiles, [], [created]);
+    await redo.run("/redo");
+    expect(redoFiles.get("new.txt")).toBe("someone else\n");
+    expect(redo.out.text()).toContain("could not redo new.txt: file changed since the undo, not redoing");
+  });
+
+  it("/redo refuses when the file changed after the undo", async () => {
+    const entry: ChatEditDelta = { path: "a.txt", before: "old\n", after: "new\n" };
+    const files = new Map([["a.txt", "v2\n"]]);
+    files.set("a.txt", "new\n");
+    const undoStack = [entry];
+    const redoStack: ChatEditDelta[] = [];
+    const { out, run } = harness(files, undoStack, redoStack);
+    await run("/undo");
+    expect(files.get("a.txt")).toBe("old\n");
+    files.set("a.txt", "old\nhand edit\n");
+    await run("/redo");
+    expect(files.get("a.txt")).toBe("old\nhand edit\n");
+    expect(out.text()).toContain("file changed since the undo, not redoing");
+    expect(redoStack).toEqual([entry]);
   });
 });
 

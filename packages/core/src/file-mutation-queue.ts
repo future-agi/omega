@@ -62,6 +62,21 @@ export async function withSandboxFileLock<T>(
   return withFileMutationLock(await fileMutationKey(sandbox, filePath), mutate);
 }
 
+/** The call a {@link FileMutationGuard} checks. */
+export interface FileMutationGuardCall {
+  readonly toolName: "file_write" | "edit_file";
+  readonly path: string;
+  /** The tool call's id, when the runtime gave one. */
+  readonly toolCallId?: string;
+}
+
+/**
+ * Host check run under the file's mutation lock, before `file_write` or `edit_file` reads or writes it.
+ * Return a reason to refuse the call (nothing is written), or undefined to go on. It must not take the
+ * same file's lock again.
+ */
+export type FileMutationGuard = (call: FileMutationGuardCall) => Promise<string | undefined> | string | undefined;
+
 /** Test-only: how many files currently have an in-flight mutation chain. */
 export function inFlightFileMutationCount(): number {
   return chains.size;

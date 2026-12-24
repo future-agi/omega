@@ -88,8 +88,8 @@ export function parseDurationMs(text: string): number | undefined {
   return n * unit;
 }
 
-/** Parse the tokens after `/schedule`. `now` is injected so `in <dur>` is deterministic. */
-export function parseScheduleCommand(argv: readonly string[], now: number): ScheduleCommand {
+/** Parse the tokens after `/schedule`. `now` is injected so `in <dur>` is deterministic; prompts come from `rawArgs` as typed. */
+export function parseScheduleCommand(argv: readonly string[], now: number, rawArgs?: string): ScheduleCommand {
   const sub = argv[0]?.toLowerCase();
   if (sub === undefined) return { kind: "error", message: USAGE };
   if (sub === "list" || sub === "ls") return { kind: "list" };
@@ -101,7 +101,7 @@ export function parseScheduleCommand(argv: readonly string[], now: number): Sche
   if (sub === "in" || sub === "every") {
     const dur = parseDurationMs(argv[1] ?? "");
     if (dur === undefined) return { kind: "error", message: `bad duration "${argv[1] ?? ""}". ${USAGE}` };
-    const prompt = argv.slice(2).join(" ").trim();
+    const prompt = argvTail(argv, 2, rawArgs);
     if (prompt.length === 0) return { kind: "error", message: `a prompt is required. ${USAGE}` };
     const trigger: ScheduleTrigger =
       sub === "in" ? { kind: "once", at: now + dur } : { kind: "every", intervalMs: dur, nextAt: now + dur };
@@ -115,21 +115,21 @@ export function parseScheduleCommand(argv: readonly string[], now: number): Sche
   if (sub === "on-event" || sub === "on" || sub === "when-event") {
     const event = argv[1]?.trim();
     if (event === undefined || event.length === 0) return { kind: "error", message: `on-event needs an event name. ${USAGE}` };
-    const prompt = argv.slice(2).join(" ").trim();
+    const prompt = argvTail(argv, 2, rawArgs);
     if (prompt.length === 0) return { kind: "error", message: `a prompt is required. ${USAGE}` };
     return { kind: "create", prompt, trigger: { kind: "event", event } };
   }
   if (sub === "when-file" || sub === "whenfile") {
     const filePath = argv[1]?.trim();
     if (filePath === undefined || filePath.length === 0) return { kind: "error", message: `when-file needs a path. ${USAGE}` };
-    const prompt = argv.slice(2).join(" ").trim();
+    const prompt = argvTail(argv, 2, rawArgs);
     if (prompt.length === 0) return { kind: "error", message: `a prompt is required. ${USAGE}` };
     return { kind: "create", prompt, trigger: { kind: "monitor", check: { kind: "file-exists", path: filePath } } };
   }
   if (sub === "when-url" || sub === "whenurl") {
     const url = argv[1]?.trim();
     if (url === undefined || !/^https?:\/\//i.test(url)) return { kind: "error", message: `when-url needs an http(s) URL. ${USAGE}` };
-    const prompt = argv.slice(2).join(" ").trim();
+    const prompt = argvTail(argv, 2, rawArgs);
     if (prompt.length === 0) return { kind: "error", message: `a prompt is required. ${USAGE}` };
     return { kind: "create", prompt, trigger: { kind: "monitor", check: { kind: "url", url } } };
   }
@@ -138,8 +138,8 @@ export function parseScheduleCommand(argv: readonly string[], now: number): Sche
     const rest = argv.slice(1);
     const thenIdx = rest.findIndex((a) => a.toLowerCase() === "then");
     if (thenIdx === -1) return { kind: "error", message: `when needs "then": /schedule when <command…> then <prompt…>. ${USAGE}` };
-    const command = rest.slice(0, thenIdx).join(" ").trim();
-    const prompt = rest.slice(thenIdx + 1).join(" ").trim();
+    const command = rawArgs === undefined ? rest.slice(0, thenIdx).join(" ").trim() : textBeforeThen(argvTail(argv, 1, rawArgs));
+    const prompt = argvTail(argv, thenIdx + 2, rawArgs);
     if (command.length === 0) return { kind: "error", message: `a command is required before "then". ${USAGE}` };
     if (prompt.length === 0) return { kind: "error", message: `a prompt is required after "then". ${USAGE}` };
     return { kind: "create", prompt, trigger: { kind: "monitor", check: { kind: "command", command } } };
@@ -148,7 +148,7 @@ export function parseScheduleCommand(argv: readonly string[], now: number): Sche
     const whenRaw = argv[1] ?? "";
     const at = Date.parse(whenRaw);
     if (Number.isNaN(at)) return { kind: "error", message: `could not read a time from "${whenRaw}". Use ISO, e.g. 2026-06-26T10:00. ${USAGE}` };
-    const prompt = argv.slice(2).join(" ").trim();
+    const prompt = argvTail(argv, 2, rawArgs);
     if (prompt.length === 0) return { kind: "error", message: `a prompt is required. ${USAGE}` };
     if (at <= now) return { kind: "error", message: "that time is in the past." };
     return { kind: "create", prompt, trigger: { kind: "once", at } };
@@ -453,4 +453,26 @@ export class SchedulerService {
   private persist(): void {
     this.store.save(this.tasks);
   }
+}
+
+/**
+ * The words of `argv` from index `start` on. With `rawArgs` (the argument text as typed, receipt flags kept)
+ * the prompt keeps its own spacing and any `--json` inside it; `argv` has those flags removed.
+ */
+function argvTail(argv: readonly string[], start: number, rawArgs: string | undefined): string {
+  if (rawArgs === undefined) return argv.slice(start).join(" ").trim();
+  let rest = rawArgs;
+  for (let seen = 0; seen < start;) {
+    const word = /^\s*(\S+)/.exec(rest);
+    if (word === null) return "";
+    rest = rest.slice(word[0].length);
+    if (word[1]!.toLowerCase() !== "--json") seen += 1;
+  }
+  return rest.trim();
+}
+
+/** The text before the first standalone `then` word, as typed. */
+function textBeforeThen(text: string): string {
+  const match = /^([\s\S]*?)(?:^|\s)then(?:\s|$)/i.exec(text);
+  return (match?.[1] ?? text).trim();
 }

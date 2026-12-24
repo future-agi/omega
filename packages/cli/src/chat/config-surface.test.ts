@@ -1,5 +1,5 @@
 import { mkdtemp, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import {
   FilePermissionStore,
@@ -441,6 +441,9 @@ describe("config and permissions chat surface", () => {
         expect(text).toContain("text guard       : still applies — it refuses a command line that names a protected path; a program that starts another program (git, make, npm scripts, python -c) can reach them");
       }
       if (/kernel: no read/.test(text)) {
+        // Home credential stores read as ~/… (lz-5): the TUI hides absolute home credential paths.
+        const noRead = text.split("\n").find((line) => line.includes("kernel: no read")) ?? "";
+        if (homedir() !== "") expect(noRead).not.toContain(`${homedir()}${path.sep}`);
         expect(text).toContain("kernel: no write : .env, .git, .omega, secrets — whatever program asks (reads allowed: git status/diff/log and dotenv loaders work)");
         // The toolchain-config row states the owner's contract, and the caveat rows what the text guard
         // cannot stop: it sees names only, and chat runs a low-rated unnamed tree read without asking.

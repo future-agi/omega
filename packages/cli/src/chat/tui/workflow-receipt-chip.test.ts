@@ -453,7 +453,7 @@ describe("workflow receipt settled line (the one optional line under a reply)", 
         },
       },
     }))).toEqual({
-      label: "✓ 3 agents finished · /agents for details",
+      label: "✓ 3 agents finished · /verbose for details",
       tone: "muted",
     });
   });
@@ -523,6 +523,54 @@ describe("workflow receipt settled line (the one optional line under a reply)", 
       if (line !== undefined) {
         expect(line.label).not.toMatch(BANNED_DISPLAY_WORDS);
       }
+    }
+  });
+});
+
+describe("a team whose members failed", () => {
+  const team = (failedAgents: number | undefined, memberToolsOk = true): ChatWorkflowTurnReceipt => receipt({
+    routeMode: "auto",
+    source: "auto",
+    execution: {
+      modelTurn: true,
+      taskTree: { expected: false, toolCalled: false },
+      society: {
+        expected: true,
+        engaged: true,
+        route: "fixed",
+        nodeCount: 2,
+        totalAgents: 2,
+        totalTools: 4,
+        finalTextChars: 0,
+        ...(failedAgents !== undefined ? { failedAgents } : {}),
+      },
+      memberTools: [
+        { family: "society", toolName: "file_read", resultId: "r1", ok: memberToolsOk, memberId: "a1" },
+        { family: "society", toolName: "file_read", resultId: "r2", ok: true, memberId: "a2" },
+      ],
+    },
+  });
+
+  it("never reads as finished when every member failed, even though their tool runs succeeded", () => {
+    expect(workflowReceiptHudChip(team(2))).toEqual({ label: "done · 2 of 2 agents failed", tone: "warn" });
+    const line = workflowReceiptSettledLine(team(2));
+    expect(line?.tone).toBe("warn");
+    expect(line?.label).not.toContain("✓");
+    expect(line?.label).not.toContain("finished");
+    expect(line?.label).toContain("2 of 2 agents failed");
+  });
+
+  it("reports a partial failure the same way", () => {
+    expect(workflowReceiptSettledLine(team(1))?.label).toBe("done · 1 of 2 agents failed · /verbose for the full report");
+  });
+
+  it("control: a team with no failed member still reads as finished", () => {
+    expect(workflowReceiptSettledLine(team(undefined))).toEqual({ label: "✓ 2 agents finished · /verbose for details", tone: "muted" });
+  });
+
+  it("points at a report that lists the team, never at /agents", () => {
+    for (const r of [team(undefined), team(1), team(undefined, false)]) {
+      expect(workflowReceiptSettledLine(r)?.label).not.toContain("/agents");
     }
   });
 });

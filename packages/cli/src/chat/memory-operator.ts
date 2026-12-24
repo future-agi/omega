@@ -83,6 +83,28 @@ export async function listProjectMemoryRecords(
     .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
 }
 
+/**
+ * A copy of a fact can sit in any session of the project, not only the current one: `/forget` sweeps
+ * session records from every session of this project, agent and owner, so it never reports a fact
+ * erased while an earlier session still stores it.
+ */
+function recordInForgetSweep(record: MemoryRecord, ctx: MemoryProjectScope): boolean {
+  if (recordBelongsToProject(record, ctx)) return true;
+  const workspaceId = ownField(record, "workspaceId");
+  const agentId = ownField(record, "agentId");
+  return record.scope === "session"
+    && workspaceId !== undefined && workspaceId === ctx.projectId
+    && (agentId === undefined || agentId === ctx.agentId)
+    && ownerMatches(record, ctx);
+}
+
+async function listForgetSweepRecords(store: MemoryStore, ctx: MemoryProjectScope): Promise<MemoryRecord[]> {
+  const all = await store.list();
+  return all
+    .filter((record) => recordInForgetSweep(record, ctx))
+    .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+}
+
 export function userFactContents(records: readonly MemoryRecord[]): string[] {
   return records
     .filter(isUserFactRecord)
@@ -169,8 +191,8 @@ export interface ForgetRestoreReport {
 
 /**
  * Preview the exact records `/forget <query>` will erase without deleting anything.
- * Direct targets match `/recall`'s exact lexical predicate; derived records are included only when
- * at least one direct user-fact matched, the derived record references an erased fact id or carries
+ * Direct targets match `/recall`'s exact lexical predicate; derived records (from any session of the
+ * project) are included only when at least one direct user-fact matched, the derived record references an erased fact id or carries
  * the fact's content (see {@link derivedRecordCarriesFact}), AND it matches the query under the same
  * recall matcher so `/forget` never deletes records `/recall` would not surface.
  */
@@ -186,7 +208,7 @@ export async function planForgetTargets(
   const derived =
     direct.length === 0
       ? []
-      : (await listProjectMemoryRecords(store, ctx)).filter((record) => {
+      : (await listForgetSweepRecords(store, ctx)).filter((record) => {
           if (directIds.has(record.id) || isUserFactRecord(record)) return false;
           if (recordReferencesAnyId(record, directIds)) return true;
           if (!recordMatchesRecallQuery(record, needle)) return false;

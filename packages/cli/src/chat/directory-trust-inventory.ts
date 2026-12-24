@@ -50,6 +50,8 @@ export interface DirectoryTrustInventoryGroup {
   readonly items: readonly string[];
   /** One clause about the group, such as why MCP servers declared here do not start. */
   readonly note?: string;
+  /** Set when trusting the folder does not load the group (project MCP servers): it is listed apart from what loads. */
+  readonly notLoaded?: true;
 }
 
 export interface DirectoryTrustInventory {
@@ -67,7 +69,7 @@ export const TRUST_INVENTORY_ITEMS_SHOWN = 6;
 const MAX_ITEM_CHARS = 64;
 
 /** The note on the MCP group: project servers are read for this list and not started (`mergeChatConfigs`). */
-export const TRUST_INVENTORY_MCP_NOTE = "declared here; Omega starts MCP servers from your user config only";
+export const TRUST_INVENTORY_MCP_NOTE = "Omega starts MCP servers from your user config only";
 /** The note on the tools group where the folder runs reduced: the agent and workflow loaders read nothing there. */
 export const TRUST_INVENTORY_REDUCED_TOOLS_NOTE = "this folder runs reduced, so its workspace agents and saved workflows are not read or listed";
 /** The note on the hooks group when no project hooks exist in `.omega/hooks.json`. */
@@ -190,7 +192,7 @@ export async function buildDirectoryTrustInventory(input: {
   const groups: DirectoryTrustInventoryGroup[] = [
     group("instructions", "instruction files", instructions),
     group("skills", "skills", skills),
-    group("mcpServers", "MCP servers", mcpServers, mcpServers.length > 0 ? TRUST_INVENTORY_MCP_NOTE : undefined),
+    { ...group("mcpServers", "MCP servers", mcpServers, mcpServers.length > 0 ? TRUST_INVENTORY_MCP_NOTE : undefined), notLoaded: true },
     group("hooks", "hooks", hooksInventory.items, hooksInventory.note),
     group("approvalSettings", "approval settings", approvalSettings, approvalNote),
     group("tools", "agents, commands and tools", tools, agentsRead ? undefined : TRUST_INVENTORY_REDUCED_TOOLS_NOTE)
@@ -232,12 +234,15 @@ export function printableText(text: string): string {
   return text.replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/gu, " ").replace(/\s+/gu, " ").trim();
 }
 
-/** The heading line, with the total. */
+/** The heading line, with the count of items that load (groups marked `notLoaded` are listed apart). */
 export function trustInventoryHeading(inventory: DirectoryTrustInventory): string {
-  return inventory.total === 0
-    ? "Loads from this folder: nothing (no instruction files, skills, MCP servers, hooks, approval settings or tools)"
-    : `Loads from this folder (${inventory.total} ${inventory.total === 1 ? "item" : "items"}):`;
+  if (inventory.total === 0) return "Loads from this folder: nothing (no instruction files, skills, MCP servers, hooks, approval settings or tools)";
+  const loaded = inventory.groups.reduce((sum, entry) => sum + (entry.notLoaded === true ? 0 : entry.items.length), 0);
+  return loaded === 0 ? "Loads from this folder: nothing" : `Loads from this folder (${loaded} ${loaded === 1 ? "item" : "items"}):`;
 }
+
+/** The heading over the groups a folder declares that trusting it does not load. */
+export const TRUST_INVENTORY_NOT_LOADED_HEADING = "Declared here, not loaded:";
 
 /** One group as a single unwrapped line: `instruction files (2): AGENTS.md, CLAUDE.md`, with its note after ` · `. */
 export function trustInventoryGroupLine(entry: DirectoryTrustInventoryGroup): string {
@@ -249,16 +254,25 @@ export function trustInventoryGroupLine(entry: DirectoryTrustInventoryGroup): st
 
 /**
  * The inventory as terminal lines: the heading, then one line per group indented two spaces, each wrapped at `width`
- * columns (continuations indented four). No width: lines are not wrapped. With nothing to list it is the heading alone.
- * `compact` drops the empty groups and shortens the empty heading, for a narrow card.
+ * columns (continuations indented four). Groups marked `notLoaded` that list items follow under their own heading; an
+ * empty one is left out, and so are the empty groups when nothing loads. No width: lines are not wrapped. With nothing to list it is the heading alone. `compact` drops
+ * the empty groups and shortens the empty heading, for a narrow card.
  */
 export function directoryTrustInventoryLines(inventory: DirectoryTrustInventory, options: { readonly width?: number; readonly compact?: boolean } = {}): string[] {
   const width = options.width !== undefined && options.width > 0 ? Math.max(options.width, 16) : undefined;
   if (inventory.total === 0 && options.compact === true) return wrapLine("Loads from this folder: nothing", width, "", "  ");
   const heading = wrapLine(trustInventoryHeading(inventory), width, "", "  ");
   if (inventory.total === 0) return heading;
-  const groups = options.compact === true ? inventory.groups.filter((entry) => entry.items.length > 0) : inventory.groups;
-  return [...heading, ...groups.flatMap((entry) => wrapLine(trustInventoryGroupLine(entry), width, "  ", "    "))];
+  const groupLines = (entry: DirectoryTrustInventoryGroup): string[] => wrapLine(trustInventoryGroupLine(entry), width, "  ", "    ");
+  // A compact list, or one where nothing loads, leaves out the empty groups.
+  const nothingLoads = inventory.groups.every((entry) => entry.notLoaded === true || entry.items.length === 0);
+  const loads = inventory.groups.filter((entry) => entry.notLoaded !== true && ((options.compact !== true && !nothingLoads) || entry.items.length > 0));
+  const declared = inventory.groups.filter((entry) => entry.notLoaded === true && entry.items.length > 0);
+  return [
+    ...heading,
+    ...loads.flatMap(groupLines),
+    ...(declared.length > 0 ? [...wrapLine(TRUST_INVENTORY_NOT_LOADED_HEADING, width, "", "  "), ...declared.flatMap(groupLines)] : [])
+  ];
 }
 
 /** Word-wrap `text` at `width` columns: `first` before the first line, `rest` before each continuation. */

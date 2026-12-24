@@ -287,6 +287,81 @@ describe("X12 — the guard drops a late OSC 11 / DA1 answer before any handler 
   });
 });
 
+describe("coalesced key bursts — one Ink event per key", () => {
+  function wired(clock = { t: 1 }) {
+    const emitter = new EventEmitter();
+    const seen: string[] = [];
+    emitter.on("input", (value: string) => { seen.push(value); });
+    const parts = guardAt(clock);
+    installTerminalInputGuard(emitter, parts.guard, () => undefined);
+    return { emitter, seen, ...parts };
+  }
+
+  it("splits text and control bytes that arrived in one read", () => {
+    const { emitter, seen } = wired();
+    emitter.emit("input", "xyz\u007f");
+    emitter.emit("input", "\u0001Z");
+    expect(seen).toEqual(["xyz", "\u007f", "\u0001", "Z"]);
+  });
+
+  it("two Ctrl-C bytes in one read exit", () => {
+    const { emitter, seen, onExit, onArmed } = wired();
+    emitter.emit("input", "\u0003\u0003");
+    expect(onArmed).toHaveBeenCalledTimes(1);
+    expect(onExit).toHaveBeenCalledTimes(1);
+    expect(seen).toEqual(["\u0003"]);
+  });
+
+  it("Enter then Ctrl-C in one read is a submit, then a Ctrl-C", () => {
+    const { emitter, seen, onArmed } = wired();
+    emitter.emit("input", "\r\u0003");
+    expect(seen).toEqual(["\r", "\u0003"]);
+    expect(onArmed).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps line breaks and tabs inside the text run (an unbracketed paste stays one event)", () => {
+    const { emitter, seen } = wired();
+    emitter.emit("input", "line one\rline two\tend\n");
+    expect(seen).toEqual(["line one\rline two\tend\n"]);
+  });
+
+  it("never splits inside a bracketed paste", () => {
+    const { emitter, seen, onArmed } = wired();
+    emitter.emit("input", `${ESC}[200~`);
+    emitter.emit("input", "a\u0003b\u007f");
+    emitter.emit("input", `${ESC}[201~`);
+    expect(seen).toEqual([`${ESC}[200~`, "a\u0003b\u007f", `${ESC}[201~`]);
+    expect(onArmed).not.toHaveBeenCalled();
+  });
+
+  it("stops delivering the rest of a burst once it exits", () => {
+    const { emitter, seen, onExit } = wired();
+    emitter.emit("input", "\u0003\u0003typed");
+    expect(onExit).toHaveBeenCalledTimes(1);
+    expect(seen).toEqual(["\u0003"]);
+  });
+
+  it("still drops a late background answer whose BEL rode in the same event", () => {
+    const { emitter, seen } = wired({ t: 0 });
+    emitter.emit("input", "]11;rgb:ffff/ffff/ffff\u0007hi");
+    expect(seen).toEqual(["hi"]);
+  });
+});
+
+describe("legacy Shift+Enter (CSI 13;<mod>~)", () => {
+  it("is rewritten to the kitty report Ink reads as Shift+Return", () => {
+    const { guard } = guardAt({ t: 1 });
+    expect(guard.filter(`${ESC}[13;2~`)).toBe(`${ESC}[13;2u`);
+    expect(guard.filter(`${ESC}[13;3~`)).toBe(`${ESC}[13;3u`);
+  });
+
+  it("leaves F3 and non-newline modifiers alone", () => {
+    const { guard } = guardAt({ t: 1 });
+    expect(guard.filter(`${ESC}[13~`)).toBe(`${ESC}[13~`);
+    expect(guard.filter(`${ESC}[13;5~`)).toBe(`${ESC}[13;5~`);
+  });
+});
+
 describe("rule 6 — Esc read together with the next key", () => {
   const live = (chords: string) => (ch: string) => chords.includes(ch);
   const guardWith = (metaChordIsLive: (ch: string) => boolean, clock = { t: 1_000 }) =>

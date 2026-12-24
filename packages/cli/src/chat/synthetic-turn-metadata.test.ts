@@ -118,7 +118,7 @@ describe("CLI synthetic user rows carry omegaSyntheticTurn metadata", () => {
     expect(summaryRow, buffer.join("")).toBeDefined();
     expect(summaryRow!.metadata?.omegaSyntheticTurn).toBe("compact-summary");
 
-    // Passing the tagged summary row ahead of a real request into OmegaRuntime anchors on the real request.
+    // Passing the tagged summary row ahead of a real request into OmegaRuntime keeps the real request as the anchor's context.
     const seen: ModelRequest[] = [];
     const anchorProvider: ModelProvider = {
       id: "anchor-probe",
@@ -149,7 +149,9 @@ describe("CLI synthetic user rows carry omegaSyntheticTurn metadata", () => {
         { role: "assistant", content: LONG_ANSWER }
       ]
     });
-    expect(textOf(seen[0]?.messages[1])).toBe(`[ANCHOR:GOAL] ${FIRST_REAL_REQUEST}`);
+    expect(textOf(seen[0]?.messages[1])).toBe(
+      `[ANCHOR:GOAL] Yes, proceed\n[CONVERSATION CONTEXT] This conversation began with the request: ${FIRST_REAL_REQUEST}`
+    );
   }, 60_000);
 
   it("preserves steering metadata through continuation history so a fresh start drops steering rows", async () => {

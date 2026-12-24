@@ -25,6 +25,11 @@ export interface SocietyEngagementSignals {
    * routing leaves this false and gets the full complexity heuristic.
    */
   readonly operatorRequested?: boolean;
+  /**
+   * True when the operator addressed one member (`/talk <role>`). That member is asked to lead, so the
+   * conversational floor does not answer the turn directly. The read-only team floor still holds.
+   */
+  readonly addressed?: boolean;
   /** Whether the shared brain recalled relevant prior knowledge for this task (a familiarity signal). When omitted,
    *  novelty is treated as unknown (the gate won't escalate on novelty alone). */
   readonly hasRecalledKnowledge?: boolean;
@@ -267,7 +272,8 @@ export function isConversationalTurn(text: string): boolean {
 export function societyFanOutPlan(signals: SocietyEngagementSignals): SocietyFanOutPlan {
   const text = signals.text.trim();
   const lower = text.toLowerCase();
-  const forced = FORCE_FANOUT_MARKERS.some((m) => lower.includes(m));
+  const addressed = signals.addressed === true;
+  const forced = addressed || FORCE_FANOUT_MARKERS.some((m) => lower.includes(m));
 
   // READ-ONLY TEAM FLOOR — members are sent only tools whose `readOnly: true` counts (`memberSafeTools`), so a
   // task that must change files or run commands would come back "Done after 0 tool rounds" with
@@ -325,7 +331,7 @@ export function societyFanOutPlan(signals: SocietyEngagementSignals): SocietyFan
   const members = clamp(units > 1 ? units : minMembers, minMembers, maxMembers);
   const route: SocietyRoute = signals.memberCopies === true && requestsWorkspaceChange(signals.requestText ?? text) ? "fixed" : hasElasticSignal || units > 1 ? "elastic" : (base.route === "fast" ? "fixed" : base.route);
   const why = !base.engage
-    ? (forced ? "you asked for the team" : "you asked for the society")
+    ? (addressed ? "you addressed a member" : forced ? "you asked for the team" : "you asked for the society")
     : base.reason;
   return {
     engage: true,

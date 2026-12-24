@@ -100,6 +100,7 @@ function createHarness(dir: string, confirmAnswer: boolean | undefined): Harness
     io,
     json: false,
     sandbox: {
+      readFile: async (file) => readFileSync(path.join(dir, file), "utf8"),
       writeFile: async (file, content) => writeFileSync(path.join(dir, file), content),
       deleteFile: async (file) => rmSync(path.join(dir, file), { force: true }),
     },

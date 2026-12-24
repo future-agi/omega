@@ -474,3 +474,19 @@ function resolveEffectiveChatNetworkFields(
 }
 
 import { ownField } from "../own-fields.js";
+
+/** `entry` with the user's home written as `~` (`$HOME/.aws` → `~/.aws`) for display; any other path unchanged. */
+export function homeRelativeDisplayPath(entry: string): string {
+  const home = os.homedir();
+  if (home === "" || (entry !== home && !entry.startsWith(`${home}${path.sep}`))) return entry;
+  return `~${entry.slice(home.length)}`;
+}
+
+/** A kernel-rules line (`no read or write: a, b; no write: c`) with each home path written as `~/…`. */
+export function homeRelativeRuleList(text: string): string {
+  return text.split("; ").map((segment) => {
+    const colon = segment.indexOf(": ");
+    if (colon < 0) return segment;
+    return `${segment.slice(0, colon + 2)}${segment.slice(colon + 2).split(", ").map(homeRelativeDisplayPath).join(", ")}`;
+  }).join("; ");
+}

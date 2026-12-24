@@ -142,6 +142,11 @@ function runStatuslineCommand(input: TerminalPreferenceSlashCommandInput, line: 
   })) {
     return;
   }
+  // An explicit `--json` with no value is a read: it never flips the status line.
+  if (parsedArgs.values.length === 0 && parsedArgs.args.includes("--json")) {
+    writeOut(input.io, formatTerminalPreferenceReceipt(input, "statusline", { statusline: input.state.statusline }, parsedArgs.json));
+    return;
+  }
   const parsed = parseBooleanToggle(parsedArgs.value, input.state.statusline);
   if (parsed === undefined) {
     writeOut(input.io, formatTerminalPreferenceArgumentError(line, parsedArgs, "expected on|off", {

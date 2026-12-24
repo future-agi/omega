@@ -1,4 +1,4 @@
-import type { ToolCall, ToolDefinition } from "@omega/core";
+import { isNonPublicHostname, type ToolCall, type ToolDefinition } from "@omega/core";
 import { ownField, regExpTest, splitLiteral } from "../own-fields.js";
 import type { ChatPermissionMode } from "./operator-state.js";
 
@@ -21,6 +21,8 @@ const LONG_HEX_OR_B64_RE = /^[A-Fa-f0-9]{24,}$|^[A-Za-z0-9+/_-]{28,}={0,2}$/;
 export interface WebFetchEgressTarget {
   readonly rawUrl: string;
   readonly host?: string;
+  /** The URL scheme with its colon (`https:`), as `URL.protocol` gives it. */
+  readonly protocol?: string;
   readonly pathname?: string;
   readonly queryEntries: readonly (readonly [string, string])[];
   readonly unparseable?: boolean;
@@ -127,6 +129,7 @@ function parseSingleWebFetchTarget(rawUrl: unknown, rawQuery: unknown): WebFetch
     return {
       rawUrl: rawUrl.trim(),
       host: parsed.hostname.toLowerCase(),
+      protocol: parsed.protocol,
       pathname: parsed.pathname,
       queryEntries
     };
@@ -155,6 +158,19 @@ export function extractWebFetchTargets(toolName: string, args: unknown): readonl
     });
   }
   return [];
+}
+
+/**
+ * Why Omega's own fetcher will refuse this target whatever the operator answers (a non-http(s)
+ * scheme, or a loopback, private, link-local or metadata host), or `undefined` when it may fetch it.
+ * The wording matches the fetcher's own refusal. An injected `fetch` owns its destination policy, so
+ * callers apply this only when the native fetcher runs.
+ */
+export function webFetchTargetRefusal(target: WebFetchEgressTarget): string | undefined {
+  if (target.unparseable === true || target.protocol === undefined) return undefined;
+  if (target.protocol !== "http:" && target.protocol !== "https:") return "web_fetch requires an absolute http(s) URL.";
+  if (isNonPublicHostname(ownField(target, "host") ?? "")) return "Refusing a non-public web destination.";
+  return undefined;
 }
 
 export function targetHasHighEntropyOrSensitivePayload(target: WebFetchEgressTarget): boolean {

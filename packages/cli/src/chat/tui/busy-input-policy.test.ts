@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   busyComposerHint,
+  busyComposerPlaceholder,
   formatSteerEmptyNotice,
   formatSteerQueuedInsteadReceipt,
   resolveSteerDisposition,
@@ -122,6 +123,15 @@ describe("session-mutating commands while busy", () => {
     expect(formatSessionMutationRefusedReceipt("/clear")).toContain("work is still running");
     expect(formatSessionMutationRefusedReceipt("/clear", "ready")).toContain("work is still running");
   });
+
+  it("a view-only clear says it would drop the live output, not change the session", () => {
+    for (const command of ["/clear", "/cls"]) {
+      const text = formatSessionMutationRefusedReceipt(command, "thinking");
+      expect(text).toContain(`${command} would drop the live output`);
+      expect(text).not.toContain("change the session");
+    }
+    expect(formatSessionMutationRefusedReceipt("/new", "thinking")).toContain("/new would change the session under it");
+  });
 });
 
 import { isHistoryRewritingSlash } from "./busy-input-policy.js";
@@ -165,5 +175,13 @@ describe("the startup refusal", () => {
     expect(text).toContain("Nothing was changed");
     expect(text).not.toContain("Esc");
     expect(text).not.toContain("starting is still running");
+  });
+});
+
+describe("busyComposerPlaceholder", () => {
+  it("says Esc or Ctrl-C interrupts, and that vim INSERT needs Esc twice", () => {
+    expect(busyComposerPlaceholder({ queuedCount: 0, vimEnabled: false })).toBe("working… Esc or Ctrl-C to interrupt");
+    expect(busyComposerPlaceholder({ queuedCount: 2, vimEnabled: false })).toBe("working… (2 queued) Esc or Ctrl-C to interrupt");
+    expect(busyComposerPlaceholder({ queuedCount: 0, vimEnabled: true })).toBe("working… Esc or Ctrl-C to interrupt (vim INSERT: Esc twice)");
   });
 });

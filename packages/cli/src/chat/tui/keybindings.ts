@@ -34,7 +34,7 @@ export const KEYBINDINGS: readonly KeyBindingGroup[] = [
       { keys: "⌃A · ⌃E · Home · End", action: "line start · line end (⌃Home · ⌃End: whole draft)" },
       { keys: "⌃← ⌃→ · ⌥← ⌥→", action: "move by word" },
       { keys: "⌃W · ⌥⌫", action: "delete word before cursor" },
-      { keys: "⌃K", action: "delete to end of line" },
+      { keys: "⌃K · ⌃D", action: "delete to end of line · delete the character under the cursor" },
       { keys: "⌃U", action: "delete to start of line" },
       // W4-06 — Emacs kill ring + composer undo/redo (real handled composer keys).
       { keys: "⌃Y", action: "yank the last ⌃K/⌃U/⌃W cut (survives submit)" },
@@ -77,6 +77,15 @@ export const KEYBINDINGS: readonly KeyBindingGroup[] = [
       { keys: "/", action: "slash command" },
       { keys: "!", action: "shell command" },
       { keys: "@", action: "file mention" }
+    ]
+  },
+  {
+    // App's global handler and mouse capture; only --fullscreen, which has no terminal scrollback.
+    title: "transcript (--fullscreen)",
+    bindings: [
+      { keys: "PgUp · PgDn · wheel", action: "scroll the transcript" },
+      { keys: "⇧/⌥ PgUp · PgDn", action: "jump to the first · newest line" },
+      { keys: "⇧-drag · ⌥-drag", action: "select text (the wheel is captured; OMEGA_TUI_FULLSCREEN_MOUSE=0 frees it)" }
     ]
   }
 ];

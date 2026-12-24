@@ -79,11 +79,16 @@ export function accessNotifyToggles(on: boolean): NotifyEventToggles {
  * The single `(saved)` receipt for the whole atomic profile change: one line naming every knob it
  * moved, with the durability suffix keyed on whether ALL of the writes actually landed (the fix-pass
  * convention — "(saved)" only on real success; the caller passes the computed suffix in).
+ * `restoredPrevious` says whether OFF put back the settings saved by `/access on` in this session;
+ * after a restart there are none, and OFF applies the shipped defaults.
  */
-export function accessProfileReceipt(on: boolean, savedSuffix: string): string {
-  return on
-    ? `✓ accessibility on — motion off · plain theme · mono skin · line spinner · hardware cursor at the input · notifications: focus-only (only "needs you") · tip: use \`omega chat --no-tui --plain\` for linear screen-reader output${savedSuffix}`
-    : `✓ accessibility off — restored previous settings: motion · theme · skin · spinner · hardware cursor · notifications${savedSuffix}`;
+export function accessProfileReceipt(on: boolean, savedSuffix: string, restoredPrevious = false): string {
+  if (on) {
+    return `✓ accessibility on — motion off · plain theme · mono skin · line spinner · hardware cursor at the input · notifications: focus-only (only "needs you") · tip: use \`omega chat --no-tui --plain\` for linear screen-reader output${savedSuffix}`;
+  }
+  return restoredPrevious
+    ? `✓ accessibility off — restored previous settings: motion · theme · skin · spinner · hardware cursor · notifications${savedSuffix}`
+    : `✓ accessibility off — reset to defaults: motion · theme · skin · spinner · hardware cursor · notifications${savedSuffix}`;
 }
 
 /**
@@ -103,6 +108,6 @@ export function accessProfileStatusLine(current: {
     current.skin === ACCESS_ON_APPEARANCE.skin;
   const cursor = current.hardwareCursor === undefined ? "" : ` · hardware cursor ${current.hardwareCursor ? "on" : "off"}`;
   return on
-    ? `accessibility profile: on (motion off · plain theme · mono skin${cursor}) — /access off restores your previous settings · for linear screen-reader output, run \`omega chat --no-tui --plain\``
+    ? `accessibility profile: on (motion off · plain theme · mono skin${cursor}) — /access off turns it off · for linear screen-reader output, run \`omega chat --no-tui --plain\``
     : `accessibility profile: off (motion ${current.motion} · ${current.theme} theme · ${current.skin} skin${cursor}) — /access on turns it on · for linear output, run \`omega chat --no-tui --plain\``;
 }

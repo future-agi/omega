@@ -261,7 +261,8 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
         <>
           <Sep color={footerTextColor} backgroundColor={lightBg} />
           <Text color={footerTextColor} {...bgProps}>{"ctx "}</Text>
-          <Text color={ctxColor(pct, theme)} {...bgProps}>{`${pct}%`}</Text>
+          {/* `~` while the count is a chars/4 estimate (types.ts contextSegments.estimated). */}
+          <Text color={ctxColor(pct, theme)} {...bgProps}>{`${status.contextSegments?.estimated === true ? "~" : ""}${pct}%`}</Text>
           {/* Usage against the window the model really has (its catalog or model-registry-overlay size); the tail is
               what a narrow terminal truncates first. */}
           <Text color={footerTextColor} {...bgProps}>{` ${contextUsageTail(status.contextUsed!, status.contextMax!)}`}</Text>

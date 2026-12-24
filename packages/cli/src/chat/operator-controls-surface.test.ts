@@ -104,7 +104,7 @@ describe("operator control slash commands", () => {
     h.run("/effort huge");
 
     expect(h.state.effort).toBe("medium");
-    expect(h.out.text()).toContain("Command not run: /effort expected low|medium|high|xhigh|max.");
+    expect(h.out.text()).toContain("Command not run: /effort expected low|medium|high|xhigh|max|fast|balanced|deep.");
     expect(h.out.text()).toContain("Arguments: huge");
     expect(h.out.text()).toContain("Search: /help effort");
   });
@@ -295,7 +295,7 @@ describe("operator control slash commands", () => {
     h.run("/personality");
     h.run("/style");
     const text = h.out.text();
-    expect(text).toMatch(/personality:\s+personality=terse\n[\s\S]*output-style:\s+outputStyle=bullet points\n[\s\S]*personality:\s+personality=terse\n[\s\S]*output-style:\s+outputStyle=bullet points/);
+    expect(text).toMatch(/personality:\s+terse\n[\s\S]*output-style:\s+outputStyle=bullet points\n[\s\S]*personality:\s+terse\n[\s\S]*output-style:\s+outputStyle=bullet points/);
     expect(text).not.toContain("personality=bullet points");
     const frame = applyOperatorControlFrame("how do I run the tests?", h.state);
     expect(frame).toContain("Personality: terse.");

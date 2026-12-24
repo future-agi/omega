@@ -187,3 +187,22 @@ describe("G3 r10 checklist ownership and retirement", () => {
     expect(readLiveTaskTreeTodo(f.controller)).toBeDefined();
   });
 });
+
+describe("an interrupted team turn's plan", () => {
+  it("shows the stopped step as cancelled, not still running, and archives it that way", async () => {
+    const f = fixture();
+    const ui = render(<ChatApp controller={f.controller} initialStatus={STATUS} columns={100} />);
+    await pause(); f.h().onStatus({ busy: true }); f.h().onSocietyTree?.(foldSocietyTree([
+      { kind: "plan", nodeId: "root", title: "current society" },
+      { kind: "plan", nodeId: "new", parentId: "root", title: "current society step" },
+      { kind: "agent.start", nodeId: "new", agentId: "worker", label: "fixture" },
+    ])); await pause();
+    expect(panel(ui)).toContain("⟳ current society step");
+    f.h().onStatus({ busy: false, statusLabel: "interrupted", interrupted: true }); await pause();
+    expect(panel(ui)).not.toContain("⟳");
+    expect(panel(ui)).toContain("⊘ current society step");
+    f.h().onStatus({ busy: true }); await pause();
+    f.h().onStatus({ busy: false, settledTurn: true }); await pause();
+    expect(ui.lastFrame()).toContain("▸ plan 0/1 · ⊘ current society step");
+  });
+});

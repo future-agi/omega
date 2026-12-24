@@ -199,6 +199,19 @@ export interface SocietyRecapMesh {
 /** Max member-to-member messages listed in the recap before collapsing to a "+K more" count. */
 const RECAP_MESH_MAX = 4;
 
+/** How many of the tree's members ended ok and how many failed; members still running count in neither. */
+export function countSocietyAgentOutcomes(tree: SocietyTree): { readonly ok: number; readonly failed: number } {
+  let ok = 0;
+  let failed = 0;
+  for (const node of tree.nodes.values()) {
+    for (const agent of node.agents) {
+      if (agent.status === "ok") ok += 1;
+      else if (agent.status === "failed") failed += 1;
+    }
+  }
+  return { ok, failed };
+}
+
 export function summarizeSocietyRun(tree: SocietyTree, mesh?: SocietyRecapMesh): string | undefined {
   if (tree.rootId === undefined) return undefined;
   const root = tree.nodes.get(tree.rootId);

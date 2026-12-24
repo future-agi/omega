@@ -285,7 +285,7 @@ The table describes the provider event path used by standalone helpers and runti
 | `model.stream.raw` | `raw`: one chunk of the vendor's stream | Each chunk, from the HTTP providers |
 | `model.stream.delta` | `content`: a piece of visible text | As the model writes. Join them for the call's text |
 | `model.stream.truncated` | `metadata`: `{ limitBytes, turn }`, no text | The answer reached the run's `outputTruncation` byte limit. Stop showing new text for that turn: no `delta` or `raw` event follows for that model attempt, and `completed` carries the capped text |
-| `model.stream.reasoning` | `content`: thinking text or a thinking summary | From `createVertexGeminiStreamingProvider` and `AnthropicMessagesProvider`. Kept apart from the answer |
+| `model.stream.reasoning` | `content`: thinking text or a thinking summary | From `createVertexGeminiStreamingProvider`, `AnthropicMessagesProvider` and the Chat Completions providers (a `reasoning_content` or `reasoning` delta). Kept apart from the answer |
 | `model.stream.tool_call_delta` | `toolCallDelta`: `{ index, id?, name?, argumentsDelta }` | As the model writes a tool call's arguments, from the Chat Completions, Responses and Anthropic providers. Join the `argumentsDelta` of one `index`; it is JSON only once the call is whole |
 | `model.stream.tool_call` | `toolCall`: `{ id, name, arguments }` | Once per tool call, parsed. This is the call that runs |
 | `model.stream.handoff` | `handoff` | When a provider reports a handoff this way |
@@ -296,7 +296,7 @@ The table describes the provider event path used by standalone helpers and runti
 
 <details><summary>Source</summary>
 
-Event fields and kinds: `packages/core/src/types.ts:729-810`. Standalone lifecycle and failures: `packages/core/src/streaming.ts:45-151`. Reasoning events: `packages/core/src/vertex-gemini-stream.ts:321-323`, `packages/core/src/models.ts:6414-6423`. Live-router retraction and buffered routing: `packages/core/src/framework.ts:4553-4615`.
+Event fields and kinds: `packages/core/src/types.ts:729-810`. Standalone lifecycle and failures: `packages/core/src/streaming.ts:45-151`. Reasoning events: `packages/core/src/vertex-gemini-stream.ts:321-323`, `packages/core/src/models.ts:6414-6423`, `packages/core/src/models.ts:9094-9107`. Live-router retraction and buffered routing: `packages/core/src/framework.ts:4553-4615`.
 
 </details>
 
@@ -306,7 +306,7 @@ Event fields and kinds: `packages/core/src/types.ts:729-810`. Standalone lifecyc
 | --- | --- | --- |
 | `openai:` and `structuredResponsesModel` | yes | Text, tool-call argument fragments, tool calls and usage |
 | `anthropic:` and `AnthropicMessagesProvider` | yes | Text, tool-call argument fragments and tool calls. With thinking on, thinking text arrives as `model.stream.reasoning`; redacted thinking is not shown |
-| `google:` and the other Chat Completions routes, `chatCompletionsModel` | yes | Text, tool-call argument fragments and tool calls. Asks for usage on the stream unless `streamOptions` is `null` |
+| `google:` and the other Chat Completions routes, `chatCompletionsModel` | yes | Text, tool-call argument fragments and tool calls. A `reasoning_content` or `reasoning` delta arrives as `model.stream.reasoning`. Asks for usage on the stream unless `streamOptions` is `null` |
 | `createVertexGeminiStreamingProvider` | yes, token by token | Thinking summaries arrive as `model.stream.reasoning` |
 | `createVertexGeminiProvider` | yes | Text and tool calls through Vertex AI's OpenAI-compatible endpoint, which streams as the model writes (measured 2026-10-09) |
 | `modelRouter` | collected per route | Each route's stream is collected before any of it is passed on |
@@ -550,7 +550,7 @@ A run's `onModelStreamEvent` also hears the model tokens of agents that run insi
 
 <details><summary>Source</summary>
 
-The forward and its namespace: `packages/core/src/model-stream-forward.ts:26-44`. A run installs it around each tool call (`packages/core/src/runtime.ts:7331`), skips synthetic events and ignores a listener that throws (`packages/core/src/runtime.ts:13561-13571`). The agent-as-tool segment: `packages/core/src/agent-as-tool.ts:384-392`. The workflow step's path: `packages/core/src/workflow.ts:2641`. Society `member.delta` and its `callKind`: `packages/core/src/society-runtime.ts:2046`, `packages/core/src/society-runtime.ts:8405-8428`; the tree's progress record: `packages/core/src/society-tree.ts:213`. Named teams: `packages/core/src/named-team.ts:363-371`, and as a tool `packages/core/src/named-team-tools.ts:208-218`. The chat bubble rule: `packages/studio-protocol/src/chat.ts:241`.
+The forward and its namespace: `packages/core/src/model-stream-forward.ts:26-44`. A run installs it around each tool call (`packages/core/src/runtime.ts:7331`), skips synthetic events and ignores a listener that throws (`packages/core/src/runtime.ts:13585-13595`). The agent-as-tool segment: `packages/core/src/agent-as-tool.ts:384-392`. The workflow step's path: `packages/core/src/workflow.ts:2641`. Society `member.delta` and its `callKind`: `packages/core/src/society-runtime.ts:2046`, `packages/core/src/society-runtime.ts:8405-8428`; the tree's progress record: `packages/core/src/society-tree.ts:213`. Named teams: `packages/core/src/named-team.ts:363-371`, and as a tool `packages/core/src/named-team-tools.ts:208-218`. The chat bubble rule: `packages/studio-protocol/src/chat.ts:241`.
 
 </details>
 

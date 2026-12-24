@@ -10,6 +10,7 @@ import {
   requestChatConfirmation,
   resolveConfirmChoice
 } from "./approval-gate.js";
+import { approvedFileEditGuard, holdApprovedFileEdit, settleApprovedFileEdit } from "./approval-file-edit-pin.js";
 import { createChatInputCoordinator, withControlPrompt } from "./terminal-io.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
 import type { ApprovalRule } from "./approval-rules.js";
@@ -233,18 +234,55 @@ describe("chat approval gate", () => {
   });
 
   it("records the undo entry for an APPROVED file_write, unchanged", async () => {
-    const edits: Array<{ path: string; before: string | null; after: string }> = [];
+    const edits: Array<{ path: string; before: string | null; after: string | null }> = [];
+    const files: Record<string, string> = { "hello.txt": "before" };
     const approve = makeChatApproveTool(
       { confirm: async () => true },
       false,
-      fakeSandbox({ "hello.txt": "before" }),
+      fakeSandbox(files),
       true,
       () => [],
       (editPath, before, after) => { edits.push({ path: editPath, before, after }); }
     );
 
     expect((await approve(approval("file_write", { path: "hello.txt", content: "after" }))).approved).toBe(true);
+    // The entry is recorded once the write landed (approval-file-edit-pin.ts), not at approval.
+    expect(edits).toEqual([]);
+    files["hello.txt"] = "after";
+    await settleApprovedFileEdit("call-file_write", true);
     expect(edits).toEqual([{ path: "hello.txt", before: "before", after: "after" }]);
+  });
+
+  // An approved edit_file (a /plan step runs one outside the turn loop) must reach /undo like a file_write.
+  it("records the undo entry for an APPROVED edit_file once the edit landed", async () => {
+    const edits: Array<{ path: string; before: string | null; after: string | null }> = [];
+    const files: Record<string, string> = { "calc.py": "def add(a, b):\n    return a + b\n" };
+    const approve = makeChatApproveTool(
+      { confirm: async () => true },
+      false,
+      fakeSandbox(files),
+      true,
+      () => [],
+      (editPath, before, after) => { edits.push({ path: editPath, before, after }); }
+    );
+
+    expect((await approve(approval("edit_file", { path: "calc.py", oldString: "a + b", newString: "b + a" }))).approved).toBe(true);
+    expect(edits).toEqual([]);
+    files["calc.py"] = "def add(a, b):\n    return b + a\n";
+    await settleApprovedFileEdit("call-edit_file", true);
+    expect(edits).toEqual([{ path: "calc.py", before: "def add(a, b):\n    return a + b\n", after: "def add(a, b):\n    return b + a\n" }]);
+  });
+
+  it("records NO undo entry for a declined or failed edit_file", async () => {
+    const edits: string[] = [];
+    const files: Record<string, string> = { "calc.py": "x\n" };
+    const declined = makeChatApproveTool({ confirm: async () => false }, false, fakeSandbox(files), true, () => [], (editPath) => { edits.push(editPath); });
+    expect((await declined(approval("edit_file", { path: "calc.py", oldString: "x", newString: "y" }))).approved).toBe(false);
+    await settleApprovedFileEdit("call-edit_file", true);
+    const approved = makeChatApproveTool({ confirm: async () => true }, false, fakeSandbox(files), true, () => [], (editPath) => { edits.push(editPath); });
+    expect((await approved(approval("edit_file", { path: "calc.py", oldString: "x", newString: "y" }))).approved).toBe(true);
+    await settleApprovedFileEdit("call-edit_file", false);
+    expect(edits).toEqual([]);
   });
 
   it("gates classifier-LOW opaque/egress shapes (inline interpreter eval, raw sockets, remote copy)", async () => {
@@ -340,7 +378,8 @@ describe("chat approval gate", () => {
 
     const decision = await approve(approval("terminal_exec", { command: "chmod", args: ["777", "perm.txt"] }));
 
-    expect(prompts).toEqual([{ command: "chmod 777 perm.txt", risk: "high", factor: "world_writable_chmod" }]);
+    // No trust getter reads as reduced, where no remembered grant applies: the card is once-or-deny.
+    expect(prompts).toEqual([{ command: "chmod 777 perm.txt", risk: "high", factor: "world_writable_chmod", grants: [] }]);
     expect(decision).toEqual({
       approved: false,
       reason: "Declined: high-risk command not confirmed (world_writable_chmod).",
@@ -362,7 +401,7 @@ describe("chat approval gate", () => {
 
     expect(looksUnclassifiedDestructive("find . -delete")).toBe(true);
     expect(looksUnclassifiedDestructive("find . -name note.txt")).toBe(false);
-    expect(prompts).toEqual([{ command: "find . -delete", risk: "high", factor: "find_delete" }]);
+    expect(prompts).toEqual([{ command: "find . -delete", risk: "high", factor: "find_delete", grants: [] }]);
     expect(decision.approved).toBe(false);
     expect(decision.reason).toBe("Declined: high-risk command not confirmed (find_delete).");
   });
@@ -439,6 +478,95 @@ describe("chat approval gate", () => {
     expect((await withRule(cmd)).approved).toBe(true);
     expect(confirmCalls).toBe(0); // never prompted under trust
   });
+
+  // A card never offers a grant its gate would not honour: in a reduced directory `2 session` and `3 always`
+  // would re-prompt anyway, so the terminal card is once-or-deny; a trusted directory keeps both.
+  it("REDUCED directory: a terminal card offers once or deny only; TRUSTED keeps session and always", async () => {
+    const cards: ChatConfirmRequest[] = [];
+    const cmd = approval("terminal_exec", { command: "curl", args: ["--version"] });
+    const gateFor = (trust: () => boolean) => makeChatApproveTool(
+      { confirm: async (request) => { cards.push(request); return false; } },
+      false, fakeSandbox(), true, () => [], undefined, () => {}, undefined, undefined, trust
+    );
+    await gateFor(() => false)(cmd);
+    await gateFor(trustedDirectory)(cmd);
+    expect(cards.map((card) => card.grants)).toEqual([[], undefined]);
+  });
+
+  // Even in a trusted folder, a call shape that withholds remembered grants (interpreter stdin, an outside-workspace
+  // path, a call the sandbox could not check in advance, or no session store) is once-or-deny: a saved `always`
+  // rule keyed on its command would let the TUI overlay skip later calls the gate itself would ask about.
+  it.each([
+    ["interpreter stdin", approval("terminal_exec", { command: "python3", stdin: "print(1)" }), fakeSandbox(), true],
+    ["an outside-workspace path", approval("terminal_exec", { command: "cat", args: ["/etc/hosts"] }), fakeSandbox({}, "/workspace/project"), true],
+    ["an unresolved call", approval("terminal_exec", { command: "ls", args: ["dir"] }), {
+      ...fakeSandbox(), inspectCommand: () => ({ unresolved: [{ factor: "unresolvable_path_shape" as const, detail: "fixture" }] })
+    } as unknown as LocalSandbox, true],
+    ["no session store", approval("terminal_exec", { command: "curl", args: ["--version"] }), fakeSandbox(), false],
+    ["hidden text", approval("terminal_exec", { command: "chmod", args: ["777", "a\ufeffb"] }), fakeSandbox(), true]
+  ] as const)("TRUSTED directory: a terminal card for %s offers once or deny only", async (_label, request, sandbox, withStore) => {
+    const cards: ChatConfirmRequest[] = [];
+    const approve = makeChatApproveTool(
+      { confirm: async (card) => { cards.push(card); return false; }, workspace: "/workspace/project" },
+      false, sandbox, true, () => [], undefined, withStore ? () => {} : undefined, undefined, undefined, trustedDirectory
+    );
+    expect((await approve(request)).approved).toBe(false);
+    expect(cards).toHaveLength(1);
+    expect(cards[0]!.grants).toEqual([]);
+    expect(resolveConfirmChoice("session", cards[0]!)).toBe(false);
+  });
+
+  // A tool's remembered grants hold only in a trusted folder, like a command's: in a reduced one an earlier session
+  // grant or saved rule re-prompts, and the card offers once or deny only.
+  it("REDUCED directory: an MCP tool card offers no grant, and earlier session or saved grants do not skip it", async () => {
+    let trusted = true;
+    const cards: ChatConfirmRequest[] = [];
+    let rules: ApprovalRule[] = [];
+    const approve = makeChatApproveTool(
+      { confirm: async (card) => { cards.push(card); return resolveConfirmChoice("session", card); } },
+      false, fakeSandbox(), true, () => [], undefined, undefined, undefined, () => rules, () => trusted
+    );
+    const call = approval("adder_add", { a: 1, b: 2 }, { annotations: { readOnly: false } });
+    expect((await approve(call)).approved).toBe(true);
+    expect(cards[0]!.grants).toBeUndefined();
+    expect((await approve(call)).reason).toContain("Session approval matched");
+    expect(cards).toHaveLength(1);
+
+    trusted = false;
+    // The card is back, and `session` is no longer one of its choices.
+    expect((await approve(call)).approved).toBe(false);
+    expect(cards).toHaveLength(2);
+    expect(cards[1]!.grants).toEqual([]);
+
+    const ruleKey = cards[0]!.ruleKey ?? cards[0]!.command;
+    rules = [{ id: 7, kind: "exact-command", pattern: ruleKey, createdAt: "2026-01-01T00:00:00Z", sessionId: "fixture", prevHash: "fixture", hash: "fixture" }];
+    const fresh = makeChatApproveTool(
+      { confirm: async (card) => { cards.push(card); return false; } },
+      false, fakeSandbox(), true, () => [], undefined, undefined, undefined, () => rules, () => trusted
+    );
+    expect((await fresh(call)).approved).toBe(false);
+    expect(cards).toHaveLength(3);
+    trusted = true;
+    expect((await fresh(call)).reason).toContain("Saved approval rule #7");
+  });
+
+  // A session grant never applies to a tool rated destructive (it is asked on every call), so its card must not
+  // offer one; only a saved rule (matched by the TUI overlay in a trusted folder) may, and a reduced folder offers neither.
+  it.each([["reduced", false], ["trusted", true]] as const)(
+    "a destructive MCP tool card offers no session grant (%s directory)",
+    async (_label: string, trusted: boolean) => {
+      const trust = (): boolean => trusted;
+      const cards: ChatConfirmRequest[] = [];
+      const approve = makeChatApproveTool(
+        { confirm: async (request) => { cards.push(request); return false; } },
+        false, fakeSandbox(), true, () => [], undefined, undefined, undefined, undefined, trust
+      );
+      await approve(approval("adder_add", { a: 1, b: 2 }, { annotations: { destructive: true } }));
+      expect(cards).toHaveLength(1);
+      expect(cards[0]).toMatchObject({ factor: "destructive_tool", grants: trusted ? ["always"] : [] });
+      expect(cards[0]!.onApprovalScope).toBeUndefined();
+    }
+  );
 
   /**
    * GATE-CMP-003 — THIS FIXTURE WAS RETIRED, NOT LOOSENED. It used to read:
@@ -865,7 +993,7 @@ describe("chat approval gate", () => {
   });
 
   it.each([[false, "non-interactive"], [true, "JSON"]] as const)("fails closed for file_write without explicit confirmation (tty: %s)", async (isTty, surface) => {
-    const deltas: Array<{ readonly path: string; readonly before: string | null; readonly after: string }> = [];
+    const deltas: Array<{ readonly path: string; readonly before: string | null; readonly after: string | null }> = [];
     const readControlLine = vi.fn(async () => "yes");
     const approve = makeChatApproveTool(
       { readControlLine },
@@ -891,11 +1019,12 @@ describe("chat approval gate", () => {
 
   it("applies non-interactive file_write only after explicit confirmation and records edit deltas", async () => {
     const prompts: ChatConfirmRequest[] = [];
-    const deltas: Array<{ readonly path: string; readonly before: string | null; readonly after: string }> = [];
+    const deltas: Array<{ readonly path: string; readonly before: string | null; readonly after: string | null }> = [];
+    const files: Record<string, string> = { "note.txt": "before\n" };
     const approve = makeChatApproveTool(
       { confirm: async (request) => { prompts.push(promptOf(request)); return true; } },
       false,
-      fakeSandbox({ "note.txt": "before\n" }),
+      fakeSandbox(files),
       true,
       () => [],
       (path, before, after) => {
@@ -912,6 +1041,8 @@ describe("chat approval gate", () => {
       reason: "Edit applied to note.txt (operator-approved).",
       reviewerId: "operator"
     });
+    files["note.txt"] = "after\n";
+    await settleApprovedFileEdit("call-file_write", true);
     expect(deltas).toEqual([{ path: "note.txt", before: "before\n", after: "after\n" }]);
   });
 });
@@ -1076,6 +1207,15 @@ describe("chat approval gate — permission MODES (Phase Y)", () => {
     expect(decision.approved).toBe(true);
     expect(decision.reason).toContain("auto-edit");
     expect(confirmCalls).toBe(0); // the whole point — no re-prompt on edits
+  });
+
+  it("a call that reuses an id and is approved without a hold is not checked against the earlier call's edit", async () => {
+    const sandbox = fakeSandbox({ "b.txt": "b\n" });
+    holdApprovedFileEdit("call-edit_file", { path: "a.txt", read: (target) => sandbox.readFile(target), shown: "a\n" });
+    const approve = makeChatApproveTool({}, false, sandbox, false, () => [], undefined, undefined, () => "auto-edit");
+    const decision = await approve(approval("edit_file", { path: "b.txt", oldString: "b", newString: "c" }));
+    expect(decision.approved).toBe(true);
+    expect(await approvedFileEditGuard({ toolName: "edit_file", path: "b.txt", toolCallId: "call-edit_file" })).toBeUndefined();
   });
 
   it("auto-edit mode still PROMPTS for a high-risk shell command (does not auto-approve shell)", async () => {

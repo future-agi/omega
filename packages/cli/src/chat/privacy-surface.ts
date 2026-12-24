@@ -9,7 +9,7 @@ import {
   type LocalDiagnosticsSnapshot
 } from "./local-diagnostics.js";
 import { APPROVAL_RULES_STORE_RELATIVE_PATH } from "./approval-rules.js";
-import type { ChatCommandIo } from "./types.js";
+import type { ChatCommandIo } from "./types.js"; import { formatUnexpectedArgumentsError } from "./command-argument-error.js";
 import { writeOut } from "./utils.js";
 import { resolveTelemetryConfig } from "../telemetry/index.js";
 
@@ -76,7 +76,7 @@ export function createPrivacySlashCommand<Ctx>(input: PrivacySlashCommandInput):
 /** Route the line to a posture render or a diagnostics-consent toggle. Pure (returns the output text). */
 export function runPrivacyCommand(input: PrivacySlashCommandInput, line: string): string {
   const env = input.env ?? process.env;
-  const args = parseArgs(input, line);
+  const args = parseArgs(input, line); const refusal = privacyArgumentRefusal(line, args.json); if (refusal !== undefined) return refusal;
   if (args.sub === "diagnostics" && (args.value === "on" || args.value === "off")) {
     const snapshot = setLocalDiagnosticsConsent({
       workspaceRoot: input.workspaceRoot,
@@ -265,4 +265,17 @@ function traceExportJson(tracing: FutureAgiTracingConfig | undefined): { readonl
       }
     ]
   };
+}
+
+/** `/privacy` takes nothing or `diagnostics [on|off]` (plus `--json`); any other word is refused. */
+function privacyArgumentRefusal(line: string, json: boolean): string | undefined {
+  const words = line.trim().split(/\s+/).slice(1).filter((word) => word !== "--json");
+  const [sub, value, ...extra] = words.map((word) => word.toLowerCase());
+  const known = sub === undefined || (sub === "diagnostics" && extra.length === 0 && (value === undefined || value === "on" || value === "off"));
+  if (known) return undefined;
+  return formatUnexpectedArgumentsError({
+    line, token: "/privacy", args: words.join(" "), json,
+    accepts: "diagnostics on|off and --json", valid: ["diagnostics on", "diagnostics off", "--json"],
+    examples: ["/privacy", "/privacy diagnostics on", "/privacy --json"]
+  });
 }

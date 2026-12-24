@@ -42,6 +42,11 @@ const CORPUS: readonly string[] = [
   "exact fit edge " + "x".repeat(60) + " y " + "z".repeat(15)
 ];
 
+const INLINE_CORPUS: readonly string[] = [
+  "~~gone~~ and \\*kept\\* and 2 * 3 * 4 with ***both*** and a [ref][r1] that resolves to a long address\n\n[r1]: https://example.com/a/rather/long/path\n[Note]: important",
+  "| Name | Notes |\n|---|---|\n| **TypeScript** | a **very important** note about `Retry-After` things that wrap around and around |\n| **日本語テスト** | ~~old~~ new |"
+];
+
 describe("live-viewport: row estimates match what Ink paints", () => {
   for (const columns of [40, 60, 80, 100, 120]) {
     it(`markdown bodies at ${columns} columns`, () => {
@@ -51,6 +56,15 @@ describe("live-viewport: row estimates match what Ink paints", () => {
       }
     });
   }
+
+  it("inline markdown bodies (strike, escapes, reference links, wrapped styled tables)", () => {
+    for (const columns of [40, 60, 80, 100, 120]) {
+      for (const text of INLINE_CORPUS) {
+        expect({ columns, text: text.slice(0, 40), rows: estimateMarkdownRows(text, columns - 2, columns) })
+          .toEqual({ columns, text: text.slice(0, 40), rows: paintedRows(text, columns) });
+      }
+    }
+  });
 
   it("wrapped text rows mirror Ink's word wrap (a plain ceil under-counts)", () => {
     const text = `${"a".repeat(41)} ${"b".repeat(41)} ${"c".repeat(39)}`;

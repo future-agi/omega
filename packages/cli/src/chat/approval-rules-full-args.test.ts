@@ -8,6 +8,7 @@ import { makeChatApproveTool } from "./approval-gate.js";
 import { approvalRulesPath, loadApprovalRules, matchApprovalRule, saveApprovalRule } from "./approval-rules.js";
 import { recordDirectoryTrustDecision } from "./directory-trust.js";
 import { createLiveTuiController } from "./tui/live-controller.js";
+import { approvalOptionsForRequest } from "./tui/components/approval-keys.js";
 import type { ChatConfirmRequest } from "./types.js";
 import type { TuiApprovalRequest, TuiEventHandlers, TuiStatus } from "./tui/types.js";
 
@@ -265,6 +266,8 @@ describe("non-shell tool durable approval rules bind full arguments", () => {
         // Turn 1: prompts and operator saves a durable rule.
         await runOneTurn("run call one");
         expect(approvals).toHaveLength(1);
+        // An untrusted server's tool is rated destructive: no session grant ever matches it, so only a saved rule is offered.
+        expect(approvalOptionsForRequest(approvals[0]!)).toEqual(["deny", "once", "always"]);
         expect(executed).toHaveLength(1);
 
         // Turn 2: identical arguments auto-approve without prompting.

@@ -14,6 +14,7 @@ import { formatModelWithoutBackendMessage } from "./backend-resolution.js";
 import { UNUSED_CLAUDE_TOKEN_REASON } from "../connect/backend.js";
 import { chatRequestedModel, formatChatModelLabel } from "./session-model-label.js";
 import { safeTuiText } from "./tui/error-safety.js";
+import { claudeCodeNotFoundMessage } from "./claude-code-backend.js";
 
 const workspaces: string[] = [];
 
@@ -745,6 +746,29 @@ describe("a startup failure card is short, names the problem once, and gives one
     expect(text).toContain("/login");
     expect(text).toContain("omega connect openrouter");
     expect(lines(failure).length).toBeLessThanOrEqual(5);
+  });
+
+  it("claude-code with no `claude` installed says to install Claude Code, not to sign in", () => {
+    const failure = buildChatStartupActionableFailure({
+      backend: "claude-code",
+      model: "claude-opus-5-5",
+      detail: claudeCodeNotFoundMessage("no executable `claude` on PATH")
+    });
+    const text = safeTuiText(lines(failure).join("\n"));
+    expect(failure.summary).toBe("claude-code could not start — Claude Code (`claude`) was not found (no executable `claude` on PATH).");
+    expect(text).toContain("install Claude Code");
+    expect(text).not.toContain("omega login --reuse");
+    expect(text).toContain("omega login claude");
+    expect(lines(failure).length).toBeLessThanOrEqual(5);
+  });
+
+  it("claude-code installed but signed out still says to sign in", () => {
+    const failure = buildChatStartupActionableFailure({
+      backend: "claude-code",
+      model: "claude-opus-5-5",
+      detail: "Claude Code is not signed in."
+    });
+    expect(lines(failure).join("\n")).toContain("omega login --reuse");
   });
 
   it("a quarantined Claude subscription token points directly to claude-code and token removal", () => {

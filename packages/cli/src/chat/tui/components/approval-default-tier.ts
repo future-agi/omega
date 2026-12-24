@@ -89,6 +89,7 @@ export const APPROVAL_DENY_TIER_FACTORS: ReadonlySet<string> = new Set([
   "unknown_destructive_shape",
   "confined_file_delete",
   "file_delete",
+  "file_delete_recursive",
   "git_force_push",
   "git_destructive_local",
   "format_filesystem",
@@ -139,7 +140,7 @@ export function approvalEnterDefault(request: ApprovalTierInput): ApprovalEnterD
   if (request.takeover !== undefined) return "deny";
   if (request.allowedDecisions !== undefined && !request.allowedDecisions.includes("once")) return "deny";
   const factor = request.factor?.trim().toLowerCase();
-  if (factor === "file_delete") return "deny";
+  if (factor === "file_delete" || factor === "file_delete_recursive") return "deny";
   // Before the edit row: a card whose factor says destructive/egress/irreversible is deny-tier even
   // when its kind says "edit" — the kind never outranks the factor.
   if (isDenyTierFactor(factor)) return "deny";

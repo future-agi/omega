@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createOmega, FileWorkflowRunStore, type AgentSpec } from "@omega/core";
 import { expect, it, vi } from "vitest";
+import { settleApprovedFileEdit } from "./approval-file-edit-pin.js";
 import { makeChatApproveTool, resolveConfirmChoice } from "./approval-gate.js";
 import type { ApprovalRule } from "./approval-rules.js";
 import { fixtureSandbox, producerInput } from "./approval-sanitize-test-support.js";
@@ -168,7 +169,11 @@ it("keeps the foreground write diff and default deny, and records only the appro
   expect(cards[0]).toContain("from · foreground");
   expect(cards[0]).not.toContain("Choice:");
   expect(readControlLine).toHaveBeenCalledTimes(3);
-  expect(recordEdit.mock.calls).toEqual([["fixture.txt", "before\n", "replacement text\n"]]);
+  // The /undo entry is recorded once the approved write landed (approval-file-edit-pin.ts), not at approval.
+  expect(recordEdit).not.toHaveBeenCalled();
+  fixture.current = "replacement text\n";
+  await settleApprovedFileEdit(fixture.request.callId, true);
+  expect(recordEdit.mock.calls).toEqual([["fixture.txt", "before\n", "replacement text\n", fixture.request.callId]]);
 });
 
 it("does not consume a buffered foreground turn as a write confirmation", async () => {

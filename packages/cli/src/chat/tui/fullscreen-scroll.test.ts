@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { estimateMessageLines, fullscreenAboveHint, fullscreenBelowHint, fullscreenWindow } from "./fullscreen-scroll.js";
+import { estimateMessageLines, fullscreenAboveHint, fullscreenBelowHint, fullscreenWindow, rowsNewerThan } from "./fullscreen-scroll.js";
 import type { TuiMessage } from "./types.js";
 
 const msg = (id: string, text = "hi"): TuiMessage => ({ id, role: "assistant", text });
@@ -94,5 +94,20 @@ describe("fullscreenWindow (R3 scroll, row-granular since F35)", () => {
     expect(estimateMessageLines(messages[1]!, 40)).toBeGreaterThan(estimateMessageLines(messages[1]!, 100));
     expect(fullscreenWindow(messages, 3, 0, 40).messagesAbove).toBe(2);
     expect(fullscreenWindow(messages, 3, 0, 100).rowsAbove).toBe(0);
+  });
+
+  it("rowsNewerThan: the rows and count of the messages after the anchor", () => {
+    const messages = many(5);
+    expect(rowsNewerThan(messages, "m2", 80, measuredAt(4))).toEqual({ rows: 8, messages: 2 });
+    expect(rowsNewerThan(messages, "m4", 80, measuredAt(4))).toEqual({ rows: 0, messages: 0 });
+    // An anchor that is gone (a cleared or switched transcript) adds nothing.
+    expect(rowsNewerThan(messages, "gone", 80, measuredAt(4))).toEqual({ rows: 0, messages: 0 });
+  });
+
+  it("the below hint says how many new messages arrived while scrolled up", () => {
+    const w = fullscreenWindow(many(40), 12, 20, 80, measuredAt(3));
+    expect(fullscreenBelowHint({ ...w, newMessages: 1 })).toBe("↓ 20 lines newer · 1 new message · PgDn");
+    expect(fullscreenBelowHint({ ...w, newMessages: 3 })).toBe("↓ 20 lines newer · 3 new messages · PgDn");
+    expect(fullscreenBelowHint({ ...w, newMessages: 0 })).toBe("↓ 20 lines newer · PgDn");
   });
 });

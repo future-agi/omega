@@ -63,7 +63,7 @@ Start with `omega doctor`, which checks Node.js, keys, MCP servers and configura
 | --- | --- | --- |
 | `tool withdrawn` | [Recover a withdrawn tool](tools-and-mcp.md#if-a-tool-call-returns-tool-withdrawn) | — |
 | `stopped at step …: tool withdrawn` or `tool failed: tool withdrawn` | [Composite or CodeAct step refused](../../components/tools-options.md#composite-step-unavailable-or-codeact-tool-withdrawn) | [Core regression](../../../../packages/core/src/tool-withdrawal-nested.test.ts) |
-| `withheld tools:` or `TUI-MCP-006` | [MCP server outage and reconnect](tools-and-mcp.md#check-the-mcp-supervisor-in-full-screen-chat) | [CLI regression](../../../../packages/cli/src/chat/tui/mcp-toggle.test.ts) |
+| `withheld tools:` | [MCP server outage and reconnect](tools-and-mcp.md#check-the-mcp-supervisor-in-full-screen-chat) | [CLI regression](../../../../packages/cli/src/chat/tui/mcp-toggle.test.ts) |
 | `tool.withdrawn`, `tool.restored` or `toolWithdrawn` | [Filter a tool withdrawal trace](tools-and-mcp.md#filter-a-tool-withdrawal-trace) | [CLI trace tests](../../../../packages/cli/src/trace-list-command.test.ts) |
 | `ok: false` with an `Invalid input for` error | [Fix the tool arguments](tools-and-mcp.md#invalid-input-for-get_order-inputorderid-must-be-a-string-fix-the-arguments-and-call-the-tool-again) | [order-desk.test.ts](../../../../examples/docs/help/troubleshooting/hl1/tools-and-mcp/order-desk.test.ts) |
 | `Tool approval is required, but no approval handler is configured.` | [Tools and MCP](tools-and-mcp.md#tool-approval-is-required-but-no-approval-handler-is-configured) | [order-desk.test.ts](../../../../examples/docs/help/troubleshooting/hl1/tools-and-mcp/order-desk.test.ts) |

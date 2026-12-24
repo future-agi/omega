@@ -20,6 +20,26 @@ describe("formatTuiTurnError", () => {
     expect(text).toContain("gpt-9");
   });
 
+  it.each([
+    ["unknown model", "The model stub-model was not found (model not found) for key"],
+    ["sandbox", "denied by sandbox: upstream echoed key"]
+  ])("the %s card never prints a dashed third-party key from the provider body", (_label, prefix) => {
+    const key = "sk-" + "proj-" + "Zq8vT3xL".repeat(5); // gitleaks:allow -- fixture
+    const text = formatTuiTurnError(new Error(`Model provider gateway failed: 404 {${prefix} ${key}}`));
+    expect(text).not.toContain(key);
+    expect(text).not.toContain("Zq8vT3xL".repeat(3).slice(0, 20));
+  });
+
+  it.each([
+    ["unknown model", "Invalid API key for model gpt-9 (model not found):"],
+    ["sandbox", "denied by sandbox: upstream echoed key"]
+  ])("the %s card never prints a dashed key escaped inside a JSON provider body", (_label, prefix) => {
+    const key = "sk-" + "proj-" + "Zq8vT3xL".repeat(5); // gitleaks:allow -- fixture
+    const body = JSON.stringify({ error: { message: `${prefix}\n${key}` } });
+    const text = formatTuiTurnError(new Error(`Model provider gateway failed: 404 ${body}`));
+    expect(text).not.toContain("Zq8vT3xL".repeat(3).slice(0, 20));
+  });
+
   it("a sandbox denial names the block and points at /sandbox", () => {
     const text = formatTuiTurnError(new Error("denied by sandbox: rm is not permitted"));
     expect(text).toContain("the sandbox blocked this action");

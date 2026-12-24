@@ -132,7 +132,7 @@
       "packages/core/src/runtime.ts:1303-1322": [{ "text": "): value is RuntimeToolResultDirective {", "sha": "a2595956471e" }],
       "packages/core/src/runtime.ts:13032-13081": [{ "text": "/**", "sha": "68d8195a96ec" }],
       "packages/core/src/runtime.ts:1337-1343": [{ "text": "/**", "sha": "074c6431f4d2" }],
-      "packages/core/src/runtime.ts:13496-13557": [{ "text": "/** Run option: a host check in the same synchronous step as the run's first provider request. */", "sha": "bf2a7e42a35f" }],
+      "packages/core/src/runtime.ts:13520-13581": [{ "text": "/** Run option: a host check in the same synchronous step as the run's first provider request. */", "sha": "bf2a7e42a35f" }],
       "packages/core/src/runtime.ts:1362-1367": [{ "text": "/** Exact incomplete tool-bearing turn restored after an external approval suspension. */", "sha": "bab807c12db1" }],
       "packages/core/src/runtime.ts:1368-1369": [{ "text": "*/", "sha": "c124e5eb853c" }],
       "packages/core/src/runtime.ts:1368-1412": [{ "text": "*/", "sha": "ffea26bdf44a" }],

@@ -415,7 +415,9 @@ describe("SlashMenu (render)", () => {
     // there typed "/3" while an earlier draft of this footer still advertised the jump.)
     const hasOrdinals = /\/help\s+1\b/.test(frame);
     expect(frame).toContain("↑↓ choose");
-    expect(frame).toContain("Enter run · Esc close · /help all");
+    // Enter runs a command typed in full but only completes a prefix or a chosen row (sl-B11).
+    expect(frame).toContain("Enter run/complete · Esc close · /help all");
+    expect(frame).not.toContain("Enter run ·");
     expect(frame.includes("1-9 jump")).toBe(hasOrdinals);
   });
 
@@ -563,7 +565,7 @@ describe("SlashMenu (render)", () => {
     expect(lines.filter((line) => line.includes("/getstarted"))).toHaveLength(1);
     expect(stripAnsi(frame)).toContain("…");
     // The footer swaps to its compact variant instead of wrapping.
-    expect(frame).toContain("↑↓ · Enter run · Esc close");
+    expect(frame).toContain("↑↓ · Enter · Esc close");
   });
 
   it("QA #16 — at 60 cols rows stay one line each and the footer never wraps", () => {

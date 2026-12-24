@@ -40,6 +40,21 @@ export interface RunningProcess {
   readonly detail?: string;
 }
 
+/**
+ * The panel's key hint for the selected row. `k` cancels a background task, a shell job or a scheduled job;
+ * a team turn and an MCP server are stopped elsewhere, so their hint says where instead of offering `k`.
+ */
+export function processRowKeyHint(proc: RunningProcess | undefined): string {
+  switch (proc?.kind) {
+    case "society":
+      return "↑/↓ select · esc close, then esc again stops the team";
+    case "mcp":
+      return `↑/↓ select · esc close · /mcp disable ${proc.label} unloads it`;
+    default:
+      return "↑/↓ select · k cancel · esc close";
+  }
+}
+
 /** A background task as it appears in a snapshot (decoupled from the runtime's `ChatBackgroundTask`). */
 export interface SnapshotBackgroundTask {
   readonly id: string;

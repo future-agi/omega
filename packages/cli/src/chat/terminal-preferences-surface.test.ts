@@ -162,7 +162,7 @@ describe("terminal preference slash commands", () => {
 
     expect(h.state.title).toBe("Roadmap --json Sync");
     expect(jsonLines(h.out.text())).toEqual([]);
-    expect(h.out.text()).toContain("title: title=Roadmap --json Sync");
+    expect(h.out.text()).toContain("title: Roadmap --json Sync");
   });
 
   it("routes rename as title for JSON receipts and title state", () => {
@@ -275,3 +275,31 @@ function terminalPreferenceWorkflowReceipt(): ChatWorkflowTurnReceipt {
     }
   };
 }
+
+describe("statusline receipts", () => {
+  it("reads the status line on an explicit --json without toggling it", () => {
+    const h = createHarness();
+    h.state.statusline = true;
+    h.run("/statusline --json");
+    h.run("/statusline --json");
+    expect(h.state.statusline).toBe(true);
+    expect(jsonLines(h.out.text())).toEqual([
+      { statusline: expect.objectContaining({ statusline: true }) },
+      { statusline: expect.objectContaining({ statusline: true }) }
+    ]);
+  });
+
+  it("still toggles on a bare /statusline, also in global JSON mode", () => {
+    const h = createHarness(true);
+    h.state.statusline = true;
+    h.run("/statusline");
+    expect(h.state.statusline).toBe(false);
+  });
+
+  it("does not repeat the command name in the human receipt", () => {
+    const h = createHarness();
+    h.run("/statusline off");
+    expect(h.out.text()).toContain("statusline: off");
+    expect(h.out.text()).not.toContain("statusline=");
+  });
+});

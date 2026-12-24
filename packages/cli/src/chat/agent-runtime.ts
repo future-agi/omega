@@ -16,7 +16,7 @@ import {
   type SandboxDirectoryEntry,
   type ToolDefinition, withBuiltInToolIdentity
 } from "@omega/core";
-import { ownField } from "../own-fields.js";
+import { ownField } from "../own-fields.js"; import { approvedFileEditGuard } from "./approval-file-edit-pin.js";
 import { parseChatUserId } from "./chat-user-id.js";
 import { chatCapabilityOperatingInstructions } from "./capability-operating-instructions/index.js";
 import {
@@ -112,7 +112,7 @@ export function chatTools(
     fileWriteApproval: { mode: "always", reason: "Interactive edits are diff-reviewed before they land (X5)." },
     fileDeleteApproval: { mode: "always", reason: "Deleting a file is irreversible; confirm before it happens." },
     shellApproval: { mode: "always", reason: "Shell command lines are confirmed before they run." },
-    editApproval: { mode: "always", reason: "Surgical edits are diff-reviewed before they land." },
+    editApproval: { mode: "always", reason: "Surgical edits are diff-reviewed before they land." }, fileMutationGuard: approvedFileEditGuard, // an approved edit lands only on the content its card showed
     networkApproval: { mode: "on-risk", reason: "Fetching a URL contacts an external network service." },
     // F7 — a whole command line sent to terminal_exec (`npm test | tail`) runs the way `shell` runs it
     // instead of failing execvp; the chat gate grades such a call as a shell line (approval-gate.ts).
@@ -1058,4 +1058,10 @@ export function resolveProjectId(args: readonly string[], workspaceRoot: string)
 export function resolveChatUserId(args: readonly string[]): string | undefined {
   const resolution = parseChatUserId(args);
   return resolution.ok ? resolution.userId : undefined;
+}
+
+/** `spec` with the automatic conversation writes off; recall is unchanged. For runs whose input is not a user turn. */
+export function withoutAutomaticConversationWrites(spec: OmegaAgent["spec"]): OmegaAgent["spec"] {
+  if (spec.memory === undefined) return spec;
+  return { ...spec, memory: { ...spec.memory, writeUserMessages: false, writeAssistantMessages: false } };
 }

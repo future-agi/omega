@@ -180,21 +180,32 @@ export interface ChatSessionCost {
   unpricedReasons?: string[];
 }
 
-/** Adds one turn's price to the session: its dollars, or one more unpriced turn and its reason. */
-export function addChatTurnCost(session: ChatSessionCost, turn: ChatTurnCost | undefined): void {
+/**
+ * Adds one turn's price to the session: its dollars, or one more unpriced turn and its reason. Returns true when
+ * the price was unpriced. A turn priced in parts (a team run, then the lead's direct pass) passes
+ * `countUnpriced: false` for a later part once an earlier one was unpriced, so the turn is counted once.
+ */
+export function addChatTurnCost(
+  session: ChatSessionCost,
+  turn: ChatTurnCost | undefined,
+  options: { readonly countUnpriced?: boolean } = {},
+): boolean {
   if (turn === undefined) {
-    return;
+    return false;
   }
   if (turn.usd !== undefined) {
     session.usd += turn.usd;
     session.priced = true;
-    return;
+    return false;
   }
-  session.unpricedTurns = (session.unpricedTurns ?? 0) + 1;
+  if (options.countUnpriced !== false) {
+    session.unpricedTurns = (session.unpricedTurns ?? 0) + 1;
+  }
   const reasons = session.unpricedReasons ?? (session.unpricedReasons = []);
   if (!reasons.includes(turn.unpricedReason)) {
     reasons.push(turn.unpricedReason);
   }
+  return true;
 }
 
 /** The stop reason a society gives once the session's tokens pass `--token-budget`. */

@@ -72,6 +72,11 @@ export function formatSteerEmptyNotice(): string {
   return "· nothing to steer with — type the correction first, then ⌃S (or /steer <text>).";
 }
 
+/** Ctrl-S at an approval card: the turn is waiting on the card, so nothing is steered and the text stays put. */
+export function formatSteerAtApprovalNotice(): string {
+  return "⌃S cannot steer while this card waits. Answer it first; anything you typed stays in the composer.";
+}
+
 /**
  * What ⌃S is advertised as doing right now. Every surface that names the key renders THIS, so the
  * composer footer and the queue preview panel cannot promise different things about one keystroke.
@@ -86,6 +91,15 @@ export function busyComposerSteerVerb(modelTurnSteerable: boolean): string {
  */
 export function busyComposerHint(context: BusyInputContext): string {
   return `agent working · ⌃C stop · ⏎ queue next turn · ${busyComposerSteerVerb(resolveSteerDisposition(context) === "steer")}`;
+}
+
+/**
+ * The composer placeholder while a turn runs. With vim on, the first Esc in INSERT only switches to
+ * NORMAL (the composer claims it), so the copy says a second Esc is needed there.
+ */
+export function busyComposerPlaceholder(context: { readonly queuedCount: number; readonly vimEnabled: boolean }): string {
+  const queued = context.queuedCount > 0 ? ` (${context.queuedCount} queued)` : "";
+  return `working…${queued} Esc or Ctrl-C to interrupt${context.vimEnabled ? " (vim INSERT: Esc twice)" : ""}`;
 }
 
 /**
@@ -112,6 +126,9 @@ export function resolveSessionMutationDisposition(context: { readonly busy: bool
 /** The HUD label the live controller shows from `start()` until the session is ready (or failed). */
 export const STARTUP_STATUS_LABEL = "starting";
 
+/** `/clear` and `/cls` clear the view only: refused mid-turn because they drop the live stream, not the session. */
+const VIEW_ONLY_CLEARS: ReadonlySet<string> = new Set(["/clear", "/cls"]);
+
 /**
  * The one-line refusal: what is running, that nothing changed, and the way through. Startup holds the
  * HUD busy too, but Esc does not end it, so that refusal says to wait instead of to stop.
@@ -122,7 +139,8 @@ export function formatSessionMutationRefusedReceipt(command: string, runningLabe
     return `⏸ ${command} not run — the session is still starting, and ${command} needs it ready. Nothing was changed. Wait for the ready prompt, then ${command} again.`;
   }
   const what = label !== undefined && label.length > 0 && label !== "ready" ? `${label} is still running` : "work is still running";
-  return `⏸ ${command} not run — ${what}, and ${command} would change the session under it. Nothing was changed. Press Esc (or /stop) first, then ${command} again.`;
+  const effect = VIEW_ONLY_CLEARS.has(command) ? "would drop the live output" : "would change the session under it";
+  return `⏸ ${command} not run — ${what}, and ${command} ${effect}. Nothing was changed. Press Esc (or /stop) first, then ${command} again.`;
 }
 
 const COMPACT_READ_ONLY_FLAGS: ReadonlySet<string> = new Set(["--dry-run", "--preview", "--plan", "--auto"]);

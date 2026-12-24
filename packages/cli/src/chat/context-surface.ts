@@ -1193,7 +1193,7 @@ async function loadPromptIntoTurn<Ctx extends ContextTurnContext>(
       ? `${JSON.stringify({ [receiptKey]: payload })}\n`
       : [
           "",
-          `  Loaded ${rel} into the next prompt (${loaded.chars} chars, ${loaded.lines} lines).`,
+          `  Sending ${rel} as your prompt now (${loaded.chars} chars, ${loaded.lines} lines).`,
           `  Workflow: ${formatWorkflowCockpitSummary(workflow)}`,
           ""
         ].join("\n"));

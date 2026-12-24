@@ -2,6 +2,7 @@ import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import { BROWSER_APPROVAL_INVARIANT, BROWSER_PAGE_CHANGING_TOOLS } from "./browser-approval-posture.js";
 import { browserDriverStatus } from "./browser-driver-status.js";
 import { describeBrowserOriginPolicy, type ChatBrowserOriginPolicy } from "./browser-origin-policy.js";
+import { formatUnexpectedArgumentsError } from "./command-argument-error.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
 import {
@@ -126,6 +127,9 @@ export function runBrowserStatus(
   ].join("\n"));
 }
 
+/** Words `/browser` takes; the full-screen terminal answers its autonomy verbs (`auto`, `approve`) itself. */
+const BROWSER_COMMAND_VERBS: ReadonlySet<string> = new Set(["status", "show", "tools", "take", "give", "close"]);
+
 export function createBrowserSlashCommands<Ctx>(input: {
   readonly io: ChatCommandIo;
   readonly json: boolean;
@@ -145,7 +149,16 @@ export function createBrowserSlashCommands<Ctx>(input: {
       source: "builtin",
       run: (line) => {
         const takeover = input.getTakeover?.();
-        const verb = line.trim().split(/\s+/)[1]?.toLowerCase();
+        const words = line.trim().split(/\s+/).slice(1).filter((word) => word.toLowerCase() !== "--json");
+        const verb = words[0]?.toLowerCase();
+        if (words.length > 1 || (verb !== undefined && !BROWSER_COMMAND_VERBS.has(verb))) {
+          writeOut(input.io, formatUnexpectedArgumentsError({
+            line, token: "/browser", args: words.join(" "), json: input.json || /(^|\s)--json(\s|$)/.test(line),
+            accepts: "status, take, give, close and --json", valid: [...BROWSER_COMMAND_VERBS, "--json"],
+            examples: ["/browser", "/browser take", "/browser --json"]
+          }));
+          return;
+        }
         if (verb === "take" || verb === "give" || verb === "close") {
           if (takeover === undefined) {
             writeOut(input.io, "\n  No browser is attached to this session, so there is nothing to take over.\n\n");

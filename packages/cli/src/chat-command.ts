@@ -103,7 +103,7 @@ import {
   isHomeControlCenterCommand
 } from "./chat-command/commands.js";
 import { resolveChatCommandStartup } from "./chat-command/startup.js";
-import { chatLaunchError, maybeRunChatTui, unknownChatTuiFlags } from "./chat-command/tui-routing.js";
+import { chatFullscreenIgnoredNotice, chatLaunchError, maybeRunChatTui, unknownChatTuiFlags } from "./chat-command/tui-routing.js";
 import { chatPromptArgument, expandBackendModelArgument, singleTurnInput } from "./chat-command/launch-args.js";
 import { formatUnsupportedChatSpendFlagError, unsupportedChatSpendFlags } from "./chat/spend-cap-guard.js";
 import {
@@ -130,9 +130,9 @@ import {
   type ChatPinnedContext,
 } from "./chat/context-files.js";
 import {
-  handleQuickShell,
-  resolveFileMentions
+  handleQuickShell, resolveFileMentions
 } from "./chat/input-workflow.js";
+import { withoutGitIgnoredEntries } from "./chat/git-check-ignore.js";
 import { filterBenchmarkIsolationTools } from "./chat/tool-runtime.js";
 import {
   renderUnknownSlashCommand
@@ -142,10 +142,10 @@ import {
   createChatBufferedLineQueueController,
   lineSource
 } from "./chat/input-source.js";
-import { createChatCompletionSource } from "./chat/input-completion.js";
+import { createChatCompletionSource, listMentionPathEntries } from "./chat/input-completion.js";
 import { assembleMultilineInputLines } from "./chat/input-buffer.js";
 import {
-  createChatSessionRuntime,
+  createChatSessionRuntime, chatSessionNotSavedNotice,
   renderChatSessionStart
 } from "./chat/session-runtime.js";
 import {
@@ -645,7 +645,7 @@ async function runChatCommand(
   const tuiCode = (await import("./chat-command/unknown-backend-refusal.js")).refuseUnknownChatBackend(args, io) ?? await maybeRunChatTui(args, io); // exit 2 for an unknown backend
   if (tuiCode !== undefined) {
     return tuiCode;
-  }
+  } const fullscreenIgnored = chatFullscreenIgnoredNotice(args); if (fullscreenIgnored !== undefined) process.stderr.write(fullscreenIgnored); // line mode has no full screen
 
   // The trust question comes before the session reads anything from the directory (its config, instruction files,
   // agents and skills). `--trust-directory trusted|reduced` answers it in advance; otherwise a person at a terminal is
@@ -1677,7 +1677,7 @@ async function runChatCommand(
     restoredTurns: liveRestoredTurns, restoredTurnCount,
     restoredInputHistory
   } = sessionRuntime; const restoredTurns = liveRestoredTurns + restoredTurnCount.summarized + restoredTurnCount.uncountedSummaries; // a resumed fold counts its summary
-  instructionFileEvents.restore(sessionId, sessionRecord, sessionStore, workspaceRoot);
+  instructionFileEvents.restore(sessionId, sessionRecord, sessionStore, workspaceRoot); const notSavedNotice = json ? undefined : chatSessionNotSavedNotice(sessionRecord.id); if (notSavedNotice !== undefined) writeOut(io, `${notSavedNotice}\n`);
   activeElasticSessionId = sessionId;
   activeToolSessionId = sessionId;
   activeToolProjectId = projectId;
@@ -2040,7 +2040,7 @@ async function runChatCommand(
   };
   const completionSource = createChatCompletionSource({
     commandNames: completionNames,
-    listFiles: (relPath) => mentionSandbox.listFiles(relPath)
+    listPathEntries: async (dir) => withoutGitIgnoredEntries(workspaceRoot, dir, await listMentionPathEntries(dir, (rel) => mentionSandbox.listFiles(rel)))
   });
 
   // Two-lane non-destructive steering (lane 2): after a barge-in this carries a marker into the NEXT turn, so the
@@ -2278,15 +2278,24 @@ async function runChatCommand(
       // rendered inline, but NOT a model turn (no token cost, not added to history). `!`/`!help` explains.
       if (line.startsWith("!")) {
         homeShortcutArmed = false;
-        await handleQuickShell({
-          command: line.slice(1),
-          sandbox: mentionSandbox,
-          io,
-          json,
-          isTty,
-          escalation: quickShellEscalation,
-          confirm: (request) => requestChatConfirmation(promptIo, isTty && !json, request)
-        });
+        // Ctrl-C stops the command, as it stops a running slash command, instead of ending the chat.
+        const quickShell = new AbortController();
+        liveSlashCommands.add(quickShell);
+        try {
+          // Run under the command's signal so its risk confirmation is cancelled by Ctrl-C too.
+          await slashSignals.run(quickShell.signal, () => handleQuickShell({
+            command: line.slice(1),
+            sandbox: mentionSandbox,
+            io,
+            json,
+            isTty,
+            escalation: quickShellEscalation,
+            confirm: (request) => requestChatConfirmation(promptIo, isTty && !json, request),
+            signal: quickShell.signal
+          }));
+        } finally {
+          liveSlashCommands.delete(quickShell);
+        }
         continue;
       }
 
@@ -2560,7 +2569,7 @@ async function runChatCommand(
       ...(userId !== undefined ? { userId } : {}),
       history, workspaceRoot,
     });
-    const { runInput } = workflowRun;
+    const runInput = prompt.trim().length > 0 ? { ...workflowRun.runInput, memoryText: prompt } : workflowRun.runInput; // memory stores the typed line, not this turn's file bodies or frames
 
     // S5 Glass Mind — PER-RUN TRACE SINK (item 2): snapshot the shared trace event count BEFORE the
     // run. After the run completes, we slice from this index to produce a per-turn InMemoryTraceSink
@@ -2594,6 +2603,8 @@ async function runChatCommand(
 
     let lastCallContextTokens = 0;
     let turnRuntime!: Awaited<ReturnType<typeof runChatCommandTurnRuntime>>;
+    // The working tree at turn start, so the verify receipt counts only this turn's changes.
+    const turnDiffBaseline = verifyTreeController.getMode() !== "off" ? await captureWorkspaceDiffBaseline(workspaceRoot) : undefined;
     const verifyGateSetting = oneShot ? chatVerifyGateSetting(args, config) : "off";
     const oneShotPidController = oneShot
       ? new PidBudgetController(
@@ -3053,7 +3064,8 @@ async function runChatCommand(
           goal: line,
           assistantText: content,
           filesChanged: turnFilesChanged,
-          toolResults: run.toolResults
+          toolResults: run.toolResults,
+          ...(turnDiffBaseline !== undefined ? { diffBaseline: turnDiffBaseline } : {})
         }).catch(() => undefined)
       : undefined;
     const trajectDroppedBefore = trajectDbBridge.getStatus().droppedRemoteRecords;
@@ -3373,7 +3385,7 @@ async function runChatCommand(
       const oneShotResume = io.oneShot === true ? oneShotFailureContext(cfgArgs, model, finalSessionId, sessionRecord.id).resume : undefined;
       writeOut(io, oneShotResume !== undefined
         ? `session saved — continue it: ${oneShotResume}\n`
-        : `session saved — resume: omega chat --continue (or --session ${finalSessionId})\n`);
+        : `session saved — resume: ${chatSessionResumeCommand(args, finalSessionId)}\n`);
     }
   }
   } catch (error) {
@@ -3487,10 +3499,11 @@ import { executeClthFusionPhase2 } from "./chat/clth-fusion-runner.js";
 import { createLivingMemoryCoordinator, type CaptureTaskEpisodeResult, type LivingMemoryCoordinator } from "./chat/living-memory-bridge.js";
 import { createTrajectDbBridge, formatPriorTrajectoriesHint } from "./chat/trajectdb-bridge.js";
 import { CHAT_TRACE_SINK_MAX_EVENTS } from "./chat/turn-trace-sink.js";
-import { ownField } from "./own-fields.js";
+import { ownField } from "./own-fields.js"; import { chatSessionResumeCommand } from "./chat/session-resume-command.js";
 import { normalizeChatEffortMode } from "./chat/operator-effort.js";
 import {
   CHAT_VERIFY_TREE_ENV,
+  captureWorkspaceDiffBaseline,
   createVerifyTreeController,
   extractChangedFilesFromToolResults,
   parseVerifyTreeLaunchArgs,

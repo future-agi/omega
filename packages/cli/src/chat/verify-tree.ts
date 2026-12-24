@@ -19,7 +19,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import type { ToolResult } from "@omega/core";
-import { ownField } from "../own-fields.js";
+import { ownField, regExpTest } from "../own-fields.js";
 import {
   persistUserChatVerifyMode,
   type ChatConfig,
@@ -27,6 +27,7 @@ import {
 } from "./config.js";
 import { execGit } from "./git-exec.js";
 import { redactSensitiveText } from "./local-diagnostics.js";
+import { contentReportsFailure } from "./tui/tool-result-status.js";
 import type { RewindCheckpointStore } from "./rewind-checkpoints.js";
 
 export type VerifyTreeMode = ChatVerifyMode;
@@ -81,7 +82,7 @@ const SECURITY_REFUSAL_PATTERNS: readonly RegExp[] = [
 ];
 
 const VERIFICATION_COMMAND_RE =
-  /\b(?:vitest|jest|pytest|unittest|cargo\s+(?:test|check|clippy)|go\s+test|go\s+vet|npm\s+(?:test|run\s+(?:test|lint|typecheck|check|build))|pnpm\s+(?:test|run\s+(?:test|lint|typecheck|check|build)|exec\s+(?:vitest|tsc|eslint))|yarn\s+(?:test|lint|typecheck|build)|tsc\b|eslint\b|ruff\b|mypy\b|flake8\b|make\s+(?:test|check)|ctest\b|rspec\b|phpunit\b|dotnet\s+test|mvn\s+test|gradle\s+test)\b/iu;
+  /\b(?:vitest|jest|pytest|unittest|cargo\s+(?:test|check|clippy)|go\s+test|go\s+vet|npm\s+(?:test|run\s+(?:test|lint|typecheck|check|build))|pnpm\s+(?:test|run\s+(?:test|lint|typecheck|check|build)|exec\s+(?:vitest|tsc|eslint))|yarn\s+(?:test|lint|typecheck|build)|node\s+--test|bun\s+test|deno\s+test|tsc\b|eslint\b|ruff\b|mypy\b|flake8\b|make\s+(?:test|check)|ctest\b|rspec\b|phpunit\b|dotnet\s+test|mvn\s+test|gradle\s+test)\b/iu;
 
 const MUTATING_TOOL_NAMES = new Set([
   "file_write",
@@ -92,6 +93,11 @@ const MUTATING_TOOL_NAMES = new Set([
   "apply_patch",
   "write_file"
 ]);
+
+/** A file tool that ran and did not report a failure that changed nothing (`{ ok: false, error }` with no write). */
+function isAppliedMutation(result: ToolResult): boolean {
+  return MUTATING_TOOL_NAMES.has(result.name) && result.ok !== false && !contentReportsFailure(result.content);
+}
 
 const CODE_FILE_EXT_RE = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs|py|rs|go|java|kt|c|cc|cpp|h|hpp|cs|rb|php|swift|scala|sh|bash|zsh|sql)$/iu;
 
@@ -217,6 +223,8 @@ export interface RunFastVerifyGateInput {
   readonly filesChanged?: readonly string[];
   readonly toolResults?: readonly ToolResult[];
   readonly diffStats?: readonly VerifyTreeFileDiffStat[];
+  /** The turn-start snapshot from `captureWorkspaceDiffBaseline`; the diff stats then cover this turn only. */
+  readonly diffBaseline?: string;
   /** Each touched file's text from before the turn (`null` = did not exist), for the stat outside Git. */
   readonly baselines?: ReadonlyMap<string, string | null>;
   readonly budget?: VerifyTreeDiffBudget;
@@ -428,6 +436,7 @@ export function extractChangedFilesFromToolResults(
   };
   for (const result of toolResults) {
     if (result.ok === false) continue;
+    if (!SHELL_WRITING_TOOL_NAMES.has(result.name) && contentReportsFailure(result.content)) continue;
     const content = result.content;
     if (content !== null && typeof content === "object" && !Array.isArray(content)) {
       const record = content as Record<string, unknown>;
@@ -442,7 +451,7 @@ export function extractChangedFilesFromToolResults(
       if (diff !== null && typeof diff === "object" && !Array.isArray(diff)) {
         addPath(ownField(diff as Record<string, unknown>, "path"));
       }
-      for (const arrayKey of ["filesChanged", "changedFiles", "modifiedFiles", "createdFiles"] as const) {
+      for (const arrayKey of ["filesChanged", "changedFiles", "modifiedFiles", "createdFiles", "committed"] as const) {
         const list = ownField(record, arrayKey);
         if (Array.isArray(list)) {
           for (const item of list) addPath(item);
@@ -642,14 +651,39 @@ function statFromBaseline(
   return { path: normalized, ...countLineDiff(before, after), deleted: false };
 }
 
-/** Inspect git diff --numstat safely (off event loop, bounded timeout). Falls back gracefully in non-git dirs. */
+const GIT_OBJECT_ID_RE = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/u;
+
+/**
+ * A snapshot of the working tree's tracked files taken at turn start (`git stash create`, which moves no
+ * ref and touches no file), so the receipt counts only this turn's changes. HEAD when the tree is clean;
+ * undefined outside git.
+ */
+export async function captureWorkspaceDiffBaseline(workspaceRoot: string): Promise<string | undefined> {
+  try {
+    const stash = (await execGit(["stash", "create"], { cwd: workspaceRoot, timeoutMs: 4_000 })).trim();
+    const baseline = stash.length > 0
+      ? stash
+      : (await execGit(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], { cwd: workspaceRoot, timeoutMs: 4_000 })).trim();
+    return regExpTest(GIT_OBJECT_ID_RE, baseline) ? baseline : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Inspect git diff --numstat safely (off event loop, bounded timeout). Falls back gracefully in non-git dirs.
+ * `baseline` (from `captureWorkspaceDiffBaseline`) scopes the stats to changes made since then; default HEAD.
+ * `baselines` (each touched file's pre-turn text) diffs files Git does not track, or every file outside Git.
+ */
 export async function collectWorkspaceDiffStats(
   workspaceRoot: string,
   hintFiles: readonly string[] = [],
+  baseline?: string,
   baselines?: ReadonlyMap<string, string | null>
 ): Promise<readonly VerifyTreeFileDiffStat[]> {
   try {
-    const numstat = await execGit(["diff", "--numstat", "HEAD"], {
+    const base = baseline !== undefined && regExpTest(GIT_OBJECT_ID_RE, baseline) ? baseline : "HEAD";
+    const numstat = await execGit(["diff", "--numstat", base, "--"], {
       cwd: workspaceRoot,
       timeoutMs: 4_000
     });
@@ -681,10 +715,17 @@ export async function collectWorkspaceDiffStats(
         return 1;
       }
     };
-    // Also capture untracked hint files not yet in git diff HEAD.
-    for (const file of hintFiles) {
-      const normalized = file.replace(/\\/gu, "/");
-      if (byPath.has(normalized)) continue;
+    // Hint files absent from the diff but present in the base tree are unchanged, not wholly added.
+    const pendingHints = hintFiles.map((file) => file.replace(/\\/gu, "/")).filter((file) => !byPath.has(file));
+    const trackedAtBase = pendingHints.length === 0
+      ? new Set<string>()
+      : new Set((await execGit(["--literal-pathspecs", "ls-tree", "-r", "-z", "--name-only", base, "--", ...pendingHints], {
+          cwd: workspaceRoot,
+          timeoutMs: 4_000
+        }).catch(() => "")).split("\0").filter((entry) => entry.length > 0));
+    // Also capture untracked hint files not yet in the diff.
+    for (const normalized of pendingHints) {
+      if (byPath.has(normalized) || trackedAtBase.has(normalized)) continue;
       const before = baselines?.get(baselineKey(normalized));
       if (before !== undefined) {
         byPath.set(normalized, statFromBaseline(workspaceRoot, normalized, before));
@@ -759,7 +800,7 @@ function inspectTurnVerificationSignal(toolResults: readonly ToolResult[] | unde
   }
   let lastMutationIdx = -1;
   for (let i = 0; i < toolResults.length; i += 1) {
-    if (MUTATING_TOOL_NAMES.has(toolResults[i]!.name)) {
+    if (isAppliedMutation(toolResults[i]!)) {
       lastMutationIdx = i;
     }
   }
@@ -850,7 +891,7 @@ export async function runFastVerifyGate(input: RunFastVerifyGateInput): Promise<
   const stats = input.diffStats !== undefined
     ? input.diffStats
     : inferredFiles.length > 0
-      ? await collectWorkspaceDiffStats(input.workspaceRoot, inferredFiles, input.baselines)
+      ? await collectWorkspaceDiffStats(input.workspaceRoot, inferredFiles, input.diffBaseline, input.baselines)
       : [];
 
   if (stats.length === 0 && inferredFiles.length === 0) {

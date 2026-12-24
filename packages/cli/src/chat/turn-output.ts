@@ -4,7 +4,7 @@ import { renderAssistant, renderCostCard, renderWeaveCard } from "../chat-render
 import { formatSocietyBudgetStops } from "./turn-cost.js";
 import { renderRecallStrip } from "../chat-recall-strip.js";
 import { learnedConventionRecord, renderLearnedCard } from "./learning-workflow.js";
-import { formatMemoryMaskedNotice, withMaskedMemoryWrites } from "./memory-masked-notice.js"; import { formatRememberSecretsNotice, toolSecretNoticeLines, type ToolSecretTraceEvent } from "./tool-secret-notice.js";
+import { formatMemoryMaskedNotice, withMaskedMemoryWrites } from "./memory-masked-notice.js"; import { formatRememberSecretsNotice, toolSecretNoticeLines, type ToolSecretTraceEvent } from "./tool-secret-notice.js"; import { memoryWriteWarnings } from "./memory-write-warnings.js";
 import { buildOneShotTurnFailure, formatOneShotTurnFailure, type OneShotTurnFailureInput } from "./one-shot-turn-failure.js";
 export { oneShotFailureContext } from "./one-shot-turn-failure.js";
 import { CHAT_FAILURE_RECOVERY_COMMANDS } from "./retry-surface.js";
@@ -289,19 +289,10 @@ function formatFailureState(failure: ChatTurnFailureRecovery["failure"]): string
 
 export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInput): void {
   const memoriesMasked = turnMemoriesMasked(input);
-  // The runtime's automatic conversation writes report a failure only as a `memory.write.failed` trace event
-  // (packages/core/src/runtime.ts); the turn says so instead of dropping it silently. Only a record write
-  // names a `scope`. The maintenance sweep and session digests (`operation`) are housekeeping: their failure does not
-  // mean this turn was not saved, so they never print a "not saved" line.
-  const eventDatum = (event: ToolSecretTraceEvent, key: string): unknown =>
-    event.data !== null && typeof event.data === "object" ? Object.getOwnPropertyDescriptor(event.data, key)?.value : undefined;
-  const failedMemoryWrites = (input.traceEvents ?? []).filter((event) => event.kind === "memory.write.failed" && typeof eventDatum(event, "scope") === "string");
-  const failedWriteReason = (events: readonly ToolSecretTraceEvent[]): string =>
-    events.some((event) => /lock|lease|busy/i.test(String(eventDatum(event, "error") ?? ""))) ? "the project is busy" : "write failed";
-  const failedSessionWrites = failedMemoryWrites.filter((event) => eventDatum(event, "scope") === "session");
-  const failedProjectWrites = failedMemoryWrites.filter((event) => eventDatum(event, "scope") !== "session");
-  const effectiveMemoryWarning = input.memoryWarning ?? (failedProjectWrites.length > 0 ? `not saved to project memory: ${failedWriteReason(failedProjectWrites)}` : undefined);
-  const sessionMemoryWarning = failedSessionWrites.length > 0 ? `not saved to session memory: ${failedWriteReason(failedSessionWrites)}` : undefined;
+  // A failed automatic memory write is said, not dropped silently; see memory-write-warnings.ts.
+  const writeWarnings = memoryWriteWarnings(input.traceEvents ?? []);
+  const effectiveMemoryWarning = input.memoryWarning ?? writeWarnings.project;
+  const sessionMemoryWarning = writeWarnings.session;
   const effectiveSessionWarning = [input.sessionWarning, sessionMemoryWarning].filter((text) => text !== undefined).join("; ") || undefined;
   if (input.json) {
     const record: ChatTurnRecord = {

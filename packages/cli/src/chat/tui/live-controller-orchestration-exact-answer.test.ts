@@ -12,6 +12,7 @@ import {
 import { createInlineInterpreterHost } from "../orchestration-script-inline-host.test-helper.js";
 import { createLiveTuiController } from "./live-controller.js";
 import type { TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
+import { TURN_WITHHELD_DRAFT_MARKER } from "../turn-history-markers.js";
 
 // The production tool chooses the child-process host. This test keeps the real tool and controller
 // path, but substitutes the test-only in-process host so no OS sandbox or provider is involved.
@@ -46,9 +47,12 @@ class OrchestrationAnswerProvider implements ModelProvider {
   readonly id = "fixture";
   readonly supports = ["text"] as const;
   readonly continuationRequests: ModelRequest[] = [];
+  /** Every main-agent request, in order. */
+  readonly mainRequests: ModelRequest[] = [];
   scriptResult: unknown;
 
-  constructor(private readonly script: string) {}
+  /** `preToolText` streams before the script call, so the controller settles it on screen first. */
+  constructor(private readonly script: string, private readonly preToolText = "") {}
 
   private response(request: ModelRequest): ModelResponse {
     const isContinuation = request.messages.some((message) => (
@@ -61,6 +65,7 @@ class OrchestrationAnswerProvider implements ModelProvider {
       request.agent.id === "chat-model-skeptic-verifier" ||
       request.agent.id === "chat-metacognition-monitor"
     ) return SKEPTIC;
+    this.mainRequests.push(request);
     // Do not supply an executor result on the fallback continuation. The only evidence in each
     // scenario must come from the initial script call.
     if (isContinuation) return { content: UNSUPPORTED_DRAFT };
@@ -82,13 +87,19 @@ class OrchestrationAnswerProvider implements ModelProvider {
       return { content: UNSUPPORTED_DRAFT };
     }
     return {
-      content: "",
+      content: this.preToolText,
       toolCalls: [{ id: TOOL_CALL_ID, name: TOOL_NAME, arguments: { script: this.script } }],
     };
   }
 
   async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
     const response = this.response(request);
+    if (response.toolCalls !== undefined && response.content.length > 0) {
+      yield { kind: "model.stream.delta", content: response.content };
+      for (const toolCall of response.toolCalls) yield { kind: "model.stream.tool_call", toolCall };
+      yield { kind: "model.stream.completed", response };
+      return;
+    }
     for (const toolCall of response.toolCalls ?? []) yield { kind: "model.stream.tool_call", toolCall };
     if (response.content.length > 0) yield { kind: "model.stream.delta", content: response.content };
     yield { kind: "model.stream.completed", response };
@@ -209,6 +220,39 @@ describe("live controller exact answers from orchestration scripts", () => {
     expect(card).not.toContain("withheld");
     expect(messages.some((message) => message.role === "assistant" && message.id.startsWith("a-final-"))).toBe(false);
   }, 30_000);
+
+  it("a withheld turn keeps the text shown before the script in history, marked withheld", async () => {
+    const workspace = await mkdtemp(path.join(tmpdir(), "omega-orchestration-exact-answer-"));
+    const c = collector();
+    const shown = "Let me compute that with a script.\n\n";
+    const provider = new OrchestrationAnswerProvider(FAILED_SCRIPT, shown);
+    const controller = createLiveTuiController({
+      io: { provider, memory: new InMemoryMemoryStore(), workspace, env: { OMEGA_HOME: path.join(workspace, ".omega", "home") } },
+      args: ["--model", "fixture", "--orchestration-scripts", "--max-retries", "0", "--no-society-auto", "--solo"],
+      workspaceRoot: workspace,
+    });
+    c.handlers.onApproval = (request) => controller.resolveApproval(request.id, "once");
+    const settledTurns = (): number => c.status.filter((item) => item.busy === false && item.settledTurn === true).length;
+    try {
+      await controller.start(c.handlers);
+      controller.setWorkflowMode?.("direct");
+      controller.submit(QUESTION);
+      await vi.waitFor(() => expect(settledTurns()).toBe(1), { timeout: 15_000 });
+      expect(c.messages.some((message) => message.role === "assistant" && message.text === shown)).toBe(true);
+      expect(c.messages.find((message) => message.text.includes("TUI-TURN-001"))?.text ?? "").toContain("withheld");
+      const before = provider.mainRequests.length;
+      controller.submit("Thanks. What did you say just now?");
+      await vi.waitFor(() => expect(provider.mainRequests.length).toBeGreaterThan(before), { timeout: 15_000 });
+      const rows = provider.mainRequests[before]!.messages.map((message) => [message.role, message.content]);
+      const asked = rows.findIndex(([role, content]) => role === "user" && content === QUESTION);
+      expect(rows.slice(asked + 1, asked + 3)).toEqual([["assistant", shown], ["system", TURN_WITHHELD_DRAFT_MARKER]]);
+      await vi.waitFor(() => expect(settledTurns()).toBe(2), { timeout: 15_000 });
+    } finally {
+      controller.stop();
+      await controller.shutdown?.();
+      await rm(workspace, { recursive: true, force: true, maxRetries: 10, retryDelay: 25 });
+    }
+  }, 45_000);
 
   it("withholds the answer when the script is refused before execution", async () => {
     const { messages, scriptResult, continuationRequests } = await run(REFUSED_SCRIPT);

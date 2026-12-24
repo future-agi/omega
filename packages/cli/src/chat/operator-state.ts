@@ -379,9 +379,12 @@ export function formatControlReceipt(command: string, payload: Record<string, un
   if (json) {
     return `${JSON.stringify({ [command]: payload })}\n`;
   }
-  const detail = Object.entries(payload)
-    .map(([key, value]) => `${key}=${formatControlValue(value)}`)
-    .join(" · ");
+  // The value named after the command leads, bare: `statusline: off`, not `statusline: statusline=off`.
+  const entries = Object.entries(payload);
+  const detail = [
+    ...entries.filter(([key]) => key === command).map(([, value]) => formatControlValue(value)),
+    ...entries.filter(([key]) => key !== command).map(([key, value]) => `${key}=${formatControlValue(value)}`)
+  ].join(" · ");
   return `\n  ${command}: ${detail}\n`;
 }
 

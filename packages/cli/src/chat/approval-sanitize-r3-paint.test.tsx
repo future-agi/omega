@@ -5,7 +5,7 @@ import { Terminal } from "@xterm/headless";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, render } from "ink-testing-library";
 import { makeChatApproveTool } from "./approval-gate.js";
-import { directoryTrustAutoApprovalGate } from "./directory-trust.js";
+import { directoryTrustAutoApprovalGate, recordDirectoryTrustDecision } from "./directory-trust.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
 import { cp, fixtureSandbox, producerInput, WARNING, type Producer } from "./approval-sanitize-test-support.js";
 import { ApprovalOverlay } from "./tui/components/ApprovalOverlay.js";
@@ -34,7 +34,7 @@ async function produce(id: string, input: ReturnType<typeof producerInput>): Pro
     stdout: { write(value) { lineCard += String(value); return true; } },
     ...io
   }, true, fixtureSandbox({ ...input, workspace: directory }), false, () => [],
-    undefined, undefined, undefined, undefined,
+    undefined, () => {}, undefined, undefined,
     directoryTrustAutoApprovalGate({ workspaceRoot: directory, env: { OMEGA_HOME: directory } }));
   const result = await gate({ confirm: async (request) => { captured = request; return false; } })(input.request);
   expect(!result.approved && captured !== undefined, `${id}: real producer reached explicit confirmation`).toBe(true);
@@ -177,13 +177,16 @@ type Card = typeof cardTypes[number];
 async function cardRequest(id: string, card: Card) {
   const producer: Producer = card === "EDIT" ? "EDITNEW" : card === "NEW" ? "WRITENEW"
     : card === "COMMAND" ? "TERMEXEC" : "MCPARGS";
+  // A command or tool card offers session and always only in a trusted folder (a reduced one honours neither).
+  if (card === "COMMAND" || card === "MCP") recordDirectoryTrustDecision({ workspaceRoot: directory, decision: "trusted", sessionId: id, env: { OMEGA_HOME: directory } });
   return produce(id, producerInput(producer, "fixture" + cp(0xfeff)));
 }
 // COVERAGE-005. Every grant the real producer offers is tested; edit cards deliberately
 // do not offer a durable always grant. Once, session and always all have generous-size controls.
 for (const card of cardTypes) {
+  // A command whose line carries hidden text never matches a remembered grant, so its card offers once only.
   const grants: readonly TuiApprovalDecision[] = card === "EDIT" || card === "NEW"
-    ? ["once", "session"] : ["once", "session", "always"];
+    ? ["once", "session"] : card === "COMMAND" ? ["once"] : ["once", "session", "always"];
   for (const grant of grants) for (const [columns, rows] of [[10, 8], [20, 6], [120, 3],
     [10, 9], [10, 10], [10, 11], [10, 12], [120, 40]] as const) {
     const id = `AS3-C005-${card}-${grant}-C${columns}-R${rows}`;

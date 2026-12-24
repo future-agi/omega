@@ -53,11 +53,27 @@ export const CHAT_EMPTY_STATE_RECEIPTS: Readonly<Record<ChatEmptyStateControl, C
 } as const;
 
 /**
+ * /undo with an empty stack in a session resumed from disk. The undo history lives in the
+ * process, so edits made before the resume are still on disk but cannot be undone here; say so
+ * instead of implying nothing was ever edited.
+ */
+export const CHAT_UNDO_AFTER_RESUME_RECEIPT: ChatEmptyStateReceipt = {
+  why: "nothing to undo — edits made before this session was resumed are not tracked by /undo",
+  next: ["/diff", "/redo", "Ask: revert a change", "/undo"]
+};
+
+/**
  * `why`, then the ordered chain on the next line — the flat `label: value` block /verify's plan
  * receipt renders (verification-surface.ts `formatChatVerificationPlanReceipt`). `indent` is the
  * leading space each call site already puts on its own receipt lines; the TUI adds its own.
  */
-export function formatChatEmptyStateReceipt(control: ChatEmptyStateControl, indent = ""): string {
-  const receipt = CHAT_EMPTY_STATE_RECEIPTS[control];
+export function formatChatEmptyStateReceipt(
+  control: ChatEmptyStateControl,
+  indent = "",
+  options: { readonly resumedSession?: boolean } = {}
+): string {
+  const receipt = control === "undo" && options.resumedSession === true
+    ? CHAT_UNDO_AFTER_RESUME_RECEIPT
+    : CHAT_EMPTY_STATE_RECEIPTS[control];
   return `${indent}${receipt.why}\n${indent}next: ${receipt.next.join(" -> ")}`;
 }

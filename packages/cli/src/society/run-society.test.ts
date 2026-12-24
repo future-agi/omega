@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EchoModelProvider, createMockDecompositionProvider, type ModelProvider, type ModelRequest, type ModelStreamEvent } from "@omega/core";
 import { createMockEmergenceProvider } from "@omega/core/testing";
-import { runSociety, resolveSocietyDepth, resolveSocietyBudget, resolveSocietyBudgetFromArgs, DEFAULT_MAX_DEPTH, DEFAULT_MAX_AGENTS } from "./run-society.js";
+import { presentGoalText, runSociety, resolveSocietyDepth, resolveSocietyBudget, resolveSocietyBudgetFromArgs, DEFAULT_MAX_DEPTH, DEFAULT_MAX_AGENTS } from "./run-society.js";
 import type { SocietyEvent } from "./contract.js";
 
 /** Streams two deltas then completes — mimics a real model so per-member live narration (Phase M) is testable. */
@@ -148,6 +148,94 @@ describe("runSociety adapter (Phase B)", () => {
     const result = await runSociety({ text: "summarize", address: "agent-3-aux" }, { provider: capture, depth: 0 }, () => {});
     expect(typeof result.text).toBe("string"); // ran fine
     expect(capture.seen.join(" ")).toContain("agent-3-aux"); // used purely as a free-text directive
+  });
+
+  it("the tree and member narration show the request, never the history or forge text the goal carries", async () => {
+    const capture = new CapturingProvider();
+    const events: SocietyEvent[] = [];
+    await runSociety(
+      {
+        text: "expand on point 3",
+        history: [{ role: "user", content: "summarize the UNIQUE_PRIOR_MARKER_42 plan" }],
+        forgeGuidance: 'emit FORGED_TOOL: {"name":"x","code":"function run(input){return 1}"}',
+      },
+      { provider: capture, depth: 0 },
+      (e) => events.push(e)
+    );
+    const shown = events.flatMap((e) => e.kind === "plan" ? [e.title] : e.kind === "agent.start" ? [e.task ?? ""] : []);
+    expect(shown.some((line) => line.includes("expand on point 3"))).toBe(true);
+    for (const line of shown) {
+      expect(line).not.toContain("Conversation so far");
+      expect(line).not.toContain("UNIQUE_PRIOR_MARKER_42");
+      expect(line).not.toContain("FORGED_TOOL");
+    }
+    // The models still get the context.
+    expect(capture.seen.join(" ")).toContain("UNIQUE_PRIOR_MARKER_42");
+  });
+
+  it("with a workerExecutor, the forge guidance reaches members and never the planner", async () => {
+    const planner = new CapturingProvider();
+    const inboxes: string[] = [];
+    await runSociety(
+      { text: "compare two caches", forgeGuidance: "FORGE_MARKER_77 emit FORGED_TOOL: {}" },
+      { provider: planner, depth: 0, workerExecutor: async (input) => { inboxes.push(input.meshInbox); return "done"; } },
+      () => {}
+    );
+    expect(inboxes.length).toBeGreaterThan(0);
+    expect(inboxes.every((inbox) => inbox.includes("FORGE_MARKER_77"))).toBe(true);
+    expect(planner.seen.join(" ")).not.toContain("FORGE_MARKER_77");
+  });
+
+  it("an addressed role is seated on the team", async () => {
+    const events: SocietyEvent[] = [];
+    await runSociety(
+      { text: "explain bloom filters", address: "researcher" },
+      {
+        provider: new EchoModelProvider(),
+        emergenceProvider: createMockEmergenceProvider(),
+        decompositionProvider: createMockDecompositionProvider([
+          { id: "s1", objective: "explain it", role: "researcher", dependsOn: [], successCriterion: "done" },
+        ]),
+        roles: ["manager", "aux"],
+        depth: 0,
+      },
+      (e) => events.push(e)
+    );
+    const labels = events.flatMap((e) => e.kind === "agent.start" ? [e.label] : []);
+    expect(labels).toContain("researcher");
+  });
+
+  it("a mistyped address is not seated as a role", async () => {
+    const events: SocietyEvent[] = [];
+    await runSociety(
+      { text: "is a bloom filter", address: "what" },
+      {
+        provider: new EchoModelProvider(),
+        emergenceProvider: createMockEmergenceProvider(),
+        decompositionProvider: createMockDecompositionProvider([
+          { id: "s1", objective: "explain it", role: "what", dependsOn: [], successCriterion: "done" },
+        ]),
+        roles: ["manager", "aux"],
+        depth: 0,
+      },
+      (e) => events.push(e)
+    );
+    const labels = events.flatMap((e) => e.kind === "agent.start" ? [e.label] : []);
+    expect(labels.length).toBeGreaterThan(0);
+    expect(labels).not.toContain("what");
+  });
+
+  it("presentGoalText swaps a quoted goal, whole or clipped, for the request", () => {
+    const goal = "Current request: X\n\nConversation so far:\nuser: old prompt\n\nFORGED_TOOL guidance";
+    expect(presentGoalText(`Produce the single final deliverable for: ${goal}. Gather the evidence.`, goal, "X"))
+      .toBe("Produce the single final deliverable for: X. Gather the evidence.");
+    expect(presentGoalText(`The team's goal, for context only: ${goal.replace(/\s*\n+\s*/g, " ").slice(0, 30)}...`, goal, "X"))
+      .toBe("The team's goal, for context only: X");
+    const clipped = `${goal.replace(/\s*\n+\s*/g, " ").slice(0, 30)}...`;
+    expect(presentGoalText(`As the critic, finish: Produce the deliverable for: ${goal}. The team's goal, for context only: ${clipped}`, goal, "X"))
+      .toBe("As the critic, finish: Produce the deliverable for: X. The team's goal, for context only: X");
+    expect(presentGoalText("Parallel team 1: memory", goal, "X")).toBe("Parallel team 1: memory");
+    expect(presentGoalText("anything", "X", "X")).toBe("anything");
   });
 
   it("resolveSocietyDepth parses --society-depth (perf knob), caps at 4, ignores invalid/absent", () => {

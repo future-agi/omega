@@ -10,6 +10,7 @@ import { routeBilling } from "../providers/resolve-selection.js";
 import {
   CLAUDE_CODE_BACKEND,
   CLAUDE_CODE_DEFAULT_MODEL,
+  CLAUDE_CODE_NO_TOOLS_NOTE,
   buildClaudeCodeTurnPrompt,
   claudeCodeChatEnv,
   createClaudeCodeChatProvider,
@@ -269,6 +270,126 @@ describe("parseClaudeCodeStreamLine & buildClaudeCodeTurnPrompt", () => {
 });
 
 describe("createClaudeCodeChatProvider & resolveClaudeCodeChatBackend", () => {
+  function recordingProvider(records: FakeChildRecord[]): ReturnType<typeof createClaudeCodeChatProvider> {
+    let count = 0;
+    return createClaudeCodeChatProvider({
+      claudePath: "/usr/local/bin/claude",
+      model: CLAUDE_CODE_DEFAULT_MODEL,
+      cwd: "/tmp/ws",
+      env: {} as NodeJS.ProcessEnv,
+      spawnImpl: (binary, args, opts) => {
+        count += 1;
+        const idx = count;
+        const rec: FakeChildRecord = {
+          binary,
+          args: [...args],
+          env: opts.env,
+          cwd: opts.cwd,
+          stdinText: "",
+          killedSignals: [],
+        };
+        records.push(rec);
+        const { child } = makeFakeChild((proc, stdinText) => {
+          rec.stdinText = stdinText;
+          const sid = args.includes("--resume") ? args[args.indexOf("--resume") + 1]! : `sess-${idx}`;
+          proc.stdout.write(`{"type":"system","subtype":"init","session_id":"${sid}"}\n`);
+          proc.stdout.write(
+            `{"type":"result","subtype":"success","is_error":false,"result":"Reply-${idx}","session_id":"${sid}"}\n`,
+          );
+          proc.finish(0);
+        });
+        return child as unknown as ChildProcess;
+      },
+    });
+  }
+
+  const systemPromptArg = (rec: FakeChildRecord): string | undefined =>
+    rec.args.find((arg) => arg.startsWith("--append-system-prompt="));
+
+  it("resumes across turns whose memory recall and goal anchor change, sending only the new user text", async () => {
+    const records: FakeChildRecord[] = [];
+    const provider = recordingProvider(records);
+    const system = (recall: string) => ({ role: "system" as const, content: `Base instructions\n\nMemory context:\n${recall}` });
+    const anchor = (goal: string) => ({ role: "developer" as const, content: `[ANCHOR:GOAL] ${goal}` });
+
+    await provider.generate(makeRequest([system("none"), anchor("e one"), { role: "user", content: "e one" }]));
+    await provider.generate(
+      makeRequest([
+        system("- said e one"),
+        anchor("e two"),
+        { role: "user", content: "e one" },
+        { role: "assistant", content: "Reply-1" },
+        { role: "user", content: "e two" },
+      ]),
+    );
+    await provider.generate(
+      makeRequest([
+        system("- said e one\n- said e two"),
+        anchor("e three"),
+        { role: "user", content: "e one" },
+        { role: "assistant", content: "Reply-1" },
+        { role: "user", content: "e two" },
+        { role: "assistant", content: "Reply-2" },
+        { role: "user", content: "e three" },
+      ]),
+    );
+
+    expect(records[0]!.args).not.toContain("--resume");
+    expect(records[1]!.args).toContain("--resume");
+    expect(records[1]!.args).toContain("sess-1");
+    expect(records[1]!.stdinText).toBe("e two");
+    expect(records[2]!.args).toContain("--resume");
+    expect(records[2]!.args).toContain("sess-1");
+    expect(records[2]!.stdinText).toBe("e three");
+    // The current recall and anchor still reach Claude on every turn, through the system prompt.
+    expect(systemPromptArg(records[2]!)).toContain("- said e two");
+    expect(systemPromptArg(records[2]!)).toContain("[ANCHOR:GOAL] e three");
+  });
+
+  it("starts a fresh session when the conversation is replaced (/new, /resume of another)", async () => {
+    const records: FakeChildRecord[] = [];
+    const provider = recordingProvider(records);
+    await provider.generate(makeRequest([{ role: "system", content: "Sys" }, { role: "user", content: "Q1" }]));
+    await provider.generate(
+      makeRequest([
+        { role: "system", content: "Sys" },
+        { role: "user", content: "Other conversation" },
+        { role: "assistant", content: "Earlier reply" },
+        { role: "user", content: "Q2" },
+      ]),
+    );
+    expect(records[1]!.args).not.toContain("--resume");
+    expect(records[1]!.stdinText).toContain("Other conversation");
+  });
+
+  it("sends developer-role rows as system context, never as tool results", () => {
+    const built = buildClaudeCodeTurnPrompt(
+      [
+        { role: "system", content: "Sys" },
+        { role: "developer", content: "[ANCHOR:GOAL] hello" },
+        { role: "user", content: "hello" },
+        { role: "assistant", content: "hi" },
+        { role: "user", content: "second" },
+      ],
+      false,
+    );
+    expect(built.systemPrompt).toBe("Sys\n\n[ANCHOR:GOAL] hello");
+    expect(built.prompt).not.toContain("Tool (");
+    expect(built.prompt).not.toContain("[ANCHOR:GOAL]");
+    expect(built.prompt.startsWith("User:\nhello")).toBe(true);
+  });
+
+  it("tells Claude on every turn that this chat has no tools, ahead of the runtime's prompt", async () => {
+    const records: FakeChildRecord[] = [];
+    const provider = recordingProvider(records);
+    await provider.generate(makeRequest([{ role: "system", content: "Use `tool_search`." }, { role: "user", content: "Q1" }]));
+    await provider.generate(makeRequest([{ role: "user", content: "No system prompt" }]));
+    expect(systemPromptArg(records[0]!)).toBe(
+      `--append-system-prompt=${CLAUDE_CODE_NO_TOOLS_NOTE}\n\nUse \`tool_search\`.`,
+    );
+    expect(systemPromptArg(records[1]!)).toBe(`--append-system-prompt=${CLAUDE_CODE_NO_TOOLS_NOTE}`);
+  });
+
   it("streams text and thinking deltas, declares plan billing, strips env keys, and resumes session on turn 2", async () => {
     const records: FakeChildRecord[] = [];
     let turn = 0;
@@ -352,7 +473,7 @@ describe("createClaudeCodeChatProvider & resolveClaudeCodeChatBackend", () => {
       totalTokens: 15,
     });
 
-    expect(records[0]!.args).toContain("--append-system-prompt=Project instructions");
+    expect(records[0]!.args).toContain(`--append-system-prompt=${CLAUDE_CODE_NO_TOOLS_NOTE}\n\nProject instructions`);
     expect(records[0]!.args).toContain("--tools");
     expect(records[0]!.args).toContain("--strict-mcp-config");
     expect(records[0]!.args).toContain("--setting-sources");
@@ -374,7 +495,7 @@ describe("createClaudeCodeChatProvider & resolveClaudeCodeChatBackend", () => {
     expect(resp2.content).toBe("Turn 2");
     expect(records[1]!.args).toContain("--resume");
     expect(records[1]!.args).toContain("sess-abc");
-    expect(records[1]!.args).toContain("--append-system-prompt=Project instructions");
+    expect(records[1]!.args).toContain(`--append-system-prompt=${CLAUDE_CODE_NO_TOOLS_NOTE}\n\nProject instructions`);
     expect(records[1]!.stdinText).toBe("Second question");
 
     // Turn 3: conversation reset (e.g. /new) -> does NOT pass stale `--resume`.
@@ -383,7 +504,7 @@ describe("createClaudeCodeChatProvider & resolveClaudeCodeChatBackend", () => {
     expect(records[2]!.stdinText).toBe("Fresh start");
   });
 
-  it("isolates --resume sessions per agent id, resets on system-prompt drift, and clears session on failure", async () => {
+  it("isolates --resume sessions per agent id, keeps resuming through system-prompt drift, and clears session on failure", async () => {
     const records: FakeChildRecord[] = [];
     let failNext = false;
     let count = 0;
@@ -464,7 +585,7 @@ describe("createClaudeCodeChatProvider & resolveClaudeCodeChatBackend", () => {
     expect(records[2]!.args).toContain("sess-main-1");
     expect(records[2]!.stdinText).toBe("Q2");
 
-    // System prompt drift -> must NOT resume stale session
+    // System prompt drift (memory, recall) -> still resumes, and the new prompt is sent with it
     await provider.generate(
       makeRequest(
         [
@@ -479,8 +600,10 @@ describe("createClaudeCodeChatProvider & resolveClaudeCodeChatBackend", () => {
         "chat",
       ),
     );
-    expect(records[3]!.args).not.toContain("--resume");
-    expect(records[3]!.args).toContain("--append-system-prompt=Sys B (changed)");
+    expect(records[3]!.args).toContain("--resume");
+    expect(records[3]!.args).toContain("sess-main-3");
+    expect(records[3]!.stdinText).toBe("Q3");
+    expect(records[3]!.args).toContain(`--append-system-prompt=${CLAUDE_CODE_NO_TOOLS_NOTE}\n\nSys B (changed)`);
 
     // Failed resumed turn clears session so subsequent turn starts fresh instead of looping on dead session
     failNext = true;
@@ -547,7 +670,7 @@ describe("createClaudeCodeChatProvider & resolveClaudeCodeChatBackend", () => {
         { role: "user", content: "hi" },
       ]),
     );
-    expect(seenArgs[0]).toContain("--append-system-prompt=---\ntitle: AGENTS\n---");
+    expect(seenArgs[0]).toContain(`--append-system-prompt=${CLAUDE_CODE_NO_TOOLS_NOTE}\n\n---\ntitle: AGENTS\n---`);
 
     const bad = await resolveClaudeCodeChatBackend({
       model: "--dangerously-skip-permissions",

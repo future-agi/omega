@@ -143,7 +143,7 @@ export function createModelSlashCommands<Ctx>(
     model: {
       name: "/model",
       aliases: ["/backend"],
-      summary: "show or switch the model mid-session - /model <name> (also /backend)",
+      summary: "choose which AI model to use - /model <name> (also /backend)",
       acceptsArgs: true,
       source: "builtin",
       run: async (line) => { if (await writeModelListRefresh(input, line)) return; // `/model refresh` (and `/backend refresh`)

@@ -1489,3 +1489,20 @@ function fixtureContextSnapshot(root: string): ChatContextSnapshot {
     }
   };
 }
+
+describe("/load receipt copy", () => {
+  it("says the file is sent now, not held for a later prompt", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-context-load-copy-"));
+    try {
+      writeFileSync(path.join(root, "prompt.txt"), "LOAD_PROMPT\n");
+      const load = contextSurface(root, { workflow: workflowReceipt() });
+      await expect(load.registry.dispatch("/load prompt.txt", load.ctx)).resolves.toBe(true);
+      expect(load.ctx.pendingTurnInput).toBe("LOAD_PROMPT\n");
+      expect(load.out.text()).toContain("Sending prompt.txt as your prompt now");
+      expect(load.out.text()).not.toContain("next prompt");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+

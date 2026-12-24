@@ -197,6 +197,11 @@ export function resetMcpLiveGateForTests(): void {
   mcpReauthListener = undefined;
 }
 
+/** True for a tool name an MCP bridge registered in this process. */
+export function isBridgedMcpTool(name: string): boolean {
+  return liveMcpExecutors.has(name);
+}
+
 /**
  * Resolve the live bridge for each offer and call, including from a tool registered by an earlier bridge.
  * Keep the call-time refusals for a server disabled or a tool deselected after the offer.
@@ -301,6 +306,11 @@ export interface ChatMcpBridgeOptions {
   readonly startupTimeoutMs?: number;
   /** Omega MCP v3.1 — global deferLoading toggle (defaults to auto above 12 MCP tools unless false). */
   readonly deferLoading?: boolean;
+  /**
+   * Called as each server's connection starts. `skip()` stops waiting for that server: its client is
+   * closed and it is reported unavailable (not a failure), so `/mcp reconnect <name>` can retry it.
+   */
+  readonly onServerStart?: (name: string, skip: () => void) => void;
 }
 
 export interface ChatMcpBridgeResult {
@@ -324,6 +334,8 @@ export interface ChatMcpBridgeDiagnostic {
   readonly failure?: McpFailureKind;
   /** raw tool names the per-tool selection kept OUT of this session (only set when non-empty). */
   readonly deselectedToolNames?: readonly string[];
+  /** Set when the operator skipped the wait for this server; it was not tried to the end. */
+  readonly skipped?: true;
 }
 
 /**
@@ -431,12 +443,26 @@ async function bridgeChatMcpServer(
     const client: McpClient = io.mcpClientFactory?.(server) ?? createChatMcpClient(server, io.env ?? process.env);
     openedClients.push(client);
     options.onClient?.(client);
-    const imported = await importMcpToolsWithStartupBudget(
+    const importing = importMcpToolsWithStartupBudget(
       client,
       server.name,
       trusted,
       options.startupTimeoutMs ?? MCP_BRIDGE_STARTUP_BUDGET_MS
     );
+    const imported = options.onServerStart === undefined
+      ? await importing
+      : await importUnlessSkipped(importing, (skip) => options.onServerStart?.(server.name, skip));
+    if (imported === SKIPPED) {
+      importing.catch(() => undefined);
+      // Not awaited: the skip must not wait on a server that is already not answering.
+      void Promise.resolve().then(() => client.close?.()).catch(() => undefined);
+      const note = `  · ${server.name} skipped while it was still starting — /mcp reconnect ${server.name} tries again`;
+      return {
+        kind: "unavailable",
+        note,
+        diagnostic: { name: server.name, transport, trusted, status: "unavailable", toolCount: 0, toolNames: [], note, skipped: true }
+      };
+    }
     // selection keeps deselected schemas and executors out of this bridge. Stale closures
     // from an earlier bridge are handled by the live gate synchronized below.
     const selected = imported.filter((tool) => isMcpToolSelected(server, rawMcpToolName(tool, server.name)));
@@ -593,6 +619,24 @@ export async function loadChatMcpTools(
     notes.push(`  · ${smartRouting.receipt}`);
   }
   return { tools, notes, diagnostics, smartRouting };
+}
+
+const SKIPPED = Symbol("skipped");
+
+/** Resolves with the import, or with SKIPPED as soon as the operator calls the skip it was handed. */
+function importUnlessSkipped<T>(importing: Promise<T>, arm: (skip: () => void) => void): Promise<T | typeof SKIPPED> {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    arm(() => {
+      if (settled) return;
+      settled = true;
+      resolve(SKIPPED);
+    });
+    importing.then(
+      (value) => { if (!settled) { settled = true; resolve(value); } },
+      (error: unknown) => { if (!settled) { settled = true; reject(error); } }
+    );
+  });
 }
 
 function registerMcpHeldValues(values: Iterable<string>): void {

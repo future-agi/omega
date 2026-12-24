@@ -15,7 +15,8 @@ import { createSocietyExecutorAskTools, runWithScopedTools, societyCannotAskNote
 import type { ElasticMemberRunner, ElasticMemberRunnerInput } from "./elastic-turn.js";
 import { MEMBER_SEARCH_QUERY_GUIDANCE } from "./society-turn.js"; import { countsAsReadOnlyTool, toolScopeHintsCount } from "../chat/approval-tool-source.js";
 import { createMemberToolIdentityTracker, type MemberToolIdentity, type MemberToolPlanContext, type MemberToolResultContext } from "./member-tool-identity.js";
-import { ownField } from "../own-fields.js";
+import { ownField } from "../own-fields.js"; import { askingForOwner } from "../chat/approval-owner-scope.js";
+import { roleOfMemberLabel } from "./roster.js";
 
 export interface ToolCapableMemberRuntime {
   /**
@@ -119,7 +120,7 @@ export interface FixedSocietyMemberRunnerInput {
    */
   /** Invocation-scoped observation for the owning society tree, separate from the host receipt sink. */
   readonly onToolResult?: (result: ToolResult) => Promise<void> | void;
-  readonly signal?: AbortSignal;
+  readonly signal?: AbortSignal; /** Pauses the member's timeout while it waits on an approval card (core's `workerExecutor` `pauseTimeout`). */ readonly pauseTimeout?: () => () => void;
   /** Told the usage of each of the member's model responses (the society usage ledger, SOC-S2). */
   readonly onUsage?: (usage: RunOutput["usage"]) => void;
 }
@@ -379,7 +380,8 @@ export function createToolCapableElasticMemberRunner(
       } satisfies JsonObject,
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
     };
-    const run = await options.runtime.run(memberAgent, runInput, {
+    // An elastic member has no standing role: its card says only that a team member asks.
+    const run = await askingForOwner({ label: ELASTIC_MEMBER_CARD_LABEL }, () => options.runtime.run(memberAgent, runInput, {
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
       ...(laneToolCallBudget !== undefined ? { toolCallBudget: laneToolCallBudget } : {}),
       // A nested member may execute only the read-only schemas explicitly mounted on its agent.
@@ -407,12 +409,20 @@ export function createToolCapableElasticMemberRunner(
         const identity = identities.result(result, context);
         await options.onToolResult?.({ unitId: input.unit.id, subtask: input.unit.subtask, result, ...(identity !== undefined ? { identity } : {}) });
       },
-    });
+    }));
     return {
       text: contentToText(run.content),
       toolResults: run.toolResults.length > 0 ? run.toolResults : toolResults,
     };
   };
+}
+
+/** The approval card's "from" line for an elastic member, which has no role to name. */
+export const ELASTIC_MEMBER_CARD_LABEL = "team member";
+
+/** The approval card's "from" line for a member: its role, never the engine's instance id. */
+export function societyMemberCardLabel(assignee: string): string {
+  return `team member ${roleOfMemberLabel(assignee) ?? assignee}`;
 }
 
 export function createToolCapableSocietyMemberRunner(
@@ -453,7 +463,7 @@ export function createToolCapableSocietyMemberRunner(
       } satisfies JsonObject,
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
     };
-    const run = await runWithScopedTools(registry ?? {}, copy !== undefined ? [...askTools, ...copy.tools] : askTools, () => options.runtime.run(agent, runInput, {
+    const run = await runWithScopedTools(registry ?? {}, copy !== undefined ? [...askTools, ...copy.tools] : askTools, () => askingForOwner({ ...(input.signal !== undefined ? { signal: input.signal } : {}), ...(input.pauseTimeout !== undefined ? { pauseTimeout: input.pauseTimeout } : {}), label: societyMemberCardLabel(input.assignee) }, () => options.runtime.run(agent, runInput, { // the member's cards: withdrawn when it stops, its timeout paused while they wait
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
       ...(options.toolCallBudget !== undefined ? { toolCallBudget: options.toolCallBudget } : {}),
       // A nested member may execute only the read-only schemas explicitly mounted on its agent.
@@ -498,7 +508,7 @@ export function createToolCapableSocietyMemberRunner(
           ...(identity !== undefined ? { identity } : {}),
         });
       },
-    }));
+    })));
     return contentToText(run.content);
   };
 }

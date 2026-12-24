@@ -100,7 +100,7 @@ interface Harness {
   readonly submitted: string[];
 }
 
-async function mountApp(columns: number, rows: number): Promise<Harness> {
+async function mountApp(columns: number, rows: number, extra: Partial<ChatTuiController> = {}): Promise<Harness> {
   const terminal = new Terminal({ cols: columns, rows, scrollback: 5000, allowProposedApi: true, convertEol: true });
   const stdout = new TerminalStdout(columns, rows, terminal);
   const stdin = new KeyStdin();
@@ -112,6 +112,7 @@ async function mountApp(columns: number, rows: number): Promise<Harness> {
     submit(text) { submitted.push(text); handlers?.onStatus({ busy: true, statusLabel: "thinking" }); },
     interrupt() {},
     resolveApproval() {},
+    ...extra,
   };
   const instance = inkRender(
     <ChatApp
@@ -279,5 +280,66 @@ describe("live streaming region vs. the terminal height (F16)", () => {
     expect.soft(text).toMatch(/^▌ you$/m);
     expect.soft(text, lastLines(text)).toMatch(/^ {2}run the tools$/m);
     expect.soft(text, lastLines(text)).toMatch(/^ {2}Done\.$/m);
+  }, 30_000);
+});
+
+// A draft taller than the terminal scrolls inside the composer. Its row budget comes from the measured
+// layout, so whatever else sits in the region (a menu the composer opens, the queue preview above it)
+// shrinks the draft instead of pushing the composer's top border above the frame.
+describe("a tall draft with the caret on its top row (composer row budget)", () => {
+  const LINES = Array.from({ length: 30 }, (_, i) => `draft line ${String(i + 1).padStart(2, "0")}`);
+
+  async function typeTallDraftCaretOnTop(harness: Harness): Promise<void> {
+    for (const [i, line] of LINES.entries()) {
+      harness.stdin.type(line);
+      await pause(10);
+      if (i < LINES.length - 1) {
+        harness.stdin.type("\n"); // Ctrl-J: a newline in the draft
+        await pause(10);
+      }
+    }
+    await vi.waitFor(() => expect(viewport(harness.terminal)).toContain("draft line 30"));
+    for (let i = 0; i < LINES.length - 1; i += 1) {
+      harness.stdin.type(`${ESC}[A`);
+      await pause(10);
+    }
+    await vi.waitFor(() => expect(viewport(harness.terminal)).toContain("draft line 01"));
+  }
+
+  /** The row above the draft's first line is the composer's top border. */
+  function expectTopBorderAbove(screen: string, firstLine: string): void {
+    const lines = screen.split("\n");
+    const at = lines.findIndex((line) => line.includes(firstLine));
+    expect(at, screen).toBeGreaterThan(0);
+    expect(lines[at - 1], screen).toMatch(/^\s*╭/);
+  }
+
+  it("opening the @ menu keeps the composer's top border and the caret row on screen", async () => {
+    const entries = Array.from({ length: 6 }, (_, i) => ({ name: `file-${i + 1}.ts`, kind: "file" as const }));
+    const harness = await mountApp(80, 24, { listPathEntries: async () => entries });
+    const writtenBefore = harness.stdout.written.length;
+    await typeTallDraftCaretOnTop(harness);
+    harness.stdin.type(" @");
+    await vi.waitFor(() => {
+      const screen = viewport(harness.terminal);
+      expect(screen).toContain("file-1.ts");
+      expectTopBorderAbove(screen, "draft line 01 @");
+    });
+    expect(harness.stdout.written.slice(writtenBefore), "Ink cleared the screen").not.toContain("\u001B[2J");
+  }, 30_000);
+
+  it("a queued follow-up above the composer keeps the composer's top border on screen", async () => {
+    const harness = await mountApp(80, 24);
+    await submitPrompt(harness, "first job");
+    harness.stdin.type("queued follow-up");
+    await pause(60);
+    harness.stdin.type("\r");
+    await vi.waitFor(() => expect(viewport(harness.terminal)).toContain("⏳ 1. queued follow-up"));
+    await typeTallDraftCaretOnTop(harness);
+    await vi.waitFor(() => {
+      const screen = viewport(harness.terminal);
+      expect(screen).toContain("⏳ 1. queued follow-up");
+      expectTopBorderAbove(screen, "draft line 01");
+    });
   }, 30_000);
 });

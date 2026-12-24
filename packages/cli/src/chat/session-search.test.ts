@@ -7,6 +7,7 @@ import {
   SESSION_SEARCH_PROTOCOL,
   transcriptPeekLines
 } from "./session-search.js";
+import { TURN_INTERRUPTED_NO_REPLY_MARKER } from "./turn-history-markers.js";
 
 const AGENT: AgentSpec = {
   id: "omega-chat",
@@ -111,6 +112,25 @@ describe("searchChatSessions (pure)", () => {
     const hit = result.hits.find((h) => h.sessionId === "chat-parser-fix");
     expect(hit?.current).toBe(true);
     expect(hit?.turns).toBe(1);
+  });
+
+  it("skips saved turn markers and numbers a hit by turn, not by row", () => {
+    const withMarker = record({
+      recordId: "rec-marker",
+      sessionId: "chat-marker",
+      createdAt: "2026-07-04T10:00:00Z",
+      transcript: [
+        { role: "user", content: "deploy the canary" },
+        { role: "system", content: TURN_INTERRUPTED_NO_REPLY_MARKER },
+        { role: "user", content: "deploy the canary" },
+        { role: "assistant", content: "canary deployed" },
+        { role: "user", content: "now roll back the zebra flag" }
+      ]
+    });
+    expect(searchChatSessions([withMarker], "got no reply").hits).toHaveLength(0);
+    const hit = searchChatSessions([withMarker], "zebra").hits[0]!;
+    expect(hit.turns).toBe(3);
+    expect(hit.matches[0]).toMatchObject({ field: "content", messageIndex: 4, turn: 3, role: "user" });
   });
 
   it("a blank query matches nothing (search, not listing)", () => {

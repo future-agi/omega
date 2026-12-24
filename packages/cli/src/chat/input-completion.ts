@@ -222,7 +222,7 @@ export function completeSkillMentions(input: string, skillMentionNames: readonly
   if (mention === undefined) {
     return [[], input];
   }
-  if (!mention.completable || mention.lineRangeSuffix.length > 0 || mention.path.includes("/")) {
+  if (!mention.completable || mention.quoted === true || mention.lineRangeSuffix.length > 0 || mention.path.includes("/")) {
     return [[], mention.token];
   }
   const base = mention.path.toLowerCase();
@@ -453,7 +453,7 @@ export async function completeMentionPath(
     if (kind === "denied" || (mention.lineRangeSuffix.length > 0 && kind === "directory")) {
       continue;
     }
-    candidates.push(formatMentionCandidate(target.displayPrefix, entry, kind, mention.lineRangeSuffix));
+    candidates.push(formatMentionCandidate(target.displayPrefix, entry, kind, mention.lineRangeSuffix, mention.quoted === true));
     if (candidates.length >= limit) {
       break;
     }
@@ -496,14 +496,27 @@ export function completeMentionPathEntries(
   if (limit === 0) {
     return [[], mention.token];
   }
-  const candidates = entries
-    .filter(isCompletionPathEntry)
-    .filter((entry) => entry.name.length > 0 && entry.name.startsWith(target.base))
-    .filter((entry) => mention.lineRangeSuffix.length === 0 || entry.kind !== "directory")
-    .sort((left, right) => left.name.localeCompare(right.name))
+  const candidates = matchingMentionEntries(mention, entries)
     .slice(0, limit)
-    .map((entry) => formatMentionCandidate(target.displayPrefix, entry.name, entry.kind, mention.lineRangeSuffix));
+    .map((entry) => formatMentionCandidate(target.displayPrefix, entry.name, entry.kind, mention.lineRangeSuffix, mention.quoted === true));
   return [candidates, mention.token];
+}
+
+/** How many entries match the mention before the candidate cap, so the menu can say how many it left out. */
+export function countMentionPathMatches(mention: ActiveMentionToken, entries: readonly ChatCompletionPathEntry[]): number {
+  return mention.completable ? matchingMentionEntries(mention, entries).length : 0;
+}
+
+function matchingMentionEntries(
+  mention: ActiveMentionToken,
+  entries: readonly ChatCompletionPathEntry[]
+): readonly ChatCompletionPathEntry[] {
+  const base = splitMentionPath(mention.path).base;
+  return entries
+    .filter(isCompletionPathEntry)
+    .filter((entry) => entry.name.startsWith(base))
+    .filter((entry) => mention.lineRangeSuffix.length === 0 || entry.kind !== "directory")
+    .sort((left, right) => left.name.localeCompare(right.name));
 }
 
 /**
@@ -546,15 +559,31 @@ export interface ActiveMentionToken {
   readonly path: string;
   readonly lineRangeSuffix: string;
   readonly completable: boolean;
+  /** The token is written `@"…"`, so candidates keep the quotes. */
+  readonly quoted?: boolean;
 }
 
+/** An open `@"…` token at the end of the input (its closing quote not typed yet). */
+const OPEN_QUOTED_MENTION_RE = /(?:^|\s)(@"((?:\\.|[^"\\])*))$/;
+
 export function activeMentionToken(input: string): ActiveMentionToken | undefined {
+  const quoted = OPEN_QUOTED_MENTION_RE.exec(input);
+  if (quoted !== null) {
+    const decoded = decodeQuotedMentionPath(quoted[2] ?? "");
+    const token = quoted[1]!;
+    return decoded === undefined
+      ? { token, path: "", lineRangeSuffix: "", completable: false, quoted: true }
+      : { ...mentionPathParts(token, decoded.replace(/\\/g, "/")), quoted: true };
+  }
   const match = /(?:^|\s)(@[^\s@]*)$/.exec(input);
   const token = match?.[1];
   if (token === undefined) {
     return undefined;
   }
-  const rawPath = token.slice(1).replace(/\\/g, "/");
+  return mentionPathParts(token, token.slice(1).replace(/\\/g, "/"));
+}
+
+function mentionPathParts(token: string, rawPath: string): ActiveMentionToken {
   const lineRange = splitLineRangeSuffix(rawPath);
   if (lineRange !== undefined) {
     return {
@@ -570,6 +599,16 @@ export function activeMentionToken(input: string): ActiveMentionToken | undefine
     lineRangeSuffix: "",
     completable: !rawPath.includes(":")
   };
+}
+
+/** Decode the inside of a `@"…"` mention (JSON string escapes); `undefined` when it is not valid. */
+export function decodeQuotedMentionPath(inner: string): string | undefined {
+  try {
+    const value: unknown = JSON.parse(`"${inner}"`);
+    return typeof value === "string" ? value : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export function splitMentionPath(rawPath: string): {
@@ -625,13 +664,23 @@ function isCompletionPathEntry(entry: ChatCompletionPathEntry): boolean {
   return (entry.kind === "file" || entry.kind === "directory") && entry.name.length > 0;
 }
 
+/**
+ * A path with whitespace, a quote or an `@` is written `@"…"` (JSON string escapes) so the send side can
+ * read it whole. A directory leaves the closing quote off so typing on drills into it.
+ */
 function formatMentionCandidate(
   displayPrefix: string,
   entry: string,
   kind: "file" | "directory",
-  lineRangeSuffix: string
+  lineRangeSuffix: string,
+  quoted = false
 ): string {
-  return `@${displayPrefix}${entry}${kind === "directory" ? "/" : ""}${lineRangeSuffix}`;
+  const path = `${displayPrefix}${entry}${kind === "directory" ? "/" : ""}${lineRangeSuffix}`;
+  if (!quoted && !/[\s"@]/u.test(path)) {
+    return `@${path}`;
+  }
+  const json = JSON.stringify(path);
+  return kind === "directory" ? `@${json.slice(0, -1)}` : `@${json}`;
 }
 
 function normalizeCandidateLimit(maxCandidates: number | undefined): number {

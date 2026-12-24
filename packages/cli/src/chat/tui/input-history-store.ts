@@ -1,5 +1,7 @@
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { appendFileSync, existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { ensurePrivateOmegaDir } from "../config.js";
+import { withFileLock } from "../directory-trust-lock.js";
 import path from "node:path";
 import { connectHomeDir } from "../../connect/store.js";
 
@@ -11,9 +13,10 @@ import { connectHomeDir } from "../../connect/store.js";
  * `ignoredups`). The file is also BYTE-bounded: entries over
  * {@link INPUT_HISTORY_MAX_ENTRY_BYTES} are never stored or recalled (a multi-megabyte expanded
  * paste is not recallable input — and would pin its payload in memory on every first render), and
- * a rewrite keeps the whole file under {@link INPUT_HISTORY_MAX_FILE_BYTES}. Everything is
- * fail-soft: a store that cannot read or write keeps the live session working — only durability is
- * lost.
+ * a rewrite keeps the whole file under {@link INPUT_HISTORY_MAX_FILE_BYTES}. Every `omega chat` under
+ * one Omega home shares the file, so each append and compaction runs under a sibling lock file and a
+ * compaction replaces the file with one atomic rename. Everything is fail-soft: a store that cannot
+ * read or write keeps the live session working — only durability is lost.
  */
 
 export const INPUT_HISTORY_CAP = 1000;
@@ -84,6 +87,11 @@ export function fileTuiInputHistoryStore(
   let lineCount = 0; // raw (pre-parse) line count — drives count-cap compaction
   let byteCount = 0; // raw file bytes — drives byte-cap compaction
   let primed = false;
+  const scan = (raw: string): readonly string[] => {
+    lineCount = raw.split("\n").filter((l) => l.trim().length > 0).length;
+    byteCount = Buffer.byteLength(raw, "utf8");
+    return parseInputHistoryJsonl(raw, cap, maxEntryBytes);
+  };
   const readEntries = (): readonly string[] => {
     try {
       if (!existsSync(filePath)) {
@@ -91,13 +99,45 @@ export function fileTuiInputHistoryStore(
         byteCount = 0;
         return [];
       }
-      const raw = readFileSync(filePath, "utf8");
-      lineCount = raw.split("\n").filter((l) => l.trim().length > 0).length;
-      byteCount = Buffer.byteLength(raw, "utf8");
-      return parseInputHistoryJsonl(raw, cap, maxEntryBytes);
+      return scan(readFileSync(filePath, "utf8"));
     } catch {
       return [];
     }
+  };
+  /** Rewrite to the newest entries that fit BOTH caps (count and bytes). Caller holds the lock. */
+  const compact = (): void => {
+    // Re-read under the lock: other sessions may have appended or compacted already. A failed read
+    // throws (fail-soft upstream) instead of rewriting the file from nothing.
+    const entries = scan(readFileSync(filePath, "utf8"));
+    if (lineCount <= cap + COMPACT_SLACK && byteCount <= maxFileBytes) {
+      return;
+    }
+    // Timestamps of compacted entries are dropped — only the recallable text matters to ↑/⌃R.
+    const keptNewestFirst: string[] = [];
+    let keptBytes = 0;
+    for (let i = entries.length - 1; i >= 0; i -= 1) {
+      const compactLine = `${JSON.stringify({ text: entries[i] })}\n`;
+      const size = Buffer.byteLength(compactLine, "utf8");
+      if (keptNewestFirst.length >= cap || keptBytes + size > maxFileBytes) {
+        break;
+      }
+      keptNewestFirst.push(compactLine);
+      keptBytes += size;
+    }
+    const tmp = `${filePath}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
+    try {
+      writeFileSync(tmp, keptNewestFirst.reverse().join(""), { mode: 0o600 });
+      renameSync(tmp, filePath);
+    } catch (error) {
+      try {
+        unlinkSync(tmp);
+      } catch {
+        // never created
+      }
+      throw error;
+    }
+    lineCount = keptNewestFirst.length;
+    byteCount = keptBytes;
   };
   const prime = (): readonly string[] => {
     const entries = readEntries();
@@ -123,29 +163,15 @@ export function fileTuiInputHistoryStore(
       try {
         ensurePrivateOmegaDir(path.dirname(filePath));
         const record = `${JSON.stringify({ at: new Date().toISOString(), text: line })}\n`;
-        appendFileSync(filePath, record, { mode: 0o600 });
-        last = line;
-        lineCount += 1;
-        byteCount += Buffer.byteLength(record, "utf8");
-        if (lineCount > cap + COMPACT_SLACK || byteCount > maxFileBytes) {
-          // Compact to the newest entries that fit BOTH caps (count and bytes). Timestamps of
-          // compacted entries are dropped — only the recallable text matters to ↑/⌃R.
-          const entries = readEntries();
-          const keptNewestFirst: string[] = [];
-          let keptBytes = 0;
-          for (let i = entries.length - 1; i >= 0; i -= 1) {
-            const compactLine = `${JSON.stringify({ text: entries[i] })}\n`;
-            const size = Buffer.byteLength(compactLine, "utf8");
-            if (keptNewestFirst.length >= cap || keptBytes + size > maxFileBytes) {
-              break;
-            }
-            keptNewestFirst.push(compactLine);
-            keptBytes += size;
+        withFileLock(`${filePath}.lock`, () => {
+          appendFileSync(filePath, record, { mode: 0o600 });
+          last = line;
+          lineCount += 1;
+          byteCount += Buffer.byteLength(record, "utf8");
+          if (lineCount > cap + COMPACT_SLACK || byteCount > maxFileBytes) {
+            compact();
           }
-          writeFileSync(filePath, keptNewestFirst.reverse().join(""), { mode: 0o600 });
-          lineCount = keptNewestFirst.length;
-          byteCount = keptBytes;
-        }
+        });
       } catch {
         // fail-soft: in-session history keeps working; only durability is lost
       }

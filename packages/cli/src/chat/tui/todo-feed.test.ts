@@ -4,6 +4,7 @@ import { foldSocietyTree } from "../../society/fold-tree.js";
 import { EMPTY_SOCIETY_TREE, type SocietyEvent } from "../../society/contract.js";
 import {
   annotateTodoChanges,
+  cancelRunningTodoSteps,
   formatTodoArchiveLine,
   formatTodoLine,
   loadResumedTodoModel,
@@ -288,5 +289,31 @@ describe("loadResumedTodoModel — injectable record source, fail-soft", () => {
         },
       }),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe("an interrupted plan", () => {
+  it("marks running steps cancelled and leaves the rest", () => {
+    const model = todoModelFromSocietyTree(foldSocietyTree([
+      { kind: "plan", nodeId: "root", title: "goal" },
+      { kind: "plan", nodeId: "a", parentId: "root", title: "done step" },
+      { kind: "plan", nodeId: "b", parentId: "root", title: "running step" },
+      { kind: "plan", nodeId: "c", parentId: "root", title: "pending step" },
+      { kind: "agent.start", nodeId: "a", agentId: "w1", label: "w1" },
+      { kind: "agent.end", nodeId: "a", agentId: "w1", ok: true },
+      { kind: "agent.start", nodeId: "b", agentId: "w2", label: "w2" },
+    ]))!;
+    const cancelled = cancelRunningTodoSteps(model);
+    expect(cancelled.steps.map((step) => step.state)).toEqual(["done", "cancelled", "pending"]);
+    expect(formatTodoArchiveLine(cancelled)).not.toContain("⟳");
+    expect(formatTodoArchiveLine(cancelled)).toContain("⊘ running step");
+  });
+
+  it("returns the same model when nothing is running", () => {
+    const model = todoModelFromSocietyTree(foldSocietyTree([
+      { kind: "plan", nodeId: "root", title: "goal" },
+      { kind: "plan", nodeId: "a", parentId: "root", title: "pending step" },
+    ]))!;
+    expect(cancelRunningTodoSteps(model)).toBe(model);
   });
 });

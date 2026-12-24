@@ -44,6 +44,18 @@ export function streamRetractionReason(metadata: unknown): string | undefined {
   return typeof reason === "string" && /^[a-z][a-z0-9_]{0,63}$/u.test(reason) ? reason : undefined;
 }
 
+/** Plain copy for the runtime's retraction reasons a user can act on; every other reason gets the generic line. */
+const WITHDRAWAL_NOTICES: Readonly<Record<string, string>> = {
+  output_truncation: "Reply hit the output limit and was withdrawn. Asking the model to finish more briefly.",
+  output_limit: "Reply hit the output limit and was withdrawn.",
+};
+
+/** The line shown when a provisional draft is withdrawn. Never the raw reason code. */
+export function streamWithdrawalNotice(reason: string | undefined): string {
+  return (reason !== undefined && Object.hasOwn(WITHDRAWAL_NOTICES, reason) ? WITHDRAWAL_NOTICES[reason] : undefined)
+    ?? "Draft reply withdrawn.";
+}
+
 export interface ProvisionalStreamWithdrawal {
   /** Keep `turnAcc.slice(0, keepLength)`; everything after it belonged to the withdrawn draft. */
   readonly keepLength: number;

@@ -36,7 +36,7 @@ import { societyCriterionExactClaims } from "./society-criterion-contract.js";
 import { inheritSocietyDeadlineIdentity, isSocietyDeadlineError } from "./society-deadline-error.js";
 import { projectModelRequestForProviderToolResultMedia } from "./model-provider-media.js";
 import { assertManagedSocietyMemberRoute, assertManagedSocietyMemberTools, currentManagedMemberTaskPin, managedMemberModelScopeOf } from "./managed-member-model-scope.js";
-import { createSocietyPlanningDeadline, societyPlanningTimeoutResult, type SocietyPlanningSnapshot } from "./society-planning-deadline.js";
+import { createSocietyPlanningDeadline, societyPlanningTimeoutResult, type SocietyPlanningSnapshot } from "./society-planning-deadline.js"; import { createSocietyMemberDeadline } from "./society-member-deadline.js";
 
 import { formSociety } from "./society-emergence.js";
 import type { ToolSynthesisProposal } from "./tool-forge.js";
@@ -1963,7 +1963,7 @@ export interface SocietyRuntimeOptions {
     readonly meshInbox: string;
     readonly context: SocietyWorkerExecutorContext;
     readonly signal?: AbortSignal; readonly onModelStreamEvent?: RuntimeModelStreamEventHandler;
-  }) => Promise<string>;
+    /** Pauses this member's `perSubtaskMs` budget (not the wall clock) until the returned function is called: call it while the member waits on a person, such as a tool approval card. Holds may overlap. */ readonly pauseTimeout?: () => () => void; }) => Promise<string>;
   /**
    * Trusted host boundary for criterion satisfaction. When present, non-empty worker output is advisory until
    * this verifier binds the exact declared success criterion to canonical tool evidence. Missing, malformed,
@@ -3944,7 +3944,7 @@ export async function runSociety(
   const memberExecutionControls = new Map<string, {
     readonly controller: AbortController;
     readonly signal: AbortSignal;
-    readonly timeoutMs: number;
+    readonly timeoutMs: number; readonly pauseTimeout: () => () => void; readonly pausedMs: () => number;
     readonly executionSettled: Promise<void>;
     readonly markExecutionSettled: () => void;
   }>();
@@ -4209,7 +4209,7 @@ export async function runSociety(
           tools: [...(agentOptions.tools ?? []), ...askTools],
         };
       };
-      const laneDeadlineAt = clock() + (memberExecutionControl?.timeoutMs ?? termination.perSubtaskMs);
+      const laneStartedAt = clock(), laneDeadlineAt = (): number => laneStartedAt + (memberExecutionControl?.timeoutMs ?? termination.perSubtaskMs) + (memberExecutionControl?.pausedMs() ?? 0); // moves with the member's waits on a person
       const askToolsFor = (memberId: string): ToolDefinition[] =>
         askMember.enabled && workerProvider !== undefined && options.workerExecutor === undefined
           ? createSocietyMemberAskTools({
@@ -4220,7 +4220,7 @@ export async function runSociety(
               ask: (kind, peer, text, context) => askChannel.ask({
                 kind, askerId: memberId, memberId: peer.id, role: peer.role, subtaskId, objective: subtaskObjective,
                 question: text, context, ...(memberSignal !== undefined ? { signal: memberSignal } : {}),
-                waitMs: Math.max(1, Math.min(askMember.replyTimeoutMs, laneDeadlineAt - clock())),
+                waitMs: Math.max(1, Math.min(askMember.replyTimeoutMs, laneDeadlineAt() - clock())),
               }),
             })
           : [];
@@ -4305,7 +4305,7 @@ export async function runSociety(
         ...(options.memberApproval !== undefined ? { approval: options.memberApproval } : {}),
         ...executorAskContextFor(toId, (kind, peer, question, context) => askChannel.ask({
           kind, askerId: toId, memberId: peer.id, role: peer.role, subtaskId, objective: subtaskObjective, question, context, applyMemberApproval: true,
-          ...(memberSignal !== undefined ? { signal: memberSignal } : {}), waitMs: Math.max(1, Math.min(askMember.replyTimeoutMs, laneDeadlineAt - clock())),
+          ...(memberSignal !== undefined ? { signal: memberSignal } : {}), waitMs: Math.max(1, Math.min(askMember.replyTimeoutMs, laneDeadlineAt() - clock())),
         })),
         // The member's own copy while its wave isolates, else the work directory itself (see workDirectory).
         ...(workDirectory !== undefined ? {
@@ -4334,7 +4334,7 @@ export async function runSociety(
             societyId, ...memberStreamInput(memberStream("subtask", memberId, subtaskId, memberId === toId)),
             meshInbox: withDebate(workerExecutorInbox),
             context: debate !== undefined ? { ...workerExecutorContext, debate } : workerExecutorContext,
-            ...(memberSignal !== undefined ? { signal: memberSignal } : {}),
+            ...(memberSignal !== undefined ? { signal: memberSignal } : {}), ...(memberExecutionControl !== undefined ? { pauseTimeout: memberExecutionControl.pauseTimeout } : {}),
           });
         }
         if (workerProvider !== undefined) {
@@ -4348,7 +4348,7 @@ export async function runSociety(
             memberSignal !== undefined ? { input: memberInput, signal: memberSignal } : memberInput,
             {
               providers: [modelProviderWithSignal(workerProvider, memberSignal)],
-              ...memberApprovalRunOptions(options.memberApproval),
+              ...memberApprovalRunOptions(options.memberApproval, memberExecutionControl?.pauseTimeout),
               // Text deltas of the owner reach `onMemberEvent` as `member.delta`; every member call (the owner and any debater)
               // also forwards to an enclosing run that listens, tagged `member:<id>`. With neither listener nothing is passed,
               // so a run without a consumer streams nothing extra. Member text is never written to a trace, journal or receipt:
@@ -4410,7 +4410,7 @@ export async function runSociety(
           ? (review: SocietyPeerReviewContext, revisionSignal: AbortSignal): Promise<string> => workerExecutor({
               subtaskId, objective: subtaskObjective, assignee: toId, societyId,
               meshInbox: societyPeerReviewExecutorInbox(workerExecutorInbox, review),
-              context: { ...workerExecutorContext, peerReview: review }, signal: revisionSignal, ...memberStreamInput(memberStream("review", toId, subtaskId)),
+              context: { ...workerExecutorContext, peerReview: review }, signal: revisionSignal, ...memberStreamInput(memberStream("review", toId, subtaskId)), ...(memberExecutionControl !== undefined ? { pauseTimeout: memberExecutionControl.pauseTimeout } : {}),
             })
           : undefined;
       const reviewWithPeers = (draft: string): Promise<string> => maxPeerRounds === 0 || draft.trim().length === 0
@@ -4734,7 +4734,7 @@ export async function runSociety(
     readonly ownerId: string;
     readonly subtaskId: string;
     readonly objective: string;
-    readonly laneDeadlineAt: number;
+    readonly laneDeadlineAt: () => number;
     readonly laneTimeoutMs: number;
     readonly signal?: AbortSignal;
     /** The owner's revision; unset, the owner keeps its draft and each round's reply is only recorded. */
@@ -4747,7 +4747,7 @@ export async function runSociety(
       draft: input.draft, rounds: maxPeerRounds,
       onNotRun: (notRun) => recordRuntimeDecision({ type: "society-peer-review-not-run", ...notRun, societyId, subtaskId, memberId: ownerId }),
       peers: society.members.map((member) => member.endpoint.id).filter((id) => id !== ownerId),
-      timeLeftMs: () => Math.min(input.laneDeadlineAt, startMs + termination.maxWallClockMs) - reviewMarginMs - clock(),
+      timeLeftMs: () => Math.min(input.laneDeadlineAt(), startMs + termination.maxWallClockMs) - reviewMarginMs - clock(),
       mayStartRound: () => input.signal?.aborted !== true,
       messageBudget: () => ({ messagesUsed: totalMessages, maxMessages: termination.maxMessages, needed: workerProvider !== undefined ? 2 : 1 }),
       yieldBetweenRounds: () => new Promise<void>((resolve) => setTimeout(resolve, 0)),
@@ -6357,11 +6357,11 @@ export async function runSociety(
         });
         const elapsedMs = Math.max(0, clock() - startMs);
         const remainingWallMs = Math.max(0, termination.maxWallClockMs - elapsedMs);
-        const memberTimeoutMs = Math.min(termination.perSubtaskMs, remainingWallMs);
+        const memberTimeoutMs = Math.min(termination.perSubtaskMs, remainingWallMs), memberDeadline = createSocietyMemberDeadline(termination.perSubtaskMs, remainingWallMs);
         memberExecutionControls.set(subtaskId, {
           controller: memberAbortController,
-          signal: memberSignal,
-          timeoutMs: memberTimeoutMs,
+          signal: memberSignal, // time the member waits on a person (an approval card) does not count toward perSubtaskMs:
+          timeoutMs: memberTimeoutMs, pauseTimeout: memberDeadline.hold, pausedMs: memberDeadline.pausedMs,
           executionSettled,
           markExecutionSettled,
         });
@@ -6397,8 +6397,8 @@ export async function runSociety(
 
           // Bound the real worker/provider operation. Once it settles, lifecycle persistence may finish
           // without the worker deadline racing and overwriting its terminal outcome.
-          const executionFinished = await settleOrTimeout(durableRenewal === undefined
-            ? executionSettled : Promise.race([executionSettled, durableRenewal.lost]), memberTimeoutMs);
+          const memberCut = await memberDeadline.wait(durableRenewal === undefined
+            ? executionSettled : Promise.race([executionSettled, durableRenewal.lost])), executionFinished = memberCut === undefined;
           if (executionFinished && !durableLeaseFailures.has(subtaskId)) {
             // Lease ownership also spans criterion/lifecycle persistence after the worker returns.
             // A loss during that tail must enter the same bounded cancellation path below.
@@ -6412,7 +6412,7 @@ export async function runSociety(
             // say so on the result. Otherwise a cut inside the last dispatched subtask ended with no
             // `terminatedBy`, because only the dispatch-time check ever sets it.
             if (leaseFailure === undefined && terminatedBy === undefined
-              && memberTimeoutMs < termination.perSubtaskMs
+              && memberCut === "wall"
               && clock() - startMs >= termination.maxWallClockMs - 5) { // timers may fire a few ms early
               terminatedBy = `maxWallClockMs:${termination.maxWallClockMs}`;
             }
@@ -7503,11 +7503,11 @@ interface SocietyPeerTurn {
   readonly error?: string;
 }
 
-/** The member approval settings as `runAgent` options, for a model-backed member's ask tools. */
-function memberApprovalRunOptions(approval: SocietyMemberApproval | undefined): Pick<RunAgentOptions, "approveTool" | "approvalRiskThreshold" | "approvalRequired"> {
-  if (approval === undefined) return {};
+/** The member approval settings as `runAgent` options, for a model-backed member's ask tools; with `pauseTimeout`, the member's budget pauses while `approveTool` decides. */
+function memberApprovalRunOptions(approval: SocietyMemberApproval | undefined, pauseTimeout?: () => () => void): Pick<RunAgentOptions, "approveTool" | "approvalRiskThreshold" | "approvalRequired"> {
+  if (approval === undefined) return {}; const asked = approval.approveTool, approveTool: ToolApprovalHandler | undefined = asked === undefined || pauseTimeout === undefined ? asked : async (request, context) => { const resume = pauseTimeout(); try { return await asked(request, context); } finally { resume(); } };
   return {
-    ...(approval.approveTool !== undefined ? { approveTool: approval.approveTool } : {}),
+    ...(approveTool !== undefined ? { approveTool } : {}),
     ...(approval.approvalRiskThreshold !== undefined ? { approvalRiskThreshold: approval.approvalRiskThreshold } : {}),
     ...(approval.approvalRequired !== undefined ? { approvalRequired: approval.approvalRequired } : {}),
   };

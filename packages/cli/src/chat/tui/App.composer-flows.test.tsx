@@ -39,6 +39,8 @@ const STATUS: TuiStatus = {
 };
 
 const UP = "\u001b[A";
+const DOWN = "\u001b[B";
+const TOKEN_900 = "[pasted 900 chars — sent in full]";
 const CTRL_C = "\u0003";
 const CTRL_Z = "\u001a";
 const pause = (ms = 40): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -98,6 +100,100 @@ describe("↑ recalls a collapsed paste as its token (flow-paste-big-log, f0027)
     // The token is still "sent in full": the recalled line carries the payload, not the literal token.
     expect(submitted[1]).toBe(submitted[0]);
   });
+
+  async function sendTwoSameSizePastes(
+    deliver: (stdin: { write: (s: string) => void }) => void,
+    readClipboard?: () => { readonly kind: "text"; readonly text: string }
+  ): Promise<readonly string[]> {
+    const { controller, submitted } = recordingController();
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30}
+        {...(readClipboard !== undefined ? { readClipboard } : {})} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    for (let turn = 1; turn <= 2; turn += 1) {
+      deliver(stdin);
+      await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("[pasted 900 chars — sent in full]"));
+      await pause(COMPOSER_ALT_ENTER_MS + 20);
+      stdin.write("\r");
+      await vi.waitFor(() => expect(submitted).toHaveLength(turn));
+      await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(""));
+    }
+    return submitted;
+  }
+
+  it("a second paste of the same size sends its own content, not the first paste's", async () => {
+    const pastes = ["A".repeat(900), "B".repeat(900)];
+    let next = 0;
+    const submitted = await sendTwoSameSizePastes((stdin) => { stdin.write(pastes[next++]!); });
+    expect(submitted).toEqual(pastes);
+  });
+
+  it("a second ⌃V clipboard paste of the same size sends its own content", async () => {
+    const pastes = ["A".repeat(900), "B".repeat(900)];
+    let next = 0;
+    const submitted = await sendTwoSameSizePastes(
+      (stdin) => { stdin.write("\u0016"); },
+      () => ({ kind: "text" as const, text: pastes[next++]! })
+    );
+    expect(submitted).toEqual(pastes);
+  });
+
+  async function pasteAfterSameSizeSend(
+    afterSecondPaste: (stdin: { write: (s: string) => void }, lastFrame: () => string | undefined) => Promise<void>,
+    firstPrefix = ""
+  ): Promise<readonly string[]> {
+    const { controller, submitted } = recordingController();
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    if (firstPrefix !== "") {
+      stdin.write(firstPrefix);
+      await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(firstPrefix.trimEnd()));
+    }
+    stdin.write("A".repeat(900));
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(`${firstPrefix}${TOKEN_900}`));
+    await pause(COMPOSER_ALT_ENTER_MS + 20);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(submitted).toHaveLength(1));
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(""));
+    stdin.write("B".repeat(900));
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(TOKEN_900));
+    await pause(COMPOSER_ALT_ENTER_MS + 20);
+    await afterSecondPaste(stdin, lastFrame);
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(TOKEN_900));
+    await pause(COMPOSER_ALT_ENTER_MS + 20);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(submitted).toHaveLength(2));
+    return submitted;
+  }
+
+  it("an edit that brings the line back to a remembered same-size paste line still sends the new paste", async () => {
+    const submitted = await pasteAfterSameSizeSend(async (stdin, lastFrame) => {
+      stdin.write("x");
+      await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(`${TOKEN_900}x`));
+      await pause();
+      stdin.write("\u007f");
+    });
+    expect(submitted[1]).toBe("B".repeat(900));
+  });
+
+  it("↑ then ↓ back to a fresh same-size paste still sends the new paste", async () => {
+    const submitted = await pasteAfterSameSizeSend(async (stdin, lastFrame) => {
+      stdin.write(UP);
+      await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(`explain: ${TOKEN_900}`));
+      stdin.write(DOWN);
+    }, "explain: ");
+    expect(submitted[0]).toBe(`explain: ${"A".repeat(900)}`);
+    expect(submitted[1]).toBe("B".repeat(900));
+  });
+
+  it("↑ to a same-size paste line over a fresh paste sends the recalled payload", async () => {
+    const submitted = await pasteAfterSameSizeSend(async (stdin) => {
+      stdin.write(UP);
+      await pause();
+    });
+    expect(submitted[1]).toBe("A".repeat(900));
+  });
 });
 
 describe("idle Ctrl-C with a draft (flow-idle-exit-with-draft, flow-exit-habits, f0028)", () => {
@@ -140,6 +236,23 @@ describe("idle Ctrl-C with a draft (flow-idle-exit-with-draft, flow-exit-habits,
     await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(""));
     stdin.write(CTRL_Z);
     await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(DRAFT));
+  });
+
+  it("⌃Z after clearing a big paste brings back its token and still sends the payload", async () => {
+    const { controller, submitted } = recordingController();
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    stdin.write("C".repeat(900));
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(TOKEN_900));
+    await pause(COMPOSER_ALT_ENTER_MS + 20);
+    stdin.write(CTRL_C);
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(""));
+    stdin.write(CTRL_Z);
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(TOKEN_900));
+    await pause(COMPOSER_ALT_ENTER_MS + 20);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(submitted).toHaveLength(1));
+    expect(submitted[0]).toBe("C".repeat(900));
   });
 
   it("an empty prompt keeps the double press: the first Ctrl-C hints, the second exits", async () => {
@@ -186,6 +299,43 @@ describe("idle Ctrl-C with a draft (flow-idle-exit-with-draft, flow-exit-habits,
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
+  });
+});
+
+describe("Ctrl-D: forward delete on a draft, EOF on an empty prompt", () => {
+  const CTRL_A = "\u0001";
+  const CTRL_D = "\u0004";
+  const stopSpy = (controller: ChatTuiController): ReturnType<typeof vi.fn> => {
+    const stop = vi.fn();
+    const originalStop = controller.stop.bind(controller);
+    controller.stop = () => { stop(); originalStop(); };
+    return stop;
+  };
+
+  it("deleting the last character with Ctrl-D leaves the session running", async () => {
+    const { controller } = recordingController();
+    const stop = stopSpy(controller);
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    stdin.write("ab");
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("ab"));
+    stdin.write(CTRL_A);
+    await pause();
+    stdin.write(CTRL_D);
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("b"));
+    stdin.write(CTRL_D);
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(""));
+    await pause(80);
+    expect(stop).not.toHaveBeenCalled();
+  });
+
+  it("Ctrl-D on an empty idle prompt exits", async () => {
+    const { controller } = recordingController();
+    const stop = stopSpy(controller);
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    stdin.write(CTRL_D);
+    await vi.waitFor(() => expect(stop).toHaveBeenCalled());
   });
 });
 
@@ -391,5 +541,23 @@ describe("enhanced keyboard reporting lifecycle and Kitty/modifyOtherKeys end-to
     expect(stop).not.toHaveBeenCalled();
     stdin.write("\x1b[99;5:1u");
     await vi.waitFor(() => expect(stop).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("⌃R finds a sent paste by its content in the same session", () => {
+  it("typing a word from the paste matches the line that carried it, shown as its token", async () => {
+    const { controller, submitted } = recordingController();
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    stdin.write(`PASTED ${"q".repeat(887)} OSCAR`);
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(TOKEN_900));
+    await pause(COMPOSER_ALT_ENTER_MS + 20);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(submitted).toHaveLength(1));
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(""));
+    stdin.write("\u0012"); // Ctrl-R
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("(reverse-i-search)"));
+    stdin.write("oscar");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain(`\`oscar\`: ${TOKEN_900}`));
   });
 });

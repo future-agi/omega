@@ -112,3 +112,29 @@ describe("processPanelKeyAction — the destructive keys need the BARE key", () 
     expect(processPanelKeyAction("[<0;10;5M", {})).toEqual({ kind: "noop" });
   });
 });
+
+describe("the key hint follows the selected row", () => {
+  it("does not offer k cancel on the team row, which k cannot stop", () => {
+    const frame = render(
+      <ProcessPanel theme={defaultTuiTheme} processes={SAMPLE} selectedId="society" onCancel={() => {}} />
+    ).lastFrame() ?? "";
+    expect(frame).not.toContain("k cancel");
+    expect(frame).toContain("esc again stops the team");
+  });
+
+  it("points an MCP row at /mcp disable instead of k", () => {
+    const mcp = SAMPLE.find((proc) => proc.kind === "mcp")!;
+    const frame = render(
+      <ProcessPanel theme={defaultTuiTheme} processes={SAMPLE} selectedId={mcp.id} onCancel={() => {}} />
+    ).lastFrame() ?? "";
+    expect(frame).not.toContain("k cancel");
+    expect(frame).toContain("/mcp disable filesystem");
+  });
+
+  it("control: a background task row still offers k cancel", () => {
+    const frame = render(
+      <ProcessPanel theme={defaultTuiTheme} processes={SAMPLE} selectedId="bt-run" onCancel={() => {}} />
+    ).lastFrame() ?? "";
+    expect(frame).toContain("k cancel");
+  });
+});

@@ -459,7 +459,7 @@ describe("TUI friction fixes (heredoc outline, shell tracking, MCP session grant
       undefined,
       undefined,
       undefined,
-      () => false // reduced folder
+      () => true // a trusted folder: remembered grants hold only there
     );
     const req: ToolApprovalRequest = {
       id: "apr-1",
@@ -624,7 +624,7 @@ describe("MCP canonical ruleKey grants and local read-only MCP scope", () => {
       undefined,
       undefined,
       () => savedRules as never,
-      () => false
+      () => true // a trusted folder: remembered grants hold only there
     );
     const longPadding = "x".repeat(260);
     const reqA: ToolApprovalRequest = {
@@ -670,7 +670,7 @@ describe("MCP canonical ruleKey grants and local read-only MCP scope", () => {
       undefined,
       undefined,
       () => savedRules as never,
-      () => false
+      () => true // a trusted folder: remembered grants hold only there
     );
     const durableMatch = await freshApprove(reqA);
     expect(durableMatch.approved).toBe(true);

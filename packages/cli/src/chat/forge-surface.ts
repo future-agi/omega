@@ -9,7 +9,7 @@ import {
   type ChatForgeStatus,
   type ChatForgedToolRow
 } from "./chat-forge-wiring.js";
-import type { ChatCommandIo } from "./types.js";
+import type { ChatCommandIo } from "./types.js"; import { formatUnexpectedArgumentsError } from "./command-argument-error.js";
 import { writeOut } from "./utils.js";
 import {
   buildWorkflowCockpitSummary,
@@ -86,7 +86,7 @@ function healthText(row: ChatForgedToolRow): string {
 }
 
 export function runForgeStatus(input: ForgeSlashCommandInput, line = ""): void {
-  const wantsJson = input.json || /(^|\s)--json(\s|$)/.test(line);
+  const wantsJson = input.json || /(^|\s)--json(\s|$)/.test(line); const refusal = forgeArgumentRefusal(line, wantsJson); if (refusal !== undefined) { writeOut(input.io, refusal); return; }
   const workflow = input.getLastWorkflowReceipt !== undefined
     ? buildWorkflowCockpitSummary(input.getLastWorkflowReceipt())
     : undefined;
@@ -237,4 +237,14 @@ export function createForgeSlashCommands<Ctx>(input: ForgeSlashCommandInput): re
  */
 function forgeControls(input: ForgeSlashCommandInput): string[] {
   return [...(input.forgeTools ?? ["forge_tool"])];
+}
+
+/** `/forge` takes only `--json`; any other word is refused instead of printing the status. */
+function forgeArgumentRefusal(line: string, json: boolean): string | undefined {
+  const extras = line.trim().split(/\s+/).slice(1).filter((arg) => arg !== "--json");
+  if (extras.length === 0) return undefined;
+  return formatUnexpectedArgumentsError({
+    line, token: "/forge", args: extras.join(" "), json,
+    accepts: "--json", valid: ["--json"], examples: ["/forge", "/forge --json"]
+  });
 }

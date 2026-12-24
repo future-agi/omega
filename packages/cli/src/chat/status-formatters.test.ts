@@ -773,6 +773,36 @@ describe("buildMcpInventory — honest reconnect copy + normalized tool ownershi
   });
 });
 
+describe("/mcp inventory copy", () => {
+  const input = {
+    workspaceRoot: "/ws",
+    tools: [],
+    mcpToolNames: new Set(["adder_add"]),
+    mcpServers: [{ name: "adder", command: "adder-mcp" }, { name: "idle", command: "idle-mcp" }],
+    mcpNotes: [],
+    mcpDiagnostics: [{ name: "adder", transport: "stdio" as const, trusted: false, status: "imported" as const, toolCount: 1, toolNames: ["adder_add"], note: "" }]
+  };
+
+  it("shows a bridged server as connected and an unbridged one as configured", () => {
+    const text = formatMcpInventory({ ...input, json: false });
+    expect(text).toMatch(/adder\s+stdio gated\s+connected\s+1 tool\(s\)/);
+    expect(text).toMatch(/idle\s+stdio gated\s+configured\s+0 tool\(s\)/);
+    const review = formatMcpReviewSurface({ ...input, json: false, kind: "resources" });
+    expect(review).toMatch(/adder\s+stdio gated\s+connected/);
+  });
+
+  it("keeps the JSON status values and does not claim servers never auto-start", () => {
+    const parsed = JSON.parse(formatMcpInventory({ ...input, json: true })) as { mcp: { servers: Array<{ status: string }> } };
+    expect(parsed.mcp.servers.map((server) => server.status)).toEqual(["configured", "configured"]);
+    const text = formatMcpInventory({ ...input, json: false });
+    const review = formatMcpReviewSurface({ ...input, json: false, kind: "prompts" });
+    for (const out of [text, review]) {
+      expect(out).not.toContain("no server auto-start");
+      expect(out).toContain("this view starts no server");
+    }
+  });
+});
+
 describe("/debug replays this session's redacted failures", () => {
   function debugInput(json: boolean, recentFailures?: readonly { atMs: number; stage: string; detail: string }[]) {
     return {

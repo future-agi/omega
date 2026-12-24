@@ -1,4 +1,5 @@
 import type { K1SemanticIdentity, K1DisplayEnvelope, K1PaintFragment } from "../../decision-surface-envelope.js";
+import { isUnreviewableApprovalPreview } from "../../approval-edit-preview.js";
 import type { TuiApprovalRequest } from "../types.js";
 import {
   approvalCardKind,
@@ -175,7 +176,7 @@ export function planApprovalCard(input: ApprovalCardPlanInput): ApprovalCardPlan
   const allLines = compactOn ? [] : input.request.command.split("\n").flatMap((line) => wrapWords(line, bodyWidth));
   const detailText = input.request.detail;
   const detailRows = detailText !== undefined ? layoutDetailRows(compactOn ? scriptCompact.text : detailText, bodyWidth, isEdit, cardKind === "orchestration-script") : [];
-  const reviewable = !isEdit || !/^@@ rewrites the file · \d+ → \d+ lines \(too large to diff here\) @@$/u.test(detailText ?? "");
+  const reviewable = !isEdit || !isUnreviewableApprovalPreview(detailText);
   const viewSuffix = input.viewKey ? " — v to view" : "";
   const commandNotice = (shown: readonly string[]): string | undefined => {
     const overflow = allLines.length - shown.length;
@@ -227,7 +228,9 @@ export function planApprovalCard(input: ApprovalCardPlanInput): ApprovalCardPlan
     (sum, row) => sum + wrappedRows(row.text || " ", bodyWidth), 0);
   const fitsWidth = (text: string, width: number): boolean => wrapApprovalText(text || " ", width)
     .every((row) => approvalCellWidth(row) <= width);
+  // Each painted row takes at least one terminal row, so a body longer than the budget is refused before wrapping it.
   const paintFits = (frame: ApprovalCardChrome, painted: readonly ApprovalPaintRow[]): boolean => panelWidth >= 7
+    && painted.length <= budget
     && (input.takeover !== true || input.takeoverBody !== undefined)
     && chromeHeight(frame) + bodyHeight(painted) <= budget
     && chromeTexts(frame).every((text) => fitsWidth(text, inner))

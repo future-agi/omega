@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deriveToolResultState, deriveTuiToolState } from "./tool-result-status.js";
+import { contentReportsFailure, deriveToolResultState, deriveTuiToolState } from "./tool-result-status.js";
 import type { TuiToolCard } from "./types.js";
 
 describe("deriveToolResultState", () => {
@@ -157,5 +157,19 @@ describe("DX8-REVIEW-COR-03 non-shell receipt authority", () => {
       name: "other_tool", state: "ok", output: JSON.stringify({ ok: false }),
       raw: JSON.stringify({ path: "fixture.json", content: "example" }),
     })).toBe("failed");
+  });
+});
+
+describe("contentReportsFailure", () => {
+  it("is true for an ok:false result that wrote nothing", () => {
+    expect(contentReportsFailure({ ok: false, path: "a.js", error: "edit 1: oldString not found" })).toBe(true);
+    expect(contentReportsFailure({ ok: false, phase: "preflight", committed: [], failedWriteMayHaveChanged: false })).toBe(true);
+    expect(contentReportsFailure({ ok: true, path: "a.js" })).toBe(false);
+  });
+
+  it("is false when the failed edit_file result shows a write happened", () => {
+    expect(contentReportsFailure({ ok: false, path: "a.js", verification: { status: "mismatch" }, error: "differ" })).toBe(false);
+    expect(contentReportsFailure({ ok: false, path: "a.js", editApplied: true, formatting: { status: "failed" } })).toBe(false);
+    expect(contentReportsFailure({ ok: false, phase: "apply", committed: ["a.js"], failedPath: "b.js", failedWriteMayHaveChanged: true })).toBe(false);
   });
 });

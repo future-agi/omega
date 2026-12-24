@@ -8,6 +8,7 @@ import {
   describeTuiKeymap,
   fileTuiKeymapStore,
   formatBinding,
+  metaChordActs,
   parseBindingSpec,
   resolveTuiKeymap,
   tuiKeymapFilePath
@@ -71,6 +72,14 @@ describe("applyKeymapCommand (K1)", () => {
     expect(parseBindingSpec("ctrl+t")).toEqual({ ok: false, reason: "ctrl+t is reserved (transcript pager)" });
   });
 
+  it("refuses ctrl+d (exits on an empty prompt) and ctrl+i/m/h (Tab, Enter and Backspace on legacy terminals)", () => {
+    for (const chord of ["ctrl+d", "ctrl+i", "ctrl+m", "ctrl+h"]) {
+      const r = applyKeymapCommand({}, "set", "history-search", chord);
+      expect(r.ok, chord).toBe(false);
+      if (!r.ok) { expect(r.reason).toContain("reserved"); }
+    }
+  });
+
   it("unknown actions and malformed keys are typed errors", () => {
     expect(applyKeymapCommand({}, "set", "warp", "ctrl+o").ok).toBe(false);
     expect(applyKeymapCommand({}, "set", "palette", "banana").ok).toBe(false);
@@ -106,10 +115,40 @@ describe("fileTuiKeymapStore (K1)", () => {
     expect(store.load()).toEqual({ palette: "ctrl+o" });
   });
 
+  it("drops a saved chord that is now reserved, keeping the other overrides and allowing new rebinds", () => {
+    const file = path.join(dir, "keymap3.json");
+    const store = fileTuiKeymapStore(file);
+    store.save({ palette: "ctrl+d", sessions: "ctrl+o" });
+    const loaded = store.load();
+    expect(loaded).toEqual({ sessions: "ctrl+o" });
+    const set = applyKeymapCommand(loaded, "set", "editor", "ctrl+b");
+    expect(set.ok).toBe(true);
+    if (set.ok) {
+      expect(formatBinding(set.keymap.get("palette")!)).toBe("ctrl+p");
+      expect(formatBinding(set.keymap.get("sessions")!)).toBe("ctrl+o");
+    }
+  });
+
   it("defaults to the connect home dir ($OMEGA_HOME / profile-aware), like the neighboring stores", () => {
     expect(tuiKeymapFilePath({ OMEGA_HOME: dir })).toBe(path.join(dir, "tui-keymap.json"));
     expect(tuiKeymapFilePath({ OMEGA_HOME: dir, OMEGA_PROFILE: "work" })).toBe(
       path.join(dir, "profiles", "work", "tui-keymap.json")
     );
+  });
+});
+
+describe("metaChordActs (input guard rule 6)", () => {
+  const resolved = resolveTuiKeymap({});
+  if (!resolved.ok) throw new Error("default keymap must resolve");
+  const keymap = resolved.keymap;
+
+  it("an overlay ignores Alt chords, so a merged ESC + key splits into Esc then the key", () => {
+    expect(metaChordActs("x", { composerFocused: false, draft: "", keymap })).toBe(false);
+  });
+
+  it("the trust card keeps every merged ESC + key whole: its Esc decides, so a split would close the card and type the key", () => {
+    for (const ch of ["x", "a", " ", "1", ","]) {
+      expect(metaChordActs(ch, { composerFocused: false, trustCardShown: true, draft: "", keymap })).toBe(true);
+    }
   });
 });

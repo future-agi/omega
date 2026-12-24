@@ -24,7 +24,7 @@ import {
 } from "@omega/core";
 import { chatCommand } from "../chat-command.js";
 import { DEFAULT_COST_MODEL_ID } from "./model-cost.js";
-import { chatModelPrice, chatTurnPrice, estimateChatTurnCostUsd } from "./turn-cost.js";
+import { addChatTurnCost, chatModelPrice, chatTurnPrice, estimateChatTurnCostUsd, type ChatSessionCost } from "./turn-cost.js";
 
 const USAGE = { inputTokens: 1000, outputTokens: 500, totalTokens: 1500 } as const;
 
@@ -171,5 +171,31 @@ describe("the chat prices one-hour cache writes at the one-hour rate", () => {
     const oneHour = estimateChatTurnCostUsd("claude-sonnet-5-5", { ...base, cacheWrite1hInputTokens: 1_000_000 })!;
     expect(oneHour).toBeCloseTo(2 * chatModelPrice("claude-sonnet-5-5")!.inputPerMillionUsd, 9);
     expect(oneHour).toBeGreaterThan(fiveMin);
+  });
+});
+
+describe("a turn priced in parts counts as one unpriced turn", () => {
+  const fresh = (): ChatSessionCost => ({ inputTokens: 0, outputTokens: 0, usd: 0, priced: false });
+
+  it("a later part of the same turn adds its reason but not a second unpriced turn", () => {
+    const cost = fresh();
+    expect(addChatTurnCost(cost, { unpricedReason: "the gateway reported no cost" })).toBe(true);
+    expect(addChatTurnCost(cost, { unpricedReason: "no list price" }, { countUnpriced: false })).toBe(true);
+    expect(cost.unpricedTurns).toBe(1);
+    expect(cost.unpricedReasons).toEqual(["the gateway reported no cost", "no list price"]);
+  });
+
+  it("dollars of any part still count, and a priced part reports false", () => {
+    const cost = fresh();
+    expect(addChatTurnCost(cost, { usd: 0.5 }, { countUnpriced: false })).toBe(false);
+    expect(cost).toMatchObject({ usd: 0.5, priced: true });
+    expect(cost.unpricedTurns ?? 0).toBe(0);
+  });
+
+  it("control: separate turns still count one each", () => {
+    const cost = fresh();
+    addChatTurnCost(cost, { unpricedReason: "no list price" });
+    addChatTurnCost(cost, { unpricedReason: "no list price" });
+    expect(cost.unpricedTurns).toBe(2);
   });
 });
