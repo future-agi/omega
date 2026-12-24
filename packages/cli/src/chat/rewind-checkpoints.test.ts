@@ -60,7 +60,7 @@ describe("a /rewind of many files", () => {
     execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "initial"], { cwd: repo });
     const store = createRewindCheckpointStore({ workspaceRoot: repo });
     await store.captureCheckpoint();
-    store.noteUntrackedMutation();
+    store.noteUntrackedMutation!();
     return { repo, store };
   }
   const numbered = (count: number): Record<string, string> => Object.fromEntries(Array.from({ length: count }, (_, at) => [`${at}.txt`, `${at}\n`]));
@@ -84,7 +84,7 @@ describe("a /rewind of many files", () => {
       const found = [
         await calls(() => store.previewRewind(1, { includeUnscoped: true })),
         await calls(() => store.restoreRewind(1, { includeUnscoped: true })),
-        await calls(() => store.redoLastRestore())
+        await calls(() => store.redoLastRestore!())
       ];
       vi.unstubAllEnvs();
       return found;
