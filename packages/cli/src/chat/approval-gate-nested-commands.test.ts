@@ -147,8 +147,10 @@ describe("a command line with very many levels", () => {
       "model",
     );
     await expect(refused).rejects.toThrow(ScheduleRefusedError);
+    // Parentheses that nothing closes are a part without an end, and the refusal says that.
+    const reason = level === "(" ? "end is not certain" : "explicit confirmation";
     await expect(refused).rejects.toThrow(
-      PARTS_IN_PARTS.has(level) ? "nested too deeply to check" : "explicit confirmation",
+      PARTS_IN_PARTS.has(level) ? "nested too deeply to check" : reason,
     );
   });
 

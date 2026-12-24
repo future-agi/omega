@@ -2506,7 +2506,7 @@ export interface SocietyRunResult {
    */
   readonly planSubstituted?: true;
 
-  /** The termination reason when a guard fired (not set on normal completion). */
+  /** The termination reason when a guard fired (not set on normal completion). Above `maxConcurrentSubtasks` 1 it is also `maxMessages:<n>` when its members' own messages (an ask, a mesh post) took a wave past `termination.maxMessages`, even if every subtask completed. */
   readonly terminatedBy?: string;
 
   /**
@@ -6442,7 +6442,7 @@ export async function runSociety(
       const waveStartedAny = wave.length > 0;
       let waveCompletedAny = false;
       const executedSubtaskIdsThisWave = new Set<string>();
-
+      const awaitingPost = new Set<string>(); // pool dispatches whose delegation message is not posted yet (maxMessages)
       // Termination budgets are checked at DISPATCH time (before a subtask starts), exactly as the
       // strictly-sequential loop always did; subtasks already in flight are allowed to settle after
       // a trip. `inFlightCount` keeps maxSubtaskRuns an upper bound on TOTAL executions under concurrency.
@@ -6670,7 +6670,7 @@ export async function runSociety(
           } as JsonObject, {
             intent: "delegation",
           })));
-          totalMessages += 1;
+          totalMessages += 1; awaitingPost.delete(subtaskId);
 
           // Bound the real worker/provider operation. Once it settles, lifecycle persistence may finish
           // without the worker deadline racing and overwriting its terminal outcome.
@@ -6817,18 +6817,18 @@ export async function runSociety(
               await limitedWaveSubtask(runLimiter, signal, waveAdmission, refuseWaveSubtask, () => runWaveSubtask(subtaskId));
             }
           } else {
-            // Bounded worker pool: dispatch strictly in wave order with at most N lifecycles in flight.
-            // The wave completes only when every dispatched subtask settles; a timed-out/failed subtask
-            // resolves through settleOrTimeout exactly as in the sequential path, so it cannot sink peers.
-            // A lifecycle REJECTION (an infrastructure throw, e.g. a failing mailbox store — worker errors
-            // are already caught inside onDeliver) stops new dispatches, lets in-flight siblings drain so
-            // no side effects continue past the throw, then propagates the FIRST error — the pool must
-            // never leave detached lifecycles or surface a second rejection as unhandled.
+            // Bounded worker pool: dispatch strictly in wave order with at most N lifecycles in flight. The wave completes
+            // only when every dispatched subtask settles; a timed-out/failed subtask resolves through settleOrTimeout as in
+            // the sequential path, so it cannot sink peers. A lifecycle REJECTION (an infrastructure throw, e.g. a failing
+            // mailbox store; worker errors are caught inside onDeliver) stops new dispatches, lets in-flight siblings drain,
+            // then propagates the FIRST error: no detached lifecycles, no second rejection left unhandled. maxMessages: a
+            // dispatch whose delegation is not posted yet (awaitingPost) will send it, so the next dispatch waits for a sibling
+            // to settle while those would reach the budget, as at width 1; a wave its members' own messages still take past it says so.
             const inFlight = new Map<string, Promise<void>>();
             let lifecycleErrored = false;
             let firstLifecycleError: unknown;
             for (const subtaskId of slice) {
-              while (inFlight.size >= waveWidth && !lifecycleErrored) {
+              while ((inFlight.size >= waveWidth || (awaitingPost.size > 0 && totalMessages + awaitingPost.size >= termination.maxMessages)) && !lifecycleErrored) {
                 await Promise.race(inFlight.values());
               }
               if (lifecycleErrored) break;
@@ -6837,6 +6837,7 @@ export async function runSociety(
                 terminatedBy = tripped;
                 break;
               }
+              awaitingPost.add(subtaskId); // released when its delegation is posted, or when it settles without posting one
               const lifecycle = limitedWaveSubtask(runLimiter, signal, waveAdmission, refuseWaveSubtask, () => runWaveSubtask(subtaskId))
                 .catch((err: unknown) => {
                   if (!lifecycleErrored) {
@@ -6845,13 +6846,12 @@ export async function runSociety(
                   }
                 })
                 .finally(() => {
-                  inFlight.delete(subtaskId);
+                  inFlight.delete(subtaskId); awaitingPost.delete(subtaskId);
                 });
               inFlight.set(subtaskId, lifecycle);
             }
-            if (inFlight.size > 0) {
-              await Promise.all(inFlight.values());
-            }
+            if (inFlight.size > 0) await Promise.all(inFlight.values());
+            if (terminatedBy === undefined && totalMessages > termination.maxMessages) terminatedBy = `maxMessages:${termination.maxMessages}`;
             if (lifecycleErrored) {
               throw firstLifecycleError;
             }

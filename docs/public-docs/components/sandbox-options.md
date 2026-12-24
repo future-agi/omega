@@ -1169,7 +1169,7 @@ The rules `commandApproval` applies on top of the risk grade. They are checked i
 
 1. `deny`: a match is `denied`. It outranks everything else.
 2. `requireApprovalFor`: a match is `requires_approval`.
-3. `autoApproveMaxRisk`: a line graded above it is `requires_approval`. The default is `moderate`.
+3. `autoApproveMaxRisk`: a line graded above it is `requires_approval`. The default is `moderate`. Two kinds of line are `denied` instead, when rule 4 would deny them and nothing else in them is above the limit: a line that is too long, nested too deeply, or without a certain end in one of its parts, and that no `allow` rule covers, and a line that would change a deployment and that no `allow` rule covers. With a `deny` or `requireApprovalFor` rule, a line that is nested in more than eight levels, or has a part whose end is not certain, is above every limit.
 4. `allow`: when set, a line whose every simple command matches is `allowed`, and any other line gets the policy's own `defaultDecision`, whose default is `denied`. One that only `Object.prototype` holds, or that only a Proxy's `get` trap answers, counts as none.
 5. Otherwise the line is `allowed`.
 

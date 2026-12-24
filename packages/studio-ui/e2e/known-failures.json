@@ -1,211 +1,507 @@
 {
-  "assistant-r4.spec.ts": [
-    "assistant picker, 390 px phone: the header names the agent in whole"
+  "audit-restart.spec.ts": [
+    {
+      "tests": "all",
+      "reason": "The setup answers two approvals of one run. After the first answer the run asks the second one again under a new id, so the answer to the old id is refused (409) and no test starts.",
+      "until": "2026-12-31"
+    }
   ],
-  "audit-restart.spec.ts": "all",
   "caller-link-signin.spec.ts": [
-    "a #t= link with a project app key behind omega serve with a key the server refuses, shows the not-accepted card (an error alert at the card's text size), and a typed wrong key stays in its field"
+    {
+      "tests": [
+        "a #t= link with a project app key behind omega serve with a key the server refuses, shows the not-accepted card (an error alert at the card's text size), and a typed wrong key stays in its field"
+      ],
+      "reason": "The test expects the key card to say at once that the key in the link was refused. The page opens the card without that line and says it only after a key is pasted.",
+      "until": "2026-12-31"
+    }
   ],
-  "caller-r11-phone.spec.ts": [
-    "a run row's ⋯ menu at 1440 x 900, the first press outside only closes it, Tab out closes it, and a refused item keeps it open with its reason",
-    "a run row's ⋯ menu at 390 x 844, the first press outside only closes it, Tab out closes it, and a refused item keeps it open with its reason",
-    "the key-switch toast at 390 x 844, says who is signed in without moving or covering the header, and Escape takes it away"
-  ],
-  "caller-r7-menus.spec.ts": [
-    "the rail's menus and the one refused look, for a viewer at 1440 x 900, the rail's ⋯ menu says its refusal on its own line and closes on Esc (focus back on ⋯) and on a click away",
-    "the rail's menus and the one refused look, for a viewer at 390 x 844, the rail's ⋯ menu says its refusal on its own line and closes on Esc (focus back on ⋯) and on a click away"
-  ],
-  "caller-r8-menus-viewport.spec.ts": "all",
   "calls.spec.ts": [
-    "W7 Calls in chromium (built omega dev; function model, deterministic) Calls shows the model call with its prompt (the instructions' marker), its tokens and its cost, not priced (no price set for its model), the waiting write_file; the streamed reply grows live; then the reply, 'Tokens unavailable', the tool's progress in order, a failing tool's error, and the trace",
-    "W7 Calls in chromium (built omega dev; function model, deterministic) fake detector (function model, deterministic): on --content-lane=off Calls lists the same calls with no prompt, text or arguments, and no text streams",
-    "W7 Calls in chromium (built omega dev; function model, deterministic) while write_file waits for a person (the server's run index says running) the trace and the threads rail say what the header says: the Run row, the assist step and the call are Waiting for you, still open, nothing Running; the open drawer follows the run, approved, to Done with nothing Running or waiting"
-  ],
-  "cancel-step.e2e.test.ts": "all",
-  "chat-graph-r2.spec.ts": [
-    "Chat and Graph at 390 px closes the conversations list once a conversation is picked, and puts keyboard focus in the opened conversation"
+    {
+      "tests": [
+        "W7 Calls in chromium (built omega dev; function model, deterministic) Calls shows the model call with its prompt (the instructions' marker), its tokens and its cost, not priced (no price set for its model), the waiting write_file; the streamed reply grows live; then the reply, 'Tokens unavailable', the tool's progress in order, a failing tool's error, and the trace"
+      ],
+      "reason": "The test expects the cost to read \"No price for <model> when this call was recorded\". The page says \"No price set for <model>\".",
+      "until": "2026-12-31"
+    },
+    {
+      "tests": [
+        "W7 Calls in chromium (built omega dev; function model, deterministic) fake detector (function model, deterministic): on --content-lane=off Calls lists the same calls with no prompt, text or arguments, and no text streams"
+      ],
+      "reason": "The test expects \"Its prompt and reply were not kept (content lane off).\" The page says \"Its prompt and reply were not kept.\"",
+      "until": "2026-12-31"
+    },
+    {
+      "tests": [
+        "W7 Calls in chromium (built omega dev; function model, deterministic) while write_file waits for a person (the server's run index says running) the trace and the threads rail say what the header says: the Run row, the assist step and the call are Waiting for you, still open, nothing Running; the open drawer follows the run, approved, to Done with nothing Running or waiting"
+      ],
+      "reason": "The test expects the server to report the run as \"running\" while a tool waits for a person. The server now reports \"waiting\".",
+      "until": "2026-12-31"
+    }
   ],
   "chat-graph-r6-switch.spec.ts": [
-    "the Chat | Graph switch at 1440 px keeps the switch in one place in Chat and in Graph, each choice at least 44 by 44 px"
-  ],
-  "chat-run-limit.spec.ts": [
-    "W5 x W10 chat under --max-concurrent-runs 1 in chromium (built omega dev; support streams, function model (deterministic)) Stop on a reply that waits queued gives Cancelled before it ever runs; the page offers Send again"
-  ],
-  "chat.spec.ts": [
-    "W10 chat in chromium (built omega dev; support uses a function model (deterministic) that streams) while a reply is written a concurrent API send gets 409 thread_busy and the page sends nothing; Stop gives Cancelled"
+    {
+      "tests": [
+        "the Chat | Graph switch at 1440 px keeps the switch in one place in Chat and in Graph, each choice at least 44 by 44 px"
+      ],
+      "reason": "The test expects both choices of the Chat | Graph switch to be at least 44 by 44 px at 1440 px. The Chat choice is smaller.",
+      "until": "2026-12-31"
+    }
   ],
   "cold-load-shell.spec.ts": [
-    "cold-load shell in Chromium at 1440 × 900 paints 'dark' with system 'dark' and saved theme null",
-    "cold-load shell in Chromium at 1440 × 900 paints 'dark' with system 'light' and saved theme 'dark'",
-    "cold-load shell in Chromium at 1440 × 900 paints 'light' with system 'dark' and saved theme 'light'",
-    "cold-load shell in Chromium at 1440 × 900 paints 'light' with system 'light' and saved theme null",
-    "cold-load shell in Chromium at 390 × 844 paints 'dark' with system 'dark' and saved theme null",
-    "cold-load shell in Chromium at 390 × 844 paints 'dark' with system 'light' and saved theme 'dark'",
-    "cold-load shell in Chromium at 390 × 844 paints 'light' with system 'dark' and saved theme 'light'",
-    "cold-load shell in Chromium at 390 × 844 paints 'light' with system 'light' and saved theme null"
+    {
+      "tests": [
+        "cold-load shell in Chromium at 1440 × 900 paints 'dark' with system 'dark' and saved theme null",
+        "cold-load shell in Chromium at 1440 × 900 paints 'dark' with system 'light' and saved theme 'dark'",
+        "cold-load shell in Chromium at 390 × 844 paints 'dark' with system 'dark' and saved theme null",
+        "cold-load shell in Chromium at 390 × 844 paints 'dark' with system 'light' and saved theme 'dark'"
+      ],
+      "reason": "The test expects the older dark background, rgb(15, 14, 20). The page paints rgb(10, 10, 11).",
+      "until": "2026-12-31"
+    },
+    {
+      "tests": [
+        "cold-load shell in Chromium at 1440 × 900 paints 'light' with system 'dark' and saved theme 'light'",
+        "cold-load shell in Chromium at 1440 × 900 paints 'light' with system 'light' and saved theme null",
+        "cold-load shell in Chromium at 390 × 844 paints 'light' with system 'dark' and saved theme 'light'",
+        "cold-load shell in Chromium at 390 × 844 paints 'light' with system 'light' and saved theme null"
+      ],
+      "reason": "The test expects the older light background, rgb(247, 247, 250). The page paints rgb(250, 250, 250).",
+      "until": "2026-12-31"
+    }
   ],
   "datasets.spec.ts": [
-    "W16 local datasets and experiments in chromium (built omega dev; router's model is scripted, deterministic) Keep as a test on the route step: the test is the turn (its input and answer), kept from that step, in .omega/studio/datasets/lanes.jsonl",
-    "W16 local datasets and experiments in chromium (built omega dev; router's model is scripted, deterministic) adds a manual example through the form without starting a conversation",
-    "W16 local datasets and experiments in chromium (built omega dev; router's model is scripted, deterministic) fake-detector: a 3-row experiment under preset A shows '3 of 3', stays usable meanwhile; exactly 3 scores, each linked to a stored run whose input equals its row"
+    {
+      "tests": [
+        "W16 local datasets and experiments in chromium (built omega dev; router's model is scripted, deterministic) Keep as a test on the route step: the test is the turn (its input and answer), kept from that step, in .omega/studio/datasets/lanes.jsonl"
+      ],
+      "reason": "The test expects the file in .omega/studio/datasets. Studio now keeps it in a folder per scope, .omega/studio/datasets/scopes/<scope>.",
+      "until": "2026-12-31"
+    },
+    {
+      "tests": [
+        "W16 local datasets and experiments in chromium (built omega dev; router's model is scripted, deterministic) adds a manual example through the form without starting a conversation"
+      ],
+      "reason": "The test writes an empty dataset file into .omega/studio/datasets and expects it in the list. Studio now reads a folder per scope, so the list does not show it.",
+      "until": "2026-12-31"
+    },
+    {
+      "tests": [
+        "W16 local datasets and experiments in chromium (built omega dev; router's model is scripted, deterministic) fake-detector: a 3-row experiment under preset A shows '3 of 3', stays usable meanwhile; exactly 3 scores, each linked to a stored run whose input equals its row"
+      ],
+      "reason": "The test opens the menu of the last answer. The menu button is on the page but not visible, so the click times out. Whether this follows from the failed test before it is unknown.",
+      "until": "2026-12-31"
+    }
   ],
   "decisions.spec.ts": [
-    "W6 decisions, receipts and breakpoints in chromium (built omega dev; scripted, deterministic) a renamed resource on one stored row, mid-chain or newest, marks that receipt; a row nothing can read is one banner and no mark (fake detector)",
-    "W6 decisions, receipts and breakpoints in chromium (built omega dev; scripted, deterministic) an API race gives one 200 and one 409 naming the winner's receipt; a replayed key decides once; the page shows it decided (fake detector)",
-    "W6 decisions, receipts and breakpoints in chromium (built omega dev; scripted, deterministic) approval-pair: the badge shows 2; approving one with a reason resolves only it; a reject needs a reason and fails the run with it",
-    "W6 decisions, receipts and breakpoints in chromium (built omega dev; scripted, deterministic) before-dots include input; final pauses the run and Continue finishes it under the same run id"
+    {
+      "tests": [
+        "W6 decisions, receipts and breakpoints in chromium (built omega dev; scripted, deterministic) a renamed resource on one stored row, mid-chain or newest, marks that receipt; a row nothing can read is one banner and no mark (fake detector)",
+        "W6 decisions, receipts and breakpoints in chromium (built omega dev; scripted, deterministic) an API race gives one 200 and one 409 naming the winner's receipt; a replayed key decides once; the page shows it decided (fake detector)"
+      ],
+      "reason": "The test answers two approvals of one run by the ids it read before the first answer. The run asks the second one again under a new id, so the second answer is refused (409).",
+      "until": "2026-12-31"
+    },
+    {
+      "tests": [
+        "W6 decisions, receipts and breakpoints in chromium (built omega dev; scripted, deterministic) approval-pair: the badge shows 2; approving one with a reason resolves only it; a reject needs a reason and fails the run with it"
+      ],
+      "reason": "The test expects one row per approval. After the first of two answers the run asks the second one again under a new id, and the list also holds the withdrawn row. Whether it passes depends on the moment it reads the list.",
+      "until": "2026-12-31"
+    },
+    {
+      "tests": [
+        "W6 decisions, receipts and breakpoints in chromium (built omega dev; scripted, deterministic) before-dots include input; final pauses the run and Continue finishes it under the same run id"
+      ],
+      "reason": "The test expects no approval to wait anywhere. The failed tests before it leave approvals open, so the header still counts them. The test passes when it runs alone.",
+      "until": "2026-12-31"
+    }
   ],
   "deployments-sheet.spec.ts": [
-    "the Deployments sheet under omega dev says in one line that omega serve lists deployments at 1440x900",
-    "the Deployments sheet under omega dev says in one line that omega serve lists deployments at 390x844"
+    {
+      "tests": [
+        "the Deployments sheet under omega dev says in one line that omega serve lists deployments at 1440x900",
+        "the Deployments sheet under omega dev says in one line that omega serve lists deployments at 390x844"
+      ],
+      "reason": "The test expects omega dev to say that only omega serve lists deployments. omega dev now answers that list itself, so the line is not shown.",
+      "until": "2026-12-31"
+    }
   ],
-  "evaluators.spec.ts": "all",
+  "evaluators.spec.ts": [
+    {
+      "tests": [
+        "Evaluator registry in chromium (built omega dev; real registry routes) opens Evaluators beside Tests, saves two immutable versions, rejects an invalid spec, and browses read-only at 390px"
+      ],
+      "reason": "The last part expects a read-only sheet at 390 px. The sheet now offers New evaluator, New version and Delete at that width, and its browse-only sentence stays hidden.",
+      "until": "2026-12-31"
+    }
+  ],
   "fork.spec.ts": [
-    "W8 fork, replay and copy in chromium (built omega dev; function models, deterministic) fake-detector: an approved approval-pair run replayed from its waiting step asks again and waits; refusals are said in words"
+    {
+      "tests": [
+        "W8 fork, replay and copy in chromium (built omega dev; function models, deterministic) fake-detector: an approved approval-pair run replayed from its waiting step asks again and waits; refusals are said in words"
+      ],
+      "reason": "The test answers two approvals of one run by the ids it read before the first answer. The run asks the second one again under a new id, so the second answer is refused (409).",
+      "until": "2026-12-31"
+    }
   ],
   "gone-and-cut.spec.ts": [
-    "W7 runs deleted or cut off elsewhere in chromium (built omega dev; function models, deterministic) the browser going offline sends page A to the gate at once, saying it is not following changes; back online, it asks again and agrees"
+    {
+      "tests": [
+        "W7 runs deleted or cut off elsewhere in chromium (built omega dev; function models, deterministic) the browser going offline sends page A to the gate at once, saying it is not following changes; back online, it asks again and agrees"
+      ],
+      "reason": "The test waits for the \"unreachable\" state when the browser goes offline. The page has a state of its own for that, \"offline\", and shows it.",
+      "until": "2026-12-31"
+    }
   ],
   "header-phone.spec.ts": [
-    "the header behind omega serve at 1440 px Home keeps Deploy and Schedules as top-level header controls, with Stop or resume beside a refused Deploy and each reason inside the header",
-    "the header behind omega serve on a phone (390 px), Home shows the project's whole name in its crumb, the name in its title, on one header row",
-    "the header behind omega serve on a phone (390 px), the Runs sheet's Close keeps its word inside its border",
-    "the header behind omega serve on a phone (390 px), the chip shows a short caller name in full, at one width on Home, an agent and a workflow page"
+    {
+      "tests": [
+        "the header behind omega serve at 1440 px Home keeps Deploy and Schedules as top-level header controls, with Stop or resume beside a refused Deploy and each reason inside the header"
+      ],
+      "reason": "The test expects nine header controls. The header has two more, Help and Monitor.",
+      "until": "2026-12-31"
+    },
+    {
+      "tests": [
+        "the header behind omega serve on a phone (390 px), Home shows the project's whole name in its crumb, the name in its title, on one header row"
+      ],
+      "reason": "The test expects the project's whole name in the header at 390 px. The name needs 84 px and gets 49 px, so it is cut.",
+      "until": "2026-12-31"
+    },
+    {
+      "tests": [
+        "the header behind omega serve on a phone (390 px), the Runs sheet's Close keeps its word inside its border"
+      ],
+      "reason": "The test expects the Close button of the Runs sheet to keep the width of its word at 390 px. The button shrinks.",
+      "until": "2026-12-31"
+    }
   ],
   "history-state-width.e2e.test.tsx": [
-    "a saved point's state in Details at the dock and phone widths keeps at least 20 characters on every wrapped line and wraps nested JSON in place (1440 history dock)"
+    {
+      "tests": [
+        "a saved point's state in Details at the dock and phone widths keeps at least 20 characters on every wrapped line and wraps nested JSON in place (1440 history dock)"
+      ],
+      "reason": "The test expects at least 20 characters on every wrapped line of a saved state. One line of the JSON, the key \"phase\", wraps after 13.",
+      "until": "2026-12-31"
+    }
   ],
   "inspect.spec.ts": [
-    "W3b inspection in chromium (built omega dev; router uses a function model (deterministic)) fake-detector: step 2 State shows nodes.route, and its Diff equals an independent RFC 6902 diff of GET checkpoints 1 and 0"
+    {
+      "tests": [
+        "W3b inspection in chromium (built omega dev; router uses a function model (deterministic)) fake-detector: step 2 State shows nodes.route, and its Diff equals an independent RFC 6902 diff of GET checkpoints 1 and 0"
+      ],
+      "reason": "The test expects the State view to show the same JSON as the saved point it reads from the API. The API answer also has a \"messages\" list that the view does not show.",
+      "until": "2026-12-31"
+    }
   ],
   "l0-six-verbs.spec.ts": [
-    "L0 an omega init scaffold in chromium: its workflow runs its tools up to its approval; its agent chats (echo model) the agent entry opens in Chat and answers (it was shown, not run, before)",
-    "L0 an omega init scaffold in chromium: its workflow runs its tools up to its approval; its agent chats (echo model) the workflow's agent step runs (no 'Agent contract blocked'), the approval waits for a person, Approve finishes the run",
-    "L0 six verbs in chromium: Run, See, Change, Rerun, Keep, Compare (built omega dev; triage's model is scripted, deterministic) Compare: an experiment as written and one under the setting, by the check 'the output contains A-1001': Better, row by row",
-    "L0 six verbs in chromium: Run, See, Change, Rerun, Keep, Compare (built omega dev; triage's model is scripted, deterministic) Keep: the triage step is kept as a test from its step view (in .omega/studio/datasets); the setting is a versioned preset"
+    {
+      "tests": [
+        "L0 an omega init scaffold in chromium: its workflow runs its tools up to its approval; its agent chats (echo model) the workflow's agent step runs (no 'Agent contract blocked'), the approval waits for a person, Approve finishes the run"
+      ],
+      "reason": "The test types a plain word as the workflow's input. The page asks for an object with a \"request\" and does not start the run.",
+      "until": "2026-12-31"
+    },
+    {
+      "tests": [
+        "L0 an omega init scaffold in chromium: its workflow runs its tools up to its approval; its agent chats (echo model) the agent entry opens in Chat and answers (it was shown, not run, before)"
+      ],
+      "reason": "The test opens the page without the sign-in key and relies on the test before it, which is left out, to have signed in.",
+      "until": "2026-12-31"
+    },
+    {
+      "tests": [
+        "L0 six verbs in chromium: Run, See, Change, Rerun, Keep, Compare (built omega dev; triage's model is scripted, deterministic) Compare: an experiment as written and one under the setting, by the check 'the output contains A-1001': Better, row by row"
+      ],
+      "reason": "The test expects the dataset in .omega/studio/datasets. Studio now keeps it in a folder per scope, .omega/studio/datasets/scopes/<scope>.",
+      "until": "2026-12-31"
+    },
+    {
+      "tests": [
+        "L0 six verbs in chromium: Run, See, Change, Rerun, Keep, Compare (built omega dev; triage's model is scripted, deterministic) Keep: the triage step is kept as a test from its step view (in .omega/studio/datasets); the setting is a versioned preset"
+      ],
+      "reason": "The test reads the dataset file from .omega/studio/datasets. Studio now keeps it in a folder per scope, .omega/studio/datasets/scopes/<scope>.",
+      "until": "2026-12-31"
+    }
   ],
   "l5-getting-in.spec.ts": [
-    "L5 getting in, in chromium (built omega dev) an omega init scaffold: its workflow runs to its approval and finishes; on the one build its agent entry chats",
-    "L5 getting in, in chromium (built omega dev) in a terminal: five lines, the browser is handed a page that lands on Studio (the key is never on a command line), q stops it, and a second start keeps the same link working (OD-1 b)",
-    "L5 getting in, in chromium (built omega dev) no Google key: a send asks for a model first; a Support turn run anyway fails at Draft reply with one sentence that says what to set, and no answer is made up"
+    {
+      "tests": [
+        "L5 getting in, in chromium (built omega dev) an omega init scaffold: its workflow runs to its approval and finishes; on the one build its agent entry chats"
+      ],
+      "reason": "The test types a plain question as the workflow's input. The page asks for an object with a \"request\" and does not start the run.",
+      "until": "2026-12-31"
+    },
+    {
+      "tests": [
+        "L5 getting in, in chromium (built omega dev) in a terminal: five lines, the browser is handed a page that lands on Studio (the key is never on a command line), q stops it, and a second start keeps the same link working (OD-1 b)"
+      ],
+      "reason": "The test expects an older set of five closing lines from omega dev. The last five lines now include one with the guide's address.",
+      "until": "2026-12-31"
+    },
+    {
+      "tests": [
+        "L5 getting in, in chromium (built omega dev) no Google key: a send asks for a model first; a Support turn run anyway fails at Draft reply with one sentence that says what to set, and no answer is made up"
+      ],
+      "reason": "The test expects a message that names Google credentials only. The message now names every provider key that would do.",
+      "until": "2026-12-31"
+    }
   ],
   "monitor-fixes.spec.ts": [
-    "Monitor fixes at 390 × 844 ('light') reaches Monitor from Home, holds and releases buckets in keyboard order, and keeps the custom filters"
+    {
+      "tests": [
+        "Monitor fixes at 390 × 844 ('light') reaches Monitor from Home, holds and releases buckets in keyboard order, and keeps the custom filters"
+      ],
+      "reason": "The test expects the first ask box to take the focus on Home at 390 px. The page does not do that on a phone, so that the on-screen keyboard stays closed.",
+      "until": "2026-12-31"
+    }
   ],
   "monitor.spec.ts": [
-    "Monitor sheet in chromium (built omega dev; run analytics answered by the spec from the fixture) at 1440 px Monitor in the header opens the sheet: reading, then the fixture's charts, rows, notices and exact cost; Escape closes",
-    "Monitor sheet in chromium (built omega dev; run analytics answered by the spec from the fixture) at 390 px Monitor in the header opens the sheet: reading, then the fixture's charts, rows, notices and exact cost; Escape closes"
-  ],
-  "p14-density.spec.ts": [
-    "P14 the density budget in chromium (built omega dev; function models, deterministic) a new conversation before its first answer",
-    "P14 the density budget in chromium (built omega dev; function models, deterministic) an answer after a decision; the step view Why? opens; the turn read raw",
-    "P14 the density budget in chromium (built omega dev; function models, deterministic) paused at a pause point set from the keyboard",
-    "P14 the density budget in chromium (built omega dev; function models, deterministic) three answered turns at rest",
-    "P14 the density budget in chromium (built omega dev; function models, deterministic) waiting at a decision, then a failure card"
+    {
+      "tests": [
+        "Monitor sheet in chromium (built omega dev; run analytics answered by the spec from the fixture) at 1440 px Monitor in the header opens the sheet: reading, then the fixture's charts, rows, notices and exact cost; Escape closes",
+        "Monitor sheet in chromium (built omega dev; run analytics answered by the spec from the fixture) at 390 px Monitor in the header opens the sheet: reading, then the fixture's charts, rows, notices and exact cost; Escape closes"
+      ],
+      "reason": "The test allows the sheet's header to sit at most 0.5 px from the top. It sits 1 px below it.",
+      "until": "2026-12-31"
+    }
   ],
   "phone-layout.spec.ts": [
-    "phone layout the model picker shows the whole name of the model it names at 390"
+    {
+      "tests": [
+        "phone layout the model picker shows the whole name of the model it names at 390"
+      ],
+      "reason": "The test expects room for the model's whole name at 390 px. The name needs 284 px and the picker has 282 px.",
+      "until": "2026-12-31"
+    }
   ],
-  "phone-run-controls.spec.ts": [
-    "run starters at 390 px Graph of the same conversation: every run starter drawn is seen and a 44 px target; nothing unseen takes a tap"
+  "r2-chat-words.spec.ts": [
+    {
+      "tests": [
+        "uses chat wording in the tree rail at 1440 × 900",
+        "uses chat wording in the tree rail at 390 × 844"
+      ],
+      "reason": "The test expects the label \"Chat name\". The page says \"Chat name (required)\".",
+      "until": "2026-12-31"
+    }
   ],
-  "r12-union.spec.ts": [
-    "STUDIO-R12: loops, Timing and editors on one build in chromium (built omega dev; scripted, deterministic) a step of the loop open in the step view, with the map and then with Timing: within 14; light and dark"
-  ],
-  "r2-chat-words.spec.ts": "all",
   "r3-boot-until-home.spec.ts": [
-    "Chats rail backdrop puts a backdrop behind the open rail at 390 × 844, and a tap on it closes the rail",
-    "Chats rail backdrop shows no backdrop beside the open rail at 1440 × 900"
+    {
+      "tests": [
+        "Chats rail backdrop puts a backdrop behind the open rail at 390 × 844, and a tap on it closes the rail"
+      ],
+      "reason": "The test expects a backdrop behind the open list of chats at 390 px. No visible backdrop appears.",
+      "until": "2026-12-31"
+    },
+    {
+      "tests": [
+        "Chats rail backdrop shows no backdrop beside the open rail at 1440 × 900"
+      ],
+      "reason": "The test expects the list of chats to have the CSS position \"static\" at 1440 px. It is \"relative\"; the width is as expected.",
+      "until": "2026-12-31"
+    }
   ],
-  "r3-home-initial.spec.ts": "all",
-  "rail-status.spec.ts": "all",
+  "r3-home-initial.spec.ts": [
+    {
+      "tests": [
+        "a cold load of Home requests only the initial JS and CSS"
+      ],
+      "reason": "The test expects Home to load only the first script files. Home asks for 31 more.",
+      "until": "2026-12-31"
+    }
+  ],
+  "rail-status.spec.ts": [
+    {
+      "tests": [
+        "W7 the threads rail in chromium (built omega dev; function model, deterministic) Continue of an older run: its worker dies while it waits (Interrupted on the header and the mark), a newer run is approved elsewhere and the rail follows it to Done; Continue asks again and the mark says Waiting for you, not Running"
+      ],
+      "reason": "The test expects the page to stay on the older, interrupted run while a newer one finishes elsewhere. The page moves to the newer run and says Done.",
+      "until": "2026-12-31"
+    },
+    {
+      "tests": [
+        "W7 the threads rail in chromium (built omega dev; function model, deterministic) a run paused at a breakpoint: the header and the mark say Paused, the Paused filter lists it and Waiting for you does not, nothing is counted; Continue reaches write_file and the mark follows the header to Waiting for you, then Done"
+      ],
+      "reason": "The test expects no approval to wait anywhere. The failed test before it leaves one open, so the header counts it.",
+      "until": "2026-12-31"
+    },
+    {
+      "tests": [
+        "W7 the threads rail in chromium (built omega dev; function model, deterministic) one run waits on write_file: the header, the mark, the row and the Waiting filter say Waiting for you; Running does not list it; approved, it leaves the Waiting filter at once and says Done"
+      ],
+      "reason": "The test expects the server to report the run as \"running\" while a tool waits for a person. The server now reports \"waiting\".",
+      "until": "2026-12-31"
+    },
+    {
+      "tests": [
+        "W7 the threads rail in chromium (built omega dev; function model, deterministic) two runs: the older waits, the newest was approved and is Done; the thread says Waiting for you (its deciding run is the older), nothing says Running; rejected, every row and the mark say Done"
+      ],
+      "reason": "The test ends with a check that no approval waits anywhere. The failed test before it leaves one open, so the header counts it.",
+      "until": "2026-12-31"
+    }
+  ],
   "run-tools.spec.ts": [
-    "Run inspection tools in Chromium (built omega dev; deterministic function model) keeps values payloads collapsed until expanded and shows the run's saved state as JSON",
-    "Run inspection tools in Chromium (built omega dev; deterministic function model) lists thread checkpoints newest first with their run ids and expands the saved state",
-    "Run inspection tools in Chromium (built omega dev; deterministic function model) matches each saved point's run, step, phase, timestamp and next node to the API"
+    {
+      "tests": [
+        "Run inspection tools in Chromium (built omega dev; deterministic function model) keeps values payloads collapsed until expanded and shows the run's saved state as JSON"
+      ],
+      "reason": "The test expects the view to show the same saved state as the API. The view also shows a \"messages\" list that the API answer does not have.",
+      "until": "2026-12-31"
+    },
+    {
+      "tests": [
+        "Run inspection tools in Chromium (built omega dev; deterministic function model) lists thread checkpoints newest first with their run ids and expands the saved state"
+      ],
+      "reason": "The test expects each row to name its turn (\"Turn 1\"). The row shows the step, the question, the time and \"On the map\", without the turn.",
+      "until": "2026-12-31"
+    },
+    {
+      "tests": [
+        "Run inspection tools in Chromium (built omega dev; deterministic function model) matches each saved point's run, step, phase, timestamp and next node to the API"
+      ],
+      "reason": "The test expects a \"Run id\" field in the details of a saved point. The details do not show one.",
+      "until": "2026-12-31"
+    }
   ],
   "s2-graph-b.spec.ts": [
-    "S2-GRAPH-B in chromium (built omega dev) F. Draft and review's declared map at 1440 x 900: every step's name and every condition in the pane on first open"
-  ],
-  "s2-polish-narrow.spec.ts": [
-    "STUDIO-S2-POLISH below 1280 in chromium (built omega dev; scripted, deterministic) 5. below 1280: the run record, Timing and the conversations list; a 480 px sheet at 1024, the story's place at 390"
-  ],
-  "s2-polish.spec.ts": [
-    "STUDIO-S2-POLISH in chromium (built omega dev; scripted, deterministic) 3. at 390 Compare works: Tests… opens read-only, a test run compares with another, stacked; nothing sideways; light and dark",
-    "STUDIO-S2-POLISH in chromium (built omega dev; scripted, deterministic) 4. P14 with slack: the step view at 1024 and 1440 and a mid version's run record at 1440 are at most 13; the versions switcher is one control"
-  ],
-  "society.e2e.test.ts": [
-    "Society view in chromium (built omega dev; scripted bidding model, planner and workers (deterministic)) after omega dev restarts, the replayed society equals the live one, from the same frames and ids",
-    "Society view in chromium (built omega dev; scripted bidding model, planner and workers (deterministic)) fake-detector: scrubbing to frame N shows an independent fold of the first N frames; Replay plays them back; panels show that moment",
-    "Society view in chromium (built omega dev; scripted bidding model, planner and workers (deterministic)) the society evolves live; sequences are contiguous from 0; rosters follow the streamed bids; the page equals the fold"
+    {
+      "tests": [
+        "S2-GRAPH-B in chromium (built omega dev) F. Draft and review's declared map at 1440 x 900: every step's name and every condition in the pane on first open"
+      ],
+      "reason": "The test expects every step's name inside the map when it first opens at 1440 x 900. The name of the last step sits 46 px below the edge.",
+      "until": "2026-12-31"
+    }
   ],
   "step-why-composer.spec.ts": [
-    "Step panel: the Why section is clear of the composer (Chromium, built omega dev, echo model) at 390: the step panel's Why scrolls into view clear of the composer, and the composer stays reachable"
+    {
+      "tests": [
+        "Step panel: the Why section is clear of the composer (Chromium, built omega dev, echo model) at 390: the step panel's Why scrolls into view clear of the composer, and the composer stays reachable"
+      ],
+      "reason": "The test expects no overlap of the Why section and the message box at 390 px. They overlap by 0.2 px.",
+      "until": "2026-12-31"
+    }
   ],
   "studio.e2e.test.ts": [
-    "Omega Studio page in chromium (built omega dev; router uses a function model (deterministic)) Cancel during route shows Cancelled, not Failed",
-    "Omega Studio page in chromium (built omega dev; router uses a function model (deterministic)) fake-detector: the DOM node count equals GET graph for nested at xray 1 (and at xray 0)",
-    "Omega Studio page in chromium (built omega dev; router uses a function model (deterministic)) keyboard paths: Mod+Enter runs, j opens the next node, Escape closes, [ moves a step, ? lists the shortcuts",
-    "Omega Studio page in chromium (built omega dev; router uses a function model (deterministic)) shows a gate only after the real request that calls for it: no key (401) and a protocol mismatch"
-  ],
-  "subagent-approval-hit.spec.ts": [
-    "a spawn approval's buttons are hit-testable in chromium 390x600: focusing the Arguments box leaves its first lines clear of the sticky foot",
-    "a spawn approval's buttons are hit-testable in chromium 720x450: focusing the Arguments box leaves its first lines clear of the sticky foot"
+    {
+      "tests": [
+        "Omega Studio page in chromium (built omega dev; router uses a function model (deterministic)) fake-detector: the DOM node count equals GET graph for nested at xray 1 (and at xray 0)"
+      ],
+      "reason": "The test expects an opened inner workflow to be drawn inside the whole map. The page now shows the inner workflow alone, with a link back to the whole graph.",
+      "until": "2026-12-31"
+    },
+    {
+      "tests": [
+        "Omega Studio page in chromium (built omega dev; router uses a function model (deterministic)) keyboard paths: Mod+Enter runs, j opens the next node, Escape closes, [ moves a step, ? lists the shortcuts"
+      ],
+      "reason": "The test expects the ? key to open a sheet of keyboard shortcuts. The key opens the Help sheet, which holds them.",
+      "until": "2026-12-31"
+    },
+    {
+      "tests": [
+        "Omega Studio page in chromium (built omega dev; router uses a function model (deterministic)) shows a gate only after the real request that calls for it: no key (401) and a protocol mismatch"
+      ],
+      "reason": "The test expects the page to show an empty \"checking\" state while the server's first answer is held back. That state never appears. Why is unknown.",
+      "until": "2026-12-31"
+    }
   ],
   "subagent-r10.spec.ts": [
-    "Studio subagent tree r10 in chromium fix 2: the conversation row keeps the running count of an earlier turn after a later turn ends"
+    {
+      "tests": [
+        "Studio subagent tree r10 in chromium fix 2: the conversation row keeps the running count of an earlier turn after a later turn ends"
+      ],
+      "reason": "The test expects the chat's row to count a subagent that still runs after the turn ended. The subagent is started, but the row says Done without the count. Why is unknown.",
+      "until": "2026-12-31"
+    }
   ],
-  "subagent-r11.spec.ts": "all",
+  "subagent-r11.spec.ts": [
+    {
+      "tests": [
+        "Studio subagent tree r11 (C2) in chromium TR11-E2E-CONTROL-1440: a turn with no child reads plain \"Done\"; the shown conversation with a running child keeps its count",
+        "Studio subagent tree r11 (C2) in chromium TR11-E2E-CONTROL-390: a turn with no child reads plain \"Done\"; the shown conversation with a running child keeps its count",
+        "Studio subagent tree r11 (C2) in chromium TR11-E2E-N2-SWITCH-1440: an earlier turn's running child keeps \"Done · 1 subagent running\" on the row 3 s and 8 s after switching to another conversation",
+        "Studio subagent tree r11 (C2) in chromium TR11-E2E-N2-SWITCH-390: an earlier turn's running child keeps \"Done · 1 subagent running\" on the row 3 s and 8 s after switching to another conversation",
+        "Studio subagent tree r11 (C2) in chromium TR11-E2E-NO-FLASH-1440: the row never paints a plain \"Done\" before the running count, shown or not, also after a reload",
+        "Studio subagent tree r11 (C2) in chromium TR11-E2E-NO-FLASH-390: the row never paints a plain \"Done\" before the running count, shown or not, also after a reload",
+        "Studio subagent tree r11 (C2) in chromium TR11-E2E-NONCURRENT-1440: a conversation not shown reads \"Done · 1 subagent running\" while its child runs, also after a reload, then \"Done\"",
+        "Studio subagent tree r11 (C2) in chromium TR11-E2E-NONCURRENT-390: a conversation not shown reads \"Done · 1 subagent running\" while its child runs, also after a reload, then \"Done\""
+      ],
+      "reason": "The test expects the chat's row to count a subagent that still runs after the turn ended. The subagent is started, but the row says Done without the count. Why is unknown.",
+      "until": "2026-12-31"
+    }
+  ],
   "thread-state-clicks.spec.ts": [
-    "Thread links and state editing in Chromium offers Edit state only on the newest stopped turn, saves a paused run, and continues with its edited value"
+    {
+      "tests": [
+        "Thread links and state editing in Chromium offers Edit state only on the newest stopped turn, saves a paused run, and continues with its edited value"
+      ],
+      "reason": "The test expects Edit state only in the menu of the newest turn. The menu of an older turn offers it too.",
+      "until": "2026-12-31"
+    }
   ],
   "threads-list-fit.spec.ts": [
-    "the conversation list fits where it opens Home's Show conversations opens the list where the person can see it",
-    "the conversation list fits where it opens a filtered list says how many of the agent's conversations match, beside the header's total",
-    "the conversation list fits where it opens in Home at 1440 a rename's notice stays inside the conversation list",
-    "the conversation list fits where it opens on Home at 1440 the open filter leaves the results in view, not under it",
-    "the conversation list fits where it opens on Home at 390 the open filter leaves a matching result in view"
+    {
+      "tests": [
+        "the conversation list fits where it opens a filtered list says how many of the agent's conversations match, beside the header's total"
+      ],
+      "reason": "The test expects the words \"conversations match\". The page says \"chats match\".",
+      "until": "2026-12-31"
+    }
   ],
-  "threads-no-match.spec.ts": [
-    "a list that matches nothing says so and offers a way out on Home at 1440 a filter with no search text names it and offers Clear filters",
-    "a list that matches nothing says so and offers a way out on Home at 390 a filter with no search text names it and offers Clear filters"
-  ],
-  "tools.spec.ts": "all",
-  "tt6-dev-wrong-key.spec.ts": "all",
-  "tt6-key-field-phone.spec.ts": [
-    "the key card on a phone, 'omega dev' field and Open are 44 px with 16 px text, and Show reveals and hides the paste"
-  ],
-  "u1-home.spec.ts": [
-    "U1 Home in chromium (built omega dev; function models, deterministic) a decision pending elsewhere is listed first under Waiting for you and opens with the decision in front"
+  "tools.spec.ts": [
+    {
+      "tests": [
+        "W7 tool approvals in chromium (built omega dev; function model, deterministic) UX audit chat-3: Enter in a destructive tool's path never approves; Enter on Approve explicitly approves the edit",
+        "W7 tool approvals in chromium (built omega dev; function model, deterministic) UX audit chat-3: Enter in a destructive tool's path never approves; Space on Approve explicitly approves the edit",
+        "W7 tool approvals in chromium (built omega dev; function model, deterministic) fake detector (function model, deterministic): an edit only the runtime's check refuses (maxLength) is refused on the page under its field, nothing is approved or written and the call keeps waiting; a fitting edit then writes once",
+        "W7 tool approvals in chromium (built omega dev; function model, deterministic) fake detector (function model, deterministic): the decision shows write_file's typed arguments; editing content and approving writes exactly the edited text, once",
+        "W7 tool approvals in chromium (built omega dev; function model, deterministic) fake detector (function model, deterministic): the worker dying while write_file waits makes the run Interrupted with nothing written; Continue asks again on the page; approving writes once"
+      ],
+      "reason": "The test expects the fields of the tool's arguments to be open. The page shows them only after \"Edit arguments\" is pressed.",
+      "until": "2026-12-31"
+    },
+    {
+      "tests": [
+        "W7 tool approvals in chromium (built omega dev; function model, deterministic) function model (deterministic): a reject needs a reason on the page; with one nothing is written and the run goes on"
+      ],
+      "reason": "The test ends with a check that no approval waits anywhere. The failed tests before it leave four open, so the header counts them.",
+      "until": "2026-12-31"
+    }
   ],
   "u1-reconnect.spec.ts": [
-    "U1 reconnect page in chromium (built omega dev) a tab without the key: the card alone, focus in the paste field, an old key said in place, the link opens the pending route",
-    "U1 reconnect page in chromium (built omega dev) omega dev stopped mid-session: a banner says the page reconnects, Home has no action and nothing faded, a workspace is not shown; restarted with a new key, the card; the pasted link and the link opened in the address bar both bring the page back"
+    {
+      "tests": [
+        "U1 reconnect page in chromium (built omega dev) omega dev stopped mid-session: a banner says the page reconnects, Home has no action and nothing faded, a workspace is not shown; restarted with a new key, the card; the pasted link and the link opened in the address bar both bring the page back"
+      ],
+      "reason": "The test expects no link or button on Home while the server is stopped. The link to the Studio guide stays.",
+      "until": "2026-12-31"
+    }
   ],
   "u2-live.spec.ts": [
-    "U2 the Support sample with no model key in chromium the composer asks for a model first; a turn that ran anyway leads with Add a model and keeps Studio's sentence"
-  ],
-  "u2-turn-ends.spec.ts": [
-    "U2 how a turn ends in chromium (built omega dev; function models, deterministic) a turn cancelled during step 2 says step 2 was Cancelled, not Failed, and that 2 steps finished (the input step and step 1)"
+    {
+      "tests": [
+        "U2 the Support sample with no model key in chromium the composer asks for a model first; a turn that ran anyway leads with Add a model and keeps Studio's sentence"
+      ],
+      "reason": "The test expects the card of a turn without a model key to be marked as a missing key. The message now names every provider key, and the page marks the card as a failed step.",
+      "until": "2026-12-31"
+    }
   ],
   "u3-trace.spec.ts": [
-    "S2-TRACE the trace, LLM calls and Try this call in chromium (built omega dev; function model) Timing is the turn's trace tree in the map's place: wall-clock, agent and a person's time apart, every step, wait and call at its offset, one tab stop; a model call opens in place with tokens, latency, offset, cost (not priced: no price set for its model), prompt and reply; no id or path",
-    "S2-TRACE the trace, LLM calls and Try this call in chromium (built omega dev; function model) Try this call on a turn that ran with a setting opens on that setting's temperature, sends nothing it did not change, and what it keeps is that setting plus what was tried (S2-TRACE verdict 2)",
-    "S2-TRACE the trace, LLM calls and Try this call in chromium (built omega dev; function model) Try this call sends one model call again: no run, no tool runs, the answer beside the original, not applied until Use for new turns (a setting, chosen) or Rerun from this step (a replay from before the step with that setting)",
-    "S2-TRACE the trace, LLM calls and Try this call in chromium (built omega dev; function model) the step view lists the step's calls under LLM calls (N); the story row says N calls inside and opens a model call in the step view"
+    {
+      "tests": [
+        "S2-TRACE the trace, LLM calls and Try this call in chromium (built omega dev; function model) Timing is the turn's trace tree in the map's place: wall-clock, agent and a person's time apart, every step, wait and call at its offset, one tab stop; a model call opens in place with tokens, latency, offset, cost (not priced: no price set for its model), prompt and reply; no id or path"
+      ],
+      "reason": "The test expects \"not priced (No price for <model> on this machine)\". The page says \"No price set for <model>\", twice in one line.",
+      "until": "2026-12-31"
+    }
   ],
-  "u4-edit-rerun.spec.ts": [
-    "U4 S2-EDIT settings, edit and rerun, edit code in chromium (built omega dev; scripted) Settings for a node: the gear saves a setting, Rerun from this step previews the server's plan, then makes a version"
-  ],
-  "ui-phone-polish.e2e.test.ts": [
-    "Studio phone polish in chromium (built omega dev; scripted, deterministic) at 390 every target in the header, the story, the rail and the map is 44 x 44 or more",
-    "Studio phone polish in chromium (built omega dev; scripted, deterministic) at 390 every target on Home is 44 x 44 or more",
-    "Studio phone polish in chromium (built omega dev; scripted, deterministic) conversations that start with the same words read apart"
-  ],
-  "walk-ui-annotation-queues/walk-r2.e2e.test.ts": "all",
-  "walk-ui-annotation-queues/walk.e2e.test.ts": "all",
   "walk-ui-projects-queues.e2e.test.ts": [
-    "projects and review queues, walked as a new user walks the review queue goals at 1440",
-    "projects and review queues, walked as a new user walks the review queue goals at 390"
+    {
+      "tests": [
+        "projects and review queues, walked as a new user walks the review queue goals at 1440",
+        "projects and review queues, walked as a new user walks the review queue goals at 390"
+      ],
+      "reason": "The test expects two entries in a run's row menu. The menu has four; Compare checkpoints and History are new.",
+      "until": "2026-12-31"
+    }
   ]
 }

@@ -1,15 +1,24 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bridgeTestFiles, knownFailures, ranSomething } from "./bridge-tests.mjs";
+import { bridgeTestFiles, knownFailures, listedFailures, ranSomething } from "./bridge-tests.mjs";
 
-test("each file that bridge-tests-known-failures.json names is a test file of the bridge, named once", () => {
+test("each file that bridge-tests-known-failures.json names is a test file of the bridge, with a reason and a last day", () => {
   const files = new Set(bridgeTestFiles());
-  const known = knownFailures();
-  assert.deepEqual(
-    known.filter((file) => !files.has(file)),
-    [],
-  );
-  assert.equal(new Set(known).size, known.length);
+  for (const [file, { reason, until }] of Object.entries(listedFailures())) {
+    assert.ok(files.has(file), file);
+    assert.ok(reason.trim().length >= 20, `${file}: a reason`);
+    assert.match(until, /^\d{4}-\d{2}-\d{2}$/u, file);
+    assert.ok(!Number.isNaN(Date.parse(`${until}T00:00:00Z`)), `${file}: ${until}`);
+  }
+});
+
+test("a file is left out up to and with its last day, and runs again on the day after", () => {
+  for (const [file, { until }] of Object.entries(listedFailures())) {
+    const next = new Date(Date.parse(`${until}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+    assert.ok(knownFailures(until).includes(file), `${file} on ${until}`);
+    assert.ok(!knownFailures(next).includes(file), `${file} on ${next}`);
+  }
+  assert.deepEqual(knownFailures("9999-12-31"), []);
 });
 
 test("a file counts as run only when one of its tests was not skipped", () => {

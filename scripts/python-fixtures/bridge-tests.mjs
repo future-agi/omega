@@ -2,8 +2,8 @@
 // of its fixture (setup-venvs.sh), with the arguments it declares. Run after `pnpm build` (the bridge's dist assets).
 // The persistence tests need a venv setup-venvs.sh builds only when named: langgraph-python-postgres.
 //   node scripts/python-fixtures/bridge-tests.mjs [--known-failures] [part of a file name...]
-// The files bridge-tests-known-failures.json names are left out, and named; --known-failures runs only those, and fails when
-// one of them passes, so the list can only shrink.
+// The files bridge-tests-known-failures.json names are left out, and named, up to the last day each one gives (`until`, UTC);
+// then they run again. --known-failures runs only those left out, and fails when one of them passes, so the list can only shrink.
 import { execFile, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -33,7 +33,12 @@ export function bridgeTestFiles() {
     .sort();
 }
 
-export const knownFailures = () => JSON.parse(readFileSync(KNOWN, "utf8")).files;
+/** Each file the list names, with the `reason` it is left out and the last day (`until`, UTC). */
+export const listedFailures = () => JSON.parse(readFileSync(KNOWN, "utf8")).files;
+
+/** The files left out on the day `day`. */
+export const knownFailures = (day = new Date().toISOString().slice(0, 10)) =>
+  Object.entries(listedFailures()).flatMap(([file, { until }]) => (day <= until ? [file] : []));
 
 /**
  * The venv a file runs in: its fixture's own one, else LangGraph's, which the bridge's own tests bind. The persistence tests
@@ -155,7 +160,8 @@ async function main(argv) {
       }
     }),
   );
-  if (!onlyKnown) for (const file of known) console.log(`left out: ${file}`);
+  if (!onlyKnown)
+    for (const file of known) console.log(`left out: ${file}: ${listedFailures()[file].reason}`);
   console.log(
     `${files.length} files, ${wrong.length} ${onlyKnown ? "of them pass and must leave bridge-tests-known-failures.json" : "failed"}`,
   );

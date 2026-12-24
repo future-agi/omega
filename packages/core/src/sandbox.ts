@@ -1386,7 +1386,8 @@ export class LocalSandbox implements Sandbox {
     let held: OmegaWorkerCommandApproval | undefined, heldLine = "";
     const heldAll: { approval: OmegaWorkerCommandApproval; program: string }[] = [], policy = this.commandApproval, budget = new ShellReadBudget(lineGrade.line.length); // one reading budget for every program
     for (const words of programs) {
-      if (words === UNFOLLOWED_PROGRAMS) budget.exhaust(); // the walk could not list them all: nothing more is graded as read
+      if (words === UNREAD_PROGRAMS && !namesCommands(policy)) continue;
+      if (words === UNFOLLOWED_PROGRAMS || words === UNREAD_PROGRAMS) budget.exhaust(); // the walk could not list them all: nothing more is graded as read
       const line = words.map((word) => word ?? "<unknown>").join(" ");
       const approval = withinShellReadBudget(budget, () => gradeSandboxCommandApproval({ command: line, policy }));
       const kind = approval.matchedRule?.kind ?? (approval.riskFactors.includes(TOO_LARGE_TO_GRADE) ? (approval.decision === "denied" ? "deny" : "require_approval") : undefined);
@@ -6963,11 +6964,11 @@ async function assertDockerCommandLineNotDenied(
     // Grade the whole line, then every program it starts, as LocalSandbox does. The approver always gets the whole line
     // (`context.command`), and a program's approval also names the program (`context.program`); no context has a prototype.
     const wholeLine = formatOmegaShellArgv([command.command, ...(command.args ?? [])]);
-    const graded: (readonly [string, OmegaWorkerCommandApproverContext])[] = [[wholeLine, ownCopy<OmegaWorkerCommandApproverContext>({ command: wholeLine })], ...programs
+    const graded: (readonly [string, OmegaWorkerCommandApproverContext])[] = [[wholeLine, ownCopy<OmegaWorkerCommandApproverContext>({ command: wholeLine })], ...programs.filter(({ words }) => words !== UNREAD_PROGRAMS)
       .map(({ words }) => words.map((word) => word ?? "<unknown>").join(" ")).map((program) => [program, ownCopy<OmegaWorkerCommandApproverContext>({ command: wholeLine, program })] as const)];
     const own = ownField(policy, "commandApprover");
     const gated: { approval: OmegaWorkerCommandApproval; program?: string }[] = [], budget = new ShellReadBudget(wholeLine.length + (stdin?.length ?? 0)); // one reading budget for the line and every program
-    if (programs.some(({ words }) => words === UNFOLLOWED_PROGRAMS)) budget.exhaust(); // the walk could not list them all
+    if (programs.some(({ words }) => words === UNFOLLOWED_PROGRAMS || (words === UNREAD_PROGRAMS && namesCommands(approvalPolicy)))) budget.exhaust(); // the walk could not list them all
     for (const [line, context] of graded) {
       const approval = withinShellReadBudget(budget, () => gradeSandboxCommandApproval({
         command: line,
@@ -7519,7 +7520,8 @@ function directoryHasExemptDescendant(dirResolved: string, exemptPaths: readonly
 async function fingerprintAntiLeakProtectedPath(
   resolved: string,
   metadataOnlyPaths: readonly string[] = [],
-  exemptPaths: readonly string[] = []
+  exemptPaths: readonly string[] = [],
+  walk: AntiLeakContentWalk = new AntiLeakContentWalk()
 ): Promise<string> {
   try {
     if (isAntiLeakPathExempt(resolved, exemptPaths)) {
@@ -7529,29 +7531,28 @@ async function fingerprintAntiLeakProtectedPath(
       resolved === entry || resolved.startsWith(`${entry}${path.sep}`)
     );
     if (metadataOnly) {
-      return await fingerprintAntiLeakMetadataTree(resolved, exemptPaths);
+      return await walk.run(0, () => fingerprintAntiLeakMetadataTree(resolved, exemptPaths));
     }
-    const info = await stat(resolved);
+    const info = await walk.run(0, () => stat(resolved));
     const hash = createHash("sha256");
     hash.update(info.isDirectory() ? "dir:" : info.isFile() ? "file:" : "other:");
     hash.update(String(info.mode));
     hash.update(":");
     if (info.isDirectory()) {
-      const entries = (await readdir(resolved, { withFileTypes: true })).sort((left, right) =>
+      const entries = (await walk.run(0, () => readdir(resolved, { withFileTypes: true }))).sort((left, right) =>
         left.name.localeCompare(right.name)
+      ).filter((entry) => !isAntiLeakPathExempt(path.join(resolved, entry.name), exemptPaths));
+      const children = await walk.each(entries, (entry) =>
+        fingerprintAntiLeakProtectedPath(path.join(resolved, entry.name), metadataOnlyPaths, exemptPaths, walk)
       );
-      for (const entry of entries) {
-        const childResolved = path.join(resolved, entry.name);
-        if (isAntiLeakPathExempt(childResolved, exemptPaths)) {
-          continue;
-        }
+      for (const [index, entry] of entries.entries()) {
         hash.update(entry.name);
         hash.update(":");
-        hash.update(await fingerprintAntiLeakProtectedPath(childResolved, metadataOnlyPaths, exemptPaths));
+        hash.update(children[index]!);
         hash.update("|");
       }
     } else if (info.isFile()) {
-      hash.update(await readFile(resolved));
+      await walk.run(info.size, async () => { hash.update(await readFile(resolved)); });
     } else {
       hash.update(String(info.size));
     }
@@ -7560,7 +7561,7 @@ async function fingerprintAntiLeakProtectedPath(
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
       return "missing";
     }
-    throw error;
+    throw walk.abort(error);
   }
 }
 
@@ -7958,7 +7959,12 @@ async function commandBinding(input: { readonly cwd: string; readonly envNames: 
 import { mergeCommandApprovals, sandboxCommandApprovalGate, type SandboxCommandGateContext } from "./sandbox-command-approval-gate.js";
 import { gradeSandboxCommandApproval, sandboxStdinDigest } from "./sandbox-command-risk.js";
 import { ShellReadBudget, TOO_LARGE_TO_GRADE, withinShellReadBudget } from "./worker-command-segments.js";
-import { UNFOLLOWED_PROGRAMS } from "./shell-line-programs.js";
+import { UNFOLLOWED_PROGRAMS, UNREAD_PROGRAMS } from "./shell-line-programs.js";
+
+/** Whether a deny or require-approval rule may name a command that was not read. An allow list has judged the whole line. */
+function namesCommands(policy: OmegaWorkerCommandApprovalPolicy): boolean {
+  return [ownField(policy, "deny"), ownField(policy, "requireApprovalFor")].some((rules) => rules?.some((rule) => rule.trim() !== "") === true);
+}
 
 /** Whether the policy opted in to the run's approval gate (`commandApproval.ask: "approveTool"`), whether or not a gate is open right now. */
 function commandApprovalOptsIn(policy: object): boolean {
@@ -8703,4 +8709,131 @@ function valueOfEnvFile({ matched, inWord }: { readonly matched: string; readonl
   if (inWord !== true || !/^\.env(?:\.|$)/.test(path.basename(matched))) return undefined;
   const file = /^[\w./\\-]+$/.test(matched) ? matched : "FILE";
   return `To give a command of \`omega chat\` a value from it, start \`omega --env-file ${file} chat\` with \`OMEGA_CHAT_SECRET_ENV=NAME\` set, and read NAME from the environment`;
+}
+
+// Declared last so the lines above keep their numbers (docs cite them).
+
+/** File-system calls one content fingerprint keeps in flight, the bound of the metadata walk. */
+const ANTI_LEAK_CONTENT_FINGERPRINT_CONCURRENCY = 64;
+/**
+ * Entries of one directory, other than folders and links, fingerprinted at once. Folders and links go one at a time
+ * and in order, as in the serial walk: walked together, a folder with hundreds of links back to itself opened a
+ * folder per link at every level and ran out of memory before ELOOP.
+ */
+const ANTI_LEAK_CONTENT_FINGERPRINT_CHILDREN = 16;
+/**
+ * File bodies, counted by their size when stat saw them, read and held at once. A larger file is read only when no
+ * other body is in flight, so the bodies held at once never pass this or the largest file, whichever is more (the
+ * walk that read one file at a time held the largest file).
+ */
+const ANTI_LEAK_CONTENT_FINGERPRINT_BYTES_IN_FLIGHT = 16 * 1024 * 1024;
+
+interface AntiLeakContentWalkCall {
+  readonly bytes: number;
+  readonly start: () => void;
+  readonly stop: (error: unknown) => void;
+}
+
+/**
+ * The file-system calls of one {@link fingerprintAntiLeakProtectedPath}. A protected `.git` is fingerprinted from
+ * every file body outside `.git/objects`, before and after each command; awaited one at a time, the stat, readdir
+ * and readFile round trips of a clone with many refs, logs and worktrees took most of a command's time. Here the
+ * files of each directory are fingerprinted up to {@link ANTI_LEAK_CONTENT_FINGERPRINT_CHILDREN} at a time, beside
+ * its folders and links, which are walked one at a time and in order as before. The calls run up to
+ * {@link ANTI_LEAK_CONTENT_FINGERPRINT_CONCURRENCY} at once, the newest first, so the folder walked deepest goes
+ * first. The caller still folds every child in its sorted place, so the digest is byte for byte the serial walk's, and
+ * a folder with links back to itself fails at the ELOOP the serial walk met, after the same calls.
+ *
+ * After the first error nothing new starts and waiting calls are stopped with it; {@link each} waits for every child
+ * it started, so the walk rejects once, with that error, when nothing of it is running.
+ */
+class AntiLeakContentWalk {
+  private failure: { readonly error: unknown } | undefined;
+  private active = 0;
+  private bytes = 0;
+  private readonly waiting: AntiLeakContentWalkCall[] = [];
+
+  /** Runs `call` within the walk's limits; `bytes` is the file body it reads and holds until it settles (0 for none). */
+  run<T>(bytes: number, call: () => Promise<T>): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      if (this.failure !== undefined) {
+        reject(this.failure.error);
+        return;
+      }
+      const start = (): void => {
+        this.active += 1;
+        this.bytes += bytes;
+        const settle = (): void => {
+          this.active -= 1;
+          this.bytes -= bytes;
+          this.pump();
+        };
+        let pending: Promise<T>;
+        try {
+          pending = call();
+        } catch (error) {
+          pending = Promise.reject(error);
+        }
+        void pending.then((value) => { settle(); resolve(value); }, (error: unknown) => {
+          // ENOENT folds as "missing" where the path is fingerprinted; any other error fails the walk before more starts.
+          if ((error as NodeJS.ErrnoException | undefined)?.code !== "ENOENT") this.abort(error);
+          settle();
+          reject(error);
+        });
+      };
+      this.waiting.push({ bytes, start, stop: reject });
+      this.pump();
+    });
+  }
+
+  /**
+   * Fingerprints a directory's entries and returns their fingerprints in entry order: folders and links one at a time
+   * and in order, the other entries up to {@link ANTI_LEAK_CONTENT_FINGERPRINT_CHILDREN} at a time beside them. No
+   * entry starts after the first error, and every started one has settled when this returns or throws that error.
+   */
+  async each<E extends { isDirectory(): boolean; isSymbolicLink(): boolean }>(
+    entries: readonly E[],
+    fingerprint: (entry: E) => Promise<string>
+  ): Promise<string[]> {
+    const fingerprints = new Array<string>(entries.length);
+    const folders = { indexes: [] as number[], next: 0 };
+    const others = { indexes: [] as number[], next: 0 };
+    for (const [index, entry] of entries.entries()) {
+      (entry.isDirectory() || entry.isSymbolicLink() ? folders : others).indexes.push(index);
+    }
+    const lane = async (queue: { readonly indexes: readonly number[]; next: number }): Promise<void> => {
+      while (queue.next < queue.indexes.length && this.failure === undefined) {
+        const index = queue.indexes[queue.next]!;
+        queue.next += 1;
+        try {
+          fingerprints[index] = await fingerprint(entries[index]!);
+        } catch (error) {
+          this.abort(error);
+        }
+      }
+    };
+    // Folders and links one at a time and in order, as the serial walk went; the other entries several at once beside them.
+    const width = Math.min(ANTI_LEAK_CONTENT_FINGERPRINT_CHILDREN, others.indexes.length);
+    await Promise.all([lane(folders), ...Array.from({ length: width }, () => lane(others))]);
+    if (this.failure !== undefined) throw this.failure.error;
+    return fingerprints;
+  }
+
+  /** Records the first error and stops every waiting call with it; returns that first error, for the caller to throw. */
+  abort(error: unknown): unknown {
+    if (this.failure === undefined) {
+      this.failure = { error };
+      for (const call of this.waiting.splice(0)) call.stop(error);
+    }
+    return this.failure.error;
+  }
+
+  private pump(): void {
+    while (this.failure === undefined && this.active < ANTI_LEAK_CONTENT_FINGERPRINT_CONCURRENCY && this.waiting.length > 0) {
+      const next = this.waiting[this.waiting.length - 1]!;
+      if (next.bytes > 0 && this.bytes > 0 && this.bytes + next.bytes > ANTI_LEAK_CONTENT_FINGERPRINT_BYTES_IN_FLIGHT) return;
+      this.waiting.pop();
+      next.start();
+    }
+  }
 }
