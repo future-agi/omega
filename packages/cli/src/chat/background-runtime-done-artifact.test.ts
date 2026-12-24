@@ -738,6 +738,26 @@ exec '${real}' "$@"
     expect(existsSync(checkout)).toBe(true);
   });
 
+  it.each(["full-screen", "line"])("leaving the %s chat names the checkout of a lane still at work, and /resume-task goes on in it", async (chat) => {
+    const { runtime, release, lane, startAgain } = await coderLaneSummarizing(ignoring);
+    const { path: checkout } = lane.worktree!;
+    writeFileSync(path.join(checkout, "run.log"), "log\n"); // git shows no change
+    const said = await stderrOf(async () => {
+      runtime.detachForExit();
+      await (chat === "line" ? runtime.reportKeptWork() : runtime.shutdown());
+    });
+    release();
+    expect(said).toBe(`omega chat: work of a background lane (bg-1) is not merged and stays in ${checkout}. To see or merge it: omega chat --session done-artifact-session, then /tasks.\n`);
+    const next = await startAgain();
+    expect(next.tasks[0]).toMatchObject({ status: "stale", worktree: { path: checkout } });
+    expect(formatBackgroundTasks(next.tasks, false)).toContain("/resume-task bg-1");
+    writeNew(checkout); // what the lane does next: a lane that ends without a change gives its checkout back
+    await next.resumeBackgroundTask("bg-1", false);
+    await Promise.allSettled(next.tasks.map((task) => task.promise));
+    expect(next.tasks[0]).toMatchObject({ status: "done", worktree: { path: checkout } });
+    expect(readFileSync(path.join(checkout, "run.log"), "utf8")).toBe("log\n");
+  });
+
   it("a checkout that lost files since its patch was taken goes, and the patch that has them is still the one named", async () => {
     const { checkout, runtime: next } = await finished((folder) => { writeNew(folder); writeFileSync(path.join(folder, "other.txt"), "other\n"); });
     await vi.waitFor(() => expect(next.tasks[0]!.recoveryPatch).toBeDefined(), { timeout: 10_000 });

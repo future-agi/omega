@@ -856,10 +856,14 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     watchLanesLeft();
     // The full-screen chat ends the process some time after an exit: a lane git has not answered for by then stays, and is named.
     const withinMs = slowExit ? 2_000 : 1_000;
-    await Promise.all(looked.map((task) => options.releasing === true && !staysToResume(task) ? mayReleaseLane(task, { withinMs }) : mayRemoveCheckout(task.worktree!, { withinMs })));
+    await Promise.all(looked.map(async (task) => {
+      if (staysToResume(task)) keptCheckouts.set(task.worktree!.path, "its lane was still at work"); // whatever it holds
+      else if (options.releasing === true) await mayReleaseLane(task, { withinMs });
+      else await mayRemoveCheckout(task.worktree!, { withinMs });
+    }));
     const stay = backgroundTasks.filter((task) => isKept(task) && existsSync(task.worktree!.path));
     for (const task of stay) leftBehind.add(task.worktree!.path);
-    const saved = options.releasing === true ? looked.filter((task) => task.worktree !== undefined && !staysToResume(task) && !isKept(task)) : [];
+    const saved = options.releasing === true ? looked.filter((task) => task.worktree !== undefined && !isKept(task)) : [];
     const note = keptWorkNote(stay, saved);
     lanesLeft = saved;
     if (note.length > 0) process.stderr.write(note);
