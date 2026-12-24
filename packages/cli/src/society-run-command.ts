@@ -170,7 +170,7 @@ export interface SocietyRunMember {
   readonly role: string;
   readonly nodeId: string;
   readonly status: string;
-  /** Short failure reason when status is "failed". */
+  /** Short failure reason when the member did not succeed. */
   readonly reason?: string;
 }
 
@@ -233,12 +233,12 @@ function reasonInText(text: string): string | undefined {
   return /I stopped before (?:producing an answer|completing the answer): ([^\n(]+?)(?: \(|\.(?:\s|$))/u.exec(text)?.[1]?.trim();
 }
 
-function membersOf(tree: SocietyTree): SocietyRunMember[] {
+export function membersOf(tree: SocietyTree): SocietyRunMember[] {
   const members: SocietyRunMember[] = [];
   for (const node of tree.nodes.values()) {
     for (const agent of node.agents) {
       // One reason source: the status line, --json and the stderr "failed:" line all use societyRunFailureReason.
-      const reason = agent.status === "failed" ? societyRunFailureReason(agent.activity) : undefined;
+      const reason = societyMemberFailed(agent.status) ? societyRunFailureReason(agent.activity) : undefined;
       addSocietyRunMember(members, { id: agent.id, role: agent.label, nodeId: node.id, status: agent.status, ...(reason !== undefined ? { reason } : {}), ...(agent.attempts !== undefined ? { attempts: agent.attempts } : {}) });
     }
   }
@@ -309,7 +309,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     return usage(err, `--token-budget needs a model that reports its token usage, and ${JSON.stringify(modelId)} reports none, so the budget could never be measured; drop --token-budget, or use --cost-budget-usd.`);
   }
   const dockerRefusal = route === "tree" && sandboxArg === "docker" ? await dockerUnavailable(io.env) : undefined; if (dockerRefusal !== undefined) return usage(err, dockerRefusal);
-  const imageRefusal = route === "tree" && explicitDockerImage !== undefined && societyTreeSandboxKind(sandboxArg, io.env) === "docker"
+  if (route === "tree" && sandboxArg === "auto" && !json && societyVerifiesOnThisMachine(io.env)) err.write(`  [society] ${SOCIETY_VERIFY_ON_THIS_MACHINE}\n`); const imageRefusal = route === "tree" && explicitDockerImage !== undefined && societyTreeSandboxKind(sandboxArg, societyVerifierEnv(io.env)) === "docker"
     ? await dockerImageUnavailable(explicitDockerImage, io.env, () => { err.write(`  [society] pulling the Docker image ${maskForDisplay(explicitDockerImage)}\n`); }) : undefined;
   if (imageRefusal !== undefined) return usage(err, imageRefusal);
   // One budget over every call of the run, on every route: the model is wrapped before any route sees it.
@@ -319,7 +319,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
   });
   const budget = budgetLimits !== undefined ? createSocietyRunBudget(budgetLimits, modelId) : undefined;
   const capped = cap.tokens !== undefined ? wrapEachDefault(model.provider, (each) => withMaxOutputTokens(each, cap.tokens!)) : model.provider;
-  const toolsFallback = copies.memberCopies === undefined ? withoutRefusedTools(capped, callsFutureAgiGateway(model.provider, io.env)) : undefined; const watched = watchSocietyModel(toolsFallback?.provider ?? capped); // members of a copies run need their tools: a refusal fails the run
+  const toolsFallback = copies.memberCopies === undefined ? withoutRefusedTools(capped, callsFutureAgiGateway(model.provider, io.env), route !== "elastic" && callsFutureAgiGateway(model.provider, io.env)) : undefined; const watched = watchSocietyModel(toolsFallback?.provider ?? capped); // members of a copies run need their tools: a refusal fails the run
   const provider = budget?.wrap(watched.provider) ?? watched.provider;
 
   let rootRollup: string | undefined;
@@ -366,7 +366,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     : atTimeLimit ? `${societyRunTimeLimitStop(limitSeconds ?? Math.round(elapsedMs / 1000))}${modelAwayText(remote).replace(/^ /u, ". ")}` : runnerReason ?? "no deliverable";
   const members = membersOf(outcome.tree);
   // No member finished and a member's last call failed: that failure is the reason, whatever the runner made of it.
-  const failure = outcome.deliverable || interrupted || budgetStop !== undefined || members.some((member) => member.status !== "failed") ? undefined : watched.memberFailure();
+  const failure = outcome.deliverable || interrupted || budgetStop !== undefined || members.some((member) => !societyMemberFailed(member.status)) ? undefined : watched.memberFailure();
   const error = failure !== undefined ? await societyModelFailureText(failure.error, { spec, model: modelId, env: io.env }) : undefined;
   const report: SocietyRunReport = {
     route,
@@ -385,9 +385,9 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
       }
       : {}),
     usage: { inputTokens: outcome.usage.inputTokens + remote.inputTokens, outputTokens: outcome.usage.outputTokens + remote.outputTokens },
-    terminatedBy: (error !== undefined && !atTimeLimit ? `the run failed: ${error}` : stoppedBy) ?? null, ...(error !== undefined ? { error } : {}), ...(toolsFallback?.refused() === true ? { note: SOCIETY_RUN_NO_TOOLS_NOTE } : {}), ...(outcome.unfinished !== undefined ? { unfinished: outcome.unfinished } : {}), ...(budgetStop !== undefined && budget?.inFlightAtStop() !== undefined ? { inFlightAtStop: budget.inFlightAtStop()! } : {}), ...(ran.memberCopies !== undefined ? { memberCopies: societyRunMemberCopiesReport(ran.memberCopies) } : {}), ...(outcome.plan !== undefined ? { plan: outcome.plan } : {})
+    terminatedBy: (error !== undefined && !atTimeLimit ? `the run failed: ${error}` : stoppedBy) ?? null, ...(error !== undefined ? { error } : {}), ...(error === undefined && toolsFallback?.note() !== undefined ? { note: toolsFallback.note()! } : {}), ...(outcome.unfinished !== undefined ? { unfinished: outcome.unfinished } : {}), ...(budgetStop !== undefined && budget?.inFlightAtStop() !== undefined ? { inFlightAtStop: budget.inFlightAtStop()! } : {}), ...(ran.memberCopies !== undefined ? { memberCopies: societyRunMemberCopiesReport(ran.memberCopies) } : {}), ...(outcome.plan !== undefined ? { plan: outcome.plan } : {})
   };
-  out.write(json ? `${JSON.stringify(report, null, 2)}\n` : formatSocietyRun(report));
+  const notOffered = error === undefined ? toolsFallback?.notOffered() : undefined; if (notOffered !== undefined) err.write(`  [society] ${notOffered}\n`); out.write(json ? `${JSON.stringify(report, null, 2)}\n` : formatSocietyRun(report)); // stderr: nothing failed, so the report stays as it was
   // The run ended by itself with an answer that leaves parts of the goal out, or that was made without a plan: something was delivered, so it is no failure.
   // `deliverable` stays false, and stderr says what is missing. A run that ended in any other way says which parts nobody finished.
   const missing = interrupted || budgetStop !== undefined || notesOnly || !copiesDelivered ? undefined : outcome.partsMissing;
@@ -469,8 +469,8 @@ function createTreeVerifierSandbox(
   if (sandboxMode === "docker") {
     return createDockerVerifierSandbox(scratch, dockerImage, explicitDockerImage);
   }
-  // `auto` takes a running Docker, with OMEGA_SOCIETY_VERIFY_UNCONFINED=1 too: a container confines an answer's code
-  // more than this host does, so the opt-in only decides what runs without one.
+  // `auto` takes a running Docker, unless OMEGA_SOCIETY_VERIFY_UNCONFINED=1 says to run the code on this machine: an
+  // answer may need its programs and its network, which a container does not have.
   if (societyTreeSandboxKind(sandboxMode, env) === "docker") {
     return createDockerVerifierSandbox(scratch, dockerImage, explicitDockerImage);
   }
@@ -543,9 +543,9 @@ async function runRoute(
   const counted = createUsageCountingProvider(provider, onUsage === undefined ? undefined : (usage) => { if (usage !== undefined) onUsage(usage); });
   const scratch = await mkdtemp(path.join(tmpdir(), "omega-society-verify-"));
   try {
-    const verifierEnv = env !== undefined && Object.hasOwn(env, "OMEGA_SOCIETY_VERIFY_UNCONFINED")
-      ? env
-      : process.env;
+    // The image check above reads the same one.
+    const verifierEnv =
+      societyVerifierEnv(env);
     const verifierSandbox = createTreeVerifierSandbox(
       scratch,
       sandboxMode,
@@ -1112,7 +1112,7 @@ function addSocietyRunMember(members: SocietyRunMember[], row: SocietyRunMember)
     return;
   }
   const earlier = members[seen]!;
-  const attempts = earlier.status === "failed" ? (earlier.attempts ?? 1) + (row.attempts ?? 1) : Math.max(earlier.attempts ?? 1, row.attempts ?? 1);
+  const attempts = societyMemberFailed(earlier.status) ? (earlier.attempts ?? 1) + (row.attempts ?? 1) : Math.max(earlier.attempts ?? 1, row.attempts ?? 1);
   members[seen] = { ...row, ...(attempts > 1 ? { attempts } : {}) };
 }
 /** The undone parts, merged into the types declared above (declared here so the lines above do not move). */
@@ -1162,25 +1162,44 @@ const SOCIETY_RUN_VERIFIED_SCOPE = "the check ran the answer's own code in an em
 
 /**
  * Where `--route tree` checks bash and python answers: `docker` when it is named, and in `auto` when a daemon answers;
- * `local` otherwise, or when `OMEGA_SOCIETY_SANDBOX=local`. The daemon is asked only when its answer decides.
+ * `local` otherwise, or when `OMEGA_SOCIETY_SANDBOX=local` or `OMEGA_SOCIETY_VERIFY_UNCONFINED=1` asks for this machine.
+ * The daemon is asked only when its answer decides.
  */
 export function societyTreeSandboxKind(sandboxMode: SocietyRunSandboxMode, env: NodeJS.ProcessEnv, dockerReachable: () => boolean = isDockerDaemonReachable): "docker" | "local" {
   if (sandboxMode !== "auto") return sandboxMode;
-  return env.OMEGA_SOCIETY_SANDBOX !== "local" && env.VITEST === undefined && dockerReachable() ? "docker" : "local";
+  return !societyVerifiesOnThisMachine(env) && env.OMEGA_SOCIETY_SANDBOX !== "local" && env.VITEST === undefined && dockerReachable() ? "docker" : "local";
+}
+
+/** Whether a member ended without success: every state but `ok` and `running`, so that a new kind of failure counts too. */
+export function societyMemberFailed(status: string): boolean {
+  return status !== "ok" && status !== "running";
+}
+
+/** Whether the person chose to run answers' code on this machine: `OMEGA_SOCIETY_VERIFY_UNCONFINED=1`, read as the check reads it. */
+function societyVerifiesOnThisMachine(env: NodeJS.ProcessEnv): boolean {
+  return societyVerifierEnv(env).OMEGA_SOCIETY_VERIFY_UNCONFINED?.trim() === "1";
+}
+
+const SOCIETY_VERIFY_ON_THIS_MACHINE =
+  "OMEGA_SOCIETY_VERIFY_UNCONFINED=1: an answer's code is checked on this machine, not in Docker (--sandbox docker uses Docker)";
+
+/** The environment the check reads its settings from: the run's, or this process's when the run's does not set the opt-in. */
+function societyVerifierEnv(env: NodeJS.ProcessEnv | undefined): NodeJS.ProcessEnv {
+  return env !== undefined && Object.hasOwn(env, "OMEGA_SOCIETY_VERIFY_UNCONFINED") ? env : process.env;
 }
 
 /** `error`, merged into the `SocietyRunReport` declared above (declared here so the cited lines keep their numbers). */
 export interface SocietyRunReport {
   /** When no member finished because the model calls failed: what failed and the fix, in one line. */
   readonly error?: string;
-  /** When the model takes no tools: that the members worked without reading the workspace. */
+  /** When a request with tools was refused or failed and was answered without them: that a member could not read the workspace, and why. */
   readonly note?: string;
 }
 
 import { societyModelFailureText, watchSocietyModel } from "./society/run-failure.js";
 
 import { dockerImageUnavailable, dockerUnavailable } from "./society/docker-preflight.js";
-import { SOCIETY_RUN_NO_TOOLS_NOTE, callsFutureAgiGateway, withoutRefusedTools } from "./society/tools-refused.js";
+import { callsFutureAgiGateway, withoutRefusedTools } from "./society/tools-refused.js";
 
 export interface SocietyRunPlan {
   /** The parts of the goal. More than `members` when small parts share a member, or `--max-agents` is lower. */

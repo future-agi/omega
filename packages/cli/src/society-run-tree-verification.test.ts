@@ -127,17 +127,38 @@ describe("omega society run --route tree verification reporting", () => {
     expect(nodeCheck.refusal).toBeUndefined();
   });
 
-  it("in auto a running Docker is used, with the local opt-in set too; --sandbox local and OMEGA_SOCIETY_SANDBOX=local still win", () => {
+  it("in auto a running Docker is used, unless the person asked for this machine; --sandbox wins over both", () => {
     const up = () => true;
     const down = () => false;
     const optIn = { OMEGA_SOCIETY_VERIFY_UNCONFINED: "1" };
     expect(societyTreeSandboxKind("auto", {}, up)).toBe("docker");
-    expect(societyTreeSandboxKind("auto", optIn, up)).toBe("docker");
+    // OMEGA_SOCIETY_VERIFY_UNCONFINED=1 is the person's own choice: a check that needs git or the network passes here.
+    expect(societyTreeSandboxKind("auto", optIn, up)).toBe("local");
+    expect(societyTreeSandboxKind("auto", { OMEGA_SOCIETY_VERIFY_UNCONFINED: "0" }, up)).toBe("docker");
+    expect(societyTreeSandboxKind("docker", optIn, up)).toBe("docker");
     expect(societyTreeSandboxKind("auto", optIn, down)).toBe("local");
     expect(societyTreeSandboxKind("local", optIn, up)).toBe("local");
     expect(societyTreeSandboxKind("auto", { ...optIn, OMEGA_SOCIETY_SANDBOX: "local" }, up)).toBe("local");
     expect(societyTreeSandboxKind("docker", {}, down)).toBe("docker");
   });
+
+  it("says on stderr that the opt-in runs an answer's code on this machine, only where it decides", async () => {
+    const says = "OMEGA_SOCIETY_VERIFY_UNCONFINED=1: an answer's code is checked on this machine";
+    const run = async (value: string, ...args: string[]) => {
+      const io = capture();
+      const code = await societyCommand(
+        ["run", "--route", "tree", "--goal", "Reply with a bash block", "--model", "fixture:tree-verifier", "--max-agents", "1", ...args],
+        { stdout: io.stdout, stderr: io.stderr, env: { ...process.env, OMEGA_SOCIETY_VERIFY_UNCONFINED: value }, resolveModel: resolverFor(fixedBlockProvider("```bash\necho checked\n```")) }
+      );
+      return { code, err: io.err() };
+    };
+    const asked = await run("1");
+    expect(asked.code).toBe(0);
+    expect(asked.err.split(says)).toHaveLength(2);
+    expect((await run("1", "--json")).err).not.toContain(says);
+    expect((await run("1", "--sandbox", "local")).err).not.toContain(says);
+    expect((await run("0")).err).not.toContain(says);
+  }, 30_000);
 
   it("refuses an unknown --sandbox mode with exit 2 before any model call", async () => {
     let calls = 0;

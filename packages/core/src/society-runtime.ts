@@ -74,7 +74,7 @@ import {
   type SocietyPlannedOwner,
   type SocietyPlanShapeRecord,
 } from "./society-goal-planner.js";
-import { findUnbackedExecutionClaim } from "./society-execution-claims.js";
+import { societyToolsThatRunNothing, unbackedSocietyExecutionClaim } from "./society-execution-evidence.js";
 
 import {
   planSocietyDispatch,
@@ -1721,9 +1721,9 @@ export interface SocietyRuntimeOptions {
   readonly specialistRoles?: readonly SocietyRole[];
 
   /**
-   * Degrade a subtask whose member, a model with no tool call that succeeded, reports results it says came from
-   * running something ("I ran the benchmark", "I measured 12,400 writes per second", "based on synthetic benchmarking";
-   * an `ask_member` or `delegate_to_member` call backs nothing). The check is a phrase heuristic
+   * Degrade a subtask whose member, a model with no successful call of a tool that can run something, reports results it
+   * says came from running something ("I ran the benchmark", "I measured 12,400 writes per second", "based on synthetic
+   * benchmarking"; an ask, or a call of a tool that only reads or writes files, backs nothing). It is a phrase heuristic
    * (`society-execution-claims.ts`), not a judgement: it misses a claim worded otherwise, and it also flags a sentence
    * that puts a run object next to a verb of running, such as "I tested the hypothesis against the benchmark data".
    * Default `true`; `false` turns it off. Never applied to a `workerExecutor`, which owns its own tools and evidence.
@@ -4469,7 +4469,7 @@ export async function runSociety(
       };
 
       // The tool results of each member's model run in this subtask: the evidence an execution claim needs.
-      const memberToolResults = new Map<string, readonly ToolResult[]>();
+      const memberToolResults = new Map<string, readonly ToolResult[]>(); const toolsThatRunNothing = new Map<string, ReadonlySet<string>>(); // by member: the tools whose results are no such evidence
       // One member's run of this subtask: the executor, the model, or (with neither) the placeholder.
       // A debate runs it once per debater per round; every other policy runs it once, for the owner.
       const runMemberOnce = async (memberId: string, debate?: SocietyDebateContext): Promise<string> => {
@@ -4497,8 +4497,8 @@ export async function runSociety(
           // `onMemberEvent` so non-live callers are byte-identical (no streaming overhead). Other debaters
           // are not streamed: the live tree shows the subtask under its owner only.
           const memberInput = withDebate(workerInputWithMesh);
-          const result = await runMemberAgent(subtaskId, memberId,
-            askAgentFor(memberId, debate === undefined ? askToolsFor(memberId) : []),
+          const memberAgent = askAgentFor(memberId, debate === undefined ? askToolsFor(memberId) : []); toolsThatRunNothing.set(memberId, societyToolsThatRunNothing(memberAgent.tools));
+          const result = await runMemberAgent(subtaskId, memberId, memberAgent,
             memberSignal !== undefined ? { input: memberInput, signal: memberSignal } : memberInput,
             {
               providers: [modelProviderWithSignal(
@@ -4616,9 +4616,9 @@ export async function runSociety(
         artifact = `empty-artifact:${subtaskId}:${toId}: no non-empty artifact produced by worker; dependent subtasks must recover or re-derive evidence before finalizing.`;
       }
       let artifactOutcome = classifyArtifact(artifact);
-      // A member that is a model with no tool call that succeeded cannot back a claim that it ran something.
+      // A member that is a model backs a claim that it ran something only with a successful call of a tool that can run something.
       if (artifactOutcome.ok && options.workerExecutor === undefined && workerProvider !== undefined && options.checkExecutionClaims !== false) {
-        const claim = findUnbackedExecutionClaim(artifact, (memberToolResults.get(debateWinner ?? toId) ?? []).filter((result) => !SOCIETY_MEMBER_ASK_TOOL_NAMES.has(result.name)));
+        const claim = unbackedSocietyExecutionClaim(artifact, memberToolResults.get(debateWinner ?? toId) ?? [], toolsThatRunNothing.get(debateWinner ?? toId) ?? new Set());
         if (claim !== undefined) {
           artifactOutcome = { kind: "unbacked_execution_claim", ok: false, state: "degraded", reason: claim.reason };
         }
@@ -8463,8 +8463,8 @@ export interface SocietyRuntimeOptions {
    * marked `destructive`, a `risk` at or above `approvalRiskThreshold`, an approval policy that asks, or a call
    * `approvalRequired` names) goes to `memberApproval.approveTool`, and is refused when there is no handler. A tool
    * that is not marked `destructive` and has no `risk` at or above the threshold runs without asking, so annotate
-   * write tools. A successful call backs the member's execution claims (`checkExecutionClaims`), and the results
-   * reach `workerCriterionVerifier` as `toolResults`. A member given tools is not told that nothing can be run on a
+   * write tools. A successful call backs the member's execution claims (`checkExecutionClaims`), unless its tool is marked
+   * `readOnly` and not named for running something (as `run_tests` is). The results reach `workerCriterionVerifier` as `toolResults`. A member given tools is not told that nothing can be run on a
    * lane the planner marked `execution-dependent-subtask`. The planner is told members have no tools, so it plans no
    * work that needs a tool; use a fixed plan (`decompositionAuthority: "fixed"`) for tool work.
    *
