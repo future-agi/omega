@@ -460,6 +460,7 @@ describe("TUI terminal lifecycle cleanup", () => {
     readonly restoreInputModes?: boolean;
     readonly restoreKeyboardEnhance?: () => boolean;
     readonly process?: EventEmitter;
+    readonly runningSaves?: () => Promise<void> | undefined;
   } = {}) {
     const listeners = new Map<string, () => void>();
     const removed: string[] = [];
@@ -490,6 +491,7 @@ describe("TUI terminal lifecycle cleanup", () => {
         removeListener: (signal) => { removed.push(signal); }
       },
       terminate: (code) => { exits.push(code); },
+      ...(options.runningSaves !== undefined ? { runningSaves: options.runningSaves, onSaveWait: () => { writes.push("saving"); } } : {}),
       ...(options.freezeRenderer !== undefined ? { freezeRenderer: options.freezeRenderer } : {}),
       ...(options.shutdownTimeoutMs !== undefined ? { shutdownTimeoutMs: options.shutdownTimeoutMs } : {}),
       ...(options.restoreInputModes !== undefined ? { restoreInputModes: options.restoreInputModes } : {}),
@@ -820,6 +822,33 @@ describe("TUI terminal lifecycle cleanup", () => {
       expect(restarting.exits).toEqual([0]);
     } finally {
       takeChatRelaunch();
+      vi.useRealTimers();
+    }
+  });
+
+  it("gives a save that still runs more time, and says so to a person", async () => {
+    vi.useFakeTimers();
+    try {
+      let saved = (): void => {};
+      const save = new Promise<void>((resolve) => { saved = resolve; });
+      const stuck = () => new Promise<void>(() => {});
+      const closing = lifecycleFixture({ shutdown: stuck, runningSaves: () => save });
+      closing.cleanup.exitProcess(0);
+      const hangUp = lifecycleFixture({ shutdown: stuck, runningSaves: () => save });
+      hangUp.listeners.get("SIGHUP")!();
+      const never = lifecycleFixture({ shutdown: stuck, runningSaves: stuck });
+      never.cleanup.exitProcess(0);
+      const done = lifecycleFixture({ shutdown: stuck, runningSaves: () => undefined });
+      done.cleanup.exitProcess(0);
+      await vi.advanceTimersByTimeAsync(TUI_SHUTDOWN_TIMEOUT_MS);
+      expect([closing.exits, hangUp.exits, never.exits, done.exits]).toEqual([[], [], [], [0]]);
+      expect([closing, hangUp, done].map(({ writes }) => writes.includes("saving"))).toEqual([true, false, false]);
+      saved();
+      await vi.advanceTimersByTimeAsync(0);
+      expect([closing.exits, hangUp.exits, never.exits]).toEqual([[0], [129], []]);
+      await vi.advanceTimersByTimeAsync(RESTART_SHUTDOWN_TIMEOUT_MS - TUI_SHUTDOWN_TIMEOUT_MS);
+      expect(never.exits).toEqual([0]);
+    } finally {
       vi.useRealTimers();
     }
   });

@@ -385,7 +385,7 @@ export interface TuiLifecycleCleanupOptions {
   /** Stop Ink while it still owns the alternate screen, before restoring the shell. */
   readonly freezeRenderer?: () => void;
   /** Print terminal-owned output after restoration, never through a live Ink renderer. */
-  readonly afterRestore?: () => void; /** The last thing before the process ends, after the bounded shutdown when there is time for one. */ readonly beforeExit?: () => void;
+  readonly afterRestore?: () => void; /** The last thing before the process ends, after the bounded shutdown when there is time for one. */ readonly beforeExit?: () => void; /** The saves that still run, or undefined. A slow disk gets more time for them than other shutdown work. */ readonly runningSaves?: () => Promise<void> | undefined; /** Called when the exit waits longer for them. */ readonly onSaveWait?: () => void;
   /** Also disable mouse reporting and bracketed paste ({@link TUI_INPUT_MODES_RESTORE}); set on a real TTY. */
   readonly restoreInputModes?: boolean; readonly restoreKeyboardEnhance?: () => boolean;
   readonly process?: TuiLifecycleProcess;
@@ -465,10 +465,18 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
   }; const leave = (code: number): void => { cleanup();
     const requestedTimeout = options.shutdownTimeoutMs ?? (pendingChatRelaunch()?.restart !== undefined ? RESTART_SHUTDOWN_TIMEOUT_MS : TUI_SHUTDOWN_TIMEOUT_MS);
     const timeoutMs = Number.isFinite(requestedTimeout) ? Math.max(0, requestedTimeout) : TUI_SHUTDOWN_TIMEOUT_MS;
-    void awaitBounded(shutdown(), pendingChatRelaunch() === undefined ? timeoutMs : Math.max(timeoutMs, RELAUNCH_SHUTDOWN_TIMEOUT_MS)).then(() => {
+    const boundMs = pendingChatRelaunch() === undefined ? timeoutMs : Math.max(timeoutMs, RELAUNCH_SHUTDOWN_TIMEOUT_MS);
+    void awaitBounded(shutdown(), boundMs).then(() => waitForSaves(code, RESTART_SHUTDOWN_TIMEOUT_MS - boundMs)).then(() => {
       dispose(); lastWords(); if (options.output.writableLength && !options.alternateScreen) writeTerminalRestore(options.output, "\r\n\x1b[J"); // the rest is dropped, so the shell's prompt would stand behind half a line
       (options.terminate ?? ((exitCode: number) => process.exit(exitCode === 0 ? relaunchChatAfterTuiExit() ?? exitCode : exitCode)))(code); // /cd restarts the chat in its new folder
     });
+  };
+  /** The chat is gone from the screen by now, so the person is told what the shell waits for; a hang-up has no reader. */
+  const waitForSaves = (code: number, limitMs: number): Promise<void> | undefined => {
+    const saves = limitMs > 0 ? options.runningSaves?.() : undefined;
+    if (saves === undefined) return undefined;
+    if (code !== 129) try { options.onSaveWait?.(); } catch { /* the terminal may be gone */ }
+    return awaitBounded(saves, limitMs);
   };
   const listeners: Readonly<Record<TuiTerminationSignal, () => void>> = {
     SIGTERM: () => terminate(143),
@@ -868,7 +876,7 @@ export async function prepareChatTuiLaunch(
   else silenceTerminalTitle();
   const originalStop = controller.stop.bind(controller);
   let unmountRenderer: (() => void) | undefined = hooks?.existingUnmount;
-  const exitLines = createTuiExitLines(controller, (text) => { out.write(text); }, () => { const live = currentLiveChatSessionRef(); return live !== undefined && (transcriptSaveIsOpen(live.recordId) || olderWindowExitNote(live.sessionId) !== ""); });
+  const exitLines = createTuiExitLines(controller, (text) => { out.write(text); }, () => { const live = currentLiveChatSessionRef(); return live !== undefined && (transcriptSaveIsOpen(live.recordId) || olderWindowExitNote(live.sessionId) !== ""); }); const savesOfThisChat = (): Promise<void> | undefined => { const live = currentLiveChatSessionRef(); return live === undefined ? undefined : runningTranscriptSaves(live.recordId); };
   // Set when the UI has crashed for good. Several paths then ask to exit: the crashed App stops its controller
   // as it unmounts, and Ink's exit settles. None of them may report success, whichever comes first.
   // It holds what is printed above the exit lines: nothing where the crash card stays in the terminal.
@@ -883,9 +891,9 @@ export async function prepareChatTuiLaunch(
     },
     afterRestore: () => {
       if (crashText) out.write(crashText); // first: it names the resume command below it
-      exitLines.printSettled();
+      exitLines.printSettled(); void savesOfThisChat()?.then(exitLines.printSettled);
     },
-    beforeExit: exitLines.print,
+    beforeExit: exitLines.print, runningSaves: savesOfThisChat, onSaveWait: () => { if (out.isTTY === true) out.write("saving the chat…\n"); },
     output: out,
     input: process.stdin,
     alternateScreen: altScreen,
@@ -1001,7 +1009,7 @@ import { anotherChatNotice, liveSessionMessagingEnabled, olderWindowExitNote, re
 import { createOperatorChannel, operatorSocketPath, type OperatorChannel } from "./operator-channel.js";
 import { pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "../chat-relaunch.js";
 import { commandOwnsProcess } from "../../bin-process.js";
-import { transcriptSaveIsOpen } from "../session-saves.js";
+import { runningTranscriptSaves, transcriptSaveIsOpen } from "../session-saves.js";
 import { currentLiveChatSessionRef } from "../session-switch.js";
 
 /** The live entry of this full-screen chat, closed before a `/cd` relaunch so the old folder's row is gone first. */

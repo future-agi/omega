@@ -13,6 +13,7 @@ import {
   type ModelProvider,
   type ModelRequest,
   type ModelStreamEvent,
+  type ToolCall,
 } from "@omega/core";
 import { CHAT_TRANSCRIPT_METADATA_KEY } from "../session-controls.js";
 import { createLiveTuiController } from "./live-controller.js";
@@ -37,6 +38,9 @@ class StreamProvider implements ModelProvider {
   constructor(
     private readonly partial: string,
     private readonly finish = false,
+    /** Called when the reply has ended, before the turn goes on. */
+    private readonly onEnded?: () => void,
+    private readonly toolCalls?: ToolCall[],
   ) {}
   async generate(request: ModelRequest): Promise<{ content: string }> {
     return isSideCall(request) ? SKEPTIC : { content: this.partial };
@@ -48,7 +52,12 @@ class StreamProvider implements ModelProvider {
     }
     if (this.partial.length > 0) yield { kind: "model.stream.delta", content: this.partial };
     if (!this.finish) await new Promise(() => {});
-    yield { kind: "model.stream.completed", response: { content: this.partial } };
+    const toolCalls = this.toolCalls;
+    yield {
+      kind: "model.stream.completed",
+      response: { content: this.partial, ...(toolCalls !== undefined ? { toolCalls } : {}) },
+    };
+    this.onEnded?.();
   }
 }
 
@@ -66,6 +75,8 @@ describe("closing the chat during a running turn", () => {
   async function ask(
     provider: ModelProvider,
     ready: (deltas: string, status: Partial<TuiStatus>[]) => boolean,
+    started?: (controller: ChatTuiController) => void,
+    mode: readonly string[] = ["--lean"],
   ): Promise<unknown> {
     const deltas: string[] = [];
     const status: Partial<TuiStatus>[] = [];
@@ -89,10 +100,11 @@ describe("closing the chat during a running turn", () => {
     const store = new InMemoryDurableRunStore();
     const controller: ChatTuiController = createLiveTuiController({
       io: { provider, memory: new InMemoryMemoryStore(), sessionStore: store, workspace: brainDir },
-      args: ["--model", "fixture", "--brain-dir", brainDir, "--lean"],
+      args: ["--model", "fixture", "--brain-dir", brainDir, ...mode],
       workspaceRoot: brainDir,
     });
     await controller.start(handlers);
+    started?.(controller);
     controller.submit("tell me about locks");
     await vi.waitFor(() => expect(ready(deltas.join(""), status)).toBe(true), { timeout: 8_000 });
     await controller.shutdown!();
@@ -118,6 +130,42 @@ describe("closing the chat during a running turn", () => {
     expect(saved).toEqual([
       { role: "user", content: "tell me about locks" },
       { role: "assistant", content: MARKER },
+    ]);
+  }, 30_000);
+
+  /** Closes the chat in the moment the model has ended its reply; the turn itself has not. */
+  async function closeWhenEnded(toolCalls?: ToolCall[], mode?: string[]): Promise<unknown> {
+    let close = (): void => {};
+    let closed = false;
+    const provider = new StreamProvider("a whole answer", true, () => close(), toolCalls);
+    return ask(
+      provider,
+      () => closed,
+      (controller) => {
+        close = () => {
+          if (!closed) controller.stop();
+          closed = true;
+        };
+      },
+      mode,
+    );
+  }
+
+  it.each([
+    ["", ["--lean"]],
+    [", also before it is checked", []],
+  ])("does not call an answer cut off that the model had ended%s", async (_name, mode) => {
+    expect(await closeWhenEnded(undefined, mode)).toEqual([
+      { role: "user", content: "tell me about locks" },
+      { role: "assistant", content: "a whole answer" },
+    ]);
+  }, 30_000);
+
+  it("still calls it cut off when the model had asked for a tool", async () => {
+    const call: ToolCall = { id: "c1", name: "read_file", arguments: { path: "a.txt" } };
+    expect(await closeWhenEnded([call])).toEqual([
+      { role: "user", content: "tell me about locks" },
+      { role: "assistant", content: `a whole answer\n\n${MARKER}` },
     ]);
   }, 30_000);
 

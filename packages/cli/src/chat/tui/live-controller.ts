@@ -570,7 +570,7 @@ import { liveHistoryContext } from "./history-window.js";
 import { withAnswerCaveat } from "../answer-caveat.js";
 import { sessionOpenElsewhereNote } from "../live-sessions.js";
 import { savedSessionRoute, sessionRouteChangeNote, trackSessionRoute, type ChatSessionRoute } from "../session-route.js";
-import { canSaveSubmittedMessage, resumeHint, takeSharedSessionNotice, unansweredMessageNote } from "../session-saves.js";
+import { canSaveSubmittedMessage, noteTranscriptSaveRuns, resumeHint, takeSharedSessionNotice, unansweredMessageNote } from "../session-saves.js";
 import { sessionNotSavedNotice, sessionStoreUnavailableReason } from "../save-failure.js";
 import { refreshInstructionSpec, restoreInstructionSpec, trackMemberInstructionFiles } from "../instruction-prompt-refresh.js";
 import { InstructionFileEvents, instructionFileCwd } from "../instruction-file-events.js";
@@ -5279,7 +5279,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // flushes it back to the composer. Pure state machine (see steer-delivery.ts) — this file only
   // drives the register/deliver/flush lifecycle at the runtime-loop io seam.
   const steerRegistry = createSteerRegistry();
-  let turnAcc = ""; let withdrawnCutAnswer: WithdrawnCutAnswer | undefined; let announcedInput: string | undefined; let activeTurnAnswerCommitted = false; // the running turn's accepted answer is already in `history`
+  let turnAcc = ""; let withdrawnCutAnswer: WithdrawnCutAnswer | undefined; let announcedInput: string | undefined; let activeTurnAnswerEnded = false; /* the model has finished the answer that is on screen */ let activeTurnAnswerCommitted = false; // the running turn's accepted answer is already in `history`
   // For the opt-in turn-timing sample: when this turn's first answer text streamed, and the run time
   // of its settled tools (approval waits excluded).
   let turnFirstStreamAtMs: number | undefined;
@@ -5309,7 +5309,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   const appendVisibleStreamDelta = (delta: string, h: TuiEventHandlers): void => {
     if (delta.length === 0) return;
     turnFirstStreamAtMs ??= Date.now();
-    turnAcc += delta;
+    turnAcc += delta; activeTurnAnswerEnded = false;
     // High-risk answers remain provisional until their terminal resolution receipt is durable.
     // Retain the text for runtime validation/recovery, but never expose even the pre-envelope
     // candidate through the transient stream. The accepted answer is published once, below, only
@@ -8674,7 +8674,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const checkpointRecordId = resolveLiveChatSessionRecordId(sessionStore, sessionRecordId);
           const checkpointHistory = [...history];
           const checkpointUsage = currentUsageAccountingFn();
-          void postTurnWork.run(() => saveTranscript(checkpointStore, checkpointRecordId, checkpointHistory, checkpointUsage, persistOptions));
+          noteTranscriptSaveRuns(checkpointRecordId, postTurnWork.run(() => saveTranscript(checkpointStore, checkpointRecordId, checkpointHistory, checkpointUsage, persistOptions))); // from now on, also while it waits in the lane
         };
         // SOC-S2 — lanes' calls reach the session's tokens as they finish, and the next turn's sentinel reading.
         const sessionSpend = createChatSessionSpend({
@@ -9841,7 +9841,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   );
                   appendCandidateResolutionAwareDelta(delta, h);
                 }
-              } else if (event.kind === "model.stream.retracted") {
+              } else if (event.kind === "model.stream.retracted") { activeTurnAnswerEnded = false;
                 const retractionReason = streamRetractionReason(event.metadata);
                 if (retractionReason === SCHEMA_FAILURE_REASON) {
                   // Claude's reply missed the format it was asked for. Its text leaves the live region and none of its
@@ -9897,7 +9897,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   const phrase = reasoningStatusPhrase(thinking.text);
                   if (phrase.length > 0) { h.onStatus?.({ statusLabel: phrase }); }
                 } else if (thought.length > 0) { h.onStreamHeld?.(thought.length); }
-              } else if (event.kind === "model.stream.raw") { h.onStreamHeld?.(0); /* a provider chunk with nothing to show (Chat Completions reasoning is kept, not streamed) still proves the stream is alive */ } else if (event.kind === "model.stream.completed") { withdrawnCutAnswer = undefined;
+              } else if (event.kind === "model.stream.raw") { h.onStreamHeld?.(0); /* a provider chunk with nothing to show (Chat Completions reasoning is kept, not streamed) still proves the stream is alive */ } else if (event.kind === "model.stream.completed") { withdrawnCutAnswer = undefined; activeTurnAnswerEnded = (event.response?.toolCalls?.length ?? 0) === 0 && outstandingForegroundToolCalls.size === 0 && turnAcc.trim().length > 0;
                 thinkingText.settle();
                 // Per-call usage includes internal tool traffic that transcript character counts
                 // cannot see, so it is the authoritative in-flight context floor.
@@ -10906,7 +10906,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       let turnCompleted = false;
       // True once this turn pushed its accepted answer into `history`: a failure after that point
       // must not salvage the streamed text into history a second time.
-      let turnAnswerCommitted = false; activeTurnAnswerCommitted = false;
+      let turnAnswerCommitted = false; activeTurnAnswerCommitted = false; activeTurnAnswerEnded = false;
       // If the first current-turn authority write fails, do not checkpoint the new user message
       // beside an older supported receipt. The live turn still fails visibly, while the durable
       // transcript/receipt pair remains on the last coherent boundary.
@@ -12065,7 +12065,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 );
               }
             };
-            let passOut: RunOutput | void;
+            let passOut: RunOutput | void; activeTurnAnswerEnded = false;
             try {
               const candidateBoundaryToolNames = candidateResolutionRequired
                 ? new Set([
@@ -14340,7 +14340,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           let compactionAction: AutoCompactionAction | undefined;
           let foldTicket: PostTurnFoldTicket | undefined;
           let turnFrameEndedPeriod = false;
-          const postTurnSteps: PostTurnStep[] = [];
+          const postTurnSteps: PostTurnStep[] = []; let checkpointRuns: { readonly recordId: string; readonly ended: Promise<void> } | undefined;
           try {
             restoreTaskPermissionMode();
             if (outstandingForegroundToolCalls.size > 0) {
@@ -14404,9 +14404,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               const checkpointFailedTurnRecord = failedTurnRecordPromise;
               const checkpointFailedTurnMessage = failedTurnHistoryMessage;
               const checkpointFailedTurnCard = failedTurnCardText;
+              let checkpointEnded = (): void => undefined; checkpointRuns = { recordId: checkpointRecordId, ended: new Promise((resolve) => { checkpointEnded = resolve; }) };
               postTurnSteps.push({
                 name: "the transcript checkpoint",
-                run: async () => {
+                run: async () => { try {
                   if (checkpointFailedTurnRecord !== undefined) {
                     const failedTurn = await checkpointFailedTurnRecord;
                     if (failedTurn !== undefined && checkpointFailedTurnMessage !== undefined) {
@@ -14419,7 +14420,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                       historyCharCount.replace(history);
                     }
                   }
-                  await saveTranscript(checkpointStore, checkpointRecordId, checkpointHistory, checkpointUsage);
+                  await saveTranscript(checkpointStore, checkpointRecordId, checkpointHistory, checkpointUsage); } finally { checkpointEnded(); }
                   assertControllerHeldAdmission();
                 },
               });
@@ -14615,7 +14616,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
           // ── after the frame: nothing below can hold the composer ────────────────────────────────
           // Queue the captured bookkeeping FIRST, so an auto-run fold started below waits behind it.
-          if (postTurnSteps.length > 0) {
+          if (postTurnSteps.length > 0) { if (checkpointRuns !== undefined) noteTranscriptSaveRuns(checkpointRuns.recordId, checkpointRuns.ended); // an exit in this moment waits for it
             void postTurnWork.run(() => runPostTurnSteps(postTurnSteps, (name, error) => {
               if (stopped) { return; }
               h.onMessage({
@@ -15252,7 +15253,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const interruptRecordId = resolveLiveChatSessionRecordId(sessionStore, sessionRecordId);
         const interruptHistory = [...history];
         const interruptUsage = currentUsageAccountingFn();
-        void postTurnWork.run(() => saveTranscript(interruptStore, interruptRecordId, interruptHistory, interruptUsage));
+        noteTranscriptSaveRuns(interruptRecordId, postTurnWork.run(() => saveTranscript(interruptStore, interruptRecordId, interruptHistory, interruptUsage)));
       }
       // Finding 3 — DISOWN the in-flight turn: its late-settling finally must not finalize a
       // successor's stream, post its abort error, flip the HUD back to "ready", or emit the settle
@@ -16679,7 +16680,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       if (modelTurnActive) {
         if (!activeTurnAnswerCommitted) {
           const partialReply = candidateResolutionStreamBoundaryActive ? "" : turnAcc.trim();
-          appendHistory({ role: "assistant", content: `${partialReply}\n\n[cut off: the chat closed before this turn finished]`.trim() });
+          appendHistory({ role: "assistant", content: activeTurnAnswerEnded && partialReply.length > 0 ? partialReply : `${partialReply}\n\n[cut off: the chat closed before this turn finished]`.trim() });
         }
         checkpointUsageFn();
       } else if (announcedInput !== undefined && runTurn !== undefined && keylessFallback !== true) {
