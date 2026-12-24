@@ -74,7 +74,9 @@ function isShown(event: ShellEvent, text: string, depth: number): boolean {
   const [first, ...rest] = event.words;
   if (first === undefined) return true;
   if (staticText(first) === "export")
-    return rest.every((word) => regExpTest(NAME, staticText(word) ?? "") || isSettingShown(word, text));
+    return rest.every(
+      (word) => regExpTest(NAME, staticText(word) ?? "") || isSettingShown(word, text),
+    );
   // Any other way to give `PATH` to a program stays with the rule that asks about the setting.
   return !event.words.some(setsPath) && isProgramShown(event.words, text, depth);
 }
