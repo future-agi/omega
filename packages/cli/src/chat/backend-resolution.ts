@@ -276,6 +276,7 @@ export async function resolveChatBackend(
     }
   }
 
+  const anotherWay = startsAnotherWayRefusal(args, io.env ?? process.env); if (anotherWay !== undefined) return { ok: false, message: anotherWay };
   // When logged in to Future AGI AI Gateway (`~/.omega/auth.json`) and no explicit `--backend`
   // flag overrode it, automatically route through the AI Gateway (including provider-prefixed
   // Gateway model ids such as `anthropic/claude-opus-4-5` or `openai/gpt-4o-mini`).
@@ -788,3 +789,4 @@ export function backendNamedIn(model: string): { readonly backend: string; reado
   if (bedrock !== undefined) return { backend: "bedrock", model: bedrock };
   return vertex !== undefined ? { backend: "vertex", model: vertex } : undefined;
 }
+import { startsAnotherWayRefusal } from "./config.js";

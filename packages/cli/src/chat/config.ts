@@ -1388,7 +1388,10 @@ export function augmentArgsWithConfig(
     || ((explicitBackend === undefined
       || chatProviderBackendId(explicitBackend) === chatProviderBackendId(config.backend))
       && !routedAwayFromSaved);
-  const backend = explicitBackend ?? (config.backend !== undefined && savedBackendApplies ? config.backend : undefined);
+  // Named to the start too: a gateway login takes every start without a provider, and would then be the one that is paid.
+  const maker = routedAwayFromSaved ? modelRoute : undefined;
+  if (maker !== undefined) out.push("--backend", maker);
+  const backend = explicitBackend ?? maker ?? (config.backend !== undefined && savedBackendApplies ? config.backend : undefined);
   if (config.backend !== undefined && explicitBackend === undefined && savedBackendApplies) {
     out.push("--backend", config.backend);
   }
@@ -2254,7 +2257,7 @@ export function warningsForChatOutput(
   return diagnostics.filter(({ code }) => code !== "server-left-out");
 }
 
-import { makerCanAnswer, otherMakerLine, savedPayer } from "./saved-payer.js";
+import { makerCanAnswer, providerName, savedPayer, startsAnotherWay, type TypedOverSignIn } from "./saved-payer.js";
 
 /** The other maker that `<maker>/<id>` names for a chat saved for a provider with models of its own only. */
 function otherMakerNamed(model: string | undefined, backend: string | undefined): string | undefined {
@@ -2269,18 +2272,32 @@ function otherMakerNamed(model: string | undefined, backend: string | undefined)
 /**
  * Whether a chat saved for `backend` goes to `maker`, whose key is then billed. An address in OPENAI_BASE_URL or
  * ANTHROPIC_BASE_URL (a proxy, a gateway) and the gateway's one key may serve any maker's models: such a chat stays. One on a
- * sign-in goes only to a maker that needs no key, such as a server on this computer, or that there is a key for.
+ * sign-in goes only to a maker that needs no key, such as a server on this computer, or that there is a key for. For one that
+ * starts another way see {@link startsAnotherWayRefusal}.
  */
 function savedPayerLeaves(backend: string, maker: string, env: NodeJS.ProcessEnv): boolean {
+  if (startsAnotherWay(maker)) return false;
   const payer = savedPayer(chatProviderBackendId(backend), env);
   return payer === "sign-in" ? makerCanAnswer(maker, env) : payer !== "gateway" && payer !== "address";
 }
 
-/** The line for a chat saved for a ChatGPT sign-in whose `--model` names another maker: who pays now, or what is missing. */
-export function savedSignInLine(args: readonly string[], config: ChatConfig, env: NodeJS.ProcessEnv): string | undefined {
+/**
+ * The refusal for `claude-code/opus`, `gateway/<id>` and `vertex/<id>` on a provider that has only its own models. Undefined on
+ * an address and on the gateway's one key, which may serve a model of that name.
+ */
+export function startsAnotherWayRefusal(args: readonly string[], env: NodeJS.ProcessEnv): string | undefined {
+  const model = valueAfter(args, "--model")?.trim(), backend = valueAfter(args, "--backend"), maker = otherMakerNamed(model, backend);
+  if (maker === undefined || !startsAnotherWay(maker)) return undefined;
+  const saved = chatProviderBackendId(backend!), payer = savedPayer(saved, env);
+  if (payer === "address" || payer === "gateway") return undefined;
+  const here = payer === "sign-in" && saved.startsWith("openai") ? "your ChatGPT sign-in" : providerName(saved);
+  return `${here[0]!.toUpperCase()}${here.slice(1)} has no ${model}, so nothing was sent. ${providerName(maker)} starts with \`--backend ${maker} --model ${model!.slice(model!.indexOf("/") + 1)}\`.`;
+}
+
+/** The other maker's model that `--model` names for a chat saved for a ChatGPT sign-in ({@link typedOverSignInLine}). */
+export function typedOverSignIn(args: readonly string[], config: ChatConfig, env: NodeJS.ProcessEnv): TypedOverSignIn | undefined {
   const model = valueAfter(args, "--model"), maker = valueAfter(args, "--backend") === undefined ? otherMakerNamed(model, config.backend) : undefined;
   if (maker === undefined) return undefined;
   const saved = chatProviderBackendId(config.backend!);
-  if (!saved.startsWith("openai") || savedPayer(saved, env) !== "sign-in") return undefined;
-  return otherMakerLine(maker, model!.trim(), env);
+  return saved.startsWith("openai") && savedPayer(saved, env) === "sign-in" ? { maker, model: model!.trim() } : undefined;
 }

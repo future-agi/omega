@@ -15,7 +15,7 @@ import {
 } from "./startup-runtime.js";
 import { rememberChatVendor, storedChatChoice } from "./unnamed-model.js";
 import { formatModelWithoutBackendMessage } from "./backend-resolution.js";
-import { resolveChatProfileEnvironment } from "./config.js";
+import { resolveChatProfileEnvironment, startsAnotherWayRefusal } from "./config.js";
 import { holdDirectoryTrustForSession, recordDirectoryTrustDecision, savedDirectoryTrustDecision } from "./directory-trust.js";
 import { createProfile } from "./profiles.js";
 import { UNUSED_CLAUDE_TOKEN_REASON } from "../connect/backend.js";
@@ -851,6 +851,15 @@ describe("a startup failure card is short, names the problem once, and gives one
     expect(text).toContain("--model <vendor>:gpt-4o-mini");
     expect(text).toContain("--backend <vendor> --model gpt-4o-mini");
     expect(text).not.toMatch(/echo could not start|<vendor>\/<model>|then run/u);
+  });
+
+  it("claude-code/opus on a provider with only its own models names the flags that start it", () => {
+    const env = { OMEGA_HOME: path.join(tmpdir(), "omega-no-such-home") };
+    const detail = startsAnotherWayRefusal(["--backend", "openai", "--model", "claude-code/opus"], env)!;
+    expect(buildChatStartupActionableFailure({ backend: "openai", model: "claude-code/opus", detail })).toEqual({
+      summary: "OpenAI has no claude-code/opus, so nothing was sent",
+      fixes: [{ label: "next", text: "start again with --backend claude-code --model opus" }],
+    });
   });
 
   it("a one-letter backend typo leads with the corrected command", () => {

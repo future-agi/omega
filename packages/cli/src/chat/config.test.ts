@@ -8,7 +8,8 @@ import { applyConfigMigrations, CURRENT_CONFIG_VERSION } from "./config-migratio
 import * as directoryTrust from "./directory-trust.js";
 import {
   augmentArgsWithConfig,
-  savedSignInLine,
+  startsAnotherWayRefusal,
+  typedOverSignIn,
   pickChatConfig,
   loadChatConfigWithDiagnostics,
   mergeChatConfigs,
@@ -703,7 +704,7 @@ describe("augmentArgsWithConfig — a saved model belongs to its saved backend",
 
   it("does not let a saved backend override a provider-qualified model", () => {
     const out = augmentArgsWithConfig(["--model", "anthropic/claude-opus-5-5"], saved, {});
-    expect(out).toEqual(["--model", "anthropic/claude-opus-5-5"]);
+    expect(out).toEqual(["--model", "anthropic/claude-opus-5-5", "--backend", "anthropic"]);
   });
 
   it.each([
@@ -718,12 +719,12 @@ describe("augmentArgsWithConfig — a saved model belongs to its saved backend",
     const stays = ["--model", "mistral/mistral-large-latest", "--backend", backend];
     expect(start("http://127.0.0.1:4000/v1")).toEqual(stays);
     expect(start("https://gateway.futureagi.com/v1")).toEqual(stays);
-    expect(start(" ")).toEqual(["--model", "mistral/mistral-large-latest"]);
+    expect(start(" ")).toEqual(["--model", "mistral/mistral-large-latest", "--backend", "mistral"]);
   });
 
   it("does not keep a saved backend for an address that another provider uses", () => {
     const env = { ANTHROPIC_BASE_URL: "http://127.0.0.1:4000" };
-    expect(augmentArgsWithConfig(["--model", "mistral/mistral-large-latest"], { backend: "openai" }, env)).toEqual(["--model", "mistral/mistral-large-latest"]);
+    expect(augmentArgsWithConfig(["--model", "mistral/mistral-large-latest"], { backend: "openai" }, env)).toEqual(["--model", "mistral/mistral-large-latest", "--backend", "mistral"]);
   });
 
   describe("who pays for a chat whose --model names another maker", () => {
@@ -734,9 +735,9 @@ describe("augmentArgsWithConfig — a saved model belongs to its saved backend",
     afterEach(() => rmSync(home, { recursive: true, force: true }));
     const stored = (vendor: string, authMode: string) =>
       writeFileSync(path.join(home, "connect.json"), JSON.stringify({ version: 1, credentials: { [vendor]: { vendor, authMode, secret: "fixture-secret", source: "login" } } }), { mode: 0o600 });
-    const goes = (backend: string, env: NodeJS.ProcessEnv, model = M) =>
-      !augmentArgsWithConfig(["--model", model], { backend }, { OMEGA_HOME: home, ...env }).includes("--backend");
-    const line = (backend: string, env: NodeJS.ProcessEnv, model = M) => savedSignInLine(["--model", model], { backend }, { OMEGA_HOME: home, ...env });
+    const start = (backend: string, env: NodeJS.ProcessEnv, model = M) => augmentArgsWithConfig(["--model", model], { backend }, { OMEGA_HOME: home, ...env });
+    const goes = (backend: string, env: NodeJS.ProcessEnv, model = M) => start(backend, env, model)[3] !== backend;
+    const typed = (backend: string, env: NodeJS.ProcessEnv, model = M) => typedOverSignIn(["--model", model], { backend }, { OMEGA_HOME: home, ...env });
 
     it.each(["openai", "anthropic", "google", "xai", "deepseek", "mistral"])("the gateway's one key keeps %s, a key of its own does not", (backend) => {
       const model = backend === "mistral" ? "openai/gpt-4o" : M, env = { ...ONE_KEY, ...KEY, ...(backend === "mistral" ? { OPENAI_API_KEY: "fixture" } : {}) };
@@ -749,15 +750,14 @@ describe("augmentArgsWithConfig — a saved model belongs to its saved backend",
       expect(goes(backend, ONE_KEY, model)).toBe(true);
     });
 
-    it.each(["openai", "openai-chatgpt"])("a ChatGPT sign-in saved as %s is left only for a maker with a key, and the chat says who pays", (backend) => {
+    it.each(["openai", "openai-chatgpt"])("a ChatGPT sign-in saved as %s is left only for a maker with a key", (backend) => {
       stored(backend, "oauth");
-      expect(goes(backend, KEY)).toBe(true);
-      expect(line(backend, KEY)).toBe("Mistral answers and is paid with the key in MISTRAL_API_KEY, not with your ChatGPT sign-in. To stay on the sign-in, start without --model or name an OpenAI model.");
+      expect(start(backend, KEY)).toEqual(["--model", M, "--backend", "mistral"]); // named, so that a gateway login does not take it
       expect(goes(backend, {})).toBe(false);
-      expect(line(backend, {})).toBe(`This chat stays on your ChatGPT sign-in, which has no ${M}: there is no key for Mistral here. Add one with \`omega login mistral --api-key\`.`);
+      for (const env of [KEY, {}]) expect(typed(backend, env)).toEqual({ maker: "mistral", model: M });
       for (const model of ["openai/gpt-5.5", "gpt-5.5", "mistral-large-latest"]) {
         expect(goes(backend, { ...KEY, OPENAI_API_KEY: "fixture" }, model)).toBe(false);
-        expect(line(backend, { ...KEY, OPENAI_API_KEY: "fixture" }, model)).toBeUndefined();
+        expect(typed(backend, { ...KEY, OPENAI_API_KEY: "fixture" }, model)).toBeUndefined();
       }
     });
 
@@ -771,29 +771,31 @@ describe("augmentArgsWithConfig — a saved model belongs to its saved backend",
       stored(backend, "oauth");
       const env = { ...key, OPENAI_BASE_URL: "http://127.0.0.1:4000/v1" };
       expect(goes(backend, { ...env, ...KEY })).toBe(leaves);
-      expect(line(backend, { ...env, ...KEY })?.startsWith("Mistral answers")).toBe(leaves || undefined);
       expect(goes(backend, env)).toBe(false);
-      expect(line(backend, env)?.startsWith("This chat stays on your ChatGPT sign-in")).toBe(leaves || undefined);
+      for (const all of [env, { ...env, ...KEY }]) expect(typed(backend, all) !== undefined).toBe(leaves);
     });
 
-    it.each([
-      ["ollama/qwen3", "Ollama"],
-      ["lmstudio/qwen3", "LM Studio"],
-      ["claude-code/opus", undefined],
-      ["gateway/gpt-4o", undefined],
-      ["vertex/gemini-3.5-flash", undefined],
-    ])("a ChatGPT sign-in is left for %s, which needs no key from `omega login`", (model: string, name: string | undefined) => {
+    it("a ChatGPT sign-in is left for a server on this computer, and not for a provider that starts another way", () => {
       for (const backend of ["openai", "openai-chatgpt"]) {
         stored(backend, "oauth");
-        expect(goes(backend, {}, model)).toBe(true);
-        expect(line(backend, {}, model)).toBe(name && `${name} answers, not your ChatGPT sign-in. To stay on the sign-in, start without --model or name an OpenAI model.`);
+        for (const id of ["ollama", "lmstudio"]) expect(start(backend, {}, `${id}/qwen3`)).toEqual(["--model", `${id}/qwen3`, "--backend", id]);
+        for (const model of ["claude-code/opus", "gateway/openai/gpt-4o", "vertex/gemini-3.5-flash"]) {
+          expect(goes(backend, {}, model)).toBe(false);
+          expect(startsAnotherWayRefusal(start(backend, {}, model), { OMEGA_HOME: home })).toContain("Your ChatGPT sign-in has no ");
+          expect(startsAnotherWayRefusal(start(backend, ONE_KEY, model), { OMEGA_HOME: home, ...ONE_KEY })).toContain("nothing was sent");
+        }
       }
     });
 
-    it("says nothing where no sign-in is left", () => {
-      expect(line("openai", { ...KEY, OPENAI_API_KEY: "fixture" })).toBeUndefined();
-      expect(line("openrouter", KEY)).toBeUndefined();
-      expect(savedSignInLine(["--backend", "mistral", "--model", M], { backend: "openai-chatgpt" }, KEY)).toBeUndefined();
+    it("an address and the gateway's one key may serve a model named claude-code/opus", () => {
+      for (const env of [ONE_KEY, { OPENAI_BASE_URL: "http://127.0.0.1:4000/v1" }])
+        expect(startsAnotherWayRefusal(["--model", "claude-code/opus", "--backend", "openai"], { OMEGA_HOME: home, ...env })).toBeUndefined();
+    });
+
+    it("names nothing where no sign-in is left", () => {
+      expect(typed("openai", { ...KEY, OPENAI_API_KEY: "fixture" })).toBeUndefined();
+      expect(typed("openrouter", KEY)).toBeUndefined();
+      expect(typedOverSignIn(["--backend", "mistral", "--model", M], { backend: "openai-chatgpt" }, KEY)).toBeUndefined();
     });
   });
 

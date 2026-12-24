@@ -2006,7 +2006,7 @@ export interface LiveControllerOptions {
   /** A person reads this chat: every answer of the offline echo they chose is followed by a line that says it is a demo. */
   readonly labelsDemo?: boolean; /** A person reads this chat: it shows when a renewed sign-in could not be saved. Else stderr gets that line. */ readonly showsUnsavedSignIn?: boolean;
   /** The saved provider this chat runs on because nothing named one; its first line says which (`unnamed-model.ts`). */
-  readonly storedChoice?: StoredChatChoice; /** Who pays, when `--model` names another maker over a saved sign-in: `args` hold the settings already. */ readonly payerLine?: string;
+  readonly storedChoice?: StoredChatChoice; /** The other maker that `--model` names over a saved sign-in: `args` hold the settings already. */ readonly typedOver?: TypedOverSignIn;
 }
 
 /**
@@ -10479,7 +10479,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const choiceLine = options.storedChoice !== undefined ? storedChatChoiceLine(options.storedChoice, model) : options.io.provider === undefined && !keylessFallback ? refusedKeyInUseLine(activeProvider, model, options.io.env ?? process.env) : undefined; if (choiceLine !== undefined) {
           h.onMessage({ id: "sys-stored-choice", role: "system", text: choiceLine });
         }
-        const payerLine = rt.payerLine ?? (activeBootArgs === options.args ? options.payerLine : undefined); if (payerLine !== undefined) h.onMessage({ id: "sys-payer", role: "system", text: payerLine });
+        const payerLine = rt.payerLine ?? (activeBootArgs === options.args && options.typedOver !== undefined ? typedOverSignInLine(options.typedOver, rt.provider, rt.resolvedCredentialVendor, options.io.env ?? process.env) : undefined); if (payerLine !== undefined) h.onMessage({ id: "sys-payer", role: "system", text: payerLine });
         if (resumedTranscript.length === 0) {
           const networkNoneNotice = await chatSessionSandboxStartLine(options.workspaceRoot, (project) => chatSandboxNetworkHost(project, options.io.sandboxNetworkHost), chatOwnShell(options.workspaceRoot, toolRuntime, options.io), chatOrchestrationScriptsRequested(options.args, options.io.env ?? process.env));
           if (networkNoneNotice !== undefined) {
@@ -17181,3 +17181,4 @@ import { sayMapServersOnce } from "./map-servers-notice.js";
 // Imported last (imports are hoisted) so the lines above do not move.
 import { societyStoppedInstruction, societyStoppedNote } from "../../society/unfinished-parts.js";
 import { forkEndedFold } from "../compaction-fork.js";
+import { typedOverSignInLine, type TypedOverSignIn } from "../saved-payer.js";

@@ -14,7 +14,7 @@ import {
 } from "./backend-resolution.js";
 import {
   augmentArgsWithConfig,
-  savedSignInLine,
+  typedOverSignIn,
   loadChatConfigWithDiagnostics,
   resolveChatProfileEnvironment,
   type ChatConfig
@@ -319,6 +319,9 @@ export function buildChatStartupActionableFailure(input: {
   if (/^provider \S+ is not in use: /u.test(detail)) return { summary: detail, fixes: [...(/\/trust\b/u.test(detail) ? [{ label: "next", text: withProjectProfile(CONFIRM_PROVIDER_FIX, profile) }] : []), { label: detail.includes("/trust") ? "list" : "next", text: "omega providers list" }] };
   // The key is there and the vendor's address is not (providers/resolve-selection.ts): the sentence names what to set, and a key or a sign-in would not help.
   if (/^endpoint_not_configured: /u.test(detail)) return { summary: `${input.backend} could not start — ${leadingSentence(detail.replace(/^endpoint_not_configured: /u, ""))}`, fixes: [{ label: "next", text: "set the address in this shell, then start omega chat again" }] };
+  // `claude-code/opus` on a provider with only its own models (`startsAnotherWayRefusal`): the flags that start it are the fix.
+  const [, noSuchModel, flags] = /^(.+ has no \S+, so nothing was sent)\. .+ starts with `(.+)`\.$/u.exec(detail) ?? [];
+  if (noSuchModel !== undefined) return { summary: noSuchModel, fixes: [{ label: "next", text: `start again with ${flags}` }] };
   // The resolved backend is the echo placeholder here, so "echo could not start" would name a backend
   // the operator never asked for; the problem is the missing backend, and the fix is to name one.
   const modelWithoutBackend = MODEL_WITHOUT_BACKEND_DETAIL.exec(detail);
@@ -513,7 +516,7 @@ export async function resolveChatStartupRuntime(
   const effectiveTypedModel = autoModel ? undefined : typedModel;
   const requested = backend.model !== undefined ? chatRequestedModel(effectiveTypedModel, backend.model) : undefined;
   const model = requested?.model ?? effectiveTypedModel ?? backend.model ?? provider.id;
-  const activeProviderId = provider.id; const payerLine = savedSignInLine(args, config, profileResolution.env); const choiceLine = storedChoice !== undefined ? storedChatChoiceLine(storedChoice, model) : io.provider === undefined ? refusedKeyInUseLine(requestedChatBackend(cfgArgs), model, io.env ?? process.env) : undefined;
+  const activeProviderId = provider.id; const typedOver = sessionIo.provider === undefined ? typedOverSignIn(args, config, profileResolution.env) : undefined, payerLine = typedOver && typedOverSignInLine(typedOver, provider, backend.resolvedCredentialVendor, profileResolution.env); const choiceLine = storedChoice !== undefined ? storedChatChoiceLine(storedChoice, model) : io.provider === undefined ? refusedKeyInUseLine(requestedChatBackend(cfgArgs), model, io.env ?? process.env) : undefined;
   const requestedBackend = valueAfter(cfgArgs, "--backend")?.trim() || undefined;
   const backendId = chatProviderBackendId(valueAfter(cfgArgs, "--backend"));
   const chatVendor = chatProviderVendor(valueAfter(cfgArgs, "--backend"));
@@ -544,7 +547,7 @@ export async function resolveChatStartupRuntime(
       chatVendor,
       ...(backend.resolvedCredentialVendor !== undefined ? { resolvedCredentialVendor: backend.resolvedCredentialVendor } : {}), ...(backend.credentialHome !== undefined ? { credentialHome: backend.credentialHome } : {}), ...(backend.modelRoute !== undefined ? { modelRoute: backend.modelRoute } : {}), ...(backend.loginMethod !== undefined ? { loginMethod: backend.loginMethod } : {}),
       liveTerminalUx,
-      requestedBackend, ...(backend.impliedBackend !== undefined ? { impliedBackend: backend.impliedBackend } : {}), ...(choiceLine !== undefined ? { storedChoiceLine: choiceLine } : {}), ...(io.provider === undefined && payerLine !== undefined ? { payerLine } : {}),
+      requestedBackend, ...(backend.impliedBackend !== undefined ? { impliedBackend: backend.impliedBackend } : {}), ...(choiceLine !== undefined ? { storedChoiceLine: choiceLine } : {}), ...(payerLine !== undefined ? { payerLine } : {}),
       keylessFallback: backend.keylessFallback === true
     }
   };
@@ -806,3 +809,4 @@ export function runningChatEnvironment(workspaceRoot: string, io: Pick<ChatComma
 import { currentRegistryFileProblem } from "../connect/model-registry-problem.js"; // appended so no line above moves
 import type { ChatModelRoute } from "./backend-resolution.js";
 import type { ManagedLoginMethod } from "./managed-settings.js";
+import { typedOverSignInLine } from "./saved-payer.js";

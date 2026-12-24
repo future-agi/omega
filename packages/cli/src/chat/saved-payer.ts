@@ -1,3 +1,5 @@
+import type { ModelProvider } from "@omega/core";
+import { providerCredential } from "../connect/provider-credential.js";
 import { inspectFastAuthStatus, type FastAuthVendorStatus } from "../startup-fast-path.js";
 import { withoutRefusedEnvKeys } from "./chat-model-memory.js";
 import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
@@ -37,40 +39,53 @@ export function payingCredential(
   );
 }
 
-/** Whether `maker` takes no key from `omega login`: a server on this computer, the `claude` program, a gateway, Vertex AI. */
-function needsNoKey(maker: string): boolean {
+/** Whether `maker` is a server on this computer, which takes no key. */
+const isKeyless = (maker: string): boolean =>
+  chatProviderCatalogEntryForBackend(maker)?.keyless === true;
+
+/** Whether `maker` starts another way than with a key from `omega login`: the `claude` program, a gateway, Vertex AI. */
+export function startsAnotherWay(maker: string): boolean {
   const entry = chatProviderCatalogEntryForBackend(maker);
-  return entry !== undefined && (entry.keyless === true || entry.credential !== "omega-connect");
+  return entry !== undefined && entry.keyless !== true && entry.credential !== "omega-connect";
 }
 
 /** Whether a chat on a sign-in goes to the `maker` that `--model` names: it needs no key, or there is one for it. */
 export function makerCanAnswer(maker: string, env: NodeJS.ProcessEnv): boolean {
-  return needsNoKey(maker) || payingCredential(maker, env) !== undefined;
+  return isKeyless(maker) || payingCredential(maker, env) !== undefined;
+}
+
+/** `Claude Code` or `Mistral`: the provider's name without the note in brackets. */
+export function providerName(id: string): string {
+  return (chatProviderCatalogEntryForBackend(id)?.label ?? id).replace(/ \(.*\)$/u, "");
+}
+
+/** Another maker's model that `--model` names for a chat saved for a ChatGPT sign-in. */
+export interface TypedOverSignIn {
+  readonly maker: string;
+  readonly model: string;
 }
 
 /**
- * What a chat saved for a ChatGPT sign-in says when `--model` names another maker's model: whose key pays for it now and how
- * to stay, or, without a key of that maker, that it stays and how to add one. Nothing for a provider that starts another way
- * (`--backend vertex`): that start says itself what it needs.
+ * What such a chat says once its provider is built, from the credential that provider sends: who pays now and how to stay on
+ * the sign-in, or, when the sign-in is still asked, that there is no key of that maker and how to add one.
  */
-export function otherMakerLine(
-  maker: string,
-  model: string,
+export function typedOverSignInLine(
+  { maker, model }: TypedOverSignIn,
+  provider: ModelProvider,
+  resolvedVendor: string | undefined,
   env: NodeJS.ProcessEnv,
-): string | undefined {
-  const entry = chatProviderCatalogEntryForBackend(maker);
-  const name = (entry?.label ?? maker).replace(/ \(.*\)$/u, "");
-  const stay = "To stay on the sign-in, start without --model or name an OpenAI model.";
-  if (needsNoKey(maker) && entry?.keyless !== true) return undefined;
-  if (entry?.keyless === true) return `${name} answers, not your ChatGPT sign-in. ${stay}`;
-  const paying = payingCredential(maker, env);
-  if (paying === undefined)
-    return `This chat stays on your ChatGPT sign-in, which has no ${model}: there is no key for ${name} here. Add one with \`omega login ${maker} --api-key\`.`;
+): string {
+  const sent = providerCredential(provider);
+  const asked = sent?.vendor ?? resolvedVendor ?? maker;
+  if (asked === "openai" || asked === "openai-chatgpt")
+    return `This chat stays on your ChatGPT sign-in, which has no ${model}: there is no key for ${providerName(maker)} here. Add one with \`omega login ${maker} --api-key\`.`;
+  const variable = sent?.source === "env" ? payingCredential(asked, env)?.envVar : undefined;
   const credential =
-    paying.envVar !== undefined
-      ? `the key in ${paying.envVar}`
-      : paying.authMode === "oauth"
-        ? "your saved sign-in"
-        : "your saved key";
-  return `${name} answers and is paid with ${credential}, not with your ChatGPT sign-in. ${stay}`;
+    variable !== undefined
+      ? `the key in ${variable}`
+      : sent?.authMode === "apiKey"
+        ? "your saved key"
+        : "your saved sign-in";
+  const paid = sent === undefined ? "" : ` and is paid with ${credential}`;
+  return `${providerName(asked)} answers${paid}, not ${paid && "with "}your ChatGPT sign-in. To stay on the sign-in, start without --model or name an OpenAI model.`;
 }
