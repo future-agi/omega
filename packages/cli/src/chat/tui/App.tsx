@@ -5783,9 +5783,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       // The command that can open a form has run and is drawn. What came with it is not for the model.
       if (formHold.opening() === undefined) return;
       formHold.drawn(formOpenNow);
-      if (formHold.opening() === "may-open" && !formHold.wasOpen()) {
+      if (formHold.opening() === "may-open" && !formHold.wasOpen() && !formHold.readsKey()) {
         const held = formHold.end(); for (const again of held.again) again();
-        if (held.dropped) dispatch({ type: "system", text: liveInput().trim() === "" ? FORM_TEXT_DROPPED : KEY_LEFT_OUT });
+        if (held.text !== "") { appendStrayText(held.text); earlyText.keptBefore(held.textWaits); }
+        if (held.dropped || held.text !== "") dispatch({ type: "system", text: !held.dropped ? FORM_TEXT_KEPT : liveInput().trim() === "" ? FORM_TEXT_DROPPED : KEY_LEFT_OUT });
         return;
       }
       return afterQuietInput(nextLaterLine, () => {

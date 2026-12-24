@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { setManagedSettingsSystemPathForTests } from "../managed-settings.js";
 import {
   FORM_TEXT_DROPPED,
+  FORM_TEXT_KEPT,
   KEY_LEFT_OUT,
   KEY_WITHOUT_FIELD,
   LOGIN_TEXT_DROPPED,
@@ -274,7 +275,9 @@ describe("a command that opened no field, and a paste after it", () => {
 
 describe("text behind a command on the first screen", () => {
   const NOT_USED = [FORM_TEXT_DROPPED, KEY_LEFT_OUT, KEY_WITHOUT_FIELD, LOGIN_TEXT_DROPPED];
-  const asking = [...OPENING, "/connect", "/connect openai", "/model groq", "/secret"].filter(
+  const NO_FORM = ["/model auto status", "/provider list"];
+  const others = ["/connect", "/connect openai", "/model groq", "/secret", ...NO_FORM];
+  const asking = [...OPENING, ...others].filter(
     (command) => textWaitsBehind(command) === SECRET_TEXT_WAITS,
   );
   const keyless = { keylessFallback: true };
@@ -301,6 +304,27 @@ describe("text behind a command on the first screen", () => {
       }
     },
     30_000,
+  );
+
+  it.each(NO_FORM)("%s: a sentence is in the message box", async (command) => {
+    const view = await open({ first: { command, typed: ["do not", " delete"] } });
+    await vi.waitFor(() => expect(view.saved.at(-1)).toBe("do not delete"));
+    await says(view, FORM_TEXT_KEPT);
+    expect(view.messages).toEqual([]);
+  });
+
+  it.each(NO_FORM)(
+    "%s: a key typed by hand till the chat is there is in no box",
+    async (command) => {
+      const rest = "0f1e2d3c4b5a";
+      const typed = [...KEY];
+      const view = await open({ first: { command, typed } });
+      await type(view, rest, 110);
+      await says(view, FORM_TEXT_DROPPED);
+      await pause(600);
+      expect(view.saved.at(-1) ?? "").toBe("");
+      expectNowhere(view, KEY + rest);
+    },
   );
 
   it.each([
