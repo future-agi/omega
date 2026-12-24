@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -14,6 +15,12 @@ import type { AgentSpec } from "@omega/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { persistTranscript, resolveSessionRecord } from "./session-controls.js";
 import { ChatSessionStoreV2 } from "./session-store-v2.js";
+import {
+  persistToolOutputArtifact,
+  readToolOutputFile,
+  restoredToolOutputMessages,
+  writeToolOutputFile,
+} from "./tui/tool-output-artifacts.js";
 import {
   copyWorkspaceChatState,
   createStateSlashCommand,
@@ -181,6 +188,59 @@ describe("chat state directory", () => {
       expect(await wordsIn(target)).toEqual(["about boats"]);
       expect(readFileSync(broken, "utf8")).toBe("{broken");
       expect(readdirSync(source).sort()).toEqual(["chat-sessions.json", "chat-sessions.v2"]);
+    });
+
+    it("says that the long tool outputs of a copied chat are not there, and where they stay", async () => {
+      const { source, target, move } = place();
+      const outputs = (folder: string) => path.join(folder, "chat-sessions.v2", "tool-output");
+      const id = await chat(source, "s1", "about boats");
+      await chat(source, "s2", "about trains");
+      const written = writeToolOutputFile(outputs(source), "s1", "tool-1", "the whole output")!;
+      await persistToolOutputArtifact(store(source), id, {
+        ...written,
+        name: "bash",
+        state: "ok",
+        output: "the whole",
+      });
+      const said = await move();
+      expect(said).toContain("Copied 2 chats to");
+      expect(said).toContain(
+        `The long tool outputs of 1 chat were not copied: there it shows only their beginning. The whole outputs stay in ${outputs(source)}. To read them, start omega chat without the state folder.`,
+      );
+      const card = async (folder: string) =>
+        restoredToolOutputMessages((await store(folder).findBySessionId("s1"))!, outputs(folder))[0]
+          ?.tool;
+      expect(await card(target)).toMatchObject({ output: "the whole" });
+      expect((await card(target))?.outputPath).toBeUndefined();
+      expect(readToolOutputFile((await card(source))!.outputPath!)).toBe("the whole output");
+      expect(await move()).not.toContain("tool outputs");
+    });
+
+    it("copies nothing that a link brings from another project, and names it", async () => {
+      const type = process.platform === "win32" ? "junction" : "dir";
+      const mine = place();
+      await chat(mine.source, "s1", "about boats");
+      writeFileSync(path.join(mine.source, "chat-memory.json"), "my memory");
+      const { workspace, source, target, move } = place();
+      mkdirSync(source, { recursive: true });
+      writeFileSync(path.join(source, "notes.json"), "{}");
+      symlinkSync(
+        path.join(mine.source, "chat-sessions.v2"),
+        path.join(source, "chat-sessions.v2"),
+        type,
+      );
+      symlinkSync(mine.source, path.join(source, "tasks"), type);
+      const said = await move();
+      expect(said).toContain(`Copied 1 other entry of the folder to ${target}.`);
+      for (const name of ["chat-sessions.v2", "tasks"])
+        expect(said).toMatch(new RegExp(`Not copied: .*${name}.* is a link to .*outside this project`, "u"));
+      expect(readdirSync(target)).toEqual(["notes.json"]);
+
+      const whole = place();
+      symlinkSync(mine.source, whole.source, type);
+      expect(await whole.move()).toMatch(/Not copied: .* is a link to .*outside this project/u);
+      expect(existsSync(whole.target) ? readdirSync(whole.target) : []).toEqual([]);
+      expect(workspace).not.toBe(whole.workspace);
     });
 
     it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(

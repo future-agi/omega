@@ -125,7 +125,8 @@ export interface ChatSessionRecordLookup {
 
 /** What {@link ChatSessionStoreV2.importRecords} did with each record it was given. */
 export interface ChatSessionImport {
-  readonly copied: number;
+  /** The ids of the records that were added. */
+  readonly copied: readonly string[];
   /** Records this store has already; they stay as they are here. */
   readonly present: number;
   /** Records a person deleted from this store; they stay deleted. */
@@ -317,7 +318,8 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     await this.ensureReady();
     return withFileStoreLock(this.indexPath, STORE_NAME, async () => {
       const names = new Set((await this.list()).map(sessionIdentity)), sameName: string[] = [];
-      let copied = 0, present = 0, deleted = 0;
+      const copied: string[] = [];
+      let present = 0, deleted = 0;
       for (const record of records) {
         const file = path.join(this.recordsDir, chatSessionRecordFileName(record.id));
         if (await fileExists(file)) present += 1;
@@ -325,10 +327,10 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
         else if (names.has(sessionIdentity(record))) sameName.push(sessionNameOf(record));
         else {
           await this.writeJsonAtomic(file, await this.withProjectKey(record));
-          copied += 1;
+          copied.push(record.id);
         }
       }
-      if (copied > 0) await this.reconcileIndexLocked();
+      if (copied.length > 0) await this.reconcileIndexLocked();
       return { copied, present, deleted, sameName };
     });
   }

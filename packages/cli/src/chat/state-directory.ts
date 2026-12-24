@@ -13,7 +13,9 @@ import {
 } from "./session-store-v2.js";
 import type { ChatCommandIo } from "./types.js";
 import { printableLine } from "./terminal-text-sanitizer.js";
+import { savedToolOutputFiles, TOOL_OUTPUT_DIRECTORY } from "./tui/tool-output-artifacts.js";
 import { writeOut } from "./utils.js";
+import { behindLink } from "../project-data-gate.js";
 
 /** The state directory used by chat stores when state is not kept in the project. */
 export const CHAT_STATE_DIR_ENV = "OMEGA_STATE_DIR";
@@ -141,9 +143,16 @@ function copyStateEntry(
   parentName: string,
   copied: string[],
   skipped: string[],
+  linked: string[],
+  env: NodeJS.ProcessEnv,
 ): void {
   const name = path.basename(source);
   if (!shouldCopyEntry(name, parentName)) return;
+  const link = behindLink(source, env);
+  if (link !== undefined) {
+    linked.push(link);
+    return;
+  }
   if (existsSync(target)) {
     skipped.push(path.relative(path.dirname(source), source));
     return;
@@ -152,7 +161,15 @@ function copyStateEntry(
   if (info.isDirectory()) {
     mkdirSync(target, { recursive: true, mode: 0o700 });
     for (const child of readdirSync(source)) {
-      copyStateEntry(path.join(source, child), path.join(target, child), name, copied, skipped);
+      copyStateEntry(
+        path.join(source, child),
+        path.join(target, child),
+        name,
+        copied,
+        skipped,
+        linked,
+        env,
+      );
     }
     copied.push(path.relative(path.dirname(source), source));
     return;
@@ -173,20 +190,36 @@ const CHAT_STORE_NAMES = new Set([CHAT_STORE, path.basename(chatSessionStoreV2Ro
 async function copyChats(
   source: string,
   target: string,
+  linked: string[],
   env: NodeJS.ProcessEnv,
 ): Promise<NonNullable<ChatStateMoveResult["chats"]>> {
+  const own = path.join(source, CHAT_STORE);
+  const store = chatsPlace(own, env);
+  if (store !== own)
+    linked.push(
+      [own, chatSessionStoreV2Root(own)].flatMap((file) => behindLink(file, env) ?? [])[0] ??
+        `a link in ${chatSessionStoreV2Root(own)} leads outside this project`,
+    );
   let unreadable = 0;
-  const records = await peekChatSessionRecords(
-    chatsPlace(path.join(source, CHAT_STORE), env),
-    () => void (unreadable += 1),
-  );
-  const copied =
+  const records = await peekChatSessionRecords(store, () => void (unreadable += 1));
+  const added =
     records.length === 0
-      ? { copied: 0, present: 0, deleted: 0, sameName: [] }
+      ? { copied: [], present: 0, deleted: 0, sameName: [] }
       : await new ChatSessionStoreV2(chatsPlace(path.join(target, CHAT_STORE), env)).importRecords(
           records,
         );
-  return { ...copied, unreadable };
+  // A chat opens only the outputs beside its own store (restoredToolOutputMessages), and these files are not copied.
+  const outputs = path.join(chatSessionStoreV2Root(store), TOOL_OUTPUT_DIRECTORY);
+  const withOutputs = records.filter(
+    (record) =>
+      added.copied.includes(record.id) && savedToolOutputFiles(outputs, "", record).length > 0,
+  ).length;
+  return {
+    ...added,
+    copied: added.copied.length,
+    unreadable,
+    ...(withOutputs > 0 ? { withOutputs, outputs } : {}),
+  };
 }
 
 export interface ChatStateMoveResult {
@@ -197,7 +230,15 @@ export interface ChatStateMoveResult {
   /** Entries that stayed because `target` has one of that name. */
   readonly skipped: readonly string[];
   /** The saved chats; `unreadable` counts the files of chats that could not be read. Not there when the copy did not come to them. */
-  readonly chats?: ChatSessionImport & { readonly unreadable: number };
+  readonly chats?: Omit<ChatSessionImport, "copied"> & {
+    readonly copied: number;
+    readonly unreadable: number;
+    /** How many of the copied chats have long tool outputs, which stay in the folder `outputs`. */
+    readonly withOutputs?: number;
+    readonly outputs?: string;
+  };
+  /** What a link brings from outside the project: it is not copied while nobody trusts the folder. */
+  readonly linked?: readonly string[];
   readonly error?: string;
 }
 
@@ -211,6 +252,7 @@ export async function copyWorkspaceChatState(
   const target = resolveChatStateDirectory(workspaceRoot, env, configuredStateDir);
   const copied: string[] = [];
   const skipped: string[] = [];
+  const linked: string[] = [];
   if (resolveChatStateLocation(workspaceRoot, env, configuredStateDir).source === "workspace") {
     return {
       ok: false,
@@ -238,10 +280,26 @@ export async function copyWorkspaceChatState(
     mkdirSync(target, { recursive: true, mode: 0o700 });
     for (const name of readdirSync(source)) {
       if (CHAT_STORE_NAMES.has(name)) continue;
-      copyStateEntry(path.join(source, name), path.join(target, name), "", copied, skipped);
+      copyStateEntry(
+        path.join(source, name),
+        path.join(target, name),
+        "",
+        copied,
+        skipped,
+        linked,
+        env,
+      );
     }
-    const chats = await copyChats(source, target, env);
-    return { ok: true, source, target, copied, skipped, chats };
+    const chats = await copyChats(source, target, linked, env);
+    return {
+      ok: true,
+      source,
+      target,
+      copied,
+      skipped,
+      chats,
+      ...(linked.length > 0 ? { linked } : {}),
+    };
   } catch (error) {
     return {
       ok: false,
@@ -267,6 +325,7 @@ function stateMoveLines({
   copied,
   skipped,
   chats,
+  linked,
   error,
 }: ChatStateMoveResult): string[] {
   const count = (many: number, one: string, more = `${one}s`): string =>
@@ -303,6 +362,15 @@ function stateMoveLines({
       ? [
           `${count(chats!.unreadable, "chat file")} in ${source} could not be read and ${chats!.unreadable === 1 ? "was" : "were"} not copied.`,
         ]
+      : []),
+    ...(chats?.withOutputs !== undefined
+      ? [
+          `The long tool outputs of ${count(chats.withOutputs, "chat")} were not copied: there ${chats.withOutputs === 1 ? "it shows" : "they show"} only their beginning. The whole outputs stay in ${chats.outputs}. To read them, start omega chat without the state folder.`,
+        ]
+      : []),
+    ...(linked ?? []).slice(0, 5).map((reason) => `Not copied: ${reason}.`),
+    ...((linked?.length ?? 0) > 5
+      ? [`${linked!.length - 5} more links outside this project were not copied.`]
       : []),
     ...(skipped.length > 0
       ? [`Not copied, because the folder has its own: ${skipped.join(", ")}.`]
