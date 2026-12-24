@@ -661,6 +661,30 @@ describe("after /delete --all confirm no file holds a remembered fact", () => {
     120_000,
   );
 
+  it("keeps the recorded turns of a deleted session when the list of open chats cannot be read", async () => {
+    const live = path.join(root, "home", ".omega", "live-sessions");
+    const text = await lineChat(
+      [
+        "the first pangolin",
+        () => earlierRows(),
+        () => {
+          rmSync(live, { recursive: true, force: true });
+          writeFileSync(live, "SYNTH");
+        },
+        "/delete confirm --json",
+      ],
+      new RememberModel(),
+      ["--session", "kinkajou"],
+    );
+    const answer = JSON.parse(text.split("\n").find((line) => line.startsWith('{"delete"'))!);
+    expect(answer.delete).toMatchObject({
+      ok: false,
+      turnRecordsErased: 0,
+      turnRecordsUnclear: 1,
+    });
+    expect(readFileSync(path.join(root, RUNS), "utf8")).toContain("the first pangolin");
+  }, 120_000);
+
   it("keeps the recorded turns of another project's session when the user's name looks like a key", async () => {
     const user = ["--session", "kinkajou", "--user", ["sk", "synthetic1234567890abcdef"].join("-")];
     await lineChat(["the other pangolin"], new RememberModel(), [...user, "--project", "p-other"]);

@@ -358,7 +358,7 @@ export interface TurnRecordErasure {
 /**
  * The names of the sessions of `userId` that other projects have saved, and of the chats other processes have open in this folder.
  * Two projects of one folder can each have a session of the same name, and a row of an earlier release names no project. An open chat may have no saved
- * record yet, and the list of open chats names no project and no user. Undefined when the saved sessions cannot be read. A saved
+ * record yet, and the list of open chats names no project and no user. Undefined when the saved sessions or that list cannot be read. A saved
  * session that is gone is not known here: deleted, pruned, or damaged, which the store moves to a `.corrupt-` file and does not
  * list. Its rows go with those of a deleted session of the same name. Of a chat with a `--session-store` of its own, and of one
  * started with `-p` or `--json`, which is not in the list of open chats, only a record in this store is known.
@@ -379,6 +379,8 @@ export async function otherSessionNames(options: {
   const mayBeOfUser = (name: string | undefined): boolean =>
     sessionUserMatches(name, userId) || name?.includes("[redacted") === true;
   try {
+    const open = openSessionNames(options.workspaceRoot, env);
+    if (open.unread !== undefined) return undefined;
     const saved = (await store.list()).filter(
       (record) =>
         !sessionIsOfProject(record, projectId) &&
@@ -386,19 +388,40 @@ export async function otherSessionNames(options: {
     );
     return new Set([
       ...saved.flatMap((record) => textOf(record, "chatSessionId") ?? []),
-      ...openSessionNames(options.workspaceRoot, env),
+      ...open.names,
     ]);
   } catch {
     return undefined;
   }
 }
 
-/** The names of the chats other processes have open in this folder. The list of open chats names no project and no user. */
-export function openSessionNames(workspaceRoot: string, env: NodeJS.ProcessEnv): string[] {
+/** The list of open chats, or an entry of it, that cannot be read. */
+export interface UnreadOpenChats {
+  readonly file: string;
+  readonly code: string;
+}
+
+/**
+ * The names of the chats other processes have open in this folder. The list of open chats names no project and no user. With `unread`
+ * the list is not whole, and a chat of any name may be open.
+ */
+export function openSessionNames(
+  workspaceRoot: string,
+  env: NodeJS.ProcessEnv,
+): { readonly names: string[]; readonly unread?: UnreadOpenChats } {
   const folder = realFolder(workspaceRoot);
-  return listLiveSessions({ env, prune: false })
+  let unread: UnreadOpenChats | undefined;
+  const names = listLiveSessions({
+    env,
+    prune: false,
+    // What this process itself has open its caller knows.
+    onUnread: (file, code) => {
+      if (path.basename(file) !== `${process.pid}.json`) unread ??= { file, code };
+    },
+  })
     .filter((open) => open.pid !== process.pid && realFolder(open.workspace) === folder)
     .map((open) => open.sessionId);
+  return { names, ...(unread !== undefined ? { unread } : {}) };
 }
 
 /**

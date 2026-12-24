@@ -9,6 +9,7 @@ import path from "node:path";
 import { FileMemoryStore, type AgentSpec } from "@omega/core";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryCommand, type MemoryCommandIo } from "./memory-command.js";
+import { sessionsCommand } from "./sessions-command.js";
 import {
   CHAT_SESSION_METADATA_KEY,
   CHAT_TRANSCRIPT_METADATA_KEY,
@@ -17,7 +18,7 @@ import {
 } from "./chat/session-controls.js";
 import { fileSessionHandoffStore } from "./chat/session-handoff.js";
 import { storableSessionName } from "./chat/session-name.js";
-import { registerLiveSession } from "./chat/live-sessions.js";
+import { anotherChatNotice, registerLiveSession } from "./chat/live-sessions.js";
 import { ChatSessionStoreV2 } from "./chat/session-store-v2.js";
 import { createChatShare } from "./chat/share-surface.js";
 import {
@@ -481,6 +482,84 @@ describe("omega memory erase and the records of past turns", () => {
     expect(result.last).toContain(
       "1 trajectory (records of past turns) of the erased chat sessions",
     );
+  });
+
+  it.each(["the folder", "an entry"])(
+    "keeps older turns when the list of open chats cannot be read (%s), names it, exit 3",
+    async (what) => {
+      const live = path.join(home, "live-sessions");
+      // A file in place of the folder, or an entry of a running process that is no entry: neither says which chats are open.
+      const file = what === "the folder" ? live : path.join(live, `${process.ppid}.json`);
+      if (what !== "the folder") await mkdir(live);
+      await writeFile(file, "SYNTH");
+      const code = what === "the folder" ? "ENOTDIR" : "INVALID";
+      await session("s1", undefined, "a");
+      await turn("no project", "s1");
+      await turn("of a", "s1", undefined, { project: "a" });
+      const args = ["--workspace-id", "a", "--blocks", "--transcripts"];
+      const words = `1 trajectory (records of past turns), which may be an open chat's: the list of open chats in ${file} cannot be read (${code})`;
+      const preview = await erase(...args, "--dry-run");
+      expect([preview.code, preview.stdout]).toEqual([
+        0,
+        expect.stringContaining(`  not in the erase: ${words}\n`),
+      ]);
+      const result = await erase(...args);
+      expect([result.code, await left()]).toEqual([3, ["no project"]]);
+      expect(result.stdout).toContain(`  not erased: ${words}\n`);
+      expect(result.last).toContain(
+        "1 trajectory (records of past turns) of the erased chat sessions",
+      );
+    },
+  );
+
+  it("keeps older turns for an open chat that cannot be read also after the open chats were listed and a chat was started", async () => {
+    const live = path.join(home, "live-sessions");
+    await mkdir(live);
+    await writeFile(path.join(live, `${process.ppid}.json`), "SYNTH");
+    await session("s1", undefined, "a");
+    await turn("no project", "s1");
+    const quiet = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+    try {
+      expect(await sessionsCommand(["live"])).toBe(0);
+    } finally {
+      quiet.mockRestore();
+    }
+    expect(anotherChatNotice(folder)).toBeUndefined(); // each chat asks this when it starts
+    const result = await erase("--workspace-id", "a", "--blocks", "--transcripts");
+    expect([result.code, await left()]).toEqual([3, ["no project"]]);
+  });
+
+  it("an entry of its own process that cannot be read is no other chat's", async () => {
+    const live = path.join(home, "live-sessions");
+    await mkdir(live);
+    await writeFile(path.join(live, `${process.pid}.json`), "SYNTH");
+    await session("s1", undefined, "a");
+    await turn("no project", "s1");
+    const result = await erase("--workspace-id", "a", "--blocks", "--transcripts");
+    expect([result.code, await left()]).toEqual([0, []]);
+  });
+
+  it("--json names a list of open chats that cannot be read, when a turn stays for it", async () => {
+    const live = path.join(home, "live-sessions");
+    await writeFile(live, "SYNTH");
+    for (const name of ["s1", "s2"]) await session(name, undefined, "a");
+    await turn("no project", "s1");
+    await turn("of a", "s2", undefined, { project: "a" });
+    const args = ["--blocks", "--transcripts", "--json"];
+    const kept = await erase(...args, "--sessions", "s1");
+    expect([kept.code, JSON.parse(kept.stdout)]).toEqual([
+      3,
+      expect.objectContaining({
+        openChatsUnread: { file: live, code: "ENOTDIR", trajectories: 1 },
+      }),
+    ]);
+    // The turn of s2 names its project, so nothing stays and the list does not matter.
+    const gone = await erase(...args, "--sessions", "s2");
+    expect([gone.code, JSON.parse(gone.stdout).openChatsUnread, await left()]).toEqual([
+      0,
+      undefined,
+      ["no project"],
+    ]);
   });
 
   it("counts the turns of a session whose project name an earlier version saved masked", async () => {

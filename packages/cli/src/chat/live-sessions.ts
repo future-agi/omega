@@ -299,33 +299,44 @@ export function processIsAlive(pid: number): boolean {
 
 /**
  * The running chat sessions on this machine, newest first. Entries whose process is gone are removed
- * (unless `prune` is false) and never listed.
+ * (unless `prune` is false) and never listed. The file name tells the process. One that cannot be read, or that names another
+ * process, stays while its process runs: it is the only sign of that chat, which may not write it again for long.
  */
 export function listLiveSessions(options: {
   readonly env?: NodeJS.ProcessEnv;
   readonly isAlive?: (pid: number) => boolean;
   readonly prune?: boolean;
+  /** Told of the folder, and of the entry of each running process, that is there and cannot be read: a chat may be open that is not listed. */
+  readonly onUnread?: (file: string, code: string) => void;
 } = {}): LiveSessionEntry[] {
   const dir = liveSessionsDir(options.env ?? process.env);
   const isAlive = options.isAlive ?? processIsAlive;
   let names: string[];
   try {
     names = readdirSync(dir);
-  } catch {
+  } catch (error) {
+    const code = systemCode(error);
+    if (code !== "ENOENT") options.onUnread?.(dir, code);
     return [];
   }
   const out: LiveSessionEntry[] = [];
   for (const name of names) {
     if (!/^\d+\.json$/.test(name)) continue;
     const file = path.join(dir, name);
-    const entry = readEntry(file);
-    if (entry === undefined || !isAlive(entry.pid)) {
+    const pid = Number.parseInt(name, 10);
+    if (!isAlive(pid)) {
       if (options.prune !== false) {
         try { rmSync(file, { force: true }); } catch { /* another reader removed it */ }
       }
       continue;
     }
-    out.push(entry);
+    const entry = readEntry(file);
+    if (entry?.pid === pid) {
+      out.push(entry);
+    } else if (options.onUnread !== undefined) {
+      const code = whyUnread(file);
+      if (code !== undefined) options.onUnread(file, code);
+    }
   }
   return out.sort((left, right) => right.startedAt.localeCompare(left.startedAt));
 }
@@ -459,6 +470,21 @@ function processStartTime(pid: number): number | undefined {
     }
   } catch { /* the process has just gone, or its details cannot be read */ }
   return undefined;
+}
+
+function systemCode(error: unknown): string {
+  return (error as NodeJS.ErrnoException | undefined)?.code ?? "UNKNOWN";
+}
+
+/** Why {@link readEntry} gave nothing: `INVALID` for a file that is no entry. Undefined when the file is gone by now, because that chat closed. */
+function whyUnread(file: string): string | undefined {
+  try {
+    readFileSync(file);
+    return "INVALID";
+  } catch (error) {
+    const code = systemCode(error);
+    return code === "ENOENT" ? undefined : code;
+  }
 }
 
 function readEntry(file: string): LiveSessionEntry | undefined {
