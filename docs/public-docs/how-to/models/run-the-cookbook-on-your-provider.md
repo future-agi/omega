@@ -132,8 +132,8 @@ Only the key variable changes:
 | Google Gemini | `google:gemini-3.5-flash` | `GEMINI_API_KEY` (not `GOOGLE_API_KEY`) |
 | Groq | `groq:openai/gpt-oss-120b` | `GROQ_API_KEY` |
 | OpenRouter | `openrouter:qwen/qwen3-coder` | `OPENROUTER_API_KEY` |
-| xAI | `xai:grok-4` | `XAI_API_KEY` |
-| DeepSeek | `deepseek:deepseek-chat` | `DEEPSEEK_API_KEY` |
+| xAI | `xai:grok-4.3` | `XAI_API_KEY` |
+| DeepSeek | `deepseek:deepseek-flash` | `DEEPSEEK_API_KEY` |
 | Mistral | `mistral:mistral-large-latest` | `MISTRAL_API_KEY` |
 
 Azure OpenAI, Cohere and models.dev vendors work too: [`describeModelRoute`](../../reference/core/testing.md#describemodelroute) names their variables.
@@ -368,7 +368,7 @@ GROQ_API_KEY=... ANTHROPIC_API_KEY=... OPENAI_API_KEY=... \
 
 <details><summary>Source</summary>
 
-The local server provider: `packages/core/src/testing/live-model.ts:144-151`. The Vertex AI provider, thinking off: `packages/core/src/testing/live-model.ts:217-256`. `--live` without `OMEGA_LIVE_MODEL` requires `OMEGA_VERTEX_CREDS`: `examples/cookbook/run-all.mjs:54-58`. The `google:` route and its key variable: `packages/core/src/models.ts:6947`. A handoff is routed unless `maxHandoffs` is 0: `packages/core/src/framework.ts:1940-1945`. Recall searches the run's `userId` as the owner: `packages/core/src/contexts.ts:250`. A tool policy can require approval on every call: `packages/core/src/runtime.ts:11742-11745`, and `approveTool` answers it: `packages/core/src/runtime.ts:10963-10968`.
+The local server provider: `packages/core/src/testing/live-model.ts:144-151`. The Vertex AI provider, thinking off: `packages/core/src/testing/live-model.ts:217-256`. `--live` without `OMEGA_LIVE_MODEL` requires `OMEGA_VERTEX_CREDS`: `examples/cookbook/run-all.mjs:54-58`. The `google:` route and its key variable: `packages/core/src/models.ts:6947`. A handoff is routed unless `maxHandoffs` is 0: `packages/core/src/framework.ts:1940-1945`. Recall searches the run's `userId` as the owner: `packages/core/src/contexts.ts:250`. A tool policy can require approval on every call: `packages/core/src/runtime.ts:11744-11747`, and `approveTool` answers it: `packages/core/src/runtime.ts:10965-10970`.
 
 </details>
 

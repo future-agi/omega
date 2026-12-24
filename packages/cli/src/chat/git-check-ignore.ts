@@ -50,6 +50,8 @@ export async function gitCheckIgnoredPaths(
         const ignored = new Set(out.split("\0").filter((p) => p.length > 0));
         finish(ignored);
       });
+      // Outside a git repository git ends without reading its input. Its exit code is the answer.
+      child.stdin?.on("error", () => undefined);
       child.stdin?.end(`${relPaths.join("\0")}\0`);
     } catch {
       finish(new Set());

@@ -157,6 +157,8 @@ How a row reads its page:
 | `DeepSeek-V2-Lite`, `DeepSeek-V2-Lite-Chat` | 32,000: "Context Length" 32k | [DeepSeek-V2-Lite](https://huggingface.co/deepseek-ai/DeepSeek-V2-Lite) |
 | `claude-fable-5-1`, `anthropic.claude-fable-5-1` | 1,000,000: "Context window 1M tokens" | [Claude models overview](https://platform.claude.com/docs/en/models/overview), which gives the Bedrock id |
 | `claude-fable-5`, `anthropic.claude-fable-5` | 1,000,000: "Context window 1M tokens" | [Claude Fable 5](https://platform.claude.com/docs/en/models/fable-5/overview), which gives the Bedrock id |
+| `sarvam-105b` | 128,000: "128K tokens" | [Sarvam chat completion](https://docs.sarvam.ai/api-reference-docs/chat-completion/overview) |
+| `sarvam-105b-conversations` | 32,000: "32K tokens" | [Sarvam chat completion](https://docs.sarvam.ai/api-reference-docs/chat-completion/overview) |
 
 An OpenAI entry also matches its models' ids with a snapshot date, such as GPT-5 pro's 2025-10-06. The first DeepSeek Coder entry matches an id with `deepseek-coder-` or `deepseek-coder:` before one of its four sizes, such as `ollama:deepseek-coder:6.7b`. The DeepSeek LLM entry does the same with `deepseek-llm` and its 7b and 67b sizes. Any other id its family leaves out, such as an earlier snapshot a page does not give, takes the default.
 
@@ -181,8 +183,8 @@ export async function main() {
   const families = [
     "anthropic:claude-sonnet-4-6",
     "openai:gpt-4o-mini",
-    "xai:grok-4",
-    "deepseek:deepseek-chat"
+    "xai:grok-4.3",
+    "deepseek:deepseek-flash"
   ].map((spec) => modelContextWindow(spec)); // (4)
   return { fromModel: fromModel.window, capped: capped.window, unknown: unknown.window, families };
 }
@@ -192,11 +194,11 @@ export async function main() {
 1. From the catalog: `{ tokens: 1048576, source: "catalog" }`.
 2. `windowMax` wins: `{ tokens: 100000, source: "option" }`.
 3. A model Omega does not know: `{ tokens: 180000, source: "default" }`.
-4. The lookup on its own, each from its family: 200,000, 128,000, 131,072 and 65,536 tokens.
+4. The lookup on its own, each from its family: 200,000, 128,000, 131,072 and 1,000,000 tokens.
 
 <details><summary>Source</summary>
 
-The lookup, the table of models and families with the vendor pages behind it, and the default are in `packages/core/src/model-context-window.ts:38-236`. The manager's `model` option is declared in `packages/core/src/runtime-context-manager.ts:147-156`, its constructor resolves the window (`packages/core/src/runtime-context-manager.ts:834-837`) and `window` returns it (`packages/core/src/runtime-context-manager.ts:863-872`). The catalog's entries are listed in `packages/core/src/model-registry/builtin-models.ts:140-147` and `packages/core/src/model-registry/builtin-models.ts:148-188`: GPT-5.5 and the GPT-5.6 and GPT-6 entries take the limits in `packages/core/src/model-registry/builtin-models.ts:64-68`, GPT-5 declares its own (`packages/core/src/model-registry/builtin-models.ts:160-164`), and GPT-5.4 with its mini, nano and pro, and GPT-5.5 pro, are built with none (`packages/core/src/model-registry/builtin-models.ts:101-134`). The native Vertex Gemini provider declares the catalog's limits (`packages/core/src/vertex-gemini-stream.ts:252-255`, `packages/core/src/vertex-gemini-stream.ts:886-888`).
+The lookup, the table of models and families with the vendor pages behind it, and the default are in `packages/core/src/model-context-window.ts:38-239`. The manager's `model` option is declared in `packages/core/src/runtime-context-manager.ts:147-156`, its constructor resolves the window (`packages/core/src/runtime-context-manager.ts:834-837`) and `window` returns it (`packages/core/src/runtime-context-manager.ts:863-872`). The catalog's entries are listed in `packages/core/src/model-registry/builtin-models.ts:140-147` and `packages/core/src/model-registry/builtin-models.ts:148-188`: GPT-5.5 and the GPT-5.6 and GPT-6 entries take the limits in `packages/core/src/model-registry/builtin-models.ts:64-68`, GPT-5 declares its own (`packages/core/src/model-registry/builtin-models.ts:160-164`), and GPT-5.4 with its mini, nano and pro, and GPT-5.5 pro, are built with none (`packages/core/src/model-registry/builtin-models.ts:101-134`). The native Vertex Gemini provider declares the catalog's limits (`packages/core/src/vertex-gemini-stream.ts:252-255`, `packages/core/src/vertex-gemini-stream.ts:886-888`).
 
 </details>
 
@@ -493,7 +495,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The input is declared in `packages/core/src/runtime-context-manager.ts:357-417`. `reviewTurn` checks the signal (`packages/core/src/runtime-context-manager.ts:1114-1115`, `packages/core/src/runtime-context-manager.ts:1193-1195`, `packages/core/src/runtime-context-manager.ts:1352-1359`), sums the size (`packages/core/src/runtime-context-manager.ts:1131`), builds the judge's input from `anchor`, `messages`, `lastAction` and `lastOutcome` (`packages/core/src/runtime-context-manager.ts:1145-1194`, `packages/core/src/metacognition-payload.ts:118-137`), computes the estimate and the decision (`packages/core/src/runtime-context-manager.ts:1198-1229`), and reinforces `usedMemoryIds` (`packages/core/src/runtime-context-manager.ts:1272-1274`, `packages/core/src/context-effect-executor.ts:236-258`). Consolidation passes the episodes (`packages/core/src/runtime-context-manager.ts:1298-1302`), and a fresh start records the sandbox and reseeds (`packages/core/src/runtime-context-manager.ts:1304-1333`, `packages/core/src/runtime-context-manager.ts:695-713`). A compaction partitions `messages`, summarises for the goal and lists the pointers (`packages/core/src/runtime-context-manager.ts:1396-1450`). The rules, and the stuck rule's need for a key, are in `packages/core/src/context-manager-monitor.ts:424-525`, and the mean in `packages/core/src/context-manager-monitor.ts:265-293`. The runtime's call is at `packages/core/src/runtime.ts:9224-9248`.
+The input is declared in `packages/core/src/runtime-context-manager.ts:357-417`. `reviewTurn` checks the signal (`packages/core/src/runtime-context-manager.ts:1114-1115`, `packages/core/src/runtime-context-manager.ts:1193-1195`, `packages/core/src/runtime-context-manager.ts:1352-1359`), sums the size (`packages/core/src/runtime-context-manager.ts:1131`), builds the judge's input from `anchor`, `messages`, `lastAction` and `lastOutcome` (`packages/core/src/runtime-context-manager.ts:1145-1194`, `packages/core/src/metacognition-payload.ts:118-137`), computes the estimate and the decision (`packages/core/src/runtime-context-manager.ts:1198-1229`), and reinforces `usedMemoryIds` (`packages/core/src/runtime-context-manager.ts:1272-1274`, `packages/core/src/context-effect-executor.ts:236-258`). Consolidation passes the episodes (`packages/core/src/runtime-context-manager.ts:1298-1302`), and a fresh start records the sandbox and reseeds (`packages/core/src/runtime-context-manager.ts:1304-1333`, `packages/core/src/runtime-context-manager.ts:695-713`). A compaction partitions `messages`, summarises for the goal and lists the pointers (`packages/core/src/runtime-context-manager.ts:1396-1450`). The rules, and the stuck rule's need for a key, are in `packages/core/src/context-manager-monitor.ts:424-525`, and the mean in `packages/core/src/context-manager-monitor.ts:265-293`. The runtime's call is at `packages/core/src/runtime.ts:9226-9250`.
 
 </details>
 
@@ -548,7 +550,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The input is declared in `packages/core/src/context-admission.ts:175-184`. `admit` defaults the key to the tool name, counts the reference, and decides the mode (`packages/core/src/context-admission.ts:1413-1502`); the stored body keeps `turn` (`packages/core/src/context-admission.ts:1486`). `admissionKey` is at `packages/core/src/context-admission.ts:1350-1354`, and the runtime passes it (`packages/core/src/runtime.ts:8578`).
+The input is declared in `packages/core/src/context-admission.ts:175-184`. `admit` defaults the key to the tool name, counts the reference, and decides the mode (`packages/core/src/context-admission.ts:1413-1502`); the stored body keeps `turn` (`packages/core/src/context-admission.ts:1486`). `admissionKey` is at `packages/core/src/context-admission.ts:1350-1354`, and the runtime passes it (`packages/core/src/runtime.ts:8580`).
 
 </details>
 
@@ -854,7 +856,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The runtime captures a record per run unless `contextCapture` is `"off"` (`packages/core/src/runtime.ts:9813-9834`), with `"summary"` and a new in-memory registry as defaults (`packages/core/src/runtime.ts:2259-2260`). A record holds the pack's version and summary, and the rendered text only in `"rendered"` mode (`packages/core/src/contexts.ts:1984-2026`). The comparison's checks and defaults are in `compareContextVersionRepair` (`packages/core/src/contexts.ts:2066-2238`).
+The runtime captures a record per run unless `contextCapture` is `"off"` (`packages/core/src/runtime.ts:9815-9836`), with `"summary"` and a new in-memory registry as defaults (`packages/core/src/runtime.ts:2259-2260`). A record holds the pack's version and summary, and the rendered text only in `"rendered"` mode (`packages/core/src/contexts.ts:1984-2026`). The comparison's checks and defaults are in `compareContextVersionRepair` (`packages/core/src/contexts.ts:2066-2238`).
 
 </details>
 
