@@ -50,6 +50,8 @@ async function run(
     /** The call id of every reply, as a server that numbers them from 0 each time sends it. */
     readonly callId?: string;
     readonly answer?: string;
+    /** The task of each batch, when it is not the usual one. */
+    readonly tasks?: readonly (string | undefined)[];
     readonly tool?: ReturnType<typeof createDelegateSocietyTool>;
     readonly failing?: (subtaskId: string, batch: number) => boolean;
   } = {},
@@ -98,7 +100,7 @@ async function run(
                     id: over.callId ?? `call_${turns}`,
                     name: "delegate_to_society",
                     arguments: {
-                      task: "write a comparison of the topics",
+                      task: over.tasks?.[turns - 1] ?? "write a comparison of the topics",
                       ...(batch === "task only" ? {} : { children: [...batch] }),
                     },
                   },
@@ -150,7 +152,7 @@ describe("helpers refused because their task includes writing", () => {
     // What the lead really reads, after the runtime's screening of tool results.
     expect(out.seen[0]).toContain(
       "5 helpers were not started: a, b, c, d, e. Their tasks include writing a file, and only the lead may write (mutation_requires_root). " +
-        "Send them again once with delegate_to_society, under the same ids and with no others: ask each helper only for the text, then write the files yourself.",
+        "Send them again once with delegate_to_society, under the same ids, with the same role and scope and with no others: ask each helper only for the text, then write the files yourself.",
     );
     expect(out.seen[0]).not.toMatch(/MemberWriteRefusedError|executor-error/);
     for (const member of out.results[0]!["completedMemberResults"] as JsonObject[]) {
@@ -251,7 +253,7 @@ describe("helpers refused because their task includes writing", () => {
       ok: false,
       admission: { decision: "rejected", reason: "delegation-limit" },
     });
-    expect(String(out.results[1]!["message"])).toContain("under the same ids: a, b, c.");
+    expect(String(out.results[1]!["message"])).toContain("under the same ids, with the same role and scope: a, b, c.");
     expect(out.notice).toContain(
       "0 of 3 delegated member criteria were machine-verified and 3 were NOT",
     );
@@ -266,6 +268,58 @@ describe("helpers refused because their task includes writing", () => {
     const all = await run([write("a", "b"), text("x", "y"), text("a", "b")]);
     expect(all.helpers).toBe("a,b,x,y");
     expect(all.content).toBe("The comparison is done.");
+  });
+  const licences = (...ids: string[]) =>
+    ids.map((id) => ({
+      ...child(id, "Check the licences"),
+      role: "review",
+      scope: [`licences-${id}`],
+    }));
+  const unnamed = [
+    ["another role and scope", licences("a", "b")],
+    ["another role", text("a", "b").map((one) => ({ ...one, role: "review" }))],
+    ["another scope", text("a", "b").map((one) => ({ ...one, scope: ["docs"] }))],
+    ["one more scope", text("a", "b").map((one) => ({ ...one, scope: ["topic-a", "docs"] }))],
+  ] as const;
+  it.each(unnamed)("the same ids with %s are other helpers: the refused ones stay named", async (_label, other) => {
+    for (const task of [undefined, "check the licences"]) {
+      const out = await run([write("a", "b"), other], { tasks: [undefined, task] });
+      expect(out.helpers).toBe("a,b");
+      expect(out.results[1]).toMatchObject({ ok: true });
+      expect(out.results[1]).not.toHaveProperty("resendOf");
+      expect(out.content).toMatch(/^_Note: these parts were not finished: .*`a\.md`.*`b\.md`/);
+      expect(out.notice).toContain("did NOT succeed");
+      // The refused ones may still come once.
+      const all = await run([write("a", "b"), other, text("a", "b")], { tasks: [undefined, task] });
+      expect(all.results[2]).toMatchObject({ ok: true, resendOf: expect.any(String) });
+      expect(all.content).toBe("The comparison is done.");
+    }
+  });
+  it("one refused helper stays named when its id comes back for other work", async () => {
+    const out = await run([[...write("a"), ...text("b")], [...licences("a"), ...licences("c")]]);
+    expect(out.results[1]).toMatchObject({ ok: true });
+    expect(out.results[1]).not.toHaveProperty("resendOf");
+    expect(out.content).toContain("`a.md`");
+    // Alone it is left to the lead: only a refused helper may come alone.
+    const lone = await run([[...write("a"), ...text("b")], licences("a")]);
+    expect(lone.ran).toBe(1);
+    expect(lone.results[1]).toMatchObject({ admission: { decision: "single" } });
+    expect(lone.results[1]).not.toHaveProperty("resendOf");
+    expect(lone.content).toContain("`a.md`");
+  });
+  it("are known by id, role and scope: the goal and the criterion may change, and the order of the scope", async () => {
+    const wide = (goal: string, scope: string[], notes: string) =>
+      ["a", "b"].map((id) => ({
+        ...child(id, goal),
+        scope,
+        successCriterion: `tool output contains exactly "${notes}"`,
+      }));
+    const out = await run([
+      wide("Write the file", ["docs", "src"], "file"),
+      wide("Return a summary", [" src ", "docs"], "notes"),
+    ]);
+    expect(out.results[1]).toMatchObject({ ok: true, resendOf: expect.any(String) });
+    expect(out.content).toBe("The comparison is done.");
   });
   it("the same hand-off as a whole does not run again for one refused helper", async () => {
     const first = [...write("a"), ...text("b")];
@@ -320,14 +374,14 @@ describe("helpers refused because their task includes writing", () => {
   it("read in the rejection which helpers may come: all refused ones and no others", async () => {
     const two = await run([write("a", "b"), text("a", "b", "n")]);
     expect(two.results[1]!["message"]).toContain(
-      "Only its helpers that were not started may be sent again, all of them, with no others and under the same ids: a, b.",
+      "Only its helpers that were not started may be sent again, all of them, with no others, under the same ids, with the same role and scope: a, b.",
     );
     const one = await run([[...write("a"), ...text("b")], text("a", "n"), text("a")]);
     expect(one.seen[0]).toContain(
-      "Send it again once with delegate_to_society, under the same id and with no others: ask it only for the text, then write the file yourself.",
+      "Send it again once with delegate_to_society, under the same id, with the same role and scope and with no others: ask it only for the text, then write the file yourself.",
     );
     expect(one.results[1]!["message"]).toContain(
-      "Only its helper that was not started may be sent again, with no others and under the same id: a.",
+      "Only its helper that was not started may be sent again, with no others, under the same id, with the same role and scope: a.",
     );
     expect(one.results[2]).toMatchObject({ ok: true, completedMemberCount: 1 });
     expect(one.helpers).toBe("a,b");

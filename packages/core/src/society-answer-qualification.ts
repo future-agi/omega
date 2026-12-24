@@ -59,7 +59,7 @@
  * ## Helpers that were refused before they started, and sent again
  *
  * A host that lets only the lead write files refuses a helper whose task includes writing. It did nothing, and the
- * lead may send it again once, under the same id (delegate-society-tool.ts). The first result carries a `resendId`
+ * lead may send it again once, with the same id, role and scope (delegate-society-tool.ts). The first result carries a `resendId`
  * minted for it, the second names it in `resendOf`, and then the refused helpers are judged by their second run:
  * their receipts and the failure the first result declared for them are left out here. A result never carries both,
  * so none excuses itself. A first delegation that was not sent again, or in which anything else failed, counts in full.

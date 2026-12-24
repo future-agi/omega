@@ -666,7 +666,7 @@ export function createDelegateSocietyTool(
       if (requiredAdmission || (admission === "proposals" && input.children !== undefined)) {
         const proposedChildren = Array.isArray(input.children) ? input.children.length : 0;
         const refused = refusedHelpersIn(refusals, input.children, toolContext?.runId, task);
-        if (refused !== undefined && (refused.resent || !holdsExactly(input.children, refused.childIds))) {
+        if (refused !== undefined && (refused.resent || !holdsExactly(input.children, refused.helpers))) {
           return fanOutControlToRoot({
             decision: "rejected",
             reason: "delegation-limit",
@@ -1059,6 +1059,7 @@ export function createDelegateSocietyTool(
             leadRunId: toolContext?.runId,
             task,
             childIds: refusedIds,
+            helpers: refusedIds.flatMap((id) => helperKey(admittedFanOut?.children.find((child) => child.id === id)) ?? []),
             works: new Map(refusedIds.flatMap((id) => {
               const work = works.get(laneIn(rootResult, id));
               return work === undefined ? [] : [[id, work] as const];
@@ -2177,7 +2178,7 @@ function writeRefusalNote(refusedIds: readonly string[], mayResend: boolean): st
   return `${refusedIds.length} helper${one ? " was" : "s were"} not started: ${refusedIds.join(", ")}. ` +
     `${one ? "Its task includes" : "Their tasks include"} writing a file, and only the lead may write (${MEMBER_WRITE_REFUSAL_REASON}). ` +
     (mayResend
-      ? `Send ${one ? "it" : "them"} again once with ${DELEGATE_SOCIETY_TOOL_NAME}, under the same id${one ? "" : "s"} and with no others: ` +
+      ? `Send ${one ? "it" : "them"} again once with ${DELEGATE_SOCIETY_TOOL_NAME}, under the same id${one ? "" : "s"}, with the same role and scope and with no others: ` +
         `ask ${one ? "it" : "each helper"} only for the text, then write the file${one ? "" : "s"} yourself. `
       : "Do this part of the work yourself. ");
 }
@@ -2188,6 +2189,8 @@ interface RefusedHelpers {
   readonly leadRunId: string | undefined;
   readonly task: string;
   readonly childIds: readonly string[];
+  /** Which helper each one is ({@link helperKey}), in the order of `childIds`. */
+  readonly helpers: readonly string[];
   /** The key of each one's work in that delegation, by its id. */
   readonly works: ReadonlyMap<string, string>;
   resent: boolean;
@@ -2203,10 +2206,10 @@ function refusedHelpersIn(
   leadRunId: string | undefined,
   task: string,
 ): RefusedHelpers | undefined {
-  const proposed = proposedIds(rawChildren);
-  const among = refusals.filter((entry) => entry.leadRunId === leadRunId && entry.childIds.some((id) => proposed.has(id)));
+  const proposed = proposedHelpers(rawChildren);
+  const among = refusals.filter((entry) => entry.leadRunId === leadRunId && entry.helpers.some((helper) => proposed.has(helper)));
   return among.filter((entry) => entry.task === task).at(-1) ??
-    among.filter((entry) => !entry.resent && holdsExactly(rawChildren, entry.childIds)).at(-1);
+    among.filter((entry) => !entry.resent && holdsExactly(rawChildren, entry.helpers)).at(-1);
 }
 
 /** What the lead reads when it sends refused helpers a third time. */
@@ -2219,20 +2222,32 @@ function resentRule(ids: readonly string[]): string {
 /** Which helpers a second delegation may hold: the refused ones and no others. */
 function resendRule(ids: readonly string[]): string {
   return ids.length === 1
-    ? `Only its helper that was not started may be sent again, with no others and under the same id: ${ids[0]!}.`
-    : `Only its helpers that were not started may be sent again, all of them, with no others and under the same ids: ${ids.join(", ")}.`;
+    ? `Only its helper that was not started may be sent again, with no others, under the same id, with the same role and scope: ${ids[0]!}.`
+    : `Only its helpers that were not started may be sent again, all of them, with no others, under the same ids, with the same role and scope: ${ids.join(", ")}.`;
 }
 
-/** Whether the proposed children are the helpers with these ids, each once, and no others. */
-function holdsExactly(rawChildren: unknown, ids: readonly string[]): boolean {
-  if (!Array.isArray(rawChildren) || rawChildren.length !== ids.length) return false;
-  const proposed = proposedIds(rawChildren);
-  return ids.every((id) => proposed.has(id));
+/** Whether the proposed children are these helpers, each once, and no others. */
+function holdsExactly(rawChildren: unknown, helpers: readonly string[]): boolean {
+  if (!Array.isArray(rawChildren) || rawChildren.length !== helpers.length) return false;
+  const proposed = proposedHelpers(rawChildren);
+  return helpers.every((helper) => proposed.has(helper));
 }
 
-function proposedIds(rawChildren: unknown): ReadonlySet<string | undefined> {
-  return new Set((Array.isArray(rawChildren) ? rawChildren : []).map((child: unknown) =>
-    boundedTrimmedString((child as { readonly id?: unknown } | null)?.id, DELEGATE_SOCIETY_MAX_CHILD_ID_CHARS)));
+function proposedHelpers(rawChildren: unknown): ReadonlySet<string | undefined> {
+  return new Set((Array.isArray(rawChildren) ? rawChildren : []).map(helperKey));
+}
+/**
+ * Which helper a child is: its id, role and scope, the scope in any order. A lead uses an id like "a" again for other
+ * work, so the id alone does not say it. The goal and the criterion are left out: a helper that is sent again gets new ones.
+ */
+function helperKey(child: unknown): string | undefined {
+  if (typeof child !== "object" || child === null) return undefined;
+  const own = child as Record<string, JsonValue>;
+  const id = boundedTrimmedString(ownField(own, "id"), DELEGATE_SOCIETY_MAX_CHILD_ID_CHARS);
+  const role = ownField(own, "role");
+  const scope = boundedStringArray(ownField(own, "scope"), DELEGATE_SOCIETY_MAX_SCOPE_PARTS, DELEGATE_SOCIETY_MAX_SCOPE_PART_CHARS, false);
+  if (id === undefined || typeof role !== "string" || scope === undefined) return undefined;
+  return JSON.stringify([id, role, ...[...new Set(scope)].sort()]);
 }
 
 /** The helpers of these member results, each once, in the order they ran. */
