@@ -10920,8 +10920,8 @@ describe("chatCommand (X7 /init + command palette)", () => {
     // A script's stdout stays as it was: what the exit stops is told on stderr.
     expect(beside.text()).toContain("background lane still running: bg-1");
     expect(beside.text()).toContain("resume: /resume-task bg-1");
-    expect(beside.text()).toContain("each lane stays saved and resumes as stale in the next session");
-    expect(beside.text()).not.toContain("cannot be resumed");
+    expect(beside.text()).toContain("Open this chat again to go on with /resume-task <id>.");
+    expect(beside.text()).not.toContain("cannot go on");
     expect(out.text()).not.toContain("still running");
     // The durable task record was NOT cancelled on exit: it stays resumable-as-stale next session
     // (the runtime-level detach test proves the lane's transport is aborted at this point).

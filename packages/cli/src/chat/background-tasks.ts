@@ -450,12 +450,12 @@ export function formatBackgroundStarted(
 
 /**
  * Make process-exit behavior explicit before a live lane is detached. Running lanes cannot survive
- * this process yet. In line mode the durable record remains resumable (`resumable`) and the next session gets a
- * concrete command; the full-screen chat cancels its lanes when it ends, so there the work can only be started again.
+ * this process yet. The durable record remains, and the next session gets a
+ * concrete command. `canResume` says for which lanes that is so: a script lane, for example, cannot be resumed.
  */
 export function formatBackgroundExitNotice(
   tasks: readonly Pick<ChatBackgroundTask, "id" | "target" | "task" | "status">[],
-  json: boolean, resumable = true
+  json: boolean, canResume: (id: string) => boolean
 ): string {
   const running = tasks.filter((task) => task.status === "running");
   if (running.length === 0) return "";
@@ -464,16 +464,18 @@ export function formatBackgroundExitNotice(
       backgroundExit: {
         protocol: BACKGROUND_LANE_PROTOCOL,
         action: "detach",
-        resumable,
-        tasks: running.map((task) => ({ id: task.id, agent: task.target, task: task.task, ...(resumable ? { resume: `/resume-task ${task.id}` } : {}) }))
+        resumable: running.every((task) => canResume(task.id)),
+        tasks: running.map((task) => ({ id: task.id, agent: task.target, task: task.task, ...(canResume(task.id) ? { resume: `/resume-task ${task.id}` } : {}) }))
       }
     })}\n`;
   }
   return [
     "",
     `  background ${running.length === 1 ? "lane" : "lanes"} still running: ${running.map((task) => task.id).join(", ")}`,
-    resumable ? "  Exiting stops the live work; each lane stays saved and resumes as stale in the next session." : "  Exiting stops this work, and it cannot be resumed. Start it again in the next session, for example with /background.",
-    ...running.map((task) => `    ${task.id} · ${truncateOneLine(task.task, 120)}${resumable ? ` · resume: /resume-task ${task.id}` : ""}`),
+    "  Exiting stops the live work." +
+      (running.some((task) => canResume(task.id)) ? " Open this chat again to go on with /resume-task <id>." : "") +
+      (running.every((task) => canResume(task.id)) ? "" : ` ${running.filter((task) => !canResume(task.id)).map((task) => task.id).join(", ")} cannot go on there: start that work again, for example with /background.`),
+    ...running.map((task) => `    ${task.id} · ${truncateOneLine(task.task, 120)}${canResume(task.id) ? ` · resume: /resume-task ${task.id}` : ""}`),
     ""
   ].join("\n");
 }

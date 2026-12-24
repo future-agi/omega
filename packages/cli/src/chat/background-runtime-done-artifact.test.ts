@@ -742,6 +742,7 @@ exec '${real}' "$@"
     const { runtime, release, lane, startAgain } = await coderLaneSummarizing(ignoring);
     const { path: checkout } = lane.worktree!;
     writeFileSync(path.join(checkout, "run.log"), "log\n"); // git shows no change
+    expect(runtime.canResumeInNextChat("bg-1")).toBe(true);
     const said = await stderrOf(async () => {
       runtime.detachForExit();
       await (chat === "line" ? runtime.reportKeptWork() : runtime.shutdown());
@@ -756,6 +757,23 @@ exec '${real}' "$@"
     await Promise.allSettled(next.tasks.map((task) => task.promise));
     expect(next.tasks[0]).toMatchObject({ status: "done", worktree: { path: checkout } });
     expect(readFileSync(path.join(checkout, "run.log"), "utf8")).toBe("log\n");
+  });
+
+  it("no lane is said to be resumable that /resume-task refuses", async () => {
+    const { runtime, lane, release } = await coderLaneSummarizing(ignoring);
+    const can = (): boolean => runtime.canResumeInNextChat("bg-1");
+    const { target } = lane;
+    expect(can()).toBe(true);
+    expect(runtime.canResumeInNextChat("bg-2")).toBe(false);
+    lane.target = "an agent that is gone";
+    expect(can()).toBe(false);
+    lane.target = target;
+    lane.scriptLane = { runId: "osr-1" } as unknown as NonNullable<typeof lane.scriptLane>;
+    expect(can()).toBe(false);
+    delete lane.scriptLane;
+    release();
+    await Promise.allSettled(runtime.tasks.map((task) => task.promise));
+    expect(can()).toBe(false); // finished
   });
 
   it("a checkout that lost files since its patch was taken goes, and the patch that has them is still the one named", async () => {

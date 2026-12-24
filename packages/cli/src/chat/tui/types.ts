@@ -762,6 +762,8 @@ export interface ChatTuiController {
   addressee?(): string | undefined;
   /** List running processes/tasks for the `/processes` manager (Phase U). */
   listProcesses?(): readonly RunningProcess[];
+  /** Whether `/resume-task` can go on with this running background task when the chat is opened again. */
+  canResumeInNextChat?(id: string): boolean;
   /** Roots of live background worktrees, tried before the main workspace for `/links` file references. */
   answerLinkWorkspaces?(): readonly string[];
   /** Async process snapshot for the live panel; avoids running `ps` on the Ink event loop. */

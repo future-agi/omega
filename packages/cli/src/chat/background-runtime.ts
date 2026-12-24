@@ -286,6 +286,8 @@ export interface ChatBackgroundRuntime {
   readonly recordMergeReceipt: (input: ChatBackgroundMergeReceiptInput) => Promise<ChatBackgroundArtifact | undefined>;
   readonly checkpointBackgroundArtifacts: () => Promise<void>;
   readonly checkpointBackgroundTasks: () => Promise<void>;
+  /** Whether `/resume-task` can go on with this running lane when the chat is opened again after it ended now. */
+  readonly canResumeInNextChat: (id: string) => boolean;
   /**
    * Sends a follow-up to a lane. A running lane is steered: the message folds in at its next
    * tool-result boundary. A settled or stale lane is continued in place: the same task id runs again
@@ -1803,6 +1805,15 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     };
   };
 
+  // What `resumeBackgroundTask` below needs. The try of a best-of goes on alone, without the choice between them, and a
+  // chat that is not saved cannot be opened again.
+  const canResumeInNextChat = (id: string): boolean => {
+    const task = findBackgroundTask(backgroundTasks, id);
+    return task?.status === "running" && ownField(task, "scriptLane") === undefined && task.bestOf === undefined &&
+      !input.sessionRecord.id.startsWith("chat-ephemeral-") &&
+      (task.workflowRun !== undefined ? externalLaneResumers.has(task.target) : getSubagents().some((candidate) => candidate.id === task.target));
+  };
+
   const resumeBackgroundTask = async (id: string, commandJson: boolean): Promise<string> => {
     const closed = (): string =>
       formatBackgroundLaneClosed({ protocolKey: "resumeTask", command: "/resume-task", id, json: commandJson });
@@ -2294,6 +2305,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     startBackgroundTaskFromTool,
     recordTaskTreeNodeArtifact,
     resumeBackgroundTask,
+    canResumeInNextChat,
     cancelBackgroundTask,
     prepareMergeTask,
     recordMergeReceipt,

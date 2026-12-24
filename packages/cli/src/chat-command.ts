@@ -3853,7 +3853,7 @@ async function runChatCommand(
 
   // Make the exit consequence visible before detachForExit aborts live transports. The durable
   // records remain resumable, but a person should not have to discover that only after a stale row.
-  const backgroundExitNotice = formatBackgroundExitNotice(backgroundTasks, json);
+  const backgroundExitNotice = formatBackgroundExitNotice(backgroundTasks, json, backgroundRuntime.canResumeInNextChat);
   if (backgroundExitNotice.length > 0) {
     if (json) process.stderr.write(backgroundExitNotice); else writeBesideAnswer(io, backgroundExitNotice);
   }

@@ -2014,11 +2014,12 @@ describe("ChatApp — process panel per-row cancel (Phase V.4)", () => {
     expect(lastFrame() ?? "").not.toContain("cancelled scheduled");
   });
 
-  it("the text at the end of the chat does not promise to resume a running background task: ending cancels it", async () => {
+  it.each([true, false])("the text at the end of the chat offers to resume a running background task only where that works: %s", async (canResume) => {
     const base = createMockTuiController({ schedule: (fn) => { fn(); } });
     const controller = {
       ...base,
-      listProcesses: () => [{ id: "bg-1", kind: "background-task" as const, label: "build the report", status: "running" as const }]
+      listProcesses: () => [{ id: "bg-1", kind: "background-task" as const, label: "build the report", status: "running" as const }],
+      canResumeInNextChat: () => canResume
     } as typeof base;
     const { lastFrame } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
@@ -2028,8 +2029,9 @@ describe("ChatApp — process panel per-row cancel (Phase V.4)", () => {
     lines.print();
     expect(text).toContain("background lane still running: bg-1");
     expect(text).toContain("build the report");
-    expect(text).toContain("it cannot be resumed. Start it again in the next session, for example with /background.");
-    expect(text).not.toMatch(/resume-task|resume:|stays saved/u);
+    const [resume, again] = ["Open this chat again to go on with /resume-task <id>.", "bg-1 cannot go on there: start that work again, for example with /background."];
+    expect(text).toContain(canResume ? resume : again);
+    expect(text).not.toContain(canResume ? "cannot" : "/resume-task");
   });
 
   it("'k' on a selected background-task row cancels THAT task, not the active turn (R23)", async () => {

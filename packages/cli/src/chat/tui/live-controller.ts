@@ -16296,6 +16296,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       return buildProcessSnapshot !== undefined ? aggregateProcesses(buildProcessSnapshot()) : [];
     },
 
+    canResumeInNextChat: (id: string): boolean => backgroundRuntime?.canResumeInNextChat(id) === true,
+
     answerLinkWorkspaces(): readonly string[] {
       return backgroundRuntime?.tasks
         .slice()
