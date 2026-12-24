@@ -26,7 +26,7 @@ test("the run's transcript still holds the original message", async (t) => {
 });
 
 test("the wrapper keeps the inner provider's declarations", () => {
-  const inner = createProviderFromModel("openai:gpt-4o-mini");
+  const inner = createProviderFromModel("openai:gpt-6-luna");
   const wrapped = maskEmails(inner);
   assert.equal(wrapped.id, inner.id);
   assert.equal(wrapped.honorsMaxOutputTokens, true);
@@ -50,7 +50,7 @@ const ask = (provider: ModelProvider) =>
 
 test("a block-mode spend budget accepts the wrapper, and the output cap reaches the vendor", async () => {
   const { result, requests } = await withReplay({ exchanges: RECORDED }, () =>
-    ask(maskEmails(createProviderFromModel("openai:gpt-4o-mini")))
+    ask(maskEmails(createProviderFromModel("openai:gpt-6-luna")))
   );
   assert.equal(requests.length, 1);
   assert.equal(typeof (requests[0]!.body as { max_output_tokens?: unknown }).max_output_tokens, "number");
@@ -61,7 +61,7 @@ test("a wrapper that drops the declarations is refused before any request", asyn
   // No exchanges: a request would fail the replay with a mismatch instead of this error.
   await assert.rejects(
     withReplay({ exchanges: [] }, () => {
-      const inner = createProviderFromModel("openai:gpt-4o-mini");
+      const inner = createProviderFromModel("openai:gpt-6-luna");
       return ask({ id: inner.id, supports: inner.supports, generate: (r) => inner.generate(r) });
     }),
     (error: Error) =>

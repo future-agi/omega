@@ -3,7 +3,7 @@
  * DENIED there — the chat gate asks about the same lines. Before this, every low/moderate `shell` line
  * was auto-approved: `eval …`, `$(…)` and a protected path assembled at run time all reached bash.
  */
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -47,6 +47,17 @@ describe("omega web approval gate consults the sandbox's shell-line guard", () =
       expect(decision.reason, line).toMatch(/unresolvable_(shell_construct|path_shape)/);
       expect(decision.reason, line).toMatch(/non-interactive/);
     }
+  });
+
+  it("tells how to write a line it denies for the variable it sets", async () => {
+    const approve = await webGate();
+    for (const line of ["DIR=$PWD/build; make -C $DIR", "declare DIR=./build; make -C $DIR"]) {
+      const decision = await approve(shell(line));
+      expect(decision.approved, line).toBe(false);
+      expect(decision.reason, line).toContain("write the value out where it is used, for example `make -C $PWD/build`");
+    }
+    for (const line of ["make -C $PWD/build", "make -C ./build"]) expect((await approve(shell(line))).approved, line).toBe(true);
+    expect((await approve(shell("omega deploy"))).reason).not.toContain("write the value out");
   });
 
   it("denies a git option or assignment that starts a program, and still runs plain git", async () => {
@@ -143,6 +154,23 @@ describe("omega web approval gate consults the sandbox's shell-line guard", () =
       reason: "test approval"
     }));
     expect(fetchDecision.approved).toBe(false);
+  });
+
+  it("denies a path that leaves the workspace through a link, also with `..` after the link", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "omega-web-gate-link-"));
+    const outside = await mkdtemp(path.join(tmpdir(), "omega-web-gate-link-out-"));
+    roots.push(root, outside);
+    await mkdir(path.join(root, "real"));
+    await symlink("real", path.join(root, "near"));
+    await symlink(outside, path.join(root, "link"));
+    const approve = createWebApprovalHandler({ trustAllowsAutoApprovals: () => true, workspaceRoot: root });
+    for (const line of ["cat link/a", "cat link/../a", "cat link/not-there-yet"]) {
+      const decision = await approve(shell(line));
+      expect([line, decision.approved, decision.reason]).toEqual([line, false, expect.stringContaining("outside_workspace_path")]);
+    }
+    for (const line of ["cat near/../a", "cat real/../a", "cat near/not-there-yet"]) {
+      expect([line, (await approve(shell(line))).approved]).toEqual([line, true]);
+    }
   });
 
   it("denies file-write shell lines, structured writer commands, outside-workspace paths, and .omega-artifacts cwd execution", async () => {

@@ -27,7 +27,8 @@
 import {
   classifyOmegaCommandRisk,
   type SandboxCommandInspection,
-  type SandboxRunCommand
+  type SandboxRunCommand,
+  writtenOutAdvice
 } from "@omega/core";
 import { rateLineWhereItRuns } from "./shell-confinement-posture.js"; import { QUICK_SHELL_ESCALATIONS, SHELL_LINE_ESCALATIONS, terminalCommandEscalation } from "./approval-gate.js";
 import { parseScheduleCommand, type MonitorCheck, type ScheduledTask, type ScheduleTrigger } from "./scheduler.js";
@@ -111,7 +112,8 @@ export async function admitScheduleTrigger(trigger: ScheduleTrigger, deps: Monit
   if (factors.length > 0) {
     const factor = factors[0]!;
     if (deps.confirm === undefined) {
-      throw new ScheduleRefusedError(`not scheduled: the monitor command needs an explicit confirmation (${factor}) and this surface cannot ask.`);
+      const advice = factor === "deployment_change" ? writtenOutAdvice(command) : undefined;
+      throw new ScheduleRefusedError(`not scheduled: the monitor command needs an explicit confirmation (${factor}) and this surface cannot ask.${advice === undefined ? "" : ` ${advice}`}`);
     }
     const approved = await deps.confirm({
       command,

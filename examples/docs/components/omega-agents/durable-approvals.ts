@@ -3,7 +3,7 @@ import { createOmegaAgent, readOmegaAgentSession } from "@omega/agent-harness/ag
 // Both processes reconstruct the same model, instructions, tools and limits.
 export function openAgent(workspaceRoot: string) {
   return createOmegaAgent({
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     env: { OPENAI_API_KEY: process.env.OPENAI_API_KEY },
     workspaceRoot,
     durableApprovals: true,

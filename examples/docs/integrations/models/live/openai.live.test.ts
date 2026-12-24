@@ -7,7 +7,7 @@ import { defineVendorSmoke } from "./vendor-smoke.ts";
 defineVendorSmoke({
   vendor: "OpenAI",
   file: "openai",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   needs: ["OPENAI_API_KEY"],
   standIn: { OPENAI_API_KEY: "stand-in" },
   firstUrl: "https://api.openai.com/v1/responses",

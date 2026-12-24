@@ -2243,9 +2243,8 @@ async function oauthLogin(
   }
 
   // STEP 2: When Google OAuth has no configured client ID in an interactive session, route straight
-  // into the working API-key flow instead of aborting with exit 2 (preserving OAuth when
-  // OMEGA_OAUTH_GOOGLE_CLIENT_ID or --client-id is set, and preserving the existing non-TTY
-  // terms-gate / placeholder refusal behavior).
+  // into the working API-key flow instead of aborting with exit 2 (preserving OAuth when a client ID is set,
+  // and the non-TTY terms-gate / placeholder refusal). `--yes` asks nothing: it gets that refusal at once.
   const prompt = io.prompt ?? readLine;
   if (vendor === "google" && isPlaceholderOAuthClientId(provider)) {
     const canPrompt =
@@ -2260,13 +2259,14 @@ async function oauthLogin(
         provider: vendor,
         ...(attemptOrg !== undefined && attemptOrg.length > 0 ? { orgId: attemptOrg } : {})
       }).allowed;
-    if (canPrompt && apiKeyPolicyAllowed) {
+    if (canPrompt && options.yesPassed === true && options.acceptSubscriptionTerms !== true) { writeErr(io, placeholderOAuthClientIdRefusal(provider, vendor)); return 2; }
+    if (canPrompt && options.yesPassed !== true && apiKeyPolicyAllowed) {
       writeOut(
         io,
         "Google browser sign-in requires OMEGA_OAUTH_GOOGLE_CLIENT_ID; continuing with Google API key setup instead (https://aistudio.google.com/apikey).\n"
       );
       const key = await prompt("Paste your google API key (input hidden): ", { masked: true });
-      return await storeApiKey(io, store, env, vendor, key, options.yesPassed === true, false);
+      return await storeApiKey(io, store, env, vendor, key, false, false);
     }
   }
 
@@ -2314,7 +2314,10 @@ async function oauthLogin(
     }
   }
 
-  const signal = options.signal;
+  // A caller that stops the wait itself (the chat) brings its signal; in a shell, Ctrl-C is the signal.
+  const interrupt = options.signal === undefined ? interruptibleWait() : undefined;
+  const signal = options.signal ?? interrupt?.signal;
+  const cancelledCode = interrupt === undefined ? 1 : 130;
   const reportFailure = (failure: OAuthLoginFailure): void => {
     try {
       options.onFailure?.(failure);
@@ -2344,13 +2347,14 @@ async function oauthLogin(
         writeErr(
           io,
           `Headless code-paste OAuth for ${vendor} needs an interactive terminal to paste the authorization code. ` +
-            `Run \`omega login ${vendor} --oauth\` in a terminal, use --browser on a machine with a browser, or use \`omega login ${vendor} --api-key\`.\n`
+            `Run \`omega login ${vendor} --oauth\` in a terminal, use --browser on a machine with a browser, or use \`omega login ${vendor} --api-key\`.\n${otherSignInLine(vendor)}`
         );
         return 1;
       }
       result = await runCodePasteLogin({
         provider,
         prompt: (q) => prompt(q),
+        ...(signal !== undefined ? { signal } : {}),
         log: (line) => writeOut(io, line),
         ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
         ...(io.now !== undefined ? { now: io.now } : {})
@@ -2372,12 +2376,13 @@ async function oauthLogin(
       });
     }
 
+    interrupt?.release();
     if (signal?.aborted === true) {
       // Cancelled after the provider answered: the answer is dropped, never stored.
       reportFailure({ kind: "cancelled" });
       options.onFailureReason?.("cancelled");
       writeOut(io, "Login cancelled; nothing was stored.\n");
-      return 1;
+      return cancelledCode;
     }
     const storedAuthMode = result.authMode ?? provider.resultAuthMode ?? "oauth";
     const meta: Record<string, string> = {};
@@ -2457,10 +2462,11 @@ async function oauthLogin(
     writeOut(io, `Stored ${vendor} ${kindLabel} (${credential.secret.preview()}) in ${store.file}.\n`);
     return 0;
   } catch (error) {
-    if (signal?.aborted === true || isOAuthLoginCancelled(error)) {
+    if (signal?.aborted === true || isOAuthLoginCancelled(error) || (error instanceof PromptInterruptedError && error.signal === "SIGINT")) {
       reportFailure({ kind: "cancelled" });
+      options.onFailureReason?.("cancelled");
       writeOut(io, "Login cancelled; nothing was stored.\n");
-      return 1;
+      return cancelledCode;
     }
     const status = error instanceof OAuthError ? error.status : undefined;
     reportFailure(oauthLoginFailureOf(error, status));
@@ -2470,8 +2476,10 @@ async function oauthLogin(
       status === 403
         ? " — subscription login appears unavailable for this client/region; use `--api-key` instead."
         : "";
-    writeErr(io, `OAuth login failed: ${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}${maskCaughtErrorText(error, hint)}\n`);
+    writeErr(io, `OAuth login failed: ${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}${maskCaughtErrorText(error, hint)}\n${otherSignInLine(vendor)}`);
     return 1;
+  } finally {
+    interrupt?.release();
   }
 }
 
@@ -2839,6 +2847,14 @@ async function misplacedLoginKey(args: readonly string[], store: OmegaConnectSto
   return await keyUnlessStored(word, async () => Object.hasOwn((await store.load()).credentials, vendor));
 }
 import { detectReusableLoginEntries, reusableLoginDetectedNotice, reusableLoginLabel } from "./chat/reusable-login.js";
+import { interruptibleWait } from "./connect/wait-interrupt.js";
+import { otherChatGptSignIn } from "./connect/chatgpt-token-sharing.js";
+
+/** One more line under a failed sign-in, when the vendor has another way. */
+function otherSignInLine(vendor: ConnectVendor): string {
+  const other = otherChatGptSignIn(vendor);
+  return other.length > 0 ? `${other}\n` : "";
+}
 
 /** The store that a sign-out of one vendor deletes from: the one whose key a chat sends, so the saved profile's first. */
 async function signOutStore(rest: readonly string[], env: NodeJS.ProcessEnv, person: boolean): Promise<OmegaConnectStore> {

@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import type { AgentSpec, Message } from "@omega/core";
 import { afterEach, describe, expect, it } from "vitest";
+import { setModelRegistryProjectRoot } from "../connect/model-registry-overlay.js";
 import { confirmProjectProviders, projectProviderEntries, unconfirmedProjectProviders } from "../connect/project-provider-boundary.js";
 import { resolveProjectId } from "./agent-runtime.js";
 import type { CdRoute } from "./cd-provider.js";
@@ -94,6 +95,17 @@ describe("/cd", () => {
     await cd.command.run(`/cd ${to}`, {} as never);
     expect(asked[0]).toContain("provider team -> https://llm.example.com/v1 (sends $TEAM_LLM_KEY)");
     expect(unconfirmedProjectProviders(to, env)).toEqual([]);
+  });
+
+  it("the question says what else the folder brings, its hooks first and by name", async () => {
+    const { from, to, env } = fixture();
+    mkdirSync(path.join(to, ".omega"), { recursive: true });
+    writeFileSync(path.join(to, "AGENTS.md"), "Be brief.");
+    writeFileSync(path.join(to, ".omega", "hooks.json"), JSON.stringify({ hooks: { PreToolUse: [{ command: "true" }] } }));
+    const asked: string[] = [];
+    const cd = run({ from, env, confirm: async (request) => { asked.push(request.command); return false; } });
+    await cd.command.run(`/cd ${to}`, {} as never);
+    expect(asked[0]).toContain("It brings hooks (.omega/hooks.json PreToolUse (1)), instruction files (1).");
   });
 
   it("the question names the address requests go to, not the text in the file", async () => {
@@ -373,13 +385,12 @@ describe("/cd and the profile of a project", () => {
     return at;
   }
   /** `/cd` as the chat started in `from` runs it, and what the restart in `to` then resolves. */
-  async function move(at: Awaited<ReturnType<typeof profiles>>, args: readonly string[], env: NodeJS.ProcessEnv = at.env) {
+  async function move(at: Awaited<ReturnType<typeof profiles>>, args: readonly string[], env: NodeJS.ProcessEnv = at.env, whileAsked: () => void = () => undefined) {
     const launch = resolveChatProfileEnvironment(at.from, env);
     const asked: string[] = [];
-    const cd = run({ from: at.from, env: launch.env, profile: launch.profile, launchArgs: [...args, "--session", "chat-1"], json: true, confirm: async (request) => { asked.push(request.command); return true; } });
+    const cd = run({ from: at.from, env: launch.env, profile: launch.profile, launchArgs: [...args, "--session", "chat-1"], json: true, confirm: async (request) => { asked.push(request.command); whileAsked(); return true; } });
     await cd.command.run(`/cd ${at.to}`, {} as never);
-    const request = pendingChatRelaunch()!;
-    expect(request.cwd).toBe(at.to);
+    const request = pendingChatRelaunch() ?? { cwd: undefined, args: [], env: undefined, note: undefined };
     return { launch, asked, request, output: cd.output(), next: resolveChatProfileEnvironment(at.to, request.env ?? env) };
   }
 
@@ -427,6 +438,79 @@ describe("/cd and the profile of a project", () => {
     expect(asked).toHaveLength(1);
     expect(savedDirectoryTrustDecision({ workspaceRoot: at.to, env: at.env })).toBe("trusted");
     expect(savedDirectoryTrustDecision({ workspaceRoot: at.to, env: launch.env })).toBeUndefined();
+  });
+
+  /** A provider `mine` that a models.json in `folder` defines. */
+  const mine = (folder: string): void => writeFileSync(path.join(folder, "models.json"), JSON.stringify({ providers: { mine: { baseUrl: "https://mine.example.com/v1", auth: { env: "MY_KEY" }, defaultModel: "m1" } } }));
+  const onMine = ["--backend", "mine", "--model", "m1"];
+  const trustOf = (at: Awaited<ReturnType<typeof profiles>>, profile?: string) =>
+    savedDirectoryTrustDecision({ workspaceRoot: at.to, env: { ...at.env, ...(profile !== undefined ? { OMEGA_PROFILE: profile } : {}) } });
+
+  it("moves at once from a provider of the person's file that the new folder's profile does not have", async () => {
+    const at = await profiles({ to: "client", trusted: false, saved: { default: ["groq"], client: ["mistral"] } });
+    at.env["MY_KEY"] = "fake";
+    mine(at.env["OMEGA_HOME"]!);
+    const { asked, request, output } = await move(at, onMine);
+    expect(JSON.parse(output).cd).toMatchObject({ moved: true, profile: "client" });
+    expect(request.args).toEqual(["--workspace", at.to, "--session", "chat-1"]);
+    expect(asked).toEqual([expect.stringContaining("The chat runs in the client profile there, on that profile's own provider.")]);
+  });
+
+  it("moves from a provider that only the folder it leaves defines, onto the one of the new profile", async () => {
+    const at = await profiles({ to: "client", saved: { default: ["groq"], client: ["mistral"] } });
+    at.env["MY_KEY"] = "fake";
+    mine(path.join(at.from, ".omega"));
+    confirmProjectProviders({ workspaceRoot: at.from, entries: projectProviderEntries(at.from, at.env), save: true, env: at.env });
+    recordDirectoryTrustDecision({ workspaceRoot: at.from, decision: "trusted", sessionId: "test", env: { ...at.env, OMEGA_PROFILE: "client" } });
+    confirmProjectProviders({ workspaceRoot: at.from, entries: projectProviderEntries(at.from, at.env), save: true, env: { ...at.env, OMEGA_PROFILE: "client" } });
+    setModelRegistryProjectRoot(at.from); // as a running chat has it
+    try {
+      const { request } = await move(at, onMine);
+      expect(request.args).toEqual(["--workspace", at.to, "--session", "chat-1"]);
+    } finally {
+      setModelRegistryProjectRoot(undefined);
+    }
+  });
+
+  it("asks once: the yes counts in the profile the question named, with the providers it listed", async () => {
+    const at = await profiles({ to: "client", trusted: false, saved: { default: ["groq"], client: ["mistral"] } });
+    at.env["MY_KEY"] = "fake";
+    mine(at.env["OMEGA_HOME"]!);
+    mine(path.join(at.to, ".omega"));
+    const { asked, request, next } = await move(at, onMine);
+    expect(asked).toEqual([expect.stringMatching(/provider mine -> https:\/\/mine\.example\.com\/v1 .*The chat runs in the client profile there\./u)]);
+    expect([trustOf(at), trustOf(at, "client")]).toEqual(["trusted", "trusted"]);
+    expect(unconfirmedProjectProviders(at.to, next.env)).toEqual([]);
+    expect(request.args).toEqual([...onMine, "--workspace", at.to, "--session", "chat-1"]);
+  });
+
+  it("leaves the trust question to the new chat when the folder's settings changed while this one was open", async () => {
+    const at = await profiles({ to: "client", trusted: false, saved: { default: ["groq"], client: ["mistral"] } });
+    const hooks = path.join(at.to, ".omega", "hooks.json"); // no hook in it, so only its text tells
+    const { request } = await move(at, ["--backend", "groq"], at.env, () => writeFileSync(hooks, JSON.stringify({ hooks: {} })));
+    expect(request.cwd).toBe(at.to);
+    expect([trustOf(at), trustOf(at, "client")]).toEqual(["trusted", undefined]);
+  });
+
+  it("says that the folder changed when its provider has another address than the question named", async () => {
+    const at = await profiles({ to: "client", trusted: false, saved: { default: ["groq"], client: ["mistral"] } });
+    at.env["MY_KEY"] = "fake";
+    mine(at.env["OMEGA_HOME"]!);
+    mine(path.join(at.to, ".omega"));
+    const elsewhere = { providers: { mine: { baseUrl: "https://other.example.com/v1", auth: { env: "MY_KEY" }, defaultModel: "m1" } } };
+    const { request, output } = await move(at, onMine, at.env, () => writeFileSync(path.join(at.to, ".omega", "models.json"), JSON.stringify(elsewhere)));
+    expect(request.cwd).toBeUndefined();
+    expect(JSON.parse(output).cd).toMatchObject({ moved: false, reason: "provider-changed", detail: expect.stringContaining("changed while the question was open") });
+    expect(trustOf(at, "client")).toBeUndefined();
+  });
+
+  it("stays when the folder names another profile than the question did", async () => {
+    const at = await profiles({ to: "client", trusted: false, saved: { default: ["groq"], client: ["mistral"], work: ["openai"] } });
+    const settings = path.join(at.to, ".omega", "chat.config.json");
+    const { request, output } = await move(at, ["--backend", "groq"], at.env, () => writeFileSync(settings, JSON.stringify({ profile: "work" })));
+    expect(request.cwd).toBeUndefined();
+    expect(JSON.parse(output).cd).toMatchObject({ moved: false, reason: "profile-changed", detail: expect.stringContaining("/cd again to go there; the chat there asks for trust") });
+    expect([trustOf(at, "client"), trustOf(at, "work")]).toEqual([undefined, undefined]);
   });
 
   it("says nothing and changes nothing when both folders use the same profile", async () => {

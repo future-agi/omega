@@ -29,7 +29,7 @@ export async function main() {
   const triage = agent({
     name: "Triage",
     instructions: "Classify the ticket. Reply with one word: billing, bug or other.",
-    model: "openai:gpt-4o-mini"
+    model: "openai:gpt-6-luna"
   });
   const result = await runAgent(triage, message.rendered); // (4)
   return { pinned, message, result };

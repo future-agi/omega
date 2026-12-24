@@ -41,6 +41,9 @@ function lineGate(producer: Parameters<typeof producerInput>[0], answer: string)
     () => [],
     undefined,
     register,
+    undefined,
+    undefined,
+    () => true, // a trusted directory: a reduced one offers no `session`
   );
   return { run: () => approve(input.request), readControlLine, register, output: () => output };
 }

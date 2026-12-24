@@ -10,7 +10,7 @@ import { lastUserText, withStandInModel } from "../shared/stand-in-model.ts";
 import type { ModelRequestView } from "@omega/core/testing";
 import { main as deepVoice } from "./deep-voice.ts";
 
-export const MODELS = ["openai:gpt-4o-mini", "groq:openai/gpt-oss-120b"];
+export const MODELS = ["openai:gpt-6-luna", "groq:openai/gpt-oss-120b"];
 
 export function storeModel(view: ModelRequestView) {
   const asked = lastUserText(view);

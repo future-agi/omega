@@ -59,7 +59,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/39-crash-safe-workflow/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/39-crash-safe-workflow/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/39-crash-safe-workflow/index.mjs
 ```
 
@@ -292,7 +292,7 @@ A `failed` checkpoint lists no next steps. Resuming from one re-runs the steps t
 
 <details><summary>Source</summary>
 
-The steps of a superstep run under one `Promise.all` (a bounded pool when `maxConcurrency` is set) at `packages/core/src/workflow.ts:1528-1530`. `config.timeoutMs` feeds a budget hint at `packages/core/src/workflow.ts:4967`, and `maxSupersteps` defaults to 64 at `packages/core/src/workflow.ts:904`. `omega workflow run` saves the record after `runner.run` returns at `packages/cli/src/cli-main.ts:2168-2185`.
+The steps of a superstep run under one `Promise.all` (a bounded pool when `maxConcurrency` is set) at `packages/core/src/workflow.ts:1528-1530`. `config.timeoutMs` feeds a budget hint at `packages/core/src/workflow.ts:4967`, and `maxSupersteps` defaults to 64 at `packages/core/src/workflow.ts:904`. `omega workflow run` saves the record after `runner.run` returns at `packages/cli/src/cli-main.ts:2187-2204`.
 
 </details>
 

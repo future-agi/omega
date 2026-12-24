@@ -39,6 +39,8 @@ interface StartedChatRoute {
   readonly requestedBackend: string | undefined;
   readonly impliedBackend?: string;
   readonly provider: Pick<ModelProvider, "route">;
+  /** The name typed or saved, when the session runs another id for it (`opus`). */
+  readonly requestedModel?: string;
 }
 
 /** The provider a started session sends to: its backend (flag or saved config), else the one its route names. */
@@ -135,7 +137,12 @@ export function evaluateChatManagedLaunchPolicy(
   if (effectiveModel !== undefined && effectiveModel.length > 0) {
     const modelProvider =
       input.started !== undefined ? startedModelProvider(input.started) : effectiveVendor;
-    const modelCheck = checkManagedModelPolicy(managed.settings, effectiveModel, modelProvider);
+    const modelCheck = checkManagedModelPolicy(
+      managed.settings,
+      effectiveModel,
+      modelProvider,
+      input.started === undefined ? explicitModel : input.started.requestedModel,
+    );
     // Before startup a saved backend is not known yet, so `--model x` may still be allowed as `provider/x`, and
     // `--model provider/x` as `x`.
     const namedProvider = requestedChatBackend(input.args);

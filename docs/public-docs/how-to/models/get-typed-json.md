@@ -70,12 +70,12 @@ export const ticketOutput = jsonObjectOutput<Ticket>(
 // Step 2: give the contract to the agent.
 export function triageApp(): OmegaApp {
   return createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [
       agent({
         name: "Ticket triage",
         instructions: "Classify the support ticket. Priority 1 is the most urgent.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         output: ticketOutput // (1)
       })
     ]

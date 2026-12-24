@@ -13,14 +13,22 @@ export interface Density {
   readonly count: number;
   /** `testid:words` of each counted control, in document order. */
   readonly counted: readonly string[];
+  /** The controls of the chats list, where the test opened it (`chatsOpened`); else empty, and the list counts like the rest. */
+  readonly chats: readonly string[];
 }
 
 /** The resting budget (rule 14), and the budget while a turn runs. */
 export const AT_REST_BUDGET = 14;
 export const RUNNING_BUDGET = 10;
+/** The chats list's own budget once a person opened it (its chats are rows): its menu, Hide chats, the search, Filter and Open a deployment chat. */
+export const CHATS_LIST_BUDGET = 5;
 
-export function density(page: Page): Promise<Density> {
-  return page.evaluate(() => {
+/**
+ * `chatsOpened`: the person opened the chats list, an area of its own beside the work, so its controls are counted apart
+ * (`chats`). A list Studio opened by itself is part of the state at rest: leave the flag out and it counts in `count`.
+ */
+export function density(page: Page, { chatsOpened = false }: { readonly chatsOpened?: boolean } = {}): Promise<Density> {
+  return page.evaluate((apart) => {
     const hiddenByAncestor = (element: Element): boolean => {
       for (let node: Element | null = element; node !== null; node = node.parentElement) {
         const style = getComputedStyle(node);
@@ -64,7 +72,9 @@ export function density(page: Page): Promise<Density> {
     ].join(", ");
     const name = (element: Element) => `${element.getAttribute("data-testid") ?? element.tagName.toLowerCase()}:` +
       (element.getAttribute("aria-label") ?? element.textContent ?? element.getAttribute("placeholder") ?? "").trim().replace(/\s+/g, " ").slice(0, 28);
-    const counted = all.filter((element) => !element.matches(content) && element.closest(content) === null).map(name);
-    return { count: counted.length, counted };
-  });
+    const controls = all.filter((element) => !element.matches(content) && element.closest(content) === null);
+    const inChats = (element: Element) => apart && element.closest('[data-testid="threads-rail"][data-open="true"]') !== null;
+    const counted = controls.filter((element) => !inChats(element)).map(name);
+    return { count: counted.length, counted, chats: controls.filter(inChats).map(name) };
+  }, chatsOpened);
 }

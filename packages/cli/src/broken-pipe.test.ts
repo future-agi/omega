@@ -4,6 +4,7 @@ import {
   leaveExitToShutdown,
   type ErrorEventStream,
 } from "./broken-pipe.js";
+import { endOnClosedTerminal } from "./closed-terminal.js";
 
 class FakeStream implements ErrorEventStream {
   private listener: ((error: NodeJS.ErrnoException) => void) | undefined;
@@ -36,6 +37,23 @@ describe("broken pipe handlers", () => {
     }
   });
 
+  it("leaves a closed terminal to the program that finishes its own shutdown for it", () => {
+    const terminal = Object.assign(new FakeStream(), { isTTY: true });
+    const exits: number[] = [];
+    let ended = 0;
+    installBrokenPipeHandlers([terminal], (exitCode) => exits.push(exitCode));
+    const error = Object.assign(new Error("write EIO"), { code: "EIO" });
+    try {
+      endOnClosedTerminal(() => (ended += 1));
+      terminal.emit(error);
+      expect([ended, exits.length]).toEqual([1, 0]);
+    } finally {
+      endOnClosedTerminal(undefined);
+    }
+    terminal.emit(error);
+    expect([ended, exits.length]).toEqual([1, 1]);
+  });
+
   it("re-throws unrelated stream errors", () => {
     const stream = new FakeStream();
     const error = Object.assign(new Error("connection reset"), { code: "ECONNRESET" });
@@ -60,6 +78,28 @@ describe("broken pipe handlers", () => {
       process.off("SIGHUP", hangup);
     }
   });
+
+  it.each([
+    ["a closed pipe", false, "EPIPE", 0],
+    ["a terminal that is gone", true, "EIO", 129],
+  ] as const)(
+    "ends a command cut off by %s, or with the failure code it had set",
+    (_name, isTTY, code, ends) => {
+      const stream = Object.assign(new FakeStream(), { isTTY });
+      const exits: number[] = [];
+      const saved = process.exitCode;
+      try {
+        installBrokenPipeHandlers([stream], (exitCode) => exits.push(exitCode));
+        for (const own of [undefined, 0, 2]) {
+          process.exitCode = own;
+          stream.emit(Object.assign(new Error(code), { code }));
+        }
+      } finally {
+        process.exitCode = saved;
+      }
+      expect(exits).toEqual([ends, ends, 2]);
+    },
+  );
 
   it("leaves the exit to a shutdown that is under way", () => {
     const stdout = new FakeStream();

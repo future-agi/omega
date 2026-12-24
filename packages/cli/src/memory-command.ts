@@ -801,16 +801,16 @@ async function memoryDelete(args: string[], io: MemoryCommandIo): Promise<number
       ...(requestedBy !== undefined ? { requestedBy } : {})
     });
     const receiptJson = memoryDeletionReceiptToJson(receipt);
-    // `--receipt-out` keeps the erasure proof as a file an auditor can archive, instead of only printing it.
+    // `--receipt-out` keeps the erasure proof as a file an auditor can archive. A receipt there that failed stays while a
+    // copy is left: an erase that finds nothing under the id is no answer to it.
     const receiptOut = valueAfter(args, "--receipt-out");
-    if (receiptOut !== undefined) {
-      await writeJsonFile(receiptOut, receiptJson);
-    }
+    const written = receiptOut === undefined ? undefined : await writeDeletionReceipt(receiptOut, receiptJson, store === rawStore ? rawStore : undefined);
+    if (written?.kept !== undefined) (io.stderr ?? process.stderr).write(`${written.kept}\n`);
     output(io, args, {
       store: storePathFromArgs(args),
       receipt: receiptJson,
-      ...(receiptOut !== undefined ? { receiptOut } : {})
-    }, [summarizeMemoryDeletionReceipt(receipt), ...(receiptOut !== undefined ? [`receipt written to ${receiptOut}`] : [])]);
+      ...(receiptOut !== undefined ? { receiptOut, ...(written?.kept !== undefined ? { receiptKept: true } : {}) } : {})
+    }, [summarizeMemoryDeletionReceipt(receipt), ...(written !== undefined && written.kept === undefined ? [`receipt written to ${receiptOut}`, ...(written.note !== undefined ? [written.note] : [])] : [])]);
     return memoryDeleteEraseExitCode(receipt);
   }
   const deleted = await store.delete(id);
@@ -3880,7 +3880,7 @@ function memoryDeleteEraseExitCode(receipt: Pick<Awaited<ReturnType<typeof verif
 }
 
 import { ownField } from "./own-fields.js";
-import { memoryEraseRecordKind } from "./memory-erase-command.js";
+import { memoryEraseRecordKind, writeDeletionReceipt } from "./memory-erase-command.js";
 
 /**
  * The suffix a human-readable `omega memory search` row ends with, so a stored chat turn does not read as a stored fact:

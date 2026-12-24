@@ -98,16 +98,27 @@ export function toolRegistrationSource(tool: ToolDefinition): string {
   return "host";
 }
 
-const mcpToolSchemas = new WeakSet<object>();
+/**
+ * The annotation at the root of an input schema whose patterns an MCP server wrote and checks itself (`"server"`). Part of
+ * the schema, so it is still there in the copy a page, a client or a stored approval holds.
+ */
+export const SERVER_PATTERNS = "x-omega-patterns";
 
-/** `tool`'s input schema, to check its arguments by. An MCP server's is remembered as such for {@link isMcpToolSchema}. */
+/**
+ * `tool`'s input schema, to check arguments by, wherever that is done. Use it for a schema that is handed on for such a
+ * check too: an MCP server's carries {@link SERVER_PATTERNS}, and `validateAgainstSchema` leaves its patterns to the server.
+ *
+ * @internal
+ */
 export function checkedInputSchema(tool: ToolDefinition): JsonObject {
   const schema = tool.inputSchema;
-  if (typeof schema === "object" && schema !== null && toolRegistrationSource(tool).startsWith("mcp:")) mcpToolSchemas.add(schema);
-  return schema;
-}
-
-/** Whether an MCP server wrote this input schema, so its patterns are left to the server. */
-export function isMcpToolSchema(schema: object): boolean {
-  return mcpToolSchemas.has(schema);
+  if (typeof schema !== "object" || schema === null || !toolRegistrationSource(tool).startsWith("mcp:")) return schema;
+  try {
+    return Object.defineProperties({}, {
+      ...Object.getOwnPropertyDescriptors(schema),
+      [SERVER_PATTERNS]: { value: "server", enumerable: true }
+    }) as JsonObject;
+  } catch {
+    return schema; // unreadable: the check itself refuses it
+  }
 }

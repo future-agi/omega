@@ -10,7 +10,7 @@ import { lastUserText, withStandInModel } from "../shared/stand-in-model.ts";
 import type { ModelRequestView } from "@omega/core/testing";
 import { main as bargeIn } from "./barge-in.ts";
 
-export const MODEL = "openai:gpt-4o-mini";
+export const MODEL = "openai:gpt-6-luna";
 
 export function deskModel(view: ModelRequestView) {
   if (lastUserText(view).includes("Where is order 88")) return "hold" as const;

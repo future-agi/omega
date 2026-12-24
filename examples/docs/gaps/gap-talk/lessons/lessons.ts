@@ -84,7 +84,7 @@ export async function runTeams(model: string) {
   return { tree, board, ledger, timeline, traceEvents };
 }
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const { tree, board, ledger, timeline, traceEvents } = await runTeams(model);
   for (const line of timeline) console.log(line);
   console.log(`tree: ${tree.metrics.totalNodes} nodes, succeeded=${tree.rootResult.succeeded}`);

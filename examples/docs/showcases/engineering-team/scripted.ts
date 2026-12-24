@@ -5,7 +5,7 @@
 // is asking and what they have seen, not on when the request arrives.
 import { lastUserText, markTestFetch, type ModelRequestView, type ReplyOptions, withRoutedReplay } from "@omega/core/testing";
 
-export const SCRIPTED_MODEL = "openai:gpt-4o-mini";
+export const SCRIPTED_MODEL = "openai:gpt-6-luna";
 
 // team.ts reads OMEGA_LIVE_MODEL when it loads. Keyless runs import this module first, so a live
 // model set in the shell never reaches them.
@@ -162,7 +162,7 @@ export async function withScriptedModel<T>(
 }
 
 export async function main() {
-  return answer({ wire: "responses", model: "gpt-4o-mini", stream: false,
+  return answer({ wire: "responses", model: "gpt-6-luna", stream: false,
     system: "You are the tech lead.", tools: [], messages: [], toolResults: [] });
 }
 

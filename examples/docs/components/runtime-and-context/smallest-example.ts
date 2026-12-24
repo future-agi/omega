@@ -18,7 +18,7 @@ export async function main() {
     {
       name: "Account helper",
       instructions: "Call who_am_i, then answer.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [whoAmI]
     },
     "Which plan am I on?",

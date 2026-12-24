@@ -29,6 +29,20 @@ export const MODEL_REQUEST_REFUSAL_FIX: Readonly<Record<ModelRequestRefusal, str
     request: "Fix: type /model to choose another model, then resend.",
   });
 
+/** The same for the one-line diagnosis under a failed turn. */
+export const MODEL_REQUEST_REFUSAL_DIAGNOSIS: Readonly<
+  Record<ModelRequestRefusal, { readonly cause: string; readonly next: string }>
+> = Object.freeze({
+  privacy: {
+    cause: "account_privacy_settings",
+    next: `change them at ${OPENROUTER_PRIVACY_URL} or choose another model with /model`,
+  },
+  request: {
+    cause: "model_cannot_take_request",
+    next: "choose another model with /model",
+  },
+});
+
 /** The same for a command that has ended: `detail` is what failed, `fix` what to do before the command is run again. */
 export function modelRequestRefusalAdvice(
   refusal: ModelRequestRefusal,

@@ -18,7 +18,7 @@ export async function main() {
     agent({
       name: "Release helper",
       instructions: "Answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       memory: { enabled: true, scopes: ["workspace"], ...limits }
     });
 

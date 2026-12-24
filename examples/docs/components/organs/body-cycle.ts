@@ -31,7 +31,7 @@ export interface Evidence {
   readonly turnsWithoutProgress: number;
 }
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const lead = { name: "Lead", instructions: "Plan the next migration step.", model };
   const turn = withBodyCycle(
     (task: string, _evidence: Evidence) => runAgent(lead, task),

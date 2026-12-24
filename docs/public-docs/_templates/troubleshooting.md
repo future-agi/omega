@@ -23,7 +23,7 @@ No API key for openai. Set OPENAI_API_KEY and run again. See https://docs.future
 export async function main() {
   try {
     const result = await runAgent(
-      { name: "Echo", instructions: "Reply briefly.", model: "openai:gpt-4o-mini", tools: [] },
+      { name: "Echo", instructions: "Reply briefly.", model: "openai:gpt-6-luna", tools: [] },
       "Hello"
     );
     return result.content;

@@ -30,7 +30,7 @@ bot: The handbook does not cover that, so I will not guess. Ask the People team.
 
 ```bash
 export OPENAI_API_KEY=...
-omega hub run document-qa --live openai:gpt-4o-mini
+omega hub run document-qa --live openai:gpt-6-luna
 ```
 
 The agent runs on your model and the stand-in embedder still ranks the pages. For real embeddings, replace `embed` in `search.ts` with an Omega embedder; the rest stays. A live run makes at most eight model calls, billed to your account.

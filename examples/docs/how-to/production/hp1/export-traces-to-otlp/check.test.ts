@@ -27,8 +27,8 @@ test("check that it works: one POST with the header and service name, and six sp
   assert.equal(posts.length, 1);
   assert.deepEqual(lines, [
     "POST /v1/traces  authorization: Bearer test-token  service.name: order-desk",
-    "spans: invoke_agent order-desk, agent.contract.evaluated, run.checkpointed, chat gpt-4o-mini, " +
-      "execute_tool lookup_order, chat gpt-4o-mini",
+    "spans: invoke_agent order-desk, agent.contract.evaluated, run.checkpointed, chat gpt-6-luna, " +
+      "execute_tool lookup_order, chat gpt-6-luna",
     "the question on the wire: no"
   ]);
   const [root, ...children] = posts[0]!.spans;
@@ -72,7 +72,7 @@ test("a runtime built by createOmega with no trace exports the same way", async 
   try {
     useCollector(collector.url);
     await withReplay(fixture, async () => {
-      const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")], agents: [agent(orderDesk)] });
+      const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")], agents: [agent(orderDesk)] });
       return app.run(QUESTION);
     });
     await shutdown();

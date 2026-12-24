@@ -57,6 +57,7 @@ import { openCompare } from "../compare/open-compare.js";
 import { clampText } from "../threads/history-value.js";
 import "../compare/compare.css";
 import { StateDiff } from "./StateDiff.js";
+import { diffState } from "./state-diff.js";
 import "./inspector.css";
 import "./edit-mark.css";
 
@@ -276,16 +277,22 @@ function StepPage({ run, graph, nodeId, stepIndex, entryId, route, readOnly, vis
   // What the ⋯ shows, reset when another step is shown.
   const [raw, setRaw] = useState(false);
   const [settings, setSettings] = useState(false);
+  // Whether What changed in this step is shown, for the saved point it was opened on.
+  const [changesOf, setChangesOf] = useState<string>();
   // Whether the ⋯ menu is open: its Replay from here item is then the one in view, so the panel's is not shown.
   const [menuOpen, setMenuOpen] = useState(false);
-  useEffect(() => { setRaw(false); setSettings(false); }, [nodeId, record?.superstep]);
+  useEffect(() => { setRaw(false); setSettings(false); setChangesOf(undefined); }, [nodeId, record?.superstep]);
   const gear = useHasNodeGear(entryId, nodeId) && !readOnly;
   const rerun = !readOnly && runAgain !== undefined && run?.view !== undefined && !isRunExecuting(run.status)
     && node !== undefined && Object.hasOwn(node, "parentId") && node.parentId === null
     && nodeForkPoints(run, nodeId, node.kind, checkpoint).replay < 0 ? () => runAgain(run.runId) : undefined;
   const compareHere = run !== undefined && after !== undefined && afterIndex > 0
     ? () => openCompare({ left: { runId: run.runId, checkpointId: checkpoints[afterIndex - 1]!.id }, right: { runId: run.runId, checkpointId: after.id } }) : undefined;
+  const pointKey = after === undefined ? undefined : `${run?.runId}:${after.id}`;
+  const changesShown = pointKey !== undefined && changesOf === pointKey;
+  const changed = after !== undefined && (diffState(checkpoints[afterIndex - 1]?.state, after.state)?.length ?? 0) > 0;
   const menu: StepMenuItem[] = [
+    ...(changed ? [{ id: "changes", label: changesShown ? "Hide what changed in this step" : "Show what changed in this step", testId: "step-view-changes", select: () => setChangesOf(changesShown ? undefined : pointKey) }] : []),
     ...(compareHere === undefined ? [] : [{ id: "compare", label: "Compare before and after", testId: "step-view-compare", select: compareHere }]),
     ...(record === undefined ? [] : [{ id: "raw", label: raw ? "Hide raw events" : "Show raw events", testId: "step-view-raw-toggle", select: () => setRaw(!raw) }]),
     ...(gear ? [{ id: "settings", label: settings ? "Hide settings for this step" : "Settings for this step", testId: "step-view-settings", select: () => setSettings(!settings) }] : []),
@@ -342,7 +349,7 @@ function StepPage({ run, graph, nodeId, stepIndex, entryId, route, readOnly, vis
         <StepParts node={node} record={record} rows={[]} failedState={failedStateOf(run, record)} cancelled={status === "cancelled"} verbs={verbs} raw={raw} edited={edited} didEdit={didEdit}
           started={inputStarter(run, record)} />
       )}
-      {after !== undefined && <StateDiff key={`${run?.runId}:${after.id}`} before={checkpoints[afterIndex - 1]?.state} after={after.state} />}
+      {after !== undefined && <StateDiff key={pointKey} before={checkpoints[afterIndex - 1]?.state} after={after.state} shown={changesShown} />}
       {record === undefined && verbs}
       {settings && gear && <NodeGear entryId={entryId} nodeId={nodeId} />}
     </section>

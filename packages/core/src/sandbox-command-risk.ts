@@ -39,6 +39,7 @@ import {
   argsReadProgramFromStdin,
   scanShellInvocation,
   scanWrapper,
+  shellProgramName,
   stdinProgramGrammar,
   type WrapperScan,
   type WrapperSpec
@@ -138,7 +139,7 @@ function tokenizeSegmentWords(segment: string): string[] {
     }
     if (quote === '"') {
       if (ch === '"') quote = undefined;
-      else if (ch === "\\") escape = true;
+      else if (ch === "\\" && !keepsBackslash(segment, i)) escape = true;
       else current += ch;
       continue;
     }
@@ -169,7 +170,7 @@ function programBasename(token: string): string {
   if (trimmed.length === 0) return "";
   const slashIdx = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
   const base = slashIdx >= 0 ? trimmed.slice(slashIdx + 1) : trimmed;
-  return base.toLowerCase();
+  return process.platform === "win32" ? shellProgramName(base) : base.toLowerCase();
 }
 
 /**
@@ -1453,10 +1454,11 @@ function collectPsHardenedHits(args: readonly string[]): SegmentRiskHit[] {
 
 function classifySingleSegment(segment: string, depth = 0): SegmentRiskHit[] {
   const hits: SegmentRiskHit[] = [];
-  if (OMEGA_VAULT_COMMAND_PATTERN.test(segment)) {
+  const paths = process.platform === "win32" ? withUnixPaths(segment) : segment;
+  if (OMEGA_VAULT_COMMAND_PATTERN.test(segment) || OMEGA_VAULT_COMMAND_PATTERN.test(paths)) {
     hits.push({ level: "high", factor: "omega_credential_vault" });
   }
-  if (PEER_CREDENTIAL_VAULT_PATTERN.test(segment)) {
+  if (PEER_CREDENTIAL_VAULT_PATTERN.test(segment) || PEER_CREDENTIAL_VAULT_PATTERN.test(paths)) {
     hits.push({ level: "high", factor: "sensitive_credential_path" });
   }
   if (INTERPRETER_HEREDOC_LINE_RE.test(segment)) {
@@ -1820,4 +1822,24 @@ function scanWrapperOnce(wrapper: WrapperSpec, words: readonly string[], start: 
   const scan = scanWrapper(wrapper, words, start, byStart);
   byStart.set(start, scan);
   return scan;
+}
+
+/** On Windows a `\` in double quotes is a folder separator (`"C:\tools\npx.cmd"`), unless it escapes as a shell reads it. */
+function keepsBackslash(segment: string, at: number): boolean {
+  return process.platform === "win32" && !/[$`"\\\n]/u.test(segment[at + 1] ?? "");
+}
+
+/**
+ * A Windows line with its paths as the patterns above spell them: `\` as `/`, the home folder in any spelling as `~`, and
+ * the stores under `AppData\Roaming` as the folder the same programs use on Unix.
+ */
+function withUnixPaths(segment: string): string {
+  const name = (variable: string): RegExp => new RegExp(`%${variable}%|\\$env:${variable}\\b|\\$\\{(?:env:)?${variable}\\}|\\$${variable}\\b`, "gi");
+  return segment
+    .replace(/\\+/g, "/")
+    .replace(name("OMEGA_HOME"), "$$OMEGA_HOME")
+    .replace(name("APPDATA"), "~/AppData/Roaming")
+    .replace(name("USERPROFILE"), "~")
+    .replace(/(?:[a-z]:|\/[a-z])?\/Users\/[^/"'`\n]+(?=\/)/gi, "~")
+    .replace(/~\/AppData\/Roaming\/(?:gcloud|gnupg|terraform\.d|GitHub CLI|postgresql\/pgpass\.conf)(?=[/\s"'`]|$)/gi, "~/.config/gcloud");
 }

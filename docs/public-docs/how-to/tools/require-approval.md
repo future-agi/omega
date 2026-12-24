@@ -101,7 +101,7 @@ export async function main(ask: Ask = askOnTerminal) {
     {
       name: "Refund desk",
       instructions: "Refund what you are asked to, then say what happened in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [refundOrder]
     },
     "Refund order A-17 ($40) and order B-22 ($900).",

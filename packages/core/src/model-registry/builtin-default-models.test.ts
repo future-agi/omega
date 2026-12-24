@@ -36,6 +36,8 @@ const SHUT_DOWN: Readonly<Record<string, readonly string[]>> = {
   sarvam: ["sarvam-30b", "sarvam-m"],
   // SambaNova: removed on 2026-11-17.
   sambanova: ["Meta-Llama-3.3-70B-Instruct"],
+  // Doubleword: retired on 2026-10-30, "Recommended replacement: DeepSeek V4 Flash 0731".
+  doubleword: ["openai/gpt-oss-20b"],
   // OpenAI's deprecations page: shut down on 2027-01-14.
   openai: ["gpt-4o"],
   openrouter: ["openai/gpt-4o-mini"],

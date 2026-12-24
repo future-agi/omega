@@ -5,7 +5,7 @@
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { main as example } from "./approve-a-handoff.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 
 /** Triage asks to hand off; security, when it runs, answers. */
 export const RECORDED = [

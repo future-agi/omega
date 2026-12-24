@@ -91,7 +91,10 @@ describe("ModelRequest.speed on Anthropic Messages", () => {
     await provider.generate(request());
     expect(bodies.map((body) => body.speed)).toEqual(["fast", undefined, undefined]);
     expect(bodies[0]!.output_config).toEqual({ effort: "max" });
-    expect(bodies[0]!.thinking).toEqual({ type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } });
+    // On Anthropic's own API this model is also asked to leave out thinking that no longer fits, at either speed.
+    const binding = { block_binding: { prefix_mismatch_behavior: "drop_block" } };
+    expect(bodies[0]!.thinking).toEqual({ type: "adaptive", ...binding });
+    expect(bodies[1]!.thinking).toEqual(bodies[0]!.thinking);
     expect("speed" in bodies[1]!).toBe(false);
   });
 

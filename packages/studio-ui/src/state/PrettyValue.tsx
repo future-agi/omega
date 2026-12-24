@@ -53,6 +53,15 @@ function Row({ name, value, path, depth }: { readonly name: string; readonly val
   }
   const count = Array.isArray(value) ? value.length : Object.keys(value).length;
   const size = `${count} ${Array.isArray(value) ? (count === 1 ? "item" : "items") : (count === 1 ? "field" : "fields")}`;
+  // An empty list or object holds nothing to open: its row says so, with no fold.
+  if (count === 0) {
+    return (
+      <li className="pretty-row" data-path={path}>
+        <span className="pretty-key">{name}</span>
+        <span className="pretty-size">{size}</span>
+      </li>
+    );
+  }
   return (
     <li className="pretty-row pretty-branch" data-path={path}>
       <details open={depth < PRETTY_OPEN_LEVELS - 1}>

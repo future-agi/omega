@@ -50,7 +50,7 @@ export function evalSuiteExitCode(result: EvalSuiteResult, failOnRegression: boo
 /** The exit code of `omega eval runs compare`: 0 as before, or the gate's table with `--fail-on-regression`. */
 export function evalCompareExitCode(counts: { readonly regressed: number; readonly errored: number }, failOnRegression: boolean): number {
   if (!failOnRegression) return 0;
-  if (counts.regressed > 0) return EVAL_GATE_EXIT_CODES.failed;
+  if (counts.regressed > 0) return verdictCode(EVAL_GATE_EXIT_CODES.failed);
   if (counts.errored > 0) return EVAL_GATE_EXIT_CODES.errored;
   return EVAL_GATE_EXIT_CODES.passed;
 }
@@ -242,7 +242,7 @@ export async function finishEvalSuiteRun(args: readonly string[], result: EvalSu
     const read = ["--spec", "--suite", "--eval-store"].flatMap((flag) => valueAfter(args, flag) ?? []);
     await writeJunitReport(junit, evalSuiteJunit(result, mask), mask, [...read, ...(hasFlag(args, "--record-run") ? [".omega/evals.json"] : [])]);
   }
-  return evalSuiteExitCode(result, hasFlag(args, "--fail-on-regression"));
+  const code = evalSuiteExitCode(result, hasFlag(args, "--fail-on-regression")); return evalSuiteStatus(result) === "failed" ? verdictCode(code) : code; // a run that errored was not judged
 }
 
 /**
@@ -317,3 +317,4 @@ export class EvalJunitWriteError extends OmegaCliUsageError {
 export function evalJunitRefusal(error: unknown): EvalRefusal | undefined {
   return error instanceof EvalJunitWriteError ? error.refusal : undefined;
 }
+import { verdictCode } from "./telemetry/exit-reason.js";

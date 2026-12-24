@@ -318,6 +318,20 @@ describe("dueTasks / nextFireOf / afterFire", () => {
   });
 });
 
+describe("schedule times stay valid dates", () => {
+  const LAST_DATE = 8.64e15;
+  it("refuses `in` and `every` durations that end past the last date", () => {
+    for (const sub of ["in", "every"]) {
+      expect(parseScheduleCommand([sub, "100000000d", "x"], T0)).toMatchObject({ kind: "error", message: expect.stringContaining("bad duration") });
+    }
+    expect(parseScheduleCommand(["in", "3650d", "x"], T0)).toMatchObject({ kind: "create" });
+  });
+  it("a repeating task that re-arms near the last date still has a valid next time", () => {
+    const far = task({ trigger: { kind: "every", intervalMs: 1_000, nextAt: LAST_DATE - 500 }, status: "recurring" });
+    expect(afterFire(far, LAST_DATE - 500).trigger).toMatchObject({ nextAt: LAST_DATE });
+  });
+});
+
 describe("SchedulerService (fake clock + fake runner)", () => {
   it("keeps a scheduled workflow target through firing", () => {
     const fired: ScheduledTask[] = [];
@@ -349,6 +363,46 @@ describe("SchedulerService (fake clock + fake runner)", () => {
     expect(store.load().find((t) => t.prompt === "soon")?.status).toBe("fired");
   });
 
+  it("keeps why a task did not run until a run starts, in the store that every window reads", () => {
+    let now = T0;
+    let allowed = false;
+    let broken = false;
+    const seen: Array<string | undefined> = [];
+    const store = new InMemoryScheduledTaskStore();
+    const stored = () => store.load()[0]!;
+    const svc: SchedulerService = new SchedulerService({
+      now: () => now,
+      store,
+      admit: (t) => {
+        if (!allowed && t.notRun === undefined) svc.markNotRun(t.id, "other-tree");
+        return allowed;
+      },
+      run: () => {
+        seen.push(stored().notRun);
+        if (broken) throw new Error("no window");
+      }
+    });
+    svc.add({ prompt: "go on", trigger: { kind: "every", intervalMs: 1_000, nextAt: T0 + 1_000 } });
+
+    now = T0 + 1_000;
+    expect(svc.tick()).toEqual([]);
+    expect(stored()).toMatchObject({ status: "recurring", notRun: "other-tree", fireCount: 1 });
+    now = T0 + 2_000;
+    expect(svc.tick()).toEqual([]);
+    expect(stored()).toMatchObject({ notRun: "other-tree", fireCount: 2 });
+
+    allowed = broken = true;
+    now = T0 + 3_000;
+    expect(() => svc.tick()).toThrow("no window");
+    expect(stored()).toMatchObject({ notRun: "other-tree", fireCount: 2 }); // it did not run, so the reason stays
+
+    broken = false;
+    expect(svc.tick()).toHaveLength(1);
+    expect(stored().notRun).toBeUndefined();
+    expect(stored().fireCount).toBe(3);
+    expect(seen).toEqual([undefined, undefined]);
+  });
+
   it("a recurring task fires each interval", () => {
     let now = T0;
     const fired: string[] = [];
@@ -375,8 +429,11 @@ describe("SchedulerService (fake clock + fake runner)", () => {
   it("rehydrates from a store on construction (survives restart)", () => {
     const persisted: ScheduledTask = task({ id: "sch_old", prompt: "carried over", trigger: { kind: "once", at: T0 + 1_000 } });
     const store = new InMemoryScheduledTaskStore([persisted]);
-    const svc = new SchedulerService({ now: () => T0 + 2_000, run: () => {}, store });
+    let now = T0 + 2_000;
+    const svc = new SchedulerService({ now: () => now, run: () => {}, store });
     expect(svc.list().map((t) => t.id)).toContain("sch_old");
+    expect(svc.tick()).toEqual([]); // it may belong to a window that is still open
+    now += 5_000;
     expect(svc.tick()).toHaveLength(1); // the carried-over task is due and fires
   });
 });

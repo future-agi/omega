@@ -55,7 +55,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/27-website-and-database-knowledge/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/27-website-and-database-knowledge/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/27-website-and-database-knowledge/index.mjs
 ```
 
@@ -192,7 +192,7 @@ The memory policy recalls org-scoped records and sets no write flag, so asking a
 
 <details><summary>Source</summary>
 
-The recall query and `topK`: `packages/core/src/contexts.ts:215-254`. The automatic writes need their own flags: `packages/core/src/runtime.ts:10182-10184`, `packages/core/src/runtime.ts:10218`. The rendered lines: `packages/memory/src/stores/memory.ts:5284-5301`, `packages/core/src/runtime.ts:11166`.
+The recall query and `topK`: `packages/core/src/contexts.ts:215-254`. The automatic writes need their own flags: `packages/core/src/runtime.ts:10182-10184`, `packages/core/src/runtime.ts:10218`. The rendered lines: `packages/memory/src/stores/memory.ts:5287-5304`, `packages/core/src/runtime.ts:11166`.
 
 </details>
 

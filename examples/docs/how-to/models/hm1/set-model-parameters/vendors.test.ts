@@ -19,7 +19,7 @@ test("each route sends the parameters it supports, under its own field names", a
     "aiplatform.googleapis.com"
   ]);
   assert.deepEqual(log.mock.calls.map((call) => call.arguments[0]), [
-    "openai()                                             temperature 0.2, max_output_tokens 300",
+    "openai()                                             max_output_tokens 300",
     "anthropic()                                          temperature 0.2, max_tokens 300",
     'anthropic("low")                                     max_tokens 32000, thinking {"type":"adaptive"}, output_config {"effort":"low"}',
     "gemini()                                             temperature 0.2, reasoning_effort low",

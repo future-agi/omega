@@ -37,7 +37,7 @@ export interface SocietyDissentOutcome {
 }
 
 const CLIP = 600;
-const clip = (text: string): string => (text.length > CLIP ? `${text.slice(0, CLIP)}...` : text);
+const clip = (text: string): string => (text.length > CLIP ? `${textStart(text, CLIP)}...` : text);
 const same = (a: string, b: string): boolean => a.replace(/\s+/g, " ").trim().toLowerCase() === b.replace(/\s+/g, " ").trim().toLowerCase();
 
 export interface SocietyDissentRecorder {
@@ -116,3 +116,4 @@ export function createSocietyDissentRecorder(societyId: string, options: Society
     }
   };
 }
+import { textStart } from "./society-text-cut.js";

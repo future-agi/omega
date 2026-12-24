@@ -10,7 +10,7 @@ export async function main(outDir = mkdtempSync(join(tmpdir(), "omega-bench-")))
   const run = await runBench(createSmokeAdapter(), createMyAgent(), { // (1)
     benchId: "smoke",
     profileId: "my-agent",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     outDir, // (2)
     taskIds: ["answer-pong", "read-file"]
   });

@@ -29,7 +29,7 @@ export function maskEmails(inner: ModelProvider): ModelProvider {
 }
 
 export async function main() {
-  const openai = maskEmails(createProviderFromModel("openai:gpt-4o-mini"));
+  const openai = maskEmails(createProviderFromModel("openai:gpt-6-luna"));
   const result = await runAgent(
     { name: "Support", instructions: "Help with account problems.", model: openai.id },
     "My login ada@example.com is locked. Can you help?",

@@ -58,8 +58,8 @@ An item is also held to the tier of every entry point that exposes it. `@omega/s
 stable entry points: @omega/core/framework, @omega/sdk
 evolving entry points: @omega/memory, @omega/memory/eval, @omega/core, @omega/core/evolution, @omega/core/harness-os-memory-event-log, @omega/core/harness-os-sandbox-docker, @omega/core/harness-os-managed-agents, @omega/core/realtime-replay, @omega/core/testing, @omega/core/leaf-utilities, @omega/studio-protocol, @omega/studio-protocol/client, @omega/studio-protocol/zone, @omega/studio-protocol/testing, @omega/studio-ui, @omega/gateway, @omega/langchain-adapter
 experimental entry points: 140
-@omega/core exports 12473 names; 886 of them are stable through the SDK
-exported names in all reports: 1884 stable, 20373 evolving, 7262 experimental
+@omega/core exports 12563 names; 889 of them are stable through the SDK
+exported names in all reports: 1887 stable, 20460 evolving, 7285 experimental
 ```
 
 To build on the version promise alone, import from `@omega/sdk`. If you import from an evolving entry point, pin the minor version (`~1.4.0` in npm) and read the **Changed** entries before you move to the next minor. Do not depend on an experimental entry point in code you cannot change in step with Omega. Ready pages that teach experimental entry points mark the package surface as experimental; `docsAllowed` in the tier record records that exception.
@@ -350,7 +350,7 @@ Some protocol ids, strings that end in a version such as `/v1`, are declared in 
 
 <details><summary>Source</summary>
 
-`scripts/docs/gates/changelog-currency.mjs:1-24`. The release notes: `scripts/version-policy/release-plan.mjs:116-131`. The changelogs they copy and count: `scripts/version-policy/release-plan.mjs:456-487`. What is fenced code: `scripts/version-policy/lib/changelog.mjs:11-40`. The forms a changelog may not use: `scripts/version-policy/lib/changelog.mjs:100-141`. When an entry counts as a changeset's: `scripts/version-policy/release-plan.mjs:295-306`. Where the links point, and the warning: `scripts/version-policy/release-plan.mjs:357-416`. The publish's refusal: `scripts/ci/publish/guard.mjs:64-107`.
+`scripts/docs/gates/changelog-currency.mjs:1-24`. The release notes: `scripts/version-policy/release-plan.mjs:116-131`. The changelogs they copy and count: `scripts/version-policy/release-plan.mjs:456-487`. What is fenced code: `scripts/version-policy/lib/changelog.mjs:11-40`. The forms a changelog may not use: `scripts/version-policy/lib/changelog.mjs:100-141`. When an entry counts as a changeset's: `scripts/version-policy/release-plan.mjs:295-306`. Where the links point, and the warning: `scripts/version-policy/release-plan.mjs:357-416`. The publish's refusal: `scripts/ci/publish/guard.mjs:66-109`.
 
 </details>
 

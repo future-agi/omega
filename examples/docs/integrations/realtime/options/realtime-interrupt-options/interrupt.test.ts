@@ -12,7 +12,7 @@ import { FakeRoom } from "../../fake-room.ts";
 import { settle, withHangingModel } from "../../hanging-model.ts";
 import { main } from "./interrupt.ts";
 
-const agent = { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-4o-mini" };
+const agent = { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-6-luna" };
 const runtime = () => new OmegaRuntime({ providers: new ProviderRegistry().register(createProviderFromModel(agent.model)) });
 
 test("an interrupt aborts the running answer and records every option on realtime.response.interrupted", async () => {

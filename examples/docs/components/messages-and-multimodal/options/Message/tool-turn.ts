@@ -4,7 +4,7 @@
 // route that understands it.
 import { runAgent, type Message } from "@omega/core";
 
-export async function main(model = "openai:gpt-4o-mini") {
+export async function main(model = "openai:gpt-6-luna") {
   const history: Message[] = [
     { role: "user", content: "Where is order A-1001?", id: "m1", createdAt: "2026-09-24T09:00Z" },
     {

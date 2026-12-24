@@ -26,14 +26,14 @@ export function readerApp(
 ) {
   const trace = new InMemoryTraceSink();
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     trace,
     contextManager,
     agents: [
       agent({
         name: "Reader",
         instructions: "Read the report page by page, then summarise it.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: [readPage, ...extraTools]
       })
     ]

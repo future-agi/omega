@@ -5,14 +5,14 @@ The errors a run fails with when the model vendor refuses a request, or does not
 
 The bodies shown here are examples in each vendor's format, some shortened; yours carry the vendor's current wording.
 
-## Model provider openai:gpt-4o-mini failed: 401
+## Model provider openai:gpt-6-luna failed: 401
 
 **What you see**
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl1/model-provider-errors/what-you-see.ts invalid-key -->
 ```text
 Error: OpenAI refused the key (401: Incorrect API key provided. You can find your API key at https://platform.openai.com/account/api-keys). Set OPENAI_API_KEY to a valid key and run again. See https://docs.futureagi.com/docs/omega/help/troubleshooting/models-and-keys#the-model-provider-refused-the-key-401-or-403.
-cause: Model provider openai:gpt-4o-mini failed: 401 {"error":{"message":"Incorrect API key provided. You can find your API key at https://platform.openai.com/account/api-keys.","type":"invalid_request_error","param":null,"code":"invalid_api_key"}}
+cause: Model provider openai:gpt-6-luna failed: 401 {"error":{"message":"Incorrect API key provided. You can find your API key at https://platform.openai.com/account/api-keys.","type":"invalid_request_error","param":null,"code":"invalid_api_key"}}
 ```
 
 From Anthropic the body differs, and the CLI prints the same line and exits 1:
@@ -49,7 +49,7 @@ export function providerStatus(error: unknown): number | undefined {
   return match === null ? undefined : Number(match[1]);
 }
 
-export async function main(model = "openai:gpt-4o-mini") {
+export async function main(model = "openai:gpt-6-luna") {
   try {
     const result = await runAgent(
       { name: "Helper", instructions: "Answer in one sentence.", model },
@@ -91,13 +91,13 @@ cause: Model provider anthropic:claude-sonnet-4-6 failed: 403 {"type":"error","e
 
 **Related:** [Anthropic](../../integrations/models/anthropic.md) · [OpenAI](../../integrations/models/openai.md)
 
-## Model provider openai:gpt-4o-mini failed: 404
+## Model provider openai:gpt-6-luna failed: 404
 
 **What you see**
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl1/model-provider-errors/what-you-see.ts model-not-found -->
 ```text
-Model provider openai:gpt-4o-mini failed: 404 {"error":{"message":"The model `gpt-4o-mini` does not exist or you do not have access to it.","type":"invalid_request_error","param":null,"code":"model_not_found"}}
+Model provider openai:gpt-6-luna failed: 404 {"error":{"message":"The model `gpt-6-luna` does not exist or you do not have access to it.","type":"invalid_request_error","param":null,"code":"model_not_found"}}
 ```
 
 **Why.** The vendor does not serve the model name you sent, or not to your account. Omega sends the part of the `vendor:model` string after the colon as it is, with no check against a list, so a misspelled name reaches the vendor.
@@ -112,13 +112,13 @@ Model provider openai:gpt-4o-mini failed: 404 {"error":{"message":"The model `gp
 
 </details>
 
-## Model provider openai:gpt-4o-mini failed: 400, context_length_exceeded
+## Model provider openai:gpt-6-luna failed: 400, context_length_exceeded
 
 **What you see**
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl1/model-provider-errors/what-you-see.ts context-length -->
 ```text
-Model provider openai:gpt-4o-mini failed: 400 {"error":{"message":"This model's maximum context length is 128000 tokens.","type":"invalid_request_error","param":"input","code":"context_length_exceeded"}}
+Model provider openai:gpt-6-luna failed: 400 {"error":{"message":"This model's maximum context length is 1050000 tokens.","type":"invalid_request_error","param":"input","code":"context_length_exceeded"}}
 ```
 
 Anthropic says `prompt is too long`:
@@ -140,13 +140,13 @@ Without a `contextManager` the runtime neither bounds nor compacts the transcrip
 
 </details>
 
-## Model provider openai:gpt-4o-mini failed: 429, rate_limit_exceeded
+## Model provider openai:gpt-6-luna failed: 429, rate_limit_exceeded
 
 **What you see**
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl1/model-provider-errors/what-you-see.ts rate-limit -->
 ```text
-Model provider openai:gpt-4o-mini failed: 429 {"error":{"message":"Rate limit reached for gpt-4o-mini.","type":"requests","code":"rate_limit_exceeded"}}
+Model provider openai:gpt-6-luna failed: 429 {"error":{"message":"Rate limit reached for gpt-6-luna.","type":"requests","code":"rate_limit_exceeded"}}
 ```
 
 **Why.** You sent more requests or tokens per minute than your account allows. A `vendor:model` provider already sends a rate-limited request again, up to 3 times, waiting 0.5 s doubling to 8 s or as long as the vendor's `Retry-After` asks (up to 60 s). This error means those retries ran out, or the vendor asked for a longer wait.
@@ -159,7 +159,7 @@ import { createProviderFromModel, runAgent } from "@omega/core";
 
 // A vendor:model provider already resends a rate-limited 429 (not a spent quota), 408, 409, 502, 503, 504 and 529.
 // When its retries run out, give it more of them and a longer Retry-After to wait for.
-export async function main(model = "openai:gpt-4o-mini") {
+export async function main(model = "openai:gpt-6-luna") {
   const result = await runAgent(
     { name: "Helper", instructions: "Answer in one sentence.", model },
     "What is the capital of Portugal?",
@@ -185,13 +185,13 @@ export async function main(model = "openai:gpt-4o-mini") {
 
 </details>
 
-## Model provider openai:gpt-4o-mini failed: 429, insufficient_quota
+## Model provider openai:gpt-6-luna failed: 429, insufficient_quota
 
 **What you see**
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl1/model-provider-errors/what-you-see.ts quota -->
 ```text
-Model provider openai:gpt-4o-mini failed: 429 {"error":{"message":"You exceeded your current quota, please check your plan and billing details.","type":"insufficient_quota","param":null,"code":"insufficient_quota"}}
+Model provider openai:gpt-6-luna failed: 429 {"error":{"message":"You exceeded your current quota, please check your plan and billing details.","type":"insufficient_quota","param":null,"code":"insufficient_quota"}}
 ```
 
 **Why.** The account has no credit or has reached its spending limit. The status is the same as a rate limit, and `isTransientModelError` returns `true` for it, but a retry fails the same way while the account stays the same.
@@ -236,14 +236,14 @@ import { runAgent, structuredResponsesModel } from "@omega/core";
 
 export async function main(baseUrl = "https://api.openai.com/v1", timeoutMs = 60_000) {
   const openai = structuredResponsesModel({
-    id: "openai:gpt-4o-mini", // (1)
-    model: "gpt-4o-mini",
+    id: "openai:gpt-6-luna", // (1)
+    model: "gpt-6-luna",
     baseUrl,
     apiKey: process.env.OPENAI_API_KEY ?? "",
     timeoutMs // (2)
   });
   const result = await runAgent(
-    { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-4o-mini" },
+    { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-6-luna" },
     "What is the capital of Portugal?",
     { providers: [openai] }
   );
@@ -310,11 +310,11 @@ cause: connect ECONNREFUSED 127.0.0.1:<port>
 import { createProviderFromModel, runAgent } from "@omega/core";
 
 export async function main(fetchThroughProxy: typeof fetch) {
-  const openai = createProviderFromModel("openai:gpt-4o-mini", {
+  const openai = createProviderFromModel("openai:gpt-6-luna", {
     fetch: fetchThroughProxy // (1)
   });
   const result = await runAgent(
-    { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-4o-mini" },
+    { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-6-luna" },
     "What is the capital of Portugal?",
     { providers: [openai] }
   );

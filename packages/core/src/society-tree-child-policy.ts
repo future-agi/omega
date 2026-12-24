@@ -71,7 +71,7 @@ export function uncoveredChildren(failed: readonly SocietyTreeFailedChild[]): So
 
 function clip(text: string, max: number): string {
   const flat = text.replace(/\s+/g, " ").trim();
-  return flat.length <= max ? flat : `${flat.slice(0, max - 3)}...`;
+  return flat.length <= max ? flat : `${textStart(flat, max - 3)}...`;
 }
 
 /** The sentence a helper's charter carries so it is chartered for the failed children by name. */
@@ -86,3 +86,4 @@ export function partialTerminationReason(uncovered: readonly SocietyTreeFailedCh
   const more = uncovered.length > listed.length ? `, and ${uncovered.length - listed.length} more` : "";
   return `partial: ${uncovered.length} of ${delegated} delegated child team${delegated === 1 ? "" : "s"} failed: ${listed.join(", ")}${more}`;
 }
+import { textStart } from "./society-text-cut.js";

@@ -140,7 +140,7 @@ export async function main(rootDir: string) {
       {
         name: "Publisher",
         instructions: "Use slugify for every slug. Answer with the slug only.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: [asAgentTool(slugify)]
       },
       "What is the URL slug for 'Release Notes: 2.4'?"

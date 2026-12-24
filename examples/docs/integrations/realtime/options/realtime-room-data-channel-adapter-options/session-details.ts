@@ -11,7 +11,7 @@ export async function main(room: RealtimeRoomLike) {
   const adapter = createRealtimeRoomDataChannelAdapter({
     room,
     allowedParticipantIdentities: ["caller"],
-    agent: { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-4o-mini" },
+    agent: { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-6-luna" },
     eventStore,
     dispatch: { id: "dispatch-9" }, // (1)
     job: { id: "job-3" },

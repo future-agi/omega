@@ -10,7 +10,7 @@
         "id": "billing-desk",
         "name": "Billing desk",
         "instructions": "Answer billing questions. Refunds: within 30 days of purchase.",
-        "model": "openai:gpt-4o-mini"
+        "model": "openai:gpt-6-luna"
       }
     },
     {
@@ -19,7 +19,7 @@
         "id": "billing-desk",
         "name": "Billing desk",
         "instructions": "Refunds: within 30 days. Escalate to a human when asked for a person.",
-        "model": "openai:gpt-4o-mini"
+        "model": "openai:gpt-6-luna"
       }
     }
   ]

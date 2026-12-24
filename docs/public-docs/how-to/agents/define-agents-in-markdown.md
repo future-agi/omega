@@ -148,7 +148,7 @@ The frontmatter fields, and what each compiles to on the managed spec:
 | --- | --- | --- | --- |
 | `name` | string, letters, digits, `-` and `_`, starting with a letter or digit | required | `id` and `name` |
 | `description` | string | required | `purpose`, the text used to route work to the agent |
-| `model` | string, such as `openai:gpt-4o-mini` | none | `metadata.modelRoute` |
+| `model` | string, such as `openai:gpt-6-luna` | none | `metadata.modelRoute` |
 | `tools` | list of tool names | none | `allowedTools` |
 | `skills` | list of skill names | none | `allowedSkills` |
 | `memory` | a scope, or `{ scope, id }` | scope `agent`, id `<name>-scope` | `memoryScope` |

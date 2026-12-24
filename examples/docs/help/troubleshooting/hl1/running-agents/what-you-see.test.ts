@@ -17,7 +17,7 @@ test("each SDK failure on the page, with its code, reason or dimension", async (
   assert.equal(await main("json-invalid"), "OmegaStructuredOutputError: Structured output failed validation: $.capital is required");
   assert.match(
     await main("unpriced-budget"),
-    /^OmegaSpendBudgetExceededError: Paid model provider openai:gpt-4o-mini has no valid positive price-table entry: .*Physical attempt refused before dispatch\.\ndimension: usd$/s
+    /^OmegaSpendBudgetExceededError: Paid model provider openai:gpt-6-luna has no valid positive price-table entry: .*Physical attempt refused before dispatch\.\ndimension: usd$/s
   );
   assert.equal(await main("aborted"), "AbortError: This operation was aborted");
 });

@@ -204,6 +204,9 @@ function outcome(result: { ok?: boolean; summary?: string; error?: string }, see
   const shown = parse(seen?.result ?? "");
   if (shown.approval === "rejected") return declined(shown.reason);
   if (typeof shown.exitCode === "number") return `exit ${shown.exitCode}, ${firstLine(shown.stdout)}`;
+  // The chat shows the model a command as text: "exitCode=1", then what it printed.
+  const command = /^exitCode=(\d+)[^\n]*\n([^\n]*)/.exec(seen?.result ?? "");
+  if (command !== null) return `exit ${command[1]}, ${command[2]!.trim()}`;
   const error = result.error ?? result.summary;
   if (result.ok === false) return /^Declined/.test(String(error)) ? declined(error) : `failed, ${firstLine(error)}`;
   return result.summary ?? "ok";

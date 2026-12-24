@@ -7,12 +7,12 @@ import { main } from "./weather-agent.ts";
 
 test("the OpenAI request carries the tool, then the tool's result", async () => {
   const exchanges = [
-    replyExchange("openai:gpt-4o-mini", {
+    replyExchange("openai:gpt-6-luna", {
       id: "01",
       toolCalls: [{ id: "call_1", name: "get_weather", arguments: { city: "Lisbon" } }]
     }), // (1)
     replyExchange(
-      "openai:gpt-4o-mini",
+      "openai:gpt-6-luna",
       { id: "02", text: "In Lisbon today it is sunny, 24 °C." },
       { toolResultIncludes: ["sunny, 24 °C"] } // (2)
     )

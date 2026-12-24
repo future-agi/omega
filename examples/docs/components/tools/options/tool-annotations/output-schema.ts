@@ -21,7 +21,7 @@ export async function main() {
     {
       name: "Billing helper",
       instructions: "Report invoice totals.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [getInvoice]
     },
     "What is the total of INV-7?",

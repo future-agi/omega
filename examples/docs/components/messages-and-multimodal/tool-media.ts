@@ -16,7 +16,7 @@ export const viewChart = tool({
   }
 });
 
-export async function main(model = "openai:gpt-4o-mini") {
+export async function main(model = "openai:gpt-6-luna") {
   const result = await runAgent(
     { name: "Analyst", instructions: "Look at the chart, then answer.", model, tools: [viewChart] },
     "Did sales go up today?"

@@ -44,7 +44,7 @@ export const ASSISTANT =
   "then save a short reply with draft_reply. Sign replies as Sam.";
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   file = ".omega/inbox-assistant/mailbox.json"
 ) {
   const mailbox = openMailbox(file);

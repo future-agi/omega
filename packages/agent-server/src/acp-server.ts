@@ -36,12 +36,15 @@ import {
   createBaselineBashTools,
   createCorePersonalTools,
   LocalSandbox,
+  isOneKeyFailoverForbidden,
+  ModelProviderHttpError,
   createProviderFromModel,
   knownSecretValuesNow,
   redactSecretsInText,
   findModelsDevProvider,
   isHandRoutedModelVendor,
   OPENAI_DEFAULT_MODELS,
+  previousSmallOpenAiModel,
   resolveOmegaVaultSecretPaths,
   SANDBOX_DEFAULT_HOME_SECRET_PATHS,
   ToolRegistry,
@@ -1171,6 +1174,72 @@ function normalizeBaseUrl(raw: string): string {
   return raw.trim().replace(/\/+$/u, "");
 }
 
+/** OpenAI takes tools for this model on Chat Completions only with reasoning off: developers.openai.com/api/docs/models/gpt-6-luna. */
+function toolsWithoutReasoning(model: string): { readonly reasoningEffort?: string } {
+  return model.endsWith(OPENAI_DEFAULT_MODELS.small) ? { reasoningEffort: "none" } : {};
+}
+
+/** Whether the Future AGI gateway says that it has no such model for this key. It has not asked any model then. */
+function isGatewayModelRefusal(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const { code, gatewayCode } = error as Error & { readonly code?: unknown; readonly gatewayCode?: unknown };
+  return code === "ONE_KEY_MODEL_NOT_IN_CATALOGUE" || (code === "ONE_KEY_GATEWAY_REFUSED" && (gatewayCode === "model_not_found" || gatewayCode === "model_not_permitted"));
+}
+
+/** Throws `error` unless OpenAI says with it that the account cannot use the model. */
+function throwUnlessOpenAiRefusal(error: unknown): void {
+  // developers.openai.com/api/docs/guides/error-codes; 403 for a project that may not use the model: community.openai.com/t/989589
+  if (!(error instanceof ModelProviderHttpError) || (error.status !== 404 && error.status !== 403)) throw error;
+  // The reply is in the cause when the message is the one about a refused key.
+  if (!`${error.message}\n${String(error.cause ?? "")}`.includes("model_not_found")) throw error;
+  if (isOneKeyFailoverForbidden(error)) throw error;
+}
+
+/** `provider`, until `account` cannot use its model: then `previous`, and the editor's log says so once. */
+function withPreviousModel(provider: ModelProvider, previous: ModelProvider, account: string): ModelProvider {
+  let refused = false;
+  const goOn = (error: unknown): void => {
+    // The model before it is asked with the same key at the same gateway, so this is no failover to another route.
+    if (!isGatewayModelRefusal(error)) throwUnlessOpenAiRefusal(error);
+    if (!refused) process.stderr.write(`${provider.id} is not available to ${account}; using ${previous.id}, the default before it. To choose another: OMEGA_MODEL\n`);
+    refused = true;
+  };
+  const stream = provider.stream?.bind(provider);
+  return {
+    ...provider,
+    generate: async (request) => {
+      if (!refused) {
+        try {
+          return await provider.generate(request);
+        } catch (error) {
+          goOn(error);
+        }
+      }
+      return await previous.generate(request);
+    },
+    ...(stream !== undefined && previous.stream !== undefined
+      ? {
+          stream: async function* (request) {
+            let begun = false;
+            try {
+              if (!refused) {
+                for await (const event of stream(request)) {
+                  begun = true;
+                  yield event;
+                }
+                return;
+              }
+            } catch (error) {
+              if (begun) throw error; // an answer that has begun is not asked for again
+              goOn(error);
+            }
+            yield* previous.stream!(request);
+          },
+        }
+      : {}),
+  };
+}
+
 /**
  * Resolve a real {@link ModelProvider} from explicit options, environment variables
  * (`OMEGA_MODEL_BASE_URL` + `OMEGA_MODEL_API_KEY`, `OPENAI_BASE_URL` + `OPENAI_API_KEY`,
@@ -1195,25 +1264,29 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
   const explicitBackend = explicitBackendRaw === "google" ? "gemini" : explicitBackendRaw;
   const explicitModel = pickNonEmpty(options.model, env["OMEGA_ACP_MODEL"], env["OMEGA_MODEL"]);
 
+  // A base URL that a person set has its own models, so the default there changes only when OpenAI ends the old one.
+  const baseUrlDefault = previousSmallOpenAiModel() ?? OPENAI_DEFAULT_MODELS.small;
   const buildCustomBaseProvider = (apiKey: string, baseUrl: string): ModelProvider => {
-    const modelName = explicitModel?.includes(":") ? explicitModel.split(":").slice(1).join(":") : (explicitModel ?? OPENAI_DEFAULT_MODELS.small);
+    const modelName = explicitModel?.includes(":") ? explicitModel.split(":").slice(1).join(":") : (explicitModel ?? baseUrlDefault);
     return new ChatCompletionsCompatibleProvider({
       id: `omega-acp:${modelName}`,
       baseUrl: normalizeBaseUrl(baseUrl),
       apiKey,
       model: modelName,
+      ...(explicitModel === undefined ? toolsWithoutReasoning(modelName) : {}),
       ...(options.fetch ? { fetch: options.fetch } : {}),
     });
   };
   const buildOpenAiBaseProvider = (apiKey: string, baseUrl: string): ModelProvider => {
     const modelName = explicitModel?.startsWith("openai:")
       ? explicitModel.slice("openai:".length)
-      : (explicitModel ?? OPENAI_DEFAULT_MODELS.small);
+      : (explicitModel ?? baseUrlDefault);
     return new ChatCompletionsCompatibleProvider({
       id: `openai:${modelName}`,
       baseUrl: normalizeBaseUrl(baseUrl),
       apiKey,
       model: modelName,
+      ...(explicitModel === undefined ? toolsWithoutReasoning(modelName) : {}),
       ...(options.fetch ? { fetch: options.fetch } : {}),
     });
   };
@@ -1252,20 +1325,23 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
       case "vertex":
         return registry.endpoint("google", "vertex")!.defaultModel!;
       case "openai":
-      // Azure deployments are often named after OpenAI's model, and these gateways list it by OpenAI's own name.
-      case "azure":
-      case "azure-cognitive-services":
+      // These gateways list it by OpenAI's own name.
       case "abacus":
-      case "aimlapi":
       case "concentrate":
       case "cortecs":
       case "edenai":
-      case "helicone":
       case "inference":
       case "llmgateway":
-      case "llmgateway-providers":
-      case "poe":
         return OPENAI_DEFAULT_MODELS.small;
+      case "aimlapi":
+      case "llmgateway-providers":
+        return `openai/${OPENAI_DEFAULT_MODELS.small}`;
+      // Azure deployments are often named after OpenAI's model. Helicone and Poe do not offer the newer one (2026-12-23).
+      case "azure":
+      case "azure-cognitive-services":
+      case "helicone":
+      case "poe":
+        return "gpt-4o-mini";
     }
     const ownDefault = registry.endpoint(vendor, "api")?.defaultModel;
     if (ownDefault !== undefined) return ownDefault;
@@ -1355,11 +1431,27 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
   const mergedEnv: Record<string, string | undefined> = { ...env };
   const candidate = providerCandidates[0];
   if (candidate) {
-    return createProviderFromModel(candidate.spec, {
-      env: mergedEnv,
-      ...(candidate.apiKey !== undefined ? { apiKey: candidate.apiKey } : {}),
-      ...(options.fetch ? { fetch: options.fetch } : {}),
-    });
+    const candidateKey = ownField(candidate, "apiKey") as string | undefined; const usesOwnKey = (candidateKey ?? openAiEnvKey) !== undefined;
+    const build = (spec: string): ModelProvider => {
+      // OpenAI's own route is the Responses API, where a model reasons and calls tools at once.
+      const openAiKey = spec.startsWith("openai:") && usesOwnKey;
+      return createProviderFromModel(spec, {
+        env: mergedEnv,
+        ...(candidateKey !== undefined ? { apiKey: candidateKey } : {}),
+        ...(explicitModel === undefined && !openAiKey ? toolsWithoutReasoning(spec) : {}),
+        ...(options.fetch ? { fetch: options.fetch } : {}),
+      });
+    };
+    const provider = build(candidate.spec);
+    const small = previousSmallOpenAiModel();
+    if (explicitModel !== undefined || candidate.spec !== `openai:${OPENAI_DEFAULT_MODELS.small}` || small === undefined) return provider;
+    const previous = build(`openai:${small}`);
+    if (options.modelRefusal?.(previous) !== undefined) return provider;
+    if (options.modelRefusal?.(provider) !== undefined) {
+      process.stderr.write(`${provider.id} is not allowed by the managed settings of this machine; using ${previous.id}, the default before it. To choose another: OMEGA_MODEL\n`);
+      return previous;
+    }
+    return withPreviousModel(provider, previous, usesOwnKey ? "this OpenAI account" : "this Future AGI gateway account");
   }
 
   throw new Error(

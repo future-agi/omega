@@ -70,7 +70,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Reviewer",
       instructions: "List the open pull requests before you comment. Comment only on the pull request the user names.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: bitbucket
     },
     "Say we are reviewing the first open pull request of acme/widgets today.",

@@ -1384,6 +1384,65 @@ describe("Composer — keys that arrive in one read, before the list for them is
     expect(view.draft()).toBe("");
   });
 
+  it("the file list: a second Enter right after a late list does not send the unfinished name", async () => {
+    const { listPathEntries, asked } = heldFolder();
+    const view = mount({ listPathEntries });
+    view.stdin.write("see @src/ma");
+    const folder = await asked();
+    await vi.waitFor(() => expect(view.draft()).toBe("see @src/ma"));
+    view.stdin.write("\r");
+    await pause(MENTION_LIST_TYPE_AHEAD_MS + 20);
+    folder.list(SRC);
+    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("enter picks from the list"));
+    view.stdin.write("\r");
+    view.stdin.write("\r");
+    await pause(30);
+    expect(view.onSubmit).not.toHaveBeenCalled();
+    expect(view.draft()).toBe("see @src/ma");
+    expect(view.lastFrame() ?? "").toContain("enter picks from the list");
+    await pause(MENTION_LIST_TYPE_AHEAD_MS);
+    view.stdin.write("\r");
+    await vi.waitFor(() => expect(view.draft()).toBe("see @src/main.ts "));
+    expect(view.onSubmit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["Alt+Enter", "\x1b\r"],
+    ["Shift+Enter", "\x1b[13;2u"],
+    ["Ctrl-J", "\n"],
+  ])("the file list: %s right after a late list starts a new line", async (_name, key) => {
+    const { listPathEntries, asked } = heldFolder();
+    const view = mount({ listPathEntries });
+    view.stdin.write("see @src/ma");
+    const folder = await asked();
+    await vi.waitFor(() => expect(view.draft()).toBe("see @src/ma"));
+    view.stdin.write("\r");
+    await pause(MENTION_LIST_TYPE_AHEAD_MS + 20);
+    folder.list(SRC);
+    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("enter picks from the list"));
+    view.stdin.write(key);
+    await vi.waitFor(() => expect(view.draft()).toBe("see @src/ma\n"));
+    view.stdin.write("x");
+    await vi.waitFor(() => expect(view.draft()).toBe("see @src/ma\nx"));
+    expect(view.onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("the file list: Esc and then Enter right after a late list send the unfinished name as typed", async () => {
+    const { listPathEntries, asked } = heldFolder();
+    const view = mount({ listPathEntries });
+    view.stdin.write("see @src/ma");
+    const folder = await asked();
+    await vi.waitFor(() => expect(view.draft()).toBe("see @src/ma"));
+    view.stdin.write("\r");
+    await pause(MENTION_LIST_TYPE_AHEAD_MS + 20);
+    folder.list(SRC);
+    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("enter picks from the list"));
+    view.stdin.write("\x1b");
+    await pause(60); // closer together they are Alt+Enter
+    view.stdin.write("\r");
+    await vi.waitFor(() => expect(view.onSubmit.mock.calls).toEqual([["see @src/ma"]]));
+  });
+
   it("the file list: a skill whose name matches is not taken for the file that is still being read", async () => {
     const { listPathEntries, asked } = heldFolder();
     const view = mount({ listPathEntries, skillMentionNames: ["reader"] });

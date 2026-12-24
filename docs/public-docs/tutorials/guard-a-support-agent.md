@@ -160,7 +160,7 @@ Run it once, with the policy as `approveTool`:
 <!-- include: examples/docs/tutorials/guard-a-support-agent/01-refund-agent.ts#L74-L86 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const result = await runAgent(refundAgent(provider.id), BROKEN_LAMP, {
     providers: [provider],
@@ -209,7 +209,7 @@ Pass it in the agent's `guardrails`, and give the run a trace sink so you can se
 <!-- include: examples/docs/tutorials/guard-a-support-agent/02-redact-personal-data.ts#L25-L44 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const trace = new InMemoryTraceSink(); // (1)
   const result = await runAgent(refundAgent(provider.id, { guardrails: [redactPersonalData] }), WITH_CARD, {
@@ -883,7 +883,7 @@ export const hideStaffNotes: RuntimeMiddleware = {
 };
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const result = await runAgent(refundAgent(provider.id, { guardrails: GUARDRAILS }), PAYOUT_QUESTION, {
     providers: [provider],

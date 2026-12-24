@@ -5,7 +5,7 @@
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { main as example } from "./agent-spec.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 
 /** The loaded spec's run: one call asks for the tool, the next answers. */
 export const RECORDED = [

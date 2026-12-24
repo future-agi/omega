@@ -180,6 +180,14 @@ export function ThreadsRail(props: ThreadsRailProps): ReactElement | null {
     });
   }, [narrow]);
   const dismiss = () => { refocus.current = true; toggle(false); };
+  // Show chats (here, or in the header) is gone once the list is open: the list's heading takes the focus it had.
+  const intoList = useRef(false);
+  const show = useCallback(() => { intoList.current = !openNow.current; toggle(true); }, [toggle]);
+  useEffect(() => {
+    if (!open || !intoList.current) return;
+    intoList.current = false;
+    railTitle.current?.focus();
+  }, [open]);
   useEffect(() => {
     if (open || !refocus.current) return;
     refocus.current = false;
@@ -196,11 +204,10 @@ export function ThreadsRail(props: ThreadsRailProps): ReactElement | null {
       if ((event.target as HTMLElement | null)?.closest("input, textarea, select, [contenteditable=true]") != null) return;
       if (event.key === "\\" && !document.activeElement?.closest('[aria-modal="true"]') && !visibleModal()) { event.preventDefault(); toggle(); }
     };
-    const onOpen = () => toggle(true);
     window.addEventListener("keydown", onKey);
-    window.addEventListener(OPEN_EVENT, onOpen);
-    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener(OPEN_EVENT, onOpen); };
-  }, [toggle]);
+    window.addEventListener(OPEN_EVENT, show);
+    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener(OPEN_EVENT, show); };
+  }, [toggle, show]);
 
   // A refusal for the caller's role (403) is said in the one reason a control the caller's list turns off says.
   const act = async (what: () => Promise<void>, ability?: "threads:create" | "threads:delete" | "threads:update") => {
@@ -299,7 +306,7 @@ export function ThreadsRail(props: ThreadsRailProps): ReactElement | null {
     if (props.hideWhenClosed === true) return null;
     return (
       <aside className="rail rail-closed" aria-label="Chats" data-testid="threads-rail" data-open="false">
-        <button ref={showButton} type="button" className="icon-button" aria-label="Show chats ( \ )" title="Show chats ( \ )" onClick={() => toggle(true)}
+        <button ref={showButton} type="button" className="icon-button" aria-label="Show chats ( \ )" title="Show chats ( \ )" onClick={show}
           data-testid="rail-toggle">
           <Icon name="expand" />
         </button>
@@ -327,7 +334,7 @@ export function ThreadsRail(props: ThreadsRailProps): ReactElement | null {
             )}
           </div>
         )}
-        <button type="button" className="icon-button rail-hide" aria-label="Hide chats ( \ )" title="Hide chats ( \ )" onClick={() => toggle(false)}
+        <button type="button" className="icon-button rail-hide" aria-label="Hide chats ( \ )" title="Hide chats ( \ )" onClick={dismiss}
           data-testid="rail-toggle">
           <Icon name="back" />
         </button>

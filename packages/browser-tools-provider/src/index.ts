@@ -8,7 +8,7 @@ export type { BrowserCdpAttachFailureReason } from "./browser-error-codes.js";
 export type { BrowserWorkspaceBinding } from "./workspace-binding.js";
 export type { TrustedBrowserAttachment, TrustedBrowserAttachRequest, TrustedBrowserAttachResolver } from "./trusted-browser-attachment.js";
 export * from "./traject-hook.js";
-import { AsyncLocalStorage } from "node:async_hooks";
+import { AsyncScope } from "./async-scope.js";
 import { withBackgroundNetworkingOff } from "./chromium-background-networking.js";
 import { hostCalls, modelToolCalls, runtimeCalls } from "./denial-callers.js";
 import { createHmac, randomBytes, type Hmac } from "node:crypto";
@@ -1348,7 +1348,7 @@ export class OmegaPlaywrightBrowserToolsProvider {
   /** The address of the last navigation of each tab that failed or was refused: what a chrome-error document stands for. */
   private readonly navigationTargets = new WeakMap<object, string>();
   /** The window of the tool call this async chain belongs to; a nested provider call joins it instead of opening its own. */
-  private readonly denialWindows = new AsyncLocalStorage<DenialWindow>();
+  private readonly denialWindows = new AsyncScope<DenialWindow>();
   private activeOriginPolicyKey: string | undefined;
   /** CDP sessions that force an adopted Chromium context to bypass pre-existing service workers. */
   private readonly serviceWorkerBypassSessions = new Set<CDPSession>();

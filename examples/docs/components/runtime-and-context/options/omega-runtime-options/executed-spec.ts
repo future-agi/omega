@@ -25,7 +25,7 @@ export async function main(label: keyof typeof CASES) {
       {
         name: "Builder",
         instructions: "Do the task in the workspace.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         sandbox: { mode: "local", root } // (4)
       },
       label === "task not eligible" ? "What does hello.txt hold?" : "Create hello.txt holding hi.",

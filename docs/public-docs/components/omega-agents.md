@@ -47,7 +47,7 @@ For HTTP, use the [project server or a Node route](omega-agents-operations.md#se
 
 The callback permits only `file_write` to `summary.md`. For a live run, create a demo directory (not a symlink) containing `notes.md`. The replay uses: `Release 2.4 ships on Friday. Two blockers remain: the billing export and the SSO timeout.` Create a missing directory (`ENOENT`) with `mkdir -p`.
 
-From a [built checkout's root](../get-started/installation.md), set `OPENAI_API_KEY` and run `node --import tsx --import ./examples/docs/_shared/workspace-preload.mjs examples/docs/components/omega-agents/quickstart.ts <demo-directory>`. This calls `openai:gpt-4o-mini`, may incur charges, and is not CI-qualified.
+From a [built checkout's root](../get-started/installation.md), set `OPENAI_API_KEY` and run `node --import tsx --import ./examples/docs/_shared/workspace-preload.mjs examples/docs/components/omega-agents/quickstart.ts <demo-directory>`. This calls `openai:gpt-6-luna`, may incur charges, and is not CI-qualified.
 
 <!-- include: examples/docs/components/omega-agents/quickstart.ts#L3-L23 -->
 ```ts
@@ -56,7 +56,7 @@ import { createOmegaAgent } from "@omega/agent-harness/agents";
 
 export async function main(workspaceRoot: string) {
   const agent = await createOmegaAgent({
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     env: { OPENAI_API_KEY: process.env.OPENAI_API_KEY },
     workspaceRoot,
     approval: (request) =>
@@ -247,7 +247,7 @@ export async function main(workspaceRoot: string) {
     { sessionId: "research", scope: "reports", rights: ["read"] }
   ]);
   const agent = await createOmegaAgent({
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     env: { OPENAI_API_KEY: process.env.OPENAI_API_KEY },
     workspaceRoot,
     memory: { scope: "reports", gate },

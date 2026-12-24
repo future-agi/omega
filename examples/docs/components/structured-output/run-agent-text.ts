@@ -7,7 +7,7 @@ export async function main() {
     {
       name: "Triage",
       instructions: "Classify the ticket.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       output: jsonObjectOutput({ category: { type: "string", enum: ["billing", "bug", "other"] } })
     },
     "The export button does nothing."

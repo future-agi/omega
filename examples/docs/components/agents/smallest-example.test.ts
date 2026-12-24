@@ -32,12 +32,12 @@ test("the output script prints the example's answer", async (t) => {
 
 test("the model sees the instructions, the expanded tool schema, the question, then the tool result", async () => {
   assert.deepEqual(await modelView(), [
-    "request 1: gpt-4o-mini",
+    "request 1: gpt-6-luna",
     "system: Answer questions about orders. Call lookup_order before you answer.",
     `tool lookup_order: Look up an order by its id. ${SCHEMA}`,
     "user: Where is order A-1042?",
     "",
-    "request 2: gpt-4o-mini",
+    "request 2: gpt-6-luna",
     "system: Answer questions about orders. Call lookup_order before you answer.",
     `tool lookup_order: Look up an order by its id. ${SCHEMA}`,
     "user: Where is order A-1042?",
@@ -56,7 +56,7 @@ test("a vendor error fails the run at once: the agent loop does not retry it", a
     ]
   });
   try {
-    await assert.rejects(main(), /^Error: Model provider openai:gpt-4o-mini failed: 500 /);
+    await assert.rejects(main(), /^Error: Model provider openai:gpt-6-luna failed: 500 /);
     assert.equal(replay.requests.length, 1);
   } finally {
     replay.restore();

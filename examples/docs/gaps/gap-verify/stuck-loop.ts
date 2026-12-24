@@ -46,7 +46,7 @@ export function buildTools() {
   return { runTests, readLog, pinDependency };
 }
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const log: string[] = [];
   const thrash = createAntiThrashGuard({ enabled: true, repeatsBeforeEscalate: 3 }); // (1)
   const repetition = createToolRepetitionTracker();

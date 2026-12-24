@@ -78,7 +78,7 @@ export function createExtractor(provider: ModelProvider, instructions = INSTRUCT
 export const DOCUMENTS = join(import.meta.dirname, "documents");
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   file = join(DOCUMENTS, "acme-inv-2041.txt")
 ) {
   const app = createExtractor(provider);

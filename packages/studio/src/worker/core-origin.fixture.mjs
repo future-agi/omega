@@ -130,7 +130,7 @@ export function hardenOmegaEntryPoint() {}
       return retained;
     }
   });
-  await scope.link((specifier) => specifier === "./worker/project-core-entry-scope.js" ? admission : dependency(specifier));
+  await scope.link((specifier) => specifier === "./worker/project-core-admission.js" ? admission : dependency(specifier));
   await scope.evaluate();
   const staticCore = new SyntheticModule(["registerKnownSecretValuesSource", "hardenOmegaEntryPoint"], function () {
     this.setExport("registerKnownSecretValuesSource", first.registerKnownSecretValuesSource);

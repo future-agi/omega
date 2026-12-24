@@ -32,12 +32,12 @@ export function returnsModel({ system, user }: ChatRequest): string {
 }
 
 /** The provider flags the page shows: the endpoint comes from OMEGA_MODEL_BASE_URL and friends. */
-export const PROVIDER_FLAGS = ["--provider", "chat-completions", "--provider-id", "openai:gpt-4o-mini"];
+export const PROVIDER_FLAGS = ["--provider", "chat-completions", "--provider-id", "openai:gpt-6-luna"];
 export const EVAL_ARGS = ["eval", "--spec", "omega.agent.json", "--suite", "omega.eval.json", ...PROVIDER_FLAGS];
 /** Step 4's command: the same run, saved as JSON. */
 export const JSON_COMMAND =
   "omega eval --spec omega.agent.json --suite omega.eval.json \\\n" +
-  "  --provider chat-completions --provider-id openai:gpt-4o-mini --json > result.json";
+  "  --provider chat-completions --provider-id openai:gpt-6-luna --json > result.json";
 
 /** Run `fn` on a scratch copy of the project, with the stand-in model and the env that points at it. */
 export async function withReturnsModel<T>(
@@ -45,7 +45,7 @@ export async function withReturnsModel<T>(
 ): Promise<T> {
   const model = await startChatModel(returnsModel);
   const project = scratchProject(PROJECT, "omega-eval-suite-");
-  const env = { OMEGA_MODEL_BASE_URL: model.baseUrl, OMEGA_MODEL: "gpt-4o-mini", OMEGA_MODEL_API_KEY: "from-a-secret" };
+  const env = { OMEGA_MODEL_BASE_URL: model.baseUrl, OMEGA_MODEL: "gpt-6-luna", OMEGA_MODEL_API_KEY: "from-a-secret" };
   try {
     return await fn(project, env, model.requests);
   } finally {

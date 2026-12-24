@@ -56,7 +56,7 @@ export async function main() {
     id: "reply-writer",
     name: "Reply writer",
     instructions: "Write a one-sentence reply to the customer.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [] // (1)
   };
 
@@ -73,7 +73,7 @@ export async function main() {
     ]
   });
 
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
   const run = await app.runWorkflow(orderReply, { orderId: "A-1042" });
   console.log(`${run.status}: ${run.steps.map((step) => step.nodeId).join(" -> ")}`);
   console.log(run.output);

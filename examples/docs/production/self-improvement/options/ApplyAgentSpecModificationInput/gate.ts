@@ -10,7 +10,7 @@ const spec: AgentSpec = {
   id: "billing-bot",
   name: "Billing bot",
   instructions: "Answer billing questions from the knowledge base.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: ["search_kb"]
 };
 const proposal = proposeAgentSpecModification(

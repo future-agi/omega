@@ -22,7 +22,7 @@ import { STUDIO_PROJECT_MANIFEST_FILE, type StudioDeployPhase, type StudioEntryL
 import { BRIDGE_DEPLOY_DECLARED_ENV_VARIABLE } from "@omega/studio-adapter-bridge";
 import { mintServeToken, SERVE_TOKEN_ENV, serveTokenDigest, writeServeTokenFile,
   mintRevisionControlCredential, PLATFORM_CREDENTIAL_DIGEST_ENV, REVISION_CONTROL_DIGEST_ENV, revisionControlDigest } from "../serve/token.js";
-import { bundleProject, type ProjectBundle } from "./bundle.js";
+import { bundledLine, bundleProject, type ProjectBundle } from "./bundle.js";
 import { dockerOk, spawnDocker, type DockerResult, type DockerRunner } from "./docker-runner.js";
 import { RUN_STORE_COPY_DIR, runStoreCopy } from "./run-store-copy.js";
 import { CONTAINER_STOP_TIMEOUT_S, MANAGED_REVISION_RUNTIME_CONTRACT, projectServeCommand, SERVE_CONTAINER_PORT, serveGraceMsFor } from "./dockerfile.js";
@@ -1383,8 +1383,7 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
     if (project.source === "init") log(`No omega.studio.json: serving the omega init entries ${project.entries.map((entry) => entry.id).join(", ")}, as omega dev does`);
     options.onPhase?.("bundling");
     bundle = bundled ?? bundleProject(project.root); // a project deploy's, made before its lifecycle lock (deployLocalDocker)
-    log(`Bundled ${bundle.files.length} files (sha256 ${bundle.sha256.slice(0, 12)}); left out ${bundle.excluded.length}: ` +
-      `${bundle.excluded.map((item) => item.path).join(", ") || "nothing"}`);
+    log(bundledLine(bundle));
     options.onPhase?.("building");
     const choice = withBridgeRuntime(chooseRuntime({ ...options, usesBuildKey: project.buildKey, ...(project.build.node === undefined ? {} : { node: project.build.node }) }), project);
     runtime = await ensureRuntime({

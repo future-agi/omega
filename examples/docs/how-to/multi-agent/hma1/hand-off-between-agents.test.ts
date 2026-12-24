@@ -68,12 +68,12 @@ test("without requireApproval, app.run routes the security handoff itself", asyn
     id: "triage",
     name: "Triage desk",
     instructions: triage.spec.instructions,
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [],
     handoffs: ["billing", "security"]
   });
-  const { result } = await withReplay({ exchanges: [TAKEOVER[0]!, replyExchange("openai:gpt-4o-mini", { id: "09", text: "Locked." })] }, () =>
-    createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")], agents: [open, billing, security] })
+  const { result } = await withReplay({ exchanges: [TAKEOVER[0]!, replyExchange("openai:gpt-6-luna", { id: "09", text: "Locked." })] }, () =>
+    createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")], agents: [open, billing, security] })
       .run("triage", TAKEOVER_QUESTION, { maxHandoffs: 1 })
   );
   assert.deepEqual(result.metadata?.handoffChain, ["triage", "security"]);

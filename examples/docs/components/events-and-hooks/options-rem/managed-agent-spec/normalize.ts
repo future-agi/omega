@@ -43,7 +43,7 @@ export async function main() {
     },
     3 // (4)
   );
-  const provider = createProviderFromModel("openai:gpt-4o-mini");
+  const provider = createProviderFromModel("openai:gpt-6-luna");
   const agent = defaultBuildAgentSpec(spec, provider, spec.allowedTools); // (5)
   const fromPurpose = defaultBuildAgentSpec(createManagedAgentSpec(base), provider, []);
 

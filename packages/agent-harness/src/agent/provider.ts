@@ -62,7 +62,7 @@ export interface ModelVendorInfo {
 }
 
 const KNOWN_MODEL_VENDORS: readonly ModelVendorInfo[] = [
-  { vendor: "openai", apiKeyEnv: "OPENAI_API_KEY", example: "openai:gpt-4o-mini" },
+  { vendor: "openai", apiKeyEnv: "OPENAI_API_KEY", example: "openai:gpt-6-luna" },
   { vendor: "anthropic", apiKeyEnv: "ANTHROPIC_API_KEY", example: "anthropic:claude-sonnet-4-6" },
   { vendor: "google", apiKeyEnv: "GEMINI_API_KEY", example: "google:gemini-3.5-flash", requiredEnv: [["GEMINI_API_KEY", "GOOGLE_API_KEY"]] },
   { vendor: "groq", apiKeyEnv: "GROQ_API_KEY", example: "groq:openai/gpt-oss-120b" },

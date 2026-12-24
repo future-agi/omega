@@ -5,7 +5,7 @@
 //
 //   OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json \
 //     node --import tsx --test examples/docs/_templates/recipe/cookbook-02.live.test.ts
-//   OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node --import tsx --test examples/docs/_templates/recipe/cookbook-02.live.test.ts
+//   OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node --import tsx --test examples/docs/_templates/recipe/cookbook-02.live.test.ts
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";

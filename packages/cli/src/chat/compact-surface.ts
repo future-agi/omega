@@ -796,9 +796,9 @@ export function formatCompactReceipt(receipt: ChatCompactReceipt, json: boolean)
     "",
     `  /compact: folded ${foldedTurnsPhrase(receipt)} into a summary; ${keptText} ${receipt.plan.keepTurns === 1 ? "stays" : "stay"} as written.`,
     ...(receipt.boundary !== undefined ? [`  The conversation went from about ${receipt.boundary.estTokensBefore} to about ${receipt.boundary.estTokensAfter} tokens. (Transcript messages only; status bar ctx% also counts system prompt & tools.)`] : []),
-    ...(receipt.runtime.summaryModel !== undefined
-      ? [`  Summary model: ${receipt.runtime.summaryModel} · $${typeof receipt.summaryUsage?.costUsd === "number" && Number.isFinite(receipt.summaryUsage.costUsd) ? receipt.summaryUsage.costUsd.toFixed(4) : "?"}`]
-      : []),
+    // What the summary cost, as `/cost` writes it, whenever a price is known; the model is named
+    // only when it is not the chat's own.
+    ...summaryLine(receipt),
     ...fastModel,
     ...focus,
     ...lastTurn,
@@ -836,3 +836,13 @@ export function compactKeepRecentMessages(history: readonly Message[], args: Pic
 // Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
 import { compactionKeepRecentTurnsFor } from "./auto-compaction.js";
 import { COMPACT_CHAT_TOO_LONG } from "./context-window-full.js";
+import { approximateChatCostUsd } from "./cost-surface.js";
+
+/** Who wrote the summary, when it was not the chat's own model, and its price when one is known. */
+function summaryLine(receipt: ChatCompactReceipt): readonly string[] {
+  const usd = receipt.summaryUsage?.costUsd;
+  const price = typeof usd === "number" && Number.isFinite(usd) ? approximateChatCostUsd(usd) : undefined;
+  const model = receipt.runtime.summaryModel;
+  if (model !== undefined) return [`  Summary model: ${model}${price !== undefined ? ` · ${price}` : ""}`];
+  return price !== undefined ? [`  Summary cost: ${price}`] : [];
+}

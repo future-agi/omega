@@ -113,9 +113,9 @@ function deferredToolInstructions(names: readonly string[]): string[] {
   const families = [...labels, ...otherLabel].join("; ");
   return [
     "# Tools",
-    "Your tool list holds the core coding and research tools; do focused work directly with them. More " +
+    "Do focused work directly with the tools in your list. More " +
     `registered tools load on demand: ${families}. When a task genuinely needs one, call \`tool_search\` ` +
-    "with the capability (or `names` for exact tools); matches become callable on your next step.",
+    "with the capability or exact `names`.",
   ];
 }
 

@@ -5,7 +5,7 @@ import { Terminal } from "@xterm/headless";
 import { cleanup, render } from "ink-testing-library";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { makeChatApproveTool } from "./approval-gate.js";
-import { directoryTrustAutoApprovalGate } from "./directory-trust.js";
+import { directoryTrustAutoApprovalGate, recordDirectoryTrustDecision } from "./directory-trust.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
 import { cp, fixtureSandbox, producerInput, WARNING } from "./approval-sanitize-test-support.js";
 import { ApprovalOverlay } from "./tui/components/ApprovalOverlay.js";
@@ -25,6 +25,7 @@ let directory = "";
 const stops: Array<() => void> = [];
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), "approval-sanitize-r4-"));
+  recordDirectoryTrustDecision({ workspaceRoot: directory, decision: "trusted", sessionId: "fixture-trusted", env: { OMEGA_HOME: `${directory}-omega` } });
   vi.stubEnv("HOME", directory); vi.stubEnv("OMEGA_HOME", `${directory}-omega`);
   vi.stubEnv("OMEGA_OFFLINE", "1"); vi.stubEnv("NO_COLOR", "1"); vi.stubEnv("FORCE_COLOR", undefined);
   vi.stubGlobal("fetch", async () => { throw new Error("AS4: network forbidden"); });

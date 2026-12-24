@@ -6,7 +6,7 @@
 import { runAgent, tool, type ToolApprovalDecision, type ToolApprovalRequest } from "@omega/core";
 import { replyExchange, withReplay } from "@omega/core/testing";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 
 export const refundOrder = tool({
   name: "refund_order",

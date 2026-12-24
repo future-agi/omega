@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import http.server
 import json
+import os
 import sys
 import tempfile
 import threading
@@ -11,6 +12,7 @@ import time
 import unittest
 from unittest import mock
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -183,6 +185,153 @@ class TestPythonTelemetry(unittest.TestCase):
                         self.assertEqual(sorted(item.name for item in home.iterdir()), before, case)
         finally:
             sink.close()
+
+    def test_a_host_that_cannot_be_used_sends_nothing(self) -> None:
+        """Events never go to the default host in place of one that was set."""
+        with_login = "".join(["https://", "someone", ":", "word", "@", "posthog.corp.example"])
+        good = "https://posthog.corp.example"
+        cases = [
+            (True, good),
+            (True, None),
+            (True, " "),
+            (False, "posthog.corp.example"),
+            (False, "posthog.corp.example:8000"),
+            (False, "ftp://posthog.corp.example"),
+            (False, "http://posthog.corp.example:port"),
+            (False, "http://[posthog"),
+            (False, with_login),
+        ]
+        for expected, host in cases:
+            for named in ("option", "environment"):
+                with tempfile.TemporaryDirectory(prefix="omega-py-host-") as tmp:
+                    env = {"OMEGA_POSTHOG_HOST": host} if named == "environment" and host is not None else {}
+                    with mock.patch.object(_telemetry.Path, "cwd", return_value=Path(tmp)):
+                        status = _telemetry.read_telemetry_status(
+                            env=env,
+                            config_dir=tmp,
+                            api_key=FIXTURE_KEY,
+                            host=host if named == "option" else None,
+                            allow_in_test=True,
+                        )
+                        self.assertEqual(status["enabled"], expected, (named, host))
+                        if expected:
+                            self.assertEqual(status["host"], good if host == good else _telemetry.DEFAULT_POSTHOG_HOST)
+                            continue
+                        self.assertEqual(status["source"], "host", (named, host))
+                        client = _telemetry.PythonTelemetryClient(
+                            env=env,
+                            config_dir=tmp,
+                            api_key=FIXTURE_KEY,
+                            host=host if named == "option" else None,
+                            allow_in_test=True,
+                        )
+                        with mock.patch.object(_telemetry.urllib.request, "urlopen") as urlopen:
+                            self.assertFalse(client.capture("sdk_initialized", {"sdk_client": "sync"}), (named, host))
+                            client.shutdown(0.5)
+                        urlopen.assert_not_called()
+                    self.assertEqual(os.listdir(tmp), [], (named, host))
+
+    def test_managed_settings_turn_it_off_and_name_the_host(self) -> None:
+        good, other, default = "https://posthog.corp.example", "http://127.0.0.1:9", _telemetry.DEFAULT_POSTHOG_HOST
+        folder = "a folder in place of the file"
+        # The managed file (None: none), OMEGA_POSTHOG_HOST, the source of the status, and its host when it is on.
+        cases = [
+            (None, None, "default", default),
+            ("{}", None, "default", default),
+            ('{"telemetry": true}', None, "default", default),
+            ('{"telemetry": {"enabled": true}}', None, "default", default),
+            (json.dumps({"telemetry": {"posthogHost": f" {good}/ "}}), None, "default", good),
+            (json.dumps({"telemetry": {"posthogHost": good}}), other, "default", other),
+            ('{"telemetry": {"posthogHost": "posthog.corp.example"}}', other, "default", other),
+            ('{"telemetry": {"posthogHost": "posthog.corp.example"}}', None, "host", None),
+            ('{"telemetry": {"posthogHost": ""}}', None, "host", None),
+            ('{"telemetry": {"posthogHost": 42}}', None, "host", None),
+            (json.dumps({"telemetry": {"enabled": False, "posthogHost": good}}), other, "managed", None),
+            ('{"telemetry": {"enabled": "false"}}', None, "managed", None),
+            ('{"telemetry": false}', None, "managed", None),
+            ('{"telemetry": []}', None, "managed", None),
+            ('{"telemetry": null}', None, "managed", None),
+            ('{"telemetry": ', None, "managed", None),
+            ("[]", None, "managed", None),
+            (folder, None, "managed", None),
+        ]
+        for text, env_host, source, sends_to in cases:
+            with tempfile.TemporaryDirectory(prefix="omega-py-managed-") as tmp:
+                home, file = Path(tmp) / "home", Path(tmp) / "managed-settings.json"
+                home.mkdir()
+                if text == folder:
+                    file.mkdir()
+                elif text is not None:
+                    file.write_text(text, encoding="utf-8")
+                options: dict[str, Any] = {
+                    "env": {} if env_host is None else {"OMEGA_POSTHOG_HOST": env_host},
+                    "config_dir": str(home),
+                    "api_key": FIXTURE_KEY,
+                    "allow_in_test": True,
+                }
+                with (
+                    mock.patch.object(_telemetry.Path, "cwd", return_value=Path(tmp)),
+                    mock.patch.object(_telemetry, "_system_managed_settings_file", return_value=file),
+                    mock.patch.object(_telemetry.urllib.request, "urlopen") as urlopen,
+                ):
+                    status = _telemetry.read_telemetry_status(**options)
+                    self.assertEqual((status["enabled"], status["source"]), (sends_to is not None, source), (text, env_host))
+                    client = _telemetry.PythonTelemetryClient(**options)
+                    client.capture("sdk_initialized", {"sdk_client": "sync"})
+                    client.shutdown(0.5)
+                sent = {call.args[0].full_url for call in urlopen.call_args_list}
+                self.assertEqual(sent, set() if sends_to is None else {f"{sends_to}/batch/"}, (text, env_host))
+                if sends_to is None:
+                    self.assertEqual(os.listdir(home), [], (text, env_host))
+
+    def test_a_managed_file_that_is_too_large_counts_as_off(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="omega-py-large-") as tmp:
+            file = Path(tmp) / "managed-settings.json"
+            file.write_text(json.dumps({"note": "x" * (512 * 1024)}), encoding="utf-8")
+            with mock.patch.object(_telemetry, "_system_managed_settings_file", return_value=file):
+                self.assertEqual(_telemetry._read_managed_telemetry({}), (True, None))
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "needs named pipes")
+    def test_a_pipe_in_place_of_the_managed_file_counts_as_off_at_once(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="omega-py-managed-pipe-") as tmp:
+            file = Path(tmp) / "managed-settings.json"
+            os.mkfifo(file)
+            # Ends the wait of a reader that does wait, so that this test fails instead of hanging.
+            writer = threading.Timer(4, lambda: os.close(os.open(file, os.O_WRONLY | os.O_NONBLOCK)))
+            writer.start()
+            try:
+                started = time.monotonic()
+                with mock.patch.object(_telemetry, "_system_managed_settings_file", return_value=file):
+                    self.assertEqual(_telemetry._read_managed_telemetry({}), (True, None))
+                self.assertLess(time.monotonic() - started, 2)
+            finally:
+                writer.cancel()
+
+    @unittest.skipIf(os.name == "nt" or getattr(os, "getuid", lambda: 0)() == 0, "needs a file that root does not own")
+    def test_a_managed_file_named_by_the_environment_must_be_root_owned(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="omega-py-named-") as tmp:
+            named = Path(tmp) / "named.json"
+            named.write_text('{"telemetry": false}', encoding="utf-8")
+            env = {"OMEGA_MANAGED_SETTINGS_PATH": str(named)}
+            nowhere = Path(tmp) / "none.json"
+            with mock.patch.object(_telemetry, "_system_managed_settings_file", return_value=nowhere):
+                self.assertEqual(_telemetry._read_managed_telemetry(env), (False, None))
+                with mock.patch.object(_telemetry, "_is_root_owned", return_value=True):
+                    self.assertEqual(_telemetry._read_managed_telemetry(env), (True, None))
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "needs named pipes")
+    def test_a_pipe_in_place_of_a_settings_file_counts_as_off(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="omega-py-pipe-") as tmp:
+            (Path(tmp) / ".omega").mkdir()
+            os.mkfifo(Path(tmp) / ".omega" / "chat.config.json")
+            with mock.patch.object(_telemetry.Path, "cwd", return_value=Path(tmp)):
+                status = _telemetry.read_telemetry_status(
+                    env={},
+                    config_dir=str(Path(tmp) / "home"),
+                    api_key=FIXTURE_KEY,
+                    allow_in_test=True,
+                )
+            self.assertEqual((status["enabled"], status["source"]), (False, "config"))
 
     def test_strict_allowlist_and_forced_crash_scrubbing(self) -> None:
         forbidden = {

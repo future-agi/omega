@@ -19,7 +19,7 @@ export const fixture: ReplayFixture = {
     return inputs.map((user, c) =>
       replyExchange(MODELS.openai, {
         id: `${v}${c}`,
-        text: returnsModel({ model: "gpt-4o-mini", system: instructions, user, authorization: undefined })
+        text: returnsModel({ model: "gpt-6-luna", system: instructions, user, authorization: undefined })
       }, { system: instructions, userIncludes: [user] })
     );
   })

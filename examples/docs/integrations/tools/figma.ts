@@ -11,7 +11,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Design review",
       instructions: "Read the file before you comment. Pin each comment to the frame it is about, and keep it short.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: figma
     },
     `Review the sign-up frame in file ${fileKey} and leave one comment about the button label.`,

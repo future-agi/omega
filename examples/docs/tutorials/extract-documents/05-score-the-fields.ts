@@ -36,7 +36,7 @@ export const BAR = 1; // (1)
 export const DATE_RULE = "Read a date such as 03/04/2026 day first unless the vendor is in the US.";
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   instructions = INSTRUCTIONS,
   folder = DOCUMENTS
 ) {

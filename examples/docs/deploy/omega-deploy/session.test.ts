@@ -38,7 +38,7 @@ test("what the commands print", async () => {
   // The CLI names each entry the manifest declares before it deploys (the any-agent deploy output).
   assert.equal(lines("deploy")[0], '  Declared native entry "support" "agent" "./agent.ts"');
   assert.match(lines("deploy")[1] ?? "", /^Deploying support-bot to https:\/\/deploy\.example\.com \(3 files, sha256 [0-9a-f]{12}\)$/);
-  assert.deepEqual(lines("deploy").slice(2, 6),["  revision 1: building", "  revision 1: live", "Deployed support-bot revision 1: live", `  URL             ${URL_TEXT}`]);
+  assert.deepEqual(lines("deploy").slice(2, 7), ["  Left out        .omega/ (local state)", "  revision 1: building", "  revision 1: live", "Deployed support-bot revision 1: live", `  URL             ${URL_TEXT}`]);
   assert.ok(lines("deploy").includes(`  Token file      ${TOKEN_FILE} (send its contents as Authorization: Bearer)`), lines("deploy").join("\n"));
   assert.deepEqual(lines("status"), ["support-bot: revision 1 live, health ok", "  Live revision  1", `  URL             ${URL_TEXT}`]);
   assert.equal(lines("logs")[0], "Omega agent server: support-bot, 1 entry (support)");

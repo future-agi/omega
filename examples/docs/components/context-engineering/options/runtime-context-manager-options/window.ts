@@ -26,7 +26,7 @@ export async function main() {
   });
   const families = [
     "anthropic:claude-sonnet-4-6",
-    "openai:gpt-4o-mini",
+    "openai:gpt-6-luna",
     "xai:grok-4.3",
     "deepseek:deepseek-flash"
   ].map((spec) => modelContextWindow(spec)); // (4)

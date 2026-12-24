@@ -20,7 +20,7 @@ test("check that it works: the candidate with both rules is selected and written
   const { lines, run } = await main();
   assert.equal(run.exit, 0, run.stderr);
   assert.deepEqual(lines, [
-    "Provider: openai:gpt-4o-mini",
+    "Provider: openai:gpt-6-luna",
     "Plan: omega.optimize.json",
     "Accepted: yes",
     "Selected: refund-and-escalation score=1.000",
@@ -64,7 +64,7 @@ test("step 3: every candidate runs every case on the one provider, with its own 
     const run = await project.omega(["optimize", "--plan", "omega.optimize.json", ...PROVIDER_FLAGS, "--json"], env);
     assert.equal(run.exit, 0, run.stderr);
     assert.equal(requests.length, 9, "three candidates, three cases each");
-    assert.ok(requests.every((r) => r.model === "gpt-4o-mini" && r.authorization === "Bearer from-a-secret-store"));
+    assert.ok(requests.every((r) => r.model === "gpt-6-luna" && r.authorization === "Bearer from-a-secret-store"));
     const systems = [...new Set(requests.map((r) => r.system))];
     assert.equal(systems.length, 3);
     assert.ok(systems[0]?.includes("Be brief and polite."), "the first candidate is the spec file");
@@ -114,7 +114,7 @@ test("constraints: with no qualifying candidate the first stays selected, and a 
 test("limit: without the provider flags every candidate runs on echo and scores the same", async () => {
   await withBillingModel(async (project) => {
     for (const file of ["omega.optimize.json", "omega.agent.json"]) {
-      project.write(file, readFileSync(join(project.dir, file), "utf8").replaceAll("openai:gpt-4o-mini", "echo"));
+      project.write(file, readFileSync(join(project.dir, file), "utf8").replaceAll("openai:gpt-6-luna", "echo"));
     }
     const run = await project.omega(["optimize", "--plan", "omega.optimize.json", "--json"]);
     const result = JSON.parse(run.stdout) as Summary;
@@ -126,7 +126,7 @@ test("limit: without the provider flags every candidate runs on echo and scores 
 test("if something goes wrong: a candidate whose model is not the provider id stops the run", async () => {
   await withBillingModel(async (project, env, requests) => {
     const plan = readFileSync(join(project.dir, "omega.optimize.json"), "utf8");
-    project.write("omega.optimize.json", plan.replace('"model": "openai:gpt-4o-mini"', '"model": "billing-model"'));
+    project.write("omega.optimize.json", plan.replace('"model": "openai:gpt-6-luna"', '"model": "billing-model"'));
     const run = await project.omega(["optimize", "--plan", "omega.optimize.json", ...PROVIDER_FLAGS], env);
     assert.equal(run.exit, 1);
     assert.match(run.stdout + run.stderr, /No provider is registered for model 'billing-model'/);

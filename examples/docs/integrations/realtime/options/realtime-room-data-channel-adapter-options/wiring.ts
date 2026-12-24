@@ -13,7 +13,7 @@ export function joinRoom(room: RealtimeRoomLike) {
   const adapter = createRealtimeRoomDataChannelAdapter({
     room,
     allowedParticipantIdentities: ["caller"],
-    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" },
+    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" },
     topic: "omega.realtime",
     incomingEventName: "data", // (2)
     channelId: "desk-channel", // (3)

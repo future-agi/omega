@@ -219,6 +219,23 @@ describe("tool-capable elastic member runner", () => {
     );
   });
 
+  it("sends each member only the tools its part can use", async () => {
+    const names = ["file_read", "grep", "web_search", "safety_status", "inspect_task_tree"];
+    const seen: Array<readonly string[] | undefined> = [];
+    const runner = createToolCapableElasticMemberRunner({
+      runtime: { run: async (agent, input) => { seen.push(agent.tools); return runOutput(agent, input, []); } },
+      baseAgent,
+      tools: names.map((name) => tool(name, true)),
+      sessionId: "s",
+      workspaceId: "w",
+    });
+    const unit = { id: "u0", subtask: "compare the clients" };
+    await runner({ question: "compare the clients", unit });
+    await runner({ question: "compare the clients", unit, needsFiles: false });
+    await runner({ question: "how safe is my Omega setup?", unit });
+    expect(seen).toEqual([["file_read", "grep", "web_search"], ["web_search"], names]);
+  });
+
   it("mounts shared browser tools only on the primary owner and uses the lane budget view", async () => {
     const seen: Array<{
       agent: AgentSpec;

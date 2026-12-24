@@ -43,6 +43,12 @@ export function checkoutNodeCommand(anchor: string | URL, args: readonly string[
 };
 
 // @public
+export function confinedScriptNodeCommand(args: readonly string[]): ProcessCommand;
+
+// @public
+export function confinedSourceNodeCommand(args: readonly string[]): ProcessCommand;
+
+// @public
 export function currentProcessCommand(args: readonly string[]): ProcessCommand;
 
 // @public

@@ -816,7 +816,7 @@ Triage and billing each ran once, each with its own run and trace id. Billing's 
 export function liveProvider(env: NodeJS.ProcessEnv = process.env): ModelProvider {
   const spec = env.OMEGA_LIVE_MODEL;
   if (spec === undefined || !spec.includes(":")) {
-    throw new Error("Set OMEGA_LIVE_MODEL=<vendor:model>, for example openai:gpt-4o-mini.");
+    throw new Error("Set OMEGA_LIVE_MODEL=<vendor:model>, for example openai:gpt-6-luna.");
   }
   const vendor = spec.slice(0, spec.indexOf(":"));
   const model = spec.slice(spec.indexOf(":") + 1);
@@ -870,7 +870,7 @@ Without `DATABASE_URL`, memory stays in the process for both days; with it, memo
 <!-- tab: OpenAI -->
 ```text title="Not run by CI: calls OpenAI"
 export OPENAI_API_KEY="<your OpenAI API key>"
-OMEGA_LIVE_MODEL=openai:gpt-4o-mini node --import tsx examples/docs/showcases/support-org/scenario.ts
+OMEGA_LIVE_MODEL=openai:gpt-6-luna node --import tsx examples/docs/showcases/support-org/scenario.ts
 ```
 <!-- tab: Anthropic -->
 ```text title="Not run by CI: calls Anthropic"

@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { StudioInfo } from "@omega/studio-protocol/client";
 import { ConnectionProvider } from "./ConnectionProvider.js";
 import { StudioConnection } from "./connection.js";
+import { loadKeyFacts } from "./key-facts-load.js";
 import { ReconnectView } from "./ReconnectView.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -22,6 +23,11 @@ const OK_INFO: StudioInfo = {
   limits: { maxBodyBytes: 1024 },
   caller: null,
 } as unknown as StudioInfo;
+
+// The gate loads these words on demand. Loaded before the first test, no test waits for them.
+beforeAll(async () => {
+  await loadKeyFacts();
+});
 
 let root: Root | undefined;
 let host: HTMLElement | undefined;
@@ -72,6 +78,42 @@ describe("ConnectionProvider first-paint 401 guard", () => {
     expect(connection.gate).toEqual({ kind: "no-token", server: "dev" });
     expect(host.querySelector('[data-testid="gate"]')?.getAttribute("data-gate")).toBe("no-token");
     expect(host.querySelector('[data-testid="gate"]')?.getAttribute("data-server")).toBe("dev");
+  });
+
+  it("shows omega dev's own card, with its o key and key command, when the refusal of GET /health names omega dev", async () => {
+    const message =
+      "This request carries no valid Studio key. The link needs this project's Studio key: it is in .omega/studio.key in the project.";
+    const fetchMock = vi.fn(
+      async (_input: RequestInfo | URL) =>
+        new Response(JSON.stringify({ error: { code: "unauthorized", message } }), { status: 401 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const connection = new StudioConnection("http://127.0.0.1:4190", undefined);
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+
+    await act(async () => {
+      root!.render(
+        <ConnectionProvider connection={connection}>
+          <ReconnectView overlay={false} />
+        </ConnectionProvider>,
+      );
+    });
+    await settle();
+
+    expect(fetchMock.mock.calls.map(([input]) => String(input))).toEqual([
+      "http://127.0.0.1:4190/health",
+    ]);
+    expect(connection.gate).toEqual({ kind: "no-token", via: "dev" });
+    expect(host.querySelector("#gate-title")?.textContent).toBe(
+      "Studio needs the Studio key to open.",
+    );
+    expect(host.textContent).toContain(
+      "Press o in the terminal running omega dev to open Studio again",
+    );
+    expect(host.textContent).toContain("cat .omega/studio.key");
   });
 
   it("reads serve server kind from public GET /health when studio-serve-token meta is empty and no token is held", async () => {

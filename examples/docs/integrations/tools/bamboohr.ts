@@ -12,7 +12,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "People",
       instructions: "Find the employee in the directory and the time-off type before you request time off. Request only what the user asks for.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: bamboo
     },
     "Request two days of Vacation for the active employee Ava, starting 2026-12-01.",

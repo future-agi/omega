@@ -374,3 +374,38 @@ describe("a SQLite queue file opened by several processes at once", () => {
     expect(result).toMatchObject({ code: "ERR_SQLITE_ERROR", errcode: 26 });
   });
 });
+
+describe("upgrading a SQLite log from before shard streams", () => {
+  it("is done once when another process does it at the same moment", () => {
+    const databasePath = path.join(root, "queue.sqlite");
+    const old = new DatabaseSync(databasePath);
+    const columns = "event_type item_id item_state idempotency_key kind priority payload_json"
+      .split(" ")
+      .map((name) => `${name} TEXT NOT NULL`);
+    const optional = "tenant_id process_id worker_id lease_id reason error".split(" ");
+    old.exec(
+      `CREATE TABLE omega_work_queue_events (event_seq INTEGER PRIMARY KEY, event_at REAL NOT NULL,
+        ${[...columns, ...optional.map((name) => `${name} TEXT`)].join(", ")}) STRICT`,
+    );
+    old.close();
+    const open = () =>
+      createWorkQueue({ eventStore: createWorkQueueSqliteEventStore({ databasePath }) });
+
+    const { prepare } = DatabaseSync.prototype;
+    let looked = false;
+    DatabaseSync.prototype.prepare = function (sql) {
+      const statement = prepare.call(this, sql);
+      if (looked || !sql.startsWith("PRAGMA table_info(")) return statement;
+      looked = true;
+      const rows = statement.all();
+      open().enqueue(job("from the other process"));
+      return { all: () => rows } as unknown as typeof statement;
+    };
+    try {
+      expect(open().listEvents()).toHaveLength(1);
+    } finally {
+      DatabaseSync.prototype.prepare = prepare;
+    }
+    expect(looked).toBe(true);
+  });
+});

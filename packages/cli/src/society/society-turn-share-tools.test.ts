@@ -143,7 +143,7 @@ describe("fixed-society chat turn: shareTools", () => {
     expect(recorded.runs.length).toBeGreaterThan(0);
     for (const run of recorded.runs) {
       if (run[3] === "-e") {
-        expect(run).toEqual(["node", "--disallow-code-generation-from-strings", "--jitless", "-e",
+        expect(run).toEqual(["node", "--disallow-code-generation-from-strings", expect.stringMatching(/^--(?:no-expose-wasm|jitless)$/), "-e",
           "process.stdout.write(typeof WebAssembly + ',' + require('node:vm').runInNewContext('typeof WebAssembly'))"]);
       } else {
         expect(run).toEqual(["node", "--disallow-code-generation-from-strings",

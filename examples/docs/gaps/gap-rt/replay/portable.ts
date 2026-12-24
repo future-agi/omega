@@ -27,7 +27,7 @@ const agent: AgentSpec = {
   id: "order-desk",
   name: "Order desk",
   instructions: "Answer questions about orders in one sentence.",
-  model: "openai:gpt-4o-mini"
+  model: "openai:gpt-6-luna"
 };
 const runtime = () =>
   new OmegaRuntime({

@@ -11,7 +11,7 @@ Grade answers with a judge model when a correct answer can be worded many ways: 
 
 <details><summary>Source</summary>
 
-The live test runs the page's desk agent and its judge agent, rebuilt with the real model passed in, with the page's references, rubric and threshold, on Gemini 3.5 Flash standing in for `openai:gpt-4o-mini`: `OMEGA_DOCS_LIVE=1 OMEGA_VERTEX_CREDS=<key file> node --import tsx --test examples/docs/how-to/production/hp2/write-a-model-graded-judge/judge.live.test.ts`. CI does not run it. Its recorded run is under [Run it on your model](#run-it-on-your-model). The OpenAI command runs in the same file when `OPENAI_API_KEY` is set; that run has not been recorded.
+The live test runs the page's desk agent and its judge agent, rebuilt with the real model passed in, with the page's references, rubric and threshold, on Gemini 3.5 Flash standing in for `openai:gpt-6-luna`: `OMEGA_DOCS_LIVE=1 OMEGA_VERTEX_CREDS=<key file> node --import tsx --test examples/docs/how-to/production/hp2/write-a-model-graded-judge/judge.live.test.ts`. CI does not run it. Its recorded run is under [Run it on your model](#run-it-on-your-model). The OpenAI command runs in the same file when `OPENAI_API_KEY` is set; that run has not been recorded.
 
 </details>
 
@@ -85,7 +85,7 @@ export const RUBRIC =
 
 export const judge: ModelGradedEvaluatorScorer = async (expected, actual) => {
   const verdict = await runAgent(
-    { name: "Judge", instructions: RUBRIC, model: "openai:gpt-4o-mini" },
+    { name: "Judge", instructions: RUBRIC, model: "openai:gpt-6-luna" },
     `Reference answer:\n${expected}\n\nCandidate answer:\n${actual}`
   );
   const match = /SCORE:\s*([01](?:\.\d+)?)/.exec(String(verdict.content));
@@ -105,7 +105,7 @@ export const judge: ModelGradedEvaluatorScorer = async (expected, actual) => {
 export const desk = agent({
   name: "Returns desk",
   instructions: "Answer questions about returns and refunds in one or two sentences.",
-  model: "openai:gpt-4o-mini"
+  model: "openai:gpt-6-luna"
 });
 
 export async function main() {
@@ -220,10 +220,10 @@ export function createStructuredJudge() {
   const judge = agent({
     name: "Judge",
     instructions: JSON_RUBRIC,
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     output: verdictOutput // (1)
   });
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")], agents: [judge] });
+  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")], agents: [judge] });
   const reasons: string[] = []; // (2)
   const scorer: ModelGradedEvaluatorScorer = async (expected, actual) => {
     try {

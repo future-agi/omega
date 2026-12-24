@@ -343,6 +343,20 @@ describe("chat startup names the provider the session sends to", () => {
     expect(elsewhere.sent).toEqual([]);
   }, 60_000);
 
+  it("a saved short name follows a rule for the name saved and for the model it means", async () => {
+    const env = { ANTHROPIC_API_KEY: "sk-ant-stub" };
+    const saved = { chat: { backend: "anthropic", model: "opus" } };
+    for (const rule of ["opus", "anthropic:opus", "claude-opus-*"]) {
+      const chat = world(deny(rule), env, saved);
+      expect((await chat.line([])).code, rule).toBe(2);
+      expect((await chat.tui([])).said(), rule).toContain("Blocked by managed settings");
+      expect(chat.sent).toEqual([]);
+    }
+    const other = world(deny("haiku"), env, saved);
+    await other.line([]);
+    expect(other.sent[0]).toMatch(/^api\.anthropic\.com\|claude-opus-/u);
+  }, 60_000);
+
   it("--model auto starts on no model of a denied provider", async () => {
     const chat = world(deny("together/*"));
     expect((await chat.line(["--model", "auto"])).code).toBe(2);
@@ -514,6 +528,38 @@ describe("choosing a provider saves nothing the policy refuses", () => {
       expect(chat.project()).toBeUndefined();
     }, 60_000);
   }
+
+  for (const [name, vendor, env, policy] of [
+    ["a denied provider", "together", {}, deny("together:*")],
+    ["a denied model", "anthropic", { ANTHROPIC_API_KEY: "sk-ant-stub" }, deny("claude-*")],
+    ["a denied local server", "ollama", {}, deny("ollama:*")],
+    ["a provider that is not on the allowlist", "together", {}, allow("corp/*")],
+    ["settings that cannot be read", "together", {}, "{ not json"],
+  ] as const) {
+    it(`the setup screen: ${name}`, async () => {
+      const chat = world(typeof policy === "string" ? allow("*") : policy, env);
+      const { controller } = await chat.tui(["--backend", "corp"]);
+      if (typeof policy === "string")
+        writeFileSync(path.join(chat.root, "managed-settings.json"), policy);
+      expect(await controller.completeOnboarding!(vendor)).toEqual({
+        ok: false,
+        reason: expect.stringMatching(/managed (?:policy|settings)/u),
+      });
+      expect(chat.project()).toBeUndefined();
+      expect(chat.sent).toEqual([]);
+    }, 60_000);
+  }
+
+  it("the setup screen still takes a permitted provider, and the next message goes there", async () => {
+    const chat = world(allow("corp/*", "together/*"));
+    const { controller } = await chat.tui(["--backend", "corp"]);
+    expect(await controller.completeOnboarding!("together")).toMatchObject({ ok: true });
+    expect(chat.project()).toMatchObject({ backend: "together" });
+    await controller.submit("hello");
+    await vi.waitFor(() => expect(chat.sent.at(-1)).toMatch(/^api\.together\.xyz\|/u), {
+      timeout: 20_000,
+    });
+  }, 60_000);
 
   it("/getstarted use still saves an allowed provider", async () => {
     const chat = world(allow("corp/*", "together/*"));
@@ -704,6 +750,17 @@ describe("choosing a provider saves nothing the policy refuses", () => {
         ],
       },
       {
+        name: "model shorthand opus denied by its own name",
+        policy: deny("opus"),
+        extraEnv: { ANTHROPIC_API_KEY: "anthropic-stub" },
+        args: [
+          "--answers",
+          JSON.stringify({ backend: "anthropic", model: "opus" }),
+          "--dry-run",
+          "--live",
+        ],
+      },
+      {
         name: "model shorthand opus denied by canonical id",
         policy: deny(OPUS),
         extraEnv: { ANTHROPIC_API_KEY: "anthropic-stub" },
@@ -791,6 +848,48 @@ describe("choosing a provider saves nothing the policy refuses", () => {
     expect(detectedOut.join("")).toMatch(/Blocked by managed policy/u);
     expect(detectedOut.join("")).not.toMatch(/✓ Ready|Ready\. Model:/u);
   }, 60_000);
+
+  it("omega setup decides about a short name as chat does", async () => {
+    const saved = { ANTHROPIC_API_KEY: "anthropic-stub", OMEGA_ANTHROPIC_MODEL: "opus" };
+    const claudeCode = { backend: "claude-code", model: "sonnet" };
+    const cases = [
+      [deny("opus"), saved, undefined, false],
+      [deny("anthropic/opus"), saved, undefined, false],
+      [allow("opus"), saved, undefined, true],
+      [allow("sonnet"), saved, undefined, false],
+      [deny("sonnet"), {}, claudeCode, false],
+      [deny("anthropic:*"), {}, claudeCode, false],
+      [deny(`claude-code/${canonicalizeModelAlias("anthropic", "sonnet")}`), {}, claudeCode, false],
+      [deny("claude-code:claude-sonnet-*"), {}, claudeCode, false],
+      [allow("sonnet"), {}, claudeCode, true],
+      [allow("claude-code:*"), {}, claudeCode, true],
+      [allow("opus"), {}, claudeCode, false],
+    ] as const;
+    for (const [policy, extraEnv, config, permitted] of cases) {
+      const w = world(policy, { TOGETHER_API_KEY: "", ...extraEnv }, config);
+      const out: string[] = [];
+      const write = (text: string) => (out.push(text), true);
+      const code = await setupCommand([], {
+        stdout: { write },
+        stderr: { write },
+        isTty: false,
+        locateClaudeCode: () => ({ ok: true, path: "/usr/local/bin/claude" }),
+        env: w.env,
+        workspaceRoot: w.workspaceRoot,
+      } as Parameters<typeof setupCommand>[1]);
+      const name = `${JSON.stringify(policy)} ${JSON.stringify(config ?? extraEnv)}: ${out.join("")}`;
+      expect(code, name).toBe(permitted ? 0 : 1);
+      expect(/Ready\. Model:/u.test(out.join("")), name).toBe(permitted);
+      const { backend, model } = config ?? { backend: "anthropic", model: "opus" };
+      const chat = evaluateChatManagedLaunchPolicy({
+        args: ["--backend", backend, "--model", model],
+        env: w.env,
+        workspaceRoot: w.workspaceRoot,
+        resolvedModel: config === undefined ? canonicalizeModelAlias("anthropic", model) : model,
+      });
+      expect(chat.ok, `chat, ${name}`).toBe(permitted);
+    }
+  }, 60_000);
 });
 
 describe("line-mode /model enforces managed model policy end to end", () => {
@@ -864,11 +963,15 @@ describe("provider-switch refusals name the managed policy", () => {
     writeFileSync(path.join(chat.root, "managed-settings.json"), "{ not json");
     await expect(controller.switchModel?.("openai")).resolves.toMatchObject({
       ok: false,
-      reason: expect.stringMatching(/managed settings failed closed/i),
+      reason: expect.stringMatching(
+        /managed settings failed closed\. .*managed-settings\.json": /i,
+      ),
     });
     await expect(controller.completeOnboarding?.("openai")).resolves.toMatchObject({
       ok: false,
-      reason: expect.stringMatching(/managed settings failed closed/i),
+      reason: expect.stringMatching(
+        /managed settings failed closed\. .*managed-settings\.json": /i,
+      ),
     });
   }, 60_000);
 

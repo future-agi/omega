@@ -106,9 +106,36 @@ describe("a clear-text memory file that is only read", () => {
       .filter(([, { value }]) => typeof value === "function")
       .filter(([, { value }]) => /\bthis\.flush\(|\bwriteFileExclusively\(/u.test(String(value)))
       .map(([name]) => name);
-    expect(writing).toContain("put");
-    expect(writing.filter((name) => !Object.hasOwn(own, name))).toEqual(["rewriteHeldTenantIds"]); // stops at `flush`
-    expect(Object.hasOwn(own, "flush")).toBe(true);
+    expect(writing).toContain("putInOneWrite"); // the one way of `put` and of a whole document to the file
+    expect(writing.filter((name) => !Object.hasOwn(own, name))).toEqual([
+      "putInOneWrite",
+      "rewriteHeldTenantIds",
+    ]); // both stop at `flush`
+    for (const name of ["put", "flush"]) expect(Object.hasOwn(own, name)).toBe(true);
+  });
+  it("refuses a record, and several in one write", async () => {
+    const before = readFileSync(file);
+    const store = openMemoryFile(file);
+    const {
+      id: _id,
+      createdAt: _createdAt,
+      updatedAt: _updatedAt,
+      ...note
+    } = (await store.list())[0]!;
+    const inner = store as unknown as {
+      putInOneWrite(given: readonly unknown[], options?: object): Promise<unknown>;
+    };
+    for (const write of [
+      () => store.put(note),
+      () => store.put(note, { deduplicate: true }),
+      () => inner.putInOneWrite([note, note]),
+      () => inner.putInOneWrite([note, note], { lockTimeoutMs: 1_000 }),
+      () => FileMemoryStore.prototype.put.call(store, note),
+    ])
+      await expect(write()).rejects.toThrow(MemoryFileReadOnlyError);
+    expect((await store.list()).map((record) => record.content)).toEqual([FACT]);
+    expect(readFileSync(file)).toEqual(before);
+    expect(readdirSync(path.dirname(file))).toEqual(["memory.json"]);
   });
 });
 

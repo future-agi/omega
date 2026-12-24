@@ -43,12 +43,12 @@ describe("omega hub run", () => {
   it("runs live only on a listed model, prints key names as set, and never a value", async () => {
     const { calls, spawn } = recordSpawn();
     const { io, text } = captureIo({ spawn, env: { OPENAI_API_KEY: SECRET } });
-    expect(await hubCommand(["run", "cafe-chat-page", "--live", "openai:gpt-4o-mini"], io)).toBe(0);
+    expect(await hubCommand(["run", "cafe-chat-page", "--live", "openai:gpt-6-luna"], io)).toBe(0);
     expect(text()).toContain("  OPENAI_API_KEY  set\n");
-    expect(text()).toContain("Live run on openai:gpt-4o-mini, at most 4 model calls, billed to your account.");
+    expect(text()).toContain("Live run on openai:gpt-6-luna, at most 4 model calls, billed to your account.");
     expect(text()).not.toContain(SECRET);
     const [call] = calls;
-    expect(call?.env.OMEGA_LIVE_MODEL).toBe("openai:gpt-4o-mini");
+    expect(call?.env.OMEGA_LIVE_MODEL).toBe("openai:gpt-6-luna");
     expect(call?.env.OMEGA_HUB_MAX_CALLS).toBe("4");
     expect(call?.args.join(" ")).toContain("scripts/hub/live-preload.mjs");
     expect(call?.args.join(" ")).not.toContain("scripts/hub/preload.mjs");
@@ -114,7 +114,7 @@ describe("omega hub run", () => {
     writeFileSync(path.join(hub.work, "keys.env"), `OPENAI_API_KEY=${SECRET}\n`);
     const { calls, spawn } = recordSpawn();
     const { io, text } = captureIo({ spawn, cwd: hub.work });
-    expect(await hubCommand(["run", "cafe-chat-page", "--live", "openai:gpt-4o-mini", "--env-file", "keys.env"], io)).toBe(0);
+    expect(await hubCommand(["run", "cafe-chat-page", "--live", "openai:gpt-6-luna", "--env-file", "keys.env"], io)).toBe(0);
     expect(text()).toContain("OPENAI_API_KEY  set");
     expect(text()).not.toContain(SECRET);
     expect(calls[0]?.args).toContain(`--env-file=${path.join(hub.work, "keys.env")}`);

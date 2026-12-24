@@ -874,7 +874,7 @@ describe("request paths in the source", () => {
       '/channels/telegram/${String(field(entry, "entryId"))}',
       '/channels/telegram/${shown(field(entry, "entryId"))}',
     ],
-    "chat/forged-tools.ts": ["encodeURIComponent(FORGE_TEST_NETWORK_DENY)"],
+    "chat/forged-tools.ts": ["encodeURIComponent(source)"],
     "chat/share-surface.ts": ["http://127.0.0.1:${port}/s/${token}"],
     "chat/tui/red-green-shell.ts": ["${base}/${target}"],
     "connect/token-error-body.ts": ["encodeURIComponent(value)"],

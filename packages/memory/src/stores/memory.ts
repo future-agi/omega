@@ -6,7 +6,7 @@ import { applyBoundedLiveWindow, defineFindLiveProperty, MEMORY_FIND_LIVE_SYMBOL
 import path from "node:path";
 import { types as nodeTypes } from "node:util";
 import { setTimeout as waitForMemoryDispatchTurn } from "node:timers/promises";
-import { readMemoryDispatchOwner, releaseMemoryDispatchTurn, removedUnlessRefused, removeMemoryDispatchLease, takeBackMemoryDispatchLease, takeMemoryDispatchLease } from "../memory-dispatch-lock.js";
+import { isDeadMemoryDispatchOwner, readMemoryDispatchOwner, reapLockDirectory, releaseMemoryDispatchTurn, removedUnlessRefused, removeMemoryDispatchLease, takeBackMemoryDispatchLease, takeMemoryDispatchLease, takeMemoryDispatchLock } from "../memory-dispatch-lock.js";
 import { MEMORY_FILE_LOCK_TIMEOUT_MS, MemoryFileLockError, writeFileExclusively } from "../memory-file-lock.js";
 import { pinStoreFilePath, refuseLinkedDocument, resolveStoreTarget } from "../memory-file-durability.js"; import { CheckedMemoryFile } from "./memory-file-checked.js";
 import { indexableText, reconcileMemoryLexicalIndex } from "../memory-lexical-recall.js"; import { QUERY_MORPHOLOGY_FACTOR, queryMorphologyVariants, type QueryMorphologyVariant } from "../lexical/query-morphology.js";
@@ -830,13 +830,16 @@ async function reapDeadMemoryDispatchOwner(lock: string, domain: string | undefi
   let owner: string;
   try { owner = await readMemoryDispatchOwner(held); }
   catch (cause) { if ((cause as NodeJS.ErrnoException).code === "ENOENT") return true; throw cause; }
-  if (owner === "") return (process.platform === "win32" ? await removeEmptyDispatchLease(lock, domain, held) : undefined) ?? (held !== lock && removeUnnamedReapClaim(held));
-  const match = /^omega-memory-dispatch-v1-([a-f0-9]{16})-(\d+)-[a-f0-9-]{36}$/.exec(owner);
-  if (match === null || domain === undefined || match[1] !== domain) return false;
-  const pid = Number(match[2]);
-  if (!Number.isSafeInteger(pid) || pid <= 0 || pid === process.pid) return false;
-  try { process.kill(pid, 0); return false; }
-  catch (cause) { if ((cause as NodeJS.ErrnoException).code !== "ESRCH") return false; }
+  if (owner === "") {
+    const emptied = process.platform === "win32" ? await removeEmptyDispatchLease(lock, domain, held) : undefined;
+    if (emptied !== undefined) return emptied;
+    if (held !== lock) return removeUnnamedReapClaim(held);
+    let free = false; // stays so when the removal is refused: the caller waits and asks again
+    return process.platform !== "win32" && (await removedUnlessRefused(async () => { free = await reapLockDirectory(lock, (name) => isDeadMemoryDispatchOwner(name, domain)); })) && free;
+  }
+  if (!isDeadMemoryDispatchOwner(owner, domain)) return false;
+  // Several processes can find the same dead owner. Only the one that makes this claim removes its lease, so that none of them removes the lease
+  // that another one takes right after.
   const claim = `${lock}.reap-${owner}`;
   try { await takeMemoryDispatchLease(memoryDispatchOwner(domain), claim); }
   catch (cause) { if ((cause as NodeJS.ErrnoException).code === "EEXIST") return reapDeadMemoryDispatchOwner(lock, domain, claim); throw cause; }
@@ -867,7 +870,7 @@ async function withMemoryFileDispatchTurn<T>(filePath: string, call: (remainingM
   let delayMs = 1;
   for (;;) {
     if (signal?.aborted) throw aborted();
-    try { await takeMemoryDispatchLease(owner, lock); break; }
+    try { await (process.platform === "win32" ? takeMemoryDispatchLease : takeMemoryDispatchLock)(owner, lock); break; }
     catch (cause) {
       if ((cause as NodeJS.ErrnoException).code !== "EEXIST") throw cause; takenBack = await takeBackMemoryDispatchLease(lock, named); if (takenBack !== undefined) { owner = takenBack; break; }
       const released = await reapDeadMemoryDispatchOwner(lock, domain);
@@ -3150,7 +3153,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
   readonly tenancy: MemoryTenancy;
   // Side field, never persisted; rebuilt from the loaded records (`MemoryRecallPoolIndex.sync`), so the file is unchanged.
   private readonly recallPool = new MemoryRecallPoolIndex();
-  private readonly recallCandidateLimit: number; private readonly automaticRecordLimit: number | undefined; private readonly automaticRecordLogText: boolean; private automaticWrite: MemoryRecord | undefined; // the automatic record the change being applied wrote, for the rest of that write
+  private readonly recallCandidateLimit: number; private readonly automaticRecordLimit: number | undefined; private readonly automaticRecordLogText: boolean; private automaticWrites: MemoryRecord[] = []; // the automatic records the change being applied wrote, for the rest of that write
   private lastPool: MemoryRecallPoolStats | undefined;
   /** See {@link InMemoryMemoryStore.lastRecallPool}. */
   lastRecallPool(): MemoryRecallPoolStats | undefined { return this.lastPool; }
@@ -3205,18 +3208,28 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
   /**
    * Store a record. It is visible to this instance's readers only once it is on disk: while the write waits
    * for the file lock, and after a write that failed, timed out or was aborted, `get`/`search`/`list` do
-   * not return it (see {@link flush}).
+   * not return it (see {@link flush}). Records put at the same time share one write (memory-shared-puts.ts).
    */
   async put(
     given: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">,
     opts?: FileMemoryStoreWriteOptions
-  ): Promise<MemoryRecord> {
-    const [prepared] = await this.preparePuts([given], opts); // the steps before the write (preparePuts), then the one inside it (applyPut): a batch takes the same two (putFileMemoryRecords)
-    await this.flush(() => this.applyPut(prepared!), prepared!.opts);
+  ): Promise<MemoryRecord> { return (await this.putInOneWrite([given], opts))[0]!; }
+  /**
+   * `put` for one record or for several in one write (putFileMemoryRecords): each takes the same steps, in the given order, and all of them are stored or none.
+   * The write is shared with the records put at the same time, unless this call may merge a duplicate or brings its own signal or lock time.
+   */
+  private async putInOneWrite(given: readonly Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">[], opts: FileMemoryStoreWriteOptions | undefined): Promise<MemoryRecord[]> {
+    const records = given.map((record) => memoryCallerRecord(record, this.tenancy)); opts = memoryActorOptions(opts, "put"); // multi-tenant: a record naming no orgId is refused before the file is read; S4c round 3: then the actor's ids
+    const shouldDeduplicate =
+      (opts !== undefined && ownField(opts, "deduplicate") === true)
+      || (this.options !== undefined && ownField(this.options, "deduplicateOnPut") === true);
+    let puts: FileMemoryPreparedPut[] = []; const change = (again = false): void => { for (const put of puts) if (!again || !this.records.has(put.saved.id)) this.applyPut(put); };
+    const prepare = async (): Promise<typeof change> => { await this.load(); puts = records.map((record) => createMemoryRecord(record, this.options)).map((saved) => ({ saved: this.sharedPuts.inOrder(saved), opts, shouldDeduplicate })); return change; }; // every record is screened before one is written
+    if (shouldDeduplicate || (opts != null && (ownField(opts, "signal") !== undefined || ownField(opts, "lockTimeoutMs") !== undefined))) { await prepare(); await this.flush(change, opts); } else await this.sharedPuts.put(prepare);
     boundedIndexByStore.delete(this);
-    return prepared!.deduplicated ?? prepared!.saved;
+    return puts.map((put) => put.deduplicated ?? put.saved);
   }
-  /** A put's step inside the write, for one record `preparePuts` made: merge it into a duplicate, or add it with its source-time envelope, ingest sequence and log entry. A batch runs it for each record in order, in one write. */
+  /** A put's step inside the write, for one record: merge it into a duplicate, or add it with its source-time envelope, ingest sequence and log entry. */
   private applyPut(put: FileMemoryPreparedPut): void { const { opts, shouldDeduplicate } = put; let { saved } = put;
     if (shouldDeduplicate) {
       const existing = findNormalizedDuplicateRecord(this.records.values(), saved);
@@ -3224,15 +3237,9 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
         const joined = mergeDuplicateMemoryRecord(existing, saved), merged = joined !== existing && !dreamMayChange("update", existing, joined, this.records) ? existing : joined;
         if (merged !== existing) {
           this.records.set(merged.id, merged);
-          this.recordOperation("record.update", {
-            ...ownActorOption(opts),
-            memoryId: merged.id, loggedOrg: memoryLoggedOrg(merged),
-            before: memoryRecordToJson(existing),
-            after: memoryRecordToJson(merged)
-          });
+          this.recordOperation("record.update", { ...ownActorOption(opts), memoryId: merged.id, loggedOrg: memoryLoggedOrg(merged), before: memoryRecordToJson(existing), after: memoryRecordToJson(merged) });
         }
-        put.deduplicated = merged;
-        return;
+        put.deduplicated = merged; return;
       }
     }
     saved = withSourceTimeEnvelope(saved, this.options); if (ownDataTrue(this.options, "ingestSeq")) saved = withIngestSeq(saved, ++this.nextIngestSeq); put.saved = saved;
@@ -3241,12 +3248,8 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
       ...ownActorOption(opts), // the options' own actor: an inherited one never names the writer
       memoryId: saved.id, loggedOrg: memoryLoggedOrg(saved),
       after: automatic ? automaticRecordLogImage(memoryRecordToJson(saved)) : memoryRecordToJson(saved)
-    }); if (automatic && this.automaticRecordLimit !== undefined) this.automaticWrite = saved; // the same write removes the oldest past the limit (automatic-records.ts)
+    }); if (automatic && this.automaticRecordLimit !== undefined) this.automaticWrites.push(saved); // the same write removes the oldest past the limit (automatic-records.ts)
   }
-  /** A put's steps before the write, for each record: the tenant gate, the actor's ids, the store's write screen, a new id and times. A record that is refused throws here, before anything is written. */
-  private async preparePuts(given: readonly Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">[], opts: FileMemoryStoreWriteOptions | undefined): Promise<FileMemoryPreparedPut[]> {
-    const records = given.map((record) => memoryCallerRecord(record, this.tenancy)); opts = memoryActorOptions(opts, "put"); await this.load(); const minted = records.map((record) => createMemoryRecord(record, this.options)); // multi-tenant: a record naming no orgId is refused before the file is read; S4c round 3: then the actor's ids
-    const shouldDeduplicate = (opts !== undefined && ownField(opts, "deduplicate") === true) || (this.options !== undefined && ownField(this.options, "deduplicateOnPut") === true); return minted.map((saved) => ({ saved, opts, shouldDeduplicate })); }
 
   async [MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL](patch: DreamRollbackStorePatch): Promise<{ readonly skippedRecordIds: readonly string[] }> {
     checkDreamRollbackIds(patch);
@@ -4088,7 +4091,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     apply: () => void,
     options: { readonly replaceDocument?: boolean; readonly readFirst?: boolean; readonly signal?: AbortSignal; readonly lockTimeoutMs?: number }
   ): Promise<{ readonly serialized: string | undefined; readonly adoptions: number; readonly publishedStamp: string | undefined }> {
-    let staged: FileMemoryState | undefined, automatic: MemoryRecord | undefined;
+    let staged: FileMemoryState | undefined, automatic: readonly MemoryRecord[] = [];
     let serialized: string | undefined, texts: ReadonlyMap<string, string> | undefined;
     const replaceDocument = ownField(options, "replaceDocument"), readFirst = ownField(options, "readFirst");
     const signal = ownField(options, "signal"), lockTimeoutMs = ownField(options, "lockTimeoutMs");
@@ -4105,11 +4108,11 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
       this.swapFileState({ records: new Map(published.records), blocks: new Map(published.blocks), links: new Map(published.links), operations: [...published.operations], operationsInMutationOrder: published.operationsInMutationOrder, erased: new Map(published.erased), erasedPlaces: new Map(published.erasedPlaces), erasedCounted: new Set(published.erasedCounted), erasedCounts: new Map(published.erasedCounts), dreamErased: new Set(published.dreamErased), tombstoneAuditIds: new Set(published.tombstoneAuditIds) });
       try {
         apply();
-        staged = this.fileState(); automatic = this.automaticWrite;
+        staged = this.fileState(); automatic = this.automaticWrites;
       } finally {
-        this.automaticWrite = undefined; this.swapFileState(published);
+        this.automaticWrites = []; this.swapFileState(published);
       }
-      if (automatic) staged = await this.withoutSurplusAutomaticRecords(staged, automatic); /* Then: a restore replaces the document, unreadable entries included; every other write keeps them. */
+      for (const written of lastOfEachOwner(automatic)) staged = await this.withoutSurplusAutomaticRecords(staged, written); /* Then: a restore replaces the document, unreadable entries included; every other write keeps them. */
       const preserved = replaceDocument === true ? EMPTY_PRESERVED_ENTRIES : this.preservedEntries;
       const byCreated = <T extends { readonly createdAt: string }>(entries: Iterable<T>) => [...entries].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
       const document = {
@@ -4140,7 +4143,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
   }
 
   /** The document as parsed JSON: a sealed file is opened with the store's key, a clear-text one read as it is. */
-  private async readDocumentJson(): Promise<unknown> { return this.cipher.parse(await this.readDocumentText()); } private readonly checked = new CheckedMemoryFile(); private async readDocumentText(): Promise<string> {
+  private async readDocumentJson(): Promise<unknown> { return this.cipher.parse(await this.readDocumentText()); } private readonly checked = new CheckedMemoryFile(); private readonly sharedPuts = new SharedMemoryPuts((apply, options) => this.flush(apply, options), MEMORY_FILE_LOCK_TIMEOUT_MS); private async readDocumentText(): Promise<string> {
     refuseLinkedDocument(this.filePath); return readStoreDocumentNoFollow(this.filePath); // a link at the document name is refused, not followed (a hard link too, R6 P1-1); an empty file is a new store; anything else is opened or refused
   }
 
@@ -15962,7 +15965,7 @@ const NO_WRITE_GATE = Object.freeze({ writeGate: false as const });
 
 // Encryption at rest (known issue "The file store keeps clear text"); at the end so no line above moves.
 import { MemoryFileCipher, memoryFileEncryptionOption, memoryFilePlaintextMigrationOption, type FileMemoryEncryption } from "./memory-file-encryption.js";
-import { dreamMayChange, dreamOfThisWrite } from "../dreaming/dream-write.js"; import { automaticRecordLogImage, forgetSurplusCopies, isAutomaticMemoryRecord, logWithoutRecords, resolveAutomaticRecordLimit, resolveAutomaticRecordLogText, surplusAutomaticRecords, type MemoryAutomaticRecordOptions } from "./automatic-records.js"; export type { MemoryAutomaticRecordOptions } from "./automatic-records.js"; export { MEMORY_FILE_KEY_ENV, MemoryFileCipher, MemoryFileKeyError, isSealedMemoryFile, type FileMemoryEncryption, type FileMemoryEncryptionKeySource } from "./memory-file-encryption.js";
+import { SharedMemoryPuts } from "./memory-shared-puts.js"; Object.defineProperty(FileMemoryStore.prototype, Symbol.for("omega.memory.sharedPuts"), { value: true }); /* the runtime then saves a question and its answer together */ import { dreamMayChange, dreamOfThisWrite } from "../dreaming/dream-write.js"; import { automaticRecordLogImage, forgetSurplusCopies, isAutomaticMemoryRecord, lastOfEachOwner, logWithoutRecords, resolveAutomaticRecordLimit, resolveAutomaticRecordLogText, surplusAutomaticRecords, type MemoryAutomaticRecordOptions } from "./automatic-records.js"; export type { MemoryAutomaticRecordOptions } from "./automatic-records.js"; export { MEMORY_FILE_KEY_ENV, MemoryFileCipher, MemoryFileKeyError, isSealedMemoryFile, type FileMemoryEncryption, type FileMemoryEncryptionKeySource } from "./memory-file-encryption.js";
 
 /** Options for {@link FileMemoryStore}: the shared store options plus how the file is protected at rest. */
 export interface FileMemoryStoreOptions extends MemoryStoreEmbeddingOptions, MemoryAutomaticRecordOptions {
@@ -18538,26 +18541,21 @@ const removeEmptyDispatchLease = (lock: string, domain: string | undefined, held
 // Declared last so the lines above keep their numbers (docs cite them).
 import { registerMemoryPutMany } from "./memory-put-many.js";
 
-/** A record `FileMemoryStore.preparePuts` made for a put: the record, the options as the write reads them, whether it may merge into a duplicate, and the record it merged into when it did. */
+/** A record on its way through `put`: the record, the options as the write reads them, whether it may merge into a duplicate, and the record it merged into when it did. */
 interface FileMemoryPreparedPut { saved: MemoryRecord; readonly opts: FileMemoryStoreWriteOptions | undefined; readonly shouldDeduplicate: boolean; deduplicated?: MemoryRecord }
 
 /**
- * `put` for several records in one write: each record takes exactly the steps of one `put` (`preparePuts` before the write,
- * then `applyPut` inside it, in the given order, so a record finds a duplicate among the ones before it), and the document is
- * merged, sealed and written once instead of once per record. Every record is screened before anything is written, so a record
- * that is refused, or a write that fails, leaves the file as it was. Resolves to what `put` returns for each record, in order.
+ * `put` for several records in one write (`putInOneWrite`, which `put` itself uses for its one record): each takes the steps
+ * of one `put`, in the given order, so a record finds a duplicate among the ones before it, and the document is merged,
+ * sealed and written once instead of once per record. Every record is screened before anything is written, so a record that
+ * is refused, or a write that fails, leaves none of them in the file. Resolves to what `put` returns for each record, in order.
  */
 async function putFileMemoryRecords(store: FileMemoryStore, given: readonly Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">[], opts?: FileMemoryStoreWriteOptions): Promise<MemoryRecord[]> {
-  if (given.length === 0) return [];
-  const prepared = await store["preparePuts"](given, opts);
-  await store["flush"](() => { for (const put of prepared) store["applyPut"](put); }, prepared[0]!.opts);
-  boundedIndexByStore.delete(store);
-  return prepared.map((put) => put.deduplicated ?? put.saved);
+  return given.length === 0 ? [] : store["putInOneWrite"](given, opts);
 }
 
-// Only the store's own `put` has the batch (memory-put-many.ts). Not on a store with an automatic-record limit: a write removes
-// the oldest automatic records past it around the one automatic record that write holds (automatic-records.ts), so such a store
-// keeps writing one record at a time. A document's chunks are never automatic records: their metadata holds the ingest fields.
+// Only the store's own `put` has the batch (memory-put-many.ts). A store with an automatic-record limit keeps writing one
+// record at a time. A document's chunks are never automatic records: their metadata holds the ingest fields.
 registerMemoryPutMany(FileMemoryStore.prototype.put, (store) => (store as FileMemoryStore)["automaticRecordLimit"] !== undefined ? undefined
   : (records) => putFileMemoryRecords(store as FileMemoryStore, records));
 

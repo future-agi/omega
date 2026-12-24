@@ -5,7 +5,7 @@ export async function main() {
   const governor = createRealtimeLatencyGovernor({
     mouthToEarMs: 1500, // (1)
     perStageMs: { stt: 300, llm: 800, tts: 300 }, // (2)
-    degradeModel: "openai:gpt-4o-mini" // (3)
+    degradeModel: "openai:gpt-6-luna" // (3)
   });
   const turn = (stt: number, llm: number, tts: number): VoiceStageSample[] => [
     { stage: "stt", elapsedMs: stt },

@@ -1,10 +1,10 @@
 /**
- * An answer that the Future AGI gateway began and that was cut is asked for once in the full screen: the gateway may
- * already have charged for it. Requests are counted where they would leave the machine. The process is hardened as
+ * An answer that the Future AGI gateway began and that was cut or went silent is asked for once in the full screen: the
+ * gateway may already have charged for it. Requests are counted where they would leave the machine. The process is hardened as
  * `omega` hardens itself, because the runtime's own retry read errors differently there.
  */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { hardenIntrinsics, InMemoryMemoryStore } from "@omega/core";
@@ -12,13 +12,19 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createLiveTuiController } from "./live-controller.js";
 import type { ChatTuiController, TuiEventHandlers } from "./types.js";
 
+const GATEWAY_HOST = "gateway.futureagi.com";
 const PART = "Part of an answer";
 const WHOLE = "All of it.";
-type Reply = 429 | 503 | "reset" | "cut after start" | "cut after text" | "whole";
+/** How long an answer may be silent here. */
+const SILENCE_MS = "1500";
+type Begun = "after start" | "after text";
+type Reply = 429 | 503 | "reset" | `cut ${Begun}` | `silent ${Begun}` | "no answer" | "whole";
 
 interface Route {
   readonly args: readonly string[];
   readonly env: Readonly<Record<string, string>>;
+  /** The token of `omega login`, when signed in. */
+  readonly login?: string;
 }
 const key = (...parts: string[]): string => parts.join("-");
 const GATEWAY: Route = {
@@ -32,6 +38,9 @@ const OWN_SERVER: Route = {
     OMEGA_MODEL_API_KEY: key("stand", "in"),
   },
 };
+const SIGNED_IN: Route = { args: GATEWAY.args, env: {}, login: key("login", "stand", "in") };
+/** Without `--backend` a login goes first, also when a server of your own is set. */
+const SIGNED_IN_WITH_OWN_SERVER: Route = { ...SIGNED_IN, args: [], env: OWN_SERVER.env };
 const OPENAI: Route = {
   args: ["--backend", "openai", "--model", "gpt-4o"],
   env: { OPENAI_API_KEY: key("stand", "in") },
@@ -76,12 +85,14 @@ function respond(url: string, reply: Reply, dispatched: string | undefined): Res
   if (typeof reply === "number")
     return Response.json({ error: { message: "refused" } }, { status: reply, headers: evidence });
   const all = events(url, reply);
-  const pending = reply === "whole" ? all : all.slice(0, reply === "cut after start" ? 1 : 2);
+  const begun = reply === "no answer" ? 0 : reply.endsWith("after start") ? 1 : 2;
+  const pending = reply === "whole" ? all : all.slice(0, begun);
   const body = new ReadableStream<Uint8Array>({
     pull(controller) {
       const next = pending.shift();
       if (next !== undefined) controller.enqueue(new TextEncoder().encode(next));
       else if (reply === "whole") controller.close();
+      else if (!reply.startsWith("cut")) return new Promise<void>(() => {});
       else controller.error(socketError("terminated", "UND_ERR_SOCKET"));
     },
   });
@@ -109,8 +120,14 @@ async function ask(route: Route, replies: readonly Reply[], dispatched?: string)
   const home = path.join(root, "home");
   mkdirSync(workspace);
   mkdirSync(home);
+  if (route.login !== undefined) {
+    const login = { version: 1, accessToken: route.login, gatewayUrl: `https://${GATEWAY_HOST}` };
+    writeFileSync(path.join(home, "auth.json"), JSON.stringify(login), { mode: 0o600 });
+  }
   execFileSync("git", ["-C", workspace, "init", "--quiet"], { stdio: "ignore" });
   vi.stubEnv("OMEGA_HOME", home);
+  vi.stubEnv("OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS", SILENCE_MS);
+  vi.stubEnv("OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS", SILENCE_MS);
   const sent: string[] = [];
   const fetchStub = (async (target: RequestInfo | URL, init?: RequestInit) => {
     const url = target instanceof Request ? target.url : String(target);
@@ -166,7 +183,6 @@ async function ask(route: Route, replies: readonly Reply[], dispatched?: string)
 }
 
 const CUTS = ["cut after start", "cut after text"] as const;
-const GATEWAY_HOST = "gateway.futureagi.com";
 
 describe("full screen, a cut answer", { timeout: 90_000 }, () => {
   for (const reply of CUTS) {
@@ -191,6 +207,52 @@ describe("full screen, a cut answer", { timeout: 90_000 }, () => {
       expect(out).toContain(WHOLE);
     });
   }
+});
+
+describe("full screen, an answer that goes silent", { timeout: 90_000 }, () => {
+  for (const reply of ["silent after start", "silent after text"] as const) {
+    for (const dispatched of ["true", "false", undefined])
+      it(`the gateway, ${reply}, dispatched ${dispatched ?? "not said"}: asked for once`, async () => {
+        const { requests, hosts, out } = await ask(GATEWAY, [reply, "whole"], dispatched);
+        expect({ requests, hosts }).toEqual({ requests: 1, hosts: [GATEWAY_HOST] });
+        expect(out).toContain("the model stream stalled before finishing");
+        expect(out).toContain("stream retries: 0");
+        expect(out).not.toContain(WHOLE);
+        if (reply === "silent after text") expect(out).toContain(PART);
+      });
+    it(`the gateway, a refusal and then ${reply}: not asked for a third time`, async () => {
+      const { requests } = await ask(GATEWAY, [503, reply, "whole"]);
+      expect(requests).toBe(2);
+    });
+    it(`a vendor's model through the gateway, ${reply}: asked for once`, async () => {
+      const { requests, hosts } = await ask(VENDOR_THROUGH_GATEWAY, [reply, "whole"], "true");
+      expect({ requests, hosts }).toEqual({ requests: 1, hosts: [GATEWAY_HOST] });
+    });
+    it.each([
+      ["OpenAI", OPENAI, "api.openai.com"],
+      ["a server of your own", OWN_SERVER, "models.example"],
+    ] as const)(`%s, ${reply}: asked for again`, async (_name, route, host) => {
+      const { requests, hosts, out } = await ask(route, [reply, "whole"]);
+      expect({ requests, hosts }).toEqual({ requests: 2, hosts: [host] });
+      expect(out).toContain(WHOLE);
+    });
+  }
+  it("the gateway, no byte of an answer: asked for again", async () => {
+    const { requests, hosts, out } = await ask(GATEWAY, ["no answer", "whole"]);
+    expect({ requests, hosts }).toEqual({ requests: 2, hosts: [GATEWAY_HOST] });
+    expect(out).toContain(WHOLE);
+  });
+});
+
+describe("full screen, signed in to the gateway", { timeout: 90_000 }, () => {
+  for (const reply of ["cut after text", "silent after text"] as const)
+    it.each([
+      ["and nothing else", SIGNED_IN],
+      ["with a server of your own set", SIGNED_IN_WITH_OWN_SERVER],
+    ] as const)(`%s, ${reply}: asked for once`, async (_name, route) => {
+      const { requests, hosts } = await ask(route, [reply, "whole"]);
+      expect({ requests, hosts }).toEqual({ requests: 1, hosts: [GATEWAY_HOST] });
+    });
 });
 
 describe("full screen, the gateway fails before an answer", { timeout: 90_000 }, () => {

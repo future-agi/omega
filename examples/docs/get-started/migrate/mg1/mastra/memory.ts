@@ -7,7 +7,7 @@ import { InMemoryMemoryStore } from "@omega/memory";
 const memoryAgent = agent({
   name: "Memory Agent",
   instructions: "Answer in one sentence, from memory when you can.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   memory: {
     enabled: true, // (1)
     scopes: ["session"],

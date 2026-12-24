@@ -33,11 +33,11 @@ export async function main() {
     id: "classifier",
     name: "Classifier",
     instructions: "Classify the ticket as billing, bug or other. Answer with one word.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [lookupAccount]
   });
 
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
   const missing = await app.runWorkflow(graph, "I was charged twice.");
   const withAgent = await app.runWorkflow(graph, "I was charged twice.", {
     agents: [classifier] // (1)

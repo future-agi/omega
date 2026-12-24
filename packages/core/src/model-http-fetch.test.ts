@@ -214,13 +214,16 @@ describe("createModelHttpFetch", () => {
     routes.set("/already-sent", (_req, res) => { accepted++; res.end("ok"); });
     const { stdout } = await promisify(execFile)(process.execPath, ["--import", "tsx", child, await closedOrigin(), `${base}/already-sent`]);
     expect(accepted).toBe(1);
+    // Nothing connected, so the reviewed re-send applies: half to all of the 500 ms backoff.
+    const resent = { code: "ECONNREFUSED", calls: 2, waits: [expect.toSatisfy((ms: number) => Number.isInteger(ms) && ms >= 250 && ms <= 500)] };
     expect(JSON.parse(stdout)).toEqual([
-      { code: "ECONNREFUSED", calls: 2, waits: [500] }, // stock Agent, never connected
-      // The native fetch did not connect, so the reviewed re-send applies: half to all of the 500 ms backoff.
-      { code: "ECONNREFUSED", calls: 2, waits: [expect.toSatisfy((ms: number) => Number.isInteger(ms) && ms >= 250 && ms <= 500)] },
-      { code: "ECONNREFUSED", calls: 1, waits: [] },    // conflicting reset message
+      resent, // the direct transport through Node's own Agent
+      resent, // the native fetch
+      resent, // the direct transport, a message that names a reset: the error's code and syscall decide
+      resent, // the native fetch, the same message
       { code: "ECONNREFUSED", calls: 1, waits: [] },    // contradictory headers
       { code: "ECONNREFUSED", calls: 1, waits: [] },    // composite sent another POST first
+      { code: "ECONNREFUSED", calls: 1, waits: [] },    // a dispatcher composed around the Agent
       { code: "ECONNREFUSED", calls: 1, waits: [] },    // opaque global dispatcher
     ]);
   });

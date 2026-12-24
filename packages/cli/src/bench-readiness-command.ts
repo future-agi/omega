@@ -942,7 +942,7 @@ export async function benchTop5PriorityRunNextCommand(args: string[]): Promise<n
         !checkPassed ? `Check: failed` : `Check: passed`
       ].filter((line): line is string => line !== undefined).join("\n") + "\n");
     }
-    return checkPassed ? 0 : 1;
+    return verdictCode(checkPassed ? 0 : 1);
   }
 
   const run = await runParsedDecisionCommand(executableCommand, {
@@ -1719,7 +1719,7 @@ export async function benchScoreLoopNextCommand(args: string[]): Promise<number>
   });
   if (hasFlag(args, "--json")) {
     writeJson(output);
-    return checkPassed ? 0 : 1;
+    return verdictCode(checkPassed ? 0 : 1);
   }
 
   process.stdout.write([
@@ -1734,7 +1734,7 @@ export async function benchScoreLoopNextCommand(args: string[]): Promise<number>
     ...plan.decision.recommendations.map((recommendation) => `- recommendation: ${recommendation}`),
     ...plan.nextActions.map((action) => `- next-action: ${action}`)
   ].filter((line): line is string => line !== undefined).join("\n") + "\n");
-  return checkPassed ? 0 : 1;
+  return verdictCode(checkPassed ? 0 : 1);
 }
 
 export async function benchScoreLoopRunNextCommand(args: string[]): Promise<number> {
@@ -1824,7 +1824,7 @@ export async function benchScoreLoopRunNextCommand(args: string[]): Promise<numb
         !checkPassed ? `Check: failed` : `Check: passed`
       ].filter((line): line is string => line !== undefined).join("\n") + "\n");
     }
-    return checkPassed ? 0 : 1;
+    return verdictCode(checkPassed ? 0 : 1);
   }
 
   const run = await runParsedDecisionCommand(executableCommand, {
@@ -2687,7 +2687,7 @@ export async function benchScoreLoopRepairCycleCompareCommand(args: string[]): P
       out !== undefined ? `Receipt: ${out}` : undefined
     ].filter((line): line is string => line !== undefined).join("\n") + "\n");
   }
-  return hasFlag(args, "--check") && !checkPassed ? 1 : 0;
+  return verdictCode(hasFlag(args, "--check") && !checkPassed ? 1 : 0);
 }
 
 export async function benchScoreLoopCycleCommand(args: string[]): Promise<number> {
@@ -2847,7 +2847,7 @@ export async function benchScoreLoopCycleCommand(args: string[]): Promise<number
       ...(out !== undefined ? { out } : {}),
       cyclePlan
     });
-    return checkPassed ? 0 : 1;
+    return verdictCode(checkPassed ? 0 : 1);
   }
 
   process.stdout.write([
@@ -2859,7 +2859,7 @@ export async function benchScoreLoopCycleCommand(args: string[]): Promise<number
     ...blockers.map((blocker) => `- blocker: ${blocker}`),
     out !== undefined ? `Wrote: ${out}` : undefined
   ].filter((line): line is string => line !== undefined).join("\n") + "\n");
-  return checkPassed ? 0 : 1;
+  return verdictCode(checkPassed ? 0 : 1);
 }
 
 export async function benchScoreLoopCycleRunCommand(args: string[]): Promise<number> {
@@ -5519,3 +5519,4 @@ import { maskCaughtErrorText, maskEchoedField, maskEchoedSpan, maskKnownSecretVa
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
 import { maskCapturedCut } from "./environment-variable-name.js";
 import { StringDecoder } from "node:string_decoder";
+import { verdictCode } from "./telemetry/exit-reason.js";

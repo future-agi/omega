@@ -144,7 +144,7 @@ describe("forge symlink guard (real node --permission)", () => {
     const outside = realpathSync(outsideLexical);
     mkdirSync(path.join(root, "node_modules"));
     for (const target of [outside, "/"]) {
-      rmSync(path.join(root, "node_modules", ".pnpm"), { force: true });
+      rmSync(path.join(root, "node_modules", ".pnpm"), { force: true, recursive: true });
       symlinkSync(target, path.join(root, "node_modules", ".pnpm"));
       expect(forgeLinkAllowList(root, {}), target).not.toContain(target);
       const file = target === "/" ? `node_modules/.pnpm${path.join(outside, "secret.txt")}` : "node_modules/.pnpm/secret.txt";

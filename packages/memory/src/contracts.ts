@@ -1206,7 +1206,7 @@ function formatCandidateVerdictSummary(verdict: {
   const bar = verdict.barLabel !== undefined ? `${barNumber} (${verdict.barLabel})` : barNumber;
   const compared = `(baseline ${baseline.id}: ${verdictNumber(baseline.score)}, delta ${verdict.delta >= 0 ? "+" : ""}${verdictNumber(verdict.delta)})`;
   if (verdict.won) {
-    return `Candidate ${candidateId} won with score ${score} against bar ${bar} ${compared}.`;
+    return `Candidate ${candidateId} won the comparison with score ${score} against bar ${bar} ${compared}.`;
   }
   if (candidateId === baseline.id) {
     return `Baseline ${baseline.id} was kept with score ${score}; no other candidate was accepted in its place. The bar was ${bar}.`;

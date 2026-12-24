@@ -3,7 +3,7 @@
 // provider hands back the prompt it was sent, as a misrouted or stub provider does.
 import { lastUserText, type ModelRequestView, type ReplyOptions } from "@omega/core/testing";
 
-export const MODEL = "openai:gpt-4o-mini";
+export const MODEL = "openai:gpt-6-luna";
 export const WRONG = "Order A-7 is cancelled.";
 export const RIGHT = "Order A-7 was already refunded, so there is nothing to cancel.";
 

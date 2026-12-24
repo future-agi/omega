@@ -38,7 +38,7 @@ import { agent, createOmega } from "@omega/core";
 export const support = agent({
   name: "Support",
   instructions: "Answer questions about the refund policy in one or two sentences.",
-  model: "openai:gpt-4o-mini"
+  model: "openai:gpt-6-luna"
 });
 
 export const app = createOmega({ agents: [support] });
@@ -166,7 +166,7 @@ For an agent kept in a spec file, `omega framework bundle` does the three code s
   "id": "support",
   "name": "Support",
   "instructions": "Answer questions about the refund policy in one or two sentences.",
-  "model": "openai:gpt-4o-mini"
+  "model": "openai:gpt-6-luna"
 }
 ```
 
@@ -484,7 +484,7 @@ export async function main() {
   const support = agent({
     name: "Support",
     instructions: "Answer questions about the refund policy in one or two sentences.",
-    model: "openai:gpt-4o-mini"
+    model: "openai:gpt-6-luna"
   });
   const app = createOmega({
     agents: [support],

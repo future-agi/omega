@@ -8,7 +8,7 @@ import { discoverStudioProject, loadStudioProject, startStudioServer } from "@om
 import type { StudioRunView } from "@omega/studio-protocol";
 
 const parentModel = "mistral:mistral-large-latest";
-const childModel = "openai:gpt-4o-mini";
+const childModel = "openai:gpt-6-luna";
 const fixed = { subagentModelPolicy: { mode: "fixed" }, subagentModelId: childModel };
 
 // Exercise the same project manifest and run-start endpoint as the Dev and Serve walkthrough.

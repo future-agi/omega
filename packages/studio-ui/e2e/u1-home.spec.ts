@@ -30,6 +30,13 @@ import { titleOf } from "../src/home/title-words.js";
 import { e2eEngines, killAllDevServers, launchEngine, startDev, watchedContext, workspace, type DevServer, type EngineName, type WatchedContext } from "./harness.js";
 import { axeFindings, countControls, idsShown, shoot, sleep, smallTargets } from "./u1-support.js";
 
+/**
+ * Home with work waiting has its own limit. This count has no list of navigation to leave out, so it holds the whole header:
+ * its places, Deploy, Schedules, Monitor, the waiting count, the theme and Help, which stays in view for a person who is new.
+ * Home at a first open, a phone, and every state inside an agent keep 14.
+ */
+const HOME_BUDGET = 17;
+
 const HOME_READY = '[data-testid="entries-home"][data-state="ready"]';
 const QUESTION = "Where is my order A-1001?";
 /** Longer than a row shows (60 characters): Recent cuts it on screen, and every title holds it whole. */
@@ -230,7 +237,7 @@ describe.each(e2eEngines())("U1 Home in %s (built omega dev; function models, de
     await page.locator(S.waitingBadge).waitFor();
     expect(await smallTargets(page)).toEqual([]);
     const controls = await countControls(page);
-    expect(controls.count, `controls at rest: ${controls.names.join(" | ")}`).toBeLessThanOrEqual(14);
+    expect(controls.count, `controls at rest: ${controls.names.join(" | ")}`).toBeLessThanOrEqual(HOME_BUDGET);
     const shot = await shoot(page, engine, "home-lived-in", watched);
     expect(shot.narrowScroll, "scrollWidth at 390").toBeLessThanOrEqual(390);
     expect(shot.narrowControls, "controls at rest at 390").toBeLessThanOrEqual(14);

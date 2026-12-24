@@ -18,14 +18,14 @@ export const advocate = agent({
   id: "advocate",
   name: "Advocate",
   instructions: "Argue for the proposal in the question, in at most two sentences.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [] // (1)
 });
 export const skeptic = agent({
   id: "skeptic",
   name: "Skeptic",
   instructions: "Argue against the proposal in the question, in at most two sentences.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: []
 });
 
@@ -84,7 +84,7 @@ export const research = defineWorkflow({
 
 // Step 4: run it.
 export async function main(question = "Should our job queue move from Redis to SQLite?") {
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
   const run = await app.runWorkflow(research, question); // (1)
   const rounds: string[][] = [];
   for (const step of run.steps) (rounds[step.superstep] ??= []).push(step.nodeId);

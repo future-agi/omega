@@ -111,7 +111,7 @@ export async function research(model: string, web: Web) {
   return { log, outcomes, verified: verifiedClaims(log), searches };
 }
 
-export async function main(model = "openai:gpt-4o-mini", web = liveWeb()) {
+export async function main(model = "openai:gpt-6-luna", web = liveWeb()) {
   const { outcomes, verified } = await research(model, web);
   for (const { receipt, decision, claim } of outcomes) {
     console.log(`${receipt} -> ${decision}: ${claim}`);

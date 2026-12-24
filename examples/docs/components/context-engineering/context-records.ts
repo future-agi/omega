@@ -22,7 +22,7 @@ export async function main() {
   const contextVersions = new FileContextVersionRegistry(join(dir, "contexts.json")); // (1)
 
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     memory,
     contextVersions,
     contextCapture: "rendered", // (2)
@@ -30,7 +30,7 @@ export async function main() {
       agent({
         name: "Seats",
         instructions: "Pick a seat for the traveller.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         memory: { enabled: true, scopes: ["user"], topK: 3 }
       })
     ]

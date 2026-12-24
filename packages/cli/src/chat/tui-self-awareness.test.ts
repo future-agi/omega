@@ -426,3 +426,10 @@ describe("Omega TUI Self-Awareness end-to-end on createLiveTuiController", () =>
     expect(inquiryReq.agent.instructions).toBe(inquiryReq.agent.instructions.trim());
   }, 60_000);
 });
+
+// At the end, so the lines above keep their numbers (vi.mock is hoisted). The size and the browser line must not depend
+// on whether this machine has Chromium; no browser is started.
+vi.mock("@omega/browser-tools-provider", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@omega/browser-tools-provider")>(),
+  chromiumExecutableAvailable: vi.fn(() => true),
+}));

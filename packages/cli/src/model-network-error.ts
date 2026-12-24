@@ -494,13 +494,33 @@ function refusedModelAddress(error: unknown): string | undefined {
   return failure?.code === "ECONNREFUSED" ? failure.host : undefined;
 }
 
+/** The proxy variables Node uses that name `address`, an address of this computer. */
+function proxyNamesAt(address: string, env: NodeJS.ProcessEnv): string[] {
+  if (!proxyInUse(env)) return [];
+  return setProxyNames(env).filter((name) => {
+    if (!URL.canParse(env[name]!)) return false;
+    const { protocol, hostname, port } = new URL(env[name]!);
+    const at = port || (protocol === "https:" ? "443" : "80");
+    const hosts = hostname === "localhost" ? ["127.0.0.1", "[::1]", hostname] : [hostname];
+    return hosts.some((host) => `${host}:${at}` === address);
+  });
+}
+
 /**
- * Plain words for a model server of this computer that is not running, `undefined` for any other failure: an address
- * elsewhere may be refused by a firewall, and its owner starts it.
+ * Plain words for a proxy or a model server of this computer that is not running, `undefined` for any other failure: an
+ * address elsewhere may be refused by a firewall, and its owner starts it.
  */
-export function localServerNotRunning(error: unknown): { readonly what: string; readonly start: string } | undefined {
+export function localServerNotRunning(error: unknown, env: NodeJS.ProcessEnv = process.env): { readonly what: string; readonly start: string } | undefined {
   const address = refusedModelAddress(error);
   if (address === undefined || !/^(?:127\.|\[::1\]|localhost\b)/u.test(address)) return undefined;
+  const proxies = proxyNamesAt(address, env);
+  if (proxies.length > 0) {
+    const names = joinNames(proxies);
+    return {
+      what: `the proxy at ${address} does not answer (connection refused); ${names} ${proxies.length === 1 ? "names" : "name"} it`,
+      start: `Start the proxy, or correct ${names}`
+    };
+  }
   return {
     what: `nothing is listening at ${address} (connection refused)`,
     start: `Start your model server there (for Ollama: \`ollama serve\`)`

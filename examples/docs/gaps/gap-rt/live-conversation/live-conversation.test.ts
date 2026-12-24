@@ -69,7 +69,7 @@ test("barge-in: the supervisor interrupts, the caller's turn is cancelled, the c
   assert.equal(result.quality.latency.degrade, 1);
   assert.equal(result.quality.turnTakingFairness.fairness, null, "one agent commits every turn, so fairness is undefined");
   assert.equal(typeof deskModel, "function");
-  assert.equal(MODEL, "openai:gpt-4o-mini");
+  assert.equal(MODEL, "openai:gpt-6-luna");
   assert.equal(typeof bargeIn, "function");
 });
 
@@ -77,7 +77,7 @@ test("deep voice: turn 1 commits early and is slow, so turn 2 runs on the degrad
   const log = t.mock.method(console, "log", () => {});
   const { result, requests } = await deepVoiceOutput();
   assert.deepEqual(lines(log), [
-    "turn 1 on openai:gpt-4o-mini: committed, effective latency -700 ms",
+    "turn 1 on openai:gpt-6-luna: committed, effective latency -700 ms",
     "  said: We close at eight tonight. to caller, partner",
     "  latency: DEGRADE (llm took 600 ms); next turn degraded: true",
     "turn 2 on groq:openai/gpt-oss-120b: rolled_back",

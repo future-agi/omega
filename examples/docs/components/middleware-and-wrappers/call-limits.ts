@@ -18,7 +18,7 @@ export async function main(limits: { maxModelCalls?: number; toolCallLimits?: Re
       {
         name: "Travel desk",
         instructions: "Search until you find a flight.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: [searchFlights]
       },
       "Any flight from LIS to PDL this week?",

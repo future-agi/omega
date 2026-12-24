@@ -809,7 +809,7 @@ A small model can sink this run. Measured on 9 October 2026, two live runs each,
 | `openai:gpt-4.1` | 0 of 1 | A helper cut at the wrong word boundary three times. |
 | `openai:gpt-4o-mini` | 0 of 2 | Fails; do not use it for this showcase. |
 
-The default `openai:gpt-4o-mini` in the code is the stand-in id the keyless run answers with, not a recommendation for a live run: set `OMEGA_LIVE_MODEL` as in the commands above.
+The default `openai:gpt-6-luna` in the code is the stand-in id the keyless run answers with, not a recommendation for a live run: set `OMEGA_LIVE_MODEL` as in the commands above.
 
 A live model writes its own plan and code, so your trace will differ from the one above; [Limits](#limits) says which plans the project can finish. What decides does not change: the maintainers' checks, the approval policy, the ledgers and the deadline.
 

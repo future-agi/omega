@@ -36,7 +36,7 @@ The steps build `experiment.sh`, which a CI job or a person runs from the projec
   "id": "returns-desk",
   "name": "Returns desk",
   "instructions": "You answer questions about returns. Returns are accepted within 30 days of delivery. Refunds go back to the original payment method within 5 business days. If an item arrived damaged, ask for a photo of the damage.",
-  "model": "openai:gpt-4o-mini"
+  "model": "openai:gpt-6-luna"
 }
 ```
 
@@ -54,7 +54,7 @@ mkdir -p "$out"
 # is still written, so the loop carries on.
 for version in current photo-rule short-policy; do
   omega eval --spec "specs/$version.agent.json" --suite omega.eval.json --json \
-    --provider chat-completions --provider-id openai:gpt-4o-mini > "$out/$version.eval.json" || true
+    --provider chat-completions --provider-id openai:gpt-6-luna > "$out/$version.eval.json" || true
 done
 ```
 

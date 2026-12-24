@@ -18,10 +18,10 @@ export async function main() {
       id: "desk",
       name: "Order desk",
       instructions: "Answer in one sentence.",
-      model: "openai:gpt-4o-mini"
+      model: "openai:gpt-6-luna"
     },
     runtime: new OmegaRuntime({
-      providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-4o-mini"))
+      providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-6-luna"))
     }),
     sessionId: "call-12",
     transport: describeRealtimeTransport("websocket"),

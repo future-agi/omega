@@ -129,7 +129,7 @@ export async function resolveChatCommandStartup(
     const keylessDetail = startup.context.guidance?.detail;
     if (keylessDetail !== undefined && isKeylessFallbackRefusal(keylessDetail)) {
       (io.stderr ?? process.stderr).write(`${keylessDetail}\n`);
-      return { kind: "exit", code: 1 };
+      return { kind: "exit", code: exitFor("no_provider", 1) };
     }
     // A one-shot launch has no session after a failed start: a human gets the one-shot screen, --json a
     // setupRequired record with what failed and then a record whose next steps are shell commands.
@@ -140,7 +140,7 @@ export async function resolveChatCommandStartup(
           ? `${JSON.stringify(oneShotSetupRequiredRecord(startup.context, io.env ?? process.env))}\n${JSON.stringify(oneShotStartupFailureRecord(startup.context, startup.actionable, options.prompt ?? ""))}\n`
           : formatOneShotStartupFailure(startup.context, startup.actionable),
       );
-      return { kind: "exit", code: chatStartupFailureExitCode(startup.context) }; // 2 for a backend name it does not know
+      return { kind: "exit", code: refusedStartCode(startup.context) }; // 2 for a backend name it does not know
     }
     const shellIo = continuation === undefined ? io : { ...io, stdin: continuation };
     continuation = undefined; // While the remediation shell runs, it owns the input iterator.
@@ -154,7 +154,7 @@ export async function resolveChatCommandStartup(
       onRetryInput: (stdin) => { continuation = stdin; }
     });
     if (remediationCode !== CHAT_STARTUP_RETRY_EXIT_CODE) {
-      return { kind: "exit", code: remediationCode };
+      if (remediationCode !== 0) refusedStartCode(startup.context); return { kind: "exit", code: remediationCode };
     }
     try {
       startupActivity.setLabel("starting omega chat", "loading backend");
@@ -211,3 +211,12 @@ export function oneShotSetupRequiredRecord(
 
 import { isKeylessFallbackRefusal } from "../chat/backend-resolution.js"; // appended so no line above moves
 import { CHAT_MODEL_PLACEHOLDER } from "../chat/provider-catalog-data.js";
+import { exitFor, type ExitReason } from "../telemetry/exit-reason.js";
+
+/** The exit code of a chat that could not start, with the reason stated for the usage data. */
+function refusedStartCode(context: ChatStartupFailureContext): number {
+  const code = chatStartupFailureExitCode(context);
+  const cause = context.guidance?.cause;
+  const reason: ExitReason = code === 2 || cause === "startup-unknown-model" ? "usage" : cause === "startup-auth-failure" ? "no_key" : "no_provider";
+  return exitFor(reason, code);
+}

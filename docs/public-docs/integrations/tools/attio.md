@@ -69,7 +69,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Crm",
       instructions: "Find the company before you write on it. Add a note only when the user asks for one.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: attio
     },
     "Find the company with the domain acme.com and add a note: the renewal call is booked for Friday.",

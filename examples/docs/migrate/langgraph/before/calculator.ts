@@ -31,7 +31,7 @@ const tools = [
   arithmetic("divide", "Divide two numbers", (a, b) => a / b)
 ];
 const toolsByName = Object.fromEntries(tools.map((t) => [t.name, t]));
-const model = new ChatOpenAI({ model: "gpt-4o-mini", temperature: 0 }).bindTools(tools);
+const model = new ChatOpenAI({ model: "gpt-6-luna" }).bindTools(tools);
 
 const State = new StateSchema({
   messages: MessagesValue,

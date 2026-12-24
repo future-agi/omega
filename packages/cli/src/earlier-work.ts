@@ -74,8 +74,13 @@ function startOf(file: string, most = MOST_BYTES): string {
     closeSync(open);
   }
 }
-/** Whether a line from before `end` names one of `folders`. Lines are only ever added, so the first later one ends the search. */
-function namesFolder(text: string, folders: ReadonlySet<string>, end: number): boolean {
+/** Whether a line from before `end`, and not from before `start`, names one of `folders`. Lines are only ever added, so the first later one ends the search. */
+function namesFolder(
+  text: string,
+  folders: ReadonlySet<string>,
+  end: number,
+  start: number,
+): boolean {
   // Most files do not name the folder at all, and that is known without reading each line.
   const asWritten = sameName(text);
   if (![...folders].some((folder) => asWritten.includes(sameName(JSON.stringify(folder)))))
@@ -92,7 +97,12 @@ function namesFolder(text: string, folders: ReadonlySet<string>, end: number): b
     const time = typeof at === "string" ? Date.parse(at) : Number.NaN;
     if (time >= end) return false;
     const workspace = ownField(entry, "workspace");
-    if (time < end && typeof workspace === "string" && folders.has(sameName(workspace)))
+    if (
+      time >= start &&
+      time < end &&
+      typeof workspace === "string" &&
+      folders.has(sameName(workspace))
+    )
       return true;
   }
   return false;
@@ -140,11 +150,12 @@ export function chattedBefore(now: number, env: NodeJS.ProcessEnv = process.env)
 }
 const sameName = (folder: string): string =>
   process.platform === "win32" ? folder.toLowerCase() : folder;
-/** Whether the Omega home says that this person worked in exactly `folder` before `end` (ms). Not when that home lies in the folder: it may have come with it. */
+/** Whether the Omega home says that this person worked in exactly `folder` before `end` (ms), and since `start`. Not when that home lies in the folder: it may have come with it. */
 export function workedInBefore(
   folder: string,
   end: number,
   env: NodeJS.ProcessEnv = process.env,
+  start = 0,
 ): boolean {
   try {
     const real = realpathSync.native(folder);
@@ -161,7 +172,8 @@ export function workedInBefore(
     return recordFiles(home).some((file) => {
       try {
         return (
-          !isWithin(real, realpathSync.native(file)) && namesFolder(startOf(file), folders, end)
+          !isWithin(real, realpathSync.native(file)) &&
+          namesFolder(startOf(file), folders, end, start)
         );
       } catch {
         return false;

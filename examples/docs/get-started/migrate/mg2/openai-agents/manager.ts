@@ -3,7 +3,7 @@
 import { agent, runAgent, tool } from "@omega/core";
 
 export async function main() {
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const spanishAgent = agent({
     name: "Spanish agent",
     instructions: "You translate the user's message to Spanish.",

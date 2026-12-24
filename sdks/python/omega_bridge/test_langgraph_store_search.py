@@ -18,6 +18,7 @@ import os
 from pathlib import Path
 import sqlite3
 import sys
+import time
 from time import monotonic
 
 import _pg_reads as P
@@ -344,7 +345,12 @@ def item_rows(items):
             for item in items]
 
 
-async def native_oracle(database):
+# The SQLite Store lists the newest item first and dates items in whole seconds. A test that compares the order writes its
+# items in different seconds, natively and through the bridge; otherwise the clock decides whether two items tie.
+APART_SECONDS = 1.1
+
+
+async def native_oracle(database, *, apart=False):
     """Independent native graph and Store; no registry/adapter/project imports."""
     from typing import TypedDict
     from langgraph.config import get_store
@@ -370,6 +376,8 @@ async def native_oracle(database):
         graph = builder.compile(store=store)
         for value in SEEDS:
             await graph.ainvoke(value)
+            if apart:
+                await asyncio.sleep(APART_SECONDS)
     async with AsyncSqliteStore.from_conn_string(str(database)) as store:
         await store.setup()
         rows = item_rows(await store.asearch(tuple(NAMESPACE), filter={"favorite": "blue"}, limit=20, offset=0))
@@ -416,11 +424,13 @@ def pg_snapshot(directory):
 
 def cases():
     class Checks(S.Assertions):
-        def seed(self, runtime, values=SEEDS, entry="chosen"):
+        def seed(self, runtime, values=SEEDS, entry="chosen", *, apart=False):
             for index, value in enumerate(values):
                 status, frames = write(runtime, value, entry, "writer-" + str(index))
                 self.assertEqual(status, 200)
                 self.assertEqual(self.terminal(frames)["output"], {**value, "backend": TTL_BACKEND})
+                if apart:
+                    time.sleep(APART_SECONDS)
 
         def search(self, runtime, expected, entry="chosen", **options):
             status, body = exchange(runtime, search_request(entry, **options))
@@ -483,8 +493,9 @@ def cases():
         def test_filtered_search_reads_real_graph_store(self):
             with S.project(SOURCE, GRAPHS) as root, S.child(root) as runtime:
                 self.ready(runtime, ["chosen"])
-                expected = asyncio.run(native_oracle(root / "native.sqlite3"))
-                self.seed(runtime)
+                expected = asyncio.run(native_oracle(root / "native.sqlite3", apart=True))
+                self.seed(runtime, apart=True)
+                self.assertEqual([item["key"] for item in expected["all"]], ["other", "match"])  # Newest first.
                 self.search(runtime, expected["filtered"])
                 # Repeated inspection is read-only; no disappearance/rewrites.
                 self.search(runtime, expected["filtered"])
@@ -526,8 +537,9 @@ def cases():
         def test_search_pagination_matches_native_store_order(self):
             with S.project(SOURCE, GRAPHS) as root, S.child(root) as runtime:
                 self.ready(runtime, ["chosen"])
-                expected = asyncio.run(native_oracle(root / "native.sqlite3"))
-                self.seed(runtime)
+                expected = asyncio.run(native_oracle(root / "native.sqlite3", apart=True))
+                self.seed(runtime, apart=True)
+                self.assertEqual([item["key"] for item in expected["all"]], ["other", "match"])  # Newest first.
                 for offset, page in enumerate(expected["pages"]):
                     self.search(runtime, page, filter={}, limit=1, offset=offset)
                 # Optional filter omitted, not serialized as null.

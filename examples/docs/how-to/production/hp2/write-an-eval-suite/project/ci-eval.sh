@@ -4,4 +4,4 @@
 # fails, so the CI job fails too.
 set -euo pipefail
 omega eval --spec omega.agent.json --suite omega.eval.json \
-  --provider chat-completions --provider-id openai:gpt-4o-mini
+  --provider chat-completions --provider-id openai:gpt-6-luna

@@ -23,7 +23,7 @@ tool get_weather ok=true -> {"city":"Lisbon","forecast":"sunny, 24 degrees"}
 
 ```bash
 export OPENAI_API_KEY=...
-omega hub run first-agent --live openai:gpt-4o-mini
+omega hub run first-agent --live openai:gpt-6-luna
 ```
 
 The same agent runs on your model, capped at two calls.

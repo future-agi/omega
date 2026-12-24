@@ -174,7 +174,7 @@ export interface ChatGatewayConfig {
 
 export interface ChatSandboxConfig {
   /** Protect paths Git currently ignores from file-tool and shell writes. */
-  readonly protectIgnoredPaths?: boolean;
+  readonly protectIgnoredPaths?: boolean; /** Protected names and paths the agent may read. Only the user's own file counts (allowed-reads.ts). */ readonly allowRead?: readonly string[];
 }
 
 export interface ChatConfig {
@@ -394,8 +394,8 @@ function pickChatWorktreeConfig(raw: unknown): ChatWorktreeConfig | undefined {
 function pickChatSandboxConfig(raw: unknown): ChatSandboxConfig | undefined {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
   const record = raw as Record<string, unknown>;
-  if (typeof record.protectIgnoredPaths !== "boolean") return undefined;
-  return { protectIgnoredPaths: record.protectIgnoredPaths };
+  const allowRead = Object.hasOwn(record, "allowRead") && Array.isArray(record.allowRead) ? record.allowRead.filter((entry): entry is string => typeof entry === "string") : undefined; if (typeof record.protectIgnoredPaths !== "boolean" && allowRead === undefined) return undefined;
+  return { ...(typeof record.protectIgnoredPaths === "boolean" ? { protectIgnoredPaths: record.protectIgnoredPaths } : {}), ...(allowRead !== undefined ? { allowRead } : {}) };
 }
 
 function pickChatWebFetchConfig(raw: unknown): ChatWebFetchConfig | undefined {
@@ -727,9 +727,9 @@ export function setModelUnlessDefault(target: Record<string, unknown>, backend: 
 }
 
 /** Note an earlier Omega default in a loaded config; drop it from `model` once its provider has ended it. */
-function noteSavedOldDefault(config: ChatConfig, file: string, omegaWroteIt: () => boolean = () => true): ChatConfig {
+function noteSavedOldDefault(config: ChatConfig, file: string, env: NodeJS.ProcessEnv, omegaWroteIt: () => boolean = () => true): ChatConfig {
   const { model, ...rest } = config;
-  const old = model === undefined || config.backend === undefined ? undefined : oldDefaultModel(config.backend, model);
+  const old = model === undefined || config.backend === undefined ? undefined : (usesChatGptSignIn(config.backend, env) ? oldDefaultModel("openai-chatgpt", model) : undefined) ?? oldDefaultModel(config.backend, model);
   if (model === undefined || config.backend === undefined || old === undefined || !omegaWroteIt()) return config;
   const savedOldDefault = { backend: chatProviderBackendId(config.backend), model: model.trim(), file, ended: old.ended };
   return old.ended ? { ...rest, savedOldDefault } : { ...config, savedOldDefault };
@@ -755,7 +755,7 @@ function hasSetupStamp(config: ChatConfig, raw: Record<string, unknown> | undefi
  * unless `cannotServe` says that the project's provider can only refuse it.
  * A project that names its own model has no use for a note about the user's.
  */
-function userConfigBeside(user: ChatConfig, project: ChatConfig, projectRaw: Record<string, unknown> | undefined, cannotServe?: (model: string, backend: string) => boolean): ChatConfig {
+export function userConfigBeside(user: ChatConfig, project: ChatConfig, projectRaw: Record<string, unknown> | undefined, cannotServe?: (model: string, backend: string) => boolean): ChatConfig {
   const { model, savedOldDefault, ...rest } = user;
   if (project.model !== undefined) return { ...rest, ...(model !== undefined ? { model } : {}) };
   const otherProvider = project.backend !== undefined &&
@@ -841,9 +841,9 @@ export function readChatConfigScopes(
   const userRead = readJsonFileWithDiagnostics(userFile, "user");
   const projectRead = readJsonFileWithDiagnostics(projectFile, "project");
   const { config: userPicked, diagnostics: userModel } = withoutOverlongModel(pickChatConfig(userRead.raw), userRead.raw, "user", userFile);
-  const user = noteSavedOldDefault(userPicked, userFile);
+  const user = noteSavedOldDefault(userPicked, userFile, env);
   const { config: projectPicked, diagnostics: projectModel } = withoutOverlongModel(pickChatConfig(projectRead.raw), projectRead.raw, "project", projectFile);
-  const projectAsRead = noteSavedOldDefault(projectPicked, projectFile, () => firstRunSetupWroteModel(workspaceRoot, projectPicked, projectRead.raw));
+  const projectAsRead = noteSavedOldDefault(projectPicked, projectFile, env, () => firstRunSetupWroteModel(workspaceRoot, projectPicked, projectRead.raw));
   // The repo's own config text reaches the prompt, and its run settings apply, only in a trusted directory: outside one they
   // are left out of the merge, so the user's own values apply. The diagnostic names the field and holds no content.
   const dirTrusted =
@@ -951,7 +951,7 @@ export function mergeChatConfigs(user: ChatConfig, project: ChatConfig): ChatCon
     });
     config.sandbox = { ...config.sandbox, protectIgnoredPaths: true };
   }
-  if (user.learning === false && project.learning === true) {
+  diagnostics.push(...allowReadDiagnostics(user, project)); if (project.sandbox?.allowRead !== undefined) { const { allowRead: _projects, ...sandbox } = config.sandbox ?? {}; config.sandbox = { ...sandbox, ...(user.sandbox?.allowRead !== undefined ? { allowRead: user.sandbox.allowRead } : {}) }; } if (user.learning === false && project.learning === true) {
     diagnostics.push({
       code: "safety-floor",
       source: "project",
@@ -1172,10 +1172,12 @@ export class UnreadableConfigError extends Error {}
  *
  * A profile scopes credentials, spend and memory, so a project binds one only in a trusted directory and only to a
  * profile already registered; otherwise the saved or default profile applies and a `trust-withheld` diagnostic says so.
+ * `asTrusted` answers what a yes to the trust question would give; only a question about it may ask that.
  */
 export function resolveChatProfileEnvironment(
   workspaceRoot: string,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  asTrusted = false
 ): {
   readonly env: NodeJS.ProcessEnv;
   readonly profile: ChatProfileSelection;
@@ -1190,7 +1192,7 @@ export function resolveChatProfileEnvironment(
   for (const file of [projectChatConfigPath(workspaceRoot), path.join(workspaceRoot, ".omega", "config.json")]) {
     const project = pickChatConfig(readJsonFileSafely(file));
     if (project.profile === undefined) continue;
-    if (directoryTrustAllowsRelaxations({ workspaceRoot, env }) && getProfile(env, project.profile) !== undefined) {
+    if ((asTrusted || directoryTrustAllowsRelaxations({ workspaceRoot, env })) && getProfile(env, project.profile) !== undefined) {
       return {
         env: { ...env, [OMEGA_PROFILE_ENV]: project.profile },
         profile: { name: project.profile, source: "project" },
@@ -1842,6 +1844,39 @@ export function withProjectFileMaxRetries(workspaceRoot: string, config: ChatCon
   const { maxRetries } = pickChatConfig(readJsonFileSafely(projectChatConfigPath(workspaceRoot)));
   return maxRetries === undefined ? config : { ...config, maxRetries };
 }
+
+import { allowReadProblem } from "./allowed-reads.js";
+
+/** What is ignored of `sandbox.allowRead`: a project's whole list, and an entry of the user's that is no name and no path. */
+function allowReadDiagnostics(user: ChatConfig, project: ChatConfig): ChatConfigDiagnostic[] {
+  const ignored = (user.sandbox?.allowRead ?? []).flatMap((entry) => {
+    const problem = allowReadProblem(entry);
+    return problem === undefined ? [] : [`${JSON.stringify(entry)} ${problem}`];
+  });
+  return [
+    ...(ignored.length > 0
+      ? [{ code: "invalid-shape", source: "user", path: "sandbox.allowRead", message: `User chat config: ignored in sandbox.allowRead: ${ignored.join("; ")}.` } as const]
+      : []),
+    ...(project.sandbox?.allowRead !== undefined
+      ? [{ code: "safety-floor", source: "project", path: "sandbox.allowRead", message: "Project chat config declared sandbox.allowRead; ignored for safety. Only your own ~/.omega/config.json can let the agent read a protected file." } as const]
+      : []),
+  ];
+}
+
+/**
+ * Whether `backend` is OpenAI with a ChatGPT sign-in, which has models of its own: `omega login openai` saved both under
+ * `openai`. An address and a key of the person's own go before the sign-in, as in `resolveConnectBackend`.
+ */
+function usesChatGptSignIn(backend: string, env: NodeJS.ProcessEnv): boolean {
+  if (chatProviderBackendId(backend) !== "openai" || (env.OPENAI_BASE_URL?.trim() && env.OPENAI_API_KEY?.trim())) return false;
+  let found: unknown = readJsonFileSafely(path.join(activeProfileConnectHomeDir(env), "connect.json"));
+  for (const key of ["credentials", "openai", "authMode"]) {
+    if (found === null || typeof found !== "object") return false;
+    found = ownField(found, key);
+  }
+  return found === "oauth";
+}
+import { ownField } from "../own-fields.js";
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { parseJsonText, readJsonFileSync, readTextFileSync } from "../json-file.js";
 

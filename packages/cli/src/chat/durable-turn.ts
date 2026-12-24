@@ -323,7 +323,7 @@ function failoverCandidateAllowed(
     || isLocalChatProvider(option);
 }
 
-/** The next configured alternate that cannot violate local-only or managed-provider policy. */
+/** The next configured alternate that cannot violate local-only or managed-provider policy, never one whose key may be for another service. */
 export function pickFailoverProvider(
   input: PickFailoverProviderInput & FailoverPolicyInput & {
     readonly currentOption?: TuiModelOption;
@@ -332,7 +332,8 @@ export function pickFailoverProvider(
 ): TuiModelOption | undefined {
   const tried = new Set([...input.tried].map((vendor) => vendor.trim().toLowerCase()));
   return input.options.find(
-    (option) => failoverCandidateAllowed(input, option)
+    (option) => usableUnasked(option)
+      && failoverCandidateAllowed(input, option)
       && !tried.has(option.vendor.trim().toLowerCase())
       && canHoldCurrentContext(option.defaultModel, option.vendor, input.currentContextTokens)
   );
@@ -632,4 +633,15 @@ export function vendorTroubleOf(error: unknown, said: unknown): unknown {
     || isTransientModelError(error)
     || modelErrorHttpStatus(error) !== undefined;
   return ofVendor ? said : error;
+}
+
+/**
+ * Whether Omega may move a chat to `option` by itself. A key found only under a name that other services use too
+ * (`GOOGLE_API_KEY`) may not be for this provider, so only a provider the person `chose` is used with it.
+ */
+export function usableUnasked(
+  option: Pick<TuiModelOption, "vendor" | "configured" | "sharedKey">,
+  chose: readonly (string | undefined)[] = [],
+): boolean {
+  return option.configured && (option.sharedKey !== true || chose.includes(option.vendor));
 }

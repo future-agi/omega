@@ -109,7 +109,7 @@ export async function main(root: string) {
     {
       name: "Support desk",
       instructions: "Answer customers in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       skills: ["local.refunds"] // (5)
     },
     "Order A-17 arrived 40 days ago. Can I get my money back?",
@@ -555,7 +555,7 @@ export async function main() {
     {
       name: "Support desk",
       instructions: "Answer customers in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       skills: ["refunds"]
     },
     "Can I get my money back after 40 days?",
@@ -776,7 +776,7 @@ function askSupportDesk(skills: SkillRegistry): ExecutePort {
       {
         name: "Support desk",
         instructions: "Answer customers in one sentence.",
-        model: "openai:gpt-4o-mini" // (1)
+        model: "openai:gpt-6-luna" // (1)
       },
       question,
       { skills }

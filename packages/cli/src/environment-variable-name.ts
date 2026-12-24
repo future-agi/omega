@@ -932,7 +932,7 @@ const REDACTED_AT_END = /\[redacted\]$/u;
  * placeholder replaced by the text's own last 1 or 2 characters. A start of `floor` or more characters, a whole value and
  * every other difference keep the first result.
  */
-function completeTextMasked(mask: (text: string) => string, text: string, floor: number): string {
+export function completeTextMasked(mask: (text: string) => string, text: string, floor: number): string {
   const masked = mask(text);
   if (!masked.endsWith(REDACTED_PLACEHOLDER)) return masked;
   const open = mask(`${text}${COMPLETE_TEXT_END}`);
@@ -950,7 +950,7 @@ function completeTextMasked(mask: (text: string) => string, text: string, floor:
  * than this is kept, as a complete display text keeps one (display-cut.ts DISPLAY_CUT_PREFIX_MIN, the same value). A start of
  * this many characters or more, a whole value and a value inside the text stay masked.
  */
-const ECHO_PREFIX_FLOOR = 3;
+export const ECHO_PREFIX_FLOOR = 3;
 
 /**
  * The credential values of this process's environment as {@link normaliseMaskCut} reads them for each text when none are
@@ -1158,9 +1158,9 @@ function knownStartsHidden(text: string, spellings: readonly string[], atEnd: bo
 /** The longest error text that is looked at. A provider can answer with any length, and a person sees a few hundred characters. */
 const ERROR_TEXT_MAX = 65_536;
 
-/** An error's text, cut at {@link ERROR_TEXT_MAX} before anything reads it. */
+/** An error's text, cut before anything reads it: at most {@link ERROR_TEXT_MAX} characters, without the word at the mark. */
 export function boundedErrorText(text: string): string {
-  return text.length <= ERROR_TEXT_MAX ? text : `${text.slice(0, isHighSurrogate(text.charCodeAt(ERROR_TEXT_MAX - 1)) ? ERROR_TEXT_MAX - 1 : ERROR_TEXT_MAX)}\u2026`;
+  return text.length <= ERROR_TEXT_MAX ? text : `${text.slice(0, wordStart(text, ERROR_TEXT_MAX))}\u2026`;
 }
 
 /** What stands directly after a hidden value and goes on as the same word. */
@@ -1529,5 +1529,12 @@ export function pieceMasker(secrets: { readonly spellings: readonly string[]; re
     push: (piece) => whole.push(saved.push(piece)),
     flush: () => withoutTextEnd(whole.push(`${saved.flush()}${COMPLETE_TEXT_END}`) + whole.flush())
   };
+}
+
+/** Where the word at `at` starts: after a space or a double quote. Tabs and line ends can stand inside a value, so they end no word. */
+function wordStart(text: string, at: number): number {
+  let start = at;
+  while (start > 0 && text[start - 1] !== " " && text[start - 1] !== '"') start -= 1;
+  return start;
 }
 import { ownKeyFileValues } from "./connect/stored-secret-values.js";

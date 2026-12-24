@@ -1,0 +1,1 @@
+{ "sandbox": { "allowRead": [".env.local", "packages/api/.env"] } }

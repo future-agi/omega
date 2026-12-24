@@ -6,7 +6,7 @@
 import { type ErrorReply, type ModelRequestView, type ReplyOptions, withRoutedReplay } from "@omega/core/testing";
 import { main as lead, type Delegation } from "./let-a-model-delegate.ts";
 
-export const MODEL = "openai:gpt-4o-mini";
+export const MODEL = "openai:gpt-6-luna";
 export const QUESTION = "Compare our plan tiers: price and seat limit for each.";
 export const LANE_ANSWERS: Readonly<Record<string, string>> = {
   prices: "PRICES: Starter $10/month, Team $25/month, Business $60/month.",

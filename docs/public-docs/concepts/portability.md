@@ -64,7 +64,7 @@ const lookupOrder = tool({
 });
 
 export async function main(
-  models = ["openai:gpt-4o-mini", "anthropic:claude-sonnet-4-6", "groq:openai/gpt-oss-120b"]
+  models = ["openai:gpt-6-luna", "anthropic:claude-sonnet-4-6", "groq:openai/gpt-oss-120b"]
 ) {
   const results = [];
   for (const model of models) {
@@ -91,7 +91,7 @@ What each vendor received, from a run against recorded replies:
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/concepts/b/portability-wire.ts -->
 ```text
-api.openai.com  responses  model=gpt-4o-mini  tools=lookup_order
+api.openai.com  responses  model=gpt-6-luna  tools=lookup_order
 api.anthropic.com  anthropic-messages  model=claude-sonnet-4-6  tools=lookup_order,web_search,web_fetch
 api.groq.com  chat-completions  model=openai/gpt-oss-120b  tools=lookup_order
 ```

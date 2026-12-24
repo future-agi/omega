@@ -20,7 +20,7 @@ import { controlStudioSociety } from "../society/watch.js";
 import { listRuntimeMemory, MEMORY_UNAVAILABLE } from "../runs/memory-list.js";
 import { fixtureMemoryWriter } from "../runs/memory-write.js";
 import { abortWorkerAttempt, executeWorkerAttempt } from "./exec.js";
-import { applyModelPolicy, type AskModelRefusals } from "./model-policy.js";
+import { applyModelPolicy, registeredModelRefusals, type AskModelRefusals } from "./model-policy.js";
 import { StudioIpc, type StudioIpcChannel, type StudioWorkerLoadStartup, type StudioWorkerStartup } from "./ipc.js";
 import type {
   StudioParentCalls, StudioParentNotices, StudioWorkerCalls, StudioWorkerNotices, StudioWorkerStoreCall, StudioWorkerTarget
@@ -280,6 +280,11 @@ export async function startWorkerRuntime(handoff: BootstrapHandoff): Promise<voi
     const refused = await applyModelPolicy(tried === undefined ? [] : [tried], request.model, askModelRefusals);
     if (refused !== undefined) return { ok: false, reason: "no-provider", message: refused };
     return studioTryModel(tried, request);
+  });
+
+  ipc.handle("registeredModelRefusals", () => {
+    lifecycle.assertServing();
+    return loaded === undefined ? [] : registeredModelRefusals(loaded.fixtures.values(), askModelRefusals);
   });
 
   ipc.handle("store", (call) => {

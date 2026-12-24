@@ -5,7 +5,7 @@ import { runAgent, tool } from "@omega/core";
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { approveEverything, brokenHandler, closeAccount, main, safeHandler } from "./approve-tool.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 const CALL = replyExchange(MODEL, {
   id: "01",
   toolCalls: [{ id: "call_01", name: "close_account", arguments: { accountId: "ACC-3" } }]

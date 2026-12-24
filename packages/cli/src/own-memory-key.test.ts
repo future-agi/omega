@@ -41,6 +41,19 @@ vi.mock("node:tty", async (original) => {
   const tty = await original<typeof import("node:tty")>();
   return { ...tty, isatty: vi.fn(tty.isatty) };
 });
+/** `fixedRights`: every file can be read by all users, whatever it is created with, as on FAT. */
+const disk = vi.hoisted(() => ({ fixedRights: false }));
+vi.mock("node:fs", async (original) => {
+  const real = await original<typeof import("node:fs")>();
+  return {
+    ...real,
+    fstatSync: (...args: Parameters<typeof real.fstatSync>) => {
+      const stats = real.fstatSync(...args)!;
+      if (disk.fixedRights) stats.mode = Number(stats.mode) | 0o055;
+      return stats;
+    },
+  };
+});
 const lease = vi.hoisted(() => ({ refused: false }));
 vi.mock("node:fs/promises", async (original) => {
   const real = await original<typeof import("node:fs/promises")>();
@@ -768,6 +781,24 @@ describe.skipIf(process.platform === "win32")("a key file that other users can r
     chmodSync(`${file}.key`, 0o600);
     expect(await told()).toEqual([]);
     expect(await contents(createChatMemoryStore(file))).toEqual([FACT]);
+  });
+  it("on a disk that gives every file the same rights, is named with a way that works there", async () => {
+    await createChatMemoryStore(file).put(note(FACT));
+    chmodSync(`${file}.key`, 0o755);
+    disk.fixedRights = true;
+    try {
+      const [line, ...more] = await told();
+      expect(more).toEqual([]);
+      expect(line).toContain("Nothing is lost.");
+      expect(line).toContain('`OMEGA_MEMORY_FILE_KEY="$(cat .omega/chat-memory.json.key)"`');
+      expect(line).not.toContain("start again");
+      expect(readdirSync(path.dirname(file)).filter((name) => name.includes("rights"))).toEqual([]);
+      disk.fixedRights = false;
+      vi.stubEnv("OMEGA_MEMORY_FILE_KEY", readFileSync(`${file}.key`, "utf8").trim());
+      expect(await contents(createChatMemoryStore(file))).toEqual([FACT]);
+    } finally {
+      disk.fixedRights = false;
+    }
   });
   it("is named once by a chat that answers one question, with the same exit code", async () => {
     await createChatMemoryStore(file).put(note(FACT));

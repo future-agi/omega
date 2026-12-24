@@ -10,7 +10,7 @@ test("studio.mdx Tab 1 fixture preserves verbatim @future-agi/omega-core import 
   assert.match(src, /name: "lookup_order"/);
 
   const liveSrc = tab1AgentSource({ offlineStub: false });
-  assert.match(liveSrc, /createProviderFromModel\("openai:gpt-4o-mini"\)/);
+  assert.match(liveSrc, /createProviderFromModel\("openai:gpt-6-luna"\)/);
 
   assert.equal(TAB1_STUDIO_MANIFEST.name, "order-support");
   assert.equal(TAB1_STUDIO_MANIFEST.entries.length, 1);

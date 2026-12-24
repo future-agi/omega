@@ -64,7 +64,7 @@ export const searchDocs = tool({
 ```ts
 export function createDocsRuntime(trace: InMemoryTraceSink) {
   return new OmegaRuntime({
-    providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-4o-mini")),
+    providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-6-luna")),
     tools: new ToolRegistry({ validateInput: true }).register(searchDocs),
     trace, // (1)
     maxTurns: 3 // (2)
@@ -91,7 +91,7 @@ export async function main(question = "How do I rotate an API key?") {
         id: "docs-helper",
         name: "Docs helper",
         instructions: "Search the docs, then answer in one sentence.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: ["search_docs"]
       },
       { input: question },
@@ -183,7 +183,7 @@ export async function turnCapOnly(question = "How do I rotate an API key?") {
   const agent = {
     name: "Docs helper",
     instructions: "Search the docs, then answer in one sentence.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [searchDocs]
   };
   return runAgent(agent, question, { maxTurns: 3 });

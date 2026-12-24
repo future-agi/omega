@@ -153,7 +153,7 @@ function MemberSection({ theme, member, index, total, selected, expanded, now }:
  * state and the dismiss/nav keys while mounted (App stands its global handler down, same as every
  * overlay). Live elapsed clocks tick through motion.ts.
  */
-function SocietyWatchLedgerOverlay({ theme, ledger = EMPTY_WATCH_LEDGER, motion = DEFAULT_MOTION_LEVEL, approvalGroups = [], onClose }: SocietyWatchOverlayProps) {
+function SocietyWatchLedgerOverlay({ theme, ledger = EMPTY_WATCH_LEDGER, motion = DEFAULT_MOTION_LEVEL, approvalGroups = [], viewportRows = DEFAULT_VIEWPORT_ROWS, onClose }: SocietyWatchOverlayProps) {
   const members = watchMembers(ledger);
   const total = members.length;
   const working = watchRunningCount(ledger);
@@ -167,6 +167,7 @@ function SocietyWatchLedgerOverlay({ theme, ledger = EMPTY_WATCH_LEDGER, motion 
   );
 
   const selected = total > 0 ? Math.min(sel, total - 1) : 0;
+  const shown = windowAround(members.map((member, i) => sectionRows(member, i === selected && expanded)), selected, viewportRows);
 
   useInput((ch, key) => {
     // Mouse wheel moves the selection (arrow-key parity); handled first so the raw SGR never leaks.
@@ -180,6 +181,7 @@ function SocietyWatchLedgerOverlay({ theme, ledger = EMPTY_WATCH_LEDGER, motion 
     if (key.ctrl || key.meta) { return; } // no other chord is a watch key (Ctrl-K is not `k`)
     if (ch === "j" || key.downArrow) { setSel((s) => Math.min(Math.max(0, total - 1), s + 1)); setExpanded(false); return; }
     if (ch === "k" || key.upArrow) { setSel((s) => Math.max(0, s - 1)); setExpanded(false); return; }
+    if (key.pageDown || key.pageUp) { setSel(pageStep(selected, shown, total, key.pageDown)); setExpanded(false); return; }
     if (key.return || key.rightArrow) { setExpanded((e) => !e); return; }
     if (key.leftArrow) { setExpanded(false); return; }
   });
@@ -206,19 +208,20 @@ function SocietyWatchLedgerOverlay({ theme, ledger = EMPTY_WATCH_LEDGER, motion 
         {total === 0 ? (
           <Text color={theme.muted}>{"no member activity yet — the society is still forming."}</Text>
         ) : (
-          members.map((member, i) => (
+          members.slice(shown.start, shown.end).map((member, i) => (
             <MemberSection
               key={member.id}
               theme={theme}
               member={member}
-              index={i}
+              index={shown.start + i}
               total={total}
-              selected={i === selected}
+              selected={shown.start + i === selected}
               expanded={expanded}
               now={now}
             />
           ))
         )}
+        <WindowLine theme={theme} shown={shown} total={total} />
       </Box>
       <Box marginTop={1}>
         <Text color={theme.dim}>{"↑/↓ select · enter/→ expand · q/esc/⌃A close"}</Text>
@@ -298,7 +301,7 @@ function BoardMemberRow({ theme, member, selected, expanded }: WithTheme & {
   readonly selected: boolean;
   readonly expanded: boolean;
 }) {
-  const lines = expanded ? member.lines : member.lines.filter((line) => line.kind === "control").slice(-1);
+  const lines = boardMemberLines(member, expanded);
   return (
     <Box flexDirection="column">
       <Box>
@@ -315,6 +318,10 @@ function BoardMemberRow({ theme, member, selected, expanded }: WithTheme & {
       {lines.map((line, index) => <Text key={`${member.id}-${index}`} color={line.kind === "control" ? theme.accent : theme.dim} wrap="truncate-end">{`    · ${line.text}`}</Text>)}
     </Box>
   );
+}
+
+function boardMemberLines(member: SocietyBoardMember, expanded: boolean): SocietyBoardMember["lines"] {
+  return expanded ? member.lines : member.lines.filter((line) => line.kind === "control").slice(-1);
 }
 
 function BoardTeamRow({ theme, group, rollup, selected, expanded }: WithTheme & {
@@ -336,8 +343,8 @@ const APPROVAL_GROUP_ROWS = 5;
 const WINDOW_TOO_SMALL = "the window is too small to show the question: make it taller, then press y";
 const NO_CONTROLS = "controls are not available for this run";
 /** The keys that act on the selected member. */
-const BOARD_CONTROLS: ReadonlyMap<string, "pause" | "steer" | BoardVerb> = new Map([
-  ["p", "pause"], ["x", "stop"], ["s", "steer"], ["a", "approve"], ["r", "reject"],
+const BOARD_CONTROLS: ReadonlyMap<string, "pause" | "steer" | "retry" | BoardVerb> = new Map([
+  ["p", "pause"], ["x", "stop"], ["s", "steer"], ["a", "approve"], ["r", "reject"], ["R", "retry"],
 ] as const);
 const VERB_KEYS: Readonly<Record<BoardVerb, string>> = { stop: "x", approve: "a", reject: "r" };
 
@@ -363,7 +370,7 @@ function selectedRowIndex(rows: readonly BoardDisplayRow[], selection: BoardSele
   return at >= 0 ? at : rows.findIndex((row) => row.kind === "team" && row.group === selection.team);
 }
 
-function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, approvalGroups, onClose }: SocietyWatchOverlayProps & { readonly board: SocietyBoardModel }) {
+function BoardSocietyWatchOverlay({ theme, board, viewportRows = DEFAULT_VIEWPORT_ROWS, control, approvalGroups, onClose }: SocietyWatchOverlayProps & { readonly board: SocietyBoardModel }) {
   // Everything a key changes is live state: several keys can arrive before the board is drawn again.
   const [selection, setSelection, readSelection] = useLiveState<BoardSelection | undefined>(undefined);
   const [groupBy, setGroupBy, readGroupBy] = useLiveState<SocietyBoardGroupBy>("node");
@@ -379,8 +386,7 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
   const viewOf = (text: string, group: SocietyBoardGroupBy) => board.view({
     ...(text.length > 0 ? { filter: text } : {}),
     groupBy: group,
-    needsYouFirst: true,
-    rows: Math.max(1, Math.floor(viewportRows)),
+    needsYouFirst: true, // every row, so that each team has its line; the screen shows a window of the lines
   });
   const view = viewOf(filter, groupBy);
   const displayRows = boardDisplayRows(view, expandedGroups);
@@ -392,6 +398,9 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
   /** Where the selection was last seen, to go on from there when its row is gone. */
   const lastSelectedAt = useRef(0);
   if (selectedAt >= 0) lastSelectedAt.current = selectedAt;
+  const drawnAt = Math.max(0, Math.min(selectedAt >= 0 ? selectedAt : lastSelectedAt.current, displayRows.length - 1));
+  /** The part of the list that is drawn, around the selected row. */
+  const listed = windowAround(displayRows.map((row) => boardRowLines(row, expandedMember)), drawnAt, viewportRows);
   const memberCount = view.totals.members;
   const running = view.rollups.byStatus.find((rollup) => rollup.key === "running")?.total ?? 0;
   const cap = view.totals.spendCapUsd;
@@ -453,6 +462,7 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
       const status = typeof outcome === "object" && outcome !== null && Object.hasOwn(outcome, "status")
         ? (outcome as { readonly status?: unknown }).status : undefined;
       if (status === "delivered") setNotice(`steer delivered to ${target.label}`);
+      else if (status === "queued") setNotice(`steer queued for ${target.label}; it reaches the member's next input`);
       else if (status === "not_delivered") setNotice(`${target.label} finished before reading the steer; it was not delivered`);
       else if (status === "not_running") setNotice(`${target.label} is not running; the steer was not delivered`);
       else if (status === "unavailable") setNotice(NO_CONTROLS);
@@ -508,8 +518,8 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
     return "drop";
   };
 
-  /** p, x, s, a and r, on the member as it is now and not as it was drawn. */
-  const pressControl = (verb: "pause" | "steer" | BoardVerb, memberId: string): void => {
+  /** p, x, s, a, r and R, on the member as it is now and not as it was drawn. */
+  const pressControl = (verb: "pause" | "steer" | "retry" | BoardVerb, memberId: string): void => {
     const member = board.members.get(memberId);
     if (member === undefined) return;
     const target = boardTargetOf(board, member);
@@ -524,6 +534,16 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
     if (control === undefined || !controlled()) { setNotice(NO_CONTROLS); return; }
     // The controls take the member's task id, which its own task events carry once the task starts.
     if (member.taskId === null) { setNotice(`${target.label} has not started a task yet`); return; }
+    // The swarm hub runs a member's work again, also after the member has ended.
+    if (verb === "retry") {
+      if (control.retry === undefined) { setNotice(NO_CONTROLS); return; }
+      setNotice(`retry requested for ${target.label}`);
+      void control.retry(target.taskId).then(
+        (status) => setNotice(status === "delivered" ? `${target.label} is queued to run again` : `retry needs a remote swarm run; ${target.label} was not retried`),
+        () => setNotice(`retry for ${target.label} failed`),
+      );
+      return;
+    }
     if (boardMemberEnded(member)) { setNotice(`${target.label} has ended`); return; }
     if (verb === "pause") {
       const resuming = member.status === "paused";
@@ -541,6 +561,7 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
     if (key.ctrl || key.meta) return;
     if (ch === "j" || key.downArrow) { move(1); return; }
     if (ch === "k" || key.upArrow) { move(-1); return; }
+    if (key.pageDown || key.pageUp) { const page = Math.max(1, listed.end - listed.start - 1); move(key.pageDown ? page : -page); return; }
     if (ch === "/") { setInput({ mode: "filter", text: readFilter() }); return; }
     if (ch === "g") {
       setGroupBy((current) => BOARD_GROUPS[(BOARD_GROUPS.indexOf(current) + 1) % BOARD_GROUPS.length]!);
@@ -590,7 +611,7 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
   /** True for the rest of a read in which text stood behind an Esc: it was typed for what the Esc closed. */
   const readSpent = useRef(false);
   usePickerInput((ch, key, pasted) => {
-    if (!key.meta && asConsentKey(key).meta) {
+    if (!pasted && !key.meta && asConsentKey(key).meta) {
       readSpent.current = true;
       queueMicrotask(() => { readSpent.current = false; });
     }
@@ -624,14 +645,15 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
       ))}
       {groups.length > APPROVAL_GROUP_ROWS ? <Text color={theme.dim}>{`  +${groups.length - APPROVAL_GROUP_ROWS} more approval groups`}</Text> : null}
       <Box flexDirection="column" marginTop={1}>
-        {memberCount === 0 ? <Text color={theme.muted}>{"no member activity yet — the society is still forming."}</Text> : displayRows.map((row, index) =>
+        {memberCount === 0 ? <Text color={theme.muted}>{"no member activity yet — the society is still forming."}</Text> : displayRows.slice(listed.start, listed.end).map((row, index) =>
           row.kind === "team"
-            ? <BoardTeamRow key={row.key} theme={theme} group={boardGroupLabel(row.group, groupBy)} rollup={row.rollup} selected={index === selectedAt} expanded={expandedGroups.has(row.group)} />
-            : <BoardMemberRow key={row.key} theme={theme} member={row.member} selected={index === selectedAt} expanded={expandedMember === row.member.id} />
+            ? <BoardTeamRow key={row.key} theme={theme} group={boardGroupLabel(row.group, groupBy)} rollup={row.rollup} selected={listed.start + index === selectedAt} expanded={expandedGroups.has(row.group)} />
+            : <BoardMemberRow key={row.key} theme={theme} member={row.member} selected={listed.start + index === selectedAt} expanded={expandedMember === row.member.id} />
         )}
+        <WindowLine theme={theme} shown={listed} total={displayRows.length} />
       </Box>
       {asked === undefined ? (
-        <Text color={theme.dim}>{"↑/↓ select · / filter · g group · enter expand · p pause · x stop · s steer · H hold · a/r approval · q close"}</Text>
+        <Text color={theme.dim}>{"↑/↓ select · / filter · g group · enter expand · p pause · x stop · s steer · R retry · H hold · a/r approval · q close"}</Text>
       ) : (
         // At the end of the board, which a small window still shows when it cuts off the top. Wrapped, never
         // cut: whom and what it is about, and the y/n, are what the answer rests on.
@@ -642,6 +664,68 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
       )}
     </Box>
   );
+}
+
+/** The lines the lists take when the screen's height is not given. */
+const DEFAULT_VIEWPORT_ROWS = 24;
+
+interface ShownWindow {
+  readonly start: number;
+  readonly end: number;
+}
+
+/**
+ * The entries to draw: all when they fit in `rows` lines, else as many as fit around the selected one, less a line that
+ * says which they are. `heights` holds the lines each entry takes. A society can have hundreds of members, and none is
+ * out of reach.
+ */
+export function windowAround(heights: readonly number[], selected: number, rows: number): ShownWindow {
+  const viewport = Math.max(1, Math.floor(rows));
+  if (heights.reduce((sum, height) => sum + height, 0) <= viewport) return { start: 0, end: heights.length };
+  let start = selected;
+  let end = selected + 1;
+  let left = viewport - 1 - (heights[selected] ?? 1);
+  for (let grew = true; grew; ) {
+    grew = false;
+    const below = heights[end];
+    if (below !== undefined && below <= left) {
+      end += 1;
+      left -= below;
+      grew = true;
+    }
+    const above = heights[start - 1];
+    if (above !== undefined && above <= left) {
+      start -= 1;
+      left -= above;
+      grew = true;
+    }
+  }
+  return { start, end };
+}
+
+/** The lines a row of the board takes: a member's flag and its open activity have lines of their own. */
+function boardRowLines(row: BoardDisplayRow, expandedMember: string | undefined): number {
+  if (row.kind === "team") return 1;
+  const { member } = row;
+  const lines = boardMemberLines(member, expandedMember === member.id);
+  return 1 + (member.needsYouReasons.length > 0 ? 1 : 0) + lines.length;
+}
+
+/** Where PgUp and PgDn go: one screen of entries on. */
+function pageStep(selected: number, shown: ShownWindow, total: number, down: boolean): number {
+  const step = Math.max(1, shown.end - shown.start - 1);
+  return Math.max(0, Math.min(total - 1, down ? selected + step : selected - step));
+}
+
+/** The lines a member's section takes, its top margin included. */
+function sectionRows(member: SocietyWatchMember, expanded: boolean): number {
+  const lines = expanded ? member.lines.length : collapsedLines(member.lines).length;
+  return 2 + lines + (lines < member.lines.length ? 1 : 0);
+}
+
+function WindowLine({ theme, shown, total }: WithTheme & { readonly shown: ShownWindow; readonly total: number }) {
+  if (shown.end - shown.start >= total) return null;
+  return <Text color={theme.muted}>{`  ${shown.start + 1}–${shown.end} of ${total} · PgUp/PgDn`}</Text>;
 }
 
 /**

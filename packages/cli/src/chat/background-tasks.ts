@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { ownField } from "../own-fields.js";
 import { taskSnapshot, truncateOneLine } from "./status-formatters.js";
 import { backgroundObjectField } from "./background-own-fields.js";
@@ -22,8 +24,30 @@ import {
   CHAT_BACKGROUND_ARTIFACT_PROVENANCE_PROTOCOL,
   type ChatSessionBackgroundArtifactProvenance,
   type ChatSessionBackgroundTaskRecord
-} from "./session-controls.js"; import { CHAT_DIFF_LEFT_OUT } from "./diff-exclusions.js";
+} from "./session-controls.js"; import { CHAT_DIFF_LEFT_OUT } from "./diff-exclusions.js"; import { recordedDiffParts, statusPaths } from "./background-worktree-base.js"; import { mergeTextHash } from "./background-worktrees.js";
 import type { BackgroundBestOfMetadata } from "./background-best-of-n.js";
+
+/** The task's checkout while it exists: a sweep or another window can remove it. */
+function liveCheckout(task: ChatBackgroundTask): ChatBackgroundWorktreeArtifact | undefined {
+  const worktree = backgroundObjectField(task, "worktree");
+  return worktree !== undefined && existsSync(worktree.path) ? worktree : undefined;
+}
+
+/** The merge that brought in everything the lane changed, once its checkout is released. */
+function completeMerge(task: ChatBackgroundTask): ChatBackgroundMergeReceipt | undefined {
+  const last = task.artifact?.mergeReceipts?.at(-1);
+  return task.artifact?.worktree !== undefined && last?.status === "applied" && last.pending === undefined && liveCheckout(task) === undefined
+    ? last
+    : undefined;
+}
+
+/** What a merge left out, for its receipt line; empty when it left nothing out. */
+export function formatMergePending(receipt: Pick<ChatBackgroundMergeReceipt, "pending">): string {
+  const pending = receipt.pending ?? [];
+  if (pending.length === 0) return "";
+  const shown = `${pending.slice(0, 5).join(", ")}${pending.length > 5 ? ` and ${pending.length - 5} more` : ""}`;
+  return ` · ${pending.length} file${pending.length === 1 ? "" : "s"} not merged yet (${shown})`;
+}
 
 export const BACKGROUND_LANE_PROTOCOL = "omega-chat-background-lane/v0";
 
@@ -82,6 +106,8 @@ export interface ChatBackgroundMergeReceipt {
   readonly turn: number;
   readonly status: "applied" | "no_changes";
   readonly edits: readonly ChatBackgroundMergeEdit[];
+  /** Files the lane changed that the workspace did not hold after this merge, from the repository root. */
+  readonly pending?: readonly string[];
 }
 
 export interface ChatBackgroundMergeEdit {
@@ -89,6 +115,8 @@ export interface ChatBackgroundMergeEdit {
   readonly action: "created" | "modified";
   readonly removedLines: number;
   readonly addedLines: number;
+  /** What a modified file held before the merge turn wrote it, so an edit that was taken back later can be told. */
+  readonly beforeSha256?: string;
 }
 
 export interface ChatBackgroundMergeEditDelta {
@@ -522,7 +550,7 @@ export function formatBackgroundTasks(
         (task.artifact?.worktree !== undefined ? `\n      branch  : ${task.artifact.worktree.branch}` : "") +
         (task.artifact === undefined && task.workflowRun !== undefined
           ? "\n      artifact: none (workflow lane; output above)"
-          : `\n      artifact: ${task.artifact?.id ?? "pending"} (${task.artifact !== undefined ? `/task ${task.id} · /merge-task ${task.id}` : "not ready"})`)
+          : `\n      artifact: ${task.artifact?.id ?? "pending"} (${task.artifact === undefined ? "not ready" : `/task ${task.id} · ${completeMerge(task) !== undefined ? "merged" : `/merge-task ${task.id}`}`})`) + patchLine(task, "      patch   : ")
       : task.status === "failed"
         ? `\n      error   : ${task.error ?? "unknown"}` +
           (task.recoveryPatch !== undefined && task.recoveryPatch.files > 0 ? `\n      patch   : ${task.recoveryPatch.path} (${task.recoveryPatch.files} file${task.recoveryPatch.files === 1 ? "" : "s"})` : "") +
@@ -547,7 +575,7 @@ export function formatBackgroundTasks(
     const bestOf = task.bestOf?.role === "group"
       ? `\n      best-of : ${task.bestOf.tries} attempts · winner ${task.bestOf.winnerId ?? "pending"} · ${task.bestOf.attempts?.filter((attempt) => attempt.passed).length ?? 0} passed`
       : "";
-    return `    ${task.id.padEnd(6)} ${task.status.padEnd(7)} ${task.target.padEnd(10)} ${truncateOneLine(task.task, 76)}\n      attention: ${attention.state}${tail}${baseBehind}${bestOf}${source}${receipt}${workflowLaneRows(task)}`;
+    return `    ${task.id.padEnd(6)} ${task.status.padEnd(7)} ${task.target.padEnd(10)} ${truncateOneLine(task.task, 76)}\n      attention: ${attention.state}${tail}${task.status === "running" ? "" : checkoutLine(task, "      checkout: ")}${baseBehind}${bestOf}${source}${receipt}${workflowLaneRows(task)}`;
   }).join("\n");
   const externalRows = externalTasks.map((task) => {
     const id = sanitizeExternalTerminalText(taskSourceItemSnapshot(task).id as string);
@@ -800,7 +828,9 @@ export function nextBackgroundTaskOrdinal(tasks: readonly ChatBackgroundTask[]):
 export function appendBackgroundMergeReceipt(
   artifact: ChatBackgroundArtifact,
   turn: number,
-  deltas: readonly ChatBackgroundMergeEditDelta[]
+  deltas: readonly ChatBackgroundMergeEditDelta[],
+  /** What the lane's files look like against the workspace, when they could be compared. */
+  outcome?: { readonly applied: boolean; readonly pending: readonly string[] }
 ): ChatBackgroundArtifact {
   const edits = deltas.map((delta) => {
     const diff = lineDiffCounts(delta.before ?? "", delta.after);
@@ -808,17 +838,23 @@ export function appendBackgroundMergeReceipt(
       path: delta.path,
       action: delta.before === null ? "created" as const : "modified" as const,
       removedLines: diff.removedLines,
-      addedLines: diff.addedLines
+      addedLines: diff.addedLines,
+      ...(delta.before !== null ? { beforeSha256: mergeTextHash(delta.before) } : {})
     };
   });
+  // A resumed chat counts its turns from the start again.
+  const taken = new Set((artifact.mergeReceipts ?? []).map((receipt) => receipt.id));
+  let id = `merge-${artifact.taskId}-${turn}`;
+  for (let repeat = 2; taken.has(id); repeat += 1) id = `merge-${artifact.taskId}-${turn}-${repeat}`;
   const receipt: ChatBackgroundMergeReceipt = {
-    id: `merge-${artifact.taskId}-${turn}`,
+    id,
     artifactId: artifact.id,
     taskId: artifact.taskId,
     mergedAt: new Date().toISOString(),
     turn,
-    status: edits.length > 0 ? "applied" : "no_changes",
-    edits
+    status: (outcome?.applied ?? edits.length > 0) ? "applied" : "no_changes",
+    edits,
+    ...(outcome !== undefined && outcome.pending.length > 0 ? { pending: outcome.pending } : {})
   };
   return {
     ...artifact,
@@ -894,19 +930,21 @@ export function formatBackgroundArtifact(task: ChatBackgroundTask | undefined, j
   if (task.status === "cancelled") {
     return json
       ? `${stringifyTerminalSafeJson({ task: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, id: task.id, status: task.status, reason: "cancelled", error: task.error ?? "cancelled by operator", ...(task.recoveryPatch !== undefined ? { recoveryPatch: task.recoveryPatch } : {}), ...scriptFields, ...execution } })}\n`
-      : `\n  ${task.id} was cancelled (${task.error ?? "cancelled by operator"}).` +
+      : `\n  ${task.id} was cancelled (${task.error ?? "cancelled by operator"}).${checkoutLine(task, "  its checkout is still there: ")}` +
         (task.recoveryPatch !== undefined && task.recoveryPatch.files > 0 ? `\n  recovery patch: ${task.recoveryPatch.path} (${task.recoveryPatch.files} file${task.recoveryPatch.files === 1 ? "" : "s"})` : "") +
         `\n${sourceLine}${executionTail}`;
   }
   if (task.status === "failed" || task.artifact === undefined) {
     return json
       ? `${stringifyTerminalSafeJson({ task: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, id: task.id, status: task.status, error: task.error ?? "no_artifact", ...(task.recoveryPatch !== undefined ? { recoveryPatch: task.recoveryPatch } : {}), ...scriptFields, ...execution } })}\n`
-      : `\n  ${task.id} has no mergeable artifact (${task.error ?? "no artifact was produced"}).` +
+      : `\n  ${task.id} has no mergeable artifact (${task.error ?? "no artifact was produced"}).${checkoutLine(task, "  its checkout is still there: ")}` +
         (task.recoveryPatch !== undefined && task.recoveryPatch.files > 0 ? `\n  recovery patch: ${task.recoveryPatch.path} (${task.recoveryPatch.files} file${task.recoveryPatch.files === 1 ? "" : "s"})` : "") +
         `\n${sourceLine}${executionTail}`;
   }
   const artifact = task.artifact;
-  const liveWorktree = backgroundObjectField(task, "worktree");
+  const liveWorktree = liveCheckout(task);
+  const merged = completeMerge(task);
+  const fromRecord = artifact.worktree !== undefined && liveWorktree === undefined && worktreeHasChanges(artifact.worktree);
   if (json) {
     return `${stringifyTerminalSafeJson({ task: { protocol: BACKGROUND_LANE_PROTOCOL, ok: true, id: task.id, artifact, ...scriptFields, ...execution }, teamArtifact: buildTeamArtifactProtocol(task, artifact) })}\n`;
   }
@@ -943,15 +981,18 @@ export function formatBackgroundArtifact(task: ChatBackgroundTask | undefined, j
             const edits = receipt.edits.length === 0
               ? "no file edits"
               : receipt.edits.map((edit) => `${edit.path} (-${edit.removedLines} +${edit.addedLines})`).join(", ");
-            return `      ${receipt.id} · turn ${receipt.turn} · ${receipt.status} · ${edits}`;
+            return `      ${receipt.id} · turn ${receipt.turn} · ${receipt.status} · ${edits}${formatMergePending(receipt)}`;
           })
         ]
       : []),
+    ...(patchLine(task, "") === "" ? [] : [patchLine(task, "    patch     : ").slice(1)]),
     ...executionRows,
     "    result:",
     indentAllLines(artifact.result.length > 0 ? artifact.result : "(empty artifact)", "      "),
     "",
-    `    merge     : /merge-task ${task.id}  (routes through main chat gates)`,
+    merged !== undefined
+      ? `    merged    : ${merged.id} (nothing is left to merge)`
+      : `    merge     : /merge-task ${task.id}  (${fromRecord ? "from the recorded diff: the checkout is gone" : "routes through main chat gates"})`,
     ""
   ].join("\n");
 }
@@ -1014,21 +1055,77 @@ export function formatBackgroundResumed(
 export interface ChatWorktreeSweepReceipt {
   readonly removedCount: number;
   readonly removedBytes: number;
+  /** Old checkouts that stay, because they hold work that is saved nowhere else or git cannot say. */
+  readonly kept?: readonly string[];
+  /** The patches that hold the files of the checkouts removed now. */
+  readonly saved?: readonly string[];
+}
+
+/** Git runs from the project the checkout belongs to (the sweep keeps those of other projects too): Windows does not let it remove the folder it stands in. */
+function removeCheckoutCommand(checkout: string): string {
+  let link = "";
+  try {
+    link = readFileSync(path.join(checkout, ".git"), "utf8");
+  } catch {
+    // A removal that Windows stopped halfway leaves a folder that git no longer knows.
+  }
+  const project = /^gitdir: (.+)[\\/]worktrees[\\/][^\\/]+$/u.exec(link.trim())?.[1];
+  const folder = path.resolve(checkout, project ?? "").replace(/[\\/]\.git$/u, "");
+  const windows = process.platform === "win32";
+  // The lane can write that file: a path that no quotes make safe to paste is not printed.
+  if (project === undefined || /[\p{Cc}\p{Cf}]/u.test(folder) || (windows && /["\u201c-\u201e$`%]/u.test(folder))) return "delete that folder";
+  const quoted = (name: string): string => /^[\w@%+=:,.\/-]+$/u.test(name) ? name : windows ? `"${name}"` : `'${name.replaceAll("'", "'\\''")}'`;
+  return `git -C ${quoted(folder)} worktree remove --force ${quoted(checkout)}`;
 }
 
 /**
  * W2-00 — one receipt line for the orphaned-worktree sweep, emitted ONLY when something was
- * actually reclaimed (N>0): silence is the honest receipt for a no-op sweep.
+ * actually reclaimed (N>0): silence is the honest receipt for a no-op sweep. Old checkouts that stay
+ * get a line of their own, so they never pile up without a word.
  */
 export function formatWorktreeSweepReceipt(receipt: ChatWorktreeSweepReceipt, json: boolean): string {
-  if (receipt.removedCount <= 0) {
+  const kept = receipt.kept ?? [];
+  const saved = receipt.saved ?? [];
+  if (receipt.removedCount <= 0 && kept.length === 0) {
     return "";
   }
   const gb = (receipt.removedBytes / 1e9).toFixed(1);
   if (json) {
-    return `${JSON.stringify({ worktreeSweep: { protocol: BACKGROUND_LANE_PROTOCOL, ok: true, removed: receipt.removedCount, reclaimedBytes: receipt.removedBytes, reclaimedGb: Number(gb) } })}\n`;
+    return `${JSON.stringify({ worktreeSweep: { protocol: BACKGROUND_LANE_PROTOCOL, ok: true, removed: receipt.removedCount, reclaimedBytes: receipt.removedBytes, reclaimedGb: Number(gb), ...(kept.length > 0 ? { kept } : {}), ...(saved.length > 0 ? { saved } : {}) } })}\n`;
   }
-  return `  swept ${receipt.removedCount} orphaned ${receipt.removedCount === 1 ? "worktree" : "worktrees"} (${gb} GB)\n`;
+  const swept = receipt.removedCount <= 0 ? "" : `  swept ${receipt.removedCount} orphaned ${receipt.removedCount === 1 ? "worktree" : "worktrees"} (${gb} GB)\n` +
+    (saved.length === 0 ? "" : `  their files that are not merged are saved in ${commonFolder(saved)}. To take them: git apply <patch>\n`);
+  if (kept.length === 0) return swept;
+  return kept.length === 1
+    ? `${swept}  kept 1 old lane checkout with work that is saved nowhere else. To remove it: ${removeCheckoutCommand(kept[0]!)}\n`
+    : `${swept}  kept ${kept.length} old lane checkouts with work that is saved nowhere else, in ${commonFolder(kept)}. To remove one: git -C <project> worktree remove --force <path>\n`;
+}
+
+/** The one line an exit writes on stderr when lanes leave work behind. Empty when none does. */
+export function formatKeptWorkAtExit(tasks: readonly ChatBackgroundTask[], sessionId: string | undefined, saved: readonly ChatBackgroundTask[]): string {
+  const paths = tasks.flatMap((task) => task.worktree === undefined ? [] : [task.worktree.path]);
+  const patches = saved.flatMap((task) => task.recoveryPatch === undefined || task.recoveryPatch.files === 0 ? [] : [`${task.recoveryPatch.path} (${task.id})`]);
+  const patchNote = patches.length === 0 ? "" : `omega chat: work that is not merged is saved in ${patches.join(", ")}. To take it: git apply <patch>.\n`;
+  if (paths.length === 0) return patchNote;
+  return `${patchNote}omega chat: work of ${paths.length === 1 ? "a background lane" : `${paths.length} background lanes`} (${tasks.map((task) => task.id).join(", ")}) is not merged and stays in ${commonFolder(paths)}.` +
+    `${sessionId === undefined ? "" : ` To see or merge it: omega chat --session ${sessionId}, then /tasks.`}\n`;
+}
+
+function commonFolder(paths: readonly string[]): string {
+  let folder = paths[0] ?? "";
+  while (!paths.every((entry) => entry === folder || entry.startsWith(folder + path.sep)) && path.dirname(folder) !== folder) folder = path.dirname(folder);
+  return folder;
+}
+
+function patchLine(task: ChatBackgroundTask, label: string): string {
+  const patch = backgroundObjectField(task, "recoveryPatch");
+  return patch === undefined || patch.files === 0 ? "" : `\n${label}${patch.path} (to take its files: git apply <patch>)`;
+}
+
+/** A settled lane's checkout that is still on disk, with the way to remove it. */
+function checkoutLine(task: ChatBackgroundTask, label: string): string {
+  const worktree = backgroundObjectField(task, "worktree");
+  return worktree === undefined || !existsSync(worktree.path) ? "" : `\n${label}${worktree.path} (remove it: ${removeCheckoutCommand(worktree.path)})`;
 }
 
 /**
@@ -1056,6 +1153,10 @@ export interface ChatBackgroundCancelOutcome {
   readonly waitedMs?: number;
   /** True when the cancel released the lane's isolated worktree checkout. */
   readonly worktreeReleased: boolean;
+  /** Why the checkout was left on purpose: it holds work that is saved nowhere else. */
+  readonly worktreeKept?: string;
+  /** The files git ignores that went with the released checkout. */
+  readonly ignored?: string;
   /** True when the checkout was kept because its recovery patch could not be written. */
   readonly worktreeKeptForRecovery?: boolean;
 }
@@ -1083,9 +1184,11 @@ export function formatBackgroundCancelled(
     settled: outcome.settled !== false,
     ...(outcome.waitedMs !== undefined ? { waitedMs: outcome.waitedMs } : {}),
     worktreeReleased: outcome.worktreeReleased,
+    ...(outcome.worktreeKept !== undefined ? { worktreeKept: outcome.worktreeKept } : {}),
+    ...(outcome.ignored !== undefined ? { ignoredFilesRemoved: outcome.ignored } : {}),
     ...(outcome.worktreeKeptForRecovery === true ? { worktreeKept: "recovery_patch_unavailable" } : {}),
-    // A worktree still on the task means the release attempt FAILED (a released one is deleted
-    // from the record) — surface the leaked checkout so the operator can find it.
+    // A worktree still on the task was kept (`worktreeKept` says why) or its release FAILED (a released
+    // one is deleted from the record) — surface the checkout so the operator can find it.
     ...(task.worktree !== undefined ? { worktree: task.worktree } : {}),
     safety: {
       modelTurn: false,
@@ -1108,6 +1211,8 @@ export function formatBackgroundCancelled(
     : `✓ cancelled ${task.id} — no run was in flight; the durable record is closed.`;
   const worktreeNote = outcome.worktreeReleased
     ? " worktree released."
+    : task.worktree !== undefined && outcome.worktreeKept !== undefined && outcome.worktreeKeptForRecovery !== true
+      ? " worktree kept."
     : outcome.worktreeKeptForRecovery === true && task.worktree !== undefined
       ? " worktree kept — its recovery patch could not be written, so the checkout stays on disk with the lane's work."
       : task.worktree !== undefined
@@ -1118,6 +1223,10 @@ export function formatBackgroundCancelled(
     `  ${headline}${worktreeNote}`,
     `    previous : ${previousStatus}`,
     `    reason   : ${receipt.reason}`,
+    ...((outcome.worktreeReleased || outcome.worktreeKept === undefined) && task.recoveryPatch !== undefined && task.recoveryPatch.files > 0 ? [`    saved    : ${task.recoveryPatch.path} (to take it: git apply <patch>)`] : []),
+    ...(outcome.ignored !== undefined ? [`    not saved: ${outcome.ignored} (ignored by git, removed with the worktree)`] : []),
+    ...(task.worktree !== undefined && outcome.worktreeKept !== undefined
+      ? [`    kept     : ${task.worktree.path}: ${outcome.worktreeKept}`, `    remove   : ${removeCheckoutCommand(task.worktree.path)}`] : []),
     `    inspect  : /tasks · /task ${task.id}`,
     ""
   ].join("\n");
@@ -1210,7 +1319,59 @@ export function formatBackgroundResumeUnavailable(
   return `\n  Cannot resume ${task.id}: ${reason}.\n`;
 }
 
-export function buildMergeBackgroundArtifactPrompt(artifact: ChatBackgroundArtifact): string {
+/** What the recorded status and diff of a lane do not hold of its changes; undefined when they hold everything. */
+function recordedDiffGaps(worktree: ChatBackgroundWorktreeArtifact): string | undefined {
+  const diff = worktree.diffSummary ?? "";
+  const parts = recordedDiffParts(diff);
+  const gaps = [
+    ...(diff.endsWith("\n... truncated ...") ? ["the diff is cut"] : []),
+    ...(/^Binary files .* differ$/mu.test(diff) ? ["binary files have no content"] : []),
+    // New files, those under protected paths, and those of a folder that was recorded as a whole.
+    ...(statusPaths(ownField(worktree, "status") ?? "").some((file) => !parts.has(file)) ? ["some files are only named"] : [])
+  ];
+  return gaps.length > 0 ? gaps.join(", ") : undefined;
+}
+
+function worktreeHasChanges(worktree: ChatBackgroundWorktreeArtifact): boolean {
+  return [ownField(worktree, "status"), worktree.diffStat, worktree.diffSummary].some((value) => value !== undefined && value.trim().length > 0);
+}
+
+/** For `/merge-task` on a lane whose checkout is gone: what the merge turn has to work from. */
+export function mergeWithoutCheckoutNote(artifact: ChatBackgroundArtifact, recoveryPatch?: string): string | undefined {
+  if (artifact.worktree === undefined || !worktreeHasChanges(artifact.worktree)) return undefined;
+  const gaps = recordedDiffGaps(artifact.worktree);
+  return `${artifact.taskId}'s checkout is gone, so the merge turn has only the recorded diff${gaps === undefined ? "" : `, which is incomplete: ${gaps}`}.${recoveryPatch === undefined ? "" : ` The whole change is saved as a patch: ${recoveryPatch}`}`;
+}
+
+function checkoutLines(worktree: ChatBackgroundWorktreeArtifact, checkout: "readable" | "gone" | undefined, recoveryPatch: string | undefined): string[] {
+  if (checkout === "gone") {
+    if (!worktreeHasChanges(worktree)) return ["The checkout is released: this lane changed no files."];
+    const gaps = recordedDiffGaps(worktree);
+    return [
+      recoveryPatch === undefined
+        ? "The checkout no longer exists: the status and diff below are all that is left of this lane's changes. Do not look for its folder or branch."
+        : "The checkout no longer exists: the status and diff below are all this turn has of this lane's changes. Do not look for its folder or branch.",
+      ...(gaps !== undefined ? [`They are incomplete (${gaps}). Apply only what they show, say which files are missing, and do not recreate those from guesses.`] : []),
+      // The patch also holds the changes under protected paths, which the diff below leaves out for the model.
+      ...(gaps !== undefined && recoveryPatch !== undefined
+        ? [`The user has the whole change as a patch, ${recoveryPatch}: name it for the missing files. Do not read it, because it can hold the content of protected files.`]
+        : [])
+    ];
+  }
+  return [
+    `Path: ${worktree.path}`,
+    `Branch: ${worktree.branch}`,
+    ...(checkout === "readable"
+      ? ["This turn can read the files under that path, and only read them. The diff excerpt below can be cut and never shows the content of a new or a binary file: read each changed file there, and copy a binary file with a shell command."]
+      : [])
+  ];
+}
+
+/**
+ * `readable`: the merge turn's file tools can read the lane's checkout. `gone`: it no longer exists, and `recoveryPatch`
+ * is the patch that was saved from it.
+ */
+export function buildMergeBackgroundArtifactPrompt(artifact: ChatBackgroundArtifact, checkout?: "readable" | "gone", recoveryPatch?: string): string {
   return [
     "Review this background-lane artifact and decide whether to apply it.",
     "",
@@ -1244,8 +1405,7 @@ export function buildMergeBackgroundArtifactPrompt(artifact: ChatBackgroundArtif
       ? [
           "",
           "Isolated worktree:",
-          `Path: ${artifact.worktree.path}`,
-          `Branch: ${artifact.worktree.branch}`,
+          ...checkoutLines(artifact.worktree, checkout, recoveryPatch),
           `Base: ${artifact.worktree.baseRef}`,
           ...(artifact.worktree.baseFrom !== undefined
             ? [`Base holds the work of ${artifact.worktree.baseFrom}, so the diff below is only this lane's change on top of it. Merge that work first.`]

@@ -21,7 +21,7 @@ import {
 const orderDesk = agent({
   name: "Order desk",
   instructions: "Acknowledge the customer's message in one sentence.",
-  model: "openai:gpt-4o-mini"
+  model: "openai:gpt-6-luna"
 });
 
 export const brain: GatewayBrain = {

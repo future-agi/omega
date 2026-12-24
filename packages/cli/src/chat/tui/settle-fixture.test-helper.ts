@@ -247,6 +247,7 @@ export interface PressureControllerOptions {
 export async function createPressureController(options: PressureControllerOptions): Promise<{
   controller: ChatTuiController;
   provider: ContextPressureProvider;
+  workspaceRoot: string;
 }> {
   const workspaceRoot = options.workspaceRoot ?? await createGitTestWorkspace("omega-tui-settle-");
   const omegaHome = await mkdtemp(path.join(tmpdir(), "omega-tui-settle-home-"));
@@ -272,7 +273,7 @@ export async function createPressureController(options: PressureControllerOption
     await rm(workspaceRoot, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
     await rm(omegaHome, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
   });
-  return { controller, provider };
+  return { controller, provider, workspaceRoot };
 }
 
 export async function startPressureController(autoFold: boolean, store?: DurableRunStore): Promise<{

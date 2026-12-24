@@ -298,6 +298,8 @@ export interface AgentMailboxStore {
     options?: AgentMailboxDeliveryOptions
   ): Promise<AgentMailboxDelivery>;
   getDelivery(id: string): Promise<AgentMailboxDelivery | undefined>;
+  /** For a store that drops old settled deliveries: true when `id` was one, so appending it again sends nothing. */
+  hasSettledDelivery?(id: string): Promise<boolean>;
   listDeliveries(filter?: AgentMailboxDeliveryFilter): Promise<AgentMailboxDelivery[]>;
   claimNextDelivery(filter: AgentMailboxDeliveryFilter, claimer: AgentReference | AgentEndpoint, options?: AgentMailboxClaimOptions): Promise<AgentMailboxDelivery | undefined>;
   acknowledgeDelivery(
@@ -306,6 +308,7 @@ export interface AgentMailboxStore {
     options?: AgentMailboxAcknowledgementGuardOptions
   ): Promise<AgentMailboxDelivery>;
   snapshot(sessionId: string): Promise<AgentMailboxSnapshot>;
+  close?(): void;
 }
 
 interface AgentMailboxStorePayload {

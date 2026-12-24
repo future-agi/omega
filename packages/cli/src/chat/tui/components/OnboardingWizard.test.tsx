@@ -226,6 +226,20 @@ describe("wizardAction (pure step machine)", () => {
     expect(picked.state.step).toBe(MODEL + 1);
   });
 
+  it("Backspace on the model step takes the digit back: Enter picks the model from before it", async () => {
+    const models: readonly TuiModelOption[] = ["anthropic", "openai", "groq"].map((vendor) => ({ vendor, label: vendor, defaultModel: `${vendor}-1`, configured: true, via: "connect" }));
+    const onPickModel = vi.fn();
+    const { lastFrame, stdin } = render(<OnboardingWizard theme={defaultTuiTheme} options={models} onPickModel={onPickModel} onInit={() => {}} onFinish={() => {}} onQuickStart={() => {}} onSkip={() => {}} initialState={{ mode: "guided", step: MODEL, modelSel: 1 }} columns={100} />);
+    const row = async (n: number) => vi.waitFor(() => expect(stripVTControlCharacters(lastFrame() ?? "")).toMatch(new RegExp(`▸ . ${n}\\. `, "u")));
+    await row(2);
+    for (const [key, shown] of [["3", 3], ["1", 1], ["\x7f", 3], ["\x7f", 2]] as const) {
+      stdin.write(key);
+      await row(shown);
+    }
+    stdin.write("\r");
+    await vi.waitFor(() => expect(onPickModel.mock.calls).toEqual([["openai"]]));
+  });
+
   it("model-step arrows move the selection within bounds", () => {
     expect(wizardAction("", { downArrow: true }, { step: MODEL, modelSel: 0 }, 2).state.modelSel).toBe(1);
     expect(wizardAction("", { downArrow: true }, { step: MODEL, modelSel: 1 }, 2).state.modelSel).toBe(1);

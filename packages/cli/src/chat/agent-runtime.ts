@@ -165,7 +165,7 @@ export function chatTools(
       provider: orchestrationProvider,
       ...(options.delegateSociety !== undefined ? { wiring: options.delegateSociety } : {}),
       termination: {
-        maxWallClockMs: 5 * 60_000,
+        // The total is OMEGA_SOCIETY_MAX_WALL_CLOCK_MS, else as long as the plan needs (30 minutes or more).
         perSubtaskMs: 3 * 60_000,
       },
     })

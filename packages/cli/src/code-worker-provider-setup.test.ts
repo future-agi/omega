@@ -9,6 +9,7 @@ import {
   shouldForceCodexHttp1ForCodeWorker,
   verifiedCodeWorkerReleaseProviderRoute,
 } from "./code-worker-provider-setup.js";
+import { setManagedSettingsSystemPathForTests } from "./chat/managed-settings.js";
 import { OmegaConnectStore } from "./connect/store.js";
 import { RedactedSecret } from "./connect/redacted-secret.js";
 
@@ -237,6 +238,98 @@ describe("code-worker provider setup", () => {
 
     await provider.generate(modelRequest("use local model"));
     expect(authHeader).toBe("");
+  });
+
+  describe("with no model named", () => {
+    const NOW = "2026-12-23T12:00:00Z";
+    /** One turn on a server that refuses `refused` for the account; gives the requests that it got. */
+    const turn = async (options: { env?: Record<string, string>; refused?: string; now?: string; home?: string } = {}) => {
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date(options.now ?? NOW) });
+      const home = options.home ?? await mkdtemp(path.join(tmpdir(), "omega-worker-default-"));
+      const log = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+      const sent: { url: string; body: Record<string, unknown> }[] = [];
+      try {
+        const provider = await codeWorkerProviderFromArgs([], {
+          env: { OPENAI_API_KEY: "test-key", OMEGA_HOME: home, ...options.env },
+          fetch: async (url, init) => {
+            const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+            sent.push({ url: String(url), body });
+            if (body.model === options.refused)
+              return Response.json({ error: { code: "model_not_found", type: "invalid_request_error", param: null, message: "The model does not exist or you do not have access to it." } }, { status: 404 });
+            return String(url).endsWith("/responses")
+              ? Response.json({ id: "r", status: "completed", output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: "ok" }] }] })
+              : chatResponse("ok");
+          }
+        });
+        const answer = await provider.generate(modelRequest("hi")).then((response) => response.content, (error: Error) => error.message);
+        return { answer, sent, home, log: log.mock.calls.map(([line]) => String(line)) };
+      } finally {
+        log.mockRestore();
+        vi.useRealTimers();
+        if (options.home === undefined && options.refused === undefined) await rm(home, { recursive: true, force: true });
+      }
+    };
+
+    it("runs OpenAI's small default on the Responses API, without a temperature", async () => {
+      const { answer, sent } = await turn();
+      expect(answer).toBe("ok");
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatchObject({ url: "https://api.openai.com/v1/responses", body: { model: "gpt-6-luna" } });
+      expect(sent[0]!.body).not.toHaveProperty("temperature");
+    });
+
+    it("goes on with the model before it when the account can not use it, says so once and remembers it", async () => {
+      const first = await turn({ refused: "gpt-6-luna" });
+      expect(first.answer).toBe("ok");
+      expect(first.sent.map(({ body }) => body.model)).toEqual(["gpt-6-luna", "gpt-4o-mini"]);
+      expect(first.log).toEqual([
+        "gpt-6-luna is not available to this OpenAI account; using gpt-4o-mini, the default before it. To choose another: --model\n",
+      ]);
+      const next = await turn({ refused: "gpt-6-luna", home: first.home });
+      expect(next.sent.map(({ body }) => body.model)).toEqual(["gpt-4o-mini"]);
+      expect(next.log).toEqual([]);
+      await rm(first.home, { recursive: true, force: true });
+    });
+
+    it("a named model is not replaced", async () => {
+      const { answer, sent, home } = await turn({ refused: "gpt-6-luna", env: { OMEGA_CODE_WORKER_MODEL: "gpt-6-luna" } });
+      expect(answer).toContain("model_not_found");
+      expect(sent).toHaveLength(1);
+      await rm(home, { recursive: true, force: true });
+    });
+
+    it("starts on the model before it when the managed settings allow only that one", async () => {
+      const home = await mkdtemp(path.join(tmpdir(), "omega-worker-managed-"));
+      const file = path.join(home, "managed-settings.json");
+      const allow = (model: string) => writeFile(file, JSON.stringify({ models: { allowlist: [model] } }));
+      setManagedSettingsSystemPathForTests(file);
+      try {
+        await allow("gpt-4o-mini");
+        const first = await turn({ home });
+        expect(first.sent).toMatchObject([{ url: "https://api.openai.com/v1/chat/completions", body: { model: "gpt-4o-mini" } }]);
+        expect(first.log).toEqual([
+          "gpt-6-luna is not allowed by the managed settings of this machine; using gpt-4o-mini, the default before it. To choose another: --model\n",
+        ]);
+        expect((await turn({ home })).log).toEqual([]);
+        await expect(turn({ home, env: { OMEGA_CODE_WORKER_MODEL: "gpt-6-luna" } })).rejects.toThrow("gpt-6-luna");
+        await expect(turn({ home, now: "2027-01-14T00:00:00Z" })).rejects.toThrow("gpt-6-luna");
+        await allow("another-model");
+        await expect(turn({ home })).rejects.toThrow("gpt-6-luna");
+      } finally {
+        setManagedSettingsSystemPathForTests(undefined);
+        await rm(home, { recursive: true, force: true });
+      }
+    });
+
+    it("an own base URL stays on the model before it until OpenAI ends that", async () => {
+      const env = { OPENAI_BASE_URL: "http://127.0.0.1:4000/v1" };
+      const before = await turn({ env });
+      expect(before.sent[0]!.body).toMatchObject({ model: "gpt-4o-mini" });
+      expect(before.sent[0]!.body).not.toHaveProperty("reasoning_effort");
+      const after = await turn({ env, now: "2027-01-14T00:00:00Z" });
+      expect(after.sent[0]!.url).toBe("http://127.0.0.1:4000/v1/chat/completions");
+      expect(after.sent[0]!.body).toMatchObject({ model: "gpt-6-luna", reasoning_effort: "none" });
+    });
   });
 
   // Live 10-13: `--max-tokens 256` reached only the Anthropic route. On OpenRouter the worker sent no cap, the

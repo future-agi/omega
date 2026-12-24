@@ -31,7 +31,7 @@ export function reportWriter(harness: HarnessHandle, recoveredDraft?: string) {
         const answer = await runAgent({
           name: "Reporter",
           instructions: "Write a one-line support status report from the metrics.",
-          model: "openai:gpt-4o-mini"
+          model: "openai:gpt-6-luna"
         }, `Metrics: ${JSON.stringify(METRICS)}`);
         ctx.recordSpend({ tokens: answer.usage?.totalTokens ?? 0 }); // (1)
         draft = String(answer.content);

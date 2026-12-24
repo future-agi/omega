@@ -108,6 +108,11 @@ describe("an action of `trap`", () => {
     "trap '' INT TERM",
     '(trap "" TERM; sleep 1) & sleep 2',
     "if true; then trap '' 2; fi",
+    `trap "" 'TERM'`,
+    `trap '' "INT" 'TERM' HUP`,
+    'trap "" $S',
+    `trap '' "$S" TERM`,
+    "for s in INT TERM; do trap '' $s; done",
   ])("%s runs nothing later, so nothing is asked", async (text) => {
     expect([await asked(text), await asked(text, "sh")]).toEqual([false, false]);
   });
@@ -117,7 +122,9 @@ describe("an action of `trap`", () => {
     'trap "$ACTION" TERM',
     'trap ""$ACTION TERM',
     'trap "" TERM; trap "$ACTION" INT',
-    "trap '' $SIGNALS",
+    `trap "" "" TERM`,
+    `trap "" 'rm f'`,
+    `trap "" $S'; rm f'`,
     "trap $NOTHING '' TERM",
     `BASH_REMATCH=; [[ prog =~ .* ]]; trap $BASH_REMATCH "" EXIT`,
     "BASH_REMATCH=; [[ prog =~ .* ]]; trap $BASH_REMATCH '' EXIT",

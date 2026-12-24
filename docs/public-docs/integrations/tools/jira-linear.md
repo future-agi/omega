@@ -83,7 +83,7 @@ export async function main(siteUrl?: string) {
   const result = await runAgent({
     name: "Triage",
     instructions: "Answer from Jira. Search with jira_search_issues, then read with jira_get_issue.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: jiraTools(siteUrl),
   }, "What is the newest open bug in the OPS project?");
   console.log(result.content);
@@ -107,7 +107,7 @@ export async function fileFollowUp(approveTool: ToolApprovalHandler, endpoint?: 
   return runAgent({
     name: "Planner",
     instructions: "Create Linear issues with linear_create_issue in team ENG (id team-eng).",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: linearTools(endpoint),
   }, "File a follow-up to rotate the build host's logs.", { approveTool }); // (3)
 }

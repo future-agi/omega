@@ -33,9 +33,9 @@ export const SANDBOX_REFUSED_BEFORE_PROMPT =
 /**
  * The model-facing reason for a confirmation that came back "no". `subject` names the action
  * ("the edit to a.ts", "this high-risk command (recursive_force_remove)"); `legacy` is the gate's
- * neutral sentence, kept for a surface that never says why (`reportDecline` not called). `namesProtected`: the command names a protected path it may change, so a script is told the flag that runs it; `startsPowerShell`: the same for a command that starts PowerShell.
+ * neutral sentence, kept for a surface that never says why (`reportDecline` not called). `namesProtected`: the command names a protected path it may change, so a script is told the flag that runs it, or the way out given here; `startsPowerShell`: the same for a command that starts PowerShell.
  */
-export function approvalDeclineReason(subject: string, cause: ChatConfirmDeclineCause | undefined, legacy: string, namesProtected = false, startsPowerShell = false): string {
+export function approvalDeclineReason(subject: string, cause: ChatConfirmDeclineCause | undefined, legacy: string, namesProtected: boolean | string = false, startsPowerShell = false): string {
   switch (cause) {
     case "denied":
       return `Declined: ${APPROVAL_CHOSE_DENY_MARK} on the approval prompt for ${subject}.${scriptDeniedNextStep(subject)}`;
@@ -49,7 +49,7 @@ export function approvalDeclineReason(subject: string, cause: ChatConfirmDecline
         : "Rerun `omega chat`";
       // First on its line: the chat shows about 100 characters of it.
       const script = startsPowerShell ? "In a script, PowerShell runs only with `--dangerously-allow-all-tools`, which approves every tool call. " : "";
-      return `${NO_INTERACTIVE_CHANNEL_REFUSAL}no interactive channel was available to approve ${subject}.\n${script}${recovery} in an interactive terminal (TTY) and ask again to see the approval card.${namesProtected ? " In a script, the command names a protected path and runs only with `--dangerously-allow-all-tools`, which approves every tool call." : ""}`;
+      return `${NO_INTERACTIVE_CHANNEL_REFUSAL}no interactive channel was available to approve ${subject}.\n${script}${recovery} in an interactive terminal (TTY) and ask again to see the approval card.${typeof namesProtected === "string" ? ` ${namesProtected}.` : namesProtected ? " In a script, the command names a protected path and runs only with `--dangerously-allow-all-tools`, which approves every tool call." : ""}`;
     }
     default:
       return legacy;

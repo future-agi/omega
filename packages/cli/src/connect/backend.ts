@@ -55,7 +55,7 @@ import {
   anthropicBaseUrlFromEnv,
   normalizeAnthropicBaseUrl,
   vendorApiKeyEnvNames,
-  vendorEnvApiKey,
+  vendorEnvApiKey, vendorsByEnvKey,
   vendorForBackend,
   type VendorProfile
 } from "./vendor-metadata.js";
@@ -65,7 +65,7 @@ export {
   CONNECT_VENDORS,
   vendorForBackend,
   vendorApiKeyEnvNames,
-  vendorEnvApiKey,
+  vendorEnvApiKey, vendorsByEnvKey,
   normalizeAnthropicBaseUrl,
   anthropicBaseUrlFromEnv,
   type VendorProfile
@@ -90,11 +90,11 @@ const CODEX_OAUTH_DEFAULT_MODEL = "gpt-6-luna";
  */
 export const CODEX_SUPPORTED_MODELS: readonly string[] = [
   CODEX_OAUTH_DEFAULT_MODEL,
-  "gpt-6-astra",
-  "gpt-6-sol",
+  "gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6.2-astra", "gpt-6.1-sol",
+  "gpt-6-astra", "gpt-6-sol", "gpt-5.6-luna",
+  // Ended for a ChatGPT sign-in, listed last; still accepted when a person names one.
   "gpt-5.6-terra",
   "gpt-5.6-sol",
-  "gpt-5.6-luna",
   "gpt-5.5"
 ];
 
@@ -803,11 +803,13 @@ export type ConnectBackendResolution =
 
 /**
  * The input a default model is given when nobody named a model: the tokens its list price covers. A longer prompt is billed at twice
- * the price (developers.openai.com/api/docs/models/gpt-6.2-sol). A model that a person named is not limited here.
+ * the price (developers.openai.com/api/docs/models/gpt-6.2-sol), on OpenRouter from 272,000 tokens on. A model that a person named is not limited here.
  */
-const DEFAULT_MODEL_INPUT_TOKENS: Readonly<Record<string, number>> = { "openai/gpt-6.2-sol": 272_000, "openrouter/openai/gpt-6-luna": 272_000 };
+const DEFAULT_MODEL_INPUT_TOKENS: Readonly<Record<string, number>> = {
+  "openai/gpt-6.2-sol": 272_000, "openai/gpt-6-luna": 272_000, "openrouter/openai/gpt-6-luna": 271_999, "gateway/openai/gpt-6-luna": 272_000
+};
 
-function defaultModelLimits(vendor: string, model: string): ModelLimits {
+export function defaultModelLimits(vendor: string, model: string): ModelLimits {
   const value = DEFAULT_MODEL_INPUT_TOKENS[`${vendor}/${model}`];
   return value === undefined ? {} : { inputTokens: { value, source: "builtin" } };
 }
@@ -1077,7 +1079,7 @@ export async function resolveConnectBackend(
   // Honors vendor env aliases too (e.g. ANTHROPIC_AUTH_TOKEN alongside ANTHROPIC_API_KEY).
   const envKeyEntry = vendorEnvApiKey(vendor, env);
   const envKey = envKeyEntry?.value;
-  if (envKey) {
+  if (envKey && envKeyEntry?.shared !== true) { // a shared name (GOOGLE_API_KEY) is read last, before the refusal below
     const credential: ConnectCredential = {
       vendor,
       authMode: "apiKey",
@@ -1240,7 +1242,7 @@ export async function resolveConnectBackend(
   } catch {
     // Best-effort fallback.
   }
-
+  if (envKey) return credentialResolution({ vendor, authMode: "apiKey", secret: new RedactedSecret(envKey, `${vendor}-apiKey-env`), source: "manual" }, "env"); // only a shared name is left here
   // Tier 5 — LOCAL keyless server (Ollama / LM Studio): no key is required. Resolve with a placeholder token
   // (the local server ignores it) so a running local model works with zero setup. A non-running
   // server surfaces at request time as a connection error, not here — resolution is credential-only.

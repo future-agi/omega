@@ -2447,7 +2447,7 @@
       "rule": "generic-api-key",
       "file": "packages/cli/src/chat/backend-resolution.test.ts",
       "reason": "A made-up provider key with a test word and a counting run of digits, passed to a stub fetch; never issued.",
-      "reviewed": "2026-12-23 author: read in commit 76cf07dcc8e7 with the value masked; second reviewer: pending"
+      "reviewed": "2026-12-23 author: read in commit 76cf07dcc8e7 with the value masked; second reviewer: a second reader, who recomputed the fingerprint from the file in that commit"
     },
     {
       "tool": "gitleaks",
@@ -2463,7 +2463,7 @@
       "rule": "generic-api-key",
       "file": "packages/cli/src/regexp-boundaries.test.ts",
       "reason": "An environment variable name in a test, not a value; the same name is already recorded for chat-regexp-boundaries.test.ts.",
-      "reviewed": "2026-12-23 author: read in commit 7ece215233cf with the value masked; second reviewer: pending"
+      "reviewed": "2026-12-23 author: read in commit 7ece215233cf with the value masked; second reviewer: a second reader, who recomputed the fingerprint from the file in that commit"
     },
     {
       "tool": "gitleaks",
@@ -2471,7 +2471,7 @@
       "rule": "generic-api-key",
       "file": "packages/cli/src/connect/anthropic-claude-code-identity.test.ts",
       "reason": "public OAuth client identifier, not a secret",
-      "reviewed": "2026-12-23 author: read in commit 4b945c0197ef with the value masked; second reviewer: pending"
+      "reviewed": "2026-12-23 author: read in commit 4b945c0197ef with the value masked; second reviewer: a second reader, who recomputed the fingerprint from the file in that commit"
     },
     {
       "tool": "gitleaks",
@@ -2479,7 +2479,7 @@
       "rule": "generic-api-key",
       "file": "packages/cli/src/chat/chat-regexp-boundaries.test.ts",
       "reason": "An environment variable name in a test, not a value; the same name is already recorded for chat-regexp-boundaries.test.ts. The fingerprint is for the name this file had before it was renamed; `file` gives its current name.",
-      "reviewed": "2026-12-23 author: read in commit 2e036f70c039 with the value masked; second reviewer: pending"
+      "reviewed": "2026-12-23 author: read in commit 2e036f70c039 with the value masked; second reviewer: a second reader, who recomputed the fingerprint from the file in that commit"
     },
     {
       "tool": "gitleaks",
@@ -2487,7 +2487,7 @@
       "rule": "generic-api-key",
       "file": "packages/cli/src/regexp-boundaries.test.ts",
       "reason": "A made-up token built from plain words, used to prove the token check and the masker catch it; the same token is already recorded for regexp-boundaries.test.ts. The fingerprint is for the name this file had before it was renamed; `file` gives its current name.",
-      "reviewed": "2026-12-23 author: read in commit 2e036f70c039 with the value masked; second reviewer: pending"
+      "reviewed": "2026-12-23 author: read in commit 2e036f70c039 with the value masked; second reviewer: a second reader, who recomputed the fingerprint from the file in that commit"
     },
     {
       "tool": "gitleaks",
@@ -2495,7 +2495,7 @@
       "rule": "generic-api-key",
       "file": "packages/cli/src/regexp-boundaries.test.ts",
       "reason": "An environment variable name in a test, not a value; the same name is already recorded for chat-regexp-boundaries.test.ts. The fingerprint is for the name this file had before it was renamed; `file` gives its current name.",
-      "reviewed": "2026-12-23 author: read in commit 2e036f70c039 with the value masked; second reviewer: pending"
+      "reviewed": "2026-12-23 author: read in commit 2e036f70c039 with the value masked; second reviewer: a second reader, who recomputed the fingerprint from the file in that commit"
     },
     {
       "tool": "gitleaks",

@@ -47,7 +47,7 @@ export async function askOnTheTerminal(
 export async function main(
   shop: string,
   askPerson: AskPerson = askOnTheTerminal,
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   // The person decides each click and keystroke, so the provider's own consequence check is off.
   const browserAgent = createShopBrowser(shop, provider.id, { consequentialApproval: false }); // (1)

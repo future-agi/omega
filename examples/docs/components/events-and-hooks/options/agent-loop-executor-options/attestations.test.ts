@@ -27,7 +27,7 @@ test("each record names what the drive was built with", async (t) => {
 test("organProfile without organs is refused when the executor is built", () => {
   assert.throws(
     () => createAgentLoopExecutor({
-      provider: createProviderFromModel("openai:gpt-4o-mini"),
+      provider: createProviderFromModel("openai:gpt-6-luna"),
       buildTools: () => [],
       organProfile: { profileId: "p", configuredSlots: ["curiosity"], observedEventKinds: ["curiosity.observed"] }
     }),
@@ -38,7 +38,7 @@ test("organProfile without organs is refused when the executor is built", () => 
 async function once(options: Record<string, unknown>, replies = 1) {
   const ctx = await managedTaskContext("Hello");
   try {
-    const executor = () => createAgentLoopExecutor({ provider: createProviderFromModel("openai:gpt-4o-mini"), buildTools: () => [], ...options });
+    const executor = () => createAgentLoopExecutor({ provider: createProviderFromModel("openai:gpt-6-luna"), buildTools: () => [], ...options });
     const exchanges = Array.from({ length: replies }, () => replyExchange(MODELS.openai, { text: "Hi." }));
     return (await withReplay({ exchanges }, () => executor().executeTask(ctx))).result;
   } finally {
@@ -95,7 +95,7 @@ test("organs and onControllerReceipt run again for each member run", async () =>
     ];
     await withReplay({ exchanges }, () =>
       createAgentLoopExecutor({
-        provider: createProviderFromModel("openai:gpt-4o-mini"),
+        provider: createProviderFromModel("openai:gpt-6-luna"),
         buildTools: (_provider, _spec, _context, nested) => [
           tool({
             name: "ask_shipping", description: "a", inputSchema: {}, annotations: { readOnly: true, approval: { mode: "never" } },

@@ -15,7 +15,7 @@ test("the check prints one answered run and one refused run, with the caps each 
     ["spent: $0.000900"],
     ["requests sent: 2, max_output_tokens 372, 283"],
     ["cap $0.003:"],
-    ["refused (usd): No output token fits the remaining USD budget $0.003000 before physical attempt on openai:gpt-4o-mini."],
+    ["refused (usd): No output token fits the remaining USD budget $0.003000 before physical attempt on openai:gpt-6-luna."],
     ["requests sent: 1, max_output_tokens 22"]
   ]);
 });

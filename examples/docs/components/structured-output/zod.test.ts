@@ -45,7 +45,7 @@ test("Zod 4.6 gives a Standard JSON Schema, so straight to output works; a schem
 
   let calls = 0;
   const provider = {
-    id: "openai:gpt-4o-mini",
+    id: "openai:gpt-6-luna",
     supports: ["text" as const],
     async generate() {
       calls += 1;

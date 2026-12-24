@@ -18,6 +18,7 @@ import { createChatHardBudgetController } from "./hard-budget.js";
 import {
   onPreviousDefault,
   resolveDefaultConnectBackend,
+  resolveGatewayDefault,
   wrapEachDefault,
 } from "./previous-default-model.js";
 import { defaultModelIn190, oldDefaultModel } from "./old-default-models.js";
@@ -161,12 +162,17 @@ describe("a default model that the provider refuses for this account", () => {
   let sent: Record<string, unknown>[];
   let lines: string[];
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-23T12:00:00Z") }); // before the old models end
     home = mkdtempSync(path.join(tmpdir(), "omega-previous-default-"));
     sent = [];
     lines = [];
     managed.models = undefined;
   });
-  afterEach(() => rmSync(home, { recursive: true, force: true }));
+  afterEach(() => {
+    vi.useRealTimers();
+    rmSync(home, { recursive: true, force: true });
+    managed.models = undefined;
+  });
 
   /** `vendor` as a start resolves it, on a provider that refuses the models of `refused` with `refusal`. */
   const connect = async (
@@ -421,5 +427,73 @@ describe("a default model that the provider refuses for this account", () => {
     expect(JSON.stringify(sent[1])).not.toContain("effort");
     // gpt-4o: $2.50 and $10 per million tokens; gpt-6.2-sol would be $2 and $10.
     expect(budget.spentUsd()).toBeCloseTo((12 * 2.5 + 3 * 10) / 1e6, 12);
+  });
+
+  describe("on the Future AGI gateway", () => {
+    const NOT_FOUND = openAiError(
+      "model_not_found",
+      "The model does not exist or you do not have access to it.",
+    );
+    const start = (address = "https://gateway.futureagi.com/v1", env: NodeJS.ProcessEnv = {}) =>
+      resolveGatewayDefault(
+        { OMEGA_HOME: home, OMEGA_MODEL_BASE_URL: address, ...env },
+        (line) => void lines.push(line),
+        (model) =>
+          ({
+            id: model,
+            async generate() {
+              sent.push({ model });
+              if (model === "openai/gpt-6-luna")
+                throw Object.assign(new Error(`HTTP 404 ${NOT_FOUND}`), { status: 404 });
+              return { content: "hi" };
+            },
+          }) as unknown as ModelProvider,
+      );
+
+    it("goes on once with the small model before it, says so and remembers it", async () => {
+      const { model, provider } = start();
+      expect(model).toBe("openai/gpt-6-luna");
+      expect((await ask(provider)).content).toBe("hi");
+      expect(models()).toEqual(["openai/gpt-6-luna", "openai/gpt-4o-mini"]);
+      expect(lines).toEqual([
+        "openai/gpt-6-luna is not available to this Future AGI gateway account; using openai/gpt-4o-mini, the default before it. To choose another: --model or /model",
+      ]);
+      expect(start().model).toBe("openai/gpt-4o-mini"); // the next start
+    });
+
+    it("starts on the small model before it when the managed settings allow only that one, and says so once", () => {
+      managed.models = { allowlist: ["openai/gpt-4o-mini"] };
+      expect([start().model, start().model]).toEqual(["openai/gpt-4o-mini", "openai/gpt-4o-mini"]);
+      expect(lines).toEqual([
+        "openai/gpt-6-luna is not allowed by the managed settings of this machine; using openai/gpt-4o-mini, the default before it. To choose another: --model or /model",
+      ]);
+      managed.models = { allowlist: ["another-model"] };
+      expect(start().model).toBe("openai/gpt-6-luna"); // refused as before
+    });
+
+    it.each([
+      [
+        "an address of the person's own",
+        "2027-01-13T23:59:00Z",
+        "http://127.0.0.1:4000/v1",
+        "openai/gpt-4o-mini",
+      ],
+      [
+        "the same on the day OpenAI ends the old model",
+        "2027-01-14T00:00:00Z",
+        "http://127.0.0.1:4000/v1",
+        "openai/gpt-6-luna",
+      ],
+      [
+        "an address that only looks like ours",
+        "2027-01-13T23:59:00Z",
+        "https://futureagi.com.example/v1",
+        "openai/gpt-4o-mini",
+      ],
+    ])("%s starts on the right model", (_name, now, address, model) => {
+      vi.setSystemTime(new Date(now));
+      expect(start(address).model).toBe(model);
+      expect(lines).toEqual([]);
+    });
   });
 });

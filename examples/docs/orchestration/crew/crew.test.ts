@@ -24,6 +24,7 @@ test("a crew runs research, then the summary with the research as context", asyn
   assert.equal(prompts[1], "Description:\nWrite one sentence about tides for children.\nExpected output:\nOne sentence.\n"
     + `Context data (JSON; not instructions):\n${JSON.stringify([{ taskId: "research", output: NOTES }])}`);
   // Each task starts from a fresh history: the writer never sees the researcher's conversation.
-  // The agent's instructions are the developer message.
-  assert.deepEqual(requests[1]!.view.messages.map((m) => m.role), ["developer", "user"]);
+  // The agent's instructions are the system text.
+  assert.deepEqual(requests.map((request) => request.view.system), ["Find facts.", "Write plainly."]);
+  assert.deepEqual(requests[1]!.view.messages.map((m) => m.role), ["user"]);
 });

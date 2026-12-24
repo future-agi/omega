@@ -85,7 +85,7 @@ const resultPath = process.env.OMEGA_TB_RESULT_PATH ?? "/tmp/omega_tb_result.jso
 const progressPath = process.env.OMEGA_TB_PROGRESS_PATH ?? `${resultPath}.progress.json`;
 const providerKind = process.env.OMEGA_TB_PROVIDER; // unset ⇒ OpenAI-compatible
 const isAnthropic = providerKind === "anthropic";
-const model = process.env.OMEGA_TB_MODEL ?? (isAnthropic ? "claude-sonnet-4-6" : "gpt-4o-mini");
+const model = process.env.OMEGA_TB_MODEL ?? (isAnthropic ? "claude-sonnet-4-6" : "gpt-6-luna");
 const baseUrl = process.env.OMEGA_TB_BASE_URL ?? (isAnthropic ? undefined : "https://api.openai.com/v1");
 const apiKeyEnv = process.env.OMEGA_TB_API_KEY_ENV ?? (isAnthropic ? "ANTHROPIC_API_KEY" : "OPENAI_API_KEY");
 const vertexTokenFile = process.env.OMEGA_TB_VERTEX_TOKEN_FILE;

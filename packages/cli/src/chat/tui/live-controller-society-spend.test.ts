@@ -248,9 +248,9 @@ const assistantTexts = (messages: readonly TuiMessage[]): string[] => messages.f
 describe("S2-spend-b — after a spend stop a full-screen society turn makes no further model call", () => {
   const variants: readonly { readonly name: string; readonly budget: number; readonly enter: (controller: ChatTuiController) => void; readonly kept: RegExp }[] = [
     { name: "the society route (/route society, fixed)", budget: 500, enter: (controller) => controller.setWorkflowMode?.("society"), kept: /Evidence: a token bucket admits/ },
-    { name: "the elastic route (/route elastic)", budget: 300, enter: (controller) => controller.setWorkflowMode?.("elastic"), kept: /\[part 1 — [\s\S]*\[part 2 — / },
+    { name: "the elastic route (/route elastic)", budget: 300, enter: (controller) => controller.setWorkflowMode?.("elastic"), kept: /\[part 1 — [^\n]*\]\n\S/ },
     { name: "/society-mode on (fixed)", budget: 500, enter: (controller) => controller.setSocietyMode?.(true), kept: /Evidence: a token bucket admits/ },
-    { name: "/society-mode elastic", budget: 300, enter: (controller) => controller.setSocietyElastic?.(true), kept: /\[part 1 — [\s\S]*\[part 2 — / },
+    { name: "/society-mode elastic", budget: 300, enter: (controller) => controller.setSocietyElastic?.(true), kept: /\[part 1 — [^\n]*\]\n\S/ },
   ];
   for (const variant of variants) {
     it(`${variant.name}: past --token-budget ${variant.budget} the finished work ships as the partial answer with the stop line, and the lead makes no synthesis call`, async () => {

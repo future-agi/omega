@@ -14,7 +14,7 @@ export async function main(audio: Uint8Array, clock: () => number = Date.now) {
     latencySlo: { // (1)
       mouthToEarMs: 1500,
       perStageMs: { stt: 300, llm: 800, tts: 300 },
-      degradeModel: "openai:gpt-4o-mini"
+      degradeModel: "openai:gpt-6-luna"
     },
     clock, // (2)
     traceSink // (3)

@@ -3,7 +3,7 @@
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { main as session } from "./session.ts";
 
-export const RECORDED = [replyExchange("openai:gpt-4o-mini", { id: "01", text: "Order 88 ships tomorrow." })];
+export const RECORDED = [replyExchange("openai:gpt-6-luna", { id: "01", text: "Order 88 ships tomorrow." })];
 
 export async function main() {
   return withReplay({ exchanges: RECORDED }, session);

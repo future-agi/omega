@@ -8,7 +8,7 @@ export async function complete(prompt: string): Promise<string> {
   const extractor = {
     name: "Extractor",
     instructions: "Follow the rules in the prompt. Reply with one JSON object only.",
-    model: "openai:gpt-4o-mini"
+    model: "openai:gpt-6-luna"
   };
   const { content } = await runAgent(extractor, prompt); // (1)
   return typeof content === "string" ? content : "";
@@ -18,7 +18,7 @@ const text =
   "Patients in the placebo group received ZX-4410 twice daily, the steering board reported.";
 
 export async function main() {
-  const passes = createModelCascadePasses({ id: "gpt-4o-mini", complete }); // (2)
+  const passes = createModelCascadePasses({ id: "gpt-6-luna", complete }); // (2)
   const result = await extractMemoryCascade(text, { ontology: trials, passes });
 
   for (const e of result.entities) {

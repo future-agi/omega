@@ -174,7 +174,7 @@ import { agent, runAgent, type MemoryStore } from "@omega/core";
 const financeDesk = agent({
   name: "Finance desk",
   instructions: "Answer in one sentence, from memory.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   memory: { enabled: true, scopes: ["workspace", "session"], writeUserMessages: true } // (1)
 });
 
@@ -586,7 +586,7 @@ Leave `selectionCache` unset on this backend: it does not use a supplied cache t
 
 <details><summary>Source</summary>
 
-The store options are `packages/core/src/memory-vertex-vector-search.ts:100-137`. The write and read URLs, the prefix and the dimension are set in the constructor at `packages/core/src/memory-vertex-vector-search.ts:185-218`, and the control host is derived at `packages/core/src/memory-vertex-vector-search.ts:578-584`. `open` uses `transport` before `vertex` at `packages/core/src/memory-vertex-vector-search.ts:221-226`. The transport options and the order in which credentials are taken are `packages/core/src/memory-vertex-vector-search-client.ts:52-105`, and the variables are read at `packages/core/src/vertex-credentials.ts:3-36`. The ANN request is `packages/core/src/memory-vertex-vector-search.ts:524-544`, and `indexVectors` skips degraded vectors at `packages/core/src/memory-vertex-vector-search.ts:454-477`. The placeholder vector has `vectorDimensions` entries at `packages/core/src/memory-vertex-vector-search.ts:236-242`, and a vector datapoint's feature vector is the embedding at `packages/core/src/memory-vertex-vector-search.ts:463-467`. The constructor at `packages/core/src/memory-vertex-vector-search.ts:185-218` reads `embedder`, `embeddingWeight`, `graph`, `lexical`, `selector` and `tenancy`; the only other shared option the store uses is `writeGate`, which `put` applies through `createMemoryRecord` (`packages/core/src/memory-vertex-vector-search.ts:346`, `packages/memory/src/stores/memory.ts:9548-9556`).
+The store options are `packages/core/src/memory-vertex-vector-search.ts:100-137`. The write and read URLs, the prefix and the dimension are set in the constructor at `packages/core/src/memory-vertex-vector-search.ts:185-218`, and the control host is derived at `packages/core/src/memory-vertex-vector-search.ts:578-584`. `open` uses `transport` before `vertex` at `packages/core/src/memory-vertex-vector-search.ts:221-226`. The transport options and the order in which credentials are taken are `packages/core/src/memory-vertex-vector-search-client.ts:52-105`, and the variables are read at `packages/core/src/vertex-credentials.ts:3-36`. The ANN request is `packages/core/src/memory-vertex-vector-search.ts:524-544`, and `indexVectors` skips degraded vectors at `packages/core/src/memory-vertex-vector-search.ts:454-477`. The placeholder vector has `vectorDimensions` entries at `packages/core/src/memory-vertex-vector-search.ts:236-242`, and a vector datapoint's feature vector is the embedding at `packages/core/src/memory-vertex-vector-search.ts:463-467`. The constructor at `packages/core/src/memory-vertex-vector-search.ts:185-218` reads `embedder`, `embeddingWeight`, `graph`, `lexical`, `selector` and `tenancy`; the only other shared option the store uses is `writeGate`, which `put` applies through `createMemoryRecord` (`packages/core/src/memory-vertex-vector-search.ts:346`, `packages/memory/src/stores/memory.ts:9551-9559`).
 
 </details>
 

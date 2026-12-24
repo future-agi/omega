@@ -41,6 +41,16 @@
  * merged and is named as a failed path: the copy is removed after the merge, so that path would point nowhere (a
  * virtual environment or a build cache made in a copy, for example).
  *
+ * What a copy holds when it is read does not go away without a word. When a path comes or goes while its copy is read (a
+ * tool still renaming its output or cleaning up its temporary files), the copy is read again: a file with a new name is
+ * merged under it, one that was removed is not there, and the rest is merged. When paths still come and go after the
+ * last reading, the copy is looked at once more after the merge, and what is new is named as a failed path. Once a
+ * reading has found every path in its place, what a process still writes to the copy is not looked for. A
+ * path that could not be brought in is saved as a conflict's version is (`savedPath`). A copy that holds work which was
+ * neither merged nor saved (it could not be read, its member was still writing, or a file was renamed after the last
+ * reading) is not removed: its merge record names it (`keptCopy`). In a git repository it is still a worktree of it,
+ * which `git worktree remove --force <path>` removes.
+ *
  * Saved versions of conflicted paths are under `<conflictsDirectory>/wave-<waveIndex>/<subtask>/<path>`, with the
  * wave's index from 0 as in every record. Core never removes that folder: the host removes it once it has read it.
  * It is made under `parentDirectory`, by default the operating system's temporary directory, which a reboot or the
@@ -121,6 +131,7 @@ export interface SocietyWorkDirectoryMergeFailure {
   /** Why it could not be brought in. */ readonly reason: string;
   /** Set for an entry of a name that is never merged (`skipNames`), such as `node_modules`; it does not keep the run from `completed`. */ readonly neverMerged?: true;
   /** Set on the run's result when the path holds exactly this member's version at the end of the run after all, so nothing is missing. Another later change to the path does not set it. */ readonly arrivedLater?: true;
+  /** Where the member's version was saved, under the run's `conflictsDirectory`. Absent when there was none to save. */ readonly savedPath?: string;
 }
 
 /** What one member's copy brought into the work directory after its wave. */
@@ -139,6 +150,8 @@ export interface SocietyWorkDirectoryMerge {
   readonly failed?: readonly SocietyWorkDirectoryMergeFailure[];
   /** Why this copy was not merged at all. Absent when it was. */
   readonly notMerged?: string;
+  /** The copy, kept because it holds work that is nowhere else; the host removes it once it has read it. Else absent. */
+  readonly keptCopy?: string;
   /**
    * The commits the member made in its copy, a git worktree (newest first, at most 100): they are not carried over;
    * only the copy's file changes are merged. Absent when it made none or the work directory is not a repository.
@@ -495,20 +508,22 @@ function sameEntry(left: SocietyWorkDirectorySnapshotEntry | undefined, right: S
 /**
  * Walks `root` without following symbolic links, leaving out `ignoreNames` and listing `skipNames` as skipped. With
  * `limits`, stops with an error once the regular files pass either limit, before any is read; then hashes them.
- * `sizes` has the bytes read of each file.
+ * `sizes` has the bytes read of each file, and `gone` each path that was listed and then not there.
  */
 async function walk(
   root: string,
   names: Pick<ResolvedSocietyMemberWorkDirectoryOptions, "skipNames" | "ignoreNames">,
   limits?: { readonly maxBytes: number; readonly maxFiles: number },
-): Promise<{ readonly entries: Map<string, SocietyWorkDirectorySnapshotEntry>; readonly skipped: string[]; readonly sizes: Map<string, number> }> {
+): Promise<{ readonly entries: Map<string, SocietyWorkDirectorySnapshotEntry>; readonly skipped: string[]; readonly sizes: Map<string, number>; readonly gone: string[] }> {
   const entries = new Map<string, SocietyWorkDirectorySnapshotEntry>();
   const skipped: string[] = [];
   let files = 0;
   let bytes = 0;
+  const gone: string[] = [];
   const visit = async (directory: string, prefix: string): Promise<void> => {
-    const listing = (await readdir(directory)).sort();
-    for (const name of listing) {
+    const listing = prefix.length === 0 ? await readdir(directory) : await unlessGone(readdir(directory));
+    if (listing === undefined) gone.push(prefix);
+    for (const name of (listing ?? []).sort()) {
       const relative = prefix.length === 0 ? name : `${prefix}/${name}`;
       if (names.ignoreNames.has(name)) continue;
       if (names.skipNames.has(name)) {
@@ -516,9 +531,12 @@ async function walk(
         continue;
       }
       const path = join(directory, name);
-      const info = await lstat(path);
-      if (info.isSymbolicLink()) {
-        entries.set(relative, { kind: "symlink", target: await readlink(path) });
+      const info = await lstatIfPresent(path);
+      const target = info?.isSymbolicLink() === true ? await unlessGone(readlink(path)) : undefined;
+      if (info === undefined || (info.isSymbolicLink() && target === undefined)) {
+        gone.push(relative); // It was there when its directory was listed, and is not now: not there.
+      } else if (target !== undefined) {
+        entries.set(relative, { kind: "symlink", target });
       } else if (info.isDirectory()) {
         entries.set(relative, { kind: "directory" });
         await visit(path, relative);
@@ -536,7 +554,7 @@ async function walk(
     }
   };
   await visit(root, "");
-  return { entries, skipped, sizes: await hashWalkedFiles(root, entries) };
+  return { entries, skipped, sizes: await hashWalkedFiles(root, entries, gone), gone };
 }
 
 /**
@@ -615,7 +633,7 @@ export async function removeSocietyWorkDirectoryCopy(copy: SocietyWorkDirectoryC
     // A read-only folder a member made keeps what is in it until it can be written again.
     await remove().catch(() => makeFoldersWritable(copy.path).then(remove));
   } catch {
-    // A copy left on disk loses no work: its changes were merged or recorded first.
+    // A copy left on disk loses no work: its changes were merged or saved first.
   }
   if (copy.worktree !== undefined) await runGit(copy.worktree.repository, ["worktree", "prune"]).then(ignore, ignore);
 }
@@ -1040,6 +1058,10 @@ export async function mergeSocietyWorkDirectoryCopies(input: {
   const commits = new Map<number, string[]>();
   const needles = new Map<number, string[]>();
   const conflicts: SocietyWorkDirectoryConflict[] = [];
+  /** The members whose copy holds work that is neither merged nor saved: the caller leaves these copies where they are. */
+  const keep = new Set<number>();
+  /** By member, the paths of its copy that went away while the copy was read or brought in. */
+  const wentAway = new Map<number, string[]>();
   const push = <T>(map: Map<number, T[]>, member: number, value: T): void => {
     const list = map.get(member) ?? [];
     list.push(value);
@@ -1048,20 +1070,23 @@ export async function mergeSocietyWorkDirectoryCopies(input: {
   for (const [member, copy] of copies.entries()) {
     if (copy.notMerged !== undefined) {
       notMerged.set(member, copy.notMerged);
+      if (await copyHoldsWork(copy.copy, snapshot, options)) keep.add(member);
       continue;
     }
     const readStartedAt = clock();
     let after: Map<string, SocietyWorkDirectorySnapshotEntry>;
     let sizes: Map<string, number>;
     try {
-      const walked = await walk(copy.copy.path, options);
+      const walked = await readCopy(copy.copy.path, options);
       if (copy.expected !== undefined && !sameWalk(walked, copy.expected)) {
         notMerged.set(member, "its copy changed after its changes were shown, so nothing from it was merged");
+        keep.add(member);
         spend(member, readStartedAt);
         continue;
       }
       after = walked.entries;
       sizes = walked.sizes;
+      for (const relative of walked.gone) push(wentAway, member, relative);
       // A skip-named entry the member made itself (not the link or the worktree .git it was given) is never merged.
       for (const relative of walked.skipped) {
         const given = copy.copy.given.get(relative);
@@ -1075,6 +1100,7 @@ export async function mergeSocietyWorkDirectoryCopies(input: {
       needles.set(member, await copyPathNeedles(copy.copy.path));
     } catch (error) {
       notMerged.set(member, `its copy could not be read, so nothing from it was merged: ${errorMessage(error)}`);
+      if ((await lstatIfPresent(copy.copy.path).catch(() => true)) !== undefined) keep.add(member);
       spend(member, readStartedAt);
       continue;
     }
@@ -1122,6 +1148,33 @@ export async function mergeSocietyWorkDirectoryCopies(input: {
     if (!changes.every((change) => sameEntry(change.after, changes[0]!.after))) hold(path, changes, false);
     else toApply.push(path);
   }
+  let conflictsDirectory = input.conflictsDirectory;
+  /** The folder of the saved versions, made when it is first needed. Without one the records name the members' copies. */
+  const versionsFolder = async (): Promise<string | undefined> => conflictsDirectory
+    ??= await mkdtemp(join(options.parentDirectory, "omega-society-conflicts-")).catch(() => undefined);
+  /** Whether the file a member's copy held at `path` is not there any more; the copy is then looked at once more. */
+  const isGone = async (member: number, path: string): Promise<boolean> => {
+    if ((await lstatIfPresent(under(copies[member]!.copy.path, path)).catch(() => true)) !== undefined) return false;
+    push(wentAway, member, path);
+    return true;
+  };
+  /** Saves the version of `path` a member's copy holds; when that fails, the copy itself is kept. */
+  const save = async (change: MemberChange, path: string): Promise<string | undefined> => {
+    const { member, after } = change;
+    if (dryRun || after === undefined || after.kind === "directory") return undefined;
+    if (after.kind === "file" && await isGone(member, path)) return undefined;
+    const { subtaskId, copy } = copies[member]!;
+    const folder = await versionsFolder();
+    const saved = folder !== undefined ? await saveVersion(folder, waveIndex, subtaskId, copy.path, path, change) : undefined;
+    if (saved === undefined) keep.add(member);
+    return saved;
+  };
+  const fail = async (changes: readonly MemberChange[], path: string, reason: string): Promise<void> => {
+    for (const change of changes) {
+      const savedPath = await save(change, path);
+      push(failed, change.member, setLeftOutVersion({ path, reason, ...(savedPath !== undefined ? { savedPath } : {}) }, change.after));
+    }
+  };
   for (const path of toApply) {
     const changes = byPath.get(path)!;
     const first = changes[0]!;
@@ -1148,34 +1201,25 @@ export async function mergeSocietyWorkDirectoryCopies(input: {
       const copy = copies[first.member]!.copy.path;
       if (first.after?.kind === "file") source = await openListedFile(under(copy, path), first.size);
       if (await holdsCopyPath(first, source, needles.get(first.member) ?? [copy])) {
-        for (const change of changes) {
-          push(failed, change.member, setLeftOutVersion({
-            path,
-            reason: `it holds the path of the member's copy (${copy}), which is removed after the merge, so it was not brought in`,
-          }, change.after));
-        }
+        await fail(changes, path, `it holds the path of the member's copy (${copy}), which is removed after the merge, so it was not brought in`);
         continue;
       }
       if (dryRun) await refuseUnwritable(root, path, snapshot.entries.get(path), first.after);
       else await applyChange(root, path, first, source, snapshot.entries.get(path));
       for (const change of changes) push(merged, change.member, { path, change: change.change });
     } catch (error) {
-      for (const change of changes) push(failed, change.member, setLeftOutVersion({ path, reason: systemReason(error) }, change.after));
+      // A new file that went away since it was read is not there: nothing failed. What became of it is looked for below.
+      if (first.after?.kind === "file" && source === undefined && first.change === "added" && changes.length === 1
+        && await isGone(first.member, path)) continue;
+      await fail(changes, path, systemReason(error));
     } finally {
       await source?.close();
       spend(first.member, applyStartedAt);
     }
   }
 
-  let conflictsDirectory = input.conflictsDirectory;
   for (const conflict of held.sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0))) {
-    if (conflictsDirectory === undefined && !dryRun) {
-      try {
-        conflictsDirectory = await mkdtemp(join(options.parentDirectory, "omega-society-conflicts-"));
-      } catch {
-        // Without a directory the members' versions are not saved; the conflict still names each one.
-      }
-    }
+    if (!dryRun) await versionsFolder();
     const members: SocietyWorkDirectoryConflictMember[] = [];
     for (const change of conflict.changes) {
       const copy = copies[change.member]!;
@@ -1184,9 +1228,7 @@ export async function mergeSocietyWorkDirectoryCopies(input: {
         ? after.sha256
         : after?.kind === "symlink" ? createHash("sha256").update(after.target).digest("hex") : undefined;
       const saveStartedAt = clock();
-      const savedPath = conflictsDirectory !== undefined && !dryRun
-        ? await saveVersion(conflictsDirectory, waveIndex, copy.subtaskId, copy.copy.path, conflict.path, change)
-        : undefined;
+      const savedPath = await save(change, conflict.path);
       spend(change.member, saveStartedAt);
       members.push({
         memberId: copy.memberId,
@@ -1206,6 +1248,32 @@ export async function mergeSocietyWorkDirectoryCopies(input: {
     });
   }
 
+  // A file that went away may have been renamed: its new path is in no reading yet. What such a copy holds that was not
+  // read is left out by name, and the copy is kept.
+  if (!dryRun) for (const [member, paths] of wentAway) {
+    const lookStartedAt = clock();
+    const named = new Set([...(failed.get(member) ?? []).map((failure) => failure.path), ...(conflicted.get(member) ?? [])]);
+    const leaveOut = (path: string, reason: string, entry?: SocietyWorkDirectorySnapshotEntry): void => {
+      keep.add(member);
+      if (named.has(path)) return;
+      named.add(path);
+      const failure = { path, reason };
+      push(failed, member, entry !== undefined ? setLeftOutVersion(failure, entry) : failure);
+    };
+    try {
+      const { entries, gone } = await readCopy(copies[member]!.copy.path, options);
+      for (const [path, entry] of entries) {
+        const change = byPath.get(path)?.find((candidate) => candidate.member === member);
+        if (sameEntry(entry, change !== undefined ? change.after : snapshot.entries.get(path))) continue;
+        leaveOut(path, "it was written after the member's copy was read, so it was not brought in", entry);
+      }
+      for (const path of gone) leaveOut(path, "it came or went each time the member's copy was read, so it was not brought in");
+    } catch (error) {
+      for (const path of paths) leaveOut(path, `it went away while the member's copy was read, and the copy could not be read again: ${systemReason(error)}`);
+    }
+    spend(member, lookStartedAt);
+  }
+
   const byPathOrder = (left: { readonly path: string }, right: { readonly path: string }): number =>
     left.path < right.path ? -1 : left.path > right.path ? 1 : 0;
   const merges = copies.map((copy, member): SocietyWorkDirectoryMerge => {
@@ -1222,6 +1290,7 @@ export async function mergeSocietyWorkDirectoryCopies(input: {
       conflicted: (conflicted.get(member) ?? []).sort(),
       ...(memberFailed !== undefined ? { failed: memberFailed.sort(byPathOrder) } : {}),
       ...(reason !== undefined ? { notMerged: reason } : {}),
+      ...(keep.has(member) ? { keptCopy: copy.copy.path } : {}),
       ...(memberCommitList !== undefined ? { commits: memberCommitList } : {}),
       ...(memberRefChanges !== undefined ? { refs: memberRefChanges } : {}),
       ...(copy.copy.copyBytes !== undefined ? { copyBytes: copy.copy.copyBytes } : {}),
@@ -1328,12 +1397,13 @@ async function fillSocietyWorkDirectoryCopy(snapshot: SocietyWorkDirectorySnapsh
  * Sets the sha256 of every regular file `walk` listed under `root`, up to `FILE_WORK_CONCURRENCY` at once. Each key
  * is set again in place, so the entries keep the walk's order; none is left unhashed when this returns.
  *
- * @returns The bytes read of each file, by its key.
+ * @returns The bytes read of each file, by its key. A file that is gone is taken out of `entries` and added to `gone`.
  * @throws Error - When a file cannot be read; only once none is still being read.
  */
 async function hashWalkedFiles(
   root: string,
   entries: Map<string, SocietyWorkDirectorySnapshotEntry>,
+  gone: string[],
 ): Promise<Map<string, number>> {
   const sizes = new Map<string, number>();
   const files: (readonly [string, number])[] = [];
@@ -1341,9 +1411,78 @@ async function hashWalkedFiles(
     if (entry.kind === "file") files.push([relative, entry.mode]);
   }
   await forEachBounded(files, FILE_WORK_CONCURRENCY, async ([relative, mode]) => {
-    const { sha256, size } = await readFileHash(under(root, relative));
-    entries.set(relative, { kind: "file", sha256, mode });
-    sizes.set(relative, size);
+    const path = under(root, relative);
+    const read = await readFileHash(path).catch(async (error: unknown) => {
+      if ((await lstatIfPresent(path)) === undefined) return undefined;
+      throw error;
+    });
+    if (read !== undefined) {
+      entries.set(relative, { kind: "file", sha256: read.sha256, mode });
+      sizes.set(relative, read.size);
+    } else if (entries.delete(relative)) gone.push(relative);
   });
+  // Something went away while it was read: a directory that went with it is not there either, nor is what it held (in
+  // the walk's order a directory comes right before that).
+  let without: string | undefined;
+  if (gone.length > 0) for (const [relative, entry] of entries) {
+    if (without !== undefined && relative.startsWith(without)) entries.delete(relative);
+    else if (entry.kind === "directory" && (await lstatIfPresent(under(root, relative))) === undefined) {
+      entries.delete(relative);
+      without = `${relative}/`;
+    }
+  }
   return sizes;
+}
+
+/** What `read` gives, or undefined when what it reads is gone (`lstatIfPresent`'s rule). */
+async function unlessGone<T>(read: Promise<T>): Promise<T | undefined> {
+  try {
+    return await read;
+  } catch (error) {
+    if (errorCode(error) === "ENOENT" || errorCode(error) === "ENOTDIR") return undefined;
+    throw error;
+  }
+}
+
+/** How often a copy is read, at most, until a reading finds everything it listed, and nothing else is there after it. */
+const COPY_READINGS = 3;
+/**
+ * Reads a member's copy; again when a path came or went meanwhile: a renamed file is then at its new path, which may
+ * be in a directory that was listed before. `gone` is what the last reading missed.
+ */
+async function readCopy(root: string, options: ResolvedSocietyMemberWorkDirectoryOptions): ReturnType<typeof walk> {
+  for (let reading = 1; ; reading++) {
+    const read = await walk(root, options);
+    const gone = read.gone.length > 0 ? read.gone : await cameOrWent(root, read.entries, options);
+    if (gone.length === 0 || reading >= COPY_READINGS) return { ...read, gone };
+  }
+}
+
+/** The paths that are under `root` and not in `entries`, or the other way round, by their names alone. */
+async function cameOrWent(root: string, entries: ReadonlyMap<string, SocietyWorkDirectorySnapshotEntry>,
+  names: Pick<ResolvedSocietyMemberWorkDirectoryOptions, "skipNames" | "ignoreNames">): Promise<string[]> {
+  const came: string[] = [];
+  const left = new Set(entries.keys());
+  const visit = async (directory: string, prefix: string): Promise<void> => {
+    for (const item of (await unlessGone(readdir(directory, { withFileTypes: true }))) ?? []) {
+      if (names.ignoreNames.has(item.name) || names.skipNames.has(item.name)) continue;
+      if (!item.isFile() && !item.isDirectory() && !item.isSymbolicLink()) continue; // `walk` leaves these out too.
+      const relative = prefix.length === 0 ? item.name : `${prefix}/${item.name}`;
+      if (!left.delete(relative)) came.push(relative);
+      if (item.isDirectory()) await visit(join(directory, item.name), relative);
+    }
+  };
+  await visit(root, "");
+  return [...came, ...left];
+}
+
+/** Whether a copy that is not merged holds anything the snapshot does not, or cannot be read to tell. */
+async function copyHoldsWork(copy: SocietyWorkDirectoryCopy, snapshot: SocietyWorkDirectorySnapshot,
+  options: ResolvedSocietyMemberWorkDirectoryOptions): Promise<boolean> {
+  try {
+    const { entries, gone } = await readCopy(copy.path, options);
+    return gone.length > 0 || [...entries].some(([relative, entry]) => !sameEntry(snapshot.entries.get(relative), entry));
+  } catch {
+    return (await lstatIfPresent(copy.path).catch(() => true)) !== undefined;
+  }
 }

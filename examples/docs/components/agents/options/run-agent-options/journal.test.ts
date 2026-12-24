@@ -14,7 +14,7 @@ test("the card is charged once: the retry replays the journaled result", async (
   const exchanges = [charge("01"), vendorError, charge("03"), answer("Charged 20 dollars.", "04")];
   const { result } = await withReplay({ exchanges }, main);
 
-  assert.match(String(result.firstTry), /^Error: Model provider openai:gpt-4o-mini failed: 400 /);
+  assert.match(String(result.firstTry), /^Error: Model provider openai:gpt-6-luna failed: 400 /);
   assert.equal(result.retry.content, "Charged 20 dollars.");
   assert.equal(result.charges, 1);
   assert.equal(result.retry.toolResults[0]!.metadata?.replayed, true);

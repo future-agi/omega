@@ -70,6 +70,14 @@ export function modelCallPricing(
 
 export interface ModelCallMeterOptions {
   readonly getContext: () => ModelCallContext;
+  /**
+   * Asks for a call's place in the session's budgets, before `beforeCall`: at once, or a promise while there is no room.
+   * It may throw to refuse the call. The function it gives is run once the finished call has been counted.
+   */
+  readonly admitCall?: (
+    request: ModelRequest,
+    pricing: ModelCallPricing,
+  ) => (() => void) | Promise<() => void> | undefined;
   /** Runs before each physical call is sent; it may throw to refuse the call. */
   readonly beforeCall?: (pricing: ModelCallPricing) => void;
   /** Told each finished call. `call` is undefined when an answered call reported no usage. */
@@ -93,6 +101,9 @@ export interface ModelCallMeter {
 export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallMeter {
   const metered = new WeakSet<ModelProvider>();
 
+  const admit = (leaf: ModelProvider, request: ModelRequest) =>
+    options.admitCall?.(request, modelCallPricing(leaf, options.getContext(), request));
+
   const openCall = (leaf: ModelProvider, request: ModelRequest) => {
     const context = options.getContext();
     const pricing = modelCallPricing(leaf, context, request);
@@ -114,7 +125,7 @@ export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallM
         }
         const own = withCallTotal({ ...usage });
         billing.attach(own);
-        markCallUsage(own, { ...asked, ...servedTier(response) });
+        markCallUsage(own, { ...asked, ...servedTier(response), ...charged(response) });
         const call: ModelCallRecord = {
           usage: own,
           completed,
@@ -152,14 +163,20 @@ export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallM
       ...(leaf.countTokens !== undefined ? { countTokens: leaf.countTokens.bind(leaf) } : {}),
       [OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]: (map) => wrapLeaf(map(leaf)),
       async generate(request: ModelRequest): Promise<ModelResponse> {
-        const call = openCall(leaf, request);
+        const admission = admit(leaf, request);
+        const leave = admission instanceof Promise ? await admission : admission;
         try {
-          const response = await call.run(() => leaf.generate(request));
-          call.finish(tokensReported(response.usage), true, response);
-          return response;
-        } catch (error) {
-          call.finish(tokensReported(errorUsage(error, request)), false);
-          throw error;
+          const call = openCall(leaf, request);
+          try {
+            const response = await call.run(() => leaf.generate(request));
+            call.finish(tokensReported(response.usage), true, response);
+            return response;
+          } catch (error) {
+            call.finish(tokensReported(errorUsage(error, request)), false);
+            throw error;
+          }
+        } finally {
+          leave?.();
         }
       },
     };
@@ -169,24 +186,32 @@ export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallM
       (wrapped as { stream?: ModelProvider["stream"] }).stream = async function* (
         request: ModelRequest,
       ): AsyncIterable<ModelStreamEvent> {
-        const call = openCall(leaf, request);
-        const reading = createStreamUsageReading();
-        let completed = false;
+        const admission = admit(leaf, request);
+        const leave = admission instanceof Promise ? await admission : admission;
         try {
-          for await (const event of readWithin(call.run, () => innerStream(request))) {
-            reading.accept(event);
-            // Counted before the event is passed on, so a cap it reaches stops the next call.
-            if (event.kind === "model.stream.completed")
-              call.finish(reading.usage(), true, event.response);
-            yield event;
+          const call = openCall(leaf, request);
+          const reading = createStreamUsageReading();
+          let completed = false;
+          try {
+            for await (const event of readWithin(call.run, () => innerStream(request))) {
+              reading.accept(event);
+              // Counted before the event is passed on, so a cap it reaches stops the next call.
+              if (event.kind === "model.stream.completed") {
+                call.finish(reading.usage(), true, event.response);
+                leave?.();
+              }
+              yield event;
+            }
+            completed = true;
+          } catch (error) {
+            call.finish(tokensReported(errorUsage(error, request)) ?? reading.usage(), false);
+            throw error;
+          } finally {
+            // The reader stopped early (an interrupt), or the stream ended with no completed event.
+            call.finish(reading.usage(), completed);
           }
-          completed = true;
-        } catch (error) {
-          call.finish(tokensReported(errorUsage(error, request)) ?? reading.usage(), false);
-          throw error;
         } finally {
-          // The reader stopped early (an interrupt), or the stream ended with no completed event.
-          call.finish(reading.usage(), completed);
+          leave?.();
         }
       };
     }
@@ -242,6 +267,18 @@ function servedModel(response: unknown): { readonly servedModel?: string } {
 function servedTier(response: unknown): ModelCallTerms {
   const serviceTier = modelResponseServiceTier({ raw: field(response, "raw") });
   return serviceTier === undefined ? {} : { serviceTier };
+}
+
+/** What the vendor charged for the call. With the person's own provider key that is a fee only, so it is no price of the call. */
+function charged(response: unknown): ModelCallTerms {
+  const usage = field(response, "usage");
+  const cost = field(usage, "providerReportedCost");
+  return typeof cost === "number" &&
+    Number.isFinite(cost) &&
+    cost >= 0 &&
+    field(usage, "providerReportedByok") !== true
+    ? { chargedUsd: cost }
+    : {};
 }
 
 /** `value`'s usage when it counts tokens. A reading with a price or a total alone cannot be metered. */

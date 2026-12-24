@@ -31,7 +31,7 @@ refunds issued: INV-2002
 
 ```bash
 export OPENAI_API_KEY=...
-omega hub run support-org --live openai:gpt-4o-mini
+omega hub run support-org --live openai:gpt-6-luna
 ```
 
 Your model plays all three agents. A live run takes its own path; the cap is thirty model calls, billed to your account.

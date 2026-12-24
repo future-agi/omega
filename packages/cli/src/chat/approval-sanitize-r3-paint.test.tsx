@@ -181,11 +181,15 @@ async function cardRequest(id: string, card: Card) {
     : card === "COMMAND" ? "TERMEXEC" : "MCPARGS";
   return produce(id, producerInput(producer, "fixture" + cp(0xfeff)));
 }
-// COVERAGE-005. Every grant the real producer offers is tested; edit cards deliberately
-// do not offer a durable always grant. Once, session and always all have generous-size controls.
+// COVERAGE-005. Every grant the real producer offers is tested; edit cards deliberately do not offer a
+// durable always grant, and a command with hidden characters offers once or deny only, because it is asked
+// about every time. Once, session and always all have generous-size controls.
 for (const card of cardTypes) {
   const grants: readonly TuiApprovalDecision[] = card === "EDIT" || card === "NEW"
-    ? ["once", "session"] : ["once", "session", "always"];
+    ? ["once", "session"] : card === "COMMAND" ? ["once"] : ["once", "session", "always"];
+  it(`AS3-C005-OFFERED-${card}`, async () => {
+    expect((await cardRequest(`AS3-C005-OFFERED-${card}`, card)).allowedDecisions).toEqual(["deny", ...grants]);
+  });
   for (const grant of grants) for (const [columns, rows] of [[10, 8], [20, 6], [120, 3],
     [10, 9], [10, 10], [10, 11], [10, 12], [120, 40]] as const) {
     const id = `AS3-C005-${card}-${grant}-C${columns}-R${rows}`;

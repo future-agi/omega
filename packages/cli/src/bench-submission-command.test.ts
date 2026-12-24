@@ -325,6 +325,15 @@ describe("bench submission CLI commands", () => {
       expect(JSON.parse(writes.join("")).execution.status).toMatch(/failed|blocked/);
       process.exitCode = undefined;
 
+      // 3b. the receipt has a command's text whole when its bytes arrive one at a time.
+      const bytes = Buffer.from("Zürich 咖啡 🏢").toString("hex");
+      brokenPlan.commands[0].command = [process.execPath, "-e", `const bytes=Buffer.from("${bytes}","hex");let i=0;const timer=setInterval(()=>{if(i===bytes.length)return clearInterval(timer);const piece=bytes.subarray(i,++i);process.stdout.write(piece);process.stderr.write(piece)},5);`];
+      await writeFile(brokenPath, JSON.stringify(brokenPlan));
+      writes.length = 0;
+      await benchSubmissionTransportExecuteCommand(["--plan", brokenPath, "--execute", "--json"]);
+      expect(JSON.parse(writes.join("")).execution.commandResults[0]).toMatchObject({ stdout: "Zürich 咖啡 🏢", stderr: "Zürich 咖啡 🏢" });
+      process.exitCode = undefined;
+
       // 4. unknown plan file shape is refused.
       await writeFile(path.join(tmp, "junk.json"), JSON.stringify({ not: "a plan" }));
       await expect(benchSubmissionTransportExecuteCommand(["--plan", path.join(tmp, "junk.json")])).rejects.toThrow();

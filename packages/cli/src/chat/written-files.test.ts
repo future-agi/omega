@@ -12,7 +12,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chatCommand } from "../chat-command.js";
 import { createLiveTuiController } from "./tui/live-controller.js";
 import type { ChatTuiController, TuiEventHandlers } from "./tui/types.js";
-import { changedNothing, writtenFilesFromToolResults } from "./written-files.js";
+import { changedNothing } from "./verify-tree.js";
+import { writtenFilesFromToolResults } from "./written-files.js";
 
 const LONG = "a line of the file as it was before\n".repeat(200);
 
@@ -255,6 +256,23 @@ describe("the files a turn reports as written", () => {
     60_000,
   );
 
+  it("are not in the turn's record or in /verify status when every file call failed", async () => {
+    const out: string[] = [];
+    await chatCommand(["--model", "fixture", "--no-learning", "--dangerously-allow-all-tools"], {
+      stdin: (async function* () {
+        yield* ["change the files", "/trajectdb recent", "/verify status"];
+      })(),
+      provider: new FileCallsProvider(),
+      stdout: { write: (value: string) => out.push(value) > 0 },
+      workspace: root,
+      memory: new InMemoryMemoryStore(),
+      sessionStore: new InMemoryDurableRunStore(),
+    });
+    await untouched();
+    expect(out.join("")).toMatch(/\[completed\|skipped\].*files=0/u);
+    expect(out.join("")).toMatch(/last check\s+: none yet/u);
+  }, 60_000);
+
   const result = (name: string, content: object, ok = true) =>
     ({ id: "r", name, ok, content }) as unknown as ToolResult;
   const command = (line: string, end: object) =>
@@ -303,6 +321,16 @@ describe("the files a turn reports as written", () => {
     const verification = { status: "mismatch" };
     expect(changedNothing(result("edit_file", { ok: false, path: "a", verification }))).toBe(false);
     expect(changedNothing(command("echo x > a", { exitCode: 1 }))).toBe(false);
+    const patch = { ok: false, rolledBack: false, error: "x" };
+    expect(changedNothing(result("edit_file", { ...patch, committed: ["a"] }))).toBe(false);
+    expect(
+      changedNothing(
+        result("edit_file", { ...patch, committed: [], failedWriteMayHaveChanged: true }),
+      ),
+    ).toBe(false);
+    expect(changedNothing(result("edit_file", { ...patch, committed: [], rolledBack: true }))).toBe(
+      true,
+    );
     expect(changedNothing(result("file_write", { path: "a", bytes: 1, unchanged: true }))).toBe(
       true,
     );

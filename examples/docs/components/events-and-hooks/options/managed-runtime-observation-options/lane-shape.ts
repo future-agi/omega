@@ -13,7 +13,7 @@ type LaneOptions = Omit<ManagedRuntimeObservationOptions, "sink">;
 async function drive(ctx: ManagedTaskExecutionContext, options: LaneOptions) {
   const observed: ManagedRuntimeObservation[] = [];
   const executor = createAgentLoopExecutor({
-    provider: createProviderFromModel("openai:gpt-4o-mini"),
+    provider: createProviderFromModel("openai:gpt-6-luna"),
     buildTools: () => [],
     observations: { sink: { record: (o) => observed.push(o) }, ...options }
   });

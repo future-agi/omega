@@ -1,4 +1,4 @@
-import { runAsSessionSpend } from "./turn-cost.js";
+import { childCostFromNow, runAsSessionSpend } from "./turn-cost.js";
 import { emptyTurnOutcomes } from "./turn-outcomes.js";
 import { randomUUID } from "node:crypto"; import { fencedJsonString } from "@omega/memory";
 import { ownField } from "../own-fields.js";
@@ -298,10 +298,12 @@ export interface ChatSlashCompositionInput {
   readonly preactionDeny: boolean;
   readonly editUndoStack: ChatEditDelta[];
   readonly editRedoStack: ChatEditDelta[];
-  /** Monotonic cursor for bounded edit history; falls back to the array length for line-mode callers. */
-  readonly getEditStackSize?: () => number;
-  /** Reset the monotonic cursor when the owning TUI clears bounded edit history. */
+  /**
+   * Reset the monotonic cursor when the owning TUI clears bounded edit history.
+   */
   readonly onClearEditUndoStack?: () => void;
+  /** Called once a new chat (`/new`, `/clear context`) has replaced the live one, with both session ids; they are equal when the id was kept. */
+  readonly onNewChat?: (previousSessionId: string, sessionId: string) => void;
   readonly rewindCheckpoints?: RewindCheckpointStore;
   /** Called after `/rewind` rewinds turns or restores files so TUI-local edit undo stacks stay in sync (SC-001). */
   readonly onRewind?: (event: { readonly remainingTurns: number; readonly removedTurns: number; readonly filesRestored: boolean }) => void;
@@ -735,7 +737,7 @@ export function createChatSlashComposition(
     // `new-chat-reset-target.ts` holds that invariant: it only ever empties a record that already
     // has no turns, and otherwise starts a new session. See OMEGA-QA-044 — rebinding to the startup
     // record here used to wipe the PARENT after `/fork`, because the parent IS the startup record.
-    const startup = { sessionId: input.sessionId, recordId: input.sessionRecord.id };
+    const startup = { sessionId: input.sessionId, recordId: input.sessionRecord.id }; const previousSessionId = liveSessionId();
     const target = await resolveNewChatResetTarget({
       store: input.sessionStore,
       agent: input.getAgent().spec,
@@ -746,10 +748,10 @@ export function createChatSlashComposition(
       ...(carryBrief !== undefined ? { carryBrief } : {})
     });
     if (target.kind === "in-memory-only") {
-      return target;
+      input.onNewChat?.(previousSessionId, previousSessionId); return target;
     }
     // Switch BEFORE persisting so the alias redirect cannot land the emptied history anywhere else.
-    switchLiveChatSession(input.sessionStore, { sessionId: target.sessionId, recordId: target.recordId });
+    switchLiveChatSession(input.sessionStore, { sessionId: target.sessionId, recordId: target.recordId }); input.onNewChat?.(previousSessionId, target.sessionId);
     if (target.kind === "carried") {
       input.history.push({ role: "user", content: target.brief, metadata: { omegaSyntheticTurn: "new-carry" } });
       historyCharCount.appendMany(input.history.slice(-1));
@@ -1416,7 +1418,7 @@ export function createChatSlashComposition(
     routeMergeTask: (id) => {
       const routed = input.backgroundRuntime.prepareMergeTask(id);
       if ("prompt" in routed) {
-        input.setPendingBackgroundMerge({ taskId: routed.taskId, artifactId: routed.artifactId, editStackStart: input.getEditStackSize?.() ?? input.editUndoStack.length });
+        input.setPendingBackgroundMerge({ taskId: routed.taskId, artifactId: routed.artifactId, edits: [], ...(routed.readRoot !== undefined ? { readRoot: routed.readRoot } : {}) });
       }
       return routed;
     },
@@ -1928,6 +1930,12 @@ export function createChatSlashComposition(
         // --json), never a thrown error: nothing was folded, and the caller is told why.
         let summaryUsage: ModelUsage | undefined;
         let summaryModel: string | undefined;
+        const summaryCostUsd = childCostFromNow(input.sessionCost, "compaction");
+        /** The summary's usage with the price that `/cost` counts for it. */
+        const billedSummaryUsage = (usage: ModelUsage): ModelUsage => {
+          const costUsd = summaryCostUsd();
+          return costUsd === undefined ? usage : { ...usage, costUsd };
+        };
         let fastModelSkipped: ChatCompactReceipt["runtime"]["fastModelSkipped"];
         const foldedNothing = (status: "cancelled" | "refused", reason: string) => buildCompactReceipt({
           args: compactArgs,
@@ -1940,7 +1948,7 @@ export function createChatSlashComposition(
           model: input.getModel(),
           providerId: liveRouteProvider(),
           totalMessages: snapshot.length,
-          ...(summaryUsage !== undefined ? { summaryUsage } : {}),
+          ...(summaryUsage !== undefined ? { summaryUsage: billedSummaryUsage(summaryUsage) } : {}),
           ...(summaryModel !== undefined ? { summaryModel } : {}),
           ...(fastModelSkipped !== undefined ? { fastModelSkipped } : {})
         });
@@ -2172,7 +2180,7 @@ export function createChatSlashComposition(
           totalMessages: snapshot.length,
           transcriptMessages: messagesAfter,
           boundary: { type: "context.compacted", estTokensBefore, estTokensAfter },
-          ...(summaryUsage !== undefined ? { summaryUsage } : {}),
+          ...(summaryUsage !== undefined ? { summaryUsage: billedSummaryUsage(summaryUsage) } : {}),
           ...(summaryModel !== undefined ? { summaryModel } : {}),
           ...(fastModelSkipped !== undefined ? { fastModelSkipped } : {}),
           summary

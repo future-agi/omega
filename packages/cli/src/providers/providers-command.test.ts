@@ -245,7 +245,8 @@ describe("omega providers capabilities", () => {
   it("shows every capability with its value AND its source", async () => {
     expect(await providersCommand(["capabilities", "openai/codex/gpt-5.6-terra"], io())).toBe(0);
     const text = out.join("");
-    expect(text).toMatch(/temperature\s+no\s+builtin/);
+    expect(text).toMatch(/audioInput\s+no\s+builtin/);
+    expect(text).toMatch(/temperature\s+no\s+endpoint/);
     expect(text).toMatch(/nonStreaming\s+no\s+endpoint/);
     expect(text).toContain('Stream must be set to true');
     expect(text).toContain("context=1050000");
@@ -477,6 +478,8 @@ describe("omega provider, the way people type it", () => {
     [["login", "gemini"], "omega login google"],
     [["use", "groq"], "omega chat --backend groq"],
     [["status"], "omega provider list"],
+    [["del", "groq"], "omega provider remove <accountId>"],
+    [["delete"], "omega provider remove <accountId>"],
     [["test", "openai"], "omega provider check openai/"],
     [["check", "openai"], "omega provider check openai/"],
     [["capabilities", "openai"], "omega provider capabilities openai/"],

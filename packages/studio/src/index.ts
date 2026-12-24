@@ -43,7 +43,7 @@ export { StudioOriginPolicy } from "./auth/origins.js";
 export { StudioRequestGate } from "./auth/request-gate.js";
 /** Where omega's code may load modules and start JavaScript from (the published CLI's one resolver). */
 export {
-  HELD_SCOPE, ModuleScopeError, becomeInstalledCommand, checkoutCommand, checkoutNodeCommand, hubNodeCommand, runInCheckoutSync, spawnInCheckout, currentProcessCommand, execOwnShellScript, firstOwnFile, forkOwnScript, importUserModule, installedCommandProblem,
+  HELD_SCOPE, ModuleScopeError, becomeInstalledCommand, checkoutCommand, checkoutNodeCommand, confinedScriptNodeCommand, confinedSourceNodeCommand, hubNodeCommand, runInCheckoutSync, spawnInCheckout, currentProcessCommand, execOwnShellScript, firstOwnFile, forkOwnScript, importUserModule, installedCommandProblem,
   keptPackageCommand, keptPackageDir, runKeptPackageSync, runRegistryRollbackNpm, runRegistryUpdateNpm,
   omegaCheckoutRoot, ownCliCommand, ownFile, ownNodeCommand, ownPackage, ownPackageFile, ownScript, refuseHeldPath, resolveProjectDependency, spawnUserShellCommand, startInlineWorker,
   userModuleUrl, userNodeCommand, type OwnPackage, type ProcessCommand

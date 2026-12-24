@@ -12,7 +12,7 @@
       "packages/core/src/models.ts:1201-1203": [{ "text": "if (Array.isArray(body.models) && body.models.some((model) => model !== this.options.model)) {", "sha": "8fb06b4c98a8" }],
       "packages/core/src/models.ts:6956-6966": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
       "packages/core/src/models.ts:7011-7012": [{ "text": "proofReceiptSubject: proofReceipt.subject.kind,", "sha": "73874ac30966" }],
-      "packages/core/src/models.ts:7185-7208": [{ "text": "/** Throws a value-free `TypeError` naming the first Responses-only option set, for a route that is not the OpenAI Responses route. */", "sha": "683f7741f422" }],
+      "packages/core/src/models.ts:7185-7208": [{ "text": "/** Throws a value-free `TypeError` naming the first Responses-only option set, for a route that is not the OpenAI Responses route. */", "sha": "99eea28c0b24" }],
       "packages/core/src/models.ts:7247-7252": [{ "text": "", "sha": "bf065fb4c367" }],
       "packages/core/src/models.ts:741-778": [{ "text": "readonly provider?: {", "sha": "985698a89931" }],
       "packages/core/src/one-key-gateway.ts:1006-1030": [{ "text": "function oneKeyGatewayFetch(base: typeof fetch, context: GatewayFetchContext): typeof fetch {", "sha": "c5d1701e8165" }],

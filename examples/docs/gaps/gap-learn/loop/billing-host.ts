@@ -7,7 +7,7 @@ import { EchoOmegaTrainer, type OmegaTrainer } from "@omega/core";
 import { lastUserText, type ModelRequestView, type ReplyOptions } from "@omega/core/testing";
 import { REFUNDS, SHIPPING } from "./weak-task-to-adaptation.ts";
 
-export const MODEL = "openai:gpt-4o-mini";
+export const MODEL = "openai:gpt-6-luna";
 const ANSWERS = new Map([...SHIPPING, ...REFUNDS]);
 
 export function billingHost() {

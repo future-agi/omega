@@ -13,10 +13,10 @@ const OLD_DEFAULT_MODELS: readonly (readonly [backend: string, model: string, en
     ["anthropic", "claude-opus-5-5"],
     ["openai", "gpt-5.6-terra"],
     ["openai", "gpt-4o", "2027-01-14"],
-    ["openai-chatgpt", "gpt-5.6-terra"],
+    ["openai-chatgpt", "gpt-5.6-terra", "2026-12-23"], // OpenAI's API keeps it
     ["google", "gemini-2.5-flash"],
     ["google", "gemini-3.5-flash-lite"],
-    ["openrouter", "openai/gpt-4o-mini"],
+    ["openrouter", "openai/gpt-4o-mini", "2027-01-14"],
     ["qwen", "qwen-max", "2027-03-01"],
     ["zai", "glm-4.6"],
     ["poe", "Claude-Sonnet-4.5"],
@@ -28,6 +28,7 @@ const OLD_DEFAULT_MODELS: readonly (readonly [backend: string, model: string, en
     ["upstage", "solar-pro2", "2026-10-30"],
     ["sarvam", "sarvam-30b", "2026-12-23"],
     ["sambanova", "Meta-Llama-3.3-70B-Instruct", "2026-11-17"],
+    ["doubleword", "openai/gpt-oss-20b", "2026-10-30"],
   ];
 
 /** Whether `model` is what Omega uses for `backend` when nobody names a model, signed in with a key or an account. */

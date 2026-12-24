@@ -13,7 +13,7 @@ const roles = [
   { name: "scribe", description: "write the incident summary", required: false } // (1)
 ];
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini",
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna",
   options: RunAgentOptions = {}) { // (2)
   const bidder: RoleBiddingModel = async ({ goal, role, candidate }) => { // (3)
     const instructions = 'Score fit 0-100. Reply with JSON {"fitScore","rationale"}.';

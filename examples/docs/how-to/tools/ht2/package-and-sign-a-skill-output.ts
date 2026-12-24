@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { installSkill, main as example } from "./package-and-sign-a-skill.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 
 export const RECORDED = [
   replyExchange(

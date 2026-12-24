@@ -557,7 +557,20 @@ describe("W2-01 folded turn range in the compact receipt", () => {
       summaryUsage: { inputTokens: 10, outputTokens: 5, costUsd: 0.0012 },
       runtime: { ...base.runtime, summaryModel: "gpt-4o-mini" }
     };
-    expect(formatCompactReceipt(receipt, false)).toContain("Summary model: gpt-4o-mini · $0.0012");
+    expect(formatCompactReceipt(receipt, false)).toContain("Summary model: gpt-4o-mini · ~$0.0012");
+  });
+
+  it("names the summary model without a price when none is known", () => {
+    const base = receiptFor("compacted");
+    const text = formatCompactReceipt({ ...base, summaryUsage: { inputTokens: 10, outputTokens: 5 }, runtime: { ...base.runtime, summaryModel: "my-model" } }, false);
+    expect(text.split("\n")).toContain("  Summary model: my-model");
+  });
+
+  it("shows what the summary cost when the chat's own model wrote it", () => {
+    const text = (costUsd?: number) => formatCompactReceipt({ ...receiptFor("compacted"), summaryUsage: { inputTokens: 10, outputTokens: 5, ...(costUsd !== undefined ? { costUsd } : {}) } }, false);
+    expect(text(0.0545).split("\n")).toContain("  Summary cost: ~$0.0545");
+    expect(text(0.00001).split("\n")).toContain("  Summary cost: <$0.0001");
+    expect(text()).not.toContain("Summary");
   });
 
   it("renders the range: forecast wording on a dry-run, anti-stale framing on a real fold", () => {

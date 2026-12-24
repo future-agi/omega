@@ -54,12 +54,12 @@ test("other errors are not swallowed: the catch rethrows anything but a budget r
 });
 
 test("with no price for the model, a USD cap refuses the first call and names the missing entry", async () => {
-  const agentOptions = { name: "Helper", instructions: "Answer.", model: "openai:gpt-4o-mini" };
+  const agentOptions = { name: "Helper", instructions: "Answer.", model: "openai:gpt-6-luna" };
   const { result } = await withReplay({ exchanges: [] }, () =>
     runAgent(agentOptions, "Hi", { spendBudget: { maxRunUsd: 0.05, priceTable: {} } }).catch((error: unknown) => error));
   assert.ok(result instanceof OmegaSpendBudgetExceededError);
   assert.equal(result.dimension, "usd");
-  assert.match(result.message, /^Paid model provider openai:gpt-4o-mini has no valid positive price-table entry/);
+  assert.match(result.message, /^Paid model provider openai:gpt-6-luna has no valid positive price-table entry/);
 });
 
 test("variation: a token cap works the same way, and runs without requiring a price table", async () => {
@@ -72,9 +72,9 @@ test("variation: a token cap works the same way, and runs without requiring a pr
   assert.ok(refused instanceof OmegaSpendBudgetExceededError);
   assert.equal(refused.dimension, "tokens");
   assert.equal(sent.length, 1);
-  const agentOptions = { name: "Helper", instructions: "Answer.", model: "openai:gpt-4o-mini" };
+  const agentOptions = { name: "Helper", instructions: "Answer.", model: "openai:gpt-6-luna" };
   const { result: tokensOnly, requests: tokenRequests } = await withReplay(
-    { exchanges: [replyExchange("openai:gpt-4o-mini", { text: "Hello." })] },
+    { exchanges: [replyExchange("openai:gpt-6-luna", { text: "Hello." })] },
     () => runAgent(agentOptions, "Hi", { spendBudget: { maxRunTokens: 5000 } })
   );
   assert.equal(tokensOnly.content, "Hello.");

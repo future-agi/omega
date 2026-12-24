@@ -16,8 +16,15 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const DIST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../dist");
 const CLI = path.join(DIST, "index.js");
-/** The bin and its static imports, which are Node builtins and these four files (GATE-CT-004). */
-const BIN_FILES = ["index.js", "quiet-sqlite-warning.js", "startup-progress.js", "broken-pipe.js", "session-marker.js"] as const;
+/** The bin and its static imports, which are Node builtins and these five files (GATE-CT-004). */
+const BIN_FILES = [
+  "index.js",
+  "quiet-sqlite-warning.js",
+  "startup-progress.js",
+  "broken-pipe.js",
+  "closed-terminal.js",
+  "session-marker.js",
+] as const;
 const TIMEOUT_MS = 120_000;
 
 let scratch = "";

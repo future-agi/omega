@@ -30,6 +30,7 @@ describe("a 404 for a model that exists", () => {
     expect(shown).toContain("https://openrouter.ai/settings/privacy");
     const chat = formatTuiTurnError(new Error(failed(text)));
     expect(chat).toContain("https://openrouter.ai/settings/privacy");
+    expect(chat).toContain("status=HTTP 404 · cause=account_privacy_settings ·");
     expect(knownTurnFailureHeadline(chat.split("\n")[0]!)).toBeDefined();
     for (const out of [shown, chat]) {
       expect(out).not.toMatch(/has no model named|example\.test|No endpoints|user_private/u);
@@ -42,7 +43,9 @@ describe("a 404 for a model that exists", () => {
     expect(failure.next).toEqual(["omega models"]);
     const chat = formatTuiTurnError(new Error(failed(text)));
     expect(chat).toContain("this model cannot take the request");
-    expect(chat).toContain("/model");
+    expect(chat).toContain(
+      "status=HTTP 404 · cause=model_cannot_take_request · next=choose another model with /model",
+    );
     expect(knownTurnFailureHeadline(chat.split("\n")[0]!)).toBeDefined();
     for (const out of [formatOneShotTurnFailure(failure), chat]) {
       expect(out).toContain("cannot take the request");
@@ -64,12 +67,31 @@ describe("a 404 for a model that exists", () => {
       );
       expect(oneShot(text).cause.detail).toBe(`404 ${text}`);
     }
-    const shown = formatTuiTurnError(new Error(failed(UNKNOWN)));
-    expect(shown).toContain("Message failed.\nUse /model to choose another model.\n");
-    expect(shown).toContain("\nDetails withheld.");
+    const chat = formatTuiTurnError(new Error(failed(UNKNOWN)));
+    expect(chat).toContain("Message failed.\nUse /model to choose another model.\n");
+    expect(chat).toContain(
+      "cause=model_or_endpoint_not_found · next=check the model name and base URL",
+    );
     // What a reply only quotes decides nothing.
     expect(
       modelRequestRefusal(`404 {"error":{"message":"bad","input":"${POLICY}"}}`),
     ).toBeUndefined();
+  });
+
+  it("reads a reply with a long run of backslashes in linear time", () => {
+    const run = "\\".repeat(1_000_000);
+    const started = performance.now();
+    expect(modelRequestRefusal(failed(run))).toBeUndefined();
+    expect(performance.now() - started).toBeLessThan(1_000); // a new start at each backslash took minutes
+  });
+
+  it("leaves out what a reply quotes, however often it is escaped", () => {
+    for (const quote of ['"', "'", '\\"', '\\\\\\"']) {
+      const quoted = `${quote}failed_generation${quote}: "${POLICY}"`;
+      expect(modelRequestRefusal(`404 {${quoted}}`), quoted).toBeUndefined();
+      expect(modelRequestRefusal(`404 {${quoted}, "message": "${POLICY}"}`), quoted).toBe(
+        "privacy",
+      );
+    }
   });
 });

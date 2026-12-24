@@ -17,9 +17,9 @@ const RUN: readonly LiveSpan[] = [
   span("invoke_agent order-desk", "root", 99, 200),
   span("agent.contract.evaluated", "contract", 100, 100, "root"),
   span("run.checkpointed", "checkpoint", 100, 100, "root"),
-  span("chat openai:gpt-4o-mini", "chat-1", 100, 130, "root"),
+  span("chat openai:gpt-6-luna", "chat-1", 100, 130, "root"),
   span("execute_tool lookup_order", "tool", 140, 140, "root"),
-  span("chat openai:gpt-4o-mini", "chat-2", 140, 190, "root")
+  span("chat openai:gpt-6-luna", "chat-2", 140, 190, "root")
 ];
 
 const EXPECTED = [
@@ -27,9 +27,9 @@ const EXPECTED = [
   "invoke_agent order-desk",
   "  └─ agent.contract.evaluated",
   "  └─ run.checkpointed",
-  "  └─ chat openai:gpt-4o-mini",
+  "  └─ chat openai:gpt-6-luna",
   "  └─ execute_tool lookup_order",
-  "  └─ chat openai:gpt-4o-mini"
+  "  └─ chat openai:gpt-6-luna"
 ];
 
 function permutations<T>(items: readonly T[]): T[][] {

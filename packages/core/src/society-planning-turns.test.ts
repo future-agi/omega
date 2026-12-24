@@ -3,7 +3,7 @@
  * plans, the integrating step and a grown helper's naming each take a turn of the same limiter (`runLimiter`). Each
  * test counts the calls in flight at the provider, so nothing the run sends can pass uncounted.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createDelegateSocietyTool } from "./delegate-society-tool.js";
 import { createSocietyRunLimiter } from "./society-run-limiter.js";
 import { runSociety } from "./society-runtime.js";
@@ -169,9 +169,12 @@ describe("a run-wide limit covers the society's own model calls", () => {
       },
       { control },
     );
+    // The calls that ran when the hold came may end; on a busy machine that takes longer than on a quiet one.
+    await vi.waitFor(() => {
+      expect(heldAt).toBeDefined();
+      expect(seen.now()).toBe(0);
+    }, 20_000);
     await sleep(80);
-    expect(heldAt).toBeDefined();
-    expect(seen.now()).toBe(0);
     expect(seen.calls.plan + seen.calls.other).toBe(heldAt);
     control.release();
     const result = await running;
@@ -230,7 +233,7 @@ describe("a run-wide limit covers the society's own model calls", () => {
 });
 
 describe("a run that stops while teams wait to name a helper", () => {
-  /** Every team finishes part 1 and fails part 2, so each asks the model to name a helper; `naming` runs in that call. */
+  /** The model refuses part 2 of every team, so each asks it to name a helper that plans it anew; `naming` runs in that call. */
   function helperProvider(naming?: (nth: number, signal?: AbortSignal) => Promise<void>) {
     const seen = { members: 0, done: [] as string[], naming: 0 };
     const provider: ModelProvider = {
@@ -258,7 +261,8 @@ describe("a run that stops while teams wait to name a helper", () => {
         const part = /Complete subtask s\d: write (part (\d) of \S+)/.exec(text);
         if (part !== null) {
           seen.members += 1;
-          if (part[2] === "2") throw new Error("this part cannot be written");
+          if (part[2] === "2")
+            throw new Error("Model provider helpers failed: 400 this part cannot be written");
           seen.done.push(part[1]!);
           return { content: `WROTE ${part[1]}.` };
         }

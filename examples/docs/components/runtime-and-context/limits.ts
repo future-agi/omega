@@ -15,7 +15,7 @@ export async function main() {
       {
         name: "Monitor",
         instructions: "Ping until the service answers.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: [ping]
       },
       "Is the service up?",

@@ -50,6 +50,11 @@ const SINGLE_FILE_STORES = new Set([
   ".codex/auth.json", ".claude/.credentials.json", ".vault-token", ".pgpass"
 ]);
 
+/** The stores that the list holds on Windows only. */
+const WINDOWS_STORES = process.platform === "win32"
+  ? ["gcloud", "GitHub CLI", "gnupg", "terraform.d", "postgresql/pgpass.conf"].map((store) => `AppData/Roaming/${store}`)
+  : [];
+
 describe("C1: every home credential store classifies as a secret and is kernel read-denied", () => {
   for (const store of [...ORIGINAL_STORES, ...ADDED_STORES]) {
     it(`${store}: secret by classification, read-denied in the profile`, () => {
@@ -69,7 +74,7 @@ describe("C1: every home credential store classifies as a secret and is kernel r
 
 describe("store list", () => {
   it("is exactly the four original stores followed by the added ones", () => {
-    expect([...SANDBOX_DEFAULT_HOME_SECRET_PATHS]).toEqual([...ORIGINAL_STORES, ...ADDED_STORES]);
+    expect([...SANDBOX_DEFAULT_HOME_SECRET_PATHS]).toEqual([...ORIGINAL_STORES, ...ADDED_STORES, ...WINDOWS_STORES]);
   });
 
   for (const store of ADDED_STORES) {

@@ -20,6 +20,7 @@ from weakref import WeakKeyDictionary
 import asyncio
 
 from omega_bridge import persistence
+from omega_bridge._error_text import caller_strings as _caller_strings, error_repr, error_text, run_strings
 from omega_bridge.store_filter import native_filter
 from omega_bridge.registry import Found, json_value, state_parts, valid_checkpoint_namespace, valid_replay_namespace, valid_configurable, valid_recursion_limit
 
@@ -2339,8 +2340,9 @@ class _TaskStatus:
     segment is `name:taskid` of a DRAWN group (the entry's described topology), at most 8 deep.
     """
 
-    def __init__(self, drawn, content_lane):
+    def __init__(self, drawn, content_lane, caller_values=()):
         self.drawn = drawn
+        self.caller_values = caller_values  # Redacted from a failed task's text, as from the run's own error.
         self.content_lane = content_lane
         self.ticks = {}      # namespace -> {"step", "dirty", "pushes"}
         self.started = {}    # (namespace, task id) -> {"name", "step", "done"}
@@ -2458,7 +2460,7 @@ class _TaskStatus:
         if cached:
             frame["cached"] = True
         if status == "failed" and self.content_lane:
-            text = " ".join(str(error).split())
+            text = " ".join(error_text(error, self.caller_values).split())
             text = "".join(char for char in text if char.isprintable())[:240]
             if text:
                 frame["error"] = text
@@ -3269,6 +3271,13 @@ def _without_auth(config):
     return config
 
 
+def _masked_errors(writes, caller_values):
+    """A failed task's error as the checkpoint keeps it (the SDK stores its repr), without the values of its run: thread
+    state and history show this text later, when those values are no longer known."""
+    return [(channel, error_repr(value, caller_values) if channel == "__error__" and isinstance(value, BaseException) else value)
+            for channel, value in writes]
+
+
 def _auth_stripping_saver(base=None):
     """A saver class that never sees the auth keys: `get_checkpoint_metadata` copies str configurable values into
     checkpoint metadata, which would persist `langgraph_auth_user_id`. `base` is the backend's saver class (SQLite by
@@ -3277,6 +3286,8 @@ def _auth_stripping_saver(base=None):
         from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver as base
 
     class Saver(base):
+        caller_values = ()  # A run sets the strings its caller sent (`_masked_errors`).
+
         def __init__(self, conn, *args, **kwargs):
             # The project's checkpointer.serde serializer (checkpointer_serde.py), or LangGraph's default when it sets none.
             from omega_bridge import checkpointer_serde
@@ -3289,13 +3300,13 @@ def _auth_stripping_saver(base=None):
             return await super().aput(_without_auth(config), checkpoint, metadata, new_versions)
 
         async def aput_writes(self, config, writes, task_id, task_path=""):
-            return await super().aput_writes(_without_auth(config), writes, task_id, task_path)
+            return await super().aput_writes(_without_auth(config), _masked_errors(writes, self.caller_values), task_id, task_path)
 
         def put(self, config, checkpoint, metadata, new_versions):
             return super().put(_without_auth(config), checkpoint, metadata, new_versions)
 
         def put_writes(self, config, writes, task_id, task_path=""):
-            return super().put_writes(_without_auth(config), writes, task_id, task_path)
+            return super().put_writes(_without_auth(config), _masked_errors(writes, self.caller_values), task_id, task_path)
 
     return Saver
 
@@ -3511,8 +3522,9 @@ async def run(agent: object, input: object, thread_state: dict[str, object], *, 
     native_content = thread_state["contentLane"] is True
     native_debug = native_streams and thread_state.get("nativeStreamModes") == ["debug"]
     context_options = _context_options(agent, thread_state)
+    sent = run_strings({**thread_state, "input": input})
     # Live task status (the host asked for `taskStatus`): the SDK's own `tasks` parts, as bounded `task` frames.
-    task_status = (_TaskStatus(_drawn_group_ids(agent, functional), thread_state["contentLane"])
+    task_status = (_TaskStatus(_drawn_group_ids(agent, functional), thread_state["contentLane"], sent)
                    if thread_state.get("taskStatus") is True else None)
     status_modes = ["tasks"] if task_status is not None and "tasks" not in stream_modes else []
     directory = Path(thread_state["dataDir"])
@@ -3538,6 +3550,7 @@ async def run(agent: object, input: object, thread_state: dict[str, object], *, 
     async with (_checkpointer(database, thread_state) as saver,
                 _stateless_checkpoints(saver, thread_state, keep),
                 _execution_store(agent, thread_state) as store, _execution_cache(agent, thread_state) as cache):
+        saver.caller_values = sent
         # Per-run breakpoints join the compiled ones for this run only; a pause is then the same static pause.
         breakpoints = {name: "*" if "*" in (getattr(agent, name), value) else [*getattr(agent, name), *(
             node for node in value if node not in getattr(agent, name) and node in agent.nodes)]
@@ -3875,11 +3888,9 @@ async def run(agent: object, input: object, thread_state: dict[str, object], *, 
                 raise
             except Exception as error:
                 edit_frame = None
-                # Values the caller sent (input, resume, context, configurable) and deployed variables' values can
-                # come back inside an error's text, so they are redacted from both the log line and the error frame
-                # (the declared-variable list never reaches this child, so every environment value is masked by value).
-                detail = _format_langgraph_error(error, _caller_strings(
-                    input, resume, thread_state.get("context"), thread_state.get("configurable")))
+                # Values the caller sent (`sent`) and deployed variables' values can come back inside an error's text,
+                # so they are redacted from both the log line and the error frame.
+                detail = _format_langgraph_error(error, sent)
                 try:
                     sys.stderr.write(f"omega-bridge: langgraph run failed: {detail}\n")
                     sys.stderr.flush()
@@ -4311,7 +4322,7 @@ def _sdk_task_checkpoint(state):
 def _sdk_tasks(snapshot):
     """One snapshot's tasks as langgraph_sdk ThreadState rows carry them: no nested state, only the child's checkpoint config."""
     return [{"id": task.id, "name": task.name, "path": list(task.path),
-             "error": None if task.error is None else str(task.error), "interrupts": _sdk_interrupts(task.interrupts),
+             "error": None if task.error is None else error_text(task.error), "interrupts": _sdk_interrupts(task.interrupts),
              "checkpoint": _sdk_task_checkpoint(task.state), "state": None, "result": task.result}
             for task in snapshot.tasks]
 
@@ -4524,6 +4535,7 @@ async def replay(agent, input, thread_state, *, checkpoint_id):
     from langgraph.errors import GraphRecursionError
 
     context_options = _context_options(agent, thread_state)
+    sent = run_strings({**thread_state, "input": input})
     # The per-run options of an ordinary run, with its rules: breakpoints, durability and extra stream modes.
     run_breakpoints = {name: thread_state[key] for key, name in (("interruptBefore", "interrupt_before_nodes"),
                                                                   ("interruptAfter", "interrupt_after_nodes")) if key in thread_state}
@@ -4556,6 +4568,7 @@ async def replay(agent, input, thread_state, *, checkpoint_id):
     result = None
     async with (_checkpointer(database, thread_state) as saver,
                 _execution_store(agent, thread_state) as store, _execution_cache(agent, thread_state) as cache):
+        saver.caller_values = sent
         # Explicit namespace and ID prevent unknown/foreign IDs from falling back to latest.
         lookup = {"configurable": {**config["configurable"], "checkpoint_ns": replay_ns}}
         if await saver.aget_tuple(lookup) is None:
@@ -4577,7 +4590,7 @@ async def replay(agent, input, thread_state, *, checkpoint_id):
             raise ValueError("LangGraph interrupts are unsupported for replay at this thread head")
         _PROOF_DEADLINE.set(None)  # The pre-run proof's budget ends here; a pause decided after the replay ran starts its own.
         identity = ["checkpoints"] if thread_state.get("checkpointIdentity") is True else []
-        task_status = (_TaskStatus(_drawn_group_ids(agent, _is_functional(agent)), thread_state["contentLane"])
+        task_status = (_TaskStatus(_drawn_group_ids(agent, _is_functional(agent)), thread_state["contentLane"], sent)
                        if thread_state.get("taskStatus") is True else None)
         status_modes = ["tasks"] if task_status is not None and "tasks" not in stream_modes else []
         if "events" in stream_modes:
@@ -4737,53 +4750,12 @@ def _is_model_call_exception(error):
     return False
 
 
-def _caller_strings(*values):
-    """The string values (4+ characters) the caller sent, longest first, so error text can be redacted of them."""
-    found = set()
-    stack = list(values)
-    visited = 0
-    while stack and visited < 10_000:
-        value = stack.pop()
-        visited += 1
-        if isinstance(value, str):
-            if len(value) >= 4:
-                found.add(value)
-        elif isinstance(value, dict):
-            stack.extend(value.values())
-        elif isinstance(value, (list, tuple)):
-            stack.extend(value)
-    return sorted(found, key=len, reverse=True)
-
-
 def _format_langgraph_error(error, caller_values=()):
-    """Format exception class + secret-masked message for both stderr and error frame.
-
-    `caller_values` are strings the caller sent with the run; each is replaced by [REDACTED]. So is every value of
-    8 or more characters in this process's environment: the declared-variable list (OMEGA_BRIDGE_DEPLOY_DECLARED_ENV)
-    never reaches this child, so a deployed variable cannot be told apart by its name here, and 8 is the floor
-    bootstrap.py applies to declared names. Longest first, so a shorter value never splits a longer one.
-    """
+    """The exception's class and its masked text (`_error_text`), for both the log line and the error frame."""
     name = type(error).__name__
-    raw = str(error).strip()
-    if not raw:
+    masked = error_text(error, caller_values)
+    if not masked:
         return name
-    masked = raw
-    hidden = set(caller_values)
-    hidden.update(value for value in os.environ.values() if value and len(value) >= 8)
-    for value in sorted(hidden, key=len, reverse=True):
-        masked = masked.replace(value, "[REDACTED]")
-    try:
-        from ..bootstrap import _sanitize_error_text
-        masked = _sanitize_error_text(masked)
-    except Exception:
-        pass
-    for env_key, env_val in os.environ.items():
-        if not env_val or len(env_val) < 4:
-            continue
-        upper = env_key.upper()
-        if any(tok in upper for tok in ("KEY", "SECRET", "TOKEN", "PASSWORD", "CREDENTIAL", "AUTH")) or env_val in masked:
-            if env_val in masked and (any(tok in upper for tok in ("KEY", "SECRET", "TOKEN", "PASSWORD", "CREDENTIAL", "AUTH")) or env_key in os.environ.get("OMEGA_DEPLOY_SECRET_NAMES", "").split(",")):
-                masked = masked.replace(env_val, "[REDACTED]")
     if len(masked) > 400:
         masked = masked[:397] + "..."
     return f"{name}: {masked}"

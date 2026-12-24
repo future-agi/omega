@@ -22,8 +22,8 @@ test("vertex: is a prefix: with no credential variable set it says which to set"
 });
 
 test("a model name with no prefix builds no provider, so the contract check blocks the run", async () => {
-  assert.equal(await main("bare-model"), "Agent contract blocked:\n$.model: No provider is registered for model 'gpt-4o-mini'. Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent, or registry.register(model) on a ProviderRegistry for createAgentContract/OmegaRuntime. runAgent's providerFromModel is consulted only for vendor:model ids when no providers are given.");
-  assert.equal(await main("empty-model"), "Invalid model spec 'openai:'. Use 'vendor:model' (e.g. 'openai:gpt-4o-mini').");
+  assert.equal(await main("bare-model"), "Agent contract blocked:\n$.model: No provider is registered for model 'gpt-6-luna'. Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent, or registry.register(model) on a ProviderRegistry for createAgentContract/OmegaRuntime. runAgent's providerFromModel is consulted only for vendor:model ids when no providers are given.");
+  assert.equal(await main("empty-model"), "Invalid model spec 'openai:'. Use 'vendor:model' (e.g. 'openai:gpt-6-luna').");
 });
 
 test("with providers passed, the agent's model must be one provider's id, or the same check blocks the run", async () => {
@@ -37,8 +37,8 @@ test("with providers passed, the agent's model must be one provider's id, or the
 test("with the prefix, the same agent reaches the vendor", async () => {
   const answer = "Lisbon is the capital of Portugal.";
   const { result, requests } = await withReplay(
-    { exchanges: [replyExchange(MODELS.openai, { text: answer }, { model: "gpt-4o-mini" })] },
-    () => agent("openai:gpt-4o-mini")
+    { exchanges: [replyExchange(MODELS.openai, { text: answer }, { model: "gpt-6-luna" })] },
+    () => agent("openai:gpt-6-luna")
   );
   assert.equal(result, answer);
   assert.equal(requests.length, 1);

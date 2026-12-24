@@ -124,13 +124,13 @@ export function searchTools(
 const TOOL_SEARCH_INPUT_SCHEMA: JsonObject = {
   type: "object",
   properties: {
-    query: { type: "string", description: "The capability you're looking for (free text)." },
+    query: { type: "string", description: "The capability, in free text." },
     names: {
       type: "array",
       items: { type: "string" },
-      description: "Exact tool names to load, returned before the ranked query matches."
+      description: "Exact tool names."
     },
-    limit: { type: "number", description: "Max results to return." }
+    limit: { type: "number" }
   },
   // No field is required: `names` alone loads exact tools, and a missing query ranks nothing.
   additionalProperties: false

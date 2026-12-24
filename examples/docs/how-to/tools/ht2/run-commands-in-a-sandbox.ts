@@ -35,7 +35,7 @@ export async function main(workspace = process.cwd()) {
     {
       name: "Build helper",
       instructions: "Use the shell to answer. Run every command you need in one turn.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: shellTools
     },
     "Run the tests, delete the build folder, and tell me which deploy token the shell sees.",

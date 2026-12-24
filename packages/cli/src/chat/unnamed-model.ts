@@ -8,6 +8,7 @@ import {
   VENDOR_PROFILES,
   vendorApiKeyEnvNames,
   vendorEnvApiKey,
+  vendorsByEnvKey,
   vendorForBackend,
 } from "../connect/vendor-metadata.js";
 import { readProviderKeyFile } from "../connect/key-file.js";
@@ -107,7 +108,7 @@ export interface EnvKey {
 /** The first set key variable the person said yes to (`env-key-question.ts`). */
 export function agreedEnvKey(env: NodeJS.ProcessEnv): EnvKey | undefined {
   const agreed = readChatModelMemory(env).envKeys;
-  for (const vendor of agreed.length > 0 ? CONNECT_VENDORS : []) {
+  for (const vendor of agreed.length > 0 ? vendorsByEnvKey(env) : []) {
     const envVar =
       VENDOR_PROFILES[vendor].keyless === true ? undefined : vendorEnvApiKey(vendor, env)?.envVar;
     if (envVar !== undefined && agreed.includes(envVar)) return { vendor, envVar };
@@ -180,6 +181,7 @@ export async function storedChatChoice(
   const envKey = vendorEnvApiKey(vendor, env);
   const envWins =
     envKey !== undefined &&
+    envKey.shared !== true &&
     (authMode !== "oauth" ||
       (vendor.startsWith("openai") && Boolean(env["OPENAI_BASE_URL"]?.trim())));
   return {

@@ -9,7 +9,7 @@ import { ChatPromptTemplate } from "@langchain/core/prompts";
 import { StringOutputParser } from "@langchain/core/output_parsers";
 
 export async function main() {
-  const model = await initChatModel("openai:gpt-4o-mini");
+  const model = await initChatModel("openai:gpt-6-luna");
   const prompt = ChatPromptTemplate.fromMessages([
     ["system", "You are a helpful assistant."],
     ["human", "Explain {topic} in one sentence."]

@@ -22,7 +22,7 @@ export async function main(chunks: AsyncIterable<Uint8Array>) {
     audioStream: chunks, // (2)
     run: async (transcript, { onModelStreamEvent }) => { // (3)
       const result = await runAgent(
-        { name: "Branch desk", instructions: "Answer briefly.", model: "openai:gpt-4o-mini" },
+        { name: "Branch desk", instructions: "Answer briefly.", model: "openai:gpt-6-luna" },
         transcript,
         onModelStreamEvent !== undefined ? { run: { onModelStreamEvent } } : {}
       );

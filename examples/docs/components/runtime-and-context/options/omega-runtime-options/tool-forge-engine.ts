@@ -16,7 +16,7 @@ const lookup = tool({
 });
 
 export async function main() {
-  const codegenModel = createProviderFromModel("openai:gpt-4o-mini");
+  const codegenModel = createProviderFromModel("openai:gpt-6-luna");
   const forge = new RuntimeToolForge({
     codegen: createIterativeCodegenFromProvider(codegenModel, { // (1)
       id: "codegen",

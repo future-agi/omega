@@ -34,7 +34,7 @@ export const supportFlow = defineWorkflow({
       id: "triage",
       name: "Triage",
       instructions: "Reply with exactly one word: urgent or normal.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: []
     }, { input: "{{input.ticket}}" }),
     toolStep("urgent", escalate, { arguments: { ticket: "{{input.ticket}}" } }),
@@ -56,7 +56,7 @@ export const supportFlow = defineWorkflow({
 });
 
 export async function main() {
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
   const runs = [];
   for (const ticket of ["Checkout is down for every customer.", "Typo on the pricing page."]) {
     const run = await app.runWorkflow(supportFlow, { ticket });

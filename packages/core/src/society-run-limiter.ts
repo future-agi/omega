@@ -8,6 +8,8 @@
  *
  * - Turns are given in the order they were asked for (first in, first out), across every branch of the run, so one
  *   deep branch cannot keep its siblings waiting forever.
+ * - With `startedTeamsFirst` (a run with a budget), a new team's own first steps (proposing its roles, bidding, planning)
+ *   wait behind every step of a team that has begun, so the money ends in finished work and not in plans.
  * - A member holds its turn only while it works. A member that starts a society of its own keeps its turn while that
  *   society forms and plans (one call at a time in its place), gives it back while the society's members work (they
  *   need it), and takes a turn again, in order, once they are done. Only the member's own cancellation stops that
@@ -33,13 +35,24 @@ export interface SocietyRunLimiter {
   readonly waiting: () => number;
   /**
    * Runs `work` as one member: it waits for a turn (first in, first out), holds it while `work` runs and gives it
-   * back when `work` settles. Rejects without running `work` when `signal` aborts while it waits.
+   * back when `work` settles. Rejects without running `work` when `signal` aborts while it waits. `startsTeam` says that
+   * the work is a new team's first steps, which `startedTeamsFirst` puts behind the others.
    */
   readonly run: <T>(
     work: () => Promise<T>,
     signal?: AbortSignal,
     blockReason?: () => string | undefined,
+    startsTeam?: boolean,
   ) => Promise<T>;
+}
+
+/** How a run-wide limiter gives its turns ({@link createSocietyRunLimiter}). */
+export interface SocietyRunLimiterOptions {
+  /**
+   * Give a waiting turn to a team that has begun its work before one that has not. For a run with a budget: its money
+   * then ends in finished answers. Unset, turns are given in the order they were asked for.
+   */
+  readonly startedTeamsFirst?: boolean;
 }
 
 interface Turn {
@@ -56,21 +69,30 @@ interface Turn {
 
 const turns = new AsyncLocalStorage<Turn>();
 
+const startedTeamsFirst = new WeakSet<SocietyRunLimiter>();
+/** Turns `startedTeamsFirst` on for a limiter that serves a run with a budget. */
+export function giveTurnsToStartedTeamsFirst(limiter: SocietyRunLimiter | undefined): void {
+  if (limiter !== undefined) startedTeamsFirst.add(limiter);
+}
+
 /** A limiter that lets `size` members work at once (a positive whole number, or `Infinity`). */
-export function createSocietyRunLimiter(size: number): SocietyRunLimiter {
+export function createSocietyRunLimiter(
+  size: number,
+  options: SocietyRunLimiterOptions = {},
+): SocietyRunLimiter {
   if (!(size === Number.POSITIVE_INFINITY || (Number.isSafeInteger(size) && size >= 1))) {
     throw new RangeError(
       `A society run's member limit must be a positive whole number or Infinity, got ${String(size)}.`,
     );
   }
   let active = 0;
-  const queue: Array<() => void> = [];
+  const queue: Array<{ readonly grant: () => void; readonly startsTeam: boolean }> = [];
   const give = (): void => {
     active -= 1;
     const next = queue.shift();
-    if (next !== undefined) next();
+    if (next !== undefined) next.grant();
   };
-  const take = (signal?: AbortSignal): Promise<void> => {
+  const take = (signal?: AbortSignal, startsTeam = false): Promise<void> => {
     if (signal?.aborted === true) return Promise.reject(abortReason(signal));
     if (active < size && queue.length === 0) {
       active += 1;
@@ -78,7 +100,7 @@ export function createSocietyRunLimiter(size: number): SocietyRunLimiter {
     }
     return new Promise<void>((resolve, reject) => {
       const onAbort = (): void => {
-        const at = queue.indexOf(grant);
+        const at = queue.indexOf(entry);
         if (at >= 0) queue.splice(at, 1);
         reject(abortReason(signal!));
       };
@@ -87,7 +109,13 @@ export function createSocietyRunLimiter(size: number): SocietyRunLimiter {
         active += 1;
         resolve();
       };
-      queue.push(grant);
+      const entry = { grant, startsTeam };
+      const at =
+        !startsTeam && startedTeamsFirst.has(limiter)
+          ? queue.findIndex((other) => other.startsTeam)
+          : -1;
+      if (at < 0) queue.push(entry);
+      else queue.splice(at, 0, entry);
       signal?.addEventListener("abort", onAbort, { once: true });
     });
   };
@@ -99,6 +127,7 @@ export function createSocietyRunLimiter(size: number): SocietyRunLimiter {
       work: () => Promise<T>,
       signal?: AbortSignal,
       blockReason?: () => string | undefined,
+      startsTeam?: boolean,
     ): Promise<T> => {
       const start = (): Promise<T> => {
         const turn: Turn = {
@@ -132,9 +161,10 @@ export function createSocietyRunLimiter(size: number): SocietyRunLimiter {
         active += 1;
         return start();
       }
-      return take(signal).then(start);
+      return take(signal, startsTeam).then(start);
     },
   };
+  if (options.startedTeamsFirst === true) giveTurnsToStartedTeamsFirst(limiter);
   return limiter;
 }
 
@@ -258,7 +288,11 @@ export interface SocietyRunTurnRequest {
   readonly gate?: SocietyRunGate | undefined;
   readonly signal?: AbortSignal | undefined;
   readonly blockReason?: (() => string | undefined) | undefined;
+  /** The step is among the first of a team that has not begun its work. */
+  readonly startsTeam?: boolean | undefined;
 }
+/** The key a society tree tells a node's run under that the node is a team of its own, not yet begun. */
+export const SOCIETY_NEW_TEAM: unique symbol = Symbol("omega.societyNewTeam");
 /**
  * Runs one step of a society's own work (`work`, one that calls a model) on a turn of the run-wide limit, in order
  * with the members waiting for one. Inside a member's work that holds its turn, and without a limiter, it runs at once.
@@ -269,7 +303,7 @@ export async function onSocietyRunTurn<T>(
   request: SocietyRunTurnRequest,
   work: () => Promise<T>,
 ): Promise<T> {
-  const { limiter, gate, signal, blockReason } = request;
+  const { limiter, gate, signal, blockReason, startsTeam } = request;
   for (;;) {
     if (gate?.held() === true) await gate.released();
     const turn = turns.getStore();
@@ -282,6 +316,7 @@ export async function onSocietyRunTurn<T>(
       },
       signal,
       blockReason,
+      startsTeam,
     );
     if (!parked) return value as T;
   }

@@ -70,7 +70,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Files",
       instructions: "Find the document the user names, read it, then leave a comment that summarises it in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: box
     },
     "Find the Q3 plan, read it and comment with its one-line summary.",

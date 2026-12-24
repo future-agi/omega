@@ -9,7 +9,7 @@ import {
   outputStep
 } from "@omega/core";
 
-const model = "openai:gpt-4o-mini";
+const model = "openai:gpt-6-luna";
 const researcher = {
   id: "researcher",
   name: "Senior Data Researcher",

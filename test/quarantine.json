@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 25,
+  "maxEntries": 18,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -11,52 +11,6 @@
       "reason": "Fails on main (1 of 16 tests fail). First failure: the recorded LangGraph frames are LangGraph's today langgraph-wire-messages-oracle.py reproduces the fixture: AssertionError: NOT_RUN: OMEGA_CLOUD_PROCESS_TESTS=1 and LANGGRAPH_STATELESS_VENV (a venv with langgraph) are required; absence...",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/249",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat/config-surface.test.ts",
-      "platforms": [
-        "linux"
-      ],
-      "tests": [
-        "config and permissions chat surface states what shell execution actually honours instead of implying the file-tool roots cover it",
-        "config and permissions chat surface prints the shell gap in the human-readable sandbox status, not only in JSON",
-        "config and permissions chat surface /permissions says which layer holds the protected paths — the kernel, or the text guard alone"
-      ],
-      "reason": "Fails on Linux (3 of 14 tests fail): Linux Landlock confinement profile has undefined secretPaths and differs from seatbelt protected-path output assumptions.",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat/maintainer-gate-named-views.test.ts",
-      "tests": [
-        "(a) line mode: without OMEGA_MAINTAINER a view names no maintainer command; with it the view is unchanged /workflows help (fresh)",
-        "(a) line mode: without OMEGA_MAINTAINER a view names no maintainer command; with it the view is unchanged /verify target (fresh)",
-        "(a) the views a session reaches after an edit, through the setup wizard, and once it is ready the /setup wizard result names only offered acceptance steps and drops its release-seq line; with the variable it is TUI-B09's",
-        "(a) the startup screen: its command list names no maintainer command without the variable /home",
-        "(a) full screen: the same views through the live controller /workflows help",
-        "NOT CHANGED: each view's --json record is byte-identical with and without the variable /help release --json (fresh)",
-        "NOT CHANGED: each view's --json record is byte-identical with and without the variable /help --release --json (fresh)",
-        "NOT CHANGED: each view's --json record is byte-identical with and without the variable /help runbook --json (fresh)"
-      ],
-      "reason": "Fails on main (8 of 111 tests fail). First failure: (a) line mode: without OMEGA_MAINTAINER a view names no maintainer command; with it the view is unchanged /workflows help (fresh): AssertionError: line fresh /workflows help: expected 'bd89bde7a308543ce9cb829e209da930e3fca…' to be '65f8f...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat/maintainer-gate-views.test.ts",
-      "tests": [
-        "NOT CHANGED: the release --json contract records OMEGA_MAINTAINER=unset: the home records, commandCenter, quickstart, /home --json priority, /quickstart --json and /help guide --json are byte-identical to TUI-B09's",
-        "NOT CHANGED: the release --json contract records OMEGA_MAINTAINER=1: the home records, commandCenter, quickstart, /home --json priority, /quickstart --json and /help guide --json are byte-identical to TUI-B09's"
-      ],
-      "reason": "Fails on main (2 of 24 tests fail). First failure: NOT CHANGED: the release --json contract records OMEGA_MAINTAINER=unset: the home records, commandCenter, quickstart, /home --json priority, /quickstart --json and /help guide --json are byte-identical to TUI-B09's: AssertionError: /help...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
     },
     {
@@ -93,17 +47,6 @@
     },
     {
       "package": "packages/cli",
-      "file": "src/chat/tui-self-awareness.test.ts",
-      "tests": [
-        "Omega TUI Self-Awareness end-to-end on createLiveTuiController stays under 25K physical chars on coding turns, expands on capability questions, and reflects live posture changes"
-      ],
-      "reason": "Fails on main (1 of 6 tests fail). First failure: Omega TUI Self-Awareness end-to-end on createLiveTuiController stays under 25K physical chars on coding turns, expands on capability questions, and reflects live posture changes: AssertionError: expected 25221 to be less than 25000",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
       "file": "src/chat/tui/golive-g3-input.test.tsx",
       "tests": [
         "G3 real Ink input journeys CT-26: /exit after denied-card typing does not submit the retained draft"
@@ -120,24 +63,6 @@
         "the full-screen omega chat sends the project's memory blocks each turn a TUI chat with no block sends the BASE model request bytes"
       ],
       "reason": "Fails on main (1 of 4 tests fail). First failure: the full-screen omega chat sends the project's memory blocks each turn a TUI chat with no block sends the BASE model request bytes: AssertionError: expected 'dd85e196aad85eaa94617300a8dba1e7ea398…' to be '670ca65061d076920b17c...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat/tui/live-controller-tool-surface.test.ts",
-      "tests": [
-        "chat tool surface on the real TUI assembly sends a coding turn only the core tools and a prompt under 25K chars",
-        "chat tool surface on the real TUI assembly keeps the lean surface for the coding request \"The button does not render in the browser; fix src/Button.tsx so it shows its label.\"",
-        "chat tool surface on the real TUI assembly keeps the lean surface for the coding request \"Fix the lexer bug in packages/cli/src/chat/task-tree-direct/run.ts that drops the last token.\"",
-        "chat tool surface on the real TUI assembly keeps the lean surface for the coding request \"Rename the subagent class in src/agents/subagent.ts to Worker and update its imports.\"",
-        "chat tool surface on the real TUI assembly keeps the lean surface for the coding request \"The worker runs in the background and leaks memory; find the leak in src/worker.ts.\"",
-        "chat tool surface on the real TUI assembly keeps the lean surface for the coding request \"Run the task tree tests and fix what fails.\"",
-        "chat tool surface on the real TUI assembly keeps the lean surface for the coding request \"Use the browser API to detect dark mode in src/theme.ts.\"",
-        "chat tool surface on the real TUI assembly keeps the complete registered inventory when Chromium is unavailable (core)"
-      ],
-      "reason": "Fails on main (8 of 14 tests fail): a coding turn sends more than the limit of 25,000 characters. First failure: chat tool surface on the real TUI assembly sends a coding turn only the core tools and a prompt under 25K chars: AssertionError: expected 28680 to be less than 25000",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
@@ -246,17 +171,6 @@
     },
     {
       "package": "packages/core",
-      "file": "src/model-http-fetch.test.ts",
-      "tests": [
-        "createModelHttpFetch retries a refused direct dispatch within budget but not the same errno from a foreign fetch"
-      ],
-      "reason": "Fails on main (1 of 28 tests fail). First failure: createModelHttpFetch retries a refused direct dispatch within budget but not the same errno from a foreign fetch: AssertionError: expected [ Array(6) ] to deeply equal [ Array(6) ]",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
       "file": "src/pollution-red/ppoll-grants-c.test.ts",
       "tests": [
         "(3) the no-proto-reads baseline: the reads closed here are gone, and every escalation-shaped entry names its owner and fix round scripts/no-proto-reads-baseline.json holds no permissions.ts read of userId, workspaceId, sessionId or agentId, and an owner lane and fix round on every approval-gate entry and every permissions.ts entry left"
@@ -302,14 +216,6 @@
       "reason": "Depends on unshipped files absent from the public checkout (1/14 fails). Keep quarantined until decoupled: the omega code-worker reference page claims only what the Terminal-Bench receipt records, for a bridge that runs chat: Error: ENOENT: no such file or directory, open '<repo>/experiments/terminal-bench-2/evidence/2026-07...",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/studio",
-      "file": "e2e/page-token.test.ts",
-      "reason": "Fails on main (1 of 1 tests fail): a tab without a key does not show the line about pressing o in the terminal that runs omega dev. TimeoutError: page.waitForFunction: Timeout 30000ms exceeded.",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/256",
       "reviewBy": "2027-03-16"
     }
   ]

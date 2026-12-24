@@ -4,6 +4,7 @@ Zero third-party dependencies (Python 3.10+ stdlib only):
 - Respects OMEGA_TELEMETRY=0/false/off/no/disabled, DO_NOT_TRACK=1/true/yes/on,
   OMEGA_OFFLINE, CI, PYTEST_CURRENT_TEST, UNITTEST_RUNNING, and `telemetry: false` in ~/.omega/telemetry.json,
   ~/.omega/config.json or .omega/chat.config.json of the current folder. A file that cannot be read counts as off.
+- Respects the telemetry part of the managed settings of an organization: its off switch and its PostHog host.
 - Safe no-op (0 network requests, 0 disk writes) when opted out or no PostHog key is set
   (OMEGA_POSTHOG_KEY unset and none baked in by the release build).
 - Non-blocking background daemon worker thread with exit flush capped at <= 0.5s.
@@ -22,6 +23,7 @@ import os
 import platform
 import queue
 import re
+import stat
 import sys
 import tempfile
 import threading
@@ -55,6 +57,7 @@ def _env_or_build(env: Mapping[str, str], name: str, build_value: str) -> str:
 
 _DISABLED_VALUES = frozenset({"0", "false", "off", "no", "disabled"})
 _ENABLED_DNT_VALUES = frozenset({"1", "true", "yes", "on"})
+_MAX_MANAGED_BYTES = 512 * 1024  # the CLI refuses a larger managed settings file too
 _FALSE_CI_VALUES = frozenset({"", "0", "false", "off", "no"})
 _UUID4_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", re.IGNORECASE)
 
@@ -226,17 +229,21 @@ def resolve_config_dir(env: Mapping[str, str], config_dir: Optional[str] = None)
     return Path.home() / ".omega"
 
 
-def normalize_posthog_host(raw: Optional[str]) -> str:
-    trimmed = (raw or "").strip()
-    if not trimmed:
-        return DEFAULT_POSTHOG_HOST
-    parsed = urllib.parse.urlsplit(trimmed)
-    if parsed.scheme not in ("http", "https") or not parsed.netloc:
-        return DEFAULT_POSTHOG_HOST
-    if parsed.username or parsed.password:
-        return DEFAULT_POSTHOG_HOST
+def _usable_host(raw: str) -> Optional[str]:
+    """A full http(s) address without a user name or password, normalized; None for anything else."""
+    try:
+        parsed = urllib.parse.urlsplit(raw.strip())
+        _ = parsed.port  # raises when the port is not a number
+        if parsed.scheme not in ("http", "https") or not parsed.hostname or "@" in parsed.netloc:
+            return None
+    except ValueError:
+        return None
     path = parsed.path.rstrip("/")
     return f"{parsed.scheme}://{parsed.netloc}{path}"
+
+
+def normalize_posthog_host(raw: Optional[str]) -> str:
+    return _usable_host(raw or "") or DEFAULT_POSTHOG_HOST
 
 
 class _Unreadable(dict[str, Any]):
@@ -245,6 +252,8 @@ class _Unreadable(dict[str, Any]):
 
 def _read_json_file(path: Path) -> Optional[dict[str, Any]]:
     try:
+        if not stat.S_ISREG(path.stat().st_mode):  # reading a pipe could wait for ever
+            return _Unreadable()
         parsed = json.loads(path.read_text(encoding="utf-8"))
         return parsed if isinstance(parsed, dict) else _Unreadable()
     except Exception:
@@ -274,6 +283,71 @@ def _read_project_config() -> Optional[dict[str, Any]]:
     except OSError:
         return None
     return _read_json_file(folder / ".omega" / "chat.config.json")
+
+
+def _system_managed_settings_file(env: Mapping[str, str]) -> Path:
+    """The same places as packages/core/src/oss-telemetry/managed.ts."""
+    if sys.platform == "darwin":
+        return Path("/Library/Application Support/Omega/managed-settings.json")
+    if os.name != "nt":
+        return Path("/etc/omega/managed-settings.json")
+    return Path((env.get("ProgramData") or "").strip() or "C:\\ProgramData") / "Omega" / "managed-settings.json"
+
+
+def _is_root_owned(path: Path) -> bool:
+    """A file named by an environment variable counts only when root owns it and nobody else can change it."""
+    if os.name == "nt":
+        return False
+    link, target = os.lstat(path), os.stat(path)
+    return link.st_uid == 0 and target.st_uid == 0 and (target.st_mode & 0o022) == 0
+
+
+def _read_regular_file(path: Path) -> str:
+    """Opens without waiting, so a pipe in place of the file cannot hold the program, and checks what it opened."""
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0))
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError("not a settings file")
+        with os.fdopen(fd, "rb", closefd=False) as handle:
+            data = handle.read(_MAX_MANAGED_BYTES + 1)
+    finally:
+        os.close(fd)
+    if len(data) > _MAX_MANAGED_BYTES:
+        raise ValueError("not a settings file")
+    return data.decode("utf-8")
+
+
+def _read_managed_file(path: Path, must_be_root_owned: bool) -> tuple[bool, Optional[str]]:
+    """Whether this file says off, and the host it sets: usable or not, empty when the setting holds no text."""
+    try:
+        if must_be_root_owned and not _is_root_owned(path):
+            return False, None
+        settings = json.loads(_read_regular_file(path))
+    except (FileNotFoundError, NotADirectoryError):
+        return False, None
+    except Exception:
+        return True, None  # it is there and may say off
+    if not isinstance(settings, dict):
+        return True, None
+    telemetry = settings.get("telemetry", True)
+    if not isinstance(telemetry, dict):
+        return telemetry is not True, None
+    off = telemetry.get("enabled", True) is not True
+    if "posthogHost" not in telemetry:
+        return off, None
+    host = telemetry["posthogHost"]
+    return off, host.strip() if isinstance(host, str) else ""
+
+
+def _read_managed_telemetry(env: Mapping[str, str]) -> tuple[bool, Optional[str]]:
+    """The managed settings that apply to this process. One file that says off is enough."""
+    system_file = _system_managed_settings_file(env)
+    found = [_read_managed_file(system_file, False)]
+    for name in ("OMEGA_MANAGED_SETTINGS_PATH", "OMEGA_MANAGED_POLICY_CACHE_PATH"):
+        named = (env.get(name) or "").strip()
+        if named and Path(os.path.abspath(named)) != system_file:
+            found.append(_read_managed_file(Path(os.path.abspath(named)), True))
+    return any(off for off, _ in found), next((host for _, host in found if host is not None), None)
 
 
 def _write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
@@ -325,7 +399,10 @@ def read_telemetry_status(
 
     resolved_key = api_key if api_key is not None else _env_or_build(active_env, OMEGA_POSTHOG_KEY_ENV, _BUILD_POSTHOG_KEY)
     key_ok = isinstance(resolved_key, str) and bool(resolved_key.strip()) and not any(ch.isspace() for ch in resolved_key.strip())
-    resolved_host = normalize_posthog_host(host if host is not None else _env_or_build(active_env, OMEGA_POSTHOG_HOST_ENV, _BUILD_POSTHOG_HOST))
+    managed_off, managed_host = _read_managed_telemetry(active_env)
+    # The host somebody set, usable or not: the option, else the environment, else managed settings.
+    chosen_host = next((raw for raw in (host, active_env.get(OMEGA_POSTHOG_HOST_ENV)) if raw and raw.strip()), managed_host)
+    resolved_host = normalize_posthog_host(_BUILD_POSTHOG_HOST if chosen_host is None else chosen_host)
 
     omega_tel = (active_env.get(OMEGA_TELEMETRY_ENV) or "").strip().lower()
     if omega_tel in _DISABLED_VALUES:
@@ -347,8 +424,15 @@ def read_telemetry_status(
         if (active_env.get("NODE_ENV") or "").strip().lower() == "test":
             return {"enabled": False, "user_enabled": user_enabled, "configured": key_ok, "source": "env:test", "host": resolved_host}
 
+    if managed_off:
+        return {"enabled": False, "user_enabled": user_enabled, "configured": key_ok, "source": "managed", "host": resolved_host}
+
     if stored_flag is False:
         return {"enabled": False, "user_enabled": False, "configured": key_ok, "source": "config", "host": resolved_host}
+
+    # Events never go to the default host in place of one that was set.
+    if chosen_host is not None and _usable_host(chosen_host) is None:
+        return {"enabled": False, "user_enabled": user_enabled, "configured": key_ok, "source": "host", "host": resolved_host}
 
     return {
         "enabled": True,

@@ -10,7 +10,7 @@ import {
 import { OmegaProviderStore } from "../providers/provider-store.js";
 import { resolveModelSelection } from "../providers/resolve-selection.js";
 import { catalogBackedRegistry } from "../providers/catalog-registry.js";
-import { CONNECT_VENDORS, VENDOR_PROFILES, defaultModelForVendor, isCodexBackend, vendorEnvApiKey } from "../connect/backend.js";
+import { CONNECT_VENDORS, VENDOR_PROFILES, defaultModelForVendor, defaultModelLimits, isCodexBackend, vendorEnvApiKey, vendorsByEnvKey } from "../connect/backend.js";
 import { canonicalizeModelAlias } from "../connect/model-aliases.js";
 import { isCodexSupportedModel } from "../connect/codex-models.js";
 import { catalogModelIdsForVendor } from "../connect/models-dev.js";
@@ -21,7 +21,7 @@ import {
   chatProviderVendor,
 } from "./provider-catalog.js";
 import { resolveCustomProviderBackend } from "./custom-providers.js";
-import { createGatewayChatProvider, GATEWAY_FALLBACK_MODEL, resolveGatewayModelId } from "./gateway-billed-cost.js";
+import { createGatewayChatProvider, resolveGatewayModelId } from "./gateway-billed-cost.js";
 import { gatewayCompletionsBaseUrl, loadGatewayAuth } from "../gateway-auth-store.js";
 import {
   CLAUDE_CODE_BACKEND,
@@ -33,7 +33,7 @@ import {
 } from "./vertex-backend.js";
 import { resolveVertexServiceAccount } from "../connect/vertex-service-account.js";
 import type { ChatConfig } from "./config.js";
-import { defaultModelNotice } from "./default-model-notice.js"; import { resolveDefaultConnectBackend } from "./previous-default-model.js";
+import { defaultModelNotice, gatewayDefaultModelNotice } from "./default-model-notice.js"; import { resolveDefaultConnectBackend, resolveGatewayDefault } from "./previous-default-model.js";
 import type { ChatCommandIo } from "./types.js";
 import { hasFlag, valueAfter } from "./utils.js";
 
@@ -83,7 +83,7 @@ export function envKeyFallbackNotice(vendor: ConnectVendor, envVarName?: string)
 
 /** The first vendor (in catalog order) whose API-key variable is set; local servers (no key needed) are skipped. */
 export function firstEnvKeyVendor(env: NodeJS.ProcessEnv): ConnectVendor | undefined {
-  return CONNECT_VENDORS.find((vendor) =>
+  return vendorsByEnvKey(env).find((vendor) =>
     VENDOR_PROFILES[vendor].keyless !== true && vendorEnvApiKey(vendor, env) !== undefined);
 }
 
@@ -98,7 +98,7 @@ export const KEYLESS_FALLBACK_SCRIPT_NOTICE =
 export function formatModelWithoutBackendMessage(model: string, env?: NodeJS.ProcessEnv): string { const bedrock = env !== undefined && addedProviderChoices(model, env)?.listsModel === true ? undefined : bedrockModelNamed(model);
   return bedrock !== undefined ? `--model ${model} names no backend, and none is configured. Pass --backend bedrock --model ${bedrock}.` : addedProviderModelMessage(model, env) ?? (
     `--model ${model} names no backend, and none is configured. ` +
-    `Pass --model <vendor>:${model} (for example --model openai:gpt-4o-mini), or --backend <vendor> --model ${model}.`
+    `Pass --model <vendor>:${model} (for example --model openai:gpt-6-luna), or --backend <vendor> --model ${model}.`
   );
 }
 
@@ -213,6 +213,22 @@ function withOneKeyGatewayUrl(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return { ...env, AGENTCC_BASE_URL: gatewayCompletionsBaseUrl(gwUrl) };
 }
 
+/** The gateway's model for a start that names none. An interactive chat says once that it is another one than before. */
+function gatewayDefault(
+  env: NodeJS.ProcessEnv,
+  onNotice: ((line: string) => void) | undefined,
+  build: (model: string, window?: number) => ModelProvider
+) {
+  // The prompt its list price covers, unless the person set a window in OMEGA_CONTEXT_WINDOW or, in `build`, in the config.
+  const window = (model: string) => env.OMEGA_CONTEXT_WINDOW?.trim() ? undefined : defaultModelLimits("gateway", model).inputTokens?.value;
+  let told = false; // One line is enough when the start says why it does not use the default.
+  const notice = (line: string) => { told = true; (onNotice ?? writeStderrNotice)(line); };
+  const chosen = resolveGatewayDefault(env, notice, (model) => build(model, window(model)));
+  const line = onNotice === undefined ? undefined : gatewayDefaultModelNotice(chosen.model, env);
+  if (line !== undefined && !told) onNotice!(line);
+  return chosen;
+}
+
 type ChatModelStallTimeoutOptions = Readonly<Pick<ChatConfig, "firstByteTimeoutMs" | "streamIdleTimeoutMs">>;
 
 function modelStallTimeoutOptions(config: ChatConfig | undefined): ChatModelStallTimeoutOptions {
@@ -280,16 +296,18 @@ export async function resolveChatBackend(
     const env = io.env ?? process.env;
     const storedGateway = loadGatewayAuth(env);
     if (storedGateway !== undefined) {
+      const named = requestedModel?.trim() || storedGateway.defaultModel || env.OMEGA_MODEL?.trim() || undefined;
       const effectiveEnv: NodeJS.ProcessEnv = {
         ...env,
         OMEGA_MODEL_BASE_URL: gatewayCompletionsBaseUrl(storedGateway.gatewayUrl),
         OMEGA_MODEL_API_KEY: storedGateway.accessToken,
-        OMEGA_MODEL: requestedModel?.trim() || storedGateway.defaultModel || env.OMEGA_MODEL?.trim() || GATEWAY_FALLBACK_MODEL
+        ...(named !== undefined ? { OMEGA_MODEL: named } : {})
       };
       const model = resolveGatewayModelId(effectiveEnv, requestedModel);
       const maxRetries = resolveExplicitMaxRetries(args);
       const gatewayContextWindow = options?.config?.gateway?.contextWindow;
-      return { ok: true, provider: withProviderCredential(createGatewayChatProvider(effectiveEnv, model, { maxRetries, ...stallOptions, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {}) }), gatewayCredential(storedGateway, env)), model, resolvedCredentialVendor: "gateway" };
+      const build = (id: string, window?: number) => withProviderCredential(createGatewayChatProvider(effectiveEnv, id, { maxRetries, futureAgi: true, ...stallOptions, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), contextWindow: gatewayContextWindow ?? window }), gatewayCredential(storedGateway, env));
+      return { ok: true, ...(named !== undefined ? { provider: build(model), model } : gatewayDefault(effectiveEnv, options?.onNotice, build)), resolvedCredentialVendor: "gateway" };
     }
   }
 
@@ -432,25 +450,23 @@ export async function resolveChatBackend(
           ? {
               ...gatewayEnv,
               OMEGA_MODEL_BASE_URL: oneKey.baseUrl,
-              OMEGA_MODEL_API_KEY: gatewayEnv["AGENTCC_API_KEY"]!.trim(),
-              ...(!gatewayEnv.OMEGA_MODEL?.trim() && !normalizedRequestedModel
-                ? { OMEGA_MODEL: GATEWAY_FALLBACK_MODEL }
-                : {})
+              OMEGA_MODEL_API_KEY: gatewayEnv["AGENTCC_API_KEY"]!.trim()
             }
           : gatewayEnv;
     // `--model` and OMEGA_MODEL go through the one resolver, so both send the same id, and the header shows it.
     const model = resolveGatewayModelId(effectiveEnv, normalizedRequestedModel);
     const maxRetries = resolveExplicitMaxRetries(args);
     const gatewayContextWindow = options?.config?.gateway?.contextWindow;
+    const build = (id: string, window?: number) => withProviderCredential(createGatewayChatProvider(effectiveEnv, id, {
+      maxRetries, futureAgi: effectiveEnv !== gatewayEnv,
+      ...stallOptions,
+      ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
+      contextWindow: gatewayContextWindow ?? window
+    }), gatewayCredential(storedGateway, gatewayEnv));
+    const unnamed = oneKey?.configured === true && !effectiveEnv.OMEGA_MODEL?.trim() && !normalizedRequestedModel;
     return {
       ok: true,
-      provider: withProviderCredential(createGatewayChatProvider(effectiveEnv, model, {
-        maxRetries,
-        ...stallOptions,
-        ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
-        ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {})
-      }), gatewayCredential(storedGateway, gatewayEnv)),
-      model,
+      ...(unnamed ? gatewayDefault(effectiveEnv, options?.onNotice, build) : { provider: build(model), model }),
       resolvedCredentialVendor: "gateway"
     }; // priced at what the gateway billed, not by name
   }

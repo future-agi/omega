@@ -27,6 +27,8 @@ import {
   foreignMemoryHold,
   foreignMemoryNotice,
   foreignMemoryRefusal,
+  memoryLeadsOutside,
+  memoryPlace,
   memoryEncryptionHold,
   memoryEncryptionHoldNotice,
   openMemoryKeyNotice,
@@ -96,6 +98,8 @@ export class ProjectMemoryFile extends FileMemoryStore {
     readonly env: NodeJS.ProcessEnv;
     readonly named: boolean;
     until?: MemoryFileHeldUntil | "open" | "no-key-yet";
+    /** Where the file lay when the answer was "open": a link that leads elsewhere since then is a new question. */
+    place?: string;
     hadNoKey?: true;
     makingKey?: true;
   };
@@ -120,8 +124,11 @@ export class ProjectMemoryFile extends FileMemoryStore {
   fileRefusal(): Error | undefined {
     const { held } = this;
     if (held.makingKey) return undefined;
-    if (held.until === undefined || ASKED_AGAIN.has(held.until))
+    const place = held.named ? undefined : memoryPlace(held.filePath);
+    if (held.until === undefined || ASKED_AGAIN.has(held.until) || held.place !== place)
       held.until = heldUntil(held.filePath, held.env);
+    if (place === undefined) delete held.place;
+    else held.place = place;
     if (held.named && held.until === "trusted-came-with-project") held.until = "open";
     if (held.until === "open") return undefined;
     if (held.until !== "no-key-yet") return new MemoryFileHeldError(held.until);
@@ -286,7 +293,7 @@ export function openMind(mindDir: string, named: boolean): OmegaUnifiedMind | un
   const foreign = foreignMemoryHold(file) !== undefined;
   if (foreign && !named) {
     process.stderr.write(
-      `${foreignMemoryNotice(file, "not-used", process.env, `name it with \`--mind-dir\` (\`omega web\`) or give its key in OMEGA_MEMORY_FILE_KEY`)}\n`,
+      `${foreignMemoryNotice(file, "not-used", process.env, `name it with \`--mind-dir\` (\`omega web\`)${memoryLeadsOutside(file) ? "" : " or give its key in OMEGA_MEMORY_FILE_KEY"}`)}\n`,
     );
     return undefined;
   }
@@ -328,7 +335,7 @@ export function heldServeMemory(
   if (scheduled && hold === undefined) sayOpenKey(own);
   if (hold === undefined) return heldSchedule(own) ? { memoryDreaming: { enabled: false } } : {};
   process.stderr.write(
-    `${hold === "came-with-project" ? foreignMemoryNotice(own, "not-used", process.env, "give its key in OMEGA_MEMORY_FILE_KEY") : memoryEncryptionHoldNotice(own, hold, "not-used")}\n`,
+    `${hold === "came-with-project" ? foreignMemoryNotice(own, "not-used", process.env, memoryLeadsOutside(own) ? undefined : "give its key in OMEGA_MEMORY_FILE_KEY") : memoryEncryptionHoldNotice(own, hold, "not-used")}\n`,
   );
   return { memoryDreaming: { enabled: false } };
 }

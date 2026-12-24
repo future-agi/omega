@@ -10,7 +10,7 @@
 // reports no image ID.
 
 import { isPinnedBridgeImage } from "@omega/studio-protocol";
-import { bundleProject, type ProjectBundle } from "./bundle.js";
+import { bundledLine, bundleProject, type ProjectBundle } from "./bundle.js";
 import { dockerOk, spawnDocker, type DockerRunner } from "./docker-runner.js";
 import { BRIDGE_RUNTIME_CONTRACT, BUNDLE_FILE_IN_CONTEXT, DEFAULT_RUNTIME_IMAGE } from "./dockerfile.js";
 import { containerDockerfile, containerImageOf } from "./container-dockerfile.js";
@@ -140,8 +140,7 @@ export async function buildLocalDockerImage(options: ImageBuildOptions): Promise
   if (tagProblem !== undefined) throw new LocalDeployError(tagProblem);
   if (project.source === "init") log(`No omega.studio.json: serving the omega init entries ${project.entries.map((entry) => entry.id).join(", ")}, as omega dev does`);
   const bundle = bundleProject(project.root);
-  log(`Bundled ${bundle.files.length} files (sha256 ${bundle.sha256.slice(0, 12)}); left out ${bundle.excluded.length}: ` +
-    `${bundle.excluded.map((item) => item.path).join(", ") || "nothing"}`);
+  log(bundledLine(bundle));
   const runtime = await ensureRuntime({
     docker, log, choice,
     ...(options.rebuildRuntime === undefined ? {} : { rebuild: options.rebuildRuntime }),

@@ -31,7 +31,7 @@ omega mcp test --json -> connected=true tools=add_note,list_notes,server_env
 
 ```bash
 export OPENAI_API_KEY=...
-omega hub run mcp-notes-agent --live openai:gpt-4o-mini
+omega hub run mcp-notes-agent --live openai:gpt-6-luna
 ```
 
 The agent runs on your model, capped at three calls.

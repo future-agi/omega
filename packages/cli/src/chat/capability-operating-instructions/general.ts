@@ -29,10 +29,10 @@ export function generalCapabilityInstructions(input: CapabilityInstructionInput)
     lines.push("For future or conditional autonomous work, use `schedule_task`; it is approval-gated and the fired turn still inherits the session safety posture.");
   }
   if (names.has("tool_search")) {
-    lines.push("Use `tool_search` to discover available tools before guessing, and use concrete tools for filesystem, terminal, web, MCP, and platform work when the answer depends on current local evidence.");
+    lines.push("Use `tool_search` to discover available tools before guessing, and use concrete tools when the answer depends on current local evidence.");
   }
   if (names.has("remember") || names.has("recall")) {
-    lines.push("When the user asks you to remember a durable preference or project fact, call `remember`; use `recall` when an answer depends on stored project/user memory.");
+    lines.push("Call `remember` for a durable preference or project fact, and `recall` when an answer depends on stored project/user memory.");
   }
   if (names.has("forge_tool") || names.has("improve_tool")) {
     lines.push("When a task needs a missing repeatable capability and tool forging is enabled, use the forge tools only after checking existing tools first.");

@@ -266,3 +266,12 @@ export async function showRunSettings(page: Page): Promise<void> {
   // The row may hold nothing but what the bar shows with it (the assistant select); then it is in the page but takes no room.
   await page.locator('[data-testid="chat-run-settings-row"]').waitFor({ state: "attached" });
 }
+
+/**
+ * Waits until nothing on the page is still changing its look, but an endless pulse (a working card). A switch of theme fades the
+ * colours over `--ds-duration-fast`; a contrast measured in between is of a colour nobody is left with.
+ */
+export async function settledLook(page: Page): Promise<void> {
+  await page.waitForFunction(() => document.getAnimations()
+    .every((animation) => animation.playState !== "running" || animation.effect?.getTiming().iterations === Infinity), undefined, { timeout: 5_000 });
+}

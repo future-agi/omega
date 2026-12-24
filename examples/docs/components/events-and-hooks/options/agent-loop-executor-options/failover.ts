@@ -12,7 +12,7 @@ import {
 } from "@omega/core/harness-os-managed-agents";
 
 export async function main(ctx: ManagedTaskExecutionContext) {
-  const primary = createProviderFromModel("openai:gpt-4o-mini");
+  const primary = createProviderFromModel("openai:gpt-6-luna");
   const fallback = createProviderFromModel("anthropic:claude-sonnet-4-6");
   const devices = createDeviceRegistry();
   for (const provider of [primary, fallback]) {

@@ -1,12 +1,12 @@
 {
-  "description": "openai:gpt-4o-mini: the agent calls the add tool with 27 and 15, then answers from the tool result. Both turns carry the streaming and the JSON body.",
+  "description": "openai:gpt-6-luna: the agent calls the add tool with 27 and 15, then answers from the tool result. Both turns carry the streaming and the JSON body.",
   "exchanges": [
     {
       "request": {
         "method": "POST",
         "url": "https://api.openai.com/v1/responses",
         "expect": {
-          "model": "gpt-4o-mini",
+          "model": "gpt-6-luna",
           "tools": [
             "add"
           ],
@@ -23,7 +23,7 @@
           "object": "response",
           "created_at": 1758700000,
           "status": "completed",
-          "model": "gpt-4o-mini",
+          "model": "gpt-6-luna",
           "output": [
             {
               "id": "fc_call_01",
@@ -50,7 +50,7 @@
                 "object": "response",
                 "created_at": 1758700000,
                 "status": "in_progress",
-                "model": "gpt-4o-mini",
+                "model": "gpt-6-luna",
                 "output": [],
                 "usage": null
               },
@@ -118,7 +118,7 @@
                 "object": "response",
                 "created_at": 1758700000,
                 "status": "completed",
-                "model": "gpt-4o-mini",
+                "model": "gpt-6-luna",
                 "output": [
                   {
                     "id": "fc_call_01",
@@ -146,7 +146,7 @@
         "method": "POST",
         "url": "https://api.openai.com/v1/responses",
         "expect": {
-          "model": "gpt-4o-mini",
+          "model": "gpt-6-luna",
           "tools": [
             "add"
           ],
@@ -162,7 +162,7 @@
           "object": "response",
           "created_at": 1758700000,
           "status": "completed",
-          "model": "gpt-4o-mini",
+          "model": "gpt-6-luna",
           "output": [
             {
               "id": "msg_02",
@@ -194,7 +194,7 @@
                 "object": "response",
                 "created_at": 1758700000,
                 "status": "in_progress",
-                "model": "gpt-4o-mini",
+                "model": "gpt-6-luna",
                 "output": [],
                 "usage": null
               },
@@ -309,7 +309,7 @@
                 "object": "response",
                 "created_at": 1758700000,
                 "status": "completed",
-                "model": "gpt-4o-mini",
+                "model": "gpt-6-luna",
                 "output": [
                   {
                     "id": "msg_02",

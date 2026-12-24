@@ -51,8 +51,8 @@ const OCI_IMAGE_TAG_RE = /^(?:v?\d+\.\d+(?:\.\d+)?(?:-[A-Za-z0-9._-]+)?|latest|s
 /** An ISO-8601 timestamp or plain date. */
 const TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}(?:[T ][\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?$/u;
 
-/** A JSON scalar that carries no secret: a number, a boolean, a null. */
-const PLAIN_SCALAR_RE = /^(?:-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?|true|false|null)$/u;
+/** A scalar that carries no secret: a number, also in groups of three as code writes it (`200_000`), a boolean, a null. */
+const PLAIN_SCALAR_RE = /^(?:-?(?:\d{1,3}(?:_\d{3})+|\d+)(?:\.\d+)?(?:[eE][-+]?\d+)?|true|false|null)$/u;
 
 /**
  * A documentation placeholder: the three bracket conventions a CLI uses for "you fill this in".

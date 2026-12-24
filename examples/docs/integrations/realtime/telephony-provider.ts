@@ -23,7 +23,7 @@ export function answerCall(room: RealtimeRoomLike, trunkId = "eu-inbound") {
   const adapter = createRealtimeRoomDataChannelAdapter({
     room,
     allowedParticipantIdentities: ["+31612345678"],
-    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" }
+    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" }
   });
   const binding = phone.createCallBinding({ // (3)
     adapter,

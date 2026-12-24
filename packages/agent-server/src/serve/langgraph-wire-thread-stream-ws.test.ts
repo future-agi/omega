@@ -475,9 +475,9 @@ describe("LangGraph wire: the v3 thread-stream protocol over WebSocket (GET upgr
   it("THREAD-STREAM-WS-BACKPRESSURE: a reader that stops reading does not grow the server's queue past its bound, and then receives every event", async () => {
     const { THREAD_STREAM_SOCKET_LIMITS } = await import("./mounts/langgraph/thread-stream-ws.js");
     const thread = await newThread();
-    // Four runs of about 30 KB each (the thread's values echo the input, and each run carries the thread's history to the bridge,
-    // so the thread stays small): about 250 KB of events to replay.
-    const big = "x".repeat(30 * 1024);
+    // Four runs of 50 KB each (the thread's values echo the input, and each run carries the thread's history to the bridge): about
+    // 420 KB of events to replay. Not much more: the event stream drops a reader that falls 1 MB behind.
+    const big = "x".repeat(50 * 1024);
     for (let index = 0; index < 4; index += 1) {
       const done = await call(server!, "POST", `/threads/${thread}/runs/wait`, { assistant_id: "graph", input: `${index} ${big}` });
       expect(done.status).toBe(200);
@@ -485,10 +485,11 @@ describe("LangGraph wire: the v3 thread-stream protocol over WebSocket (GET upgr
     const channels = ["lifecycle", "values", "updates", "messages"];
     const reference = await sseEvents(server!, thread, { channels, since: 0 }, event => terminal(event) && event.seq >= 4 * 2 ** 32);
     const total = reference.reduce((sum, event) => sum + JSON.stringify(event).length, 0);
-    expect(total).toBeGreaterThan(200 * 1024);
-    // Sixteen subscriptions (the most one connection may open) replaying it at once on one socket the client stops reading: far
-    // more than the socket buffers hold.
+    // Sixteen subscriptions (the most one connection may open) replaying it at once on one socket the client stops reading. The
+    // server pauses them once its bound is waiting in it, so there has to be more than that and what the kernel takes off its
+    // hands together: Linux grows a send buffer up to 4 MB, how far differs from run to run.
     const SUBSCRIPTIONS = THREAD_STREAM_SOCKET_LIMITS.maxSubscriptions;
+    expect(total * SUBSCRIPTIONS).toBeGreaterThan(6 * 1024 * 1024);
     const raw = await rawConnect(server!, thread);
     raw.socket.pause();
     for (let id = 1; id <= SUBSCRIPTIONS; id += 1) raw.sendFrame(1, JSON.stringify({ id, method: "subscription.subscribe", params: { channels, since: 0 } }));

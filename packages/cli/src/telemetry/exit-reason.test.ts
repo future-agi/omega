@@ -1,11 +1,13 @@
+import { parseAgentSpec } from "@omega/core";
 import { describe, expect, it } from "vitest";
-import { checkedRunSpec } from "../run-spec-file.js";
 import {
-  declaredExitReason,
+  exitFor,
   exitNoteOf,
+  exitReasonProperties,
   noteExitError,
   noteExitReason,
   takeExitNote,
+  verdictCode,
   withExitReason,
 } from "./exit-reason.js";
 import { isExpectedCliUserError } from "./schema.js";
@@ -81,18 +83,21 @@ describe("why a command failed", () => {
   it("takes a refused agent spec for a refusal, and a fault in the check for a crash", () => {
     const thrown = (value: unknown): unknown => {
       try {
-        return checkedRunSpec(value);
+        return parseAgentSpec(value);
       } catch (error) {
         return error;
       }
     };
-    expect(declaredExitReason(thrown({}))).toBe("invalid_spec");
+    expect(exitNoteOf(thrown({}), "run")).toEqual({ reason: "invalid_spec", declared: true });
+    expect(exitNoteOf(thrown({}), "eval")).toEqual({ reason: "invalid_spec", declared: true });
+    // The chat builds its agent itself, so a refusal there is a fault of Omega.
+    expect(exitNoteOf(thrown({}), "chat")).toEqual({ reason: "other", declared: false });
     const fail = (): never => {
       throw new TypeError("fault");
     };
     const broken = new Proxy({}, { get: fail, has: fail, getOwnPropertyDescriptor: fail });
     expect(thrown(broken)).toBeInstanceOf(TypeError);
-    expect(declaredExitReason(thrown(broken))).toBeUndefined();
+    expect(exitNoteOf(thrown(broken), "run").declared).toBe(false);
   });
 
   it("gives each note once", () => {
@@ -102,5 +107,27 @@ describe("why a command failed", () => {
     expect(takeExitNote()).toBeUndefined();
     noteExitError(coded("ENOENT"));
     expect(takeExitNote()?.reason).toBe("file_not_found");
+  });
+
+  it("states a reason beside the exit code, and none for a command that worked", () => {
+    expect(exitFor("no_key", 0)).toBe(0);
+    expect(verdictCode(0)).toBe(0);
+    expect(takeExitNote()).toBeUndefined();
+    expect(exitFor("usage", 2)).toBe(2);
+    expect(takeExitNote()?.reason).toBe("usage");
+    expect(verdictCode(1)).toBe(1);
+    expect(takeExitNote()?.reason).toBe("check_failed");
+  });
+
+  it("calls a stopped command cancelled, whatever failed before that", () => {
+    const refused = exitNoteOf(Object.assign(new Error("x"), { status: 401 }));
+    expect(exitReasonProperties(refused, 1)).toEqual({
+      failure_reason: "refused_by_vendor",
+      http_status: 401,
+    });
+    expect(exitReasonProperties(refused, 130)).toEqual({ failure_reason: "cancelled" });
+    expect(exitReasonProperties(undefined, 143)).toEqual({ failure_reason: "cancelled" });
+    expect(exitReasonProperties(undefined, 1).failure_reason).toBe("other");
+    expect(exitReasonProperties(refused, 0)).toEqual({});
   });
 });

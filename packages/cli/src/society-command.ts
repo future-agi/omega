@@ -16,7 +16,7 @@ import {
   type SocietyRole,
   type FormedSocietyPlan,
 } from "@omega/core";
-import { resolveSocietyModel, runSocietyRunSubcommand, SOCIETY_RUN_FLAGS, type SocietyModelResolver, type SocietyRunIo } from "./society-run-command.js";
+import type { SocietyModelResolver, SocietyRunIo } from "./society-run-command.js"; // Types only: every `--help` loads this module, so the code of a run is loaded when one starts.
 
 /**
  * `omega society run --goal <text> [--route fixed|elastic|tree] [--model <vendor:model>] ...` runs a society
@@ -136,7 +136,7 @@ function closestFlag(flag: string, known: readonly string[]): string | undefined
 }
 
 export const SOCIETY_RUN_USAGE =
-  "omega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-depth <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--sandbox <auto|local|docker>] [--docker-image <image>] [--json] [--goal-file <path>] [--member-timeout <n>] [--max-concurrent-subtasks <n>] [--member-copies] [--copies-dir <path>] [--copies-max-files <n>] [--copies-max-mb <n>]";
+  "omega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-depth <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--sandbox <auto|local|docker>] [--docker-image <image>] [--json] [--goal-file <path>] [--member-timeout <n>] [--max-concurrent-subtasks <n>] [--member-copies] [--copies-dir <path>] [--copies-max-files <n>] [--copies-max-mb <n>] [--swarm <hub-url>] [--swarm-id <id>]";
 
 const RUN_SECTION = [
   SOCIETY_RUN_USAGE,
@@ -145,19 +145,24 @@ const RUN_SECTION = [
   "  the members and their roles, the result, the token usage, and why the run stopped (terminatedBy).",
   "",
   "  --goal <text>             What the society works on. Required, unless --goal-file gives it.", "  --goal-file <path>        Reads the goal from a file, for a goal too long for one argument.",
-  "  --route <route>           fixed (default): a team with roles from the goal, one synthesized answer, 60 s in all.",
-  "                            elastic: members scale to the independent parts of the goal, 120 s in all.", "                            One member per part, up to --max-agents; members read and search the workspace and change", "                            nothing. A member that says it could not do its part, or returns an empty result without", "                            using a tool, is not ok, and stderr names the parts not covered; when no member did its", "                            part, the run exits 1. Content the provider refuses is not sent again.",
-  "                            tree: the society tree with omega chat's execution verifier, 180 s in all; a runnable",
+  "  --route <route>           fixed (default): a team with roles from the goal, one synthesized answer, 30 minutes in all.",
+  "                            elastic: members scale to the independent parts of the goal, and its time with them.", "                            Large parts have their own member and small ones share, unless --max-agents is set;", "                            members read and search the workspace and change", "                            nothing. A member that says it could not do its part, or returns an empty result without", "                            using a tool, is not ok, and stderr names the parts not covered; when no member did its", "                            part, the run exits 1. Content the provider refuses is not sent again.",
+  "                            tree: the society tree with omega chat's execution verifier, 30 minutes in all; a runnable",
   "                            code block runs only when confined (Docker sandbox via --sandbox auto/docker, or Node",
   "                            permission model for js/ts) or with OMEGA_SOCIETY_VERIFY_UNCONFINED=1 (bash locally;",
   "                            python locally only on macOS and Linux 5.13+); otherwise marked unverified.",
   "                            On fixed and tree, members read and search this directory; they change nothing without --member-copies.", "  --model <vendor:model>    The model of every call, resolved as omega run --backend <vendor> --model <model> resolves it;",
   "                            echo runs with no model. Omitted: the model omega chat uses with no flags (a saved backend,",
   "                            else the environment), refused when that is the offline echo fallback.",
-  "  --max-agents <n>          The member limit: any whole number, or unlimited (also 0) for none (default 5 on fixed and tree, 8 on elastic).",
-  "                            A team of the society tree seats up to that many; elastic runs one member per part of the goal.",
+  "  --max-agents <n>          The member limit: any whole number, or unlimited (also 0) for none (default: none).",
+  "                            A team of the society tree seats up to that many; elastic runs one member per part, up to it.",
+  "  --swarm <hub-url>         Runs the members of a fixed or tree run on the workers of an omega serve hub (omega worker --swarm), not here.",
+  "                            Name the swarm with --swarm-id <id>, or end the URL in /swarm/v1/swarms/<id>. OMEGA_SERVER_API_KEY holds the",
+  "                            hub's serve token, and OMEGA_SWARM_TOKEN the swarm's own token, which its workers join with. 256 members work",
+  "                            at once unless --max-concurrent-subtasks says otherwise. A member's time limit includes its wait for a worker,",
+  "                            and its tokens count when its worker reports them, as it finishes. Not with --member-copies or --cost-budget-usd.",
   "  --max-depth <n>           How deep the society tree nests teams on fixed and tree: any whole number, or unlimited (default 2).",
-  "  --max-seconds <n>         The whole run's time limit in seconds, 1 to 3600, on every route (default: 60 fixed, 120 elastic, 180 tree).", "  --member-timeout <n>      Fixed and tree: how long one member may work, in seconds, any whole number (default --max-seconds, else 60).",
+  "  --max-seconds <n>         The whole run's time limit in seconds, 1 to 2147483, on every route (default: 1800; on elastic it grows with the plan).", "  --member-timeout <n>      Fixed and tree: how long one member may work, in seconds, any whole number (default --max-seconds, else 60).",
   "  --token-budget <n>        Stops the run once its model calls have used n tokens (input, output and reasoning), on every route.",
   "                            n is a whole number of at least 1; refused on a model that reports no token usage, such as echo.",
   "  --cost-budget-usd <usd>   Stops the run once its model calls have cost <usd> US dollars, on every route; refused on a model Omega has no price for.",
@@ -172,8 +177,8 @@ const RUN_SECTION = [
   "                            At the end one card lists the changes against this directory and any conflicts: approve applies the",
   "                            files here; deny changes nothing here and keeps the staged copy, which the status line names. Time limit: 1800 s by default.", "                            With no terminal, or with CI set, nobody is asked: what needs approval is refused, nothing here changes", "                            and the time limit is the route's own.", "                            Copies are reflinked (copy-on-write) where the file system can, else copied.", "  --copies-dir <path>       With --member-copies: where the copies go (default .omega/society-copies here, or Omega's home", "                            when this directory cannot be written). Outside this directory, or in its .omega folder.", "  --copies-max-files <n>    With --member-copies: the most files this directory may hold to be copied, or unlimited (default 20000).", "  --copies-max-mb <n>       With --member-copies: the most megabytes it may hold to be copied, or unlimited (default 256).",
   "  --max-concurrent-subtasks <n>  Members working at once across the whole run, every team and nested society included: any",
-  "                            whole number of at least 1; the others wait their turn, in order (default 4; on elastic with",
-  "                            --max-agents, that many up to 32, then min(32, 2 x CPU cores)). With --member-copies, 2 to 32.",
+  "                            whole number of at least 1; the others wait their turn, in order (default 4; on elastic growing to 32 while the",
+  "                            provider allows it; with --max-agents, that many up to 32, then min(32, 2 x CPU cores)). With --member-copies, 2 to 32.",
   "  --json                    Print { route, goal, model, members, roles, result, deliverable, usage, terminatedBy } (and inFlightAtStop at a budget stop,", "                            plan on elastic: members started, of how many allowed, and why; error when the run failed).",
 ].join("\n");
 
@@ -520,7 +525,7 @@ async function runFormSubcommand(
   const modelSpec = valueAfter(formArgs, "--model");
   let provider: ModelProvider = createCapabilityScorerProvider();
   if (modelSpec !== undefined) {
-    const model = await (io.resolveModel ?? resolveSocietyModel)(modelSpec, io.env ?? process.env);
+    const model = await (io.resolveModel ?? (await import("./society-run-command.js")).resolveSocietyModel)(modelSpec, io.env ?? process.env);
     if (!model.ok) {
       err.write(`society form: ${maskEchoedSpan(model.message)}\n`);
       return 2;
@@ -578,9 +583,9 @@ async function dispatchSociety(
       out.write(RUN_HELP + "\n");
       return 0;
     }
-    return runSocietyRunSubcommand(strictSocietyArgs("omega society run", args.slice(1), SOCIETY_RUN_FLAGS), {
+    const { resolveSocietyModel, runSocietyRunSubcommand, SOCIETY_RUN_FLAGS } = await import("./society-run-command.js"); return runSocietyRunSubcommand(strictSocietyArgs("omega society run", args.slice(1), SOCIETY_RUN_FLAGS), {
       stdout: out, stderr: err, env: io.env ?? process.env, resolveModel: io.resolveModel ?? resolveSocietyModel,
-      ...(io.confirm !== undefined ? { confirm: io.confirm } : {}), ...(io.isTty !== undefined ? { isTty: io.isTty } : {}), ...(io.workspaceRoot !== undefined ? { workspaceRoot: io.workspaceRoot } : {})
+      ...(io.confirm !== undefined ? { confirm: io.confirm } : {}), ...(io.isTty !== undefined ? { isTty: io.isTty } : {}), ...(io.workspaceRoot !== undefined ? { workspaceRoot: io.workspaceRoot } : {}), ...(io.connectSwarm !== undefined ? { connectSwarm: io.connectSwarm } : {})
     });
   }
 
@@ -682,4 +687,6 @@ export interface SocietyCommandIo {
   readonly isTty?: boolean;
   /** With `--member-copies`: the directory the run's changes are applied to. Default: the working directory. */
   readonly workspaceRoot?: string;
+  /** With `omega society run --swarm`: opens the hub whose workers run the members. */
+  readonly connectSwarm?: SocietyRunIo["connectSwarm"];
 }

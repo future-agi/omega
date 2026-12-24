@@ -64,8 +64,9 @@ jobs:
       - name: Check the stability tiers and the support matrix
         run: pnpm check:version-policy
 
-      # Warnings only: an end date coming closer never fails a pull request. The publish guard refuses the release.
-      - name: Warn about default models their vendor has ended or ends soon
+      # An end date coming closer only warns; the publish guard refuses the release. A default that the bundled
+      # models.dev list does not hold fails here, in the pull request that adds it.
+      - name: Check the default models
         run: node scripts/release/default-models.mjs
 
       - name: Build the published libraries

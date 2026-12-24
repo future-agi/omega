@@ -20,6 +20,8 @@ export function withKnownCredentialMemoryWrites<S extends MemoryStore>(
   inner: S,
   env: NodeJS.ProcessEnv = process.env
 ): S {
+  // The credential lookup reads a file. Records put at the same time still reach the store in the order of the calls.
+  let earlier: Promise<unknown> = Promise.resolve();
   return new Proxy(inner, {
     get(target, property) {
       if (property === "put") {
@@ -35,11 +37,16 @@ export function withKnownCredentialMemoryWrites<S extends MemoryStore>(
             ...opts,
             ...(actor !== undefined ? { actor: structuredClone(actor) } : {})
           };
-          const values = await valuesToMaskWhenSaving(env);
-          if (containsKnownCredential(snapshot, values) || (writeOptions !== undefined && Object.hasOwn(writeOptions, "actor") && containsKnownCredential(writeOptions.actor, values))) {
-            throw new KnownCredentialMemoryWriteRefusedError();
-          }
-          return target.put(snapshot, writeOptions);
+          const before = earlier;
+          const admitted = valuesToMaskWhenSaving(env).then(async (values) => {
+            await before;
+            if (containsKnownCredential(snapshot, values) || (writeOptions !== undefined && Object.hasOwn(writeOptions, "actor") && containsKnownCredential(writeOptions.actor, values))) {
+              throw new KnownCredentialMemoryWriteRefusedError();
+            }
+            return { saved: target.put(snapshot, writeOptions) };
+          });
+          earlier = admitted.catch(() => before);
+          return (await admitted).saved;
         };
       }
       const value: unknown = Reflect.get(target, property, target);

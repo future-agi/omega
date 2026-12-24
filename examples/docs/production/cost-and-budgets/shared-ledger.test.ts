@@ -16,10 +16,10 @@ import { answerReplies } from "./replies.ts";
 import { main } from "./shared-ledger.ts";
 
 const ROWS = [
-  "run 1  reserved $0.002495 (cap 67)  charged $0.000540  left $0.001960",
-  "run 2  reserved $0.001955 (cap 40)  charged $0.000540  left $0.001420",
-  "run 3  reserved $0.001415 (cap 13)  charged $0.000540  left $0.000880",
-  "run 4  refused (usd): needs at least $0.001175"
+  "run 1  reserved $0.002490 (cap 67)  charged $0.000540  left $0.001960",
+  "run 2  reserved $0.001950 (cap 40)  charged $0.000540  left $0.001420",
+  "run 3  reserved $0.001410 (cap 13)  charged $0.000540  left $0.000880",
+  "run 4  refused (usd): needs at least $0.001170"
 ];
 
 test("the budget spans runs: caps shrink, spend accumulates, and run 4 is refused unsent", async (t) => {
@@ -47,11 +47,11 @@ test("the output script prints the table the page shows", async (t) => {
 });
 
 test("a provider bound to a ledger keeps that ledger's limits, even under a looser spendBudget", async () => {
-  const priceTable = { "openai:gpt-4o-mini": { inputPerMillionUsd: 5, outputPerMillionUsd: 20 } };
+  const priceTable = { "openai:gpt-6-luna": { inputPerMillionUsd: 5, outputPerMillionUsd: 20 } };
   const trace = new InMemoryTraceSink();
   const { requests } = await withReplay({ exchanges: answerReplies(1) }, async () => {
     const ledger = createSpendBudgetLedger({ id: "tight", policy: { maxRunUsd: 0.0025, priceTable } });
-    const model = createSpendBudgetedModelProvider(createProviderFromModel("openai:gpt-4o-mini"), ledger);
+    const model = createSpendBudgetedModelProvider(createProviderFromModel("openai:gpt-6-luna"), ledger);
     return runAgent({ name: "Desk", instructions: "Answer in one sentence.", model: model.id }, "Hi?", {
       providers: [model],
       spendBudget: { maxRunUsd: 100, priceTable },
@@ -66,11 +66,11 @@ test("a provider bound to a ledger keeps that ledger's limits, even under a loos
 });
 
 test("a stricter block-mode spendBudget on the run caps each run of a bound provider too", async () => {
-  const priceTable = { "openai:gpt-4o-mini": { inputPerMillionUsd: 5, outputPerMillionUsd: 20 } };
+  const priceTable = { "openai:gpt-6-luna": { inputPerMillionUsd: 5, outputPerMillionUsd: 20 } };
   const trace = new InMemoryTraceSink();
   const ledger = createSpendBudgetLedger({ id: "roomy", policy: { maxRunUsd: 1, priceTable } });
   const { requests } = await withReplay({ exchanges: [] }, async () => {
-    const model = createSpendBudgetedModelProvider(createProviderFromModel("openai:gpt-4o-mini"), ledger);
+    const model = createSpendBudgetedModelProvider(createProviderFromModel("openai:gpt-6-luna"), ledger);
     await assert.rejects(
       runAgent({ name: "Desk", instructions: "Answer in one sentence.", model: model.id }, "Hi?", {
         providers: [model],
@@ -87,7 +87,7 @@ test("a stricter block-mode spendBudget on the run caps each run of a bound prov
 });
 
 test("a bound ledger with no spendBudget on the run writes no spend events to the trace", async () => {
-  const priceTable = { "openai:gpt-4o-mini": { inputPerMillionUsd: 5, outputPerMillionUsd: 20 } };
+  const priceTable = { "openai:gpt-6-luna": { inputPerMillionUsd: 5, outputPerMillionUsd: 20 } };
   const trace = new InMemoryTraceSink();
   const seen: string[] = [];
   const { result } = await withReplay({ exchanges: answerReplies(1) }, async () => {
@@ -95,7 +95,7 @@ test("a bound ledger with no spendBudget on the run writes no spend events to th
     ledger.subscribe((event) => {
       seen.push(event.kind);
     });
-    const model = createSpendBudgetedModelProvider(createProviderFromModel("openai:gpt-4o-mini"), ledger);
+    const model = createSpendBudgetedModelProvider(createProviderFromModel("openai:gpt-6-luna"), ledger);
     return runAgent({ name: "Desk", instructions: "Answer in one sentence.", model: model.id }, "Hi?", {
       providers: [model],
       trace

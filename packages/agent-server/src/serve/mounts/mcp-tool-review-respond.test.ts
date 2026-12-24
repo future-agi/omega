@@ -72,3 +72,25 @@ describe("MCP tool review with an explicit approval policy", () => {
     expect(choices(withPolicy(["reject"]))).toEqual(["reject"]);
   });
 });
+
+describe("MCP tool review of an edit against the tool's schema", () => {
+  const properties = { path: { type: "string", pattern: "^[a-z.]+$" }, content: { type: "string", pattern: "^(a+)+$", maxLength: 40 } };
+  const decide = (schema: object, edits: object) => {
+    const asked = toolInterrupt(["approve", "reject"]);
+    const form = toolQuestion({ ...asked, tool: { ...asked.tool!, inputSchema: { ...SCHEMA, properties, ...schema } } } as StudioInterrupt)!;
+    return toolDecision(form, "accept", { decision: "edit", args: JSON.stringify(edits) });
+  };
+
+  it("leaves the patterns of an MCP server's tool to the server and checks the rest", () => {
+    const server = { "x-omega-patterns": "server" };
+    for (const edits of [{ path: "B 1", content: "b" }, { path: "B 1", content: `${"a".repeat(32)}b` }])
+      expect(decide(server, edits)).toEqual({ decision: "approve", edits });
+    expect(() => decide(server, { path: "b.txt", content: "a".repeat(41) })).toThrow();
+    expect(() => decide(server, { path: "b.txt" })).toThrow();
+  });
+
+  it("checks the patterns of any other tool", () => {
+    expect(() => decide({}, { path: "B 1", content: "a" })).toThrow();
+    expect(decide({}, { path: "b.txt", content: "a" })).toEqual({ decision: "approve", edits: { path: "b.txt", content: "a" } });
+  });
+});

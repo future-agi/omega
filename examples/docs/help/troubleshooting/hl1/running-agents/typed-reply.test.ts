@@ -60,6 +60,6 @@ test("a third bad reply throws under the fix, and a vendor error gets no repair 
     response: { status: 500, json: { error: { message: "The server had an error." } } }
   };
   const replay = await withReplay({ exchanges: [refused] }, () => main().catch((error: Error) => error.message));
-  assert.match(String(replay.result), /^Model provider openai:gpt-4o-mini failed: 500 /);
+  assert.match(String(replay.result), /^Model provider openai:gpt-6-luna failed: 500 /);
   assert.equal(replay.requests.length, 1);
 });

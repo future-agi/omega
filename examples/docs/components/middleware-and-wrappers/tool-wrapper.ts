@@ -38,7 +38,7 @@ export async function main(failures = 2) {
     {
       name: "Shop assistant",
       instructions: "Check stock before you answer.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [withRetries(checkStock)]
     },
     "Is SKU-19 in stock?"

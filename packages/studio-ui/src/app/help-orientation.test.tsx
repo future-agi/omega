@@ -173,6 +173,26 @@ describe("Studio in-product Help & orientation", () => {
     expect(withoutHelp.querySelector('[data-testid="header-help"]')).toBeNull();
   });
 
+  it("on a phone Help is an item of the header's ☰ menu, and the header's own button leaves the row to the breadcrumb", async () => {
+    const onHelp = vi.fn();
+    const host = mount(
+      <Header project="demo" entry={undefined} waiting={0} live theme="system" onTheme={() => undefined} onHelp={onHelp} />
+    );
+    const menu = host.querySelector<HTMLButtonElement>('[data-testid="header-menu"]')!;
+    await act(async () => { menu.click(); });
+    expect(menu.getAttribute("aria-expanded")).toBe("true");
+    await act(async () => { host.querySelector<HTMLButtonElement>('[data-testid="header-menu-help"]')!.click(); });
+    expect(onHelp).toHaveBeenCalledTimes(1);
+    expect(menu.getAttribute("aria-expanded")).toBe("false");
+    // Help gives focus back to a control that is still on the page.
+    expect(document.activeElement).toBe(menu);
+
+    const without = mount(
+      <Header project="demo" entry={undefined} waiting={0} live theme="system" onTheme={() => undefined} />
+    );
+    expect(without.querySelector('[data-testid="header-menu-help"]')).toBeNull();
+  });
+
   it("HelpSheet exposes the live Studio guide link, concept glossary, and Home + Workspace shortcuts", () => {
     const close = vi.fn();
     const host = mount(<HelpSheet close={close} />);

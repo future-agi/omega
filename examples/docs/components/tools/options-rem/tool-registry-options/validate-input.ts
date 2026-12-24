@@ -11,13 +11,13 @@ const add = tool({
 
 async function runWith(tools: ToolRegistry) {
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     tools, // (1)
     agents: [
       agent({
         name: "Math",
         instructions: "Use the add tool.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: ["add"]
       })
     ]

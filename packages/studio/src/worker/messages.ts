@@ -174,6 +174,8 @@ export interface StudioParentCalls {
   maskingHistory: [StudioWorkerSecrets, null];
   /** Try this call: one model call through the entry's own providers; no tool runs (call-try/try-model.ts). */
   tryCall: [StudioTryModelRequest, StudioTryModelReply];
+  /** Why the host refuses models the loaded project registers (worker/model-policy.ts). */
+  registeredModelRefusals: [Record<string, never>, readonly string[]];
   /** Steer a run executing in the worker (core steerRun): resolves when the message is folded in at the run's next tool boundary or the run settles first. */
   steer: [{ readonly runId: string; readonly message: string; readonly from?: string }, RunSteerOutcome];
   /** Apply a society control to the society registry in the worker process. */

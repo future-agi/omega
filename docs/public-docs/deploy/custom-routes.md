@@ -8,7 +8,7 @@ Declare HTTP handlers and middleware in `omega.studio.json` for `omega serve`. E
 
 <details><summary>Source</summary>
 
-Mount registration: `packages/agent-server/src/serve/agent-server.ts:521-522`; first matching mount: `packages/agent-server/src/serve/mounts/index.ts:28-31`; custom matching: `packages/agent-server/src/serve/mounts/custom.ts:452-455`. Trusted module loading: `packages/agent-server/src/serve/mounts/custom.ts:238-264`.
+Mount registration: `packages/agent-server/src/serve/agent-server.ts:530-531`; first matching mount: `packages/agent-server/src/serve/mounts/index.ts:31-34`; custom matching: `packages/agent-server/src/serve/mounts/custom.ts:452-455`. Trusted module loading: `packages/agent-server/src/serve/mounts/custom.ts:238-264`.
 
 </details>
 
@@ -83,7 +83,7 @@ Choose an existing operation; declarations create no authorization resources. Un
 
 <details><summary>Source</summary>
 
-Authentication wiring: `packages/agent-server/src/serve/agent-server.ts:85-89`, `packages/agent-server/src/serve/agent-server.ts:265-270`, `packages/agent-server/src/serve/agent-server.ts:521-523`. Front-server admission: `packages/agent-server/src/serve/front-server.ts:499-524`; mount context: `packages/agent-server/src/serve/mounts/types.ts:29-43`; custom authorization: `packages/agent-server/src/serve/mounts/custom.ts:322-328`. Operation lookup: `packages/studio-protocol/src/conformance/openapi.ts:110-114`, `packages/studio-protocol/src/conformance/shape-suite.ts:445-448`; action mapping and decisions: `packages/agent-server/src/serve/auth/actions.ts:40-41`, `packages/agent-server/src/serve/auth/actions.ts:42`, `packages/agent-server/src/serve/auth/actions.ts:651-659`; unknown-operation refusal: `packages/agent-server/src/serve/front-server.ts:433`, `packages/agent-server/src/serve/front-server.ts:440`; delegated check: `packages/agent-server/src/serve/front-server.ts:439-443`, `packages/agent-server/src/serve/front-server.ts:1275-1294`. Handler arguments: `packages/agent-server/src/serve/mounts/custom.ts:346-358`.
+Authentication wiring: `packages/agent-server/src/serve/agent-server.ts:86-90`, `packages/agent-server/src/serve/agent-server.ts:266-271`, `packages/agent-server/src/serve/agent-server.ts:530-532`. Front-server admission: `packages/agent-server/src/serve/front-server.ts:499-524`; mount context: `packages/agent-server/src/serve/mounts/types.ts:29-43`; custom authorization: `packages/agent-server/src/serve/mounts/custom.ts:322-328`. Operation lookup: `packages/studio-protocol/src/conformance/openapi.ts:110-114`, `packages/studio-protocol/src/conformance/shape-suite.ts:445-448`; action mapping and decisions: `packages/agent-server/src/serve/auth/actions.ts:40-41`, `packages/agent-server/src/serve/auth/actions.ts:42`, `packages/agent-server/src/serve/auth/actions.ts:651-659`; unknown-operation refusal: `packages/agent-server/src/serve/front-server.ts:433`, `packages/agent-server/src/serve/front-server.ts:440`; delegated check: `packages/agent-server/src/serve/front-server.ts:439-443`, `packages/agent-server/src/serve/front-server.ts:1275-1294`. Handler arguments: `packages/agent-server/src/serve/mounts/custom.ts:346-358`.
 
 </details>
 

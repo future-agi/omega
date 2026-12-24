@@ -689,9 +689,9 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
     const provider = extraScopes.length === 0
       ? resolved.provider
       : { ...resolved.provider, scopes: [...new Set([...(getMcpToken(entry.name, env)?.scopes ?? []), ...resolved.provider.scopes, ...extraScopes])] };
-    try {
+    const interrupt = interruptibleWait(); try {
       assertMcpTokensCanBeSaved(env); const result: McpLoginResult = await loginMcpServer({
-        server: entry.name,
+        server: entry.name, signal: interrupt.signal,
         provider,
         env,
         paste: rest.includes("--paste"),
@@ -704,9 +704,9 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
       out(json ? `${JSON.stringify({ protocol: "omega-mcp-login/v1", server: result.server, scopes: result.scopes, receipt: result.receipt.entryId })}\n` : `${mcpLoginReceiptLine(result)}\n`);
       return 0;
     } catch (error) {
-      out(`Login failed for '${maskEchoedSpan(entry.name)}': ${maskCaughtErrorText(error, error instanceof McpOAuthError ? error.message : error instanceof Error ? error.message : String(error))}\n${busyRedirectHint(error, entry)}`);
+      if (interrupt.signal.aborted) { out(`Login cancelled for '${maskEchoedSpan(entry.name)}'; no sign-in was stored.\n`); return 130; } else out(`Login failed for '${maskEchoedSpan(entry.name)}': ${maskCaughtErrorText(error, error instanceof McpOAuthError ? error.message : error instanceof Error ? error.message : String(error))}\n${busyRedirectHint(error, entry)}`);
       return 1;
-    }
+    } finally { interrupt.release(); }
   }
 
   // A server that changed a tool since it was first used has that tool held back until the user accepts the change.
@@ -966,14 +966,14 @@ function withoutCredentials(entry: McpServerEntry): McpServerEntry {
     ...(typeof command === "string" ? { command: secrets.command(command) } : {}),
     ...(Array.isArray(args) ? { args: secrets.args(args.map(String)) } : {}),
     ...(typeof url === "string" ? { url: secrets.url(url) } : {})
-  });
+  }), shownUrl = ownField(shown, "url");
   return {
     ...entry,
     ...(shown.command !== undefined ? { command: masked(shown.command) } : {}),
     ...(Array.isArray(args)
       ? { args: args.map((arg, index) => unlessMasked(arg, masked(shown.args![index]!))) }
       : {}),
-    ...(ownField(shown, "url") !== undefined ? { url: masked(ownField(shown, "url")!) } : {})
+    ...(shownUrl !== undefined ? { url: masked(shownUrl) } : {})
   };
 }
 
@@ -1443,6 +1443,8 @@ function collectOAuthConfig(args: readonly string[]): McpServerOAuthConfig | und
 /** Default paste-mode reader for `omega mcp login --paste`: prompt on the terminal and read one line. */
 async function defaultReadPaste(prompt: string): Promise<string> {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
+  // The question takes Ctrl-C from the terminal itself, so it is handed on to the sign-in that asked.
+  rl.once("SIGINT", () => { rl.close(); process.emit("SIGINT", "SIGINT"); });
   try {
     return await rl.question(prompt);
   } finally {
@@ -1565,6 +1567,7 @@ import { replacedMcpEntry, replacedMcpEntryNote, type ReplacedMcpEntry } from ".
 import { mcpJsonEntryProblem, mcpKeyValueProblem, mcpUrlProblem } from "./mcp-entry-check.js";
 import { clashingMcpServerName, findMcpServerByName, mcpNameClashReason } from "./chat/mcp-server-names.js";
 import { outsideLines, printableName, terminalColumns, wrapOutside } from "./consent-text.js";
+import { interruptibleWait } from "./connect/wait-interrupt.js";
 import { parseJsonText, readJsonFileSync, readTextFileSync } from "./json-file.js";
 
 /**

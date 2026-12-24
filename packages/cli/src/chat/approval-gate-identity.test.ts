@@ -126,7 +126,7 @@ describe("the chat gate: a tool that takes a built-in's name without Omega's ide
       expect(decision.reason, name).toMatch(expected.reason);
       for (const card of cards) {
         expect(card.command.startsWith(`${name} path="notes.txt"`), card.command).toBe(true); // the generic card: the tool and its arguments
-        expect(card.kind, name).toBeUndefined(); // never the edit card
+        expect(card.kind, name).toBe("team-tool"); // never the edit card
         expect(card.risk, name).toBe("high");
       }
     }
@@ -184,7 +184,7 @@ describe("a team member's tool that slipped past admission still asks before its
     for (const name of ["file_write", "edit_file", "file_delete"]) {
       const { cards } = await ask("default", name);
       expect(cards.map((card) => card.command.startsWith(`${name} run="its 1 test in the forge sandbox, network denied, before it is saved"`))).toEqual([true]);
-      expect(cards[0]!.kind).toBeUndefined();
+      expect(cards[0]!.kind).toBe("team-tool");
     }
   });
 });

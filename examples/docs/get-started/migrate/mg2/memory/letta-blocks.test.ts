@@ -6,7 +6,7 @@ import { agent, runAgent } from "@omega/core";
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { main } from "./letta-blocks.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 
 test("the blocks reach the owner's run, and only the owner's", async (t) => {
   const log = t.mock.method(console, "log", () => {});

@@ -17,7 +17,7 @@ export async function main() {
     {
       name: "Support",
       instructions: "Answer briefly.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       memory: "session"
     },
     "My order number is A-1042.",

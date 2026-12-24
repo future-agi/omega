@@ -39,14 +39,16 @@ import {
   peekChatSessionRecords,
   type ChatSessionIndexEntry,
   type ChatSessionIndexLookup,
-  type ChatSessionRecordLookup
+  type ChatSessionRecordLookup,
+  olderVersionRemovedTurns,
+  olderVersionSavedAt,
 } from "./session-store-v2.js";
 import { answerCaveatOf, validAnswerCaveat, withAnswerCaveat } from "./answer-caveat.js";
 import { decorateTurnError } from "./auth-error-hint.js";
-import { noteTranscriptNotSaved, noteTranscriptOnDisk, noteTurnsFromAnotherWindow } from "./session-saves.js";
+import { noteOlderWindow, noteTranscriptNotSaved, noteTranscriptOnDisk, noteTranscriptSaveRuns, noteTurnsFromAnotherWindow } from "./session-saves.js";
 import { savedSessionRoute, sessionRouteMetadata, type ChatSessionRoute } from "./session-route.js";
 import { isSteerIntoRunningTurn } from "./steer-delivery.js";
-import { mergeTranscript, type TranscriptSync } from "./transcript-merge.js";
+import { mergeTranscript, withRowsWrittenOver, type TranscriptSync } from "./transcript-merge.js";
 import { noteSessionStoreAvailable, noteSessionStoreUnavailable, saveFailureReason } from "./save-failure.js";
 import { boundIdentifier, createBoundedPrefixedIdentifier, trimEdgeHyphens } from "../identifiers.js";
 import { ownField } from "../own-fields.js";
@@ -258,6 +260,7 @@ export interface ChatSessionBackgroundMergeReceipt {
   readonly turn: number;
   readonly status: "applied" | "no_changes";
   readonly edits: readonly ChatSessionBackgroundMergeEdit[];
+  readonly pending?: readonly string[];
 }
 
 export interface ChatSessionBackgroundMergeEdit {
@@ -265,6 +268,7 @@ export interface ChatSessionBackgroundMergeEdit {
   readonly action: "created" | "modified";
   readonly removedLines: number;
   readonly addedLines: number;
+  readonly beforeSha256?: string;
 }
 
 export interface ChatSessionRealtimeAttachment {
@@ -540,12 +544,69 @@ export async function persistTranscriptToRecord(
   const run = saves.queue.then(async () => {
     if (options?.replace === true) saves.sync = undefined;
     const result = await writeTranscript(store, recordId, transcript, usage, saves, options?.route);
+    saves.failed = result.saved ? undefined : { transcript, usage, route: options?.route };
     if (result.saved) noteTranscriptOnDisk(recordId, transcript);
-    else noteTranscriptNotSaved(recordId, result.warning ?? "write failed");
+    else noteTranscriptNotSaved(recordId, transcript, result.warning ?? "write failed");
     return result;
   });
+  noteTranscriptSaveRuns(recordId, run);
   saves.queue = run.then(() => undefined, () => undefined);
   return run;
+}
+
+/**
+ * The last saves when a chat closes, for every session it wrote. A session is written when its newest save failed,
+ * because there can be space again, and when an older version saved it after this window: that save wrote over this
+ * window's turns.
+ */
+export async function saveTranscriptsOnClose(store: DurableRunStore): Promise<void> {
+  await Promise.all([...(savesByStore.get(store) ?? [])].map(([recordId, saves]) => {
+    const run = saves.queue.then(async () => {
+      const save = saves.failed ?? (await turnsWrittenOver(store, recordId, saves));
+      if (save === undefined) return;
+      const { transcript, usage, route } = save;
+      const result = await writeTranscript(store, recordId, transcript, usage, saves, route);
+      if (result.saved) noteTranscriptOnDisk(recordId, transcript);
+      else noteTranscriptNotSaved(recordId, transcript, result.warning ?? "write failed");
+    });
+    noteTranscriptSaveRuns(recordId, run);
+    saves.queue = run.then(() => undefined, () => undefined);
+    return saves.queue;
+  }));
+}
+
+/** This window's turns, when an older version saved the record after this window did and rows are missing there. */
+async function turnsWrittenOver(store: DurableRunStore, recordId: string, saves: TranscriptSaves): Promise<TranscriptSave | undefined> {
+  if (saves.sync === undefined || saves.wrote !== true || !canReadModifyWrite(store)) return undefined;
+  const record = await store.get(recordId).catch(() => undefined);
+  if (record === undefined || rowsPutBack(record, saves) === undefined) return undefined;
+  return { transcript: saves.sync.mine.map((row) => JSON.parse(row) as PersistedTranscriptMessage) };
+}
+
+/** The saved rows with the ones an older version wrote over; undefined when it changed nothing this window knows. */
+function rowsPutBack(record: DurableRunRecord, saves: TranscriptSaves): string[] | undefined {
+  const older = olderVersionSavedAt(record);
+  if (saves.sync === undefined || saves.syncedAt === undefined || older === undefined || older <= saves.syncedAt) return undefined;
+  const disk = savedRows(record).map((row) => JSON.stringify(row));
+  // `/delete` leaves its time in the record. One from before this window's last look has nothing to do with its rows.
+  const deletedAt = record.metadata?.["deletedAt"];
+  const rows = withRowsWrittenOver(saves.sync.disk, disk, {
+    isUser: (row) => restoreTranscriptRow(JSON.parse(row))?.role === "user",
+    emptied: disk.length === 0 || (typeof deletedAt === "string" && deletedAt > saves.syncedAt),
+    // 1.9.0 keeps of a row its role, text, author and the turns of a summary, whose text it reads back in quotation marks.
+    sameMessage: (row) => {
+      const { role, content, author } = JSON.parse(row) as Partial<PersistedTranscriptMessage>;
+      return JSON.stringify([role, role === "user" && typeof content === "string" ? fenceRestoredCompactSummary(content) : content, author]);
+    },
+  });
+  return rows.length === disk.length && rows.every((row, index) => row === disk[index]) ? undefined : rows;
+}
+
+/** What a chat says when it opens a record that an older version saved over a newer window's turns. */
+export function turnsRemovedNote(record: DurableRunRecord): string | undefined {
+  return olderVersionRemovedTurns(record)
+    ? "An older version of Omega saved this session last. Messages sent from a newer window can be missing here."
+    : undefined;
 }
 
 export interface TranscriptPersistOptions {
@@ -555,10 +616,22 @@ export interface TranscriptPersistOptions {
   readonly route?: ChatSessionRoute;
 }
 
+interface TranscriptSave {
+  readonly transcript: readonly PersistedTranscriptMessage[];
+  readonly usage?: ChatUsageAccounting | undefined;
+  readonly route?: ChatSessionRoute | undefined;
+}
+
 interface TranscriptSaves {
   queue: Promise<void>;
+  /** The newest save, while it is not on disk. */
+  failed?: TranscriptSave | undefined;
   /** Absent until this process has loaded or saved the transcript; the first save then writes it whole. */
   sync: TranscriptSync | undefined;
+  /** `updatedAt` of the record at that moment. */
+  syncedAt?: string;
+  /** This window saved the session. One that only opened it has nothing to put back. */
+  wrote?: boolean;
 }
 
 const savesByStore = new WeakMap<DurableRunStore, Map<string, TranscriptSaves>>();
@@ -588,7 +661,9 @@ export function adoptSavedTranscript(store: DurableRunStore, record: DurableRunR
       at.push(index);
     }
   });
-  transcriptSaves(store, record.id).sync = { mine, at, disk: rows.map((row) => JSON.stringify(row)) };
+  const saves = transcriptSaves(store, record.id);
+  saves.sync = { mine, at, disk: rows.map((row) => JSON.stringify(row)) };
+  saves.syncedAt = record.updatedAt;
   noteTranscriptOnDisk(record.id, restoreTranscript(record));
 }
 
@@ -614,15 +689,23 @@ async function storeTranscript(
   }
   const mine = own.map((row) => JSON.stringify(row));
   let at: readonly (number | undefined)[] = mine.map((_, index) => index);
+  let asked = true;
   let fromAnotherWindow = false;
+  let writtenOver = false;
   let sessionId: string | undefined;
   const written = await store.updateFrom(recordId, (current) => {
     let rows: JsonValue[] = own;
     if (saves.sync !== undefined) {
-      const disk = savedRows(current);
+      let disk = savedRows(current);
+      let diskRows = disk.map((row) => JSON.stringify(row));
+      const whole = rowsPutBack(current, saves);
+      if (whole !== undefined) {
+        writtenOver = whole.length > diskRows.length;
+        [disk, diskRows] = [whole.map((row) => JSON.parse(row) as JsonValue), whole];
+      }
       const merged = mergeTranscript(
         saves.sync,
-        disk.map((row) => JSON.stringify(row)),
+        diskRows,
         mine,
         (index) => restoreTranscriptRow(disk[index])?.role === "user",
         (index) => {
@@ -632,13 +715,17 @@ async function storeTranscript(
       );
       rows = merged.rows.map((row) => ("disk" in row ? disk[row.disk]! : own[row.mine]!));
       at = merged.at;
+      asked = merged.asked;
       fromAnotherWindow = merged.foreign.length > 0 || merged.rewrittenElsewhere;
       sessionId = metadataString(current.metadata, CHAT_SESSION_METADATA_KEY);
     }
     return { metadata: { ...metadata, [CHAT_TRANSCRIPT_METADATA_KEY]: rows } };
   });
-  saves.sync = { mine, at, disk: savedRows(written).map((row) => JSON.stringify(row)) };
-  if (fromAnotherWindow && sessionId !== undefined) noteTurnsFromAnotherWindow(store, recordId, sessionId);
+  saves.sync = { mine, at, asked, disk: savedRows(written).map((row) => JSON.stringify(row)) };
+  saves.syncedAt = written.updatedAt;
+  saves.wrote = true;
+  if (writtenOver) noteOlderWindow(store, recordId);
+  else if (fromAnotherWindow && sessionId !== undefined) noteTurnsFromAnotherWindow(store, recordId, sessionId);
 }
 
 async function writeTranscript(
@@ -1901,6 +1988,7 @@ function parseBackgroundMergeReceipt(value: unknown): ChatSessionBackgroundMerge
   const turn = ownField(entry, "turn");
   const status = ownField(entry, "status");
   const edits = parseBackgroundMergeEdits(backgroundArrayField(entry, "edits"));
+  const pending = (backgroundArrayField(entry, "pending") ?? []).filter((file): file is string => typeof file === "string");
   if (id === undefined || artifactId === undefined || taskId === undefined || mergedAt === undefined ||
     typeof turn !== "number" || !Number.isFinite(turn) || (status !== "applied" && status !== "no_changes")) {
     return undefined;
@@ -1912,7 +2000,8 @@ function parseBackgroundMergeReceipt(value: unknown): ChatSessionBackgroundMerge
     mergedAt,
     turn: normalizeNonNegativeInt(turn),
     status,
-    edits
+    edits,
+    ...(pending.length > 0 ? { pending } : {})
   };
 }
 
@@ -1930,6 +2019,7 @@ function parseBackgroundMergeEdits(value: unknown): ChatSessionBackgroundMergeEd
     const action = ownField(entry, "action");
     const removedLines = ownField(entry, "removedLines");
     const addedLines = ownField(entry, "addedLines");
+    const beforeSha256 = backgroundStringField(entry, "beforeSha256");
     if (editPath === undefined || (action !== "created" && action !== "modified") ||
       typeof removedLines !== "number" || !Number.isFinite(removedLines) ||
       typeof addedLines !== "number" || !Number.isFinite(addedLines)) {
@@ -1939,7 +2029,8 @@ function parseBackgroundMergeEdits(value: unknown): ChatSessionBackgroundMergeEd
       path: editPath,
       action,
       removedLines: normalizeNonNegativeInt(removedLines),
-      addedLines: normalizeNonNegativeInt(addedLines)
+      addedLines: normalizeNonNegativeInt(addedLines),
+      ...(beforeSha256 !== undefined ? { beforeSha256 } : {})
     });
   }
   return edits;
@@ -2143,6 +2234,12 @@ export function loadedSessionRoute(loaded: ChatSessionLoadResult): ChatSessionRo
 }
 
 const loadedRecords = new WeakMap<ChatSessionLoadResult, DurableRunRecord>();
+
+/** `turnsRemovedNote` of a loaded session. */
+export function loadedTurnsRemovedNote(loaded: ChatSessionLoadResult): string | undefined {
+  const record = loadedRecords.get(loaded);
+  return record === undefined ? undefined : turnsRemovedNote(record);
+}
 
 /** `adoptSavedTranscript` for a loaded session: the record exactly as it was read, not as another window left it since. */
 export function adoptLoadedTranscript(store: DurableRunStore, loaded: ChatSessionLoadResult): void {

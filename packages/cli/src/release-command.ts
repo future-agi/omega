@@ -588,7 +588,7 @@ async function releaseCreate(args: string[], io: ReleaseCommandIo, evidenceReade
     ...modelRoutePolicies.map(formatModelRoutePolicyLine),
     ...workflowCommunicationPolicies.map(formatWorkflowCommunicationPolicyLine)
   ]);
-  return release.status === "blocked" ? 1 : 0;
+  return verdictCode(release.status === "blocked" ? 1 : 0);
 }
 
 async function releaseCreateRemote(args: string[], io: ReleaseCommandIo, evidenceReader: ReleaseEvidenceReader): Promise<number> {
@@ -1236,7 +1236,7 @@ async function releaseOnlineEvals(args: string[], io: ReleaseCommandIo): Promise
     await writeJsonFile(out, payload);
   }
   output(io, args, payload, [formatAgentReleaseOnlineEvalWindow(window)]);
-  return window.status === "failed" ? 1 : 0;
+  return verdictCode(window.status === "failed" ? 1 : 0);
 }
 
 async function releaseOnlineEvalWorker(args: string[], io: ReleaseCommandIo): Promise<void> {
@@ -3624,10 +3624,10 @@ function workflowOptimizationResultFromJson(value: unknown, source: string): Wor
     selected,
     baseline,
     candidates,
-    constraints: workflowOptimizationConstraintsFromJson(raw.constraints),
+    ...knownOptimizationLimits(raw, selectedSummary, baselineSummary, workflowOptimizationConstraintsFromJson(raw.constraints)),
     ...(isJsonObject(raw.communicationProfile) ? { communicationProfile: raw.communicationProfile as unknown as WorkflowCommunicationOptimizationProfile } : {}),
     ...(isJsonObject(raw.metadata) ? { metadata: raw.metadata } : {})
-  };
+  } as WorkflowOptimizationResult;
 }
 
 function optimizationResultFromJson(value: unknown, source: string): AgentOptimizationResult {
@@ -3677,9 +3677,9 @@ function optimizationResultFromJson(value: unknown, source: string): AgentOptimi
     selected,
     baseline,
     candidates,
-    constraints: optimizationConstraintsFromJson(raw.constraints),
+    ...knownOptimizationLimits(raw, selectedSummary, baselineSummary, optimizationConstraintsFromJson(raw.constraints)),
     ...(isJsonObject(raw.metadata) ? { metadata: raw.metadata } : {})
-  };
+  } as AgentOptimizationResult;
 }
 
 function optimizationCandidateResult(
@@ -4873,9 +4873,29 @@ function listedIssueCounts(raw: JsonObject): { readonly errors: number; readonly
   return { errors: issues.length - warnings, warnings };
 }
 
+// The limits of a short-form optimizer file, only when the file itself holds both limits and both scores. The readers
+// above fill a missing number in as 0; a release built from that 0 would record a bar or a win that nobody measured.
+function knownOptimizationLimits<Limits>(
+  raw: JsonObject,
+  selectedSummary: JsonObject | undefined,
+  baselineSummary: JsonObject | undefined,
+  limits: Limits
+): { readonly constraints?: Limits } {
+  const given = isJsonObject(raw.constraints) ? raw.constraints : {};
+  const known = [
+    numberValue(ownField(given, "minScore")),
+    numberValue(ownField(given, "minImprovement")),
+    numberValue(raw.selectedScore) ?? numberValue(selectedSummary?.score),
+    numberValue(raw.baselineScore) ?? numberValue(baselineSummary?.score)
+  ];
+  return known.every((value) => value !== undefined) ? { constraints: limits } : {};
+}
+
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, are unchanged.
 import { verifyOmegaEvidenceIntegrity, type OmegaEvidenceIntegrityState } from "@omega/core";
 import { withMaskedEvidenceIntegrity } from "./environment-variable-name.js";
+import { ownField } from "./own-fields.js";
+import { verdictCode } from "./telemetry/exit-reason.js";
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { readJsonInput } from "./run-spec-file.js";

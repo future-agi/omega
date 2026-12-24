@@ -17,7 +17,7 @@ import {
 import { hasFlag, valueAfter } from "../chat/utils.js";
 import { defaultModelForVendor } from "../connect/backend.js";
 import type { ConnectVendor } from "../connect/store.js";
-import { CONNECT_VENDORS, VENDOR_PROFILES, vendorEnvApiKey } from "../connect/vendor-metadata.js";
+import { VENDOR_PROFILES, vendorEnvApiKey, vendorsByEnvKey } from "../connect/vendor-metadata.js";
 import { stopStartupProgress } from "../startup-progress.js";
 
 /**
@@ -61,7 +61,7 @@ export async function envKeyToAsk(
   )
     return undefined;
   const { refusedEnvKeys } = readChatModelMemory(env);
-  const key = CONNECT_VENDORS.flatMap((vendor): EnvKey[] => {
+  const key = vendorsByEnvKey(env).flatMap((vendor): EnvKey[] => {
     const envVar =
       VENDOR_PROFILES[vendor].keyless === true ? undefined : vendorEnvApiKey(vendor, env)?.envVar;
     return envVar === undefined || refusedEnvKeys.includes(envVar) ? [] : [{ vendor, envVar }];

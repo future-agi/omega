@@ -4,7 +4,7 @@ import { runAgent, type ModelStreamEvent } from "@omega/core";
 
 export async function main(render: (event: ModelStreamEvent) => void) {
   return runAgent(
-    { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-4o-mini" },
+    { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-6-luna" },
     "What is the capital of Portugal?",
     {
       run: {

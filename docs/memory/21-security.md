@@ -28,7 +28,7 @@ covers six attack classes, each with a named mechanism:
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:10147-10199`.
+`packages/memory/src/stores/memory.ts:10150-10202`.
 
 </details>
 
@@ -75,7 +75,7 @@ widens access. The write path drawn above is the event log's (§21.4).
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:10147-10199`, `packages/memory/src/stores/memory.ts:10111-10130`.
+`packages/memory/src/stores/memory.ts:10150-10202`, `packages/memory/src/stores/memory.ts:10114-10133`.
 
 </details>
 
@@ -372,7 +372,7 @@ audit log.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:2090-2092`, `packages/memory/src/stores/memory.ts:2753-2764`, `packages/memory/src/stores/memory-consolidation-types.ts:762-775`.
+`packages/memory/src/stores/memory.ts:2093-2095`, `packages/memory/src/stores/memory.ts:2756-2767`, `packages/memory/src/stores/memory-consolidation-types.ts:762-775`.
 
 </details>
 

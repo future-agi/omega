@@ -8,6 +8,7 @@ import { resolveConnectBackend } from "../../connect/backend.js";
 import { providerCredential, type ProviderCredential } from "../../connect/provider-credential.js";
 import { RedactedSecret } from "../../connect/redacted-secret.js";
 import { OmegaConnectStore, type ConnectVendor } from "../../connect/store.js";
+import { VENDOR_PROFILES } from "../../connect/vendor-metadata.js";
 import { OmegaProviderStore } from "../../providers/provider-store.js";
 import { createProfile, setActiveProfile } from "../profiles.js";
 import { createLiveTuiController } from "./live-controller.js";
@@ -226,8 +227,12 @@ describe("the running chat after a sign-out", () => {
    * A stand-in for the vendor: records the key of each model request and answers it. A key in
    * `ranOut` is refused, and the sign-in service gives a new one for it, or refuses with "no".
    */
-  function vendor(slow = false, ranOut?: { readonly renews: "yes" | "no" }) {
-    const keys: string[] = [];
+  function vendor(
+    slow = false,
+    ranOut?: { readonly renews: "yes" | "no" },
+    withheld?: string,
+    keys: string[] = [],
+  ) {
     vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input instanceof Request ? input.url : input);
       if (url.endsWith("/oauth/token")) {
@@ -238,6 +243,12 @@ describe("the running chat after a sign-out", () => {
       if (!/\/(?:chat\/completions|responses)$/u.test(url)) return new Response("{}");
       const key = (new Headers(init?.headers).get("authorization") ?? "").replace("Bearer ", "");
       keys.push(key);
+      if (withheld !== undefined && String(init?.body).includes(`"model":"${withheld}"`)) {
+        if (!url.includes("/codex/"))
+          return Response.json({ error: { code: "model_not_found" } }, { status: 404 });
+        const detail = `The '${withheld}' model is not supported when using Codex with a ChatGPT account.`;
+        return Response.json({ detail }, { status: 400 });
+      }
       if (ranOut !== undefined && key === KEY) {
         return Response.json({ error: { message: "The token has expired." } }, { status: 401 });
       }
@@ -284,14 +295,17 @@ describe("the running chat after a sign-out", () => {
     return keys;
   }
 
-  async function chat(backend = "groq", model = "llama-3.3-70b-versatile") {
+  async function chat(backend = "groq", model: string | null = "llama-3.3-70b-versatile") {
     const said: string[] = [];
     let streamed = "";
     let busy = true;
     const workspaceRoot = path.join(home, "project");
     mkdirSync(workspaceRoot);
     const controller = createLiveTuiController({
-      args: ["--backend", backend, "--model", model, "--no-society-auto"],
+      args: [
+        ...["--backend", backend, "--no-society-auto"],
+        ...(model === null ? [] : ["--model", model]),
+      ],
       workspaceRoot,
       io: { env },
     });
@@ -771,6 +785,44 @@ describe("the running chat after a sign-out", () => {
     const sent = keys.length;
     controller.submit("two");
     await vi.waitFor(() => expect(keys.length).toBeGreaterThan(sent), long);
+    controller.stop();
+  }, 60_000);
+
+  it("stops as well on the model a sign-in goes on with when the default is not enabled", async () => {
+    const keys = vendor(false, undefined, "gpt-6-luna");
+    env.OPENAI_API_KEY = FROM_ENV;
+    const store = new OmegaConnectStore({ env });
+    await signIn(store);
+    const { controller, all, idle } = await chat("openai", null);
+    controller.submit("one");
+    await vi.waitFor(() => expect(all()).toContain("a long answer"), long);
+    await vi.waitFor(() => expect(idle()).toBe(true), long);
+    expect(all()).toContain("using gpt-6.2-sol");
+    await store.clearCredential("openai");
+    const sent = keys.length;
+    controller.submit("two");
+    await vi.waitFor(() => expect(all()).toContain("OPENAI_API_KEY is still set"), long);
+    expect(keys).toHaveLength(sent);
+    expect(keys).not.toContain(FROM_ENV);
+    controller.stop();
+  }, 60_000);
+
+  it("stops as well on the model a saved key goes on with when the default is refused", async () => {
+    const { defaultModel } = VENDOR_PROFILES.openai;
+    const keys = vendor(false, undefined, defaultModel);
+    await saveKey("openai", KEY);
+    const { controller, all, idle } = await chat("openai", null);
+    controller.submit("one");
+    await vi.waitFor(() => expect(all()).toContain("a long answer"), long);
+    await vi.waitFor(() => expect(idle()).toBe(true), long);
+    expect(all()).toContain(`${defaultModel} is not available to this`);
+    env.OPENAI_API_KEY = FROM_ENV;
+    await new OmegaConnectStore({ env }).clearCredential("openai");
+    const sent = keys.length;
+    controller.submit("two");
+    await vi.waitFor(() => expect(all()).toContain("OPENAI_API_KEY is still set"), long);
+    expect(keys).toHaveLength(sent);
+    expect(keys).not.toContain(FROM_ENV);
     controller.stop();
   }, 60_000);
 });

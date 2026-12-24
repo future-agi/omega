@@ -1,7 +1,7 @@
 // The one recorded model turn of the doc engine example: the structured document a model writes.
 import type { ModelRequestView, ReplyOptions } from "@omega/core/testing";
 
-export const MODEL = "openai:gpt-4o-mini";
+export const MODEL = "openai:gpt-6-luna";
 
 export const DOC_REPLY = {
   title: "From cron to durable runs",

@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/integrations/memory/sqlite-vector.md": {
       "packages/core/src/contexts.ts:242-254": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:10134-10197": [{ "text": "// An automatic write the screen refuses is skipped (traced), never failing a completed run.", "sha": "13412306cfcb" }],
-      "packages/core/src/runtime.ts:11166": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, recallPlacementIsTurn(agent) && pack === contextPack ? \"\" : renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "fe6a0874f957" }],
+      "packages/core/src/runtime.ts:10134-10197": [{ "text": "// An automatic write the screen refuses is skipped (traced), never failing a completed run.", "sha": "2254afa4989a" }],
+      "packages/core/src/runtime.ts:11166": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, pack === undefined || (recallPlacementIs(agent, \"turn\") && pack === contextPack) ? \"\" : renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "5fdc9d0f669a" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:117-124": [{ "text": "/** Validate a table prefix as the SQL IDENTIFIER it is. Nothing here is ever interpolated into SQL", "sha": "0f7538ffa63f" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:129-148": [{ "text": "export async function openSqliteVectorDatabase(databasePath: string, options: { readonly timeoutMs?: number } = {}): Promise<SqliteVectorDatabase> {", "sha": "2792e27ed2e2" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:174-198": [{ "text": "private constructor(db: SqliteVectorDatabase, private readonly options: SqliteVectorStoreOptions, ownsDatabase: boolean, readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy)) {", "sha": "309e549dd8eb" }],
@@ -25,9 +25,9 @@
       "packages/memory/src/memory-lexical-default.ts:149-157": [{ "text": "export function resolveStoreLexicalRecall(requested: MemoryLexicalRequest): MemoryLexicalRecall | undefined {", "sha": "0eb9b910d909" }],
       "packages/memory/src/stores/memory.ts:330-339": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
       "packages/memory/src/stores/memory.ts:364-370": [{ "text": "/**", "sha": "c79f193032d8" }],
-      "packages/memory/src/stores/memory.ts:4823-4825": [{ "text": "const CONTEXT_PACK_HEADER = \"Memory context:\";", "sha": "45289caa8e74" }],
-      "packages/memory/src/stores/memory.ts:5341-5342": [{ "text": "const memoryHeader = resolvedFacts === undefined ? CONTEXT_PACK_MEMORY_HEADER : CONTEXT_PACK_MEMORY_HEADER_RESOLVED, memories = rows.length === 0 ? \"\" : [memoryHeader, ...(times ? [ordered.conflict ? MEMORY_RECORD_TIMES_LINE : MEMORY_RECORD_TIMES_DATES_LINE] : []), ...rows].join(\"\\n\");", "sha": "ccd31508b53d" }],
-      "packages/memory/src/stores/memory.ts:9548-9556": [{ "text": "intervalMs: input.dueState.intervalMs,", "sha": "306eb1999436" }],
+      "packages/memory/src/stores/memory.ts:4826-4828": [{ "text": "const CONTEXT_PACK_HEADER = \"Memory context:\";", "sha": "45289caa8e74" }],
+      "packages/memory/src/stores/memory.ts:5344-5345": [{ "text": "const memoryHeader = resolvedFacts === undefined ? CONTEXT_PACK_MEMORY_HEADER : CONTEXT_PACK_MEMORY_HEADER_RESOLVED, memories = rows.length === 0 ? \"\" : [memoryHeader, ...(times ? [ordered.conflict ? MEMORY_RECORD_TIMES_LINE : MEMORY_RECORD_TIMES_DATES_LINE] : []), ...rows].join(\"\\n\");", "sha": "ccd31508b53d" }],
+      "packages/memory/src/stores/memory.ts:9551-9559": [{ "text": "intervalMs: input.dueState.intervalMs,", "sha": "306eb1999436" }],
       "packages/memory/src/types.ts:873-877": [{ "text": "* `signals.factSourceFusion.factIds` (present whenever the arm folds a fact, in every mode); a fact with no such", "sha": "b0b4d9ec465d" }],
       "packages/memory/src/types.ts:916-920": [{ "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }, { "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }]
     }

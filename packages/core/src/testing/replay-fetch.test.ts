@@ -237,6 +237,15 @@ describe("loadReplayFixture, viewRequest and expectationProblems", () => {
     expect(() => viewRequest("https://example.com/v2/other", {})).toThrow("the path is not /responses, /chat/completions or /v1/messages");
   });
 
+  it("reads the system text a GPT-6 model gets as a developer message", async () => {
+    const replay = createReplayFetch({ exchanges: [replyExchange("openai:gpt-6.2-sol", { text: "ok" }, { system: "Be brief." })] });
+    const provider = createProviderFromModel("openai:gpt-6.2-sol", { apiKey: "k", fetch: replay.fetch });
+    await provider.generate({ agent: { id: "a", name: "a", instructions: "", model: "m" }, messages: [{ role: "system", content: "Be brief." }, { role: "user", content: "hi" }, { role: "system", content: "Last turn." }], tools: [], modalities: ["text"] });
+    replay.assertDone();
+    // A later one is a notice, which stays a message as with every other model.
+    expect(replay.requests[0]!.view).toMatchObject({ system: "Be brief.", messages: [{ role: "user", text: "hi" }, { role: "developer", text: "Last turn." }] });
+  });
+
   it("lists every expectation a request misses, as sentences", () => {
     const view = viewRequest("https://api.openai.com/v1/responses", { model: "a", input: [{ role: "user", content: "hi" }], temperature: 1 });
     expect(expectationProblems(view, { temperature: 1 }, { model: "b", stream: true, userIncludes: ["bye"], toolResultIncludes: ["x"], body: { temperature: 0.2 } })).toEqual([

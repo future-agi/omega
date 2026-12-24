@@ -59,7 +59,7 @@ async function maskIds<T>(run: () => Promise<T>): Promise<T> {
 
 /** Step 3 as three processes over one directory: ask, approve from the CLI, resume. */
 export async function sendCheckpoint(dir: string) {
-  const provider = () => createProviderFromModel("openai:gpt-4o-mini");
+  const provider = () => createProviderFromModel("openai:gpt-6-luna");
   console.log("$ node 03-ask-before-sending.ts");
   const asked = await withReplay({ exchanges: STEP3_ASK }, () => maskIds(() => step3(provider(), dir, "ask")));
   const outcome = asked.result as Awaited<ReturnType<typeof reply>>;
@@ -91,7 +91,7 @@ export const STEPS: Readonly<Record<string, (dir: string) => Promise<Replayed>>>
 
 /** Step 3's ask, keyless, in `dir`: the send waits there for a person (a new request each run). */
 export async function ask(dir = ".omega/inbox-assistant"): Promise<Replayed> {
-  return withReplay({ exchanges: STEP3_ASK }, () => step3(createProviderFromModel("openai:gpt-4o-mini"), dir, "ask"));
+  return withReplay({ exchanges: STEP3_ASK }, () => step3(createProviderFromModel("openai:gpt-6-luna"), dir, "ask"));
 }
 
 export async function main(step = process.argv[2] ?? "1"): Promise<Replayed & { readonly dir?: string }> {

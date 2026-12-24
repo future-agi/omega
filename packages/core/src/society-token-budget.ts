@@ -12,10 +12,15 @@
  *
  * A call is counted by its reported `usage.totalTokens` (or input + output + reasoning). A call that reports
  * no usage is estimated at about four characters a token over its messages, tools and answer, unless the
- * provider declares `billing: "free"`. The call that crosses the budget finishes; the check is before each
- * call, so a node can overshoot by at most one call.
+ * provider declares `billing: "free"`.
+ *
+ * Each call asks before it starts, and a call that starts holds what it is expected to use: its messages and tools, and
+ * the mean output of the calls that finished (1,024 tokens before the first). While the budget has no room for the next
+ * call beside those, that call waits (spend-queue.ts); it is refused only once the budget is spent. The calls running
+ * when the budget is spent finish, so a node overshoots by no more than what they still use.
  */
 import { estimateRequestTokens } from "./spend-budget.js";
+import { createOutputEstimate, createSpendQueue, createSpendScale, expectedInputTokens, type OutputEstimate, type SpendLimit, type SpendQueue, type SpendScale } from "./spend-queue.js";
 import { modelProviderDeclaration } from "./model-provider-declaration.js";
 import { bindManagedMemberModelScope, managedMemberModelScopeOf } from "./managed-member-model-scope.js";
 import {
@@ -47,17 +52,69 @@ export interface SocietyTokenBudget {
   used(): number;
   /** `tokens:<limit>` once the budget is spent, else `undefined`. */
   blockReason(): string | undefined;
-  /** Count a finished call. */
-  record(tokens: number): void;
+  /**
+   * Count a finished call, and what it answered with: the calls after it are expected to answer with as much. `expected`
+   * gives what was expected for its input and that answer; later calls hold more or less by how far it was off.
+   */
+  record(tokens: number, outputTokens?: number, expected?: () => number): void;
+  /**
+   * Asks for a call's place in the budget: at once, or a promise while the budget has no room. Gives the function that
+   * ends its hold, to be called once the call is counted; `undefined` when nothing limits the call.
+   */
+  start?(call: SocietyBudgetedCall): (() => void) | Promise<() => void> | undefined;
+}
+
+/** One model call that asks for its place in a token budget. */
+export interface SocietyBudgetedCall {
+  /** What the call is expected to use, given the output expected of it. */
+  readonly tokens: (outputTokens: number) => number;
+  /** A new team's planning waits behind the calls of the teams that have begun. */
+  readonly startsTeam: boolean;
+  /** The most output the call may give. */
+  readonly maxOutputTokens?: number | undefined;
+  readonly signal?: AbortSignal | undefined;
+}
+
+/** `SocietyTokenBudget.start` over the limits `limitsOf` gives, for calls that share `calls`. */
+export function societyBudgetStart(
+  calls: SocietyBudgetedCalls,
+  limits: readonly SpendLimit[],
+  refusal: () => unknown,
+): NonNullable<SocietyTokenBudget["start"]> {
+  return (call) => {
+    if (limits.length === 0) return undefined;
+    const amount = calls.scale.scaled(call.tokens(calls.output.expected(call.maxOutputTokens)));
+    return calls.queue.start({
+      holds: limits.map((of) => ({ of, amount })),
+      refusal,
+      plans: call.startsTeam,
+      signal: call.signal,
+    });
+  };
+}
+/** The calls of one run: those waiting for room, and the output seen so far. */
+export interface SocietyBudgetedCalls {
+  readonly queue: SpendQueue;
+  readonly output: OutputEstimate;
+  readonly scale: SpendScale;
+}
+export function createSocietyBudgetedCalls(): SocietyBudgetedCalls {
+  return { queue: createSpendQueue(), output: createOutputEstimate(), scale: createSpendScale() };
 }
 
 export function createSocietyTokenBudget(limit: number): SocietyTokenBudget {
   let used = 0;
+  const calls = createSocietyBudgetedCalls();
   return {
     limit,
     used: () => used,
     blockReason: () => (used >= limit ? `tokens:${limit}` : undefined),
-    record: (tokens) => {
+    start: societyBudgetStart(calls, [{ limit, spent: () => used }], () =>
+      used >= limit ? new SocietyTokenBudgetExceededError(limit, used) : undefined,
+    ),
+    record: (tokens, outputTokens, expected) => {
+      calls.output.finished(outputTokens);
+      if (expected !== undefined) calls.scale.finished(expected(), tokens);
       if (Number.isFinite(tokens) && tokens > 0) used += tokens;
     },
   };
@@ -89,8 +146,22 @@ function callTokens(provider: ModelProvider, request: ModelRequest, response: Mo
 export function tokenBudgetedModelProvider(provider: ModelProvider, budget: SocietyTokenBudget): ModelProvider { return linkedLayer(provider, budget); }
 function budgetLayer(provider: ModelProvider, budget: SocietyTokenBudget): ModelProvider {
   const physicalMap = provider[OMEGA_MODEL_PROVIDER_PHYSICAL_MAP], spendBinding = provider[OMEGA_MODEL_PROVIDER_SPEND_BINDING];
-  const assertOpen = (): void => {
+  let reportsTokens = provider.billing !== "free";
+  const openCall = (request: ModelRequest): ReturnType<NonNullable<SocietyTokenBudget["start"]>> => {
     if (budget.blockReason() !== undefined) throw new SocietyTokenBudgetExceededError(budget.limit, budget.used());
+    return budget.start?.({
+      // A free model that reports no usage counts nothing, so its calls hold nothing either.
+      tokens: (output) => reportsTokens ? expectedInputTokens(request) + output : 0,
+      startsTeam: isSocietyPlanningCall(request),
+      maxOutputTokens: request.maxOutputTokens,
+      signal: request.signal,
+    });
+  };
+  const count = (request: ModelRequest, response: ModelResponse): void => {
+    const used = callTokens(provider, request, response);
+    if (used > 0) reportsTokens = true;
+    const output = response.usage?.outputTokens ?? Math.ceil(textOf(response.content).length / 4);
+    budget.record(used, output, () => (reportsTokens ? expectedInputTokens(request) + output : 0));
   };
   const wrapped = keepInternalCallsOnGenerate(provider, {
     id: provider.id,
@@ -105,15 +176,21 @@ function budgetLayer(provider: ModelProvider, budget: SocietyTokenBudget): Model
       : {}),
     ...(spendBinding !== undefined ? { [OMEGA_MODEL_PROVIDER_SPEND_BINDING]: spendBinding } : {}),
     async generate(request: ModelRequest): Promise<ModelResponse> {
-      assertOpen();
-      const response = await provider.generate(request);
-      budget.record(callTokens(provider, request, response));
-      return response;
+      const opening = openCall(request);
+      const end = opening instanceof Promise ? await opening : opening;
+      try {
+        const response = await provider.generate(request);
+        count(request, response);
+        return response;
+      } finally {
+        end?.();
+      }
     },
     ...(provider.stream !== undefined
       ? {
           async *stream(request: ModelRequest) {
-            assertOpen();
+            const opening = openCall(request);
+            const end = opening instanceof Promise ? await opening : opening;
             let completed: ModelResponse | undefined;
             let streamed = "";
             try {
@@ -123,7 +200,8 @@ function budgetLayer(provider: ModelProvider, budget: SocietyTokenBudget): Model
                 yield event;
               }
             } finally {
-              budget.record(callTokens(provider, request, completed ?? { content: streamed }));
+              count(request, completed ?? { content: streamed });
+              end?.();
             }
           },
         }
@@ -149,3 +227,11 @@ function linkedLayer(provider: ModelProvider, budget: SocietyTokenBudget): Model
   return linkWrappedProviderForDetection(budgetLayer(provider, budget), provider);
 }
 import { linkWrappedProviderForDetection } from "./provider-detection-link.js";
+
+/** The agents a society's planning calls are made as: proposing roles, bidding for them, and planning the work. */
+const PLANNING_AGENT_IDS: ReadonlySet<string> = new Set(["society-role-proposer", "society-emergence-orchestrator"]);
+/** Whether a model call is one of a society's planning calls, made before its members work. */
+export function isSocietyPlanningCall(request: Pick<ModelRequest, "agent">): boolean {
+  return request.agent?.id === SOCIETY_GOAL_PLANNER_AGENT_ID || PLANNING_AGENT_IDS.has(request.agent?.id);
+}
+import { SOCIETY_GOAL_PLANNER_AGENT_ID } from "./society-goal-planner.js";

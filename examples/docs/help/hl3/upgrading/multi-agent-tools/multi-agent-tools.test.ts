@@ -7,7 +7,7 @@ import { replyExchange, withReplay } from "@omega/core/testing";
 import { main as after } from "./after.ts";
 import { main as before } from "./before.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 
 test("before.ts: next to another agent, an agent with no tools key is offered no registered tool", async () => {
   const exchanges = [replyExchange(MODEL, { id: "01", text: "I cannot refund that." })];

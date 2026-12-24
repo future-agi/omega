@@ -106,6 +106,22 @@ describe("opt-in query-centered selection windows", () => {
     expect(result[0]!.content).toBe(content);
   });
 
+  it("W1 gives a message kept only in part the view a whole long message has", () => {
+    const first = "[long message, 9000 characters, 3 lines; only its start and end are kept here]\n";
+    const kept = `${first}${"Routine inventory was checked. ".repeat(20)}${answer} The published schedule is current.\n[...]\nThe end of the log.`;
+    expect(kept.length).toBeLessThan(2048);
+    const seen = view(kept);
+    expect(seen).toMatch(/^\[excerpt UTF-16 \d+:\d+; omitted context\]\n/);
+    expect(seen.slice(seen.indexOf("\n") + 1).trim()).toBe(`Routine inventory was checked. ${answer} The published schedule is current.`);
+    // Its first line is no part of the message: words found only there choose nothing.
+    expect(view(kept, "which message are kept here")).toBe(kept);
+    expect(decode(buildMemorySelectionPrompt(request([kept], false)))[0]!.content).toBe(kept.slice(0, 1200));
+    // The second pass of the model adapter leaves the view as it is.
+    expect(view(seen)).toBe(seen);
+    // A message that only quotes such a line is an ordinary one.
+    expect(view(`He sent: ${first}${answer}`)).toBe(`He sent: ${first}${answer}`);
+  });
+
   it("W2 keeps lengths zero, 2047 and 2048 unchanged and bounds 2049", () => {
     for (const length of [0, 2047, 2048]) expect(view("x".repeat(length))).toBe("x".repeat(length));
     expect(view("x".repeat(2049))).toBe("x".repeat(2048));

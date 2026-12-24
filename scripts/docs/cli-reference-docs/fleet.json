@@ -50,7 +50,7 @@
     "--limit": "Maximum number of rows or log entries to return.",
     "--limit-micros": "Budget cap limit in micro-USD, or `null` to clear it.",
     "--markdown": "Path to a Markdown agent definition file.",
-    "--model": "Model specification (such as `openai:gpt-4o-mini`) assigned to the agent.",
+    "--model": "Model specification (such as `openai:gpt-6-luna`) assigned to the agent.",
     "--monthly-usd": "Monthly spend limit in USD.",
     "--name": "Display name for the agent or webhook trigger.",
     "--os": "Include Omega OS process logs alongside agent run logs.",

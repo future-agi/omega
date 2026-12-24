@@ -52,7 +52,7 @@
       "packages/core/src/runtime.ts:3462-3543": [{ "text": "verdict.repair !== \"none\" &&", "sha": "815df3d76837" }],
       "packages/core/src/runtime.ts:3520-3527": [{ "text": "attempt: adversarialVerifyRetries + 1,", "sha": "72cf5e6ecec8" }],
       "packages/core/src/runtime.ts:3641-3654": [{ "text": "messages.push({ role: \"assistant\", content: response.content, ...providerTurnMetadata(response) });", "sha": "e83dd4a18481" }],
-      "packages/core/src/runtime.ts:5046-5283": [{ "text": "// ── Embodiment: beforeTurn (DEFAULT-OFF) ────────────────────────────", "sha": "98cdeb41c316" }],
+      "packages/core/src/runtime.ts:5046-5283": [{ "text": "// ── Embodiment: beforeTurn (DEFAULT-OFF) ────────────────────────────", "sha": "48d7300956a6" }],
       "packages/core/src/runtime.ts:9347-9357": [{ "text": "// can checkpoint it (turn-atomic resume) and commit this turn's evidence/narration. Absent ⇒", "sha": "bc04fa267e12" }],
       "packages/core/src/runtime.ts:9378-9541": [{ "text": "// ── Executable forge: sync newly-adopted tools → live registry + allowlist (DEFAULT-OFF) ──", "sha": "dc53d8e46df7" }],
       "packages/core/src/runtime.ts:9416-9423": [{ "text": "// arg-keyed signatures the other organs use for repeat-detection. The per-topic error", "sha": "fbe1797adb83" }],

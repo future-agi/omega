@@ -256,7 +256,7 @@ describe("omega hub check", () => {
 
   it("--live --stamp needs the model's keys before it runs anything", async () => {
     const { io, text } = captureIo();
-    expect(await hubCommand(["check", "cafe-chat-page", "--live", "openai:gpt-4o-mini", "--stamp"], io)).toBe(2);
+    expect(await hubCommand(["check", "cafe-chat-page", "--live", "openai:gpt-6-luna", "--stamp"], io)).toBe(2);
     expect(text()).toContain("OPENAI_API_KEY  missing");
     expect(await hubCommand(["check", "cafe-chat-page", "--live", "groq:llama-3.3-70b", "--stamp"], captureIo().io)).toBe(2);
   });

@@ -501,7 +501,7 @@ A limit that is not a whole number in its range throws a `RangeError` during app
 import { agent, createOmega, createProviderFromModel, ProviderRegistry } from "@omega/core";
 
 export async function main() {
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const app = createOmega({
     providers: [createProviderFromModel(model)], // (1)
     agents: [
@@ -545,7 +545,7 @@ export async function main() {
 export async function main(keyFromYourVault: string) {
   const built: string[] = [];
   const result = await runAgent(
-    { name: "Support", instructions: "Answer briefly.", model: "openai:gpt-4o-mini" },
+    { name: "Support", instructions: "Answer briefly.", model: "openai:gpt-6-luna" },
     "Where is order A-1042?",
     {
       run: { sessionId: "chat-7", userId: "user-42" }, // (1)
@@ -649,7 +649,7 @@ A stated composition that matches is kept as the receipt's `resolvedRuntime`. It
 const support = {
   name: "Support",
   instructions: "Call lookup_order, then answer.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [lookupOrder]
 };
 
@@ -827,7 +827,7 @@ export async function main(withPrincipal = true) {
   const support = {
     name: "Support desk",
     instructions: "Read the ticket, then notify on-call.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [readTicket, postWebhook]
   };
   const principal = { id: "agent:support-desk", roles: [] };
@@ -916,7 +916,7 @@ export async function main(recordUnprivileged = true) {
   const support = {
     name: "Support",
     instructions: "Look up the order, then email the customer.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [lookupOrder, emailCustomer]
   };
   const result = await runAgent(support, "Tell the customer where order A-1042 is.", {
@@ -975,7 +975,7 @@ export async function main() {
   const support = {
     name: "Support",
     instructions: "Answer in one sentence.",
-    model: "openai:gpt-4o-mini"
+    model: "openai:gpt-6-luna"
   };
   return runAgent(support, "Where is order A-1042?", {
     contractPolicy: resolveAgentContractPolicy("release") // (1)
@@ -1069,7 +1069,7 @@ export async function main(
   const support = {
     name: "Support",
     instructions: "Refund orders when asked.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [refundOrder],
     sandbox: { mode: "local" as const, root: workspace }
   };
@@ -1231,7 +1231,7 @@ The options and `createAgentContract`: `packages/core/src/agent-contract.ts:117-
   const stock = agent({
     name: "Stock",
     instructions: "Check every warehouse.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [checkStock]
   });
   const options = toolConcurrency !== undefined ? { toolConcurrency } : {}; // (2)
@@ -1264,7 +1264,7 @@ export async function main() {
   const support = {
     name: "Support",
     instructions: "Answer in one sentence.",
-    model: "openai:gpt-4o-mini"
+    model: "openai:gpt-6-luna"
   };
   const deltas: string[] = [];
   const onModelStreamEvent = (event: ModelStreamEvent) => {
@@ -1300,7 +1300,7 @@ export async function main() {
     {
       name: "Support",
       instructions: "Call lookup_order, then answer.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [lookupOrder],
       memory: "session"
     },
@@ -1411,7 +1411,7 @@ The verifier runs its checks in a disposable, isolated attempt that the sandbox 
 
 <!-- include: examples/docs/get-started/first-real-model.ts#L11-L21 -->
 ```ts
-export async function main(model = "openai:gpt-4o-mini") {
+export async function main(model = "openai:gpt-6-luna") {
   const result = await runAgent(
     {
       name: "Weather helper",
@@ -1433,7 +1433,7 @@ A spend budget prices each model call before it is sent and refuses a call that 
   const checkout = {
     name: "Checkout",
     instructions: "Charge the card, then confirm.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [chargeCard]
   };
   const journal = {
@@ -1466,7 +1466,7 @@ On an app, pass each task's `journal` to `app.run`. It replaces the app's own `j
       return { customer: context.userId ?? "unknown", charged: amountUsd };
     }
   });
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const app = createOmega({
     providers: [createProviderFromModel(model)],
     agents: [agent({ id: "checkout", name: "Checkout", instructions: "Charge the card, then confirm.", model, tools: [chargeCard] })]
@@ -1504,7 +1504,7 @@ export async function main() {
   const support = {
     name: "Support",
     instructions: "Find the order, then answer.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [searchOrders]
   };
   return runAgent(support, "Where is my order? I am ana@example.com.", {
@@ -1545,7 +1545,7 @@ const searchOrders = tool({
 const support = {
   name: "Support",
   instructions: "Find the order, then answer.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [searchOrders]
 };
 
@@ -1604,7 +1604,7 @@ The last seven share one example, [Adaptive helpers](runtime-and-context-options
 
 <details><summary>Source</summary>
 
-The runtime options and their defaults are declared on `OmegaRuntimeOptions` (`packages/core/src/runtime.ts:1685-2190`), and `middleware`, `maxModelCalls` and `toolCallLimits` on the `RuntimeMiddlewareOptions` it extends (`packages/core/src/runtime-middleware.ts:259-302`). `createOmega` splits the app fields from the runtime fields (`packages/core/src/framework.ts:1738-1743`), builds the provider registry with `echo` first and the tool registry with validation on (`packages/core/src/framework.ts:5501-5527`), and refuses a plain spec that lists a tool object (`packages/core/src/framework.ts:5626-5635`). `getAgent` throws for an unknown id or a missing default (`packages/core/src/framework.ts:1830-1840`). `runAgent` uses `providerFromModel` only when no providers are given (`packages/core/src/framework.ts:2989-2995`). The turn limit, the budget notice and the final-response retry are at `packages/core/src/runtime.ts:2389`, `packages/core/src/runtime.ts:4990-5004` and `packages/core/src/runtime.ts:5726-5737`, and both notices are added to one request only (`packages/core/src/runtime.ts:5192-5270`). The check order is at `packages/core/src/runtime.ts:7289-7308`, `packages/core/src/runtime.ts:7751-7755`, `packages/core/src/runtime.ts:7859-7868` and `packages/core/src/runtime.ts:7921-7923`, and the approval rule is `toolApprovalReason` (`packages/core/src/runtime.ts:11796-11829`). The syscall check and its blocked result are at `packages/core/src/runtime.ts:7921-7969`; the table allows a tool that declares nothing without a record unless `recordUnprivileged` is set, and denies a call when any requirement is not granted, naming the first in its reason (`packages/core/src/harness-os/syscall/table.ts:82-173`); the policy's `defaultDecision` falls back to `deny` (`packages/core/src/harness-os/syscall/table.ts:224-233`). The executed-spec verifier's sandbox is built at `packages/core/src/runtime.ts:4199-4207`, a sandbox without isolated attempts gives the verdict at `packages/core/src/runtime.ts:4234-4242`, and `DockerSandbox` provides the attempts (`packages/core/src/sandbox.ts:2848-2858`). `"required"` streaming refuses a provider without `stream()` at `packages/core/src/runtime.ts:10572-10574`. An explicit empty `tools` list runs with a strict allowlist through the app (`packages/core/src/framework.ts:5235-5256`). The serial-call rule for tool concurrency is at `packages/core/src/runtime.ts:8759-8780`. The controller's defaults and checks are at `packages/core/src/framework.ts:1759-1776` and `packages/core/src/canonical-agent-controller.ts:239-257`, and the organs it lists are at `packages/core/src/canonical-agent-controller.ts:195-207`.
+The runtime options and their defaults are declared on `OmegaRuntimeOptions` (`packages/core/src/runtime.ts:1685-2190`), and `middleware`, `maxModelCalls` and `toolCallLimits` on the `RuntimeMiddlewareOptions` it extends (`packages/core/src/runtime-middleware.ts:259-302`). `createOmega` splits the app fields from the runtime fields (`packages/core/src/framework.ts:1738-1743`), builds the provider registry with `echo` first and the tool registry with validation on (`packages/core/src/framework.ts:5501-5527`), and refuses a plain spec that lists a tool object (`packages/core/src/framework.ts:5626-5635`). `getAgent` throws for an unknown id or a missing default (`packages/core/src/framework.ts:1830-1840`). `runAgent` uses `providerFromModel` only when no providers are given (`packages/core/src/framework.ts:2989-2995`). The turn limit, the budget notice and the final-response retry are at `packages/core/src/runtime.ts:2389`, `packages/core/src/runtime.ts:4990-5004` and `packages/core/src/runtime.ts:5726-5737`, and both notices are added to one request only (`packages/core/src/runtime.ts:5192-5270`). The check order is at `packages/core/src/runtime.ts:7289-7308`, `packages/core/src/runtime.ts:7751-7755`, `packages/core/src/runtime.ts:7859-7868` and `packages/core/src/runtime.ts:7921-7923`, and the approval rule is `toolApprovalReason` (`packages/core/src/runtime.ts:11796-11829`). The syscall check and its blocked result are at `packages/core/src/runtime.ts:7921-7969`; the table allows a tool that declares nothing without a record unless `recordUnprivileged` is set, and denies a call when any requirement is not granted, naming the first in its reason (`packages/core/src/harness-os/syscall/table.ts:82-173`); the policy's `defaultDecision` falls back to `deny` (`packages/core/src/harness-os/syscall/table.ts:224-233`). The executed-spec verifier's sandbox is built at `packages/core/src/runtime.ts:4199-4207`, a sandbox without isolated attempts gives the verdict at `packages/core/src/runtime.ts:4234-4242`, and `DockerSandbox` provides the attempts (`packages/core/src/sandbox.ts:2844-2854`). `"required"` streaming refuses a provider without `stream()` at `packages/core/src/runtime.ts:10572-10574`. An explicit empty `tools` list runs with a strict allowlist through the app (`packages/core/src/framework.ts:5235-5256`). The serial-call rule for tool concurrency is at `packages/core/src/runtime.ts:8759-8780`. The controller's defaults and checks are at `packages/core/src/framework.ts:1759-1776` and `packages/core/src/canonical-agent-controller.ts:239-257`, and the organs it lists are at `packages/core/src/canonical-agent-controller.ts:195-207`.
 
 </details>
 
@@ -1660,7 +1660,7 @@ export async function main() {
     { role: "assistant", content: "Thanks, I have noted order A-1042." }
   ];
   return runAgent(
-    { name: "Support", instructions: "Answer briefly.", model: "openai:gpt-4o-mini" },
+    { name: "Support", instructions: "Answer briefly.", model: "openai:gpt-6-luna" },
     { input: "Which order did I mention?", history } // (2)
   );
 }
@@ -1690,7 +1690,7 @@ export async function main() {
   const support = {
     name: "Support",
     instructions: "Call who_am_i.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [whoAmI]
   };
   return runAgent(
@@ -1729,7 +1729,7 @@ export async function main() {
   const support = {
     name: "Support",
     instructions: "Call lookup_order.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [lookupOrder]
   };
   const input = "Where is order A-1042?";
@@ -2092,7 +2092,7 @@ The session stores no transcript: the second request carries only the new questi
 | `id` | `string` | Yes | — | Stable identifier of the agent. Memory scopes, handoff routes, traces and release records key on it, so use the same id across versions. |
 | `name` | `string` | Yes | — | Human-readable label. The runtime does not interpret it. |
 | `instructions` | `string` | Yes | — | System instructions. Every model call sends them as the system message, followed by the instructions of the agent's skills and any recalled memory. |
-| `model` | `string` | Yes | — | Id of the model provider that serves this agent, for example `"echo"` or `"openai:gpt-4o-mini"`. The agent contract blocks the run before any model call when no provider with this id is registered. |
+| `model` | `string` | Yes | — | Id of the model provider that serves this agent, for example `"echo"` or `"openai:gpt-6-luna"`. The agent contract blocks the run before any model call when no provider with this id is registered. |
 | `version` | `string` | No | — | Version label recorded with the spec. The runtime does not interpret it. |
 | `outputTruncation` | `number` \| `false` | No | — | Caps the model's answer at this many UTF-8 bytes (a positive integer), or `false` for no cap. Bytes past the limit drop and the run reports `outputTruncation.reason: "byte_limit"` with sizes. The run option of the same name overrides it. `final_answer` tool arguments and native-path `runJson` replies are not cut. The library applies no cap when neither is set. |
 | `description` | `string` | No | — | Free-text description recorded with the spec and shown in handoff tools (300 characters per target, first 32 targets). |
@@ -2164,7 +2164,7 @@ Four fields exist only on the spec. Write them on a spec object and run it as `{
   const base = agent({
     name: "Checkout",
     instructions: "Charge the card, then confirm.",
-    model: "openai:gpt-4o-mini",
+    model: "anthropic:claude-sonnet-4-6",
     tools: [chargeCard]
   });
 
@@ -2193,7 +2193,7 @@ export async function main() {
   const base = agent({
     name: "Assistant",
     instructions: "Answer briefly.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     memory: "session"
   });
   const spec: AgentSpec = { ...base.spec, memoryConflictPolicy: { mode: "strict" } }; // (1)
@@ -2324,7 +2324,7 @@ A check passed in `guardrailChecks`. It runs for every agent that declares a gua
 
 <details><summary>Source</summary>
 
-`AgentSpec` and `GuardrailPolicy` are declared at `packages/core/src/types.ts:1101-1269`, `DefineAgentGuardrail` at `packages/core/src/framework.ts:446-460`, `GuardrailCheck` at `packages/core/src/guardrails.ts:74-97` and the registry that picks an agent's own check first at `packages/core/src/guardrails.ts:117-139`, `RunInput` at `packages/core/src/types.ts:1504-1557`, and `OmegaReliabilityPolicy` at `packages/core/src/types.ts:301-306`. The configured memory conflict gate reviews the records the write's session, agent and tenant can see (in a `"multi-tenant"` store, only `global` records and its organization's), with their contradiction links, and refuses a write the policy blocks (`packages/core/src/runtime.ts:12015-12121`); a refused conversation write is traced and not stored (`packages/core/src/runtime.ts:12150-12160`), and the learning engine and `context.remember` pass the same gate (`packages/core/src/runtime.ts:3932-3953`, `packages/core/src/runtime.ts:8581-8613`). In `strict` mode any open contradiction over the budget, 0 by default, blocks (`packages/memory/src/stores/memory.ts:12910-12936`). `OmegaAppRunOptions` and `OmegaSessionOptions` are at `packages/core/src/framework.ts:657-700`, and a call's options override a `RunInput` object at `packages/core/src/framework.ts:5506-5522`. `journal` is one of the keys `app.run` forwards to every agent run (`packages/core/src/framework.ts:637-655`, `packages/core/src/framework.ts:5256-5262`), and `app.session()` refuses one (`packages/core/src/framework.ts:8395-8399`). The journal reads a run's ids from its input (`packages/core/src/runtime-tool-journal-tenancy.ts:52-61`), keys each call by them (`packages/core/src/runtime-tool-journal-tenancy.ts:88-101`) and refuses an entry that records other ids (`packages/core/src/runtime-tool-journal-tenancy.ts:107-131`). The reliability disposition is applied at `packages/core/src/runtime.ts:9546-9572`.
+`AgentSpec` and `GuardrailPolicy` are declared at `packages/core/src/types.ts:1101-1269`, `DefineAgentGuardrail` at `packages/core/src/framework.ts:446-460`, `GuardrailCheck` at `packages/core/src/guardrails.ts:74-97` and the registry that picks an agent's own check first at `packages/core/src/guardrails.ts:117-139`, `RunInput` at `packages/core/src/types.ts:1504-1557`, and `OmegaReliabilityPolicy` at `packages/core/src/types.ts:301-306`. The configured memory conflict gate reviews the records the write's session, agent and tenant can see (in a `"multi-tenant"` store, only `global` records and its organization's), with their contradiction links, and refuses a write the policy blocks (`packages/core/src/runtime.ts:12015-12121`); a refused conversation write is traced and not stored (`packages/core/src/runtime.ts:12150-12160`), and the learning engine and `context.remember` pass the same gate (`packages/core/src/runtime.ts:3932-3953`, `packages/core/src/runtime.ts:8581-8613`). In `strict` mode any open contradiction over the budget, 0 by default, blocks (`packages/memory/src/stores/memory.ts:12913-12939`). `OmegaAppRunOptions` and `OmegaSessionOptions` are at `packages/core/src/framework.ts:657-700`, and a call's options override a `RunInput` object at `packages/core/src/framework.ts:5506-5522`. `journal` is one of the keys `app.run` forwards to every agent run (`packages/core/src/framework.ts:637-655`, `packages/core/src/framework.ts:5256-5262`), and `app.session()` refuses one (`packages/core/src/framework.ts:8395-8399`). The journal reads a run's ids from its input (`packages/core/src/runtime-tool-journal-tenancy.ts:52-61`), keys each call by them (`packages/core/src/runtime-tool-journal-tenancy.ts:88-101`) and refuses an entry that records other ids (`packages/core/src/runtime-tool-journal-tenancy.ts:107-131`). The reliability disposition is applied at `packages/core/src/runtime.ts:9546-9572`.
 
 </details>
 

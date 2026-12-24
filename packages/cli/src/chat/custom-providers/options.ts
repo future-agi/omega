@@ -27,6 +27,7 @@ export function detectAllProviderOptions(
     configured: p.configured,
     via: p.via,
     ...(p.authMode !== undefined ? { authMode: p.authMode } : {}),
+    ...(p.sharedKey === true ? { sharedKey: true as const } : {}),
     ...(p.credential !== undefined ? { credential: p.credential } : {}),
   }));
   const builtinIds = new Set(builtin.map((o) => o.vendor.toLowerCase()));

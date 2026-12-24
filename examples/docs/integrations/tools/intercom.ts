@@ -11,7 +11,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Support",
       instructions: `Read the conversation first. You act as admin ${adminId}. Leave internal notes; do not message the customer.`,
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: intercom
     },
     "Summarise conversation 123456 for the team in an internal note.",

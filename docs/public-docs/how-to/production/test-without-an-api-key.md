@@ -17,7 +17,7 @@ Replace the model with a scripted one in your tests, then assert which tools the
 ## Before you start
 
 - A built checkout. The tests run on Node's test runner, with `tsx` for TypeScript.
-- An agent whose `model` names a vendor, such as `openai:gpt-4o-mini`. The example is in `examples/docs/how-to/production/hp2/test-without-an-api-key/`.
+- An agent whose `model` names a vendor, such as `openai:gpt-6-luna`. The example is in `examples/docs/how-to/production/hp2/test-without-an-api-key/`.
 - Read [Testing](../../production/testing.md) for the other stand-ins: echo, wire replay and fake endpoints.
 
 ## Steps
@@ -58,7 +58,7 @@ export function createRefundDesk() {
   const desk = agent({
     name: "Refund desk",
     instructions: "Look the order up. Refund it only if it was delivered 30 days ago or less.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [lookupOrder, issueRefund]
   });
   return { desk, refunds };
@@ -89,7 +89,7 @@ import { main } from "./refund-desk.ts";
 
 test("refunds an order delivered 12 days ago, after looking it up", async () => {
   const model = scriptedModel({
-    id: "openai:gpt-4o-mini",
+    id: "openai:gpt-6-luna",
     turns: [
       {
         toolCalls: [{ id: "call_1", name: "lookup_order", arguments: { orderId: "A-100" } }] // (1)
@@ -146,7 +146,7 @@ A turn can be a function of the request, so the script can react to tool results
 ```ts
 test("a tool that throws reaches the model as a failed result", async () => {
   const model = scriptedModel({
-    id: "openai:gpt-4o-mini",
+    id: "openai:gpt-6-luna",
     turns: [
       {
         toolCalls: [{ id: "call_1", name: "lookup_order", arguments: { orderId: "C-300" } }]
@@ -229,7 +229,7 @@ A scripted model skips the vendor's provider code. To test the request body a ve
 
 <details><summary>Source</summary>
 
-An app looks a provider up by the agent's `model`: `packages/core/src/models.ts:315-332`. The CLI's default provider is `echo`: `packages/cli/src/cli-main.ts:7777-7782`.
+An app looks a provider up by the agent's `model`: `packages/core/src/models.ts:315-332`. The CLI's default provider is `echo`: `packages/cli/src/cli-main.ts:7923-7928`.
 
 </details>
 

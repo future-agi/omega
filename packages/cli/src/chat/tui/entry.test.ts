@@ -1,4 +1,5 @@
-import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, statSync } from "node:fs";
+import { EventEmitter } from "node:events";
+import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -248,6 +249,38 @@ describe("shouldOnboard (first-run onboarding)", () => {
     expect(shouldOnboard(["--getstarted"], withKey, false, false, true)).toBe(true);
   });
 
+  it("counts a provider the user added, and a saved route or resumed session that is ready to answer", () => {
+    const home = mkdtempSync(path.join(os.tmpdir(), "omega-added-provider-"));
+    const env: NodeJS.ProcessEnv = { OMEGA_HOME: home, ADDED_KEY: "present" };
+    try {
+      writeFileSync(path.join(home, "models.json"), JSON.stringify({
+        version: 1,
+        providers: { added: { baseUrl: "http://127.0.0.1:9/v1", auth: { env: "ADDED_KEY" }, defaultModel: "added-model" } },
+        models: [{ id: "added-model", provider: "added" }],
+      }));
+      const saved = { backend: "added", model: "added-model" };
+      const launch = (args: string[], over: NodeJS.ProcessEnv, completed: boolean, route?: { backend?: string; model?: string }): boolean =>
+        shouldOnboard(args, over, false, completed, false, false, false, route);
+      // Setup finished with the added provider: the next launch goes straight to the composer.
+      expect(launch([], env, true, saved)).toBe(false);
+      // `/model` saved the route and setup never ran.
+      expect(launch([], env, false, saved)).toBe(false);
+      expect(launch([], env, false, { ...saved, backend: "Added" })).toBe(false);
+      expect(launch([], withKey, false, { backend: "anthropic" })).toBe(false);
+      // A resumed session is not a first run.
+      expect(launch(["--continue"], env, false)).toBe(false);
+      expect(launch(["--session", "chat-1"], withKey, false)).toBe(false);
+      // Controls: a new project, a saved route with no key, and a resume with nothing usable still get setup.
+      expect(launch([], env, false)).toBe(true);
+      expect(launch([], { OMEGA_HOME: home }, false, saved)).toBe(true);
+      expect(launch([], { OMEGA_HOME: home }, true, saved)).toBe(true);
+      expect(launch(["--continue"], noCreds, false)).toBe(true);
+      expect(launch(["--onboarding"], env, true, saved)).toBe(true);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
   it("does not block remote workspace mode on local provider onboarding", () => {
     expect(shouldOnboard(["--workspace-server", "https://workspace.example"], noCreds, false, false, false, true)).toBe(false);
     expect(shouldOnboard(["--onboarding", "--workspace-server", "https://workspace.example"], noCreds, false, false, false, true)).toBe(true);
@@ -426,6 +459,7 @@ describe("TUI terminal lifecycle cleanup", () => {
     readonly alternateScreen?: boolean;
     readonly restoreInputModes?: boolean;
     readonly restoreKeyboardEnhance?: () => boolean;
+    readonly process?: EventEmitter;
   } = {}) {
     const listeners = new Map<string, () => void>();
     const removed: string[] = [];
@@ -450,7 +484,7 @@ describe("TUI terminal lifecycle cleanup", () => {
         pause: () => { pauses += 1; }
       },
       alternateScreen: options.alternateScreen ?? true,
-      process: {
+      process: options.process ?? {
         on: (signal, listener) => { listeners.set(signal, listener); },
         once: (signal, listener) => { listeners.set(signal, listener); },
         removeListener: (signal) => { removed.push(signal); }
@@ -536,6 +570,55 @@ describe("TUI terminal lifecycle cleanup", () => {
 
     expect(readFileSync(target, "utf8")).toBe("\u001B[?1049l");
     expect(writes).toEqual([]);
+  });
+
+  // Ink's signal-exit re-raises a signal the moment its own listener is the only one left, which ended the process
+  // while the running turn was still being saved. The chat's listener has to stay registered until shutdown is done.
+  it.each(["SIGTERM", "SIGHUP"] as const)("keeps its %s listener until shutdown has finished", async (signal) => {
+    const processRef = new EventEmitter();
+    const exits: number[] = [];
+    let finishShutdown = (): void => {};
+    const lifecycle = installTuiLifecycleCleanup({
+      controller: { stop: () => {}, shutdown: () => new Promise((resolve) => { finishShutdown = () => resolve({ ok: true }); }) },
+      output: { write: () => {} },
+      input: {},
+      alternateScreen: false,
+      process: processRef,
+      terminate: (code) => { exits.push(code); },
+    });
+    const seenByOthers: number[] = [];
+    processRef.on(signal, () => { seenByOthers.push(processRef.listenerCount(signal)); });
+    processRef.emit(signal);
+    expect(seenByOthers).toEqual([2]);
+    expect(exits).toEqual([]);
+    finishShutdown();
+    await vi.waitFor(() => expect(exits).toEqual([signal === "SIGTERM" ? 143 : 129]));
+    expect(processRef.listenerCount(signal)).toBe(1);
+    lifecycle.dispose();
+  });
+
+  // A closed terminal fails the chat's reads, often before the hang-up signal and sometimes without one.
+  it("finishes shutdown when a read on the closed terminal fails", async () => {
+    const input = Object.assign(new EventEmitter(), { isTTY: true }) as unknown as NodeJS.ReadStream;
+    const exits: number[] = [];
+    let finishShutdown = (): void => {};
+    let shutdowns = 0;
+    const lifecycle = installTuiLifecycleCleanup({
+      controller: { stop: () => {}, shutdown: () => { shutdowns += 1; return new Promise((resolve) => { finishShutdown = () => resolve({ ok: true }); }); } },
+      output: { write: () => {} },
+      input,
+      alternateScreen: false,
+      process: new EventEmitter(),
+      terminate: (code) => { exits.push(code); },
+    });
+    const gone = Object.assign(new Error("EIO"), { code: "EIO" });
+    for (let i = 0; i < 3; i += 1) input.emit("error", gone);
+    expect(shutdowns).toBe(1);
+    expect(exits).toEqual([]);
+    finishShutdown();
+    await vi.waitFor(() => expect(exits).toEqual([129]));
+    expect(input.listenerCount("error")).toBe(0);
+    lifecycle.dispose();
   });
 
   it("falls back to the stream when the output has no file descriptor", () => {
@@ -666,6 +749,20 @@ describe("TUI terminal lifecycle cleanup", () => {
     await vi.waitFor(() => expect(fixture.exits).toEqual([code]));
   });
 
+  it.each([["SIGTERM", 143], ["SIGHUP", 129]] as const)("finishes the shutdown after %s although the renderer's signal hook ends a process nobody else holds", async (signal, code) => {
+    const host = new EventEmitter();
+    let endedByHook = false;
+    // What signal-exit does: when no other listener is left, it ends the process itself.
+    host.on(signal, () => { endedByHook ||= host.listenerCount(signal) === 1; });
+    const fixture = lifecycleFixture({ process: host });
+    host.emit(signal);
+    host.emit(signal);
+    expect(endedByHook).toBe(false);
+    await vi.waitFor(() => expect(fixture.exits).toEqual([code]));
+    expect(host.listenerCount(signal)).toBe(1);
+    expect(fixture.counts().shutdowns).toBe(1);
+  });
+
   it("waits for feasible teardown after terminal restoration, then terminates", async () => {
     let releaseShutdown: () => void = () => {};
     const fixture = lifecycleFixture({
@@ -689,6 +786,22 @@ describe("TUI terminal lifecycle cleanup", () => {
     fixture.listeners.get("SIGHUP")!();
     expect(fixture.writes).toEqual(["\x1b[?1049l"]);
     await vi.waitFor(() => expect(fixture.exits).toEqual([129]));
+  });
+
+  it("/cd waits for what the old chat still runs, longer than /exit does", async () => {
+    let releaseShutdown: () => void = () => {};
+    const shutdown = () => new Promise<void>((resolve) => { releaseShutdown = resolve; });
+    requestChatRelaunch({ args: [], cwd: "/" });
+    try {
+      const fixture = lifecycleFixture({ shutdown, shutdownTimeoutMs: 0 });
+      fixture.cleanup.exitProcess(0);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(fixture.exits).toEqual([]);
+      releaseShutdown();
+      await vi.waitFor(() => expect(fixture.exits).toEqual([0]));
+    } finally {
+      takeChatRelaunch();
+    }
   });
 
   it("gives a chat that restarts longer to save itself than one that closes", async () => {

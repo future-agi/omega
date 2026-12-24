@@ -5,7 +5,7 @@
     "docs/public-docs/integrations/channels/gateway.md": {
       "packages/agent-server/src/channels/slack-handler.ts:870": [{ "text": "sendFile: (file, extra) => adapter.sendFile!(event.source.chatId, file, event.messageId, { ...sendOptions, ...(extra.caption === undefined ? {} : { caption: extra.caption }) }) });", "sha": "eacfc37e0335" }],
       "packages/agent-server/src/channels/slack-handler.ts:929-931": [{ "text": "await sendReplyChunks({ inbox, item, platform: \"Slack\", signal: closing.signal, fail: fault, chunks, start,", "sha": "a1d0f6f75cbd" }],
-      "packages/agent-server/src/index.ts:46-57": [{ "text": "export {", "sha": "21d697865977" }],
+      "packages/agent-server/src/index.ts:60-71": [{ "text": "export {", "sha": "21d697865977" }],
       "packages/agent-server/src/serve/mounts/channel-send.ts:377": [{ "text": "export async function sendReplyChunks(options: {", "sha": "97e6c8e085ab" }],
       "packages/agent-server/src/serve/mounts/channel-send.ts:429-482": [{ "text": "const attempt = async (file: OutboundFile, caption: string | undefined, index: number): Promise<{ result: SendResult; refused?: SendResult | undefined }> => {", "sha": "0d6ec121029f" }],
       "packages/agent-server/src/serve/mounts/channels-slack.ts:203-205": [{ "text": "handler = createSlackChannelHandler({ config, secrets: { signingSecret: () => signingSecret, botToken: () => botToken }, upstream,", "sha": "4e9023d71db4" }],
