@@ -2247,7 +2247,7 @@ function helperKey(child: unknown): string | undefined {
   const role = ownField(own, "role");
   const scope = boundedStringArray(ownField(own, "scope"), DELEGATE_SOCIETY_MAX_SCOPE_PARTS, DELEGATE_SOCIETY_MAX_SCOPE_PART_CHARS, false);
   if (id === undefined || typeof role !== "string" || scope === undefined) return undefined;
-  return JSON.stringify([id, role, ...[...new Set(scope)].sort()]);
+  return JSON.stringify(ownJsonCopy([id, role, ...[...new Set(scope)].sort()]));
 }
 
 /** The helpers of these member results, each once, in the order they ran. */
@@ -2282,7 +2282,7 @@ function societyInvocationIdentity(callId: unknown): {
 }
 // The own-field reads of the criterion_unmet copy (P-POLL B2, port 4cd). Imported last (imports are hoisted) so the
 // cited lines above keep their numbers.
-import { ownField } from "./own-fields.js";
+import { ownField, ownJsonCopy } from "./own-fields.js";
 
 // Imported here so the cited declarations above keep their line numbers.
 import { resolveSocietyAskMemberOptions } from "./society-member-ask.js";

@@ -253,7 +253,9 @@ describe("helpers refused because their task includes writing", () => {
       ok: false,
       admission: { decision: "rejected", reason: "delegation-limit" },
     });
-    expect(String(out.results[1]!["message"])).toContain("under the same ids, with the same role and scope: a, b, c.");
+    expect(String(out.results[1]!["message"])).toContain(
+      "under the same ids, with the same role and scope: a, b, c.",
+    );
     expect(out.notice).toContain(
       "0 of 3 delegated member criteria were machine-verified and 3 were NOT",
     );
@@ -264,7 +266,9 @@ describe("helpers refused because their task includes writing", () => {
     expect(out.helpers).toBe("x,y");
     expect(out.results[1]).toMatchObject({ ok: true });
     expect(out.results[1]).not.toHaveProperty("resendOf");
-    expect(out.content).toMatch(/^_Note: these parts were not finished: "Write the file `a\.md`.*"Write the file `b\.md`/);
+    expect(out.content).toMatch(
+      /^_Note: these parts were not finished: "Write the file `a\.md`.*"Write the file `b\.md`/,
+    );
     const all = await run([write("a", "b"), text("x", "y"), text("a", "b")]);
     expect(all.helpers).toBe("a,b,x,y");
     expect(all.content).toBe("The comparison is done.");
@@ -281,22 +285,30 @@ describe("helpers refused because their task includes writing", () => {
     ["another scope", text("a", "b").map((one) => ({ ...one, scope: ["docs"] }))],
     ["one more scope", text("a", "b").map((one) => ({ ...one, scope: ["topic-a", "docs"] }))],
   ] as const;
-  it.each(unnamed)("the same ids with %s are other helpers: the refused ones stay named", async (_label, other) => {
-    for (const task of [undefined, "check the licences"]) {
-      const out = await run([write("a", "b"), other], { tasks: [undefined, task] });
-      expect(out.helpers).toBe("a,b");
-      expect(out.results[1]).toMatchObject({ ok: true });
-      expect(out.results[1]).not.toHaveProperty("resendOf");
-      expect(out.content).toMatch(/^_Note: these parts were not finished: .*`a\.md`.*`b\.md`/);
-      expect(out.notice).toContain("did NOT succeed");
-      // The refused ones may still come once.
-      const all = await run([write("a", "b"), other, text("a", "b")], { tasks: [undefined, task] });
-      expect(all.results[2]).toMatchObject({ ok: true, resendOf: expect.any(String) });
-      expect(all.content).toBe("The comparison is done.");
-    }
-  });
+  it.each(unnamed)(
+    "the same ids with %s are other helpers: the refused ones stay named",
+    async (_label, other) => {
+      for (const task of [undefined, "check the licences"]) {
+        const out = await run([write("a", "b"), other], { tasks: [undefined, task] });
+        expect(out.helpers).toBe("a,b");
+        expect(out.results[1]).toMatchObject({ ok: true });
+        expect(out.results[1]).not.toHaveProperty("resendOf");
+        expect(out.content).toMatch(/^_Note: these parts were not finished: .*`a\.md`.*`b\.md`/);
+        expect(out.notice).toContain("did NOT succeed");
+        // The refused ones may still come once.
+        const all = await run([write("a", "b"), other, text("a", "b")], {
+          tasks: [undefined, task],
+        });
+        expect(all.results[2]).toMatchObject({ ok: true, resendOf: expect.any(String) });
+        expect(all.content).toBe("The comparison is done.");
+      }
+    },
+  );
   it("one refused helper stays named when its id comes back for other work", async () => {
-    const out = await run([[...write("a"), ...text("b")], [...licences("a"), ...licences("c")]]);
+    const out = await run([
+      [...write("a"), ...text("b")],
+      [...licences("a"), ...licences("c")],
+    ]);
     expect(out.results[1]).toMatchObject({ ok: true });
     expect(out.results[1]).not.toHaveProperty("resendOf");
     expect(out.content).toContain("`a.md`");

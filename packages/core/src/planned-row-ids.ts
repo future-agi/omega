@@ -22,7 +22,8 @@ export function rowsWithOwnIds(rows: readonly unknown[]): {
   readonly writtenIds: ReadonlyMap<string, string>;
 } {
   const idOf = (row: unknown): string => {
-    const id = typeof row === "object" && row !== null ? (row as { readonly id?: unknown }).id : undefined;
+    const id =
+      typeof row === "object" && row !== null ? (row as { readonly id?: unknown }).id : undefined;
     return typeof id === "string" ? id : "";
   };
   const writtenIds = new Map<string, string>();
@@ -40,26 +41,38 @@ export function rowsWithOwnIds(rows: readonly unknown[]): {
   for (const [id, places] of placesOf) {
     let count = 1;
     for (const place of places.slice(1)) {
-      do count += 1; while (taken.has(`${id}-${count}`));
+      do count += 1;
+      while (taken.has(`${id}-${count}`));
       ownIds[place] = `${id}-${count}`;
       taken.add(ownIds[place]);
       writtenIds.set(ownIds[place], id);
     }
   }
   const waitsFor = (row: unknown): unknown[] => {
-    const dependsOn = typeof row === "object" && row !== null ? (row as { readonly dependsOn?: unknown }).dependsOn : undefined;
+    const dependsOn =
+      typeof row === "object" && row !== null
+        ? (row as { readonly dependsOn?: unknown }).dependsOn
+        : undefined;
     return Array.isArray(dependsOn) ? dependsOn : [];
   };
-  const inOrder = rows.every((row, place) => waitsFor(row).every((id) => (placesOf.get(textOfAny(id))?.[0] ?? -1) < place));
+  const inOrder = rows.every((row, place) =>
+    waitsFor(row).every((id) => (placesOf.get(textOfAny(id))?.[0] ?? -1) < place),
+  );
   return {
     writtenIds,
     rows: rows.map((row, place) => {
       if (ownIds[place] === "") return row;
       const dependsOn = waitsFor(row).flatMap((id) => {
-        const places = typeof id === "string" ? placesOf.get(id) ?? [] : [];
-        return places.length < 2 || !inOrder ? [id] : places.filter((other) => other < place).map((other) => ownIds[other]);
+        const places = typeof id === "string" ? (placesOf.get(id) ?? []) : [];
+        return places.length < 2 || !inOrder
+          ? [id]
+          : places.filter((other) => other < place).map((other) => ownIds[other]);
       });
-      return { ...(row as object), id: ownIds[place], ...(dependsOn.length > 0 ? { dependsOn } : {}) };
+      return {
+        ...(row as object),
+        id: ownIds[place],
+        ...(dependsOn.length > 0 ? { dependsOn } : {}),
+      };
     }),
   };
 }
