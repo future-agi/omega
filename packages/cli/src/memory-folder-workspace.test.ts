@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { FileMemoryStore } from "@omega/core";
@@ -55,6 +55,16 @@ describe("the workspace of a memory command in a renamed folder", () => {
     expect(saved.map((record) => record.workspaceId)).toEqual([workspaceId]);
     const found = await memory("search", "--query", "harbour gate", "--store", file, "--json");
     expect([found.code, found.out.includes("opens at six")]).toEqual([0, true]);
+  });
+
+  it("knows the chat's file also when its folder is named another way", async () => {
+    // A junction needs no rights on Windows, where another case of the letters names the same folder too.
+    symlinkSync(folder, path.join(root, "link"), "junction");
+    const file = path.join(root, "link", CHAT_STORE);
+    const flags = ["--importance", "0.5", "--store", file];
+    expect((await memory("put", "--content", "A note", ...flags)).code).toBe(0);
+    const saved = await new FileMemoryStore(path.join(folder, CHAT_STORE)).list("workspace");
+    expect(saved.map((record) => record.workspaceId)).toEqual(["earlier-name"]);
   });
 
   it.each([

@@ -1,3 +1,4 @@
+import { realpathSync } from "node:fs";
 import path from "node:path";
 
 /**
@@ -6,13 +7,23 @@ import path from "node:path";
  */
 export async function folderWorkspaceId(storePath: string, unnamed = "workspace"): Promise<string> {
   const folder = process.cwd();
-  const store = path.resolve(storePath);
+  const store = realFile(storePath);
   const { resolveMemoryStorePath } = await import("./chat/memory-store-path.js");
   if (
-    store === path.join(folder, ".omega", "chat-memory.json") ||
-    store === resolveMemoryStorePath([], folder)
+    store === realFile(path.join(folder, ".omega", "chat-memory.json")) ||
+    store === realFile(resolveMemoryStorePath([], folder))
   ) {
     return (await import("./chat/agent-runtime.js")).readProjectId([], folder);
   }
   return path.basename(folder) || unnamed;
+}
+
+/** The file under the real name of its folder: Windows and macOS open it in any case, and a link leads to it too. */
+function realFile(file: string): string {
+  const named = path.resolve(file);
+  try {
+    return path.join(realpathSync.native(path.dirname(named)), path.basename(named));
+  } catch {
+    return named; // no such folder yet
+  }
 }
