@@ -139,7 +139,7 @@ usage: 142 input and 27 output tokens over 2 calls
 ```
 
 - **The system prompt** is a top-level `system` block, not a message.
-- **`max_tokens`** is required by Anthropic. The prefix route sends 4,096 on every call, or 32,000 for a model that thinks by default (Claude 5 and later), because thinking counts toward the limit. A spend budget can set a smaller cap. An answer stops at the limit. [Longer answers](#longer-answers) raises it.
+- **`max_tokens`** is required by Anthropic. The prefix route sends 4,096 tokens, or 32,000 for a model that thinks by default (Claude 5 and later), because thinking counts toward it. A spend budget can set less. [Longer answers](#longer-answers) raises it.
 - **Tools** are sent with an `input_schema`. The model's call comes back as a `tool_use` block, and your tool's result goes to the model as a `tool_result` block in the next user turn.
 - **Streaming** is on, and usage is read from the stream's `message_start` and `message_delta` events.
 - **An agent with an output schema** (`agent({ output })`, or `runJson`) also sends the schema as `output_config.format`, shaped to what Anthropic takes, on Claude 4.5 and later models with an API key. Bearer-token mode (`authMode: "oauth"`) does not send it unless the provider is built with `nativeStructuredOutput: true`. [Native structured output](../../components/structured-output.md#native-structured-output) covers the shaping, the retry without the format after a `400`, and `nativeStructuredOutput: false`.
@@ -154,7 +154,7 @@ The headers: `packages/core/src/models.ts:5114-5143`. Usage from the stream: `pa
 
 ## Longer answers
 
-The prefix route cannot change the default limit: 4,096 tokens, or 32,000 for a model that thinks by default. Build the provider yourself and set `maxTokens`:
+To change the default limit, build the provider yourself and set `maxTokens`:
 
 <!-- include: examples/docs/integrations/models/im1/anthropic-max-tokens.ts#L1-L16 -->
 ```ts
@@ -413,7 +413,7 @@ A batch is outside spend budgets; `priceAnthropicBatchUsageUsd` prices a result.
 > **Limits.**
 > - A file part is a PDF (base64 `data` or a `url`), a `text/*` file as `data`, or a PDF or `text/plain` file by `providerFileId` ([Files](../../components/messages-and-multimodal.md#files)). Any other type is refused first. See [How each vendor receives your parts](../../components/messages-and-multimodal.md#how-each-vendor-receives-your-parts).
 > - Under a spend budget in its default `block` mode, a PDF given by URL is refused before the call, because Anthropic fetches it and bills every page. An inline PDF counts as 10,784 tokens per page (an image at Anthropic's largest per-image count, 4,784, plus 6,000 for its text), and one whose pages Omega cannot count is refused. An image given by URL counts as 4,784 tokens. See [Cap spend](../../how-to/models/cap-spend.md).
-> - The `anthropic:` prefix caps every answer at 4,096 tokens, or 32,000 for a model that thinks by default, and turns no thinking on. Build `AnthropicMessagesProvider` to change either.
+> - The `anthropic:` prefix uses the default answer limit and turns no thinking on. Build `AnthropicMessagesProvider` to change either.
 > - With `promptCaching` on, cached prompt tokens are charged at the input rate unless your `priceTable` entry sets `cacheReadPerMillionUsd` and `cacheWritePerMillionUsd`. See [Prompt caching](../../components/models-and-providers-options.md#prompt-caching).
 > - Forced tool choice, `toolChoiceControls` and `parallelToolCalls` have their own rules. See [The provider's own options](#the-providers-own-options).
 > - Bearer-token mode (`authMode: "oauth"`) sends no native structured-output format by default; no test has sent one on that path to the live API. See [known issues](../../help/known-issues.md#native-structured-output-only-on-the-openai-and-anthropic-prefixes).
