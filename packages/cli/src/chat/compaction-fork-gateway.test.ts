@@ -36,7 +36,8 @@ afterEach(async () => {
   controller = undefined;
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
-  if (root !== undefined) rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
+  if (root !== undefined)
+    rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
   root = undefined;
 });
 
@@ -55,7 +56,12 @@ async function closedPort(): Promise<string> {
 }
 
 /** Streams `content`, or cuts the connection after its first words. */
-function streamed(content: string, inputTokens: number, headers: Record<string, string>, cut = false): Response {
+function streamed(
+  content: string,
+  inputTokens: number,
+  headers: Record<string, string>,
+  cut = false,
+): Response {
   const event = (body: object): string =>
     `data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", ...body })}\n\n`;
   const usage = {
@@ -95,10 +101,15 @@ async function standIn(answers: readonly Answer[], dispatched?: string, fast = f
   const home = path.join(root, "home");
   mkdirSync(workspace);
   mkdirSync(home);
-  if (fast) writeFileSync(path.join(home, "models.json"), JSON.stringify({ compaction: { fastModel: FAST } }));
+  if (fast)
+    writeFileSync(
+      path.join(home, "models.json"),
+      JSON.stringify({ compaction: { fastModel: FAST } }),
+    );
   resetModelRegistryCache();
   vi.stubEnv("OMEGA_HOME", home);
-  const headers: Record<string, string> = dispatched === undefined ? {} : { "x-agentcc-dispatched": dispatched };
+  const headers: Record<string, string> =
+    dispatched === undefined ? {} : { "x-agentcc-dispatched": dispatched };
   const refusing = await closedPort();
   const realFetch = globalThis.fetch;
   const sent: string[] = [];
@@ -107,10 +118,18 @@ async function standIn(answers: readonly Answer[], dispatched?: string, fast = f
   const gateway = (async (target: RequestInfo | URL, init?: RequestInit) => {
     const url = target instanceof Request ? target.url : String(target);
     if (typeof init?.body !== "string" || !url.endsWith("/chat/completions"))
-      return Response.json({ object: "list", data: [{ id: "openai/gpt-4o-mini", object: "model" }] });
-    const body = JSON.parse(init.body) as { model: string; messages: WireMessage[]; tools?: unknown[] };
+      return Response.json({
+        object: "list",
+        data: [{ id: "openai/gpt-4o-mini", object: "model" }],
+      });
+    const body = JSON.parse(init.body) as {
+      model: string;
+      messages: WireMessage[];
+      tools?: unknown[];
+    };
     const fork = textOf(body.messages.at(-1)).startsWith(COMPACT_FORK_HEADER);
-    const helper = !fork && body.messages.some((m) => textOf(m).includes("Summarize the conversation so far"));
+    const helper =
+      !fork && body.messages.some((m) => textOf(m).includes("Summarize the conversation so far"));
     if (fork || helper) {
       sent.push(body.model === FAST ? "fast" : fork ? "fork" : "helper");
       const answer = answers[Math.min(summaries++, answers.length - 1)]!;
@@ -146,31 +165,37 @@ async function standIn(answers: readonly Answer[], dispatched?: string, fast = f
 }
 
 const ROUTE = ["--backend", "gateway", "--model", "openai/gpt-4o-mini"];
-const MESSAGES = [`message 1 ${"onyx ".repeat(256)}`, ...[2, 3, 4, 5, 6].map((n) => `message ${n}`)];
+const MESSAGES = [
+  `message 1 ${"onyx ".repeat(256)}`,
+  ...[2, 3, 4, 5, 6].map((n) => `message ${n}`),
+];
 
 /** A chat of six messages: the requests in order, what it wrote, and the last turn's messages. */
 async function chat(answers: readonly Answer[], dispatched?: string, fast = false) {
   const { workspace, gateway, env, sent, turns } = await standIn(answers, dispatched, fast);
   const written: string[] = [];
-  const code = await chatCommand(
-    ["--no-tui", "--json", "--session", "fork-gateway", ...ROUTE],
-    {
-      stdout: { write: (text: string) => written.push(text) > 0 },
-      isTty: false,
-      workspace,
-      memory: new InMemoryMemoryStore(),
-      sessionStore: new InMemoryDurableRunStore(),
-      fetch: gateway,
-      env,
-      stdin: (async function* () {
-        yield* [...MESSAGES, "/exit"];
-      })(),
-    },
-  );
+  const code = await chatCommand(["--no-tui", "--json", "--session", "fork-gateway", ...ROUTE], {
+    stdout: { write: (text: string) => written.push(text) > 0 },
+    isTty: false,
+    workspace,
+    memory: new InMemoryMemoryStore(),
+    sessionStore: new InMemoryDurableRunStore(),
+    fetch: gateway,
+    env,
+    stdin: (async function* () {
+      yield* [...MESSAGES, "/exit"];
+    })(),
+  });
   const out = written.join("");
   // Whatever became of the fold, every message got its answer.
   for (const n of [1, 2, 3, 4, 5, 6]) expect(out).toContain(`ok: message ${n}`);
-  return { code, out, failures: out.split(FAILED).length - 1, sent: sent.join(" "), lastTurn: turns.at(-1)! };
+  return {
+    code,
+    out,
+    failures: out.split(FAILED).length - 1,
+    sent: sent.join(" "),
+    lastTurn: turns.at(-1)!,
+  };
 }
 
 describe("a fold's fork that fails on the gateway", { timeout: 60_000 }, () => {
@@ -199,7 +224,8 @@ describe("a fold's fork that fails on the gateway", { timeout: 60_000 }, () => {
     const { code, sent, failures, lastTurn } = await chat([500], "true");
     expect(sent).toBe("turn turn turn fork turn helper turn turn");
     expect({ code, failures }).toEqual({ code: 0, failures: 2 });
-    for (const n of [1, 2, 3, 4, 5, 6]) expect(lastTurn.some((text) => text.includes(`message ${n}`))).toBe(true);
+    for (const n of [1, 2, 3, 4, 5, 6])
+      expect(lastTurn.some((text) => text.includes(`message ${n}`))).toBe(true);
   });
 
   it("a fast model is not named in line mode, where the active model writes every summary", async () => {
@@ -223,7 +249,12 @@ describe("a fold's fork that fails on the gateway", { timeout: 60_000 }, () => {
 });
 
 /** A full-screen chat of the first `count` messages. */
-async function screen(count: number, answers: readonly Answer[], dispatched?: string, fast = false) {
+async function screen(
+  count: number,
+  answers: readonly Answer[],
+  dispatched?: string,
+  fast = false,
+) {
   const { workspace, gateway, env, sent, turns } = await standIn(answers, dispatched, fast);
   execFileSync("git", ["-C", workspace, "init", "--quiet"], { stdio: "ignore" });
   controller = createLiveTuiController({
@@ -237,7 +268,9 @@ async function screen(count: number, answers: readonly Answer[], dispatched?: st
   for (const message of MESSAGES.slice(0, count)) {
     const before = settledCount(status);
     controller.submit(message);
-    await vi.waitFor(() => expect(settledCount(status)).toBeGreaterThan(before), { timeout: 20_000 });
+    await vi.waitFor(() => expect(settledCount(status)).toBeGreaterThan(before), {
+      timeout: 20_000,
+    });
   }
   const text = () => systemText(messages);
   /** Types /compact and waits for what it says. */
@@ -252,12 +285,15 @@ describe("the same in the full screen", { timeout: 90_000 }, () => {
   it.each([
     [500, "true"],
     ["cut", undefined],
-  ] as const)("%s, dispatched %s: the next turn folds with a summary request", async (answer, dispatched) => {
-    const { sent, text } = await screen(4, [answer, "summary"], dispatched);
-    expect(sent.join(" ")).toBe("turn turn turn fork turn helper");
-    expect(text().split(FAILED).length - 1).toBe(1);
-    expect(text()).toMatch(/\/compact: folded \d+ earlier turns? into a summary/);
-  });
+  ] as const)(
+    "%s, dispatched %s: the next turn folds with a summary request",
+    async (answer, dispatched) => {
+      const { sent, text } = await screen(4, [answer, "summary"], dispatched);
+      expect(sent.join(" ")).toBe("turn turn turn fork turn helper");
+      expect(text().split(FAILED).length - 1).toBe(1);
+      expect(text()).toMatch(/\/compact: folded \d+ earlier turns? into a summary/);
+    },
+  );
 });
 
 describe("a fast model that fails on the gateway", { timeout: 90_000 }, () => {
@@ -273,25 +309,31 @@ describe("a fast model that fails on the gateway", { timeout: 90_000 }, () => {
       expect(sent.join(" ")).toBe("turn turn turn fast turn fork turn");
       expect(text().split(FAILED).length - 1).toBe(1);
       expect(text()).toContain(`Fast model ${FAST} was not used`);
-      expect(turns.at(-1)!.some((line) => line.startsWith("[Earlier conversation summary"))).toBe(true);
+      expect(turns.at(-1)!.some((line) => line.startsWith("[Earlier conversation summary"))).toBe(
+        true,
+      );
     },
   );
 
   it.each([
     [400, "false", "fast"],
     ["refused", undefined, "fast fast fast fast"],
-  ] as const)("%s, dispatched %s: the active model is asked at once", async (answer, dispatched, first) => {
-    const answers = first.split(" ").map(() => answer);
-    const { sent, text } = await screen(4, [...answers, "summary"], dispatched, true);
-    expect(sent.join(" ")).toBe(`turn turn turn ${first} fork turn`);
-    expect(text()).not.toContain(FAILED);
-  });
+  ] as const)(
+    "%s, dispatched %s: the active model is asked at once",
+    async (answer, dispatched, first) => {
+      const answers = first.split(" ").map(() => answer);
+      const { sent, text } = await screen(4, [...answers, "summary"], dispatched, true);
+      expect(sent.join(" ")).toBe(`turn turn turn ${first} fork turn`);
+      expect(text()).not.toContain(FAILED);
+    },
+  );
 
   it("a gateway that fails every summary: each request once, then no more, and nothing of the chat is lost", async () => {
     const { sent, turns, text } = await screen(6, [500], "true", true);
     expect(sent.join(" ")).toBe("turn turn turn fast turn fork turn helper turn");
     expect(text().split(FAILED).length - 1).toBe(3);
-    for (const n of [1, 2, 3, 4, 5, 6]) expect(turns.at(-1)!.some((line) => line.includes(`message ${n}`))).toBe(true);
+    for (const n of [1, 2, 3, 4, 5, 6])
+      expect(turns.at(-1)!.some((line) => line.includes(`message ${n}`))).toBe(true);
   });
 
   it("a typed /compact says so and sends nothing more; the next one uses the active model", async () => {
@@ -306,7 +348,12 @@ describe("a fast model that fails on the gateway", { timeout: 90_000 }, () => {
 
   it("a typed /compact leaves it out once after a failed fork, not every time", async () => {
     // The first fold: no connection for the fast model, then a fork that may have been paid.
-    const { sent, compact } = await screen(3, ["refused", "refused", "refused", "refused", 500, "summary"], undefined, true);
+    const { sent, compact } = await screen(
+      3,
+      ["refused", "refused", "refused", "refused", 500, "summary"],
+      undefined,
+      true,
+    );
     expect(sent.join(" ")).toBe("turn turn turn fast fast fast fast fork");
     await compact("/compact: folded 3 earlier turns into a summary");
     expect(sent.at(-1)).toBe("helper");
