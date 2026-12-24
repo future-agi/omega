@@ -37,6 +37,7 @@ import { resolveSlashMenuEnter } from "./tui/slash-menu-enter.js";
 import { computeSlashMenus } from "./tui/slash-menu-state.js";
 import { SLASH_NAMES_AFTER_1_9_0, SLASH_NAMES_THAT_RAN_ANOTHER } from "./tui/slash-newer-commands.js";
 import { adoptSavedTranscript, CHAT_TRANSCRIPT_METADATA_KEY, restoreTranscript } from "./session-controls.js";
+import { buildReviewPrompt } from "./prompt-workflow-surface.js";
 import { liveChatSessionRef } from "./session-switch.js";
 import { pendingChatRelaunch, takeChatRelaunch } from "./chat-relaunch.js";
 import { createChatHardBudgetController } from "./hard-budget.js";
@@ -415,14 +416,14 @@ describe("true status: chat surfaces state their true status", () => {
     expect(dispatchBehaviour(runtime, "/deep-research")).toBe("runs");
     expect(receipt.workflowEquivalent).toBe(2);
     expect(receipt.equivalents).toEqual([
-      { externalCommand: "/background", servedBy: "/background [researcher|coder] <task>" },
+      { externalCommand: "/background", servedBy: "/background [role] <task>" },
       { externalCommand: "/deep-research", servedBy: "/deep-research <question>" }
     ]);
     expect([receipt.covered, receipt.total, receipt.missing]).toEqual([67, 108, 39]); // /cd is native now
     expect(receipt.coverageRule).toBe(
       "covered counts native and native-alias rows whose command runs in this chat; a workflow-equivalent row is counted apart, as an equivalent, never as covered; guidance-only and not-available rows are missing"
     );
-    const equivalent = "2 equivalent (/background, served by /background [researcher|coder] <task>; /deep-research, served by /deep-research <question>)";
+    const equivalent = "2 equivalent (/background, served by /background [role] <task>; /deep-research, served by /deep-research <question>)";
     await runtime.registry.dispatch("/platforms --parity", runtime.context);
     await runtime.registry.dispatch("/platforms", runtime.context);
     const text = out.text();
@@ -5316,6 +5317,19 @@ describe("chat slash-command composition", () => {
       blocker: "needs setup: next action Inspect /getstarted --json before claiming setup readiness.",
       last: { available: true },
     });
+  });
+
+  it("ticks the getting-started rows from this chat's history and lanes", async () => {
+    const out = capture();
+    const input = fixtureInput({ out });
+    input.history.push({ role: "user", content: buildReviewPrompt("") }, { role: "assistant", content: "No findings." });
+    const runtime = createChatSlashComposition(input);
+
+    await expect(runtime.registry.dispatch("/getstarted ready", runtime.context)).resolves.toBe(true);
+
+    expect(out.text()).toContain("✓ Finish and review the unit");
+    expect(out.text()).toContain("○ Run work with a team");
+    expect(out.text()).toContain("○ Keep lessons for the next project");
   });
 
   it("threads latest workflow receipt into composed /memory status without queuing a model turn", async () => {

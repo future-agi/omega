@@ -71,7 +71,7 @@ import { createPromptWorkflowSlashCommands } from "./prompt-workflow-surface.js"
 import type { IndependentReviewRunner } from "./independent-review.js";
 import { createEvalSlashCommands } from "./eval-surface.js";
 import { createForgeSlashCommands, forgeToolInventoryRows } from "./forge-surface.js";
-import { createTourSlashCommands } from "./tour-surface.js";
+import { createTourSlashCommands } from "./tour-surface.js"; import { readGettingStartedProgress } from "./getting-started-progress.js";
 import {
   createOnboardingSlashCommands,
   onboardingWizardLine,
@@ -921,6 +921,10 @@ export function createChatSlashComposition(
     ...(io.env !== undefined ? { env: io.env } : {}),
     // `use` saves a choice for the next launch: the running chat's model label and saved route stay where its requests go.
     namedModel: (backend) => modelNamedFor(backend, input.args, input.workspaceRoot, input.io.env ?? process.env),
+    getProgress: () => readGettingStartedProgress({
+      history: input.history, backgroundTasks: input.backgroundTasks, memory: input.memory,
+      scope: { projectId: input.projectId, sessionId: liveSessionId(), agentId: input.getAgent().spec.id, ...(ownField(input, "userId") !== undefined ? { userId: ownField(input, "userId")! } : {}) }
+    }),
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   };
   const onboardingSlashCommands = createOnboardingSlashCommands<ChatSlashContext>(onboardingWizardInput);

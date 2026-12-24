@@ -4,6 +4,7 @@ import path from "node:path";
 import type { AgentSpec, Message, RunOutput, ToolDefinition } from "@omega/core";
 import { afterEach, describe, expect, it, onTestFinished } from "vitest";
 import { recordDirectoryTrustDecision } from "./directory-trust.js";
+import { CHAT_SUBAGENTS, READY_MADE_SUBAGENTS, type ChatSubAgentDescriptor } from "./subagents.js";
 import { createTeamSlashCommands, DELEGATE_PROTOCOL } from "./team-surface.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 
@@ -41,7 +42,7 @@ function commandErrors(output: string): Array<Record<string, unknown>> {
     .filter((value): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value));
 }
 
-function createHarness(globalJson = false, workspaceRoot = "/fixture/workspace", lastWorkflowReceipt?: ChatWorkflowTurnReceipt): {
+function createHarness(globalJson = false, workspaceRoot = "/fixture/workspace", lastWorkflowReceipt?: ChatWorkflowTurnReceipt, subagents?: readonly ChatSubAgentDescriptor[]): {
   readonly out: ReturnType<typeof capture>;
   readonly calls: { readonly delegated: string[]; persisted: number };
   readonly run: (line: string) => Promise<void>;
@@ -67,6 +68,7 @@ function createHarness(globalJson = false, workspaceRoot = "/fixture/workspace",
     persistTranscript: async (_history: Message[]) => {
       calls.persisted += 1;
     },
+    ...(subagents !== undefined ? { subagents } : {}),
     ...(lastWorkflowReceipt !== undefined ? { getLastWorkflowReceipt: () => lastWorkflowReceipt } : {})
   });
   const allCommands = [...commands.roster, commands.delegate];
@@ -536,6 +538,18 @@ describe("team slash surface", () => {
     });
     expect(h.calls.delegated).toEqual([]);
     expect(h.calls.persisted).toBe(0);
+  });
+
+  it("plans a team from the built-in agents and leaves the ready-made roles out", async () => {
+    const plans = async (subagents?: readonly ChatSubAgentDescriptor[]) => {
+      const h = createHarness(false, undefined, undefined, subagents);
+      await h.run("/society form --goal ship the notes --json");
+      await h.run("/society plan ship the notes --json");
+      return h.out.text();
+    };
+    const plan = await plans([...CHAT_SUBAGENTS, ...READY_MADE_SUBAGENTS]);
+    expect(plan).toBe(await plans());
+    expect(plan).toContain("chat-sub-coder");
   });
 
   it("builds a deterministic society formation preview from the built-in roster without launching agents", async () => {

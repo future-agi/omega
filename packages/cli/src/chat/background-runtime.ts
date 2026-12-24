@@ -199,7 +199,7 @@ export interface ChatBackgroundRuntimeInput {
   /** Fixed roster used when a live roster getter is not supplied. */
   readonly subagents?: readonly ChatSubAgentDescriptor[];
   /** Reads the session roster for each launch, including the current workspace trust decision. */
-  readonly getSubagents?: () => readonly ChatSubAgentDescriptor[];
+  readonly getSubagents?: () => readonly ChatSubAgentDescriptor[]; /** The agents an approved orchestration script may start, when they differ from the lanes' roster. */ readonly getScriptSubagents?: () => readonly ChatSubAgentDescriptor[];
   /** Session model ceiling applied to the effective model of a tool-started lane. */
   readonly orgPolicy?: OrgModelPolicy;
   /** Called after a lane has been assigned its worktree and entered the running state. */
@@ -403,7 +403,7 @@ export function permissionModeForChatRun(mode: ChatPermissionMode): ChatPermissi
 
 export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeInput): Promise<ChatBackgroundRuntime> {
   const getProvider = resolveChatProviderGetter(input);
-  const getSubagents = input.getSubagents ?? (() => input.subagents ?? CHAT_SUBAGENTS);
+  const getSubagents = input.getSubagents ?? (() => input.subagents ?? CHAT_SUBAGENTS); const getScriptSubagents = input.getScriptSubagents ?? getSubagents;
   const checkToolLaneAgent = (
     agentId: string, requireReadOnly: boolean, preferredId = agentId,
     approvedRoster?: BackgroundTaskToolStartSpec["approvedScriptRoster"], scriptAgentFingerprint?: string
@@ -412,7 +412,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       `The definition of agent ${JSON.stringify(agentId)} differs from the one recorded for this script lane.`
     );
     try {
-      const roster = approvedRoster === undefined ? getSubagents() : readApprovedOrchestrationRoster(getSubagents, approvedRoster);
+      const roster = approvedRoster === undefined ? getSubagents() : readApprovedOrchestrationRoster(getScriptSubagents, approvedRoster);
       const descriptor = roster.find((agent) => agent.id === preferredId)
         ?? roster.find((agent) => agent.id === agentId);
       if (descriptor === undefined) return { ok: false, reason: `unknown_agent:${agentId}` };
@@ -1188,7 +1188,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
           io: input.approvalIo ?? input.io,
           isTty: input.isTty,
           json: input.json,
-          getSubagents,
+          getSubagents: getScriptSubagents,
           ...(input.declinedWritePaths !== undefined ? { declinedWritePaths: input.declinedWritePaths } : {}),
           permissionMode: () => {
             const mode = input.permissionMode?.() ?? "default";

@@ -33,7 +33,7 @@ The live test runs the team session on Gemini 3.5 Flash through Vertex AI in a s
 
 ## Smallest working example
 
-The session lists read-only `researcher` and all-tool `coder`, delegates foreground research, then starts background work:
+The session lists the sub-agents, delegates research and starts background work:
 
 <!-- include: examples/docs/chat/ch2/delegate.session -->
 ```text
@@ -52,7 +52,7 @@ Each command prints one JSON receipt. A script beside the session file prints th
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/chat/ch2/delegate.ts -->
 ```text
-/agents: researcher (read-only), coder (all)
+/agents: researcher (read-only), coder (all), tutor (read-only), writer (all), design-reviewer (read-only), data-helper (read-only)
 /delegate researcher: success, scope read-only, result "Echo: list the files in this project"
 /background researcher: started bg-1, scope read-only, artifact only true
 /tasks: bg-1 researcher done
@@ -61,6 +61,17 @@ Each command prints one JSON receipt. A script beside the session file prints th
 `/delegate` returns the sub-agent’s answer without a main-agent turn. `/background` returns a lane ID immediately. The offline `echo` backend repeats the task; a model can read and cite files.
 
 `/agent researcher` asks the main agent to stay within the researcher’s scope; it keeps its own tools. `/agent main` clears the preference.
+
+### Ready-made roles
+
+| Role for `/delegate`, `/background` and `/agent` | Job | Tools |
+| --- | --- | --- |
+| `tutor` | Explains a topic step by step | Read-only |
+| `writer` | Drafts or revises text in the files you name | Reads and edits files; no shell |
+| `design-reviewer` | Reviews screens and texts for clarity and accessibility | Read-only |
+| `data-helper` | Answers questions about tables, spreadsheets and logs | Read-only |
+
+A [trusted](sandbox-and-safety-trust.md#directory-trust) `.omega/agents` role with that ID wins. `/society` plans and scripts skip these.
 
 <details><summary>Source</summary>
 
@@ -72,7 +83,7 @@ The two sub-agents and their instructions are `CHAT_SUBAGENTS` (`packages/cli/sr
 
 | Command | What it does |
 | --- | --- |
-| `/background [researcher\|coder] <task>` | Start a lane (default: read-only researcher). |
+| `/background [role] <task>` | Start a lane (default: read-only researcher). |
 | `/tasks`, `/task <id>` | List the lanes, those that need you first, with statuses, attempts, tool counts and results; inspect a lane's artifact and worktree or a saved workflow's steps and run ID. |
 | `/merge-task <id>` | Merge a lane's artifact through a governed turn. See [Dependent lanes](#dependent-lanes) for the `outside` and `continue` lines from a repository subfolder. |
 | `/resume-task <id>` | Resume a stalled lane. This command refuses script lanes with `script_lane`; [resume the orchestration run](orchestration-script-run-checks.md#resume-a-failed-or-paused-orchestration-script) instead. |
@@ -137,8 +148,8 @@ In text-mode chat, `/workflows help` prints:
   Failed   /workflows shows "bg-1 failed" (plus "at <step>" when known);
            /task bg-1 shows the error
   Refused  "Workflow not started: /<name> (<reason>)"; most add a fix hint
-  Fix      omega workflow validate <file> checks the JSON; then /exit, start
-           omega chat again and run /<name> [input]
+  Fix      omega workflow validate <file> checks the JSON; then run
+           /<name> [input] again (an unknown /<name> needs a chat restart)
   Missing  omega chat --no-tui prints startup skip notes; with no note,
            check the directory and the .workflow.json suffix
   Setup guides: /recipe list; full receipt (JSON): /workflows --json
@@ -150,7 +161,7 @@ In text-mode chat, `/workflows help` prints:
 | `Save` | A non-default `OMEGA_PROFILE` adds `profiles/<slug>` to the Omega home. The file name is the command; see [names and directory trust](#lane-tools-and-permissions). |
 | `Run`, `Follow` | Input is text or a JSON object or array. The task ID is in the `Started` line. |
 | `Approve` | A decision takes effect at once. See [Decide a saved workflow approval](#decide-a-saved-workflow-approval-from-tasks). |
-| `Failed` | `/task <id>` shows step rows and the `error` row. Fix the cause, restart chat if you edited the file, and run `/<name>` again. |
+| `Failed` | `/task <id>` shows step rows and the `error` row. Fix the cause and run `/<name>` again; each run reads the file anew. |
 | `Refused` | No task starts. Most reasons end with a hint, such as `use omega workflow run`. |
 | `Fix` | Checks the JSON without running steps, not directory trust or chat refusals. |
 | `Missing` | Line-mode startup prints `workflows: skipped <file> (<scope>): <detail>`, or a count when the directory runs reduced: type `/trust` at a terminal, then restart chat; see [directory trust](sandbox-and-safety-trust.md#directory-trust). A file without the `.workflow.json` suffix gets no note. |
@@ -230,13 +241,13 @@ The receipt is formatted in `packages/cli/src/chat/background-lane-surface.ts:51
 
 ## Coder lanes get their own git worktree
 
-In git, coder lanes write in temporary worktrees on `omega/chat/<session>/<task>-<uuid>` branches, starting from `HEAD` without uncommitted changes. Task-tree lanes can instead start from [dependencies' work](#dependent-lanes), including uncommitted files. Your working tree changes only when you merge; finished coder nodes settle only after merge review.
+In git, lanes that edit files (`coder`, `writer`) write in temporary worktrees on `omega/chat/<session>/<task>-<uuid>` branches, starting from `HEAD` without uncommitted changes. Task-tree lanes can instead start from [dependencies' work](#dependent-lanes), including uncommitted files. Your working tree changes only when you merge: `/tasks` shows `attention: ready-to-review` and the full-screen chat `1 ready to review`. Finished coder nodes settle only after merge review.
 
 `/merge-task <id>` runs one governed turn in your main session. The agent reads the lane's artifact (changed file names and 6,000 characters of diff, without new files and protected paths) and, for that turn, the lane's checkout. It applies the change with the normal tools, so the approval gate and sandbox decide what lands, and ends by answering your request.
 
 While your workspace lacks some lane changes, the merge receipt names the files (`2 files not merged yet (a.ts, b.png)`) and the open chat keeps the checkout for another `/merge-task <id>`. A conflicting file counts as merged once a file tool changed it, until undone. Without a checkout, the merge uses the recorded diff and, if incomplete, says so and names the saved recovery patch.
 
-The receipt, exit line and `/tasks` name what is left of a coder lane's worktree:
+The receipt, exit line and `/tasks` name what is left of a lane's worktree:
 
 | The worktree | What the chat does |
 | --- | --- |

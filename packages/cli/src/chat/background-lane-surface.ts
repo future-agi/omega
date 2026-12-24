@@ -102,7 +102,7 @@ export function createBackgroundLaneSlashCommands<Ctx extends BackgroundLaneSlas
     {
       name: "/background",
       aliases: ["/bg"],
-      summary: "start a background subagent lane \u2014 /background [researcher|coder] [--from <ref>] [--tries 1..3] <task>",
+      summary: "start a background subagent lane \u2014 /background [role] [--from <ref>] [--tries 1..3] <task>",
       acceptsArgs: true,
       source: "builtin",
       // OMEGA-QA-015 — starting a lane writes nothing to the command io on the success path (the lane

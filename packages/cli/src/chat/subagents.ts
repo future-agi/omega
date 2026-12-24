@@ -12,8 +12,8 @@ export interface ChatSubAgentDescriptor {
   readonly scope: "read-only" | "all";
   /** When set, only the chat tools with these names (a workspace spec's `tools` list). */
   readonly toolNames?: readonly string[];
-  /** `workspace` for a `.omega/agents/*.json` spec admitted by workspace-subagents.ts; absent for built-ins. */
-  readonly source?: "workspace";
+  /** `workspace` for a `.omega/agents/*.json` spec admitted by workspace-subagents.ts, `ready-made` for {@link READY_MADE_SUBAGENTS}; absent for built-ins. */
+  readonly source?: "workspace" | "ready-made";
   /** The workspace-relative spec file of a workspace subagent. */
   readonly path?: string;
   /** A workspace spec's explicit `promptCaching` choice; overlays the chat base spec when set (absent keeps the base's). */
@@ -114,3 +114,51 @@ export function formatDelegationCard(
     `  └─ returned to ${returnAgentId}\n\n`
   );
 }
+
+/**
+ * Roles for everyday jobs, offered next to the built-in researcher and coder by `/delegate`, `/background` and
+ * `/agent` (`chatSubagentsFor` adds them). A project's own role with the same id is used instead. They are never part
+ * of a team plan or of the agents an orchestration script may start.
+ */
+export const READY_MADE_SUBAGENTS: readonly ChatSubAgentDescriptor[] = [
+  {
+    id: "tutor",
+    name: "Tutor",
+    source: "ready-made",
+    scope: "read-only",
+    instructions:
+      "You are a patient tutor. Explain the topic you are given step by step in plain words, with one small example " +
+      "taken from this workspace when it has one. Read files to check what you say; never modify them. " +
+      "End with one short exercise or next step."
+  },
+  {
+    id: "writer",
+    name: "Writer",
+    source: "ready-made",
+    scope: "all",
+    toolNames: ["file_list", "file_read", "find_files", "grep", "file_write", "edit_file"],
+    instructions:
+      "You are a writer. Draft or revise the text you are asked for. Read the related files first and keep their tone " +
+      "and terms. Change only the files the task names, never invent facts, and return a short summary of what you wrote."
+  },
+  {
+    id: "design-reviewer",
+    name: "UI reviewer",
+    source: "ready-made",
+    scope: "read-only",
+    instructions:
+      "You review user interfaces. Check the screens, components or texts you are given for clarity, consistency, " +
+      "accessibility, and empty, loading and error states. Never modify files. Return findings first, the most " +
+      "important one on top, each with the file or screen and a suggested fix."
+  },
+  {
+    id: "data-helper",
+    name: "Data helper",
+    source: "ready-made",
+    scope: "read-only",
+    instructions:
+      "You help with data. Read the tables, spreadsheets or logs you are given and answer the question with the figures " +
+      "and the file and rows they come from. Never modify files or make up a value; say what is missing, and say when " +
+      "a figure is an estimate."
+  }
+];
