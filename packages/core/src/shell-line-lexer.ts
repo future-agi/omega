@@ -66,6 +66,8 @@ export interface ShellLexResult {
   readonly differs: boolean;
   /** The line holds a `$'…'` string with a code (`\0`, `\x2e`, `\u…`, `\c…`), which is read here as Bash 5 reads it; others that know `$'…'` may not. */
   readonly bashQuotes: boolean;
+  /** The line has a file name pattern with a group, such as `@(a|b)`, written in it. */
+  readonly groups: boolean;
   /**
    * Where each word of the line itself (not of a substitution) stands in it, and the target of each redirect: for a
    * here-document, where its text stands.
@@ -80,6 +82,10 @@ export const EMPTY_QUOTES: ShellPart = Object.freeze({ kind: "text", text: "", q
 
 const MAX_NESTING = 16;
 const TOO_DEEP = "nesting too deep";
+/** Words of the shell itself after which a command starts, with the options of `time`. */
+const BEFORE_A_COMMAND: ReadonlySet<string> = new Set(["{", "if", "then", "elif", "else", "while", "until", "do", "!", "time", "-p", "--", "coproc"]);
+/** `!(…)` is a `!` and a subshell, or with `extglob` on a file name pattern. */
+const NOT_OR_PATTERN = "a `!(…)` that is a command or a file name pattern";
 const PLAIN_PARAM = /^(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*#?$!\-])$/;
 const REDIRECT_AT = /(?:[0-9]+|\{[A-Za-z_][A-Za-z0-9_]*\})?(<<<|<<-|<<|<>|<&|<|>>|>\||>&|>)/y;
 const PARAM_AT = /[A-Za-z_][A-Za-z0-9_]*|[0-9@*#?$!\-]/y;
@@ -106,13 +112,15 @@ function splitsASign(text: string): boolean {
 /**
  * Lex a bash command line. Pure; never throws. `plainSh`: as dash and other plain `sh` split it, which know no `$'…'`, `$"…"`,
  * `$[…]`, `((…))`, `&>` and `{name}>`: `echo &>x CMD` is `echo` in the background, then CMD. `simple`: a `${…}`, a `$[…]`,
- * a `$'…'` and a here-document end by simpler rules. The guard reads a line both ways where they differ.
+ * a `$'…'` and a here-document end by simpler rules, and a `(` ends the word before it, also in a file name pattern such as
+ * `@(a|b)`. The guard reads a line both ways where they differ.
  */
 export function lexShellLine(line: string, plainSh = false, simple = false): ShellLexResult {
-  const lexer = new Lexer(line, 0, [], {}, { plainSh, simple });
+  const lexer = new Lexer(line, 0, [], {}, { plainSh, simple, extglob: line.includes("extglob") });
   if (splitsASign(line)) lexer.anomalies.push(SPLIT);
   const tokens = lexer.list(false);
-  return { tokens, anomalies: lexer.anomalies, unread: !simple && lexer.seen.unread === true, differs: lexer.seen.differs === true, bashQuotes: lexer.seen.bashQuotes === true, spans: lexer.spans, innerSpans: lexer.innerSpans };
+  const { unread, differs, groups, bashQuotes } = lexer.seen;
+  return { tokens, anomalies: lexer.anomalies, unread: !simple && unread === true, differs: differs === true || groups === true, groups: groups === true, bashQuotes: bashQuotes === true, spans: lexer.spans, innerSpans: lexer.innerSpans };
 }
 
 const SPLIT = "a sign that goes on after a `\\` at the end of a line";
@@ -155,7 +163,7 @@ class Lexer {
     private readonly depth: number,
     readonly anomalies: string[],
     private readonly closes: { of?: Int32Array } = {},
-    readonly seen: { bashQuotes?: boolean; unread?: boolean; differs?: boolean; readonly plainSh?: boolean; readonly simple?: boolean } = {},
+    readonly seen: { bashQuotes?: boolean; unread?: boolean; differs?: boolean; groups?: boolean; readonly plainSh?: boolean; readonly simple?: boolean; readonly extglob?: boolean } = {},
     private readonly scans = false
   ) {}
 
@@ -164,6 +172,7 @@ class Lexer {
     const tokens: ShellToken[] = [];
     let parens = 0;
     let cases = 0;
+    let opener: ShellWord | undefined; // the last word after which a command starts, such as `then`
     const src = this.src;
     while (this.i < src.length) {
       const ch = src[this.i]!;
@@ -207,16 +216,18 @@ class Lexer {
         continue;
       }
       const start = this.i;
-      const word = this.word();
+      const previous = tokens[tokens.length - 1];
+      const startsCommand = previous === undefined || previous.kind === "op" || previous === opener;
+      const word = this.word(startsCommand);
       this.spans.set(word, [start, this.i]);
       // `case … in pat)` inside `$(…)`: that `)` ends a pattern, not the substitution. Counted only at
       // a command position (first token, or after an operator), where `case`/`esac` are keywords.
-      const previous = tokens[tokens.length - 1];
       if (previous === undefined || previous.kind === "op") {
         const text = plainText(word);
         if (text === "case") cases += 1;
         if (text === "esac" && cases > 0) cases -= 1;
       }
+      if (startsCommand && BEFORE_A_COMMAND.has(plainText(word) ?? "")) opener = word;
       tokens.push(word);
     }
     if (closeParen) this.anomalies.push("unterminated $( or <(");
@@ -294,19 +305,26 @@ class Lexer {
     }
   }
 
-  /** One word: adjacent unquoted text, quoted strings and expansions, joined. */
-  private word(): ShellWord {
+  /**
+   * One word: adjacent unquoted text, quoted strings and expansions, joined. A group such as `@(a|b)`, which Bash reads with
+   * `extglob` on, is part of it, with the blanks and signs in it. `startsCommand`: it stands where a command starts.
+   */
+  private word(startsCommand = false): ShellWord {
     const parts: ShellPart[] = [];
     let text = "";
+    let groups = 0;
     const flush = (): void => { if (text.length > 0) { parts.push({ kind: "text", text, quoted: false }); text = ""; } };
     const src = this.src;
     while (this.i < src.length) {
       const ch = src[this.i]!;
-      if ((ch === "<" || ch === ">") && src[this.i + 1] === "(" && parts.length === 0 && text.length === 0) {
+      if ((ch === "<" || ch === ">") && src[this.i + 1] === "(" && (groups > 0 || (parts.length === 0 && text.length === 0))) {
+        flush();
         this.i += 2;
         parts.push({ kind: "process-sub", body: this.nestedList() });
         continue;
       }
+      if (ch === "(" && (groups > 0 || (this.seen.plainSh !== true && this.seen.simple !== true && /[?*+@!]$/.test(text) && !(startsCommand && parts.length === 0 && this.opensNoGroup(text))))) { groups += 1; this.seen.groups = true; text += ch; this.i += 1; continue; }
+      if (groups > 0 && WORD_BREAK.has(ch)) { if (ch === ")") groups -= 1; text += ch; this.i += 1; continue; }
       if (WORD_BREAK.has(ch)) break;
       if ((ch === "'" || ch === "\"") && src[this.i + 1] === ch) {
         const starts = parts.length === 0 && text.length === 0;
@@ -341,7 +359,14 @@ class Lexer {
       this.i += 1;
     }
     flush();
+    if (groups > 0) this.anomalies.push("unterminated group in a file name pattern");
     return { kind: "word", parts };
+  }
+
+  /** Whether the `(` after `text`, where a command starts, is no part of the word: in `!(…)`, a `!` and a subshell, in `f+()`, a function, and in `a[1+(2)]=`. */
+  private opensNoGroup(text: string): boolean {
+    if (text === "!" && this.seen.extglob === true) this.anomalies.push(NOT_OR_PATTERN);
+    return text === "!" || this.src[this.i + 1] === ")" || /^[A-Za-z_]\w*\[[^\]]*$/.test(text);
   }
 
   /**

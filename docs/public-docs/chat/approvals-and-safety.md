@@ -134,7 +134,7 @@ The modes and their descriptions: `packages/cli/src/chat/operator-state.ts:27-10
 | `default` | High-risk actions ask, except read-only browser steps and approvals you already granted | Every new session |
 | `auto-edit` | File edits in the workspace run; deletes and shell commands still ask | `/mode auto-edit`, ⇧⇥, or allow edits this session on an edit card |
 | `plan` | Read-only: only tools that declare themselves read-only run, and an MCP, forged or team-written tool's own claim does not count, so the agent reads, searches and proposes | `/mode plan`, or ⇧⇥ |
-| `full-access` | Everything runs without a card, except `rm` in a confined shell, which asks when someone can answer (a headless run deletes without asking), and a line too long to check, which asks and is refused when nobody can answer | `/mode full-access`, or `--dangerously-allow-all-tools`, which prints a warning at launch |
+| `full-access` | Everything runs without a card, except `rm` in a confined shell, which asks when someone can answer (a headless run deletes without asking), and a line that cannot be checked to its end, which asks and is refused when nobody can answer | `/mode full-access`, or `--dangerously-allow-all-tools`, which prints a warning at launch |
 
 ⇧⇥ does not land on `full-access`, and `/mode yolo`, `bypass` or `all` are refused rather than read as full access. `/yolo` explains how to reach it.
 
@@ -165,7 +165,7 @@ Any other tool is decided by the mode and where it comes from. Its own `readOnly
 
 An MCP tool, a forged, team-written or composite tool, or a tool with no known source does not get a more permissive answer than Omega's own tool gets for the same call, whatever it declares. When its call reaches the gate (a trusted MCP server's read-only tools are not sent there outside plan mode):
 
-- `full-access` approves its call, but asks about a `command` argument that runs `rm` in a confined shell or is too long to check;
+- `full-access` approves its call, but asks about a `command` argument that runs `rm` in a confined shell or cannot be checked to its end;
 - `plan` refuses it;
 - the default and auto-edit modes ask about it, rated high risk or higher;
 - `omega web` refuses it.
@@ -345,7 +345,7 @@ The scripted model's plan and the checks on what it was sent are in `examples/do
 
 
   In a reduced directory a command, network tool or forge tool stops the run, and refusals are listed ([Directory trust](sandbox-and-safety-trust.md#directory-trust)).
-- **A protected path** is refused by the sandbox in every mode, `full-access` included, and no approval can let it through. Your own setting [`sandbox.allowRead`](sandbox-and-safety.md#let-the-agent-read-a-protected-file) lets the agent read one. The one exception is a line too long to check ([when](sandbox-and-safety.md#how-it-behaves-under-failure)).
+- **A protected path** is refused by the sandbox in every mode, `full-access` included, and no approval can let it through. Your own setting [`sandbox.allowRead`](sandbox-and-safety.md#let-the-agent-read-a-protected-file) lets the agent read one. The one exception is a line that cannot be checked to its end ([when](sandbox-and-safety.md#how-it-behaves-under-failure)).
 - **A tampered rules file or trust log** fails keyed verification and is not honored. The next save moves it aside to `*.corrupt-<time>`.
 - **A full-screen card left open** waits for you. An unattended run sets an auto-deny bound with `OMEGA_TUI_APPROVAL_TIMEOUT_MS`, in milliseconds (`600000` is ten minutes); a card that times out denies. Unset, a card waits; `0` turns the bound off. `OMEGA_TUI_UNATTENDED=1` with no value sets 120000.
 

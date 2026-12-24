@@ -503,6 +503,7 @@ describe("a line that is nested deeper than the check reads, in the chat", () =>
     },
   );
 });
+
 describe("a line Omega could not check to its end, elsewhere", () => {
   it("is refused, unasked, in a sandbox that is not the chat's own", async () => {
     for (const mode of ["default", "full-access"] as const) {

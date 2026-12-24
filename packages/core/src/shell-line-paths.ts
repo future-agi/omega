@@ -30,10 +30,10 @@
 import { access, constants, lstat, stat } from "node:fs/promises";
 import path from "node:path"; import { askDisk } from "./disk-paths.js";
 import { ownCopy } from "./own-fields.js";
-import type { ShellField } from "./shell-line-expand.js";
+import type { ShellField, ShellPiece } from "./shell-line-expand.js";
 import { ShellFolders } from "./shell-line-folders.js";
 import type { PatternUse, ShellMention } from "./shell-line-mentions.js";
-import { expandGlobOnDisk, fieldGlobSegments, literalSegments, matchGlobSegment, normalizeGlobSegments, patternCouldReference, procLinkPaths, procLinkPatterns, type GlobBudget, type GlobSegment } from "./shell-line-glob.js";
+import { expandGlobOnDisk, fieldGlobSegments, literalSegments, matchGlobSegment, normalizeGlobSegments, patternCouldReference, procLinkPaths, procLinkPatterns, type FieldGlob, type GlobBudget, type GlobSegment } from "./shell-line-glob.js";
 import { LONGEST_PATH, type PathLookup, type PathReads } from "./path-lookups.js";
 import { shellProgramName } from "./shell-line-wrappers.js";
 import type { SandboxCommandUnresolved } from "./types.js";
@@ -43,12 +43,35 @@ export interface ShellFieldInfo {
   /** The exact text when the field has no wildcard and no unknown part. */
   readonly literal?: string;
   readonly unknown: boolean;
+  /** Set when the field has groups such as `@(a|b)`, see {@link FieldGlob}. */
+  readonly groups?: FieldGlob["groups"];
 }
 
 export function shellFieldInfo(field: ShellField): ShellFieldInfo {
   const unknown = field.pieces.some((piece) => piece.kind === "unknown");
-  if (unknown || fieldGlobSegments(field.pieces) !== undefined) return { field, unknown };
+  const glob = unknown ? undefined : fieldGlobSegments(field.pieces);
+  if (unknown || glob !== undefined) return { field, unknown, ...(glob?.groups !== undefined ? { groups: glob.groups } : {}) };
   return { field, literal: field.pieces.map((piece) => (piece.kind === "lit" ? piece.text : "")).join(""), unknown: false };
+}
+
+/** Whether the word holds a group such as `@(a|b)`: with `extglob` on it is a file name pattern. */
+export function hasPatternGroup(field: ShellField): boolean {
+  const text = field.pieces.map((piece) => (piece.kind === "lit" && (piece.glob || piece.text === "") ? piece.text : " ")).join("");
+  return /[?*+@!]\(/.test(text);
+}
+
+/** What stands between the brackets and bars of the groups in a word: a shell without `extglob`, and `[[ ]]` or `case`, make no file names of the whole. */
+export function partsOfPattern({ field }: ShellFieldInfo): ShellFieldInfo[] {
+  const parts: ShellPiece[][] = [[]];
+  for (const piece of field.pieces) {
+    const texts = piece.kind === "lit" && piece.glob ? piece.text.split(/[|()]/) : undefined;
+    if (texts === undefined) parts[parts.length - 1]!.push(piece);
+    else texts.forEach((text, index) => {
+      if (index > 0) parts.push([]);
+      if (text !== "") parts[parts.length - 1]!.push({ kind: "lit", text, glob: true });
+    });
+  }
+  return parts.filter((pieces) => pieces.length > 0).map((pieces) => shellFieldInfo({ pieces, unstable: false }));
 }
 
 /** A word that reaches the program exactly as given (a direct argv entry: no shell, no globbing). */
@@ -108,13 +131,24 @@ export class ShellPathTracker {
   private walked = false;
   /** bash's leading-dot rule is off (`shopt -s dotglob`, `GLOBIGNORE`): `*` may match `.env`. */
   globRelaxed = false;
+  /** The line may turn `dotglob` on, or set GLOBIGNORE: a pattern with groups finds names with a leading `.` too. {@link globRelaxed} is set for any `shopt`. */
+  dotGlob = false;
   /** The literal words already checked, and from which directories: a loop's repeated words cost one check for each. */
   private readonly checked = new Map<string, Set<string>>();
   /** Whether a part of the line was left unchecked, and then as much of the rest read as before: nothing more is looked at. */
   private left = false;
   private over = false;
   /** The first protected path found. `inWord`: read out of a longer word ({@link namedPlaces}). */
-  hit: { readonly matched: string; readonly inWord?: boolean; /** Read out of a quoted pattern that also matches it. */ readonly byPattern?: boolean; /** Matched by a pattern with a part that counts as a `*` ({@link FieldGlob}). */ readonly widened?: boolean; /** It may be read, by a command that only reads. */ readonly readable?: boolean } | undefined;
+  private found: { readonly matched: string; readonly inWord?: boolean; /** Read out of a quoted pattern that also matches it. */ readonly byPattern?: boolean; /** Matched by a pattern with a part that counts as a `*` ({@link FieldGlob}). */ readonly widened?: boolean; /** It may be read, by a command that only reads. */ readonly readable?: boolean } | undefined;
+  /** Set once a loop runs over the files a pattern with a group may find: a path the line names from there on is one it may name, which this is told instead. */
+  mayFind: (() => void) | undefined;
+  get hit(): ShellPathTracker["found"] {
+    return this.found;
+  }
+  set hit(hit: ShellPathTracker["found"]) {
+    if (hit !== undefined && this.mayFind !== undefined) this.mayFind();
+    else this.found = hit;
+  }
   /**
    * The line's ONE budget of paths resolved or checked. Past it nothing more is looked at, and the guard gives up on
    * the line ({@link giveUp}). What its patterns list is counted beside it: past that limit a pattern is asked about.
@@ -209,9 +243,14 @@ export class ShellPathTracker {
     return false;
   }
 
+  /** Whether only a pattern that starts with a `.` finds a name that does. */
+  private leadingDot({ groups }: FieldGlob): boolean {
+    return groups === undefined ? !this.globRelaxed : !this.dotGlob;
+  }
+
   /** {@link expandGlobOnDisk} within the line's budget. A pattern past it is asked about; the paths it may name are still compared. */
-  private async expand(base: string, segments: readonly GlobSegment[]): Promise<string[] | "overflow"> {
-    const matches = await expandGlobOnDisk(base, segments, !this.globRelaxed, this.budgetNow);
+  private async expand(base: string, segments: readonly GlobSegment[], leadingDot: boolean): Promise<string[] | "overflow"> {
+    const matches = await expandGlobOnDisk(base, segments, leadingDot, this.budgetNow);
     if (matches === "overflow") this.report("unresolvable_path_shape", TOO_LARGE_A_GLOB);
     if (matches !== "unread") return matches;
     this.giveUp(TOO_LARGE_A_GLOB);
@@ -309,7 +348,7 @@ export class ShellPathTracker {
     const glob = fieldGlobSegments(field.field.pieces);
     if (glob === undefined) return;
     if (!glob.absolute && this.folders.unknown) this.report("unresolvable_path_shape", this.folders.why);
-    const reading = { ...options, widened: glob.widened === true };
+    const reading = { ...options, widened: glob.widened === true, leadingDot: this.leadingDot(glob) };
     const cwds = [...this.folders.current(literalText(field)), ...this.commandCwds];
     for (const base of glob.absolute ? ["/"] : cwds) {
       const [from, up] = this.outOfNew(base, glob.segments);
@@ -324,10 +363,10 @@ export class ShellPathTracker {
    * Check the glob, expanded from `base` and read as a pattern, for a protected path (recorded as the hit). True when
    * nothing more of the word needs checking.
    */
-  private async checkGlob(base: string, segments: readonly GlobSegment[], protectedPathOf: (absolutePath: string) => Promise<string | undefined>, options: { readonly reads?: boolean; readonly changes?: boolean; readonly widened: boolean }): Promise<boolean> {
+  private async checkGlob(base: string, segments: readonly GlobSegment[], protectedPathOf: (absolutePath: string) => Promise<string | undefined>, options: { readonly reads?: boolean; readonly changes?: boolean; readonly widened: boolean; readonly leadingDot: boolean }): Promise<boolean> {
     const widened = options.widened ? { widened: true } : {};
     if (!this.spend(1)) return true;
-    const matches = await this.expand(base, segments);
+    const matches = await this.expand(base, segments, options.leadingDot);
     if (matches !== "overflow") for (const match of matches) {
       for (const absolute of await this.physical(match)) {
         const matched = await protectedPathOf(absolute);
@@ -341,7 +380,7 @@ export class ShellPathTracker {
       if (this.done) return true;
     }
     const pattern = normalizeGlobSegments(base, segments);
-    const target = (this.policy.protectedTargets ?? []).find((entry) => patternCouldReference(pattern, entry.path, !this.globRelaxed));
+    const target = (this.policy.protectedTargets ?? []).find((entry) => patternCouldReference(pattern, entry.path, options.leadingDot));
     if (target !== undefined) this.hit = { matched: target.matched, ...widened };
     return this.done;
   }
@@ -377,7 +416,7 @@ export class ShellPathTracker {
     const found = new Set<string>();
     for (const base of glob.absolute ? ["/"] : this.folders.current(literalText(field))) {
       const [from, up] = this.outOfNew(base, glob.segments);
-      const matches = await this.expand(from, glob.segments.slice(up));
+      const matches = await this.expand(from, glob.segments.slice(up), this.leadingDot(glob));
       if (matches === "overflow") return undefined;
       if (matches.length === 0) found.add(field.field.pieces.map((piece) => (piece.kind === "lit" ? piece.text : "")).join(""));
       for (const match of matches) found.add(glob.absolute ? match : "../".repeat(up) + match.slice(from.length + (from.endsWith(path.sep) ? 0 : 1)));
@@ -698,7 +737,8 @@ function patternReach(pattern: string, names: readonly string[]): { readonly pla
     for (const [index, part] of parts.entries()) {
       if (index < first) continue;
       const last = index === parts.length - 1;
-      const glob = fieldGlobSegments([{ kind: "lit", text: part, glob: true }])?.segments[0];
+      // A program that is given a pattern does not know groups such as `@(a|b)`.
+      const glob = fieldGlobSegments(part.split(/(\()/).map((text) => ({ kind: "lit", text, glob: text !== "(" })))?.segments[0];
       const matches = (name: string): boolean => (glob === undefined ? name === part : matchGlobSegment(glob, name, false, true));
       const matched = names.filter((name) => !(last && name === ".git") && matches(name));
       if (!/^.?[*?[]/su.test(part)) matched.forEach((name) => reached.add(name));

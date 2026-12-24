@@ -17,9 +17,16 @@ import { cannotBeResolved, type PathLookup } from "./path-lookups.js";
 import { ownField } from "./own-fields.js";
 import type { ShellPiece } from "./shell-line-expand.js";
 
+/** The names of a group such as `@(a|b)`, by their length, and which text it finds: one of them, any number of them, or none of them. */
+interface PlainNames {
+  readonly names: ReadonlyMap<number, readonly (readonly string[])[]>;
+  readonly how: "one" | "any number" | "none";
+}
+
 type GlobToken =
   | { readonly kind: "char"; readonly ch: string }
-  | { readonly kind: "star" }
+  /** `dots`: it stands for a group such as `@(a|.b)`, which finds a name with a leading `.`. `only`: for one of plain names, and which text that finds. */
+  | { readonly kind: "star"; readonly dots?: boolean; readonly only?: PlainNames }
   | { readonly kind: "one" }
   | { readonly kind: "class"; readonly test: (ch: string) => boolean }
   | { readonly kind: "digits" };
@@ -34,11 +41,16 @@ const POSIX_CLASSES: Record<string, RegExp> = {
   cntrl: /[^ -~]/, graph: /[^ ]/, print: /./s, ascii: /[\0-\x7F]/
 };
 
+/** So many names of a group are compared; one with more counts as a `*`. */
+const MAX_NAMES = 64;
+
 /** A pattern by its path segments. `widened`: a bracket expression that shells may read in different ways counts as a `*` in it. */
 export interface FieldGlob {
   readonly absolute: boolean;
   readonly segments: GlobSegment[];
   readonly widened?: boolean;
+  /** It has groups such as `@(a|b)`. One of plain names finds just these, any other counts as a `*`. "unclear": one with a `/` in it, or whose end shells may see in different places. */
+  readonly groups?: "read" | "unclear";
 }
 
 /**
@@ -46,7 +58,7 @@ export interface FieldGlob {
  * field has no active wildcard: it is then an ordinary literal path.
  */
 export function fieldGlobSegments(pieces: readonly ShellPiece[]): FieldGlob | undefined {
-  if (!pieces.some((piece) => piece.kind === "digits" || (piece.kind === "lit" && piece.glob && /[*?[]/.test(piece.text)))) return undefined;
+  if (!pieces.some((piece) => piece.kind === "digits" || (piece.kind === "lit" && piece.glob && /[*?[]|[+@!]\(/.test(piece.text)))) return undefined;
   const atoms: CharAtom[] = [];
   for (const piece of pieces) {
     if (piece.kind === "digits") atoms.push({ digits: true });
@@ -56,12 +68,30 @@ export function fieldGlobSegments(pieces: readonly ShellPiece[]): FieldGlob | un
   let wildcard = false;
   let widened = false;
   let ends: ReturnType<typeof classEnds> | undefined;
+  let groups: FieldGlob["groups"];
   for (let i = 0; i < atoms.length; i += 1) {
     const atom = atoms[i]!;
     const segment = segments[segments.length - 1]!;
     if ("digits" in atom) { segment.push({ kind: "digits" }); wildcard = true; continue; }
     if (atom.ch === "/") { segments.push([]); continue; }
-    if (atom.active && atom.ch === "*") { if (segment[segment.length - 1]?.kind !== "star") segment.push({ kind: "star" }); wildcard = true; continue; }
+    const group = atom.active && "?*+@!".includes(atom.ch) && isActive(atoms[i + 1], "(") ? readGroup(atoms, i + 1, (ends ??= classEnds(atoms))) : undefined;
+    if (group !== undefined) {
+      const first = segment[0];
+      if (group.dots && first?.kind === "star" && segment.every((token) => token.kind === "star")) segment[0] = { ...first, dots: true };
+      const { dots } = group;
+      const names = group.unclear ? undefined : plainNames(atoms, i + 2, group.end);
+      if (names === undefined) { if (!endsInStar(segment)) segment.push({ kind: "star", dots }); }
+      else {
+        if (atom.ch === "+" || atom.ch === "@" || atom.ch === "?") segment.push({ kind: "star", dots, only: { names: atom.ch === "?" ? new Map([...names, [0, [[]]]]) : names, how: "one" } });
+        if (atom.ch === "+" || atom.ch === "*") segment.push({ kind: "star", dots, only: { names, how: "any number" } });
+        if (atom.ch === "!") segment.push({ kind: "star", dots, only: { names, how: "none" } });
+      }
+      wildcard = true;
+      if (groups !== "unclear") groups = group.unclear ? "unclear" : "read";
+      i = group.end;
+      continue;
+    }
+    if (atom.active && atom.ch === "*") { if (!endsInStar(segment)) segment.push({ kind: "star" }); wildcard = true; continue; }
     if (atom.active && atom.ch === "?") { segment.push({ kind: "one" }); wildcard = true; continue; }
     if (atom.active && atom.ch === "[") {
       const parsed = parseClass(atoms, i + 1, (ends ??= classEnds(atoms)));
@@ -71,7 +101,52 @@ export function fieldGlobSegments(pieces: readonly ShellPiece[]): FieldGlob | un
   }
   if (!wildcard) return undefined;
   const absolute = segments[0]!.length === 0 && segments.length > 1;
-  return { absolute, segments: segments.filter((segment) => segment.length > 0), ...(widened ? { widened } : {}) };
+  return { absolute, segments: segments.filter((segment) => segment.length > 0), ...(widened ? { widened } : {}), ...(groups !== undefined ? { groups } : {}) };
+}
+
+function endsInStar(segment: GlobSegment): boolean {
+  const last = segment[segment.length - 1];
+  return last?.kind === "star" && last.only === undefined;
+}
+
+/** The names between the bars of a group by their length, when all of them are plain text and they are not too many. */
+function plainNames(atoms: readonly CharAtom[], from: number, end: number): PlainNames["names"] | undefined {
+  const names: string[][] = [[]];
+  for (let i = from; i < end; i += 1) {
+    const ch = charAt(atoms, i);
+    if (ch === undefined || "*?[(".includes(ch) && isActive(atoms[i], ch)) return undefined;
+    if (isActive(atoms[i], "|")) names.push([]);
+    else names[names.length - 1]!.push(ch);
+    if (names.length > MAX_NAMES) return undefined;
+  }
+  const byLength = new Map<number, string[][]>();
+  for (const name of names) byLength.set(name.length, [...(byLength.get(name.length) ?? []), name]);
+  return byLength;
+}
+
+/** The group whose `(` stands at `open`: its `)`, and whether a `.` can be the first sign it finds, or the first one after it. */
+function readGroup(atoms: readonly CharAtom[], open: number, ends: ClassEnds): { readonly end: number; readonly dots: boolean; readonly unclear: boolean } {
+  let depth = 0;
+  let first = false;
+  let dots = false;
+  let unclear = false;
+  for (let i = open; i < atoms.length; i += 1) {
+    const ch = charAt(atoms, i);
+    dots ||= first && ch === ".";
+    if (depth === 0 && i > open && ch !== undefined) return { end: i - 1, dots, unclear };
+    unclear ||= ch === "/";
+    if (isActive(atoms[i], "(")) depth += 1;
+    else if (isActive(atoms[i], ")")) depth -= 1;
+    else if (isActive(atoms[i], "[")) {
+      const parsed = parseClass(atoms, i + 1, ends);
+      if (parsed !== undefined) {
+        unclear ||= parsed.token.kind === "star" || atoms.slice(i, parsed.end).some((_, at) => charAt(atoms, i + at) === ")");
+        i = parsed.end;
+      }
+    }
+    if (ch !== undefined) first = "(|)".includes(ch);
+  }
+  return { end: atoms.length - 1, dots, unclear: unclear || depth > 0 };
 }
 
 /** Where the bracket expression ends that has a member at a place: "open" where shells may differ, undefined where it does not end. */
@@ -169,6 +244,44 @@ function isOne(token: GlobToken, ch: string, foldCase: boolean): boolean {
   return token.kind !== "class" || token.test(ch) || (foldCase && (token.test(ch.toLowerCase()) || token.test(ch.toUpperCase())));
 }
 
+/** So many signs are compared with the groups of plain names for one pattern and one name; past it the pattern may match. */
+const MAX_READ_FOR_ONE = 2_000_000;
+
+/**
+ * Where a group of plain names that starts at one of the places `from` can end in the name, in order. `work` is charged for
+ * each sign that is compared.
+ */
+function placesAfterNames(only: PlainNames, from: readonly number[], chars: string | readonly string[], foldCase: boolean, work: { read: number }): number[] {
+  const isAt = (each: readonly string[], start: number, fold: boolean): boolean => {
+    let k = 0;
+    while (k < each.length && (chars[start + k] === each[k] || (fold && chars[start + k]!.toLowerCase() === each[k]!.toLowerCase()))) k += 1;
+    work.read += k + 1;
+    return k === each.length;
+  };
+  const ends = new Set<number>();
+  if (only.how === "none") {
+    // `!(a)` leaves out `a` just as it is written: in other letters it may be another file. For one end, the names of one length leave out one start.
+    for (let end = from[0]!; end <= chars.length; end += 1) {
+      for (let k = 0; k < from.length && from[k]! <= end; k += 1) {
+        work.read += 1;
+        if (k < only.names.size && only.names.get(end - from[k]!)?.some((each) => isAt(each, from[k]!, false)) === true) continue;
+        ends.add(end);
+        break;
+      }
+    }
+    return [...ends];
+  }
+  const many = only.how === "any number";
+  if (many) for (const start of from) ends.add(start);
+  for (const start of many ? ends : from) { // a set also gives what is added on the way
+    for (const [length, names] of only.names) {
+      work.read += 1;
+      if (start + length <= chars.length && !ends.has(start + length) && names.some((each) => isAt(each, start, foldCase))) ends.add(start + length);
+    }
+  }
+  return [...ends].sort((a, b) => a - b);
+}
+
 /**
  * Does `name` match the segment? `leadingDot`: bash's default that a name starting with `.` is only
  * matched by a pattern starting with a literal `.`. `work` is charged for a long name or pattern.
@@ -176,7 +289,7 @@ function isOne(token: GlobToken, ch: string, foldCase: boolean): boolean {
 export function matchGlobSegment(segment: GlobSegment, name: string, leadingDot: boolean, foldCase: boolean, work?: { cost: number }): boolean {
   if (leadingDot && name.startsWith(".")) {
     const first = segment.find((token) => token.kind !== "digits"); // a number that is not set is empty
-    if (first?.kind !== "char" || first.ch !== ".") return false;
+    if (!(first?.kind === "star" ? first.dots === true : first?.kind === "char" && first.ch === ".")) return false;
   }
   const chars = SURROGATE.test(name) ? [...name] : name;
   // Where the part of the pattern read so far can end in the name, in order. After a star also everywhere behind the first one.
@@ -184,12 +297,22 @@ export function matchGlobSegment(segment: GlobSegment, name: string, leadingDot:
   let star = false;
   let read = chars.length;
   for (const token of segment) {
-    if (token.kind === "star") {
+    if (token.kind === "star" && token.only === undefined) {
       star = true;
       continue;
     }
     const first = places[0]!;
     const count = star ? chars.length + 1 - first : places.length;
+    if (token.kind === "star") {
+      const from = star ? Array.from({ length: count }, (_, k) => first + k) : places;
+      const compared = { read: 0 };
+      places = placesAfterNames(token.only!, from, chars, foldCase, compared);
+        read += compared.read + count + 8;
+      star = read > MAX_READ_FOR_ONE;
+      if (star) places = [0];
+      if (star || places.length === 0) break;
+      continue;
+    }
     const after: number[] = [];
     let next = 0;
     for (let k = 0; k < count; k += 1) {
