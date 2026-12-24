@@ -545,8 +545,7 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
   if (profile !== undefined) out.profile = profile;
   const instructions = pickInstructionCaps(chat.instructions);
   if (instructions !== undefined) out.instructions = instructions;
-  if (isPlainConfigName(chat.model)) out.model = chat.model;
-  if (isPlainConfigName(chat.backend)) out.backend = chat.backend;
+  Object.assign(out, plainConfigChoice(chat));
   if (isPlainConfigName(chat.fetchProvider)) out.fetchProvider = chat.fetchProvider;
   if (typeof chat.maxRetries === "number" && Number.isFinite(chat.maxRetries) && chat.maxRetries >= 0) {
     out.maxRetries = Math.floor(chat.maxRetries);
@@ -2163,7 +2162,7 @@ export function persistUserChatTrajectDbConfig(
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { addedProviderModelArgs } from "./added-provider-model.js";
 import { projectRunSettingsToWithhold, withholdProjectRunSettings } from "./project-run-settings.js";
-import { MODEL_ID_MAX_CHARS, configNameDiagnostics, overlongConfigModel, isEchoBackend, isPlainConfigName, recordUserModelChoice, userModelForBackend } from "./config-model-choice.js";
+import { MODEL_ID_MAX_CHARS, configNameDiagnostics, overlongConfigModel, isEchoBackend, isPlainConfigName, plainConfigChoice, recordUserModelChoice, userModelForBackend } from "./config-model-choice.js";
 
 /**
  * `config` with the `maxRetries` the project file itself saves, when it saves one. Setup proposes and writes that file,

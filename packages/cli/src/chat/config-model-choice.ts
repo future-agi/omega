@@ -17,6 +17,21 @@ export function isPlainConfigName(value: unknown): value is string {
   return typeof value === "string" && plainNameText(value) === value;
 }
 
+/**
+ * The backend and model of a config file's chat settings, each only when it is a plain name. The two are one choice: a
+ * model whose backend is left out goes with it, so that it is not asked of another provider.
+ */
+export function plainConfigChoice(
+  chat: Record<string, unknown>,
+): Pick<ChatConfig, "backend" | "model"> {
+  const { backend, model } = chat;
+  if (typeof backend === "string" && !isPlainConfigName(backend)) return {};
+  return {
+    ...(isPlainConfigName(model) ? { model } : {}),
+    ...(isPlainConfigName(backend) ? { backend } : {}),
+  };
+}
+
 /** The longest model id a provider takes: Amazon Bedrock's limit, for an ARN. */
 export const MODEL_ID_MAX_CHARS = 2_048;
 
@@ -53,7 +68,7 @@ export function configNameDiagnostics(
       source,
       file,
       path: key,
-      message: `${source} chat config "${key}" ignored because it holds control characters.`,
+      message: `${source} chat config "${key}" ignored because it holds control characters.${key === "backend" && !tooLong && isPlainConfigName(chat["model"]) ? ' Its "model" is not used either.' : ""}`,
     }));
 }
 

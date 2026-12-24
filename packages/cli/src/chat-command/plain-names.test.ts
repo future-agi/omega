@@ -89,6 +89,27 @@ describe("the names in flags and variables", () => {
     expect(plainNamesNotice(names.changed)).not.toMatch(UNSAFE);
   });
 
+  it.each(["", " ", "\r", "\t", "\n", "\r\n"])(
+    "count as not set when they hold only space: %j",
+    (blank) => {
+      const env = { OMEGA_OPENAI_MODEL: blank };
+      const names = withPlainNames(["--model", blank, `--backend=${blank}`], env);
+      expect(names.args).toEqual(["--model", blank, `--backend=${blank}`]);
+      expect(names.env).toBe(env);
+      expect(names.changed).toEqual([]);
+    },
+  );
+
+  it.each(["\r", "\n", "\r\n", "\t"])(
+    "lose the line end after a variable without a word: %j",
+    (end) => {
+      const names = withPlainNames(["hi"], { OMEGA_OPENAI_MODEL: `gpt-4.1${end}` });
+      expect(names.env).toEqual({ OMEGA_OPENAI_MODEL: "gpt-4.1" });
+      expect(names.changed).toEqual([]);
+      expect(withPlainNames([], { OMEGA_OPENAI_MODEL: `gpt\u0007${end}` }).changed).toHaveLength(1);
+    },
+  );
+
   it("keep the same environment when no name changed", () => {
     const env = { OMEGA_MODEL: "large" };
     const names = withPlainNames(["--model", "small"], env);

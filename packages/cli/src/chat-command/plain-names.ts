@@ -8,15 +8,16 @@ export interface PlainNames {
   readonly args: readonly string[];
   /** The environment given, or a copy when a model name in it changed. */
   readonly env: NodeJS.ProcessEnv;
-  /** The flags and variables whose name changed. Empty for nearly every start. */
+  /** The flags and variables whose name changed by more than spaces and line ends around a variable's. Nearly always empty. */
   readonly changed: readonly string[];
 }
 
 export function withPlainNames(args: readonly string[], env: NodeJS.ProcessEnv): PlainNames {
   const changed = new Set<string>();
-  const plain = (name: string, from: string): string => {
+  const plain = (name: string, from: string, trimmed = false): string => {
+    if (name.trim() === "") return name; // no name: a chat reads it as one that is not set
     const text = plainNameText(name);
-    if (text !== name) changed.add(from);
+    if (text !== name && !(trimmed && text === name.trim())) changed.add(from);
     return text;
   };
   const plainArgs = args.map((arg, index) => {
@@ -29,7 +30,8 @@ export function withPlainNames(args: readonly string[], env: NodeJS.ProcessEnv):
   for (const { modelEnv } of chatProviderCatalog()) {
     const name = modelEnv === undefined ? undefined : env[modelEnv];
     if (modelEnv === undefined || name === undefined) continue;
-    const text = plain(name, modelEnv);
+    // The line end that an .env file can leave after a name is no change to report: a chat trims these names.
+    const text = plain(name, modelEnv, true);
     if (text !== name) variables[modelEnv] = text;
   }
   return {
