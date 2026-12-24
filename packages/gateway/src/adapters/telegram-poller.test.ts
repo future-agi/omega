@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createTelegramPoller, pollTelegramOnce, type TelegramUpdate } from "./telegram.js";
 import { createGatewayRunner, type GatewayDedupeStore } from "../runner.js";
 import type { GatewayBrain } from "../types.js";
@@ -72,6 +72,56 @@ describe("telegram long-poll ingress: long runs", () => {
     expect(next).toBe(7);
   });
 
+  it("gives each long poll a deadline and resumes after an aborted request", async () => {
+    // The deadline of the open poll, 5 s here: called below in place of the wait.
+    let expire: (() => void) | undefined;
+    const realSetTimeout = globalThis.setTimeout;
+    const timeout = vi.spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, ms?: number) => {
+      if (ms !== 5_000) { return realSetTimeout(run, ms); }
+      expire ??= run;
+      return realSetTimeout(() => undefined, 0);
+    }) as typeof setTimeout);
+    let polls = 0;
+    const fetch = (async (url: string, init?: RequestInit) => {
+      const u = String(url);
+      if (u.includes("getMe")) { return { json: async () => ({ ok: true }) }; }
+      if (u.includes("getUpdates")) {
+        polls += 1;
+        if (polls === 1) {
+          const signal = init?.signal;
+          if (signal === undefined) { throw new Error("poll request did not receive a deadline"); }
+          return new Promise<never>((_resolve, reject) => {
+            signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+          });
+        }
+        await wait(1);
+        return { json: async () => ({ ok: true, result: [] }) };
+      }
+      return { json: async () => ({ ok: true, result: { message_id: 1 } }) };
+    }) as unknown as typeof fetch;
+    const poller = createTelegramPoller({
+      botToken: BOT,
+      runner: createGatewayRunner({ brain: { async runTurn() { return "x"; } }, authorize: () => true }),
+      fetch,
+      timeoutSec: 0,
+      errorBackoffMs: 0,
+      sleep: () => wait(1)
+    });
+    try {
+      expect(await poller.start()).toBe(true);
+      await wait(0);
+      expect(polls).toBe(1);
+      expire!();
+      await wait(15);
+      expect(polls).toBeGreaterThanOrEqual(2);
+      expect(poller.getStatus().consecutiveFailures).toBe(0);
+      expect(poller.getStatus().lastSuccessfulPollAt).toEqual(expect.any(Number));
+    } finally {
+      poller.stop();
+      timeout.mockRestore();
+    }
+  });
+
   it("start() twice runs one loop: never two getUpdates in flight at once", async () => {
     let inFlight = 0; let maxInFlight = 0; let polls = 0;
     const fetch = (async (url: string) => {
@@ -106,6 +156,87 @@ describe("telegram long-poll ingress: long runs", () => {
     expect(errors.map((e) => e.text).sort()).toEqual(["bad", "good"]);
     expect(errors.every((e) => e.message === "dispatch down")).toBe(true);
     expect(api.polls.at(-1)).toBeGreaterThan(2);
+  });
+
+  it("logs a refused chunk and tells the user the reply is incomplete", async () => {
+    const pending = [dm("long", 1)];
+    const attempts: string[] = [];
+    const accepted: string[] = [];
+    const errors: Array<{ message: string; text: string }> = [];
+    let sendCount = 0;
+    const fetch = (async (url: string, init?: RequestInit) => {
+      const u = String(url);
+      if (u.includes("getMe")) { return { json: async () => ({ ok: true }) }; }
+      if (u.includes("getUpdates")) {
+        const offset = Number(new URL(u).searchParams.get("offset"));
+        if (offset > 1) { pending.length = 0; }
+        await wait(1);
+        return { json: async () => ({ ok: true, result: [...pending] }) };
+      }
+      if (u.includes("sendMessage")) {
+        const text = String((JSON.parse(String(init?.body)) as { text: string }).text);
+        attempts.push(text);
+        sendCount += 1;
+        if (sendCount === 2) {
+          return { status: 400, headers: new Headers(), json: async () => ({ ok: false, error_code: 400, description: "middle chunk refused" }) };
+        }
+        accepted.push(text);
+      }
+      return { json: async () => ({ ok: true, result: { message_id: 1 } }) };
+    }) as unknown as typeof fetch;
+    const brain: GatewayBrain = { async runTurn() { return "x".repeat(9000); } };
+    const poller = createTelegramPoller({
+      botToken: BOT,
+      runner: createGatewayRunner({ brain, authorize: () => true }),
+      fetch,
+      timeoutSec: 0,
+      sleep: () => wait(1),
+      onDeliveryError: (error, context) => { errors.push({ message: error instanceof Error ? error.message : String(error), text: context.event.text }); }
+    });
+    await poller.start();
+    await wait(40);
+    poller.stop();
+    expect(attempts[0]).toHaveLength(4096);
+    expect(attempts).toHaveLength(3);
+    expect(accepted).toEqual(["x".repeat(4096), "Reply incomplete: some messages could not be delivered."]);
+    expect(errors).toEqual([{ message: "middle chunk refused", text: "long" }]);
+  });
+
+  it.each([
+    { shown: "nothing", partial: undefined, said: [] },
+    { shown: "a live preview", partial: "half", said: ["half", "Reply incomplete: some messages could not be delivered."] }
+  ])("calls a refused reply incomplete only when some of it arrived: $shown", async ({ partial, said }) => {
+    const accepted: string[] = [];
+    const fetch = (async (url: string, init?: RequestInit) => {
+      const u = String(url);
+      if (u.includes("getMe")) { return { json: async () => ({ ok: true }) }; }
+      if (u.includes("getUpdates")) {
+        await wait(1);
+        return { json: async () => ({ ok: true, result: Number(new URL(u).searchParams.get("offset")) > 1 ? [] : [dm("hi", 1)] }) };
+      }
+      const text = init?.body === undefined ? "" : String((JSON.parse(String(init.body)) as { text?: string }).text ?? "");
+      if (text === "whole") {
+        return { status: 400, headers: new Headers(), json: async () => ({ ok: false, error_code: 400, description: "refused" }) };
+      }
+      if (u.includes("sendMessage")) { accepted.push(text); }
+      return { json: async () => ({ ok: true, result: { message_id: 1 } }) };
+    }) as unknown as typeof globalThis.fetch;
+    const brain: GatewayBrain = {
+      async runTurn({ onProgress }) {
+        if (partial !== undefined) { onProgress?.(partial); await wait(5); }
+        return "whole";
+      }
+    };
+    const errors: string[] = [];
+    const poller = createTelegramPoller({
+      botToken: BOT, runner: createGatewayRunner({ brain, authorize: () => true }), fetch, timeoutSec: 0, sleep: () => wait(1),
+      onDeliveryError: (error) => { errors.push(error instanceof Error ? error.message : String(error)); }
+    });
+    await poller.start();
+    await wait(60);
+    poller.stop();
+    expect(accepted).toEqual(said);
+    expect(errors).toEqual(["refused"]);
   });
 
   it("stop() ends the loop: no further getUpdates after the in-flight cycle", async () => {
@@ -261,6 +392,29 @@ describe("telegram long-poll ingress: concurrent dispatch", () => {
     expect(Math.max(...api.polls)).toBe(2);
   });
 
+  it("concurrentDispatch: stop with a grace ends the wait before a retry, and reports no failed delivery", async () => {
+    const api = botApi([dm("throttled", 1)]);
+    let waiting: AbortSignal | undefined;
+    const fetch = (async (url: string, init?: RequestInit) => String(url).includes("sendMessage")
+      ? { status: 429, headers: new Headers(), json: async () => ({ ok: false, error_code: 429, description: "Too Many Requests", parameters: { retry_after: 60 } }) }
+      : api.fetch(url, init)) as unknown as typeof globalThis.fetch;
+    const failures: unknown[] = [];
+    const brain: GatewayBrain = { async runTurn({ text }) { return `re:${text}`; } };
+    const poller = createTelegramPoller({
+      botToken: BOT, runner: createGatewayRunner({ brain, authorize: () => true }), fetch, timeoutSec: 0, sleep: () => wait(1), concurrentDispatch: true,
+      retry: { sleep: (_ms, signal) => new Promise((_resolve, reject) => { waiting = signal; signal?.addEventListener("abort", () => { reject(signal.reason as Error); }); }) },
+      onDeliveryError: (error) => { failures.push(error); }, onDispatchError: (_event, error) => { failures.push(error); }
+    });
+    await poller.start();
+    await expect.poll(() => waiting).toBeDefined();
+    expect(poller.getStatus()).toMatchObject({ running: true, consecutiveFailures: 0 });
+    expect(await poller.stop(20)).toBe(1);
+    await wait(10);
+    expect(waiting!.aborted).toBe(true);
+    expect(failures).toEqual([]);
+    expect(poller.getStatus()).toMatchObject({ running: false, consecutiveFailures: 0 });
+  });
+
   it("concurrentDispatch: abandon releases the message being answered before it returns, and no other", async () => {
     const api = botApi([dm("done", 1), dm("hang", 2)]);
     const brain: GatewayBrain = { runTurn: ({ text }) => (text === "hang" ? new Promise<string>(() => undefined) : Promise.resolve(`re:${text}`)) };
@@ -368,7 +522,8 @@ describe("telegram long-poll ingress: concurrent dispatch", () => {
       return text === "re:lost" ? closed() : { ok: false, error_code: 403, description: "Forbidden: bot was blocked by the user" };
     });
     await expect.poll(() => record, { timeout: 8_000 }).toEqual(["give up telegram:555:10", "give up telegram:555:20"]);
-    expect(tries).toEqual(["re:refused", "re:lost", "re:lost", "re:lost"]); // a refusal is final
+    // The notice that the reply is incomplete is tried once for each, and not delivered either.
+    expect(tries.filter((text) => text.startsWith("re:"))).toEqual(["re:refused", "re:lost", "re:lost", "re:lost"]); // a refusal is final
     const why = ["Forbidden: bot was blocked by the user", "fetch failed: other side closed"];
     expect(events).toEqual([1, 2].map((id) => `gave up on message telegram:555:${id}0: its reply could not be delivered: ${why[id - 1]}`));
     expect(lost).toEqual([`refused: the reply could not be delivered: ${why[0]}`, `lost: the reply could not be delivered: ${why[1]}`]);

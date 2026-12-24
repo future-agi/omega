@@ -47,7 +47,11 @@ function resume(saved: string, props: Partial<Parameters<typeof ChatApp>[0]> = {
     },
   });
   const controller: ChatTuiController = Object.assign(Object.create(base) as ChatTuiController, {
-    currentSessionId: () => "resumed",
+    // The unsent text is kept under the saved record, which is known once the chat is open.
+    start: (handlers: Parameters<ChatTuiController["start"]>[0]) => {
+      handlers.onSessionId?.("resumed", "rec-resumed");
+      return base.start(handlers);
+    },
     submit: (text: string) => {
       sent.push(`message ${text}`);
     },
@@ -55,7 +59,7 @@ function resume(saved: string, props: Partial<Parameters<typeof ChatApp>[0]> = {
       sent.push(`shell ${command}`);
     },
   });
-  const store = memoryComposerDraftStore(new Map([["resumed", { text: saved, pastes: [] }]]));
+  const store = memoryComposerDraftStore(new Map([["rec-resumed", { text: saved, pastes: [] }]]));
   const view = render(
     <ChatApp
       controller={controller}
@@ -84,13 +88,13 @@ describe("a saved draft that comes back, and text typed before it was on screen"
       stdin.write("\r");
       await pause(100);
       expect(sent).toEqual([]);
-      expect(store.load("resumed")?.text).toBe(`${saved}\nnew words`);
+      expect(store.load("rec-resumed")?.text).toBe(`${saved}\nnew words`);
       await pause(900);
       stdin.write("\r");
       await vi.waitFor(() => expect(sent).toEqual([whole]));
       // A command from the draft runs alone: the early line stays in the box.
       if (saved.startsWith("!"))
-        await vi.waitFor(() => expect(store.load("resumed")?.text).toBe("new words"));
+        await vi.waitFor(() => expect(store.load("rec-resumed")?.text).toBe("new words"));
     },
   );
 
@@ -100,7 +104,7 @@ describe("a saved draft that comes back, and text typed before it was on screen"
     stdin.write("wrods\x7f\x7f\x7fords");
     stdin.write(" here");
     await vi.waitFor(() =>
-      expect(store.load("resumed")?.text).toMatch(/^old plan alpha\nnew .*here$/u),
+      expect(store.load("rec-resumed")?.text).toMatch(/^old plan alpha\nnew .*here$/u),
     );
     expect(sent).toEqual([]);
   });
@@ -111,7 +115,7 @@ describe("a saved draft that comes back, and text typed before it was on screen"
     await pause(200);
     stdin.write("more words\r");
     await vi.waitFor(() =>
-      expect(store.load("resumed")?.text).toBe("old plan alpha\nnew words\nmore words"),
+      expect(store.load("rec-resumed")?.text).toBe("old plan alpha\nnew words\nmore words"),
     );
     expect(sent).toEqual([]);
   });
@@ -121,13 +125,13 @@ describe("a saved draft that comes back, and text typed before it was on screen"
     stdin.write("\x1b[?2004;1$y");
     stdin.write("new words\rmore words\r");
     await vi.waitFor(() =>
-      expect(store.load("resumed")?.text).toBe("!touch made\nnew words\nmore words"),
+      expect(store.load("rec-resumed")?.text).toBe("!touch made\nnew words\nmore words"),
     );
     await pause(900);
     expect(sent).toEqual([]);
     stdin.write("\r");
     await vi.waitFor(() => expect(sent).toEqual(["shell touch made"]));
-    await vi.waitFor(() => expect(store.load("resumed")?.text).toBe("new words\nmore words"));
+    await vi.waitFor(() => expect(store.load("rec-resumed")?.text).toBe("new words\nmore words"));
   });
 
   it("text typed at the trust card goes below it too", async () => {
@@ -139,9 +143,9 @@ describe("a saved draft that comes back, and text typed before it was on screen"
     });
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust/iu));
     stdin.write("new words");
-    await vi.waitFor(() => expect(store.load("resumed")?.text).toBe("!touch made\nnew words"));
     expect(sent).toEqual([]);
-    stdin.write("\x1b"); // Escape puts the card away
+    stdin.write("\x1b"); // Escape puts the card away, and the chat opens
+    await vi.waitFor(() => expect(store.load("rec-resumed")?.text).toBe("!touch made\nnew words"));
     await pause(900);
     expect(sent).toEqual([]);
     stdin.write("\r");
@@ -152,7 +156,7 @@ describe("a saved draft that comes back, and text typed before it was on screen"
     const { store, lastFrame } = resume("old plan alpha", { initialDraft: "typed at the start" });
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("typed at the start"));
     expect(lastFrame() ?? "").toContain("old plan alpha");
-    expect(store.load("resumed")?.text).toBe("old plan alpha");
+    expect(store.load("rec-resumed")?.text).toBe("old plan alpha\ntyped at the start");
   });
 
   it("once it has been on screen, Enter sends it as before", async () => {

@@ -59,7 +59,10 @@ Read this page to look up an option. The use cases, each with a tested example, 
 | `onTurnLimit` | `"finalize"` \| `"error"` | No | — | At the numeric turn boundary, "finalize" (default) requests a tool-free answer and sets RunOutput.stopReason to "turn_limit". "error" throws OmegaRunLimitExceededError with code OMEGA_TURN_LIMIT instead of requesting that answer. This option affects only the numeric turn limit. Ignored when unboundedTurns is true. |
 | `modelRetry` | `boolean` \| `RuntimeModelRetryOptions` | No | — | Bounded run-level retry of transient model provider/transport failures (`HTTP 500/502/503/504`, reset/refused/timed-out connections, pre-output stream interruptions, and `upstream_stalled`). Enabled by default (up to 3 retries, full-jitter exponential backoff 2s–20s) unless `false` or `OMEGA_MODEL_RETRY=off\|0\|false`. Never retries 4xx errors, aborted runs, One-Key replay-forbidden failures, or streams that have already produced output. |
 | `unboundedTurns` | `boolean` | No | — | Explicitly remove the runtime turn boundary. This is intentionally separate from `maxTurns`: callers must opt in rather than using a numeric sentinel that can later become a real cap. |
-| `toolTimeoutMs` | `number` | No | — | The longest one tool call may run, in milliseconds. A call still running then gets a failed result (`Tool <name> timed out after <n> ms.`), the model sees that error, and the call's `context.signal` is aborted so a tool that honours it stops. A tool's own `annotations.timeoutMs` wins. No limit when absent. |
+| `toolTimeoutMs` | `number` | No | — | The default time one tool call may run, in milliseconds. A call still running then gets a failed result and its `context.signal` is aborted so a tool that honours it stops. No limit when absent. |
+| `toolTimeoutMsByTool` | `Readonly<Record<string, number>>` | No | — | Per-tool defaults. These take precedence over `toolTimeoutMs`, while annotations still win. |
+| `toolMaxTimeoutMs` | `number` | No | — | Hard ceiling for every tool timeout, including annotations and model-provided requests. |
+| `toolMaxTimeoutMsByTool` | `Readonly<Record<string, number>>` | No | — | Per-tool hard ceilings, keyed by registered tool name. |
 | `toolMediaBudget` | `Partial<ToolMediaAdmissionLimits>` | No | `{ maxParts: 16, maxEncodedBytes: 16 MiB }` | How much tool media (screenshots, images) a run keeps in the model's view: at most `maxParts` parts and `maxEncodedBytes` bytes of them as JSON, counted across the whole run, since every later request resends them. Media from a tool whose `resultMediaRetention` is `"recent"` (the computer tools) makes room for newer media by leaving the model's context oldest first, so such a tool can be called any number of times; other media past the budget is refused. A field left out keeps its default. Each limit is a whole number of 0 or more. |
 | `sandboxFactory` | `SandboxFactory` | No | — | Builds the sandbox for each run from the agent spec, the run input and the run context. When absent, `createSandbox(agent.sandbox)`. |
 | `executedVerifierSandboxFactory` | `SandboxFactory` | No | — | Optional host-owned sandbox view used only by executed specification verification. Managed runtimes use this to inspect the task workspace without charging verifier checks to the agent's syscall principal. It must reference the same isolated workspace as `sandboxFactory`. When absent, verification uses the run's main sandbox. |
@@ -149,7 +152,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:1644-1647`, `packages/core/src/runtime.ts:2765-2770`, `packages/core/src/artifact-service.ts:483-504`, `packages/core/src/types.ts:1765-1769`.
+`packages/core/src/runtime.ts:1644-1647`, `packages/core/src/runtime.ts:2796-2801`, `packages/core/src/artifact-service.ts:483-504`, `packages/core/src/types.ts:1765-1769`.
 
 </details>
 
@@ -193,7 +196,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:2986-3006`, `packages/core/src/runtime.ts:1657-1658`, `packages/core/src/runtime.ts:2374`, `packages/core/src/scoped-session-state.ts:77-91`, `packages/core/src/scoped-session-state.ts:200-207`.
+`packages/core/src/framework.ts:2986-3006`, `packages/core/src/runtime.ts:1657-1658`, `packages/core/src/runtime.ts:2384`, `packages/core/src/scoped-session-state.ts:77-91`, `packages/core/src/scoped-session-state.ts:200-207`.
 
 </details>
 
@@ -290,7 +293,10 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 | `onTurnLimit` | `"finalize"` \| `"error"` | No | — | At the numeric turn boundary, "finalize" (default) requests a tool-free answer and sets RunOutput.stopReason to "turn_limit". "error" throws OmegaRunLimitExceededError with code OMEGA_TURN_LIMIT instead of requesting that answer. This option affects only the numeric turn limit. Ignored when unboundedTurns is true. |
 | `modelRetry` | `boolean` \| `RuntimeModelRetryOptions` | No | — | Bounded run-level retry of transient model provider/transport failures (`HTTP 500/502/503/504`, reset/refused/timed-out connections, pre-output stream interruptions, and `upstream_stalled`). Enabled by default (up to 3 retries, full-jitter exponential backoff 2s–20s) unless `false` or `OMEGA_MODEL_RETRY=off\|0\|false`. Never retries 4xx errors, aborted runs, One-Key replay-forbidden failures, or streams that have already produced output. |
 | `unboundedTurns` | `boolean` | No | — | Explicitly remove the runtime turn boundary. This is intentionally separate from `maxTurns`: callers must opt in rather than using a numeric sentinel that can later become a real cap. |
-| `toolTimeoutMs` | `number` | No | — | The longest one tool call may run, in milliseconds. A call still running then gets a failed result (`Tool <name> timed out after <n> ms.`), the model sees that error, and the call's `context.signal` is aborted so a tool that honours it stops. A tool's own `annotations.timeoutMs` wins. No limit when absent. |
+| `toolTimeoutMs` | `number` | No | — | The default time one tool call may run, in milliseconds. A call still running then gets a failed result and its `context.signal` is aborted so a tool that honours it stops. No limit when absent. |
+| `toolTimeoutMsByTool` | `Readonly<Record<string, number>>` | No | — | Per-tool defaults. These take precedence over `toolTimeoutMs`, while annotations still win. |
+| `toolMaxTimeoutMs` | `number` | No | — | Hard ceiling for every tool timeout, including annotations and model-provided requests. |
+| `toolMaxTimeoutMsByTool` | `Readonly<Record<string, number>>` | No | — | Per-tool hard ceilings, keyed by registered tool name. |
 | `toolMediaBudget` | `Partial<ToolMediaAdmissionLimits>` | No | `{ maxParts: 16, maxEncodedBytes: 16 MiB }` | How much tool media (screenshots, images) a run keeps in the model's view: at most `maxParts` parts and `maxEncodedBytes` bytes of them as JSON, counted across the whole run, since every later request resends them. Media from a tool whose `resultMediaRetention` is `"recent"` (the computer tools) makes room for newer media by leaving the model's context oldest first, so such a tool can be called any number of times; other media past the budget is refused. A field left out keeps its default. Each limit is a whole number of 0 or more. |
 | `sandboxFactory` | `SandboxFactory` | No | — | Builds the sandbox for each run from the agent spec, the run input and the run context. When absent, `createSandbox(agent.sandbox)`. |
 | `executedVerifierSandboxFactory` | `SandboxFactory` | No | — | Optional host-owned sandbox view used only by executed specification verification. Managed runtimes use this to inspect the task workspace without charging verifier checks to the agent's syscall principal. It must reference the same isolated workspace as `sandboxFactory`. When absent, verification uses the run's main sandbox. |
@@ -360,7 +366,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:1644-1647`, `packages/core/src/runtime.ts:2765-2770`, `packages/core/src/artifact-service.ts:483-504`, `packages/core/src/types.ts:1765-1769`.
+`packages/core/src/runtime.ts:1644-1647`, `packages/core/src/runtime.ts:2796-2801`, `packages/core/src/artifact-service.ts:483-504`, `packages/core/src/types.ts:1765-1769`.
 
 </details>
 
@@ -410,7 +416,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:1657-1658`, `packages/core/src/runtime.ts:2374`, `packages/core/src/scoped-session-state.ts:77-91`, `packages/core/src/scoped-session-state.ts:200-207`.
+`packages/core/src/runtime.ts:1657-1658`, `packages/core/src/runtime.ts:2384`, `packages/core/src/scoped-session-state.ts:77-91`, `packages/core/src/scoped-session-state.ts:200-207`.
 
 </details>
 
@@ -1107,7 +1113,7 @@ Pair `requireApprovalAtOrAbove` with the same `approvalRiskThreshold` on the run
 
 <details><summary>Source</summary>
 
-The built-in policies are at `packages/core/src/agent-contract.ts:262-302` and `resolveAgentContractPolicy` at `packages/core/src/agent-contract.ts:337-346`. `parseAgentContractPolicy` refuses unknown fields and values (`packages/core/src/agent-contract.ts:348-402`) and waivers without a reason or without a code or path (`packages/core/src/agent-contract.ts:772-802`). Each field's check is in `evaluateAgentContractPolicy` (`packages/core/src/agent-contract.ts:486-652`), waivers apply at `packages/core/src/agent-contract.ts:813-859`, and a tool counts as requiring approval by `toolRequiresApproval` (`packages/core/src/agent-contract.ts:1194-1199`). The contract's warnings are at `packages/core/src/agent-contract.ts:421-436` and `packages/core/src/agent-contract.ts:1146-1177`, and an unset `reviewRequiredFor` counts as `safety` and `procedure` at `packages/core/src/agent-contract.ts:1136-1144`. Under a policy that sets `requireResolvedHandoffs` a run builds the contract with the run option `agents`, or else its `knownAgents`, and under any policy it checks the contract before the first model call (`packages/core/src/runtime.ts:3095-3145`); `app.run` passes its registered agents for an agent with `handoffs` (`packages/core/src/framework.ts:5243-5256`), `createOmega` sets `knownAgents` to them (`packages/core/src/framework.ts:1762`), and handoff targets resolve at `packages/core/src/agent-contract.ts:1060-1081`.
+The built-in policies are at `packages/core/src/agent-contract.ts:262-302` and `resolveAgentContractPolicy` at `packages/core/src/agent-contract.ts:337-346`. `parseAgentContractPolicy` refuses unknown fields and values (`packages/core/src/agent-contract.ts:348-402`) and waivers without a reason or without a code or path (`packages/core/src/agent-contract.ts:772-802`). Each field's check is in `evaluateAgentContractPolicy` (`packages/core/src/agent-contract.ts:486-652`), waivers apply at `packages/core/src/agent-contract.ts:813-859`, and a tool counts as requiring approval by `toolRequiresApproval` (`packages/core/src/agent-contract.ts:1194-1199`). The contract's warnings are at `packages/core/src/agent-contract.ts:421-436` and `packages/core/src/agent-contract.ts:1146-1177`, and an unset `reviewRequiredFor` counts as `safety` and `procedure` at `packages/core/src/agent-contract.ts:1136-1144`. Under a policy that sets `requireResolvedHandoffs` a run builds the contract with the run option `agents`, or else its `knownAgents`, and under any policy it checks the contract before the first model call (`packages/core/src/runtime.ts:3126-3176`); `app.run` passes its registered agents for an agent with `handoffs` (`packages/core/src/framework.ts:5243-5256`), `createOmega` sets `knownAgents` to them (`packages/core/src/framework.ts:1762`), and handoff targets resolve at `packages/core/src/agent-contract.ts:1060-1081`.
 
 </details>
 
@@ -1206,7 +1212,7 @@ Pass the same registries the app uses, so the contract matches what a run would 
 
 <details><summary>Source</summary>
 
-The options and `createAgentContract`: `packages/core/src/agent-contract.ts:117-123`, `packages/core/src/agent-contract.ts:408-476`. The resolvers: `packages/core/src/agent-contract.ts:979-1081`. The status rule: `packages/core/src/agent-contract.ts:1201-1209`. The contract a run builds: `packages/core/src/runtime.ts:3108-3113`.
+The options and `createAgentContract`: `packages/core/src/agent-contract.ts:117-123`, `packages/core/src/agent-contract.ts:408-476`. The resolvers: `packages/core/src/agent-contract.ts:979-1081`. The status rule: `packages/core/src/agent-contract.ts:1201-1209`. The contract a run builds: `packages/core/src/runtime.ts:3139-3144`.
 
 </details>
 
@@ -1251,6 +1257,8 @@ The default is 1: a turn's tool calls run one after another. Only calls to tools
 ### Tool time limit: `toolTimeoutMs`
 
 `toolTimeoutMs` sets the longest one tool call may run, in milliseconds; there is no limit by default. A call still running at the limit becomes a failed result, `Tool <name> timed out after <n> ms.`, which the model reads like any other tool error, and the call's `context.signal` is aborted so a tool that passes it on stops (an MCP tool tells its server to cancel). A tool's own `annotations.timeoutMs` wins over it. Set it when a tool that hangs must not hold the run; a body that ignores the signal keeps running in the background. See [Tools](tools-options.md#defining-a-tool).
+
+`toolTimeoutMsByTool` gives one tool its own default in place of `toolTimeoutMs`, keyed by the registered tool name; a tool's `annotations.timeoutMs` still wins over both. `toolMaxTimeoutMs` is a hard ceiling that also clamps that annotation and a `timeoutMs` the model asks for, and `toolMaxTimeoutMsByTool` sets the ceiling for one tool. Neither has a default. A call stopped by a configured limit fails with `Tool <name> timed out after <n> ms. Limit: <setting>.` (for example `chat.toolMaxTimeoutMs`), and its result's `metadata.timeoutLimitSource` names the same setting. A value that is not a positive number of milliseconds throws when the runtime is created. Set a ceiling when a model must not be able to give a tool longer than you allow.
 
 ### Tool media: `toolMediaBudget`
 
@@ -1638,7 +1646,7 @@ These go with one run: as the second argument of `runAgent` or `app.run`, or in 
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:1505-1511`, `packages/core/src/runtime.ts:2748-2749`, `packages/core/src/runtime.ts:3085`, `packages/core/src/otel-genai-spans.ts:92-109`, `packages/core/src/trace-context/carrier.ts:42-53`.
+`packages/core/src/types.ts:1505-1511`, `packages/core/src/runtime.ts:2779-2780`, `packages/core/src/runtime.ts:3116`, `packages/core/src/otel-genai-spans.ts:92-109`, `packages/core/src/trace-context/carrier.ts:42-53`.
 
 </details>
 
@@ -1822,7 +1830,7 @@ Pass a nonempty secret as `handoffPendingKey` when you save a gated handoff for 
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:651-652`, `packages/core/src/types.ts:1505-1511`, `packages/core/src/framework.ts:5477-5484`, `packages/core/src/runtime.ts:2748-2749`, `packages/core/src/otel-genai-spans.ts:92-109`.
+`packages/core/src/framework.ts:651-652`, `packages/core/src/types.ts:1505-1511`, `packages/core/src/framework.ts:5477-5484`, `packages/core/src/runtime.ts:2779-2780`, `packages/core/src/otel-genai-spans.ts:92-109`.
 
 </details>
 
@@ -1883,7 +1891,7 @@ Values in the options override the same fields of a `RunInput` object; `metadata
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:1366-1371`, `packages/core/src/framework.ts:4765-4771`, `packages/core/src/tools.ts:28-33`, `packages/core/src/tools.ts:934-940`.
+`packages/core/src/runtime.ts:1366-1371`, `packages/core/src/framework.ts:4765-4771`, `packages/core/src/tools.ts:28-33`, `packages/core/src/tools.ts:948-954`.
 
 </details>
 
@@ -1891,7 +1899,7 @@ Values in the options override the same fields of a `RunInput` object; `metadata
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:4765-4771`, `packages/core/src/tools.ts:684-691`, `packages/core/src/tool-retry.ts:8-71`, `packages/core/src/tool-retry.ts:93-101`.
+`packages/core/src/framework.ts:4765-4771`, `packages/core/src/tools.ts:691-698`, `packages/core/src/tool-retry.ts:8-71`, `packages/core/src/tool-retry.ts:93-101`.
 
 </details>
 
@@ -1992,7 +2000,7 @@ The run checks the choice before any model call. A malformed policy or id, an id
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:651-652`, `packages/core/src/framework.ts:688-694`, `packages/core/src/types.ts:1505-1511`, `packages/core/src/framework.ts:2749-2761`, `packages/core/src/framework.ts:2787-2794`, `packages/core/src/framework.ts:2808-2815`, `packages/core/src/framework.ts:2834-2852`, `packages/core/src/framework.ts:2221-2232`, `packages/core/src/framework.ts:5477-5484`, `packages/core/src/runtime.ts:2748-2749`, `packages/core/src/otel-genai-spans.ts:92-109`.
+`packages/core/src/framework.ts:651-652`, `packages/core/src/framework.ts:688-694`, `packages/core/src/types.ts:1505-1511`, `packages/core/src/framework.ts:2749-2761`, `packages/core/src/framework.ts:2787-2794`, `packages/core/src/framework.ts:2808-2815`, `packages/core/src/framework.ts:2834-2852`, `packages/core/src/framework.ts:2221-2232`, `packages/core/src/framework.ts:5477-5484`, `packages/core/src/runtime.ts:2779-2780`, `packages/core/src/otel-genai-spans.ts:92-109`.
 
 </details>
 
@@ -2016,7 +2024,7 @@ The run checks the choice before any model call. A malformed policy or id, an id
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:631-649`, `packages/core/src/framework.ts:2280-2290`, `packages/core/src/framework.ts:2834-2852`, `packages/core/src/runtime.ts:1366-1371`, `packages/core/src/tools.ts:934-940`.
+`packages/core/src/framework.ts:631-649`, `packages/core/src/framework.ts:2280-2290`, `packages/core/src/framework.ts:2834-2852`, `packages/core/src/runtime.ts:1366-1371`, `packages/core/src/tools.ts:948-954`.
 
 </details>
 
@@ -2024,7 +2032,7 @@ The run checks the choice before any model call. A malformed policy or id, an id
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:631-649`, `packages/core/src/framework.ts:2748-2761`, `packages/core/src/framework.ts:2834-2852`, `packages/core/src/tools.ts:684-691`, `packages/core/src/tool-retry.ts:8-71`, `packages/core/src/tool-retry.ts:93-101`.
+`packages/core/src/framework.ts:631-649`, `packages/core/src/framework.ts:2748-2761`, `packages/core/src/framework.ts:2834-2852`, `packages/core/src/tools.ts:691-698`, `packages/core/src/tool-retry.ts:8-71`, `packages/core/src/tool-retry.ts:93-101`.
 
 </details>
 
@@ -2293,7 +2301,7 @@ A guardrail is enforced when a check is attached to its `id`: by the item's `che
 
 <details><summary>Source</summary>
 
-`packages/core/src/guardrails.ts:167-178`, `packages/core/src/guardrails.ts:273-294`, `packages/core/src/framework.ts:452-453`, `packages/core/src/framework.ts:8612-8614`, `packages/core/src/runtime.ts:3725-3728`.
+`packages/core/src/guardrails.ts:167-178`, `packages/core/src/guardrails.ts:273-294`, `packages/core/src/framework.ts:452-453`, `packages/core/src/framework.ts:8612-8614`, `packages/core/src/runtime.ts:3756-3759`.
 
 </details>
 
@@ -2316,7 +2324,7 @@ An item of `agent()`'s `guardrails`. `agent()` copies `id`, `description`, `seve
 
 <details><summary>Source</summary>
 
-`packages/core/src/guardrails.ts:168-178`, `packages/core/src/guardrails.ts:273-294`, `packages/core/src/framework.ts:452-453`, `packages/core/src/framework.ts:8612-8614`, `packages/core/src/runtime.ts:3725-3728`.
+`packages/core/src/guardrails.ts:168-178`, `packages/core/src/guardrails.ts:273-294`, `packages/core/src/framework.ts:452-453`, `packages/core/src/framework.ts:8612-8614`, `packages/core/src/runtime.ts:3756-3759`.
 
 </details>
 

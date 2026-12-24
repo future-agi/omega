@@ -124,7 +124,7 @@ The composition matters. Evals, workflow evals and simulations read a run's trac
 
 <details><summary>Source</summary>
 
-The variables and their defaults (`packages/core/src/otel-egress.ts:1095-1138`, `packages/core/src/otel-egress.ts:323-327`); the `/v1/traces` rule (`packages/core/src/otel-egress.ts:385-388`); per-trace sampling (`packages/core/src/otel-egress.ts:401-410`); the runtime's default sink (`packages/core/src/runtime.ts:2382-2384`) and the composite it builds (`packages/core/src/default-trace-sink.ts:271-309`).
+The variables and their defaults (`packages/core/src/otel-egress.ts:1095-1138`, `packages/core/src/otel-egress.ts:323-327`); the `/v1/traces` rule (`packages/core/src/otel-egress.ts:385-388`); per-trace sampling (`packages/core/src/otel-egress.ts:401-410`); the runtime's default sink (`packages/core/src/runtime.ts:2392-2394`) and the composite it builds (`packages/core/src/default-trace-sink.ts:271-309`).
 
 </details>
 

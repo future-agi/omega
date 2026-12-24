@@ -776,7 +776,7 @@ OMEGA_DOCS_LIVE=1 OMEGA_VERTEX_CREDS=<key file> \
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime-tool-forge.ts:1102-1245`, `packages/core/src/forge-tool.ts:120-157`, `packages/core/src/forged-tool-persistence.ts:266-283`, `packages/core/src/runtime.ts:2045-2054`. A failing call (`packages/core/src/forged-call-outcome.ts:1-112`), and a name in use (`packages/core/src/forge-name-guard.ts:44-62`). The two errors and the reason (`packages/core/src/forge-failure.ts:39-165`); the writer throws (`packages/core/src/iterative-codegen-from-provider.ts:138-152`, `packages/core/src/iterative-codegen-from-provider.ts:250-260`), and the loop fails the forge (`packages/core/src/tool-forge-loop.ts:455-479`); a failed repair's reason (`packages/core/src/runtime-tool-forge.ts:1339-1368`, `packages/core/src/forge-tool.ts:202-227`).
+`packages/core/src/runtime-tool-forge.ts:1102-1245`, `packages/core/src/forge-tool.ts:120-157`, `packages/core/src/forged-tool-persistence.ts:266-283`, `packages/core/src/runtime.ts:2049-2058`. A failing call (`packages/core/src/forged-call-outcome.ts:1-112`), and a name in use (`packages/core/src/forge-name-guard.ts:44-62`). The two errors and the reason (`packages/core/src/forge-failure.ts:39-165`); the writer throws (`packages/core/src/iterative-codegen-from-provider.ts:138-152`, `packages/core/src/iterative-codegen-from-provider.ts:250-260`), and the loop fails the forge (`packages/core/src/tool-forge-loop.ts:455-479`); a failed repair's reason (`packages/core/src/runtime-tool-forge.ts:1339-1368`, `packages/core/src/forge-tool.ts:202-227`).
 
 </details>
 

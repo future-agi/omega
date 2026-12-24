@@ -97,7 +97,7 @@ Each row links the Omega page that documents the feature, and the AI SDK page it
 
 <details><summary>Source</summary>
 
-A model request carries the conversation, the tools offered in that turn, the tool choice (`auto`, `none` or `required`) and the run's abort signal (`packages/core/src/types.ts:363-468`). The registry keeps each provider under its `id` (`packages/core/src/models.ts:315-323`). A speech provider has `transcribe` and `synthesize` (`packages/core/src/speech.ts:127-146`).
+A model request carries the conversation, the tools offered in that turn, the tool choice (`auto`, `none` or `required`) and the run's abort signal (`packages/core/src/types.ts:363-468`). The registry keeps each provider under its `id` (`packages/core/src/models.ts:316-324`). A speech provider has `transcribe` and `synthesize` (`packages/core/src/speech.ts:127-146`).
 
 </details>
 

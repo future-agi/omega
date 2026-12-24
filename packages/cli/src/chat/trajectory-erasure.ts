@@ -3,6 +3,7 @@
  * the text of its turns. A user's rows are in a file of their own or, with `--memory-store` or a configured store path, in one
  * file several users share, and then only the rows that name the user go.
  */
+import type { DurableRunRecord, DurableRunStore } from "@omega/core";
 import {
   appendFileSync,
   closeSync,
@@ -17,6 +18,16 @@ import path from "node:path";
 import { writeFileAtomicSync } from "@omega/core";
 import { ownField } from "../own-fields.js";
 import { loadChatConfig } from "./config.js";
+import { storableSessionName } from "./session-name.js";
+import {
+  deletedTurnRecordsFile,
+  noteTurnsLeft,
+  sessionsWithTurnsLeft,
+  type RowSession,
+} from "./deleted-turn-records.js";
+import { CHAT_SESSION_USER_METADATA_KEY, sessionUserMatches } from "./chat-user-id.js";
+import { listLiveSessions } from "./live-sessions.js";
+import { projectKeyOfRef, sessionIsOfProject } from "./session-project.js";
 import {
   defaultTrajectDbStorePath,
   earlierTrajectoryUserId,
@@ -52,7 +63,8 @@ export class TrajectoryFileError extends Error {
 }
 
 interface TrajectoryPlaces {
-  readonly memoryStorePath: string;
+  /** The memory store, or each store of the erase. */
+  readonly memoryStorePath: string | readonly string[];
   readonly workspaceRoot: string;
   readonly env: NodeJS.ProcessEnv;
 }
@@ -67,7 +79,9 @@ function sharedFiles({ memoryStorePath, workspaceRoot, env }: TrajectoryPlaces):
   }
   return [
     defaultTrajectDbStorePath(env),
-    path.join(path.dirname(path.resolve(memoryStorePath)), "trajectories.jsonl"),
+    ...[memoryStorePath]
+      .flat()
+      .map((store) => path.join(path.dirname(path.resolve(store)), "trajectories.jsonl")),
     ...(configured !== undefined ? [configured] : []),
   ];
 }
@@ -150,20 +164,30 @@ export function findUserTrajectories(userId: string, places: TrajectoryPlaces): 
  * and from the default files, which a chat with another store path may have copied rows from. These files hold the rows of every
  * project, and a session id is unique neither across projects nor across users, so only rows of the same project folder and the
  * same user (or of no user) go. A row whose session, user or folder name is masked or cut may be another session's: it stays
- * and is counted in `unclear`.
+ * and is counted in `unclear`. A row that names the session and another folder stays too, and is counted in `elsewhere`: it is another
+ * project's, or this one's from before its folder was moved. `stays` gets the name of each session that has, or may have, such rows.
  */
 export function eraseSessionTrajectories(
-  sessionIds: readonly string[],
+  sessions: readonly RowSession[],
   options: {
     readonly file: string;
     readonly workspaceRoot: string;
     readonly userId: string | undefined;
     readonly env: NodeJS.ProcessEnv;
+    readonly stays?: (name: string) => void;
+    /** The project of the deleted sessions: rows that name another one stay, and are not counted. */
+    readonly projectId?: string;
+    /** Whether another session can have rows of this name in this folder too: those that name no project stay, and are counted in `unclear`. */
+    readonly isShared?: (name: string) => boolean;
   },
-): { readonly erased: number; readonly unclear: number } {
-  const { file, workspaceRoot, userId, env } = options,
-    ids = new Set<unknown>(sessionIds.filter((id) => trajectorySessionId(id) === id)),
-    stored = new Set<unknown>(sessionIds.map(trajectorySessionId)),
+): { readonly erased: number; readonly unclear: number; readonly elsewhere?: number } {
+  const { file, workspaceRoot, userId, env, stays, projectId } = options,
+    ids = new Set<unknown>(sessions.filter(({ own }) => own).map(({ name }) => name)),
+    stored = new Set<unknown>(sessions.map(({ name }) => name)),
+    shared = new Set<unknown>(
+      sessions.map(({ name }) => name).filter((name) => options.isShared?.(name) === true),
+    ),
+    renamed = sessions.map(({ name }) => name).filter((name) => STANDS_FOR_MASKED.test(name)),
     workspace = trajectoryWorkspace(workspaceRoot),
     clearFolder = storedFolderIsClear(workspaceRoot, env),
     own = userId === undefined ? undefined : trajectoryUserId(userId),
@@ -177,16 +201,52 @@ export function eraseSessionTrajectories(
   const goes: RowRule = (row) =>
     clearFolder &&
     ids.has(row("sessionId")) &&
+    (rowProject(row, projectId) === "this" ||
+      (rowProject(row, projectId) === "unsaid" && !shared.has(row("sessionId")))) &&
     row("workspace") === workspace &&
     row("userId") === own;
+  /**
+   * The deleted sessions a row may be of. An earlier release stored a name that looks like a key masked, in the session, in the
+   * row or in the session alone.
+   */
+  const namesOf = (name: unknown): readonly string[] => [
+    ...(typeof name === "string" && stored.has(name) ? [name] : []),
+    ...(typeof name === "string" && renamed.length > 0 && isMaskedName(name) ? renamed : []),
+  ];
   const mayBeOurs: RowRule = (row) =>
-    stored.has(row("sessionId")) &&
+    namesOf(row("sessionId")).length > 0 &&
+    rowProject(row, projectId) !== "other" &&
     row("workspace") === workspace &&
     (row("userId") === own || row("userId") === earlier);
   const sum = (work: (item: string) => number): number =>
     distinct(files).reduce((total, item) => total + work(item), 0);
   const erased = sum((item) => eraseRows(item, goes));
-  return { erased, unclear: sum((item) => countRows(item, mayBeOurs)) };
+  const ofAnotherFolder: RowRule = (row) =>
+    ids.has(row("sessionId")) && row("workspace") !== workspace && row("userId") === own;
+  const noted =
+    (rule: RowRule): RowRule =>
+    (row) => {
+      if (!rule(row)) return false;
+      for (const name of namesOf(row("sessionId"))) stays?.(name);
+      return true;
+    };
+  const unclear = sum((item) => countRows(item, noted(mayBeOurs))),
+    elsewhere = sum((item) => countRows(item, noted(ofAnotherFolder)));
+  return { erased, unclear, ...(elsewhere > 0 ? { elsewhere } : {}) };
+}
+
+/** Whether the session store keeps `name` masked, or did. */
+function isMaskedName(name: string): boolean {
+  return name.includes("[redacted") || storableSessionName(name) !== name;
+}
+
+/** What a session whose name looks like a key goes by: the hash of the name, or the id of a record that was saved with it masked. */
+const STANDS_FOR_MASKED = /^(?:session-[0-9a-f]{32}$|durable_run_)/u;
+
+/** A session by the name its rows have: masked when it looks like a key, cut when it is very long. */
+export function rowSession(sessionId: string): RowSession {
+  const name = trajectorySessionId(sessionId);
+  return { name, own: name === sessionId };
 }
 
 /**
@@ -222,33 +282,147 @@ function realFolder(folder: string): string {
 export interface TurnRecordErasure {
   readonly turnRecordsErased: number;
   readonly turnRecordsUnclear?: number;
+  /** Rows that name a deleted session and another folder. */
+  readonly turnRecordsElsewhere?: number;
+  /** Rows an earlier delete left that name a session another running chat has open now. */
+  readonly turnRecordsOpen?: number;
   readonly turnRecordsKept?: string;
 }
 
-/** {@link eraseSessionTrajectories} for `/delete`, which empties the transcript also when a file of the records cannot be read or changed. */
+/**
+ * The names of the sessions of `userId` that other projects have saved, and of the chats other processes have open in this folder.
+ * Two projects of one folder can each have a session of the same name, and a row of an earlier release names no project. An open chat may have no saved
+ * record yet, and the list of open chats names no project and no user. Undefined when the saved sessions cannot be read. A saved
+ * session that is gone is not known here: deleted, pruned, or damaged, which the store moves to a `.corrupt-` file and does not
+ * list. Its rows go with those of a deleted session of the same name. Of a chat with a `--session-store` of its own, and of one
+ * started with `-p` or `--json`, which is not in the list of open chats, only a record in this store is known.
+ */
+export async function otherSessionNames(options: {
+  readonly store: Pick<DurableRunStore, "list">;
+  readonly projectId: string;
+  readonly userId: string | undefined;
+  readonly workspaceRoot: string;
+  readonly env: NodeJS.ProcessEnv;
+}): Promise<ReadonlySet<string> | undefined> {
+  const { store, projectId, userId, env } = options,
+    folder = realFolder(options.workspaceRoot);
+  const textOf = (record: DurableRunRecord, key: string): string | undefined => {
+    const value = ownField(record.metadata ?? {}, key);
+    return typeof value === "string" ? value : undefined;
+  };
+  // The store masks a user name that looks like a key: such a session can be of any user.
+  const mayBeOfUser = (name: string | undefined): boolean =>
+    sessionUserMatches(name, userId) || name?.includes("[redacted") === true;
+  try {
+    const saved = (await store.list()).filter(
+      (record) =>
+        !sessionIsOfProject(record, projectId) &&
+        mayBeOfUser(textOf(record, CHAT_SESSION_USER_METADATA_KEY)),
+    );
+    return new Set([
+      ...saved.flatMap((record) => textOf(record, "chatSessionId") ?? []),
+      ...listLiveSessions({ env, prune: false })
+        .filter((open) => open.pid !== process.pid && realFolder(open.workspace) === folder)
+        .map((open) => open.sessionId),
+    ]);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * {@link eraseSessionTrajectories} for `/delete`, which empties the transcript also when a file of the records cannot be read or
+ * changed. The sessions that keep records are noted, and with `all` those an earlier delete noted are looked for again. One that
+ * is in `openSessions` is not: a chat that is open under the name has rows of its own by now. Its rows are counted and its note stays.
+ */
 export function eraseTurnRecords(
   sessionIds: readonly string[],
   options: {
     readonly file: string;
     readonly workspaceRoot: string;
     readonly userId: string | undefined;
+    readonly projectId: string;
     readonly env: NodeJS.ProcessEnv;
+    readonly all?: boolean;
+    /** The sessions other running chats have open. */
+    readonly openSessions?: ReadonlySet<string>;
+    /** {@link otherSessionNames}: the rows of a session whose name is among them can be of either, so they stay, counted as unclear. */
+    readonly otherSessions: ReadonlySet<string> | undefined;
   },
 ): TurnRecordErasure {
+  const { workspaceRoot, userId, env } = options,
+    notes = deletedTurnRecordsFile(workspaceRoot, env),
+    user = userId === undefined ? undefined : trajectoryUserId(userId),
+    owner = { userId: user, projectId: options.projectId },
+    deleted = sessionIds.map(rowSession),
+    noted = options.all === true ? sessionsWithTurnsLeft(notes, owner) : [],
+    openNames = new Set([...(options.openSessions ?? [])].map((id) => rowSession(id).name)),
+    isOpen = ({ name }: RowSession): boolean =>
+      openNames.has(name) && !deleted.some((session) => session.name === name),
+    sessions = [...deleted, ...noted.filter((session) => !isOpen(session))],
+    otherNames =
+      options.otherSessions && new Set([...options.otherSessions].map((id) => rowSession(id).name)),
+    isShared = (name: string): boolean => otherNames === undefined || otherNames.has(name),
+    left = new Set<string>();
   try {
-    const { erased, unclear } = eraseSessionTrajectories(sessionIds, options);
+    const {
+      erased,
+      unclear,
+      elsewhere = 0,
+    } = eraseSessionTrajectories(sessions, {
+      ...options,
+      stays: (name) => left.add(name),
+      isShared,
+    });
+    noteTurnsLeft(notes, owner, sessions, left);
+    const open = countRowsOf(noted.filter(isOpen), user, [
+      options.file,
+      defaultTrajectDbStorePath(env),
+      ...(user !== undefined ? [defaultTrajectDbStorePath(env, user)] : []),
+    ]);
     return {
       turnRecordsErased: erased,
       ...(unclear > 0 ? { turnRecordsUnclear: unclear } : {}),
+      ...(elsewhere > 0 ? { turnRecordsElsewhere: elsewhere } : {}),
+      ...(open > 0 ? { turnRecordsOpen: open } : {}),
     };
   } catch (error) {
     if (!(error instanceof TrajectoryFileError)) throw error;
+    noteTurnsLeft(notes, owner, sessions, new Set(sessions.map(({ name }) => name)));
     return { turnRecordsErased: 0, turnRecordsKept: error.code };
   }
 }
 
+/** How many rows of `files` name one of `sessions` and the user, in any folder. */
+function countRowsOf(
+  sessions: readonly RowSession[],
+  user: string | undefined,
+  files: readonly string[],
+): number {
+  if (sessions.length === 0) return 0;
+  const names = new Set<unknown>(sessions.map(({ name }) => name));
+  return distinct(files).reduce(
+    (sum, file) =>
+      sum + countRows(file, (row) => names.has(row("sessionId")) && row("userId") === user),
+    0,
+  );
+}
+
 /** Whether a row goes, by its fields; a line that is no JSON object has none. */
-type RowRule = (row: (key: "sessionId" | "userId" | "workspace") => unknown) => boolean;
+type Row = (key: "sessionId" | "userId" | "workspace" | "projectKey") => unknown;
+type RowRule = (row: Row) => boolean;
+
+/**
+ * Whose a row is, by the hash of the project it names. `project` is the id of a project, or what names it in a saved session
+ * (`sessionProjectRef`). "unsaid" for a row of a release that did not write the hash, and when `project` is not known. Folders of
+ * the same name share a project id, so the folder, the session and the user of the row have to be compared too.
+ */
+export function rowProject(row: Row, project: string | undefined): "this" | "other" | "unsaid" {
+  const key = row("projectKey");
+  if (project === undefined || typeof key !== "string" || !/^project-key:[0-9a-f]{64}$/u.test(key))
+    return "unsaid";
+  return key === projectKeyOfRef(project) ? "this" : "other";
+}
 
 /** The files themselves, each once. A chat writes through a symbolic link, so an erase must reach the file behind it. */
 function distinct(files: readonly string[]): string[] {
@@ -273,9 +447,7 @@ function lineGoes(line: string, goes: RowRule): boolean {
   return (
     row !== null &&
     typeof row === "object" &&
-    goes((key) =>
-      ownField(row as { sessionId?: unknown; userId?: unknown; workspace?: unknown }, key),
-    )
+    goes((key) => ownField(row as Partial<Record<Parameters<Row>[0], unknown>>, key))
   );
 }
 

@@ -1855,7 +1855,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
     discloseRoutePolicies();
     const answer = withOutputTruncationNotice(renderContent(output.content), output);
     if (livingLearningEnabled && valueAfter(args, "--memory-store") !== undefined) {
-      const { deriveClosedLoopOutcome, recordClosedLoopActionEpisode } = await import("./living-memory-hook.js");
+      const { deriveClosedLoopOutcome, flushLivingReconciliations, recordClosedLoopActionEpisode } = await import("./living-memory-hook.js");
       await recordClosedLoopActionEpisode({
         memory: runMemory,
         tenant: livingTenant,
@@ -1867,6 +1867,8 @@ async function runSpec(rawArgs: string[]): Promise<void> {
         traceEvents: trace.events,
         toolResults: output.toolResults
       });
+      // One run, so nothing batches after it: reconcile its recovered episode before the process exits.
+      await flushLivingReconciliations(runMemory);
     }
     if (events !== undefined) {
       events.turn(output.usage, output.usage?.costUsd);
@@ -10496,6 +10498,7 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega chat --worktree <name>   start the chat in a git worktree of this repo (made on first use, reopened after)
   omega chat send --session <id> [--json] "<prompt>"   submit a prompt to a running local TUI session
   omega sessions import --from claude-code|codex [--all] [--dry-run] [--home <dir>] [--workspace <dir>] [--json]
+  omega sessions rm <session-id> --confirm [--user <id>] [--workspace <dir>] [--json]
   omega sessions --live [--json]   list the chat sessions running on this machine (state, cost, pending approvals)
   omega sessions inspect <session-id> [--workspace <dir>] [--json]
   omega sessions message <session-id> --text <message> [--workspace <dir>] [--json]

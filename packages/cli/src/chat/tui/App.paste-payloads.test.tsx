@@ -47,6 +47,7 @@ async function open(props: Partial<Parameters<typeof ChatApp>[0]> = {}) {
   const controller: ChatTuiController = {
     start(next) {
       handlers = next;
+      next.onSessionId?.("session", "rec-session");
       next.onStatus({ statusLabel: "ready", busy: false });
     },
     submit(text) {
@@ -217,7 +218,7 @@ describe("a line sends the pastes that were put into it", () => {
       ],
     };
     const chat = await open({
-      composerDraftStore: memoryComposerDraftStore(new Map([["session", saved]])),
+      composerDraftStore: memoryComposerDraftStore(new Map([["rec-session", saved]])),
     });
     await pause(900);
     await chat.press("\r");

@@ -895,7 +895,7 @@ export async function main(provider: ModelProvider, persistDir: string) {
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:241-319`, `packages/agent-harness/src/agent/profiles.ts:369-497`. The ids: `packages/agent-harness/src/agent/governance.ts:59-74`, `packages/agent-harness/src/cli.ts:258-274`. Turns and the completion text: `packages/agent-harness/src/agent/create-harness-agent.ts:438`, `packages/agent-harness/src/agent/create-harness-agent.ts:943-981`, `packages/agent-harness/src/agent/runtime-composition.ts:137-138`. Read-only concurrency: `packages/core/src/runtime.ts:1904-1915`. Memory: `packages/agent-harness/src/agent/create-harness-agent.ts:245-246`, `packages/core/src/unified-mind.ts:136-158`. The fingerprint: `packages/agent-harness/src/agent/runtime-composition.ts:120-127`, `packages/agent-harness/src/agent/runtime-composition.ts:188-221`.
+`packages/agent-harness/src/agent/profiles.ts:241-319`, `packages/agent-harness/src/agent/profiles.ts:369-497`. The ids: `packages/agent-harness/src/agent/governance.ts:59-74`, `packages/agent-harness/src/cli.ts:258-274`. Turns and the completion text: `packages/agent-harness/src/agent/create-harness-agent.ts:438`, `packages/agent-harness/src/agent/create-harness-agent.ts:943-981`, `packages/agent-harness/src/agent/runtime-composition.ts:137-138`. Read-only concurrency: `packages/core/src/runtime.ts:1908-1919`. Memory: `packages/agent-harness/src/agent/create-harness-agent.ts:245-246`, `packages/core/src/unified-mind.ts:136-158`. The fingerprint: `packages/agent-harness/src/agent/runtime-composition.ts:120-127`, `packages/agent-harness/src/agent/runtime-composition.ts:188-221`.
 
 </details>
 
@@ -1259,7 +1259,7 @@ The two values `organs.adversarialVerify` takes when it is on. `isolationUnavail
 
 <details><summary>Source</summary>
 
-The settings: `packages/agent-harness/src/agent/profiles.ts:18-122`. How each is wired: `packages/agent-harness/src/agent/organs.ts:139-302`. The skeptic's `eligibility` and `compactVerdict`: `packages/agent-harness/src/agent/profiles.ts:740-771`, `packages/agent-harness/src/agent/organs.ts:318-434`; a skipped answer's `abstained` receipt: `packages/core/src/runtime.ts:3677-3685`.
+The settings: `packages/agent-harness/src/agent/profiles.ts:18-122`. How each is wired: `packages/agent-harness/src/agent/organs.ts:139-302`. The skeptic's `eligibility` and `compactVerdict`: `packages/agent-harness/src/agent/profiles.ts:740-771`, `packages/agent-harness/src/agent/organs.ts:318-434`; a skipped answer's `abstained` receipt: `packages/core/src/runtime.ts:3708-3716`.
 
 </details>
 

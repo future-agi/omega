@@ -47,7 +47,7 @@ For automatic tracing, see [Automatic trace export policy](../../production/obse
 
 <details><summary>Source</summary>
 
-The runtime attaches the Future AGI sink beside its own sink (`packages/core/src/runtime.ts:2385`); the decision to attach and the process-wide sink (`packages/core/src/futureagi-tracing.ts:303-333`); the configuration read from the environment (`packages/core/src/futureagi-tracing.ts:68-94`); the URL, headers, retry and deadline (`packages/core/src/futureagi-tracing.ts:146`, `packages/core/src/futureagi-tracing.ts:183-216`); the resource attributes (`packages/core/src/futureagi-spans.ts:116-149`).
+The runtime attaches the Future AGI sink beside its own sink (`packages/core/src/runtime.ts:2395`); the decision to attach and the process-wide sink (`packages/core/src/futureagi-tracing.ts:303-333`); the configuration read from the environment (`packages/core/src/futureagi-tracing.ts:68-94`); the URL, headers, retry and deadline (`packages/core/src/futureagi-tracing.ts:146`, `packages/core/src/futureagi-tracing.ts:183-216`); the resource attributes (`packages/core/src/futureagi-spans.ts:116-149`).
 
 </details>
 

@@ -29,7 +29,7 @@ The memory recall rows apply to an agent with no `memory.retrieval` policy. Join
 - `packages/core/src/connectors.ts:1150`
 - `packages/agent-server/src/serve/agent-server.ts:323`
 - `packages/studio-adapter-bridge/src/events.ts:367`
-- `packages/core/src/runtime.ts:2742-2744`
+- `packages/core/src/runtime.ts:2773-2775`
 - `packages/core/src/contexts.ts:167`
 - `packages/memory/src/ingest/pipeline.ts:390`
 - `packages/core/src/contexts.ts:171`
@@ -397,7 +397,7 @@ What changes for a bot you run:
 
 <details><summary>Source</summary>
 
-The session id of each conversation: `packages/cli/src/gateway/gateway-sessions.ts:29-39`, and the turns run one at a time, with the slash refusal first: `packages/cli/src/gateway/gateway-sessions.ts:203-247`. Each sender's session, stores and project: `packages/cli/src/gateway/gateway-command.ts:113-141`. The flags each user's runner gets: `packages/cli/src/gateway/gateway-turn-policy.ts:59-82`. The project id, the directory and the refusal text: `packages/cli/src/gateway/gateway-turn-policy.ts:91-107` and `packages/cli/src/gateway/gateway-turn-policy.ts:146-148`. `<project>`: `packages/cli/src/chat/agent-runtime.ts:999-1014`. The refusals of `--allow-all` and `--session`: `packages/cli/src/gateway/gateway-command.ts:50-60`. Every allowed id is admitted: `packages/cli/src/gateway/gateway-config.ts:38`. The serve channel's thread key: `packages/agent-server/src/serve/mounts/channels-telegram.ts:642-645`.
+The session id of each conversation: `packages/cli/src/gateway/gateway-sessions.ts:29-39`, and the turns run one at a time, with the slash refusal first: `packages/cli/src/gateway/gateway-sessions.ts:203-247`. Each sender's session, stores and project: `packages/cli/src/gateway/gateway-command.ts:113-141`. The flags each user's runner gets: `packages/cli/src/gateway/gateway-turn-policy.ts:59-82`. The project id, the directory and the refusal text: `packages/cli/src/gateway/gateway-turn-policy.ts:91-107` and `packages/cli/src/gateway/gateway-turn-policy.ts:146-148`. `<project>`: `packages/cli/src/chat/agent-runtime.ts:1003-1018`. The refusals of `--allow-all` and `--session`: `packages/cli/src/gateway/gateway-command.ts:50-60`. Every allowed id is admitted: `packages/cli/src/gateway/gateway-config.ts:38`. The serve channel's thread key: `packages/agent-server/src/serve/mounts/channels-telegram.ts:642-645`.
 
 </details>
 
@@ -1261,7 +1261,7 @@ export OMEGA_FI_TRACING=off
 
 <details><summary>Source</summary>
 
-The runtime attaches the sink when the configuration allows it: `packages/core/src/runtime.ts:2385` and `packages/core/src/futureagi-tracing.ts:68-83`.
+The runtime attaches the sink when the configuration allows it: `packages/core/src/runtime.ts:2395` and `packages/core/src/futureagi-tracing.ts:68-83`.
 
 </details>
 
@@ -1291,7 +1291,7 @@ The runtime attaches the sink when the configuration allows it: `packages/core/s
 
 <details><summary>Source</summary>
 
-The trace bound: `packages/core/src/default-trace-sink.ts:57` and `packages/core/src/default-trace-sink.ts:271-309`. The split: `packages/memory/src/lexical/tokenize.ts:24-42`. The gateway sessions: `packages/cli/src/gateway/gateway-turn-policy.ts:24-41` and `packages/cli/src/gateway/gateway-sessions.ts:29-39`. The failed-turn reply: `packages/cli/src/gateway/gateway-turn-policy.ts:156-163`. The coverage check: `packages/memory/src/temporal/envelope.ts:86-87`. Handoff targets are resolved only under `requireResolvedHandoffs`: `packages/core/src/runtime.ts:1866-1873`. Stored tools under a forge sandbox: `packages/core/src/agent-toolkit-forge.ts:165-180` and `packages/core/src/agent-toolkit-forge.ts:206-258`. The audio parts: `packages/core/src/speech-audio-parts.ts:74-157`, read with the default at `packages/core/src/runtime.ts:2418`.
+The trace bound: `packages/core/src/default-trace-sink.ts:57` and `packages/core/src/default-trace-sink.ts:271-309`. The split: `packages/memory/src/lexical/tokenize.ts:24-42`. The gateway sessions: `packages/cli/src/gateway/gateway-turn-policy.ts:24-41` and `packages/cli/src/gateway/gateway-sessions.ts:29-39`. The failed-turn reply: `packages/cli/src/gateway/gateway-turn-policy.ts:156-163`. The coverage check: `packages/memory/src/temporal/envelope.ts:86-87`. Handoff targets are resolved only under `requireResolvedHandoffs`: `packages/core/src/runtime.ts:1870-1877`. Stored tools under a forge sandbox: `packages/core/src/agent-toolkit-forge.ts:165-180` and `packages/core/src/agent-toolkit-forge.ts:206-258`. The audio parts: `packages/core/src/speech-audio-parts.ts:74-157`, read with the default at `packages/core/src/runtime.ts:2428`.
 
 </details>
 
@@ -1334,7 +1334,7 @@ Tool input is checked against the same bounds: `createOmega` and `runAgent` turn
 
 <details><summary>Source</summary>
 
-The tool input check and its message: `packages/core/src/tools.ts:631-665`. The bounds on numbers: `packages/core/src/tool-contract.ts:400-407`. `createOmega` turns the check on for a list of tools unless `validateToolInput` is `false`: `packages/core/src/framework.ts:5515-5527`.
+The tool input check and its message: `packages/core/src/tools.ts:638-672`. The bounds on numbers: `packages/core/src/tool-contract.ts:400-407`. `createOmega` turns the check on for a list of tools unless `validateToolInput` is `false`: `packages/core/src/framework.ts:5515-5527`.
 
 </details>
 
@@ -1366,7 +1366,7 @@ A tool made with `tool()` does not throw here: with no `inputSchema` it gets a s
 
 <details><summary>Source</summary>
 
-The check: `packages/core/src/tools.ts:523-545`. `createOmega` registers each tool it is given: `packages/core/src/framework.ts:5515-5527`. `tool()` fills in an empty object schema that allows no other properties: `packages/core/src/framework.ts:3416-3422` and `packages/core/src/framework.ts:5352-5358`.
+The check: `packages/core/src/tools.ts:530-552`. `createOmega` registers each tool it is given: `packages/core/src/framework.ts:5515-5527`. `tool()` fills in an empty object schema that allows no other properties: `packages/core/src/framework.ts:3416-3422` and `packages/core/src/framework.ts:5352-5358`.
 
 </details>
 

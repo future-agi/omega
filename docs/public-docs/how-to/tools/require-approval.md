@@ -194,7 +194,7 @@ A decision with `response` or `result` answers the call, and the tool does not r
 
 <details><summary>Source</summary>
 
-The threshold defaults to `"high"` (`packages/core/src/runtime.ts:2460`), and a tool with a risk and no policy is gated at or above it (`packages/core/src/runtime.ts:11822-11826`).
+The threshold defaults to `"high"` (`packages/core/src/runtime.ts:2491`), and a tool with a risk and no policy is gated at or above it (`packages/core/src/runtime.ts:11877-11881`).
 
 </details>
 

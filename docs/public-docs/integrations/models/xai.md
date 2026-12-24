@@ -99,7 +99,7 @@ stand-in saw: POST /v1/chat/completions, model grok-4.3, the key as a bearer tok
 
 <details><summary>Source</summary>
 
-The key is read when the provider is built, and no header is sent without one: `packages/core/src/models.ts:7225-7226`, `packages/core/src/models.ts:1261-1266`. `runAgent` builds the provider: `packages/core/src/framework.ts:2989-2995`. The smoke command's Chat Completions provider and exit code: `packages/cli/src/model-command.ts:977-1003`, `packages/cli/src/model-smoke-exit-code.ts:18-40`.
+The key is read when the provider is built, and no header is sent without one: `packages/core/src/models.ts:7242-7243`, `packages/core/src/models.ts:1262-1267`. `runAgent` builds the provider: `packages/core/src/framework.ts:2989-2995`. The smoke command's Chat Completions provider and exit code: `packages/cli/src/model-command.ts:977-1003`, `packages/cli/src/model-smoke-exit-code.ts:18-40`.
 
 </details>
 
@@ -225,7 +225,7 @@ XAI_API_KEY=<your key> node --import tsx --test examples/docs/integrations/model
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7297-7311`, `packages/core/src/models.ts:1632-1633`, `packages/core/src/models.ts:7247-7263`.
+`packages/core/src/models.ts:7314-7328`, `packages/core/src/models.ts:1649-1650`, `packages/core/src/models.ts:7264-7280`.
 
 </details>
 

@@ -4,7 +4,7 @@ import {
   type AgentSpec
 } from "@omega/core";
 import { createSessionsSlashCommand } from "./sessions-surface.js";
-import { persistSessionTitle, resolveSessionRecord } from "./session-controls.js";
+import { listChatSessionSummaries, persistSessionTitle, resolveSessionRecord } from "./session-controls.js";
 import { createDefaultChatOperatorState } from "./operator-state.js";
 import { createTerminalPreferenceSlashCommands } from "./terminal-preferences-surface.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
@@ -213,6 +213,58 @@ describe("sessions surface", () => {
     await fullCommand.run("/sessions --all", undefined as never);
     expect(full.text()).not.toContain("showing 20 of 25");
     expect((full.text().match(/sess-\d{2}/g) ?? []).length).toBe(25);
+  });
+
+  it.each(["records", "summaries"])("previews /sessions prune, and applies it with confirm, without touching the current session, with the list read as %s", async (list) => {
+    const store = new InMemoryDurableRunStore();
+    const summaries = list === "summaries" ? { listSessionSummaries: () => listChatSessionSummaries(store, "project-a", "current-session") } : {};
+    await seedSession(store, "current-session", "project-a", 1);
+    await seedSession(store, "older-session", "project-a", 1);
+    const removed: string[] = [];
+    const maintenanceStore = store as InMemoryDurableRunStore & {
+      removeSessionRecords(ids: readonly string[]): Promise<number>;
+    };
+    maintenanceStore.removeSessionRecords = async (ids) => {
+      removed.push(...ids);
+      return ids.length;
+    };
+    const env = { OMEGA_CHAT_SESSION_MAX_BYTES: "1" };
+    const previewOut = capture();
+    const preview = createSessionsSlashCommand({
+      io: { stdout: previewOut.stdout },
+      json: false,
+      projectId: "project-a",
+      sessionId: "current-session",
+      listSessions: () => store.list(),
+      ...summaries,
+      sessionStore: maintenanceStore,
+      env
+    });
+
+    await preview.run("/sessions prune", undefined as never);
+    await preview.run("/sessions prune confirm --dry-run", undefined as never);
+
+    expect(previewOut.text()).toContain("Session retention preview: 1 candidate");
+    expect(previewOut.text()).toContain("Nothing changed. Run /sessions prune confirm to remove it.");
+    expect(previewOut.text()).toContain("protected (open, titled or pinned)");
+    expect(removed).toEqual([]);
+
+    const appliedOut = capture();
+    const applied = createSessionsSlashCommand({
+      io: { stdout: appliedOut.stdout },
+      json: false,
+      projectId: "project-a",
+      sessionId: "current-session",
+      listSessions: () => store.list(),
+      ...summaries,
+      sessionStore: maintenanceStore,
+      env
+    });
+    await applied.run("/sessions prune confirm", undefined as never);
+
+    expect(appliedOut.text()).toContain("Removed 1 session record");
+    expect(removed).toEqual([expect.any(String)]);
+    expect(removed).not.toContain("current-session");
   });
 
   it("shows a /title set in a previous process (QA #9 acceptance: set -> new process -> /sessions)", async () => {

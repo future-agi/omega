@@ -9,7 +9,7 @@
  * store, and the module survives the W2-10 store-v2 migration under the same metadata contract.
  */
 import { withBuiltInToolIdentity, type DurableRunRecord, type JsonObject, type JsonValue, type Message, type ToolDefinition } from "@omega/core";
-import { restoreSessionTitle, restoreTranscript } from "./session-controls.js"; import { CHAT_SESSION_USER_METADATA_KEY, sessionUserMatches } from "./chat-user-id.js";
+import { restoreSessionTitle, restoreTranscript } from "./session-controls.js"; import { sessionMayBeOfProject } from "./session-project.js"; import { CHAT_SESSION_USER_METADATA_KEY, sessionUserMatches } from "./chat-user-id.js";
 import { CHAT_WORKFLOW_TURN_RECEIPT_PROTOCOL } from "./workflow-turn-receipt.js";
 import { readableCompactSummary } from "./auto-compaction.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
@@ -104,7 +104,7 @@ export function searchChatSessions(
       if (metadataString(record, CHAT_SESSION_METADATA_KEY) === undefined) {
         return false;
       }
-      return (options.projectId === undefined || metadataString(record, "projectId") === options.projectId) &&
+      return (options.projectId === undefined || sessionMayBeOfProject(record, options.projectId)) &&
         sessionUserMatches(metadataString(record, CHAT_SESSION_USER_METADATA_KEY), options.userId);
     })
     .slice()
@@ -472,7 +472,7 @@ export function recentChatSessions(records: readonly DurableRunRecord[], options
     .filter((record) => {
       const sessionId = metadataString(record, CHAT_SESSION_METADATA_KEY);
       if (sessionId === undefined || (options.currentSessionId !== undefined && sessionId === options.currentSessionId)) return false;
-      return (options.projectId === undefined || metadataString(record, "projectId") === options.projectId) &&
+      return (options.projectId === undefined || sessionMayBeOfProject(record, options.projectId)) &&
         sessionUserMatches(metadataString(record, CHAT_SESSION_USER_METADATA_KEY), options.userId);
     })
     .slice()

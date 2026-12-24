@@ -163,7 +163,7 @@ The sandbox is not the approval gate. [Approvals](approvals-and-hitl.md) decide 
 
 <details><summary>Source</summary>
 
-`OmegaRuntime` builds the sandbox with `sandboxFactory`, or with `createSandbox(agent.sandbox)` when there is none (`packages/core/src/runtime.ts:2397-2401`, `packages/core/src/runtime.ts:1746-1750`). A tool's thrown error becomes a failed result (`packages/core/src/types.ts:2150-2154`).
+`OmegaRuntime` builds the sandbox with `sandboxFactory`, or with `createSandbox(agent.sandbox)` when there is none (`packages/core/src/runtime.ts:2407-2411`, `packages/core/src/runtime.ts:1746-1750`). A tool's thrown error becomes a failed result (`packages/core/src/types.ts:2150-2154`).
 
 </details>
 

@@ -3675,10 +3675,13 @@ class OmegaRuntime {
     readonly toolConcurrency: number;
     readonly toolForge: EmbodiedToolLoop | undefined;
     readonly toolForgeEngine: RuntimeToolForge | undefined;
+    readonly toolMaxTimeoutMs: number | undefined;
+    readonly toolMaxTimeoutMsByTool: Readonly<Record<string, number>>;
     readonly toolMediaBudget: ToolMediaAdmissionLimits;
     readonly tools: ToolRegistry;
     readonly toolSkill: RuntimeToolSkill | undefined;
     readonly toolTimeoutMs: number | undefined;
+    readonly toolTimeoutMsByTool: Readonly<Record<string, number>>;
     readonly trace: TraceSink;
     readonly unannotatedTools: "allow" | "ask";
     readonly unboundedTurns: boolean;
@@ -3744,10 +3747,13 @@ interface OmegaRuntimeOptions extends RuntimeMiddlewareOptions, ContextRepairPol
     readonly toolJournal?: {
         readonly legacyUnscopedMarkers?: "ignore" | "accept";
     };
+    readonly toolMaxTimeoutMs?: number;
+    readonly toolMaxTimeoutMsByTool?: Readonly<Record<string, number>>;
     readonly toolMediaBudget?: Partial<ToolMediaAdmissionLimits>;
     readonly tools?: ToolRegistry;
     readonly toolSkill?: RuntimeToolSkill;
     readonly toolTimeoutMs?: number;
+    readonly toolTimeoutMsByTool?: Readonly<Record<string, number>>;
     readonly trace?: TraceSink;
     readonly unannotatedTools?: "allow" | "ask";
     readonly unboundedTurns?: boolean;
@@ -7303,10 +7309,12 @@ class ToolRegistry {
 
 // @public (undocumented)
 interface ToolRegistryExecutionOptions {
+    readonly maxTimeoutMs?: number;
     readonly mediaAdmission?: ToolMediaAdmissionBudget;
     readonly onRetryAttempt?: (attempt: JsonObject) => void;
     readonly supportsResultMedia?: (modalities: readonly Modality[]) => boolean;
     readonly timeoutMs?: number;
+    readonly timeoutSource?: string;
     readonly toolErrors?: ToolErrorPolicy;
     readonly toolRetry?: ToolRetryOptions;
 }
@@ -7314,6 +7322,7 @@ interface ToolRegistryExecutionOptions {
 // @public
 interface ToolRegistryOptions {
     readonly toolErrors?: ToolErrorPolicy;
+    readonly toolMaxTimeoutMs?: number;
     readonly toolTimeoutMs?: number;
     readonly validateInput?: boolean;
 }

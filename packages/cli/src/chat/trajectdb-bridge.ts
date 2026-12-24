@@ -22,7 +22,7 @@ import {
   type TrajectHybridSearchHit
 } from "@omega/core";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
-import { ownField } from "../own-fields.js"; import { noteFirstStartBefore } from "../first-start.js";
+import { ownField } from "../own-fields.js"; import { sessionProjectKey } from "./session-project.js"; import { noteFirstStartBefore } from "../first-start.js";
 import {
   persistUserChatTrajectDbConfig,
   type ChatTrajectDbConfig
@@ -150,6 +150,8 @@ export interface CreateTrajectDbBridgeOptions {
   readonly env?: NodeJS.ProcessEnv;
   readonly config?: ChatTrajectDbConfig;
   readonly storePath?: string;
+  /** The chat's project. A local row names it by its hash, so that a delete knows whose row it is; a server does not get it. */
+  readonly projectId?: string;
   /** Optional `--user` identity to isolate trajectories per user in multi-user bots/sessions. */
   readonly userId?: string;
   readonly url?: string;
@@ -345,7 +347,7 @@ export function readLocalTrajectories(storePath: string): ChatTrajectoryRecord[]
   }
 }
 
-/** The first start is written down before the first line: a home that holds a line and no first start is an earlier release's (first-start.ts). */ function appendLocalTrajectory(storePath: string, record: ChatTrajectoryRecord, env: NodeJS.ProcessEnv): void {
+/** The first start is written down before the first line: a home that holds a line and no first start is an earlier release's (first-start.ts). */ function appendLocalTrajectory(storePath: string, record: ChatTrajectoryRecord & { readonly projectKey?: string }, env: NodeJS.ProcessEnv): void {
   mkdirSync(path.dirname(storePath), { recursive: true, mode: 0o700 }); noteFirstStartBefore(storePath, env);
   appendFileSync(storePath, `${JSON.stringify(record)}\n`, { encoding: "utf8", mode: 0o600 });
 }
@@ -849,7 +851,8 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
       });
       lastRecordedId = record.id;
       try {
-        appendLocalTrajectory(storePath, record, env);
+        const projectId = ownField(options, "projectId");
+        appendLocalTrajectory(storePath, projectId === undefined ? record : { ...record, projectKey: sessionProjectKey(projectId) }, env);
         cachedStatKey = undefined;
       } catch {
         // Local persistence is best-effort and must never break a chat turn.

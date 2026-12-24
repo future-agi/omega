@@ -98,7 +98,7 @@ stand-in saw: POST /openai/v1/chat/completions, model openai/gpt-oss-120b, the k
 
 <details><summary>Source</summary>
 
-The key is read when the provider is built, and no header is sent without one: `packages/core/src/models.ts:7310-7311`, `packages/core/src/models.ts:1263-1266`. `runAgent` builds the provider: `packages/core/src/framework.ts:2989-2995`. The smoke command's Chat Completions provider and exit code: `packages/cli/src/model-command.ts:977-1003`, `packages/cli/src/model-smoke-exit-code.ts:18-40`.
+The key is read when the provider is built, and no header is sent without one: `packages/core/src/models.ts:7327-7328`, `packages/core/src/models.ts:1264-1267`. `runAgent` builds the provider: `packages/core/src/framework.ts:2989-2995`. The smoke command's Chat Completions provider and exit code: `packages/cli/src/model-command.ts:977-1003`, `packages/cli/src/model-smoke-exit-code.ts:18-40`.
 
 </details>
 
@@ -224,7 +224,7 @@ GROQ_API_KEY=<your key> node --import tsx --test examples/docs/integrations/mode
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7272-7295`, `packages/core/src/models.ts:7301-7306`, `packages/core/src/models.ts:7251-7257`.
+`packages/core/src/models.ts:7289-7312`, `packages/core/src/models.ts:7318-7323`, `packages/core/src/models.ts:7268-7274`.
 
 </details>
 

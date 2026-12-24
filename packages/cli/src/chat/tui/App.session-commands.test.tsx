@@ -3,6 +3,7 @@ import { COMPACT_SUMMARY_HEADER } from "../auto-compaction.js";
 import { ChatApp } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { COMPOSER_ALT_ENTER_MS } from "./terminal-input.js";
+import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
 import { bindLiveChatSession } from "../session-switch.js";
 import type { ChatPermissionMode } from "../operator-state.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
@@ -140,6 +141,29 @@ describe("session-mutating commands never run under live work", () => {
     await pause();
     expect(controller.dispatched).toEqual([]);
     expect(lastFrame() ?? "").not.toContain("old question");
+  });
+});
+
+describe("deleting a session in the picker", () => {
+  it("says what the delete left on disk", async () => {
+    const sessions = [
+      { id: "s-now", turns: 1, createdAt: "2026-09-23T10:00:00Z", current: true },
+      { id: "s-old", turns: 2, createdAt: "2026-09-22T10:00:00Z", current: false }
+    ];
+    const deleteSession = vi.fn(async (sessionId: string) => ({ ok: true as const, sessionId, stillThere: ["the recorded turns", "the saved plans"] }));
+    const controller = { ...scriptedController({ sessions }), deleteSession };
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={140} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitLine(stdin, lastFrame, "/sessions");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("ctrl+d delete"));
+    stdin.write(String.fromCharCode(27) + "[B");
+    await pause();
+    stdin.write(String.fromCharCode(4));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("enter permanently deletes"));
+    await pause(CONSENT_SHORTCUT_ARM_MS + 50);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("session deleted. Still there: the recorded turns, and the saved plans."));
+    expect(deleteSession).toHaveBeenCalledOnce();
   });
 });
 

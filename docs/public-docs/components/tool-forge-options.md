@@ -1678,7 +1678,7 @@ next decision: use
 
 <details><summary>Source</summary>
 
-`packages/core/src/build-loop.ts:96-291`; the library and chaining (`packages/core/src/tool-composition.ts:67-105`, `packages/core/src/tool-composition.ts:202-316`, `packages/core/src/tool-composition.ts:441-684`, `packages/core/src/tool-composition.ts:755-814`); a composed tool's annotations and the checks each step goes through (`packages/core/src/attached-tool-annotations.ts:52-101`, `packages/core/src/nested-tool-call.ts:82-97`, `packages/core/src/nested-tool-call.ts:168-293`).
+`packages/core/src/build-loop.ts:96-291`; the library and chaining (`packages/core/src/tool-composition.ts:67-105`, `packages/core/src/tool-composition.ts:202-316`, `packages/core/src/tool-composition.ts:441-684`, `packages/core/src/tool-composition.ts:755-814`); a composed tool's annotations and the checks each step goes through (`packages/core/src/attached-tool-annotations.ts:52-101`, `packages/core/src/nested-tool-call.ts:82-97`, `packages/core/src/nested-tool-call.ts:178-310`).
 
 </details>
 

@@ -577,6 +577,14 @@ export interface ChatMcpBridgeOptions extends ChatMcpSurfaceOptions {
   readonly waitMs?: number;
   /** Omega MCP v3.1 — global deferLoading toggle (defaults to auto above 12 MCP tools unless false). */
   readonly deferLoading?: boolean;
+  /** Default MCP request timeout for servers without a per-server setting. */
+  readonly timeoutMs?: number;
+  /** Per-server MCP request timeout overrides. */
+  readonly timeoutMsByServer?: Readonly<Record<string, number>>;
+  /** Hard ceiling for MCP requests. */
+  readonly maxTimeoutMs?: number;
+  /** Per-server MCP request timeout ceilings. */
+  readonly maxTimeoutMsByServer?: Readonly<Record<string, number>>;
 }
 
 /** Context tools that became available after their server connected. */
@@ -1017,7 +1025,7 @@ export async function loadChatMcpTools(
   const bridges = admittedServers.map((server, index) => {
     const kept = nameClashes.get(server);
     return kept !== undefined ? clashingServerOutcome(server, kept) : bridgeChatMcpServer(
-      server,
+      withMcpRequestTimeout(server, options),
       io,
       options,
       env,
@@ -1178,6 +1186,16 @@ function connectingMcpDiagnostic(server: ChatMcpServerConfig): ChatMcpBridgeDiag
     error: "still connecting",
     connecting: true
   };
+}
+
+/** The server's request timeout: its own setting, else the per-server or global option, clamped to the ceiling. */
+function withMcpRequestTimeout(server: ChatMcpServerConfig, options: ChatMcpBridgeOptions): ChatMcpServerConfig {
+  const maxTimeoutMs = server.maxTimeoutMs ?? options.maxTimeoutMsByServer?.[server.name] ?? options.maxTimeoutMs;
+  const requestedTimeoutMs = server.timeoutMs ?? options.timeoutMsByServer?.[server.name] ?? options.timeoutMs;
+  const timeoutMs = maxTimeoutMs === undefined
+    ? requestedTimeoutMs
+    : Math.min(requestedTimeoutMs ?? maxTimeoutMs, maxTimeoutMs);
+  return timeoutMs === undefined ? server : { ...server, timeoutMs };
 }
 
 function registerMcpHeldValues(values: Iterable<string>): void {
@@ -1359,6 +1377,7 @@ export function createChatMcpClient(
   if (!isValidMcpRemoteTransport(server)) throw new TypeError(`MCP query authentication needs the Streamable HTTP transport, not "sse" or "auto".`);
   if (!isValidMcpNonSecretHeaders(server)) throw new TypeError("MCP HTTP non-secret header declarations are invalid.");
   const ordinaryHeaders = server.nonSecretHeaders ? { nonSecretHeaders: server.nonSecretHeaders } : {};
+  const requestTimeout = server.timeoutMs !== undefined ? { requestTimeoutMs: server.timeoutMs } : {};
   registerMcpEnvironmentValues(server.env ?? {});
   // Phase MCP 3b — a credential the user stored in-chat (mcp-secrets.json) fills a referenced env var that the
   // shell didn't set. Checked AFTER process.env (the shell still wins), so nothing changes for env-set users.
@@ -1375,7 +1394,7 @@ export function createChatMcpClient(
       const headers = Object.fromEntries(Object.entries(server.headers ?? {}).filter(([name]) => name.toLowerCase() !== "authorization"));
       const queryUrl = Object.hasOwn(server, "url") ? server.url : undefined;
       if (!queryUrl) throw new TypeError("MCP HTTP query authentication needs a URL.");
-      return new McpHttpClient({ url: queryUrl, headers, ...ordinaryHeaders, authQueryParam: server.authQueryParam,
+      return new McpHttpClient({ url: queryUrl, headers, ...ordinaryHeaders, ...requestTimeout, authQueryParam: server.authQueryParam,
         ...(authToken ? { authToken, redact: [authToken, encoded!] } : {}), ...callbacks });
     }
     let auth: { headers?: Record<string, string>; authToken?: string; authTokenProvider?: McpHttpAuthTokenProvider; redact?: string[] };
@@ -1392,7 +1411,7 @@ export function createChatMcpClient(
       auth = mcpHttpBearerAuth(server, env, authToken); // an OAuth bearer refreshes; any other stays static
     }
     const transport = Object.hasOwn(server, "transport") ? server.transport : undefined;
-    return createMcpRemoteClient({ url: server.url, ...auth, ...ordinaryHeaders, ...(transport === "sse" || transport === "auto" ? { transport } : {}), ...callbacks });
+    return createMcpRemoteClient({ url: server.url, ...auth, ...ordinaryHeaders, ...requestTimeout, ...(transport === "sse" || transport === "auto" ? { transport } : {}), ...callbacks });
   }
   // Phase MCP slice 3a — make the "set the env var" auth path work for stdio servers. The spawn gives the server only
   // a minimal host env (PATH, HOME, TMPDIR, LANG, …) plus `server.env` (core mcp.ts `buildMcpStdioEnvironment`), so a
@@ -1404,6 +1423,7 @@ export function createChatMcpClient(
   const client: McpStdioClient = words.attach(pluginMcpSandboxClient(server, env, {
     command: server.command ?? "", stderr: words.stderr, requestTimeoutMs: CHAT_MCP_STDIO_REQUEST_TIMEOUT_MS,
     ...(server.args ? { args: server.args } : {}),
+    ...requestTimeout,
     ...(server.cwd !== undefined ? { cwd: server.cwd } : {}),
     ...(resolvedEnv && Object.keys(resolvedEnv).length > 0 ? { env: resolvedEnv } : {}),
     // A plugin's server starts again by itself after it dies: every start checks the plugin, not only the first.

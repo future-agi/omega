@@ -52,6 +52,8 @@ export interface CdSlashCommandInput {
   readonly getAgentSpec: () => AgentSpec;
   /** Save the current transcript before leaving (best effort: the history is carried from memory either way). */
   readonly persistCurrent: () => Promise<unknown>;
+  /** An incognito chat stays where it is: the move goes through a saved session. */
+  readonly isIncognito?: () => boolean;
   readonly env?: NodeJS.ProcessEnv;
   readonly getSignal?: () => AbortSignal | undefined;
 }
@@ -119,6 +121,11 @@ async function runCd(input: CdSlashCommandInput, rawTarget: string, json: boolea
   }
   if (target === current) {
     say({ moved: false, reason: "already-here", target, current }, `  This chat is already in ${current}.`);
+    return;
+  }
+
+  if (input.isIncognito?.() === true) {
+    say({ moved: false, reason: "incognito", target, current }, `  Not moved: this chat is incognito, and a move would save it in ${target}. To work there, start omega chat --incognito in that folder. This chat stays in ${current}.`);
     return;
   }
 
@@ -210,7 +217,7 @@ async function runCd(input: CdSlashCommandInput, rawTarget: string, json: boolea
   }
   const args = cdRelaunchArgs(input.launchArgs, target, carried.sessionId, routeThere);
   const profileLine = profile.changed ? `This chat runs in the ${profile.name} profile now.` : undefined;
-  requestChatRelaunch({ args, cwd: target, ...(own !== env ? { env: own } : {}), ...(profileLine !== undefined ? { note: profileLine } : {}) });
+  requestChatRelaunch({ args, cwd: target, ...(carried.durableRunId !== undefined ? { recordId: carried.durableRunId } : {}), ...(own !== env ? { env: own } : {}), ...(profileLine !== undefined ? { note: profileLine } : {}) });
   say(
     { moved: true, from: current, target, sessionId: carried.sessionId, turns: carried.turns, relaunch: ["omega", "chat", ...args], ...(profile.changed ? { profile: profile.name } : {}) },
     `  Moving this chat to ${target} (session ${carried.sessionId}, ${carried.turns} turn${carried.turns === 1 ? "" : "s"} kept). Restarting there…`

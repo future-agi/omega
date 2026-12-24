@@ -390,6 +390,19 @@ export function anotherChatNotice(
     (checkout === undefined ? "" : " To give a chat its own copy, start it with omega chat --worktree <name>.");
 }
 
+/**
+ * The sessions open in other running chats, by id. Nothing here removes the saved record of one: that chat
+ * still writes to it.
+ */
+export function sessionsOpenElsewhere(options: {
+  readonly env?: NodeJS.ProcessEnv;
+  readonly pid?: number;
+  readonly isAlive?: (pid: number) => boolean;
+} = {}): ReadonlyMap<string, LiveSessionEntry> {
+  const { pid = process.pid, ...listOptions } = options;
+  return new Map(listLiveSessions({ ...listOptions, prune: false }).filter((entry) => entry.pid !== pid).map((entry) => [entry.sessionId, entry]));
+}
+
 function isWithin(root: string, candidate: string): boolean {
   const relative = path.relative(root, candidate);
   return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);

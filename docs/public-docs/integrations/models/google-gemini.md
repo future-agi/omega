@@ -162,7 +162,7 @@ When a request fails for a missing signature, build the provider with `chatCompl
 
 <details><summary>Source</summary>
 
-Which calls carry a signature, and the fallback: `packages/core/src/models.ts:883-893`. The prefix route sets no fallback: `packages/core/src/models.ts:7247-7263`. Vertex AI turns it on: `packages/core/src/vertex-auth.ts:281-285`.
+Which calls carry a signature, and the fallback: `packages/core/src/models.ts:884-894`. The prefix route sets no fallback: `packages/core/src/models.ts:7264-7280`. Vertex AI turns it on: `packages/core/src/vertex-auth.ts:281-285`.
 
 </details>
 
@@ -228,7 +228,7 @@ GEMINI_API_KEY=<your key> node --import tsx --test examples/docs/integrations/mo
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7272-7295`, `packages/core/src/models.ts:7301-7306`, `packages/core/src/models.ts:7251-7257`.
+`packages/core/src/models.ts:7289-7312`, `packages/core/src/models.ts:7318-7323`, `packages/core/src/models.ts:7268-7274`.
 
 </details>
 
@@ -302,7 +302,7 @@ The prefix route and where the key is read: `packages/core/src/models.ts:7209-72
 
 <details><summary>Source</summary>
 
-What the provider accepts: `packages/core/src/models.ts:927-932`. The tool-result bridge: `packages/core/src/models.ts:933-940`. Reasoning events from the native provider: `packages/core/src/vertex-gemini-stream.ts:320-323`.
+What the provider accepts: `packages/core/src/models.ts:928-933`. The tool-result bridge: `packages/core/src/models.ts:934-941`. Reasoning events from the native provider: `packages/core/src/vertex-gemini-stream.ts:320-323`.
 
 </details>
 

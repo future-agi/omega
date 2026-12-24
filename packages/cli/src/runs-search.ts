@@ -208,7 +208,7 @@ async function aiSearch(options: ReturnType<typeof parse>, out: (value: string) 
     ]);
     const env = process.env;
     const config = loadChatConfig(process.cwd(), env);
-    const saved = augmentArgsWithConfig([], config), choice = await storedChatChoice(saved, env);
+    const saved = augmentArgsWithConfig([], config, env), choice = await storedChatChoice(saved, env);
     const backend = await resolveChatBackend({ env }, choice === undefined ? saved : [...saved, "--backend", choice.vendor], { config });
     if (!backend.ok || (Object.hasOwn(backend, "keylessFallback") && ownField(backend, "keylessFallback") === true)) {
       // Standard setup lead (setup-command.ts), with a shell command rather than chat's /login instruction.

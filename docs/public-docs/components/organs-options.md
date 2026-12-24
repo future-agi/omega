@@ -203,7 +203,7 @@ A managed agent loop takes an `organs(provider)` factory, an `organProfile` that
 
 <details><summary>Source</summary>
 
-The profiles, `ablate` and `resolveProfile` (`packages/agent-harness/src/agent/profiles.ts:370-557`); society members run through the same runner, which builds a fresh set per call (`packages/agent-harness/src/agent/create-harness-agent.ts:792-817`, `packages/agent-harness/src/agent/society.ts:1-9`). The chat's verifier (`packages/cli/src/chat/omega-runtime.ts:386-404`) and its interactive policy (`packages/cli/src/chat/interactive-verification.ts:11-19`, `packages/cli/src/chat/interactive-verification.ts:34-38`). `buildOrgans` and its options (`packages/agent-harness/src/agent/organs.ts:61-88`, `packages/agent-harness/src/agent/organs.ts:139-283`). The posture rule and the values it reads (`packages/core/src/surface-organ-posture.ts:96-135`, `packages/core/src/surface-organ-posture.ts:152-169`, `packages/core/src/surface-organ-posture.ts:226-251`). The compared facts and the attestation (`packages/core/src/surface-parity-attestation.ts:72-78`, `packages/core/src/surface-parity-attestation.ts:159-172`, `packages/core/src/surface-parity-attestation.ts:253-273`), and the reason rule (`packages/core/src/surface-parity-attestation.ts:275-312`).
+The profiles, `ablate` and `resolveProfile` (`packages/agent-harness/src/agent/profiles.ts:370-557`); society members run through the same runner, which builds a fresh set per call (`packages/agent-harness/src/agent/create-harness-agent.ts:792-817`, `packages/agent-harness/src/agent/society.ts:1-9`). The chat's verifier (`packages/cli/src/chat/omega-runtime.ts:390-408`) and its interactive policy (`packages/cli/src/chat/interactive-verification.ts:11-19`, `packages/cli/src/chat/interactive-verification.ts:34-38`). `buildOrgans` and its options (`packages/agent-harness/src/agent/organs.ts:61-88`, `packages/agent-harness/src/agent/organs.ts:139-283`). The posture rule and the values it reads (`packages/core/src/surface-organ-posture.ts:96-135`, `packages/core/src/surface-organ-posture.ts:152-169`, `packages/core/src/surface-organ-posture.ts:226-251`). The compared facts and the attestation (`packages/core/src/surface-parity-attestation.ts:72-78`, `packages/core/src/surface-parity-attestation.ts:159-172`, `packages/core/src/surface-parity-attestation.ts:253-273`), and the reason rule (`packages/core/src/surface-parity-attestation.ts:275-312`).
 
 </details>
 
@@ -487,7 +487,7 @@ The code calls three other kinds of component organs:
 
 <details><summary>Source</summary>
 
-The terminal agent's status organs (`packages/cli/src/chat/status-organ-catalog.ts:1-11`, `packages/cli/src/chat/status-organ-catalog.ts:44-46`). The team and tool components the code calls organs (`packages/core/src/runtime-society.ts:34-35`, `packages/core/src/society-evolution.ts:4`, `packages/core/src/shared-memory-plane.ts:6`, `packages/core/src/compose-tool.ts:4`). The speech option (`packages/core/src/runtime.ts:1880-1885`).
+The terminal agent's status organs (`packages/cli/src/chat/status-organ-catalog.ts:1-11`, `packages/cli/src/chat/status-organ-catalog.ts:44-46`). The team and tool components the code calls organs (`packages/core/src/runtime-society.ts:34-35`, `packages/core/src/society-evolution.ts:4`, `packages/core/src/shared-memory-plane.ts:6`, `packages/core/src/compose-tool.ts:4`). The speech option (`packages/core/src/runtime.ts:1884-1889`).
 
 </details>
 

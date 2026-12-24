@@ -18,10 +18,10 @@ import {
 } from "@omega/core";
 import {
   countForgetMatchesOfNamedUsers,
-  forgetUserFactsReport,
+  documentMemoriesLines, forgetUserFactsReport, matchingDocumentMemories,
   planForgetTargets,
   restoreForgottenRecords,
-  type ForgetFailure,
+  type ForgetFailure, type ForgottenFact, type ShownMemory, keptFactsLine,
   isLearnedConvention,
   listProjectMemoryRecords,
   recordBelongsToProject as recordBelongsToSharedProject,
@@ -29,6 +29,8 @@ import {
   userScopedQuery,
   type MemoryProjectScope
 } from "./memory-operator.js";
+import type { ChatMemoryPolicy } from "./config.js"; import { eraseForgottenFiles, type ChatFilesPlace } from "./forget-original-files.js";
+import { ownField } from "../own-fields.js";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import type {
   ChatAuditView,
@@ -49,6 +51,7 @@ import {
   type LivingMemoryTelemetry
 } from "./living-memory-bridge.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
+import { chatMemoryBackendStatuses, type ChatMemoryBackendStatus } from "./routed-memory-store.js";
 
 export const TRANSPARENCY_COMMANDS: ReadonlySet<string> = new Set([
   "/memory",
@@ -83,7 +86,9 @@ export interface MemoryTransparencySlashCommandInput {
   readonly sessionId: string;
   readonly agentId: string;
   /** the chat's `--user`. */
-  readonly userId?: string;
+  readonly userId?: string; /** Where `/forget` finds the original files of ingested documents. */ readonly files?: ChatFilesPlace;
+  /** The effective chat-config recall filter, if one was configured. */
+  readonly memoryPolicy?: ChatMemoryPolicy;
   readonly json: boolean;
   readonly io: ChatCommandIo;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
@@ -97,12 +102,12 @@ export interface ChatMemoryTransparencyStatusInput {
   readonly sessionId: string;
   readonly agentId: string;
   /** the chat's `--user`. */
-  readonly userId?: string;
+  readonly userId?: string; /** See {@link MemoryTransparencySlashCommandInput.files}. */ readonly files?: ChatFilesPlace;
 }
 
 type TransparencyContext = MemoryTransparencySlashCommandInput;
-type TransparencyCommandName = "memory" | "memory-search" | "memory-ops" | "memory-conflicts" | "memory-conflict-policy" | "learned" | "audit" | "rollback" | "remember" | "recall" | "forget";
-type MemorySubcommand = "search" | "ops" | "conflicts" | "conflict-policy";
+type TransparencyCommandName = "memory" | "memory-search" | "memory-ops" | "memory-conflicts" | "memory-conflict-policy" | "memory-policy" | "learned" | "audit" | "rollback" | "remember" | "recall" | "forget";
+type MemorySubcommand = "search" | "ops" | "conflicts" | "conflict-policy" | "policy";
 
 export interface MemoryScopeStatus {
   readonly visible: readonly ["workspace", "session"];
@@ -139,6 +144,8 @@ export interface MemoryStatus {
   readonly learnedCount: number;
   readonly scopes: MemoryScopeStatus;
   readonly capabilities: MemoryCapabilityStatus;
+  /** Present when chat is using configured per-scope or per-kind backends. */
+  readonly backends?: readonly ChatMemoryBackendStatus[];
 }
 
 export interface ChatMemoryTransparencyStatusSnapshot {
@@ -160,13 +167,14 @@ interface ParsedTransparencyCommand {
 
 interface ForgetSessionState {
   lastSnapshots: MemoryRecord[];
-  pendingQuery: string | undefined;
+  /** The last preview: the query, and the memories it listed. A yes covers those and no others. */
+  pending: { readonly query: string; readonly shown: readonly ShownMemory[] } | undefined;
 }
 
 export function createMemoryTransparencySlashCommand<Ctx>(
   input: MemoryTransparencySlashCommandInput
 ): ChatSlashCommand<Ctx> {
-  const forgetState: ForgetSessionState = { lastSnapshots: [], pendingQuery: undefined };
+  const forgetState: ForgetSessionState = { lastSnapshots: [], pending: undefined };
   return {
     name: "/memory",
     aliases: ["/memories", "/learned", "/audit", "/rollback", "/remember", "/recall", "/forget"],
@@ -208,6 +216,10 @@ async function handleTransparencyCommand(line: string, ctx: TransparencyContext,
       }
       if (parsed.subcommand === "conflict-policy") {
         await handleMemoryConflictPolicy(parsed.input, commandCtx, parseMemoryConflictPolicyOptions(parsed.valueArgs));
+        return;
+      }
+      if (parsed.subcommand === "policy") {
+        await handleMemoryPolicy(parsed.input, commandCtx);
         return;
       }
       await handleMemoryInspect(parsed.input, commandCtx);
@@ -280,6 +292,9 @@ function parseMemorySubcommand(token: string, valueArgs: readonly string[]): Mem
   if (head === "conflict" && valueArgs[1]?.toLowerCase() === "policy") {
     return "conflict-policy";
   }
+  if (head === "policy") {
+    return "policy";
+  }
   return undefined;
 }
 
@@ -311,6 +326,9 @@ function parseUnexpectedTransparencyArgs(
     }
     if (subcommand === "conflict-policy") {
       return validMemoryConflictPolicyArgs(valueArgs) ? undefined : args.join(" ");
+    }
+    if (subcommand === "policy") {
+      return valueArgs.length === 1 ? undefined : args.join(" ");
     }
     return valueArgs.length > 0 ? args.join(" ") : undefined;
   }
@@ -399,7 +417,7 @@ export async function inspectChatMemoryTransparencyStatus(
 }
 
 function transparencyScope(ctx: ChatMemoryTransparencyStatusInput): MemoryProjectScope {
-  return { projectId: ctx.projectId, sessionId: ctx.sessionId, agentId: ctx.agentId, ...(ctx.userId !== undefined ? { userId: ctx.userId } : {}) };
+  return { projectId: ctx.projectId, sessionId: ctx.sessionId, agentId: ctx.agentId, ...(ctx.userId !== undefined ? { userId: ctx.userId } : {}), ...(ctx.files !== undefined ? { files: ctx.files } : {}) };
 }
 
 function recordBelongsToProject(record: MemoryRecord, ctx: ChatMemoryTransparencyStatusInput): boolean {
@@ -433,6 +451,33 @@ async function handleMemoryInspect(input: string, ctx: TransparencyContext): Pro
     ...(livingMemory !== undefined ? { livingMemory } : {}),
     ...(workflow !== undefined ? { workflow } : {})
   }));
+}
+
+async function handleMemoryPolicy(input: string, ctx: TransparencyContext): Promise<void> {
+  const scopes = ctx.memoryPolicy?.scopes ?? [
+    "workspace" as const,
+    ...(ownField(ctx, "userId") !== undefined ? ["user" as const] : []),
+    "session" as const
+  ];
+  const kinds = ctx.memoryPolicy?.kinds ?? ["working", "episodic", "semantic", "procedural", "preference"] as const;
+  const body = {
+    configured: ctx.memoryPolicy !== undefined,
+    policy: {
+      scopes: [...scopes],
+      kinds: [...kinds]
+    },
+    source: ctx.memoryPolicy === undefined ? "chat defaults" : "chat config"
+  };
+  if (ctx.json) {
+    writeOut(ctx.io, formatMemoryTransparencyReceipt("memory-policy", input, ctx, body, false));
+    return;
+  }
+  writeOut(ctx.io,
+    `\n  Memory policy · ${body.source}\n` +
+    `  scopes: ${body.policy.scopes.length > 0 ? body.policy.scopes.join(", ") : "none"}\n` +
+    `  kinds : ${body.policy.kinds.length > 0 ? body.policy.kinds.join(", ") : "none"}\n` +
+    "  Edit `memoryPolicy` in chat.config.json; this policy only narrows recall.\n"
+  );
 }
 
 async function handleRemember(fact: string, input: string, ctx: TransparencyContext): Promise<void> {
@@ -499,7 +544,7 @@ async function handleForget(
     return;
   }
   if (lower === "cancel") {
-    forgetState.pendingQuery = undefined;
+    forgetState.pending = undefined;
     writeOut(ctx.io, ctx.json
       ? formatMemoryTransparencyReceipt("forget", input, ctx, { action: "cancel", ok: true }, false)
       : "\n  Cancelled pending /forget; nothing was erased.\n");
@@ -507,27 +552,31 @@ async function handleForget(
   }
   let effectiveQuery = query;
   let confirmed = yes;
+  const pending = forgetState.pending;
+  // The preview offers `--yes` as an answer, too: with the same query it covers the same memories.
+  let shown = yes && pending?.query === query ? pending.shown : undefined;
   if (lower === "confirm") {
-    if (forgetState.pendingQuery === undefined) {
+    if (pending === undefined) {
       writeOut(ctx.io, ctx.json
         ? formatMemoryTransparencyReceipt("forget", input, ctx, { action: "confirm", ok: false, reason: "no_pending_forget" }, false)
         : "\n  No pending /forget to confirm. Run /forget <query> first.\n");
       return;
     }
-    effectiveQuery = forgetState.pendingQuery;
-    forgetState.pendingQuery = undefined;
+    effectiveQuery = pending.query;
+    shown = pending.shown;
     confirmed = true;
   }
+  forgetState.pending = undefined;
   if (!confirmed) {
     const plan = await planForgetTargets(ctx.memory, effectiveQuery, scope);
     if (plan.all.length === 0) {
-      writeOut(ctx.io, formatForgetReceipt({ input, ctx, query: effectiveQuery, erased: [], failed: [], ofNamedUsers: await countForgetMatchesOfNamedUsers(ctx.memory, effectiveQuery, scope) }));
+      writeOut(ctx.io, formatForgetReceipt({ input, ctx, query: effectiveQuery, erased: [], failed: [], documents: await matchingDocumentMemories(ctx.memory, effectiveQuery, scope), ofNamedUsers: await countForgetMatchesOfNamedUsers(ctx.memory, effectiveQuery, scope) }));
       return;
     }
-    const previewLines = plan.all.map((r) => {
-      const tag = plan.derived.some((d) => d.id === r.id) ? " [derived]" : "";
-      return `    • ${r.content}${tag}`;
-    });
+    const files = await eraseForgottenFiles(plan.all, ctx.memory, ctx.files, true);
+    const previewLines = [
+      ...plan.all.map((r) => `    • ${r.content}${plan.derived.some((d) => d.id === r.id) ? " [derived]" : ""}`), ...files.lines.map((line) => `  ${line}`)
+    ];
     if (typeof ctx.io.confirm === "function" && !ctx.json) {
       writeOut(ctx.io, `\n  /forget preview (${plan.all.length} match${plan.all.length === 1 ? "" : "es"}):\n${previewLines.join("\n")}\n`);
       const ok = await ctx.io.confirm({
@@ -540,33 +589,32 @@ async function handleForget(
         writeOut(ctx.io, "\n  Cancelled; nothing was forgotten.\n");
         return;
       }
-      confirmed = true;
+      shown = plan.all;
     } else {
-      forgetState.pendingQuery = effectiveQuery;
+      forgetState.pending = { query: effectiveQuery, shown: plan.all };
       writeOut(ctx.io, ctx.json
         ? formatMemoryTransparencyReceipt("forget", input, ctx, {
             query: effectiveQuery,
             requiresConfirmation: true,
             count: 0,
             erased: [],
-            preview: plan.all.map((r) => ({ id: r.id, content: r.content, derived: plan.derived.some((d) => d.id === r.id) })),
+            preview: plan.all.map((r) => ({ id: r.id, content: r.content, derived: plan.derived.some((d) => d.id === r.id), ...(files.receipts.has(r.id) ? { mediaFiles: files.receipts.get(r.id)! } : {}) })),
             next: `/forget ${effectiveQuery} --yes`
           }, false)
         : `\n  /forget preview — ${plan.all.length} match${plan.all.length === 1 ? "" : "es"} (nothing erased yet):\n${previewLines.join("\n")}\n  Confirm with \`/forget confirm\` or \`/forget ${effectiveQuery} --yes\`, or \`/forget cancel\`.\n`);
       return;
     }
   }
-  const { erased, failed, snapshots } = await forgetUserFactsReport(ctx.memory, effectiveQuery, scope);
+  const { erased, failed, snapshots, fileLines, kept } = await forgetUserFactsReport(ctx.memory, effectiveQuery, scope, shown);
   if (snapshots !== undefined && snapshots.length > 0) {
     forgetState.lastSnapshots = [...snapshots];
   }
-  forgetState.pendingQuery = undefined;
   writeOut(ctx.io, formatForgetReceipt({
     input,
     ctx,
     query: effectiveQuery,
-    erased,
-    failed,
+    erased, ...(fileLines !== undefined ? { fileLines } : {}), ...(kept !== undefined ? { kept } : {}),
+    failed, ...(erased.length + failed.length === 0 && kept === undefined ? { documents: await matchingDocumentMemories(ctx.memory, effectiveQuery, scope) } : {}),
     ofNamedUsers: await countForgetMatchesOfNamedUsers(ctx.memory, effectiveQuery, scope)
   }));
 }
@@ -1064,12 +1112,14 @@ function memoryStatus(records: readonly MemoryRecord[], ctx: ChatMemoryTranspare
     sessionId: ctx.sessionId,
     isolation: "fail-closed"
   };
+  const backends = chatMemoryBackendStatuses(ctx.memory);
   return {
     summary: renderMemoryStatusSummary(records.length, learnedCount, scopes, capabilities),
     recordCount: records.length,
     learnedCount,
     scopes,
-    capabilities
+    capabilities,
+    ...(backends.length > 0 ? { backends } : {})
   };
 }
 
@@ -1092,11 +1142,14 @@ function renderMemoryStatusSummary(
 }
 
 function renderMemoryStatusLines(status: MemoryStatus, style: ChatStyle): string {
+  const backendLine = status.backends === undefined
+    ? ""
+    : `\n  ${style.muted(`backends: ${status.backends.map((backend) => `${backend.path || "default"} [${backend.embedder}]`).join(" · ")}`)}`;
   return (
     `  ${style.muted(`status : ${countLabel(status.recordCount, "record")} (${countLabel(status.learnedCount, "convention")}) ` +
       `\u00b7 scopes project ${status.scopes.counts.workspace} / session ${status.scopes.counts.session}`)}\n` +
     `  ${style.muted(`support: search ${supportLabel(status.capabilities.searchSupported)} \u00b7 ops ${supportLabel(status.capabilities.opsSupported)} ` +
-      `\u00b7 rollback ${supportLabel(status.capabilities.rollbackSupported)} \u00b7 no secret reads \u00b7 no model turn \u00b7 no network`)}`
+      `\u00b7 rollback ${supportLabel(status.capabilities.rollbackSupported)} \u00b7 no secret reads \u00b7 no model turn \u00b7 no network`)}${backendLine}`
   );
 }
 
@@ -1604,13 +1657,14 @@ function formatForgetReceipt(input: {
   readonly input: string;
   readonly ctx: TransparencyContext;
   readonly query: string;
-  readonly erased: readonly { readonly content: string; readonly proofSha256: string; readonly verified: boolean }[];
-  readonly failed: readonly ForgetFailure[];
+  readonly erased: readonly ForgottenFact[]; readonly fileLines?: readonly string[];
+  readonly failed: readonly ForgetFailure[]; readonly kept?: readonly ShownMemory[]; readonly documents?: readonly MemoryRecord[];
   /** Matching records that name a user, which a chat without `--user` neither uses nor erases. */
   readonly ofNamedUsers: number;
 }): string {
   const namedUsers = input.ofNamedUsers > 0 ? [`  ${namedUserRecordsLine(input.ofNamedUsers)}`] : [];
   const workflow = memoryWorkflowCockpit(input.ctx);
+  const keptLines = input.kept === undefined ? [] : [`  ${keptFactsLine(input.kept.length)}`];
   const failedLines = input.failed.map((item) => `    ! NOT forgotten, still stored: ${truncateText(item.content, 120)} (${truncateText(item.reason, 120)})`);
   if (input.ctx.json) {
     return formatMemoryTransparencyReceipt("forget", input.input, input.ctx, {
@@ -1619,14 +1673,18 @@ function formatForgetReceipt(input: {
       count: input.erased.length,
       erased: input.erased,
       ...(input.failed.length > 0 ? { failed: input.failed.map((item) => ({ id: item.id, content: item.content, reason: item.reason })) } : {}),
+      ...(input.kept !== undefined ? { kept: input.kept } : {}),
+      ...((input.documents?.length ?? 0) > 0 ? { documents: input.documents!.map(({ id, content }) => ({ id, content })) } : {}),
       ...(input.ofNamedUsers > 0 ? { matchesOfNamedUsers: input.ofNamedUsers } : {}),
       ...(workflow !== undefined ? { workflow } : {}),
       next: ["/memory --json", "/remember <fact>", "/recall"]
     }, input.erased.length > 0);
   }
   if (input.erased.length === 0 && input.failed.length > 0) {
-    return ["", `  forget FAILED for ${input.failed.length} fact(s):`, ...failedLines, ...namedUsers, ""].join("\n");
+    return ["", `  forget FAILED for ${input.failed.length} fact(s):`, ...failedLines, ...keptLines, ...namedUsers, ""].join("\n");
   }
+  if (input.erased.length === 0 && keptLines.length > 0) return ["", "  Nothing was forgotten.", ...keptLines, ...namedUsers, ""].join("\n");
+  if ((input.documents?.length ?? 0) > 0) return ["", ...documentMemoriesLines(truncateText(input.query, 80), input.documents!, input.ctx.files).map((line) => `  ${line}`), ...namedUsers, ""].join("\n");
   if (input.erased.length === 0) {
     return [
       "",
@@ -1644,7 +1702,9 @@ function formatForgetReceipt(input: {
       const verified = item.verified ? " verified" : " unverified";
       return `    • ${truncateText(item.content, 120)}${verified}${proof}`;
     }),
+    ...(input.fileLines ?? []).map((line) => `  ${line}`),
     ...(failedLines.length > 0 ? [`  ${input.failed.length} fact(s) could NOT be forgotten:`, ...failedLines] : []),
+    ...keptLines,
     ...namedUsers,
     "  Use /memory to see what remains.",
     ""

@@ -6,10 +6,10 @@ const failed = (code: string) => Object.assign(new Error(`write ${code}`), { cod
 describe("a closed terminal", () => {
   afterEach(() => endOnClosedTerminal(undefined));
 
-  it("ends the program that asked for it when a write fails, and is no crash", () => {
+  it.each(["EIO", "EBADF"])("ends the program that asked for it when a write fails with %s, and is no crash", (code) => {
     const end = vi.fn();
     endOnClosedTerminal(end);
-    expect(closedTerminalEndsProcess({ isTTY: true }, failed("EIO"))).toBe(true);
+    expect(closedTerminalEndsProcess({ isTTY: true }, failed(code))).toBe(true);
     expect(end).toHaveBeenCalledTimes(1);
   });
 

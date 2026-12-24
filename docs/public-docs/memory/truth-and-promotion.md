@@ -1528,7 +1528,7 @@ still a connector with links: true
 
 <details><summary>Source</summary>
 
-`packages/memory/src/memory-provenance.ts:1-16`, `packages/memory/src/memory-provenance.ts:195-222`, `packages/memory/src/memory-explain.ts:87-90`, `packages/cli/src/memory-put-provenance.ts:84-91`, `packages/cli/src/memory-command.ts:536-538`.
+`packages/memory/src/memory-provenance.ts:1-16`, `packages/memory/src/memory-provenance.ts:195-222`, `packages/memory/src/memory-explain.ts:87-90`, `packages/cli/src/memory-put-provenance.ts:84-91`, `packages/cli/src/memory-command.ts:560-562`.
 
 </details>
 

@@ -331,7 +331,7 @@ The full set made one extra model call: its completion check is a model skeptic,
 
 <details><summary>Source</summary>
 
-The profiles (`packages/agent-harness/src/agent/profiles.ts:370-497`). The composition the local, managed and benchmark runtimes share (`packages/agent-harness/src/agent/runtime-composition.ts:22-24`). The chat's organs (`packages/cli/src/chat/omega-runtime.ts:219`, `packages/cli/src/chat/omega-runtime.ts:293-312`) and the forge flag (`packages/cli/src/chat/omega-runtime.ts:462-464`, `packages/cli/src/chat/omega-runtime.ts:1078-1091`). A fresh set per task (`packages/agent-harness/src/agent/create-harness-agent.ts:5-8`), and society members run through that runner (`packages/agent-harness/src/agent/create-harness-agent.ts:792-827`, `packages/agent-harness/src/agent/society.ts:1-9`). The posture rule (`packages/core/src/surface-organ-posture.ts:20-45`).
+The profiles (`packages/agent-harness/src/agent/profiles.ts:370-497`). The composition the local, managed and benchmark runtimes share (`packages/agent-harness/src/agent/runtime-composition.ts:22-24`). The chat's organs (`packages/cli/src/chat/omega-runtime.ts:223`, `packages/cli/src/chat/omega-runtime.ts:297-316`) and the forge flag (`packages/cli/src/chat/omega-runtime.ts:466-468`, `packages/cli/src/chat/omega-runtime.ts:1082-1095`). A fresh set per task (`packages/agent-harness/src/agent/create-harness-agent.ts:5-8`), and society members run through that runner (`packages/agent-harness/src/agent/create-harness-agent.ts:792-827`, `packages/agent-harness/src/agent/society.ts:1-9`). The posture rule (`packages/core/src/surface-organ-posture.ts:20-45`).
 
 </details>
 
@@ -557,7 +557,7 @@ The budget refusals (`packages/core/src/runtime.ts:3260-3284`). The handoff and 
 
 <details><summary>Source</summary>
 
-Fail-soft organs (`packages/core/src/runtime-tool-skill.ts:377-440`, `packages/core/src/runtime-foraging.ts:125-153`); the skeptic, wrapped in its eligibility gate, blocks on error (`packages/agent-harness/src/agent/organs.ts:262-269`); exhaustion (`packages/core/src/runtime.ts:3462-3543`); the `declined` and `abstained` receipts (`packages/core/src/runtime.ts:3300-3312`, `packages/core/src/runtime.ts:3520-3527`); the declared policy wins (`packages/agent-harness/src/agent/organs.ts:292-302`).
+Fail-soft organs (`packages/core/src/runtime-tool-skill.ts:377-440`, `packages/core/src/runtime-foraging.ts:125-153`); the skeptic, wrapped in its eligibility gate, blocks on error (`packages/agent-harness/src/agent/organs.ts:262-269`); exhaustion (`packages/core/src/runtime.ts:3493-3574`); the `declined` and `abstained` receipts (`packages/core/src/runtime.ts:3331-3343`, `packages/core/src/runtime.ts:3551-3558`); the declared policy wins (`packages/agent-harness/src/agent/organs.ts:292-302`).
 
 </details>
 

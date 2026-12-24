@@ -37,7 +37,7 @@ The gateway decides whether the sender may talk to the agent, maps the chat to a
 
 <details><summary>Source</summary>
 
-The workspace manifest sets `"private": true` and has no dependencies (`packages/gateway/package.json`); the published library is `@future-agi/omega-gateway`. Its exports are `packages/gateway/src/index.ts:5-149`. `OMEGA_HOME` is read by `gatewayHomeDir` (`packages/gateway/src/fs-stores.ts:25-28`).
+The workspace manifest sets `"private": true` and has no dependencies (`packages/gateway/package.json`); the published library is `@future-agi/omega-gateway`. Its exports are `packages/gateway/src/index.ts:5-151`. `OMEGA_HOME` is read by `gatewayHomeDir` (`packages/gateway/src/fs-stores.ts:25-28`).
 
 </details>
 
@@ -317,7 +317,7 @@ Without `--account`, the account is `owner`. An unknown code exits 1 with `unkno
 
 <details><summary>Source</summary>
 
-`createPairingGate` is `packages/gateway/src/gate.ts:75-108`, and `defaultChallengeMessage` is `packages/gateway/src/gate.ts:43-49`. The file stores read through on every call (`packages/gateway/src/fs-stores.ts:56-65`) and share the persisted salt (`packages/gateway/src/fs-stores.ts:296-309`, `packages/gateway/src/fs-stores.ts:325-327`). `approve` is `packages/cli/src/gateway/gateway-manage.ts:157-177`, and the default account is `packages/cli/src/gateway/gateway-manage.ts:34`.
+`createPairingGate` is `packages/gateway/src/gate.ts:75-108`, and `defaultChallengeMessage` is `packages/gateway/src/gate.ts:43-49`. The file stores read through on every call (`packages/gateway/src/fs-stores.ts:96-105`) and share the persisted salt (`packages/gateway/src/fs-stores.ts:336-349`, `packages/gateway/src/fs-stores.ts:365-367`). `approve` is `packages/cli/src/gateway/gateway-manage.ts:157-177`, and the default account is `packages/cli/src/gateway/gateway-manage.ts:34`.
 
 </details>
 
@@ -335,7 +335,7 @@ Each file is written to a temporary name and renamed, with mode 0600, in a 0700 
 
 <details><summary>Source</summary>
 
-The files are `packages/gateway/src/fs-stores.ts:69`, `packages/gateway/src/fs-stores.ts:111`, `packages/gateway/src/fs-stores.ts:297` and `packages/gateway/src/fs-stores.ts:355`; the temporary-file-and-rename writes are `packages/gateway/src/fs-stores.ts:47-53` and, for the salt, `packages/gateway/src/fs-stores.ts:303-307`, each with its modes at `packages/gateway/src/fs-stores.ts:21-22` and `packages/gateway/src/fs-stores.ts:30-33`.
+The files are `packages/gateway/src/fs-stores.ts:109`, `packages/gateway/src/fs-stores.ts:151`, `packages/gateway/src/fs-stores.ts:337` and `packages/gateway/src/fs-stores.ts:395`; the temporary-file-and-rename writes are `packages/gateway/src/fs-stores.ts:85-93` and, for the salt, `packages/gateway/src/fs-stores.ts:343-347`, each with its modes at `packages/gateway/src/fs-stores.ts:21-22` and `packages/gateway/src/fs-stores.ts:30-33`.
 
 </details>
 
@@ -857,7 +857,7 @@ export function main(home: string) {
 
 <details><summary>Source</summary>
 
-`createFsPairingStore` spreads `overrides` after the home's persistence and salt (`packages/gateway/src/fs-stores.ts:325-327`), and `omega gateway approve` calls it with the environment alone (`packages/cli/src/gateway/gateway-manage.ts:161`). `omega gateway status` reads the pending pairings with `listPendingGatewayPairings`, which needs no salt (`packages/cli/src/gateway/gateway-manage.ts:183`, `packages/gateway/src/fs-stores.ts:316-318`).
+`createFsPairingStore` spreads `overrides` after the home's persistence and salt (`packages/gateway/src/fs-stores.ts:365-367`), and `omega gateway approve` calls it with the environment alone (`packages/cli/src/gateway/gateway-manage.ts:161`). `omega gateway status` reads the pending pairings with `listPendingGatewayPairings`, which needs no salt (`packages/cli/src/gateway/gateway-manage.ts:183`, `packages/gateway/src/fs-stores.ts:356-358`).
 
 </details>
 
@@ -972,7 +972,7 @@ export async function main(home = mkdtempSync(join(tmpdir(), "omega-gateway-")))
 
 <details><summary>Source</summary>
 
-`packages/gateway/src/fs-stores.ts:337-400`, and the long-poll label in `packages/cli/src/gateway/gateway-manage.ts:192`.
+`packages/gateway/src/fs-stores.ts:377-440`, and the long-poll label in `packages/cli/src/gateway/gateway-manage.ts:192`.
 
 </details>
 

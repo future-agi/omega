@@ -195,7 +195,7 @@ Pass the same `sessionId` on every turn. Without one, the runtime mints a new `s
 
 <details><summary>Source</summary>
 
-`runAgent` splits off `run` and passes it to `app.run`: `packages/core/src/framework.ts:8576-8584`, `packages/core/src/framework.ts:2987-3006`. A run with no `sessionId` gets a new one: `packages/core/src/runtime.ts:2763`.
+`runAgent` splits off `run` and passes it to `app.run`: `packages/core/src/framework.ts:8576-8584`, `packages/core/src/framework.ts:2987-3006`. A run with no `sessionId` gets a new one: `packages/core/src/runtime.ts:2794`.
 
 </details>
 

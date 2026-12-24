@@ -87,7 +87,7 @@ Set `OMEGA_LIVE_SPEND_LOG` to a file, and [`withCallBudget`](../../reference/cor
 
 <details><summary>Source</summary>
 
-The spec: `packages/core/src/testing/live-model.ts:42-52`. The provider for each prefix, and the key check: `packages/core/src/testing/live-model.ts:126-166`. The variables each prefix needs: `packages/core/src/model-route-description.ts:86-125`. `createProviderFromModel`, whose provider id is the whole spec: `packages/core/src/models.ts:7247-7249`. It reads the key without checking it: `packages/core/src/models.ts:7226`, `packages/core/src/models.ts:7262-7263`. The call cap and the log: `packages/core/src/testing/call-budget.ts:59-142`.
+The spec: `packages/core/src/testing/live-model.ts:42-52`. The provider for each prefix, and the key check: `packages/core/src/testing/live-model.ts:126-166`. The variables each prefix needs: `packages/core/src/model-route-description.ts:86-125`. `createProviderFromModel`, whose provider id is the whole spec: `packages/core/src/models.ts:7264-7266`. It reads the key without checking it: `packages/core/src/models.ts:7243`, `packages/core/src/models.ts:7279-7280`. The call cap and the log: `packages/core/src/testing/call-budget.ts:59-142`.
 
 </details>
 

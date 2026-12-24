@@ -251,7 +251,7 @@ Masking takes the data away from the agent too: after masking, it cannot write t
 
 <details><summary>Source</summary>
 
-The stage runner runs the checks in the order the agent declares them, and a redaction feeds the next check (`packages/core/src/guardrails.ts:240-317`). One trace event per outcome, without the text (`packages/core/src/guardrails.ts:320-336`). The input stage runs before `run.started` is recorded (`packages/core/src/runtime.ts:3068-3093`). The built-in checks are at `packages/core/src/guardrails.ts:468-504`.
+The stage runner runs the checks in the order the agent declares them, and a redaction feeds the next check (`packages/core/src/guardrails.ts:240-317`). One trace event per outcome, without the text (`packages/core/src/guardrails.ts:320-336`). The input stage runs before `run.started` is recorded (`packages/core/src/runtime.ts:3099-3124`). The built-in checks are at `packages/core/src/guardrails.ts:468-504`.
 
 </details>
 

@@ -8,7 +8,6 @@ import { resolveChatProfileEnvironment } from "./config.js";
 import { printableText } from "./directory-trust-inventory.js";
 import { fileComposerDraftStore, tuiComposerDraftFilePath } from "./tui/composer-draft-store.js";
 import type { TuiTurnQueue } from "./tui/turn-queue.js";
-import { valueAfter } from "./utils.js";
 
 function addNote(request: NonNullable<ReturnType<typeof takeChatRelaunch>>, note: string): void {
   requestChatRelaunch({
@@ -23,10 +22,10 @@ const count = (messages: readonly string[]): string =>
 const shown = (messages: readonly string[]): string =>
   messages.map((message) => printableText(message)).join("\n  ");
 
-/** Full screen: moves what waits in `queue`, and the unsent text of `sessionId`, into the message box of the new chat. */
+/** Full screen: moves what waits in `queue`, and the unsent text of the saved record `recordId`, into the message box of the new chat. */
 export function moveWaitingMessages(
   queue: Pick<TuiTurnQueue, "snapshot" | "commandOf" | "clear">,
-  sessionId: string,
+  recordId: string | undefined,
   env: NodeJS.ProcessEnv,
 ): void {
   // `/restart` opens the same chat in the same folder again, so what waits there stays where it is.
@@ -41,19 +40,24 @@ export function moveWaitingMessages(
   const commands = items
     .filter(({ id }) => queue.commandOf(id) !== undefined)
     .map(({ input }) => input);
-  const next = valueAfter(request.args, "--session") ?? sessionId;
+  const next = request.recordId;
   const nextEnv = resolveChatProfileEnvironment(request.cwd, request.env ?? env).env;
   const here = fileComposerDraftStore(env);
   const there = fileComposerDraftStore(nextEnv);
-  const typed = here.load(sessionId);
+  const typed = recordId === undefined ? undefined : here.load(recordId);
   const text = [
     ...messages,
     ...(typed !== undefined && typed.text.length > 0 ? [typed.text] : []),
   ].join("\n");
-  if (messages.length > 0 || typed !== undefined) there.save(next, { pastes: [], ...typed, text });
-  const kept = there.load(next)?.text === text;
-  if (kept && tuiComposerDraftFilePath(sessionId, env) !== tuiComposerDraftFilePath(next, nextEnv))
-    here.clear(sessionId);
+  if (next !== undefined && (messages.length > 0 || typed !== undefined))
+    there.save(next, { pastes: [], ...typed, text });
+  const kept = next !== undefined && there.load(next)?.text === text;
+  if (
+    kept &&
+    recordId !== undefined &&
+    tuiComposerDraftFilePath(recordId, env) !== tuiComposerDraftFilePath(next, nextEnv)
+  )
+    here.clear(recordId);
   // The old session keeps no copy that it would send when somebody opens it again.
   if (items.length > 0) queue.clear();
   const notes = [

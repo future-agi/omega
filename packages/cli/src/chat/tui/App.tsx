@@ -1,6 +1,8 @@
 import { useComposerDraft, type ComposerDraft } from "./composer-draft.js";
+import { stillThereLines } from "../deletion-leftovers.js";
 import { fileComposerDraftStore, memoryComposerDraftStore, type ComposerDraftStore } from "./composer-draft-store.js";
 import { getProviderCredential } from "../../auth/keyring.js";
+import { ownField } from "../../own-fields.js";
 import { resolveVendorArgument, unknownVendorMessage } from "../../connect/vendor-argument.js";
 import { parseAutoModelArgument } from "../auto-model-selector.js";
 import { offlineSlashRefusal } from "./backend-bridge.js";
@@ -139,12 +141,12 @@ const SOCIETY_ROLES: readonly string[] = ["manager", "researcher", "implementer"
 import { describePermissionMode } from "../operator-state.js";
 import { formatChatEmptyStateReceipt } from "../empty-state-next-steps.js";
 import { resolveTuiPermissionModeTarget, tuiHiddenFullAccessRefusal } from "./permission-mode-target.js";
-import { TUI_MEMORY_JSON_UNSUPPORTED } from "../memory-operator.js";
+import { TUI_MEMORY_JSON_UNSUPPORTED, keptFactsLine } from "../memory-operator.js";
 import { sessionCostBudgetFromEnv, stepChatEffort } from "../operator-effort.js";
 import { isChatNativeEffortLevel } from "../model-effort-profile.js";
 import { modelAwareSlashArgChoices } from "./effort-slash-args.js";
 import type { ChatSessionSummary } from "../session-controls.js"; import { formatTranscriptTurnCount, resumedTurnCount } from "../transcript-turns.js";
-import { currentLiveChatSessionRef } from "../session-switch.js";
+import { chatSessionLossLine, currentLiveChatSessionLoss, currentLiveChatSessionRef } from "../session-switch.js";
 import { sessionExitLine } from "../session-saves.js"; import { olderWindowExitNote } from "../live-sessions.js";
 import { renderKeybindings } from "./keybindings.js";
 import { editLineInEditor, type EditLineInEditorOptions } from "../input-source.js";
@@ -218,7 +220,7 @@ import {
   savedDirectoryTrustDecision,
   type TrustCeremonyModel,
 } from "../directory-trust.js";
-import { modelSwitchedLine, startTuiModelSwitch, typedModelName } from "./model-switch-action.js";
+import { modelSwitchedLine, parseTuiModelPickerQuery, startTuiModelSwitch, typedModelName } from "./model-switch-action.js";
 const loadModelListRefresh = () => import("../../connect/model-list-refresh.js");
 import {
   renderWorkflowModeInspect,
@@ -268,7 +270,8 @@ import { deliverClipboardText } from "../clipboard-delivery.js";
 import { useLiveState } from "./live-state.js";
 import {
   fileTuiInputHistoryStore,
-  memoryTuiInputHistoryStore,
+  memoryTuiInputHistoryStore, unattributedPromptsLine,
+  readTuiInputHistorySettings,
   tuiInputHistoryFilePath,
   type TuiInputHistoryStore,
 } from "./input-history-store.js";
@@ -663,7 +666,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // (entry.tsx always passes workspaceRoot); bare mounts (tests) get a session-only memory store so they
   // never read or write the user's real preferences — and, being non-persistent, never print "(saved)".
   const preferencesStoreRef = useRef<TuiPreferencesStore | undefined>(undefined);
-  const pendingForgetQueryRef = useRef<string | null>(null);
+  const pendingForgetRef = useRef<{ readonly query: string; readonly shown: readonly { readonly id: string; readonly content: string }[] } | null>(null);
   if (preferencesStoreRef.current === undefined) {
     preferencesStoreRef.current = workspaceRoot !== undefined
       ? fileTuiPreferencesStore(tuiPreferencesFilePath(env ?? process.env), env ?? process.env)
@@ -805,31 +808,55 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       : memoryComposerDraftStore());
   }
   const draftStore = composerDraftStoreRef.current!;
-  const draftSessionId = controller.currentSessionId?.() ?? currentLiveChatSessionRef()?.sessionId ?? "tui-session";
-  const draftSessionIdRef = useRef(draftSessionId);
+  // The saved record the unsent text is kept under. Until the chat has one the text is on the screen only: another user or
+  // folder can have a session of the same name, so a name says nothing about whose text it is.
+  const draftRecordId = currentLiveChatSessionRef()?.recordId;
+  const draftRecordIdRef = useRef(draftRecordId);
+  // An incognito chat keeps its draft on the screen only; one that was saved before it was switched on goes.
+  const isEmptyDraft = (draft: ComposerDraft): boolean =>
+    draft.text.length === 0 && draft.held === undefined && draft.boundary === undefined && draft.pastes.length === 0;
+  const saveDraft = (recordId: string, draft: ComposerDraft): void =>
+    controller.isIncognito?.() === true || isEmptyDraft(draft) ? draftStore.clear(recordId) : draftStore.save(recordId, draft);
+  const clearSavedDraft = (): void => {
+    if (draftRecordIdRef.current !== undefined) draftStore.clear(draftRecordIdRef.current);
+  };
+  /** The text on the screen now goes with `recordId`; the text that waited there goes to the input history. */
+  const moveDraftTo = (recordId: string, draft: ComposerDraft): void => {
+    const waiting = draftStore.load(recordId)?.text ?? "";
+    if (waiting.trim().length > 0) rememberInputLine(waiting);
+    clearSavedDraft();
+    draftRecordIdRef.current = recordId;
+    saveDraft(recordId, draft);
+  };
   const persistedDraftRef = useRef<ComposerDraft | undefined>(undefined);
   if (persistedDraftRef.current === undefined) {
-    persistedDraftRef.current = draftStore.load(draftSessionId);
+    persistedDraftRef.current = draftRecordId === undefined ? undefined : draftStore.load(draftRecordId);
   }
   const composerDraft = useComposerDraft({
     subscribeToPaint: false,
     ...(persistedDraftRef.current !== undefined ? { initialDraft: persistedDraftRef.current } : {}),
     ...(initialDraft !== undefined ? { initialText: initialDraft } : {}),
-    onDraftChange: (draft) => draftStore.save(draftSessionIdRef.current, draft),
+    onDraftChange: (draft) => {
+      // After /new, /resume or /fork the text on the screen is of the session that is open now.
+      const open = currentLiveChatSessionRef()?.recordId;
+      if (open !== undefined && open !== draftRecordIdRef.current) moveDraftTo(open, draft);
+      else if (draftRecordIdRef.current !== undefined) saveDraft(draftRecordIdRef.current, draft);
+    },
   });
-  const syncDraftSession = (sessionId: string): void => {
-    const previous = draftSessionIdRef.current;
-    if (sessionId === previous) return;
-    const current = composerDraft.snapshot();
-    const hasDraft = current.text.length > 0 || current.held !== undefined || current.boundary !== undefined || current.pastes.length > 0;
-    if (hasDraft) {
-      draftStore.save(sessionId, current);
-      draftStore.clear(previous);
-    } else {
-      const restored = draftStore.load(sessionId);
-      if (restored !== undefined) composerDraft.restoreUnseen(restored);
+  const syncDraftSession = (_sessionName: string, recordId: string): void => {
+    if (recordId === draftRecordIdRef.current) return;
+    const typed = composerDraft.snapshot();
+    const waiting = draftStore.load(recordId);
+    if (waiting === undefined || isEmptyDraft(waiting)) {
+      if (isEmptyDraft(typed)) draftRecordIdRef.current = recordId;
+      else moveDraftTo(recordId, typed);
+      return;
     }
-    draftSessionIdRef.current = sessionId;
+    // The text that waited there comes back, and text typed before the chat was open stands on its own line after it.
+    const text = composerDraft.read();
+    draftRecordIdRef.current = recordId;
+    composerDraft.restoreUnseen({ ...waiting, pastes: [...waiting.pastes, ...typed.pastes] });
+    if (text.length > 0) composerDraft.append(text);
   };
   const setInput = composerDraft.replace; const outgoingKeys = useOutgoingKeyCheck();
   const liveInput = composerDraft.read;
@@ -858,8 +885,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const inputHistoryStoreRef = useRef<TuiInputHistoryStore | undefined>(undefined);
   if (inputHistoryStoreRef.current === undefined) {
     inputHistoryStoreRef.current = workspaceRoot !== undefined
-      ? fileTuiInputHistoryStore(tuiInputHistoryFilePath(env ?? process.env))
-      : memoryTuiInputHistoryStore();
+      ? fileTuiInputHistoryStore(
+          tuiInputHistoryFilePath(env ?? process.env),
+          undefined,
+          undefined,
+          undefined,
+          readTuiInputHistorySettings(env ?? process.env)
+        )
+      : memoryTuiInputHistoryStore([], undefined, undefined, readTuiInputHistorySettings(env ?? process.env));
   }
   const [history, setHistory] = useState<readonly string[]>(() => inputHistoryStoreRef.current!.load());
   // Keyboard handlers can run again before React commits the history state update (notably a fast
@@ -871,6 +904,43 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // full" would be a lie on the second send. By position, not by text: two lines can read the same and hold other pastes.
   const historyPastesRef = useRef(new Map<number, readonly CollapsedPaste[]>());
   const historyPastes = useCallback((index: number) => historyPastesRef.current.get(index) ?? [], []);
+  const refreshInputHistory = (): void => {
+    const next = inputHistoryStoreRef.current?.load() ?? [];
+    historyRef.current = next;
+    historyPastesRef.current = new Map(); // the saved lines hold their pastes in full
+    setHistory(next);
+  };
+  /** Keep the remembered lines `keep` accepts, each with its own paste payloads. */
+  const keepInputHistory = (keep: (entry: string, index: number) => boolean): void => {
+    const next: string[] = [];
+    const pastes = new Map<number, readonly CollapsedPaste[]>();
+    historyRef.current.forEach((entry, index) => {
+      if (!keep(entry, index)) return;
+      const held = historyPastesRef.current.get(index);
+      if (held !== undefined) pastes.set(next.length, held);
+      next.push(entry);
+    });
+    historyRef.current = next;
+    historyPastesRef.current = pastes;
+    setHistory(next);
+  };
+  // Ctrl-R → Ctrl-D deletes the selected prompt from the durable file by its text, never by position: the in-session
+  // list and the file differ (the file is capped, masked, skips oversized entries and is shared with other chats).
+  // A line that holds a paste token is matched as the full text that was saved for it.
+  const removeInputHistoryEntry = (value: string, index: number): void => {
+    const store = inputHistoryStoreRef.current;
+    const saved = expandPastePlaceholders(value, historyPastes(index)).text;
+    if (store?.removeLast(saved) === true || (saved !== value && store?.removeLast(value) === true)) {
+      refreshInputHistory();
+      return;
+    }
+    keepInputHistory((_entry, at) => at !== index);
+  };
+  // An incognito chat keeps its prompts for ↑ and ⌃R in this session only, never in the durable file.
+  const saveInputHistory = (line: string): void => {
+    if (controller.isIncognito?.() === true) return;
+    inputHistoryStoreRef.current?.append(line, currentLiveChatSessionRef()?.recordId);
+  };
   const recordInputHistory = (entry: string, pastes: readonly CollapsedPaste[] = []): void => {
     const current = historyRef.current;
     const next = rememberLine(current, historyPastesRef.current, entry, pastes);
@@ -878,6 +948,18 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     historyRef.current = next;
     setHistory(next);
   };
+  useEffect(() => {
+    const unsubscribe = controller.subscribeSessionDeleted?.((event) => {
+      const doomed = new Set(event.prompts);
+      // A line kept with its paste folded was saved in full, so it is matched in full as well.
+      keepInputHistory(
+        (entry, index) =>
+          !doomed.has(entry) &&
+          !doomed.has(expandPastePlaceholders(entry, historyPastes(index)).text),
+      );
+    });
+    return () => { unsubscribe?.(); };
+  }, [controller]);
   // W3-11 — durable fired-hint set (never repeat a fired first-touch hint). Real launches persist to
   // `~/.omega/chat-first-touch-hints.json`; bare mounts (tests) stay session-only, same as the stores above.
   const firstTouchHintStoreRef = useRef<FirstTouchHintStore | undefined>(undefined);
@@ -915,14 +997,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     } else {
       recordInputHistory(full);
     }
-    inputHistoryStoreRef.current!.append(full);
+    saveInputHistory(full);
     return full;
   };
   const clearComposerDraft = (): void => {
     const draft = liveInput();
     if (draft.trim().length > 0) rememberInputLine(draft);
     composerDraft.clear();
-    draftStore.clear(draftSessionIdRef.current);
+    clearSavedDraft();
   };
   /**
    * A recalled line's paste payloads go back in the ledger, so its tokens expand when it is sent. `later`: how many
@@ -1117,7 +1199,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const [apiKeyOverlayOpen, setApiKeyOverlayOpen] = useState(false);
   // TUI-B06 (FR-03): a /model pick of a provider with no key opens the key field for THAT provider; once
   // the key is saved, the switch goes on to the model already chosen.
-  const [apiKeyPick, setApiKeyPick] = useState<{ readonly vendor: string; readonly modelId?: string; readonly requestedName?: string; readonly source?: "login" | "model" | "retry" } | undefined>(undefined);
+  const [apiKeyPick, setApiKeyPick] = useState<{ readonly vendor: string; readonly modelId?: string; readonly requestedName?: string; readonly sessionOnly?: boolean; readonly source?: "login" | "model" | "retry" } | undefined>(undefined);
   // WOW-5 — detection stats a known Codex store without reading credentials. The shared menu rule
   // filters the result, so a detected store cannot restore the hidden reuse action.
   // A sign-in that managed settings refuse is offered nowhere, neither on the start screen nor in the login menu.
@@ -2002,12 +2084,18 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
   };
 
+  const refreshPromptHistoryAfterSlash = (command: string): void => {
+    // The live controller dispatches slash commands asynchronously even though dispatchSlash itself is void.
+    // Let its settlement finish before reloading the Composer's local snapshot.
+    if (/^\/history\s+prompts(?:\s|$)/iu.test(command.trim())) setTimeout(refreshInputHistory, 0);
+  };
   const runBackendSlash = (command: string): void => {
     // Preferred: the controller's LIVE persistent session (stateful commands mutate the real session,
     // output rendered by the controller's own handlers). Fallback: the fresh-session bridge (read-only).
     if (controller.dispatchSlash !== undefined) {
       const ended = controller.dispatchSlash(command);
       if (ended !== undefined) formHold.runsUntil(ended);
+      refreshPromptHistoryAfterSlash(command);
       return;
     }
     if (remoteIdentity !== undefined) {
@@ -2045,6 +2133,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     void bridge
       .then((output) => {
         if (isCurrentTicket()) dispatch({ type: "system", text: safeTuiText(output) });
+        refreshPromptHistoryAfterSlash(command);
       })
       .catch(() => {
         if (isCurrentTicket()) dispatch({ type: "system", text: safeTuiError("TUI-BRIDGE-002", "The backend command") });
@@ -2308,8 +2397,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           });
           if (exitStats !== undefined) { parts.push(`${exitStats}\n`); }
         }
-        if (hasSavedTurn) {
-          parts.push(sessionExitLine({ recordId: liveSession.recordId, resume: controller.resumeHint?.(liveSession) ?? `resume: omega chat --continue (or --session ${liveSession.sessionId})` }) + olderWindowExitNote(liveSession.sessionId));
+        // An incognito chat saves nothing, so there is no session to resume (line mode is silent too).
+        if (hasSavedTurn && controller.isIncognito?.() !== true) {
+          const loss = currentLiveChatSessionLoss();
+          parts.push(loss === "record-removed"
+            ? chatSessionLossLine(loss, liveSession.sessionId)
+            : sessionExitLine({ recordId: liveSession.recordId, resume: controller.resumeHint?.(liveSession) ?? `resume: omega chat --continue (or --session ${liveSession.sessionId})` }) + olderWindowExitNote(liveSession.sessionId));
         }
         // Zero turns: stay silent (line-mode parity) — nothing durable worth resuming, no claim to make.
       }
@@ -2616,7 +2709,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     try {
       const draft = liveInput();
       if (draft.trim().length === 0) { return; }
-      inputHistoryStoreRef.current?.append(expandPastePlaceholders(draft, composerDraft.pastes()).text);
+      saveInputHistory(expandPastePlaceholders(draft, composerDraft.pastes()).text);
     } catch {
       // the exit still goes ahead
     }
@@ -2866,10 +2959,16 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
     return true;
   };
-  const switchModelFromPicker = (vendor: string, modelId?: string, requestedName?: string): void => {
-    // W1-06 — a successful live switch persists to the project chat config (next launch starts on it);
-    // the receipt only claims "(saved …)" when the write actually landed.
-    const action = startTuiModelSwitch(controller, vendor, modelId, workspaceRoot !== undefined ? { workspaceRoot } : {}, requestedName);
+  const switchModelFromPicker = (vendor: string, modelId?: string, requestedName?: string, sessionOnly = false): void => {
+    // Model picks are project-scoped by default; --session and the picker scope key make the
+    // temporary choice explicit without changing the next launch's project default.
+    const action = startTuiModelSwitch(
+      controller,
+      vendor,
+      modelId,
+      workspaceRoot !== undefined ? { workspaceRoot, ...(sessionOnly ? { sessionOnly: true } : {}) } : { sessionOnly },
+      requestedName,
+    );
     if (action.kind === "controller-switch") {
       // A rebind can wait on credentials or the network. It used to show nothing while pending, print
       // nothing on an unsaved success, and float a rejection into the process-level handler (a raw
@@ -2911,16 +3010,16 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
    * that provider (FR-03): it used to refuse with "not configured; log in before switching to it", a dead end
    * for every provider the API-key field did not list. Everything else switches as before.
    */
-  const pickModelOrAskForKey = (vendor: string, modelId?: string, requestedName?: string): void => { const waiting = state.modelOptions.find((o) => o.vendor === vendor)?.waiting === true ? overlayBackendUnavailable(vendor, env) : undefined; if (waiting !== undefined) { dispatch({ type: "system", text: `${waiting}.` }); return; }
+  const pickModelOrAskForKey = (vendor: string, modelId?: string, requestedName?: string, sessionOnly = false): void => { const waiting = state.modelOptions.find((o) => o.vendor === vendor)?.waiting === true ? overlayBackendUnavailable(vendor, env) : undefined; if (waiting !== undefined) { dispatch({ type: "system", text: `${waiting}.` }); return; }
     if (controller.signInRefusal === undefined && controller.loginApiKey !== undefined && modelPickNeedsApiKey(state.modelOptions.find((o) => o.vendor === vendor))) {
-      setApiKeyPick({ vendor, ...(modelId !== undefined ? { modelId } : {}), ...(requestedName !== undefined ? { requestedName } : {}) });
+      setApiKeyPick({ vendor, ...(modelId !== undefined ? { modelId } : {}), ...(requestedName !== undefined ? { requestedName } : {}), ...(sessionOnly ? { sessionOnly: true } : {}) });
       setApiKeyOverlayOpen(true);
       return;
     }
     if (state.status.autoModel === true) {
       controller.setAutoModel?.(false);
     }
-    switchModelFromPicker(vendor, modelId, requestedName);
+    switchModelFromPicker(vendor, modelId, requestedName, sessionOnly);
   };
   /**
    * `/paste` — the clipboard lands in the composer (appended to whatever is there), under the same rules
@@ -3871,7 +3970,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     const submittedDraft = options.later === true ? text : composerDraft.take(text);
     const sanitizedDraft = sanitizeUserMessageText(submittedDraft);
     const line = sanitizedDraft.text.trim();
-    draftStore.clear(draftSessionIdRef.current);
+    clearSavedDraft();
     if (sanitizedDraft.changed) {
       const notice = formatUserMessageSanitizationNotice(sanitizedDraft);
       if (notice !== undefined) dispatch({ type: "system", text: notice });
@@ -4163,8 +4262,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       help: () => { dispatch({ type: "localEcho", text: line }); dispatch({ type: "system", text: renderTuiHelp(commandEntries) }); },
       trust: (reset) => { dispatch({ type: "localEcho", text: line }); runTrustCommand(reset); },
       modelPicker: (query) => {
-        if (isModelListRefreshQuery(query)) { dispatch({ type: "localEcho", text: line }); void runModelListRefresh(dispatch, () => controller.refreshModelOptions?.()); return; } // `/model refresh`, `/models refresh`
-        const autoArg = parseAutoModelArgument(query);
+        const modelQuery = parseTuiModelPickerQuery(query);
+        if (isModelListRefreshQuery(modelQuery.target)) { dispatch({ type: "localEcho", text: line }); void runModelListRefresh(dispatch, () => controller.refreshModelOptions?.()); return; } // `/model refresh`, `/models refresh`
+        const autoArg = parseAutoModelArgument(modelQuery.target);
         if (autoArg !== undefined) {
           dispatch({ type: "localEcho", text: line });
           if (controller.setAutoModel === undefined) {
@@ -4182,11 +4282,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
         const activeGw = loadGatewayAuth(env) ?? gatewayAuth;
         const wantsGatewayPicker =
+          !modelQuery.sessionOnly &&
           activeGw !== undefined &&
-          (query === undefined || query.trim() === "" || query.trim().toLowerCase() === "gateway");
+          (modelQuery.target === undefined || modelQuery.target.toLowerCase() === "gateway");
         if (wantsGatewayPicker && activeGw !== undefined) {
           dispatch({ type: "localEcho", text: line });
-          setGatewayModelPicker({ models: [], loading: true, ...(query && query.toLowerCase() !== "gateway" ? { initialQuery: query } : {}) });
+          setGatewayModelPicker({ models: [], loading: true, ...(modelQuery.target !== undefined && modelQuery.target.toLowerCase() !== "gateway" ? { initialQuery: modelQuery.target } : {}) });
           void loadGatewayClient().then((gw) => gw.fetchGatewayModels({ gatewayUrl: activeGw.gatewayUrl, accessToken: activeGw.accessToken }))
             .then((models) => {
               setGatewayModelPicker((prev) => (prev !== undefined ? { ...prev, models, loading: false } : undefined));
@@ -4201,15 +4302,18 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // `/model <vendor>`, `/model <vendor> <id>`, `/model <known-id>` and a shorthand of the active vendor
         // switch; anything else opens the picker with a note saying why (model-query.ts). A typed id used to reopen
         // the picker every time, so the picker's own "type a custom model id" row was a loop.
-        const target = resolveTypedModelTarget(query, state.modelOptions, undefined, state.status.vendor, (vendor) => overlayBackendUnavailable(vendor, env) ?? listedInBrokenRegistryFile(vendor, env));
+        const target = resolveTypedModelTarget(modelQuery.target, state.modelOptions, undefined, state.status.vendor, (vendor) => overlayBackendUnavailable(vendor, env) ?? listedInBrokenRegistryFile(vendor, env));
         if (target.kind === "switch") {
-          dispatch({ type: "localEcho", text: line }); const shadowed = shadowedProviderInUse(query ?? "", env); if (shadowed !== undefined) dispatch({ type: "system", text: shadowed });
-          pickModelOrAskForKey(target.vendor, target.modelId, typedModelName(query, target.modelId));
+          dispatch({ type: "localEcho", text: line }); const shadowed = shadowedProviderInUse(modelQuery.target ?? "", env); if (shadowed !== undefined) dispatch({ type: "system", text: shadowed });
+          pickModelOrAskForKey(target.vendor, target.modelId, typedModelName(modelQuery.target, target.modelId), modelQuery.sessionOnly);
           return;
         }
         if (target.note !== undefined) {
           dispatch({ type: "localEcho", text: line });
           dispatch({ type: "system", text: target.note }); if (target.kind === "not-in-use") return; // the note names the step, and the picker would cover it
+        }
+        if (modelQuery.sessionOnly) {
+          dispatch({ type: "system", text: "--session applies when /model names a known model; choose a model below to switch without saving." });
         }
         if (state.status.busy) {
           // The controller refuses a switch mid-turn; say so BEFORE two picker levels of navigation.
@@ -4771,54 +4875,66 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           return;
         }
         if (opts?.cancel === true) {
-          pendingForgetQueryRef.current = null;
+          pendingForgetRef.current = null;
           dispatch({ type: "system", text: "◇  cancelled /forget; nothing was erased." });
           return;
         }
-        const runForget = (targetQuery: string) => {
-          const fn = controller.forgetUserFact?.(targetQuery);
+        // No remembered fact matches: an ingested document may, and /forget erases none.
+        const sayNoFact = (targetQuery: string): void => {
+          const say = (note: string | undefined): void => dispatch({ type: "system", text: note === undefined ? `◇  nothing remembered matched "${targetQuery}" — /memory to see what I remember.` : `◇  ${note}` });
+          if (controller.forgetDocumentNote === undefined) say(undefined);
+          else void controller.forgetDocumentNote(targetQuery).then(say, () => say(undefined));
+        };
+        const runForget = (targetQuery: string, shown?: readonly { readonly id: string; readonly content: string }[]) => {
+          const fn = controller.forgetUserFact?.(targetQuery, shown);
           if (fn === undefined) {
           dispatch({ type: "system", text: "◇  memory isn't available in this session." });
             return;
           }
-          void fn.then((gone) => {
+          void fn.then((answer) => {
+            const gone = answer.filter((g) => g.kept !== true), kept = answer.length - gone.length;
             const item = (g: (typeof gone)[number]) => `  • ${g.content}   ${g.verified ? "✓" : "· not confirmed"}${g.proofSha256.length > 0 ? ` proof ${g.proofSha256.slice(0, 12)}…` : ""}`;
             const confirmed = gone.filter((g) => g.verified), unconfirmed = gone.filter((g) => !g.verified);
+            if (gone.length === 0 && kept === 0) {
+              sayNoFact(targetQuery);
+              return;
+            }
             const undoHint = controller.undoForgetUserFact !== undefined ? "\n  Run /forget undo to restore." : "";
             dispatch({
               type: "system",
               text: gone.length === 0
-                ? `◇  nothing remembered matched "${targetQuery}" — /memory to see what I remember.`
-                : `◇  forgot ${gone.length} thing${gone.length === 1 ? "" : "s"}:${confirmed.length > 0 ? `\n erased + re-read-confirmed absent:\n${confirmed.map(item).join("\n")}` : ""}${unconfirmed.length > 0 ? `\n erased, not confirmed:\n${unconfirmed.map(item).join("\n")}` : ""}${undoHint}`
+                ? `◇  nothing was forgotten.\n  ${keptFactsLine(kept)}`
+                : `◇  forgot ${gone.length} thing${gone.length === 1 ? "" : "s"}:${confirmed.length > 0 ? `\n erased + re-read-confirmed absent:\n${confirmed.map(item).join("\n")}` : ""}${unconfirmed.length > 0 ? `\n erased, not confirmed:\n${unconfirmed.map(item).join("\n")}` : ""}${(gone[0]?.files ?? []).map((line) => `\n${line}`).join("")}${kept > 0 ? `\n  ${keptFactsLine(kept)}` : ""}${undoHint}`
             });
           }).catch((error: unknown) => dispatch({ type: "system", text: `◇  ${memoryFileProblem(error)?.text ?? "could not read memory; nothing was forgotten"}` }));
         };
         if (opts?.confirm === true) {
-          const pending = pendingForgetQueryRef.current;
+          const pending = pendingForgetRef.current;
           if (pending === null) {
             dispatch({ type: "system", text: "◇  no pending /forget to confirm. Run /forget <what> first." });
             return;
           }
-          pendingForgetQueryRef.current = null;
-          runForget(pending);
+          pendingForgetRef.current = null;
+          runForget(pending.query, pending.shown);
           return;
         }
         if (query === undefined || query.trim().length === 0) {
           dispatch({ type: "system", text: "◇  /forget <what> [--yes] | /forget confirm | /forget cancel | /forget undo — previews exact /recall matches before erasing. Use /memory to see what I remember." });
           return;
         }
+        const previewed = pendingForgetRef.current;
+        pendingForgetRef.current = null;
         if (opts?.yes === true || controller.previewForgetUserFact === undefined) {
-          pendingForgetQueryRef.current = null;
-          runForget(query);
+          runForget(query, previewed?.query === query ? previewed.shown : undefined); // the preview offers --yes as an answer, too
           return;
         }
         void controller.previewForgetUserFact(query).then((targets) => {
           if (targets.length === 0) {
-            dispatch({ type: "system", text: `◇  nothing remembered matched "${query}" — /memory to see what I remember.` });
+            sayNoFact(query);
             return;
           }
-          pendingForgetQueryRef.current = query;
-          const items = targets.map((t) => `  • ${t.content}${t.derived ? " [derived]" : ""}`).join("\n");
+          pendingForgetRef.current = { query, shown: targets.map(({ id, content }) => ({ id, content })) };
+          const items = [...targets.map((t) => `  • ${t.content}${t.derived ? " [derived]" : ""}`), ...(targets[0]!.files ?? [])].join("\n");
           dispatch({
             type: "system",
             text: `◇  preview — ${targets.length} match${targets.length === 1 ? "" : "es"} (nothing erased yet):\n${items}\n  Confirm with /forget confirm or /forget ${query} --yes, or /forget cancel to abort.`
@@ -6364,21 +6480,21 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               controller.setAutoModel!(state.status.autoModel !== true);
             }
           } : {})}
-          onSelect={(vendor) => {
+          onSelect={(vendor, sessionOnly) => {
             dispatch({ type: "showModelPicker", show: false });
-            pickModelOrAskForKey(vendor);
+            pickModelOrAskForKey(vendor, undefined, undefined, sessionOnly);
           }}
-          onSelectModel={(vendor, modelId) => {
+          onSelectModel={(vendor, modelId, sessionOnly) => {
             dispatch({ type: "showModelPicker", show: false });
             if (/custom model id/i.test(modelId)) {
-              // The sentinel row: prefill `/model <vendor> ` so the operator types just the id — the
-              // typed form switches directly (model-query.ts) instead of reopening this picker.
-              setInput(`/model ${vendor} `);
+              // The sentinel row carries the selected scope into the typed command, so it switches
+              // directly instead of reopening this picker.
+              setInput(`/model ${vendor}${sessionOnly ? " --session" : ""} `);
               return;
             }
             // Prefer the live controller's cross-vendor switch. The backend `/model` command can only switch
             // inside the backend this process launched with, so it is now only an old-controller fallback.
-            pickModelOrAskForKey(vendor, modelId);
+            pickModelOrAskForKey(vendor, modelId, undefined, sessionOnly);
           }}
           onLogin={() => {
             // Hermes-style "log in" from the picker → open the method menu (reuse · browser OAuth · API key).
@@ -6422,6 +6538,26 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             resumeSessionInTui(id);
           }}
           onCancel={() => setSessionPickerOpen(false)}
+          {...(controller.deleteSession !== undefined ? {
+            onDelete: (id: string) => {
+              void controller.deleteSession!(id).then((result) => {
+                if (!result.ok) {
+                  const note = result.reason === "current_session"
+                    ? "the current session cannot be deleted from the picker — use /delete confirm"
+                    : result.reason === "open_elsewhere"
+                    ? "that session is open in another chat — close that chat first"
+                    : result.reason === "not_found"
+                      ? "that session is already gone"
+                      : "session deletion is unavailable";
+                  dispatch({ type: "system", text: note });
+                  return;
+                }
+                if (result.promptsKept === true) dispatch({ type: "system", text: "session deleted, but its prompts are still in the prompt history: the file could not be changed. /history prompts --clear empties it." }); if ((result.promptsUnattributed ?? 0) > 0) dispatch({ type: "system", text: unattributedPromptsLine(result.promptsUnattributed!) });
+                for (const line of stillThereLines(result.stillThere ?? [])) dispatch({ type: "system", text: `session deleted. ${line.trim()}` });
+                return controller.listSessions?.().then((next) => setSessions(next ?? []));
+              }).catch(() => dispatch({ type: "system", text: safeTuiError("TUI-SESSION-001", "Delete session") }));
+            }
+          } : {})}
         />
       ) : processPanelOpen ? (
         <Box flexDirection="column">
@@ -6869,7 +7005,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 : notInUse !== "" ? `✓ ${vendor} API key saved.${notInUse}` : preserveActiveModel
                   ? `✓ ${vendor} API key saved. Keeping ${targetModelId}…`
                   : `✓ ${vendor} API key saved. Switching to it…` });
-              if (notInUse === "" || !preserveActiveModel) switchModelFromPicker(vendor, targetModelId, targetRequested);
+              if (notInUse === "" || !preserveActiveModel) switchModelFromPicker(vendor, targetModelId, targetRequested, pick?.sessionOnly === true);
             }).catch(() => {
               // No floating rejection: mirror the !r.ok failure copy so a store/IO throw reads the same.
               if (state.onboarding) {
@@ -7003,6 +7139,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             // ran `/now`. Until they are here there is no menu, and Enter runs what is typed.
             ...(unlistedCommandTokens === undefined ? {} : { commands: commandNames, commandEntries, unlistedCommandTokens }),
             ...(controller.answersSlash !== undefined ? { answersCommand: controller.answersSlash } : {}),
+            onHistoryDelete: removeInputHistoryEntry,
             argumentChoices: modelArgSource(state.modelOptions, { vendor: state.status.vendor, model: state.status.model }),
             ...(messageDraft !== undefined ? { messageDraft } : {}),
             ...(controller.listPathEntries !== undefined ? { listPathEntries: controller.listPathEntries } : {}),

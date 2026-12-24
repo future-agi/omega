@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { ensurePrivateOmegaDir } from "../omega-dir.js";
@@ -130,7 +130,8 @@ export function fileComposerDraftStore(
     },
     clear: (sessionId) => {
       try {
-        rmSync(fileFor(sessionId), { force: true });
+        const file = fileFor(sessionId);
+        if (existsSync(file)) rmSync(file, { force: true });
       } catch {
         /* fail-soft */
       }

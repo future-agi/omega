@@ -13146,60 +13146,6 @@
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited agentId is read as this object's own and can name a tenant, owner, agent, session or scope the caller did not (unreviewed); open"
     },
     {
-      "file": "packages/cli/src/society/brain-store.ts",
-      "fn": "createFileBrain.contribute.<anonymous>.<anonymous>",
-      "category": "proto-read",
-      "field": "provenance",
-      "site": "c.provenance",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited provenance can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
-    },
-    {
-      "file": "packages/cli/src/society/brain-store.ts",
-      "fn": "createFileBrain.contribute.<anonymous>.<anonymous>",
-      "category": "proto-read",
-      "field": "sessionId",
-      "site": "c.provenance.sessionId",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited sessionId is read as this object's own and can name a tenant, owner, agent, session or scope the caller did not (unreviewed); open"
-    },
-    {
-      "file": "packages/cli/src/society/brain-store.ts",
-      "fn": "createFileBrain.contribute.<anonymous>.<anonymous>",
-      "category": "proto-read",
-      "field": "provenance",
-      "site": "c.provenance",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited provenance can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
-    },
-    {
-      "file": "packages/cli/src/society/brain-store.ts",
-      "fn": "createFileBrain.contribute.<anonymous>.<anonymous>",
-      "category": "proto-read",
-      "field": "sessionId",
-      "site": "c.provenance.sessionId",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited sessionId is read as this object's own and can name a tenant, owner, agent, session or scope the caller did not (unreviewed); open"
-    },
-    {
-      "file": "packages/cli/src/society/brain-store.ts",
-      "fn": "createFileBrain.contribute.<anonymous>.<anonymous>",
-      "category": "proto-read",
-      "field": "provenance",
-      "site": "c.provenance",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited provenance can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
-    },
-    {
-      "file": "packages/cli/src/society/brain-store.ts",
-      "fn": "createFileBrain.contribute.<anonymous>.<anonymous>",
-      "category": "proto-read",
-      "field": "provenance",
-      "site": "c.provenance",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited provenance can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
-    },
-    {
       "file": "packages/cli/src/society/elastic-turn.ts",
       "fn": "runBoundedElasticSocietyChatTurn.<anonymous>",
       "category": "proto-read",
@@ -36218,42 +36164,6 @@
       "category": "proto-read",
       "field": "agentId",
       "site": "resolved.identity.agentId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on agentId; open"
-    },
-    {
-      "file": "packages/memory/src/memory-deletion.ts",
-      "fn": "verifiablyDeleteMemory.<anonymous>.<anonymous>.<anonymous>",
-      "category": "proto-read",
-      "field": "orgId",
-      "site": "target?.orgId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on orgId; open"
-    },
-    {
-      "file": "packages/memory/src/memory-deletion.ts",
-      "fn": "verifiablyDeleteMemory.<anonymous>.<anonymous>.<anonymous>",
-      "category": "proto-read",
-      "field": "workspaceId",
-      "site": "target?.workspaceId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on workspaceId; open"
-    },
-    {
-      "file": "packages/memory/src/memory-deletion.ts",
-      "fn": "verifiablyDeleteMemory.<anonymous>.<anonymous>.<anonymous>",
-      "category": "proto-read",
-      "field": "ownerId",
-      "site": "target?.ownerId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on ownerId; open"
-    },
-    {
-      "file": "packages/memory/src/memory-deletion.ts",
-      "fn": "verifiablyDeleteMemory.<anonymous>.<anonymous>.<anonymous>",
-      "category": "proto-read",
-      "field": "agentId",
-      "site": "target?.agentId",
       "inventory": null,
       "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on agentId; open"
     },

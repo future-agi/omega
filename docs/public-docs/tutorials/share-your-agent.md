@@ -296,7 +296,7 @@ Scripted replies show what your team does with an answer, not how good a model's
 
 <details><summary>Source</summary>
 
-A provider's `id` is what `AgentSpec.model` selects (`packages/core/src/types.ts:881-883`), and the runtime looks the provider up by it (`packages/core/src/runtime.ts:3966-3968`). [Script the model](../production/testing.md#script-the-model) covers the scripted model's other uses.
+A provider's `id` is what `AgentSpec.model` selects (`packages/core/src/types.ts:881-883`), and the runtime looks the provider up by it (`packages/core/src/runtime.ts:3997-3999`). [Script the model](../production/testing.md#script-the-model) covers the scripted model's other uses.
 
 </details>
 

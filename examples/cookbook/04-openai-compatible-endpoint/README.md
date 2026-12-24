@@ -196,7 +196,7 @@ The recipe imports `@future-agi/omega-model-chat-provider` directly by its publi
 
 <details><summary>Source</summary>
 
-The package passes every option but its own descriptor fields to the core provider (`packages/model-chat-provider/src/index.ts:68-85`). `streamOptions`: `packages/core/src/models.ts:831-838`.
+The package passes every option but its own descriptor fields to the core provider (`packages/model-chat-provider/src/index.ts:68-85`). `streamOptions`: `packages/core/src/models.ts:832-839`.
 
 </details>
 

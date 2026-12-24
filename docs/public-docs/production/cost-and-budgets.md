@@ -437,7 +437,7 @@ The first two lines are one run; the third is the same run with the journal down
 
 <details><summary>Source</summary>
 
-The options and the ledger (`packages/core/src/spend-budget.ts:708-746`). Validation (`packages/core/src/spend-budget.ts:1502-1532`). The reservation id and the hook order, including the rollback of a reservation whose hook throws (`packages/core/src/spend-budget.ts:895-920`, `packages/core/src/spend-budget.ts:926-989`). Observers are called and their errors dropped (`packages/core/src/spend-budget.ts:1032-1040`). A run uses the ledger its provider is bound to (`packages/core/src/runtime.ts:3976-3989`). Binding, the task signal and a call that is not sent (`packages/core/src/spend-budget.ts:1062-1111`, `packages/core/src/spend-budget.ts:1247-1277`). A streamed call (`packages/core/src/spend-budget.ts:1351-1399`). What a call that is not sent, fails or completes is charged (`packages/core/src/spend-budget.ts:936-949`).
+The options and the ledger (`packages/core/src/spend-budget.ts:708-746`). Validation (`packages/core/src/spend-budget.ts:1502-1532`). The reservation id and the hook order, including the rollback of a reservation whose hook throws (`packages/core/src/spend-budget.ts:895-920`, `packages/core/src/spend-budget.ts:926-989`). Observers are called and their errors dropped (`packages/core/src/spend-budget.ts:1032-1040`). A run uses the ledger its provider is bound to (`packages/core/src/runtime.ts:4007-4020`). Binding, the task signal and a call that is not sent (`packages/core/src/spend-budget.ts:1062-1111`, `packages/core/src/spend-budget.ts:1247-1277`). A streamed call (`packages/core/src/spend-budget.ts:1351-1399`). What a call that is not sent, fails or completes is charged (`packages/core/src/spend-budget.ts:936-949`).
 
 </details>
 
@@ -745,7 +745,7 @@ all                                      billing-model, support-model
 
 <details><summary>Source</summary>
 
-The optimization options and the recommendation (`packages/core/src/optimization.ts:53-72`, `packages/core/src/optimization.ts:244-326`). The store inputs (`packages/core/src/model-route-policies.ts:23-64`, `packages/core/src/model-route-policies.ts:114-135`). Saving, duplicates and versions (`packages/core/src/model-route-policies.ts:517-571`); reviews (`packages/core/src/model-route-policies.ts:573-592`); supersession on promote (`packages/core/src/policy-promotion.ts:57-113`); filtering and order (`packages/core/src/model-route-policies.ts:1175-1206`). The runtime reads the newest promoted record for the router (`packages/core/src/runtime.ts:2485-2517`).
+The optimization options and the recommendation (`packages/core/src/optimization.ts:53-72`, `packages/core/src/optimization.ts:244-326`). The store inputs (`packages/core/src/model-route-policies.ts:23-64`, `packages/core/src/model-route-policies.ts:114-135`). Saving, duplicates and versions (`packages/core/src/model-route-policies.ts:517-571`); reviews (`packages/core/src/model-route-policies.ts:573-592`); supersession on promote (`packages/core/src/policy-promotion.ts:57-113`); filtering and order (`packages/core/src/model-route-policies.ts:1175-1206`). The runtime reads the newest promoted record for the router (`packages/core/src/runtime.ts:2516-2548`).
 
 </details>
 
@@ -850,7 +850,7 @@ A provider you wrap keeps working under a budget only when the wrapper carries t
 
 <details><summary>Source</summary>
 
-The nested-model tool ledger check, the other-ledger refusal and the calls to `admitHardSpendProvider` (`packages/core/src/runtime.ts:3975-4018`).
+The nested-model tool ledger check, the other-ledger refusal and the calls to `admitHardSpendProvider` (`packages/core/src/runtime.ts:4006-4049`).
 
 </details>
 

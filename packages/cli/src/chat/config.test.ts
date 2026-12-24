@@ -112,6 +112,24 @@ describe("chat config setup policy fields", () => {
     }
   });
 
+  it("loads and safely narrows chat memory policy scopes and kinds", () => {
+    const picked = pickChatConfig({
+      chat: {
+        memoryPolicy: {
+          scopes: ["workspace", "user", "not-a-scope"],
+          kinds: ["semantic", "preference", "not-a-kind"]
+        }
+      }
+    });
+    expect(picked.memoryPolicy).toEqual({ scopes: ["workspace", "user"], kinds: ["semantic", "preference"] });
+
+    const merged = mergeChatConfigs(
+      { memoryPolicy: { scopes: ["workspace", "user"], kinds: ["semantic", "preference"] } },
+      { memoryPolicy: { scopes: ["workspace", "session"], kinds: ["semantic", "episodic"] } }
+    );
+    expect(merged.config.memoryPolicy).toEqual({ scopes: ["workspace"], kinds: ["semantic"] });
+  });
+
   it("parses the project shell environment and withholds it outside trusted directories", () => {
     const workspace = makeWorkspace();
     const env = { OMEGA_HOME: makeWorkspace() };
@@ -277,6 +295,21 @@ describe("chat config setup policy fields", () => {
       smokePreference: "skip",
       verification: ["config-parse"]
     });
+  });
+
+  it("round-trips the provider failover policy from chat config", () => {
+    const picked = pickChatConfig({
+      chat: { failover: { enabled: false, chain: " openrouter:openai/gpt-5.5, anthropic:claude-opus-4-8 " } }
+    });
+    expect(picked.failover).toEqual({ enabled: false, chain: "openrouter:openai/gpt-5.5, anthropic:claude-opus-4-8" });
+
+    const workspace = makeWorkspace();
+    writeProjectChatConfig(workspace, {
+      backend: "echo",
+      model: "echo",
+      failover: { enabled: false, chain: picked.failover!.chain! }
+    });
+    expect(pickChatConfig(readJsonFileSafely(projectChatConfigPath(workspace))).failover).toEqual(picked.failover);
   });
 
   it("picks model stream timeout overrides and preserves the zero opt-out", () => {
@@ -649,10 +682,43 @@ describe("augmentArgsWithConfig — a saved model belongs to its saved backend",
     expect(modelAt === -1 || out[modelAt + 1] !== "gpt-5.6-sol").toBe(true);
   });
 
+  it("uses the backend model env setting before the saved model", () => {
+    const out = augmentArgsWithConfig([], saved, { OMEGA_OPENAI_MODEL: "gpt-env" });
+    expect(out[out.indexOf("--model") + 1]).toBe("gpt-env");
+  });
+
+  it("leaves the backend's model setting to the backend when no model is saved", () => {
+    const out = augmentArgsWithConfig([], { backend: "openai" }, { OMEGA_OPENAI_MODEL: "gpt-env" });
+    expect(out).toEqual(["--backend", "openai"]);
+  });
+
   it("still applies the saved model when the caller stays on the saved backend", () => {
     const out = augmentArgsWithConfig(["--backend", "openai"], saved);
     expect(out).toContain("--model");
     expect(out[out.indexOf("--model") + 1]).toBe("gpt-5.6-sol");
+  });
+
+  it("does not let a saved backend override a provider-qualified model", () => {
+    const out = augmentArgsWithConfig(["--model", "anthropic/claude-opus-5-5"], saved, {});
+    expect(out).toEqual(["--model", "anthropic/claude-opus-5-5"]);
+  });
+
+  it("keeps a saved aggregator backend for a vendor-qualified model id it serves natively", () => {
+    const out = augmentArgsWithConfig(
+      ["--model", "openai/gpt-4o-mini"],
+      { backend: "openrouter", model: "anthropic/claude-sonnet-4" } as Parameters<typeof augmentArgsWithConfig>[1],
+      {},
+    );
+    expect(out).toEqual(["--model", "openai/gpt-4o-mini", "--backend", "openrouter"]);
+  });
+
+  it("keeps a saved local backend for a model id with a native tag", () => {
+    const out = augmentArgsWithConfig(
+      ["--model", "llama3:8b"],
+      { backend: "ollama", model: "qwen3" } as Parameters<typeof augmentArgsWithConfig>[1],
+      {},
+    );
+    expect(out).toEqual(["--model", "llama3:8b", "--backend", "ollama"]);
   });
 
   it("still applies the saved model when no backend is named at all", () => {

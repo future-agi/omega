@@ -56,7 +56,7 @@ The result of `tool()`, and every tool the runtime accepts, is a `ToolDefinition
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:264-275`, `packages/core/src/framework.ts:3383-3413`, `packages/core/src/types.ts:2089-2124`, `packages/core/src/completion-audit.ts:52-58`, `packages/core/src/tool-returns-command.ts:11-20`, `packages/core/src/tools.ts:542-543`, `packages/core/src/tools.ts:633-641`, `packages/core/src/tools.ts:991-1003`, `packages/core/src/workflow-command.ts:178-226`, `packages/core/src/workflow-command.ts:266-275`.
+`packages/core/src/framework.ts:264-275`, `packages/core/src/framework.ts:3383-3413`, `packages/core/src/types.ts:2089-2124`, `packages/core/src/completion-audit.ts:52-58`, `packages/core/src/tool-returns-command.ts:11-20`, `packages/core/src/tools.ts:549-550`, `packages/core/src/tools.ts:640-648`, `packages/core/src/tools.ts:1011-1023`, `packages/core/src/workflow-command.ts:178-226`, `packages/core/src/workflow-command.ts:266-275`.
 
 </details>
 
@@ -126,7 +126,7 @@ The callback applies to a run's model turns and their nested steps. Explicit wor
 
 <details><summary>Source</summary>
 
-Inner refusal and its child event: `packages/core/src/nested-tool-call.ts:181-192`. Proposal composite: `packages/core/src/tool-composition.ts:791-796`. Toolkit composite: `packages/core/src/agent-toolkit-compose.ts:61-66`. CodeAct rejection: `packages/core/src/code-act.ts:197-201`.
+Inner refusal and its child event: `packages/core/src/nested-tool-call.ts:191-202`. Proposal composite: `packages/core/src/tool-composition.ts:791-796`. Toolkit composite: `packages/core/src/agent-toolkit-compose.ts:61-66`. CodeAct rejection: `packages/core/src/code-act.ts:197-201`.
 
 </details>
 
@@ -164,7 +164,7 @@ These SDK calls are the same in an SDK app you run on your own server. The repla
 
 <details><summary>Source</summary>
 
-Earlier names from replay or a checkpoint: `packages/core/src/runtime.ts:2801-2825`. Route-specific carry, recording and checkpointing: `packages/core/src/tool-wire-aliases.ts:97-131`, `packages/core/src/tool-wire-aliases.ts:133-156`. Allocation and suffixes: `packages/core/src/tool-wire-aliases.ts:175-199`. Regression assertions: JSON replay `packages/core/src/tool-wire-aliases.test.ts:349-370`, full-history handoff `packages/core/src/tool-wire-aliases.test.ts:420-439`, approval `packages/core/src/tool-wire-aliases.test.ts:387-402`.
+Earlier names from replay or a checkpoint: `packages/core/src/runtime.ts:2832-2856`. Route-specific carry, recording and checkpointing: `packages/core/src/tool-wire-aliases.ts:97-131`, `packages/core/src/tool-wire-aliases.ts:133-156`. Allocation and suffixes: `packages/core/src/tool-wire-aliases.ts:175-199`. Regression assertions: JSON replay `packages/core/src/tool-wire-aliases.test.ts:349-370`, full-history handoff `packages/core/src/tool-wire-aliases.test.ts:420-439`, approval `packages/core/src/tool-wire-aliases.test.ts:387-402`.
 
 </details>
 
@@ -188,7 +188,7 @@ Plain `ToolDefinition` objects and `defineTool()` definitions read these three o
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:2089-2124`, `packages/core/src/tools.ts:542-543`, `packages/core/src/tools.ts:633-641`, `packages/core/src/tools.ts:965-969`, `packages/core/src/tools.ts:991-1003`, `packages/core/src/completion-audit.ts:52-58`, `packages/core/src/tool-returns-command.ts:11-20`, `packages/core/src/workflow-command.ts:178-226`, `packages/core/src/workflow-command.ts:266-275`.
+`packages/core/src/types.ts:2089-2124`, `packages/core/src/tools.ts:549-550`, `packages/core/src/tools.ts:640-648`, `packages/core/src/tools.ts:979-989`, `packages/core/src/tools.ts:1011-1023`, `packages/core/src/completion-audit.ts:52-58`, `packages/core/src/tool-returns-command.ts:11-20`, `packages/core/src/workflow-command.ts:178-226`, `packages/core/src/workflow-command.ts:266-275`.
 
 </details>
 
@@ -1008,7 +1008,7 @@ Remove the tool by its registered name: `app.tools.unregister("notes_search")` f
 
 <details><summary>Source</summary>
 
-Duplicate-name refusal: `packages/core/src/tools.ts:523-531`. Removal and lookup: `packages/core/src/tools.ts:547-565`. Optional live-source method and wrapper: `packages/core/src/live-tool-registry.ts:14-20`, `packages/core/src/live-tool-registry.ts:38-42`.
+Duplicate-name refusal: `packages/core/src/tools.ts:530-538`. Removal and lookup: `packages/core/src/tools.ts:554-572`. Optional live-source method and wrapper: `packages/core/src/live-tool-registry.ts:14-20`, `packages/core/src/live-tool-registry.ts:38-42`.
 
 </details>
 
@@ -1035,7 +1035,8 @@ Transition fields: `packages/core/src/runtime.ts:4847-4857`. Refusal fields: see
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `validateInput` | `boolean` | No | `false` | Checks each tool call's input against the tool's `inputSchema` before the tool runs. Input that fails (wrong type, missing required field, value outside an enum) gets a failed result the model can repair, and the tool body never sees it. When `false`, the tool receives the input unchecked. |
-| `toolTimeoutMs` | `number` | No | — | The longest a tool call may run, in milliseconds. A call still running then gets a failed result (`Tool <name> timed out after <n> ms.`) and its `context.signal` is aborted, so a tool that honours the signal stops; the body itself cannot be killed. A tool's own `annotations.timeoutMs` and an execution's `timeoutMs` take precedence. Off (no limit) when absent. |
+| `toolTimeoutMs` | `number` | No | — | The default time a tool call may run, in milliseconds. A call still running then gets a failed result and its `context.signal` is aborted, so a tool that honours the signal stops; the body itself cannot be killed. Off (no limit) when absent. |
+| `toolMaxTimeoutMs` | `number` | No | — | A hard ceiling for every tool timeout, including tool annotations and per-call requests. |
 | `toolErrors` | `"return"` \| `"raise"` \| `(error: unknown, call: ToolCall) => "return" \| "raise"` | No | — | Execution-exception policy; defaults to "return". A per-execution policy takes precedence. |
 
 <!-- /fields -->
@@ -1045,13 +1046,15 @@ Transition fields: `packages/core/src/runtime.ts:4847-4857`. Refusal fields: see
 - **Default.** Off for a registry you build. `createOmega`, `runAgent` and `new OmegaRuntime` build their own registry with it on, unless you pass `validateToolInput: false`.
 - **A registry you pass in** is used as it is. `createOmega({ tools: registry })` keeps your registry's setting, and `validateToolInput` does not change it.
 - **When to change it.** Turn it on for every registry you build, unless each tool checks its own input.
+
+`toolMaxTimeoutMs` is a hard ceiling for every call through the registry: it clamps the tool's `annotations.timeoutMs`, a call's `timeoutMs` and the registry's `toolTimeoutMs` alike. There is no ceiling by default, and a value that is not a positive number of milliseconds throws when the registry is built. A call stopped at the ceiling fails with `Tool <name> timed out after <n> ms. Limit: toolMaxTimeoutMs.`. Set it when a model-chosen timeout must not exceed your own.
 - **Misuse.** With it off, the body receives whatever the model sent: in the example, the string `"2"` where the schema says number, so `a + b` returns `"23"`. Validation covers a subset of JSON Schema ([Limits](#limits)).
 
 `ToolRegistryOptions.toolErrors` chooses how execution exceptions settle, defaulting to `"return"`: a failed result with `ok: false` and `content: null`. Choose `"raise"` when the host should handle the original thrown value, or supply a selector receiving that value and the call's id, name and arguments, without the transport-only `callId` argument. Cleanup of timers and media reservations happens before policy selection, and per-execution `toolErrors` takes precedence. Unknown tools and input-validation refusals remain failed results even under `"raise"`; an exception from the selector itself propagates.
 
 <details><summary>Source</summary>
 
-Policy and option declarations (`packages/core/src/tools.ts:27-32`, `packages/core/src/tools.ts:55-56`); pre-execution validation (`packages/core/src/tools.ts:623-665`); cleanup, validation exception handling, precedence and selection (`packages/core/src/tools.ts:912-940`).
+Policy and option declarations (`packages/core/src/tools.ts:27-32`, `packages/core/src/tools.ts:56-57`); pre-execution validation (`packages/core/src/tools.ts:630-672`); cleanup, validation exception handling, precedence and selection (`packages/core/src/tools.ts:926-954`).
 
 </details>
 
@@ -1088,7 +1091,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The option is declared in `packages/core/src/tools.ts:37-47` and checked in `validateExecution` (`packages/core/src/tools.ts:627-665`). The app keeps a registry you pass and builds its own with validation on otherwise (`packages/core/src/framework.ts:5515-5527`); so does the runtime (`packages/core/src/runtime.ts:2367`).
+The option is declared in `packages/core/src/tools.ts:37-47` and checked in `validateExecution` (`packages/core/src/tools.ts:634-672`). The app keeps a registry you pass and builds its own with validation on otherwise (`packages/core/src/framework.ts:5515-5527`); so does the runtime (`packages/core/src/runtime.ts:2377`).
 
 </details>
 
@@ -1106,6 +1109,8 @@ The option is declared in `packages/core/src/tools.ts:37-47` and checked in `val
 | `mediaAdmission` | [`ToolMediaAdmissionBudget`](#toolmediaadmissionbudget) | No | — | Optional run-scoped aggregate gate. Omission preserves historical standalone registry behavior. |
 | `supportsResultMedia` | `(modalities: Modality[]) => boolean` | No | — | Live provider-delivery gate, evaluated synchronously before media consumes aggregate budget and again at settlement. This is intentionally a callback: a provider may be rebound while an asynchronous tool is running. |
 | `timeoutMs` | `number` | No | — | Time limit for this call in milliseconds, used when the tool has no `annotations.timeoutMs`. The runtime passes its `toolTimeoutMs` here. Falls back to the registry's `toolTimeoutMs`. |
+| `maxTimeoutMs` | `number` | No | — | Hard ceiling for this call, used to clamp annotations and model-provided timeout requests. |
+| `timeoutSource` | `string` | No | — | Human-readable setting name included in a timeout result when a configured limit applies. |
 
 <!-- /fields -->
 
@@ -1116,9 +1121,11 @@ A call that dropped parts still succeeds, and its `metadata` records `mediaAdmis
 
 `ToolRegistryExecutionOptions.toolRetry` retries thrown failures within one authorized call; omission means no retries. Enable it for transient failures with a required nonnegative integer `maxRetries`; backoff defaults to a 1,000-millisecond initial delay, factor 2, a 30,000-millisecond cap and jitter. Without a `tools` allowlist, only read-only, non-destructive tools not marked `idempotent: false` qualify; explicitly list other tools only when replay is safe. Invalid limits throw `RangeError`; validation, timeout, abort and required-media failures do not retry, cancellation rejects, and the final execution failure follows `toolErrors`.
 
+`maxTimeoutMs` is that ceiling for one call, used in place of the registry's `toolMaxTimeoutMs`; with neither set, nothing is clamped. `timeoutSource` names the setting a limit came from: a timed-out call's error ends `Limit: <timeoutSource>.` and its `metadata.timeoutLimitSource` carries it, so the user sees which setting to raise. Without it, a call under a ceiling names `toolMaxTimeoutMs` and one without a ceiling names nothing. The runtime passes both from its own `toolMaxTimeoutMs` and `toolMaxTimeoutMsByTool`.
+
 <details><summary>Source</summary>
 
-Declaration and registry dispatch (`packages/core/src/tools.ts:456-457`, `packages/core/src/tools.ts:681-692`); retry settings (`packages/core/src/tool-retry.ts:8-20`), validation, eligibility, delays and terminal policy (`packages/core/src/tool-retry.ts:28-59`), and abort handling (`packages/core/src/tool-retry.ts:93-118`).
+Declaration and registry dispatch (`packages/core/src/tools.ts:457-458`, `packages/core/src/tools.ts:688-699`); retry settings (`packages/core/src/tool-retry.ts:8-20`), validation, eligibility, delays and terminal policy (`packages/core/src/tool-retry.ts:28-59`), and abort handling (`packages/core/src/tool-retry.ts:93-118`).
 
 </details>
 
@@ -1126,7 +1133,7 @@ Declaration and registry dispatch (`packages/core/src/tools.ts:456-457`, `packag
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/tools.ts:458-459`); conditional dispatch (`packages/core/src/tools.ts:681-692`); attempt construction and observer invocation before terminal handling (`packages/core/src/tool-retry.ts:43-52`).
+Declaration (`packages/core/src/tools.ts:459-460`); conditional dispatch (`packages/core/src/tools.ts:688-699`); attempt construction and observer invocation before terminal handling (`packages/core/src/tool-retry.ts:43-52`).
 
 </details>
 
@@ -1134,7 +1141,7 @@ Declaration (`packages/core/src/tools.ts:458-459`); conditional dispatch (`packa
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/tools.ts:460-461`); precedence and dispatch (`packages/core/src/tools.ts:681-692`); validation exceptions and policy selection (`packages/core/src/tools.ts:919-940`); final-failure selection after retry (`packages/core/src/tool-retry.ts:60-64`).
+Declaration (`packages/core/src/tools.ts:461-462`); precedence and dispatch (`packages/core/src/tools.ts:688-699`); validation exceptions and policy selection (`packages/core/src/tools.ts:933-954`); final-failure selection after retry (`packages/core/src/tool-retry.ts:60-64`).
 
 </details>
 
@@ -1300,7 +1307,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`createToolMediaAdmissionBudget`, its defaults and its eviction are in `packages/core/src/tools.ts:72-73` and `packages/core/src/tools.ts:343-453`; the interface and its options in `packages/core/src/tools.ts:76-104` and `packages/core/src/tools.ts:127-135`.
+`createToolMediaAdmissionBudget`, its defaults and its eviction are in `packages/core/src/tools.ts:73-74` and `packages/core/src/tools.ts:344-454`; the interface and its options in `packages/core/src/tools.ts:77-105` and `packages/core/src/tools.ts:128-136`.
 
 </details>
 

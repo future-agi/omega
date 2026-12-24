@@ -36,7 +36,7 @@ export const getOrder = tool({
 
 <details><summary>Source</summary>
 
-`packages/core/src/tools.ts:528-545`.
+`packages/core/src/tools.ts:535-552`.
 
 </details>
 
@@ -57,7 +57,7 @@ Error: Tool already registered: get_order
 
 <details><summary>Source</summary>
 
-`packages/core/src/tools.ts:528-531`. The app's check (`packages/core/src/framework-tool-registration.ts:17-30`), the workflow rule (`packages/core/src/framework-tool-registration.ts:58-95`) and the agent rule (`packages/core/src/framework.ts:1792-1823`).
+`packages/core/src/tools.ts:535-538`. The app's check (`packages/core/src/framework-tool-registration.ts:17-30`), the workflow rule (`packages/core/src/framework-tool-registration.ts:58-95`) and the agent rule (`packages/core/src/framework.ts:1792-1823`).
 
 </details>
 
@@ -78,7 +78,7 @@ get_order ok=false error=Invalid input for get_order: input.orderId must be a st
 
 <details><summary>Source</summary>
 
-`packages/core/src/tools.ts:631-665`.
+`packages/core/src/tools.ts:638-672`.
 
 </details>
 
@@ -198,7 +198,7 @@ For outer ID `call_1`, a refused child's `data` can be `{"name":"notes_search","
 
 <details><summary>Source</summary>
 
-Child IDs and refusal trace: `packages/core/src/nested-tool-call.ts:168-192`.
+Child IDs and refusal trace: `packages/core/src/nested-tool-call.ts:178-202`.
 
 </details>
 

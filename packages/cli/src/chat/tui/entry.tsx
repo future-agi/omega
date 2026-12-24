@@ -650,7 +650,7 @@ export async function prepareChatTuiLaunch(
   // this again internally; doing it here keeps the very first status frame honest. Demo stays offline.
   const config = demo ? undefined : loadChatConfig(workspaceRoot, io.env);
   if (config !== undefined) io = withConfiguredChatStateDirectory(io, workspaceRoot, config.stateDir);
-  const cfgArgs = config !== undefined ? [...augmentArgsWithConfig(args, config)] : [...args];
+  const cfgArgs = config !== undefined ? [...augmentArgsWithConfig(args, config, io.env)] : [...args];
   const remoteWorkspace = demo ? undefined : resolveWorkspaceTuiControllerSelection(args, io.env ?? process.env, io.fetch);
   let model = remoteWorkspace !== undefined ? "workspace" : valueAfter(cfgArgs, "--model") ?? "echo";
   let backend = remoteWorkspace !== undefined ? "workspace" : valueAfter(cfgArgs, "--backend");
@@ -1027,6 +1027,10 @@ export function trackTuiLiveSession(controller: ChatTuiController, workspaceRoot
         sessionId: () => controller.currentSessionId?.(),
         submit: (text) => controller.submitExternal!(text)
       });
+  // The text of a deleted session leaves the live entry too, where `omega sessions inspect` reads it.
+  controller.subscribeSessionDeleted?.((event) => {
+    if (event.sessionId === controller.currentSessionId?.()) live.update({ lastPrompt: "", lastReply: "" });
+  });
   const pending = new Set<string>();
   const sessionId = (): { readonly sessionId?: string } => {
     const id = controller.currentSessionId?.();

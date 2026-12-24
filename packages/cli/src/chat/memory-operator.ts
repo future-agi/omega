@@ -3,10 +3,15 @@
  * One list / remember / forget / search contract so the two surfaces cannot drift.
  * Does not rewrite the core memory store.
  */
-import type { MemoryRecord, MemoryStore } from "@omega/core";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { hasOtherOwner } from "./own-project-memories.js";
+import type { JsonObject, MemoryRecord, MemoryStore } from "@omega/core";
 import { checkMemoryDurability, maskedMemoryWrite, verifiablyDeleteMemory } from "@omega/core";
 import { formatLivingMemoryStatusLine, type LivingMemoryTelemetry } from "./living-memory-bridge.js";
 import { ownField } from "../own-fields.js"; import { chatUserMayUse, countNamedUserRecords, unfilteredChatMemory } from "./chat-user-memory.js"; import { memoryFileProblem } from "../memory-file-problem.js";
+import { eraseForgottenFiles, type ChatFilesPlace } from "./forget-original-files.js";
+import { resolveMemoryStorePath } from "./memory-store-path.js";
 
 export const MEMORY_USER_FACT_TAG = "user-fact";
 export const FORGET_MAX_MATCHES = 5;
@@ -32,6 +37,8 @@ export interface MemoryProjectScope {
   readonly agentId: string;
   /** the chat's `--user`; facts go to scope "user" with this owner. Absent: no user. */
   readonly userId?: string;
+  /** Where a forget finds the original files of ingested documents. Absent: it erases none, and says that one was kept. */
+  readonly files?: ChatFilesPlace;
 }
 
 export type MemoryInspectKind = "fact" | "convention" | "session" | "other";
@@ -154,12 +161,33 @@ export interface ForgetTargetPlan {
   readonly all: readonly MemoryRecord[];
 }
 
+/** One erased memory. `mediaFiles` is what happened to the original file it was made from, as in the receipt of `omega memory delete --erase`. */
+export interface ForgottenFact {
+  readonly content: string;
+  readonly proofSha256: string;
+  /** False while an original file it was made from is kept, too. */
+  readonly verified: boolean;
+  readonly mediaFiles?: JsonObject[];
+}
+
 export interface ForgetReport {
-  readonly erased: readonly { readonly content: string; readonly proofSha256: string; readonly verified: boolean }[];
+  readonly erased: readonly ForgottenFact[];
+  /** The original files, for the screen: a kept one is named with its path. Absent when there is none. */
+  readonly fileLines?: readonly string[];
   /** Facts the operator asked to forget that are STILL in the store. Never silently dropped. */
   readonly failed: readonly ForgetFailure[];
   /** Full erased records captured immediately before deletion so `/forget undo` can restore them. */
   readonly snapshots?: readonly MemoryRecord[];
+  /** Still stored: facts that came or changed after the user saw the list and said yes to it. Absent when there is none. */
+  readonly kept?: readonly ShownMemory[];
+}
+
+/** A memory as the user saw it before saying yes. */
+export type ShownMemory = Pick<MemoryRecord, "id" | "content">;
+
+/** The one line about {@link ForgetReport.kept}. */
+export function keptFactsLine(count: number): string {
+  return `${count} fact${count === 1 ? "" : "s"} came or changed after the preview and ${count === 1 ? "was" : "were"} kept; /memory shows what remains.`;
 }
 
 export interface ForgetRestoreReport {
@@ -193,6 +221,35 @@ export async function planForgetTargets(
           return direct.some((erasedFact) => derivedRecordCarriesFact(record, erasedFact));
         });
   return { direct, derived, all: [...direct, ...derived] };
+}
+
+/** Memories of ingested documents that match a `/forget` query. `/forget` erases remembered facts only, so its answer names these. */
+export async function matchingDocumentMemories(store: MemoryStore, query: string, ctx: MemoryProjectScope): Promise<readonly MemoryRecord[]> {
+  if (query.trim().length === 0) return [];
+  const userId = ownField(ctx, "userId");
+  return (await store.list())
+    .filter((record) => ownField(record, "workspaceId") === ctx.projectId && (record.scope !== "user" || (userId !== undefined && ownField(record, "ownerId") === userId)))
+    .filter((record) => isDocumentMemory(record) && !hasOtherOwner(record, userId) && recordMatchesRecallQuery(record, query));
+}
+
+function isDocumentMemory(record: MemoryRecord): boolean {
+  const ingest = record.metadata?.ingest;
+  return typeof ingest === "object" && ingest !== null && !Array.isArray(ingest) && typeof ownField(ingest, "documentId") === "string";
+}
+
+const DOCUMENT_MEMORIES_SHOWN = 5;
+
+/** What `/forget` answers when no remembered fact matches and `documents` do. */
+export function documentMemoriesLines(query: string, documents: readonly MemoryRecord[], files: ChatFilesPlace | undefined): readonly string[] {
+  const one = documents.length === 1, more = documents.length - DOCUMENT_MEMORIES_SHOWN;
+  const store = files === undefined ? undefined : resolveMemoryStorePath(files.args, files.workspaceRoot, files.env);
+  const shown = store !== undefined && existsSync(store) ? path.relative(files!.workspaceRoot, store) || store : undefined;
+  return [
+    `No remembered fact matches “${query}”, but ${one ? "a memory of an ingested document does" : `${documents.length} memories of ingested documents do`}. /forget erases remembered facts only, so nothing was erased.`,
+    ...documents.slice(0, DOCUMENT_MEMORIES_SHOWN).map((record) => `  • ${record.id}  ${record.content.replace(/\s+/gu, " ").slice(0, 100)}`),
+    ...(more > 0 ? [`  … and ${more} more (/recall ${query})`] : []),
+    ...(shown !== undefined ? [`To erase one, with the original file: omega memory delete <id> --erase --store ${/\s/u.test(shown) ? JSON.stringify(shown) : shown}`] : [])
+  ];
 }
 
 /** Restore records captured in {@link ForgetReport.snapshots} (for `/forget undo`). */
@@ -232,17 +289,21 @@ export async function restoreForgottenRecords(
 /**
  * Erase the matching user-facts and report BOTH outcomes. A record whose delete threw, or whose receipt
  * says it was not deleted, is listed in `failed` so the caller can tell the operator it is still stored.
+ *
+ * With `shown`, the list the user said yes to, exactly those memories are erased: one that matches now but was not on the list,
+ * or whose text is no longer what was shown, stays and is reported in `kept`.
  */
 export async function forgetUserFactsReport(
   store: MemoryStore,
   query: string,
-  ctx: MemoryProjectScope
+  ctx: MemoryProjectScope,
+  shown?: readonly ShownMemory[]
 ): Promise<ForgetReport> {
   const needle = query.trim();
   if (needle.length === 0) return { erased: [], failed: [], snapshots: [] };
   const plan = await planForgetTargets(store, needle, ctx);
-  const targets = plan.all;
-  const erased: Array<{ content: string; proofSha256: string; verified: boolean }> = [];
+  const { targets, others } = shown === undefined ? { targets: plan.all, others: [] } : splitByShown(shown, plan.all, await store.list());
+  const erased: ForgottenFact[] = [];
   const failed: ForgetFailure[] = [];
   const snapshots: MemoryRecord[] = [];
   for (const record of targets) {
@@ -258,7 +319,48 @@ export async function forgetUserFactsReport(
       failed.push({ content: record.content, id: record.id, reason: error instanceof Error ? error.message : String(error) });
     }
   }
-  return { erased, failed, snapshots };
+  // After the last delete, so a document kept as several memories goes with them.
+  const files = await eraseForgottenFiles(snapshots, store, ctx.files);
+  const kept = await stillStored(store, others);
+  return {
+    erased: erased.map((item, index) => {
+      const { id } = snapshots[index]!;
+      const mediaFiles = files.receipts.get(id);
+      return { ...item, verified: item.verified && !files.kept.has(id), ...(mediaFiles !== undefined ? { mediaFiles } : {}) };
+    }),
+    failed,
+    snapshots,
+    ...(files.lines.length > 0 ? { fileLines: files.lines } : {}),
+    ...(kept.length > 0 ? { kept: kept.map(({ id, content }) => ({ id, content })) } : {})
+  };
+}
+
+/** `targets`: the shown memories that still read as shown. `others`: the shown ones that changed, and the matches that were not shown. */
+function splitByShown(
+  shown: readonly ShownMemory[],
+  matching: readonly MemoryRecord[],
+  stored: readonly MemoryRecord[]
+): { readonly targets: readonly MemoryRecord[]; readonly others: readonly MemoryRecord[] } {
+  const byId = new Map(stored.map((record) => [record.id, record]));
+  const shownIds = new Set(shown.map(({ id }) => id));
+  const targets: MemoryRecord[] = [];
+  const changed: MemoryRecord[] = [];
+  for (const { id, content } of shown) {
+    const record = byId.get(id);
+    if (record !== undefined) (record.content === content ? targets : changed).push(record);
+  }
+  return { targets, others: [...changed, ...matching.filter(({ id }) => !shownIds.has(id))] };
+}
+
+/** `records` without those that went with an erased one. A failed read leaves them in: the erase is done and must be reported. */
+async function stillStored(store: MemoryStore, records: readonly MemoryRecord[]): Promise<readonly MemoryRecord[]> {
+  if (records.length === 0) return [];
+  try {
+    const ids = new Set((await store.list()).map(({ id }) => id));
+    return records.filter(({ id }) => ids.has(id));
+  } catch {
+    return records;
+  }
 }
 
 /** Share of an erased fact's content terms a derived record must repeat to count as a paraphrase of it. */
@@ -317,7 +419,7 @@ export async function forgetVerifiedUserFacts(
   store: MemoryStore,
   query: string,
   ctx: MemoryProjectScope
-): Promise<readonly { readonly content: string; readonly proofSha256: string; readonly verified: boolean }[]> {
+): Promise<readonly ForgottenFact[]> {
   return (await forgetUserFactsReport(store, query, ctx)).erased;
 }
 
@@ -340,7 +442,7 @@ export async function findForgetTargets(
       });
       const matched = hits
         .map((hit) => hit.record)
-        .filter((record) => isUserFactRecord(record) && recordBelongsToProject(record, ctx) && recordMatchesRecallQuery(record, needle))
+        .filter((record) => isUserFactRecord(record) && recordBelongsToProject(record, ctx) && !hasOtherOwner(record, ownField(ctx, "userId")) && recordMatchesRecallQuery(record, needle))
         .slice(0, FORGET_MAX_MATCHES);
       if (matched.length > 0) {
         return matched;
@@ -350,7 +452,7 @@ export async function findForgetTargets(
     }
   }
   return (await listProjectMemoryRecords(store, ctx))
-    .filter((record) => isUserFactRecord(record) && recordMatchesRecallQuery(record, needle))
+    .filter((record) => isUserFactRecord(record) && !hasOtherOwner(record, ownField(ctx, "userId")) && recordMatchesRecallQuery(record, needle))
     .slice(0, FORGET_MAX_MATCHES);
 }
 

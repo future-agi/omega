@@ -4,7 +4,7 @@
 import { chmodSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   InMemoryDurableRunStore,
   InMemoryMemoryStore,
@@ -93,13 +93,13 @@ function workspaceWith(options: { readonly tests?: boolean; readonly homeConfig?
   return { workspace, env };
 }
 
-async function runChat(script: readonly ModelResponse[], args: readonly string[], options: { readonly tests?: boolean; readonly homeConfig?: Record<string, unknown>; readonly files?: Record<string, string>; readonly stdin?: readonly string[]; readonly confirmResult?: boolean; readonly extraEnv?: Record<string, string>; readonly onVerifierRequest?: (request: ModelRequest, index: number) => ModelResponse } = {}) {
+async function runChat(script: readonly ModelResponse[], args: readonly string[], options: { readonly tests?: boolean; readonly homeConfig?: Record<string, unknown>; readonly files?: Record<string, string>; readonly stdin?: readonly string[]; readonly confirmResult?: boolean; readonly extraEnv?: Record<string, string>; readonly onVerifierRequest?: (request: ModelRequest, index: number) => ModelResponse; readonly json?: boolean } = {}) {
   const { workspace, env } = workspaceWith(options);
   if (options.extraEnv !== undefined) Object.assign(env, options.extraEnv);
   const provider = new ScriptedChatProvider(script, options.onVerifierRequest);
   let text = "";
   let confirmCalls = 0;
-  const code = await chatCommand(["--json", "--model", provider.id, "--session", "headless-gate", ...args], {
+  const code = await chatCommand([...(options.json === false ? [] : ["--json"]), "--model", provider.id, "--session", "headless-gate", ...args], {
     stdout: { write: (value: string) => ((text += value), true) },
     isTty: false,
     env,
@@ -137,6 +137,21 @@ describe("headless omega chat: the verify gate on a one-shot run", () => {
     expect(run.provider.reminders()).toHaveLength(CHAT_HEADLESS_VERIFY_GATE_MAX_NUDGES);
     expect(run.record?.content).toBe("Done.");
     expect(run.record?.verifyGate).toMatchObject({ nudges: CHAT_HEADLESS_VERIFY_GATE_MAX_NUDGES, overridden: 1, qualifyingChecks: 0 });
+  });
+
+  it.each([
+    { output: "text", json: false, args: ["fix it"] },
+    { output: "text with --verify-gate on", json: false, args: ["--verify-gate", "on", "fix it"] },
+    { output: "--json", json: true, args: ["fix it"] }
+  ])("says on stderr that an answer is not verified, and exits 0: $output", async ({ json, args }) => {
+    const said: string[] = [];
+    const spy = vi.spyOn(process.stderr, "write").mockImplementation((value) => (said.push(String(value)), true));
+    const dones = Array.from({ length: CHAT_HEADLESS_VERIFY_GATE_MAX_NUDGES + 1 }, () => done);
+    const run = await runChat([write(), ...dones], args, { json }).finally(() => spy.mockRestore());
+    expect(run.code).toBe(0);
+    expect(said.filter((line) => line.includes("not verified"))).toEqual(["omega chat: not verified: no check passed after the last change.\n"]);
+    expect(run.text).toContain("Done.");
+    expect(run.text).not.toMatch(/not verified/iu);
   });
 
   it("in a workdir without tests, a successful substantive command after the change clears the gate", async () => {

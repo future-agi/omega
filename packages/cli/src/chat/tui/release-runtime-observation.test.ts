@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createRetryingModelProvider,
+  modelProviderHttpError,
   OMEGA_TERMINAL_BENCH_OFFICIAL_GRADER_RELEASE_AUTHORITY,
   type ModelProvider,
   type ModelRequest,
@@ -25,6 +26,9 @@ import {
   isTuiReleaseRuntimeObservationBoundToOfficialGraderHandoff,
   type TuiConfiguredProviderRoute,
 } from "./release-runtime-observation.js";
+
+const GOOGLE_OPENAI_COMPAT_BAD_KEY_BODY = '[{"error":{"code":400,"message":"Please pass a valid API key","status":"INVALID_ARGUMENT"}}]';
+const GOOGLE_OPENAI_COMPAT_NO_KEY_BODY = '[{"error":{"code":400,"message":"Missing or invalid Authorization header.","status":"INVALID_ARGUMENT"}}]';
 
 const {
   consumedOfficialHarborRuntimeReferences,
@@ -364,6 +368,121 @@ describe("TuiReleaseRuntimeObservationLedger", () => {
       { operationIndex: 1, attemptInOperation: 2 },
     ]);
     expect(JSON.stringify(observation)).not.toContain("hidden transport detail");
+  });
+
+  it.each(["API_KEY_INVALID", "API_KEY_EXPIRED"] as const)(
+    "classifies Google's %s response as authentication",
+    async (reason) => {
+      const ledger = new TuiReleaseRuntimeObservationLedger({ route, mainAgentId: "test", testOnly: true });
+      ledger.beginBenchmarkTrial();
+      const provider = instrumentTuiReleaseProviderOperations({
+        id: "gpt-5.6-terra",
+        supports: ["text"],
+        async generate() {
+          throw Object.assign(new Error("400 INVALID_ARGUMENT"), {
+            status: 400,
+            details: [{ reason }],
+          });
+        },
+      }, ledger);
+
+      await expect(provider.generate(request())).rejects.toThrow("400 INVALID_ARGUMENT");
+      expect(ledger.snapshot().providerOperations.attempts[0]?.outcome).toMatchObject({
+        status: "failure",
+        failureClass: "authentication",
+      });
+    },
+  );
+
+  describe("Google's OpenAI-compatible bad-key 400", () => {
+    // The endpoint sends these bodies with no API_KEY_INVALID reason; the error is built as the provider builds it.
+    const httpError = (body: string) => modelProviderHttpError("gemini-3-flash", new Response(body, { status: 400 }));
+    const badKeyError = () => httpError(GOOGLE_OPENAI_COMPAT_BAD_KEY_BODY);
+
+    it.each([
+      ["a bad or empty key", GOOGLE_OPENAI_COMPAT_BAD_KEY_BODY, "Please pass a valid API key"],
+      ["no key", GOOGLE_OPENAI_COMPAT_NO_KEY_BODY, "Missing or invalid Authorization header"],
+    ])("classifies the non-streaming response for %s as authentication", async (_label, body, text) => {
+      const ledger = new TuiReleaseRuntimeObservationLedger({ route, mainAgentId: "test", testOnly: true });
+      ledger.beginBenchmarkTrial();
+      const provider = instrumentTuiReleaseProviderOperations({
+        id: "gemini-3-flash",
+        supports: ["text"],
+        async generate() {
+          throw await httpError(body);
+        },
+      }, ledger);
+
+      await expect(provider.generate(request())).rejects.toThrow(text);
+      expect(ledger.snapshot().providerOperations.attempts[0]?.outcome).toMatchObject({
+        status: "failure",
+        failureClass: "authentication",
+      });
+    });
+
+    it("classifies the streaming response as authentication", async () => {
+      const ledger = new TuiReleaseRuntimeObservationLedger({ route, mainAgentId: "test", testOnly: true });
+      ledger.beginBenchmarkTrial();
+      const provider = instrumentTuiReleaseProviderOperations({
+        id: "gemini-3-flash",
+        supports: ["text"],
+        async generate() {
+          return { content: "unused" };
+        },
+        async *stream(): AsyncIterable<ModelStreamEvent> {
+          throw await badKeyError();
+        },
+      }, ledger);
+
+      await expect((async () => {
+        for await (const _event of provider.stream!(request())) {
+          // Drain the stream so the failure reaches the ledger.
+        }
+      })()).rejects.toThrow("Please pass a valid API key");
+      expect(ledger.snapshot().providerOperations.attempts[0]?.outcome).toMatchObject({
+        status: "failure",
+        failureClass: "authentication",
+      });
+    });
+
+    it("keeps another provider's 400 without the key phrase as a provider failure", async () => {
+      const ledger = new TuiReleaseRuntimeObservationLedger({ route, mainAgentId: "test", testOnly: true });
+      ledger.beginBenchmarkTrial();
+      const provider = instrumentTuiReleaseProviderOperations({
+        id: "gpt-5.6-terra",
+        supports: ["text"],
+        async generate() {
+          throw await modelProviderHttpError("gpt-5.6-terra", new Response(
+            '{"error":{"message":"Invalid value for model","type":"invalid_request_error"}}',
+            { status: 400 },
+          ));
+        },
+      }, ledger);
+
+      await expect(provider.generate(request())).rejects.toThrow("Invalid value for model");
+      expect(ledger.snapshot().providerOperations.attempts[0]?.outcome).toMatchObject({
+        status: "failure",
+        failureClass: "provider",
+      });
+    });
+  });
+
+  it("keeps a plain 400 provider response as a provider failure", async () => {
+    const ledger = new TuiReleaseRuntimeObservationLedger({ route, mainAgentId: "test", testOnly: true });
+    ledger.beginBenchmarkTrial();
+    const provider = instrumentTuiReleaseProviderOperations({
+      id: "gpt-5.6-terra",
+      supports: ["text"],
+      async generate() {
+        throw Object.assign(new Error("400 INVALID_ARGUMENT"), { status: 400 });
+      },
+    }, ledger);
+
+    await expect(provider.generate(request())).rejects.toThrow("400 INVALID_ARGUMENT");
+    expect(ledger.snapshot().providerOperations.attempts[0]?.outcome).toMatchObject({
+      status: "failure",
+      failureClass: "provider",
+    });
   });
 
   it("accounts organ calls without binding them to completed main turns", async () => {

@@ -1,7 +1,7 @@
 import type { ModelProvider } from "@omega/core";
 import type { ConnectVendor } from "../connect/store.js";
 import { UNUSED_CLAUDE_TOKEN_REASON } from "../connect/backend.js";
-import { resolveProjectId } from "./agent-runtime.js";
+import { readProjectId } from "./agent-runtime.js";
 import {
   CHAT_ACTIVE_TURN_RECOVERY_COMMANDS
 } from "./active-turn-input.js";
@@ -444,7 +444,7 @@ export async function resolveChatStartupRuntime(
     const defaultModel = customProviderDefaultModel(setupBackend, profileResolution.env) ?? chatProviderDefaultModel(setupBackend);
     const typedModel = valueAfter(cfgArgs, "--model")?.trim() || defaultModel;
     const setupModel = typedModel.toLowerCase() === "auto" && defaultModel === CHAT_MODEL_PLACEHOLDER ? defaultModel : typedModel;
-    const projectId = resolveProjectId(cfgArgs, workspaceRoot);
+    const projectId = readProjectId(cfgArgs, workspaceRoot);
     const savedIn = savedBackendFile(args, cfgArgs, config, { workspaceRoot, env: profileResolution.env });
     const startupFailureKind = UNKNOWN_BACKEND_DETAIL.test(backend.message)
       ? "startup-unknown-backend" as const

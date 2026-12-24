@@ -137,7 +137,7 @@ With no `edges`, `defineWorkflow` connects the steps in order, so each step runs
 
 <details><summary>Source</summary>
 
-`defineWorkflow` connects the steps in order when `edges` is missing at `packages/core/src/framework.ts:3895-3897`. A tool step's output is built by `toolResultToJson` at `packages/core/src/workflow.ts:3897-3906`, and templates are rendered by `renderTemplate` at `packages/core/src/workflow.ts:4914-4922`. A thrown tool error comes back as `ok: false` at `packages/core/src/tools.ts:941-971`, and a tool step fails on it unless `failOnError` is `false` at `packages/core/src/workflow.ts:2866-2869`. The retry loop and its event are at `packages/core/src/workflow.ts:2292-2329`, and the clamps at `packages/core/src/workflow.ts:4244-4251`.
+`defineWorkflow` connects the steps in order when `edges` is missing at `packages/core/src/framework.ts:3895-3897`. A tool step's output is built by `toolResultToJson` at `packages/core/src/workflow.ts:3897-3906`, and templates are rendered by `renderTemplate` at `packages/core/src/workflow.ts:4914-4922`. A thrown tool error comes back as `ok: false` at `packages/core/src/tools.ts:955-991`, and a tool step fails on it unless `failOnError` is `false` at `packages/core/src/workflow.ts:2866-2869`. The retry loop and its event are at `packages/core/src/workflow.ts:2292-2329`, and the clamps at `packages/core/src/workflow.ts:4244-4251`.
 
 </details>
 

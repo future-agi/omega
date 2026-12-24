@@ -20,19 +20,19 @@ export const CHAT_MEMORY_STORE_OPTIONS = {
 } as const;
 
 /**
- * Default durable store used by both line-mode chat and the TUI. `readBeforeTrust`: a clear-text file is read in a folder that is not trusted too.
+ * The durable store of one chat memory file, for line-mode chat and the TUI. `readBeforeTrust`: a clear-text file is read in a folder that is not trusted too.
  * `named`: the person gave the file with `--memory-store`, so one that came with the project is used.
  * A memory that could not be opened as the chat started, or whose workspace could not, is not used to the chat's end, also when it opens later.
  */
-export function createChatMemoryStore(filePath: string, env: NodeJS.ProcessEnv = process.env, readBeforeTrust = false, named = false): FileMemoryStore {
-  if (chatHasNoProjectMemory(filePath, env)) return new NoProjectMemory(filePath, CHAT_MEMORY_STORE_OPTIONS);
+export function createChatMemoryStore(filePath: string, env: NodeJS.ProcessEnv = process.env, readBeforeTrust = false, named = false, options: ConstructorParameters<typeof FileMemoryStore>[1] = CHAT_MEMORY_STORE_OPTIONS): FileMemoryStore {
+  if (chatHasNoProjectMemory(filePath, env)) return new NoProjectMemory(filePath, options);
   // A clear-text file git tracks is read, not written, in a trusted folder; before that a chat reads nothing from it.
   const hold = memoryFileHold(filePath, env);
   noteChatMemoryOpened(filePath, hold);
-  if (named && hold === "came-with-project") return withBoundedConversationMemory(new FileMemoryStore(filePath, CHAT_MEMORY_STORE_OPTIONS)); // the upgrade says so, where the chat shows its lines
+  if (named && hold === "came-with-project") return withBoundedConversationMemory(new FileMemoryStore(filePath, options)); // the upgrade says so, where the chat shows its lines
   return withBoundedConversationMemory(hold === undefined || hold === "came-with-project" || (hold === "folder-not-trusted" && !readBeforeTrust)
-    ? new ProjectMemoryFile(filePath, env, CHAT_MEMORY_STORE_OPTIONS, named)
-    : new ReadOnlyMemoryFile(filePath, CHAT_MEMORY_STORE_OPTIONS));
+    ? new ProjectMemoryFile(filePath, env, options, named)
+    : new ReadOnlyMemoryFile(filePath, options));
 }
 
 /**

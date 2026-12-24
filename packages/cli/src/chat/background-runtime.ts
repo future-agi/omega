@@ -151,6 +151,7 @@ import { modelCallChild } from "./turn-cost.js";
 import { createSteerRegistry, formatSteerRegisteredReceipt, type SteerTarget } from "./steer-delivery.js";
 import type { ChatBackgroundWorkflowRunRef } from "./background-workflow-ref.js";
 import type { ChatBackgroundTaskStatus } from "./background-tasks.js";
+import { historyForChatMemoryMode, isChatMemoryMode, resolveChatMemoryMode, type ChatMemoryMode } from "./memory-mode.js";
 import { pendingChatRelaunch } from "./chat-relaunch-request.js";
 
 export interface ChatBackgroundRuntimeInput {
@@ -374,7 +375,7 @@ export type ChatBackgroundExternalLaneResumer = (task: ChatBackgroundTask) => Ch
 interface ChatBackgroundLaunchExtras {
   readonly continuation?: { readonly message: string; readonly source: ChatBackgroundMessageSource };
   readonly laneOptions?: Pick<BackgroundTaskToolStartSpec,
-    "maxToolCalls" | "carryHistory" | "requireReadOnly" | "approvedScriptRoster" | "scriptAgentFingerprint" | "isScriptPermissionApprovalRequired" | "baseRef">;
+    "maxToolCalls" | "carryHistory" | "memory" | "requireReadOnly" | "approvedScriptRoster" | "scriptAgentFingerprint" | "isScriptPermissionApprovalRequired" | "baseRef">;
   readonly admittedModel?: { readonly provider: ModelProvider; readonly base: AgentSpec };
 }
 
@@ -786,6 +787,9 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     }
   };
 
+  /** `detachForExit()` left this lane running, for `/resume-task` in the next chat: its checkout stays, and no patch is taken of it. */
+  const staysToResume = (task: ChatBackgroundTask): boolean => detachedForExit && task.status === "running";
+
   const checkoutsToRelease = (): ChatBackgroundTask[] =>
     backgroundTasks.filter((task) => task.worktree !== undefined && goesWithChat(task) && !keptCheckouts.has(task.worktree.path));
 
@@ -793,11 +797,11 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   const reportKeptWork = async (options: { readonly releasing?: boolean } = {}): Promise<void> => {
     const looked = checkoutsToRelease();
     // The full-screen chat ends the process 1.5 s after an exit: a lane git has not answered for by then stays, and is named.
-    await Promise.all(looked.map((task) => options.releasing === true ? mayReleaseLane(task, 1_000) : mayRemoveCheckout(task.worktree!, { withinMs: 1_000 })));
+    await Promise.all(looked.map((task) => options.releasing === true && !staysToResume(task) ? mayReleaseLane(task, 1_000) : mayRemoveCheckout(task.worktree!, { withinMs: 1_000 })));
     const note = formatKeptWorkAtExit(
       backgroundTasks.filter((task) => task.worktree !== undefined && keptCheckouts.has(task.worktree.path) && existsSync(task.worktree.path)),
       input.sessionRecord.id.startsWith("chat-ephemeral-") ? undefined : input.sessionId,
-      options.releasing === true ? looked.filter((task) => task.worktree !== undefined && !keptCheckouts.has(task.worktree.path)) : []
+      options.releasing === true ? looked.filter((task) => task.worktree !== undefined && !staysToResume(task) && !keptCheckouts.has(task.worktree.path)) : []
     );
     if (note.length > 0) process.stderr.write(note);
   };
@@ -822,6 +826,12 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     const settling: Promise<void>[] = [];
     for (const task of backgroundTasks) {
       if (task.status === "running") {
+        // `detachForExit()` has already aborted the transport and deliberately left this record
+        // running so the next session restores it as stale. Keep that resume contract through the
+        // awaited shutdown instead of turning a normal TUI quit into an unrecoverable cancellation.
+        if (detachedForExit) {
+          continue;
+        }
         task.status = "cancelled";
         task.completedAt = new Date().toISOString();
         task.error = "cancelled during background runtime shutdown";
@@ -848,6 +858,8 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         // A completed/failed task can still hold a registered checkout. Shutdown is terminal for this runtime: one that
         // it ran, and whose work is saved, goes with the chat. One that holds more stays, and the exit has named it. A
         // restored task keeps its checkout: another window may be running it, and the age sweep reclaims a settled one.
+        // A detached lane that still runs keeps its checkout too, so `/resume-task` can start again in it.
+        if (staysToResume(task)) continue;
         await releaseRegisteredWorktree(task);
       }
       await checkpointShutdownState();
@@ -863,6 +875,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       // A just-aborted child can briefly hold its checkout. Retry after the bounded settlement
       // window, then checkpoint the exact terminal record one final time.
       for (const task of checkoutsToRelease()) {
+        if (staysToResume(task)) continue;
         await releaseRegisteredWorktree(task);
       }
       await checkpointShutdownState();
@@ -891,6 +904,8 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     const laneOptions = extras === undefined ? undefined : ownField(extras, "laneOptions");
     const maxToolCalls = laneOptions === undefined ? undefined : ownField(laneOptions, "maxToolCalls");
     const carryHistory = laneOptions === undefined ? undefined : ownField(laneOptions, "carryHistory");
+    const requestedMemory = laneOptions === undefined ? undefined : ownField(laneOptions, "memory");
+    const memoryMode: ChatMemoryMode = record.memoryMode ?? resolveChatMemoryMode({ memory: requestedMemory, carryHistory });
     const requestedBaseRef = laneOptions === undefined ? undefined : ownField(laneOptions, "baseRef");
     const approvedRoster = laneOptions === undefined ? undefined : ownField(laneOptions, "approvedScriptRoster");
     const scriptAgentFingerprint = laneOptions === undefined ? undefined : ownField(laneOptions, "scriptAgentFingerprint");
@@ -984,14 +999,18 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     // A continued lane's history is its own transcript, never the parent chat's.
     // Own fields only: a record without its own transcript must not replay one a polluted Object.prototype holds.
     const ownTranscript = continuation !== undefined ? ownField(record, "transcript") : undefined;
-    const carried = continuation !== undefined
-      ? laneTranscriptToHistory(ownTranscript ?? legacyLaneTranscript(record))
-      : carryHistory === false ? [] : [...input.getHistory()];
+    const selectedHistory = continuation !== undefined
+      ? { messages: laneTranscriptToHistory(ownTranscript ?? legacyLaneTranscript(record)), sourceTurns: 0 }
+      : historyForChatMemoryMode(input.getHistory(), memoryMode);
+    const carried = selectedHistory.messages;
     const transcriptAttempts = continuation !== undefined ? (ownTranscript?.attempts ?? 1) + 1 : 1;
     const priorReceipt = continuation !== undefined ? record.executionReceipt : undefined;
     record.status = "running";
     record.startedAt = new Date().toISOString();
-    record.carriedTurns = carried.filter((message) => message.role === "user").length;
+    record.memoryMode = memoryMode;
+    record.carriedTurns = continuation !== undefined
+      ? carried.filter((message) => message.role === "user").length
+      : selectedHistory.sourceTurns;
     record.promise = Promise.resolve();
     delete record.completedAt;
     delete record.result;
@@ -1033,6 +1052,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     const steerOwner = ++laneSteerSeq;
     laneSteerOwners.set(record.id, steerOwner);
     const laneContextLines = (): string[] => [
+        `Conversation memory: ${memoryMode}. ${memoryMode === "isolate" ? "No parent conversation turns were provided." : memoryMode === "summary" ? "A bounded reference summary of the parent conversation was provided." : "The parent conversation turns were provided."}`,
         ...(worktree === undefined
           ? [
               "Return a concise reviewable artifact that can be inspected with /task and merged with /merge-task.",
@@ -1505,6 +1525,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       status: "running",
       startedAt: new Date().toISOString(),
       carriedTurns: 0,
+      memoryMode: parsed.memory,
       promise: Promise.resolve(),
       bestOf: { groupId, role: "group", tries: parsed.tries, verifyCommand: verifyCommand! }
     };
@@ -1588,6 +1609,11 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     if (taskText.trim().length === 0) {
       return { ok: false, reason: "missing_task" };
     }
+    const requestedMemory = ownField(spec, "memory");
+    if (requestedMemory !== undefined && !isChatMemoryMode(requestedMemory)) {
+      return { ok: false, reason: "invalid_memory_mode" };
+    }
+    const memoryMode = resolveChatMemoryMode({ memory: requestedMemory, carryHistory: ownField(spec, "carryHistory") });
     // A script lane is read-only by its provenance too, so a direct caller that omits requireReadOnly is refused alike.
     const scriptLane = ownField(spec, "scriptLane");
     const approvedRoster = ownField(spec, "approvedScriptRoster");
@@ -1661,6 +1687,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       status: "running",
       startedAt: new Date().toISOString(),
       carriedTurns: 0,
+      memoryMode,
       promise: Promise.resolve(),
       ...(spec.origin !== undefined ? { origin: spec.origin } : {}),
       ...(spec.worktreeScope !== undefined ? { worktreeScope: {
@@ -1686,6 +1713,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       agent: record.target,
       task: record.task,
       status: record.status,
+      ...(record.memoryMode !== undefined ? { memoryMode: record.memoryMode } : {}),
       scope: backgroundDescriptor.scope,
       ...(record.worktree !== undefined
         ? {
