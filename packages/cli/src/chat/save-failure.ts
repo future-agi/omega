@@ -67,7 +67,7 @@ function heldMemoryFileReason(error: unknown): string | undefined {
     return "the memory file is only read";
   if (
     name === "MemoryFileHeldError" ||
-    /memory file is held|memory of this folder came with/u.test(text)
+    /memory file is held|memory of this folder came with|nothing in it was changed/u.test(text)
   )
     return "the memory file is held";
   if (memoryFolderRefused(error instanceof Error ? error.message : text))

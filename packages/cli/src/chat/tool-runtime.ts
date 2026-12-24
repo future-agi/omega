@@ -1475,7 +1475,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       ...(toolTimeoutPolicy.mcpMaxTimeoutMsByServer !== undefined ? { maxTimeoutMsByServer: toolTimeoutPolicy.mcpMaxTimeoutMsByServer } : {})
     }
   );
-  if (pluginServers !== undefined) mcp.notes.push(...pluginMcpSkipNotes(pluginServers.plugins, options.io.profile));
+  if (pluginServers !== undefined) for (const [at, note] of pluginMcpSkipNotes(pluginServers.plugins, options.io.profile).entries()) if (linesOnTerminal || options.json || pluginServers.plugins.skipped[at]?.pluginId !== "registry") mcp.notes.push(note); else say(note); // 1.9.0 said nothing of a registry it could not read
   if (pluginServers !== undefined) await listMissedSandboxApprovals(readPluginRegistry(runtimeEnv, () => undefined).plugins, runtimeEnv);
   for (const line of await untoldWithoutSandboxLines(pluginServers?.plugins.withoutSandbox ?? [], runtimeEnv, sandboxAdviser())) {
     say(`plugin ${line}`);

@@ -398,8 +398,8 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
   if (input.run.stopReason === "turn_limit") writeBesideAnswer(input.io, "  stopped: the turn used every round --max-turns allows; raise --max-turns to give it more\n");
   if (input.refused !== undefined && input.refused.length > 0) writeOut(input.io, reducedRunRefusalLine(input.refused));
   for (const notice of toolSecretNoticeLines(input.run, input.traceEvents ?? [], 2)) writeOut(input.io, `  ${notice}\n`); renderMemoryMaskedNotice(input, memoriesMasked); const remembered = formatRememberSecretsNotice(input.run.toolResults); if (remembered !== undefined) writeOut(input.io, `  ${remembered}\n`);
-  if (effectiveMemoryWarning !== undefined) writeOut(input.io, `  ${effectiveMemoryWarning}\n`);
-  if (effectiveSessionWarning !== undefined) writeOut(input.io, `  ${effectiveSessionWarning}\n`);
+  writeNotSaved(input.io, effectiveMemoryWarning);
+  writeNotSaved(input.io, effectiveSessionWarning);
   renderRecallCards(input);
   renderRecoveryCard(input);
   renderContextRotCards(input);
@@ -577,6 +577,19 @@ function renderSentinel(input: RenderSuccessfulTurnOutputInput): void {
     // Its recommendation says to type /stop: a one-shot's turn is over and its chat has exited.
     writeOut(input.io, renderSentinelCard(input.sentinelRecord, { recommendation: input.io.oneShot !== true }));
   }
+}
+/** 1.9.0 saved in a memory file that is held or only read now, so it never printed these. */
+const NOT_SAVED_NEW = /: the memory file is (?:held|only read)$/u;
+
+/** The "not saved" line of a turn. In a script, stdout keeps what 1.9.0 printed there, and what is new goes to stderr. */
+function writeNotSaved(io: ChatCommandIo, warning: string | undefined): void {
+  if (warning === undefined) return;
+  if (io.oneShot !== true && isInteractiveChatIo(io)) return writeOut(io, `  ${warning}\n`);
+  const parts = warning.split("; ");
+  const before = parts.filter((part) => !NOT_SAVED_NEW.test(part));
+  const added = parts.filter((part) => NOT_SAVED_NEW.test(part));
+  if (before.length > 0) writeOut(io, `  ${before.join("; ")}\n`);
+  if (added.length > 0) writeBesideAnswer(io, `  ${added.join("; ")}\n`);
 }
 import { CUT_ANSWER_HEADLINE, CUT_ANSWER_KEPT, CUT_ANSWER_NEXT } from "./cut-answer.js";
 
