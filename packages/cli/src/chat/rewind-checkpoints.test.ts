@@ -50,6 +50,78 @@ afterEach(() => {
   }
 });
 
+describe("a /rewind of many files", () => {
+  /** A repository of these files with a checkpoint, and the number of git calls so far. */
+  async function checkpointed(files: Readonly<Record<string, string | Buffer>>, format = "sha1") {
+    const repo = makeTempDir("omega-rewind-git-");
+    execFileSync("git", ["init", "-q", `--object-format=${format}`], { cwd: repo });
+    for (const [name, text] of Object.entries(files)) writeFileSync(path.join(repo, name), text);
+    execFileSync("git", ["add", "-A"], { cwd: repo, stdio: "ignore" });
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "initial"], { cwd: repo });
+    const store = createRewindCheckpointStore({ workspaceRoot: repo });
+    await store.captureCheckpoint();
+    store.noteUntrackedMutation();
+    return { repo, store };
+  }
+  const numbered = (count: number): Record<string, string> => Object.fromEntries(Array.from({ length: count }, (_, at) => [`${at}.txt`, `${at}\n`]));
+
+  it.skipIf(process.platform === "win32")("makes as few git calls for 300 files as for 3", async () => {
+    const counted = async (count: number): Promise<number[]> => {
+      const files = numbered(count);
+      const { repo, store } = await checkpointed(files);
+      for (const name of Object.keys(files)) writeFileSync(path.join(repo, name), "changed\n");
+      const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+      const bin = makeTempDir("omega-rewind-bin-");
+      const log = path.join(bin, "log");
+      writeFileSync(path.join(bin, "git"), `#!/bin/sh\necho >> '${log}'\nexec '${real}' "$@"\n`);
+      chmodSync(path.join(bin, "git"), 0o755);
+      vi.stubEnv("PATH", `${bin}:${process.env.PATH}`);
+      const calls = async (run: () => Promise<{ readonly diff?: { readonly totalFilesChanged: number } }>): Promise<number> => {
+        writeFileSync(log, "");
+        expect((await run()).diff?.totalFilesChanged).toBe(count);
+        return readFileSync(log, "utf8").length;
+      };
+      const found = [
+        await calls(() => store.previewRewind(1, { includeUnscoped: true })),
+        await calls(() => store.restoreRewind(1, { includeUnscoped: true })),
+        await calls(() => store.redoLastRestore())
+      ];
+      vi.unstubAllEnvs();
+      return found;
+    };
+    expect(await counted(300)).toEqual(await counted(3));
+  }, 60_000);
+
+  it.each(["sha1", "sha256"])("gives back every changed or removed file byte for byte (%s ids)", async (format) => {
+    const files = { ...numbered(5), "empty.txt": "", "twin.txt": "1\n", "no end.txt": "x", "bytes.bin": Buffer.from([0, 10, 255, 13, 10, 0]), "looks like an answer.txt": `${"0".repeat(40)} blob 3\nabc\n` };
+    const { repo, store } = await checkpointed(files, format);
+    for (const name of Object.keys(files).filter((name) => name !== "0.txt")) writeFileSync(path.join(repo, name), "changed\n");
+    rmSync(path.join(repo, "twin.txt"));
+    const { diff } = await store.restoreRewind(1, { includeUnscoped: true });
+    expect([diff?.modified.length, diff?.added]).toEqual([Object.keys(files).length - 2, ["twin.txt"]]);
+    for (const [name, text] of Object.entries(files)) expect(readFileSync(path.join(repo, name)).equals(Buffer.from(text))).toBe(true);
+    // Nothing is left to change.
+    expect(await store.restoreRewind(1, { includeUnscoped: true })).toMatchObject({ applied: false, reason: "no-file-changes" });
+  });
+
+  it("gives back more than one git answer may hold", async () => {
+    const files = Object.fromEntries([1, 2, 3].map((at) => [`${at}.bin`, Buffer.alloc(15 * 1024 * 1024, at)]));
+    const { repo, store } = await checkpointed(files);
+    for (const name of Object.keys(files)) rmSync(path.join(repo, name));
+    await store.restoreRewind(1, { includeUnscoped: true });
+    for (const [name, bytes] of Object.entries(files)) expect(readFileSync(path.join(repo, name)).equals(bytes)).toBe(true);
+  }, 60_000);
+
+  it("changes no file when git no longer has one of them", async () => {
+    const { repo, store } = await checkpointed(numbered(3));
+    const id = execFileSync("git", ["rev-parse", "HEAD:1.txt"], { cwd: repo, encoding: "utf8" }).trim();
+    for (const name of Object.keys(numbered(3))) writeFileSync(path.join(repo, name), "changed\n");
+    rmSync(path.join(repo, ".git", "objects", id.slice(0, 2), id.slice(2)), { force: true });
+    expect((await store.restoreRewind(1, { includeUnscoped: true }).catch(() => ({ applied: false }))).applied).toBe(false);
+    for (const name of Object.keys(numbered(3))) expect(readFileSync(path.join(repo, name), "utf8")).toBe("changed\n");
+  });
+});
+
 describe.skipIf(process.platform === "win32")("a save of files that git tracks", () => {
   const FILES = { "a.txt": "one\n", "b.txt": "b\n", "line\nbreak.txt": "c\n", "dir/d.bin": "\0\r\n" };
 

@@ -48,6 +48,7 @@ const MAX_MANIFEST_TOTAL_BYTES = 64 * 1024 * 1024;
 const MAX_UNIFIED_DIFF_CHARS = 32_000;
 const MAX_LCS_LINES = 1_500;
 const MAX_BLOB_BUFFER_BYTES = 32 * 1024 * 1024;
+const MAX_BLOBS_PER_CALL = 1_000;
 const STDERR_CAP_BYTES = 16 * 1024;
 
 const WINDOWS_DRIVE_PATTERN = /^[a-zA-Z]:/u;
@@ -468,12 +469,50 @@ function tryConfineWorkspacePath(
   }
 }
 
-function execGitBuffer(args: readonly string[], options: { readonly cwd: string; readonly timeoutMs: number }): Promise<Buffer> {
+/** The id git gives a file with this content, in a repository with ids as long as `like`. */
+function gitBlobId(bytes: Buffer, like: string): string {
+  return createHash(like.length === 64 ? "sha256" : "sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
+}
+
+/** The contents git stores under `ids`: many files take a few git calls, not one each. */
+async function readGitBlobs(ids: readonly string[], options: { readonly cwd: string; readonly timeoutMs: number }): Promise<ReadonlyMap<string, Buffer>> {
+  const found = new Map<string, Buffer>();
+  const ask = (args: readonly string[], input?: string): Promise<Buffer> =>
+    execGitBuffer(["--no-optional-locks", "cat-file", ...args], { ...options, ...(input !== undefined ? { input } : {}) });
+  const wanted = [...new Set(ids)];
+  const sizes = wanted.length < 2 ? [] : (await ask(["--batch-check=%(objectsize)"], `${wanted.join("\n")}\n`)).toString("latin1").split("\n");
+  for (let next = 0; next < wanted.length;) {
+    // As many as one answer may hold, each with a line about it before its content.
+    const group: string[] = [];
+    for (let total = 0; next < wanted.length && group.length < MAX_BLOBS_PER_CALL; next += 1) {
+      total += Number(sizes[next] ?? 0) + 100;
+      if (group.length > 0 && !(total <= MAX_BLOB_BUFFER_BYTES)) break;
+      group.push(wanted[next]!);
+    }
+    if (group.length === 1) {
+      found.set(group[0]!, await ask(["blob", group[0]!]));
+      continue;
+    }
+    const answer = await ask(["--batch"], `${group.join("\n")}\n`);
+    let at = 0;
+    for (const id of group) {
+      const end = answer.indexOf(10, at);
+      const [, size] = /^\S+ blob (\d+)$/u.exec(answer.toString("latin1", at, end)) ?? [];
+      if (size === undefined) throw new Error(`git has no file content ${id}`);
+      at = end + 1 + Number(size);
+      found.set(id, answer.subarray(end + 1, at));
+      at += 1;
+    }
+  }
+  return found;
+}
+
+function execGitBuffer(args: readonly string[], options: { readonly cwd: string; readonly timeoutMs: number; readonly input?: string }): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const detached = process.platform !== "win32";
     const child = spawn("git", [...NO_GIT_PROGRAMS, ...args], {
       cwd: options.cwd,
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: ["pipe", "pipe", "pipe"],
       detached,
       env: { ...process.env, ...NO_GIT_FETCH, GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0" }
     });
@@ -507,6 +546,8 @@ function execGitBuffer(args: readonly string[], options: { readonly cwd: string;
       settle(new Error(`git ${args[0] ?? ""} timed out after ${options.timeoutMs}ms`));
     }, options.timeoutMs);
 
+    child.stdin.on("error", () => undefined); // git ended first, and its exit code says why
+    child.stdin.end(options.input);
     child.stdout.on("data", (chunk: Buffer) => {
       totalBytes += chunk.length;
       if (totalBytes > MAX_BLOB_BUFFER_BYTES) {
@@ -918,23 +959,36 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
     }
     const entry = snapshot.entries.get(relPath);
     if (entry === undefined) return undefined;
-    const bytes = await execGitBuffer(["--no-optional-locks", "cat-file", "blob", entry.oid], {
-      cwd: snapshot.gitTopLevel,
-      timeoutMs
-    });
+    const bytes = (await readGitBlobs([entry.oid], { cwd: snapshot.gitTopLevel, timeoutMs })).get(entry.oid)!;
     return { bytes, mode: entry.mode };
+  };
+
+  /** Whether the snapshot has the file just as it is now (`bytes`; undefined when it is not there). No git call: the id tells. */
+  const snapshotHolds = (snapshot: InternalSnapshot, relPath: string, bytes: Buffer | undefined): boolean => {
+    if (snapshot.kind === "manifest") {
+      const entry = snapshot.entries.get(relPath);
+      return entry === undefined || bytes === undefined ? entry === bytes : bytes.equals(entry.content);
+    }
+    const entry = snapshot.entries.get(relPath);
+    return entry === undefined || bytes === undefined ? entry === bytes : gitBlobId(bytes, entry.oid) === entry.oid;
   };
 
   const contentHash = (bytes: Buffer | undefined): string => bytes === undefined ? "absent" : createHash("sha256").update(bytes).digest("hex");
 
-  const currentHash = (relPath: string): string | undefined => {
+  /** What the file holds now, with `bytes` undefined when it is not there. Undefined when it cannot be read. */
+  const readCurrent = (relPath: string): { readonly bytes: Buffer | undefined } | undefined => {
     const confined = tryConfineWorkspacePath(canonicalWorkspaceRoot(workspaceRoot), relPath, true);
     if (confined === undefined) return undefined;
     try {
-      return contentHash(readFileSync(confined.absolutePath));
+      return { bytes: readFileSync(confined.absolutePath) };
     } catch (error) {
-      return (error as NodeJS.ErrnoException).code === "ENOENT" ? contentHash(undefined) : undefined;
+      return (error as NodeJS.ErrnoException).code === "ENOENT" ? { bytes: undefined } : undefined;
     }
+  };
+
+  const currentHash = (relPath: string): string | undefined => {
+    const current = readCurrent(relPath);
+    return current === undefined ? undefined : contentHash(current.bytes);
   };
 
   const takenSlots = (): readonly TakenSlot[] => turnSlots.filter((slot): slot is TakenSlot => slot.snapshot !== undefined);
@@ -950,12 +1004,13 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
    * between two checkpoints without this chat unless the turn of the first one may have written it (`unknownWrites`).
    * `untilNow` also looks at what the file holds now.
    */
-  const slotsChangedOutside = async (relPath: string, untilNow: boolean): Promise<readonly TakenSlot[]> => {
+  const slotsChangedOutside = (relPath: string, untilNow: boolean): readonly TakenSlot[] => {
     const slots = takenSlots();
     const newest = slots.at(-1);
     if (newest === undefined) return [];
+    const current = untilNow && newest.unknownWrites !== true ? readCurrent(relPath) : undefined;
     const changedNow = untilNow && newest.unknownWrites !== true
-      && contentHash((await readSnapshotBytes(newest.snapshot, relPath))?.bytes) !== currentHash(relPath);
+      && (current === undefined || !snapshotHolds(newest.snapshot, relPath, current.bytes));
     const found: TakenSlot[] = changedNow ? [newest] : [];
     let outside = changedNow;
     for (let index = slots.length - 2; index >= 0; index -= 1) {
@@ -979,7 +1034,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
     for (const relPath of explicitlyTrackedPaths) {
       if (!comparedPaths.has(relPath)) {
         comparedPaths.add(relPath);
-        for (const slot of await slotsChangedOutside(relPath, false)) (slot.outsideChanges ??= new Set()).add(relPath);
+        for (const slot of slotsChangedOutside(relPath, false)) (slot.outsideChanges ??= new Set()).add(relPath);
       }
       const current = currentHash(relPath);
       if (current === undefined) continue;
@@ -1286,6 +1341,8 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
     let totalLinesAdded = 0;
     let totalLinesRemoved = 0;
 
+    /** The files that are not as in the snapshot, with what they hold now. */
+    const changedNow: { readonly relPath: string; readonly existsNow: boolean; readonly currentBytes: Buffer | undefined }[] = [];
     for (const relPath of unionPaths) {
       // Never touch or delete user-edited/user-created files outside agent-managed paths when
       // explicit agent-managed paths have been tracked during the session.
@@ -1313,24 +1370,29 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       }
 
       if ((untrackedMutationSeen || unheldWriteSeen) && !includeUnscoped && !explicitlyTrackedPaths.has(relPath)) {
-        const snapFile = await readSnapshotBytes(snapshot, relPath);
-        const changed = snapFile === undefined
-          ? existsNow && !snapshot.baselineUntracked.has(relPath)
-          : currentBytes === undefined || !currentBytes.equals(snapFile.bytes);
+        const changed = inSnapshot
+          ? !snapshotHolds(snapshot, relPath, currentBytes)
+          : existsNow && !snapshot.baselineUntracked.has(relPath);
         if (changed) notRestoredByDefault.push(relPath);
         continue;
       }
+      if (!snapshotHolds(snapshot, relPath, currentBytes)) changedNow.push({ relPath, existsNow, currentBytes });
+    }
 
-      if (inSnapshot && !existsNow) {
-        const snapFile = await readSnapshotBytes(snapshot, relPath);
-        if (snapFile === undefined) continue;
+    const stored = snapshot.kind === "git"
+      ? await readGitBlobs(changedNow.flatMap(({ relPath }) => snapshot.entries.get(relPath)?.oid ?? []), { cwd: snapshot.gitTopLevel, timeoutMs })
+      : undefined;
+    for (const { relPath, existsNow, currentBytes } of changedNow) {
+      const entry = snapshot.entries.get(relPath);
+      const snapFile = entry === undefined ? undefined : { bytes: "oid" in entry ? stored!.get(entry.oid)! : entry.content, mode: entry.mode };
+      if (snapFile !== undefined && !existsNow) {
         targetContents.set(relPath, snapFile);
         const fileDiff = buildUnifiedFileDiff(relPath, "added", undefined, snapFile.bytes);
         added.push(relPath);
         entries.push(fileDiff);
         totalLinesAdded += fileDiff.linesAdded;
         totalLinesRemoved += fileDiff.linesRemoved;
-      } else if (!inSnapshot && existsNow) {
+      } else if (snapFile === undefined && existsNow) {
         // Extra defense: never delete a file present in the snapshot's baseline untracked set.
         if (snapshot.baselineUntracked.has(relPath)) {
           continue;
@@ -1340,12 +1402,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
         entries.push(fileDiff);
         totalLinesAdded += fileDiff.linesAdded;
         totalLinesRemoved += fileDiff.linesRemoved;
-      } else if (inSnapshot && existsNow && currentBytes !== undefined) {
-        const snapFile = await readSnapshotBytes(snapshot, relPath);
-        if (snapFile === undefined) continue;
-        if (Buffer.compare(currentBytes, snapFile.bytes) === 0) {
-          continue;
-        }
+      } else if (snapFile !== undefined && currentBytes !== undefined) {
         targetContents.set(relPath, snapFile);
         const fileDiff = buildUnifiedFileDiff(relPath, "modified", currentBytes, snapFile.bytes);
         modified.push(relPath);
@@ -1439,7 +1496,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       for (const { path: file } of diff.entries) {
         const named = explicitlyTrackedPaths.has(file)
           ? target?.outsideChanges?.has(file) === true || latest.has(file)
-          : (await slotsChangedOutside(file, true)).some((slot) => slot === target);
+          : slotsChangedOutside(file, true).some((slot) => slot === target);
         if (named) outside.push(file);
       }
       const outsideChanges = outside.length > 0 ? { outsideChanges: outside } : {};
