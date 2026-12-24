@@ -317,6 +317,8 @@ export function backgroundWorktreeSessionDirName(sessionId: string): string {
 export async function removeBackgroundWorktree(input: {
   readonly workspaceRoot: string;
   readonly worktree: Pick<ChatBackgroundWorktree, "path" | "branch" | "baseRef" | "baseCommit">;
+  /** Asked right before the folder goes: true leaves all as it is. */
+  readonly keep?: () => boolean;
 }): Promise<boolean> {
   const topLevel = await gitOutput(input.workspaceRoot, ["rev-parse", "--show-toplevel"]);
   if (topLevel === undefined) {
@@ -327,6 +329,7 @@ export async function removeBackgroundWorktree(input: {
   if (!(await isInsideBucket(path.join(worktreeBucket(), hashPath(topLevel)), input.worktree.path))) {
     return false;
   }
+  if (input.keep?.() === true) return false;
   const leaving = `${path.resolve(input.worktree.path)}${LEAVING_CHECKOUT}`;
   const readings = new Map<string, Promise<unknown>>();
   const git = (args: readonly string[]) => gitOutput(topLevel, args, GIT_METADATA_TIMEOUT_MS, [], true, undefined, readings);

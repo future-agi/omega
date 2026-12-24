@@ -791,6 +791,25 @@ exec '${real}' "$@"
     expect(existsSync(checkout)).toBe(true);
   });
 
+  it.skipIf(process.platform === "win32")("so does one whose removal had begun and was still asking git", async () => {
+    const { runtime, release, lane } = await coderLaneSummarizing(ignoring);
+    const { path: checkout } = lane.worktree!;
+    const bin = folder();
+    const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+    writeFileSync(path.join(bin, "git"), `#!/bin/sh\ncase " $* " in *" --show-toplevel "*) : > '${bin}/asked'; while [ ! -e '${bin}/go' ]; do sleep 0.02; done;; esac\nexec '${real}' "$@"\n`, { mode: 0o755 });
+    vi.stubEnv("PATH", `${bin}:${process.env.PATH}`);
+    release();
+    await vi.waitFor(() => expect(existsSync(path.join(bin, "asked"))).toBe(true), { timeout: 10_000 });
+    const said = await stderrOf(async () => {
+      runtime.detachForExit();
+      await runtime.reportKeptWork();
+    });
+    expect(said).toContain(`stays in ${checkout}.`);
+    writeFileSync(path.join(bin, "go"), "");
+    await Promise.allSettled(runtime.tasks.map((task) => task.promise));
+    expect(existsSync(checkout)).toBe(true);
+  }, 20_000);
+
   it("no lane is said to be resumable that /resume-task refuses", async () => {
     const { runtime, lane, release } = await coderLaneSummarizing(ignoring);
     const can = (): boolean => runtime.canResumeInNextChat("bg-1");
