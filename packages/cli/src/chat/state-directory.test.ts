@@ -1,5 +1,6 @@
 import {
   chmodSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -13,6 +14,9 @@ import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import type { AgentSpec } from "@omega/core";
 import { afterEach, describe, expect, it } from "vitest";
+import { FileMemoryStore } from "@omega/core";
+import { memoryFileHold } from "../project-memory-store.js";
+import { recordDirectoryTrustDecision } from "./directory-trust.js";
 import { persistTranscript, resolveSessionRecord } from "./session-controls.js";
 import { ChatSessionStoreV2 } from "./session-store-v2.js";
 import {
@@ -44,8 +48,15 @@ describe("chat state directory", () => {
     mkdirSync(source, { recursive: true });
     writeFileSync(path.join(source, "chat-memory.json"), "memory\n", { encoding: "utf8" });
     writeFileSync(path.join(source, "team-policy.md"), "keep in project\n", { encoding: "utf8" });
+    const env = { OMEGA_STATE_DIR: stateRoot, OMEGA_HOME: path.join(stateRoot, "home") };
+    recordDirectoryTrustDecision({
+      workspaceRoot: workspace,
+      decision: "trusted",
+      sessionId: "t",
+      env,
+    });
 
-    const result = await copyWorkspaceChatState(workspace, { OMEGA_STATE_DIR: stateRoot });
+    const result = await copyWorkspaceChatState(workspace, env);
     expect(result.ok).toBe(true);
     const target = resolveChatStateDirectory(workspace, { OMEGA_STATE_DIR: stateRoot });
     expect(readFileSync(path.join(target, "chat-memory.json"), "utf8")).toBe("memory\n");
@@ -114,7 +125,13 @@ describe("chat state directory", () => {
         .sort();
 
     it("copies the saved chats, finds them by name, and says which files the folder has already", async () => {
-      const { source, target, move } = place();
+      const { workspace, source, target, env, move } = place();
+      recordDirectoryTrustDecision({
+        workspaceRoot: workspace,
+        decision: "trusted",
+        sessionId: "t",
+        env,
+      });
       await chat(source, "s1", "about boats");
       await chat(source, "s2", "about trains", "p", "dana");
       await chat(target, "now", "the chat that moves");
@@ -216,6 +233,109 @@ describe("chat state directory", () => {
       expect(await move()).not.toContain("tool outputs");
     });
 
+    describe("the project's memory", () => {
+      const MEMORY = "chat-memory.json";
+      async function remember(folder: string, text: string): Promise<void> {
+        await new FileMemoryStore(path.join(folder, MEMORY)).put({
+          kind: "semantic",
+          scope: "workspace",
+          workspaceId: "ws",
+          content: text,
+          tags: [],
+          importance: 0.5,
+        });
+      }
+      /** A project whose `.omega` is a copy of another person's, with the memory and its key. */
+      async function foreign(): Promise<ReturnType<typeof place>> {
+        const theirs = place();
+        await remember(theirs.source, "my boat is called Zephyr");
+        const here = place();
+        cpSync(theirs.source, here.source, { recursive: true });
+        writeFileSync(path.join(here.source, "notes.json"), "{}");
+        expect(memoryFileHold(path.join(here.source, MEMORY), here.env)).toBe("came-with-project");
+        return here;
+      }
+
+      it("that came with the folder is not copied, and is once the person trusts the folder", async () => {
+        const { workspace, source, target, env, move } = await foreign();
+        const said = await move();
+        expect(said).toContain(`Copied 1 other entry of the folder to ${target}.`);
+        expect(said).toMatch(
+          /Not copied: The memory in .*chat-memory\.json came with this project/u,
+        );
+        expect(said.match(/Not copied/gu)).toHaveLength(1);
+        expect(readdirSync(target)).toEqual(["notes.json"]);
+        recordDirectoryTrustDecision({
+          workspaceRoot: workspace,
+          decision: "trusted",
+          sessionId: "t",
+          env,
+        });
+        expect(await move()).toContain("Copied 2 other entries of the folder to");
+        expect(readFileSync(path.join(target, `${MEMORY}.key`))).toEqual(
+          readFileSync(path.join(source, `${MEMORY}.key`)),
+        );
+      });
+
+      it("in clear text is not copied from a folder nobody has trusted", async () => {
+        const { source, target, move } = place();
+        mkdirSync(source, { recursive: true });
+        for (const name of [MEMORY, "memory.json"])
+          writeFileSync(path.join(source, name), JSON.stringify({ records: [] }));
+        const said = await move();
+        expect(said).toContain("Nothing was copied to");
+        expect(said).toMatch(
+          /Not copied: .*chat-memory\.json is not encrypted\. Its memory is not used/u,
+        );
+        expect(said).toMatch(/Not copied: .*\/memory\.json is not encrypted/u);
+        expect(readdirSync(target)).toEqual([]);
+      });
+
+      it("is copied whole or not at all, never beside the one the folder has", async () => {
+        const { workspace, source, target, env, move } = place();
+        recordDirectoryTrustDecision({
+          workspaceRoot: workspace,
+          decision: "trusted",
+          sessionId: "t",
+          env,
+        });
+        await remember(source, "about boats");
+        await remember(target, "about trains");
+        for (const ending of ["tombstones", "dreams"])
+          writeFileSync(path.join(source, `${MEMORY}.${ending}.json`), "of the old memory");
+        const said = await move();
+        expect(said).toContain("Nothing was copied to");
+        expect(said).toContain(`Not copied, because the folder has its own: ${MEMORY}, `);
+        expect(readdirSync(target).sort()).toEqual([MEMORY, `${MEMORY}.key`]);
+        const records = await new FileMemoryStore(path.join(target, MEMORY)).list();
+        expect(records.map(({ content }) => content)).toEqual(["about trains"]);
+      });
+
+      it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+        "whose key cannot be read, a dead link and a closed file stay, and the rest is copied",
+        async () => {
+          const { source, target, move } = place();
+          await remember(source, "about boats");
+          await chat(source, "s1", "about boats");
+          for (const name of ["closed.json", "notes.json"])
+            writeFileSync(path.join(source, name), "{}");
+          symlinkSync("nowhere", path.join(source, "a-dead-link"));
+          for (const name of [`${MEMORY}.key`, "closed.json"])
+            chmodSync(path.join(source, name), 0);
+          const said = await move();
+          for (const name of [`${MEMORY}.key`, "closed.json"])
+            chmodSync(path.join(source, name), 0o600);
+          expect(said).toContain("Copied 1 chat and 1 other entry of the folder to");
+          expect(said).toMatch(
+            /Not copied: The memory in .* cannot be opened: permission denied for its key/u,
+          );
+          expect(said).toMatch(/Not copied: .*a-dead-link is a link that leads nowhere\./u);
+          expect(said).toMatch(/Not copied: .*closed\.json cannot be read \(EACCES\)\./u);
+          expect(readdirSync(target).sort()).toEqual(["chat-sessions.v2", "notes.json"]);
+        },
+      );
+    });
+
     it("copies nothing that a link brings from another project, and names it", async () => {
       const type = process.platform === "win32" ? "junction" : "dir";
       const mine = place();
@@ -233,7 +353,9 @@ describe("chat state directory", () => {
       const said = await move();
       expect(said).toContain(`Copied 1 other entry of the folder to ${target}.`);
       for (const name of ["chat-sessions.v2", "tasks"])
-        expect(said).toMatch(new RegExp(`Not copied: .*${name}.* is a link to .*outside this project`, "u"));
+        expect(said).toMatch(
+          new RegExp(`Not copied: .*${name}.* is a link to .*outside this project`, "u"),
+        );
       expect(readdirSync(target)).toEqual(["notes.json"]);
 
       const whole = place();

@@ -1,4 +1,12 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import {
+  accessSync,
+  constants,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  statSync,
+} from "node:fs";
 import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -15,7 +23,16 @@ import type { ChatCommandIo } from "./types.js";
 import { printableLine } from "./terminal-text-sanitizer.js";
 import { savedToolOutputFiles, TOOL_OUTPUT_DIRECTORY } from "./tui/tool-output-artifacts.js";
 import { writeOut } from "./utils.js";
-import { behindLink } from "../project-data-gate.js";
+import {
+  behindLink,
+  chatMemoryWay,
+  closedMemoryNotice,
+  dreamScheduleHeld,
+  dreamScheduleNotice,
+  foreignMemoryNotice,
+  memoryEncryptionHoldNotice,
+} from "../project-data-gate.js";
+import { sealedKeyId } from "../own-memory-keys.js";
 
 /** The state directory used by chat stores when state is not kept in the project. */
 export const CHAT_STATE_DIR_ENV = "OMEGA_STATE_DIR";
@@ -137,23 +154,99 @@ function shouldCopyEntry(name: string, parentName: string): boolean {
   return !name.endsWith(".json") && !name.endsWith(".md");
 }
 
-function copyStateEntry(
-  source: string,
-  target: string,
-  parentName: string,
-  copied: string[],
-  skipped: string[],
-  linked: string[],
+/** The memory files Omega opens by themselves; any other is known by its key or by how it is sealed. */
+const MEMORY_FILES = new Set(["chat-memory.json", "memory.json"]);
+
+/** The memory file that `source` is or lies beside, as its key and the list of its erased records do. */
+function memoryOf(source: string): string | undefined {
+  const name = /^(.+?\.json)(?:\..+)?$/u.exec(path.basename(source))?.[1];
+  if (name === undefined) return undefined;
+  const file = path.join(path.dirname(source), name);
+  return MEMORY_FILES.has(name) || existsSync(`${file}.key`) || sealedKeyId(file) !== undefined
+    ? file
+    : undefined;
+}
+
+type MemoryFileHold = typeof import("../project-memory-store.js")["memoryFileHold"];
+
+/**
+ * Why a chat in this folder does not use the memory `file` now, asked as the chat asks it (createChatMemoryStore). In the state
+ * folder nothing would hold it any more, so it is not copied then.
+ */
+function unusedMemory(
+  file: string,
+  memoryFileHold: MemoryFileHold,
   env: NodeJS.ProcessEnv,
-): void {
+): string | undefined {
+  const closed = closedMemoryNotice(file, env);
+  if (closed !== undefined) return closed;
+  const hold = memoryFileHold(file, env);
+  if (hold === "came-with-project")
+    return foreignMemoryNotice(file, "not-used", env, chatMemoryWay(file, env));
+  return hold === "folder-not-trusted"
+    ? memoryEncryptionHoldNotice(file, hold, "not-used", env)
+    : undefined;
+}
+
+/** What one `/state move` did, and what it found about each memory file: one is copied with all that lies beside it, or not at all. */
+interface StateCopy {
+  readonly env: NodeJS.ProcessEnv;
+  readonly memoryFileHold: MemoryFileHold;
+  readonly copied: string[];
+  readonly skipped: string[];
+  readonly left: string[];
+  readonly memories: Map<string, "copy" | "left" | "there">;
+}
+
+function memoryStanding(file: string, target: string, copy: StateCopy): "copy" | "left" | "there" {
+  const known = copy.memories.get(file);
+  if (known !== undefined) return known;
+  const why = unusedMemory(file, copy.memoryFileHold, copy.env);
+  if (why !== undefined) copy.left.push(why.replace(/^\[omega\] /u, "").replace(/\.$/u, ""));
+  const there = [target, `${target}.key`].some((one) => existsSync(one));
+  const standing = why !== undefined ? "left" : there ? "there" : "copy";
+  copy.memories.set(file, standing);
+  return standing;
+}
+
+/** Why `source` cannot be copied: a link that leads nowhere, or a file this user may not read. */
+function cannotCopy(source: string): string | undefined {
+  try {
+    accessSync(source, constants.R_OK);
+    return undefined;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code ?? "unknown error";
+    return code === "ENOENT"
+      ? `${source} is a link that leads nowhere`
+      : `${source} cannot be read (${code})`;
+  }
+}
+
+function copyStateEntry(source: string, target: string, parentName: string, copy: StateCopy): void {
+  const { copied, skipped, left, env } = copy;
   const name = path.basename(source);
   if (!shouldCopyEntry(name, parentName)) return;
-  const link = behindLink(source, env);
-  if (link !== undefined) {
-    linked.push(link);
+  const memory = memoryOf(source);
+  const standing =
+    memory === undefined
+      ? "copy"
+      : memoryStanding(memory, path.join(path.dirname(target), path.basename(memory)), copy);
+  if (standing === "left") return;
+  const why =
+    behindLink(source, env) ??
+    (memory !== undefined &&
+    source === `${memory}.dream-schedule.json` &&
+    dreamScheduleHeld(memory, env)
+      ? dreamScheduleNotice(memory, env)
+          .replace(/^\[omega\] /u, "")
+          .replace(/\.$/u, "")
+      : undefined) ??
+    cannotCopy(source);
+  if (why !== undefined) {
+    left.push(why);
     return;
   }
-  if (existsSync(target)) {
+  if (standing === "there" || existsSync(target)) {
     skipped.push(path.relative(path.dirname(source), source));
     return;
   }
@@ -161,15 +254,7 @@ function copyStateEntry(
   if (info.isDirectory()) {
     mkdirSync(target, { recursive: true, mode: 0o700 });
     for (const child of readdirSync(source)) {
-      copyStateEntry(
-        path.join(source, child),
-        path.join(target, child),
-        name,
-        copied,
-        skipped,
-        linked,
-        env,
-      );
+      copyStateEntry(path.join(source, child), path.join(target, child), name, copy);
     }
     copied.push(path.relative(path.dirname(source), source));
     return;
@@ -190,13 +275,13 @@ const CHAT_STORE_NAMES = new Set([CHAT_STORE, path.basename(chatSessionStoreV2Ro
 async function copyChats(
   source: string,
   target: string,
-  linked: string[],
+  left: string[],
   env: NodeJS.ProcessEnv,
 ): Promise<NonNullable<ChatStateMoveResult["chats"]>> {
   const own = path.join(source, CHAT_STORE);
   const store = chatsPlace(own, env);
   if (store !== own)
-    linked.push(
+    left.push(
       [own, chatSessionStoreV2Root(own)].flatMap((file) => behindLink(file, env) ?? [])[0] ??
         `a link in ${chatSessionStoreV2Root(own)} leads outside this project`,
     );
@@ -237,8 +322,8 @@ export interface ChatStateMoveResult {
     readonly withOutputs?: number;
     readonly outputs?: string;
   };
-  /** What a link brings from outside the project: it is not copied while nobody trusts the folder. */
-  readonly linked?: readonly string[];
+  /** Why each other entry was not copied: a memory that Omega does not use here, what a link brings from outside the project, what cannot be read. */
+  readonly left?: readonly string[];
   readonly error?: string;
 }
 
@@ -252,7 +337,7 @@ export async function copyWorkspaceChatState(
   const target = resolveChatStateDirectory(workspaceRoot, env, configuredStateDir);
   const copied: string[] = [];
   const skipped: string[] = [];
-  const linked: string[] = [];
+  const left: string[] = [];
   if (resolveChatStateLocation(workspaceRoot, env, configuredStateDir).source === "workspace") {
     return {
       ok: false,
@@ -278,19 +363,13 @@ export async function copyWorkspaceChatState(
   }
   try {
     mkdirSync(target, { recursive: true, mode: 0o700 });
+    const { memoryFileHold } = await import("../project-memory-store.js");
+    const copy: StateCopy = { env, memoryFileHold, copied, skipped, left, memories: new Map() };
     for (const name of readdirSync(source)) {
       if (CHAT_STORE_NAMES.has(name)) continue;
-      copyStateEntry(
-        path.join(source, name),
-        path.join(target, name),
-        "",
-        copied,
-        skipped,
-        linked,
-        env,
-      );
+      copyStateEntry(path.join(source, name), path.join(target, name), "", copy);
     }
-    const chats = await copyChats(source, target, linked, env);
+    const chats = await copyChats(source, target, left, env);
     return {
       ok: true,
       source,
@@ -298,7 +377,7 @@ export async function copyWorkspaceChatState(
       copied,
       skipped,
       chats,
-      ...(linked.length > 0 ? { linked } : {}),
+      ...(left.length > 0 ? { left } : {}),
     };
   } catch (error) {
     return {
@@ -325,7 +404,7 @@ function stateMoveLines({
   copied,
   skipped,
   chats,
-  linked,
+  left,
   error,
 }: ChatStateMoveResult): string[] {
   const count = (many: number, one: string, more = `${one}s`): string =>
@@ -368,9 +447,9 @@ function stateMoveLines({
           `The long tool outputs of ${count(chats.withOutputs, "chat")} were not copied: there ${chats.withOutputs === 1 ? "it shows" : "they show"} only their beginning. The whole outputs stay in ${chats.outputs}. To read them, start omega chat without the state folder.`,
         ]
       : []),
-    ...(linked ?? []).slice(0, 5).map((reason) => `Not copied: ${reason}.`),
-    ...((linked?.length ?? 0) > 5
-      ? [`${linked!.length - 5} more links outside this project were not copied.`]
+    ...(left ?? []).slice(0, 5).map((reason) => `Not copied: ${reason}.`),
+    ...((left?.length ?? 0) > 5
+      ? [`${left!.length - 5} more entries were not copied. \`/state move --json\` names them all.`]
       : []),
     ...(skipped.length > 0
       ? [`Not copied, because the folder has its own: ${skipped.join(", ")}.`]
