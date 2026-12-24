@@ -4,14 +4,16 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mintServeToken, startAgentServer } from "@omega/agent-server";
-import { type AgentSpec, ToolRegistry, assertAgentContractPolicy, assertAgentContractReady, assertAgentSpec, assertAgentWorkflow, createAgentContract } from "@omega/core";
+import { type AgentSpec, OmegaGuardrailUnenforcedError, ToolRegistry, assertAgentContractPolicy, assertAgentContractReady, assertAgentSpec, assertAgentWorkflow, createAgentContract } from "@omega/core";
 import { describe, expect, it, vi } from "vitest";
+import { createCliModelProvider } from "../cli-model-providers.js";
 import { registeredCommands } from "../cli-registered-commands.js";
 import { OmegaCliUsageError } from "../cli-strict-flags.js";
 import { codeWorkerMissingKeyEnvMessage } from "../code-worker-refusal-names.js";
 import { claimRemoteRun } from "../omega-server-client.js";
 import { buildScrubbedCrashReport } from "./crash-scrub.js";
 import { installCrashHook } from "./crash-hook.js";
+import { exitNoteOf } from "./exit-reason.js";
 import { isExpectedCliUserError, sanitizeCliSubcommand } from "./schema.js";
 
 const SERVE_FIXTURE = fileURLToPath(new URL("../../../agent-server/fixtures/serve-fixture", import.meta.url));
@@ -84,6 +86,33 @@ describe("isExpectedCliUserError", () => {
     expect(isExpectedCliUserError(new TypeError(codeWorkerMissingKeyEnvMessage("OPENAI_API_KEY")))).toBe(false);
   });
 
+  it("classifies a vertex worker without a service account or a project as a setup mistake", () => {
+    for (const key of [undefined, { type: "service_account", client_email: "a@example.com", private_key: "placeholder" }]) {
+      const flags = key === undefined ? [] : ["--service-account", JSON.stringify(key)];
+      const error = thrownBy(() => createCliModelProvider("vertex", flags, {}));
+      expect(error.message).toMatch(key === undefined ? /^Missing a service account / : /^Missing a Google Cloud project /);
+      expect(isExpectedCliUserError(error, "worker")).toBe(true);
+      expect(isExpectedCliUserError(new TypeError(error.message), "worker")).toBe(false);
+    }
+  });
+
+  it("classifies a missing key of any vendor as a setup mistake", () => {
+    const vendors = ["openai", "gemini", "groq", "mistral", "cohere", "azure", "bedrock", "xai", "deepseek", "openrouter", "together", "fireworks"];
+    const cases = vendors.flatMap((vendor) => [
+      [vendor, []],
+      [vendor, ["--model", "demo", "--api-key-env", "DEMO_KEY"]],
+      [vendor, ["--model", "demo", "--api-key-env", "not a name"]],
+    ] as const);
+    for (const [vendor, flags] of [...cases, ["cohere", ["--model", "demo"]], ["azure", ["--model", "demo"]]] as const) {
+      const error = thrownBy(() => createCliModelProvider(vendor, flags, {}));
+      expect(error.message).toMatch(new RegExp(`^Missing .* for the ${vendor} provider\\.$`, "u"));
+      expect(isExpectedCliUserError(error, "worker")).toBe(true);
+      expect(isExpectedCliUserError(new TypeError(error.message), "worker")).toBe(false);
+      expect(isExpectedCliUserError(new Error(`Worker died: ${error.message}`), "worker")).toBe(false);
+    }
+    expect(isExpectedCliUserError(new Error("Missing DEMO_KEY for the next step"), "worker")).toBe(false);
+  });
+
   it("classifies omega serve's invalid A2A public origin refusal as a configuration error, not a crash", async () => {
     const dir = mkdtempSync(path.join(tmpdir(), "omega-serve-origin-filter-"));
     try {
@@ -129,6 +158,37 @@ describe("isExpectedCliUserError", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 30_000);
+
+  it("classifies a missing model endpoint, a missing model and an empty trace selection as setup mistakes", () => {
+    for (const message of [
+      "Missing --base-url or OMEGA_MODEL_BASE_URL for chat-completions provider.",
+      "Missing --base-url or OMEGA_MODEL_BASE_URL for responses-compatible provider smoke.",
+      "Missing --model or OMEGA_MODEL for chat-completions provider.",
+      "Missing --model or OMEGA_MODEL for the openai provider.",
+      "No trace events found for acme-trace in acme-trace.json",
+      "No trace events found in acme-trace.json",
+    ]) {
+      expect(isExpectedCliUserError(new Error(message))).toBe(true);
+      // A runtime bug that happens to carry the same text is still a crash, and so is a wrapper of it.
+      expect(isExpectedCliUserError(new TypeError(message))).toBe(false);
+      expect(isExpectedCliUserError(new Error(`Worker died: ${message}`))).toBe(false);
+    }
+  });
+
+  it("classifies a block guardrail that nothing checks as the user's mistake only in a command that takes the user's spec", () => {
+    const refusal = () => new OmegaGuardrailUnenforcedError("demo-agent", ["demo-rule"]);
+    for (const command of ["run", "simulate", "optimize", "eval"]) {
+      expect(isExpectedCliUserError(refusal(), command)).toBe(true);
+      expect(exitNoteOf(refusal(), command).reason).toBe("invalid_spec");
+    }
+    for (const command of ["chat", "code-worker", "bench", "worker", "unlisted", undefined]) {
+      expect(isExpectedCliUserError(refusal(), command)).toBe(false);
+    }
+    const { message } = refusal();
+    for (const other of [new Error(message), new TypeError(message), new Error(`Worker died: ${message}`)]) {
+      expect(isExpectedCliUserError(other, "run")).toBe(false);
+    }
+  });
 
   describe("core's refusal of an agent spec", () => {
     it("is an expected user error in a command that takes the user's spec", () => {

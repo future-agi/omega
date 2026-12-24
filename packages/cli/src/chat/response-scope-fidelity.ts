@@ -26,7 +26,7 @@ const USING_TRANSFORM_RESULT_CUE_RE =
   /\busing\b[^\n]{0,80}\b(?:cipher|shift|decod(?:e|ing)|decrypt(?:ion|ing)?|decipher(?:ing)?|translat(?:e|ion|ing)|transcri(?:be|bing|ption))\b[^\n]{0,80}\b(?:to\s+(?:decode|decrypt|decipher|translate|transcribe)|gives?|yields?|produces?)\b[^\n]{0,50}:\s*$/iu;
 
 const QUOTED_UTTERANCE_RE = /["“]([^"“”\n]{3,600})["”]/gu;
-const TERMINAL_ANSWER_RE = /^\s*FINAL\s+ANSWER\s*:\s*(.*?)\s*$/gimu;
+const TERMINAL_ANSWER_RE = /^[^\S\n\r\u2028\u2029]*FINAL\s+ANSWER\s*:\s*(.*)$/gimu;
 
 function normalizedWords(value: string): readonly string[] {
   return value

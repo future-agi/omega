@@ -253,3 +253,20 @@ export function drawnRows(text: string, columns: number): number {
   }
   return rows;
 }
+
+/** {@link printableName} for a line that Omega composed from ids and paths it holds whole: its end is no cut (`maskWholeLine`). */
+export function printableWholeLine(line: string): string {
+  return printableLine(
+    regExpReplace(maskWholeLine(line), /\p{Zs}{2,}/gu, (run) => `[${run.length} spaces]`),
+  );
+}
+
+/** {@link laidOutLine} for such a line. */
+export const laidOutWholeLine = (line: string): string => printableLine(maskWholeLine(line));
+
+/** Rows as {@link wrapOutside} cuts them, with a line end after the last one, so that the end of `lines` is no cut either. */
+export function wrapWholeLines(lines: readonly string[], output?: object): string {
+  return wrapOutside(`${lines.join("\n")}\n`, terminalColumns(output));
+}
+
+import { maskWholeLine } from "./environment-variable-name.js";

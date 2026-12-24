@@ -173,7 +173,7 @@ export async function runVendorTree({ planner = createPlannerModel(), workers = 
 
 <details><summary>Source</summary>
 
-The options and the budget check: `packages/core/src/society-tree.ts:2596-2606`. Seeded children and their depth: `packages/core/src/society-tree.ts:2737-2754`. A charter at depth 0 cannot expand: `packages/core/src/society-tree.ts:1123`. Children run concurrently: `packages/core/src/society-tree.ts:1908-1910`. Verification and its event: `packages/core/src/society-tree.ts:1674-1709`, `packages/core/src/society-tree.ts:2157-2168`.
+The options and the budget check: `packages/core/src/society-tree.ts:2604-2614`. Seeded children and their depth: `packages/core/src/society-tree.ts:2745-2762`. A charter at depth 0 cannot expand: `packages/core/src/society-tree.ts:1123`. Children run concurrently: `packages/core/src/society-tree.ts:1908-1910`. Verification and its event: `packages/core/src/society-tree.ts:1674-1709`, `packages/core/src/society-tree.ts:2157-2168`.
 
 </details>
 
@@ -223,7 +223,7 @@ The merged artifact keeps everything, root first: the rejected `RECOMMEND Bolt` 
 
 <details><summary>Source</summary>
 
-Verification comes first in the growth decision: `packages/core/src/society-tree.ts:1443-1455`. The helper's charter: `packages/core/src/society-tree.ts:2172-2215`. The merge and the post-merge check: `packages/core/src/society-tree.ts:2349-2379`.
+Verification comes first in the growth decision: `packages/core/src/society-tree.ts:1443-1455`. The helper's charter: `packages/core/src/society-tree.ts:2173-2216`. The merge and the post-merge check: `packages/core/src/society-tree.ts:2350-2380`.
 
 </details>
 
@@ -341,7 +341,7 @@ The loop, its defaults and the breaker: `packages/core/src/elastic-society.ts:24
 >
 <details><summary>Source</summary>
 
-The spend-ledger check: `packages/core/src/society-runtime.ts:2939-2969`. The peer review default: `packages/core/src/society-runtime.ts:3085`, `packages/core/src/society-peer-review.ts:62-119`. Membership, the `whole` unit and the round cap: `packages/core/src/elastic-society.ts:269-293`, `packages/core/src/elastic-society.ts:118-128`. The empty-reply retry and the error: `packages/core/src/runtime.ts:6407-6451`, `packages/core/src/runtime.ts:908-943`.
+The spend-ledger check: `packages/core/src/society-runtime.ts:2939-2969`. The peer review default: `packages/core/src/society-runtime.ts:3085`, `packages/core/src/society-peer-review.ts:62-119`. Membership, the `whole` unit and the round cap: `packages/core/src/elastic-society.ts:269-293`, `packages/core/src/elastic-society.ts:118-128`. The empty-reply retry and the error: `packages/core/src/runtime.ts:6377-6421`, `packages/core/src/runtime.ts:877-912`.
 
 </details>
 

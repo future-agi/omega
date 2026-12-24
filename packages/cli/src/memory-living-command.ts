@@ -12,6 +12,7 @@
 
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { folderWorkspaceId } from "./memory-folder-workspace.js";
 import { randomBytes } from "node:crypto";
 import {
   OmegaMemoryMcpServer,
@@ -107,13 +108,13 @@ function hasFlag(args: readonly string[], ...flags: string[]): boolean {
   return flags.some((flag) => args.includes(flag));
 }
 
-function resolveTenantFromArgs(args: readonly string[], strictDefault = false): LivingTenantBinding {
+async function resolveTenantFromArgs(args: readonly string[], strictDefault = false): Promise<LivingTenantBinding> {
   const rawScope = (flagValue(args, "--scope") ?? "workspace") as MemoryScope;
   if (!VALID_SCOPES.has(rawScope)) {
     throw new Error(`Invalid --scope "${rawScope}". Expected one of: global, org, workspace, agent, user, session.`);
   }
   const orgId = flagValue(args, "--org", "--org-id");
-  const workspaceId = flagValue(args, "--workspace", "--workspace-id", "--project") ?? (rawScope === "workspace" ? path.basename(process.cwd()) || "default-workspace" : undefined);
+  const workspaceId = flagValue(args, "--workspace", "--workspace-id", "--project") ?? (rawScope === "workspace" ? await folderWorkspaceId(flagValue(args, "--store") ?? DEFAULT_STORE_PATH, "default-workspace") : undefined);
   const ownerId = flagValue(args, "--user", "--owner-id", "--user-id");
   const agentId = flagValue(args, "--agent", "--agent-id");
   const sessionId = flagValue(args, "--session", "--session-id");
@@ -152,7 +153,7 @@ export async function memoryBriefCommand(
 
   const storePath = flagValue(args, "--store") ?? DEFAULT_STORE_PATH;
   const store = openMemoryFile(path.resolve(storePath));
-  const tenant = resolveTenantFromArgs(args, false);
+  const tenant = await resolveTenantFromArgs(args, false);
   const query = flagValue(args, "--query");
   const rawMaxTokens = flagValue(args, "--max-tokens");
   const maxTokens = rawMaxTokens !== undefined ? Math.max(64, Number.parseInt(rawMaxTokens, 10) || 1200) : 1200;
@@ -194,7 +195,7 @@ export async function memoryDoctorCommand(
 
   const storePath = flagValue(args, "--store") ?? DEFAULT_STORE_PATH;
   const store = openMemoryFile(path.resolve(storePath));
-  const tenant = resolveTenantFromArgs(args, false);
+  const tenant = await resolveTenantFromArgs(args, false);
   const autoFix = hasFlag(args, "--fix", "--auto-fix");
   const asJson = hasFlag(args, "--json");
 
@@ -290,7 +291,7 @@ export async function memoryMcpCommand(
     flagValue(args, "--agent", "--agent-id") !== undefined ||
     flagValue(args, "--user", "--owner-id", "--user-id") !== undefined;
 
-  const defaultTenant = hasExplicitTenant ? resolveTenantFromArgs(args, false) : undefined;
+  const defaultTenant = hasExplicitTenant ? await resolveTenantFromArgs(args, false) : undefined;
   const server = new OmegaMemoryMcpServer({
     store,
     ...(defaultTenant !== undefined ? { defaultTenant } : {}),
@@ -627,7 +628,7 @@ export async function evolveCommand(
   const nowIso = new Date().toISOString();
 
   const store = openMemoryFile(path.resolve(storePath));
-  const tenant = resolveTenantFromArgs(args, false);
+  const tenant = await resolveTenantFromArgs(args, false);
 
   // 1. Read real living action episodes from governed MemoryStore to compute runtime failure signals.
   const episodes = await listActionEpisodes(store, tenant, { limit: 200 });

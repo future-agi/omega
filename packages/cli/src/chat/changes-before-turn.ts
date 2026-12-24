@@ -52,7 +52,7 @@ function prefixInRepository(root: string, run: RunGit): Promise<string> {
 
 /**
  * The files that differ from the last commit. Rejects outside Git and before the first commit. Starts no process
- * outside a repository, and one inside it once its prefix is known.
+ * outside a repository. Inside it is one diff, after the look at the project's settings that `execGit` takes each time.
  */
 export async function gitChangedFiles(workspaceRoot: string): Promise<readonly GitChangedFile[]> {
   const root = realpathSync(workspaceRoot); // `../` goes up from the folder itself, not from a link to it

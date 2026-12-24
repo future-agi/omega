@@ -144,6 +144,7 @@ describe("toolDisplayName (UXC-1 — humanize tool names)", () => {
     // Measured in the real TUI: `✓ Explored 12 society:file reads · 8 elastic:file reads` and
     // `✗ Society:file Read · …` cards for helper-agent tool calls.
     expect(toolDisplayName("society:file_read")).toBe("Team read");
+    expect(toolDisplayName("reviewer:file_read")).toBe("Reviewer read");
     expect(toolDisplayName("elastic:file_search")).toBe("Team search");
     expect(toolDisplayName("elastic:find_files")).toBe("Team find");
     expect(toolDisplayName("society:web_search")).toBe("Team web search");

@@ -113,7 +113,7 @@ function normalizeLines(text: string, startLine: number): RawLine[] {
         line: lineNo
       });
     }
-    out.push({ indent: leading, content: withoutComment.slice(leading).replace(/\s+$/, ""), line: lineNo });
+    out.push({ indent: leading, content: withoutComment.slice(leading).trimEnd(), line: lineNo });
   });
   return out;
 }

@@ -8,7 +8,10 @@ import {
   compileEntityPage,
   compileEntityPages,
   exportCompiledPagesToMarkdown,
+  extractWikilinks,
   importGBrainMarkdownDirectory,
+  parseGBrainMarkdown,
+  parseResolverMarkdown,
   renderCompiledPageMarkdown,
   runMemoryDoctor
 } from "./compiled-pages.js";
@@ -240,4 +243,153 @@ describe("Compiled Truth Entity Pages, Bidirectional Markdown Sync, and Memory D
     expect(afterFix.countsByKind.broken_wikilink).toBe(0);
     expect(afterFix.countsByKind.expired_operational_lesson).toBe(0);
   });
+});
+
+/** The best time of `run` for a short text and for one eight times as long: it grows with the length, not with its square. */
+async function expectGrowthWithLength(run: (size: number) => unknown, size: number): Promise<void> {
+  const time = async (length: number): Promise<number> => {
+    const started = performance.now();
+    await run(length);
+    return performance.now() - started;
+  };
+  const short = Math.min(await time(size), await time(size), await time(size));
+  // Another process can slow one try down; the growth has to show in one of three.
+  let long = await time(size * 8);
+  for (let tries = 1; tries < 3 && long >= short * 16 + 50; tries += 1) long = Math.min(long, await time(size * 8));
+  expect(long).toBeLessThan(short * 16 + 50);
+}
+
+describe("reading Markdown pages", () => {
+  const tempDir = async (): Promise<string> => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "omega-pages-"));
+    tempDirs.push(dir);
+    return dir;
+  };
+
+  /** The pages compiled from one stored note with this text. */
+  const entitySlugs = async (content: string): Promise<string[]> => {
+    const store = new InMemoryMemoryStore();
+    await store.put({
+      kind: "semantic",
+      scope: "workspace",
+      orgId: TENANT.orgId!,
+      workspaceId: TENANT.workspaceId!,
+      agentId: TENANT.agentId!,
+      ownerId: TENANT.ownerId!,
+      content,
+      tags: [],
+      importance: 0.5
+    });
+    return (await compileEntityPages(store, TENANT)).map((page) => page.slug).sort();
+  };
+
+  it("keeps the dates of exported pages when they are imported again", async () => {
+    const source = await tempDir();
+    await writeFile(
+      path.join(source, "acme.md"),
+      "---\ntitle: Acme\ntype: company\n---\n## Compiled Truth\n[[Acme]] uses [[Postgres]].\n\n## Timeline\n- 2024-03-05T10:20:30Z: [[Acme]] moved to [[Postgres]].\n- 2024-04-06: [[Acme]] opened an office.\n",
+      "utf8"
+    );
+    const now = () => "2026-05-05T00:00:00.000Z";
+    const first = new InMemoryMemoryStore();
+    await importGBrainMarkdownDirectory(first, TENANT, source, { now });
+    const exported = await tempDir();
+    await exportCompiledPagesToMarkdown(first, TENANT, exported);
+    const second = new InMemoryMemoryStore();
+    await importGBrainMarkdownDirectory(second, TENANT, exported, { now });
+
+    const dates = (await second.list())
+      .filter((record) => record.kind === "episodic")
+      .map((record) => (record.metadata as { source?: { timestamp?: string } } | undefined)?.source?.timestamp?.slice(0, 10));
+    expect(dates).toContain("2024-03-05");
+    expect(dates).toContain("2024-04-06");
+  });
+
+  it.each([
+    ["**2024-03-05T10:20:30** (fact): moved", "2024-03-05T10:20", "30** (fact): moved"],
+    ["2026-01-02T10:00:30Z did it", "2026-01-02T10:00", "30Z did it"],
+    ["2026-01-02T10:00:30Z: did it", "2026-01-02T10:00:30Z", "did it"],
+    ["2026-01-02T10:00-05:30 did", "2026-01-02T10:00", "05:30 did"],
+    ["**2026-01-02** -  did it", "2026-01-02", "did it"]
+  ])("reads the date of the timeline line %s", (line, date, text) => {
+    expect(parseGBrainMarkdown(`## Timeline\n- ${line}`).timelineEntries).toEqual([{ date, text }]);
+  });
+
+  it("keeps the text below an empty heading", () => {
+    expect(parseGBrainMarkdown("intro\n##\n## Compiled Truth\nthe truth").compiledTruth).toBe("the truth");
+    expect(parseGBrainMarkdown("intro\n##  \nCompiled Truth\nthe truth").compiledTruth).toBe("the truth");
+    expect(parseGBrainMarkdown("intro\r## Compiled Truth\rthe truth").compiledTruth).toBe("the truth");
+    expect(parseGBrainMarkdown("## Summary\nthe truth\n##  ").compiledTruth).toBe("the truth");
+    expect(parseGBrainMarkdown("##   \n\nTimeline\n- 2026-01-02: did").timelineEntries).toEqual([{ date: "2026-01-02", text: "did" }]);
+  });
+
+  it("reads list items without their quote marks", () => {
+    const page = parseGBrainMarkdown("---\naliases: [ \"Acme Corp\" , 'A''B', \"\", a \" b ]\ntags:\n  - \"one\"\n  -two\n---\n");
+    expect(page.aliases).toEqual(["Acme Corp", "A''B", 'a " b']);
+    expect(page.tags).toEqual(["one", "two"]);
+  });
+
+  it("takes a blank link for no page, and out of the text the entities are read from", async () => {
+    expect(extractWikilinks("[[ ]] [[ #[[b]] [[ |[[c]] [[d]")).toEqual([]);
+    expect(extractWikilinks("[[a#part|A]] [[#[[b]] [[c|]] [[a]] [[d]e]] [[f|g]")).toEqual([
+      { rawTarget: "a", slug: "a", display: "A" },
+      { rawTarget: "b", slug: "b", display: "b" }
+    ]);
+    expect(await entitySlugs("Alice[[ ]]Bob uses Postgres")).toEqual(["alice-bob", "postgres"]);
+  });
+
+  it.each([
+    ["short", ""],
+    ["long", " and so on".repeat(150)]
+  ])("takes the links out of a %s text and leaves unfinished ones in it", async (_length, rest) => {
+    expect(await entitySlugs(`Alice[[c [[d]]Bob uses Postgres${rest}`)).toEqual(["alice-bob", "postgres"]);
+    expect(await entitySlugs(`Alice [[Carol Smith uses Redis] and [[x]]Bob uses Postgres${rest} [[ [[`)).toEqual([
+      "alice",
+      "bob",
+      "carol-smith",
+      "postgres",
+      "redis"
+    ]);
+  });
+
+  it.each([
+    "Alice[[ ]]Bob uses Postgres",
+    "Alice[[#Redis]]Bob uses Postgres",
+    "Alice[[Redis#]]Bob uses Postgres",
+    "Alice[[Redis#|Kafka]]Bob uses Postgres",
+    "Alice[[Redis|]]Bob uses Postgres",
+    "Alice[[Redis#part|Kafka|x]]Bob uses Postgres",
+    "Alice[[|[[Redis]]Bob uses Postgres",
+    "Alice[[#[[Redis#|[[Kafka]]]Bob uses Postgres",
+    "Alice[[Redis]Bob]] uses Postgres"
+  ])("takes the same links out of a long text as out of a short one: %s", async (text) => {
+    const slugs = await entitySlugs(text);
+    expect(slugs).toContain("postgres");
+    expect(await entitySlugs(`${text}${" and so on".repeat(150)}`)).toEqual(slugs);
+  });
+
+  it("takes the links out of a long text in time that grows with its length", async () => {
+    await expectGrowthWithLength(async (size) => {
+      expect(await entitySlugs(`Alice uses Postgres. ${"[[".repeat(size)}x] and more`)).toContain("postgres");
+    }, 1_500);
+  }, 30_000);
+
+  it("reads resolver arrows with blanks and line breaks around them", () => {
+    expect(parseResolverMarkdown("- a  -> b\n* c => d -> e\n-  ->->f")).toEqual([
+      { pattern: "a", target: "b" },
+      { pattern: "c", target: "d -> e" },
+      { pattern: "->", target: "f" }
+    ]);
+    expect(parseResolverMarkdown("- \r->a")).toEqual([]);
+  });
+
+  it.each([
+    ["front matter value", 3_000, (size: number) => `---\nkey: ${" ".repeat(size)}x\u2028y\n---\n# Page`],
+    ["front matter list", 8_000, (size: number) => `---\naliases: [a${" ".repeat(size)}b]\n---\n# Page`],
+    ["heading", 4_000, (size: number) => `## a${" ".repeat(size)}b\ntext`],
+    ["timeline line", 3_000, (size: number) => `## Timeline\n- 2026-01-02: ${" ".repeat(size)}x\u2028y`],
+    ["run of unfinished links", 3_000, (size: number) => `${"[[".repeat(size)}x`]
+  ])("reads a long %s in time that grows with its length", async (_name, size, text) => {
+    await expectGrowthWithLength((length) => parseGBrainMarkdown(text(length)), size);
+  }, 30_000);
 });

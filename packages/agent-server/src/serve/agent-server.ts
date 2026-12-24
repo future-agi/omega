@@ -498,7 +498,7 @@ async function startWithProjectAuth(
       ...(runStoreUrl === undefined ? {} : { mailbox: { postgres: { connectionString: runStoreUrl } } }),
       ...(isServeTokenDigest(options.token) ? {} : { operatorToken: options.token }),
       publicOrigin: () => front?.publicOrigin
-    });
+    }, (line) => { process.stderr.write(`omega serve: ${line}\n`); });
     const maxConcurrentRuns = resolveServeMaxConcurrentRuns(Object.hasOwn(options, "maxConcurrentRuns") ? options.maxConcurrentRuns : undefined, startEnv);
     const overloadRetryAfterSeconds = resolveServeOverloadRetryAfterSeconds(Object.hasOwn(options, "overloadRetryAfterSeconds") ? options.overloadRetryAfterSeconds : undefined, startEnv);
     front = await startFrontServer({

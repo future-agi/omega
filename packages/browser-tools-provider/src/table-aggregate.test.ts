@@ -200,6 +200,26 @@ describe("aggregateBrowserTable", () => {
     );
   });
 
+  it("reads a page phrase before a comma, inside one and in capitals as one page of more", () => {
+    for (const text of [
+      "Page 1 of 5, sorted by date",
+      "Showing 1-10 of 500, newest first",
+      "Showing 1-10 OF 500",
+      "1-10, of 500",
+      "Page 1, of 5",
+      "1,234, records found",
+      "x1,234 records found",
+    ]) {
+      const result = aggregateBrowserTable(snapshot([["2025", "Alice", "1"]], { textPreview: text }), {
+        groupByColumn: "Customer",
+        valueColumn: "Orders",
+        operation: "sum",
+      });
+      expect(result.complete, text).toBe(false);
+      expect(result.warnings.some((warning) => warning.includes("paginate or use a complete report/export")), text).toBe(true);
+    }
+  });
+
   it("ignores explicit non-data rows without making a complete report incomplete", () => {
     const result = aggregateBrowserTable(snapshot([
       ["1970", "No records found for this period.", ""],

@@ -451,7 +451,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
       const rawReason = event.metadata?.["reason"];
       const reason = typeof rawReason === "string" ? rawReason : undefined;
       if (action !== undefined && actor !== undefined && scope !== undefined && reason !== undefined) {
-        const taskId = str(event.metadata?.["taskId"]);
+        const taskId = str(event.metadata?.["taskId"]); const part = str(metadata["subtaskId"]); if ((action === "stopping" || action === "stopped") && scope === "member" && part !== undefined) planLog.stopPart(event.nodeId, part);
         out({ kind: "agent.control", nodeId: event.nodeId, action, actor, scope,
           ...(taskId === undefined ? {} : { taskId }), reason, at: Date.now() });
       }
@@ -511,18 +511,19 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
     && !verifyFailedNodeIds.has(result.rootNode.id)
     && (root.subtaskExecution ?? []).length > 0 && (root.subtaskExecution ?? []).every((lane) => lane.state === "done");
   const substitutedButFinished = fallbackFinished && failedTeams === undefined, finishedWithoutPlan = !substitutedButFinished && teamFinishedOnFallbackLanes(result.rootResult, result.rootNode.id, verifyFailedNodeIds, true), stopReason = (fallbackFinished ? failedTeams : undefined) ?? societyPlanFailureReason(result.rootResult, rootPlanFailure, failedTeams) ?? result.rootResult.terminationReason;
-  out({ kind: "rollup", nodeId: result.rootNode.id, summary: result.rootResult.succeeded ? "assembled" : substitutedButFinished ? "assembled from the fallback lanes" : stopReason });
+  const stoppedParts = planLog.stopped(), onlyStopped = stoppedParts.length > 0 && !result.rootResult.succeeded && result.rootResult.terminationReason.startsWith("stopped by "); // core: nothing else is missing
+  out({ kind: "rollup", nodeId: result.rootNode.id, summary: result.rootResult.succeeded ? "assembled" : onlyStopped ? "assembled without what you stopped" : substitutedButFinished ? "assembled from the fallback lanes" : stopReason });
   out({ kind: "final", text: finalText });
 
   return {
-    execution: diagnostics.snapshot(result.rootResult.succeeded || substitutedButFinished ? "returned" : "failed"),
+    execution: diagnostics.snapshot(result.rootResult.succeeded || substitutedButFinished || onlyStopped ? "returned" : "failed"),
     text: finalText,
     tree: folded.snapshot(),
     // DEFECT B — an early stop must be REPORTABLE, not invisible. The engine already knows why it
     // stopped (budget, stall rounds, degraded memory); this carries that up to the chat surface so the
     // reply can say so instead of silently returning a partial (or nothing).
-    ...(result.rootResult.succeeded || substitutedButFinished
-      ? {}
+    ...(result.rootResult.succeeded || substitutedButFinished || onlyStopped
+      ? stoppedParts.length > 0 ? { unfinished: stoppedParts } : {}
       : { stoppedEarly: stopReason ?? "the society stopped before completing", ...(finishedWithoutPlan ? { finishedWithoutPlan: true as const } : {}), ...unfinishedOf(planLog, result.rootResult) }),
     ...(planSubstituted ? { planSubstituted: true as const, ...(treeChainWithoutReason(result.rootResult) ? { chainWithoutReason: true as const } : {}) } : {}),
     ...(result.mesh !== undefined ? { mesh: result.mesh } : {})
@@ -695,7 +696,7 @@ async function runSocietyWithMemberCopies(task: SocietyTask, opts: SocietyRunOpt
   let outcome: SocietyMemberCopiesOutcome;
   try {
     outcome = await copies.settle({
-      reports: tree !== undefined ? societyTreeWorkDirectoryReports(tree.rootResult) : [],
+      reports: tree !== undefined ? societyTreeWorkDirectoryReports(tree.rootResult) : [], stopped: (result.unfinished ?? []).filter((part) => part.stopped !== undefined),
       ...(opts.confirmMemberCopies !== undefined ? { confirm: opts.confirmMemberCopies } : {}),
     });
   } catch (error) {
@@ -834,7 +835,7 @@ export interface SocietyRunOptions {
 export interface SocietyResult {
   /** With `stoppedEarly`: a planning call failed, and that is all: every member of the fallback lanes did its work, which is in the text. */
   readonly finishedWithoutPlan?: true;
-  /** With `stoppedEarly`: the parts of the request the run did not finish, by name, each with its reason. */
+  /** The parts of the request the run did not finish, by name, each with its reason. Without `stoppedEarly`, the user stopped them, and nothing else is missing. */
   readonly unfinished?: readonly SocietyUnfinishedPart[];
 }
 /** The run's undone parts; a failed team another one covered is left out, and so is an empty list. */

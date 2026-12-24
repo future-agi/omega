@@ -3,6 +3,8 @@
  * cause (the host that was not reached, or the provider's own message) and its fix, not only that the run failed.
  */
 import type { ModelProvider, ModelRequest, ModelStreamEvent } from "@omega/core";
+import { readWithin } from "../chat/model-call-account.js";
+import { createSilenceReading } from "../chat/model-call-meter.js";
 import { maskForDisplay } from "../display-cut.js";
 import { wrapModelCalls } from "./model-call-wrapper.js";
 
@@ -14,11 +16,14 @@ export interface WatchedSocietyModel {
    * failed call of the planner or the roles step is not one, and neither is a call the run stopped.
    */
   memberFailure(): { readonly error: unknown } | undefined;
+  /** What the gateway's answers that went silent and were asked for again probably used. No answer reports it. */
+  silentUsage(): { readonly inputTokens: number; readonly outputTokens: number };
 }
 
 /** `inner`, unchanged for its callers, with the error each member's last finished call failed with. */
 export function watchSocietyModel(inner: ModelProvider): WatchedSocietyModel {
   const failures = new Map<string, { readonly error: unknown }>();
+  const silent = { inputTokens: 0, outputTokens: 0 };
   const answered = (request: ModelRequest): void => {
     failures.delete(memberOfCall(request) ?? "");
   };
@@ -39,8 +44,12 @@ export function watchSocietyModel(inner: ModelProvider): WatchedSocietyModel {
     }
   };
   const stream = async function* (request: ModelRequest): AsyncIterable<ModelStreamEvent> {
+    const reading = createSilenceReading(inner, request);
     try {
-      for await (const event of inner.stream!(request)) {
+      for await (const event of readWithin(reading.run, () => inner.stream!(request))) {
+        const usage = reading.silentUsage(event);
+        silent.inputTokens += usage?.inputTokens ?? 0;
+        silent.outputTokens += usage?.outputTokens ?? 0;
         if (event.kind === "model.stream.completed") answered(request);
         yield event;
       }
@@ -52,6 +61,7 @@ export function watchSocietyModel(inner: ModelProvider): WatchedSocietyModel {
   return {
     provider: wrapModelCalls(inner, { generate, stream }),
     memberFailure: () => [...failures.values()].at(-1),
+    silentUsage: () => ({ ...silent }),
   };
 }
 
@@ -59,7 +69,7 @@ export function watchSocietyModel(inner: ModelProvider): WatchedSocietyModel {
  * The member a call was made for, or undefined for the run's own steps (roles, planning, merge). Core names a model
  * member's agent `worker-<id>`; the CLI's member runners (elastic, member copies) put `society` in the metadata.
  */
-function memberOfCall(request: ModelRequest): string | undefined {
+export function memberOfCall(request: ModelRequest): string | undefined {
   const name = request.agent?.name ?? "";
   if (name.startsWith("worker-")) return name;
   const { society, unitId, memberId } = request.metadata ?? {};

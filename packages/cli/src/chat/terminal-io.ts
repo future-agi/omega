@@ -1,4 +1,3 @@
-import { lineSource } from "./input-source.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
 import { writeOut } from "./utils.js";
 
@@ -184,6 +183,9 @@ export function withControlPrompt<T>(
     if (injected !== undefined) return run(controlPromptSession(options, liveSignal, injected));
     // An older scripted read may be impossible to cancel. Drain it before opening a new reader.
     await pendingFallbackReads.get(key)?.catch(() => undefined);
+    if (liveSignal.aborted) return undefined;
+    // Loaded here: a background worker imports this file and never opens a line reader.
+    const { lineSource } = await import("./input-source.js");
     if (liveSignal.aborted) return undefined;
     const iterator = lineSource(io, undefined, { multiline: false, deferBufferedLines: true, answersOnly: true })[Symbol.asyncIterator]();
     const read: ControlLineTransport = async (render) => {

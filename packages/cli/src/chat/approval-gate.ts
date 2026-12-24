@@ -60,7 +60,7 @@ import { browserAutonomyAutoApproveReason } from "./browser-approval-posture.js"
 import { chatShellConfined, chatShellUnconfined, rateLineWhereItRuns } from "./shell-confinement-posture.js"; import { omegaFolderQuestion, writesToOmegaFolder } from "./omega-folder.js";
 import { commandApprovalPrefix, commandMatchesApprovedPrefix, DEFAULT_CHAT_BROWSER_AUTONOMY, PLAN_MODE_REFUSAL_PREFIX, type ChatBrowserAutonomy, type ChatPermissionMode } from "./operator-state.js";
 import type { ChatCommandIo, ChatConfirmDeclineCause, ChatConfirmRequest, ChatEditDelta } from "./types.js"; import { backgroundShellField, backgroundShellLine } from "./background-shell-approval.js";
-import { currentLaneApprovalScope, laneAwareConfirm, laneLocalApprovalGrant } from "./lane-approval-origin.js";
+import { asksAsLane, currentLaneApprovalScope, laneAwareConfirm, laneLocalApprovalGrant } from "./lane-approval-origin.js"; import { SessionToolApprovals } from "./session-tool-approvals.js";
 import { safeTuiText } from "./tui/error-safety.js";
 import { evaluateManagedToolPolicy, loadManagedSettings } from "./managed-settings.js"; import { modeInForce } from "./managed-mode.js"; import { UNFINISHED_LINE_FACTOR, unfinishedLine, unfinishedLineRefusal, startsWithoutQuestion, whereTheCheckStopped, yesToUnfinishedLine } from "./unfinished-line.js";
 import { managedAllowRuleForTool, managedAllowRulesForCommand, managedAllowRulesInForce, type ManagedAllowRules } from "./managed-tool-allowance.js";
@@ -671,9 +671,9 @@ function makeChatApproveToolBase(
   // lifetime (one chat session). Lanes' own edits and commands are unaffected.
   const foregroundOrchestration = { approved: false };
   // Per-session allowlist of public hosts the operator approved for clean `web_fetch` / `web_fetch_many` calls.
-  const sessionAllowedFetchHosts = new Set<string>(), sessionApprovedNonShellCommands = new Set<string>();
+  const sessionAllowedFetchHosts = new Set<string>(), chatToolApprovals = foregroundIo.sessionToolApprovals ?? new SessionToolApprovals();
   return async function approveTool(request: ToolApprovalRequest, context?: OrchestrationApprovalContext): Promise<ToolApprovalDecision> {
-    const lane = currentLaneApprovalScope();
+    const lane = currentLaneApprovalScope(), sessionApprovedNonShellCommands = asksAsLane() ? undefined : chatToolApprovals;
     const surfaceIo = lane?.io ?? foregroundIo;
     const signal = surfaceIo.getControlPromptSignal?.();
     const io = { ...surfaceIo, getControlPromptSignal: () => signal };
@@ -1333,7 +1333,7 @@ async function approveNonShellTool(
   sandbox: LocalSandbox,
   trustAllowsAutoApprovals?: () => boolean,
   sessionAllowedFetchHosts?: Set<string>,
-  onEgressHostRecorded?: (host: string, kind: "session_grant" | "one_time_grant" | "contacted" | "granted") => void, sessionApprovedNonShellCommands?: Set<string>, durableApprovalRules?: () => readonly ApprovalRule[], managedAllow?: ManagedAllowRules
+  onEgressHostRecorded?: (host: string, kind: "session_grant" | "one_time_grant" | "contacted" | "granted") => void, sessionApprovedNonShellCommands?: SessionToolApprovals, durableApprovalRules?: () => readonly ApprovalRule[], managedAllow?: ManagedAllowRules
 ): Promise<ToolApprovalDecision> {
   const reducedNetwork = reducedDirectoryNetworkCall(request, trustAllowsAutoApprovals);
   const trifectaEgress = request.reason.includes(TRIFECTA_EGRESS_REASON_PREFIX);
@@ -1378,7 +1378,7 @@ async function approveNonShellTool(
     && webFetchEgress.unallowlistedHosts.length > 0
     && sessionAllowedFetchHosts !== undefined
     && trustAllowsAutoApprovals?.() === true;
-  let grantedSessionScope = false;
+  let grantedSessionScope = false; const asksEachCall = builtInToolCallName(request) !== undefined && (effectiveFactor === "destructive_tool" || effectiveLevel === "critical"); // a click on the next page is another act
   const baseRuleFields = trifectaEgress || webFetchEgress?.highEntropy === true
     ? { grants: [] as const }
     : allowSessionHostGrant
@@ -1394,15 +1394,15 @@ async function approveNonShellTool(
           }
         })
       }
-      : nonShellApprovalRuleFields(request);
+      : nonShellApprovalRuleFields(request, asksEachCall);
   const canonicalRuleKey = typeof ownField(baseRuleFields, "ruleKey") === "string"
     ? (ownField(baseRuleFields, "ruleKey") as string)
     : assessment.preview;
   const rememberedNonShell = trifectaEgress
     ? undefined
-    : matchRememberedNonShellApproval(canonicalRuleKey, assessment.preview, effectiveLevel, effectiveFactor, webFetchEgress?.highEntropy === true, sessionApprovedNonShellCommands, durableApprovalRules);
+    : matchRememberedNonShellApproval(canonicalRuleKey, assessment.preview, effectiveLevel, effectiveFactor, webFetchEgress?.highEntropy === true, !asksEachCall && sessionApprovedNonShellCommands?.allows(canonicalRuleKey, request, trustAllowsAutoApprovals?.() === true) === true, durableApprovalRules);
   if (rememberedNonShell !== undefined) return rememberedNonShell;
-  const ruleFields = withRememberedNonShellScope(baseRuleFields, allowSessionHostGrant, webFetchEgress?.highEntropy === true || trifectaEgress, effectiveLevel, effectiveFactor, canonicalRuleKey, sessionApprovedNonShellCommands);
+  const ruleFields = withRememberedNonShellScope(baseRuleFields, allowSessionHostGrant, webFetchEgress?.highEntropy === true || trifectaEgress, asksEachCall ? undefined : sessionApprovedNonShellCommands?.onCard(canonicalRuleKey, request, trustAllowsAutoApprovals?.() === true));
   const fullArgsDetail = nonShellFullArgsDetail(request, assessment.preview);
   const detail = [fullArgsDetail, ...(trifectaEgress ? [trifectaEgressDetail(request.reason)] : [])].filter((entry): entry is string => entry !== undefined).join("\n");
   const confirmRequest: ChatConfirmRequest = {
@@ -2668,7 +2668,7 @@ async function approveToolNotOmegas(
   isTty: boolean,
   sandbox: LocalSandbox,
   trustAllowsAutoApprovals?: () => boolean,
-  sessionApprovedNonShellCommands?: Set<string>,
+  sessionApprovedNonShellCommands?: SessionToolApprovals,
   durableApprovalRules?: () => readonly ApprovalRule[], managedAllow?: ManagedAllowRules
 ): Promise<ToolApprovalDecision> {
   const inspection = await inspectBeforeApproval(sandbox, request), unfinished = unfinishedLine(inspection), refusal = inspection?.refusal ?? unfinishedLineRefusal(inspection, io);
@@ -2687,12 +2687,12 @@ function matchRememberedNonShellApproval(
   effectiveLevel: OmegaCommandRiskLevel,
   effectiveFactor: string | undefined,
   highEntropy: boolean,
-  sessionApprovedNonShellCommands?: Set<string>,
+  allowedThisSession: boolean,
   durableApprovalRules?: () => readonly ApprovalRule[]
 ): ToolApprovalDecision | undefined {
   const isDestructive = effectiveFactor === "destructive_tool" || effectiveLevel === "critical";
-  if (isDestructive || highEntropy) return undefined;
-  if (sessionApprovedNonShellCommands?.has(canonicalKey) === true) {
+  if (highEntropy || (isDestructive && !allowedThisSession)) return undefined;
+  if (allowedThisSession) {
     return {
       approved: true,
       reason: `Session approval matched '${preview}' (risk ${effectiveLevel}${effectiveFactor !== undefined ? `, ${effectiveFactor}` : ""}).`,
@@ -2713,26 +2713,26 @@ function matchRememberedNonShellApproval(
   return undefined;
 }
 
+/**
+ * Lets a "session" (or "always") answer on the card of a tool that is not a shell command be remembered: for this very
+ * call. One of Omega's own tools that destroys or changes a page asks each time, and its card offers no "session".
+ */
 function withRememberedNonShellScope<T extends Record<string, unknown>>(
   baseRuleFields: T,
   allowSessionHostGrant: boolean,
   highEntropy: boolean,
-  effectiveLevel: OmegaCommandRiskLevel,
-  effectiveFactor: string | undefined,
-  preview: string,
-  sessionApprovedNonShellCommands?: Set<string>
-): T | (T & { readonly grants: readonly ["always"] }) | (T & { readonly onApprovalScope: NonNullable<ChatConfirmRequest["onApprovalScope"]> }) {
-  const isDestructive = effectiveFactor === "destructive_tool" || effectiveLevel === "critical";
+  allowThisSession: (() => void) | undefined
+): T | (T & { readonly onApprovalScope: NonNullable<ChatConfirmRequest["onApprovalScope"]> }) {
   const ownGrants = ownField(baseRuleFields, "grants");
   const grantsEmpty = Array.isArray(ownGrants) && ownGrants.length === 0;
-  if (allowSessionHostGrant || highEntropy || isDestructive || sessionApprovedNonShellCommands === undefined || grantsEmpty) {
-    return isDestructive && ownGrants === undefined ? { ...baseRuleFields, grants: ["always"] as const } : baseRuleFields; // A destructive call asks again in the same session: never offer `session`.
+  if (allowSessionHostGrant || highEntropy || allowThisSession === undefined || grantsEmpty) {
+    return baseRuleFields;
   }
   return {
     ...baseRuleFields,
     onApprovalScope: laneLocalApprovalGrant((scope) => {
       if (scope === "session" || scope === "always") {
-        sessionApprovedNonShellCommands.add(preview);
+        allowThisSession();
       }
     })
   };
@@ -3052,7 +3052,7 @@ function canonicalToolApprovalRuleKey(request: ToolApprovalRequest): string | un
   return `tool:${safeName}#sha256:${digest}`;
 }
 
-function nonShellApprovalRuleFields(request: ToolApprovalRequest): Pick<ChatConfirmRequest, "ruleKey" | "grants"> {
+function nonShellApprovalRuleFields(request: ToolApprovalRequest, asksEachCall: boolean): Pick<ChatConfirmRequest, "ruleKey" | "grants"> {
   const rawCommand = typeof request.arguments === "object" && request.arguments !== null && !utilTypes.isProxy(request.arguments)
     ? Object.getOwnPropertyDescriptor(request.arguments, "command")
     : undefined;
@@ -3061,7 +3061,7 @@ function nonShellApprovalRuleFields(request: ToolApprovalRequest): Pick<ChatConf
     return { grants: [] };
   }
   const ruleKey = canonicalToolApprovalRuleKey(request);
-  return ruleKey === undefined ? { grants: [] } : { ruleKey };
+  return ruleKey === undefined ? { grants: [] } : { ruleKey, ...(asksEachCall ? { grants: ["always"] } : {}) };
 }
 
 export const TRIFECTA_EGRESS_FACTOR = "trifecta_egress";

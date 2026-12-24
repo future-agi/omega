@@ -162,7 +162,7 @@ describe("baseline-bash-tools (the ready-to-hand floor, real execution)", () => 
     expect(result.hint).not.toContain("repeat the same broad search");
   });
 
-  it("find_files: executes an exact duplicate once and reuses its receipt until mutation", async () => {
+  it("find_files: looks again for an exact duplicate and gives the short receipt when the result is the same", async () => {
     let providerTurns = 0;
     const provider: ModelProvider = {
       id: "duplicate-find-model",
@@ -216,10 +216,11 @@ describe("baseline-bash-tools (the ready-to-hand floor, real execution)", () => 
       sessionId: "duplicate-find-session"
     });
 
-    expect(physicalRuns).toBe(1);
+    expect(physicalRuns).toBe(2);
     expect(output.toolResults).toHaveLength(2);
     expect(output.toolResults[1]).toMatchObject({
       ok: true,
+      content: { unchangedSincePriorCall: true, priorCallId: "find-a" },
       metadata: { repeatSuppressed: true }
     });
   });

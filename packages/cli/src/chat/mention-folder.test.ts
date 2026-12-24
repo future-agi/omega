@@ -33,6 +33,21 @@ describe("the file list behind @", () => {
     await expect(createMentionFolderLister(sandbox, nothingIgnored)("missing")).rejects.toThrow();
   });
 
+  it("reads a long run of slashes in a moment", async () => {
+    const read: string[] = [];
+    const listFiles = async (dir: string) => {
+      read.push(dir);
+      return [];
+    };
+    const list = createMentionFolderLister({ listFiles }, nothingIgnored);
+    const slashes = "/".repeat(72_000);
+    const started = performance.now();
+    await list(`src${slashes}lib`);
+    await list(`src${slashes}`);
+    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(read).toEqual([`src${slashes}lib`, "src"]);
+  });
+
   it("shows a link to a folder as a folder, and leaves out a link to a refused file", async () => {
     const root = folder(["src/app.ts", ".env"]);
     symlinkSync(path.join(root, "src"), path.join(root, "code"), "junction");

@@ -2,7 +2,7 @@
 // (--local-docker) or through a control plane (--control-plane, the omega-deploy/1 contract). Parsing,
 // help and printing live here; the bundle, the deployers and the wire contract in @omega/agent-server.
 
-import { existsSync, lstatSync, mkdirSync, type Stats } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, type BigIntStats } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
 import { omegaDocsUrl } from "./docs-urls.js";
@@ -3052,7 +3052,7 @@ import { missingControlPlaneCredential } from "./deploy-legacy-token.js";
  * Writes the bundle to --out, creating its folder first as mkdir -p does. A folder that cannot be made, or a file
  * that cannot be written, is reported in words that name --out, never as a bare ENOENT.
  */
-function writeBundleOut(out: string, archive: Buffer, destination: Stats | undefined): void {
+function writeBundleOut(out: string, archive: Buffer, destination: BigIntStats | undefined): void {
   const folder = path.dirname(out);
   try {
     mkdirSync(folder, { recursive: true });

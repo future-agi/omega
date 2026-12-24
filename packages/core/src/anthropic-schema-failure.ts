@@ -39,7 +39,11 @@ export function withDiscardedReply(
 ): {
   readonly usage?: ModelUsage;
   readonly metadata?: {
-    readonly discardedReply: { readonly reason: string; readonly inputTokens: number };
+    readonly discardedReply: {
+      readonly reason: string;
+      readonly inputTokens: number;
+      readonly outputTokens: number;
+    };
   };
 } {
   if (discarded === undefined) return {};
@@ -47,7 +51,11 @@ export function withDiscardedReply(
   return {
     ...(total !== undefined ? { usage: total } : {}),
     metadata: {
-      discardedReply: { reason: ANTHROPIC_SCHEMA_FAILURE, inputTokens: discarded.inputTokens ?? 0 },
+      discardedReply: {
+        reason: ANTHROPIC_SCHEMA_FAILURE,
+        inputTokens: discarded.inputTokens ?? 0,
+        outputTokens: discarded.outputTokens ?? 0,
+      },
     },
   };
 }

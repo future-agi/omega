@@ -4,8 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, pluginDirectoriesFromChatArgs, separateFlagValues, singleTurnInput, splitAtPromptText, splitBackendAndModelFlags, withoutScriptTitle } from "./launch-args.js";
-import { PASSED_OVER_TOKEN, passedOverFlag, passedOverLines } from "./joined-flags.js";
+import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, hasEmptyChatPromptArgument, pluginDirectoriesFromChatArgs, separateFlagValues, singleTurnInput, splitAtPromptText, splitBackendAndModelFlags, withoutScriptTitle } from "./launch-args.js";
+import { PASSED_OVER_TOKEN, passedOverFlag, passedOverLines, shortFlagLines } from "./joined-flags.js";
 import { chatContinueWord, parseChatContinueFlag } from "../chat/session-switch.js";
 import { valueAfter } from "../chat/utils.js";
 import { chatArgsWithResume, CHAT_TUI_BOOL_FLAGS, CHAT_TUI_VALUE_FLAGS, chatLaunchError, unknownChatTuiFlags } from "./tui-routing.js";
@@ -42,6 +42,18 @@ describe("chatPromptArgument", () => {
   it("reads the word after a bare --continue as the prompt for the continued session", () => {
     expect(chatPromptArgument(["--continue", "fix the failing test"])).toEqual({ text: "fix the failing test", rest: ["--continue"] });
     expect(chatPromptArgument(["--continue=parser fix", "and add a test"])).toEqual({ text: "and add a test", rest: ["--continue=parser fix"] });
+  });
+
+  it("reads a word that starts with a dash and white space as the prompt, and any other word with a dash as a flag", () => {
+    for (const text of ["- milk and eggs", "-\tmilk", "-\nmilk", "- --json"]) {
+      expect(chatPromptArgument(["--json", text]), text).toEqual({ text, rest: ["--json"] });
+      expect(hasEmptyChatPromptArgument([text]), text).toBe(false);
+    }
+    for (const token of ["-", "- ", "-foo", "-5 plus 3", "-m", "-- milk", "--foo bar"]) {
+      expect(chatPromptArgument([token, "hi"]), token).toEqual({ text: "hi", rest: [token] });
+    }
+    // The value of a flag stays its value.
+    expect(chatPromptArgument(["--session", "- a", "hi"])).toEqual({ text: "hi", rest: ["--session", "- a"] });
   });
 
   it("returns undefined when there is no prompt", () => {
@@ -93,6 +105,7 @@ describe("separateFlagValues", () => {
     for (const limit of ["--max-turns", "--max-retries", "--token-budget", "--cost-budget-usd", "--context-window", "--max-output-tokens", "--learning"]) {
       expect(passedOverLines([`${limit}=1`], "/here")[0], limit).toContain(" is NOT in force: ");
     }
+    expect(passedOverLines(["--learning=on"], "/here")[0]).toContain(" Write --learning on|off.");
     expect(passedOverLines(["--workspace=/other"], "/here")[0]).toContain("This chat works in /here. Write --workspace <dir>.");
     expect(passedOverLines(["--backend=x", "--model=m", "--continue=t", "--user=u"], "/here")).toEqual([]);
   });
@@ -137,6 +150,20 @@ describe("separateFlagValues", () => {
       expect(passedOverLines([`${flag}=true`], "/here"), flag).toEqual([`omega chat: ${flag}=<value> is NOT in force: this flag takes no value. Write ${flag}.\n`]);
     }
     expect(passedOverLines(["--preaction-deny=false", "--json=1", "--json", "--continue=notes"], "/here")).toEqual([]);
+  });
+
+  it("names the long form of -b, -m, -s and -w, which chat leaves out", () => {
+    for (const [letter, long] of [["-b", "--backend <name>"], ["-m", "--model <id>"], ["-s", "--session <id>"], ["-w", "--workspace <dir>"]] as const) {
+      const line = `omega chat: ${letter} was left out: chat has no such flag, and a word after it is part of the message. Write ${long}.\n`;
+      expect(shortFlagLines([letter, "secret", "hi"]), letter).toEqual([line]);
+      expect(shortFlagLines([`${letter}=secret`, letter, "hi"]), letter).toEqual([line]);
+      // What the model gets does not change.
+      expect(chatPromptArgument([letter, "secret", "hi"])?.text).toBe("secret hi");
+      expect(chatPromptArgument([`${letter}=secret`, "hi"])?.text).toBe("hi");
+    }
+    expect(shortFlagLines(["-m", "a", "-b", "b"])).toHaveLength(2);
+    // The value of another flag, the word after --continue, other letters and a message are not these flags.
+    expect(shortFlagLines(["--session", "-m", "--continue", "-s", "-c", "-x", "-mini", "-", "hi", "- m"])).toEqual([]);
   });
 
   it("counts --backend= and --model= only where the two-word form is not there too, and never a value that starts with -", () => {

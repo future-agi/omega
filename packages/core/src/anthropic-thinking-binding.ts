@@ -6,14 +6,18 @@
  * On Anthropic's own API the request asks for such a block to be left out (`block_binding`, with its beta header). No
  * other route is sent the beta header, because a route that does not know it may refuse the request: there, the refused
  * blocks are remembered and left out, and the failed call is sent again as one of the retries the caller allows.
+ * The same goes for a Chat Completions route that hands Claude's thinking on (`reasoning_details`, as OpenRouter does).
  * Source: https://platform.claude.com/docs/en/build-with-claude/preserved-thinking
  */
+import { createHash } from "node:crypto";
+import { takeModelResend } from "./model-resend-allowance.js";
+import { isOneKeyResendForbidden } from "./one-key-gateway-evidence.js";
 import type { JsonObject, JsonValue } from "./types.js";
 
 const BINDING_BETA = "thinking-binding-controls-2026-08-01";
 const REFUSED_BLOCK = "bound to a different conversation";
-/** The most refused blocks remembered per provider; the oldest go first. */
-const REMEMBERED = 2_000;
+/** The most refused blocks remembered per provider; the oldest go first. Far above one conversation: a forgotten block is refused again. */
+const REMEMBERED = 100_000;
 
 /** Whether a Claude model checks its thinking blocks against the conversation: Opus, Sonnet and Haiku from 5.5, Fable and Mythos from 5.1. */
 export function anthropicBindsThinking(model: string): boolean {
@@ -28,6 +32,11 @@ export class ThinkingBinding {
 
   /** `asks`: the route takes the `block_binding` setting. */
   constructor(private asks: boolean) {}
+
+  /** Whether any block was refused so far: until then `withoutRefused` changes nothing. */
+  get knowsRefused(): boolean {
+    return this.refused.size > 0;
+  }
 
   /** The addition to `thinking: { type: "adaptive" }`. The API refuses it with any other thinking type. */
   setting(): JsonObject {
@@ -47,11 +56,18 @@ export class ThinkingBinding {
     return { ...headers, [name]: [...new Set([...present, BINDING_BETA])].join(",") };
   }
 
-  /** `messages` without the thinking blocks a route refused; the same array when there are none. */
+  /**
+   * `messages` without the thinking blocks a route refused; the same array when there are none. A Chat Completions message
+   * loses all its thinking when one block of it was refused: Claude takes no gap in the middle.
+   */
   withoutRefused<T extends JsonValue>(messages: T[]): T[] {
     if (this.refused.size === 0) return messages;
     return messages.flatMap((message) => {
       const content = isObject(message) ? message.content : undefined;
+      if (chatThinking(message).some((block) => this.refused.has(thinkingKey(block) ?? ""))) {
+        const { reasoning_details: _refused, ...rest } = message as JsonObject;
+        return [rest as unknown as T];
+      }
       if (!Array.isArray(content)) return [message];
       const kept = content.filter((block) => !this.refused.has(thinkingKey(block) ?? ""));
       return kept.length === content.length
@@ -71,7 +87,7 @@ export class ThinkingBinding {
     if (answer.includes(REFUSED_BLOCK)) {
       const keys = (Array.isArray(body.messages) ? body.messages : []).flatMap((message) => {
         const content = isObject(message) ? message.content : undefined;
-        return (Array.isArray(content) ? content : [])
+        return [...(Array.isArray(content) ? content : []), ...chatThinking(message)]
           .map(thinkingKey)
           .filter((key) => key !== undefined);
       });
@@ -90,11 +106,62 @@ export class ThinkingBinding {
   }
 }
 
+/**
+ * The fetch a Chat Completions provider sends its calls with. Thinking the route refused is left out, and a call refused
+ * for it is sent once more, as one of the retries the caller allows. Every other answer is returned as it came.
+ */
+export function refusedThinkingFallbackFetch(
+  fetchImpl: typeof fetch,
+  binding: ThinkingBinding,
+): typeof fetch {
+  const fallback = async (
+    input: Parameters<typeof fetch>[0],
+    init?: RequestInit,
+  ): Promise<Response> => {
+    if (typeof init?.body !== "string" || !init.body.includes('"reasoning_details"'))
+      return fetchImpl(input, init);
+    const text = init.body;
+    const send = (): Promise<Response> => {
+      if (!binding.knowsRefused) return fetchImpl(input, init);
+      const body = JSON.parse(text) as JsonObject;
+      const messages = binding.withoutRefused(body.messages as JsonValue[]);
+      return fetchImpl(
+        input,
+        messages === body.messages
+          ? init
+          : { ...init, body: JSON.stringify({ ...body, messages }) },
+      );
+    };
+    const response = await send();
+    if (
+      response.status !== 400 ||
+      typeof response.clone !== "function" ||
+      isOneKeyResendForbidden(response)
+    )
+      return response;
+    const answer = await response
+      .clone()
+      .text()
+      .catch(() => "");
+    return binding.learn(answer, JSON.parse(text) as JsonObject) && takeModelResend()
+      ? send()
+      : response;
+  };
+  return fallback as typeof fetch;
+}
+
+/** The thinking a Chat Completions message carries next to its content. */
+function chatThinking(message: JsonValue): JsonValue[] {
+  return isObject(message) && Array.isArray(message.reasoning_details)
+    ? message.reasoning_details
+    : [];
+}
+
 function hasSetting(body: JsonObject): boolean {
   return isObject(body.thinking) && body.thinking.block_binding !== undefined;
 }
 
-/** What names a thinking block: its signature, or the data of a redacted one. Reads the Messages and the Bedrock Converse shape. */
+/** What names a thinking block: a hash of its signature, which can be many KB, or of the data of a redacted one. Reads the Messages, the Bedrock Converse and the Chat Completions shape. */
 function thinkingKey(block: JsonValue): string | undefined {
   if (!isObject(block)) return undefined;
   const converse = isObject(block.reasoningContent) ? block.reasoningContent : undefined;
@@ -102,10 +169,14 @@ function thinkingKey(block: JsonValue): string | undefined {
   const key =
     block.type === "thinking"
       ? block.signature
-      : block.type === "redacted_thinking"
+      : block.type === "redacted_thinking" || block.type === "reasoning.encrypted"
         ? block.data
-        : (text?.signature ?? converse?.redactedContent);
-  return typeof key === "string" && key !== "" ? key : undefined;
+        : block.type === "reasoning.text"
+          ? block.signature
+          : (text?.signature ?? converse?.redactedContent);
+  return typeof key === "string" && key !== ""
+    ? createHash("sha256").update(key).digest("base64")
+    : undefined;
 }
 
 function isObject(value: unknown): value is JsonObject {

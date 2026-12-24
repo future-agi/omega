@@ -53,7 +53,7 @@ function assertPlatformSmoke(name, runner) {
   for (const command of PLATFORM_SMOKE_COMMANDS) assert.match(source, new RegExp(command.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&")), `${name} runs ${command}`);
 }
 
-test("Windows is a required platform job whose gating build is the one it has passed, with the full build reporting only", () => {
+test("Windows is a required platform job whose builds and smokes gate, except those that have not passed there yet", () => {
   assertPlatformSmoke("subagents-windows", "windows-latest");
   const windows = job("subagents-windows");
   assert.doesNotMatch(windows, /^ {4}continue-on-error:/m);
@@ -66,14 +66,25 @@ test("Windows is a required platform job whose gating build is the one it has pa
   assert.doesNotMatch(gatingBuild.text, /continue-on-error/, "the filtered build gates");
   const fullBuild = all.find((step) => /^ {8}run: pnpm build$/m.test(step.text));
   assert.ok(fullBuild, "subagents-windows runs the full build");
-  assert.match(fullBuild.text, /^ {8}continue-on-error: true$/m, "the full Windows build has never passed there, so it reports without gating");
-  // Every native smoke step reports without gating until it has passed once on windows-latest; only the build of
-  // the CLI and its dependencies, the setup-and-one-shell smoke and the two subagent suites gate.
+  // A step that does not pass on windows-latest yet reports without gating; every other one gates.
+  const reportOnly = [
+    "Build the standalone CLI bundle",
+    "Run the Windows path, files and CLI smoke",
+    "Run the TUI start, type and exit smoke",
+    "Run the shell tool smoke",
+    "Run the MCP stdio smoke",
+    "Run the installed CLI smoke",
+    "Run the ordinary user memory smoke",
+    "Run the ordinary user installed CLI smoke",
+  ];
+  // The runner is an admin who may make symbolic links. Memory must also work for a user who is neither.
+  assert.match(windows, /run: scripts\/windows-ordinary-user\.ps1 node scripts\/platform-smoke\.mjs$/m);
+  assert.match(windows, /run: .*windows-ordinary-user\.ps1 .* src\/memory-dispatch-empty-lease\.test\.ts /);
   const smoke = all.filter((item) => / smoke$| bundle$/.test(item.name ?? "") && item.name !== "Run the Windows setup and one-shell smoke");
   assert.ok(smoke.length >= 8);
   for (const step of [fullBuild, ...smoke]) {
-    assert.match(step.text, /^ {8}continue-on-error: true$/m, `${step.name ?? "the full build"} reports without gating on Windows`);
-    // continue-on-error does not cover the job timeout: a hung report-only step must stop on its own timeout.
+    assert.equal(/^ {8}continue-on-error: true$/m.test(step.text), reportOnly.includes(step.name), `${step.name ?? "the full build"} ${reportOnly.includes(step.name) ? "reports without gating" : "gates"} on Windows`);
+    // continue-on-error does not cover the job timeout: a hung step must stop on its own timeout.
     assert.match(step.text, /^ {8}timeout-minutes: \d+$/m, `${step.name ?? "the full build"} has its own timeout`);
   }
   // The gating suites run right after the build they depend on, before any report-only step.

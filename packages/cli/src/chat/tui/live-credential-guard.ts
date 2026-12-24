@@ -20,6 +20,7 @@ import { OmegaConnectStore, isUnusedClaudeToken, type ConnectVendor } from "../.
 import { gatewayCompletionsBaseUrl, loadGatewayAuth } from "../../gateway-auth-store.js";
 import { OmegaProviderStore } from "../../providers/provider-store.js";
 import { loadCustomProviders } from "../custom-providers/with-overlay.js";
+import { toolServerVariable } from "../taken-env-keys.js";
 import {
   isTuiClaudeCodeBackend,
   isTuiConnectVendor,
@@ -386,7 +387,7 @@ export async function resolveLiveCredentialSnapshot(
       overlayKey !== undefined && overlayKey.ok
         ? overlayKey.key
         : overlayKey === undefined
-          ? env[definition.apiKeyEnv]?.trim()
+          ? toolServerVariable(env, definition.apiKeyEnv)?.trim()
           : undefined;
     if ((overlayKey === undefined || overlayKey.ok) && (key || definition.keyless === true)) {
       if (key !== undefined && key.length > 0) {

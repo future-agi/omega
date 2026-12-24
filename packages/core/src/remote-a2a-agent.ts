@@ -139,7 +139,7 @@ export function remoteA2aAgent(options: RemoteA2aAgentOptions): AgentSpec {
     entry.taskId !== undefined || (inFlightKeys.get(k) ?? 0) > 0;
   const runner: RemoteRunner = async (spec, input, signal, trace, gates) => {
     const runId = createId("run");
-    const traceId = ownField(input, "traceParent")?.traceId ?? createId("trace");
+    const traceParent = ownField(input, "traceParent"), traceId = traceParent?.traceId ?? createId("trace");
     const explicitSessionId = ownField(input, "sessionId");
     const sessionId = explicitSessionId ?? createId("session");
     const ids: RemoteRunIds = { runId, traceId, sessionId };
@@ -213,7 +213,7 @@ export function remoteA2aAgent(options: RemoteA2aAgentOptions): AgentSpec {
     };
     let hidden: string[] = [];
     let asked = false;
-    await trace.record(traceEvent(traceId, runId, "run.started", { agentId: spec.id, agentName: spec.name, sessionId, remote: "a2a", ...lineage }));
+    await trace.record(traceEvent(traceId, runId, "run.started", { agentId: spec.id, agentName: spec.name, sessionId, remote: "a2a", ...lineage, ...(traceParent !== undefined ? { traceParent: { ...traceParent } } : {}) }));
     try {
       const gate = gates === undefined ? { kind: "send" as const, turn: original } : await gates.before(ids, original);
       // The checked turn (a redacting input guardrail's result), never the caller's raw input once a gate ran.

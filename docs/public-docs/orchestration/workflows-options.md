@@ -125,7 +125,7 @@ Retry only steps whose effect is safe to repeat: an attempt that failed after it
 
 <details><summary>Source</summary>
 
-The common options become node config: `packages/core/src/framework.ts:5676-5684`. Templates and paths: `packages/core/src/workflow.ts:4901-4922`, `packages/core/src/workflow-scheduling.ts:197-215`. Retry: `packages/core/src/workflow.ts:4235-4252`, `packages/core/src/workflow.ts:2207-2392`. A tool step's sandbox from config: `packages/core/src/workflow.ts:4996-5028`. The task objective: `packages/core/src/workflow.ts:3582-3584`.
+The common options become node config: `packages/core/src/framework.ts:5676-5684`. Templates and paths: `packages/core/src/workflow.ts:4901-4924`, `packages/core/src/workflow-scheduling.ts:197-215`. Retry: `packages/core/src/workflow.ts:4235-4252`, `packages/core/src/workflow.ts:2207-2392`. A tool step's sandbox from config: `packages/core/src/workflow.ts:4998-5030`. The task objective: `packages/core/src/workflow.ts:3582-3584`.
 
 </details>
 
@@ -511,7 +511,7 @@ Studio under `omega serve` reads the same list on every route that decides, and 
 
 <details><summary>Source</summary>
 
-The CLI user, the list check and the refusals: `packages/cli/src/workflow-approver-identity.ts:53-197`; the OS user: `packages/cli/src/workflow-resume-claim.ts:476-489`. `approve` checks before it claims the run: `packages/cli/src/cli-main.ts:5178-5205`.
+The CLI user, the list check and the refusals: `packages/cli/src/workflow-approver-identity.ts:53-197`; the OS user: `packages/cli/src/workflow-resume-claim.ts:476-489`. `approve` checks before it claims the run: `packages/cli/src/cli-main.ts:5180-5207`.
 
 </details>
 
@@ -890,7 +890,7 @@ For `{ currency: "EUR", vip: 0, items: [], quantity: 2 }` the edges to `noCoupon
 
 Pass a store as `childCheckpoints` to look up a nested run's checkpoints by child run id or follow a parent checkpoint to its children. The app supplies no child checkpoint store by default. If you resume the same workflow run across attempts, pass its stable id as `childCheckpointsRunId` on each call. The store then uses that id for the top-level run's links instead of the attempt's run id; children keep their own ids. See [the runner options](#agentworkflowrunneroptions) for validation and write failures.
 
-`OmegaWorkflowRunOptions.traceParent` passes a caller's W3C context through `app.runWorkflow` so the workflow and its agent steps share the supplied `traceId`, with exported root spans parented to the caller's `spanId`. There is no default context: without it the workflow and agent runs generate their own trace ids, so set it when connecting work to an upstream request trace. The caller's `sampled` flag and optional `traceState` also reach outgoing tool headers, without overriding trace-sink sampling. These SDK paths do not validate W3C syntax; validate the context first, because malformed supplied ids can be recorded or exported rather than rejected at the options boundary.
+`OmegaWorkflowRunOptions.traceParent` passes a caller's W3C context through `app.runWorkflow` so the workflow and its agent steps share the supplied `traceId`, with the workflow's exported root span parented to the caller's `spanId`, and the runs of its agent, `workflow` and `map` steps below the workflow. There is no default context: without it the workflow and agent runs generate their own trace ids, so set it when connecting work to an upstream request trace. The caller's `sampled` flag and optional `traceState` also reach outgoing tool headers, without overriding trace-sink sampling. These SDK paths do not validate W3C syntax; validate the context first, because malformed supplied ids can be recorded or exported rather than rejected at the options boundary.
 
 `OmegaWorkflowRunOptions.nodeCache` sets the cache for the steps of this run that set `cache`. When absent, the run uses the app's cache (`OmegaAppOptions.workflowNodeCache`), an in-memory cache per app that holds each entry apart per `orgId`, `userId`, `workspaceId` and explicit `sessionId`. A cache you pass is used as given and keys by workflow id, step id and input only; each read and write hands it the run's `orgId`, `userId`, `workspaceId` and explicit `sessionId` as `scope` when the run names any. The built-in caches hold entries apart by `scope`: `InMemoryWorkflowNodeCache`, `sqliteWorkflowNodeCache` and `workflowNodeCacheFromByteStore` without a `namespace`. A cache you write yourself gets the same `scope` and holds entries apart only if it uses it; share a cache that ignores `scope` only across runs that may see each other's outputs. A `workflow` or `map` step's child runs use the scope of the run that started them. `false` runs every step without a cache. A value that is neither `false` nor an object with `get` and `set` is a TypeError. A `workflow` or `map` step resumed with child runs already recorded neither reads nor writes the cache. A `workflow` step that sets `config.shareState` cannot also set `cache`: its state update depends on the parent's shared values, which the cache key does not include, so validation reports an error.
 
@@ -1351,7 +1351,7 @@ A checkpoint written before fingerprints existed has none to compare. A resume t
 
 <details><summary>Source</summary>
 
-The runner's options and defaults: `packages/core/src/workflow.ts:554-661`, `packages/core/src/runtime.ts:2365-2367`. Run, resume and the checkpoint check: `packages/core/src/workflow.ts:963-1020`, `packages/core/src/workflow.ts:4462-4475`. Budgets for tool steps: `packages/core/src/workflow.ts:4934-4994`.
+The runner's options and defaults: `packages/core/src/workflow.ts:554-661`, `packages/core/src/runtime.ts:2344-2346`. Run, resume and the checkpoint check: `packages/core/src/workflow.ts:963-1020`, `packages/core/src/workflow.ts:4462-4475`. Budgets for tool steps: `packages/core/src/workflow.ts:4936-4996`.
 
 </details>
 
@@ -1430,7 +1430,7 @@ A workflow's agents send each other messages, context leases and tasks, and each
 
 <details><summary>Source</summary>
 
-The subcommands and the default store: `packages/cli/src/cli-main.ts:2075-2089`, `packages/cli/src/cli-main.ts:2572-2599`, `packages/cli/src/cli-main.ts:9438`. Each agent-to-agent edge records a context lease, a message and, into an agent, a task: `packages/core/src/workflow.ts:3220-3327`.
+The subcommands and the default store: `packages/cli/src/cli-main.ts:2077-2091`, `packages/cli/src/cli-main.ts:2574-2601`, `packages/cli/src/cli-main.ts:9445`. Each agent-to-agent edge records a context lease, a message and, into an agent, a task: `packages/core/src/workflow.ts:3220-3327`.
 
 </details>
 

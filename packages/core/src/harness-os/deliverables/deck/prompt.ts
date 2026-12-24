@@ -7,6 +7,7 @@
  * drift, so this prompt optimizes for depth and structure, not perfect schema compliance.
  */
 
+import { EXAMPLE_RULE, FACTS_RULE, factsTurn } from "../facts.js";
 import { DECK_PALETTE_PRESETS } from "./themes.js";
 import { MAX_DECK_SLIDES, MIN_DECK_SLIDES } from "./normalize.js";
 import type { DeckGenerationInput } from "./types.js";
@@ -33,23 +34,25 @@ export function deckSystemPrompt(): string {
     '  "subtitle"?: string,',
     '  "eyebrow"?: string,                   // a small kicker/section label above the title',
     '  "sections"?: [ { "heading"?: string, "bullets": [ { "emphasis"?: string, "text": string, "bold"?: boolean } ] } ],',
-    '  "metrics"?: [ { "value": string, "label": string } ],   // for layout "metrics" (2-4 tiles)',
-    '  "roadmap"?: [ { "marker": string, "title": string, "detail"?: string } ], // for layout "roadmap" (3-5 phases)',
+    '  "metrics"?: [ { "value": string, "label": string } ],   // for layout "metrics"',
+    '  "roadmap"?: [ { "marker": string, "title": string, "detail"?: string } ], // for layout "roadmap"',
     '  "notes"?: string                      // speaker notes — what a presenter would SAY on this slide',
     "}",
     "",
     "Design rules — this is a real deliverable, not an outline:",
     "- The FIRST slide is layout \"title\" (the cover). The LAST slide is layout \"closing\" (a CTA / thank-you).",
-    "- Use a VARIETY of layouts across the body: at least one \"two-column\", and where the topic fits, one",
-    "  \"metrics\" slide (concrete numbers) and one \"roadmap\" slide (phased plan). Do not make every slide a",
-    "  plain bullet list.",
+    "- Use a VARIETY of layouts across the body. Use \"metrics\" only for given numbers (2-4 tiles) and \"roadmap\"",
+    "  only for given phases (up to 6). Do not make every slide a plain bullet list.",
     "- Bullets are tight and concrete (max ~14 words). Prefer an \"emphasis\" lead-in label + \"text\" for scannable",
     "  points, e.g. { \"emphasis\": \"Problem\", \"text\": \"teams ship agents blind to failures\" }.",
-    "- A \"two-column\" slide has EXACTLY two sections, each with a heading and 3-5 bullets.",
-    "- A \"bullets\" slide has one section with 3-6 bullets.",
-    "- Write real, specific content grounded in the topic — invent plausible specifics (metrics, phases,",
-    "  differentiators) rather than leaving placeholders. Every slide gets a one-to-three sentence \"notes\".",
-    "- Titles are headlines, not labels: \"Observability is the missing layer\" beats \"Problem\"."
+    "- A \"two-column\" slide has EXACTLY two sections, each with a heading and up to 5 bullets.",
+    "- A \"bullets\" slide has one section with up to 8 bullets, one bullet for each given row.",
+    "- Every slide gets a one-to-three sentence \"notes\".",
+    "- Titles are headlines, not labels: \"Observability is the missing layer\" beats \"Problem\".",
+    `- A deck has as many slides as the brief needs, at most ${MAX_DECK_SLIDES}. Name rows that do not fit in \"leftOut\".`,
+    "",
+    FACTS_RULE,
+    EXAMPLE_RULE
   ].join("\n");
 }
 
@@ -58,7 +61,9 @@ export function deckUserPrompt(input: DeckGenerationInput): string {
   const target = clampTargetCount(input.slideCount);
   const lines: string[] = [`Create a presentation about: ${input.prompt.trim()}`];
   lines.push("");
-  lines.push(`Produce about ${target} slides total (including the cover and the closing).`);
+  if (input.slideCount !== undefined) {
+    lines.push(`Produce about ${target} slides total (including the cover and the closing).`);
+  }
   if (input.style !== undefined && input.style.trim().length > 0) {
     lines.push(`Tone / style: ${input.style.trim()}.`);
   }
@@ -68,6 +73,7 @@ export function deckUserPrompt(input: DeckGenerationInput): string {
   if (input.preset !== undefined) {
     lines.push(`Prefer the "${input.preset}" visual theme.`);
   }
+  lines.push(...factsTurn(input));
   lines.push("");
   lines.push("Return ONLY the JSON object.");
   return lines.join("\n");

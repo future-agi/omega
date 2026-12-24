@@ -2,7 +2,7 @@
  * Continuation batches, for the OTLP sink's default encoding only.
  *
  * A batch sent before its run ended (idle, at `maxTraceAgeMs`, or by a flush) leaves the run's
- * `run.started` and the start of each call still open kept here. The later batch that carries the
+ * `run.started` (`workflow.started` and so on for a run that has none) and the start of each call still open kept here. The later batch that carries the
  * run's end event gets that start back, so the root span goes out again with the same trace id, span
  * id and parent, now finished; a call whose end arrives later is re-sent the same way with its real
  * duration. Re-sent spans carry `omega.trace.continuation: true`, and a re-sent root's timeline leaves
@@ -19,7 +19,7 @@
  * Internal: `otel-egress.ts` calls these; the package does not export them.
  */
 
-import { closesModelCall, closesToolCall, isRunTerminalEvent, updateOpenCalls } from "./trace-call-lifecycle.js";
+import { closesModelCall, closesToolCall, leavesRun, otherRunOperation, updateOpenCalls } from "./trace-call-lifecycle.js";
 import { traceEventSpanId, traceRunSpanId } from "./otel-genai-spans.js";
 import type { OtlpSpan } from "./otel-export.js";
 import type { JsonObject, TraceEvent } from "./types.js";
@@ -31,7 +31,10 @@ const KEPT_DATA_FIELDS: Readonly<Record<string, readonly string[]>> = {
     "turn", "model", "requestModel", "maxOutputTokens", "temperature", "topP", "providerId", "requiredModalities",
     "serverAddress", "serverPort"
   ],
-  "tool.started": ["name", "callId", "toolDescription", "annotations"]
+  "tool.started": ["name", "callId", "toolDescription", "annotations"],
+  "workflow.started": ["workflowId", "traceParent"], "simulation.started": ["scenarioId", "agentId"],
+  "run.queued": ["agentId"], "run.dispatching": ["agentId"], "run.resumed": ["agentId", "previousStatus"],
+  "agent.society.decision": ["type", "phase", "boundary", "societyId"], "subagent.started": ["subagentRunId", "profileId"]
 };
 
 interface ContinuationState {
@@ -46,6 +49,8 @@ export interface ContinuationBatch {
   readonly roots: ReadonlyMap<string, readonly TraceEvent[]>;
   /** Span ids of calls re-sent with their late end. */
   readonly calls: ReadonlySet<string>;
+  /** Point spans of the re-sent starts (`run.queued`, `simulation.started`): an earlier batch carried them. */
+  readonly carried: ReadonlySet<string>;
 }
 
 /** The limits on what a sink keeps, and its clock. */
@@ -96,7 +101,7 @@ export function continuationBatch(sink: object, batch: readonly TraceEvent[], li
   continuations.set(sink, traces);
   const resent: TraceEvent[] = [];
   const roots = new Map<string, TraceEvent[]>();
-  const calls = new Set<string>();
+  const calls = new Set<string>(), carried = new Set<string>();
   for (const traceId of new Set(batch.map((event) => event.traceId))) {
     const own = batch.filter((event) => event.traceId === traceId);
     const prior: ContinuationState = traces.get(traceId) ?? { starts: new Map<string, TraceEvent>(), calls: [] };
@@ -110,10 +115,11 @@ export function continuationBatch(sink: object, batch: readonly TraceEvent[], li
       calls.add(traceEventSpanId(call));
     }
     for (const [runId, start] of prior.starts) {
-      const ends = own.some((event) => event.runId === runId && isRunTerminalEvent(event));
+      const ends = own.some((event) => leavesRun(start, event));
       if (!ends || own.some((event) => event.runId === runId && event.kind === "run.started")) continue;
       roots.set(traceRunSpanId(runId), [start, ...late.filter((call) => call.runId === runId)]);
       late.push(start);
+      carried.add(traceEventSpanId(start));
     }
     // What stays kept: starts of runs that have not ended, and calls still open after this batch.
     const events = [...late, ...own].sort((a, b) => a.timestamp.localeCompare(b.timestamp));
@@ -121,8 +127,9 @@ export function continuationBatch(sink: object, batch: readonly TraceEvent[], li
     const starts = new Map(prior.starts);
     for (const event of events) {
       updateOpenCalls(open, event, events);
-      if (event.kind === "run.started") starts.set(event.runId, event);
-      else if (isRunTerminalEvent(event)) starts.delete(event.runId);
+      if (event.kind === "run.started" || (otherRunOperation(event) !== undefined && !starts.has(event.runId))) starts.set(event.runId, event);
+      const start = starts.get(event.runId);
+      if (start !== undefined && event.kind !== "run.paused" && leavesRun(start, event)) starts.delete(event.runId);
     }
     traces.delete(traceId);
     const kept: ContinuationState = {
@@ -133,7 +140,7 @@ export function continuationBatch(sink: object, batch: readonly TraceEvent[], li
     resent.push(...late);
   }
   forgetOld(traces, limits);
-  return { events: resent.length === 0 ? batch : [...resent, ...batch], roots, calls };
+  return { events: resent.length === 0 ? batch : [...resent, ...batch], roots, calls, carried };
 }
 
 /** Drop starts kept too long, then the oldest traces' starts past the bound. */

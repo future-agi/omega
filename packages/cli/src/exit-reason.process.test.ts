@@ -1,7 +1,7 @@
-// Failed commands of the built CLI: which events are in the local queue file afterwards? Nothing is sent: the only
+// Failed commands of the built CLI: which events are in the local queue afterwards? Nothing is sent: the only
 // address is a closed port of this machine, and a preload answers every model call locally.
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -37,8 +37,24 @@ afterAll(() => {
 });
 
 interface StoredEvent {
+  readonly uuid: string;
   readonly event: string;
   readonly properties: Readonly<Record<string, unknown>>;
+}
+
+/** The waiting events. The background sender may delete a file meanwhile, or hold an event in two while it joins them. */
+function queuedEvents(folder: string): StoredEvent[] {
+  const events = new Map<string, StoredEvent>();
+  try {
+    for (const name of readdirSync(folder)) {
+      if (!name.startsWith("telemetry-queue.json") || name.includes(".tmp.")) continue;
+      for (const item of JSON.parse(readFileSync(path.join(folder, name), "utf8")) as StoredEvent[])
+        events.set(item.uuid, item);
+    }
+  } catch {
+    // not there yet, or gone: the caller looks again
+  }
+  return [...events.values()];
 }
 
 async function failed(args: readonly string[], env: Readonly<Record<string, string>> = {}) {
@@ -66,19 +82,16 @@ async function failed(args: readonly string[], env: Readonly<Record<string, stri
   let stderr = "";
   child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString("utf8")));
   const code = await new Promise<number | null>((resolve) => child.on("close", resolve));
-  const file = path.join(home, "omega", "telemetry-queue.json");
-  // The background sender takes the file for a moment and puts it back when it cannot send.
-  let queue = "[]";
-  for (let tries = 0; tries < 100 && !queue.includes('"cli_invoked"'); tries += 1) {
+  let events: StoredEvent[] = [];
+  for (let tries = 0; tries < 100 && !events.some((e) => e.event === "cli_invoked"); tries += 1) {
     await new Promise((resolve) => setTimeout(resolve, 100));
-    queue = existsSync(file) ? readFileSync(file, "utf8") : "[]";
+    events = queuedEvents(path.join(home, "omega"));
   }
-  const events = JSON.parse(queue) as StoredEvent[];
   const invoked = events.find((item) => item.event === "cli_invoked")?.properties;
   return {
     code,
     stderr,
-    queue,
+    queue: JSON.stringify(events),
     crashes: events.filter((item) => item.event === "cli_crash").length,
     said: [invoked?.["failure_reason"], invoked?.["http_status"]],
   };

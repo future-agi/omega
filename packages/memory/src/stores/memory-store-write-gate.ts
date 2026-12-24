@@ -240,19 +240,19 @@ function screenLearningMetadataValue(
   gate: MemoryWriteGate,
   scope: { readonly protocol: typeof OMEGA_MEMORY_SCOPE_REF_PROTOCOL; readonly id: string; readonly scope: MemoryRecord["scope"] },
   value: JsonValue,
-  guardUpdates: JsonObject[]
+  guardUpdates: JsonObject[], place?: "metadata" | "link" // the metadata itself, or the value of a field of it that points to another record
 ): { readonly keep: boolean; readonly value: JsonValue } {
   if (typeof value === "string") {
     if (value.length === 0) return { keep: true, value };
     const screened = gate.screen({ scope, content: { text: value } });
     if (screened.blocked) return { keep: false, value };
-    if (screened.findings.length > 0) guardUpdates.push(screened.guardMetadata);
+    if (place === "link" && onlyDigitShapes(screened.findings)) return { keep: true, value }; if (screened.findings.length > 0) guardUpdates.push(screened.guardMetadata);
     return { keep: true, value: screened.findings.length === 0 ? value : (screened.content.text ?? value) };
   }
   if (Array.isArray(value)) {
     const out: JsonValue[] = [];
     for (const entry of value) {
-      const screenedEntry = screenLearningMetadataValue(gate, scope, entry, guardUpdates);
+      const screenedEntry = screenLearningMetadataValue(gate, scope, entry, guardUpdates, place === "link" ? place : undefined);
       if (screenedEntry.keep) out.push(screenedEntry.value);
     }
     return { keep: true, value: out };
@@ -281,7 +281,7 @@ function screenLearningMetadataValue(
           if (screenedUpper.blocked) continue;
         }
       }
-      const screenedVal = screenLearningMetadataValue(gate, scope, rawVal, guardUpdates);
+      const screenedVal = screenLearningMetadataValue(gate, scope, rawVal, guardUpdates, place === "metadata" && RECORD_LINK_FIELDS.has(rawKey) ? "link" : undefined);
       if (screenedVal.keep) out[nextKey] = screenedVal.value;
     }
     return { keep: true, value: out };
@@ -293,7 +293,7 @@ function screenLearningMetadataValue(
  * The screen a learning store's `capture` and `update` run on an item before storing it, the same gate and the same
  * refusal as a record store's `put`: a detected secret pattern in `content` throws {@link MemoryWriteBlockedError}
  * and stores nothing; personal data is stored masked; refused tags and metadata keys/values (including `source`) are
- * dropped; and the gate's findings merge into `metadata.memoryGuard`.
+ * dropped; and the gate's findings merge into `metadata.memoryGuard`. The metadata fields that point to another record keep an id of plain digits.
  *
  * @param option - The store's `writeGate` option: `false` stores the item as given.
  * @param item - The item about to be stored.
@@ -326,7 +326,7 @@ export function screenLearningItemWrite<T extends LearningItemWrite>(option: Mem
 
   let nextMetadata = item.metadata;
   if (item.metadata !== undefined) {
-    const screenedMeta = screenLearningMetadataValue(gate, scope, item.metadata, guardUpdates);
+    const screenedMeta = screenLearningMetadataValue(gate, scope, item.metadata, guardUpdates, "metadata");
     nextMetadata = screenedMeta.value as JsonObject;
   }
   for (const update of guardUpdates) {
@@ -542,12 +542,12 @@ function screenFactMetadataWrite<T extends RecordInput>(gate: MemoryWriteGate, s
   const scope = { protocol: OMEGA_MEMORY_SCOPE_REF_PROTOCOL as typeof OMEGA_MEMORY_SCOPE_REF_PROTOCOL, id: ownField(source, "sessionId") ?? ownField(source, "workspaceId") ?? ownField(source, "ownerId") ?? ownField(source, "agentId") ?? ownField(source, "orgId") ?? source.scope, scope: source.scope };
   const findings: JsonValue[] = [];
   let masked = false;
-  const screen = (text: JsonValue | undefined, path: string): JsonValue | undefined => {
+  const screen = (text: JsonValue | undefined, path: string, part = ""): JsonValue | undefined => {
     if (typeof text !== "string") return text;
     const screened = gate.screen({ scope, content: { text } });
     if (screened.blocked) throw new MemoryWriteBlockedError(screened.blockedBy);
     const out = screened.content.text ?? text;
-    if (out === text) return text;
+    if (out === text || onlyFactIdDigits(gate, scope, path + part, text, screened.findings)) return text;
     masked = true;
     const block = plainObject(screened.guardMetadata[MEMORY_GUARD_METADATA_KEY]);
     for (const entry of Array.isArray(block?.findings) ? block.findings : []) {
@@ -573,7 +573,7 @@ function screenFactMetadataWrite<T extends RecordInput>(gate: MemoryWriteGate, s
       if (item === undefined) return entry;
       const own = ownDataCopy(item);
       accessor ||= own.accessor;
-      for (const field of keys) if (Object.hasOwn(own.copy, field)) own.copy[field] = screen(own.copy[field], path) as JsonValue;
+      for (const field of keys) if (Object.hasOwn(own.copy, field)) own.copy[field] = screen(own.copy[field], path, `.${field}`) as JsonValue;
       return own.copy;
     });
   };
@@ -666,7 +666,7 @@ function refuseBlockedFactField(
     });
   }
   const out = screened.content.text ?? text;
-  if (out !== text) {
+  if (out !== text && !onlyFactIdDigits(gate, scope, path, text, screened.findings)) {
     if (exempt(record)) return;
     const piiDetectors = Array.from(new Set(screened.findings.filter((finding) => finding.class === "pii").map((finding) => finding.detector)));
     const blockedBy = piiDetectors.length > 0 ? piiDetectors : ["pii"];
@@ -725,3 +725,6 @@ function refuseBlockedFactFields(
     }
   }
 }
+
+// The fields that hold ids, and which findings on them are only the shape of digits. At the end for the same reason.
+import { RECORD_LINK_FIELDS, onlyDigitShapes, onlyFactIdDigits } from "../guards/record-id-fields.js";

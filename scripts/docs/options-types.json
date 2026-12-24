@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1728,
-    "fields": 13997
+    "fields": 14019
   },
   "types": [
     {
@@ -13569,6 +13569,21 @@
           "in": "packages/core/src/runtime.ts"
         },
         {
+          "name": "toolTimeoutMsByTool",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
+          "name": "toolMaxTimeoutMs",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
+          "name": "toolMaxTimeoutMsByTool",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
           "name": "toolMediaBudget",
           "from": "OmegaRuntimeOptions",
           "in": "packages/core/src/runtime.ts"
@@ -18107,6 +18122,8 @@
         "blockId",
         "found",
         "contentSha256",
+        "ownerMark",
+        "erasedIds",
         "verified"
       ]
     },
@@ -22289,6 +22306,21 @@
           "in": "packages/core/src/runtime.ts"
         },
         {
+          "name": "toolTimeoutMsByTool",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
+          "name": "toolMaxTimeoutMs",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
+          "name": "toolMaxTimeoutMsByTool",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
           "name": "toolMediaBudget",
           "from": "OmegaRuntimeOptions",
           "in": "packages/core/src/runtime.ts"
@@ -22714,6 +22746,21 @@
         },
         {
           "name": "toolTimeoutMs",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
+          "name": "toolTimeoutMsByTool",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
+          "name": "toolMaxTimeoutMs",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
+          "name": "toolMaxTimeoutMsByTool",
           "from": "OmegaRuntimeOptions",
           "in": "packages/core/src/runtime.ts"
         },
@@ -29245,6 +29292,9 @@
         "modelRetry",
         "unboundedTurns",
         "toolTimeoutMs",
+        "toolTimeoutMsByTool",
+        "toolMaxTimeoutMs",
+        "toolMaxTimeoutMsByTool",
         "toolMediaBudget",
         "sandboxFactory",
         "executedVerifierSandboxFactory",
@@ -35629,6 +35679,21 @@
           "in": "packages/core/src/runtime.ts"
         },
         {
+          "name": "toolTimeoutMsByTool",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
+          "name": "toolMaxTimeoutMs",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
+          "name": "toolMaxTimeoutMsByTool",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
           "name": "toolMediaBudget",
           "from": "OmegaRuntimeOptions",
           "in": "packages/core/src/runtime.ts"
@@ -39768,7 +39833,9 @@
         "startupRetries",
         "statusIntervalMs",
         "sleep",
+        "retry",
         "onDispatchError",
+        "onDeliveryError",
         "onStatus",
         "concurrentDispatch"
       ]
@@ -40578,7 +40645,9 @@
         "toolErrors",
         "mediaAdmission",
         "supportsResultMedia",
-        "timeoutMs"
+        "timeoutMs",
+        "maxTimeoutMs",
+        "timeoutSource"
       ]
     },
     {
@@ -40590,6 +40659,7 @@
       "fields": [
         "validateInput",
         "toolTimeoutMs",
+        "toolMaxTimeoutMs",
         "toolErrors"
       ]
     },

@@ -1,9 +1,12 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import {
   createSwarmDispatchExecutor,
   createSwarmHubDispatchClient,
   type SocietyWorkerExecutorContext,
 } from "@omega/core";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createSwarmHub, type SwarmHub, type SwarmLease } from "./swarm.js";
 
 const hubs: SwarmHub[] = [];
@@ -269,6 +272,157 @@ describe("remote society members on the swarm hub", () => {
     refuse(busy); // the other worker is refused too
     at += 30_000;
     expect(refuse(await next("refused"))).toBe("failed");
+  });
+
+  describe("the last member of a swarm, which the model does not answer", () => {
+    const swarmId = "swarm-last";
+    const directories: string[] = [];
+    let at = 1_000;
+    const open = (databasePath?: string): SwarmHub => {
+      const hub = createSwarmHub({
+        now: () => at,
+        ownerId: "hub",
+        ...(databasePath === undefined ? {} : { databasePath }),
+      });
+      hubs.push(hub);
+      return hub;
+    };
+    const run = (
+      hub: SwarmHub,
+      count: number,
+      from = 0,
+    ): Promise<PromiseSettledResult<string>[]> => {
+      const execute = createSwarmDispatchExecutor(
+        createSwarmHubDispatchClient(hub, { pollMs: 5 }),
+        { swarmId },
+      );
+      const parts = Array.from({ length: count }, (_, index) => `part-${from + index}`);
+      return Promise.allSettled(
+        parts.map((subtaskId) =>
+          execute({
+            societyId: "society",
+            subtaskId,
+            objective: subtaskId,
+            assignee: "member",
+            meshInbox: "",
+            context: context(subtaskId, "review"),
+          }),
+        ),
+      );
+    };
+    const labels = { role: "review" };
+    const take = async (hub: SwarmHub, workerId: string): Promise<SwarmLease> =>
+      (await hub.lease({ swarmId, workerId, labels, waitMs: 1_000 }))!;
+    const held = ({ leaseId, fence }: SwarmLease) => ({ swarmId, leaseId, fence });
+    const done = (hub: SwarmHub, lease: SwarmLease) =>
+      hub.complete({ ...held(lease), result: { artifact: "done" } });
+    const refuse = (hub: SwarmHub, lease: SwarmLease): string =>
+      hub.fail({ ...held(lease), error: "502", notRun: true, unanswered: true }).state;
+    const ends = (results: readonly PromiseSettledResult<string>[]): string[] =>
+      results.map(({ status }) => status).sort();
+    beforeEach(() => {
+      at = 1_000;
+    });
+    afterEach(async () => {
+      for (const directory of directories.splice(0))
+        await rm(directory, { recursive: true, force: true });
+    });
+
+    it.each([2, 5, 50])(
+      "fails once when %i members end in the same millisecond, whichever the hub hears first",
+      async (count) => {
+        for (const refusedFirst of [true, false]) {
+          at = 1_000;
+          const hub = open();
+          const ended = run(hub, count);
+          const leases = await Promise.all(
+            Array.from({ length: count }, (_, index) => take(hub, `worker-${index}`)),
+          );
+          const bad = leases[0]!;
+          expect(refuse(hub, bad)).toBe("queued");
+          const again = await take(hub, "worker-0");
+          expect(again.item.id).toBe(bad.item.id);
+          const all = [again, ...leases.slice(1)];
+          for (let step = 0; step < 7; step += 1) {
+            at += 20_000;
+            all.forEach((lease, index) =>
+              hub.heartbeat({ swarmId, workerId: `worker-${index}`, leases: [lease] }),
+            );
+          }
+          const rest = (): void => leases.slice(1).forEach((lease) => void done(hub, lease));
+          if (!refusedFirst) rest();
+          expect(refuse(hub, again)).toBe("queued"); // others are open, or may still take it
+          if (refusedFirst) rest();
+          for (let index = 1; index < count; index += 1)
+            expect(refuse(hub, await take(hub, `worker-${index}`))).toBe(
+              index === count - 1 ? "failed" : "queued",
+            );
+          expect(ends(await ended)).toEqual(
+            [...Array(count - 1).fill("fulfilled"), "rejected"].sort(),
+          );
+          expect(hub.results(swarmId).map(({ sequence }) => sequence)).toEqual(
+            Array.from({ length: count }, (_, index) => index + 1),
+          );
+          expect(hub.demand(swarmId)).toEqual([]);
+        }
+      },
+    );
+
+    it("waits for a member whose worker died, and fails once that one is done", async () => {
+      const hub = open();
+      const ended = run(hub, 3);
+      done(hub, await take(hub, "worker"));
+      await take(hub, "dies");
+      expect(refuse(hub, await take(hub, "worker"))).toBe("queued");
+      at += 130_000; // the dead worker's lease is over, and its member waits again
+      const next = await take(hub, "worker");
+      expect(next.item.attempts).toBe(1);
+      const bad = await take(hub, "worker");
+      expect(refuse(hub, bad)).toBe("queued"); // the other member is open
+      done(hub, next);
+      expect(refuse(hub, await take(hub, "worker"))).toBe("failed");
+      expect(ends(await ended)).toEqual(["fulfilled", "fulfilled", "rejected"]);
+    });
+
+    it("is decided by a hub that restarted, from what it kept", async () => {
+      const directory = await mkdtemp(path.join(tmpdir(), "omega-last-member-"));
+      directories.push(directory);
+      const databasePath = path.join(directory, "hub.sqlite");
+      const first = open(databasePath);
+      const ended = run(first, 2);
+      done(first, await take(first, "worker"));
+      expect(refuse(first, await take(first, "worker"))).toBe("queued");
+      at += 130_000;
+      hubs.splice(hubs.indexOf(first), 1);
+      await first.close();
+      const second = open(databasePath);
+      expect(refuse(second, await take(second, "worker"))).toBe("queued"); // it counts from here
+      at += 130_000;
+      expect(refuse(second, await take(second, "worker"))).toBe("failed");
+      expect(second.results(swarmId).map(({ status }) => status)).toEqual(["done", "failed"]);
+      void ended;
+    });
+
+    it("waits while two are open, and fails both once the model answers a later one", async () => {
+      const hub = open();
+      const ended = run(hub, 2);
+      for (let minute = 0; minute < 10; minute += 1) {
+        expect(refuse(hub, await take(hub, "worker"))).toBe("queued");
+        at += 60_000;
+      }
+      const more = run(hub, 1, 2);
+      const waiting: SwarmLease[] = [];
+      let later = await take(hub, "worker");
+      while (later.item.subtaskId !== "part-2") {
+        waiting.push(later);
+        later = await take(hub, "worker");
+      }
+      done(hub, later);
+      while (waiting.length < 2) waiting.push(await take(hub, "worker"));
+      expect(waiting.map((lease) => refuse(hub, lease))).toEqual(["failed", "failed"]);
+      expect(ends(await ended)).toEqual(["rejected", "rejected"]);
+      expect(ends(await more)).toEqual(["fulfilled"]);
+    });
   });
 
   it("does not retry a failure the member declared", async () => {

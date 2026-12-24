@@ -71,7 +71,7 @@ export async function main(model = "openai:gpt-6-luna") {
 
 <details><summary>Source</summary>
 
-Each built-in provider throws this message for any reply that is not a success: Chat Completions `packages/core/src/models.ts:1307` and `packages/core/src/models.ts:1431`, the Responses API `packages/core/src/models.ts:2685` and `packages/core/src/models.ts:2706`, Anthropic `packages/core/src/models.ts:4954`.
+Each built-in provider throws this message for any reply that is not a success: Chat Completions `packages/core/src/models.ts:1289` and `packages/core/src/models.ts:1418`, the Responses API `packages/core/src/models.ts:2683` and `packages/core/src/models.ts:2704`, Anthropic `packages/core/src/models.ts:4952`.
 
 </details>
 
@@ -136,7 +136,7 @@ Model provider anthropic:claude-sonnet-4-6 failed: 400 {"type":"error","error":{
 
 <details><summary>Source</summary>
 
-Without a `contextManager` the runtime neither bounds nor compacts the transcript (`packages/core/src/runtime.ts:2055-2070`); with one, `assemble` chooses each request's messages (`packages/core/src/runtime.ts:5061-5068`).
+Without a `contextManager` the runtime neither bounds nor compacts the transcript (`packages/core/src/runtime.ts:2028-2043`); with one, `assemble` chooses each request's messages (`packages/core/src/runtime.ts:5030-5037`).
 
 </details>
 
@@ -259,7 +259,7 @@ export async function main(baseUrl = "https://api.openai.com/v1", timeoutMs = 60
 
 <details><summary>Source</summary>
 
-The default idle limit is `packages/core/src/models.ts:303`, applied to each call by `modelCall` (`packages/core/src/model-call-deadline.ts:78-329`). `createProviderFromModel` takes `timeoutMs` and `totalTimeoutMs` and passes them to the provider it builds (`packages/core/src/models.ts:7023-7035`, `packages/core/src/models.ts:7180`).
+The default idle limit is `packages/core/src/models.ts:285`, applied to each call by `modelCall` (`packages/core/src/model-call-deadline.ts:78-329`). `createProviderFromModel` takes `timeoutMs` and `totalTimeoutMs` and passes them to the provider it builds (`packages/core/src/models.ts:7023-7035`, `packages/core/src/models.ts:7180`).
 
 </details>
 
@@ -329,7 +329,7 @@ export async function main(fetchThroughProxy: typeof fetch) {
 
 <details><summary>Source</summary>
 
-`createProviderFromModel` passes `fetch` to the provider it builds (`packages/core/src/models.ts:7206`, `packages/core/src/models.ts:7241`, `packages/core/src/models.ts:7241`), which keeps `options.fetch ?? globalModelFetch()` from then on (`packages/core/src/models.ts:1177`, `packages/core/src/models.ts:2460`, `packages/core/src/models.ts:4546`).
+`createProviderFromModel` passes `fetch` to the provider it builds (`packages/core/src/models.ts:7206`, `packages/core/src/models.ts:7241`, `packages/core/src/models.ts:7241`), which keeps `options.fetch ?? globalModelFetch()` from then on (`packages/core/src/models.ts:1159`, `packages/core/src/models.ts:2458`, `packages/core/src/models.ts:4544`).
 
 </details>
 

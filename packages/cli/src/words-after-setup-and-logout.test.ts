@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AuthCommandIo } from "./auth-command.js";
+import { RedactedSecret } from "./connect/redacted-secret.js";
 import { OmegaConnectStore } from "./connect/store.js";
 import { loadGatewayAuth, saveGatewayAuth } from "./gateway-auth-store.js";
 import { runCliLogoutCommand } from "./gateway-cli-commands.js";
@@ -112,15 +113,22 @@ describe("a word after omega logout", () => {
     );
   }
 
-  async function logout(args: readonly string[]) {
+  async function logout(
+    args: readonly string[],
+    how: { isTty: boolean; stdoutIsTty: boolean; ci: string } = {
+      isTty: false,
+      stdoutIsTty: false,
+      ci: "",
+    },
+  ) {
     signIn();
     const out = capture();
     const err = capture();
     const code = await runCliLogoutCommand(args, {
-      stdout: out.stream,
+      stdout: Object.assign(out.stream, { isTTY: how.stdoutIsTty }),
       stderr: err.stream,
-      env,
-      isTty: false,
+      env: { ...env, CI: how.ci },
+      isTty: how.isTty,
       fetchImpl: (async () => new Response("{}", { status: 200 })) as typeof fetch,
     });
     return { code, out: out.text(), err: err.text(), signedIn: loadGatewayAuth(env) !== undefined };
@@ -154,6 +162,55 @@ describe("a word after omega logout", () => {
 
   it("never passes over a word that names a sign-in or is close to one", async () => {
     expect(await logout(["--quiet", "opneai"])).toMatchObject({ code: 2, signedIn: true });
-    expect(await logout(["--quiet", "openai"])).toMatchObject({ code: 0, signedIn: true });
+    expect(await logout(["--quiet", "openai"])).toMatchObject({ code: 2, signedIn: true });
+  });
+
+  // 1.9.0 signs out of the gateway for each of these and keeps every key.
+  describe.each([
+    ["a script", { isTty: false, stdoutIsTty: false, ci: "" }],
+    ["a script that keeps its output", { isTty: true, stdoutIsTty: false, ci: "" }],
+    ["a script with typed input closed", { isTty: false, stdoutIsTty: true, ci: "" }],
+    ["a CI job with a terminal", { isTty: true, stdoutIsTty: true, ci: "true" }],
+    ["a person", { isTty: true, stdoutIsTty: true, ci: "" }],
+  ] as const)("that names a saved key, for %s", (who, how) => {
+    it.each([
+      [["openai"], "omega auth logout openai"],
+      [["gpt"], "omega auth logout openai"],
+      [["--openai"], "omega auth logout openai"],
+      [["--vendor", "openai"], "omega auth logout openai"],
+      [["--", "openai"], "omega auth logout openai"],
+      [["--all"], "omega auth logout --all"],
+      [["--all", "gateway"], "omega auth logout --all"],
+      [["openai", "--json"], "omega auth logout openai"],
+      [["--all", "--json"], "omega auth logout --all"],
+      [["--claude-token", "--yes"], "omega auth logout --claude-token"],
+      [["custom"], "omega auth logout custom"],
+    ])("%j", async (args, other) => {
+      const store = new OmegaConnectStore({ dir: home, env });
+      await store.setCredential({
+        vendor: "openai",
+        authMode: "apiKey",
+        secret: new RedactedSecret(["sk", "words", "0123456789abcdef"].join("-")),
+        source: "manual",
+      });
+      const run = await logout(args, how);
+      const kept = (await store.load()).credentials.openai !== undefined;
+      if (who === "a person" && !args.includes("--json")) {
+        expect(run.code, run.err).toBe(0);
+        expect(kept).toBe(!/openai|gpt|--all/u.test(args.join(" ")));
+        expect(run.signedIn).toBe(!args.includes("--all"));
+        if (args.includes("--all")) expect(run.out).toContain("openai, gateway");
+        return;
+      }
+      expect(run).toMatchObject({ code: 2, signedIn: true });
+      expect(kept).toBe(true);
+      const said = args.includes("--json")
+        ? (JSON.parse(run.out) as { ok: boolean; loggedOut: boolean; error: string })
+        : { ok: false, loggedOut: false, error: run.err };
+      expect(said).toMatchObject({ ok: false, loggedOut: false });
+      expect(said.error).toContain("Nothing was removed or signed out.");
+      expect(said.error).toContain("run: omega logout gateway");
+      expect(said.error).toContain(`run: ${other}`);
+    });
   });
 });

@@ -50,6 +50,11 @@ describe("formatTurnRetryStatus", () => {
     expect(formatTurnRetryStatus(wait({ retry: 4, maxRetries: 3, delayMs: 500, windowRemainingMs: 3500 })))
       .toBe("↻ retrying 4 — rate limited, waiting 0.5s, 3.5s left");
   });
+  it("names no count while none of the retries is used up", () => {
+    expect(formatTurnRetryStatus(wait({ retry: 0, maxRetries: 1 }))).toBe("↻ retrying — rate limited, waiting 1.2s");
+    expect(formatTurnRetryStatus(wait({ retry: 0, windowRemainingMs: 3500 })))
+      .toBe("↻ retrying — rate limited, waiting 1.2s, 3.5s left");
+  });
 });
 
 describe("runTurnWithRetry", () => {

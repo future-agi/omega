@@ -3,6 +3,25 @@ import { deriveToolResultState, deriveTuiToolState } from "./tool-result-status.
 import type { TuiToolCard } from "./types.js";
 
 describe("deriveToolResultState", () => {
+  it("reads an exit code in plain text in each of its spellings", () => {
+    for (const [name, text, expected] of [
+      ["shell", "exit code: 1", "failed"],
+      ["shell", "Exit code: 137\nKilled", "failed"],
+      ["shell", "Process exited with code: 2", "failed"],
+      ["shell", "exit code = 1", "failed"],
+      ["shell", "\u0130 exit code 1", "failed"],
+      ["shell", "exit1", "failed"],
+      ["shell", "exited1", "failed"],
+      ["shell", "exitCode=1", "ok"],
+      ["shell", "exitcode 1", "ok"],
+      ["web_fetch", "curl exit code: 7", "failed"],
+      ["web_fetch", "curl exitcode 22", "ok"],
+    ] as const) {
+      const content = name === "shell" ? text : { ok: true, status: text };
+      expect(deriveToolResultState({ name, ok: true, content }), `${name}: ${text}`).toBe(expected);
+    }
+  });
+
   it("treats a non-throwing curl payload with ok:false as failed", () => {
     expect(deriveToolResultState({
       name: "web_fetch",
@@ -23,6 +42,14 @@ describe("deriveToolResultState", () => {
   it("requires runtime ok=true even when the payload looks successful", () => {
     expect(deriveToolResultState({ name: "file_read", ok: false, content: { ok: true } })).toBe("failed");
     expect(deriveToolResultState({ name: "file_read", ok: true, content: { ok: true } })).toBe("ok");
+  });
+});
+
+describe("a forget that asks which memory is meant", () => {
+  it("is no failed card, while a forget that could not erase is one", () => {
+    const asks = { ok: false, forgotten: 0, proof: [], reason: "which_memory", closest: [] };
+    expect(deriveToolResultState({ name: "forget", ok: true, content: asks })).toBe("ok");
+    expect(deriveToolResultState({ name: "forget", ok: true, content: { ok: false, forgotten: 0, proof: [], failed: [{ id: "m1", reason: "offline" }] } })).toBe("failed");
   });
 });
 

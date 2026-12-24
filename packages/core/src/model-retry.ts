@@ -416,7 +416,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
   // Preserve the new budget even when it is non-enumerable, including physical-map reconstruction.
   options = { ...options, ...(budget === undefined ? {} : { totalRetryBudgetMs: budget }), isTransient: notRuledFinal(options.isTransient ?? isTransientModelError) };
   const maxRetryAfterMs = finiteNonNegativeNumber(options.maxRetryAfterMs, DEFAULT_MODEL_MAX_RETRY_AFTER_MS);
-  const policy = resolveModelTransportRetryPolicy(options);
+  const policy = resolveModelTransportRetryPolicy(options); const countsSilence = namedModelRetriesOf(options) !== undefined;
   const totalRetryBudgetMs = ownField(policy, "totalRetryBudgetMs");
   const { maxRetries, baseDelayMs, maxDelayMs } = policy;
   const baseTransient = options.isTransient ?? isTransientModelError;
@@ -514,12 +514,12 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
             if (stallRetried) {
               throw markModelTransportFinal(new ModelStreamStalledError({ phase: stalled.phase, afterMs: stalled.afterMs, providerId: stalled.providerId ?? inner.id, attempts: 2 }));
             }
-            stallRetried = true;
+            if (countsSilence && attempt >= maxRetries) throw markModelTransportFinal(error); stallRetried = true;
             notifyModelStreamStallRetry({ providerId: stalled.providerId ?? inner.id, phase: stalled.phase, afterMs: stalled.afterMs });
             const stallWait = stallFloorWaitMs(connectionBackoff, maxDelayMs, remaining, random);
             await sleepWithSignal(sleep(stallWait, request.signal), request.signal);
             if (remaining !== undefined) remaining -= stallWait;
-            attempt -= 1;
+            if (!countsSilence) attempt -= 1; // on top of a default count; one of the retries when a person named their number
             continue;
           }
           let granted: boolean | "cut" | "gateway" = false; if (isProviderMaskRefusal(error) || request.signal?.aborted === true || !(granted = replaySafe(error, proof, false, noSend)) || attempt >= maxRetries || !transient(error) || tooLong(error)) throw markModelTransportFinal(error, attempt > 0);
@@ -542,7 +542,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
       const cutCap = Math.min(STREAM_CUT_RESENDS_PER_CALL, maxRetries);
       let remaining = totalRetryBudgetMs;
       let replacingReasoning = false;
-      // The stream-idle guard (model-stream-stall.ts): a stalled stream is sent once more, apart from the transport retries.
+      // The stream-idle guard (model-stream-stall.ts): a stalled stream is sent once more, apart from the transport retries unless a person named their number.
       let stallRetried = false;
       for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
         throwIfRequestAborted(request.signal); if (attempt > 0 || stallRetried) request = refreshProviderRequestMask(request);
@@ -599,7 +599,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
             if (stallRetried) {
               throw markModelTransportFinal(new ModelStreamStalledError({ phase: stalled.phase, afterMs: stalled.afterMs, providerId: stalled.providerId ?? inner.id, attempts: 2 }));
             }
-            stallRetried = true; if (cutChain !== undefined && (output !== "none" || cutOutput)) cutChain.output = true;
+            if (countsSilence && attempt >= maxRetries) throw markModelTransportFinal(error); stallRetried = true; if (cutChain !== undefined && (output !== "none" || cutOutput)) cutChain.output = true;
             replacingReasoning = false;
             notifyModelStreamStallRetry({ providerId: stalled.providerId ?? inner.id, phase: stalled.phase, afterMs: stalled.afterMs });
             // Withdraw whatever the stalled attempt streamed, and carry the status line hosts show while it is sent again.
@@ -616,7 +616,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
                 maxRetries: 1
               }
             };
-            const stallWait = stallFloorWaitMs(connectionBackoff, maxDelayMs, remaining, random); await sleepWithSignal(sleep(stallWait, request.signal), request.signal); if (remaining !== undefined) remaining -= stallWait; attempt -= 1; // the stall retry spends no transport retry
+            const stallWait = stallFloorWaitMs(connectionBackoff, maxDelayMs, remaining, random); await sleepWithSignal(sleep(stallWait, request.signal), request.signal); if (remaining !== undefined) remaining -= stallWait; if (!countsSilence) attempt -= 1; // the stall retry spends no transport retry, unless a person named their number
             continue;
           }
           // A primitive replacement failure has no identity to mark. Preserve it as the cause
@@ -1415,4 +1415,16 @@ interface KnownServer { reached: boolean }
  */
 function isRefusedConnection(error: unknown): boolean {
   return modelErrorHttpStatus(error) === undefined && errorChain(error).some((entry) => codeFrom(entry) === "ECONNREFUSED");
+}
+/**
+ * @internal Takes off what {@link isModelTransportRetriesExhausted} reads: whoever counts the requests of this call knows
+ * that some are left. The error stays final for a layer that asks {@link isModelTransportFinal}.
+ */
+export function unmarkModelTransportRetriesExhausted(error: unknown): void {
+  for (const entry of errorChain(error)) {
+    if (entry === null || typeof entry !== "object") continue;
+    immutableTransportRetriesExhausted.delete(entry);
+    if (property(entry, MODEL_TRANSPORT_RETRIES_EXHAUSTED_KEY) !== true) continue;
+    Object.defineProperty(entry, MODEL_TRANSPORT_RETRIES_EXHAUSTED_KEY, { value: false, enumerable: false, configurable: true });
+  }
 }

@@ -117,7 +117,7 @@ export function extractPostingTerms(text: string): Set<string> {
   const out = new Set<string>();
   const norm = normalizeForPosting(text);
   for (const match of norm.matchAll(/[\p{L}\p{N}][\p{L}\p{N}'’_-]*/gu)) {
-    const raw = match[0].replace(/^['’_-]+|['’_-]+$/gu, "");
+    const raw = match[0].replace(/^['’_-]+|(?<!['’_-])['’_-]+$/gu, "");
     if (raw.length < 2) continue;
     if (INDEX_STOP_WORDS.has(raw)) continue;
     out.add(raw);

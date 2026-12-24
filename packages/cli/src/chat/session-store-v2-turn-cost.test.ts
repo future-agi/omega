@@ -115,7 +115,8 @@ describe("the cost of saving one turn", () => {
   it("scans only the new strings, however long the chat is", async () => {
     const short = await turnCost(20);
     const long = await turnCost(600);
-    expect(long.strings).toBe(short.strings);
+    // The save's three times are scanned as well, and times of the same millisecond are one string.
+    expect(Math.abs(long.strings - short.strings)).toBeLessThanOrEqual(2);
     expect(long.strings).toBeLessThan(20);
   });
 
@@ -246,7 +247,8 @@ describe("masking an opened chat before its first save", () => {
     await persistTranscriptToRecord(open(), id, messages);
     return { id, messages };
   }
-  const withoutTime = (text: string) => text.replace(/"(?:updatedAt|chatSavedAt)": "[^"]*"/g, "");
+  const withoutTime = (text: string) =>
+    text.replace(/"(?:updatedAt|chatSavedAt|lastMessageAt)": "[^"]*"/g, "");
 
   it("leaves only the new strings to the first save, which writes the same bytes", async () => {
     const { id, messages } = await savedChat();
@@ -355,6 +357,28 @@ describe("masking an opened chat before its first save", () => {
     ]);
     expect(await recordText(id)).toContain(long);
     expect(await recordText(id)).toContain(oneWord);
+  });
+
+  it.each([
+    ["a zero-width space", "\u200b"],
+    ["a no-break space", "\u00a0"],
+    ["an escape sequence", "\u001b[0m"],
+    ["a JSON escape", "\\u200b"],
+  ])("leaves a long message with %s to the save", async (_name, hidden) => {
+    const store = open();
+    const id = await start(store);
+    const long = `start ${hidden} ${"word ".repeat(1_700)}`;
+    work.strings = 0;
+    await store.maskAhead([long], always);
+    expect(work.strings).toBe(0);
+    await store.maskAhead([long.slice(0, 7_900)], always);
+    expect(work.strings).toBeGreaterThan(0);
+    work.strings = 0;
+    await store.maskAhead([`start\t\r\n ${"wörter — 日本 ".repeat(1_700)}`], always);
+    expect(work.strings).toBeGreaterThan(0);
+    await persistTranscriptToRecord(store, id, [{ role: "user", content: long }]);
+    const saved = (await store.get(id))?.metadata?.["transcript"] as unknown as Message[];
+    expect(saved[0]?.content).toContain("word word");
   });
 
   it("masks nothing while a command runs, goes on after it, and stops for good when a turn begins", async () => {

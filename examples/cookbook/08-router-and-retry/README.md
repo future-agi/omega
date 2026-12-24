@@ -175,7 +175,7 @@ The router stamps each response with its routing decision, and the runtime copie
 
 <details><summary>Source</summary>
 
-The router's evidence on the response: `packages/core/src/framework.ts:4887-4910`. The runtime copies it onto `model.responded`, dropping empty lists: `packages/core/src/runtime.ts:6059-6069`, `packages/core/src/runtime.ts:11943-11987`.
+The router's evidence on the response: `packages/core/src/framework.ts:4887-4910`. The runtime copies it onto `model.responded`, dropping empty lists: `packages/core/src/runtime.ts:6029-6039`, `packages/core/src/runtime.ts:11943-11987`.
 
 </details>
 
@@ -243,7 +243,7 @@ The scripted server: `packages/core/src/testing/fake-openai-server.ts:69-166`.
 
 <details><summary>Source</summary>
 
-The status is read from typed fields first: `packages/core/src/model-retry.ts:870-880`. The buffered stream: `packages/core/src/framework.ts:4594-4615`. The budget moves inside the router and wraps each route: `packages/core/src/framework.ts:4500-4506`, `packages/core/src/spend-budget.ts:1074-1078`. A budget refusal propagates: `packages/core/src/framework.ts:4945-4966`. A call that fails after dispatch settles as `failed` and is charged its reservation, and a refused one as `not_dispatched`: `packages/core/src/spend-budget.ts:1271-1275`, `packages/core/src/spend-budget.ts:1337-1349`, `packages/core/src/spend-budget.ts:937-949`.
+The status is read from typed fields first: `packages/core/src/model-retry.ts:870-880`. The buffered stream: `packages/core/src/framework.ts:4594-4615`. The budget moves inside the router and wraps each route: `packages/core/src/framework.ts:4500-4506`, `packages/core/src/spend-budget.ts:1078-1082`. A budget refusal propagates: `packages/core/src/framework.ts:4945-4966`. A call that fails after dispatch settles as `failed` and is charged its reservation, and a refused one as `not_dispatched`: `packages/core/src/spend-budget.ts:1275-1279`, `packages/core/src/spend-budget.ts:1341-1353`, `packages/core/src/spend-budget.ts:939-951`.
 
 </details>
 

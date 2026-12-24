@@ -392,9 +392,7 @@ import { BARE_RUNS_HINT, runsTableLines, shortRunId, terminalColumns, type RunsT
  * An empty run store beside `omega chat`'s session records: those sessions are not durable runs, so
  * say where they are and how to reopen one, on stderr, leaving stdout as it was.
  */
-function chatSessionsHint(storePath: string, err: (text: string) => void): void {
-  const sessions = path.join(path.dirname(storePath), "chat-sessions.v2");
-  if (!existsSync(sessions)) return;
+function chatSessionsHint(sessions: string, err: (text: string) => void): void {
   err(`omega chat sessions are kept apart from durable runs, in ${printable(sessions)}${path.sep}. Reopen the latest with omega chat --continue, or list them with /sessions inside omega chat. Durable runs come from omega run --durable and omega worker.\n`);
 }
 
@@ -414,11 +412,14 @@ interface ChatSessionRow { readonly id: string; readonly createdAt: string; read
  */
 async function chatSessionRows(storePath: string, out: (text: string) => void, err: (text: string) => void, noRuns: boolean): Promise<void> {
   const folder = path.dirname(storePath);
-  const sessions = path.join(folder, "chat-sessions.v2");
+  // The chats of a link that is held are not listed; those kept apart from them are, whether or not the folder has a store.
+  const { chatsPlace, stillApart } = await import("./chat/chats-place.js");
+  const own = path.resolve(folder, "chat-sessions.json"), place = chatsPlace(own, process.env), apart = place === own ? stillApart(own, process.env) : undefined; if (apart !== undefined) err(`${apart}\n`);
+  const sessions = place === own ? path.join(folder, "chat-sessions.v2") : place.replace(/\.json$/u, ".v2");
   if (!existsSync(sessions)) return;
   const { rows, more } = await readChatSessionRows(path.join(sessions, "records"));
   if (rows.length === 0) {
-    if (noRuns) chatSessionsHint(storePath, err);
+    if (noRuns) chatSessionsHint(sessions, err);
     return;
   }
   out(`omega chat sessions in ${printable(sessions)}${path.sep} (kept apart from durable runs), newest first:\n`);

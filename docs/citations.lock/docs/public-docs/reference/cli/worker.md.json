@@ -4,13 +4,13 @@
   "docs": {
     "docs/public-docs/reference/cli/worker.md": {
       "packages/cli/src/cli-main.ts:1605-1619": [{ "text": "", "sha": "20739745493e" }],
-      "packages/cli/src/cli-main.ts:6069-6077": [{ "text": ": undefined", "sha": "dd2e4f764aa0" }],
-      "packages/cli/src/cli-main.ts:6090-6122": [{ "text": "const response = await fetch(new URL(\"/health\", serverUrl), { signal: controller.signal });", "sha": "dcd1fe1f5c73" }],
-      "packages/cli/src/cli-main.ts:6121": [{ "text": "const runStorePath = valueAfter(args, \"--run-store\") ?? \".omega/runs.json\";", "sha": "ab08f83f7b4f" }],
-      "packages/cli/src/cli-main.ts:6179-6201": [{ "text": "const watch = hasFlag(args, \"--watch\");", "sha": "e1312f080709" }],
-      "packages/cli/src/cli-main.ts:6233-6239": [{ "text": "function workerIdleTimeout(args: string[], watch: boolean): { readonly ms: number; readonly explicit: boolean } {", "sha": "814b0857b844" }],
-      "packages/cli/src/cli-main.ts:9022-9096": [{ "text": ":`Result: ${verdict} (${input.result.passedCases}/${input.result.caseResults.length} cases, score ${input.result.score.toFixed(3)}${errored > 0 ? `; ${errored} errored` : \"\"})`,", "sha": "d3c3c30c5c28" }],
-      "packages/cli/src/cli-main.ts:9188-9198": [{ "text": "exit: {", "sha": "dfb74c610d05" }],
+      "packages/cli/src/cli-main.ts:6071-6079": [{ "text": ": undefined", "sha": "dd2e4f764aa0" }],
+      "packages/cli/src/cli-main.ts:6092-6124": [{ "text": "const response = await fetch(new URL(\"/health\", serverUrl), { signal: controller.signal });", "sha": "dcd1fe1f5c73" }],
+      "packages/cli/src/cli-main.ts:6123": [{ "text": "const runStorePath = valueAfter(args, \"--run-store\") ?? \".omega/runs.json\";", "sha": "ab08f83f7b4f" }],
+      "packages/cli/src/cli-main.ts:6181-6203": [{ "text": "const watch = hasFlag(args, \"--watch\");", "sha": "e1312f080709" }],
+      "packages/cli/src/cli-main.ts:6235-6241": [{ "text": "function workerIdleTimeout(args: string[], watch: boolean): { readonly ms: number; readonly explicit: boolean } {", "sha": "814b0857b844" }],
+      "packages/cli/src/cli-main.ts:9029-9103": [{ "text": ":`Result: ${verdict} (${input.result.passedCases}/${input.result.caseResults.length} cases, score ${input.result.score.toFixed(3)}${errored > 0 ? `; ${errored} errored` : \"\"})`,", "sha": "d3c3c30c5c28" }],
+      "packages/cli/src/cli-main.ts:9195-9205": [{ "text": "exit: {", "sha": "dfb74c610d05" }],
       "packages/cli/src/worker-exit-code.ts:13-18": [{ "text": "/** Every drained run finished; nothing failed. */", "sha": "565f50dfdc82" }],
       "packages/cli/src/worker-exit-code.ts:45-73": [{ "text": "export function workerExitVerdict(input: {", "sha": "90f4f91b3d57" }],
       "packages/core/src/runs.ts:1230-1252": [{ "text": "return claimed;", "sha": "87b644a74cf2" }]

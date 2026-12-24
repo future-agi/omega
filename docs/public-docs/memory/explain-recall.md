@@ -523,7 +523,7 @@ Together with the other memory components, an operator can also prove:
 
 <details><summary>Source</summary>
 
-Admission uses `memoryAdmissionVerdict`, and `matchesMemoryQuery` (recall's filter) is its boolean projection (`packages/memory/src/stores/memory.ts:11943-12003`). Withheld entries do not carry content (`packages/memory/src/memory-explain.ts:102-107`). Bundle verification is `verifyPortableMemoryBundle` (`packages/memory/src/memory-portability.ts:305`). A verifiable delete records a keyed digest of the content as `contentSha256`, omitted for a store with no data key, and no tags (`packages/memory/src/memory-deletion.ts:200-207`, `packages/memory/src/memory-deletion.ts:279-283`). A promotion decision passes `assertHumanReviewAuthority` before a receipt is appended to the chain (`packages/memory/src/memory-promotion-queue.ts:281-299`).
+Admission uses `memoryAdmissionVerdict`, and `matchesMemoryQuery` (recall's filter) is its boolean projection (`packages/memory/src/stores/memory.ts:11943-12003`). Withheld entries do not carry content (`packages/memory/src/memory-explain.ts:102-107`). Bundle verification is `verifyPortableMemoryBundle` (`packages/memory/src/memory-portability.ts:305`). A verifiable delete records a keyed digest of the content as `contentSha256`, omitted for a store with no data key, and no tags (`packages/memory/src/memory-deletion.ts:200-207`, `packages/memory/src/memory-deletion.ts:281-285`). A promotion decision passes `assertHumanReviewAuthority` before a receipt is appended to the chain (`packages/memory/src/memory-promotion-queue.ts:281-299`).
 
 </details>
 

@@ -14,8 +14,8 @@ vi.mock("./chat/turn-cost.js", async (importOriginal) => {
 });
 
 /**
- * Lead ruling 266: `omega chat --backend anthropic --model fable` runs claude-fable-5-1, so the line-mode chat names
- * that id where a person reads the model, with the name typed beside it (`claude-fable-5-1 (from fable)`), and prices
+ * Lead ruling 266: `omega chat --backend anthropic --model fable` runs claude-fable-5-2, so the line-mode chat names
+ * that id where a person reads the model, with the name typed beside it (`claude-fable-5-2 (from fable)`), and prices
  * the turn as that id. At 6b5988032 the welcome, `/model` and `/status` said `fable` and the turn was priced as `fable`.
  *
  * No network: the Connect key is a fixture file under a fresh OMEGA_HOME (built from constants, asserted absent from
@@ -94,33 +94,33 @@ function jsonRecord(text: string, key: string): Record<string, unknown> {
 }
 
 describe("line mode names the resolved model, with the name typed beside it", () => {
-  it("--model fable: the welcome, /model and /status show claude-fable-5-1 (from fable); --json carries model and requestedModel", async () => {
+  it("--model fable: the welcome, /model and /status show claude-fable-5-2 (from fable); --json carries model and requestedModel", async () => {
     const { code, text } = await chat(
       ["--backend", "anthropic", "--model", "fable"],
       ["/model", "/model --json", "/status", "/status --json", "/exit"]
     );
     expect(code).toBe(0);
     // The welcome's model chip is compact (it drops `claude-`, as it does for every Claude id), then the name typed.
-    expect(text).toContain("▌ omega    fable-5-1 (from fable)\n");
+    expect(text).toContain("▌ omega    fable-5-2 (from fable)\n");
     expect(text).not.toContain("sandbox on");
-    expect(text).toContain("current   : claude-fable-5-1 (from fable)");
-    expect(text).toContain("model: claude-fable-5-1 (from fable)");
+    expect(text).toContain("current   : claude-fable-5-2 (from fable)");
+    expect(text).toContain("model: claude-fable-5-2 (from fable)");
     const model = jsonRecord(text, "model");
-    expect(model.current).toMatchObject({ model: "claude-fable-5-1", requestedModel: "fable" });
+    expect(model.current).toMatchObject({ model: "claude-fable-5-2", requestedModel: "fable" });
     const status = jsonRecord(text, "status");
-    expect(status).toMatchObject({ model: "claude-fable-5-1", requestedModel: "fable" });
+    expect(status).toMatchObject({ model: "claude-fable-5-2", requestedModel: "fable" });
     expect(text).not.toMatch(/current {3}: fable\b/u);
   }, 60_000);
 
   it("control: a full id typed as itself shows the id with no suffix, and --json has no requestedModel", async () => {
     const { code, text } = await chat(
-      ["--backend", "anthropic", "--model", "claude-fable-5-1"],
+      ["--backend", "anthropic", "--model", "claude-fable-5-2"],
       ["/model", "/model --json", "/status --json", "/exit"]
     );
     expect(code).toBe(0);
-    expect(text).toContain("▌ omega    fable-5-1\n");
+    expect(text).toContain("▌ omega    fable-5-2\n");
     expect(text).not.toContain("sandbox on");
-    expect(text).toContain("current   : claude-fable-5-1\n");
+    expect(text).toContain("current   : claude-fable-5-2\n");
     expect(text).not.toContain("(from ");
     expect(jsonRecord(text, "model").current).not.toHaveProperty("requestedModel");
     expect(jsonRecord(text, "status")).not.toHaveProperty("requestedModel");
@@ -134,13 +134,13 @@ describe("line mode names the resolved model, with the name typed beside it", ()
     expect(code).toBe(0);
     const blocks = text.split("\n  model:\n").slice(1);
     expect(blocks).toHaveLength(4);
-    expect(blocks[0]).toContain("switched  : claude-fable-5-1 / anthropic");
-    expect(blocks[1]).toContain("current   : claude-fable-5-1 (from fable)");
+    expect(blocks[0]).toContain("switched  : claude-fable-5-2 / anthropic");
+    expect(blocks[1]).toContain("current   : claude-fable-5-2 (from fable)");
     expect(blocks[3]).toContain("current   : claude-opus-4-8\n");
     expect(blocks[3]).not.toContain("(from ");
   }, 60_000);
 
-  it("the turn is priced as the resolved id: --model opus is priced as claude-opus-5-6, --model fable as claude-fable-5-1", async () => {
+  it("the turn is priced as the resolved id: --model opus is priced as claude-opus-5-6, --model fable as claude-fable-5-2", async () => {
     const opus = scriptedAnthropic();
     const priced = await chat(["--backend", "anthropic", "--model", "opus"], ["hello", "/cost --json", "/exit"]);
     expect(priced.code).toBe(0);
@@ -162,8 +162,8 @@ describe("line mode names the resolved model, with the name typed beside it", ()
     const fable = await chat(["--backend", "anthropic", "--model", "fable"], ["hello", "/exit"]);
     expect(fable.code).toBe(0);
     const fablePricedAs = vi.mocked(priceChatTurn).mock.calls.map(([input]) => input.model);
-    expect(fablePricedAs).toContain("claude-fable-5-1");
+    expect(fablePricedAs).toContain("claude-fable-5-2");
     expect(fablePricedAs).not.toContain("fable");
-    expect(fable.text).toContain("model=claude-fable-5-1");
+    expect(fable.text).toContain("model=claude-fable-5-2");
   }, 60_000);
 });

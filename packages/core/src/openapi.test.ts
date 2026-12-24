@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { expectGrowthWithLength } from "./growth-with-length.fixture.js";
 import {
   NoopSandbox,
   ToolRegistry,
@@ -1439,3 +1440,43 @@ function toolContext(metadata?: JsonObject): ToolExecutionContext {
     learn: async () => undefined
   };
 }
+
+describe("variables in an OpenAPI server URL", () => {
+  const requestedUrl = async (url: string): Promise<string | undefined> => {
+    let requested: string | undefined;
+    const [tool] = importOpenApiTools(
+      {
+        openapi: "3.1.0",
+        info: { title: "Health", version: "1" },
+        servers: [{ url, variables: { region: { default: "eu" }, tier: {} } }],
+        paths: { "/health": { get: { operationId: "health", responses: { "200": { description: "ok" } } } } }
+      },
+      {
+        serverVariables: { stage: "test" },
+        fetch: async (input) => {
+          requested = String(input);
+          return new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
+        }
+      }
+    );
+    await tool!.execute({}, toolContext());
+    return requested;
+  };
+
+  it("fills every closed variable and leaves unfinished ones as they are", async () => {
+    await expect(requestedUrl("https://api.example.test/{region}/{stage}/a{tier}b")).resolves.toBe("https://api.example.test/eu/test/ab/health");
+    expect(decodeURI((await requestedUrl("https://api.example.test/{}/{stage}/{open"))!)).toBe("https://api.example.test/{}/test/{open/health");
+  });
+
+  it("are looked for in time that grows with the length of the URL", async () => {
+    await expectGrowthWithLength((size) => {
+      const tools = importOpenApiTools({
+        openapi: "3.1.0",
+        info: { title: "Long URL", version: "1" },
+        servers: [{ url: `https://api.example.test/${"{".repeat(size)}x` }],
+        paths: { "/health": { get: { operationId: "health", responses: { "200": { description: "ok" } } } } }
+      });
+      expect(tools).toHaveLength(1);
+    }, 4_000);
+  }, 30_000);
+});

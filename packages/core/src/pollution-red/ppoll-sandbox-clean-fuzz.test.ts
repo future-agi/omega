@@ -45,7 +45,9 @@ const DIGESTS: Record<string, string> = {
   ManagedRuntimeSandbox: "ec505d54aefb43a8ac436a23f331fde2f6cb4c81d895135f14de6ce2bd19fb9e",
   ManagedVerifierSandbox: "43d80fbc8d5a39259c4e7fa8a1be825a5b28dab1540eb0968e2d7743f21e4d22",
   LocalSandboxProvider: "5cb8b3ea7dcbbddec0ab537e74ecd5f459f221833b86661eaaac41224ca208c3",
-  ContainerSandboxProvider: "ee6f38052d3ed3978dabcddf9898143feaba15e0fb471c52f8396ceb5c94e5cb",
+  // Re-recorded when a container with a read-only root got its folder for builds. Exactly 21 of the 40 lines changed, each only by
+  // the added words `--tmpfs /omega-build:rw,exec,nosuid,nodev,size=<four times /tmp>`.
+  ContainerSandboxProvider: "bee6f2e48c23cad3c39c798a23960ff11b0a958f043bfc8ab566b061a031f4f9",
   MachineExecSandboxProvider: "325785c22881c4cfd10e0a9754439a33dfc16e399a0fc5a37417f40373fa3414",
   RemoteSandbox: "59d6d46c70981781f589c277f7093ca67da18fccc454826f20e9b067e5015255",
   // Re-recorded when `createSandbox` began to count policy fields a class or a base object holds. Exactly 9 of the 40 lines

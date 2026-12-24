@@ -12,7 +12,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node
 import path from "node:path";
 import { CHAT_PLAN_KIND, ChatPlanParseError, isChatPlanRisk, type ChatPlan, type ChatPlanCheckpoint, type ChatPlanRisk, type ChatPlanStep, type ChatPlanStepResult } from "../chat-plan.js";
 import { withFileStoreLock, type Message } from "@omega/core";
-import { splitEditorCommand } from "./input-source.js";
+import { splitEditorCommand } from "./split-editor-command.js";
 import { ownField } from "../own-fields.js";
 import { createIdentifierSuffix } from "../identifiers.js";
 

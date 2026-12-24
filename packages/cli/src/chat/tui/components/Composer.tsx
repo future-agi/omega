@@ -512,6 +512,8 @@ export interface ComposerProps extends WithTheme {
    * Ctrl-G belong to the search while it's active; Ink runs every active useInput for each key).
    */
   readonly onHistorySearchActive?: (active: boolean) => void;
+  /** Ctrl-D while reverse-searching removes the selected durable input-history entry. */
+  readonly onHistoryDelete?: (value: string, index: number) => void;
   /**
    * I6 — Ctrl-V: read the system clipboard. Text inserts at the cursor; an image inserts an `@path`
    * mention (the submit path attaches it as a real file). Absent ⇒ Ctrl-V is inert (tests, no TTY).
@@ -1131,6 +1133,7 @@ export const Composer = memo(function Composer({
   skillMentionNames = [],
   columns,
   onHistorySearchActive,
+  onHistoryDelete,
   readClipboard,
   vimEnabled = false,
   historySearchBinding = DEFAULT_SEARCH_BINDING,
@@ -1776,6 +1779,10 @@ export const Composer = memo(function Composer({
       const action = historySearchAction(historySearch, input, key, history);
       if (action.kind === "update") { setHistorySearch(action.state); }
       else if (action.kind === "cancel") { setHistorySearch(undefined); }
+      else if (action.kind === "delete") {
+        onHistoryDelete?.(action.value, action.index);
+        setHistorySearch(undefined);
+      }
       else if (action.kind === "accept") {
         setHistorySearch(undefined);
         if (action.index !== undefined) { onPastesRestored?.(historyPastes?.(action.index) ?? []); }
@@ -2842,7 +2849,7 @@ export const Composer = memo(function Composer({
             against a 70-column budget — so a caller that asked for a narrow frame did not get one. */}
         <Text color={theme.muted} wrap="truncate-end">
           {historySearch !== undefined
-            ? historySearchHint(history, historySearch)
+            ? `${historySearchHint(history, historySearch)} · ⌃D delete`
             : footerNotice !== undefined
               ? footerNotice
             : slashOpen || slashArgOpen || mentionOpen

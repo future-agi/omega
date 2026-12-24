@@ -120,6 +120,29 @@ describe("a chat's budgets and its model calls", () => {
     expect(c.ended["d"]).toBeInstanceOf(SocietySpendBudgetError);
   });
 
+  it("holds a call at the price of its long prompt and of the service tier it asks for, before it is sent", async () => {
+    const tierKey = Symbol.for("omega.model-provider.request-service-tier");
+    const prompt = (tokens: number): Partial<ModelRequest> => ({
+      messages: [{ role: "user", content: "x".repeat(tokens * 4) }],
+      maxOutputTokens: 1,
+    });
+    // OpenAI's gpt-6-luna: $0.10 per million input tokens up to 272,000 of them, $0.20 above, and twice each on priority.
+    const standard = (270_000 * 0.1) / 1e6;
+    for (const [tokens, tier, together] of [
+      [270_000, undefined, 2],
+      [274_000, undefined, 1],
+      [270_000, "priority", 1],
+    ] as const) {
+      for (const budgets of [{ costBudgetUsd: 2.5 * standard }, { maxBudgetUsd: 2.5 * standard }]) {
+        const model = manualModel("openai:gpt-6-luna");
+        Object.defineProperty(model.provider, tierKey, { value: () => tier });
+        const c = chat(budgets, model, "gpt-6-luna");
+        for (const name of ["a", "b"]) c.inSociety(name, prompt(tokens));
+        await settled();
+        expect([tokens, tier, c.names().length]).toEqual([tokens, tier, together]);
+      }
+    }
+  });
   it.each([
     ["--cost-budget-usd", { costBudgetUsd: 2.5 * CALL_USD }],
     ["--max-budget-usd", { maxBudgetUsd: 2.5 * CALL_USD }],

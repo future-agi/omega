@@ -29,6 +29,7 @@ export async function startLoopbackSwarmHub(
     ...options,
     operatorToken: options.operatorToken ?? randomBytes(24).toString("base64url"),
   });
+  const { hub } = swarm; // this server is there for a swarm, so its hub opens now and a failure is the caller's
   const server = createServer((req, res) => {
     const send = (status: number, value: unknown, headers: Record<string, string> = {}): void => {
       if (!res.headersSent)
@@ -86,7 +87,7 @@ export async function startLoopbackSwarmHub(
   }
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
-    hub: swarm.hub,
+    hub,
     close: async () => {
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));

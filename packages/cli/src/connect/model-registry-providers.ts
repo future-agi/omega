@@ -12,6 +12,7 @@
  */
 import type { CustomProviderCapabilities, CustomProviderDef } from "../chat/custom-providers/types.js";
 import { directoryTrustAllowsRelaxations } from "../chat/directory-trust.js";
+import { toolServerVariable } from "../chat/taken-env-keys.js";
 import { OmegaProviderStore } from "../providers/provider-store.js";
 import { stopStartupProgress } from "../startup-progress.js";
 import type { ModelLimits } from "@omega/core";
@@ -156,7 +157,7 @@ export function overlayProviderConfigured(
   env: NodeJS.ProcessEnv = process.env,
 ): boolean {
   if (def.keyless === true || def.credentialRef !== undefined) return true;
-  const value = env[def.apiKeyEnv];
+  const value = toolServerVariable(env, def.apiKeyEnv);
   return typeof value === "string" && value.trim().length > 0;
 }
 
@@ -204,7 +205,7 @@ export function overlayProviderHeaders(
   // A Map, not an object keyed by names from the file: a header name can never reach a prototype.
   const out = new Map<string, string>();
   for (const [name, value] of Object.entries(def.headers)) {
-    const resolved = typeof value === "string" ? value : env[value.env];
+    const resolved = typeof value === "string" ? value : toolServerVariable(env, value.env);
     if (typeof resolved === "string" && resolved !== "") out.set(name, resolved);
   }
   return out.size > 0 ? Object.fromEntries(out) : undefined;

@@ -204,7 +204,7 @@ function connectProviderStatuses(
       label: profile.label,
       // Auth-aware default: openai+oauth (Codex) advertises its own default, not the api-key one — so the
       // picker passes a model the ChatGPT-account backend actually accepts.
-      defaultModel: defaultModelForVendor(vendor, authMode),
+      defaultModel: hasEnv || hasConnect ? defaultAtStart(vendor, defaultModelForVendor(vendor, authMode), env) : defaultModelForVendor(vendor, authMode),
       apiKeyEnv: profile.apiKeyEnv,
       configured: hasEnv || hasConnect,
       via: hasConnect ? "connect" : hasEnv ? "env" : keyless ? "local" : "none",
@@ -219,6 +219,8 @@ export interface SetupRecapOption {
   readonly label: string;
   readonly configured: boolean;
   readonly via?: "env" | "connect" | "local" | "none";
+  /** Its key variable is set, and the person said no to it. */
+  readonly keyRefused?: true;
 }
 
 /** What the session runs now: `keylessFallback` is the "no model" echo fallback (nothing bound). */
@@ -232,10 +234,15 @@ export interface SetupRecapStatus {
  * environment it used to say "OpenAI is ready." while nothing was bound, and the first reply then said no
  * model was connected. Now, when the session runs no model, a configured provider is named as found and not
  * in use, with the one command that uses it: "OpenAI key found (OPENAI_API_KEY), not in use — /model openai
- * to use it." A bound session still reads "<provider> is ready."
+ * to use it." A bound session still reads "<provider> is ready." A key the person said no to is named the same way,
+ * unless another key or a sign-in of theirs is there: the command is how they change their mind.
  */
 export function setupRecapModelLine(options: readonly SetupRecapOption[], status: SetupRecapStatus, env: NodeJS.ProcessEnv = process.env): string {
-  const configured = options.filter((option) => option.configured && option.vendor !== "echo");
+  const usable = options.filter((option) => option.configured && option.vendor !== "echo");
+  const refused = status.keylessFallback === true && usable.every((option) => option.via === "local")
+    ? options.filter((option) => option.keyRefused === true)
+    : [];
+  const configured = [...usable, ...refused];
   if (configured.length === 0) {
     return "no AI model connected yet — /login connects one (about a minute).";
   }
@@ -458,7 +465,7 @@ async function applyProvider(input: OnboardingWizardInput, vendor: string, reque
     : house ?? added ?? VENDOR_PROFILES[match as ConnectVendor];
   const profileLabel = profile.label;
   const profileKeyEnv = profile.apiKeyEnv;
-  const named = requestedModel ?? input.namedModel?.(match), model = named ?? profile.defaultModel;
+  const named = requestedModel ?? input.namedModel?.(match), model = named ?? (isClaudeCode || house !== undefined || added !== undefined ? profile.defaultModel : defaultAtStart(match as ConnectVendor, profile.defaultModel, input.env ?? process.env));
   // Checked before anything is saved or switched.
   const refusal = checkCurrentModelPolicy(input.env ?? process.env, model, match);
   if (!refusal.allowed) {
@@ -491,7 +498,7 @@ async function applyProvider(input: OnboardingWizardInput, vendor: string, reque
     persistOnboardingProviderChoice({
       workspaceRoot,
       backend,
-      model: selectedModel, modelNamed: requestedModel === undefined && named !== undefined,
+      model: selectedModel, modelNamed: requestedModel === undefined && named !== undefined, modelPicked: requestedModel !== undefined,
       configured,
       ...(input.now !== undefined ? { now: input.now } : {})
     }));
@@ -698,3 +705,4 @@ export function createOnboardingSlashCommands<Ctx>(input: OnboardingWizardInput)
 import { checkCurrentModelPolicy } from "./managed-settings.js";
 import path from "node:path";
 import { savedProfileHomeDir } from "../connect/store.js";
+import { defaultAtStart } from "./start-default-model.js";

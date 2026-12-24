@@ -229,6 +229,32 @@ describe("flags only omega code-worker reads are refused by omega chat, naming t
     }
   }, 60_000);
 
+  it("a message that starts with a dash and a space is sent, as it is behind --", async () => {
+    for (const args of [["- milk and eggs"], ["--", "- milk and eggs"]]) {
+      const result = await launch(["--backend", "echo", ...args]);
+      expect(result.code, result.text).toBe(0);
+      expect(result.text).toContain("Echo: - milk and eggs");
+    }
+  }, 30_000);
+
+  it("-m and its like still leave the word after them in the message, and one line on stderr names the long form", async () => {
+    const err = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    try {
+      for (const [letter, long] of [["-m", "--model <id>"], ["-b", "--backend <name>"], ["-s", "--session <id>"], ["-w", "--workspace <dir>"]] as const) {
+        err.mockClear();
+        const result = await launch(["--backend", "echo", letter, "word", "hello"]);
+        expect(result.code, result.text).toBe(0);
+        expect(result.text).toContain("Echo: word hello");
+        const lines = err.mock.calls.map(([chunk]) => String(chunk)).filter((line) => line.includes("was left out"));
+        expect(lines, letter).toHaveLength(1);
+        expect(lines[0]).toContain(`${letter} was left out`);
+        expect(lines[0]).toContain(`Write ${long}.`);
+      }
+    } finally {
+      err.mockRestore();
+    }
+  }, 60_000);
+
   it("control: chat's own --max-retries and --lean still start a session", async () => {
     const result = await launch(["--backend", "echo", "--max-retries", "0", "--lean", "hello"]);
     expect(result.code, result.text).toBe(0);

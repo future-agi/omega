@@ -15,8 +15,8 @@
  *      and stay LIVE — the common case is rescued, not dropped.
  *   2. Evaluate, then repair the broken cells LEAF-FIRST: a cell whose error is only inherited from a still-broken
  *      dependency is deferred, so a valid aggregate (`=SUM(B2:B13)`) recovers once its inputs are fixed instead
- *      of being clobbered. A bare range is wrapped in `SUM(...)` (stays live); everything else drops to a plain
- *      literal (`0` for a numeric column, blank for text) — a value, never an error token.
+ *      of being clobbered. A bare range is wrapped in `SUM(...)` (stays live); everything else becomes an empty
+ *      cell: a `0` there would be a number that nobody gave.
  *   3. A final safety net force-literalizes anything still erroring, so a re-evaluation is provably clean.
  *
  * Formulas that DO compute (Ending MRR, Runway, SUM totals) are never touched — the real computed model stays
@@ -25,10 +25,7 @@
  */
 
 import { columnLetter, evaluateSheet, letterToColumn, type EvaluatedSheet } from "./formula.js";
-import type { CellValue, SheetColumn, SheetTab } from "./types.js";
-
-/** Numeric column families — an uncomputable formula in one is salvaged to `0`, elsewhere to blank. */
-const NUMERIC_TYPES: ReadonlySet<SheetColumn["type"]> = new Set(["number", "currency", "percent", "formula"]);
+import type { CellValue, SheetTab } from "./types.js";
 
 /** An A1 ref/range-endpoint token ("B2", "AA13") anywhere in a formula body. */
 const A1_REF = /([A-Za-z]+)(\d+)/g;
@@ -87,7 +84,7 @@ export function repairSheetFormulas(tab: SheetTab): SheetTab {
         if (wrapped !== undefined && !hasInvalidColumn(wrapped, width)) {
           setFormula(grid, overrides, r, c, a1, wrapped); // rescue: bare range → SUM(range), stays live
         } else {
-          literalize(grid, overrides, r, c, a1, salvage(tab.columns[c]));
+          clearCell(grid, overrides, r, c, a1);
         }
         changed = true;
       }
@@ -100,7 +97,7 @@ export function repairSheetFormulas(tab: SheetTab): SheetTab {
   for (let r = 0; r < grid.length; r += 1) {
     for (let c = 0; c < width; c += 1) {
       if (netEval.rows[r]?.[c]?.error === undefined) continue;
-      literalize(grid, overrides, r, c, `${columnLetter(c)}${r + 2}`, salvage(tab.columns[c]));
+      clearCell(grid, overrides, r, c, `${columnLetter(c)}${r + 2}`);
     }
   }
 
@@ -140,17 +137,10 @@ function setFormula(
   else grid[r]![c] = formula;
 }
 
-/** Drop the formula (both an override AND the inline cell) and replace it with a plain literal value. */
-function literalize(
-  grid: CellValue[][],
-  overrides: Map<string, string>,
-  r: number,
-  c: number,
-  a1: string,
-  literal: CellValue
-): void {
+/** Drop a formula that cannot be calculated (both an override AND the inline cell) and leave the cell empty. */
+function clearCell(grid: CellValue[][], overrides: Map<string, string>, r: number, c: number, a1: string): void {
   overrides.delete(a1);
-  grid[r]![c] = literal;
+  grid[r]![c] = null;
 }
 
 /** Assemble a tab for evaluation from the working grid + override map (drops an empty override map). */
@@ -253,9 +243,4 @@ function hasInvalidColumn(source: string, width: number): boolean {
     if (letterToColumn(m[1]!) >= width) return true;
   }
   return false;
-}
-
-/** The plain value a failed formula drops to: `0` for a numeric column, blank for text/date. */
-function salvage(column: SheetColumn | undefined): CellValue {
-  return NUMERIC_TYPES.has(column?.type ?? "text") ? 0 : null;
 }

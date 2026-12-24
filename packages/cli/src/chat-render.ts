@@ -15,6 +15,7 @@
  * blockquotes, horizontal rules), and fenced code blocks with lightweight syntax highlighting for
  * the common languages. This is intentionally a small, legible subset — not a CommonMark engine.
  */
+import { linkCheck, placeFinder, replaceEach } from "./forward-match.js";
 
 /** ANSI SGR codes used by the default theme. The `plain` theme maps all of these to "". */
 const SGR = {
@@ -61,6 +62,17 @@ function paint(on: boolean, code: string, text: string): string {
 // Order matters: code spans are extracted FIRST (and shielded) so their contents are not treated
 // as bold/italic/link markup; then links, then bold, then italic.
 
+const LINK = /\[([^\]]+)\]\(([^)\s]+)\)/g;
+const BOLD = /(\*\*|__)(?=\S)(.+?)(?<=\S)\1/g;
+
+/** Whether the bold marker at a place has a closing one on its line. */
+function boldCheck(text: string): (start: number) => boolean {
+  const stars = placeFinder(text, /(?<=\S)\*\*/g);
+  const underscores = placeFinder(text, /(?<=\S)__/g);
+  const lineEnd = placeFinder(text, /[\n\r\u2028\u2029]/g);
+  return (start) => (text[start] === "*" ? stars : underscores)(start + 3) < lineEnd(start + 2);
+}
+
 /** Render inline markdown within a single line of text (no block constructs). */
 export function renderInline(text: string, color: boolean): string {
   // 1. Shield inline code spans `like this` with a placeholder, render them last.
@@ -72,14 +84,19 @@ export function renderInline(text: string, color: boolean): string {
   });
 
   // 2. Links: [label](url) → "label (url)" with the label emphasized + url dimmed.
-  shielded = shielded.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label: string, url: string) => {
-    return `${paint(color, SGR.underline, label)} ${paint(color, SGR.gray, `(${url})`)}`;
-  });
+  if (shielded.includes("](")) {
+    const linkAt = (line: string) => linkCheck(line, /[)\s]/g);
+    shielded = replaceEach(shielded, LINK, /\[/g, linkAt, (_m, label, url) => {
+      return `${paint(color, SGR.underline, label)} ${paint(color, SGR.gray, `(${url})`)}`;
+    });
+  }
 
   // 3. Bold: **x** or __x__.
-  shielded = shielded.replace(/(\*\*|__)(?=\S)(.+?)(?<=\S)\1/g, (_m, _d, inner: string) =>
-    paint(color, SGR.bold, inner)
-  );
+  if (shielded.includes("**") || shielded.includes("__")) {
+    shielded = replaceEach(shielded, BOLD, /\*\*|__/g, boldCheck, (_m, _d, inner) =>
+      paint(color, SGR.bold, inner)
+    );
+  }
 
   // 4. Italic: *x* or _x_ (single marker; avoid matching the bold we already consumed).
   shielded = shielded.replace(/(^|[^*])\*(?=\S)([^*]+?)(?<=\S)\*(?!\*)/g, (_m, pre: string, inner: string) =>

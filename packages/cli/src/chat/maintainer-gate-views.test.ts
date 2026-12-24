@@ -541,8 +541,8 @@ const PINNED_JSON: Readonly<Record<"unset" | "1", Readonly<Record<string, string
     "/commands --json quickstart": "6d6a7655e39b26e197d84e13017150f56f164b396b8c80e538e50aa4fc4cd134 2686",
     "/commands --all --json commandCenter": "3099fb338c7111f38c09ad01433b8fa512b15ddb4d0bd6c02d28153e4d00a441 2899",
     "/commands --all --json quickstart": "6d6a7655e39b26e197d84e13017150f56f164b396b8c80e538e50aa4fc4cd134 2686",
-    "/help --json home": "0fe659f9019a035d26497a81cc3868859273e52f52fc6a281d6da651b1d19032 18233",
-    "/help release --json home": "0fe659f9019a035d26497a81cc3868859273e52f52fc6a281d6da651b1d19032 18233",
+    "/help --json home": "8dedf7351dee6dcb3d85f173322d4f9232af221498985c148a0adf2b654fc73c 18245",
+    "/help release --json home": "8dedf7351dee6dcb3d85f173322d4f9232af221498985c148a0adf2b654fc73c 18245",
     "/home --json priority": "d6a616756ce1be84854b9419498d4902b4027c4085294a271bccc4dc873af55a 4050",
     "/quickstart --json": "53cd3e42da62f3f8840d0e7d89ead4cfffa31a0dfbc837521bf6a5c98205939e 5395",
     "/help guide --json": "97ac0662feef373acec68f44b4a20f032e3613acc76e052d5faa2a17a0cdf0b7 27463"
@@ -552,8 +552,8 @@ const PINNED_JSON: Readonly<Record<"unset" | "1", Readonly<Record<string, string
     "/commands --json quickstart": "74edc9f401ff0d833b1d7ed6661bef21bc80d0604a651d9b6f110c5b34a95d1c 2996",
     "/commands --all --json commandCenter": "3099fb338c7111f38c09ad01433b8fa512b15ddb4d0bd6c02d28153e4d00a441 2899",
     "/commands --all --json quickstart": "74edc9f401ff0d833b1d7ed6661bef21bc80d0604a651d9b6f110c5b34a95d1c 2996",
-    "/help --json home": "0fe659f9019a035d26497a81cc3868859273e52f52fc6a281d6da651b1d19032 18233",
-    "/help release --json home": "0fe659f9019a035d26497a81cc3868859273e52f52fc6a281d6da651b1d19032 18233",
+    "/help --json home": "8dedf7351dee6dcb3d85f173322d4f9232af221498985c148a0adf2b654fc73c 18245",
+    "/help release --json home": "8dedf7351dee6dcb3d85f173322d4f9232af221498985c148a0adf2b654fc73c 18245",
     "/home --json priority": "d6a616756ce1be84854b9419498d4902b4027c4085294a271bccc4dc873af55a 4050",
     "/quickstart --json": "53cd3e42da62f3f8840d0e7d89ead4cfffa31a0dfbc837521bf6a5c98205939e 5395",
     "/help guide --json": "97ac0662feef373acec68f44b4a20f032e3613acc76e052d5faa2a17a0cdf0b7 27463"

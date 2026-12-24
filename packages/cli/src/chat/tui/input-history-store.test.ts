@@ -12,6 +12,10 @@ import {
   tuiInputHistoryFilePath,
 } from "./input-history-store.js";
 
+const KEY = ["sk-fake", "745ddb889cd777e9"].join("-");
+const BASIC = Buffer.from("mia:sunny").toString("base64");
+const RANDOM = ["q7Xk2Lw9", "Zt4Rv8Nm", "3Pd6Hs1B", "c5Yf0GjA"].join("");
+
 describe("tuiInputHistoryFilePath (W1-13)", () => {
   it("lives in the Omega home dir and honors OMEGA_HOME", () => {
     expect(tuiInputHistoryFilePath({ OMEGA_HOME: "/tmp/omega-hist-home" } as NodeJS.ProcessEnv)).toBe(
@@ -66,6 +70,63 @@ describe("fileTuiInputHistoryStore", () => {
     expect(store.persistent).toBe(true);
   });
 
+  it("masks secret-shaped input and removes one selected entry across store instances", () => {
+    const store = fileTuiInputHistoryStore(file());
+    store.append("keep this");
+    store.append("password=hunter22");
+    store.append("keep that");
+    expect(store.load()).toEqual(["keep this", "password=[key left out]", "keep that"]);
+    expect(store.removeAt(1)).toBe(true);
+    expect(fileTuiInputHistoryStore(file()).load()).toEqual(["keep this", "keep that"]);
+  });
+
+  it("removes the selected prompt by text when the session list and the file no longer line up", () => {
+    const store = fileTuiInputHistoryStore(file(), 3);
+    const session: string[] = [];
+    const submit = (line: string): void => {
+      session.push(line);
+      store.append(line);
+    };
+    submit("x".repeat(INPUT_HISTORY_MAX_ENTRY_BYTES + 1)); // kept in the session, never in the file
+    for (const line of ["one", "two", "three", "four"]) submit(line); // the file keeps the newest 3
+    submit("my password is hunter2");
+    submit("ok");
+    const selected = session.indexOf("my password is hunter2");
+    expect(store.removeLast(session[selected]!)).toBe(true);
+    const saved = fileTuiInputHistoryStore(file()).load();
+    expect(saved).toContain("ok");
+    expect(saved.some((line) => line.includes("hunter2"))).toBe(false);
+    expect(store.removeLast("never stored")).toBe(false);
+  });
+
+  it("clears atomically and a different store does not write its stale snapshot back", () => {
+    const first = fileTuiInputHistoryStore(file());
+    first.append("old secret");
+    const second = fileTuiInputHistoryStore(file());
+    expect(second.load()).toEqual(["old secret"]);
+    expect(first.clear()).toBe(true);
+    second.append("new prompt");
+    expect(fileTuiInputHistoryStore(file()).load()).toEqual(["new prompt"]);
+  });
+
+  it("supports off, count, and age retention settings", () => {
+    const off = fileTuiInputHistoryStore(file(), 5, INPUT_HISTORY_MAX_ENTRY_BYTES, INPUT_HISTORY_MAX_FILE_BYTES, { retention: { mode: "off" } });
+    off.append("not saved");
+    expect(off.load()).toEqual([]);
+
+    const count = fileTuiInputHistoryStore(path.join(dir, "count.jsonl"), 5, INPUT_HISTORY_MAX_ENTRY_BYTES, INPUT_HISTORY_MAX_FILE_BYTES, { retention: { mode: "count", value: 2 } });
+    count.append("one"); count.append("two"); count.append("three");
+    expect(count.load()).toEqual(["two", "three"]);
+
+    let now = Date.parse("2026-07-04T00:00:00Z");
+    const days = fileTuiInputHistoryStore(path.join(dir, "days.jsonl"), 5, INPUT_HISTORY_MAX_ENTRY_BYTES, INPUT_HISTORY_MAX_FILE_BYTES, {
+      retention: { mode: "days", value: 1 }, now: () => now
+    });
+    days.append("recent");
+    now += 2 * 24 * 60 * 60 * 1000;
+    expect(days.load()).toEqual([]);
+  });
+
   it("skips consecutive duplicates — including against the previous session's newest entry", () => {
     const first = fileTuiInputHistoryStore(file());
     first.append("same");
@@ -74,6 +135,49 @@ describe("fileTuiInputHistoryStore", () => {
     second.append("same");
     second.append("other");
     expect(fileTuiInputHistoryStore(file()).load()).toEqual(["same", "other"]);
+  });
+
+  it("leaves out a word with the shape of a key, and keeps all others", () => {
+    const store = fileTuiInputHistoryStore(file());
+    const image = `! docker pull nginx@sha256:${"0f8fad5bd9cb469f".repeat(4)}`;
+    for (const line of [`! echo ${KEY} done`, KEY, image, "npm install hf-transformers"]) store.append(line);
+    expect(readFileSync(file(), "utf8")).not.toContain(KEY.slice(8));
+    expect(fileTuiInputHistoryStore(file()).load()).toEqual(["! echo [key left out] done", image, "npm install hf-transformers"]);
+  });
+
+  it.each([
+    ["PASSWORD=sunny-day,later ./run", "PASSWORD=[key left out] ./run"],
+    [`! curl -H "Authorization: Basic ${BASIC}" https://example.com`, '! curl -H "Authorization: Basic [key left out]" https://example.com'],
+    ["! git clone https://mia:sunny@example.com/a.git", "! git clone https://[key left out]@example.com/a.git"],
+    ["open https://example.com/a?key=sunny&page=2", "open https://example.com/a?key=[key left out]&page=2"],
+    [`! aws configure set aws_secret_access_key ${RANDOM}`, "! aws configure set aws_secret_access_key [key left out]"],
+    [`use -----BEGIN PRIVATE KEY-----\n${RANDOM}\n-----END PRIVATE KEY----- here`, "use [key left out] here"]
+  ])("masks what the shared detector masks: %s", (line, saved) => {
+    const store = fileTuiInputHistoryStore(file());
+    store.append(line);
+    // The second load reads what the first one may have written again.
+    for (let time = 0; time < 2; time += 1) expect(fileTuiInputHistoryStore(file()).load()).toEqual([saved]);
+  });
+
+  it("masks an entry that is in the file already, and keeps the words of a message", () => {
+    writeFileSync(file(), [`my key ${KEY} is new`, "password=[redacted] ./run", "why does it say [redacted] here"].map((text) => `${JSON.stringify({ text })}\n`).join(""));
+    const saved = ["my key [key left out] is new", "password=[key left out] ./run", "why does it say [redacted] here"];
+    for (let time = 0; time < 2; time += 1) expect(fileTuiInputHistoryStore(file()).load()).toEqual(saved);
+    expect(readFileSync(file(), "utf8")).not.toContain(KEY.slice(8));
+  });
+
+  it("finds a deleted prompt that was masked in another store", () => {
+    const store = fileTuiInputHistoryStore(file());
+    store.append(`my key ${KEY} is new`);
+    store.append("keep");
+    expect(store.remove(["my key [redacted] is new"])).toBe(1);
+    expect(store.load()).toEqual(["keep"]);
+  });
+
+  it("keeps every line as typed when masking is off", () => {
+    const store = fileTuiInputHistoryStore(file(), undefined, undefined, undefined, { maskSecrets: false });
+    store.append(`! echo ${KEY}`);
+    expect(store.load()).toEqual([`! echo ${KEY}`]);
   });
 
   it("skips empty lines", () => {
@@ -141,6 +245,49 @@ describe("fileTuiInputHistoryStore", () => {
     ]);
   });
 
+  it("removes deleted session prompts without touching unrelated history", () => {
+    const store = fileTuiInputHistoryStore(file());
+    store.append("keep");
+    store.append("private prompt");
+    store.append("keep too");
+    expect(store.remove(["private prompt"])).toBe(1);
+    expect(fileTuiInputHistoryStore(file()).load()).toEqual(["keep", "keep too"]);
+  });
+
+  it("removes what was typed in a session, and leaves an entry of two sessions to the other one", () => {
+    const store = fileTuiInputHistoryStore(file());
+    store.append("first", "chat-a");
+    store.append("again", "chat-a");
+    store.append("again", "chat-b");
+    store.append("other", "chat-b");
+    expect(fileTuiInputHistoryStore(file()).load()).toEqual(["first", "again", "other"]);
+    expect(store.remove(["first", "again", "other"], ["chat-a"])).toBe(1);
+    expect(fileTuiInputHistoryStore(file()).load()).toEqual(["again", "other"]);
+    expect(readFileSync(file(), "utf8")).not.toContain("chat-a");
+    expect(store.remove([], ["chat-b"])).toBe(2);
+    expect(fileTuiInputHistoryStore(file()).load()).toEqual([]);
+  });
+
+  it("names the session of a line typed again after a later entry was removed", () => {
+    const store = fileTuiInputHistoryStore(file());
+    store.append("repeat", "chat-a");
+    store.append("latest", "chat-b");
+    expect(store.removeAt(1)).toBe(true);
+    store.append("repeat", "chat-b");
+    expect(store.remove([], ["chat-a"])).toBe(0);
+    expect(fileTuiInputHistoryStore(file()).load()).toEqual(["repeat"]);
+    expect(store.remove([], ["chat-b"])).toBe(1);
+    expect(fileTuiInputHistoryStore(file()).load()).toEqual([]);
+  });
+
+  it("counts the entries that name no session, from the time a session began", () => {
+    writeFileSync(file(), [{ at: "2026-12-01T00:00:00Z", text: "old" }, { at: "2026-12-03T00:00:00Z", text: "new" }, { text: "undated" }, { at: "2026-12-03T00:00:00Z", text: "named", session: "chat-a" }].map((entry) => `${JSON.stringify(entry)}\n`).join(""));
+    const store = fileTuiInputHistoryStore(file());
+    expect(store.unattributedSince("2026-12-02T00:00:00Z", false)).toBe(1);
+    expect(store.unattributedSince("2026-12-02T00:00:00Z", true)).toBe(2);
+    expect(store.unattributedSince(undefined, true)).toBe(3);
+  });
+
   it("exports the byte bounds: 64 KiB per entry · 4 MiB per file", () => {
     expect(INPUT_HISTORY_MAX_ENTRY_BYTES).toBe(64 * 1024);
     expect(INPUT_HISTORY_MAX_FILE_BYTES).toBe(4 * 1024 * 1024);
@@ -168,5 +315,11 @@ describe("memoryTuiInputHistoryStore", () => {
     store.append(giant);
     store.append("also kept");
     expect(store.load()).toEqual(["kept", "also kept"]);
+  });
+
+  it("removes selected prompts from in-memory recall", () => {
+    const store = memoryTuiInputHistoryStore(["keep", "private", "keep too"]);
+    expect(store.remove(["private"])).toBe(1);
+    expect(store.load()).toEqual(["keep", "keep too"]);
   });
 });

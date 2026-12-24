@@ -689,7 +689,7 @@ describe("approval risk copy (WOW-2: never leak the internal factor id)", () => 
     );
     const frame = lastFrame() ?? "";
     expect(frame).toMatch(/this tool can change or destroy/);
-    expect(frame).toMatch(/state, so every call is asked/);
+    expect(frame).toMatch(/state, so it asks first/);
     expect(frame).not.toContain("destructive_tool");
   });
 

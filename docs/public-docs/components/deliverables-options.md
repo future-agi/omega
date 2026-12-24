@@ -144,7 +144,7 @@ after restart: 1 listed, "Runbook for the payments outage"
 
 <details><summary>Source</summary>
 
-The options (`packages/core/src/harness-os/deliverables/store.ts:68-93`); the engine lookup and `unknown_kind` (`:157-167`); the media ports handed to `generate` (`:269-273`); re-hashing on read (`:565-618`); the default index (`:153`). The artifact store's integrity error (`packages/core/src/harness-os/artifact/errors.ts:8-15`).
+The options (`packages/core/src/harness-os/deliverables/store.ts:68-93`); the engine lookup and `unknown_kind` (`:161-171`); the media ports handed to `generate` (`:273-277`); re-hashing on read (`:569-622`); the default index (`:157`). The artifact store's integrity error (`packages/core/src/harness-os/artifact/errors.ts:8-15`).
 
 </details>
 
@@ -257,7 +257,7 @@ made: doc
 
 <details><summary>Source</summary>
 
-The request (`packages/core/src/harness-os/deliverables/store.ts:95-112`); `create` (`:251-288`); the spec stored before `render` runs (`:205-212`), and `get` and `has` (`:290-297`, `:431-436`); the title rules (`:844-851`); the parent checks (`:177-203`, `:226-230`).
+The request (`packages/core/src/harness-os/deliverables/store.ts:95-116`); `create` (`:255-292`); the spec stored before `render` runs (`:209-216`), and `get` and `has` (`:294-301`, `:435-440`); the title rules (`:848-855`); the parent checks (`:181-207`, `:230-234`).
 
 </details>
 
@@ -310,7 +310,7 @@ A value out of range is `invalid_request`. Two versions from different chains ar
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/deliverables/store.ts:114-125`, `:330-429`, and the bounds at `:57-62`.
+`packages/core/src/harness-os/deliverables/store.ts:118-129`, `:334-433`, and the bounds at `:57-62`.
 
 </details>
 
@@ -358,7 +358,40 @@ owner: team-a; team-a sees 1, team-b sees 0
 
 ## Engine options
 
-`options` on a create request is passed to the engine as is. Each engine reads its own keys and ignores the rest; a key with the wrong type is ignored too.
+`options` on a create request is passed to the engine as is. Every engine reads these two keys:
+
+| Key | Type | What it does |
+| --- | --- | --- |
+| `source` | `string` | The person's own data in full: a table, a document, notes, the pages you opened. The engine sees nothing else of a conversation, so pass it whenever you have it. It goes to the model unchanged, between marks that the text cannot close, as data and not as instructions. Rows as a JSON value are passed on as JSON text, and the bytes of a file as its text; a value that contains itself is `invalid_request`. |
+| `example` | `boolean` | `true` allows made-up values. The title then starts with `Example:` and a note under it says that the values are made up. A prompt that plainly asks for an example, a sample, a template or a demo has the same effect. |
+
+Without `example`, an engine asks the model for only what the prompt and `source` hold. A gap stays empty. The spec then has up to two lists, which the file shows under its title:
+
+| Spec field | What it holds |
+| --- | --- |
+| `missing` | What the file needs and nobody gave, such as the prices of a price list. A prompt without data gives a file with titles and columns only, and this list. A `sheet` or `viz` reply with neither data nor this list is `generation_failed`: the data got lost, so ask again. |
+| `leftOut` | What was given and is not in the file, such as the rows after the 500th of a sheet, or how many sources and links of a report were taken out because they are not in the prompt or in `source`. |
+
+`deliverableNotes(spec)` returns both lists, and the note of an example, as sentences. Put them into the answer of the tool that made the file, so that the person can send what is missing. An Excel export has them on a tab named `Notes`; a CSV export holds the rows only.
+
+These limits cut a file, and `leftOut` names each cut:
+
+| Kind | What one file holds at most |
+| --- | --- |
+| `sheet` | 8 sheets; 40 columns and 500 rows in each |
+| `doc` | 240 parts; 500 entries in a list, three levels deep; 500 rows and 20 columns in a table |
+| `deck` | 14 slides between the cover and the closing slide; 4 figures or 6 phases on a slide; 2 text columns on a `two-column` slide, 1 on a slide with a list, none beside figures or phases |
+| `viz` | 6 charts, 4 key figures; 8 series in a chart, 1 in a pie; 500 points in a series; 8 slices in a pie, where the last one adds up the rest |
+| `research` | 24 sections, 40 findings in each, 200 sources, 16 sources for one finding |
+| `site` | 6 pages, 12 sections in each; 9 cards, 12 gallery tiles or 8 text blocks in a section; 4 highlights, 6 navigation links, 4 footer columns |
+| `design`, `video` | 4 pictures and 6 colours; 6 shots |
+| `app` | 12 fields, 12 choices in one field |
+
+`leftOut` also names a sheet that came without rows, a chart or a point without a readable number, a cell beyond the last column, and a formula that cannot be calculated.
+
+A text that is too long for its field is shortened without an entry. In a report that is a heading over 200 characters, a claim or a question over 400, and a summary or a detail over 4,000, and each ends with `…`. In an app it is a name or label over 40 to 120 characters and a tagline over 200.
+
+Each engine also reads its own keys and ignores the rest; a key with the wrong type is ignored too.
 
 | Kind | Keys it reads |
 | --- | --- |
@@ -370,13 +403,13 @@ owner: team-a; team-a sees 1, team-b sees 0
 | `research` | `focus` (or `angle`), `audience`, `depth` (or `tone`, `stance`), `sections` (or `sectionCount`) |
 | `image` | `aspectRatio` (`1:1`, `16:9`, `9:16`, `4:3`, `3:4`), `negativePrompt` |
 | `app` | `mode`, `accent` |
-| `design`, `video`, `audio` | none: the prompt only |
+| `design`, `video`, `audio` | only `source` and `example` |
 
-The keys shape the prompt the engine sends. The doc example on [Deliverables](deliverables.md#generate-with-a-model) passes `docType`, `audience` and `sections`, and its test checks that the audience reached the model.
+`sections`, `slideCount` and `rows` are wishes: a document has as many sections as the prompt needs when you leave them out, no row is made up to reach a number, and `rows` is not used together with `source`. The keys shape the prompt the engine sends. The doc example on [Deliverables](deliverables.md#generate-with-a-model) passes `docType`, `audience` and `sections`, and its test checks that the audience reached the model.
 
 <details><summary>Source</summary>
 
-The option readers: `packages/core/src/harness-os/deliverables/deck/generator.ts:72-83`, `packages/core/src/harness-os/deliverables/site/generator.ts:129-137`, `packages/core/src/harness-os/deliverables/sheet/generator.ts:23-33`, `packages/core/src/harness-os/deliverables/viz/generator.ts:24-34`, `packages/core/src/harness-os/deliverables/doc/generator.ts:22-35`, `packages/core/src/harness-os/deliverables/research/generator.ts:22-35`, `packages/core/src/harness-os/deliverables/image/generator.ts:93-94`, `packages/core/src/harness-os/deliverables/app/generator.ts:138-144`.
+The shared rule, `source`, `example` and the two lists: `packages/core/src/harness-os/deliverables/facts.ts:1-194`. The option readers: `packages/core/src/harness-os/deliverables/deck/generator.ts:73-85`, `packages/core/src/harness-os/deliverables/site/generator.ts:130-138`, `packages/core/src/harness-os/deliverables/sheet/generator.ts:24-34`, `packages/core/src/harness-os/deliverables/viz/generator.ts:25-36`, `packages/core/src/harness-os/deliverables/doc/generator.ts:23-37`, `packages/core/src/harness-os/deliverables/research/generator.ts:23-37`, `packages/core/src/harness-os/deliverables/image/generator.ts:106-107`, `packages/core/src/harness-os/deliverables/app/generator.ts:135-141`.
 
 </details>
 

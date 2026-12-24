@@ -12,7 +12,7 @@ function partialScanner(emit: PartialSink): (chunk: string) => void {
   let quoted = false, escaped = false, stopped = false;
   const stack: string[] = [];
   const publish = (end: number, closed = false) => {
-    const prefix = text.slice(start, end).replace(/[ \t\r\n]+$/, "");
+    const prefix = text.slice(start, end).replace(/(?<![ \t\r\n])[ \t\r\n]+$/, "");
     if (prefix.length <= lastLength || (prefix.length === 1 && !closed)) return;
     let value: unknown;
     try { value = JSON.parse(prefix + (text[start] === "{" ? "}" : "]")); }
@@ -56,8 +56,8 @@ function partialScanner(emit: PartialSink): (chunk: string) => void {
         if (stack.length === 1) publish(cursor + 1);
         continue;
       }
-      // Delimiters, not chunk ends, terminate numbers and literals (1 may become 12e+2).
-      if (stack.length === 1 && (char === "," || /[ \t\r\n]/.test(char))) publish(cursor);
+      // Delimiters, not chunk ends, terminate numbers and literals (1 may become 12e+2); only the first of several spaces does.
+      if (stack.length === 1 && (char === "," || (/[ \t\r\n]/.test(char) && !/[ \t\r\n]/.test(text[cursor - 1]!)))) publish(cursor);
     }
   };
 }

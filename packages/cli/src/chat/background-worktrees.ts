@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
 import { constants, existsSync, readdirSync, realpathSync, rmSync } from "node:fs";
-import { copyFile, lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { appendFile, copyFile, lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execGit } from "./git-exec.js";
 import { resolveGitStartPoint } from "./chat-worktree.js";
 import { boundIdentifier, createIdentifierSuffix } from "../identifiers.js"; import { CHANGED_NAMES_OPTIONS, chatDiffPathspecs } from "./diff-exclusions.js"; import { ownField } from "../own-fields.js"; import { recordedDiffParts } from "./background-worktree-base.js"; import type { ChatBackgroundMergeReceipt } from "./background-tasks.js";
 import { containedWorkspaceDir } from "./contained-workspace-dir.js";
+import { isBackgroundWorktreePath, isStrictlyInside, LEAVING_CHECKOUT, MADE_CHECKOUTS, worktreeBucket } from "./worktree-sweep.js";
 import { formatWorktreeSetupFailure, setupCreatedWorktree } from "./worktree-setup.js";
 
 /**
@@ -66,6 +67,10 @@ export async function exportBackgroundWorktreePatch(input: {
   readonly worktree: Pick<ChatBackgroundWorktree, "path">;
   /** The patch taken of this checkout before. It is returned again, and stays the one that is named, while it still holds everything. */
   readonly previous?: ChatBackgroundRecoveryPatch;
+  /** Shared with {@link reasonToKeepWorktree} when that asks about the checkout at the same time. */
+  readonly readings?: Map<string, Promise<unknown>>;
+  /** Asked just before the patch is written. False: the exit has said what stays, and would leave a patch that nobody names. */
+  readonly wanted?: () => boolean;
 }): Promise<ChatBackgroundRecoveryPatch | undefined> {
   const { worktree: { path: checkout }, previous } = input;
   // A path read back from a session record may name any folder: no git runs in one this module did not make.
@@ -80,9 +85,10 @@ export async function exportBackgroundWorktreePatch(input: {
   };
   if (unfinishedPatches.add(end).size === 1) process.on("exit", endUnfinishedPatches);
   try {
+    const { readings = new Map<string, Promise<unknown>>() } = input;
     const git = (args: readonly string[], env: Readonly<Record<string, string>> = {}) => execGit(
-      ["-C", checkout, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args],
-      { cwd: checkout, timeoutMs: GIT_DIFF_TIMEOUT_MS, maxBufferBytes: GIT_DIFF_MAX_BUFFER_BYTES, env, signal: ended.signal }
+      ["-C", checkout, ...args],
+      { cwd: checkout, timeoutMs: GIT_DIFF_TIMEOUT_MS, maxBufferBytes: GIT_DIFF_MAX_BUFFER_BYTES, env, signal: ended.signal, readings }
     );
     const [above, base = "", ...places] = (await git(["rev-parse", "--show-prefix", "HEAD^{tree}", "--git-path", "index", "--git-path", "objects"])).split("\n");
     if (above !== "") return undefined; // git answers for a folder above
@@ -102,12 +108,19 @@ export async function exportBackgroundWorktreePatch(input: {
     await copyFile(index, mine.GIT_INDEX_FILE);
     const writtenAt = Math.floor((await stat(index)).mtimeMs / 1000);
     await utimes(mine.GIT_INDEX_FILE, writtenAt, writtenAt); // by this time git knows which files it has to read again
-    await git(["add", "--all"], mine);
+    const clean = { ...store, GIT_INDEX_FILE: path.join(scratch, "clean") };
+    // At the same time where it can be, here and below: a chat that ends has a second for all of this, and git starts slowly on Windows.
+    await Promise.all([git(["add", "--all"], mine), git(["read-tree", base], clean)]);
     const held = (await git(["write-tree"], mine)).trim();
     if (held === base) {
       return previous ?? { path: path.join(path.resolve(input.workspaceRoot), ".omega", "background-recovery"), createdAt: new Date().toISOString(), files: 0, bytes: 0 };
     }
-    const entries = (await git(["diff-tree", "-r", "-z", "--raw", base, held], store)).split("\0"); // `:<mode> <new mode> <id> <new id> <status>`, then the path
+    const draft = path.join(scratch, "patch");
+    const [raw, ignored] = await Promise.all([git(["diff-tree", "-r", "-z", "--raw", base, held], store), ignoredInWorktree(checkout, readings),
+      // Git writes the file itself: read as text here, a Latin-1 file would lose its bytes.
+      git(["diff-tree", "-p", "--binary", "--full-index", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "-U3",
+        "--src-prefix=a/", "--dst-prefix=b/", "--submodule=short", "--ignore-submodules=none", `--output=${draft}`, base, held], store)]);
+    const entries = raw.split("\0"); // `:<mode> <new mode> <id> <new id> <status>`, then the path
     const changed = entries.filter((_, at) => at % 2 === 1);
     if (process.platform === "win32") {
       // There git gives a link back as a text file, and takes a junction for a folder with files of its own.
@@ -119,47 +132,59 @@ export async function exportBackgroundWorktreePatch(input: {
         if (mode !== "000000" && await realpath(path.join(real, folder)) !== path.join(real, folder)) return undefined;
       }
     }
-    // A filter (Git LFS, nbstripout) stores something else than the file has.
-    const filters = (await git(["check-attr", "-z", "filter", "--", ...changed])).split("\0").filter((_, at) => at % 3 === 2);
-    if (filters.some((filter) => filter !== "unspecified" && filter !== "unset")) return undefined;
-
-    // Git writes the file itself: read as text here, a Latin-1 file would lose its bytes.
-    const draft = path.join(scratch, "patch");
-    await git(["diff-tree", "-p", "--binary", "--full-index", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "-U3",
-      "--src-prefix=a/", "--dst-prefix=b/", "--submodule=short", "--ignore-submodules=none", `--output=${draft}`, base, held], store);
     if ((await stat(draft)).size > GIT_DIFF_MAX_BUFFER_BYTES) return undefined;
     const patch = await readFile(draft);
     if (/^[-+]Subproject commit /mu.test(patch.toString("latin1"))) return undefined; // not what is inside it
-    const ignored = await ignoredInWorktree(checkout);
     // git apply skips the lines before the first file.
     const content = Buffer.concat([Buffer.from(ignored === "" ? "" : `Ignored by git, so not in this patch: ${ignored}\n\n`), patch]);
     await writeFile(draft, content);
 
-    const clean = { ...store, GIT_INDEX_FILE: path.join(scratch, "clean") };
-    const applied = async (file: string): Promise<string> => {
-      await git(["read-tree", base], clean);
-      await git(["apply", "--cached", "--whitespace=nowarn", "--no-ignore-whitespace", file], clean);
-      return (await git(["write-tree"], clean)).trim();
+    const applied = async (file: string, own: string): Promise<string> => {
+      const copy = { ...store, GIT_INDEX_FILE: own };
+      await copyFile(clean.GIT_INDEX_FILE, own);
+      await git(["apply", "--cached", "--whitespace=nowarn", "--no-ignore-whitespace", file], copy);
+      return (await git(["write-tree"], copy)).trim();
     };
-    if (await applied(draft) !== held) return undefined;
-
     // The patch holds the lane's file contents: a repository that commits either folder as a link elsewhere gets
     // no patch, and the caller keeps the checkout.
     const recoveryDir = containedWorkspaceDir(input.workspaceRoot, [".omega", "background-recovery"]);
     if (recoveryDir === undefined) {
       return undefined;
     }
-    if (previous !== undefined && path.dirname(previous.path) === recoveryDir && existsSync(previous.path)) {
-      if ((await readFile(previous.path)).equals(content)) return previous;
-      const before = await applied(previous.path);
+    const older = previous !== undefined && path.dirname(previous.path) === recoveryDir && existsSync(previous.path) ? previous : undefined;
+    const same = older !== undefined && (await readFile(older.path)).equals(content);
+    const [attributes, now, before] = await Promise.all([
+      git(["check-attr", "-z", "filter", "--", ...changed]),
+      applied(draft, path.join(scratch, "now")),
+      older === undefined || same ? undefined : applied(older.path, path.join(scratch, "before"))
+    ]);
+    // A filter (Git LFS, nbstripout) stores something else than the file has.
+    const filters = attributes.split("\0").filter((_, at) => at % 3 === 2);
+    if (filters.some((filter) => filter !== "unspecified" && filter !== "unset")) return undefined;
+    if (now !== held) return undefined;
+    if (same) return older;
+    if (before !== undefined) {
       const since = (await git(["diff-tree", "-r", "-z", "--name-status", before, held], store)).split("\0").filter((_, at) => at % 2 === 0).join("");
       // Files are gone since that patch, such as to a cleaner of old temporary files: it stays the one to take.
-      if (/^D*$/u.test(since)) return previous;
+      if (/^D*$/u.test(since)) return older;
       if (since.includes("D")) return undefined; // neither patch holds everything
     }
-    const filename = `${sanitizeRefPart(input.taskId)}-${createIdentifierSuffix()}-${hashPath(checkout).slice(0, 8)}.patch`;
-    const patchPath = path.join(recoveryDir, filename);
-    await writeFile(patchPath, content, { mode: 0o600, flag: constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW });
+    // The name follows from the content: two that save the same at the same time write one patch.
+    const name = createHash("sha256").update(content).digest("hex").slice(0, 16);
+    const patchPath = path.join(recoveryDir, `${sanitizeRefPart(input.taskId)}-${name}-${hashPath(checkout).slice(0, 8)}.patch`);
+    const isThere = async (): Promise<boolean> => existsSync(patchPath) && (await readFile(patchPath)).equals(content);
+    if (!(await isThere())) {
+      if (input.wanted?.() === false) return undefined;
+      const unfinished = `${patchPath}.${createIdentifierSuffix()}`;
+      try {
+        await writeFile(unfinished, content, { mode: 0o600, flag: constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW });
+        await rename(unfinished, patchPath);
+      } catch (error) {
+        if (!(await isThere())) throw error;
+      } finally {
+        await rm(unfinished, { force: true });
+      }
+    }
     return {
       path: patchPath,
       createdAt: new Date().toISOString(),
@@ -171,7 +196,8 @@ export async function exportBackgroundWorktreePatch(input: {
   } finally {
     unfinishedPatches.delete(end);
     if (unfinishedPatches.size === 0) process.off("exit", endUnfinishedPatches);
-    if (scratch !== undefined) await rm(scratch, { recursive: true, force: true }).catch(() => undefined);
+    ended.abort(); // a call that still runs would write into the folder
+    if (scratch !== undefined) await rm(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 }).catch(() => undefined);
   }
 }
 
@@ -225,6 +251,8 @@ export async function prepareBackgroundWorktree(input: {
   }
   try {
     await mkdir(path.dirname(root), { recursive: true });
+    // Without this line the checkout works as well: only no command to remove it with others is printed.
+    await appendFile(path.join(path.dirname(root), MADE_CHECKOUTS), `${path.basename(root)}\n`).catch(() => undefined);
     await execGit(["-C", topLevel, "worktree", "add", "-b", branch, root, startPoint], {
       cwd: topLevel,
       timeoutMs: input.timeoutMs ?? GIT_WORKTREE_ADD_TIMEOUT_MS
@@ -279,9 +307,9 @@ export function backgroundWorktreeSessionDirName(sessionId: string): string {
 }
 
 /**
- * Removes a background worktree checkout + its `omega/chat/*` branch. Best-effort and fail-soft:
- * `git worktree remove --force` first (unregisters it), then a plain `rm -rf` fallback so a broken
- * registration can't strand 136MB on disk, then `git worktree prune` to drop stale metadata.
+ * Removes a background worktree checkout + its `omega/chat/*` branch, whole or not at all: the folder
+ * gets a name that marks it as leaving in one step, `git worktree prune` drops its registration, and
+ * then its files go. False when the folder cannot be renamed; it is then as it was.
  * Every checkout this module creates MUST eventually pass through here (merge, cancel, or the
  * age sweep below) — the missing removal path is exactly what filled a 926GB disk with leaked
  * checkouts before this existed.
@@ -289,6 +317,8 @@ export function backgroundWorktreeSessionDirName(sessionId: string): string {
 export async function removeBackgroundWorktree(input: {
   readonly workspaceRoot: string;
   readonly worktree: Pick<ChatBackgroundWorktree, "path" | "branch" | "baseRef" | "baseCommit">;
+  /** Asked right before the folder goes: true leaves all as it is. */
+  readonly keep?: () => boolean;
 }): Promise<boolean> {
   const topLevel = await gitOutput(input.workspaceRoot, ["rev-parse", "--show-toplevel"]);
   if (topLevel === undefined) {
@@ -299,31 +329,26 @@ export async function removeBackgroundWorktree(input: {
   if (!(await isInsideBucket(path.join(worktreeBucket(), hashPath(topLevel)), input.worktree.path))) {
     return false;
   }
-  let removed = false;
-  try {
-    await execGit(["-C", topLevel, "worktree", "remove", "--force", input.worktree.path], {
-      cwd: topLevel,
-      timeoutMs: GIT_WORKTREE_REMOVE_TIMEOUT_MS
-    });
-    removed = true;
-  } catch {
-    // Unregistered or half-deleted → fall through to the filesystem removal.
-  }
+  if (input.keep?.() === true) return false;
+  const leaving = `${path.resolve(input.worktree.path)}${LEAVING_CHECKOUT}`;
+  const readings = new Map<string, Promise<unknown>>();
+  const git = (args: readonly string[]) => gitOutput(topLevel, args, GIT_METADATA_TIMEOUT_MS, [], true, undefined, readings);
   if (existsSync(input.worktree.path)) {
     try {
-      await rm(input.worktree.path, { recursive: true, force: true });
-      removed = true;
+      await rename(input.worktree.path, leaving);
     } catch {
-      // Still in use (e.g. a live process cwd) — the sweep gets another chance later.
+      return false; // open in another program (Windows): it stays as it is, and the sweep gets another chance later
     }
   }
+  await git(["worktree", "prune"]);
   if (input.worktree.branch.startsWith("omega/chat/")) {
     // A lane can commit its work, and then only its branch holds it.
-    const committed = await gitOutput(topLevel, ["rev-list", "--count", "--end-of-options", `${input.worktree.baseCommit ?? input.worktree.baseRef}..${input.worktree.branch}`]);
-    if (committed === "0") await gitOutput(topLevel, ["branch", "-D", input.worktree.branch]);
+    const committed = await git(["rev-list", "--count", "--end-of-options", `${input.worktree.baseCommit ?? input.worktree.baseRef}..${input.worktree.branch}`]);
+    if (committed === "0") await git(["branch", "-D", input.worktree.branch]);
   }
-  await gitOutput(topLevel, ["worktree", "prune"]);
-  return removed;
+  // Last, because it takes the longest: when the process ends before this does, the next start finishes it.
+  await rm(leaving, { recursive: true, force: true }).catch(() => undefined);
+  return true;
 }
 
 /**
@@ -380,9 +405,9 @@ export async function sweepStaleBackgroundWorktrees(input: {
 }
 
 /** Names what git ignores in a checkout: no patch and no branch holds it, and it goes with the checkout. */
-export async function ignoredInWorktree(checkout: string): Promise<string> {
+export async function ignoredInWorktree(checkout: string, readings?: Map<string, Promise<unknown>>): Promise<string> {
   if (!isBackgroundWorktreePath(checkout)) return "";
-  const status = await gitOutput(checkout, ["status", "--porcelain", "--ignored", "--untracked-files=normal"], GIT_DIFF_TIMEOUT_MS) ?? "";
+  const status = await gitOutput(checkout, ["status", "--porcelain", "--ignored", "--untracked-files=normal"], GIT_DIFF_TIMEOUT_MS, [], true, undefined, readings) ?? "";
   const names = status.split("\n").filter((line) => line.startsWith("!! ")).map((line) => line.slice(3));
   return [...names.slice(0, 5), ...(names.length > 5 ? [`and ${names.length - 5} more`] : [])].join(", ");
 }
@@ -395,13 +420,17 @@ export async function ignoredInWorktree(checkout: string): Promise<string> {
 export async function reasonToKeepWorktree(input: {
   readonly worktree: Pick<ChatBackgroundWorktree, "path"> & Partial<Pick<ChatBackgroundWorktree, "branch" | "baseRef" | "baseCommit">>;
   readonly uncommittedSaved?: boolean;
+  /** The lane's own branch is there when the checkout is gone, so its commits count as saved. */
+  readonly branchStays?: boolean;
   /** Ends each git call after this time: an exit does not wait for git. */
   readonly withinMs?: number;
+  readonly readings?: Map<string, Promise<unknown>>;
 }): Promise<string | undefined> {
   const { path: checkout, branch } = input.worktree;
   const baseRef = input.worktree.baseCommit ?? input.worktree.baseRef;
   if (!isBackgroundWorktreePath(checkout)) return undefined; // not made here: no git runs in it, and its removal is refused
-  const read = (args: readonly string[], timeoutMs = GIT_METADATA_TIMEOUT_MS) => gitOutput(checkout, args, Math.min(timeoutMs, input.withinMs ?? timeoutMs));
+  const { readings = new Map<string, Promise<unknown>>() } = input;
+  const read = (args: readonly string[], timeoutMs = GIT_METADATA_TIMEOUT_MS) => gitOutput(checkout, args, Math.min(timeoutMs, input.withinMs ?? timeoutMs), [], true, undefined, readings);
   try {
     if ((await readdir(checkout)).length === 0) return undefined;
   } catch (error) {
@@ -420,13 +449,12 @@ export async function reasonToKeepWorktree(input: {
   // A rebase or merge that stopped can hold the uncommitted files itself (--autostash) while the status is clean.
   if (["rebase-merge", "rebase-apply", "MERGE_AUTOSTASH"].some((name) => existsSync(path.join(gitDir, name)))) return "a rebase or merge in it has not ended";
   const own = branch ?? current;
-  const unsaved = await read([
+  const [unsaved, files] = await Promise.all([read([
     "rev-list", "--ignore-missing", "--max-count=1", ...(visited === "" ? ["HEAD"] : visited.split("\n")), "--not",
     ...(baseRef === undefined || baseRef.startsWith("-") ? [] : [baseRef]),
-    ...(own?.startsWith("omega/chat/") === true ? [`--exclude=${own}`] : []), "--branches", "--tags", "--remotes"
-  ]);
+    ...(own?.startsWith("omega/chat/") === true && input.branchStays !== true ? [`--exclude=${own}`] : []), "--branches", "--tags", "--remotes"
+  ]), read(["ls-files", "-v", "-z"])]);
   if (unsaved !== "") return unsaved === undefined ? "git cannot say what it holds" : "it holds commits that are in no other branch";
-  const files = await read(["ls-files", "-v", "-z"]);
   if (files === undefined) return "git cannot say what it holds";
   // Files git was told not to look at (assume-unchanged, skip-worktree) never show in a status.
   return files.split("\0").some((file) => /^[a-zS] /u.test(file) && existsSync(path.join(checkout, file.slice(2))))
@@ -642,7 +670,8 @@ async function gitOutput(
   timeoutMs: number = GIT_METADATA_TIMEOUT_MS,
   allowedExitCodes: readonly number[] = [],
   trim = true,
-  env?: Readonly<Record<string, string>>
+  env?: Readonly<Record<string, string>>,
+  readings?: Map<string, Promise<unknown>>
 ): Promise<string | undefined> {
   try {
     const output = await execGit(["-C", cwd, ...args], {
@@ -650,7 +679,8 @@ async function gitOutput(
       timeoutMs,
       maxBufferBytes: GIT_DIFF_MAX_BUFFER_BYTES,
       ...(allowedExitCodes.length > 0 ? { allowedExitCodes } : {}),
-      ...(env !== undefined ? { env } : {})
+      ...(env !== undefined ? { env } : {}),
+      ...(readings !== undefined ? { readings } : {})
     });
     return trim ? output.trim() : output;
   } catch {
@@ -667,24 +697,6 @@ function sanitizeRefPart(value: string): string {
   // Keep a deterministic digest at the end. Truncating only the readable prefix made distinct
   // UUID-backed sessions share one checkout path (and branch) once their ids exceeded 48 chars.
   return boundIdentifier(readable, 48);
-}
-
-function worktreeBucket(): string {
-  return path.join(tmpdir(), "omega-chat-worktrees");
-}
-
-/**
- * Whether `candidate` could be a checkout this module made: an absolute path, spelled without `.` or
- * `..` segments, strictly inside the worktree area. A path read back from a session record can say
- * anything, so it must pass this before git runs in it or a removal reaches it.
- */
-function isBackgroundWorktreePath(candidate: string): boolean {
-  return path.isAbsolute(candidate) && path.resolve(candidate) === candidate && isStrictlyInside(worktreeBucket(), candidate);
-}
-
-function isStrictlyInside(parent: string, candidate: string): boolean {
-  const relative = path.relative(parent, candidate);
-  return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
 }
 
 /** `candidate` is strictly inside `bucket` as spelled and, when it exists, by real path too. */
@@ -706,7 +718,10 @@ function truncate(value: string, maxChars: number): string {
 
 function errorSummary(error: unknown): string {
   if (error instanceof Error) {
-    return error.message.slice(0, 160);
+    return error instanceof GitProgramRefusal ? error.tell() : error.message.slice(0, 160);
   }
   return String(error).slice(0, 160);
 }
+
+// Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
+import { GitProgramRefusal } from "./git-programs.js";

@@ -91,6 +91,8 @@ export interface ChatCommandIo {
   readonly sandboxShellMountNamespace?: () => SandboxMountNamespaceReport | undefined;
   /** Active reusable permission profile for this chat session, when selected. */
   readonly getPermissionProfile?: () => import("./permission-profiles.js").PermissionProfile | undefined;
+  /** The tool calls allowed with "session", shared with `/clear` and `/approve`. Absent: the gate keeps its own. */
+  readonly sessionToolApprovals?: import("./session-tool-approvals.js").SessionToolApprovals;
   /** Optional observer invoked on each tool approval decision for per-turn metrics. */
   readonly onToolApprovalDecision?: (event: { readonly toolName: string; readonly asked: boolean; readonly approved: boolean; readonly riskLevel?: string; readonly reason?: string }) => void;
   /** Optional observer invoked when an interactive approval prompt is shown (e.g. for line-mode notifications). */

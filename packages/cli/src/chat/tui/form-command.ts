@@ -194,7 +194,7 @@ function isRandomWord(word: string): boolean {
 
 /** The words that begin as a key does. That is all the first screen can see: it starts without @omega/core. */
 const maskKeyStarts = (text: string): string =>
-  regExpReplace(text, /\S{20,}/gu, (word) => (regExpTest(KEY_START, word) ? "" : word));
+  regExpReplace(text, /\S{20,}/gu, (word) => (regExpTest(KEY_START, word) ? "[redacted]" : word));
 let maskSecrets = maskKeyStarts;
 
 /** The App brings the rules of @omega/core for a secret in a text. All boxes use them from then on. */
@@ -262,41 +262,84 @@ export function isLoneKey(text: string): boolean {
 const BEGUN_KEY =
   /(?<!\S)(?:sk|pk|rk|whsec|ghp|gho|glpat|hf|gsk|xai|nvapi|csk|fw|tvly|r8|pplx)[-_](?=\S*\d|\S{9})\S*$/iu;
 const holdsKey = (text: string): boolean => !regExpTest(ID, text.trim()) && keysIn(text).length > 0;
-const DIGEST = /^sha(?:1|224|256|384|512)[:-][\da-f]{40,128}$/iu;
-/** What an address or a setting keeps when only the key in it is taken out. Nothing when all of it makes the key. */
+/** What the saved copy of a line has in the place of a key. A line with it is not complete, and never runs. */
+const GAP = "[key left out]";
+/** What the rules of {@link maskSecretsWith} write for a secret. */
+const REDACTED = /\[(?:redacted(?: private key)?|REDACTED:[\w.-]+)\]/gu;
+/** These words, when they are in the line already: one character each, which is in no text and makes no secret of them. */
+const STAND_INS = [
+  [GAP, "\uFDD0"],
+  ["[redacted]", "\uFDD1"],
+  ["[redacted private key]", "\uFDD2"],
+] as const;
+/** One of these, or the digest of a file or an image, also behind its name: `nginx@sha256:…`. */
+const NO_KEY =
+  /(?<![\da-z])sha(?:1|224|256|384|512)[:-][\da-f]{40,128}(?![\da-z])|[\uFDD0-\uFDD2]/giu;
+/** The rule for this header takes the quote after it as well: it stands apart while the rules run. */
+const HEADER_QUOTE = /(Authorization:\s*(?:Bearer|Basic)\s+[^\s"']+)(["'])(?=\s|$)/giu;
+const APART = "\u205F";
+const GAP_ONE = STAND_INS[0][1];
+const LONG_WORD = /\S{12,}/gu;
+/** An address or a setting keeps the rest when only a part of it is the key. */
 function aroundKey(word: string): string {
-  if (regExpTest(DIGEST, word)) return word;
+  if (!isRandomWord(word)) return word;
+  const other = regExpReplace(word, NO_KEY, "");
+  if (other !== word && !holdsKey(other)) return word;
   const rest = word
     .split(/([/?&=#:,;"'()<>[\]{}|]+)/u)
-    .filter((part) => !holdsKey(part))
+    .map((part) => (holdsKey(part) ? GAP : part))
     .join("");
-  return rest === word || holdsKey(rest) ? "" : rest;
+  return rest === word || holdsKey(regExpReplace(rest.replaceAll(GAP, ""), NO_KEY, ""))
+    ? GAP
+    : rest;
 }
+/** Nothing to recall is left when the key was all there was. */
+const orNothing = (text: string): string =>
+  text.includes(GAP) && text.replaceAll(GAP, "").trim() === "" ? "" : text;
 /**
- * `text` without what has the shape of a key: what a file on disk may hold of a draft. All other words stay, long ones
- * too: a path, a commit, an address.
+ * `text` with {@link GAP} for what has the shape of a key: what a file on disk may hold of a line. All other words stay,
+ * long ones too: a path, a commit, an address. The rules of {@link maskSecretsWith} see the whole text first, so nothing
+ * that they hide stays; what they do not see is looked for in the rest. Twice gives the same as once.
  */
 export function withoutKeys(text: string): string {
-  const rest = holdsKey(text) ? without(text, keysIn(text), aroundKey) : text;
-  return rest.replace(BEGUN_KEY, "");
+  let line = text;
+  for (const [words, one] of STAND_INS) line = line.replaceAll(words, one);
+  const apart = regExpReplace(line, HEADER_QUOTE, `$1${APART}$2`);
+  const masked = maskSecrets(apart);
+  if (masked !== apart)
+    line = regExpReplace(regExpReplace(masked, /\u205F(?=["'])/gu, ""), REDACTED, GAP_ONE);
+  if (!regExpTest(ID, line.trim())) line = regExpReplace(line, LONG_WORD, aroundKey);
+  for (const [words, one] of STAND_INS) line = line.replaceAll(one, words);
+  return orNothing(line);
 }
 
-/** `text` with `left` of each of these parts. When nothing is left, one of the two spaces around it goes too. */
-function without(
-  text: string,
-  parts: readonly Part[],
-  left: (part: string) => string = () => "",
-): string {
+/** The same for a draft that is still being typed: its last word can be the beginning of a key. */
+export const draftWithoutKeys = (text: string): string =>
+  orNothing(regExpReplace(withoutKeys(text), BEGUN_KEY, GAP));
+
+/** Two saved copies of one line say the same here: another store has its own words where a key was. */
+export const sameLine = (text: string): string => regExpReplace(text, REDACTED, GAP);
+
+/** Is this the saved copy of a line that had a key in it? */
+export const lacksKey = (line: string): boolean => line.includes(GAP);
+
+/** What the chat says instead of running such a line. */
+export const LACKS_KEY = `Not sent: this line had a key in it, which is not saved. Put the key where it says ${GAP}, or take that out.`;
+
+/** `line` without the {@link GAP} at its end when its command asks for just that in a field of its own. */
+export function askForKey(line: string): string {
+  if (!line.startsWith("/") || !line.endsWith(` ${GAP}`)) return line;
+  const command = line.slice(0, -GAP.length).trimEnd();
+  if (lacksKey(command) || /\s-|=/u.test(command)) return line;
+  return resolveTuiSlash(command).kind === "login" || asksOnlyForSecret(command) ? command : line;
+}
+
+/** `text` without these parts. One of the two spaces around each goes too. */
+function without(text: string, parts: readonly Part[]): string {
   let rest = "";
   let at = 0;
   for (const { start, end } of parts) {
     rest += text.slice(at, start);
-    const kept = left(text.slice(start, end));
-    if (kept !== "") {
-      rest += kept;
-      at = end;
-      continue;
-    }
     at = /\s/u.test(text.charAt(end)) && (rest === "" || /\s$/u.test(rest)) ? end + 1 : end;
   }
   return rest + text.slice(at);

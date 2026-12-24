@@ -333,6 +333,15 @@ describe("sheet formula repair", () => {
     expectNoErrorTokens(renderSheetHtml(n));
   });
 
+  it("leaves the cell of a formula that cannot be calculated empty: a zero would be a number that nobody gave", () => {
+    const tab = repairSheetFormulas({
+      name: "Loan",
+      columns: [{ header: "Name", type: "text" }, { header: "Rate", type: "currency" }],
+      rows: [["A", "=PMT(1,2,3)"], ["B", 0]]
+    });
+    expect(tab.rows).toEqual([["A", null], ["B", 0]]);
+  });
+
   it("leaves a fully-valid model untouched (no regression) and is idempotent", () => {
     const once = repairSheetFormulas(MODEL_TAB);
     // Genuine formulas survive verbatim.

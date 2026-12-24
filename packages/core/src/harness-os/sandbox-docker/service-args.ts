@@ -76,7 +76,7 @@ export function buildServiceRunArgs(policy: ResolvedContainerPolicy, params: Ser
     policy.cpus,
     "--pids-limit",
     String(policy.pidsLimit),
-    ...(policy.readOnlyRootfs ? ["--read-only", "--tmpfs", `/tmp:rw,size=${policy.tmpfsSize}`] : []),
+    ...(policy.readOnlyRootfs ? readOnlyRootfsArgs(policy) : []),
     ...(policy.capDropAll ? ["--cap-drop", "ALL"] : []),
     ...(policy.noNewPrivileges ? ["--security-opt", "no-new-privileges"] : []),
     ...(ownField(policy, "seccompProfile") !== undefined ? ["--security-opt", `seccomp=${ownField(policy, "seccompProfile")!}`] : []),
@@ -380,3 +380,5 @@ export function buildBrowserTakeoverNetworkCreateArgs(params: BrowserTakeoverNet
 export function buildBrowserCdpAcceptExecArgs(containerId: string): string[] {
   return ["exec", "-i", "-u", BROWSER_CDP_ACCEPT_USER, containerId, BROWSER_CDP_ACCEPT_EXECUTABLE];
 }
+
+import { readOnlyRootfsArgs } from "./build-folder.js";

@@ -109,12 +109,13 @@ describe("chatModelEffortProfile: the levels each model takes", () => {
     ).toMatchObject({ level: "high", fellBack: false });
   });
 
-  it("Claude's own default: medium on Fable 5.2, the 5.5 models, Opus 5.6 and Sonnet 5.6, high elsewhere", () => {
+  it("Claude's own default: medium on Opus 5.5 and 5.6, Sonnet 5.6 and Haiku 5.5, high elsewhere", () => {
     expect(chatModelEffortProfile({ model: "claude-opus-5-5" }).modelDefault).toBe("medium");
-    expect(chatModelEffortProfile({ model: "claude-sonnet-5-5" }).modelDefault).toBe("medium");
+    expect(chatModelEffortProfile({ model: "claude-haiku-5-5" }).modelDefault).toBe("medium");
     expect(chatModelEffortProfile({ model: "claude-opus-5-6" }).modelDefault).toBe("medium");
     expect(chatModelEffortProfile({ model: "claude-sonnet-5-6" }).modelDefault).toBe("medium");
-    expect(chatModelEffortProfile({ model: "claude-fable-5-2" }).modelDefault).toBe("medium");
+    expect(chatModelEffortProfile({ model: "claude-fable-5-2" }).modelDefault).toBe("high");
+    expect(chatModelEffortProfile({ model: "claude-sonnet-5-5" }).modelDefault).toBe("high");
     expect(chatModelEffortProfile({ model: "claude-opus-4-8" }).modelDefault).toBe("high");
   });
 

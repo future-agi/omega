@@ -19,7 +19,7 @@ import {
 } from "./provider-catalog.js";
 import type { ChatCommandIo } from "./types.js";
 import { checkLoadedModelPolicy, loadManagedSettings } from "./managed-settings.js";
-import { canonicalizeModelAlias } from "../connect/model-aliases.js";
+import { canonicalizeModelAlias, namesTheDefault, shortNameModels } from "../connect/model-aliases.js";
 import { vendorForBackend } from "../connect/vendor-metadata.js";
 import { modelIdTypedForBackend } from "../providers/typed-model-id.js";
 import { truncateText, writeOut } from "./utils.js";
@@ -49,7 +49,7 @@ export interface ChatModelReceipt {
     readonly authHint: string;
   };
   readonly current: {
-    /** The id the session runs (`claude-fable-5-1`). */
+    /** The id the session runs (`claude-fable-5-2`). */
     readonly model: string;
     /** The name typed for it when that name is another one (`fable` for `--model fable` or `/model fable`); else absent. */
     readonly requestedModel?: string;
@@ -119,7 +119,7 @@ export type ChatModelSwitchResult =
 
 /**
  * Where a session keeps the name typed for its model and the id it resolved to. A `/model <name>`
- * switch sets it; `/model` and `/status` read it to show `claude-fable-5-1 (from fable)`.
+ * switch sets it; `/model` and `/status` read it to show `claude-fable-5-2 (from fable)`.
  */
 export interface ChatRequestedModelSlot {
   readonly get: () => ChatRequestedModel | undefined;
@@ -217,7 +217,7 @@ export function createModelSlashCommands<Ctx>(
         }
         const managed = loadManagedSettings(input.io.env ?? process.env);
         const canonicalTarget = canonicalManagedModelTarget(parsed.target, input.getBackend());
-        const managedModelCheck = checkLoadedModelPolicy(managed, canonicalTarget.model, canonicalTarget.provider, undefined, parsed.target);
+        const managedModelCheck = checkNamedModel(managed, canonicalTarget, parsed.target);
         if (!managedModelCheck.allowed) {
           writeOut(input.io, formatModelReceipt(buildModelReceipt(input, "failed", {
             requestedModel: parsed.target,
@@ -228,7 +228,7 @@ export function createModelSlashCommands<Ctx>(
         const switched = await input.switchModel(modelIdTypedForBackend(input.getBackend(), parsed.target) ?? parsed.target);
         if (switched.ok) {
           input.autoModel?.set(false);
-          // `/model fable` switches to claude-fable-5-1: the name typed stays beside that id, as at launch.
+          // `/model fable` switches to claude-fable-5-2: the name typed stays beside that id, as at launch.
           input.requestedModel?.set(chatRequestedModel(parsed.target, switched.model));
         }
         writeOut(input.io, formatModelReceipt(buildModelReceipt(input, switched.ok ? "switched" : "failed", {
@@ -390,7 +390,7 @@ function modelCatalogRows(
       entry.credential === "service-account";
     const isLocalCli = entry.credential === "local-cli";
     const isCustom = entry.kind === "custom";
-    const customConfigured = isCustom && (entry.apiKeyEnv ? Boolean(env[entry.apiKeyEnv]?.trim()) : true);
+    const customConfigured = isCustom && (entry.apiKeyEnv ? Boolean(toolServerVariable(env, entry.apiKeyEnv)?.trim()) : true);
     const loginCommand = isLocal
       ? (entry.keyless === true ? "not required (start the local server)" : "not required")
       : credentialStatus === "gateway"
@@ -631,3 +631,19 @@ async function writeModelListRefresh(input: ModelSlashCommandInput, line: string
   writeOut(input.io, input.json || args.includes("--json") ? `${JSON.stringify(result, null, 2)}\n` : `${formatModelListRefresh(result)}\n`);
   return true;
 }
+
+/**
+ * The company's rules for a typed `/model <name>`. `gpt` means another model with a key than with a ChatGPT sign-in, so it is
+ * refused here only when the rules allow neither; the model the switch resolved is checked before it is used.
+ */
+function checkNamedModel(
+  managed: ReturnType<typeof loadManagedSettings>,
+  target: ReturnType<typeof canonicalManagedModelTarget>,
+  typed: string,
+): ReturnType<typeof checkLoadedModelPolicy> {
+  const models = namesTheDefault(target.provider ?? "", typed) ? shortNameModels("openai", typed) : [target.model];
+  const checks = models.map((model) => checkLoadedModelPolicy(managed, model, target.provider, undefined, typed));
+  return checks.find((check) => check.allowed) ?? checks[0]!;
+}
+// Imported last (imports are hoisted) so the line numbers above stay put.
+import { toolServerVariable } from "./taken-env-keys.js";

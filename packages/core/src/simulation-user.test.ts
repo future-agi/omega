@@ -324,6 +324,7 @@ describe("LLM-backed simulated users", () => {
     const f = fixture([reply]);
     const pending = run(f.runner, scenario({ maxTurns: 2 }));
     await expect(pending).rejects.toThrow("Simulated user model declined generation.");
+    expect((f.runtime.trace as InMemoryTraceSink).events.at(-1)).toMatchObject({ kind: "simulation.finished", data: { passed: false, error: "Simulated user model declined generation." } });
     await expect(pending).rejects.not.toThrow("PRIVATE REASON");
     expect(f.agentRequests).toHaveLength(1);
     expect(f.userRequests).toHaveLength(1);

@@ -27,6 +27,7 @@ import { createTrajectDbBridge } from "./chat/trajectdb-bridge.js";
 import { main } from "./cli-main.js";
 import { firstStartPath, noteFirstStart } from "./first-start.js";
 import { MemoryFileHeldError } from "./memory-file-problem.js";
+import { sealedKeyId } from "./own-memory-keys.js";
 import { foreignMemoryNotice, foreignMemoryRefusal } from "./project-data-gate.js";
 import {
   heldServeMemory,
@@ -40,19 +41,6 @@ import { ensureMemoryStoreMigrated, upgradeChatMemoryFile } from "./user-data-mi
 vi.mock("node:tty", async (original) => {
   const tty = await original<typeof import("node:tty")>();
   return { ...tty, isatty: vi.fn(tty.isatty) };
-});
-/** `fixedRights`: every file can be read by all users, whatever it is created with, as on FAT. */
-const disk = vi.hoisted(() => ({ fixedRights: false }));
-vi.mock("node:fs", async (original) => {
-  const real = await original<typeof import("node:fs")>();
-  return {
-    ...real,
-    fstatSync: (...args: Parameters<typeof real.fstatSync>) => {
-      const stats = real.fstatSync(...args)!;
-      if (disk.fixedRights) stats.mode = Number(stats.mode) | 0o055;
-      return stats;
-    },
-  };
 });
 const lease = vi.hoisted(() => ({ refused: false }));
 vi.mock("node:fs/promises", async (original) => {
@@ -449,17 +437,19 @@ describe("a memory with the person's own key, in a folder that is not trusted", 
     await memoryFromElsewhere();
     git("init", "-q");
     for (const [ending, sealed] of [
-      [".dreams.json", '{\n  "omegaDreamReceiptsEncrypted": 1'],
-      [".tombstones.json", '{"omegaMemoryEncrypted":1'],
-      [".dreams.json.undo/d1.undo.enc", '{"omegaDreamReceiptsEncrypted":1'],
+      [".dreams.json", '{\n  "omegaDreamReceiptsEncrypted": 1\n}'],
+      [".tombstones.json", '{"omegaMemoryEncrypted":1}'],
+      [".dreams.json.undo/d1.undo.enc", '{"omegaDreamReceiptsEncrypted":1}'],
     ] as const) {
       const beside = `${file}${ending}`;
       mkdirSync(path.dirname(beside), { recursive: true });
       writeFileSync(beside, sealed);
       git("add", "-f", path.relative(folder, beside));
       expect([ending, memoryFileHold(file)]).toEqual([ending, undefined]);
-      writeFileSync(beside, "{}");
-      expect([ending, memoryFileHold(file)]).toEqual([ending, "came-with-project"]);
+      for (const other of ["{}", ` ${sealed}`, sealed.slice(0, -1)]) {
+        writeFileSync(beside, other); // the last two only begin as a sealed one does
+        expect([ending, other, memoryFileHold(file)]).toEqual([ending, other, "came-with-project"]);
+      }
       git("rm", "-q", "-f", path.relative(folder, beside));
     }
     writeFileSync(`${file}.dreams.json`, "{}"); // git does not have it: an earlier release wrote it so
@@ -782,24 +772,6 @@ describe.skipIf(process.platform === "win32")("a key file that other users can r
     expect(await told()).toEqual([]);
     expect(await contents(createChatMemoryStore(file))).toEqual([FACT]);
   });
-  it("on a disk that gives every file the same rights, is named with a way that works there", async () => {
-    await createChatMemoryStore(file).put(note(FACT));
-    chmodSync(`${file}.key`, 0o755);
-    disk.fixedRights = true;
-    try {
-      const [line, ...more] = await told();
-      expect(more).toEqual([]);
-      expect(line).toContain("Nothing is lost.");
-      expect(line).toContain('`OMEGA_MEMORY_FILE_KEY="$(cat .omega/chat-memory.json.key)"`');
-      expect(line).not.toContain("start again");
-      expect(readdirSync(path.dirname(file)).filter((name) => name.includes("rights"))).toEqual([]);
-      disk.fixedRights = false;
-      vi.stubEnv("OMEGA_MEMORY_FILE_KEY", readFileSync(`${file}.key`, "utf8").trim());
-      expect(await contents(createChatMemoryStore(file))).toEqual([FACT]);
-    } finally {
-      disk.fixedRights = false;
-    }
-  });
   it("is named once by a chat that answers one question, with the same exit code", async () => {
     await createChatMemoryStore(file).put(note(FACT));
     const ask = async (): Promise<number> => {
@@ -955,7 +927,7 @@ describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
         const chat = createChatMemoryStore(file);
         await upgradeChatMemoryFile(file, process.env, say);
         expect(lines).toEqual([
-          `[omega] The memory in ${path.dirname(file)} cannot be opened: ${why} It is not used: nothing is read from it or saved in it.`,
+          `[omega] The memory in ${path.dirname(file)} cannot be opened: ${why} The memory is not used: nothing is read from it or saved in it.`,
         ]);
         for (const opened of [false, true]) {
           if (opened) open();
@@ -980,6 +952,59 @@ describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
       expect(readFileSync(`${file}.key`, "utf8")).toBe(key);
       expect(existsSync(file)).toBe(false);
     });
+
+    it("is not used either when its key is in the Omega home and may not be read there", async () => {
+      await memoryFromElsewhere();
+      trust();
+      const key = path.join(home, "memory-store-keys", `${sealedKeyId(file)}.key`);
+      mkdirSync(path.dirname(key), { mode: 0o700 });
+      renameSync(`${file}.key`, key);
+      const before = state();
+      chmodSync(key, 0o000);
+      const lines: string[] = [];
+      await ensureMemoryStoreMigrated(file, { notice: (line) => lines.push(line) });
+      const chat = createChatMemoryStore(file);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain(`cannot be opened: permission denied for its key ${key}.`);
+      chmodSync(key, 0o600);
+      await expect(chat.put(note("one"))).rejects.toThrow(/has no project memory/u);
+      expect(state()).toEqual(before);
+      expect(readdirSync(path.dirname(key))).toEqual([path.basename(key)]);
+    });
+
+    it.each(["the folder of the home keys is closed", "a folder has the name of the key"])(
+      "says that its key cannot be read, never that it is missing, when %s",
+      async (name) => {
+        await memoryFromElsewhere();
+        trust();
+        const key = path.join(home, "memory-store-keys", `${sealedKeyId(file)}.key`);
+        const keys = path.dirname(key);
+        mkdirSync(keys, { mode: 0o700 });
+        const isClosed = name.includes("closed");
+        if (isClosed) renameSync(`${file}.key`, key);
+        else {
+          rmSync(`${file}.key`);
+          mkdirSync(key);
+        }
+        const before = state();
+        const lines: string[] = [];
+        if (isClosed) chmodSync(keys, 0o000);
+        await upgradeChatMemoryFile(file, process.env, (line) => lines.push(line));
+        openNamedMemoryFile(file);
+        await expect(openMemoryFile(file).list()).rejects.toThrow(isClosed ? /EACCES/u : /./u);
+        chmodSync(keys, 0o700);
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).toContain(
+          isClosed
+            ? `cannot be opened: its key could not be read, because the folder ${keys} cannot be opened (permission denied). Check who owns that folder and its permissions. The memory is not used`
+            : `cannot be opened: a folder is in the place of its key ${key}. The memory is not used`,
+        );
+        expect(said).toBe(`[omega] ${lines[0]}\n`);
+        expect(`${lines[0]}${said}`).not.toContain("missing");
+        expect(state()).toEqual(before);
+        expect(readdirSync(keys)).toEqual([path.basename(key)]);
+      },
+    );
 
     it("is not the case when the environment has the key", async () => {
       await memoryFromElsewhere();

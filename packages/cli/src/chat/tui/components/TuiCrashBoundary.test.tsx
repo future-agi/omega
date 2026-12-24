@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { Text } from "ink";
+import { Box, Static, Text, type DOMElement } from "ink";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 // Ink writes colour only when chalk detects a colour terminal, and chalk reads FORCE_COLOR once, at
@@ -104,7 +104,7 @@ describe("TuiCrashBoundary (audit: a render crash must show a card, not vanish i
     const frame = lastFrame() ?? "";
     expect(frame).toContain("omega chat crashed");
     expect(frame).toContain("internal error");
-    expect(frame).toContain("omega chat --no-tui");
+    expect(frame).toContain("start it with --no-tui");
     expect(frame).toContain("[TUI-CRASH-001]");
     expect(frame).toContain("kaboom while painting");
     expect(frame).not.toContain(SECRET);
@@ -209,5 +209,100 @@ describe("the crash card honours NO_COLOR and `/theme plain`", () => {
       expect(unknown, kind).toContain(fg(neutralTuiTheme.danger));
       expect(colourCodes(unknown), kind).not.toEqual([]); // not the plain palette
     }
+  });
+});
+
+describe("after the reset failed too", () => {
+  const env = { OMEGA_HOME: omegaHome() };
+
+  it("shows the fallback, tells the host the chat goes on, and ends when the fallback fails as well", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    let fallbackFails = false;
+    const Fallback = () => {
+      if (fallbackFails) throw new Error("fallback failed");
+      return <Text>plain screen</Text>;
+    };
+    const onCrash = vi.fn();
+    const onFallback = vi.fn();
+    const tree = () => (
+      <TuiCrashBoundary recoverOnce onCrash={onCrash} fallback={() => <Fallback />} onFallback={onFallback} env={env}>
+        <Thrower />
+      </TuiCrashBoundary>
+    );
+    const app = render(tree());
+    expect(app.lastFrame()).toBe("plain screen");
+    expect(onFallback).toHaveBeenCalledOnce();
+    expect(onCrash.mock.calls.map((call) => call[2])).toEqual([true, true]);
+    expect(app.frames.join("\n")).not.toContain("omega chat crashed");
+
+    fallbackFails = true;
+    app.rerender(tree());
+    expect(app.lastFrame() ?? "").toContain("omega chat crashed");
+    expect(app.lastFrame() ?? "").toContain("fallback failed");
+    expect(onCrash.mock.calls.map((call) => call[2])).toEqual([true, true, false]);
+    app.rerender(tree());
+    expect(onCrash).toHaveBeenCalledTimes(3);
+  });
+
+  it("counts a later error too, also after the screen worked for a while", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    let fails = false;
+    const Part = () => {
+      if (fails) throw new Error("part failed");
+      return <Text>part</Text>;
+    };
+    const tree = () => (
+      <TuiCrashBoundary recoverOnce onCrash={() => { fails = false; }} fallback={() => <Text>plain screen</Text>} env={env}>
+        <Part />
+      </TuiCrashBoundary>
+    );
+    const app = render(tree());
+    for (const shown of ["part", "plain screen"]) {
+      fails = true;
+      app.rerender(tree());
+      for (let i = 0; i < 5; i += 1) app.rerender(tree());
+      expect((app.lastFrame() ?? "").split("\n").at(-1)).toBe(shown);
+    }
+  });
+
+  it("the last card points to the resume command only when one will be printed", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const frame = (exitText?: () => string) =>
+      (render(
+        <TuiCrashBoundary env={env} {...(exitText === undefined ? {} : { exitText })}>
+          <Thrower />
+        </TuiCrashBoundary>
+      ).lastFrame() ?? "").replace(new RegExp(`${ESC}\\[[0-9;]*m`, "g"), "").replace(/[\s│]+/gu, " ");
+    expect(frame(() => "session saved — resume: omega chat --continue\n")).toContain("The chat is saved. An answer that was still running has stopped. To go on, run the resume command below.");
+    for (const none of [undefined, () => "", () => { throw new Error("no text"); }]) {
+      expect(frame(none)).toContain("start omega again");
+      expect(frame(none)).not.toContain("saved");
+    }
+  });
+
+  // Ink measures the last <Static> it made on every frame, attached or not. A removed one has given its memory back.
+  it.each([["the first", true], ["the last", false]])("leaves Ink no removed <Static> to measure after %s crash", (_name, recoverOnce) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const inside: { current: DOMElement | null } = { current: null };
+    let fails = false;
+    const Part = () => {
+      if (fails) throw new Error("part failed");
+      return <Box ref={inside}><Text>part</Text></Box>;
+    };
+    const tree = (key: number) => (
+      <TuiCrashBoundary env={env} recoverOnce={recoverOnce} onCrash={() => { fails = false; }}>
+        <Static items={["printed once"]}>{(row) => <Text key={row}>{row}</Text>}</Static>
+        <Part key={key} />
+      </TuiCrashBoundary>
+    );
+    const rootOf = (node: DOMElement | undefined): DOMElement | undefined => (node?.parentNode === undefined ? node : rootOf(node.parentNode));
+    const app = render(tree(0));
+    const root = rootOf(inside.current!) as DOMElement & { staticNode?: DOMElement };
+    const before = root.staticNode;
+    expect(rootOf(before)).toBe(root);
+    fails = true;
+    app.rerender(tree(1));
+    expect(root.staticNode).not.toBe(before);
+    expect(rootOf(root.staticNode)).toBe(root);
   });
 });

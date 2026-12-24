@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { linkCheck, replaceEach } from "../../forward-match.js";
 import {
   createServeSpeechProvider,
   type ServeSpeechProviderSetup,
@@ -42,7 +43,15 @@ export function spokenTextForReply(text: string, maxChars = DEFAULT_SPEECH_MAX_C
   const normalizedMax =
     Number.isSafeInteger(maxChars) && maxChars > 0 ? maxChars : DEFAULT_SPEECH_MAX_CHARS;
   const withoutCode = text.replace(/```[\s\S]*?```/gu, " code omitted ");
-  const withoutLinks = withoutCode.replace(/\[([^\]]+)\]\([^)]*\)/gu, "$1");
+  const withoutLinks = withoutCode.includes("](")
+    ? replaceEach(
+        withoutCode,
+        /\[([^\]]+)\]\([^)]*\)/gu,
+        /\[/g,
+        (reply) => linkCheck(reply, /\)/g, 0),
+        "$1",
+      )
+    : withoutCode;
   const plain = withoutLinks
     .replace(/[`*_>#]/gu, "")
     .replace(/\s+/gu, " ")

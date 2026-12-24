@@ -51,6 +51,15 @@ describe("whether Playwright's Chromium is installed, without loading Playwright
     expect(look()).toBe(true);
   });
 
+  it.runIf(supported)("reads a chosen folder with .. in it as Playwright does", () => {
+    const chosen = [folder, "missing", "..", "browsers"].join(path.sep);
+    const code = 'console.log(require("playwright").chromium.executablePath())';
+    const program = inNode(code, chosen);
+    expect(program.startsWith(path.join(folder, "browsers"))).toBe(true);
+    install(program);
+    expect(look({ PLAYWRIGHT_BROWSERS_PATH: chosen })).toBe(true);
+  });
+
   it("says no without the folder, and with other browsers in it", () => {
     expect(look({ PLAYWRIGHT_BROWSERS_PATH: path.join(folder, "missing") })).toBe(false);
     for (const name of ["firefox-1", "chromium_headless_shell-1255", "ffmpeg-1"])

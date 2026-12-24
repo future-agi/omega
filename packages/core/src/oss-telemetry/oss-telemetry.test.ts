@@ -398,6 +398,34 @@ describe("@omega/core/oss-telemetry privacy, opt-out, and crash scrubbing", () =
     }
   });
 
+  it("does not wait for the rest of a reply that never ends", async () => {
+    let closed = false;
+    const server = createServer((req, res) => {
+      req.resume();
+      res.on("close", () => (closed = true));
+      res.writeHead(200).write("{");
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const configDir = mkdtempSync(path.join(tmpdir(), "omega-oss-endless-"));
+    try {
+      const client = createOssTelemetryClient({
+        surface: "sdk-ts",
+        configDir,
+        env: {},
+        apiKey: "test-fixture-public-project-key",
+        host: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+        allowInTest: true
+      });
+      client.captureException(new Error("placeholder crash"));
+      expect(await client.flush()).toBe(true);
+      await expect.poll(() => closed).toBe(true);
+    } finally {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+      rmSync(configDir, { recursive: true, force: true });
+    }
+  });
+
   it("keeps Node's crash on an unhandled rejection: a child process still prints it and exits non-zero", () => {
     const clientUrl = pathToFileURL(fileURLToPath(new URL("./client.ts", import.meta.url))).href;
     const tsxLoader = pathToFileURL(createRequire(import.meta.url).resolve("tsx")).href;

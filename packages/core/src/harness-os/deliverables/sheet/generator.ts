@@ -13,6 +13,7 @@
  * of that spec, which is the provable, reproducible edge over an opaque spreadsheet export.
  */
 
+import { readFacts, type DeliverableFactsInput } from "../facts.js";
 import type { DeliverableGenerator } from "../types.js";
 import { generateSheetSpec } from "./spec.js";
 import { renderSheetHtml, sheetContentHash } from "./render.js";
@@ -20,8 +21,8 @@ import { exportSheet } from "./export.js";
 import type { SheetSpec } from "./types.js";
 
 /** Read the optional generation knobs the chat/route may pass through `options`. */
-function readOptions(options: Record<string, unknown> | undefined): { sheetType?: string; rows?: number } {
-  const out: { sheetType?: string; rows?: number } = {};
+function readOptions(options: Record<string, unknown> | undefined): { sheetType?: string; rows?: number } & DeliverableFactsInput {
+  const out: { sheetType?: string; rows?: number } & DeliverableFactsInput = { ...readFacts(options) };
   if (options === undefined) return out;
   if (typeof options.sheetType === "string" && options.sheetType.trim().length > 0) {
     out.sheetType = options.sheetType.trim();

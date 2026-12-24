@@ -49,7 +49,8 @@ export function createMentionFolderLister(
       asked
         .replace(/\\/g, "/")
         .replace(/^(?:\.\/+)+/, "")
-        .replace(/\/+$/, "") || ".";
+        // The look-behind lets a long run of slashes be read once, not again from each slash.
+        .replace(/(?<!\/)\/+$/, "") || ".";
     if (namePrefix === undefined || open?.dir !== dir)
       open = { dir, read: readFolder(sandbox, dir) };
     const { entries, refused } = await open.read;

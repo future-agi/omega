@@ -52,6 +52,13 @@ vi.mock("./components/Composer.js", async (importOriginal) => {
     return createElement(actual.Composer, props);
   } };
 });
+vi.mock("./components/PlainChatScreen.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./components/PlainChatScreen.js")>();
+  return { ...actual, PlainChatScreen: (props: ComponentProps<typeof actual.PlainChatScreen>) => {
+    if (h.crash) throw new Error("kaboom in plain text too");
+    return createElement(actual.PlainChatScreen, props);
+  } };
+});
 const { runChatTui } = await import("./entry.js");
 const roots: string[] = [];
 let tty: PropertyDescriptor | undefined;
@@ -149,7 +156,8 @@ describe("G3 CT-01 terminal-byte exit journeys", () => {
       const bytes = h.bytes.join("");
       const restored = bytes.slice(bytes.indexOf("\x1b[?1049l"));
       expect(restored.match(/omega chat crashed/g)).toHaveLength(1);
-      expect(restored).toContain("run `omega chat --no-tui` and type /bug there");
+      expect(restored.match(/session saved — resume:/g)).toHaveLength(1);
+      expect(restored).toContain("run the resume command below. If the chat closes again, add --no-tui to that command and type /bug");
       expect(restored).toContain("[TUI-CRASH-001]");
     } finally { input.destroy(); output.destroy(); }
   }, 30_000);

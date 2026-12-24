@@ -52,6 +52,8 @@ export interface ResolvedModelChoice {
   readonly provider: Pick<ModelProvider, "id" | "requestModel" | "route">;
   readonly model?: string;
   readonly impliedBackend?: string;
+  /** `model` is one Omega chose in place of the saved one, so the saved name is not judged again. */
+  readonly savedModelReplaced?: true;
 }
 
 /**
@@ -73,7 +75,12 @@ export function resolvedModelRefusal(
     route?.modelId ??
     resolved.provider.requestModel ??
     resolved.provider.id;
-  return modelRefusal(env, sent, provider, asked.model);
+  return modelRefusal(
+    env,
+    sent,
+    provider,
+    resolved.savedModelReplaced === true ? undefined : asked.model,
+  );
 }
 
 /**

@@ -88,7 +88,7 @@ export async function main(imagePath = "receipt.png", model = "openai:gpt-6-luna
 
 <details><summary>Source</summary>
 
-A request whose parts need a modality the provider does not declare is refused before it is sent (`packages/core/src/runtime.ts:10567-10570`). What each provider declares: `packages/core/src/models.ts:1140-1141` (Chat Completions: text, image, and file when `pdfAsImageUrl` or `pdfAsFilePart` is set), `packages/core/src/models.ts:2390` (Responses: text, image, file), `packages/core/src/models.ts:4414` (Anthropic: text, image, file), `packages/core/src/vertex-gemini-stream.ts:209-210` (Gemini on Vertex AI: text, image, file, audio).
+A request whose parts need a modality the provider does not declare is refused before it is sent (`packages/core/src/runtime.ts:10567-10570`). What each provider declares: `packages/core/src/models.ts:1122-1123` (Chat Completions: text, image, and file when `pdfAsImageUrl` or `pdfAsFilePart` is set), `packages/core/src/models.ts:2388` (Responses: text, image, file), `packages/core/src/models.ts:4412` (Anthropic: text, image, file), `packages/core/src/vertex-gemini-stream.ts:209-210` (Gemini on Vertex AI: text, image, file, audio).
 
 </details>
 
@@ -188,7 +188,7 @@ export async function askVertexGemini(parts: ContentPart[], tokenSource: () => P
 
 <details><summary>Source</summary>
 
-The Responses provider's parts: `packages/core/src/models.ts:8454-8501`. Anthropic's parts, documents and citations default: `packages/core/src/models.ts:5826-5864`, `packages/core/src/models.ts:5870-5899`, `packages/core/src/models.ts:4517-4521`. Chat Completions' image part and file label: `packages/core/src/models.ts:7869-7878`, `packages/core/src/models.ts:7880-7884`. `createVertexGeminiProvider` is a Chat Completions provider (`packages/core/src/vertex-auth.ts:249-291`). The Vertex AI streaming provider's declared modalities and parts: `packages/core/src/vertex-gemini-stream.ts:209-210`, `packages/core/src/vertex-gemini-stream.ts:757-776`; its id: `packages/core/src/vertex-auth.ts:30-44`.
+The Responses provider's parts: `packages/core/src/models.ts:8454-8501`. Anthropic's parts, documents and citations default: `packages/core/src/models.ts:5826-5864`, `packages/core/src/models.ts:5870-5899`, `packages/core/src/models.ts:4515-4519`. Chat Completions' image part and file label: `packages/core/src/models.ts:7869-7878`, `packages/core/src/models.ts:7880-7884`. `createVertexGeminiProvider` is a Chat Completions provider (`packages/core/src/vertex-auth.ts:249-291`). The Vertex AI streaming provider's declared modalities and parts: `packages/core/src/vertex-gemini-stream.ts:209-210`, `packages/core/src/vertex-gemini-stream.ts:757-776`; its id: `packages/core/src/vertex-auth.ts:30-44`.
 
 </details>
 
@@ -203,7 +203,7 @@ The Responses provider's parts: `packages/core/src/models.ts:8454-8501`. Anthrop
 
 <details><summary>Source</summary>
 
-The OpenAI provider's image bound (`packages/core/src/models.ts:2527-2549`). The file shapes: `packages/core/src/models.ts:8479-8492`, `packages/core/src/models.ts:5870-5899`. Only a `block`-mode budget asks for that bound (`packages/core/src/runtime.ts:3260`, `packages/core/src/runtime.ts:4027-4038`); `warn` mode estimates on its own (`packages/core/src/spend-budget.ts:454-461`). With a `speechProvider`, base64 audio parts become text before the model call (`packages/core/src/runtime.ts:10484-10516`).
+The OpenAI provider's image bound (`packages/core/src/models.ts:2525-2547`). The file shapes: `packages/core/src/models.ts:8479-8492`, `packages/core/src/models.ts:5870-5899`. Only a `block`-mode budget asks for that bound (`packages/core/src/runtime.ts:3260`, `packages/core/src/runtime.ts:3995-4006`); `warn` mode estimates on its own (`packages/core/src/spend-budget.ts:454-461`). With a `speechProvider`, base64 audio parts become text before the model call (`packages/core/src/runtime.ts:10484-10516`).
 
 </details>
 

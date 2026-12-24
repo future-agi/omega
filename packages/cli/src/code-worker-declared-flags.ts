@@ -33,7 +33,7 @@ export const CODE_WORKER_DECLARED_FLAGS: ReadonlySet<string> = new Set(
 --context-window-max --continue --continuity-mailbox-store --continuity-session-id --continuity-store
 --conversation-id --cost-budget-usd --created-at --cwd --daemon --debug --deep-ports --delegated-record-id
 --delegated-session-id --delegated-work-dispatch-run-eval --delegated-work-release-evidence-out
---delegated-work-store --delivery-id --dispatch-run-eval --dry-run --echo --embodiment --embodiment-store
+--delegated-work-store --delivery-id --demo --dispatch-run-eval --dry-run --echo --embodiment --embodiment-store
 --emit-only --env-file --eval-id --eval-record-id --evaluated-at --evaluation-record-id --evidence-ref
 --executed-verify --executed-verify-retries --expected-response-by --expires-at --filter --fix --forever --forge-governed
 --forged-tool-store --fresh --from --from-id --from-kind --full --get-regexp --getstarted --grant-ttl --handoff-out --help
@@ -49,9 +49,9 @@ export const CODE_WORKER_DECLARED_FLAGS: ReadonlySet<string> = new Set(
 --mailbox-objective --mailbox-parent-delivery-id --mailbox-result-delivery-id --mailbox-session-id --mailbox-store
 --mailbox-task-delivery-id --mailbox-thread-id --main --main-id --max-attempts --max-deliveries --max-diff-bytes
 --max-files --max-idle-polls --max-pending --max-retries --max-stderr-chars --max-stdout-chars --max-tokens
---max-turns --max-untracked-files --memory-ref --message-file --message-id --message-metadata-json --metadata-json
+--max-turns --max-untracked-files --mcp-max-timeout-ms --mcp-timeout-ms --memory-ref --message-file --message-id --message-metadata-json --metadata-json
 --min-score --minimal --minimum-score --model --model-retries --name --name-only --native-dispatch-run-eval
---native-worker-pool-eval --no-ack --no-auto-compact --no-auto-resume --no-command-approval --no-diff --no-eval --no-ext-diff --no-forge-governed
+--native-worker-pool-eval --no-ack --no-auto-compact --no-auto-resume --no-command-approval --no-diff --no-eval --no-ext-diff --no-filters --no-forge-governed
 --no-idle-limit --no-index --no-learning --no-memory --no-model-retry --no-patch-diff --no-redact-patch
 --no-require-ack --no-resume --no-resume-interactive-session --no-resume-worker-session --no-save --no-save-eval
 --no-save-interactive-session --no-save-worker-session --no-textconv --no-ui-prototype-readiness-out --now --null
@@ -95,7 +95,7 @@ export const CODE_WORKER_DECLARED_FLAGS: ReadonlySet<string> = new Set(
 --strict-no-ui-prototype --subject --summary --tag --takeover --takeover-reason --task --task-file --task-id
 --task-prefix --team-receipt --temperature --terminal-bench-env-file --terminal-bench-omega-cli
 --terminal-bench-top5-priority-plan --terminal-bench-top5-priority-run-next-receipt --terminal-profile --thread-id
---timeout-ms --timestamp --to --to-id --to-kind --token-budget --token-file --tool-concurrency --tool-timeout-ms
+--timeout-ms --timestamp --to --to-id --to-kind --token-budget --token-file --tool-concurrency --tool-max-timeout-ms --tool-timeout-ms
 --top5-priority-plan --top5-priority-run-next-receipt --trace-id --trace-out --trace-ref --ttl --updated-at
 --verbose --watch --with-mailbox-context --work-item-id --worker --worker-capability --worker-control-answer
 --worker-control-answer-arg --worker-control-answer-command --worker-control-answer-cwd --worker-control-answer-file

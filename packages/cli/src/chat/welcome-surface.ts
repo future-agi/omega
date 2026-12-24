@@ -25,8 +25,8 @@ export interface ChatWelcomeOptions {
    */
   readonly keylessFallback?: boolean;
   /**
-   * The `--model` name typed for the session's model when it names another id (`fable` for claude-fable-5-1). The
-   * model chip then reads `fable-5-1 (from fable)`: the compact id, then the name typed.
+   * The `--model` name typed for the session's model when it names another id (`fable` for claude-fable-5-2). The
+   * model chip then reads `fable-5-2 (from fable)`: the compact id, then the name typed.
    */
   readonly requestedModel?: string;
   /**

@@ -17,7 +17,7 @@
       "packages/core/src/capability-packs.ts:1747": [{ "text": "const triggers = uniqueStrings(stringArray(frontmatter.triggers));", "sha": "f2c0a64503e3" }],
       "packages/core/src/capability-packs.ts:1788-1831": [{ "text": "function createCapabilityPackPermissionDiff(", "sha": "3f0336300a95" }],
       "packages/core/src/capability-packs.ts:1857-1875": [{ "text": "function capabilityPackCommandReportPassed(", "sha": "75fc8195bb84" }],
-      "packages/core/src/capability-packs.ts:2004-2071": [{ "text": "function parseMarkdownFrontmatter(content: string): { readonly frontmatter: JsonObject; readonly body: string } {", "sha": "18b9c53390a2" }],
+      "packages/core/src/capability-packs.ts:2004-2071": [{ "text": "function parseMarkdownFrontmatter(content: string): { readonly frontmatter: JsonObject; readonly body: string } {", "sha": "dfb92148a9cc" }],
       "packages/core/src/capability-packs.ts:2078-2089": [{ "text": "function mapExternalToolToOmegaTool(tool: string): string[] {", "sha": "8d61273381aa" }],
       "packages/core/src/capability-packs.ts:296-308": [{ "text": "export interface ReadCapabilityPackOptions {", "sha": "3515c634f794" }],
       "packages/core/src/capability-packs.ts:447-456": [{ "text": "const defaultInstallPolicy: Required<CapabilityPackInstallPolicy> = Object.freeze({", "sha": "69915b1e189f" }],

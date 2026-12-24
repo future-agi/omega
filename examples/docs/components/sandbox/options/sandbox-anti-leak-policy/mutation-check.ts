@@ -1,5 +1,5 @@
 // The after-the-fact check: the sandbox fingerprints protected paths before a command and compares
-// after it, and puts a changed read-only path back. commandMutationExemptPaths leaves an entry out.
+// after it, and puts a changed read-only path back. commandMutationExemptPaths leaves an entry out. Confinement is off here: with it, the kernel refuses the write first.
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,7 +20,7 @@ export async function main() {
     try {
       await mkdir(join(root, "tests"));
       await writeFile(join(root, "tests/grade.sh"), "exit 1\n");
-      const sandbox = new LocalSandbox({ mode: "local", root, antiLeak });
+      const sandbox = new LocalSandbox({ mode: "local", root, confineShell: "off", antiLeak });
       const outcome = await sandbox.run({ command: "node", args: ["-e", REWRITE] }).then(
         (result) => `exit ${result.exitCode}`,
         (error: Error) => `threw: ${error.message}` // (2)

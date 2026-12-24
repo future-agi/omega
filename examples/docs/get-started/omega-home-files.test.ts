@@ -154,11 +154,19 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("chat/auto-compaction.ts")]: { writes: ["tui-preferences.json"] },
   // Reads the records of earlier chats to tell whether this home is new.
   [cli("chat/default-model-notice.ts")]: { writes: ["default-model-notices.json"], other: ["trajectories.jsonl"] },
-  [cli("chat/unnamed-model.ts")]: { writes: ["chat-model-choice.json"] },
+  // chat/chat-model-memory.ts names the file and reads it; unnamed-model.ts writes it.
+  [cli("chat/unnamed-model.ts")]: {
+    writes: [],
+    spelledIn: { file: cli("chat/chat-model-memory.ts"), names: ["chat-model-choice.json"] }
+  },
+  [cli("chat/chat-model-memory.ts")]: { writes: [], other: ["chat-model-choice.json"] },
   [cli("chat/tui/keymap.ts")]: { writes: ["tui-keymap.json"] },
   [cli("chat/first-touch-hints.ts")]: { writes: ["chat-first-touch-hints.json"] },
   [cli("chat/notify-sinks.ts")]: { writes: ["notify-settings.json"], derived: ["notify-settings.json.corrupt-<time>"] },
-  [cli("chat/tui/input-history-store.ts")]: { writes: ["chat-input-history.jsonl"] },
+  [cli("chat/tui/input-history-store.ts")]: { writes: ["chat-input-history.jsonl"], other: ["config.json"] },
+  // The store of a project whose own one a link leads out of it, in a folder named by a digest of that store's path.
+  [cli("chat/chats-place.ts")]: { writes: ["chats-apart"], derived: ["<digest>"] },
+  [cli("chat/tui/map-servers-notice.ts")]: { writes: ["mcp-map-servers.json"] },
   // The unsent message of each chat session, named by a digest of the session id.
   [cli("chat/tui/composer-draft-store.ts")]: { writes: ["composer-drafts"], derived: ["<digest>.json"] },
   // Cookies and local storage of the browser tools, one file per profile name (browser.profile).
@@ -218,7 +226,7 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("telemetry/config.ts")]: { writes: ["telemetry.json"], other: ["config.json", "chat.config.json"] },
   [cli("society/brain-dir.ts")]: { writes: ["brain"] },
   [cli("chat/trajectdb-bridge.ts")]: {
-    writes: ["trajectories", "users", "trajectories.jsonl"],
+    writes: ["trajectories", "users", "trajectories.jsonl", "trajectory-servers.json"],
     derived: ["<user>-<hash>.jsonl"]
   },
   // Read-only / workspace-scoped / confinement policy readers referencing home or $OMEGA_HOME without writing there.

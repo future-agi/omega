@@ -186,6 +186,23 @@ export function societyContinuationOf(result: object): SocietyContinuation | und
   return continuations.get(result);
 }
 
+/** The same, without the parts in `left`: the person stopped them, so the run that goes on neither has nor plans them. */
+export function continuationWithout(
+  from: SocietyContinuation | undefined,
+  left: ReadonlySet<string>,
+): SocietyContinuation | undefined {
+  if (from === undefined || left.size === 0) return from;
+  const kept = <Value>(map: ReadonlyMap<string, Value>): ReadonlyMap<string, Value> =>
+    new Map([...map].filter(([id]) => !left.has(id)));
+  return {
+    ...from,
+    plan: from.plan.filter(({ id }) => !left.has(id)),
+    replan: kept(from.replan),
+    owners: kept(from.owners),
+    earlier: kept(from.earlier),
+  };
+}
+
 /** The goal of the run that goes on, which its members and whoever watches read. */
 export function continuationGoal(from: SocietyContinuation): string {
   const open = from.plan.length - from.finished.size;

@@ -19,7 +19,7 @@
       "packages/cli/src/gateway/gateway-sessions.ts:206-208": [{ "text": "if (opts.slashCommandReply !== undefined && text.trimStart().startsWith(\"/\")) {", "sha": "7cb6b89374fc" }],
       "packages/cli/src/gateway/gateway-turn-policy.ts:147-148": [{ "text": "export const GATEWAY_SLASH_REFUSAL =", "sha": "f48477958800" }],
       "packages/gateway/src/adapters/echo.ts:33-53": [{ "text": "export function decodeEchoBody(rawBody: string): MessageEvent {", "sha": "db59e2b1b736" }],
-      "packages/gateway/src/adapters/telegram.ts:460-488": [{ "text": "async start(): Promise<boolean> {", "sha": "48c19d4de439" }],
+      "packages/gateway/src/adapters/telegram.ts:522-550": [{ "text": "async start(): Promise<boolean> {", "sha": "48c19d4de439" }],
       "packages/gateway/src/runner.ts:155": [{ "text": "const authorize = options.authorize ?? (() => false);", "sha": "5d0b717f13b3" }],
       "packages/gateway/src/runner.ts:18": [{ "text": "export const ERROR_REPLY = \"⚠️ Something went wrong handling that — please try again.\";", "sha": "7f41ccfd7156" }],
       "packages/gateway/src/runner.ts:202-228": [{ "text": "if (queuesTurns || onStart()) reply = await options.brain.runTurn({", "sha": "cc0161eb6a1c" }],

@@ -73,7 +73,7 @@ export interface ChatCommandTurnRuntimeInput {
   readonly json: boolean;
   readonly eventStream?: Pick<ReturnType<typeof import("../event-stream.js").createEventStream>, "beginAttempt" | "retried" | "askedAgain" | "trace" | "model" | "heldBack" | "close">;
   /** Set when the answer waits for a check before it is printed: `io` is then the one that keeps it back. */
-  readonly held?: Pick<HeldAnswer, "hold" | "pass" | "withdraw" | "drop">;
+  readonly held?: Pick<HeldAnswer, "hold" | "pass" | "withdraw" | "asked" | "drop">;
   /** Keep masked tool-call arguments on the turn record (default true). */
   readonly recordToolArguments?: boolean;
   readonly turnRich: boolean;
@@ -169,7 +169,7 @@ export async function runChatCommandTurnRuntime(
           first = undefined;
         },
         onTraceEvent: (event) => {
-          if (!activeAttempt) return; if (event.kind === "model.requested") { resends.newRequest(); printed = false; requestedAt = { events: events.length, toolCalls: toolCalls.length, shown: shown.length }; }
+          if (!activeAttempt) return; if (event.kind === "model.requested") { resends.newRequest(); printed = false; input.held?.asked(); requestedAt = { events: events.length, toolCalls: toolCalls.length, shown: shown.length }; }
           if (input.eventStream !== undefined) {
             if (event.kind === "run.started") foregroundRunId ??= event.runId;
             input.eventStream.trace(event);
@@ -214,6 +214,7 @@ export async function runChatCommandTurnRuntime(
             : event.kind === "model.stream.delta" && event.content !== undefined ? contentToText(event.content) : "";
           // Nothing of a reply that missed its format is kept, so a failed turn does not save or print its text either.
           const wrongFormat = event.kind === "model.stream.retracted" && streamRetractionReason(event.metadata) === SCHEMA_FAILURE_REASON;
+          if (wrongFormat) answer?.end(); // what it kept back as the possible start of a known value goes with the reply
           const dropped = wrongFormat && input.held?.drop() === true;
           const textBefore = (cutAnswer || wrongFormat) && turnText.streamed; turnText.observe(event, eventText, context, cutAnswer);
           if (cutAnswer || wrongFormat) {

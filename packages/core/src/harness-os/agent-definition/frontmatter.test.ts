@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { expectGrowthWithLength } from "../../growth-with-length.fixture.js";
 import { AgentDefinitionError } from "./errors.js";
 import { parseFrontmatterYaml, splitFrontmatter } from "./frontmatter.js";
 
@@ -141,4 +142,13 @@ describe("parseFrontmatterYaml refuses what it does not understand, with the abs
   it("reported lines are absolute within the file: startLine offsets them", () => {
     expect(lineOf(failure(() => parseFrontmatterYaml("a: 1\nb: [oops", 10)))).toBe(11);
   });
+});
+
+describe("long front matter lines", () => {
+  it("reads a value with many blanks inside in time that grows with its length", async () => {
+    await expectGrowthWithLength((size) => {
+      const value = `a${" ".repeat(size)}b`;
+      expect(parseFrontmatterYaml(`name: ${value} \t`)).toEqual({ name: value });
+    }, 4_000);
+  }, 30_000);
 });

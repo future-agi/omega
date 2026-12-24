@@ -242,7 +242,7 @@ export function parseContractVerificationVerdict(rawText: string): {
   }
   const counterexamples: string[] = [];
   for (const line of text.split("\n")) {
-    const m = /^\s*(?:[-*]\s*)?COUNTEREXAMPLE\s*:\s*(.+)$/iu.exec(line);
+    const m = /^\s*(?:[-*]\s*)?COUNTEREXAMPLE\s*:\s*(?!\s)(.+)$/iu.exec(line);
     if (m !== null && m[1]!.trim().length > 0) {
       counterexamples.push(m[1]!.trim());
     }

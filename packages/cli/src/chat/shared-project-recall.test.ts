@@ -8,7 +8,13 @@ import {
 import { describe, expect, it } from "vitest";
 import { createLivingMemoryCoordinator } from "./living-memory-bridge.js";
 import { checkpointCompletedTurn, isQuestionOnlyUserInput } from "./turn-checkpoint.js";
-import { deriveClosedLoopOutcome, isMemoryAbstentionSummary, recordClosedLoopActionEpisode } from "../living-memory-hook.js";
+import {
+  deriveClosedLoopOutcome,
+  flushLivingReconciliations,
+  isMemoryAbstentionSummary,
+  LIVING_RECONCILIATION_BATCH_SIZE,
+  recordClosedLoopActionEpisode
+} from "../living-memory-hook.js";
 
 // in a project many agents share, question copies, task episodes and action episodes filled every recall
 // slot and the fact that answers the question was never shown to the model.
@@ -143,6 +149,47 @@ describe("shared-project recall", () => {
     }
     expect(correct).toBe(10);
   }, 120_000);
+
+  it("reconciles the first recovery at once, batches later ones, and flushes the rest", async () => {
+    const memory = new InMemoryMemoryStore();
+    let listCalls = 0;
+    const instrumentedMemory = new Proxy(memory, {
+      get(target, property, receiver) {
+        if (property !== "list") return Reflect.get(target, property, receiver);
+        return (...args: Parameters<typeof memory.list>) => {
+          listCalls += 1;
+          return Reflect.apply(target.list, target, args);
+        };
+      }
+    });
+    const recover = (task: string) => recordClosedLoopActionEpisode({
+      memory: instrumentedMemory,
+      tenant: { scope: "workspace", workspaceId: "batch-threshold", agentId: AGENT.id, strict: false },
+      enabled: true,
+      task,
+      agentId: AGENT.id,
+      outcome: "success",
+      summary: "Recovered",
+      toolResults: [{ name: "first", ok: true }, { name: "second", ok: true }]
+    });
+    const playbookCount = async (): Promise<number> => (await memory.list())
+      .filter((record) => record.tags?.includes("omega:procedural-playbook") === true).length;
+
+    const first = await recover("Recover a two-step tool workflow");
+    expect(first.recorded).toBe(true);
+    expect(first.distilledPlaybooks).toBe(0);
+    await flushLivingReconciliations(instrumentedMemory);
+    const afterFirst = await playbookCount();
+    expect(afterFirst).toBeGreaterThan(0);
+
+    expect(LIVING_RECONCILIATION_BATCH_SIZE).toBeGreaterThan(1);
+    const listsBefore = listCalls;
+    await recover("Recover a different three-step deployment workflow");
+    // One list belongs to episode deduplication; a reconciliation would list the store again.
+    expect(listCalls).toBe(listsBefore + 1);
+    await flushLivingReconciliations(instrumentedMemory);
+    expect(listCalls).toBeGreaterThan(listsBefore + 1);
+  });
 
   it("never records a not-in-memory reply or a refused tool as success", async () => {
     expect(isMemoryAbstentionSummary("That vault code is not in memory.")).toBe(true);

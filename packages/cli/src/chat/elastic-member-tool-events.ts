@@ -5,6 +5,7 @@ import type {
   SocietyMemberToolEvent,
   SocietyMemberToolCallEvent,
 } from "../society/tool-member-runner.js";
+import { INDEPENDENT_REVIEWER_ID } from "./independent-review.js";
 
 export function elasticMemberToolEventId(event: ElasticMemberToolEvent | ElasticMemberToolCallEvent): string {
   const callId = "call" in event ? event.call.id : event.result.id;
@@ -62,7 +63,7 @@ export function societyMemberToolEventToToolResult(event: SocietyMemberToolEvent
   };
   return {
     id: societyMemberToolEventId(event),
-    name: `society:${event.result.name}`,
+    name: `${event.memberId === INDEPENDENT_REVIEWER_ID ? "reviewer" : "society"}:${event.result.name}`,
     ok: event.result.ok,
     content: {
       memberId: event.memberId,

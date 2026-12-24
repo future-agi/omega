@@ -296,7 +296,7 @@ Scripted replies show what your team does with an answer, not how good a model's
 
 <details><summary>Source</summary>
 
-A provider's `id` is what `AgentSpec.model` selects (`packages/core/src/types.ts:881-883`), and the runtime looks the provider up by it (`packages/core/src/runtime.ts:3966-3968`). [Script the model](../production/testing.md#script-the-model) covers the scripted model's other uses.
+A provider's `id` is what `AgentSpec.model` selects (`packages/core/src/types.ts:881-883`), and the runtime looks the provider up by it (`packages/core/src/runtime.ts:3934-3936`). [Script the model](../production/testing.md#script-the-model) covers the scripted model's other uses.
 
 </details>
 
@@ -465,7 +465,7 @@ The other three changes are the contract's fingerprint, its id, and a warning th
 
 <details><summary>Source</summary>
 
-Skills declared in `omega.capabilities.json` are real skills, and declared tools are stubs (`packages/core/src/project-capabilities.ts:7-23`). `--version-out` writes the contract, `--diff-from` prints the diff, and the exit code follows whether the agent can run (`packages/cli/src/cli-main.ts:2007-2055`). The contract resolves the model, tools, skills and handoffs and hashes them without the instructions (`packages/core/src/agent-contract.ts:408-476`).
+Skills declared in `omega.capabilities.json` are real skills, and declared tools are stubs (`packages/core/src/project-capabilities.ts:7-23`). `--version-out` writes the contract, `--diff-from` prints the diff, and the exit code follows whether the agent can run (`packages/cli/src/cli-main.ts:2009-2057`). The contract resolves the model, tools, skills and handoffs and hashes them without the instructions (`packages/core/src/agent-contract.ts:408-476`).
 
 </details>
 

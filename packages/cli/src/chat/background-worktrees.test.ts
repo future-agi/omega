@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseBackgroundCommand } from "./background-tasks.js";
 import { CHAT_SUBAGENTS } from "./subagents.js";
 import {
@@ -131,6 +131,16 @@ describe("background worktrees — leak-proof lifecycle", () => {
     expect(removed.value).toBe(true);
     expect(removed.turns).toBeGreaterThan(0);
     expect(existsSync(created.value.worktree.path)).toBe(false);
+  });
+
+  it("two that save the same checkout at the same time write one patch", async () => {
+    const prepared = await prepareBackgroundWorktree({ workspaceRoot: repo, sessionId: "s1", taskId: "twice" });
+    if (!prepared.ok) throw new Error(prepared.reason);
+    writeFileSync(path.join(prepared.worktree.path, "new.txt"), "new\n");
+    const save = () => exportBackgroundWorktreePatch({ workspaceRoot: repo, taskId: "bg-1", worktree: prepared.worktree });
+    const [one, other] = await Promise.all([save(), save()]);
+    expect(one?.path).toBe(other?.path);
+    expect(readdirSync(path.join(repo, ".omega", "background-recovery"))).toEqual([path.basename(one!.path)]);
   });
 
   it("exports tracked and untracked lane edits before the checkout is removed", async () => {
@@ -265,6 +275,10 @@ describe("background worktrees — leak-proof lifecycle", () => {
     const hook = path.join(repo, ".git", "hooks", "post-checkout");
     writeFileSync(hook, "#!/bin/sh\nsleep 30\n");
     chmodSync(hook, 0o755);
+    // A lane runs only the hooks of the person's own git settings.
+    vi.stubEnv("GIT_CONFIG_COUNT", "1");
+    vi.stubEnv("GIT_CONFIG_KEY_0", "core.hooksPath");
+    vi.stubEnv("GIT_CONFIG_VALUE_0", path.dirname(hook));
 
     const startedAt = Date.now();
     const result = await prepareBackgroundWorktree({ workspaceRoot: repo, sessionId: "s1", taskId: "hung", timeoutMs: 1_000 });
@@ -275,5 +289,6 @@ describe("background worktrees — leak-proof lifecycle", () => {
     // The half-made checkout and its branch are released, so a retry starts clean.
     expect(git(repo, ["branch", "--list", "omega/chat/*"]).trim()).toBe("");
     expect(git(repo, ["worktree", "list", "--porcelain"]).match(/^worktree /gm)).toHaveLength(1);
+    vi.unstubAllEnvs();
   }, 20_000);
 });

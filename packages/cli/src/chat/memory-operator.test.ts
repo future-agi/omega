@@ -187,3 +187,58 @@ describe("BUG-012: /memory truncates long raw markdown entries cleanly", () => {
     expect(entryLine!).toContain("…");
   });
 });
+
+describe("the words of /recall and /forget in every script", () => {
+  it.each([
+    ["用户的猫叫小白。", "用户的狗叫大黑。", "小白 猫"],
+    ["उपयोगकर्ता की बिल्ली का नाम मोती है।", "उपयोगकर्ता के कुत्ते का नाम शेरू है।", "मोती बिल्ली"],
+    ["قطة المستخدم اسمها لولو.", "كلب المستخدم اسمه ركس.", "لولو قطة"],
+    ["Die Katze heißt Möhre.", "Der Hund heißt Bär.", "Möhre Katze"]
+  ])("finds %s and not the other one by its words in another order", async (wanted, other, query) => {
+    const store = new InMemoryMemoryStore();
+    for (const fact of [wanted, other]) await rememberVerifiedUserFact(store, fact, SCOPE, "test");
+    expect((await findForgetTargets(store, query, SCOPE)).map((record) => record.content)).toEqual([wanted]);
+  });
+});
+
+describe("/forget erases only what holds every word of the request", () => {
+  const erasedBy = async (query: string, facts: readonly string[]) => {
+    const store = new InMemoryMemoryStore();
+    for (const fact of facts) await rememberVerifiedUserFact(store, fact, SCOPE, "test");
+    const { erased } = await forgetUserFactsReport(store, query, SCOPE);
+    return { erased: erased.map((item) => item.content).sort(), shown: (await searchProjectMemoryRecords(store, query, SCOPE)).map((record) => record.content) };
+  };
+
+  it.each([
+    ["Hindi", "मेरी गाय का नाम", ["मेरी गाय का नाम गौरी है।"], ["मेरी माँ का नाम सीता है।", "मेरी नाव का नाम लहर है।", "मेरी साइकिल का रंग नीला है।"]],
+    ["Hindi, in another order", "गौरी गाय नाम", ["मेरी गाय का नाम गौरी है।"], ["मेरी माँ का नाम सीता है।", "नाम वाली गायें गौरीपुर में हैं।"]],
+    ["Arabic", "سيارة المستخدم اسمها", ["سيارة المستخدم اسمها نجمة."], ["حصان المستخدم اسمه برق.", "دراجة المستخدم اسمها ريح."]],
+    ["German", "Schlüssel für Büro", ["Der Schlüssel für das Büro liegt im Flur."], ["Der Schlüssel für den Keller liegt im Flur.", "Der Kaffee für das Büro kommt am Montag."]],
+    ["French", "le café à Lyon", ["Le café préféré est à Lyon."], ["Le thé préféré est à Lyon.", "Le café du matin est à Nantes."]],
+    ["Chinese, a one-character word", "小白 狗", [], ["用户的猫叫小白。", "用户的狗叫大黑。"]],
+    ["Chinese, a date inside another date", "1月8日 会议", ["1月8日在南京有会议。"], ["11月8日的会议在南京。", "1月8日去北京。"]],
+    ["Chinese and Latin letters in one run", "iphone 密码", ["我的iPhone密码是蓝色的。"], ["我的iPhone在桌上。"]],
+    ["English", "ferry ticket drawer", ["The ferry ticket is in the drawer."], ["The ferry leaves from Oslo at nine.", "The spare key is in the drawer."]],
+    ["English, a plural and small words", "the label of my apple box", ["Apple boxes need green labels."], ["Pear boxes need blue labels.", "The apple cake is in a box."]],
+    ["English, one letter", "plan B budget", [], ["Plan A budget is 40000 euros.", "Plan C budget is 90000 euros."]],
+    ["English, a word inside another word", "cat name", ["The name of the cat is Luna."], ["The category name is tools."]]
+  ])("%s", async (_name, query, meant, others) => {
+    const found = await erasedBy(query, [...others, ...meant]);
+    expect(found.erased).toEqual([...meant].sort());
+  });
+
+  it("keeps the wider match for /recall", async () => {
+    const { erased, shown } = await erasedBy("ferry ticket drawer", ["The ferry ticket was cheap."]);
+    expect(erased).toEqual([]);
+    expect(shown).toEqual(["The ferry ticket was cheap."]);
+  });
+
+  it("does not erase a lesson because it shares a number and the small words of a Hindi request", async () => {
+    const store = new InMemoryMemoryStore();
+    await rememberVerifiedUserFact(store, "मेरी गाय का नाम गौरी 2019 है।", SCOPE, "test");
+    const lesson = await store.put({ scope: "workspace", workspaceId: SCOPE.projectId, agentId: SCOPE.agentId, content: "मेरी रिपोर्ट का नाम सूची 2019 है।", tags: ["lesson"], importance: 0.5 });
+    const { erased } = await forgetUserFactsReport(store, "मेरी गाय का नाम", SCOPE);
+    expect(erased).toHaveLength(1);
+    expect(await store.get(lesson.id)).toBeDefined();
+  });
+});

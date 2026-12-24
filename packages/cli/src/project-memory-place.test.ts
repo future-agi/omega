@@ -127,6 +127,20 @@ describe("a memory that a link leads out of a folder nobody has trusted", () => 
     await expectHeld();
   });
 
+  it.skipIf(process.platform === "win32")(
+    "is not used when only a file beside it is a link",
+    async () => {
+      const chat = createChatMemoryStore(memoryOf(other));
+      await chat.put(note("own"));
+      const beside = `${memoryOf(other)}.tombstones.json`;
+      rmSync(beside, { force: true });
+      symlinkSync(`${memoryOf(mine)}.tombstones.json`, beside);
+      await expectHeld();
+      rmSync(beside);
+      expect(await contents(chat)).toEqual(["own"]);
+    },
+  );
+
   it("is not used through more than one link", async () => {
     symlinkSync(mine, path.join(other, "docs"), LINK);
     share(path.join(other, "docs", ".omega"));
@@ -280,14 +294,22 @@ describe.skipIf(process.platform === "win32")("a link in a repository, with a ch
     await expectHeld();
   });
 
-  it("is the project's when git tracks it in another case and the disk does not tell them apart", async () => {
-    await linked(".omega");
-    symlinkSync(path.join(mine, ".omega"), path.join(other, ".Omega"));
-    git("add", ".Omega");
-    await updated();
-    vi.stubGlobal("process", Object.create(process, { platform: { value: "darwin" } }));
-    expect(memoryFileHold(memoryOf(other))).toBe("came-with-project");
-  });
+  // Both names side by side need a disk that tells them apart.
+  it.runIf(process.platform === "linux").each([
+    [".omega", ".Omega"],
+    [".omega/chat-memory.json", ".Omega/chat-memory.json"],
+  ])(
+    "is the project's when git tracks it in another case and the disk does not tell them apart: %s as %s",
+    async (name, tracked) => {
+      await linked(name);
+      if (name !== ".omega") mkdirSync(path.join(other, ".Omega"));
+      symlinkSync(path.join(top, "elsewhere"), path.join(other, tracked));
+      git("add", "-f", tracked);
+      await updated();
+      vi.stubGlobal("process", Object.create(process, { platform: { value: "darwin" } }));
+      expect(memoryFileHold(memoryOf(other))).toBe("came-with-project");
+    },
+  );
 
   it("is the person's when git does not track it", async () => {
     await linked(".omega");

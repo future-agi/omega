@@ -947,7 +947,7 @@ export type { CustodyCapability, CustodyContent, CustodyQualifiedContent, Custod
 export { isCustodyRefusal, custodyRefusalPublicOutcome } from "./credential-custody-refusal.js";
 // One Gateway API key (AGENTCC_API_KEY) for vendor:model and futureagi:<catalogue-id> calls through the Future AGI gateway (ONE-KEY, mock-first); Studio imports these.
 export { DEFAULT_ONE_KEY_GATEWAY_URL, ONE_KEY_ENV, ONE_KEY_GATEWAY_URL_ENV, resolveOneKeyGateway, type OneKeyGatewayResolution } from "./one-key-gateway.js";
-export { ONE_KEY_ERROR_CODES, ONE_KEY_MESSAGES, ONE_KEY_REFUSAL_CODES, ONE_KEY_AUTH_REASONS, isOneKeyFailoverForbidden, readOneKeyGatewayEvidence, type OneKeyGatewayEvidence } from "./one-key-gateway.js";
+export { ONE_KEY_ERROR_CODES, ONE_KEY_MESSAGES, ONE_KEY_REFUSAL_CODES, ONE_KEY_AUTH_REASONS, gatewayDispatchFetch, isOneKeyFailoverForbidden, readOneKeyGatewayEvidence, withGatewayDispatchEvidence, type OneKeyGatewayEvidence } from "./one-key-gateway.js";
 export { OneKeyGatewayOutcomeUnknownError } from "./one-key-gateway-outcome.js";
 export type { RuntimeSelectedToolPlan, RuntimeSelectedToolPlanHandler, RuntimeToolJournalCheckpoint } from "./runtime-selected-tool-plan.js";
 export { EmbeddingSendRefusal, isEmbeddingSendRefusal, type EmbedCallOptions, type GatedMemoryEmbedder } from "./embedder-pre-send-gate.js";

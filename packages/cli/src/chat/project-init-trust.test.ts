@@ -51,7 +51,7 @@ async function assertSummary(memory: InMemoryMemoryStore, includesExcerpts: bool
   // Directory trust controls excerpts, not the names-only structure scan or manifest signals.
   expect(summary).toContain("AGENTS.md");
   expect(summary).toContain("CLAUDE.md");
-  expect(summary).toContain(".omega");
+  expect(summary).toContain("directories: (none).");
   expect(summary).toContain("init-trust-fixture");
   // The real chat sandbox already forbids .omega reads even when trusted. The sandbox-seam test
   // separately covers all three instruction paths when the sandbox itself allows those reads.

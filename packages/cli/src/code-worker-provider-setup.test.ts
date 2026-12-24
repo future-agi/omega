@@ -321,14 +321,15 @@ describe("code-worker provider setup", () => {
       }
     });
 
-    it("an own base URL stays on the model before it until OpenAI ends that", async () => {
+    it("an own base URL stays on the model before it, also after OpenAI has ended that", async () => {
       const env = { OPENAI_BASE_URL: "http://127.0.0.1:4000/v1" };
       const before = await turn({ env });
       expect(before.sent[0]!.body).toMatchObject({ model: "gpt-4o-mini" });
       expect(before.sent[0]!.body).not.toHaveProperty("reasoning_effort");
       const after = await turn({ env, now: "2027-01-14T00:00:00Z" });
       expect(after.sent[0]!.url).toBe("http://127.0.0.1:4000/v1/chat/completions");
-      expect(after.sent[0]!.body).toMatchObject({ model: "gpt-6-luna", reasoning_effort: "none" });
+      expect(after.sent[0]!.body).toMatchObject({ model: "gpt-4o-mini" });
+      expect(after.sent[0]!.body).not.toHaveProperty("reasoning_effort");
     });
   });
 

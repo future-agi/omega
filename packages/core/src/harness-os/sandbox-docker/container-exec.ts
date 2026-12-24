@@ -630,7 +630,8 @@ function runContainerCli(
   binaryPath: string,
   args: readonly string[],
   cliEnv: NodeJS.ProcessEnv,
-  timeoutMs = CONTAINER_LIFECYCLE_OBSERVATION_TIMEOUT_MS
+  timeoutMs = CONTAINER_LIFECYCLE_OBSERVATION_TIMEOUT_MS,
+  signal?: AbortSignal
 ): Promise<ContainerCliResult> {
   return new Promise((resolve) => {
     let child: ReturnType<typeof spawn>;
@@ -650,11 +651,14 @@ function runContainerCli(
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      signal?.removeEventListener("abort", stop);
       resolve({ exitCode, stdout: stdout.text(), stderr: stderr.text(), timedOut, spawnFailed });
     };
+    const stop = (): void => terminateChild(child.pid, detached, "SIGKILL");
+    signal?.addEventListener("abort", stop, { once: true });
     const timer = setTimeout(() => {
       timedOut = true;
-      terminateChild(child.pid, detached, "SIGKILL");
+      stop();
     }, timeoutMs);
     child.on("spawn", () => {
       spawned = true;
@@ -1186,7 +1190,8 @@ import { ownField, regExpTest } from "../../own-fields.js";
 import { isDaemonNeverReached } from "./daemon-reach.js";
 import { DOCKER_DAEMON_SECURITY_OPTIONS_ARGS, dockerDaemonUserModeFromSecurityOptions, podmanUserModeFromInfo, type DockerDaemonUserMode } from "../../docker-daemon-user-mode.js";
 import { containerRuntimeFromExecutable, type ContainerRuntime } from "../../container-runtime.js";
-import { buildCliEnv } from "./run-args.js";
+import { buildCliEnv, ownContainerPolicy, type ResolvedContainerPolicy } from "./run-args.js";
+import { BUILD_FOLDER_ENV_NAMES } from "./build-folder.js";
 
 /**
  * Read-only counterpart of the exact-label absence proof in removeWorkspaceContainers.
@@ -1214,5 +1219,30 @@ export async function assertWorkspaceAllocationRuntimeAbsent(
   // nonempty output all refuse. In particular, a capped whitespace prefix cannot hide an ID.
   if (result.exitCode !== 0 || result.timedOut || result.spawnFailed || result.stdout !== "") {
     throw new Error("Allocation runtime absence is unproved.");
+  }
+}
+
+/**
+ * What the image `policy` starts sets of {@link BUILD_FOLDER_ENV_NAMES}, for {@link buildFolderEnvArgs}: `--env` would
+ * replace a value of the image, so the image is asked first. `undefined` when it does not answer, as before its first
+ * pull, and when the root filesystem is writable: that container starts without the variables.
+ */
+export async function imageBuildFolderEnv(
+  binaryPath: string,
+  policy: ResolvedContainerPolicy,
+  timeoutMs = CONTAINER_LIFECYCLE_OBSERVATION_TIMEOUT_MS,
+  signal?: AbortSignal
+): Promise<string[] | undefined> {
+  const { image, readOnlyRootfs } = ownContainerPolicy(policy);
+  if (!readOnlyRootfs || signal?.aborted === true) return undefined;
+  const args = ["image", "inspect", "--format", "{{json .Config.Env}}", image];
+  const result = await runContainerCli(binaryPath, args, buildCliEnv([]), Math.min(timeoutMs, CONTAINER_LIFECYCLE_OBSERVATION_TIMEOUT_MS), signal);
+  if (result.exitCode !== 0 || result.timedOut || result.spawnFailed) return undefined;
+  try {
+    const entries: unknown = JSON.parse(result.stdout) ?? [];
+    if (!Array.isArray(entries)) return undefined;
+    return entries.map(String).filter((entry) => BUILD_FOLDER_ENV_NAMES.has(entry.split("=", 1)[0]!));
+  } catch {
+    return undefined;
   }
 }

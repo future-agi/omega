@@ -36,7 +36,7 @@ const dockerLog = async (): Promise<string[]> =>
     .split("\n")
     .filter((line) => line !== "");
 
-async function run(args: readonly string[]) {
+async function run(args: readonly string[], env: NodeJS.ProcessEnv = {}) {
   let out = "";
   let err = "";
   let calls = 0;
@@ -66,7 +66,7 @@ async function run(args: readonly string[]) {
           return true;
         },
       },
-      env: { HOME: home, OMEGA_HOME: home, OMEGA_BRAIN_DIR: home, PATH: bin },
+      env: { HOME: home, OMEGA_HOME: home, OMEGA_BRAIN_DIR: home, PATH: bin, ...env },
       resolveModel: async () => ({ ok: true, provider }),
       workspaceRoot: home,
       isTty: false,
@@ -105,6 +105,21 @@ describe.skipIf(process.platform === "win32")(
       expect(result.err).toContain(
         "it does not answer (Cannot connect to the Docker daemon at unix:///var/run/docker.sock.). Start Docker, or use --sandbox auto",
       );
+    });
+
+    it("takes a docker command whose report has no ServerVersion, as Podman's, when it answers", async () => {
+      const noField = `echo "Error: template: info:1:2: executing \\"info\\" at <.ServerVersion>: can't evaluate field ServerVersion in type *define.Info" >&2; exit 125`;
+      vi.stubEnv("PATH", bin + path.delimiter + (process.env.PATH ?? ""));
+      await fakeDocker(`[ "$2" = --format ] && { ${noField}; }\necho "host: here"`);
+      const up = await run(["--sandbox", "docker"]);
+      expect(up.code, up.err).toBe(0);
+      expect(await dockerLog()).toEqual(["info --format {{.ServerVersion}}", "info"]);
+      await fakeDocker(
+        `[ "$2" = --format ] && { ${noField}; }\necho "unable to connect to Podman socket" >&2; exit 125`,
+      );
+      const down = await run(["--sandbox", "docker"]);
+      expect(down.code).toBe(2);
+      expect(down.err).toContain("(unable to connect to Podman socket)");
     });
 
     it("control: --sandbox local asks Docker nothing and runs", async () => {
@@ -148,6 +163,19 @@ describe.skipIf(process.platform === "win32")(
       expect(result.calls, result.err).toBeGreaterThan(0);
       expect(result.code, result.err).toBe(0);
       expect((await dockerLog()).some((line) => line.startsWith("pull"))).toBe(false);
+    });
+
+    it("in auto the image is looked up when Docker runs the code, not when the opt-in runs it on this machine", async () => {
+      await fakeDocker(`${daemon}\necho "pull access denied" >&2; exit 1`);
+      vi.stubEnv("PATH", bin + path.delimiter + (process.env.PATH ?? ""));
+      const named = { OMEGA_SOCIETY_DOCKER_IMAGE: IMAGE };
+      const optedIn = await run([], { ...named, OMEGA_SOCIETY_VERIFY_UNCONFINED: "1" });
+      expect(optedIn.code, optedIn.err).toBe(0);
+      expect(optedIn.calls).toBeGreaterThan(0);
+      expect(await dockerLog()).toEqual([]);
+      const control = await run([], { ...named, OMEGA_SOCIETY_VERIFY_UNCONFINED: "0" });
+      expect(control.code).toBe(2);
+      expect(control.err).toContain(`Docker cannot get the image "${IMAGE}"`);
     });
 
     it("a value that is not an image name is refused and never reaches docker's command line", async () => {

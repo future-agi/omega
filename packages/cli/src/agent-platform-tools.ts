@@ -219,7 +219,14 @@ export async function discoverPlatformAgentTools(options: PlatformAgentToolsOpti
         // Uploads are on: a host's own resolver is kept; otherwise this session's attachment store answers.
         const uploads = browserUploadsOn(options);
         const hostResolver = Object.hasOwn(options, "resolveUploadAttachment") ? options.resolveUploadAttachment : undefined;
-        const store = uploads && hostResolver === undefined ? createChatUploadAttachmentStore() : undefined;
+        const store = uploads && hostResolver === undefined
+          ? createChatUploadAttachmentStore(options.uploadPersistenceRoot === undefined
+            ? {}
+            : {
+              persistenceRoot: options.uploadPersistenceRoot,
+              ...(options.persistUploads !== undefined ? { persistUploads: options.persistUploads } : {})
+            })
+          : undefined;
         const resolveUploadAttachment = uploads ? hostResolver ?? store?.resolve : undefined;
         const downloads = browserDownloadsOn(options);
         const hostDownloadAcceptor = Object.hasOwn(options, "acceptDownloadAttachment") ? options.acceptDownloadAttachment : undefined;
@@ -335,6 +342,10 @@ export interface PlatformAgentToolsOptions {
   readonly browserUploads?: boolean;
   /** A host's own upload resolver. Given, the provider uses it as is and no attachment store is made. */
   readonly resolveUploadAttachment?: PlatformUploadAttachmentResolver;
+  /** Project-local `.omega/artifacts` directory for uploads saved across chat sessions. */
+  readonly uploadPersistenceRoot?: string;
+  /** Read before each save to `uploadPersistenceRoot`: false (an incognito chat) keeps uploads in memory. */
+  readonly persistUploads?: () => boolean;
 }
 
 export interface PlatformAgentTools {

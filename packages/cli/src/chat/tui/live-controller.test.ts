@@ -5576,10 +5576,25 @@ describe("live TUI controller (real runtime turn)", () => {
     })).toBeUndefined();
   });
 
-  it("only removes the TUI provider deadline under the exact Terminal-Bench release contract", () => {
+  it("uses the configurable long-call deadline and preserves the exact Terminal-Bench release contract", () => {
     expect(resolveTuiProviderOperationDeadlinePolicy({})).toEqual({
-      providerOperationDeadlineMs: 300_000,
-      providerOperationDeadline: "300000ms"
+      providerOperationDeadlineMs: 600_000,
+      providerOperationDeadline: "600000ms",
+      providerOperationDeadlineLabel: "600000ms (default)"
+    });
+    expect(resolveTuiProviderOperationDeadlinePolicy({
+      OMEGA_MODEL_TOTAL_TIMEOUT_MS: "1200000"
+    })).toEqual({
+      providerOperationDeadlineMs: 1_200_000,
+      providerOperationDeadline: "configured",
+      providerOperationDeadlineLabel: "1200000ms (OMEGA_MODEL_TOTAL_TIMEOUT_MS)"
+    });
+    expect(resolveTuiProviderOperationDeadlinePolicy({
+      OMEGA_MODEL_TOTAL_TIMEOUT_MS: "0"
+    })).toEqual({
+      providerOperationDeadlineMs: undefined,
+      providerOperationDeadline: "disabled",
+      providerOperationDeadlineLabel: "off (OMEGA_MODEL_TOTAL_TIMEOUT_MS=0)"
     });
     expect(resolveTuiProviderOperationDeadlinePolicy({
       TUI_SIM_TERMINAL_BENCH_RELEASE_GATE: "1",
@@ -5588,24 +5603,12 @@ describe("live TUI controller (real runtime turn)", () => {
       OMEGA_TB_TOOL_TIMEOUT_MS: "0"
     })).toEqual({
       providerOperationDeadlineMs: undefined,
-      providerOperationDeadline: "none"
+      providerOperationDeadline: "none",
+      providerOperationDeadlineLabel: "off (Terminal-Bench release gate)"
     });
     expect(() => resolveTuiProviderOperationDeadlinePolicy({
       TUI_SIM_TERMINAL_BENCH_RELEASE_GATE: "1"
     })).toThrow("requires OMEGA_TB_LLM_CALL_TIMEOUT_MS=0");
-    expect(resolveTuiProviderOperationDeadlinePolicy({
-      OMEGA_TB_LLM_CALL_TIMEOUT_MS: "0"
-    })).toEqual({
-      providerOperationDeadlineMs: 300_000,
-      providerOperationDeadline: "300000ms"
-    });
-    expect(resolveTuiProviderOperationDeadlinePolicy({
-      TUI_SIM_TERMINAL_BENCH_RELEASE_GATE: "0",
-      OMEGA_TB_LLM_CALL_TIMEOUT_MS: "0"
-    })).toEqual({
-      providerOperationDeadlineMs: 300_000,
-      providerOperationDeadline: "300000ms"
-    });
   });
 
   it("rejects an injected provider before constructing or witnessing an exact-release runtime", async () => {
@@ -7990,6 +7993,14 @@ describe("live TUI controller (real runtime turn)", () => {
       caseName: "returns two conflicting FINAL ANSWER candidates",
       postToolAnswer: ["FINAL ANSWER: 999", "FINAL ANSWER: 20"].join("\n"),
     },
+    {
+      caseName: "breaks the line inside the first of two labels",
+      postToolAnswer: "FINAL\nANSWER: 999\nFINAL ANSWER: 20",
+    },
+    {
+      caseName: "leaves an unfinished label between two answers",
+      postToolAnswer: "FINAL ANSWER: 999\n\nFinal answer\nFINAL ANSWER: 20",
+    },
   ])("fails a supported typed submission closed when it $caseName", async ({ postToolAnswer }) => {
     const provider = new SupportedCandidateResolutionProvider();
     provider.typedPostToolAnswer = postToolAnswer;
@@ -10167,6 +10178,34 @@ describe("live TUI controller (real runtime turn)", () => {
     expect(provider.mainStreamAttempts).toBe(5);
     expect(answers()).toBe(2);
     expect(failures()).toBe(1);
+  }, 30000);
+
+  it("names the alternate that refused its model, not the restored original", async () => {
+    const provider = new BrownoutThenRecoveredAfterAlternateProvider({ alternateAttempted: false });
+    const c = collector();
+    let alternateModel: unknown;
+    const controller = createLiveTuiController({
+      io: {
+        provider,
+        memory: new InMemoryMemoryStore(),
+        workspace: workspaceRoot,
+        fetch: (async (_url: unknown, init?: RequestInit) => {
+          if (init?.body === undefined) return new Response("{}", { status: 404 });
+          alternateModel = JSON.parse(String(init.body)).model;
+          return Response.json({ error: { message: `No endpoints found for ${String(alternateModel)}.`, code: 404 } }, { status: 404 });
+        }) as typeof fetch,
+        env: { ...fileOmegaHome(), OMEGA_HOME: path.join(workspaceRoot, "failover-refused-model-home"), OPENROUTER_API_KEY: "fixture-key" },
+      },
+      args: ["--model", "fixture", "--max-retries", "1"],
+      workspaceRoot,
+    });
+    await controller.start(c.handlers);
+    controller.setWorkflowMode?.("direct");
+    controller.submit("answer me");
+    await vi.waitFor(() => expect(settledTurnCount(c.status)).toBe(1), { timeout: 15_000 });
+    const card = c.messages.find((message) => message.text.includes("Message failed"))?.text;
+    expect(card).toContain(`OpenRouter has no model "${String(alternateModel)}"`);
+    expect(card).not.toContain("fixture");
   }, 30000);
 
   it("rolls back an applied automatic failover before a direct-submit successor takes ownership", async () => {
@@ -14878,7 +14917,7 @@ describe("live TUI controller — background shutdown lifecycle", () => {
     await removeTestWorkspace(ws);
   });
 
-  it("stop starts cancellation immediately and shutdown awaits the exact worktree cleanup/checkpoint", async () => {
+  it("stop aborts a running lane immediately, and shutdown keeps its record and worktree for the next session", async () => {
     const provider = new HangingCoderBackgroundTaskProvider();
     const sessionStore = new InMemoryDurableRunStore();
     const c = collector();
@@ -14899,12 +14938,12 @@ describe("live TUI controller — background shutdown lifecycle", () => {
     expect(controller.shutdown).toBeTypeOf("function");
     await controller.shutdown?.();
 
-    expect(testBackgroundWorktreeRecords(ws).map(testBackgroundWorktreeKey).sort())
-      .toEqual(baseline.map(testBackgroundWorktreeKey).sort());
+    // Quitting leaves the lane resumable: `/resume-task` relaunches it in this same worktree.
+    expect(testBackgroundWorktreeRecords(ws)).toHaveLength(baseline.length + 1);
     const session = (await sessionStore.list()).find((record) => record.metadata?.chatSessionId === "live-shutdown");
     const tasks = session?.metadata?.backgroundTasks as readonly { status?: string; worktree?: unknown }[] | undefined;
-    expect(tasks?.[0]).toMatchObject({ status: "cancelled" });
-    expect(tasks?.[0]?.worktree).toBeUndefined();
+    expect(tasks?.[0]).toMatchObject({ status: "running" });
+    expect(tasks?.[0]?.worktree).toBeDefined();
   }, 30000);
 
   it.skipIf(process.platform === "win32").each([false, true])(

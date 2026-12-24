@@ -11,6 +11,7 @@
  * spec, so the content-addressed artifact id is stable and the rendered app is reproducible.
  */
 
+import { capped, factsTitle, normalizeFacts, type DeliverableFactsInput } from "../facts.js";
 import type { AppField, AppFieldType, AppSpec } from "./types.js";
 
 /** Bounds that keep a spec sane no matter how exuberant the model gets. */
@@ -21,7 +22,7 @@ const FIELD_TYPES: readonly AppFieldType[] = ["text", "textarea", "number", "dat
 
 /** Extra context threaded through normalization (caller appearance hints used as theme fallbacks). */
 export interface NormalizeAppContext {
-  readonly input?: { readonly prompt?: string; readonly mode?: "light" | "dark"; readonly accent?: string };
+  readonly input?: { readonly prompt?: string; readonly mode?: "light" | "dark"; readonly accent?: string } & DeliverableFactsInput;
 }
 
 /** Repair a loose object into a valid {@link AppSpec}. Never throws — always returns a usable app. */
@@ -34,13 +35,16 @@ export function normalizeAppSpec(raw: unknown, ctx: NormalizeAppContext = {}): A
 
   const singular = clamp(firstNonEmpty(str(entityRaw.singular), str(entityRaw.name)) ?? "Item", 60);
   const plural = clamp(firstNonEmpty(str(entityRaw.plural)) ?? `${singular}s`, 60);
-  const fields = normalizeFields(entityRaw.fields);
+  const cut: string[] = [];
+  const fields = normalizeFields(entityRaw.fields, cut);
+  const facts = normalizeFacts(obj, ctx.input, cut);
 
   return {
-    title,
+    title: factsTitle(title, facts),
     ...(tagline !== undefined ? { tagline } : {}),
     ...(theme !== undefined ? { theme } : {}),
-    entity: { singular, plural, fields }
+    entity: { singular, plural, fields },
+    ...facts
   };
 }
 
@@ -69,8 +73,8 @@ function normalizeAccent(value: string | undefined): string | undefined {
 
 // --- fields -----------------------------------------------------------------
 
-function normalizeFields(fieldsRaw: unknown): AppField[] {
-  const source = Array.isArray(fieldsRaw) ? fieldsRaw.slice(0, MAX_APP_FIELDS) : [];
+function normalizeFields(fieldsRaw: unknown, cut: string[]): AppField[] {
+  const source = Array.isArray(fieldsRaw) ? capped(fieldsRaw, MAX_APP_FIELDS, "fields", cut) : [];
   const used = new Set<string>();
   const fields: AppField[] = [];
   for (const [index, item] of source.entries()) {
@@ -83,7 +87,7 @@ function normalizeFields(fieldsRaw: unknown): AppField[] {
     let type = isAppFieldType(rec.type) ? rec.type : "text";
     let options: readonly string[] | undefined;
     if (type === "select") {
-      options = normalizeOptions(rec.options);
+      options = capped(normalizeOptions(rec.options), MAX_SELECT_OPTIONS, `choices of "${label}"`, cut);
       if (options.length === 0) {
         // A select with no choices is a dead control — degrade honestly to a free-text field.
         type = "text";
@@ -118,7 +122,6 @@ function normalizeOptions(optionsRaw: unknown): readonly string[] {
     if (seen.has(trimmed)) continue;
     seen.add(trimmed);
     options.push(trimmed);
-    if (options.length >= MAX_SELECT_OPTIONS) break;
   }
   return options;
 }

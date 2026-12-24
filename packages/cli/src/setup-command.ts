@@ -191,6 +191,9 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
     writeOut(io, setupHelp());
     return 0;
   }
+  const names = withPlainNames([], io.env ?? process.env); // a model variable is shown in several lines below
+  if (names.env !== (io.env ?? process.env)) io = { ...io, env: names.env };
+  if (names.changed.length > 0) (io.stderr ?? process.stderr).write(plainNamesNotice(names.changed, "setup"));
   const interactive = io.prompt !== undefined || io.isTty !== false;
   const typed = setupProviderFlag(args);
   const notUsed = setupWordNotUsed(typed, args, interactive && !isHeadlessSetupCommand(args) && !args.includes("--json"));
@@ -589,10 +592,9 @@ function setupReadyLine(
   const config = loadChatConfig(workspaceRoot, env);
   const configured = config.backend !== undefined && vendorForBackend(config.backend) === vendor;
   const model = (configured ? config.model?.trim() : undefined)
-    || env[VENDOR_PROFILES[vendor].modelEnv]?.trim()
-    || defaultModelForVendor(vendor, authMode);
+    || startModel(vendor, authMode, env);
   const next = configured ? "omega chat" : `omega chat --backend ${vendor}`;
-  const ended = defaultModelNotice({ config, vendor, requested: undefined, used: model, standard: model, interactive: false, env });
+  const ended = defaultModelNotice({ config, vendor, requested: undefined, used: model, standard: defaultModelForVendor(vendor, authMode), interactive: false, env });
   return `${ended !== undefined ? `${ended}\n` : ""}Ready. Model: ${model} (change with /model). Next: ${next}\n`;
 }
 
@@ -1513,7 +1515,7 @@ import { SETUP_ANSWER_LIMIT, SETUP_FIRST_QUESTION_NOTE, SETUP_OUTPUT_REDIRECTED_
 
 import { verifyVendorApiKey } from "./providers/live-key-check.js";
 import { defaultModelNotice } from "./chat/default-model-notice.js";
-import { canonicalizeModelAlias } from "./connect/model-aliases.js";
+import { canonicalizeModelAlias, namesTheDefault, shortNameModels } from "./connect/model-aliases.js";
 import { modelPolicyInForce } from "./model-policy.js";
 
 interface SetupManagedPolicyBlockedBackend {
@@ -1631,7 +1633,10 @@ function checkSetupModelPolicy(
   const typed = model.trim() || resolved.model;
   // Claude Code is handed a short name as it was typed; the check knows the ID behind it.
   const sent = resolved.backend === CLAUDE_CODE_BACKEND ? typed : resolved.model;
-  return checkCurrentModelPolicy(env, sent, resolved.backend, undefined, typed);
+  // `gpt` means another model with a key than with a ChatGPT sign-in: refused here when neither is allowed, and by chat for the one it sends.
+  const models = namesTheDefault(resolved.backend, typed) ? shortNameModels("openai", typed) : [sent];
+  const checks = models.map((each) => checkCurrentModelPolicy(env, each, resolved.backend, undefined, typed));
+  return checks.find((check) => check.allowed) ?? checks[0]!;
 }
 
 function setupBackendPolicyBlock(env: NodeJS.ProcessEnv, model: string, backend: string): string | undefined {
@@ -1741,6 +1746,8 @@ function writeHeadlessModelPolicyBlock(
   return 1;
 }
 import { exitFor, noteExitReason, verdictCode } from "./telemetry/exit-reason.js";
+import { startModel } from "./chat/start-default-model.js";
 import { incompleteApiKeyReason, pastedApiKey } from "./auth/pasted-api-key.js";
 import { noteSavedProfileHome, savedKeyStore } from "./chat/key-stores.js"; // appended so no line above moves
 import { chatConfigHome } from "./chat/config.js";
+import { plainNamesNotice, withPlainNames } from "./chat-command/plain-names.js";
