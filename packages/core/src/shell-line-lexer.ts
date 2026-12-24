@@ -89,6 +89,7 @@ const TOO_DEEP = "nesting too deep";
 /** Words of the shell itself after which a command, or another such word, may stand, with the options of `time`. */
 const BEFORE_A_COMMAND: ReadonlySet<string> = new Set(["{", "}", "if", "then", "elif", "else", "fi", "while", "until", "do", "done", "!", "time", "-p", "--"]);
 const BEFORE_A_NAME: ReadonlySet<string> = new Set(["for", "select", "function"]);
+const ENDS_A_COMMAND = /[ \t]*(?:[;|\n)]|&(?!>)|$)/y;
 const ASSIGNS = /^[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=/;
 const COMPOUND: ReadonlySet<string> = new Set(["{", "if", "while", "until", "for", "select", "case", "[["]);
 /** How many signs are read again in all by looks for an end that is not there. */
@@ -443,18 +444,16 @@ class Lexer {
     let groups = 0;
     let subscript = -1; // where the `]` of a `NAME[…]` stands
     let element = false;
+    let split = false; // whether another reading ends this word in the `[…]`
     const flush = (): void => { if (text.length > 0) { parts.push({ kind: "text", text, quoted: false }); text = ""; } };
     const src = this.src;
     while (this.i < src.length) {
       const ch = src[this.i]!;
       if (ch === "[" && subscript < 0 && parts.length === 0 && this.opensSubscript(text, place)) {
         subscript = this.subscriptEnd(this.i + 1);
-        if (subscript >= 0 && !/^\w*$/.test(src.slice(this.i + 1, subscript))) {
-          element = /^\+?=/.test(src.slice(subscript + 1, subscript + 3));
-          this.seen.differs = true;
-        }
+        element = subscript >= 0 && !/^\w*$/.test(src.slice(this.i + 1, subscript)) && /^\+?=/.test(src.slice(subscript + 1, subscript + 3));
       }
-      if (this.i < subscript && WORD_BREAK.has(ch)) { text += ch; this.i += 1; continue; }
+      if (this.i < subscript && WORD_BREAK.has(ch)) { this.seen.differs = split = true; text += ch; this.i += 1; continue; }
       if ((ch === "<" || ch === ">") && src[this.i + 1] === "(" && (groups > 0 || (parts.length === 0 && text.length === 0))) {
         flush();
         this.i += 2;
@@ -498,6 +497,9 @@ class Lexer {
     }
     flush();
     if (groups > 0) this.anomalies.push("unterminated group in a file name pattern");
+    // `a[$i]=1` as a whole command has the same words in every reading, and there it counts as a program whose name is not known.
+    if (element && !split && !place.inArray && matchAt(ENDS_A_COMMAND, src, this.i) !== null) element = false;
+    if (element) this.seen.differs = true;
     return element ? { kind: "word", parts, element } : { kind: "word", parts };
   }
 

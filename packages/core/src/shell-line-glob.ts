@@ -313,7 +313,7 @@ export function matchGlobSegment(segment: GlobSegment, name: string, leadingDot:
       const from = star ? Array.from({ length: count }, (_, k) => first + k) : places;
       const compared = { read: 0 };
       places = placesAfterNames(token.only!, from, chars, foldCase, compared);
-        read += compared.read + count + 8;
+      read += compared.read + count + 8;
       star = read > MAX_READ_FOR_ONE;
       if (star) places = [0];
       if (star || places.length === 0) break;
