@@ -614,7 +614,7 @@ Fields: `actor (from MemoryStoreMutationOptions)`, `redactContent (from MemorySt
 
 Import from `@future-agi/omega-memory`; declared in `packages/memory/src/memory-deletion.ts`; reached from `recheckMemoryDeletionReceipt(receipt) (@future-agi/omega-memory API used on a docs page)`.
 
-Fields: `recordId`, `blockId`, `found`, `contentSha256`, `verified`.
+Fields: `recordId`, `blockId`, `found`, `contentSha256`, `ownerMark`, `erasedIds`, `verified`.
 
 ## MemoryDocument
 

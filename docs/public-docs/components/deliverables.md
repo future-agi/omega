@@ -326,7 +326,7 @@ Anyone can run the first check: it needs only the receipt. The signature check n
 
 <details><summary>Source</summary>
 
-The attestation, its chain and its signature (`packages/core/src/harness-os/deliverables/share.ts:91-109`, `:285-287`); the receipt (`:155-170`); the offline verifier and its violation codes (`:175-276`). Edit in place, versions and compare (`packages/core/src/harness-os/deliverables/store.ts:264-275`, `:330-429`).
+The attestation, its chain and its signature (`packages/core/src/harness-os/deliverables/share.ts:91-109`, `:285-287`); the receipt (`:155-170`); the offline verifier and its violation codes (`:175-276`). Edit in place, versions and compare (`packages/core/src/harness-os/deliverables/store.ts:264-275`, `:334-433`).
 
 </details>
 
@@ -435,7 +435,7 @@ A spec file changed on disk is refused on `get` with a `DeliverableError` whose 
 
 <details><summary>Source</summary>
 
-Error codes (`packages/core/src/harness-os/deliverables/errors.ts:9-29`); `generation_failed` wrapping (`packages/core/src/harness-os/deliverables/store.ts:279-295`, `:824-834`); the spec stored before `render` runs (`packages/core/src/harness-os/deliverables/store.ts:209-216`); the limits (`packages/core/src/harness-os/deliverables/store.ts:57-62`).
+Error codes (`packages/core/src/harness-os/deliverables/errors.ts:9-29`); `generation_failed` wrapping (`packages/core/src/harness-os/deliverables/store.ts:279-295`, `:828-838`); the spec stored before `render` runs (`packages/core/src/harness-os/deliverables/store.ts:209-216`); the limits (`packages/core/src/harness-os/deliverables/store.ts:57-62`).
 
 </details>
 

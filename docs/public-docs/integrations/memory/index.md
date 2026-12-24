@@ -52,7 +52,7 @@ What a backend does not change is the cost of a search. Each search reads the re
 
 <details><summary>Source</summary>
 
-The runtime's default store is `packages/core/src/runtime.ts:2423`, and an app's agents run on its runtime's store (`packages/core/src/framework.ts:1714-1715`). The Vertex AI embedder's batch size is `packages/core/src/vertex-embedder.ts:204`. Prefix options, for example: `packages/memory/src/backends/memory-pgvector.ts:143`, `packages/memory/src/backends/memory-redis.ts:83`, `packages/memory/src/backends/memory-qdrant.ts:139`, `packages/memory/src/backends/memory-elastic.ts:157`, `packages/memory/src/backends/memory-pinecone.ts:154`. The admission gate is `packages/memory/src/stores/memory.ts:10805-10811` and the ranking function `packages/memory/src/stores/memory.ts:14395-14427`; each driver's `search` loads its records and calls both, for example `packages/memory/src/backends/memory-pgvector.ts:458-482`. Erasure works through the four `MemoryStore` methods: `packages/memory/src/memory-deletion.ts:125-218`.
+The runtime's default store is `packages/core/src/runtime.ts:2402`, and an app's agents run on its runtime's store (`packages/core/src/framework.ts:1714-1715`). The Vertex AI embedder's batch size is `packages/core/src/vertex-embedder.ts:204`. Prefix options, for example: `packages/memory/src/backends/memory-pgvector.ts:143`, `packages/memory/src/backends/memory-redis.ts:83`, `packages/memory/src/backends/memory-qdrant.ts:139`, `packages/memory/src/backends/memory-elastic.ts:157`, `packages/memory/src/backends/memory-pinecone.ts:154`. The admission gate is `packages/memory/src/stores/memory.ts:10805-10811` and the ranking function `packages/memory/src/stores/memory.ts:14395-14427`; each driver's `search` loads its records and calls both, for example `packages/memory/src/backends/memory-pgvector.ts:458-482`. Erasure works through the four `MemoryStore` methods: `packages/memory/src/memory-deletion.ts:125-218`.
 
 </details>
 
@@ -369,7 +369,7 @@ The Evidence column above says what ran for each backend:
 
 <details><summary>Source</summary>
 
-CI's `workspace-tests` job runs every package's tests, the `pnpm test` that `pnpm verify` ends with, split into shards (`.github/workflows/ci.yml:1448-1456`); the `verify` job runs the rest of `pnpm verify` (`.github/workflows/ci.yml:86-92`, `package.json:67`). The docs examples and displayed outputs run in parallel jobs. A docker suite skips by name when no server answers, for example `packages/memory/src/backends/memory-redis.docker.test.ts:156-157`; the service fakes sit beside their drivers and are not exported (`packages/memory/src/backends/index.ts:1-11`).
+CI's `workspace-tests` job runs every package's tests, the `pnpm test` that `pnpm verify` ends with, split into shards (`.github/workflows/ci.yml:1461-1469`); the `verify` job runs the rest of `pnpm verify` (`.github/workflows/ci.yml:86-92`, `package.json:67`). The docs examples and displayed outputs run in parallel jobs. A docker suite skips by name when no server answers, for example `packages/memory/src/backends/memory-redis.docker.test.ts:156-157`; the service fakes sit beside their drivers and are not exported (`packages/memory/src/backends/index.ts:1-11`).
 
 </details>
 
@@ -681,7 +681,7 @@ A real model chooses its own words and calls, so the answers differ from the rec
 
 <details><summary>Source</summary>
 
-An app's agents run on its runtime, whose memory store is the app's (`packages/core/src/framework.ts:1718-1719`). A tool's `remember` writes to that store (`packages/core/src/runtime.ts:8221-8278`). A routed handoff runs the target with the run's session, user, org and workspace ids (`packages/core/src/framework.ts:2030-2041`). A refused call returns `{ approval: "rejected", reason }` to the model without running (`packages/core/src/runtime.ts:11915-11936`). An empty `tools` list runs with a strict allowlist on the app's run methods (`packages/core/src/framework.ts:5235-5256`), while an absent one means every registered tool (`packages/core/src/tools.ts:567-591`).
+An app's agents run on its runtime, whose memory store is the app's (`packages/core/src/framework.ts:1718-1719`). A tool's `remember` writes to that store (`packages/core/src/runtime.ts:8192-8249`). A routed handoff runs the target with the run's session, user, org and workspace ids (`packages/core/src/framework.ts:2030-2041`). A refused call returns `{ approval: "rejected", reason }` to the model without running (`packages/core/src/runtime.ts:11915-11936`). An empty `tools` list runs with a strict allowlist on the app's run methods (`packages/core/src/framework.ts:5235-5256`), while an absent one means every registered tool (`packages/core/src/tools.ts:574-598`).
 
 </details>
 
@@ -959,7 +959,7 @@ if (process.argv[1] === import.meta.filename) await main();
 
 <details><summary>Source</summary>
 
-Admission by `ownerId` for `user`-scoped records is `packages/memory/src/types.ts:702-709`, so a question that names another user recalls nothing. The `anthropic-version` value is the one Omega's own Anthropic provider sends (`packages/core/src/models.ts:3341`, `packages/core/src/models.ts:5118`).
+Admission by `ownerId` for `user`-scoped records is `packages/memory/src/types.ts:702-709`, so a question that names another user recalls nothing. The `anthropic-version` value is the one Omega's own Anthropic provider sends (`packages/core/src/models.ts:3339`, `packages/core/src/models.ts:5116`).
 
 </details>
 
@@ -980,7 +980,7 @@ Admission by `ownerId` for `user`-scoped records is `packages/memory/src/types.t
 
 <details><summary>Source</summary>
 
-Each driver's `search` loads every record under its prefix, for example `packages/memory/src/backends/memory-qdrant.ts:362-380`; pgvector's loads the rows of the query's scopes and tenant (`packages/memory/src/backends/memory-pgvector.ts:647-664`). In `@omega/memory`, only the in-memory and file stores redact their operation log (`packages/memory/src/stores/memory.ts:2115-2118`, implemented at `packages/memory/src/stores/memory.ts:2776` and `packages/memory/src/stores/memory.ts:3637`), and SQLite + vector, which keeps none, reports none redacted (`packages/memory/src/backends/memory-sqlite-vector.ts:282-290`); the receipt flag is set at `packages/memory/src/memory-deletion.ts:169-177`. A routed handoff passes the first agent's messages, its tool calls included, to the next agent as history (`packages/core/src/framework.ts:5142-5176`). The Chat Completions provider keeps a tool call's `extra_content`, where Gemini puts the thought signature (`packages/core/src/models.ts:1345-1347`), the runtime keeps those tool calls in the run's messages (`packages/core/src/runtime.ts:7146-7148`), and the provider sends the signature back when it replays the call (`packages/core/src/models.ts:8216-8225`). The task tree's memory is `packages/core/src/verified-tree-memory.ts:1-13`, and the society's plane composes `LayeredMemory` (`packages/core/src/shared-memory-plane.ts:1-20`).
+Each driver's `search` loads every record under its prefix, for example `packages/memory/src/backends/memory-qdrant.ts:362-380`; pgvector's loads the rows of the query's scopes and tenant (`packages/memory/src/backends/memory-pgvector.ts:647-664`). In `@omega/memory`, only the in-memory and file stores redact their operation log (`packages/memory/src/stores/memory.ts:2115-2118`, implemented at `packages/memory/src/stores/memory.ts:2776` and `packages/memory/src/stores/memory.ts:3637`), and SQLite + vector, which keeps none, reports none redacted (`packages/memory/src/backends/memory-sqlite-vector.ts:282-290`); the receipt flag is set at `packages/memory/src/memory-deletion.ts:169-177`. A routed handoff passes the first agent's messages, its tool calls included, to the next agent as history (`packages/core/src/framework.ts:5142-5176`). The Chat Completions provider keeps a tool call's `extra_content`, where Gemini puts the thought signature (`packages/core/src/models.ts:1328-1330`), the runtime keeps those tool calls in the run's messages (`packages/core/src/runtime.ts:7116-7118`), and the provider sends the signature back when it replays the call (`packages/core/src/models.ts:8216-8225`). The task tree's memory is `packages/core/src/verified-tree-memory.ts:1-13`, and the society's plane composes `LayeredMemory` (`packages/core/src/shared-memory-plane.ts:1-20`).
 
 </details>
 

@@ -4,7 +4,7 @@
   "docs": {
     "examples/cookbook/42-payment-saga/README.md": {
       "packages/core/src/durable-task-journal-store.ts:155-167": [{ "text": "}", "sha": "28dff9958aaa" }],
-      "packages/core/src/durable-task-journal-store.ts:670-725": [{ "text": "export function mergeOmegaDurableTaskJournalRecord(", "sha": "936e6750fa14" }],
+      "packages/core/src/durable-task-journal-store.ts:670-725": [{ "text": "export function mergeOmegaDurableTaskJournalRecord(", "sha": "746c52978728" }],
       "packages/core/src/durable-task-journal-store.ts:744-767": [{ "text": "function isStepClaimTakeover(current: OmegaDurableTaskJournalRecord, next: OmegaDurableTaskJournalRecord): boolean {", "sha": "1a7b3758dbe7" }],
       "packages/core/src/durable-task-journal-store.ts:775-782": [{ "text": "function isLegalJournalTransition(", "sha": "cc35eabd26d5" }],
       "packages/core/src/durable-task.ts:1046-1055": [{ "text": "} catch (journalError) {", "sha": "6248050d7dfe" }],

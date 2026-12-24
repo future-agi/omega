@@ -16,7 +16,7 @@ npm install @future-agi/omega-gateway@1.9.0
 
 | Import path | Summary | Source | Built file | Values |
 | --- | --- | --- | --- | --- |
-| `@omega/gateway` | `@omega/gateway` — the native messaging-gateway contract + runtime, hosted by the server daemon (one shared agent-run brain for web + messaging) or run locally by the CLI. | `packages/gateway/src/index.ts` | `packages/gateway/dist/index.js` | 100 |
+| `@omega/gateway` | `@omega/gateway` — the native messaging-gateway contract + runtime, hosted by the server daemon (one shared agent-run brain for web + messaging) or run locally by the CLI. | `packages/gateway/src/index.ts` | `packages/gateway/dist/index.js` | 101 |
 
 ## `@omega/gateway` value exports
 

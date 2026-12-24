@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/integrations/memory/elasticsearch.md": {
       "packages/core/src/contexts.ts:242-254": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:10180-10197": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "95e1bce6a7f1" }],
+      "packages/core/src/runtime.ts:10179-10197": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "d3eff8a80448" }],
       "packages/core/src/runtime.ts:11166": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, pack === undefined || (recallPlacementIs(agent, \"turn\") && pack === contextPack) ? \"\" : renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "5fdc9d0f669a" }],
       "packages/memory/src/backends/memory-elastic.docker.test.ts:15-25": [{ "text": "*   docker run -d --name omega-integrations-elastic -p 59200:9200 --memory 1500m \\", "sha": "330e2b5b62c1" }],
       "packages/memory/src/backends/memory-elastic.ts:106-135": [{ "text": "export function createElasticFetchClient(options: ElasticFetchClientOptions = {}): ElasticHttpClient {", "sha": "1bbce85fd397" }],

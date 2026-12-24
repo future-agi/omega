@@ -84,7 +84,7 @@ export const handbookQa = agent({
 
 <details><summary>Source</summary>
 
-The system prompt combines the agent instructions, skill instructions and rendered memory context (`packages/core/src/runtime.ts:11166`), whose entries carry `mem:` citations based on their record ids (`packages/memory/src/stores/memory.ts:4978`, `packages/memory/src/stores/memory.ts:5180`). Automatic user and assistant writes require memory to be enabled and their respective write flags to be on (`packages/core/src/runtime.ts:10182-10184`, `packages/core/src/runtime.ts:10218`).
+The system prompt combines the agent instructions, skill instructions and rendered memory context (`packages/core/src/runtime.ts:11166`), whose entries carry `mem:` citations based on their record ids (`packages/memory/src/stores/memory.ts:4978`, `packages/memory/src/stores/memory.ts:5180`). Automatic user and assistant writes require memory to be enabled and their respective write flags to be on (`packages/core/src/runtime.ts:10181-10184`, `packages/core/src/runtime.ts:10218`).
 
 </details>
 

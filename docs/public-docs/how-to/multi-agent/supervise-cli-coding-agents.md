@@ -124,7 +124,7 @@ export function compareRuns(baseline: SubagentSessionRecord, candidate: Subagent
 
 <details><summary>Source</summary>
 
-A run's working directory, time limit and environment (`packages/core/src/subagents.ts:1024-1034`), and the sandbox root it runs in (`packages/core/src/sandbox.ts:1128-1129`); a session's time limit and store (`packages/core/src/subagents.ts:782-888`); the status of a finished run (`packages/core/src/subagents.ts:1105-1109`); the comparison and its timing default (`packages/core/src/subagents.ts:1791-1819`, `packages/core/src/subagents.ts:2004-2026`, `packages/core/src/subagents.ts:1906-1909`).
+A run's working directory, time limit and environment (`packages/core/src/subagents.ts:1024-1034`), and the sandbox root it runs in (`packages/core/src/sandbox.ts:1145-1146`); a session's time limit and store (`packages/core/src/subagents.ts:782-888`); the status of a finished run (`packages/core/src/subagents.ts:1105-1109`); the comparison and its timing default (`packages/core/src/subagents.ts:1791-1819`, `packages/core/src/subagents.ts:2004-2026`, `packages/core/src/subagents.ts:1906-1909`).
 
 </details>
 
@@ -225,7 +225,7 @@ More errors are listed under [Societies and subagents](../../help/troubleshootin
 
 <details><summary>Source</summary>
 
-The variables a sandbox with `inheritEnv: false` passes (`packages/core/src/sandbox.ts:7073-7109`); a program that cannot start (`packages/core/src/subagents.ts:1160-1180`); the failed and timed-out sessions, tested in `examples/docs/how-to/multi-agent/hma2/supervise-coding-agent.test.ts:57-86`.
+The variables a sandbox with `inheritEnv: false` passes (`packages/core/src/sandbox.ts:7090-7126`); a program that cannot start (`packages/core/src/subagents.ts:1160-1180`); the failed and timed-out sessions, tested in `examples/docs/how-to/multi-agent/hma2/supervise-coding-agent.test.ts:57-86`.
 
 </details>
 

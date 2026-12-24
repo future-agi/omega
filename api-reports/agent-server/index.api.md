@@ -4734,6 +4734,7 @@ export interface SwarmHub {
         readonly retryInMs?: number;
         readonly notRun?: boolean;
         readonly otherWorker?: boolean;
+        readonly unanswered?: boolean;
     }): WorkQueueItem;
     // (undocumented)
     heartbeat(input: {

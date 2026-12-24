@@ -190,7 +190,7 @@ Telegram does not sign webhook bodies. It sends back the `secret_token` you gave
 
 <details><summary>Source</summary>
 
-The gate replaces `authorize` (`packages/gateway/src/runner.ts:281-292`); de-duplication runs first (`packages/gateway/src/runner.ts:260-275`); a challenge is delivered as a reply (`packages/gateway/src/webhook-registry.ts:210-220`); the secret-token check (`packages/gateway/src/adapters/telegram.ts:69-71`, `packages/gateway/src/signature.ts:88-102`).
+The gate replaces `authorize` (`packages/gateway/src/runner.ts:281-292`); de-duplication runs first (`packages/gateway/src/runner.ts:260-275`); a challenge is delivered as a reply (`packages/gateway/src/webhook-registry.ts:210-220`); the secret-token check (`packages/gateway/src/adapters/telegram.ts:70-72`, `packages/gateway/src/signature.ts:88-102`).
 
 </details>
 

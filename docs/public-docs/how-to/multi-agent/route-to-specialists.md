@@ -235,7 +235,7 @@ Save the graph as a workflow file and each specialist as an agent spec file, the
 
 <details><summary>Source</summary>
 
-A whole-value template keeps the value, and by default a condition compares JSON exactly (`packages/core/src/workflow.ts:4914-4922`, `packages/core/src/workflow-scheduling.ts:114-195`); the classifier run, with `Billing.` falling back, is `examples/docs/how-to/multi-agent/hma2/route-to-specialists.test.ts:112-130`. The CLI run of the same graph and the missing `--spec` failure: `examples/cookbook/36-support-ticket-router/index.test.mjs:93-120`.
+A whole-value template keeps the value, and by default a condition compares JSON exactly (`packages/core/src/workflow.ts:4914-4924`, `packages/core/src/workflow-scheduling.ts:114-195`); the classifier run, with `Billing.` falling back, is `examples/docs/how-to/multi-agent/hma2/route-to-specialists.test.ts:112-130`. The CLI run of the same graph and the missing `--spec` failure: `examples/cookbook/36-support-ticket-router/index.test.mjs:93-120`.
 
 </details>
 

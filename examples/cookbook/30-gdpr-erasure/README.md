@@ -137,7 +137,7 @@ The check after the erasure asks again in the same session, `chat-1`, where an u
 
 <details><summary>Source</summary>
 
-With memory and `writeUserMessages` enabled, the runtime submits the user's semantic goal as a `session` record (`packages/core/src/runtime.ts:9791-9804`); screening or persistence can skip the write (`packages/core/src/runtime.ts:9756-9784`). A session-scoped record requires the same session id and equal owners, with both owners absent counting as equal (`packages/memory/src/stores/memory.ts:12279-12289`).
+With memory and `writeUserMessages` enabled, the runtime submits the user's semantic goal as a `session` record (`packages/core/src/runtime.ts:9790-9803`); screening or persistence can skip the write (`packages/core/src/runtime.ts:9755-9783`). A session-scoped record requires the same session id and equal owners, with both owners absent counting as equal (`packages/memory/src/stores/memory.ts:12279-12289`).
 
 </details>
 
@@ -295,7 +295,7 @@ The recipe clears the Google credential variables: a delete never embeds, so the
 
 <details><summary>Source</summary>
 
-The command, its flags and its JSON output: `packages/cli/src/memory-command.ts:760-805`. The default store path and `--store`: `packages/cli/src/memory-command.ts:2192-2198`.
+The command, its flags and its JSON output: `packages/cli/src/memory-command.ts:761-806`. The default store path and `--store`: `packages/cli/src/memory-command.ts:2195-2201`.
 
 </details>
 

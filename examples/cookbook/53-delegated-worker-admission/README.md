@@ -179,7 +179,7 @@ With `--capture-patch`, the base is `HEAD` at the start of the run. After the ru
 
 <details><summary>Source</summary>
 
-The sandbox and the patch base (`packages/cli/src/delegated-work-run-command.ts:431-442`), the exit code (`packages/cli/src/delegated-work-run-command.ts:544`) and the git checks (`packages/cli/src/code-worker-patch-capture-persistence.ts:374-380`).
+The sandbox and the patch base (`packages/cli/src/delegated-work-run-command.ts:431-442`), the exit code (`packages/cli/src/delegated-work-run-command.ts:544`) and the git checks (`packages/cli/src/code-worker-patch-capture-persistence.ts:375-381`).
 
 </details>
 

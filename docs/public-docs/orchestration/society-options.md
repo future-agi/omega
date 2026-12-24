@@ -3258,7 +3258,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The limits (`packages/core/src/society-tree.ts:2594-2636`) and the seed rule (`packages/core/src/society-tree.ts:2737-2754`), the span and slot defaults (`packages/core/src/society-tree.ts:1240-1255`).
+The limits (`packages/core/src/society-tree.ts:2602-2644`) and the seed rule (`packages/core/src/society-tree.ts:2745-2762`), the span and slot defaults (`packages/core/src/society-tree.ts:1240-1255`).
 
 </details>
 
@@ -3529,7 +3529,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`childPolicy` and `verifyNode`'s `failedChildren` and `coveredChildren` (`packages/core/src/society-tree.ts:980-1009`); the failed teams, their cover and the partial reason (`packages/core/src/society-tree.ts:1928-1937`, `packages/core/src/society-tree.ts:2377-2395`, `packages/core/src/society-tree-child-policy.ts:41-88`); the helper's charter (`packages/core/src/society-tree.ts:2215-2260`). The tree's token ledger (`packages/core/src/society-tree-budget.ts:77-119`), each node's entry and its counted providers (`packages/core/src/society-tree.ts:1873-1874`, `packages/core/src/society-tree.ts:2043-2053`), and a helper's tokens (`packages/core/src/society-tree-budget.ts:122-129`). Tested in `packages/core/src/society-tree-child-policy.test.ts` and `packages/core/src/society-tree-budget-rollup.test.ts`.
+`childPolicy` and `verifyNode`'s `failedChildren` and `coveredChildren` (`packages/core/src/society-tree.ts:980-1009`); the failed teams, their cover and the partial reason (`packages/core/src/society-tree.ts:1928-1937`, `packages/core/src/society-tree.ts:2378-2396`, `packages/core/src/society-tree-child-policy.ts:41-88`); the helper's charter (`packages/core/src/society-tree.ts:2216-2261`). The tree's token ledger (`packages/core/src/society-tree-budget.ts:77-119`), each node's entry and its counted providers (`packages/core/src/society-tree.ts:1873-1874`, `packages/core/src/society-tree.ts:2043-2053`), and a helper's tokens (`packages/core/src/society-tree-budget.ts:122-129`). Tested in `packages/core/src/society-tree-child-policy.test.ts` and `packages/core/src/society-tree-budget-rollup.test.ts`.
 
 </details>
 
@@ -3724,7 +3724,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The defaults (`packages/core/src/society-tree.ts:2542-2609`, `:2623-2624`) and the tree's mesh bus (`packages/core/src/society-tree.ts:2648-2687`).
+The defaults (`packages/core/src/society-tree.ts:2550-2617`, `:2631-2632`) and the tree's mesh bus (`packages/core/src/society-tree.ts:2656-2695`).
 
 </details>
 
@@ -3973,7 +3973,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`runElasticSociety` and its defaults (`packages/core/src/elastic-society.ts:241-495`). The `omega chat` elastic team's whole-task answer: `packages/cli/src/society/elastic-turn.ts:594-653`.
+`runElasticSociety` and its defaults (`packages/core/src/elastic-society.ts:241-495`). The `omega chat` elastic team's whole-task answer: `packages/cli/src/society/elastic-turn.ts:600-659`.
 
 </details>
 

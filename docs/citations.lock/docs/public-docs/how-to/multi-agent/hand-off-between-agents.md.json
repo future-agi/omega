@@ -8,8 +8,8 @@
       "packages/core/src/framework.ts:3010-3018": [{ "text": "const app = createOmega({", "sha": "8d1c1725c1ce" }],
       "packages/core/src/framework.ts:5264-5285": [{ "text": "/**", "sha": "ee99e4eb4836" }],
       "packages/core/src/runtime.ts:11263-11304": [{ "text": "/** Synthetic schema for the reserved handoff tool, scoped to an agent's `handoffs` allowlist. */", "sha": "a13bb679c9ef" }],
-      "packages/core/src/runtime.ts:4950-4959": [{ "text": "// Expose a reserved handoff tool to agents that declare a `handoffs` allowlist, so a real", "sha": "da0eb037aa40" }],
-      "packages/core/src/runtime.ts:9582-9596": [{ "text": "// A model-requested handoff ends this run; surface it so the app-layer router can route the", "sha": "a3b8528c6945" }]
+      "packages/core/src/runtime.ts:4919-4928": [{ "text": "// Expose a reserved handoff tool to agents that declare a `handoffs` allowlist, so a real", "sha": "da0eb037aa40" }],
+      "packages/core/src/runtime.ts:9580-9594": [{ "text": "// A model-requested handoff ends this run; surface it so the app-layer router can route the", "sha": "a3b8528c6945" }]
     }
   }
 }

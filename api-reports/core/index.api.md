@@ -37578,6 +37578,9 @@ export interface GatewayConnectLinkInput {
     readonly successRedirectUri?: string;
 }
 
+// @internal
+export function gatewayDispatchFetch(base: typeof fetch, key: () => string | undefined): typeof fetch;
+
 // @public
 export interface GatewayKeyBudget {
     // (undocumented)
@@ -56071,7 +56074,7 @@ export const OMEGA_DATASET_EXPERIMENT_PROTOCOL: "omega-dataset-experiment/v0";
 export const OMEGA_DEEP_VOICE_PIPELINE_PROTOCOL: "omega-deep-voice-pipeline/v0";
 
 // @public
-export const OMEGA_DEFAULT_BUILDER_MODEL = "anthropic:claude-sonnet-5-5";
+export const OMEGA_DEFAULT_BUILDER_MODEL = "anthropic:claude-sonnet-5-6";
 
 // @public
 export const OMEGA_DEFAULT_PERSONAL_CONNECTOR_IDS: readonly string[];
@@ -68576,6 +68579,7 @@ export interface OmegaSpendAttemptSettlement {
     readonly conservative: boolean;
     // (undocumented)
     readonly outcome: OmegaPhysicalAttemptOutcome;
+    readonly providerReportedUsd?: number;
     // (undocumented)
     readonly reservation: OmegaSpendReservation;
     readonly reservationAdjustment: OmegaSpend;
@@ -75398,6 +75402,7 @@ export interface PreWriteVerifyOptions {
     readonly maxSystemChars?: number;
     readonly model?: string;
     readonly provider: ModelProvider;
+    readonly whenCheckFails?: "allow" | "refuse";
 }
 
 // @public (undocumented)
@@ -75414,6 +75419,7 @@ export interface PreWriteVerifyStats {
     skippedCapReached: number;
     // (undocumented)
     skippedReadOnly: number;
+    unchecked: number;
 }
 
 // @public
@@ -103439,6 +103445,9 @@ export function unknownModelMessage(model: string, hint: string, field: OmegaMod
 // @public (undocumented)
 export function unknownSurfaceFact<T>(reason: string): SurfaceParityValue<T>;
 
+// @internal
+export function unmarkModelTransportRetriesExhausted(error: unknown): void;
+
 // @public
 export function unmetQuorumMinimums(counts: QuorumCounts, required: QuorumRequirement): readonly string[];
 
@@ -105690,6 +105699,9 @@ export function withFileStoreLock<T>(filePath: string, storeName: string, operat
 
 // @public
 export function withFixingParser<T>(parser: OutputParser<T>, options: OutputRepairOptions): FixingOutputParser<Awaited<T>>;
+
+// @internal
+export function withGatewayDispatchEvidence<T>(work: () => Promise<T>): Promise<T>;
 
 // @public
 export function withHiddenSecretFields<T extends object>(options: T, fields: readonly (keyof T)[]): T;

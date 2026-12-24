@@ -31,7 +31,7 @@
       "packages/core/src/declined-write-ledger.ts:36-65": [{ "text": "* ── HOW LONG A DECLINE BINDS: THE REST OF THE TURN, NOT THE REST OF THE CONVERSATION ────────────", "sha": "0abd095c9577" }],
       "packages/core/src/declined-write-ledger.ts:383-399": [{ "text": "export const DECLINED_WRITE_REFUSAL_PREFIX = \"Declined earlier in this turn:\";", "sha": "fe04df0a9f14" }],
       "packages/core/src/declined-write-ledger.ts:383-442": [{ "text": "export const DECLINED_WRITE_REFUSAL_PREFIX = \"Declined earlier in this turn:\";", "sha": "201e3bd466c6" }],
-      "packages/core/src/declined-write-ledger.ts:90-139": [{ "text": "export function createDeclinedWriteLedger(backing: string[] = [], root = process.cwd()): DeclinedWriteLedger {", "sha": "603f6531cb98" }],
+      "packages/core/src/declined-write-ledger.ts:90-139": [{ "text": "export function createDeclinedWriteLedger(backing: string[] = [], root = process.cwd()): DeclinedWriteLedger {", "sha": "d98e9ec3774d" }],
       "packages/core/src/network-isolation.ts:1-22": [{ "text": "/**", "sha": "9152163712df" }],
       "packages/core/src/network-isolation.ts:36-56": [{ "text": "/**", "sha": "3a758a3f2505" }],
       "packages/core/src/network-isolation.ts:58-90": [{ "text": "/**", "sha": "25902c9f74e8" }],

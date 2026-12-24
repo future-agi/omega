@@ -615,7 +615,7 @@ six versions, maxClusterSize 5, reviewerId: memory.write.admitted
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:31-69`, `packages/core/src/types.ts:1206-1218`, `packages/core/src/runtime.ts:12015-12121`, `packages/memory/src/stores/memory.ts:12903-13005`. The three write sites: `packages/core/src/runtime.ts:3880-3901`, `packages/core/src/runtime.ts:8202-8234`, `packages/core/src/runtime.ts:9739-9757`.
+`packages/memory/src/types.ts:31-69`, `packages/core/src/types.ts:1206-1218`, `packages/core/src/runtime.ts:12015-12121`, `packages/memory/src/stores/memory.ts:12903-13005`. The three write sites: `packages/core/src/runtime.ts:3848-3869`, `packages/core/src/runtime.ts:8173-8205`, `packages/core/src/runtime.ts:9738-9756`.
 
 </details>
 
@@ -984,7 +984,7 @@ Neither is stored. `conversationFactScreenCounts(receipt.rawRecords)` returns th
 
 <details><summary>Source</summary>
 
-`packages/memory/src/ingest/pipeline.ts:1387-1443`, `packages/memory/src/stores/memory-store-write-gate.ts:509-596`, `packages/memory/src/ingest/types.ts:308-314`, `packages/core/src/runtime.ts:8998`, `packages/core/src/runtime.ts:9024`.
+`packages/memory/src/ingest/pipeline.ts:1387-1443`, `packages/memory/src/stores/memory-store-write-gate.ts:509-596`, `packages/memory/src/ingest/types.ts:308-314`, `packages/core/src/runtime.ts:8995`, `packages/core/src/runtime.ts:9021`.
 
 </details>
 

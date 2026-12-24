@@ -66,7 +66,7 @@ Only the in-process agent changes: its answer comes from the live model. Its run
 
 <details><summary>Source</summary>
 
-The live model is capped at three calls at `examples/cookbook/40-background-job-queue/index.mjs:157`, and the runtime gets `maxTurns: 1` at `examples/cookbook/40-background-job-queue/index.mjs:166`. The answer-turn retry is at `packages/core/src/runtime.ts:6195-6207`. The CLI's provider kinds are at `packages/cli/src/cli-main.ts:8069-8145`.
+The live model is capped at three calls at `examples/cookbook/40-background-job-queue/index.mjs:157`, and the runtime gets `maxTurns: 1` at `examples/cookbook/40-background-job-queue/index.mjs:166`. The answer-turn retry is at `packages/core/src/runtime.ts:6165-6177`. The CLI's provider kinds are at `packages/cli/src/cli-main.ts:8076-8152`.
 
 </details>
 
@@ -167,7 +167,7 @@ With `--server <url>` instead of a run store, `omega worker` claims runs from an
 
 <details><summary>Source</summary>
 
-A claim is tried on each queued run, oldest first, at `packages/core/src/runs.ts:1241-1261`, with the order from `packages/core/src/sqlite.ts:1582-1587`. SQLite claims in a transaction at `packages/core/src/sqlite.ts:1632-1643`, and the JSON store under its lock at `packages/core/src/runs.ts:656-666`. The CLI sets the stop rules at `packages/cli/src/cli-main.ts:6179-6196` and `packages/cli/src/cli-main.ts:6233-6239`, and hands `--server` to the remote worker at `packages/cli/src/cli-main.ts:6116-6119`. The exit codes are at `packages/cli/src/worker-exit-code.ts:13-18`.
+A claim is tried on each queued run, oldest first, at `packages/core/src/runs.ts:1241-1261`, with the order from `packages/core/src/sqlite.ts:1582-1587`. SQLite claims in a transaction at `packages/core/src/sqlite.ts:1632-1643`, and the JSON store under its lock at `packages/core/src/runs.ts:656-666`. The CLI sets the stop rules at `packages/cli/src/cli-main.ts:6181-6198` and `packages/cli/src/cli-main.ts:6235-6241`, and hands `--server` to the remote worker at `packages/cli/src/cli-main.ts:6118-6121`. The exit codes are at `packages/cli/src/worker-exit-code.ts:13-18`.
 
 </details>
 
@@ -223,7 +223,7 @@ A running record counts as stale once its latest valid `updatedAt` or `startedAt
 
 <details><summary>Source</summary>
 
-Stale recovery is `recoverStaleRun` at `packages/core/src/runs.ts:1325-1379`, and the stale test is `isStaleRunning` at `packages/core/src/runs.ts:2130-2137`. The CLI's controller is built without a lease store at `packages/cli/src/cli-main.ts:6174-6178`. A completion from a superseded claim, or on a run whose status is not `running`, is refused at `packages/core/src/runs.ts:1273-1277`, and `dispatchClaimed` returns the stored record at `packages/core/src/runs.ts:932-1149`.
+Stale recovery is `recoverStaleRun` at `packages/core/src/runs.ts:1325-1379`, and the stale test is `isStaleRunning` at `packages/core/src/runs.ts:2130-2137`. The CLI's controller is built without a lease store at `packages/cli/src/cli-main.ts:6176-6180`. A completion from a superseded claim, or on a run whose status is not `running`, is refused at `packages/core/src/runs.ts:1273-1277`, and `dispatchClaimed` returns the stored record at `packages/core/src/runs.ts:932-1149`.
 
 </details>
 
