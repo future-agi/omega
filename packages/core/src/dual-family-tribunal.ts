@@ -3,6 +3,7 @@
  * provider-refusal fallback and fresh-context adversarial falsifier tribunal.
  */
 
+/** Routing path taken by DualFamilyTribunalOrchestrator to produce a final answer. */
 export type TribunalRoute =
   | "consensus"
   | "lead_a_fallback"
@@ -11,6 +12,7 @@ export type TribunalRoute =
   | "tribunal_fallback"
   | "unresolved";
 
+/** Candidate answer and provenance returned by an individual solver or adjudicator. */
 export interface SolverCandidateResult<TAnswer> {
   readonly answer: TAnswer | null;
   readonly rawText: string;
@@ -19,12 +21,14 @@ export interface SolverCandidateResult<TAnswer> {
   readonly error?: string;
 }
 
+/** Task payload passed to dual-family solvers and the adversarial tribunal. */
 export interface TribunalTaskInput {
   readonly prompt: string;
   readonly systemPrompt?: string;
   readonly metadata?: Readonly<Record<string, unknown>>;
 }
 
+/** Inputs provided to the fresh-context adversarial falsifier tribunal. */
 export interface TribunalAdjudicationInput<TAnswer> {
   readonly task: TribunalTaskInput;
   readonly leadA: SolverCandidateResult<TAnswer>;
@@ -33,14 +37,17 @@ export interface TribunalAdjudicationInput<TAnswer> {
   readonly tribunalUserPrompt: string;
 }
 
+/** Asynchronous solver function representing one independent model family. */
 export type TribunalSolverFn<TAnswer> = (
   task: TribunalTaskInput,
 ) => Promise<SolverCandidateResult<TAnswer>>;
 
+/** Asynchronous adjudicator function resolving solver disagreements. */
 export type TribunalAdjudicatorFn<TAnswer> = (
   input: TribunalAdjudicationInput<TAnswer>,
 ) => Promise<SolverCandidateResult<TAnswer>>;
 
+/** Configuration options for DualFamilyTribunalOrchestrator. */
 export interface DualFamilyTribunalOptions<TAnswer> {
   readonly leadA: TribunalSolverFn<TAnswer>;
   readonly leadB: TribunalSolverFn<TAnswer>;
@@ -61,6 +68,7 @@ export interface DualFamilyTribunalOptions<TAnswer> {
   readonly invokeTribunalOnSingleLeadError?: boolean;
 }
 
+/** Structured result and provenance returned by DualFamilyTribunalOrchestrator. */
 export interface DualFamilyTribunalResult<TAnswer> {
   readonly finalAnswer: TAnswer | null;
   readonly route: TribunalRoute;
@@ -73,6 +81,7 @@ export interface DualFamilyTribunalResult<TAnswer> {
   readonly elapsedMs: number;
 }
 
+/** System prompt for the fresh-context adversarial falsifier tribunal. */
 export const OMEGA_ADVERSARIAL_TRIBUNAL_SYSTEM_PROMPT =
   "You are a fresh-context Adversarial Falsifier Tribunal adjudicating a disagreement between two independent solvers. " +
   "Do NOT defer to either solver by authority. Actively try to FALSIFY BOTH derivations by checking every assumption, " +
@@ -81,6 +90,7 @@ export const OMEGA_ADVERSARIAL_TRIBUNAL_SYSTEM_PROMPT =
 const PROVIDER_REFUSAL_RE =
   /\b(?:refusal|content[_\s-]?filter|safety[_\s-]?policy|policy[_\s-]?violation|content\s+policy|blocked\s+by\s+safety|cannot\s+assist\s+with\s+that|safety\s+classifier|moderation[_\s-]?blocked)\b/i;
 
+/** Returns true when an error or message indicates an upstream provider safety or policy refusal. */
 export function isProviderRefusalError(error: unknown): boolean {
   if (!error) {
     return false;
@@ -103,6 +113,7 @@ function defaultAnswersEqual<TAnswer>(a: TAnswer, b: TAnswer): boolean {
   return Object.is(a, b);
 }
 
+/** Builds the adjudication prompt comparing both candidate solver derivations. */
 export function buildTribunalUserPrompt<TAnswer>(
   taskPrompt: string,
   leadA: SolverCandidateResult<TAnswer>,
@@ -179,6 +190,7 @@ function collectServedModels<TAnswer>(
   return Array.from(unique);
 }
 
+/** Runs two independent model-family solvers in parallel with consensus fast-path, cross-family refusal fallback, and fresh-context adversarial adjudication. */
 export class DualFamilyTribunalOrchestrator<TAnswer> {
   private readonly leadA: TribunalSolverFn<TAnswer>;
   private readonly leadB: TribunalSolverFn<TAnswer>;
@@ -324,6 +336,7 @@ export class DualFamilyTribunalOrchestrator<TAnswer> {
   }
 }
 
+/** Creates a DualFamilyTribunalOrchestrator instance. */
 export function createDualFamilyTribunalOrchestrator<TAnswer>(
   options: DualFamilyTribunalOptions<TAnswer>,
 ): DualFamilyTribunalOrchestrator<TAnswer> {

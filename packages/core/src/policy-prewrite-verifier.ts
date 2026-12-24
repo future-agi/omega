@@ -4,6 +4,7 @@
  * pre-completion verification gate, and verbatim-evidence-grounded auditing.
  */
 
+/** High-risk reply categories that trigger pre-reply policy auditing. */
 export type ReplyAuditTrigger =
   | "user_tool_instruction"
   | "refusal_or_impossibility"
@@ -11,21 +12,25 @@ export type ReplyAuditTrigger =
   | "post_action_or_state_claim"
   | "closing_claim";
 
+/** Result of verifying verbatim evidence quotes against an observed corpus. */
 export interface EvidenceGroundingResult {
   readonly grounded: boolean;
   readonly matchedQuotes: readonly string[];
 }
 
+/** Parsed verdict from a pre-mutation policy and parameter auditor. */
 export interface PreWriteVerdict {
   readonly allowed: boolean;
   readonly reason: string;
 }
 
+/** Parsed verdict from a pre-reply policy and completeness auditor. */
 export interface PreReplyVerdict {
   readonly accepted: boolean;
   readonly reason: string;
 }
 
+/** Proposed state-changing tool call submitted to the pre-mutation verifier. */
 export interface MutationProposal {
   readonly toolName: string;
   readonly args: Readonly<Record<string, unknown>>;
@@ -37,24 +42,29 @@ export interface MutationProposal {
   readonly explicitAlternativeConsent?: boolean;
 }
 
+/** Single deterministic invariant rule failure for a proposed mutation. */
 export interface MutationInvariantViolation {
   readonly ruleId: string;
   readonly message: string;
 }
 
+/** Deterministic pre-mutation invariant rule evaluated prior to LLM auditing. */
 export interface MutationInvariantRule {
   readonly id: string;
   /** Return a violation message when the mutation violates this invariant, or null/undefined when valid. */
   readonly check: (proposal: MutationProposal) => string | null | undefined;
 }
 
+/** Callback invoked to audit a proposed state-changing tool call. */
 export type PreWriteAuditorFn = (proposal: MutationProposal) => Promise<string> | string;
+/** Callback invoked to audit a high-risk draft reply before delivery. */
 export type PreReplyAuditorFn = (input: {
   readonly proposedReply: string;
   readonly trigger: ReplyAuditTrigger;
   readonly evidenceCorpus: string;
 }) => Promise<string> | string;
 
+/** Configuration options for PolicyPreMutationVerifier. */
 export interface PolicyPreMutationVerifierOptions {
   /** Deterministic invariant rules evaluated before any model-based auditor. */
   readonly invariantRules?: readonly MutationInvariantRule[];
@@ -73,6 +83,7 @@ export interface PolicyPreMutationVerifierOptions {
   readonly minRemainingStepsForCompletionGate?: number;
 }
 
+/** Outcome of auditing a proposed state-changing tool call. */
 export interface MutationAuditResult {
   readonly allowed: boolean;
   readonly reason: string;
@@ -87,6 +98,7 @@ export interface MutationAuditResult {
   readonly ungroundedBlockOverridden: boolean;
 }
 
+/** Validation result for pre-confirmation pending-execution framing. */
 export interface PendingConfirmationCheckResult {
   readonly valid: boolean;
   readonly hasPendingExecutionStatement: boolean;
@@ -94,6 +106,7 @@ export interface PendingConfirmationCheckResult {
   readonly violations: readonly string[];
 }
 
+/** Inputs evaluated by the two-phase pre-completion verification gate. */
 export interface CompletionGateInput {
   readonly containsCompletionCall: boolean;
   readonly verifiedOnce: boolean;
@@ -101,12 +114,14 @@ export interface CompletionGateInput {
   readonly maxSteps: number;
 }
 
+/** Decision returned by the two-phase pre-completion verification gate. */
 export interface CompletionGateResult {
   readonly hold: boolean;
   readonly reason: string;
   readonly prompt?: string;
 }
 
+/** Inputs supplied when auditing a draft reply before delivery. */
 export interface ReplyAuditInput {
   readonly proposedReply: string;
   readonly hasMutatingCallsThisTurn: boolean;
@@ -114,6 +129,7 @@ export interface ReplyAuditInput {
   readonly evidenceCorpus?: string;
 }
 
+/** Outcome of auditing a draft reply before delivery. */
 export interface ReplyAuditResult {
   readonly accepted: boolean;
   readonly reason: string;
@@ -122,6 +138,7 @@ export interface ReplyAuditResult {
   readonly ungroundedRefuteOverridden: boolean;
 }
 
+/** Domain-agnostic governance prompt block for policy-verified tool execution. */
 export const OMEGA_POLICY_VERIFIED_GOVERNANCE = `
 <omega_policy_verified_harness>
 Follow these strictly general, domain-agnostic execution principles alongside <policy>:
@@ -143,6 +160,7 @@ Follow these strictly general, domain-agnostic execution principles alongside <p
 </omega_policy_verified_harness>
 `.trim();
 
+/** Prompt template for the independent pre-mutation policy and parameter auditor. */
 export const OMEGA_PRE_WRITE_AUDITOR_PROMPT = `
 You are an independent, high-precision POLICY & PARAMETER AUDITOR reviewing a proposed state-changing (or terminal transfer) tool call BEFORE execution.
 
@@ -166,6 +184,7 @@ ALLOW
 BLOCK: <single concrete indisputable violation and exact fix>
 `.trim();
 
+/** Prompt template for the independent pre-reply grounding and completeness auditor. */
 export const OMEGA_PRE_REPLY_AUDITOR_PROMPT = `
 You are an independent, high-precision POLICY, FACTUAL-GROUNDING & COMPLETENESS AUDITOR reviewing a draft reply BEFORE delivery.
 
@@ -181,6 +200,7 @@ ACCEPT
 REFUTE: <single concrete indisputable defect and exact corrective action>
 `.trim();
 
+/** Prompt injected when holding a first completion call for live-state self-audit. */
 export const OMEGA_PRE_COMPLETION_GATE_PROMPT =
   "[OMEGA PRE-COMPLETION VERIFICATION GATE] Your completion call was held before execution. " +
   "Before finalizing, run a dedicated adversarial self-audit without calling the completion tool in this turn:\n" +
@@ -249,6 +269,7 @@ function trimEdgeChars(value: string, chars: string): string {
   return value.slice(start, end);
 }
 
+/** Canonicalizes text for verbatim-evidence substring matching. */
 export function canonicalizeGroundingText(text: string): string {
   return (text || "")
     .replace(/[\u2018\u2019]/g, "'")
@@ -261,6 +282,7 @@ export function canonicalizeGroundingText(text: string): string {
     .toLowerCase();
 }
 
+/** Checks whether an auditor verdict cites verbatim evidence grounded in the corpus. */
 export function isEvidenceGrounded(
   verdictText: string,
   evidenceCorpus: string,
@@ -337,6 +359,7 @@ function parsePrefixedDirective(
   return { matched: true, reason: rest };
 }
 
+/** Parses ALLOW or BLOCK verdicts from raw pre-write auditor output. */
 export function parsePreWriteVerdict(text: string): PreWriteVerdict {
   const trimmed = (text || "").trim();
   if (!trimmed) {
@@ -362,6 +385,7 @@ export function parsePreWriteVerdict(text: string): PreWriteVerdict {
   return { allowed: true, reason: "allowed (default)" };
 }
 
+/** Parses ACCEPT or REFUTE verdicts from raw pre-reply auditor output. */
 export function parsePreReplyVerdict(text: string): PreReplyVerdict {
   const trimmed = (text || "").trim();
   if (!trimmed) {
@@ -387,26 +411,31 @@ export function parsePreReplyVerdict(text: string): PreReplyVerdict {
   return { accepted: true, reason: "accepted (default)" };
 }
 
+/** Returns true when a draft reply expresses a policy refusal or impossibility claim. */
 export function isRefusalOrImpossibility(text: string): boolean {
   return REFUSAL_OR_IMPOSSIBILITY_RE.test(collapseSpaces((text || "").slice(0, 1500)));
 }
 
+/** Returns true when a draft reply asks for confirmation on a concrete proposal. */
 export function isConcreteConfirmationProposal(text: string): boolean {
   const normalized = collapseSpaces((text || "").slice(0, 4000));
   return CONFIRMATION_ASK_RE.test(normalized) && CONCRETE_PROPOSAL_RE.test(normalized);
 }
 
+/** Returns true when a draft reply ends with a closing offer. */
 export function isClosingOffer(text: string): boolean {
   const tail = collapseSpaces((text || "").slice(-300));
   return tail.length > 0 && CLOSING_OFFER_RE.test(tail);
 }
 
+/** Returns true when a draft reply asserts an affirmative state change. */
 export function claimsStateChange(text: string): boolean {
   const withoutCode = (text || "").replace(/```[^`]*```/g, " ").replace(/\u2019/g, "'");
   const normalized = collapseSpaces(withoutCode).replace(NEGATED_STATE_RE, " ").trim();
   return normalized.length > 0 && STATE_CLAIM_RE.test(normalized);
 }
 
+/** Classifies whether a draft reply matches a high-risk pre-reply audit trigger. */
 export function classifyReplyAuditTrigger(
   proposedReply: string,
   options: { readonly hasMutatingCallsThisTurn: boolean; readonly hasToolEvidence: boolean },
@@ -433,6 +462,7 @@ export function classifyReplyAuditTrigger(
   return null;
 }
 
+/** Appends pending-execution confirmation framing if not already present. */
 export function ensurePendingExecutionFraming(proposalText: string): string {
   const trimmed = (proposalText || "").trim();
   if (!trimmed) {
@@ -444,6 +474,7 @@ export function ensurePendingExecutionFraming(proposalText: string): string {
   return `${trimmed}\n\nNote: No change has been submitted yet. Please reply to confirm and wait for my execution confirmation once I process it.`;
 }
 
+/** Composable verifier enforcing pre-mutation invariants, escalation guards, confirmation framing, completion gating, and grounded reply audits. */
 export class PolicyPreMutationVerifier {
   private readonly invariantRules: readonly MutationInvariantRule[];
   private readonly preWriteAuditor: PreWriteAuditorFn | undefined;
@@ -678,6 +709,7 @@ export class PolicyPreMutationVerifier {
   }
 }
 
+/** Creates a PolicyPreMutationVerifier instance. */
 export function createPolicyPreMutationVerifier(
   options: PolicyPreMutationVerifierOptions = {},
 ): PolicyPreMutationVerifier {
