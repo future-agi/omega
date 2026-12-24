@@ -40,7 +40,9 @@ describe("getting-started progress", () => {
     const failed = failedTurnMessage({
       error: "400 bad request",
       partialText: "",
-      toolRows: [],
+      toolCalls: [],
+      toolResults: [],
+      outputs: [],
     } as unknown as Parameters<typeof failedTurnMessage>[0]);
     const cutOff: Message = {
       role: "system",
