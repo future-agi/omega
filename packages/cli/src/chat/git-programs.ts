@@ -89,7 +89,10 @@ const STARTS_NOTHING: ReadonlySet<string> = new Set([
   "symbolic-ref",
   "version",
 ]);
-/** The commands that apply no filter or driver, but may need an object or run a hook. */
+/**
+ * The commands that apply no filter or driver, but may need an object or run a hook. None writes the index: git then
+ * reads a file changed in the second of the last write once more, through its filter.
+ */
 const NO_FILTERS: ReadonlySet<string> = new Set([
   "branch",
   "cat-file",
@@ -99,10 +102,8 @@ const NO_FILTERS: ReadonlySet<string> = new Set([
   "ls-files",
   "merge-base",
   "merge-file",
-  "read-tree",
   "rev-list",
   "update-ref",
-  "write-tree",
 ]);
 
 /** The settings that name a program; the file monitor and the files in a hooks folder are off in every call. */
