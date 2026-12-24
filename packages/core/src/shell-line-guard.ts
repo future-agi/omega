@@ -497,7 +497,10 @@ class ShellLineWalk implements ShellProgramHost {
       if (bases === undefined) this.unresolve("unresolvable_path_shape", "a git write after a cd the guard cannot follow");
       return bases !== undefined && gitTargetIsProtected(bases, target, protectedGit, reads.realPath, kindOf);
     };
-    this.paths = new ShellPathTracker(policy, (factor, detail, file) => this.unresolve(factor, detail, file), reads);
+    this.paths = new ShellPathTracker(policy, (factor, detail, file) => this.unresolve(factor, detail, file), reads, (detail) => {
+      this.stopped = undefined; // what is told of the line: any part left out for its values counts for less
+      this.leave("unresolvable_path_shape", detail, TOO_MANY_PATHS);
+    });
   }
 
   async start(): Promise<void> {
@@ -1367,6 +1370,10 @@ const NOT_READ_TO_ITS_END = "the line could not be checked to its end";
 /** The refusal of a line past {@link MAX_READING_COST}, where nobody can be asked. */
 const TOO_LONG_TO_CHECK =
   "The command line is too long to check once its variables and loops are filled in, so it was not run. "
+  + "Save it as a script file and run that file, or split it into shorter commands.";
+/** The same for a line whose paths could not all be looked up. */
+const TOO_MANY_PATHS =
+  "The command line names more paths or directories than can be checked, so it was not run. "
   + "Save it as a script file and run that file, or split it into shorter commands.";
 /** The same for a line with more levels than the readers can follow. */
 const NESTED_TOO_DEEPLY =

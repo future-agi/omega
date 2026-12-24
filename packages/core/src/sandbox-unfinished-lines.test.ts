@@ -115,6 +115,55 @@ describe("a line a sandbox could not check to its end", () => {
     expect(verdict.unresolved[0]?.factor).toBe("unresolvable_shell_construct");
   });
 });
+describe("a line that names more paths than a sandbox checks", () => {
+  const many = (count: number): string =>
+    `true ${Array.from({ length: count }, (_, k) => `a${k}/${"../".repeat(11)}x`).join(" ")}`;
+  const bash = (line: string) => ({ command: "bash", args: ["-c", line] });
+  const antiLeak = { forbiddenPaths: ["keys"] };
+  const MANY = "names more paths or directories than can be checked";
+  class AskingSandbox extends LocalSandbox {
+    protected override mayStartUncheckedLine(): boolean {
+      return true;
+    }
+  }
+
+  it("is refused where nobody is asked, and the answer says how to run it", async () => {
+    const { refusal } = await local({ antiLeak }).inspectCommand(bash(many(1_900)));
+    expect(refusal).toContain(MANY);
+    expect(refusal).toContain("Save it as a script file");
+    expect((await local({}).run(bash(many(1_900)))).exitCode).toBe(0);
+  });
+
+  it("is put to a person by a sandbox that asks, also when a loop has too many values", async () => {
+    const values = "for x in {1..60}{1..60}{1..60}; do break; done";
+    for (const line of [many(1_900), `${values}; ${many(1_900)}`]) {
+      const sandbox = new AskingSandbox({ mode: "local", root, antiLeak });
+      const inspection = await sandbox.inspectCommand(bash(line));
+      expect(inspection.refusal).toBeUndefined();
+      expect(inspection.unresolved[0]?.detail).toContain(MANY);
+      expect(inspection.unresolved[1]?.detail).toBe("more paths than the guard reads for one line");
+    }
+  });
+
+  it("is told of the reading that has it, where shells may read the line in two ways", async () => {
+    const values = "for x in {1..60}{1..60}{1..60}; do break; done";
+    const line = `${values}; : $'\\'' #'${many(1_900).slice(5)}`;
+    const sandbox = new AskingSandbox({ mode: "local", root, antiLeak });
+    const inspection = await sandbox.inspectCommand({ command: "dash", args: ["-c", line] });
+    expect(inspection.unresolved[0]?.detail).toContain(MANY);
+    expect(
+      inspection.unresolved
+        .map(({ detail }) => detail)
+        .filter((detail) => !detail.startsWith("a part that an sh"))[1],
+    ).toBe("more paths than the guard reads for one line");
+  });
+
+  it("is refused by name when a protected path stands behind that part", async () => {
+    const sandbox = new AskingSandbox({ mode: "local", root, antiLeak });
+    const inspection = await sandbox.inspectCommand(bash(`${many(1_900)}; cat keys/value.txt`));
+    expect(inspection.refusal).toContain("protected path: keys");
+  });
+});
 /** `line` inside `levels` shells, each started by the one around it. */
 function nested(line: string, levels: number): string {
   let text = line;

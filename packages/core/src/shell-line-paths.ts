@@ -91,9 +91,6 @@ const SHELL_STATE_PROGRAMS = new Set(["cd", "pushd", "popd", "builtin", "command
  * followed from every directory before it, so the set can double per hop; past this the guard gives up on the line.
  */
 const MAX_DIRECTORIES = 1_024;
-/** What a refusal names when the guard gave up: the part of the line it did not check may name any protected path. */
-const UNCHECKED = "unknown, because the line names more paths or directories than can be checked (split it into shorter commands)";
-
 /** Leaves the reading of a line, or of the part of it with very many words, that has cost too much. */
 export class ReadingStopped extends Error {}
 
@@ -112,7 +109,10 @@ export class ShellPathTracker {
   globRelaxed = false;
   /** The literal words already checked, and from which directories: a loop's repeated words cost one check for each. */
   private readonly checked = new Map<string, Set<string>>();
-  /** The first protected path found, or {@link UNCHECKED} once the guard gave up on a line that has paths to protect. `inWord`: read out of a longer word ({@link namedPlaces}). */
+  /** Whether a part of the line was left unchecked, and then as much of the rest read as before: nothing more is looked at. */
+  private left = false;
+  private over = false;
+  /** The first protected path found. `inWord`: read out of a longer word ({@link namedPlaces}). */
   hit: { readonly matched: string; readonly inWord?: boolean; /** Read out of a quoted pattern that also matches it. */ readonly byPattern?: boolean; /** Matched by a pattern with a part that counts as a `*` ({@link FieldGlob}). */ readonly widened?: boolean; /** It may be read, by a command that only reads. */ readonly readable?: boolean } | undefined;
   /**
    * The line's ONE budget of filesystem work: directory entries a glob lists, and every path resolved or checked. Past
@@ -130,7 +130,7 @@ export class ShellPathTracker {
   readonly realPath: PathLookup<string>;
   private readonly policy: ShellPathPolicy;
 
-  constructor(given: ShellPathPolicy, private readonly report: Report, reads: PathReads) {
+  constructor(given: ShellPathPolicy, private readonly report: Report, reads: PathReads, private readonly leave: (detail: string) => void) {
     this.realPath = reads.realPath;
     const { protectedPathOf, directoryOnHost } = given;
     // no prototype, like the policy it is given: a field nobody set stays unset
@@ -168,7 +168,10 @@ export class ShellPathTracker {
     };
   }
 
-  /** The rest of the line goes unchecked: report it, and refuse it when there are paths to protect (fail closed). */
+  /**
+   * A part of the line goes unchecked. With paths to protect the line is left ({@link leave}): a person is asked, and it does not run where
+   * nobody can be. As much again is read of the rest, so that a protected path in it is found all the same.
+   */
   private giveUp(detail: string): void {
     if (this.many) throw new ReadingStopped();
     this.report("unresolvable_path_shape", detail);
@@ -178,7 +181,16 @@ export class ShellPathTracker {
       this.budget.entries = 0;
       return;
     }
-    if (this.policy.protectedPathOf !== undefined) this.hit ??= { matched: UNCHECKED };
+    if (this.policy.protectedPathOf === undefined) return;
+    if (this.left) this.over = true;
+    this.left = true;
+    this.leave(detail);
+    this.budgetNow.entries = 0;
+  }
+
+  /** Nothing more is looked up. */
+  private get done(): boolean {
+    return this.hit !== undefined || this.over;
   }
 
   private get budgetNow(): GlobBudget {
@@ -213,7 +225,7 @@ export class ShellPathTracker {
 
   /** Whether it matters where the shell goes: there are paths to protect, and none was found yet. */
   get follows(): boolean {
-    return this.policy.protectedPathOf !== undefined && this.hit === undefined;
+    return this.policy.protectedPathOf !== undefined && !this.done;
   }
 
   /** Where a directory really is: through the host's links, and through the links a container follows. */
@@ -239,7 +251,7 @@ export class ShellPathTracker {
 
   private async checkOnce(field: ShellFieldInfo, options: Parameters<ShellPathTracker["check"]>[1] & object): Promise<void> {
     const protectedPathOf = this.policy.protectedPathOf;
-    if (protectedPathOf === undefined || this.hit !== undefined) return;
+    if (protectedPathOf === undefined || this.done) return;
     if (field.unknown) { this.report("unresolvable_path_shape", "a word whose value is known only when the line runs"); return; }
     if (field.literal !== undefined) {
       const seen = `${options.entered === true}:${options.mention}:${options.git === true}:${options.opened === true}:${options.excluded === true}:${options.patterns}:${options.inText === true}:${options.reads === true}:${options.changes === true}:${options.readableOnly === true}:${this.elsewhere}:${this.folders.unknown}:${field.literal}`;
@@ -304,7 +316,7 @@ export class ShellPathTracker {
       if (await this.checkGlob(from, glob.segments.slice(up), protectedPathOf, reading)) return;
       const absolute = glob.absolute ? glob.segments : [...literalSegments(base), ...glob.segments];
       for (const spelling of this.linked(procLinkPatterns(absolute, cwds))) if (await this.checkGlob("/", spelling, protectedPathOf, reading)) return;
-      if (this.hit !== undefined) return;
+      if (this.done) return;
     }
   }
 
@@ -325,7 +337,7 @@ export class ShellPathTracker {
         this.hit = { matched, ...widened, ...(readable ? { readable } : {}) };
         return true;
       }
-      if (this.hit !== undefined) return true;
+      if (this.done) return true;
     }
     const pattern = normalizeGlobSegments(base, segments);
     const target = (this.policy.protectedTargets ?? []).find((entry) => patternCouldReference(pattern, entry.path, !this.globRelaxed));
@@ -392,7 +404,7 @@ export class ShellPathTracker {
    */
   async enterCommand(fields: readonly ShellFieldInfo[]): Promise<boolean> {
     this.commandCwds = [];
-    if (this.policy.protectedPathOf === undefined || this.hit !== undefined) return false;
+    if (this.policy.protectedPathOf === undefined || this.done) return false;
     const at = fields.findIndex((field) => field.literal !== undefined && CHDIR_PROGRAMS.has(programOf(field.literal)));
     if (at < 0) return false;
     const sudo = fields.some((field) => field.literal !== undefined && programOf(field.literal) === "sudo");
