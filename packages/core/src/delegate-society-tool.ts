@@ -52,7 +52,7 @@ import {
   deriveCandidates,
   deriveCandidatesForRoles,
   deriveSuccessCriteria,
-  executedLanes, finishedOpenParts, unconfirmedParts,
+  executedLanes, finishedWork, unconfirmedParts,
   type ExecutedLane,
 } from "./delegate-society-derive.js";
 import { verifySocietyCriterionReceipt } from "./society-runtime.js";
@@ -282,7 +282,7 @@ export interface DelegateSocietyOptions {
    * Fan-out admission, on when unset: a call that carries `children` (lanes the model names itself, each with an
    * id, goal, specialist role, independence, scope and success criterion) is admitted or refused before any member
    * runs, at depth 1 and with at most `DELEGATE_SOCIETY_ADMISSION_MAX_CHILDREN` (8) children. Each new proposal is a new
-   * delegation; the same one twice in one run of the lead is refused, so it is not paid twice. A single or rejected proposal
+   * delegation; in one run of the lead the same one runs again only when it did not succeed, so it is not paid twice. A single or rejected proposal
    * returns control to the root without invoking the society engine. A call with only `task` runs the society as it does without
    * admission. `true` makes `children` required (a task-only call returns to the root, and the input schema drops
    * `depth`, `roles` and `maxAgents`); `false` turns admission off and the input schema no longer lists `children`.
@@ -557,8 +557,8 @@ export function createDelegateSocietyTool(
   if (!Number.isSafeInteger(rootSteps) || rootSteps < 0) {
     throw new RangeError(`delegate_to_society termination.maxSubtaskRuns must be a non-negative safe integer, got ${String(rootSteps)}.`);
   }
-  // `delegations`: so the same one is not run and paid twice. `openParts`: what each run of a lead was told is not finished.
-  const started = { delegations: new Set<string>(), gatedOneRuns: false, openParts: new Map<string, Map<string, number>>() };
+  // What runs or has succeeded is not run and paid twice; one that did not succeed is forgotten and may run again.
+  const started = { delegations: new Set<string>(), gatedOneRuns: false };
   // Unset, admission runs only for a call that carries `children`; `true` requires them; `false` ignores them.
   const admission: DelegateSocietyAdmissionMode = fanOutAdmission === true
     ? "required"
@@ -590,7 +590,7 @@ export function createDelegateSocietyTool(
         "identity, and tree-shape metrics." +
         (admission === "proposals"
           ? ` To name the lanes yourself, pass ${childCountRule(bounds.admissionMaxChildren)} \`children\` instead of \`roles\`, \`depth\` and \`maxAgents\`: the ` +
-            "tool admits or refuses that proposal before any member runs. A different proposal is a new delegation; do not send the same one twice in a turn."
+            "tool admits or refuses that proposal before any member runs. A different proposal is a new delegation; the same one runs again in a turn only when it did not succeed."
           : ""),
     inputSchema: delegateSocietyInputSchema(admission, bounds),
     annotations: {
@@ -654,7 +654,7 @@ export function createDelegateSocietyTool(
         } satisfies JsonObject;
       }
 
-      let admittedFanOut: AdmittedFanOutPlan | undefined;
+      let admittedFanOut: AdmittedFanOutPlan | undefined, forget = (): void => {};
       // On by default: a proposal is admitted or refused; a task-only call skips admission and runs as before.
       if (requiredAdmission || (admission === "proposals" && input.children !== undefined)) {
         const proposedChildren = Array.isArray(input.children) ? input.children.length : 0;
@@ -686,7 +686,7 @@ export function createDelegateSocietyTool(
             decision: "rejected",
             reason: "delegation-limit",
             proposedChildren,
-            detail: "This same delegation was already started in this run and is not run twice; use the result of the first call.",
+            detail: "This same delegation is running or has succeeded in this run and is not run twice; use the result of the first call.",
           });
         }
         if (fanOutAdmissionGate !== undefined) {
@@ -732,7 +732,7 @@ export function createDelegateSocietyTool(
           }
           started.delegations.add(delegationId);
         }
-        started.delegations.add(delegationKey);
+        started.delegations.add(delegationKey); forget = () => { started.delegations.delete(delegationKey); };
         for (const oldest of started.delegations) {
           if (started.delegations.size <= MAX_REMEMBERED_DELEGATIONS) break;
           started.delegations.delete(oldest);
@@ -1016,22 +1016,13 @@ export function createDelegateSocietyTool(
           // authorized, however well the substituted lanes performed.
           (fanOutRun?.fanOutExecuted ?? true);
         const confirmedMembers = memberResults.filter((member) => ownField(member, "status") === "succeeded");
-        const leadRunId = toolContext?.runId;
-        const openParts = (leadRunId === undefined ? undefined : started.openParts.get(leadRunId)) ?? new Map<string, number>();
-        const finishedParts = finishedOpenParts(rootResult, confirmedMembers, admittedFanOut?.children ?? [], openParts);
-        if (leadRunId !== undefined) {
-          started.openParts.delete(leadRunId);
-          if (openParts.size > 0) started.openParts.set(leadRunId, openParts);
-          for (const oldest of started.openParts.keys()) {
-            if (started.openParts.size <= MAX_REMEMBERED_DELEGATIONS) break;
-            started.openParts.delete(oldest);
-          }
-        }
+        if (!executionSucceeded) forget();
+        const finished = finishedWork(rootResult, confirmedMembers, admittedFanOut?.children ?? []);
         return {
           ok: executionSucceeded,
           executionSucceeded,
-          // Parts an earlier hand-off of this run did not finish and this one did: they are no longer missing.
-          ...(finishedParts.length > 0 ? { finishedParts } : {}),
+          // By these a part that an earlier hand-off of the run did not finish, and this one did, is no longer missing.
+          ...(finished.length > 0 ? { finishedWork: finished } : {}),
           // The result carries a real `mergedArtifact` even when execution did NOT succeed — members
           // ran and produced work, they were just demoted to advisory because their criteria could not
           // be machine-verified. A model reading useful content next to no instruction has been
@@ -1181,6 +1172,7 @@ export function createDelegateSocietyTool(
           },
         } satisfies JsonObject;
       } catch (err) {
+        forget();
         const message = err instanceof Error ? err.message : String(err);
         return {
           ok: false,
@@ -2152,7 +2144,7 @@ function roleCountRule(maxRoles: number): string {
   return Number.isFinite(maxRoles) ? `1-${maxRoles}` : "at least 1";
 }
 
-/** How many started delegations, and runs with an open part, one tool remembers. A served tool lives long, so the oldest is forgotten. */
+/** How many started delegations one tool remembers, to refuse the same one twice. A served tool lives long, so the oldest is forgotten. */
 const MAX_REMEMBERED_DELEGATIONS = 1_000;
 /** How many children a proposal may name, as the tool says it: `2-8`, or `2 or more` with no limit. */
 function childCountRule(maxChildren: number): string {

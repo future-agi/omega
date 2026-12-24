@@ -311,16 +311,15 @@ function readUnconfirmedParts(tool: string | undefined, content: JsonValue | und
 }
 
 /**
- * Takes out the parts that this hand-off finished after an earlier one had not (`finishedParts`). A part that ran and could
+ * Takes out the parts that this hand-off finished after an earlier one had not (`finishedWork`). A part that ran and could
  * not be confirmed stays: that somebody did the same work again confirms nothing about it.
  */
 function clearFinishedParts(content: JsonValue | undefined, tally: ReceiptTally): void {
-  const finished = isJsonObject(content) ? ownField(content, "finishedParts") : undefined;
+  const finished = isJsonObject(content) ? ownField(content, "finishedWork") : undefined;
   if (!Array.isArray(finished)) return;
-  const works = new Set(finished.map((part) => (isJsonObject(part) ? ownField(part, "work") : undefined)));
   for (let place = tally.parts.length - 1; place >= 0; place -= 1) {
     const { unfinished, work } = tally.parts[place]!;
-    if (!unfinished || work === undefined || !works.has(work)) continue;
+    if (!unfinished || work === undefined || !finished.includes(work)) continue;
     tally.parts.splice(place, 1);
     tally.finishedLater += 1;
   }

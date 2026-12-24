@@ -252,32 +252,18 @@ function workKeys(root: NodeResult, planned: readonly PlannedLane[]): Map<string
   return keys;
 }
 /**
- * Of the parts that earlier hand-offs of one run left `open`, those that this one finished: the first line of each and the
- * `work` key that names it in `unconfirmedParts`. Only the same work closes a part, and one finished lane closes one.
- * `open` counts the open lanes by that key and is brought up to date. `planned` are the lanes the lead wrote.
+ * The `work` keys of the lanes this hand-off finished, of those the lead wrote. An open part of an earlier hand-off with
+ * the same key in `unconfirmedParts` is finished with that. A key that also stands for an open lane here is left out.
  */
-export function finishedOpenParts(
+export function finishedWork(
   root: NodeResult,
   confirmed: readonly JsonObject[],
   planned: readonly PlannedLane[],
-  open: Map<string, number>,
-): JsonObject[] {
+): string[] {
   const settled = new Set(confirmed.map(laneOf));
-  const objectives = dispatchedObjectives(root);
-  const lanes = new Map<string, { readonly part: string; done: number; left: number }>();
-  for (const [lane, work] of workKeys(root, planned)) {
-    const same = lanes.get(work) ?? { part: firstLine(objectives.get(lane) ?? ""), done: 0, left: 0 };
-    if (settled.has(lane)) same.done += 1;
-    else same.left += 1;
-    lanes.set(work, same);
-  }
-  return [...lanes].flatMap(([work, { part, done, left }]) => {
-    // The same work that failed in two hand-offs is still one open part.
-    const count = Math.max((open.get(work) ?? 0) - done, left);
-    if (count > 0) open.set(work, count);
-    else if (open.delete(work)) return [{ part, work }];
-    return [];
-  });
+  const works = [...workKeys(root, planned)];
+  const open = new Set(works.flatMap(([lane, work]) => (settled.has(lane) ? [] : [work])));
+  return [...new Set(works.map(([, work]) => work))].filter((work) => !open.has(work));
 }
 const laneOf = (member: JsonObject): string => `${String(ownField(member, "societyId"))}\0${String(ownField(member, "subtaskId"))}`;
 

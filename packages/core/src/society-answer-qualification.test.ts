@@ -757,8 +757,7 @@ describe("societyAnswerQualification — fail-closed against forged and re-encod
       });
 
       describe("and a later hand-off finished it", () => {
-        const seats = { part: "Seats", work: "a1" };
-        const done = { ok: true, executionSucceeded: true, finishedParts: [seats] };
+        const done = { ok: true, executionSucceeded: true, finishedWork: ["a1"] };
         const said = (...results: ToolResult[]): string | undefined => societyAnswerQualification(results)?.answerNotice;
 
         it("says nothing when that was all that was missing, also from a restored transcript", () => {
@@ -772,7 +771,7 @@ describe("societyAnswerQualification — fail-closed against forged and re-encod
           expect(said(at(1, { ...lost, unconfirmedParts: parts }), at(2, done))).toBe(
             '_Note: Clerk did not finish the part "Prices", so it may be missing from this answer._'
           );
-          const next = { ...lost, unconfirmedParts: [{ part: "Prices", status: "failed" }], finishedParts: [seats] };
+          const next = { ...lost, unconfirmedParts: [{ part: "Prices", status: "failed" }], finishedWork: ["a1"] };
           expect(said(at(1, lost), at(2, next))).toBe('_Note: the part "Prices" was not finished, so it may be missing from this answer._');
           expect(said(at(1, lost), at(2, done), at(3, refused))).toContain("one hand-off to a team was refused");
           expect(said(at(1, lost), at(2, done), { ...at(3, null), ok: false, error: "timed out" })).toContain("could not be confirmed");
@@ -782,9 +781,9 @@ describe("societyAnswerQualification — fail-closed against forged and re-encod
           expect(said(at(1, lost), at(2, done), at(3, lost))).toBe(alone);
           expect(said(at(1, done), at(2, lost))).toBe(alone);
           expect(said(at(1, lost), at(2, done, "ask_other_team"))).toBe(alone);
-          expect(said(at(1, lost), at(2, { ...done, finishedParts: ["Seats", 7, { part: "Seats" }, { part: "Seats", work: "b2" }] }))).toBe(alone);
+          expect(said(at(1, lost), at(2, { ...done, finishedWork: ["Seats", 7, { work: "a1" }, "b2"] }))).toBe(alone);
           const unknown = { ...lost, unconfirmedParts: [{ member: "Reader", part: "Seats", status: "failed" }] };
-          expect(said(at(1, unknown), at(2, { ...done, finishedParts: [seats, { part: "Seats" }] }))).toBe(alone);
+          expect(said(at(1, unknown), at(2, { ...done, finishedWork: ["a1", null] }))).toBe(alone);
           const unsure = { ...lost, unconfirmedParts: [{ member: "Reader", part: "Seats", status: "unconfirmed", work: "a1" }] };
           expect(said(at(1, unsure), at(2, done))).toBe(said(at(1, unsure)));
         });

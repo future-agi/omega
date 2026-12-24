@@ -404,7 +404,7 @@ When the lanes run, a quoted criterion is checked against the member's answer: `
 
 - **Proposal 1, one lane.** Admission answers `single` and hands the work back to the lead. This is not an error, and nothing runs.
 - **Proposal 2, a role outside the six.** The tool's input schema refuses `buyer`, so the tool does not run.
-- **Proposal 5, the same one again.** The same delegation is not run twice. A different one would run.
+- **Proposal 5, the same one again.** A delegation that succeeded is not run twice. A different one would run, and so would one that had failed.
 
 </details>
 

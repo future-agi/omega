@@ -171,6 +171,30 @@ describe("a second hand-off of one delegate_to_society tool", () => {
     }
   });
 
+  it("the same hand-off runs again when the first one did not succeed, and then not a third time", async () => {
+    const { worked, newTool, app } = team({}, (id, calls) => id === "seats" && calls <= 2);
+    const script: Parameters<typeof app>[1] = [
+      [["c1", PLANS]],
+      [["c2", PLANS]],
+      [["c3", PLANS]],
+      "All read.",
+    ];
+    const run = await app(newTool(), script).run("lead", "plans");
+    expect(decisions(run)).toEqual([
+      "fan_out:accepted",
+      "fan_out:accepted",
+      "rejected:delegation-limit",
+    ]);
+    expect(worked).toEqual(["prices", "seats", "prices", "seats"]);
+    const twice = team({}, (id, calls) => id === "seats" && calls <= 2);
+    const out = await twice
+      .app(twice.newTool(), [
+        ...[["c1"], ["c2"]].map(([id]) => [[id!, PLANS]] as const),
+        "All read.",
+      ])
+      .run("lead", "plans");
+    expect(out.content).toBe("All read.");
+  });
   it("a durable run that resumes replays the finished hand-off, under another call id too, and a new one still runs", async () => {
     for (const sameTool of [true, false]) {
       const { worked, newTool, app } = team();
@@ -273,12 +297,13 @@ describe("a second hand-off of one delegate_to_society tool", () => {
     };
     const done = await run(again({}), 1);
     expect(done.content).toBe(answer);
-    expect(
-      done.toolResults.map((result) => (result.content as JsonObject)["finishedParts"]),
-    ).toEqual([
-      undefined,
-      [{ part: "Read the page about seats", work: expect.stringMatching(/^[0-9a-f]{16}$/) }],
-    ]);
+    const [first, second] = done.toolResults.map((result) => result.content as JsonObject);
+    const [open] = first!["unconfirmedParts"] as JsonObject[];
+    expect(open!["work"]).toMatch(/^[0-9a-f]{16}$/);
+    expect(first!["finishedWork"]).toHaveLength(1);
+    expect(first!["finishedWork"]).not.toContain(open!["work"]);
+    expect(second!["finishedWork"]).toHaveLength(2);
+    expect(second!["finishedWork"]).toContain(open!["work"]);
     const note = `_Note: Explore did not finish the part "Read the page about seats", so it may be missing from this answer._\n\n${answer}`;
     // It failed again, or the second one did other work under the same words.
     expect((await run(again({}), 2)).content).toBe(note);
@@ -384,7 +409,6 @@ describe("a second hand-off of one delegate_to_society tool", () => {
         false,
         false,
       ]);
-      expect((out.toolResults[2]!.content as JsonObject)["finishedParts"]).toHaveLength(1);
       expect(out.content).toBe(
         '_Note: Explore did not finish the part "Check the prices", so it may be missing from this answer._\n\nAll done.',
       );
@@ -406,15 +430,20 @@ describe("a second hand-off of one delegate_to_society tool", () => {
       expect(out.content).toBe("All done.");
     });
   });
-  it("does not take a finished part from another run for its own", async () => {
+  it("closes an open part of a run that was resumed in a new process", async () => {
+    const store = new InMemoryOmegaDurableTaskJournalStore();
+    const journal = { store, runId: "job" };
     const { newTool, app } = team({}, (id, calls) => id === "seats" && calls <= 2);
-    const chat = app(newTool(), [[["c1", PLANS]], "one", [["c2", PLANS]], "two"]);
-    expect((await chat.run("lead", "first")).content).toContain("did not finish");
-    const second = await chat.run("lead", "second");
-    expect(second.content).toBe("two");
-    expect(second.toolResults[0]!.content).not.toHaveProperty("finishedParts");
+    const stopped = await app(newTool(), [[["c1", PLANS]], "stopped"], journal).run("lead", "go");
+    expect(stopped.content).toContain("did not finish");
+    const again = { ...PLANS, task: "The seats again" };
+    const out = await app(newTool(), [[["c2", PLANS]], [["c3", again]], "All read."], journal).run(
+      "lead",
+      "go",
+    );
+    expect(out.toolResults[0]!.metadata?.["replayed"]).toBe(true);
+    expect(out.content).toBe("All read.");
   });
-
   it("remembers the last thousand hand-offs, so a tool that serves for months does not grow", async () => {
     const { newTool } = team({
       workerProvider: {

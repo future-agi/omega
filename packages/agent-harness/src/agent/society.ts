@@ -1198,16 +1198,18 @@ function givenPartsPlan(parts: SocietyConfig["parts"], candidates: readonly Soci
     const owner: unknown = Object.getOwnPropertyDescriptor(part, "owner")?.value;
     const goal = typeof rawGoal === "string" ? rawGoal.trim() : "";
     if (goal.length === 0) throw new RangeError(`Part ${index + 1} of parts has no goal.`);
-    // Goals compared by core itself: it runs only one of two equal goals for one member.
-    const asked = { id: `part-${index + 1}`, objective: goal, ...(typeof owner === "string" ? { owner } : {}) };
-    const first = goals.findIndex((earlier) => dedupeSubtasksByObjective([earlier, asked]).length === 1);
-    if (first >= 0) throw new RangeError(`Parts ${first + 1} and ${index + 1} of parts have the same goal.`);
-    goals.push(asked);
+    goals.push({ id: `part-${index + 1}`, objective: goal, ...(typeof owner === "string" ? { owner } : {}) });
     if (owner !== undefined && (typeof owner !== "string" || !members.includes(owner))) {
       throw new RangeError(`Part ${index + 1} of parts names the owner ${String(owner)}, who is not a member of the team (${members.join(", ")}).`);
     }
     return { goal, ...(typeof owner === "string" ? { owner } : {}) };
   });
+  // Goals compared by core itself, all at once: it runs only one of two equal goals for one member.
+  const kept = new Set(dedupeSubtasksByObjective(goals)), repeat = goals.findIndex((goal) => !kept.has(goal));
+  if (repeat >= 0) {
+    const first = goals.findIndex((earlier) => dedupeSubtasksByObjective([earlier, goals[repeat]!]).length === 1);
+    throw new RangeError(`Parts ${first + 1} and ${repeat + 1} of parts have the same goal.`);
+  }
   const content = JSON.stringify({
     mode: "society",
     rationale: "the caller's parts",
