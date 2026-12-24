@@ -143,7 +143,8 @@ export function checkUpdateCache(file: DoctorJsonFile, now: number): DoctorCheck
     return { ...base, status: "warn", measured: `behind=${String(behind)} isn't a count`, fixCommand: "omega update --check" };
   }
   const { notChecked } = notCheckedOf(file.parsed["notChecked"]);
-  const checked = notChecked === undefined ? lastCheck : notChecked.last;
+  const answered = file.parsed["answered"];
+  const checked = lastAnswer({ ...(typeof lastCheck === "number" ? { lastCheck } : {}), ...(notChecked === undefined ? {} : { notChecked }), ...(typeof answered === "number" ? { answered } : {}) });
   const when = typeof checked === "number" ? `checked ${describeAgo(now - checked)}` : "never checked";
   const measured = `${when}${typeof behind === "number" && behind > 0 ? ` · ${behind} update(s) behind` : ""}`;
   if (notChecked === undefined) return { ...base, status: "ok", measured };
@@ -762,4 +763,4 @@ const NOT_CHECKED: Readonly<Record<NotCheckedWhy, { readonly what: string } & Pi
 };
 
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
-import { notCheckedOf, type NotCheckedWhy } from "../update/start-notice.js";
+import { lastAnswer, notCheckedOf, type NotCheckedWhy } from "../update/start-notice.js";

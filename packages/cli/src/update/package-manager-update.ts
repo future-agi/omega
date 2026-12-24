@@ -826,9 +826,10 @@ async function runUpdate(
     return 0;
   }
   if (latest !== undefined) {
-    // The check got its answer, whatever happens to the installation. The launch notice stays as it was: scripts read it too.
+    // The check got its answer, whatever happens to the installation. The notice and the day's own check stay as they were:
+    // a later chat still asks, says what is new and updates by itself.
     const { notChecked: _answered, ...known } = readUpdateCheckState(env) ?? {};
-    persistUpdateCheckState({ ...known, lastCheck: Date.now() }, env);
+    persistUpdateCheckState({ ...known, answered: Date.now() }, env);
   }
   writeOut(
     io,

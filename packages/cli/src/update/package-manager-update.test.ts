@@ -44,7 +44,7 @@ import {
 import { writeNpmInstall } from "./npm-install.test-helper.js";
 import { OMEGA_DATA_VERSION } from "./data-version.js";
 import { keepAsReady, npmPackageDir, READY_DIR, readyCopies } from "./ready-copy.js";
-import { cachedUpdateNotice, persistUpdateCheckState, readUpdateCheckState } from "./start-notice.js";
+import { cachedUpdateNotice, persistUpdateCheckState, readUpdateCheckState, updateCheckDue } from "./start-notice.js";
 import { defaultProbeVersion } from "./staged-install.js";
 import { detectInstallMethod, maybeShowUpdateNotice } from "./update-command.js";
 
@@ -1458,6 +1458,30 @@ describe.each(["npm", "homebrew"] as const)("what a failed omega update of a %s 
     expect(doctorRow(offline.env)).toBe(noAnswer);
     expect(await update(offline, [], "1.4.0")).toBe(1);
     expect(doctorRow(offline.env)).toBe("checked just now");
+  });
+
+  it("a later chat still asks on the same day, says what is new, and counts its own check", async () => {
+    for (const before of [undefined, "offline"] as const) {
+      const one = install();
+      const dayUsed = Date.now() - 25 * 3_600_000;
+      if (before !== undefined) persistUpdateCheckState({ lastCheck: dayUsed, notChecked: { why: "unreachable" } }, one.env);
+      expect(await update(one, [], "1.4.0")).toBe(1);
+      expect(updateCheckDue(readUpdateCheckState(one.env), Date.now())).toBe(true);
+      expect(cachedUpdateNotice(readUpdateCheckState(one.env))).toBeUndefined();
+      const steps: string[] = [];
+      await update(one, daily, "1.4.0", { runStep: (step) => (steps.push(step.tool), { status: 1 }) });
+      expect(cachedUpdateNotice(readUpdateCheckState(one.env))).toContain("omega 1.4.0 is available");
+      expect(steps.length > 0).toBe(owner === "npm"); // Homebrew updates only when asked
+      expect(updateCheckDue(readUpdateCheckState(one.env), Date.now())).toBe(false);
+    }
+  });
+
+  it("a day without an answer after it keeps the time of that check", async () => {
+    const one = install();
+    persistUpdateCheckState({ lastCheck: Date.now() - 50 * 3_600_000, answered: Date.now() - 26 * 3_600_000 }, one.env);
+    expect(doctorRow(one.env)).toBe("checked 26h ago");
+    await update(one, daily, undefined);
+    expect(doctorRow(one.env)).toBe("checked 26h ago · the last try could not check: the update server gave no usable answer");
   });
 
   it("it does not count when no version was read or nothing was asked", async () => {

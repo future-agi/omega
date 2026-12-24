@@ -36,6 +36,8 @@ export interface UpdateCheckState {
   readonly installedBy?: "homebrew" | "npm";
   /** Set when `lastCheck` only stands for the day's try: why it got no answer, and when a check last got one. */
   readonly notChecked?: { readonly why: NotCheckedWhy; readonly last?: number };
+  /** When an `omega update` last read the newest version and then went on to install it. It does not use up the day. */
+  readonly answered?: number;
 }
 
 const DEFAULT_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -77,7 +79,8 @@ export function readUpdateCheckState(env: NodeJS.ProcessEnv = process.env): Upda
       ...alsoSkippedOf(record["alsoSkipped"]),
       ...notReadyOf(record["notReady"]),
       ...(record["installedBy"] === "homebrew" || record["installedBy"] === "npm" ? { installedBy: record["installedBy"] } : {}),
-      ...notCheckedOf(record["notChecked"])
+      ...notCheckedOf(record["notChecked"]),
+      ...(typeof record["answered"] === "number" ? { answered: record["answered"] } : {})
     };
   } catch {
     quarantineCorruptCache(file);
@@ -245,15 +248,20 @@ export function notCheckedOf(value: unknown): Pick<UpdateCheckState, "notChecked
   return known === undefined ? {} : { notChecked: { why: known, ...(typeof last === "number" ? { last } : {}) } };
 }
 
+/** When a check last got an answer: the day's own check, or one `omega update` made after it. */
+export function lastAnswer({ lastCheck, notChecked, answered }: UpdateCheckState): number | undefined {
+  const own = notChecked === undefined ? lastCheck : notChecked.last;
+  return own === undefined || answered === undefined ? own ?? answered : Math.max(own, answered);
+}
+
 /** The stamp of a try that got no answer: the day counts as used ({@link updateCheckDue}), and `omega doctor` says what is true. */
 export function stampNotChecked(why: NotCheckedWhy, env: NodeJS.ProcessEnv = process.env): Pick<UpdateCheckState, "lastCheck" | "notChecked"> {
-  const { lastCheck, notChecked } = readUpdateCheckState(env) ?? {};
-  const last = notChecked === undefined ? lastCheck : notChecked.last;
+  const last = lastAnswer(readUpdateCheckState(env) ?? {});
   return { lastCheck: Date.now(), notChecked: { why, ...(last === undefined ? {} : { last }) } };
 }
 
 /** The stamp already there, for a rollback: it asks no server, so it is no check. */
-export function keptCheckStamp(env: NodeJS.ProcessEnv = process.env): Pick<UpdateCheckState, "lastCheck" | "notChecked"> {
-  const { lastCheck, notChecked } = readUpdateCheckState(env) ?? {};
-  return { ...(lastCheck === undefined ? {} : { lastCheck }), ...(notChecked === undefined ? {} : { notChecked }) };
+export function keptCheckStamp(env: NodeJS.ProcessEnv = process.env): Pick<UpdateCheckState, "lastCheck" | "notChecked" | "answered"> {
+  const { lastCheck, notChecked, answered } = readUpdateCheckState(env) ?? {};
+  return { ...(lastCheck === undefined ? {} : { lastCheck }), ...(notChecked === undefined ? {} : { notChecked }), ...(answered === undefined ? {} : { answered }) };
 }
