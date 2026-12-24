@@ -40,7 +40,7 @@ const WAYS: ReadonlyArray<readonly [string, string, string]> = [
 
 describe("a line with one part in another", () => {
   it.each(WAYS)("is read to its end, eight levels deep: %s", async (_name, open, close) => {
-    const part = `: ${nested(open, close, 8)}`;
+    const part = `: ${nested(open, close, open.startsWith("${x:-$(") ? 4 : 8)}`; // both parts count
     expect((await check(`${part}; tool`)).denied?.program).toBe("tool");
     expect((await check(`${part}; cat ke*/k`)).protectedPath?.matched).toBe("keys/k");
     expect((await check(`${part}; ls`)).unfinished).toBeUndefined();

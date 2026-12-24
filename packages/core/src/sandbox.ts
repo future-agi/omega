@@ -1369,7 +1369,8 @@ export class LocalSandbox implements Sandbox {
     let held: OmegaWorkerCommandApproval | undefined, heldLine = "";
     const heldAll: { approval: OmegaWorkerCommandApproval; program: string }[] = [], policy = this.commandApproval, budget = new ShellReadBudget(lineGrade.line.length); // one reading budget for every program
     for (const words of programs) {
-      if (words === UNFOLLOWED_PROGRAMS) budget.exhaust(); // the walk could not list them all: nothing more is graded as read
+      if (words === UNREAD_PROGRAMS && !namesCommands(policy)) continue;
+      if (words === UNFOLLOWED_PROGRAMS || words === UNREAD_PROGRAMS) budget.exhaust(); // the walk could not list them all: nothing more is graded as read
       const line = words.map((word) => word ?? "<unknown>").join(" ");
       const approval = withinShellReadBudget(budget, () => gradeSandboxCommandApproval({ command: line, policy }));
       const kind = approval.matchedRule?.kind ?? (approval.riskFactors.includes(TOO_LARGE_TO_GRADE) ? (approval.decision === "denied" ? "deny" : "require_approval") : undefined);
@@ -6946,11 +6947,11 @@ async function assertDockerCommandLineNotDenied(
     // Grade the whole line, then every program it starts, as LocalSandbox does. The approver always gets the whole line
     // (`context.command`), and a program's approval also names the program (`context.program`); no context has a prototype.
     const wholeLine = formatOmegaShellArgv([command.command, ...(command.args ?? [])]);
-    const graded: (readonly [string, OmegaWorkerCommandApproverContext])[] = [[wholeLine, ownCopy<OmegaWorkerCommandApproverContext>({ command: wholeLine })], ...programs
+    const graded: (readonly [string, OmegaWorkerCommandApproverContext])[] = [[wholeLine, ownCopy<OmegaWorkerCommandApproverContext>({ command: wholeLine })], ...programs.filter(({ words }) => words !== UNREAD_PROGRAMS)
       .map(({ words }) => words.map((word) => word ?? "<unknown>").join(" ")).map((program) => [program, ownCopy<OmegaWorkerCommandApproverContext>({ command: wholeLine, program })] as const)];
     const own = ownField(policy, "commandApprover");
     const gated: { approval: OmegaWorkerCommandApproval; program?: string }[] = [], budget = new ShellReadBudget(wholeLine.length + (stdin?.length ?? 0)); // one reading budget for the line and every program
-    if (programs.some(({ words }) => words === UNFOLLOWED_PROGRAMS)) budget.exhaust(); // the walk could not list them all
+    if (programs.some(({ words }) => words === UNFOLLOWED_PROGRAMS || (words === UNREAD_PROGRAMS && namesCommands(approvalPolicy)))) budget.exhaust(); // the walk could not list them all
     for (const [line, context] of graded) {
       const approval = withinShellReadBudget(budget, () => gradeSandboxCommandApproval({
         command: line,
@@ -7935,7 +7936,12 @@ async function commandBinding(input: { readonly cwd: string; readonly envNames: 
 import { mergeCommandApprovals, sandboxCommandApprovalGate, type SandboxCommandGateContext } from "./sandbox-command-approval-gate.js";
 import { gradeSandboxCommandApproval, sandboxStdinDigest } from "./sandbox-command-risk.js";
 import { ShellReadBudget, TOO_LARGE_TO_GRADE, withinShellReadBudget } from "./worker-command-segments.js";
-import { UNFOLLOWED_PROGRAMS } from "./shell-line-programs.js";
+import { UNFOLLOWED_PROGRAMS, UNREAD_PROGRAMS } from "./shell-line-programs.js";
+
+/** Whether a deny or require-approval rule may name a command that was not read. An allow list has judged the whole line. */
+function namesCommands(policy: OmegaWorkerCommandApprovalPolicy): boolean {
+  return [ownField(policy, "deny"), ownField(policy, "requireApprovalFor")].some((rules) => rules?.some((rule) => rule.trim() !== "") === true);
+}
 
 /** Whether the policy opted in to the run's approval gate (`commandApproval.ask: "approveTool"`), whether or not a gate is open right now. */
 function commandApprovalOptsIn(policy: object): boolean {

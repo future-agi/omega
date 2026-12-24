@@ -155,7 +155,7 @@ describe("a line that can be read in two ways", () => {
   }, 30_000);
 
   it("is left where the second reading would meet very many words or signs", async () => {
-    const words = await check(`: $'\\c'a'; ${"xargs ".repeat(3000)}`);
+    const words = await check(`: $[ \${x:-]} ]; ${"xargs ".repeat(3000)}`);
     expect(words.unfinished).toContain("too long to check");
     const signs = await check(`: $[ \${x:-]} ]; ls ${"a ".repeat(160_000)}`);
     expect(signs.unfinished).toContain("too long to check");

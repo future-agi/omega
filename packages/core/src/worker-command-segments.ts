@@ -13,7 +13,7 @@
  * one. Pure and synchronous: nothing is expanded against a filesystem or an environment.
  */
 import { parseShellEvents } from "./shell-line-commands.js";
-import { lexShellLine, type ShellPart, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
+import { NOT_FOLLOWED, READS_PARTLY, isSum, joinedLines, lexShellLine, type ShellLexResult, type ShellPart, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
 import { COMMAND_WRAPPERS, isShellProgram, readsLinesLikeBash, scanShellInvocation, scanWrapper, shellProgramName } from "./shell-line-wrappers.js";
 
 /** The simple commands of a line, split two ways. */
@@ -54,10 +54,15 @@ const MAX_DEPTH = 8;
  * expansion is shown as written (`$NAME`, `$(…)`).
  */
 export function splitOmegaShellCommandSegments(line: string): OmegaShellCommandSegments {
-  const all: OmegaShellCommandWords[] = [];
-  const leaves: OmegaShellCommandWords[] = [];
-  collect(tokensOf(line, { all, leaves }), 0, { all, leaves });
-  return { all: unique(all.map(joinWords)), leaves: unique(leaves.map(joinWords)) };
+  const { all, leaves } = readShellSegments(line);
+  return { all, leaves };
+}
+
+/** The same with `ruled`: what a plain `sh` runs of a `$[…]`, for the deny and ask rules only (`$[ a & b ]` is a sum elsewhere). Internal. */
+export function readShellSegments(line: string): OmegaShellCommandSegments & { readonly ruled: readonly string[] } {
+  const into = { all: [] as OmegaShellCommandWords[], leaves: [] as OmegaShellCommandWords[], ruled: [] as OmegaShellCommandWords[] };
+  collect(tokensOf(line, into), 0, into);
+  return { all: unique(into.all.map(joinWords)), leaves: unique(into.leaves.map(joinWords)), ruled: unique(into.ruled.map(joinWords)) };
 }
 
 /**
@@ -70,6 +75,7 @@ export function omegaShellCommandWords(line: string): readonly OmegaShellCommand
   const lexed = lexShellLine(line);
   const all: OmegaShellCommandWords[] = [];
   collect(lexed.tokens, 0, { all, leaves: [] });
+  if (lexed.differs) simplerReading(line, 0, { all, leaves: [] });
   if (lexed.anomalies.length === 0) return all;
   return all.map(({ words }) => ({ words, exact: words.map(() => false) }));
 }
@@ -89,6 +95,8 @@ export interface ShellLineReading {
   readonly redirects: ShellLineRedirect[];
   /** Part of the line nests deeper than the segments are read, so commands in it are in neither list. */
   tooDeep: boolean;
+  /** The line, or a script in it, may hold more than was read ({@link ShellLexResult.unread}). */
+  notCertain?: boolean;
   /**
    * The words of every simple command, at the same depths, after quote removal and with expansions as written: a quoted
    * `a;` or `a)` stays one word of its command, and a substitution's `)` never ends the command that holds it.
@@ -145,6 +153,7 @@ export function omegaShellCommandWordDetails(line: string): {
   spendShellReading(line.length);
   const lexed = lexShellLine(line);
   collect(lexed.tokens, 0, into);
+  if (lexed.differs) simplerReading(line, 0, into);
   return { commands: details, inputs, anomalies: lexed.anomalies.length > 0 || reading.tooDeep };
 }
 
@@ -173,16 +182,64 @@ interface Into {
   readonly details?: OmegaShellCommandWordDetails[];
   /** What here-strings and here-documents hand to a command, beside `details`. */
   readonly inputs?: string[];
+  /** The text is read by the simpler rules of {@link lexShellLine}. */
+  readonly simple?: true | "partly";
+  /** The text is read as a plain `sh` does. */
+  readonly plainSh?: boolean;
+  /** The commands only a plain `sh` reads in the line ({@link readShellSegments}). */
+  readonly ruled?: OmegaShellCommandWords[];
   /** Each simple command with where its wrappers' commands start ({@link shellCommandChains}). */
   readonly chains?: ShellCommandChain[];
 }
 
-/** The tokens of `text`; a part nested too deeply for the lexer is not among them, which {@link tooDeep} records. */
-function tokensOf(text: string, into: Into): readonly ShellToken[] {
+const PAST_A_BACKTICK: ReadonlySet<string> = new Set(["unterminated backquote", "unterminated double quote", "unterminated single quote"]);
+
+/** The tokens of `text`; when they may not hold every command, {@link tooDeep} or {@link notCertain} records it. */
+function tokensOf(text: string, into: Into, depth = 0): readonly ShellToken[] {
   spendShellReading(text.length);
-  const lexed = lexShellLine(text);
-  if (lexed.anomalies.includes("nesting too deep")) tooDeep(into);
+  const lexed = lexShellLine(text, into.plainSh === true, into.simple);
+  if (lexed.anomalies.includes(NOT_FOLLOWED)) tooDeep(into);
+  if (lexed.unread) notCertain(into);
+  if (lexed.unread || lexed.differs) simplerReading(text, depth, into);
+  // No shell runs a line with a quote or a backtick too many, but in PowerShell a backtick makes the next sign text, and
+  // commands may follow.
+  if (into.simple === undefined && into.ruled !== undefined && text.includes("`") && lexed.anomalies.some((anomaly) => PAST_A_BACKTICK.has(anomaly))) {
+    spendShellReading(text.length);
+    collect(lexShellLine(text.replace(/`[^]?/g, "")).tokens, depth, { all: into.ruled, leaves: [] });
+  }
+  // A plain `sh` knows no `$[…]`: a `|`, a quote or a line break in one is its own there. The deny and ask rules see the
+  // commands it reads. Where the text is no sum, or its `<<` has an end word, more of the line than the sum differs.
+  if (into.simple === undefined && into.plainSh !== true && text.includes("$[")) {
+    spendShellReading(text.length);
+    const plain = lexShellLine(text, true);
+    if (!lexed.unread && (!lexed.oldSums.every(isSum) || shiftHasAnEnd(lexed.oldSums, text))) notCertain(into);
+    if (into.ruled !== undefined) collect(plain.tokens, depth, { all: into.ruled, leaves: [], plainSh: true });
+  }
   return lexed.tokens;
+}
+
+/** Reads `text` once more by the simpler rules, where its parts may end elsewhere: what counts is the stricter answer. */
+function simplerReading(text: string, depth: number, into: Into): void {
+  if (into.simple !== undefined) return;
+  for (const simple of READS_PARTLY.test(text) ? [true, "partly"] as const : [true] as const) {
+    const simpler: Into = { ...into, simple };
+    collect(tokensOf(text, simpler, depth), depth, simpler);
+  }
+}
+
+/** Whether a line of `text` may be the end word of a here-document that a plain `sh` reads in the `<<` of a sum. */
+function shiftHasAnEnd(sums: readonly string[], text: string): boolean {
+  const shifts = sums.filter((sum) => sum.includes("<<"));
+  if (shifts.length === 0) return false;
+  const word = (part: string): string => part.replace(/[)\]}`"][^]*$/, "");
+  const lines = new Set(`${text}\n${joinedLines(text)}`.split("\n").map((line) => word(line.replace(/^\t+/, ""))));
+  return shifts.some((sum) => [...sum.replace(/"/g, "").matchAll(/<<-?\s*([^\s<>|&;()]*)/g)].some(([, end = ""]) => lines.has(word(end))));
+}
+
+/** A shell may read the text in another way than the lexer: of all allow rules only `*` covers it, and no policy with other rules allows it. */
+function notCertain(into: Into): void {
+  into.leaves.push({ words: ["$(…)"], exact: [false] });
+  if (into.reading !== undefined) into.reading.notCertain = true;
 }
 
 /** Commands nested deeper than the rules are read: no allow rule covers them, and the approval asks about the line. */
@@ -196,7 +253,7 @@ function collect(tokens: readonly ShellToken[], depth: number, into: Into): void
     tooDeep(into);
     return;
   }
-  for (const event of parseShellEvents(tokens)) {
+  for (const event of parseShellEvents(tokens, () => into.leaves.push({ words: ["$(…)"], exact: [false] }))) {
     if (event.kind === "arith") {
       for (const body of event.nested) collect(body, depth + 1, into);
       continue;
@@ -269,7 +326,7 @@ function collectInvocation(shellWords: readonly ShellWord[], command: OmegaShell
       if (script !== undefined) {
         replaced = start === 0 && scriptStandsForLine(literals[start]!.slice(literals[start]!.lastIndexOf("/") + 1)); // as written: `BASH.EXE` needs its own rule
         const inner = replaced ? into : { ...into, leaves: [] };
-        collect(tokensOf(script, inner), depth + 1, inner);
+        collect(tokensOf(script, inner, depth + 1), depth + 1, inner);
       }
       break;
     }
@@ -296,7 +353,7 @@ function collectInvocation(shellWords: readonly ShellWord[], command: OmegaShell
     start = scan.program;
   }
   // Each wrapper's `-S` string, innermost first, as the wrappers were read before.
-  for (const [split, leaves] of splits.reverse()) collect(tokensOf(split, { ...into, leaves }), depth + 1, { ...into, leaves: [] });
+  for (const [split, leaves] of splits.reverse()) collect(tokensOf(split, { ...into, leaves }, depth + 1), depth + 1, { ...into, leaves: [] });
   return replaced;
 }
 
