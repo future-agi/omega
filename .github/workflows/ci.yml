@@ -594,11 +594,10 @@ jobs:
         run: echo "$RESULT" && test "$RESULT" = success
 
   # Native platform smoke. Keep the command list identical on Windows and macOS so a platform can only become
-  # tested after the same user-facing paths pass there. subagents-windows is required: its gating steps are the
-  # build of the CLI's workspace dependencies, the setup-and-one-shell smoke and the two subagent suites, which run
-  # first, and it keeps each suite's JSON result as the subagents-windows-results artifact. Its full build and smoke
-  # steps report without gating (continue-on-error, each with its own timeout so a hang cannot reach the job
-  # timeout) until they have passed once on windows-latest; then drop those lines. platform-macos runs and
+  # tested after the same user-facing paths pass there. subagents-windows is required and keeps each subagent
+  # suite's JSON result as the subagents-windows-results artifact. The steps that have not passed on windows-latest
+  # yet report without gating (continue-on-error); drop that line of a step once it passes there. Every
+  # step after the subagent suites has its own timeout, so a hang cannot reach the job timeout. platform-macos
   # passes on macos-latest, but is not required yet: the whole job reports without gating (job-level
   # continue-on-error), so read its own result. To require it, drop that line and add it to requiredChecks.
   subagents-windows:
@@ -748,12 +747,14 @@ jobs:
           if ($suiteFailures.Count -gt 0) { throw "Windows suites failed: $($suiteFailures -join '; ')" }
 
       - name: Build the workspace
-        continue-on-error: true
         timeout-minutes: 30
         env:
           NODE_OPTIONS: --max-old-space-size=6144
         run: pnpm build
 
+      # "Build the standalone CLI bundle", "Run the MCP stdio smoke" and "Run the installed CLI smoke" report only until
+      # the first green run on windows-latest, at the latest 2026-12-31. A step that is still red then gets repaired; the
+      # date does not move. Why the installed CLI step fails there is not known yet.
       - name: Build the standalone CLI bundle
         continue-on-error: true
         timeout-minutes: 10
@@ -770,12 +771,10 @@ jobs:
         run: pnpm --filter @omega/core exec vitest run src/agent-toolkit.test.ts -t "FULL SHELL"
 
       - name: Run the path containment smoke
-        continue-on-error: true
         timeout-minutes: 10
         run: pnpm --filter @omega/core exec vitest run src/sandbox-local-behaviour.test.ts -t "refuses ../"
 
       - name: Run the output encoding smoke
-        continue-on-error: true
         timeout-minutes: 10
         run: pnpm --filter @omega/cli exec vitest run src/chat/tui/source-encoding.test.ts
 
@@ -785,7 +784,6 @@ jobs:
         run: pnpm --filter @omega/core exec vitest run src/mcp-stdio-deep.test.ts
 
       - name: Run the update message smoke
-        continue-on-error: true
         timeout-minutes: 10
         run: pnpm --filter @omega/cli exec vitest run src/update/update.test.ts -t "start-notice helpers|cachedUpdateNotice"
 
@@ -793,6 +791,21 @@ jobs:
         continue-on-error: true
         timeout-minutes: 15
         run: node scripts/platform-smoke.mjs
+
+      # The runner is an admin who may make symbolic links; most people on Windows are not. These two steps give
+      # both rights up, so they see what an ordinary user gets.
+      - name: Run the ordinary user memory smoke
+        continue-on-error: true
+        timeout-minutes: 10
+        shell: pwsh
+        working-directory: packages/memory
+        run: ../../scripts/windows-ordinary-user.ps1 node node_modules/vitest/vitest.mjs run src/memory-dispatch-empty-lease.test.ts src/memory-dispatch-lease.test.ts src/store-file-number.test.ts src/memory-erasure-windows-open-file.test.ts src/windows-open-file.test.ts
+
+      - name: Run the ordinary user installed CLI smoke
+        continue-on-error: true
+        timeout-minutes: 15
+        shell: pwsh
+        run: scripts/windows-ordinary-user.ps1 node scripts/platform-smoke.mjs
 
       - name: Keep the Windows subagent results of this run
         if: ${{ always() }}

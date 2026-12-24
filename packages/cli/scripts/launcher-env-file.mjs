@@ -266,6 +266,14 @@ function runProbe(command, args, { cwd, env }) {
 }
 
 /**
+ * How a shell starts the launcher itself: through its `#!` line. Windows has none; there npm's omega.cmd starts node
+ * with the file, so the same is done here.
+ */
+export function launcherCommand(launcherPath, platform = process.platform) {
+  return platform === "win32" ? [process.execPath, launcherPath] : [launcherPath];
+}
+
+/**
  * Prove the generated npm bin starts with `#!/usr/bin/env node` (required by npm/pnpm/yarn
  * cmd-shim on native Windows and portable across Alpine/BusyBox), refuses missing/empty
  * `--env-file` / `--env-file-if-exists` arguments with exit 1, and loads existing leading
@@ -346,22 +354,20 @@ export async function assertLauncherEnvFileHandling(launcherPath) {
     const directCases = [
       {
         label: "shebang --env-file X --version",
-        cmd: launcherPath,
         args: ["--env-file", existingEnv, "--version"],
       },
       {
         label: "shebang --env-file=X --version",
-        cmd: launcherPath,
         args: [`--env-file=${existingEnv}`, "--version"],
       },
       {
         label: "shebang --env-file-if-exists missing --version",
-        cmd: launcherPath,
         args: ["--env-file-if-exists", path.join(probeDir, "absent.env"), "--version"],
       },
     ];
-    for (const { label, cmd, args } of directCases) {
-      const result = await runProbe(cmd, args, { cwd: probeDir, env: probeEnv });
+    const [command, ...before] = launcherCommand(launcherPath);
+    for (const { label, args } of directCases) {
+      const result = await runProbe(command, [...before, ...args], { cwd: probeDir, env: probeEnv });
       if (result.code !== 0 || !/^\d+\.\d+\.\d+/.test(result.stdout.trim())) {
         throw new Error(
           `omega-launch.cjs failed the --env-file load probe (${label}): expected exit 0 with version stdout, ` +

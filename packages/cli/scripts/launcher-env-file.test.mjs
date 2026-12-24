@@ -17,7 +17,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { nodeSupportsEnvProxy } from "../bin/launcher-proxy.mjs";
-import { renderOmegaLauncher } from "./launcher-env-file.mjs";
+import { launcherCommand, renderOmegaLauncher } from "./launcher-env-file.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cliDir = path.resolve(here, "..");
@@ -647,6 +647,16 @@ describe("omega-launch.cjs session markers behind a proxy", () => {
       rmSync(live, { recursive: true, force: true });
     }
   });
+
+  it("the build check starts the launcher with node on Windows, which has no #! line, and directly elsewhere", () => {
+    expect(launcherCommand("omega-launch.cjs", "win32")).toEqual([
+      process.execPath,
+      "omega-launch.cjs",
+    ]);
+    expect(launcherCommand("omega-launch.cjs", "linux")).toEqual(["omega-launch.cjs"]);
+    expect(launcherCommand("omega-launch.cjs", "darwin")).toEqual(["omega-launch.cjs"]);
+  });
+
   it("the launcher that only waits names the process that started it; the Omega below it has an empty marker", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "omega-launcher-marker-"));
     try {

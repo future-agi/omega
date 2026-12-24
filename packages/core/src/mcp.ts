@@ -1096,7 +1096,7 @@ function buildMcpStdioEnvironment(explicit: Readonly<Record<string, string>> | u
   const omittedProxyKeys: string[] = [];
   for (const key of MCP_STDIO_MINIMAL_ENV_KEYS) {
     const value = process.env[key];
-    if (value === undefined) continue;
+    if (value === undefined || (process.platform === "win32" && key.endsWith("_proxy"))) continue; // on Windows https_proxy is HTTPS_PROXY: one variable, named once
     if (mcpStdioProxyCarriesUserinfo(key, value) && !Object.hasOwn(explicit ?? {}, key)) {
       omittedProxyKeys.push(key);
       continue;
