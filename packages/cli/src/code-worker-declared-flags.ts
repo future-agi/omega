@@ -51,7 +51,7 @@ export const CODE_WORKER_DECLARED_FLAGS: ReadonlySet<string> = new Set(
 --max-files --max-idle-polls --max-pending --max-retries --max-stderr-chars --max-stdout-chars --max-tokens
 --max-turns --max-untracked-files --memory-ref --message-file --message-id --message-metadata-json --metadata-json
 --min-score --minimal --minimum-score --model --model-retries --name --name-only --native-dispatch-run-eval
---native-worker-pool-eval --no-ack --no-auto-compact --no-auto-resume --no-command-approval --no-diff --no-eval --no-ext-diff --no-forge-governed
+--native-worker-pool-eval --no-ack --no-auto-compact --no-auto-resume --no-command-approval --no-diff --no-eval --no-ext-diff --no-filters --no-forge-governed
 --no-idle-limit --no-index --no-learning --no-memory --no-model-retry --no-patch-diff --no-redact-patch
 --no-require-ack --no-resume --no-resume-interactive-session --no-resume-worker-session --no-save --no-save-eval
 --no-save-interactive-session --no-save-worker-session --no-textconv --no-ui-prototype-readiness-out --now --null
