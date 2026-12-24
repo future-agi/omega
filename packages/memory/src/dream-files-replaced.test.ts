@@ -27,6 +27,7 @@ import { DreamingEngine, FileDreamReceiptStore } from "./dreaming/engine.js";
 import type { DreamReceipt } from "./dreaming/types.js";
 import { treeOf } from "./pinned-stores.test-support.js";
 import { StoreFolderCheck } from "./store-folder-check.js";
+import { registerMemoryErasedDigestBacking } from "./stores/memory-audit-digests.js";
 import { FileMemoryStore } from "./stores/memory.js";
 import type { MemoryRecord } from "./types.js";
 
@@ -139,6 +140,22 @@ for (const openedAgain of [false, true])
         openedAgain,
       );
       expect((await receipts(ana).get("dream_1"))?.undo).toBeDefined();
+    });
+
+    it("a store behind many wrappers is found, and its receipts are refused", async () => {
+      let wrapped: object = openStore(ana);
+      for (let depth = 0; depth < 40; depth += 1)
+        wrapped = registerMemoryErasedDigestBacking(new Proxy(wrapped, {}), wrapped);
+      for (const directory of [ana, bo]) await receipts(directory).save(receipt("dream_1"));
+      await refusedEach(
+        {
+          get: () =>
+            new FileDreamReceiptStore(`${file(ana)}.dreams.json`, { keyStore: wrapped }).get(
+              "dream_1",
+            ),
+        },
+        openedAgain,
+      );
     });
 
     it("the notes of a running dream are refused", async () => {

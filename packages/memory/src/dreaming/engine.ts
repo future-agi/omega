@@ -52,7 +52,7 @@ import {
 } from "../stores/memory.js";
 import { createMemoryRecord, FileMemoryStore, InMemoryMemoryStore, memorySnapshotStateFingerprint } from "../stores/memory.js";
 import { MemorySnapshotRestoreConflictError } from "../stores/memory-store-guards.js";
-import { memoryErasedDigestBacking, memoryStoreDataKey } from "../stores/memory-audit-digests.js";
+import { memoryErasedDigestBacking, memoryStoreBehind, memoryStoreDataKey } from "../stores/memory-audit-digests.js";
 import { MemoryFileKeyError } from "../stores/memory-file-encryption.js";
 import { supportsMemoryTombstones } from "../stores/memory-tombstones.js";
 import {
@@ -3762,7 +3762,7 @@ export async function rollbackDreamCycle(
 async function readStoreDocument(storeFilePath: string): Promise<Buffer> {
   return (await readStoreFileDescriptor(await resolveStorePath(storeFilePath), { allowHardlink: true })).bytes;
 }
-import { readStoreFileDescriptor } from "../store-file-read.js"; import { pinnedWriteOptions, storeRootPin, type StoreDirectoryPin } from "../store-file-write.js"; import { StoreFolderCheck, writeChecked } from "../store-folder-check.js"; function folderBeside(filePath: string, keyStore: object | undefined): StoreFolderCheck { const store = keyStore === undefined ? undefined : memoryErasedDigestBacking(keyStore); return new StoreFolderCheck(filePath, store instanceof FileMemoryStore ? { filePath: store["filePath"], pin: store["rootPin"] } : undefined); } // at the end of the file so that no line above it moves
+import { readStoreFileDescriptor } from "../store-file-read.js"; import { pinnedWriteOptions, storeRootPin, type StoreDirectoryPin } from "../store-file-write.js"; import { StoreFolderCheck, writeChecked } from "../store-folder-check.js"; function folderBeside(filePath: string, keyStore: object | undefined): StoreFolderCheck { const store = keyStore === undefined ? undefined : memoryStoreBehind(keyStore); return new StoreFolderCheck(filePath, store instanceof FileMemoryStore ? { filePath: store["filePath"], pin: store["rootPin"] } : undefined); } // at the end of the file so that no line above it moves
 /**
  * The memory file a rollback of `receipt` works on, and where it is now: the file `opened` with the store, the same one a dream locks. The
  * receipt has to match it; otherwise the rollback is refused before anything is locked, read or written.
