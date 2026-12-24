@@ -1,5 +1,5 @@
 // Headless `omega chat "<prompt>"`: a one-shot run that changed files in the workspace is asked to run the workdir's
-// own tests before it finishes, up to 3 reminders, and `--verify-gate off` (or the chat config's `"verifyGate": "off"`)
+// own tests before it finishes, with one reminder, and `--verify-gate off` (or the chat config's `"verifyGate": "off"`)
 // turns that off. A scripted provider, a temp workspace and an in-memory session store; no network.
 import { chmodSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
