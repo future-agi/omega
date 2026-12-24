@@ -1,12 +1,25 @@
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { createConnection } from "node:net";
+import {
+  existsSync,
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { createConnection, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createOperatorChannel,
+  OPERATOR_CHANNEL_MAX_TEXT_BYTES,
   OPERATOR_CHANNEL_PROTOCOL,
+  operatorProofFile,
   type OperatorChannel,
+  type OperatorChannelResponse,
 } from "./operator-channel.js";
 
 const open: OperatorChannel[] = [];
@@ -33,8 +46,10 @@ function openChannel(home: string): OperatorChannel {
   return channel;
 }
 
+/** Sends one prompt as the real client does, with the file the chat asks for, and gives every answer. */
 function send(socketPath: string): Promise<string> {
   return new Promise((resolve, reject) => {
+    let shown = false;
     const socket = createConnection(socketPath, () => {
       socket.write(
         `${JSON.stringify({ protocol: OPERATOR_CHANNEL_PROTOCOL, type: "submit", text: "hi" })}\n`,
@@ -44,6 +59,11 @@ function send(socketPath: string): Promise<string> {
     let answer = "";
     socket.on("data", (chunk) => {
       answer += String(chunk);
+      if (shown || !answer.includes("\n")) return;
+      shown = true;
+      const { proof } = JSON.parse(answer) as OperatorChannelResponse;
+      writeFileSync(operatorProofFile(socketPath, proof ?? "none"), "");
+      socket.write("\n");
     });
     socket.on("end", () => resolve(answer));
     socket.on("error", reject);
@@ -78,28 +98,6 @@ describe("the operator channel in a home that cannot be written", () => {
     await expect.poll(() => send(channel.socketPath).catch(() => "")).toContain('"ok":true');
   });
 });
-import {
-  existsSync,
-  linkSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
-import { createConnection, type Socket } from "node:net";
-import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  createOperatorChannel,
-  OPERATOR_CHANNEL_MAX_TEXT_BYTES,
-  OPERATOR_CHANNEL_PROTOCOL,
-  operatorProofFile,
-  type OperatorChannel,
-  type OperatorChannelResponse,
-} from "./operator-channel.js";
-
 let base: string;
 let channel: OperatorChannel;
 let prompts: string[];
