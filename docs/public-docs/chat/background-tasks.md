@@ -4,9 +4,9 @@
 In `omega chat`, one agent answers by default; teams work when requested. Read [The terminal agent](index.md) first.
 
 <!-- glance -->
-- **Surface:** `omega chat`, in line mode and in the full-screen terminal
+- **Surface:** `omega chat`, in line and full-screen mode
 - **Commands:** `/agents`, `/delegate`, `/background`, `/tasks`, `/task`, `/merge-task`, `/task-tree`, `/route`, `/society`
-- **Built from:** the same `@omega/core` engines you import: `createAgentOrchestrationPlan`, `runSocietyTree`, `runElasticSociety` and `createDelegateSocietyTool`
+- **Built from:** the `@omega/core` engines `createAgentOrchestrationPlan`, `runSocietyTree`, `runElasticSociety` and `createDelegateSocietyTool`
 - **Evidence:** keyless CI runs every example; the team example substitutes a scripted model.
 - **Run it:** `node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/chat/ch2/team.ts`
 <!-- /glance -->
@@ -33,7 +33,7 @@ The live test runs the team session on Gemini 3.5 Flash through Vertex AI in a s
 
 ## Smallest working example
 
-The session lists the sub-agents, delegates research and starts background work:
+The session lists sub-agents, delegates research and starts background work:
 
 <!-- include: examples/docs/chat/ch2/delegate.session -->
 ```text
@@ -48,7 +48,7 @@ The session lists the sub-agents, delegates research and starts background work:
 omega chat --backend echo --json < examples/docs/chat/ch2/delegate.session
 ```
 
-Each command prints one JSON receipt. A script beside the session file prints the fields:
+A script prints the fields of each command's JSON receipt:
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/chat/ch2/delegate.ts -->
 ```text
@@ -58,7 +58,7 @@ Each command prints one JSON receipt. A script beside the session file prints th
 /tasks: bg-1 researcher done
 ```
 
-`/delegate` returns the sub-agent’s answer without a main-agent turn. `/background` returns a lane ID immediately. The offline `echo` backend repeats the task; a model can read and cite files.
+`/delegate` returns the sub-agent’s answer without a main-agent turn. `/background` returns a lane ID immediately. The `echo` backend repeats the task.
 
 `/agent researcher` asks the main agent to stay within the researcher’s scope; it keeps its own tools. `/agent main` clears the preference.
 
@@ -67,7 +67,7 @@ Each command prints one JSON receipt. A script beside the session file prints th
 | Role for `/delegate`, `/background` and `/agent` | Job | Tools |
 | --- | --- | --- |
 | `tutor` | Explains a topic step by step | Read-only |
-| `writer` | Drafts or revises text in the files you name | Reads and edits files; no shell |
+| `writer` | Drafts or revises text in files you name | Reads and edits files; no shell |
 | `design-reviewer` | Reviews screens and texts for clarity and accessibility | Read-only |
 | `data-helper` | Answers questions about tables, spreadsheets and logs | Read-only |
 
@@ -247,7 +247,7 @@ In git, lanes that edit files (`coder`, `writer`) write in temporary worktrees o
 
 While your workspace lacks some lane changes, the merge receipt names the files (`2 files not merged yet (a.ts, b.png)`) and the open chat keeps the checkout for another `/merge-task <id>`. A conflicting file counts as merged once a file tool changed it, until undone. Without a checkout, the merge uses the recorded diff and, if incomplete, says so and names the saved recovery patch.
 
-Once a worktree is removed, the lane's artifact can still show its status and a diff summary. The receipt, exit line and `/tasks` name what is left of a lane's worktree:
+After a worktree is removed, the lane's artifact can still show status and a diff summary. The receipt, exit line and `/tasks` name what is left of a lane's worktree:
 
 | The worktree | What the chat does |
 | --- | --- |

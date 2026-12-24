@@ -314,7 +314,7 @@ The recorded plan is the JSON a model writes when the society asks for one. Seve
 
 The test checks what each was sent. A member gets its subtask's objective, the subtask's contract and the results of the subtasks it depends on. It does not see the whole goal, so the planner has to write the facts a subtask needs into its objective. `pick` was sent the `cost` and `schedule` results.
 
-If a member's model call fails, the delegation reports it: `executionSucceeded` is `false`, and an `answerConstraint` names the failed subtask. Rather than rely on the lead to pass that on, the runtime puts one sentence in front of the lead's answer, `_Note: these parts were not finished: "…" (Schedule checker) and "…", so they may be missing from this answer._`, and the test checks it with a 429 from the `schedule` member.
+If a member's model call fails, the delegation reports it: `executionSucceeded` is `false`, and an `answerConstraint` names the failed subtask. The runtime itself puts one sentence in front of the lead's answer, `_Note: these parts were not finished: "…" (Schedule checker) and "…", so they may be missing from this answer._`, and the test checks it with a 429 from the `schedule` member.
 
 In Deep Agents, the supervisor's model calls `task()` for each piece of work it hands to a subagent. Several `task()` calls in one turn run in parallel, and the supervisor waits for the subagent to finish. Here the lead makes one call, and the society plans the subtasks, the order they need and which of them run at the same time.
 
@@ -404,11 +404,11 @@ When the lanes run, a quoted criterion is checked against the member's answer: `
 
 - **Proposal 1, one lane.** Admission answers `single` and hands the work back to the lead. This is not an error, and nothing runs.
 - **Proposal 2, a role outside the six.** The tool's input schema refuses `buyer`, so the tool does not run.
-- **Proposal 5, the same one again.** A delegation that succeeded is not run twice. A different one would run, and so would one that had failed; helpers your executor refused may retry only once.
+- **Proposal 5, the same one again.** A delegation that succeeded is not run twice. A different one, or one that had failed, would run; helpers your executor refused may retry only once.
 
 </details>
 
-A proposal admission rejects (3 and 5) counts as a delegation that did not succeed, and a `single` answer does not. So a sentence above the lead's answer says that three hand-offs were refused, 2 included, although proposal 4 ran.
+A proposal admission rejects (3 and 5) counts as a delegation that did not succeed, and a `single` answer does not. So a sentence above the lead's answer counts three refused hand-offs, 2 included, although proposal 4 ran.
 
 <details><summary>Source</summary>
 
