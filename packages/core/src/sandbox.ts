@@ -102,7 +102,7 @@ import {
   type OmegaWorkerCommandApproval, type OmegaWorkerCommandApproverContext,
   type OmegaWorkerCommandApprovalPolicy
 } from "./worker-command-approval.js";
-import { BASH_READ_SHELLS, guardShellCommandReading, type ShellLineGuardPolicy, type ShellLineReadingPolicy, type ShellLineVerdict } from "./shell-line-guard.js";
+import { BASH_READ_SHELLS, guardShellCommandReading, type ShellFilledIn, type ShellLineGuardPolicy, type ShellLineReadingPolicy, type ShellLineVerdict } from "./shell-line-guard.js";
 import { lexShellLine, plainText, type ShellToken } from "./shell-line-lexer.js";
 import { GENERIC_LAUNCHERS, isShellProgram, scanShellInvocation, shellProgramName } from "./shell-line-wrappers.js";
 import {
@@ -1099,16 +1099,17 @@ export class LocalSandbox implements Sandbox {
    * command it would start — what the shell-line guard could not resolve statically. The same
    * {@link preflightCommand} both paths call, so an approval gate that asks this first can never
    * disagree with the sandbox. Violations found here are not reported to `onViolation`: nothing ran.
-   * With `allowedReads`: what it would do if `antiLeak.allowedReads` listed these too.
+   * With `allowedReads`: what it would do if `antiLeak.allowedReads` listed these too. With `filledIn: true`: also the words that
+   * the shell fills in first, as {@link SandboxCommandInspection.filledIn}.
    */
-  async inspectCommand(command: SandboxRunCommand, allowedReads: readonly string[] = []): Promise<SandboxCommandInspection> {
+  async inspectCommand(command: SandboxRunCommand, allowedReads: readonly string[] = [], tell: { readonly filledIn?: boolean } = {}): Promise<SandboxCommandInspection> {
     if (allowedReads.length > 0) {
       const antiLeak = { ...this.antiLeak, allowedReads: [...(ownFieldOf(this.antiLeak, "allowedReads") ?? []), ...allowedReads] };
-      return (Object.create(this, { antiLeak: { value: antiLeak } }) as LocalSandbox).inspectCommand(command);
+      return (Object.create(this, { antiLeak: { value: antiLeak } }) as LocalSandbox).inspectCommand(command, [], tell);
     }
     try {
-      const { unresolved, requiresApproval, unfinished } = await this.preflightCommand(ownRunCommand(command), false); if (unfinished !== undefined && !this.mayStartUncheckedLine(false)) throw new Error(unfinished);
-      return { unresolved: unfinished === undefined ? unresolved : [{ factor: "line_not_fully_checked", detail: unfinished }, ...unresolved], ...(requiresApproval !== undefined ? { requiresApproval } : {}) };
+      const { unresolved, requiresApproval, unfinished, filledIn } = await this.preflightCommand(ownRunCommand(command), false, tell.filledIn === true); if (unfinished !== undefined && !this.mayStartUncheckedLine(false)) throw new Error(unfinished);
+      return { unresolved: unfinished === undefined ? unresolved : [{ factor: "line_not_fully_checked", detail: unfinished }, ...unresolved], ...(requiresApproval !== undefined ? { requiresApproval } : {}), ...(filledIn.length > 0 ? { filledIn } : {}) };
     } catch (error) {
       return { refusal: error instanceof Error ? error.message : String(error), unresolved: [] };
     }
@@ -1122,7 +1123,7 @@ export class LocalSandbox implements Sandbox {
    */
   private async preflightCommand(
     command: SandboxRunCommand,
-    notify: boolean
+    notify: boolean, tellFilledIn = false
   ): Promise<{
     readonly cwd: string;
     readonly env: NodeJS.ProcessEnv;
@@ -1130,6 +1131,7 @@ export class LocalSandbox implements Sandbox {
     readonly shell: SandboxShellConfinement;
     readonly proxyPort?: number;
     readonly requiresApproval?: string; readonly unfinished?: string;
+    readonly filledIn: readonly ShellFilledIn[];
   }> {
     const pathDirectories = this.allowlistPathDirectories(command);
     assertSandboxCommandAllowed(this.policy, command.command, (program) => this.asksInsteadOfRefusing(program), pathDirectories);
@@ -1158,7 +1160,8 @@ export class LocalSandbox implements Sandbox {
     this.currentTempDirectory = directory;
     const proxyPort = await this.applyEgressProxy(env);
     const programs: (readonly (string | undefined)[])[] = [];
-    const verdict = await this.guardCommandLine(command, cwd, env, (words) => programs.push(words), pathDirectories);
+    const filled = new Map<string, ShellFilledIn>();
+    const verdict = await this.guardCommandLine(command, cwd, env, (words) => programs.push(words), pathDirectories, tellFilledIn ? (each) => filled.set(JSON.stringify(each), each) : undefined);
     if (verdict?.denied !== undefined) {
       const via = verdict.denied.via !== undefined ? ` (${verdict.denied.via})` : "";
       throw new Error(`Sandbox command is denied by policy: ${verdict.denied.program}${via}`);
@@ -1178,7 +1181,7 @@ export class LocalSandbox implements Sandbox {
     }
     await this.assertPathAntiLeakAllowed("exec", command.cwd ?? ".", cwd, notify);
     await programApproval?.stillApproved?.(); // an approval from the run's gate ends with the gate and covers only the cwd and env it was asked about
-    return { cwd, env, unresolved: verdict?.unresolved ?? [], ...(verdict?.unfinished !== undefined ? { unfinished: verdict.unfinished } : {}), shell, ...(proxyPort !== undefined ? { proxyPort } : {}), ...(programApproval?.requiresApproval !== undefined ? { requiresApproval: programApproval.requiresApproval } : {}) };
+    return { cwd, env, filledIn: withoutPathsIn(directory, [...filled.values()]), unresolved: verdict?.unresolved ?? [], ...(verdict?.unfinished !== undefined ? { unfinished: verdict.unfinished } : {}), shell, ...(proxyPort !== undefined ? { proxyPort } : {}), ...(programApproval?.requiresApproval !== undefined ? { requiresApproval: programApproval.requiresApproval } : {}) };
   }
 
   /**
@@ -1324,7 +1327,8 @@ export class LocalSandbox implements Sandbox {
     cwd: string,
     env: NodeJS.ProcessEnv,
     onProgram: (words: readonly (string | undefined)[]) => void,
-    pathDirectories: readonly string[] | undefined
+    pathDirectories: readonly string[] | undefined,
+    onFilledIn: ((command: ShellFilledIn) => void) | undefined
   ): Promise<ShellLineVerdict | undefined> {
     const denylist = ownField(this.policy, "commandDenylist") ?? [];
     const allowlist = ownField(this.policy, "commandAllowlist") ?? [];
@@ -1342,7 +1346,7 @@ export class LocalSandbox implements Sandbox {
     const verdict = await this.computeGuardVerdict(command, cwd, env, denylist, forbidden, (words, wrapped) => {
       programs.push({ words, wrapped });
       onProgram(words);
-    }, (program) => asked.push(program), (detail) => constructs.push(detail));
+    }, (program) => asked.push(program), (detail) => constructs.push(detail), onFilledIn);
     // A denied program keeps its own refusal; the walk stopped there, so the program list is partial.
     if (verdict.denied === undefined && DOCKER_CLI_RUNNER_SANDBOXES.has(this)) {
       // DockerSandbox's own docker CLI argv: the agent's command inside it was judged before it was wrapped.
@@ -1447,7 +1451,8 @@ export class LocalSandbox implements Sandbox {
     forbidden: readonly string[],
     onProgram: (words: readonly (string | undefined)[], wrapped: boolean) => void,
     onAsked: (program: string) => void,
-    onUnresolvableConstruct: (detail: string) => void
+    onUnresolvableConstruct: (detail: string) => void,
+    onFilledIn: ((command: ShellFilledIn) => void) | undefined
   ): Promise<ShellLineVerdict> {
     const protectedTargets: { path: string; matched: string }[] = [];
     const allowed = await allowedReadsOf(this.root, this.antiLeak); for (const entry of forbidden) {
@@ -1473,6 +1478,7 @@ export class LocalSandbox implements Sandbox {
       },
       onProgram,
       onUnresolvableConstruct,
+      ...(onFilledIn !== undefined ? { onFilledIn } : {}),
       ...(command.signal !== undefined ? { signal: command.signal } : {}),
       ...(stdin !== undefined ? { stdin } : {}),
       ...(forbidden.length > 0 || protectedNamesOf(this.antiLeak).length > 0
@@ -7808,6 +7814,19 @@ function antiLeakPathMatcher(root: string, protectedPaths: readonly string[], na
     }
     return verdict;
   };
+}
+
+/** The same commands without the words and files in `directory`, which is the command's own. */
+function withoutPathsIn(directory: string | undefined, commands: readonly ShellFilledIn[]): ShellFilledIn[] {
+  if (directory === undefined) return [...commands];
+  const elsewhere = (word = ""): boolean => {
+    const named = path.isAbsolute(word) ? word : word.slice(word.indexOf("=") + 1); // `of=FILE`, `--out=FILE`
+    return !path.isAbsolute(named) || !isPathInsideRoot(directory, path.resolve(named));
+  };
+  return commands.flatMap(({ words, at, files }) => {
+    const left = { words, at: at.filter((index) => elsewhere(words[index])), files: files.filter(elsewhere) };
+    return left.at.length > 0 || left.files.length > 0 ? [left] : [];
+  });
 }
 
 async function antiLeakResolvedPathCandidates(root: string, resolved: string, realPath: PathLookup<string> = realpathIfExists): Promise<string[]> {

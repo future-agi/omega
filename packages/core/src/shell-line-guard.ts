@@ -48,7 +48,7 @@ import { gitTargetIsProtected, type PathKind } from "./shell-line-git-writes.js"
 import { CODE_VARIABLE_MENTION, DIGIT_VARIABLES, QUOTED_SUBSTITUTION, SET_BY_THE_SHELL, assignmentTargets, collectFunctionNames, collectShellVariableFacts, readsItsOwnAssignment, variablesRead, type ShellVariableFacts } from "./shell-line-variables.js";
 import { givesNoInput, isShellProgram, readsLinesLikeBash, scanShellInvocation, shellProgramName } from "./shell-line-wrappers.js";
 import { zshCommandLineDivergence, zshProgramCandidates } from "./shell-line-zsh.js";
-import type { SandboxCommandUnresolved } from "./types.js";
+import type { SandboxCommandInspection, SandboxCommandUnresolved } from "./types.js";
 
 export type ShellLineUnresolved = SandboxCommandUnresolved;
 export type ShellLineUnresolvedFactor = SandboxCommandUnresolved["factor"];
@@ -103,9 +103,14 @@ export interface ShellLineGuardPolicy {
    * `unresolved`: a sandbox that must know whether there was any (an allowlist) cannot rely on that capped list.
    */
   readonly onUnresolvableConstruct?: (detail: string) => void;
+  /** Called with every command that has words the shell fills in first. */
+  readonly onFilledIn?: (command: ShellFilledIn) => void;
   /** Optional standard input payload passed to the spawned process (`command.stdin`). */
   readonly stdin?: string;
 }
+
+/** One entry of `filledIn` in {@link SandboxCommandInspection}. */
+export type ShellFilledIn = NonNullable<SandboxCommandInspection["filledIn"]>[number];
 
 /** The policy of a caller in this package. */
 export interface ShellLineReadingPolicy extends ShellLineGuardPolicy {
@@ -254,7 +259,8 @@ export async function guardShellCommandReading(
       ...policy,
       ...pathsOf(reads),
       onProgram: (words, wrapped) => told.push(() => policy.onProgram?.(words, wrapped)),
-      onUnresolvableConstruct: (detail) => told.push(() => policy.onUnresolvableConstruct?.(detail))
+      onUnresolvableConstruct: (detail) => told.push(() => policy.onUnresolvableConstruct?.(detail)),
+      ...(policy.onFilledIn !== undefined ? { onFilledIn: (command: ShellFilledIn) => told.push(() => policy.onFilledIn?.(command)) } : {})
     });
     return { verdict: await walkShellCommand(argv, heard, reads), told };
   }, ({ verdict }) => verdict.denied !== undefined || verdict.protectedPath !== undefined);
@@ -811,6 +817,7 @@ class ShellLineWalk implements ShellProgramHost {
     const output = this.output(fields, event.certain, opened);
     const words = fields.map((field) => field.literal);
     const mentions = output === undefined ? new Map<number, ShellMention>() : mentionedWords(words, output);
+    this.tellFilledIn(event.words.flatMap((word, index) => expanded[index]!.map((field) => ({ word, field }))), mentions, redirected);
     const patterns = output === undefined ? (): PatternUse => "yes" : patternUse(words);
     const messages = output === undefined ? new Set<number>() : messageWords(words);
     const reads = output === undefined ? new Set<number>() : readWords(words, output);
@@ -1084,6 +1091,16 @@ class ShellLineWalk implements ShellProgramHost {
     return withBlanks(text, [...this.mentioned, ...this.onlyRead]);
   }
 
+  /** Tell the policy which words of a command, and which redirect targets, the shell fills in first. */
+  private tellFilledIn(passed: readonly { readonly word: ShellWord; readonly field: ShellFieldInfo }[], mentions: ReadonlyMap<number, ShellMention>, redirected: readonly (readonly [ShellRedirect, readonly ShellFieldInfo[]])[]): void {
+    if (this.policy.onFilledIn === undefined) return;
+    const words = passed.map(({ field }) => textOf(field));
+    const sets = /^(?:declare|export|local|readonly|typeset)$/.test(words[0] ?? ""); // `export F=/$D/f` opens nothing, like `F=/$D/f`: a later `$F` counts
+    const at = [...words.keys()].filter((index) => index > 0 && words[index] !== undefined && mentions.get(index) !== "text" && !(sets && /^\w+=/.test(words[index]!)) && isFilledIn(passed[index]!.word));
+    const files = redirected.flatMap(([{ target }, fields]) => (target !== undefined && isFilledIn(target) ? fields.flatMap((field) => textOf(field) ?? []) : []));
+    if (at.length > 0 || files.length > 0) this.policy.onFilledIn({ words, at, files });
+  }
+
   /** Names the line defines as functions (`f() …`, `function f …`), anywhere in it. */
   functionNames(): ReadonlySet<string> {
     if (this.functionsFor !== this.rawAll) {
@@ -1152,6 +1169,16 @@ class ShellLineWalk implements ShellProgramHost {
   private async checkPath(field: ShellFieldInfo, options?: { readonly opened?: boolean; readonly excluded?: boolean; readonly git?: boolean; readonly mention?: ShellMention | undefined; readonly patterns?: PatternUse; readonly inText?: boolean; readonly reopens?: boolean; readonly reads?: boolean; readonly changes?: boolean; readonly readableOnly?: boolean }): Promise<void> {
     if (this.denied === undefined) await this.paths.check(field, options);
   }
+}
+
+/** Whether the shell makes a word from what the line holds: a value, a list in braces, a pattern or a `~`. */
+function isFilledIn(word: ShellWord): boolean {
+  return word.parts.some((part) => part.kind !== "text" || (!part.quoted && /[*?[{~]/.test(part.text)));
+}
+
+/** A field as a program gets it, with a file name pattern as it is written; undefined when it is not known in advance. */
+function textOf({ field, unknown }: ShellFieldInfo): string | undefined {
+  return unknown ? undefined : field.pieces.map((piece) => (piece.kind === "lit" ? piece.text : "0")).join("");
 }
 
 function withBlanks(text: string, spans: readonly (readonly [number, number])[]): string {

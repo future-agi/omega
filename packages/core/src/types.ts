@@ -2286,6 +2286,14 @@ export interface SandboxCommandInspection {
   readonly unresolved: readonly SandboxCommandUnresolved[];
   /** Present when `run` would start the command only after the run's approval gate says yes (a policy with `commandApproval.ask: "approveTool"`, inside a tool call): why. */
   readonly requiresApproval?: string;
+  /**
+   * Only from a local sandbox that was asked for it (`inspectCommand(command, [], { filledIn: true })`):
+   * the commands of the line with words that the shell fills in first, such as `/$DIR/f` or `/{a,b}/f`. `words` is such a command
+   * as it then runs (undefined for a word that is not known in advance; a file name pattern stays as written), `at` says which of
+   * them were filled in, and `files` are the redirect targets filled in so. A gate that judges paths judges these too, because
+   * the line does not spell them out. A word that is only printed, or lies in the sandbox's private temp directory, is left out.
+   */
+  readonly filledIn?: readonly { readonly words: readonly (string | undefined)[]; readonly at: readonly number[]; readonly files: readonly string[] }[];
 }
 
 /** What a command run through `Sandbox.run` produced. */

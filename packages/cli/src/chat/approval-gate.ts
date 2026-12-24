@@ -1010,7 +1010,7 @@ function sandboxSpawnForRequest(request: ToolApprovalRequest, sandbox?: LocalSan
 export async function inspectBeforeApproval(sandbox: LocalSandbox, request: ToolApprovalRequest): Promise<InspectedCommand | undefined> {
   const spawn = sandboxSpawnForRequest(request, sandbox);
   if (spawn === undefined || typeof (sandbox as Partial<LocalSandbox>).inspectCommand !== "function") return undefined;
-  const inspection = await sandbox.inspectCommand(spawn), asksAnyway = outsideWorkspacePathForWorkspace(request, sandboxScopeFromSandbox(sandbox)) !== undefined, wayOut = await commandWayOut(sandbox, spawn, inspection, process.env, asksAnyway);
+  const inspection = await sandbox.inspectCommand(spawn, [], { filledIn: true }), scope = sandboxScopeFromSandbox(sandbox), asksAnyway = (outsideWorkspacePathForWorkspace(request, scope) ?? filledInOutsidePath(request, scope, inspection)) !== undefined, wayOut = await commandWayOut(sandbox, spawn, inspection, process.env, asksAnyway);
   return wayOut === undefined ? inspection : { ...inspection, wayOut };
 }
 
@@ -1151,7 +1151,7 @@ async function approveTerminalCommand(
   const cwd = stringField(request.arguments, "cwd");
   const stdin = stringField(request.arguments, "stdin");
   const hiddenInput = hasHiddenApprovalText([rawCommand, cwd, stdin]);
-  const outsidePath = outsideWorkspacePathForCommand(request, sandbox, io);
+  const spelledOutside = outsideWorkspacePathForCommand(request, sandbox, io);
   const stdinEscalated = looksInterpreterWithStdin(command, stdin);
   const untrustedArtifactEscalated = looksUntrustedArtifactExecution(stripQuotedDataHeredocBodies(command), cwd);
   // Keep original input in detail: the card's existing sanitizer and whole-request
@@ -1159,7 +1159,7 @@ async function approveTerminalCommand(
   // Do not fold, trim or clip stdin before that completeness check.
   const detailLines = [
     ...(cwd !== undefined ? [`cwd: ${cwd}`] : []),
-    ...(outsidePath !== undefined ? [`outside workspace: ${outsidePath}`] : []), ...(summarizeShellHeredocs(command) !== undefined ? [summarizeShellHeredocs(command)!] : []),
+    ...(summarizeShellHeredocs(command) !== undefined ? [summarizeShellHeredocs(command)!] : []),
     ...(stdin !== undefined ? [`stdin:\n${stdin}`] : []),
     ...(trifectaEgress ? [trifectaEgressDetail(request.reason)] : [])
   ];
@@ -1180,6 +1180,8 @@ async function approveTerminalCommand(
     // (persona sim cautious-delete: the answer blamed a prompt the operator never saw).
     return { approved: false, reason: sandboxPolicyRefusalReason(withWayOut(refusal, inspection?.wayOut)), reviewerId: CHAT_CONFIRM_REVIEWER, metadata: { posture: "sandbox-policy" } };
   }
+  const filledOutside = filledInOutsidePath(request, sandboxScopeFromSandbox(sandbox) ?? sandboxScopeFromIo(io), inspection);
+  const outsidePath = spelledOutside ?? filledOutside;
   // A zsh line outside the subset zsh and bash read the same way is never vouched for, whether or not
   // this sandbox can inspect lines: Docker and remote sandboxes with no policy skip the line guard.
   // A protected file the line lists or loads is named on the card, so the person knows what they are asked about.
@@ -1190,7 +1192,7 @@ async function approveTerminalCommand(
     ?? (zshDivergence !== undefined ? { factor: "unresolvable_shell_construct" as const, detail: zshDivergence } : undefined);
   // A program that an option of git names (`git clone --upload-pack=…`), as the sandbox's guard reads it.
   const gitStarts = (inspection?.unresolved ?? []).flatMap((entry) => entry.detail.startsWith("git starts ") ? [entry.detail] : []);
-  const detail = [...whereTheCheckStopped(inspection), ...omegaFolder.lines, ...named, ...(inspection?.wayOut?.whenListed === true ? [inspection.wayOut.text] : []), ...gitStarts, ...detailLines].join("\n");
+  const detail = [...whereTheCheckStopped(inspection), ...omegaFolder.lines, ...named, ...(inspection?.wayOut?.whenListed === true ? [inspection.wayOut.text] : []), ...gitStarts, ...(outsidePath !== undefined ? [`outside workspace: ${outsidePath}`] : []), ...detailLines].join("\n");
   // `rm` under kernel confinement: asked EVERY time, named as itself on the card, once/deny only.
   const confinedDelete = inspection?.unresolved.find((entry) => entry.factor === "confined_file_delete"), unfinished = unfinishedLine(inspection), sayYes = unfinished === undefined || spawn === undefined ? undefined : yesToUnfinishedLine(sandbox, spawn, io);
   const isConfined = chatShellConfined(sandbox), baseAssessment = rateLineWhereItRuns(isConfined, () => classifyOmegaCommandRisk(command));
@@ -1303,7 +1305,7 @@ async function approveTerminalCommand(
     // The card offers only what will be honored (SC-003): a call no remembered approval covers is once-or-deny. A path outside the
     // workspace is asked about again in the same session, so never `session`; `always` (the full-screen card matches the exact command)
     // stays when the command spells every such path out, not with a cwd, stdin or a link on the way, which can lead elsewhere next time.
-    ...(remembersNothing ? { grants: [] } : outsidePath === undefined ? {} : { grants: cwd === undefined && stdin === undefined && outsideWorkspacePathForCommand(request, sandbox, io, true) === undefined ? ["always"] as const : [] })
+    ...(remembersNothing ? { grants: [] } : outsidePath === undefined ? {} : { grants: cwd === undefined && stdin === undefined && filledOutside === undefined && outsideWorkspacePathForCommand(request, sandbox, io, true) === undefined ? ["always"] as const : [] })
   };
   const { approved, cause } = await requestChatConfirmationOutcome(ioWithSandboxScope(io, sandbox), isTty, confirmRequest);
   if (approved) { sayYes?.();
@@ -2121,11 +2123,11 @@ function checkTokenOutsideWorkspace(
   token: string,
   resolvedRoot: string | undefined,
   canonicalRoot: string | undefined,
-  effectiveCwd: string | undefined
+  effectiveCwd: string | undefined, /** The shell made this word, so it is no expression that only looks like a path. */ filledIn = false
 ): string | undefined {
   const slashed = windowsSlashes(token);
   if (slashed !== token) {
-    const outside = checkTokenOutsideWorkspace(slashed, resolvedRoot, canonicalRoot, effectiveCwd);
+    const outside = checkTokenOutsideWorkspace(slashed, resolvedRoot, canonicalRoot, effectiveCwd, filledIn);
     if (outside !== undefined) return token + outside.slice(slashed.length); // named as written
   }
   const onDrive = process.platform === "win32" && /^[a-z]:/i.test(token); // `C:..\x` and `D:x` too: from that drive's own folder
@@ -2155,7 +2157,7 @@ function checkTokenOutsideWorkspace(
   }
   // 3. Absolute paths outside the workspace root (ignoring safe /dev/* virtual devices and non-path regex expressions).
   if (path.isAbsolute(token)) {
-    if (looksLikeNonPathSlashExpression(token)) {
+    if (!filledIn && looksLikeNonPathSlashExpression(token)) {
       return undefined;
     }
     if (canonicalRoot === undefined) {
@@ -2209,6 +2211,26 @@ export function outsideWorkspacePathForCommand(
   io: ChatCommandIo, throughLinkOnly = false
 ): string | undefined {
   return outsideWorkspacePathForWorkspace(request, sandboxScopeFromSandbox(sandbox) ?? sandboxScopeFromIo(io), throughLinkOnly);
+}
+
+/** The first path outside the workspace among the words that the shell fills in first: they are judged as if the line spelled them out. */
+export function filledInOutsidePath(request: ToolApprovalRequest, workspaceRoot: string | undefined, inspection: InspectedCommand | undefined): string | undefined {
+  if (workspaceRoot === undefined || inspection?.filledIn === undefined) return undefined;
+  const root = path.resolve(workspaceRoot), cwd = path.resolve(root, stringField(request.arguments, "cwd")?.trim() ?? "");
+  const canonicalRoot = tryRealpath(root) ?? root;
+  const judged = new Set<string>();
+  for (const { words, at, files } of inspection.filledIn) {
+    const filled = new Set(at.map((index) => words[index])), paths = filterCommandArgPathCandidates(words[0] ?? "", words.slice(1).map((word) => word ?? ""));
+    for (const word of [...paths.filter((each) => filled.has(each)), ...files]) {
+      if (judged.has(word)) continue;
+      judged.add(word);
+      for (const token of normalizeCandidatePathValues(word)) {
+        const outside = checkTokenOutsideWorkspace(token, root, canonicalRoot, cwd, true);
+        if (outside !== undefined) return outside;
+      }
+    }
+  }
+  return undefined;
 }
 
 export function outsideWorkspacePathForWorkspace(
