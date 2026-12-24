@@ -341,6 +341,7 @@ function parse(tokens: readonly ShellToken[], steps: boolean, plainSh = false): 
       default:
         break;
     }
+    if (token.body === true) words = []; // `coproc NAME { …; }`
     if (words.length > 0) { words.push(token); continue; }
     const timeOption = text === undefined ? -1 : timeOptions.indexOf(text);
     timeOptions = timeOption < 0 ? [] : timeOptions.slice(timeOption + 1);
@@ -402,6 +403,7 @@ const MAY_FAIL = /^(?:(?:BASHOPTS|BASH_VERSINFO|EUID|PPID|SHELLOPTS|UID)\+?=|\w+
 const partText = (word: ShellWord): string => (word.parts[0]?.kind === "text" ? word.parts[0].text : "");
 /** `NAME=value`, `NAME+=value`, `NAME[i]=value` — the name part is unquoted text, the value may be anything. A plain `sh` knows the first only. */
 function isAssignmentWord(word: ShellWord, plainSh: boolean): boolean {
+  if (word.element === true && !plainSh) return true;
   const first = word.parts[0];
   return first?.kind === "text" && !first.quoted && (plainSh ? /^[A-Za-z_]\w*=/ : ASSIGNMENT).test(first.text);
 }

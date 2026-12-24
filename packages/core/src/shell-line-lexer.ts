@@ -36,6 +36,10 @@ export type ShellPart =
 export interface ShellWord {
   readonly kind: "word";
   readonly parts: readonly ShellPart[];
+  /** `NAME[…]=value`, or `[…]=value` in the values of an array, where the `[…]` holds blanks, quotes, an expansion or another `[…]`. */
+  readonly element?: true;
+  /** It starts the command of a `coproc NAME`, such as the `{` of `coproc NAME { …; }`: the word before it is no program. */
+  readonly body?: true;
 }
 
 export interface ShellRedirect {
@@ -82,8 +86,13 @@ export const EMPTY_QUOTES: ShellPart = Object.freeze({ kind: "text", text: "", q
 
 const MAX_NESTING = 16;
 const TOO_DEEP = "nesting too deep";
-/** Words of the shell itself after which a command starts, with the options of `time`. */
-const BEFORE_A_COMMAND: ReadonlySet<string> = new Set(["{", "if", "then", "elif", "else", "while", "until", "do", "!", "time", "-p", "--", "coproc"]);
+/** Words of the shell itself after which a command, or another such word, may stand, with the options of `time`. */
+const BEFORE_A_COMMAND: ReadonlySet<string> = new Set(["{", "}", "if", "then", "elif", "else", "fi", "while", "until", "do", "done", "!", "time", "-p", "--"]);
+const BEFORE_A_NAME: ReadonlySet<string> = new Set(["for", "select", "function"]);
+const ASSIGNS = /^[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=/;
+const COMPOUND: ReadonlySet<string> = new Set(["{", "if", "while", "until", "for", "select", "case", "[["]);
+/** How many signs are read again in all by looks for an end that is not there. */
+const MAX_LOOKED_AT = 3_000_000;
 /** `!(…)` is a `!` and a subshell, or with `extglob` on a file name pattern. */
 const NOT_OR_PATTERN = "a `!(…)` that is a command or a file name pattern";
 const PLAIN_PARAM = /^(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*#?$!\-])$/;
@@ -140,6 +149,116 @@ function withoutQuotes(word: string): string {
     single ?? double?.replace(/\\([$`"\\])/g, "$1") ?? escaped ?? "");
 }
 
+const NO_PLAIN_SUM = /['"\\`]|\$[({]/g;
+
+/** Whether `token` ends at `at` and is `NAME=`, so that a `(` there opens the values of an array. */
+function endsInAssignment(token: ShellToken | undefined, spans: ReadonlyMap<ShellWord, readonly [number, number]>, at: number): boolean {
+  if (token?.kind !== "word" || spans.get(token)?.[1] !== at) return false;
+  const last = token.parts.at(-1);
+  return last?.kind === "text" && !last.quoted && last.text.endsWith("=") && (token.element === true || /^[^=]*=$/.test(plainText(token) ?? "") && assigns(token));
+}
+
+function assigns(word: ShellWord): boolean {
+  const first = word.parts[0];
+  return word.element === true || (first?.kind === "text" && !first.quoted && ASSIGNS.test(first.text));
+}
+
+/** Where the next word of a list stands, as Bash's parser keeps it. */
+class Place {
+  /** A command may start here, or a word of the shell such as `case`. */
+  command = true;
+  /** `NAME=value` is an assignment here: where a command starts, after another one, and after a redirect before the command. */
+  assignment = true;
+  /** In the values of a `NAME=(…)`. */
+  inArray = false;
+  private parens = 0;
+  private name = false; // the next word is the name of a loop or a function
+  private coproc = false; // ... or may be the one of a `coproc`
+  private named = false; // ... which was the last word, with nothing but blanks around it
+  private test = false; // in a `[[ … ]]`
+  private arrayEnds = false; // an assignment may follow the array
+  private readonly cases: { readonly parens: number; at: "subject" | "in" | "pattern" | "later in a pattern" | "body" }[] = [];
+
+  /** The innermost `case`, when it is this one's own part that comes next and not a `(…)` in it. */
+  private get case(): Place["cases"][number] | undefined {
+    const last = this.cases.at(-1);
+    return last?.parens === this.parens ? last : undefined;
+  }
+
+  private set(command: boolean, assignment = command): void {
+    this.command = command;
+    this.assignment = assignment;
+  }
+
+  open(array: boolean): void {
+    if (this.case?.at === "pattern") { this.case.at = "later in a pattern"; return; } // `(esac)` is a pattern
+    this.parens += 1;
+    this.coproc = this.named = false;
+    if (this.test || this.inArray) return;
+    this.inArray = array;
+    this.arrayEnds = this.assignment;
+    this.set(!array);
+  }
+
+  /** A `)`. True when it closes what was open before the list. */
+  close(): boolean {
+    const open = this.case;
+    if (open?.at === "pattern" || open?.at === "later in a pattern") { open.at = "body"; this.set(true); return false; }
+    if (this.parens === 0) return this.cases.length === 0;
+    this.parens -= 1;
+    while ((this.cases.at(-1)?.parens ?? 0) > this.parens) this.cases.pop();
+    if (this.test) return false;
+    this.set(!this.inArray, !this.inArray || this.arrayEnds);
+    this.inArray = false;
+    return false;
+  }
+
+  operator(op: string): void {
+    if (this.test || this.inArray) return;
+    const open = this.case;
+    if (open !== undefined && open.at !== "body") return; // a `|` or a newline
+    if (open !== undefined && /^;[;&]/.test(op)) { open.at = "pattern"; this.set(false); return; }
+    this.name = this.coproc = this.named = false;
+    this.set(true);
+  }
+
+  redirect(): void {
+    this.coproc = this.named = false;
+    this.set(false, this.command || this.assignment);
+  }
+
+  /** Whether `word`, the next one, starts the command of a `coproc NAME`. */
+  startsBody(word: ShellWord): boolean {
+    return this.named && COMPOUND.has(plainText(word) ?? "");
+  }
+
+  word(word: ShellWord): void {
+    const text = plainText(word);
+    this.named = false;
+    if (this.test) { this.test = text !== "]]"; return; }
+    if (this.inArray) return;
+    const open = this.case;
+    if (open !== undefined && open.at !== "body") {
+      if (open.at === "pattern" && text === "esac") { this.cases.pop(); this.set(true); return; }
+      open.at = open.at === "subject" ? "in" : open.at !== "in" ? "later in a pattern" : text === "in" ? "pattern" : "in";
+      return;
+    }
+    if (this.name) { this.name = false; this.set(true); return; }
+    if (this.command && text !== undefined) {
+      if (BEFORE_A_COMMAND.has(text)) { this.coproc = false; return; }
+      if (text === "coproc") { this.coproc = true; return; }
+      if (text === "esac" && open !== undefined) { this.cases.pop(); return; }
+      if (text === "case") this.cases.push({ parens: this.parens, at: "subject" });
+      this.name = BEFORE_A_NAME.has(text);
+      this.test = text === "[[";
+    }
+    this.named = this.coproc && !assigns(word) && !COMPOUND.has(text ?? "");
+    this.coproc = false;
+    this.set(this.named, this.named || (this.assignment && assigns(word)));
+  }
+}
+const IN_A_COMMAND = Object.freeze({ command: false, assignment: false, inArray: false }) as Place;
+
 interface PendingHeredoc {
   readonly delimiter: string;
   readonly stripTabs: boolean;
@@ -162,7 +281,7 @@ class Lexer {
     private readonly src: string,
     private readonly depth: number,
     readonly anomalies: string[],
-    private readonly closes: { of?: Int32Array } = {},
+    private readonly closes: { of?: Int32Array; lookedAt?: number; hides?: { readonly from: number; readonly at: number } } = {},
     readonly seen: { bashQuotes?: boolean; unread?: boolean; differs?: boolean; groups?: boolean; readonly plainSh?: boolean; readonly simple?: boolean; readonly extglob?: boolean } = {},
     private readonly scans = false
   ) {}
@@ -172,17 +291,19 @@ class Lexer {
     const tokens: ShellToken[] = [];
     let parens = 0;
     let cases = 0;
-    let opener: ShellWord | undefined; // the last word after which a command starts, such as `then`
+    const place = new Place();
     const src = this.src;
     while (this.i < src.length) {
       const ch = src[this.i]!;
       if (ch === " " || ch === "\t") { this.i += 1; continue; }
       if (ch === "\\" && src[this.i + 1] === "\n") { this.i += 2; continue; }
       if (ch === "#") { while (this.i < src.length && src[this.i] !== "\n") this.i += 1; continue; }
-      if (ch === "\n") { this.i += 1; tokens.push({ kind: "op", op: "\n" }); this.readHeredocBodies(); continue; }
+      if (ch === "\n") { this.i += 1; tokens.push({ kind: "op", op: "\n" }); place.operator("\n"); this.readHeredocBodies(); continue; }
       if (ch === ")") {
         this.i += 1;
-        if (closeParen && parens === 0 && cases === 0) return tokens;
+        const ends = place.close();
+        if (closeParen && ends !== (parens === 0 && cases === 0)) this.seen.differs = true;
+        if (closeParen && (this.seen.simple === true ? parens === 0 && cases === 0 : ends)) return tokens;
         if (parens > 0) parens -= 1;
         tokens.push({ kind: "op", op: ")" });
         continue;
@@ -193,32 +314,40 @@ class Lexer {
           const body = src.slice(this.i + 2, arith);
           this.i = arith + 2;
           tokens.push({ kind: "arith-command", body, nested: this.nestedIn(body) });
+          place.operator(";"); // `for ((…)) do`
           continue;
         }
+        place.open(endsInAssignment(tokens.at(-1), this.spans, this.i));
         this.i += 1;
         parens += 1;
         tokens.push({ kind: "op", op: "(" });
         continue;
       }
       const op = /^(?:;;&|;;|;&|;|&&|\|\||\|&|\|)/.exec(src.slice(this.i, this.i + 3))?.[0];
-      if (op !== undefined) { this.i += op.length; tokens.push({ kind: "op", op }); continue; }
+      if (op !== undefined) { this.i += op.length; tokens.push({ kind: "op", op }); place.operator(op); continue; }
       if (ch === "&") {
         const both = this.seen.plainSh === true ? undefined : src.startsWith("&>>", this.i) ? "&>>" : src.startsWith("&>", this.i) ? "&>" : undefined;
-        if (both !== undefined) { this.i += both.length; tokens.push(this.redirect(both)); continue; }
+        if (both !== undefined) { this.i += both.length; tokens.push(this.redirect(both)); place.redirect(); continue; }
         this.i += 1;
         tokens.push({ kind: "op", op: "&" });
+        place.operator("&");
         continue;
       }
       const redirect = matchAt(REDIRECT_AT, src, this.i);
       if (redirect !== null && !(ch === "{" && this.seen.plainSh === true) && !((redirect[1] === "<" || redirect[1] === ">") && src[this.i + redirect[0].length] === "(")) {
         this.i += redirect[0].length;
         tokens.push(this.redirect(redirect[1]!));
+        place.redirect();
         continue;
       }
       const start = this.i;
       const previous = tokens[tokens.length - 1];
-      const startsCommand = previous === undefined || previous.kind === "op" || previous === opener;
-      const word = this.word(startsCommand);
+      let word = this.word(place);
+      if (this.seen.plainSh !== true && this.seen.simple !== true && place.startsBody(word)) {
+        word = { ...word, body: true };
+        this.seen.differs = true;
+      }
+      place.word(word);
       this.spans.set(word, [start, this.i]);
       // `case … in pat)` inside `$(…)`: that `)` ends a pattern, not the substitution. Counted only at
       // a command position (first token, or after an operator), where `case`/`esac` are keywords.
@@ -227,7 +356,6 @@ class Lexer {
         if (text === "case") cases += 1;
         if (text === "esac" && cases > 0) cases -= 1;
       }
-      if (startsCommand && BEFORE_A_COMMAND.has(plainText(word) ?? "")) opener = word;
       tokens.push(word);
     }
     if (closeParen) this.anomalies.push("unterminated $( or <(");
@@ -307,23 +435,33 @@ class Lexer {
 
   /**
    * One word: adjacent unquoted text, quoted strings and expansions, joined. A group such as `@(a|b)`, which Bash reads with
-   * `extglob` on, is part of it, with the blanks and signs in it. `startsCommand`: it stands where a command starts.
+   * `extglob` on, is part of it, with the blanks and signs in it, and so is the `[…]` of a `NAME[…]=`. `place`: where it stands.
    */
-  private word(startsCommand = false): ShellWord {
+  private word(place = IN_A_COMMAND): ShellWord {
     const parts: ShellPart[] = [];
     let text = "";
     let groups = 0;
+    let subscript = -1; // where the `]` of a `NAME[…]` stands
+    let element = false;
     const flush = (): void => { if (text.length > 0) { parts.push({ kind: "text", text, quoted: false }); text = ""; } };
     const src = this.src;
     while (this.i < src.length) {
       const ch = src[this.i]!;
+      if (ch === "[" && subscript < 0 && parts.length === 0 && this.opensSubscript(text, place)) {
+        subscript = this.subscriptEnd(this.i + 1);
+        if (subscript >= 0 && !/^\w*$/.test(src.slice(this.i + 1, subscript))) {
+          element = /^\+?=/.test(src.slice(subscript + 1, subscript + 3));
+          this.seen.differs = true;
+        }
+      }
+      if (this.i < subscript && WORD_BREAK.has(ch)) { text += ch; this.i += 1; continue; }
       if ((ch === "<" || ch === ">") && src[this.i + 1] === "(" && (groups > 0 || (parts.length === 0 && text.length === 0))) {
         flush();
         this.i += 2;
         parts.push({ kind: "process-sub", body: this.nestedList() });
         continue;
       }
-      if (ch === "(" && (groups > 0 || (this.seen.plainSh !== true && this.seen.simple !== true && /[?*+@!]$/.test(text) && !(startsCommand && parts.length === 0 && this.opensNoGroup(text))))) { groups += 1; this.seen.groups = true; text += ch; this.i += 1; continue; }
+      if (ch === "(" && (groups > 0 || (this.seen.plainSh !== true && this.seen.simple !== true && /[?*+@!]$/.test(text) && !(place.command && parts.length === 0 && this.opensNoGroup(text))))) { groups += 1; this.seen.groups = true; text += ch; this.i += 1; continue; }
       if (groups > 0 && WORD_BREAK.has(ch)) { if (ch === ")") groups -= 1; text += ch; this.i += 1; continue; }
       if (WORD_BREAK.has(ch)) break;
       if ((ch === "'" || ch === "\"") && src[this.i + 1] === ch) {
@@ -360,13 +498,33 @@ class Lexer {
     }
     flush();
     if (groups > 0) this.anomalies.push("unterminated group in a file name pattern");
-    return { kind: "word", parts };
+    return element ? { kind: "word", parts, element } : { kind: "word", parts };
   }
 
-  /** Whether the `(` after `text`, where a command starts, is no part of the word: in `!(…)`, a `!` and a subshell, in `f+()`, a function, and in `a[1+(2)]=`. */
+  /** Whether a `[` after `text` opens the subscript of an assignment, which Bash reads to its `]` before it splits words. */
+  private opensSubscript(text: string, place: Place): boolean {
+    if (this.seen.plainSh === true || this.seen.simple === true) return false;
+    return place.assignment ? /^[A-Za-z_]\w*$/.test(text) : place.inArray && text === "";
+  }
+
+  /** Index of the `]` that closes a subscript whose text starts at `from`, or -1. */
+  private subscriptEnd(from: number): number {
+    return this.lookFor(() => this.exactEnd("]", from, false));
+  }
+
+  /** What `find` finds, or -1. A look that finds nothing has read the line to its end: after many of them the line counts as not read. */
+  private lookFor(find: () => number): number {
+    const lookedAt = this.closes.lookedAt ?? 0;
+    if (lookedAt >= MAX_LOOKED_AT) this.seen.unread = true;
+    const end = lookedAt >= MAX_LOOKED_AT ? -1 : find();
+    if (end < 0) this.closes.lookedAt = lookedAt + this.src.length - this.i;
+    return end;
+  }
+
+  /** Whether the `(` after `text`, where a command starts, is no part of the word: in `!(…)`, a `!` and a subshell, and in `f+()`, a function. */
   private opensNoGroup(text: string): boolean {
     if (text === "!" && this.seen.extglob === true) this.anomalies.push(NOT_OR_PATTERN);
-    return text === "!" || this.src[this.i + 1] === ")" || /^[A-Za-z_]\w*\[[^\]]*$/.test(text);
+    return text === "!" || this.src[this.i + 1] === ")";
   }
 
   /**
@@ -525,14 +683,29 @@ class Lexer {
     return text;
   }
 
-  /** Index of the `))` that closes an arithmetic body starting at `from`, or -1. */
+  /** Whether nothing between `from` and `end` hides a parenthesis. The next sign that may is looked up once for all the places before it. */
+  private isPlainSum(from: number, end: number): boolean {
+    let hides = this.closes.hides;
+    if (hides === undefined || from < hides.from || from > hides.at) {
+      NO_PLAIN_SUM.lastIndex = from;
+      hides = this.closes.hides = { from, at: NO_PLAIN_SUM.exec(this.src)?.index ?? this.src.length };
+    }
+    return hides.at >= end;
+  }
+
+  /** Index of the `))` that closes an arithmetic body starting at `from`, or -1. One in quotes or in a `$(…)` does not. */
   private findArithmeticEnd(from: number, quoted = false): number {
     this.closes.of ??= arithmeticCloses(this.src);
     const close = this.closes.of[from - 1]!; // the body starts after its `((`
-    if (close < 0 || this.src[close + 1] !== ")") return -1;
-    // That counts every parenthesis. One in quotes or in a `$(…)` may not be one of the sum.
-    if (!this.scans && this.seen.simple !== true && /['"\\`]|\$[({]/.test(this.src.slice(from, close)) && this.closeOf(")", from, quoted) !== close) this.anomalies.push("a sum with a parenthesis in quotes");
-    return close;
+    const simple = close >= 0 && this.src[close + 1] === ")" ? close : -1; // this counts every parenthesis
+    if (this.scans || this.seen.simple === true || this.isPlainSum(from, simple < 0 ? this.src.length : simple)) return simple;
+    const exact = this.lookFor(() => this.closeOf(")", from, quoted));
+    const end = exact >= 0 && this.src[exact + 1] === ")" && !/(?:^|[^\\])\n/.test(this.src.slice(from, exact)) ? exact : -1;
+    if (end !== simple) {
+      this.anomalies.push("a sum with a parenthesis in quotes");
+      this.seen.differs = true;
+    }
+    return end;
   }
 
   /**
