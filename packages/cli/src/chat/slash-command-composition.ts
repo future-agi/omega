@@ -126,7 +126,7 @@ import { adoptChatPlanFile, ensureChatPlanContext } from "./plan-file.js";
 import { createWhySlashCommand } from "./why-surface.js";
 import { COMPACT_HELPER_INSTRUCTIONS, COMPACT_KEPT_TURNS, COMPACT_TOO_SHORT_REASON, COMPACT_TRANSCRIPT_HEADER, type ChatCompactReceipt, buildCompactPrompt, buildCompactReceipt, compactArgsForModel, compactFoldedTurnsText, compactKeepRecentMessages, compactSpanTooShort, compactTooShortReceipt, estimateCompactionOnLiveHistory, landCompactionOnLiveHistory, splitCompactionTurns } from "./compact-surface.js";
 // W2-01 — anti-stale summary framing + the persisted auto-compaction opt-in behind `/compact --auto`.
-import { COMPACT_SUMMARY_FENCE_HEADER, COMPACT_SUMMARY_HEADER, autoCompactOptInFilePath, autoCompactPreferencesUnreadable, autoCompactSavedOptIn, autoCompactionThresholdsFor, loadAutoCompactOptIn, saveAutoCompactOptIn } from "./auto-compaction.js"; import { compactionSummaryMetadata, opensTranscriptTurn, turnsFoldedBy } from "./transcript-turns.js";
+import { COMPACT_SUMMARY_FENCE_HEADER, COMPACT_SUMMARY_HEADER, autoCompactOptInFilePath, autoCompactPreferencesUnreadable, autoCompactSavedOptIn, autoCompactionThresholdsFor, loadAutoCompactOptIn, saveAutoCompactOptIn } from "./auto-compaction.js"; import { compactionSummaryMetadata, opensTranscriptTurn, turnsFoldedBy } from "./transcript-turns.js"; import { isUnfinishedTurnNote, withNotesInPlace } from "./unfinished-turn-steps.js";
 import {
   CHAT_AGENT_ID,
   chatAgent,
@@ -1222,8 +1222,8 @@ export function createChatSlashComposition(
       }
       const removedMessages = input.history.length - userIndex - 1;
       // A turn stopped before any text left its prompt with no row under it: there is nothing to take away, only a turn to run again.
-      input.history.splice(userIndex + 1, removedMessages);
-      historyCharCount.removeLast(removedMessages);
+      input.history.splice(userIndex, 0, ...input.history.splice(userIndex + 1, removedMessages).filter(isUnfinishedTurnNote)); // the finished steps of a stopped turn stay done
+      historyCharCount.replace(input.history);
       input.editUndoStack.length = 0;
       input.editRedoStack.length = 0;
       input.setLastAssistantMessage(latestAssistantMessageText(input.history));
@@ -1480,7 +1480,7 @@ export function createChatSlashComposition(
         sessionId: liveSessionId(),
         workspaceId: input.projectId,
         ...(compositionUserId !== undefined ? { userId: compositionUserId } : {}),
-        history: withUnansweredNotes(carriedHistory),
+        history: withUnansweredNotes(withNotesInPlace(carriedHistory)),
         ...(signal !== undefined ? { signal } : {})
       }), (run) => run.usage);
     },
@@ -1543,7 +1543,7 @@ export function createChatSlashComposition(
         sessionId: liveSessionId(),
         workspaceId: input.projectId,
         ...(compositionUserId !== undefined ? { userId: compositionUserId } : {}),
-        ...(carriedHistory.length > 0 ? { history: withUnansweredNotes(carriedHistory) } : {}),
+        ...(carriedHistory.length > 0 ? { history: withUnansweredNotes(withNotesInPlace(carriedHistory)) } : {}),
         ...(signal !== undefined ? { signal } : {})
       }), (run) => run.usage);
     },
@@ -2244,10 +2244,10 @@ export function createChatSlashComposition(
         // Messages that arrived while the summary ran (a turn streaming beside /compact) are kept. If
         // something REWROTE the transcript meanwhile (/clear, /new, a rewind), the plan no longer
         // describes it, and folding would resurrect or drop the wrong messages: fold nothing.
-        const messagesBefore = input.history.length;
-        const adoption = landCompactionOnLiveHistory(input.history, snapshot, summaryMessage, plan.keep, true, (candidate) => historyCharCount.replace(candidate)); // active route S5: manual and automatic folds land only when the transcript gets smaller
+        const messagesBefore = input.history.length; const keep = [...plan.toSummarize.filter(isUnfinishedTurnNote), ...plan.keep]; // the finished steps of a stopped turn, which the summary may leave out
+        const adoption = landCompactionOnLiveHistory(input.history, snapshot, summaryMessage, keep, true, (candidate) => historyCharCount.replace(candidate)); // active route S5: manual and automatic folds land only when the transcript gets smaller
         if (adoption === "no-savings") {
-          return { ...foldedNothing("refused", "the summary would not reduce the estimated transcript tokens"), [COMPACT_KEPT_TURNS]: { kind: "not-shorter" as const, turns: foldedTurns, ...estimateCompactionOnLiveHistory(input.history, snapshot, summaryMessage, plan.keep) } };
+          return { ...foldedNothing("refused", "the summary would not reduce the estimated transcript tokens"), [COMPACT_KEPT_TURNS]: { kind: "not-shorter" as const, turns: foldedTurns, ...estimateCompactionOnLiveHistory(input.history, snapshot, summaryMessage, keep) } };
         }
         if (adoption === "stale") {
           return foldedNothing("refused", "the conversation changed while the summary was being written — run /compact again");

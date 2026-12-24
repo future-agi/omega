@@ -3269,7 +3269,7 @@ async function runChatCommand(
         sessionStore,
         sessionRecordId: sessionRecord.id,
         userContent: prompt,
-        assistantContent: streamed,
+        assistantContent: streamed, toolCalls, toolResults,
         reuseExistingUser: slashTurnReplacesLatestTurn,
         ...(userId !== undefined ? { userId } : {})
       });

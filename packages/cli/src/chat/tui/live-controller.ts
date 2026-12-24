@@ -722,7 +722,7 @@ import {
   turnMadeProgress,
   usageTokenCount,
 } from "../stream-records.js";
-import { createFailedTurnRecord, failedTurnMessage } from "../turn-checkpoint.js";
+import { createFailedTurnRecord, failedTurnMessage } from "../turn-checkpoint.js"; import { unfinishedTurnSteps } from "../unfinished-turn-steps.js";
 import { assertChatSpendCapsUnset } from "../spend-cap-guard.js";
 import { CHAT_SUBAGENTS } from "../subagents.js"; import { chatSubagentsFor } from "../workspace-subagents.js"; import { readGettingStartedProgress } from "../getting-started-progress.js";
 import {
@@ -5975,7 +5975,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // transcript: memory recall is prepended to one turn, while loaded skill bodies live in the
   // runtime's tool history. The ledger clears them when the turn settles.
   let turnRecalledMemoryChars = 0;
-  let turnLoadedSkillChars = 0;
+  let turnLoadedSkillChars = 0; const finishedCallsOfTurn = (): ToolCall[] => { const ok = new Set(turnToolTraceResults.filter((result) => result.ok).map((result) => result.id)); return turnToolTraceMessages.flatMap((message) => message.toolCalls ?? []).filter((call) => ok.has(call.id)); }; const unfinishedStepsOfTurn = (): Message[] => unfinishedTurnSteps(turnToolTraceMessages.flatMap((message) => message.toolCalls ?? []), turnToolTraceResults);
   const appendHistory = (...messages: Message[]): void => {
     // Keep this array complete. It is the durable transcript as well as the model's source history;
     // only the per-request model view is bounded below.
@@ -6625,11 +6625,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // a loop is active it records the just-settled iteration (honest token spend + objective/blocked/
   // failed/stall detection), prints the iteration receipt, and either submits the next real turn or prints
   // the terminal stop receipt. A no-op when no loop is running.
-  const advanceGoalLoopOnSettle = (h: TuiEventHandlers, input: { readonly assistantText: string; readonly turnFailed: boolean; readonly toolCalls: number }, runOutput?: RunOutput): void => {
+  const advanceGoalLoopOnSettle = (h: TuiEventHandlers, input: { readonly assistantText: string; readonly turnFailed: boolean; readonly toolCalls: number; readonly finishedCalls: readonly ToolCall[] }, runOutput?: RunOutput): void => {
     if (!goalLoop.isActive()) { return; }
     const result = goalLoop.recordSettledIteration({
       assistantText: input.assistantText,
-      toolCalls: input.toolCalls,
+      toolCalls: input.toolCalls, finishedCalls: input.finishedCalls,
       tokensNow: goalLoopSessionTokens(),
       runOutput,
       currentRunId: runOutput?.id,
@@ -14293,7 +14293,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // transcript that silently drops the failure while its evidence is still being built.
             failedTurnHistoryMessage = { role: "assistant", content: FAILED_TURN_NOTE };
             failedTurnCardText = failureCardText;
-            appendHistory(failedTurnHistoryMessage);
+            appendHistory(failedTurnHistoryMessage, ...unfinishedStepsOfTurn());
           }
         } finally {
           // Calls of a turn that ended before it could settle them (superseded, interrupted, or answered by a society).
@@ -14657,10 +14657,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // re-fail into the budget. If it continues, the next iteration submits as a fresh real turn
             // — AFTER an auto-run fold hands the HUD back, never under a fold rewriting history.
             const goalReply = lastAssistantMessage === replyBeforeTurn ? "" : lastAssistantMessage;
-            const turnFailedForGoal = turnError !== undefined;
+            const turnFailedForGoal = turnError !== undefined; const goalCalls = goalLoop.isActive() ? finishedCallsOfTurn() : []; // read now: the next turn empties the trace
             const advanceGoal = (): void => {
               if (!ownsTurn()) { return; }
-              advanceGoalLoopOnSettle(h, { assistantText: goalReply, turnFailed: turnFailedForGoal, toolCalls: turnToolsUsed }, out || undefined);
+              advanceGoalLoopOnSettle(h, { assistantText: goalReply, turnFailed: turnFailedForGoal, toolCalls: turnToolsUsed, finishedCalls: goalCalls }, out || undefined);
             };
             goalAdvanceAtPeriodEnd = undefined; // this newer settle carries the loop from here
             // The work is really done only when the busy period is: under the 90% fold (a model
@@ -15252,7 +15252,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         turnAcc = "";
         candidateResolutionStreamTail = "";
         candidateResolutionStreamHidden = false;
-      }
+      } appendHistory(...unfinishedStepsOfTurn());
       if (!incognito && sessionStore !== undefined && sessionRecordId !== undefined) {
         // Settle lane — through the post-turn lane, behind any checkpoint an earlier turn still has
         // in flight: written directly, a slower earlier checkpoint landed AFTER it and erased this

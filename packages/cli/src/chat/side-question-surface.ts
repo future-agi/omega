@@ -20,6 +20,7 @@ import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { ownField } from "../own-fields.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import type { ChatCommandIo } from "./types.js";
+import { withNotesInPlace } from "./unfinished-turn-steps.js";
 import { contentToText, writeOut } from "./utils.js";
 import { withUnansweredNotes } from "./unanswered-message.js";
 
@@ -148,7 +149,7 @@ export async function runSideQuestionTurn(input: {
       sessionId: input.sessionId,
       workspaceId: input.workspaceId,
       ...(ownField(input, "userId") !== undefined ? { userId: ownField(input, "userId")! } : {}),
-      ...(input.request.history.length > 0 ? { history: withUnansweredNotes(input.request.history) } : {}),
+      ...(input.request.history.length > 0 ? { history: withUnansweredNotes(withNotesInPlace(input.request.history)) } : {}),
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
     },
     SIDE_QUESTION_RUN_OPTIONS,

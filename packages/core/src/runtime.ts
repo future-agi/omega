@@ -21,7 +21,7 @@ import {
   type ResolvedRuntimeModelRetryPolicy,
   type RuntimeModelRetryOptions
 } from "./model-transient-retry.js";
-import { buildPreFinishVerifyPrompt, isLikelyReadOnlyToolCall, modelCallBudgetGuidance, RuntimeToolGuidanceTracker, toolResultLooksLikeError, type ObservedToolCallOutcome } from "./runtime-tool-guidance.js";
+import { buildPreFinishVerifyPrompt, isLikelyReadOnlyToolCall, modelCallBudgetGuidance, RuntimeToolGuidanceTracker, SuccessfulCallMemory, toolResultLooksLikeError, type ObservedToolCallOutcome } from "./runtime-tool-guidance.js"; import { noteRestoredToolMessages, noteToolMessage } from "./finished-calls.js";
 import { EpistemicLedger } from "./epistemic-ledger.js";
 import { PidBudgetController } from "./pid-budget-controller.js";
 import { extractTurnTelemetryForPid, filterHeadlessAutonomousTools, shouldDeferParallelMutations } from "./clth-headless-policy.js";
@@ -4689,7 +4689,7 @@ export class OmegaRuntime {
       // resumed turn restores its whole transcript). A transcript rewrite below moves the start to the rewrite's end.
       const defaultUndeclaredWindowBytes = this.contextManager === undefined ? resolveDefaultUndeclaredWindowBytes() : undefined;
       const contextOverflowGuard = new ContextOverflowGuard({ cacheSafe: ownField(options, "cacheSafeOverflowTrim") === true, ...(defaultUndeclaredWindowBytes !== undefined ? { defaultUndeclaredWindowBytes } : {}), ...(ownField(options, "contextOverflowRefillFraction") === undefined ? {} : { refillFraction: ownField(options, "contextOverflowRefillFraction") as number }) });
-      let contextOverflowRunStart = pendingToolTurn === undefined ? messages.length : restoredRunStart(messages);
+      let contextOverflowRunStart = pendingToolTurn === undefined ? messages.length : restoredRunStart(messages); const readOnlyTool = (name: string): boolean | undefined => this.tools.get(name) === undefined ? [OMEGA_HANDOFF_TOOL_NAME, OMEGA_SUBGOAL_TOOL_NAME, OMEGA_EXPAND_TOOL_NAME, OMEGA_PLAN_ACTION_TOOL_NAME].includes(name) || undefined : toolAnnotation(this.tools.get(name), "readOnly") === true; noteRestoredToolMessages(messages, readOnlyTool);
       // A result the guard took out of a request can no longer be read, so a repeat of its call must run again.
       const toolGuidance = new RuntimeToolGuidanceTracker();
       const epistemicLedger = ownField(options, "epistemicLedger");
@@ -4725,14 +4725,14 @@ export class OmegaRuntime {
       // `this.contextManager !== undefined`; otherwise these are inert.
       //   cmPrevToolKey/cmRepeatCount — the previous turn's tool-call signature + how many
       //     consecutive turns it has repeated (the stuck/fixation signal).
-      //   cmTurnsSinceProgress/cmLastProgressKey — turns since a NEW successful tool result
-      //     (the stall signal).
+      //   cmTurnsSinceProgress/cmLastProgressKey — turns since a NEW successful tool call or
+      //     result (the stall signal).
       //   cmRecallCoverage — fraction of the goal covered by recall in THIS turn's assemble,
       //     written by assemble() and read by reviewTurn()'s FOK computation.
       let cmPrevToolKey: string | undefined;
       let cmRepeatCount = 0;
       let cmTurnsSinceProgress = 0;
-      let cmLastProgressKey: string | undefined;
+      let cmLastProgressKey: string | undefined; const successfulCalls = new SuccessfulCallMemory(); // by name and arguments, in this attempt
       // Undefined without a recall port: a manager that cannot recall has no coverage to report, and a
       // coverage of 0 would read as "nothing was recalled" and escalate under `lowConfidence`.
       let cmRecallCoverage: number | undefined = this.contextManager?.hasRecall === true ? 0 : undefined;
@@ -9234,7 +9234,7 @@ export class OmegaRuntime {
         const guidanceTurnOutcomes: ObservedToolCallOutcome[] = [];
         for (const [outcomeIndex, outcome] of outcomes.entries()) {
           messages.push(outcome.message);
-          if (outcome.toolResult) {
+          if (outcome.toolResult) { noteToolMessage(outcome.message, outcome.toolResult, readOnlyTool(outcome.toolResult.name) ?? false); // a tool that left the registry meanwhile may have had an effect
             const call = responseToolCalls(response, capturedResponseHandoffs)![outcomeIndex];
             if (call !== undefined && heldMetadataField(outcome.toolResult, "reviewerResponded") !== true) {
               const observedCall = editedCalls[outcomeIndex] ?? call;
@@ -9623,7 +9623,7 @@ export class OmegaRuntime {
             continue;
           }
         }
-
+        const madeNewCall = successfulCalls.observeTurn(guidanceTurnOutcomes);
         // ── Context-manager: per-turn review (DEFAULT-OFF) ──────────────────
         // AFTER the turn's tools settle (and only if the turn did not halt/handoff above), run the
         // metacognitive monitor over this turn's AUTHENTIC signals. On `freshStart`, compact the
@@ -9643,12 +9643,12 @@ export class OmegaRuntime {
               cmPrevToolKey = turnToolKey;
             }
           }
-          // Stall: turns since a NEW successful tool result. A repeated/identical result = no progress.
+          // Stall: turns since a NEW successful tool call or result. The same call with the same result = no progress.
           const progressKey = outcomes
             .filter((o) => o.toolResult !== undefined && o.toolResult.ok)
             .map((o) => JSON.stringify(o.toolResult!.content))
             .join("|");
-          if (progressKey.length > 0 && progressKey !== cmLastProgressKey) {
+          if (madeNewCall || (progressKey.length > 0 && progressKey !== cmLastProgressKey)) {
             cmTurnsSinceProgress = 0;
             cmLastProgressKey = progressKey;
           } else {
@@ -9734,7 +9734,7 @@ export class OmegaRuntime {
             cmPrevToolKey = undefined;
             cmRepeatCount = 0;
             cmTurnsSinceProgress = 0;
-            cmLastProgressKey = undefined;
+            cmLastProgressKey = undefined; successfulCalls.clear();
             cmEpisodes.length = 0; // the abandoned attempt's episodes die with it
             // The abandoned attempt's open subgoals die with it too — otherwise the next
             // turn's [GOAL STACK] block would render stale frames into the fresh attempt.
@@ -9808,7 +9808,7 @@ export class OmegaRuntime {
             .filter((o) => o.toolResult !== undefined && o.toolResult.ok)
             .map((o) => JSON.stringify(o.toolResult!.content))
             .join("|");
-          const progressed = curProgressKey.length > 0 && curProgressKey !== curLastProgressKey;
+          const progressed = madeNewCall || (curProgressKey.length > 0 && curProgressKey !== curLastProgressKey);
           const observed = this.curiosity.observeTurn({
             turn,
             toolSignature: curToolSig,
@@ -9844,7 +9844,7 @@ export class OmegaRuntime {
             .filter((o) => o.toolResult !== undefined && o.toolResult.ok)
             .map((o) => JSON.stringify(o.toolResult!.content))
             .join("|");
-          const forProgressed = forProgressKey.length > 0 && forProgressKey !== forLastProgressKey;
+          const forProgressed = madeNewCall || (forProgressKey.length > 0 && forProgressKey !== forLastProgressKey);
           const fokProxy = forProgressed ? 0.7 : forRepeated ? 0.2 : 0.45;
           const focusText = typeof response.content === "string" ? response.content : JSON.stringify(response.content);
           const forage = await this.foraging.forageIfNeeded({
@@ -9883,7 +9883,7 @@ export class OmegaRuntime {
             .filter((o) => o.toolResult !== undefined && o.toolResult.ok)
             .map((o) => JSON.stringify(o.toolResult!.content))
             .join("|");
-          const prsProgressed = prsProgressKey.length > 0 && prsProgressKey !== prsLastProgressKey;
+          const prsProgressed = madeNewCall || (prsProgressKey.length > 0 && prsProgressKey !== prsLastProgressKey);
           const turnBudgetConsumed = this.unboundedTurns
             ? 0
             : this.maxTurns > 0 ? (turn + 1) / this.maxTurns : 0;

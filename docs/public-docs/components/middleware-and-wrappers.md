@@ -710,7 +710,7 @@ finalize: request 2 adds a developer message: [FINAL RESPONSE REQUIRED]
 
 ## Summarize older messages
 
-`summarizeHistoryMiddleware` swaps a model request's older messages for one summary; the transcript keeps them.
+`summarizeHistoryMiddleware` swaps a model request's older messages for one summary; the transcript keeps them. The [finished steps](context-engineering.md#finished-steps) of those messages are not listed. To name them, let `summarize` end its text with `finishedCallsText(messages, maxChars)`: that list grows with the steps, so choose its length to fit `maxTokens`.
 
 | Option | What it does |
 | --- | --- |

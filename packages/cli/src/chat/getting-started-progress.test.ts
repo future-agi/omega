@@ -4,6 +4,7 @@ import { readGettingStartedProgress } from "./getting-started-progress.js";
 import { rememberVerifiedUserFact } from "./memory-operator.js";
 import { buildReviewPrompt } from "./prompt-workflow-surface.js";
 import { failedTurnMessage } from "./turn-checkpoint.js";
+import { unfinishedTurnSteps } from "./unfinished-turn-steps.js";
 
 const SCOPE = { projectId: "project", sessionId: "session", agentId: "omega-chat" };
 const NOTHING = { team: false, review: false, lessons: false };
@@ -51,6 +52,13 @@ describe("getting-started progress", () => {
     expect(await read([REVIEW])).toEqual(NOTHING);
     expect(await read([REVIEW, failed])).toEqual(NOTHING);
     expect(await read([REVIEW, ANSWER, cutOff])).toEqual(NOTHING);
+    const steps = unfinishedTurnSteps(
+      [{ id: "a", name: "send_mail", arguments: { to: "ann@shop.test" } }],
+      [{ id: "a", ok: true, content: "Sent." }],
+    );
+    expect(steps).toHaveLength(1);
+    expect(await read([REVIEW, ...steps])).toEqual(NOTHING);
+    expect(await read([REVIEW, ANSWER, cutOff, ...steps])).toEqual(NOTHING);
     expect(await read([REVIEW, REVIEW, ANSWER])).toEqual({ ...NOTHING, review: true });
   });
 

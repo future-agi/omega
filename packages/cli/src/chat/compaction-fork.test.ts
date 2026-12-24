@@ -35,6 +35,7 @@ import {
   planCompactionFork,
   type CompactionForkInput,
 } from "./compaction-fork.js";
+import { withNotesInPlace } from "./unfinished-turn-steps.js";
 import { CHAT_TOOL_SURFACE_AGENT_ID } from "./deferred-tools-provider.js";
 import type { ChatToolSurface } from "./tool-surface.js";
 import { createChatWorkflowRuntimeProvider } from "./workflow-runtime-provider.js";
@@ -649,6 +650,10 @@ describe("compaction cache fork: earlier messages the request left out", () => {
     expect(firstHeldMessage(request, LONG_HISTORY)).toBe(3);
     expect(firstHeldMessage({ ...request, messages: LONG_HISTORY }, LONG_HISTORY)).toBe(0);
     expect(firstHeldMessage({ ...request, messages: [] }, LONG_HISTORY)).toBe(LONG_HISTORY.length);
+    // The note of a stopped turn is sent as a part of the answer before it.
+    const note: Message = { role: "user", content: "[unfinished turn]\nIt sent one mail." };
+    const history = [...LONG_HISTORY, note];
+    expect(firstHeldMessage({ ...request, messages: withNotesInPlace(history) }, history)).toBe(0);
   });
 
   it("carries an earlier summary at the head of the history on a second fold", async () => {

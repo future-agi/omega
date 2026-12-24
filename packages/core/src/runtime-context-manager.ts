@@ -70,7 +70,7 @@ import {
   metacognitionTrouble,
   type MetacognitionTriggerPolicy
 } from "./metacognition-gate.js";
-import { buildMetacognitionPayload } from "./metacognition-payload.js"; import { summarizerTranscriptMask } from "./summarizer-transcript-mask.js";
+import { finishedCallsLength, keepsPlace, listRoom, withFinishedCalls, withoutFinishedCalls } from "./finished-calls.js"; import { buildMetacognitionPayload } from "./metacognition-payload.js"; import { summarizerTranscriptMask } from "./summarizer-transcript-mask.js";
 import type { BriefSynthesizerPort } from "./brief-synthesizer-port.js";
 import {
   assembleOrganizedContext,
@@ -377,7 +377,7 @@ export interface ContextReviewInput {
   readonly repeatedToolKey?: string;
   /** How many turns in a row made that same call (the first counts as 1). */
   readonly repeatCount: number;
-  /** How many turns have passed since the last new successful tool result. */
+  /** How many turns have passed since the last successful tool call with new arguments or new tool result. */
   readonly turnsSinceCoreProgress: number;
   /** How many episodes are waiting to be consolidated. */
   readonly episodicPressure?: number;
@@ -631,8 +631,8 @@ function messageText(m: Message): string {
 /** The exact older-span rendering used by the summarizer, also available to input-bound triggers. Known credentials in tool, system and developer text are masked. Message text cannot open a line with a `[role]` header. */
 export function renderCompactionTranscript(toSummarize: readonly Message[], priorSummary?: Message): string { const mask = summarizerTranscriptMask();
   return [
-    ...(priorSummary !== undefined ? [`[${priorSummary.role}] ${escapeTranscriptHeaders(mask(priorSummary, messageText(priorSummary)))}`] : []),
-    ...toSummarize.map((m) => `[${m.role}] ${escapeTranscriptHeaders(mask(m, messageText(m)))}`)
+    // The list of finished steps goes on beside the summary, word for word: the summarizer has nothing to do with it.
+    ...[...(priorSummary !== undefined ? [priorSummary] : []), ...toSummarize].map(withoutFinishedCalls).map((m) => `[${m.role}] ${escapeTranscriptHeaders(mask(m, messageText(m)))}`)
   ].join("\n");
 }
 
@@ -1019,12 +1019,13 @@ export class RuntimeContextManager {
       // This is the Ebbinghaus/CLS invariant: the distilled trace persists while raw turns decay.
       // DEFAULT-OFF: with no pinned message present, `pinned` is empty and behaviour is unchanged.
       const pinned = body.filter((m) => isPinnedSummaryMessage(m));
+      const stepTokens = Math.floor(admitWindow / 8); // what the finished steps of a digest take of it at most
       const unbounded = pinned.length > 0 ? body.filter((m) => !isPinnedSummaryMessage(m)) : body;
       // With no relevance judge, the working set's fallback cuts an over-budget transcript to `keepRecent`
       // messages and drops the rest unsummarized; the view window drops the oldest in steps instead, so the view
       // keeps half to all of the budget and a stable start (context-view-window.ts).
       const recent =
-        ports?.relevanceJudge === undefined ? this.viewWindow.view(unbounded, maxTokens, this.keepRecent) : unbounded;
+        ports?.relevanceJudge === undefined ? this.viewWindow.view(unbounded, maxTokens, this.keepRecent, stepTokens) : unbounded;
       // What the window left out, as a digest of its actions and the user's messages (context-dropped-digest.ts): without it
       // the model forgets that it already wrote and checked its deliverable, or that a long conversation began earlier.
       const digest = recent.length < unbounded.length ? this.viewWindow.digest : undefined;
@@ -1054,14 +1055,15 @@ export class RuntimeContextManager {
       // freshly rendered L2 goal-stack block and PROGRESS SUMMARY. None may be relevance-gated.
       const withPins = insertAfterLeadingAnchor(
         assembled.messages,
-        [...leading.controls, ...(goalBlock !== undefined ? [goalBlock] : []), ...pinned, ...(digest !== undefined ? [digest] : [])]
+        [...leading.controls, ...(goalBlock !== undefined ? [goalBlock] : []), ...pinned.filter((m) => !keepsPlace(m)), ...(digest !== undefined ? [digest] : [])]
       );
       // INVARIANT: a model request MUST carry at least one user/assistant message — anchor-only
       // (system/developer) context is rejected by providers ("messages: at least one message is
       // required"). If aggressive compaction OR a reseed left no conversational message, restore
       // one: the most recent user/assistant turn from the input, else a goal-restatement user msg.
       // This makes assemble() unconditionally safe to send, independent of upstream state.
-      const leftOut = standing.length > 0 ? turnContextLeftOut(body, withPins) : []; const turnMessages = ensureConversational(repairToolPairing(withStandingContext(withPins, [...standing, ...leftOut])), input);
+      const placed = backInPlace(withPins, body); const leftOut = standing.length > 0 ? turnContextLeftOut(body, placed) : [];
+      const turnMessages = ensureConversational(repairToolPairing(withStandingContext(placed, [...standing, ...leftOut])), input);
       return {
         turnMessages,
         estTokens: assembled.estTokens + controlTokens + standingTokens + estimateTranscriptTokens([...pinned, ...leftOut, ...(digest !== undefined ? [digest] : [])]),
@@ -1332,7 +1334,8 @@ export class RuntimeContextManager {
           // "anchor" — a developer-role brief would be stripped, leaving an empty working set.
           freshStartMessages = [
             { role: "system", content: input.anchor.systemPrompt },
-            { role: "user", content: renderBriefBlock(receipt.brief) }
+            // The brief carries the finished steps of the attempt: nothing else says that they are done.
+            withFinishedCalls({ role: "user", content: renderBriefBlock(receipt.brief) }, input.messages, this.stepsRoom(input))
           ];
         }
       } else {
@@ -1448,9 +1451,26 @@ export class RuntimeContextManager {
     // summary while barely shrinking (or growing) the real token load. Compare estimated chars and
     // require a meaningful reduction so compaction can't churn without paying off.
     const before = messagesChars(input.messages);
-    const after = messagesChars(repaired);
-    if (after >= before) return undefined;
-    return repaired.map(fenceProgressSummary);
+    const replaced = priorSummary === undefined ? toSummarize : [priorSummary, ...toSummarize];
+    // Without the lists of finished steps on both sides, and with the fence only when the transcript already held a
+    // fenced summary: whether to adopt the rewrite is the summary's matter alone.
+    const fenced = repaired.map(fenceProgressSummary);
+    const uncounted = priorSummary === undefined ? messagesChars(fenced) - messagesChars(repaired) : 0;
+    const listed = replaced.reduce((sum, message) => sum + finishedCallsLength(message), 0);
+    const freed = before - (messagesChars(fenced) - uncounted);
+    if (freed - listed <= 0) return undefined;
+    // The finished steps are listed beside the summary, which may leave them out. The next compaction comes when the
+    // transcript is about as long as now, so the list takes a third of what this one frees: the rest is for new turns.
+    const room = Math.min(this.stepsRoom(input), Math.floor(freed / 3));
+    // Behind the anchor stand the pinned files of a chat, which are pinned as the summary is but take no list.
+    const summaryAt = fenced.findIndex((message, index) => index >= anchor.length && isPinnedSummaryMessage(message) && !isStandingContextMessage(message));
+    return fenced.map((message, index) => index === summaryAt ? withFinishedCalls(message, replaced, room, recent) : message);
+  }
+  /** The most characters a list of finished steps takes: an eighth of the window beside instructions, tools and pinned files. */
+  private stepsRoom(input: ContextReviewInput): number {
+    const { tokens } = this.contextWindow;
+    const fixed = Math.max(0, input.promptOverheadTokens ?? 0) + Math.ceil(input.anchor.systemPrompt.length / 4) + estimateTranscriptTokens(input.messages.filter(isStandingContextMessage));
+    return listRoom(Math.max(tokens - fixed, Math.floor(tokens / 4)));
   }
   withGoalStack(goalStack: GoalStack): RuntimeContextManager { return new RuntimeContextManager({ ...this.options, goalStack }); } }
 
@@ -1523,4 +1543,21 @@ function partitionBehindStandingContext(messages: readonly Message[], keepRecent
   );
   const partition = partitionForOrganizedCompaction(turns, keepRecent);
   return { ...partition, standing: [...files, ...turnContextLeftOut(messages, partition.recent)] };
+}
+
+/**
+ * `view` with the pinned messages of `body` that keep their place: each one before the first message of the view that
+ * stood after it, or at the end when there is none. A fresh start's brief so stays behind the user's turns.
+ */
+function backInPlace(view: readonly Message[], body: readonly Message[]): readonly Message[] {
+  const placed = body.filter((message) => isPinnedSummaryMessage(message) && keepsPlace(message));
+  if (placed.length === 0) return view;
+  const order = new Map(body.map((message, at) => [message, at]));
+  const out = [...view];
+  for (const message of placed) {
+    // The view keeps the order of the body, so what stood later begins with the first message that did.
+    const after = out.findIndex((other) => (order.get(other) ?? -1) > order.get(message)!);
+    out.splice(after >= 0 ? after : out.length, 0, message);
+  }
+  return out;
 }

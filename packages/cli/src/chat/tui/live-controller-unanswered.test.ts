@@ -19,6 +19,8 @@ useOwnOmegaHome();
 const LOGS = "remove the old logs";
 const CACHES = "and the old caches";
 const TIME = "what time is it";
+const FACT = "The parcel for the north office went out";
+const SAID = "I will tell the office first. ";
 
 const sse = (events: readonly unknown[]): string =>
   events
@@ -88,6 +90,55 @@ function answer(url: string): string {
   ].join("");
 }
 
+/** One finished step: the model asks for a tool, with or without a word before it. */
+function step(url: string, said: string): string {
+  const fact = JSON.stringify({ fact: FACT });
+  if (url.endsWith("/messages"))
+    return sse([
+      {
+        type: "message_start",
+        message: {
+          id: "m",
+          type: "message",
+          role: "assistant",
+          model: "m",
+          content: [],
+          usage: { input_tokens: 9, output_tokens: 1 },
+        },
+      },
+      { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
+      { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: said } },
+      { type: "content_block_stop", index: 0 },
+      {
+        type: "content_block_start",
+        index: 1,
+        content_block: { type: "tool_use", id: "t1", name: "remember", input: {} },
+      },
+      {
+        type: "content_block_delta",
+        index: 1,
+        delta: { type: "input_json_delta", partial_json: fact },
+      },
+      { type: "content_block_stop", index: 1 },
+      { type: "message_delta", delta: { stop_reason: "tool_use" }, usage: { output_tokens: 2 } },
+      { type: "message_stop" },
+    ]);
+  const call = {
+    index: 0,
+    id: "t1",
+    type: "function",
+    function: { name: "remember", arguments: fact },
+  };
+  const chunk = (delta: unknown, finish_reason: string | null): string =>
+    `data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
+  return [
+    chunk({ role: "assistant", content: said }, null),
+    chunk({ tool_calls: [call] }, null),
+    chunk({}, "tool_calls"),
+    "data: [DONE]\n\n",
+  ].join("");
+}
+
 /** The texts of one request behind the system prompt, a message each. */
 function texts(body: Record<string, unknown>): string[] {
   const rows = (body.messages ?? body.input) as { role?: string; content?: unknown }[];
@@ -119,7 +170,7 @@ async function chat(
   const all: Record<string, unknown>[] = [];
   const shown: TuiMessage[] = [];
   const status: Partial<TuiStatus>[] = [];
-  let next: "answer" | "hang" | "refuse" | "drop" = "answer";
+  let next: "answer" | "hang" | "refuse" | "drop" | "step" | "text, then step" = "answer";
   let held = 0;
   const vendor = async (input: unknown, init?: RequestInit): Promise<Response> => {
     const url = String(input instanceof Request ? input.url : input);
@@ -133,7 +184,13 @@ async function chat(
       throw Object.assign(new TypeError("fetch failed"), {
         cause: Object.assign(new Error("refused"), { code: "ECONNREFUSED" }),
       });
-    if (main && next === "hang") {
+    const steps = next === "step" || next === "text, then step";
+    if (main && steps && !JSON.stringify(body).includes(FACT))
+      return new Response(step(url, next === "step" ? "" : SAID), {
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+      });
+    if (main && (next === "hang" || steps)) {
       held += 1;
       return new Promise((_resolve, reject) =>
         init?.signal?.addEventListener(
@@ -211,8 +268,8 @@ async function chat(
       next = "answer";
       return settled(() => controller.dispatchSlash!(line));
     },
-    stop: async (text: string) => {
-      next = "hang";
+    stop: async (text: string, how: typeof next = "hang") => {
+      next = how;
       const before = held;
       controller.submit(text);
       await vi.waitFor(() => expect(held).toBe(before + 1), { timeout: 20_000 });
@@ -333,3 +390,66 @@ describe("a message without an answer in the full-screen chat", () => {
     90_000,
   );
 });
+
+describe.each([["openrouter:openai/gpt-4o-mini"], ["anthropic:claude-sonnet-4-5"]])(
+  "a turn stopped after a finished step: %s",
+  (model) => {
+    const STEPS = "[unfinished turn]";
+    const CUT = "[the assistant reply above was cut off";
+    const count = (text: string, part: string): number => text.split(part).length - 1;
+    const LINE = `- "remember(fact: ${FACT})"`;
+    /** The steps are said once, by the assistant, and neither of the two other rows on a stop stands beside them. */
+    const expectOneNote = (request: string[], sent: unknown): void => {
+      const all = request.join("\n\n");
+      expect(count(all, STEPS)).toBe(1);
+      expect(count(all, LINE)).toBe(1);
+      expect(notes(all)).toBe(0);
+      expect(JSON.stringify(sent)).not.toContain(CUT);
+    };
+
+    it.each(["step", "text, then step"] as const)(
+      "the next request has one note (%s)",
+      async (how) => {
+        const t = await chat(model);
+        await t.ask("hello");
+        await t.stop("send the parcels", how);
+        const next = await t.ask("go on");
+        expectOneNote(next, t.all);
+        const at = next.findIndex((text) => text.includes(STEPS));
+        expect(next[at]!.includes(SAID.trim())).toBe(how !== "step");
+        expect(next[at - 1]).toContain("send the parcels");
+        expect(next[at + 1]).toContain("go on");
+        // Behind it a message that got nothing at all has the other note.
+        await t.stop(LOGS);
+        const later = (await t.ask(TIME)).join("\n\n");
+        expect(count(later, STEPS)).toBe(1);
+        expect(notes(later)).toBe(1);
+        expect(later).toContain(NOTED(LOGS));
+      },
+      90_000,
+    );
+
+    it.each(["/btw what is a parcel", "/delegate researcher what is a parcel"])(
+      "%s has one note",
+      async (line) => {
+        const t = await chat(model);
+        await t.ask("hello");
+        await t.stop("send the parcels", "step");
+        const from = t.all.length;
+        t.command(line).catch(() => undefined);
+        await vi.waitFor(() => expect(t.all.length).toBeGreaterThan(from), { timeout: 20_000 });
+        expectOneNote(texts(t.all[from]!), t.all);
+      },
+      90_000,
+    );
+
+    it("/retry --replace asks once and keeps the steps", async () => {
+      const t = await chat(model);
+      await t.ask("hello");
+      await t.stop("send the parcels", "step");
+      const once = await t.command("/retry --replace");
+      expectOneNote(once, t.all);
+      expect(count(once.join("\n\n"), "send the parcels")).toBe(1);
+    }, 90_000);
+  },
+);

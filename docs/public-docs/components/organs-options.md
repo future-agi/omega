@@ -23,7 +23,7 @@ Each organ below is one field of `OmegaRuntimeOptions`, which `runAgent(agent, i
   - `compactAtTokenFraction`: when to compact the transcript;
   - `consolidateAtEpisodicPressure`: when to distil buffered episodes into lessons;
   - `stuckRepeatCount`: identical calls in a row that count as stuck;
-  - `stallTurns`: turns without a new successful result that count as a stall;
+  - `stallTurns`: turns without a successful call with new arguments or a new result that count as a stall;
   - `maxFreshStarts`: restarts from a brief before the run stops.
 - **The confidence check.** `metacognition` asks a model how confident the run is; build it with `createMetacognitionFromProvider`. It runs only on a turn with a trouble signal, or on every turn with `metacognitionTrigger: "always"`. `engageMinTokens` keeps it off below a transcript size, and `metacognitionTimeoutMs` (6,000) bounds the call.
 - **Other model-backed ports, each optional.** `briefSynthesizer` writes the fresh-start brief (`createBriefSynthesizerFromProvider`). `transcriptSummarizer` writes the compaction summary. `ports` takes a relevance judge and a chunker that choose older messages, and `executorHandles.distiller` distils lessons on a consolidation. Without them the manager makes no model call.

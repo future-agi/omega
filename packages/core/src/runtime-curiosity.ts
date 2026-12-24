@@ -87,7 +87,7 @@ export interface CuriosityObserveInput {
   readonly turn: number;
   /** A stable signature of this turn's action, such as the sorted tool names plus an argument key; `""` when no tool ran. */
   readonly toolSignature: string;
-  /** True when the turn made new progress (a new successful tool result or a change of state). */
+  /** True when the turn made new progress (a successful tool call with new arguments or a new result, or a change of state). */
   readonly progressed: boolean;
   /** True when this turn repeated the previous turn's action. */
   readonly repeated: boolean;

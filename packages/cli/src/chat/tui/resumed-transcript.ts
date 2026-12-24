@@ -26,6 +26,7 @@ const STEERING_HEADER_EXACT = new Set([
   "[context budget guard]",
   "[source-diversity check]",
   "[automatic continuation context]",
+  "[unfinished turn]",
   "[verified-answer retry]",
   "[response scope audit]",
   "[execution result reconciliation]",

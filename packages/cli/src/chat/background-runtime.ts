@@ -152,7 +152,7 @@ import { ModelCallAccount } from "./model-call-account.js";
 import { modelCallChild } from "./turn-cost.js";
 import { createSteerRegistry, formatSteerRegisteredReceipt, type SteerTarget } from "./steer-delivery.js";
 import type { ChatBackgroundWorkflowRunRef } from "./background-workflow-ref.js";
-import type { ChatBackgroundTaskStatus } from "./background-tasks.js";
+import type { ChatBackgroundTaskStatus } from "./background-tasks.js"; import { withNotesInPlace } from "./unfinished-turn-steps.js";
 import { historyForChatMemoryMode, isChatMemoryMode, resolveChatMemoryMode, type ChatMemoryMode } from "./memory-mode.js";
 import { pendingChatRelaunch } from "./chat-relaunch-request.js";
 
@@ -1079,7 +1079,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     const ownTranscript = continuation !== undefined ? ownField(record, "transcript") : undefined;
     const selectedHistory = continuation !== undefined
       ? { messages: laneTranscriptToHistory(ownTranscript ?? legacyLaneTranscript(record)), sourceTurns: 0 }
-      : historyForChatMemoryMode(input.getHistory(), memoryMode);
+      : historyForChatMemoryMode(withNotesInPlace(input.getHistory()), memoryMode);
     const carried = selectedHistory.messages;
     const transcriptAttempts = continuation !== undefined ? (ownTranscript?.attempts ?? 1) + 1 : 1;
     const priorReceipt = continuation !== undefined ? record.executionReceipt : undefined;

@@ -1,3 +1,5 @@
+import { argumentTexts, carriesFinishedCalls, DROPPED_DIGEST_METADATA_KEY, finishedCallsText, READ_TOOLS, recordedResult, turnResults } from "./finished-calls.js";
+import { regExpReplace } from "./own-fields.js";
 import type { JsonObject, Message, ToolCall } from "./types.js";
 
 /**
@@ -17,7 +19,7 @@ import type { JsonObject, Message, ToolCall } from "./types.js";
  * audit F-L03-02, 2026-10-22). So when the dropped part held the user's messages, the digest also says how many
  * messages it held, lists the first lines of up to 20 of the user's, and tells the model to ask rather than guess.
  */
-export const DROPPED_DIGEST_METADATA_KEY = "omegaDroppedActionsDigest";
+export { DROPPED_DIGEST_METADATA_KEY };
 
 /** The digest's first sentence, whatever the dropped part held. */
 const DIGEST_HEADER = "[EARLIER IN THIS TASK] The oldest part of this conversation was dropped from view to fit the context window.";
@@ -41,22 +43,6 @@ const MAX_WRITTEN_FILES = 30;
 const MAX_ARG_CHARS = 120;
 
 const WRITE_TOOLS = new Set(["write", "edit", "file_write", "edit_file", "file_move", "apply_patch", "multi_edit"]);
-/**
- * Tools that only read (files and directories, searches, web pages, skills, recalled memory, a stored tool result): a
- * call to one that returned "ok" is a plain read. A call to any other tool may have changed something (core's
- * `file_delete`, agent-harness's `workspace_edit` and `memory_remember`, the CLI chat's `remember`, a connector's or an
- * MCP server's action), so past the cap it ranks with the commands; so does a read-only tool missing here, as a shell
- * read does. `web_fetch` and `web_fetch_many` are annotated `readOnly: false` only because they save the response in a
- * workspace artifact; the CLI chat's plan mode runs them as reads.
- */
-const READ_TOOLS = new Set([
-  // LAB's native read tools, and its skill tool.
-  "read", "glob", "grep", "skill",
-  // Core's and the CLI chat's.
-  "file_read", "file_list", "find_files", "extract_pdf", "extract_spreadsheet", "view_image", "fetch_url", "web_fetch", "web_fetch_many", "web_search", "tool_search", "memory_search", "recall", "omega_expand",
-  // agent-harness's.
-  "workspace_search", "memory_recall"
-]);
 const PATH_KEYS = ["path", "filePath", "file_path", "target", "destination"] as const;
 
 interface Action {
@@ -66,29 +52,43 @@ interface Action {
   readonly lines?: readonly [number, number];
 }
 
-/** What a tool message says of its call: the outcome, and the arguments it ran with when an approver edited them. */
-interface Recorded {
-  readonly outcome: string;
-  readonly ranWith?: JsonObject;
-}
-
-/** The digest message for these dropped messages' actions, or undefined when they hold no tool call. */
-export function droppedActionsDigest(dropped: readonly Message[]): Message | undefined {
-  const actions = actionLines(dropped);
-  return actions === undefined ? undefined : digestMessage([`${DIGEST_HEADER} ${actions[0]}`, ...actions.slice(1)]);
+/**
+ * The digest message for these dropped messages' actions, or undefined when they hold no tool call. When it cannot list
+ * them all, it ends with the list of the finished steps (finished-calls.ts).
+ *
+ * @param roomTokens - How much larger than its smallest form the digest may be. The smallest form names each call by its
+ *   main argument alone and counts the steps it does not name.
+ */
+export function droppedActionsDigest(dropped: readonly Message[], roomTokens?: number): Message | undefined {
+  return digestOf(dropped, undefined, roomTokens);
 }
 
 /**
  * The digest message for these dropped messages: the actions in them (as {@link droppedActionsDigest} lists them) and,
  * when they hold any of the user's messages, how many messages they hold and the first lines of up to 20 of the user's.
- * Undefined when they hold neither a tool call nor a message of the user's.
+ * Undefined when they hold neither a tool call nor a message of the user's. `roomTokens` is {@link droppedActionsDigest}'s.
  */
-export function droppedContextDigest(dropped: readonly Message[]): Message | undefined {
-  const actions = actionLines(dropped);
-  const conversation = conversationLines(dropped);
-  if (actions === undefined) return conversation === undefined ? undefined : digestMessage([`${DIGEST_HEADER} It ${conversation[0]}`, ...conversation.slice(1)]);
-  const lines = [`${DIGEST_HEADER} ${actions[0]}`, ...actions.slice(1)];
-  return digestMessage(conversation === undefined ? lines : [...lines, `That part ${conversation[0]}`, ...conversation.slice(1)]);
+export function droppedContextDigest(dropped: readonly Message[], roomTokens?: number): Message | undefined {
+  return digestOf(dropped, conversationLines(dropped), roomTokens);
+}
+
+function digestOf(dropped: readonly Message[], conversation: readonly string[] | undefined, roomTokens = Infinity): Message | undefined {
+  const calls = callsOf(dropped);
+  const carried = dropped.some(carriesFinishedCalls);
+  if (calls.length === 0 && !carried) return conversation === undefined ? undefined : digestMessage([`${DIGEST_HEADER} It ${conversation[0]}`, ...conversation.slice(1)]);
+  const said = conversation === undefined ? [] : [`That part ${conversation[0]}`, ...conversation.slice(1)];
+  const lines = (actions: readonly string[]): string[] => [`${DIGEST_HEADER} ${actions[0] ?? ""}`.trimEnd(), ...actions.slice(1), ...said];
+  const length = (text: readonly string[]): number => text.reduce((sum, line) => sum + line.length + 1, 0);
+  const plain = lines(actionLines(actionsOf(calls, calls.map(() => "")), calls));
+  const room = Math.max(0, roomTokens) * 4; // an estimated token is 4 characters
+  if (calls.length <= MAX_ACTION_LINES && !carried) {
+    const others = argumentTexts(calls.map(({ name, args }) => ({ name, args: otherArguments(name, args) })));
+    const full = lines(actionLines(actionsOf(calls, others), calls));
+    if (length(full) <= length(plain) + room) return digestMessage(full);
+  }
+  // The action lines leave steps out, or what they were about: their list, or how many they are, comes last.
+  const list = finishedCallsText(dropped, room);
+  return digestMessage(list === undefined ? plain : [...plain, list]);
 }
 
 /**
@@ -132,35 +132,59 @@ function conversationLines(dropped: readonly Message[]): string[] | undefined {
   ];
 }
 
-/**
- * The action part of a digest, or undefined when the dropped messages hold no tool call. Its first line follows the
- * digest's header sentence.
- */
-function actionLines(dropped: readonly Message[]): string[] | undefined {
-  const actions: Action[] = [];
-  const written: string[] = [];
+interface Call {
+  readonly name: string;
+  readonly args: JsonObject;
+  readonly outcome: string;
+}
+
+/** The dropped tool calls, oldest first. */
+function callsOf(dropped: readonly Message[]): Call[] {
+  const calls: Call[] = [];
   for (const [index, message] of dropped.entries()) {
     if (message.role !== "assistant") continue;
     const results = turnResults(dropped, index);
     for (const call of message.toolCalls ?? []) {
       const result = results.get(call.id)?.shift();
       // A call an approver edited ran with the approver's arguments, not the model's.
-      const args = (result?.ranWith ?? call.arguments ?? {}) as JsonObject;
-      const outcome = result?.outcome ?? "no result recorded";
-      const path = firstString(args, PATH_KEYS);
-      // A write that failed or was refused did not change the file.
-      if (path !== undefined && WRITE_TOOLS.has(call.name) && !/^(error|refused)\b/.test(outcome) && !written.includes(path)) written.push(path);
-      const lines = lineRange(args);
-      const previous = actions[actions.length - 1];
-      // Paging through one file is one action, not ten.
-      if (previous !== undefined && previous.tool === call.name && previous.subject === subjectOf(call.name, args) && lines !== undefined && previous.lines !== undefined && outcome === previous.outcome) {
-        actions[actions.length - 1] = { ...previous, lines: [Math.min(previous.lines[0], lines[0]), Math.max(previous.lines[1], lines[1])] };
-        continue;
-      }
-      actions.push({ tool: call.name, subject: subjectOf(call.name, args), outcome, ...(lines !== undefined ? { lines } : {}) });
+      calls.push({ name: call.name, args: (result?.ranWith ?? call.arguments ?? {}) as JsonObject, outcome: result?.outcome ?? "no result recorded" });
     }
   }
-  if (actions.length === 0) return undefined;
+  return calls;
+}
+
+/** The actions these calls were. `others`: each call's arguments beside its main one, as text. */
+function actionsOf(calls: readonly Call[], others: readonly string[]): Action[] {
+  const actions: Action[] = [];
+  for (const [i, { name, args, outcome }] of calls.entries()) {
+    const subject = subjectOf(args, others[i]!);
+    const lines = lineRange(args);
+    const previous = actions[actions.length - 1];
+    // Paging through one file is one action, not ten.
+    if (previous !== undefined && previous.tool === name && previous.subject === subject && lines !== undefined && previous.lines !== undefined && outcome === previous.outcome) {
+      actions[actions.length - 1] = { ...previous, lines: [Math.min(previous.lines[0], lines[0]), Math.max(previous.lines[1], lines[1])] };
+      continue;
+    }
+    actions.push({ tool: name, subject, outcome, ...(lines !== undefined ? { lines } : {}) });
+  }
+  return actions;
+}
+
+/** The files these calls wrote or edited. */
+function filesWritten(calls: readonly Call[]): string[] {
+  const written = new Set<string>();
+  for (const { name, args, outcome } of calls) {
+    const path = firstString(args, PATH_KEYS);
+    // A write that failed or was refused did not change the file.
+    if (path !== undefined && WRITE_TOOLS.has(name) && !/^(error|refused)\b/.test(outcome)) written.add(oneLine(path));
+  }
+  return [...written];
+}
+
+/** The action part of a digest. Its first line follows the digest's header sentence. */
+function actionLines(actions: readonly Action[], calls: readonly Call[]): string[] {
+  if (actions.length === 0) return [];
+  const written = filesWritten(calls);
   const listed = listedActions(actions);
   const omitted = actions.length - listed.length;
   return [
@@ -226,34 +250,17 @@ function callOf(a: Action): string {
 }
 
 /**
- * The results of the calls of the assistant message at `index`: the tool messages after it, up to the next assistant
- * message, by call id. Ids are matched within that turn because they repeat across turns when the provider sends none
- * (Ollama's adapter names the first call of every turn `ollama_call_0`); results of one turn that share an id (a
- * stream that sends "" for every id) answer its calls in order, as the runtime records them.
- */
-function turnResults(messages: readonly Message[], index: number): Map<string, Recorded[]> {
-  const results = new Map<string, Recorded[]>();
-  for (let i = index + 1; i < messages.length && messages[i]!.role !== "assistant"; i += 1) {
-    const message = messages[i]!;
-    if (message.role === "tool" && message.toolCallId !== undefined) {
-      results.set(message.toolCallId, [...(results.get(message.toolCallId) ?? []), recordedResult(message.content)]);
-    }
-  }
-  return results;
-}
-
-/**
  * One tool call as the digest lists it, such as `read output/memo.md (lines 1-200) → ok`, from the call and the
  * content of its result (undefined when none is recorded). The context-overflow guard words its receipts with it.
  */
 export function describeToolAction(call: ToolCall, result: Message["content"] | undefined): string {
-  const recorded = result !== undefined ? recordedResult(result) : undefined;
+  const recorded = result !== undefined ? recordedResult(result, call.name) : undefined;
   // As in the digest: a call an approver edited ran with the approver's arguments, not the model's.
   const args = (recorded?.ranWith ?? call.arguments ?? {}) as JsonObject;
   const lines = lineRange(args);
   return actionLine({
     tool: call.name,
-    subject: subjectOf(call.name, args),
+    subject: subjectOf(args, argumentTexts([{ name: call.name, args: otherArguments(call.name, args) }])[0]!),
     outcome: recorded?.outcome ?? "no result recorded",
     ...(lines !== undefined ? { lines } : {})
   });
@@ -279,21 +286,40 @@ export function answeredCall(messages: readonly Message[], index: number): ToolC
 
 const HTTP_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]);
 
-function subjectOf(_tool: string, args: JsonObject): string {
+/** What a call was about: its main argument, and the others as {@link otherArguments} has them. */
+function subjectOf(args: JsonObject, others: string): string {
+  const main = mainArgument(args).text;
+  return others === "" ? main : `${main}${main === "" ? "" : " "}(${others})`;
+}
+
+/**
+ * The arguments beside the main one, for a call that is not a read, a file or a command. They tell its steps apart:
+ * mails with one subject to different people are different steps.
+ */
+function otherArguments(tool: string, args: JsonObject): JsonObject {
+  if (READ_TOOLS.has(tool) || WRITE_TOOLS.has(tool) || typeof args.command === "string" || lineRange(args) !== undefined) return NO_ARGUMENTS;
+  const main = mainArgument(args).keys;
+  if (main.length === 0) return args;
+  // The same object for the same call: what argumentTexts knows of it is kept from one turn to the next.
+  const others = otherArgumentsOf.get(args) ?? Object.fromEntries(Object.entries(args).filter(([key]) => !main.includes(key)));
+  otherArgumentsOf.set(args, others);
+  return others;
+}
+const NO_ARGUMENTS: JsonObject = {};
+const otherArgumentsOf = new WeakMap<JsonObject, JsonObject>();
+
+function mainArgument(args: JsonObject): { readonly text: string; readonly keys: readonly string[] } {
+  const given = (keys: readonly string[]) => keys.find((key) => typeof args[key] === "string" && (args[key] as string).length > 0);
   const methodRaw = typeof args.method === "string" ? args.method.trim().toUpperCase() : undefined;
   if (methodRaw !== undefined && HTTP_METHODS.has(methodRaw)) {
-    const target = firstString(args, ["url", "endpoint", "uri", "path"]);
-    if (target !== undefined) return `${methodRaw} ${clip(target)}`;
+    const target = given(["url", "endpoint", "uri", "path"]);
+    if (target !== undefined) return { text: `${methodRaw} ${clip(oneLine(args[target] as string))}`, keys: ["method", target] };
   }
-  const path = firstString(args, PATH_KEYS);
-  if (path !== undefined) return clip(path);
-  const command = typeof args.command === "string" ? args.command : undefined;
-  if (command !== undefined) return `\`${clip(command.replace(/\s+/g, " ").trim())}\``;
-  for (const key of ["name", "pattern", "query", "url", "endpoint", "uri", "action"]) {
-    const value = args[key];
-    if (typeof value === "string" && value.length > 0) return clip(value);
-  }
-  return "";
+  const path = given(PATH_KEYS);
+  if (path !== undefined) return { text: clip(oneLine(args[path] as string)), keys: [path] };
+  if (typeof args.command === "string") return { text: `\`${clip(args.command.replace(/\s+/g, " ").trim())}\``, keys: ["command"] };
+  const named = given(["name", "pattern", "query", "url", "endpoint", "uri", "action"]);
+  return named === undefined ? { text: "", keys: [] } : { text: clip(oneLine(args[named] as string)), keys: [named] };
 }
 
 function lineRange(args: JsonObject): readonly [number, number] | undefined {
@@ -304,70 +330,6 @@ function lineRange(args: JsonObject): readonly [number, number] | undefined {
   return [first, first + Math.max(1, Math.floor(limit ?? 1)) - 1];
 }
 
-/** What a tool message's content says of its call (the runtime sends results as JSON). */
-function recordedResult(content: Message["content"]): Recorded {
-  const text = typeof content === "string" ? content : JSON.stringify(content ?? "");
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return { outcome: "ok" };
-  }
-  // Approve with edits (approval-arguments.ts): the call ran with `arguments`, and `result` is what the tool returned.
-  if (isObject(parsed) && parsed.approval === "edited" && isObject(parsed.arguments)) {
-    return { outcome: outcomeOf(parsed.result), ranWith: parsed.arguments as JsonObject };
-  }
-  return { outcome: outcomeOf(parsed) };
-}
-
-function errorDetailOf(result: Record<string, unknown>): string | undefined {
-  if (typeof result.error === "string" && result.error.length > 0) return result.error;
-  if (isObject(result.error)) {
-    if (typeof result.error.message === "string" && result.error.message.length > 0) return result.error.message;
-    if (typeof result.error.detail === "string" && result.error.detail.length > 0) return result.error.detail;
-  }
-  if (typeof result.message === "string" && result.message.length > 0) return result.message;
-  if (typeof result.detail === "string" && result.detail.length > 0) return result.detail;
-  if (typeof result.statusText === "string" && result.statusText.length > 0) return result.statusText;
-  return undefined;
-}
-
-function httpErrorStatusOf(result: Record<string, unknown>): number | undefined {
-  for (const key of ["status", "statusCode", "status_code"]) {
-    const value = result[key];
-    if (typeof value === "number" && Number.isInteger(value) && value >= 400 && value <= 599) return value;
-  }
-  return undefined;
-}
-
-/** "ok", "exit N", "error: <first line>" or "refused: <first line>", from a tool's result. */
-function outcomeOf(result: unknown): string {
-  if (!isObject(result)) return "ok";
-  // The approval gate refused the call, so it never ran (runtime.ts rejectedToolResult); that envelope has no ok or error.
-  if (result.approval === "rejected") return `refused: ${firstLine(result.reason, "approval rejected")}`;
-  if (result.ok === false || result.success === false || typeof result.error === "string") {
-    return `error: ${firstLine(typeof result.error === "string" ? result.error : errorDetailOf(result), "failed")}`;
-  }
-  const httpStatus = httpErrorStatusOf(result);
-  if (httpStatus !== undefined) {
-    const detail = errorDetailOf(result);
-    return detail !== undefined ? `error: HTTP ${httpStatus} ${firstLine(detail, "")}`.trim() : `error: HTTP ${httpStatus}`;
-  }
-  if (isObject(result.error) && (typeof result.error.message === "string" || typeof result.error.detail === "string")) {
-    return `error: ${firstLine(errorDetailOf(result), "failed")}`;
-  }
-  if (typeof result.exitCode === "number") return result.timedOut === true ? `timed out (exit ${result.exitCode})` : `exit ${result.exitCode}`;
-  return "ok";
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function firstLine(text: unknown, fallback: string): string {
-  return clip((typeof text === "string" ? text : fallback).split("\n")[0] ?? fallback, 80);
-}
-
 function firstString(args: JsonObject, keys: readonly string[]): string | undefined {
   for (const key of keys) {
     const value = args[key];
@@ -375,6 +337,11 @@ function firstString(args: JsonObject, keys: readonly string[]): string | undefi
   }
   return undefined;
 }
+
+const LINE_BREAKS = /[\r\n\u0085\u2028\u2029]+/g;
+
+/** On one line: nothing a call holds may write a line of its own in the digest. */
+const oneLine = (text: string): string => regExpReplace(text, LINE_BREAKS, " ");
 
 function clip(text: string, max = MAX_ARG_CHARS): string {
   return text.length <= max ? text : `${text.slice(0, max - 1)}…`;

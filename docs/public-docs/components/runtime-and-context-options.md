@@ -1088,7 +1088,7 @@ The option descriptions (`packages/core/src/runtime.ts:1998-2082`). The helpers 
 | --- | --- | --- | --- | --- |
 | `turn` | `number` | Yes | — | The turn number (1-based). |
 | `toolSignature` | `string` | Yes | — | A stable signature of this turn's action, such as the sorted tool names plus an argument key; `""` when no tool ran. |
-| `progressed` | `boolean` | Yes | — | True when the turn made new progress (a new successful tool result or a change of state). |
+| `progressed` | `boolean` | Yes | — | True when the turn made new progress (a successful tool call with new arguments or a new result, or a change of state). |
 | `repeated` | `boolean` | Yes | — | True when this turn repeated the previous turn's action. |
 | `toolCount` | `number` | Yes | — | How many tools the agent currently has. |
 | `hypothesisId` | `string` | No | — | The id of a seeded hypothesis (see `RuntimeCuriosityOptions.hypotheses`) this turn is evidence about. Its probability is then updated: by default a turn that progressed supports it and one that did not counts against it. When absent, no hypothesis is updated. |

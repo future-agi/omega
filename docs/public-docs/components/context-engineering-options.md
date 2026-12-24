@@ -79,7 +79,9 @@ The input is declared in `packages/core/src/runtime-context-manager.ts:310-327`.
 Without a relevance judge, a transcript over the budget loses its oldest messages from the request; they stay in the transcript. When they hold tool calls or the user's messages, an `[EARLIER IN THIS TASK]` user message after the anchor says what they held. For tool calls, it gives:
 
 - each call with its main argument and outcome, consecutive reads of one file by line range, with the same outcome, as one line. Past 40 lines, 40 are listed and the rest counted;
-- the files written or edited. Past 30, the rest are counted.
+- the files written or edited. Past 30, the rest are counted;
+- up to 40 calls, and where the budget has room: the other arguments, shortened, of a call that is not a read, a file change or a command;
+- past 40 calls, or without that room: the list of [finished steps](context-engineering.md#finished-steps) at its end.
 
 When the user's messages are among them, it gives:
 
@@ -219,7 +221,7 @@ The lookup, the table of models and families with the vendor pages behind it, an
 | `rotSignals` | `OmegaContextRotSignal[]` | Yes | — | The context-rot signals raised during the turn. |
 | `repeatedToolKey` | `string` | No | — | The key (tool and arguments) of a tool call the agent keeps repeating, when there is one. |
 | `repeatCount` | `number` | Yes | — | How many turns in a row made that same call (the first counts as 1). |
-| `turnsSinceCoreProgress` | `number` | Yes | — | How many turns have passed since the last new successful tool result. |
+| `turnsSinceCoreProgress` | `number` | Yes | — | How many turns have passed since the last successful tool call with new arguments or new tool result. |
 | `episodicPressure` | `number` | No | — | How many episodes are waiting to be consolidated. |
 | `dualProcessAgreement` | `number` | No | — | How far the fast and slow paths agreed, from 0 to 1, when dual-process routing ran. |
 | `sandboxId` | `string` | Yes | — | The id of the run's sandbox, recorded in a fresh-start brief. |
@@ -384,7 +386,7 @@ export async function main() {
 ### Stuck and stalled: repeatedToolKey, repeatCount and turnsSinceCoreProgress
 
 - **`repeatCount`** is how many turns in a row made the same calls, the first counting as 1. The stuck rule fires at `stuckRepeatCount`, but only when **`repeatedToolKey`** names the repeated calls; without a key, no count is a repeat. A run keys a turn by each call's tool name and arguments.
-- **`turnsSinceCoreProgress`** is how many turns have passed since the last new successful result. The stall rule fires at `stallTurns`.
+- **`turnsSinceCoreProgress`** is how many turns have passed since the last successful call with new arguments or new result. The stall rule fires at `stallTurns`.
 
 Both also make the trigger ask the confidence judge: by default, a repeat of 2 with a key, or 3 turns without progress ([`MetacognitionTriggerPolicy`](context-engineering.md#metacognitiontriggerpolicy)).
 

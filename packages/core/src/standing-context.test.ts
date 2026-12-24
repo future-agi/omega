@@ -8,6 +8,7 @@ import {
   RuntimeContextManager,
   ToolRegistry,
   defineTool,
+  finishedCallsText,
   type ModelRequest,
 } from "./index.js";
 import {
@@ -182,6 +183,76 @@ describe("standing context (the pinned files of a chat)", () => {
     expect(folded).toHaveLength(2);
     expect(folded.join("\n")).not.toContain("of the pinned file");
     expect(folded[1]).toContain("summary 1");
+  });
+
+  it("stays as it is beside the finished steps, which stand with the summary through two compactions", async () => {
+    const folded: string[] = [];
+    const compacting = new RuntimeContextManager({
+      thresholds,
+      windowMax: 32_000,
+      compactionKeepRecent: 2,
+      transcriptSummarizer: async ({ transcript }) => `summary ${folded.push(transcript)}`,
+    });
+    const compact = async (messages: readonly Message[]): Promise<readonly Message[]> => {
+      const { compactedMessages } = await compacting.reviewTurn({
+        turn: 1,
+        anchor,
+        messages,
+        estTokens: 100_000,
+        rotSignals: [],
+        repeatCount: 0,
+        turnsSinceCoreProgress: 0,
+        sandboxId: "s",
+      });
+      return compactedMessages!;
+    };
+    const mail = (name: string): Message[] => [
+      {
+        role: "assistant",
+        content: "",
+        toolCalls: [{ id: name, name: "send_mail", arguments: { to: `${name}@shop.test` } }],
+      },
+      { role: "tool", name: "send_mail", toolCallId: name, content: JSON.stringify({ sent: true }) },
+    ];
+    const count = (messages: readonly Message[], part: string): number =>
+      JSON.stringify(messages).split(part).length - 1;
+    const once = await compact([system, pin, ...mail("ann"), ...conversation(6)]);
+    const twice = await compact([...once, ...mail("bob"), ...conversation(6)]);
+    for (const [round, messages] of [once, twice].entries()) {
+      // The view that is sent has the same: nothing pinned is put back a second time.
+      const { turnMessages } = await compacting.assemble({ turn: 2, anchor, messages });
+      for (const rows of [messages, turnMessages]) {
+        expect(rows.filter((row) => row.metadata?.omegaSyntheticTurn === "pinned-context")).toEqual([pin]);
+        expect(rows.findIndex((row) => row.content === PIN)).toBe(1);
+        expect(count(rows, "[STEPS ALREADY DONE]")).toBe(1);
+        expect(count(rows, "[PROGRESS SUMMARY")).toBe(1);
+        expect(count(rows, "ann@shop.test")).toBe(1);
+        expect(count(rows, "bob@shop.test")).toBe(round);
+        const summary = rows.find((row) => String(row.content).includes(`summary ${round + 1}`))!;
+        expect(summary.content).toContain("ann@shop.test");
+      }
+    }
+    expect(folded).toHaveLength(2);
+    expect(folded.join("\n")).not.toContain("of the pinned file");
+  });
+
+  it("holds no finished steps, whatever a file says at its end", () => {
+    const list = finishedCallsText(
+      [
+        {
+          role: "assistant",
+          content: "",
+          toolCalls: [{ id: "a", name: "send_mail", arguments: { to: "ann@shop.test" } }],
+        },
+        { role: "tool", name: "send_mail", toolCallId: "a", content: "Sent." },
+      ],
+      8_000,
+    )!;
+    expect(list).toContain("ann@shop.test");
+    const { omegaSyntheticTurn: _file, ...summary } = pin.metadata!;
+    const content = `Notes\n\n${list}`;
+    expect(finishedCallsText([{ role: "user", content, metadata: summary }], 8_000)).toBe(list);
+    expect(finishedCallsText([{ ...pin, content }], 8_000)).toBeUndefined();
   });
 
   it("keeps recalled memory once while the request that carries it is recent", async () => {
