@@ -128,9 +128,7 @@ export interface DecompositionDiagnostic {
     | "role-normalized"
     | "child-rejected-unknown-role"
     | "child-rejected-malformed"
-    /** Not reported any more: a part with an id that is already used gets an id of its own (`child-id-repeated`). */
     | "child-rejected-duplicate-id"
-    | "child-id-repeated"
     | "child-rejected-duplicate-objective"
     | "dependency-dropped"
     | "plan-too-small"
@@ -140,6 +138,8 @@ export interface DecompositionDiagnostic {
     | "chain-without-reason";
   readonly message: string;
   readonly subtaskId?: string;
+  /** With `child-rejected-duplicate-id`: the id this part has instead, because another part of the plan already has `subtaskId`. */
+  readonly runsAs?: string;
 }
 
 /** Sink for {@link DecompositionDiagnostic}s. Never throws on the caller's behalf. */
@@ -536,9 +536,9 @@ function parseDecompositionResponse(
   const { rows: rawSubtasks, writtenIds } = rowsWithOwnIds(plannedRows as unknown[]);
   for (const [id, written] of writtenIds) {
     emitDiagnostic(onDiagnostic, {
-      code: "child-id-repeated",
+      code: "child-rejected-duplicate-id",
       message: `subtask id ${plainLine(written)} was already used; this part runs as ${plainLine(id)}`,
-      subtaskId: id,
+      subtaskId: written, runsAs: id,
     });
   }
 
@@ -762,7 +762,7 @@ export async function decomposeTbTask(input: DecomposeTbTaskInput): Promise<TbTa
 
   let rejectedChildren = 0;
   const decomposition = parseDecompositionResponse(responseText, (diagnostic) => {
-    if (diagnostic.code.startsWith("child-rejected-")) rejectedChildren += 1;
+    if (diagnostic.code.startsWith("child-rejected-") && diagnostic.runsAs === undefined) rejectedChildren += 1;
     emitDiagnostic(input.onDiagnostic, diagnostic);
   }, namedTeamPlanOf(input));
 

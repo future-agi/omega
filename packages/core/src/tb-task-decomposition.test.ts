@@ -659,7 +659,28 @@ describe("rowsWithOwnIds", () => {
       { id: "subtask-1", objective: "Count dock A" }, { id: "subtask-1-2", objective: "Count dock B" },
     ] });
     expect(diagnostics).toEqual([{
-      code: "child-id-repeated", message: "subtask id subtask-1 was already used; this part runs as subtask-1-2", subtaskId: "subtask-1-2",
+      code: "child-rejected-duplicate-id", message: "subtask id subtask-1 was already used; this part runs as subtask-1-2",
+      subtaskId: "subtask-1", runsAs: "subtask-1-2",
     }]);
+  });
+
+  it("does not count a part that runs under an id of its own as rejected", async () => {
+    const diagnostics: DecompositionDiagnostic[] = [];
+    const part = (objective: string, role = "explore") => ({ id: "subtask-1", objective, role, dependsOn: [] });
+    const decomposition = await decomposeTbTask({
+      taskInstruction: "Count both docks and then compare them step by step",
+      preferDecomposition: true,
+      minimumSubtasks: 3,
+      model: {
+        id: "scripted", supports: ["text"], billing: "free",
+        generate: async () => ({ content: JSON.stringify({ mode: "society", subtasks: [
+          part("Count dock A"), part("Count dock B"), { ...part("Count dock C", "no-such-role"), id: "subtask-3" },
+        ] }) }),
+      },
+      onDiagnostic: (diagnostic) => diagnostics.push(diagnostic),
+    });
+    expect(decomposition).toEqual({ mode: "single" });
+    expect(diagnostics.map((diagnostic) => diagnostic.code)).toEqual(["child-rejected-duplicate-id", "child-rejected-unknown-role", "plan-too-small"]);
+    expect(diagnostics.at(-1)?.message).toBe("plan had 2 subtasks after 1 was rejected; a society plan needs 3 or more");
   });
 });

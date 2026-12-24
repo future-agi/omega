@@ -348,7 +348,7 @@ These do not count: case, spacing, bold, quotes or brackets round one word, the 
 
 A repeat is named with its text and the subtask that runs for both: in `decompositionDiagnostics` (`child-rejected-duplicate-objective`), in an `agent.society.decision` event of type `society-part-left-out`, and for a named team in `leftOutParts`. A subtask that waited for the repeat waits for the one that runs.
 
-When the planner gives two subtasks the same `id`, the second gets an id of its own, such as `subtask-1-2`, and both run (`child-id-repeated` in `decompositionDiagnostics`). A subtask that waits for that id waits for each of them that comes before it in the plan.
+When the planner gives two subtasks the same `id`, the second gets an id of its own, such as `subtask-1-2`, and both run. `decompositionDiagnostics` then has a `child-rejected-duplicate-id` entry with the repeated id in `subtaskId` and the new one in `runsAs`. A subtask that waits for that id waits for each of them that comes before it in the plan.
 
 #### Who owns the plan
 

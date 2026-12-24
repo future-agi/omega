@@ -157,6 +157,7 @@ export function collectDecompositionDiagnostics(root: NodeResult): JsonObject[] 
         code: diagnostic.code,
         message: diagnostic.message,
         ...(diagnostic.subtaskId !== undefined ? { subtaskId: diagnostic.subtaskId } : {}),
+        ...(diagnostic.runsAs !== undefined ? { runsAs: diagnostic.runsAs } : {}),
       });
     }
     for (const child of node.subResults.values()) walk(child);
