@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { RuntimeForaging, OMEGA_RUNTIME_FORAGING_PROTOCOL } from "./runtime-foraging.js";
 import type { ForageFinding } from "./runtime-foraging.js";
-import { createRelevanceJudgeMock } from "./relevance-judge-port.js";
+import { createRelevanceJudgeMock, type RelevanceJudgePort } from "./relevance-judge-port.js";
 import { createMetacognitionMock } from "./metacognition-port.js";
+import { OMEGA_FAN_OUT_DEFAULT_CONCURRENCY } from "./fan-out-limits.js";
 import type { MetacognitionPort } from "./metacognition-port.js";
 import type { WebSearchPort } from "./web-research.js";
 
@@ -212,5 +213,46 @@ describe("RuntimeForaging — DEEP: metacognitive FOK + persistence", () => {
     const low = await f.forageIfNeeded({ turn: 2, goal: GOAL, fok: 0.1, query: "q" });
     expect(low.researched).toBe(true);
     expect(low.findings).toHaveLength(1);
+  });
+});
+
+describe("RuntimeForaging — judge calls overlap, bounded by the shared fan-out width", () => {
+  const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+  const many = Array.from({ length: 9 }, (_, i) => ({ title: `Result ${i}`, url: `https://r.example/${i}`, snippet: `ARS notes, part ${i}` }));
+
+  // Later results answer first; every result gets the same scores, so only the backend order can break the ties.
+  function timedJudge(stats: { inFlight: number; peak: number; calls: number }, fail?: (url: string) => boolean): RelevanceJudgePort {
+    return {
+      id: "timed-judge",
+      async judge(_goal, item) {
+        stats.calls += 1;
+        stats.inFlight += 1;
+        stats.peak = Math.max(stats.peak, stats.inFlight);
+        await sleep((many.length - Number(item.id.split("/").at(-1))) * 3);
+        stats.inFlight -= 1;
+        if (fail?.(item.id) === true) throw new Error("judge down");
+        return { similarity: 0.8, informationValue: 0.8, reliability: 0.9, recommendation: "admit-full" };
+      }
+    };
+  }
+
+  it(`judges at most ${OMEGA_FAN_OUT_DEFAULT_CONCURRENCY} results at once, once each, and keeps backend order for equal scent`, async () => {
+    const stats = { inFlight: 0, peak: 0, calls: 0 };
+    const f = new RuntimeForaging({ searchPort: searchPortReturning(many), relevanceJudge: timedJudge(stats), maxResults: many.length });
+    const r = await f.forageIfNeeded({ turn: 1, goal: GOAL, fok: 0.1, query: "ARS" });
+    expect(stats.calls).toBe(many.length);
+    expect(stats.peak).toBe(OMEGA_FAN_OUT_DEFAULT_CONCURRENCY);
+    expect(r.findings.map((finding) => finding.url)).toEqual(many.map((result) => result.url));
+  });
+
+  it("a judge that throws for one result drops only that result", async () => {
+    const stats = { inFlight: 0, peak: 0, calls: 0 };
+    const f = new RuntimeForaging({
+      searchPort: searchPortReturning(many.slice(0, 3)),
+      relevanceJudge: timedJudge(stats, (url) => url.endsWith("/1"))
+    });
+    const r = await f.forageIfNeeded({ turn: 1, goal: GOAL, fok: 0.1, query: "ARS" });
+    expect(stats.calls).toBe(3);
+    expect(r.findings.map((finding) => finding.url)).toEqual(["https://r.example/0", "https://r.example/2"]);
   });
 });

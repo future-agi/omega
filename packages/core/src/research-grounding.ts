@@ -321,6 +321,8 @@ export async function groundCitations(report: string, ledger: FetchLedger, optio
   const maxJudge = options.maxJudgeCalls ?? 40;
   let judgeCalls = 0;
   const grounded: GroundedCitation[] = [];
+  // Judge slots go to the first `maxJudge` eligible citations in document order; each slot is one attempt.
+  const slots: { readonly index: number; readonly claim: string; readonly text: string }[] = [];
   for (const item of extracted) {
     const text = ledger.text(item.url);
     if (text === undefined) {
@@ -336,18 +338,29 @@ export async function groundCitations(report: string, ledger: FetchLedger, optio
     const lexical = item.cell === undefined
       ? lexicalSupport(item.claim, text)
       : bagSupport(contentWords(item.claim), text, LINK_LABELS);
-    let verdict: "supported" | "partial" | "unsupported" = lexical.verdict;
-    let judged = false;
-    if (options.judge !== undefined && verdict !== "supported" && judgeCalls < maxJudge) {
+    if (options.judge !== undefined && lexical.verdict !== "supported" && judgeCalls < maxJudge) {
       judgeCalls += 1;
-      try {
-        verdict = await options.judge(item.claim, windowAround(text, item.claim));
-        judged = true;
-      } catch {
-        // a judge failure keeps the lexical verdict
-      }
+      slots.push({ index: grounded.length, claim: item.claim, text });
     }
-    grounded.push({ url: item.url, claim: item.claim, ...cellOf(item), fetched: true, verdict, overlap: lexical.overlap, ...(judged ? { judged } : {}) });
+    grounded.push({ url: item.url, claim: item.claim, ...cellOf(item), fetched: true, verdict: lexical.verdict, overlap: lexical.overlap });
+  }
+  const judge = options.judge;
+  if (judge !== undefined && slots.length > 0) {
+    // Up to OMEGA_FAN_OUT_DEFAULT_CONCURRENCY judge calls at once; each verdict goes back to its own citation.
+    const verdicts = await mapWithConcurrency(slots, OMEGA_FAN_OUT_DEFAULT_CONCURRENCY, async (slot) => {
+      try {
+        return { verdict: await judge(slot.claim, windowAround(slot.text, slot.claim)) };
+      } catch {
+        return undefined; // a judge failure keeps the lexical verdict
+      }
+    });
+    slots.forEach((slot, k) => {
+      const judgedVerdict = verdicts[k];
+      const citation = grounded[slot.index];
+      if (judgedVerdict !== undefined && citation !== undefined) {
+        grounded[slot.index] = { ...citation, verdict: judgedVerdict.verdict, judged: true };
+      }
+    });
   }
   const count = (v: SupportVerdict) => grounded.filter((c) => c.verdict === v).length;
   const unfetchedSet = [...new Set(grounded.filter((c) => !c.fetched).map((c) => c.url))];
@@ -441,3 +454,5 @@ export function researchSkepticInstructions(today: string): string {
 // Imported last (imports are hoisted) so the cited line numbers above are unchanged.
 import { spendBudgetLedgerForProvider } from "./spend-budget.js";
 import { generateViaStream } from "./streaming.js";
+import { mapWithConcurrency } from "./elastic-society.js";
+import { OMEGA_FAN_OUT_DEFAULT_CONCURRENCY } from "./fan-out-limits.js";

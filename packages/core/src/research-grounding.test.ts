@@ -4,6 +4,7 @@ import {
   lexicalSupport, normalizeCitationUrl, recordingWebFetchPort, researchSkepticInstructions
 } from "./research-grounding.js";
 import { runWideResearch } from "./harness-os/wide-research/wide-research.js";
+import { OMEGA_FAN_OUT_DEFAULT_CONCURRENCY } from "./fan-out-limits.js";
 import type { WebFetchPort } from "./web-research.js";
 import type { ModelProvider } from "./types.js";
 
@@ -411,5 +412,87 @@ describe("citation grounding", () => {
       const found = extractCitations(`- Qdrant is Apache 2.0 ${LICENCE}\nQdrant has a free tier ${PRICE}\n`);
       expect(found.map((item) => item.claim)).toEqual(["- Qdrant is Apache 2.0", "Qdrant has a free tier"]);
     });
+  });
+});
+
+describe("citation judge calls overlap, bounded by the shared fan-out width", () => {
+  const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+  const SOURCE = "https://qdrant.tech/pricing";
+  // Claims the word check cannot settle, so each one is a judge candidate: "Vendor <n> ships gigantic throughput everywhere".
+  const vendor = (n: number) => `Vendor${n} ships gigantic throughput everywhere`;
+  const vendorOf = (claim: string) => Number(/Vendor(\d+)/u.exec(claim)?.[1]);
+
+  it(`runs at most ${OMEGA_FAN_OUT_DEFAULT_CONCURRENCY} judge calls at once and puts each verdict on its own citation`, async () => {
+    const ledger = createFetchLedger();
+    ledger.record(SOURCE, PAGE);
+    const claims = Array.from({ length: 10 }, (_, n) => vendor(n));
+    let inFlight = 0;
+    let peak = 0;
+    const result = await groundCitations(claims.map((claim) => `${claim} [${SOURCE}]`).join("\n"), ledger, {
+      judge: async (claim) => {
+        inFlight += 1;
+        peak = Math.max(peak, inFlight);
+        const n = vendorOf(claim);
+        await sleep((claims.length - n) * 3); // later claims answer first
+        inFlight -= 1;
+        return n % 2 === 0 ? "supported" : "partial";
+      }
+    });
+    expect(peak).toBe(OMEGA_FAN_OUT_DEFAULT_CONCURRENCY);
+    expect(result.summary.judgeCalls).toBe(claims.length);
+    expect(result.citations.map((citation) => [vendorOf(citation.claim), citation.verdict, citation.judged])).toEqual(
+      claims.map((_, n) => [n, n % 2 === 0 ? "supported" : "partial", true])
+    );
+    expect(result.summary.supported).toBe(5);
+    expect(result.summary.partial).toBe(5);
+  });
+
+  it("gives the judge slots to the first eligible citations in document order and counts a failed call as one", async () => {
+    const ledger = createFetchLedger();
+    ledger.record(SOURCE, PAGE);
+    const report = [
+      `${vendor(0)} [https://never.example/a]`,
+      `Qdrant is released under the Apache 2.0 licence [${SOURCE}]`,
+      `${vendor(1)} [${SOURCE}]`,
+      `${vendor(2)} [https://never.example/b]`,
+      `${vendor(3)} [${SOURCE}]`,
+      `${vendor(4)} [${SOURCE}]`,
+      `${vendor(5)} [${SOURCE}]`
+    ].join("\n");
+    const asked: number[] = [];
+    const result = await groundCitations(report, ledger, {
+      maxJudgeCalls: 3,
+      judge: async (claim) => {
+        const n = vendorOf(claim);
+        asked.push(n);
+        await sleep((6 - n) * 3);
+        if (n === 1) throw new Error("judge down");
+        return "supported";
+      }
+    });
+    expect([...asked].sort()).toEqual([1, 3, 4]);
+    expect(result.summary.judgeCalls).toBe(3);
+    expect(result.citations.map((citation) => [citation.verdict, citation.judged])).toEqual([
+      ["unfetched", undefined],
+      ["supported", undefined],
+      ["unsupported", undefined],
+      ["unfetched", undefined],
+      ["supported", true],
+      ["supported", true],
+      ["unsupported", undefined]
+    ]);
+    expect(result.report).toContain(`${vendor(0)} [unfetched source: never.example]`);
+    expect(result.report).toContain(`${vendor(2)} [unfetched source: never.example]`);
+    expect(result.report).toContain(`${vendor(1)} [${SOURCE}]`);
+  });
+
+  it("makes no judge call when maxJudgeCalls is 0", async () => {
+    const ledger = createFetchLedger();
+    ledger.record(SOURCE, PAGE);
+    let asked = 0;
+    const result = await groundCitations(`${vendor(0)} [${SOURCE}]`, ledger, { maxJudgeCalls: 0, judge: async () => { asked += 1; return "supported"; } });
+    expect(asked).toBe(0);
+    expect(result.summary.judgeCalls).toBe(0);
+    expect(result.citations[0]?.verdict).toBe("unsupported");
   });
 });

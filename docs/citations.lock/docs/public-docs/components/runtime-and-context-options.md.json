@@ -100,7 +100,7 @@
       "packages/core/src/runtime-curiosity.ts:373-379": [{ "text": "function renderHint(regionKey: string, experiment: Experiment): string {", "sha": "9ae890706984" }],
       "packages/core/src/runtime-curiosity.ts:50-112": [{ "text": "export interface RuntimeCuriosityOptions {", "sha": "67b825869af2" }],
       "packages/core/src/runtime-foraging.ts:127-204": [{ "text": "async forageIfNeeded(input: ForageInput): Promise<ForageResult> {", "sha": "2d8a357aedb2" }],
-      "packages/core/src/runtime-foraging.ts:211-277": [{ "text": "private async deriveFok(input: ForageInput): Promise<number> {", "sha": "35799490cd6b" }],
+      "packages/core/src/runtime-foraging.ts:211-277": [{ "text": "private async deriveFok(input: ForageInput): Promise<number> {", "sha": "b878021b1209" }],
       "packages/core/src/runtime-foraging.ts:28-87": [{ "text": "export interface RuntimeForagingOptions {", "sha": "75fd2871ce73" }],
       "packages/core/src/runtime-foraging.ts:280-292": [{ "text": "/** Render a concise, actionable next-turn research hint from scent-ranked findings. */", "sha": "8fb8ca243d51" }],
       "packages/core/src/runtime-middleware.ts:264-279": [{ "text": "/**", "sha": "9e59ac674411" }],
