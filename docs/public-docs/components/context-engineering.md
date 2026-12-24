@@ -153,7 +153,7 @@ You can also call these components from your own loop. [Context engineering opti
 
 `skipUnreadMetacognition` (default `false`): Skip consulting the model-backed `metacognition` port when no monitor threshold consumes feeling-of-knowing (`thresholds.lowConfidence === undefined`), keeping proxy FOK with zero extra model calls. Leave it at its default unless you specifically need this behavior; invalid values are rejected or ignored according to the option contract.
 
-One manager instance keeps state throughout its lifetime. It counts fresh starts used and consecutive compactions that changed nothing, and through `goalStack` holds open subgoals. Without a relevance judge it also remembers where its view of each transcript starts, with the `[EARLIER IN THIS TASK]` digest of what that view leaves out ([The working set](#the-working-set-keeprecent-admittokenfraction-engagemintokens)).
+One manager instance counts fresh starts used and consecutive compactions that changed nothing, and through `goalStack` holds open subgoals. Without a relevance judge it also remembers where its view of each transcript starts, with the `[EARLIER IN THIS TASK]` digest of what that view leaves out ([The working set](#the-working-set-keeprecent-admittokenfraction-engagemintokens)).
 
 Passed to `createOmega`, one manager serves every run of the app: parallel workflow steps, `evaluate` cases run with `concurrency`, and runs of a `DurableRunController` built on `app.runtime`. They share its counts and subgoals, but each transcript keeps its own view start and digest. So give each run its own manager, in its own app or `runAgent` call, unless the runs continue one conversation, such as a chat.
 
@@ -161,10 +161,10 @@ Passed to `createOmega`, one manager serves every run of the app: parallel workf
 
 - `windowMax`, or the window of [`model`](context-engineering-options.md#modelcontextwindow), is the model's context window, in tokens estimated at 4 characters per token. Every budget the manager applies is a fraction of it.
 - `thresholds` holds the rules for each decision ([`MonitorThresholds`](#monitorthresholds)). Compaction is decided when the prompt, meaning the transcript plus the tool schemas and one-turn hints, reaches `compactAtTokenFraction` of the window.
-- `transcriptSummarizer` writes the summary. Without it, a compaction decision is traced and changes nothing. While the prompt stays over the threshold, every later review decides to compact again, so no rule after it in the [order](#monitorthresholds) fires. With it, the manager passes the goal and older turns as text to your function, and replaces them with one pinned summary message. A pinned summary passed back in `history` that an older release stored without the fence (the header, a blank line and the raw text) is fenced the same way when the manager assembles the request.
+- `transcriptSummarizer` writes the summary. Without it, a compaction decision is traced and changes nothing. While the prompt stays over the threshold, every later review decides to compact again, so no rule after it in the [order](#monitorthresholds) fires. With it, the manager passes the goal and older turns as text to your function, and replaces them with one pinned summary message. A pinned summary passed back in `history` that an older release stored without the fence is fenced the same way when the manager assembles the request.
 - `compactionKeepRecent` is how many recent messages stay word for word after the summary: 8 when unset. The boundary moves back so a tool call is not separated from its results.
 
-The rewrite is kept only when smaller than the transcript it replaces. A summarizer that throws or returns an empty string leaves the transcript as it was. A later compaction merges the earlier summary into the new one, so summaries do not stack. The summarizer runs inside the turn loop: when it calls a model, each compaction costs another model call.
+The rewrite is kept only when smaller than the transcript it replaces. A summarizer that throws or returns an empty string leaves the transcript as it was. A later compaction merges the earlier summary into the new one, so summaries do not stack. When the summarizer calls a model, each compaction costs another model call.
 
 <!-- include: examples/docs/components/context-engineering/options/runtime-context-manager-options/compaction.ts#L8-L29 -->
 ```ts
@@ -625,7 +625,7 @@ The manager's options and defaults are declared in `packages/core/src/runtime-co
 
 1. **Budget**: the prompt is at least `compactAtTokenFraction` of the window. Compact.
 2. **Consolidation**: the episode count is at least `consolidateAtEpisodicPressure`. Consolidate.
-3. **Stuck or stalled**: the same tool calls with the same arguments `stuckRepeatCount` turns in a row, or `stallTurns` tool turns in a row without progress. A successful call with arguments not used before in the attempt is progress, also when its answer reads the same, and so is a new result. Start fresh, or stop when `maxFreshStarts` fresh starts have been used.
+3. **Stuck or stalled**: the same tool calls with the same arguments `stuckRepeatCount` turns in a row, or `stallTurns` tool turns in a row without progress. A successful call with arguments new in the attempt is progress, also with the same answer, and so is a new result. Start fresh, or stop when `maxFreshStarts` fresh starts have been used.
 4. **Rot**: a context-rot signal at least as severe as `escalateRotSeverity`. Start fresh, or stop.
 5. **Low confidence**: the confidence estimate is below `lowConfidence`. Stop if recall found nothing; otherwise start fresh, or stop.
 6. Otherwise, continue.

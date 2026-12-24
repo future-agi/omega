@@ -144,7 +144,7 @@ in force (/config):
   MCP servers: 0
 ```
 
-The two files merge key by key: the project's backend and theme apply, and your status line setting stays. When the project names another backend and no model, your saved model is used with that backend; a project that first-run setup configured uses its provider's default model instead. Flags on the command line override both files. On the first start in a [trusted folder](sandbox-and-safety-trust.md), the chat stamps a `_configVersion` into a project file that has none. A config file Omega creates has it from the start.
+The two files merge key by key: the project's backend and theme apply, and your status line setting stays. When the project names another backend and no model, your saved model is used with that backend; a project that first-run setup configured uses its provider's default model instead. Flags on the command line override both files. On the first start in a [trusted folder](sandbox-and-safety-trust.md), the chat stamps a `_configVersion` into a project file that has none.
 
 Anthropic, OpenAI, Google and xAI run their own default when your saved model is another vendor's, and the start says so. Google still gets a Claude model.
 
@@ -164,7 +164,7 @@ The two paths and the load are `packages/cli/src/chat/config.ts:714-1116`, and t
 
 ## Get told when work finishes
 
-A long task tree or a background lane can run for minutes; the chat can tell you when it matters. Turn off the per-turn notification, and send every other one to a program of yours:
+The chat can tell you when long work ends. Turn off the per-turn notification, and send every other one to a program of yours:
 
 <!-- include: examples/docs/chat/ch2/notifications.session -->
 ```text
@@ -223,7 +223,7 @@ The settings file, the payload and the router are `packages/cli/src/chat/notify-
 
 ## The full-screen terminal's look and keys
 
-The full-screen terminal saves its own display settings to `~/.omega/tui-preferences.json`. The names each command accepts, and what `/keymap set` does, read from the modules the full-screen terminal runs:
+The full-screen terminal saves its own display settings to `~/.omega/tui-preferences.json`. The names each command accepts, and what `/keymap set` does, from its own modules:
 
 <!-- verified-by: examples/docs/chat/ch2/tui-settings.test.ts -->
 ```bash
@@ -250,10 +250,10 @@ At launch the chat asks the terminal:
 | What it is, with DA1 and DA2 | When the environment does not name the terminal, as is common over SSH | To redraw the right rows after you resize the window |
 
 - The theme starts as `auto`, which follows your terminal's background:
-  - On a light terminal `auto` opens on the light palette, and on a dark one on the dark palette. When nothing says which (no answer, no `COLORFGBG` and no earlier measurement for that terminal), it opens on a neutral palette with no fill behind cards.
+  - `auto` opens on the palette that fits a light or a dark terminal. When nothing says which (no answer, no `COLORFGBG` and no earlier measurement for that terminal), it opens on a neutral palette with no fill behind cards.
 - A theme you choose yourself (a saved `/theme <name>`, or the one you keep in the `/theme` picker) wins over detection.
 
-    Only `auto` lets the background choose between the light and the dark palette, and `/theme forge` between its light and dark versions; unless the background is known to be light, forge is its dark version.
+    Only `auto` and `/theme forge` follow the background; forge is dark unless the background is known to be light.
 
     When nothing says which background the terminal has, a chosen theme is drawn in full, card fills included.
 
@@ -261,18 +261,18 @@ At launch the chat asks the terminal:
   - An answer that arrives after the chat stops waiting is discarded, not typed into the prompt, when it comes before your first keystroke or within 3 seconds of the start.
   - Set `OMEGA_TUI_BACKGROUND=light` or `dark` when detection guesses wrong.
 - In every theme, body text, the `omega` and `you` headers and the prompt are your terminal's own text colour. `/skin neon` and `/skin paper` recolour the headers and the prompt; `/skin mono` keeps them in your terminal's colour and draws its accents bold.
-- `/theme plain` uses no colour at all, and the chat switches to it whenever `NO_COLOR` is set, without the colours of a `/skin`. Secondary text and borders are dim; accents, warnings and errors are bold. With `NO_COLOR` set the full-screen chat writes no colour code anywhere. The card the chat shows if it fails itself takes the theme's error colour, and none under `NO_COLOR` or a saved `/theme plain`, where a `✗` and bold mark it.
+- `/theme plain` uses no colour at all, and the chat switches to it whenever `NO_COLOR` is set, without the colours of a `/skin`. Secondary text and borders are dim; accents, warnings and errors are bold. With `NO_COLOR` set the full-screen chat writes no colour code anywhere. The card of a chat that fails itself has the theme's error colour, or a bold `✗` where there is no colour.
 - `/access on` is the calm profile: no motion, no colour (`/theme plain` with `/skin mono`), quiet notifications, and the terminal's own cursor kept at the input point for screen magnifiers. It also names linear mode, `omega chat --no-tui --plain`. `/access off` puts back what you had before.
-- `OMEGA_REDUCED_MOTION=1` starts the full-screen chat with no motion (like `/motion off`) for that session, without changing the saved `/motion`. The chat also starts with no motion when its output is not a terminal (a pipe or a log). With no motion, spinners are a still `●` and elapsed times count every few seconds.
+- `OMEGA_REDUCED_MOTION=1` starts the full-screen chat with no motion (like `/motion off`) for that session, without changing the saved `/motion`. It also starts so when its output is a pipe or a log. With no motion, spinners are a still `●` and elapsed times count every few seconds.
 - `omega chat --fullscreen` runs in the terminal's alternate screen: a fixed header, a transcript that scrolls inside the window with PageUp, PageDown and the mouse wheel, and the composer pinned at the bottom. Without it, the transcript goes to your terminal's scrollback. `OMEGA_TUI_FULLSCREEN_MOUSE=0` leaves the wheel to the terminal.
-- In kitty (0.28 or newer) and Ghostty the full-screen chat shows the PNG pictures that `view_image` or a browser screenshot returned and that you attach with `@`. JPEG, GIF and WebP files, pictures of an earlier session, other terminals, tmux, screen, SSH, Windows, `NO_COLOR` and `OMEGA_TUI_IMAGES=off` show text alone.
+- In kitty (0.28 or newer) and Ghostty the full-screen chat shows PNG pictures from `view_image`, a browser screenshot or `@`. Other picture types and terminals, earlier sessions, tmux, screen, SSH, Windows, `NO_COLOR` and `OMEGA_TUI_IMAGES=off` show text alone.
 - Without `--fullscreen`, no frame reaches the terminal's height, so a menu, a picker, an approval card or a long draft leaves the shell output above the chat in place.
 
   Something taller than the terminal shows its bottom rows, with the composer, its hints and the status bar, and leaves out its top.
 
   The commands `/clear` (and `/cls`), `/new`, `/resume`, `/rewind` and `/delete confirm`, and coming back from the ⌃G editor, clear the screen and scrollback; the transcript is redrawn from its start.
 - `/terminal-setup`, in either mode, reports what the chat detected: whether the terminal is interactive, rich rendering, the theme, the status line and the keymap. It lists setup commands and changes nothing.
-- `/vim on|off`, `/keymap vim|default` and `/config vim=` or `keymap=` turn vim keys on or off in the composer and save the choice in `tui-preferences.json`. With no saved choice, the composer starts from `terminalPreferences.vimMode` or `terminalPreferences.keymap` in the chat config. Line mode has no vim editing: there `/vim` and `/keymap` show the preference and refuse every value, as do `/config vim=` and `/config keymap=`.
+- `/vim on|off`, `/keymap vim|default` and `/config vim=` or `keymap=` turn vim keys on or off in the composer and save the choice in `tui-preferences.json`. With no saved choice, the composer starts from `terminalPreferences.vimMode` or `terminalPreferences.keymap` in the chat config. Line mode has no vim editing: there all of them refuse a value, and `/vim` and `/keymap` show the preference.
 - `/keymap set <action> <key>` rebinds one of nine actions (`palette`, `sessions`, `editor`, `history-search`, `clipboard-paste`, `effort-down`, `effort-up`, `newline`, `submit`) to a `ctrl+` or `meta+` chord, or to `enter` with or without a modifier, and saves it to `~/.omega/tui-keymap.json`. Chords the terminal needs for itself are refused, and so is a chord another action holds. `/keymap reset` restores the defaults, and `/keys` shows the keys in force.
 
 The keys, as `/keys` lists them:
