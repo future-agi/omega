@@ -33,7 +33,7 @@
       "packages/core/src/runtime-foraging.ts:156": [{ "text": "const query = (input.query.trim().length > 0 ? input.query : input.goal).trim().slice(0, 400);", "sha": "b47ff7e42faa" }, { "text": "const query = (input.query.trim().length > 0 ? input.query : input.goal).trim().slice(0, 400);", "sha": "b47ff7e42faa" }],
       "packages/core/src/runtime-foraging.ts:186-194": [{ "text": "let topPageText: string | undefined;", "sha": "d6c2a0ae8732" }, { "text": "let topPageText: string | undefined;", "sha": "d6c2a0ae8732" }],
       "packages/core/src/runtime-foraging.ts:211-229": [{ "text": "private async deriveFok(input: ForageInput): Promise<number> {", "sha": "6c27ff6e3d01" }],
-      "packages/core/src/runtime-foraging.ts:246-259": [{ "text": "private async scentRank(goal: string, results: readonly WebSearchResult[]): Promise<ForageFinding[]> {", "sha": "2a68eac15a97" }],
+      "packages/core/src/runtime-foraging.ts:246-259": [{ "text": "private async scentRank(goal: string, results: readonly WebSearchResult[]): Promise<ForageFinding[]> {", "sha": "ef3de5db2225" }],
       "packages/core/src/runtime-tool-skill.ts:377-440": [{ "text": "/**", "sha": "7b298a6c3d55" }],
       "packages/core/src/runtime.ts:1823-1830": [{ "text": "/**", "sha": "7191ef1b8c80" }],
       "packages/core/src/runtime.ts:1897": [{ "text": "* missing from it fails the contract with `handoff.missing_agent`. `createOmega` passes its registered", "sha": "e8563a6fe16c" }],

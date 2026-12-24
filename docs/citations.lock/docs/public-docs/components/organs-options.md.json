@@ -45,7 +45,7 @@
       "packages/core/src/runtime-foraging.ts:186-194": [{ "text": "let topPageText: string | undefined;", "sha": "d6c2a0ae8732" }],
       "packages/core/src/runtime-foraging.ts:211-229": [{ "text": "private async deriveFok(input: ForageInput): Promise<number> {", "sha": "6c27ff6e3d01" }],
       "packages/core/src/runtime-foraging.ts:246-251": [{ "text": "private async scentRank(goal: string, results: readonly WebSearchResult[]): Promise<ForageFinding[]> {", "sha": "03feef21f517" }],
-      "packages/core/src/runtime-foraging.ts:253-259": [{ "text": "for (const r of results) {", "sha": "944a35e72a53" }],
+      "packages/core/src/runtime-foraging.ts:253-259": [{ "text": "const judged = await mapWithConcurrency(results, OMEGA_FAN_OUT_DEFAULT_CONCURRENCY, async (r): Promise<ForageFinding | undefined> => {", "sha": "11e707dc9798" }],
       "packages/core/src/runtime-society.ts:34-35": [{ "text": "* DEFAULT-OFF: nothing in the hot runtime constructs a RuntimeSociety. The lead", "sha": "544a57c6bb8d" }],
       "packages/core/src/runtime-tool-forge.ts:102-124": [{ "text": "export interface RuntimeToolForgeOptions {", "sha": "3e199f923bb4" }],
       "packages/core/src/runtime-tool-forge.ts:256-257": [{ "text": "const DEFAULT_MAX_ITERATIONS = 4;", "sha": "e56e14e1ad18" }],
