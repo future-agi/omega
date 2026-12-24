@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { FileMemoryStore } from "@omega/core";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { memoryCommand } from "./memory-command.js";
 
 const tempDirs: string[] = [];
@@ -10,6 +10,11 @@ const tempDirs: string[] = [];
 async function* noInput(): AsyncIterable<string> {
   // The memory command requires an stdin channel even when ingest does not read it.
 }
+
+// Ingest into the chat's file loads the chat runtime, which from source can take longer than one test may.
+beforeAll(async () => {
+  await import("./chat/agent-runtime.js");
+}, 60_000);
 
 afterEach(() => {
   while (tempDirs.length > 0) rmSync(tempDirs.pop()!, { recursive: true, force: true });

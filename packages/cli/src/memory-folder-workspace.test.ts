@@ -2,13 +2,18 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { FileMemoryStore } from "@omega/core";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryCommand } from "./memory-command.js";
 
 const CHAT_STORE = path.join(".omega", "chat-memory.json");
 const OWN_STORE = path.join(".omega", "memory.json");
 let root: string;
 let folder: string;
+
+// The first command on the chat's file loads the chat runtime, which from source can take longer than one test may.
+beforeAll(async () => {
+  await import("./chat/agent-runtime.js");
+}, 60_000);
 
 /** A folder that was called "earlier-name" when its id was saved. */
 beforeEach(() => {
