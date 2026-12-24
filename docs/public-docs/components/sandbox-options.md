@@ -1062,7 +1062,7 @@ Before each command, the sandbox fingerprints every protected path, then compare
 - A changed forbidden path stays changed: `… (the command ran and exited <code>; its changes stay)`. Under shell confinement the kernel refuses writes to forbidden and read-only paths before they happen. Such a refusal is not reported as a put-back violation: nothing landed, so no `SandboxProtectedPathMutationError` is thrown and `onViolation` is not called; the command fails with the kernel's error (`Read-only file system` on Linux, `Operation not permitted` on macOS).
 - [BEHAVIOUR] The copy holds at most 64 MiB of file contents for one command; read-only paths larger than that are detected and stay changed, and the message says so. A restore stops, and says so, when a directory between the root and the path was replaced by a link or a file. A program the command left running in the background can still write the path after the restore; only the kernel or a container stops that.
 
-- `commandMutationExemptPaths` leaves exact entries out of the comparison. Use it only for state that changes while a command runs for reasons the command did not cause. The other checks still apply to it.
+- `commandMutationExemptPaths` leaves exact entries out of the comparison. Use it only for state that changes while a command runs for reasons the command did not cause. The other checks still apply to it, and under shell confinement the kernel still refuses the write.
 - `commandMutationMetadataOnlyPaths` fingerprints a subtree from its file metadata rather than every file's bytes. Use it for large content-addressed stores such as `.git/objects`, where reading every file on each command would cost time in proportion to the repository's history.
 
 <!-- include: examples/docs/components/sandbox/options/sandbox-anti-leak-policy/mutation-check.ts#L8-L36 -->
@@ -1082,7 +1082,7 @@ export async function main() {
     try {
       await mkdir(join(root, "tests"));
       await writeFile(join(root, "tests/grade.sh"), "exit 1\n");
-      const sandbox = new LocalSandbox({ mode: "local", root, antiLeak });
+      const sandbox = new LocalSandbox({ mode: "local", root, confineShell: "off", antiLeak });
       const outcome = await sandbox.run({ command: "node", args: ["-e", REWRITE] }).then(
         (result) => `exit ${result.exitCode}`,
         (error: Error) => `threw: ${error.message}` // (2)
