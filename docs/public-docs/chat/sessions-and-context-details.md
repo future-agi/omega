@@ -158,13 +158,13 @@ second process (--continue):
   reply: On Fridays, after the smoke test.
 what the model received on the second process's first request:
   system prompt, from AGENTS.md: Use pnpm, never npm.
-  system prompt, recalled memory: - [mem:<id>] [workspace] recorded-at=<time> Releases ship on Fridays after the smoke test.
   user: Releases ship on Fridays after the smoke test. Remember that.
   assistant: Noted: releases ship on Fridays.
   user: When do we ship?
+  behind that message, recalled memory: - [mem:<id>] [workspace] recorded-at=<time> Releases ship on Fridays after the smoke test.
 ```
 
-The second process's first request carried four things: the project's `AGENTS.md` in the system prompt, the remembered fact recalled from project memory with its scope and time, the restored turns from the first process, and the new question. The scripted model is test code, not a product feature: `examples/docs/chat/ch1/scripted-model.ts` starts an OpenAI-compatible endpoint on `127.0.0.1` that answers `Remember that` with a `remember` tool call and `When do we ship` with the sentence above. To run the whole example yourself, from the repository root, with no key and no network beyond loopback:
+The second process's first request carried four things: the project's `AGENTS.md` in the system prompt, the restored turns from the first process, the new question, and behind it the remembered fact recalled from project memory with its scope and time. The scripted model is test code, not a product feature: `examples/docs/chat/ch1/scripted-model.ts` starts an OpenAI-compatible endpoint on `127.0.0.1` that answers `Remember that` with a `remember` tool call and `When do we ship` with the sentence above. To run the whole example yourself, from the repository root, with no key and no network beyond loopback:
 
 <!-- verified-by: examples/docs/chat/ch1/context-across-sessions.test.ts -->
 ```bash
@@ -183,6 +183,6 @@ Other copies of a text are not checked, and while one is live an erase of the ot
 
 <details><summary>Source</summary>
 
-The request bodies are what the chat sent to the endpoint; `context-across-sessions.test.ts` asserts the `## AGENTS.md` block and the fact in the first system message. The `remember` tool and the recalled memory block come from the chat's governed memory (`/memory`), and the restored turns from `--continue` (`packages/cli/src/chat-command.ts:598-608`).
+The request bodies are what the chat sent to the endpoint; `context-across-sessions.test.ts` asserts the `## AGENTS.md` block in the first system message and the fact behind the new question. The `remember` tool and the recalled memory block come from the chat's governed memory (`/memory`), and the restored turns from `--continue` (`packages/cli/src/chat-command.ts:598-608`).
 
 </details>
