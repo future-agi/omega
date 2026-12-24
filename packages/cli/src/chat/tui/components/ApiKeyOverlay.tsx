@@ -81,6 +81,30 @@ export function apiKeyOverlayAction(ch: string, key: ApiKeyKey, _keyEmpty = fals
   return { kind: "noop" };
 }
 
+/** Shown when a key field got a text that it cannot take. */
+export const KEY_TEXT_REFUSED = "not taken: this text has a space or a special character in it, and a key has none. paste only the key";
+
+/** Whether a read holds text of which a key field takes nothing. A space alone or a paste marker is none. */
+function isRefusedKeyText(ch: string, key: ApiKeyKey): boolean {
+  return key.ctrl !== true && key.meta !== true && (sanitizeStrayPromptText(ch)?.trim() ?? "") !== "" && secretInputText(ch) === undefined;
+}
+
+/** Remembers, for the line under a key field, that the last text was not taken. */
+export function useRefusedKeyText(): { readonly refused: boolean; readonly read: (action: ApiKeyOverlayAction, ch: string, key: ApiKeyKey) => void } {
+  const [refused, setRefused] = useState(false);
+  return {
+    refused,
+    read: (action, ch, key) => {
+      if (action.kind !== "noop") setRefused(false);
+      else if (isRefusedKeyText(ch, key)) setRefused(true);
+    },
+  };
+}
+
+export function RefusedKeyText({ theme }: WithTheme) {
+  return <Box marginTop={1}><Text color={theme.warn} wrap="wrap">{KEY_TEXT_REFUSED}</Text></Box>;
+}
+
 export interface ApiKeyOverlayProps extends WithTheme {
   readonly onSubmit: (vendor: string, key: string) => void;
   readonly onCancel?: () => void;
@@ -123,6 +147,7 @@ export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, startVendor, 
   // re-attaches the handler only after a render commits, so an Enter right behind the last keystroke used to
   // meet the previous render's empty key and was dropped.
   const keyRef = useRef("");
+  const refusedText = useRefusedKeyText();
   const [earlyNotice, setEarlyNotice] = useState<string | undefined>(undefined);
   /** What was typed, with the spaces that a key does not keep. */
   const typedRef = useRef("");
@@ -142,6 +167,7 @@ export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, startVendor, 
 
   usePickerInput((ch, k) => {
     const action = apiKeyOverlayAction(ch, k);
+    refusedText.read(action, ch, k);
     setEarlyNotice(undefined);
     if (!k.ctrl && !k.meta && !k.return && !k.tab) typedRef.current += sanitizeStrayPromptText(ch)?.replace(/[\r\n]/gu, "") ?? "";
     if (openedItself && action.kind === "submit") {
@@ -187,6 +213,7 @@ export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, startVendor, 
     typedRef.current += early;
     const text = secretInputText(early);
     if (text !== undefined) appendKey(text);
+    else refusedText.read({ kind: "noop" }, early, {});
   }, []);
 
   const masked = key.length > 0 ? "•".repeat(Math.min(key.length, 40)) : "";
@@ -224,6 +251,7 @@ export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, startVendor, 
         <Text color={masked.length > 0 ? theme.text : theme.dim}>{masked.length > 0 ? masked : "(paste your key)"}</Text>
         <Text color={theme.accent}>{"▍"}</Text>
       </Box>
+      {refusedText.refused ? <RefusedKeyText theme={theme} /> : null}
       {earlyNotice !== undefined ? (
         <Box marginTop={1}>
           <Text color={theme.warn} wrap="wrap">{earlyNotice}</Text>
