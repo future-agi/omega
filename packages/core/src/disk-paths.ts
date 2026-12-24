@@ -96,3 +96,22 @@ const SHARE_PATH =
 export function namesShare(word: string): boolean {
   return process.platform === "win32" && regExpTest(SHARE_PATH, word);
 }
+
+/**
+ * A path with each name as most Windows programs open it: without `\\\\?\\` before the drive, dots and spaces at the end of a
+ * name and `::$DATA` or `::$INDEX_ALLOCATION` behind it. A name of dots only stays (`./...`), and so does every path on other
+ * systems.
+ */
+export function openedSpelling(value: string): string {
+  if (process.platform !== "win32") return value;
+  const names = withoutDevicePrefix(value.replaceAll("/", "\\")).split("\\");
+  return names.map(openedName).join("\\");
+}
+
+function openedName(name: string): string {
+  const type = name.indexOf(":$");
+  let end = type === -1 ? name.length : name.indexOf(":");
+  if (end === 0) return name;
+  while (end > 0 && (name[end - 1] === "." || name[end - 1] === " ")) end -= 1;
+  return end === 0 ? name : name.slice(0, end);
+}

@@ -96,7 +96,7 @@ import {
 import { tmpdir } from "node:os";
 import type { Duplex } from "node:stream";
 import path from "node:path";
-import { isPathInsideRoot } from "./path-containment.js"; import { askDisk, lookupSpelling, openWorkspaceAt } from "./disk-paths.js";
+import { isPathInsideRoot } from "./path-containment.js"; import { askDisk, lookupSpelling, openedSpelling, openWorkspaceAt } from "./disk-paths.js";
 import {
   formatOmegaShellArgv,
   type OmegaWorkerCommandApproval, type OmegaWorkerCommandApproverContext,
@@ -2024,7 +2024,7 @@ export class LocalSandbox implements Sandbox {
     } });
   }
 
-  private async resolveCommandPathToken(candidate: string, cwd: string, reads: PathReads): Promise<string | undefined> {
+  private async resolveCommandPathToken(word: string, cwd: string, reads: PathReads): Promise<string | undefined> { const candidate = openedSpelling(word); // before the next line: `?` and `$` are part of some Windows names
     if (!candidate || candidate.startsWith("-") || candidate.includes("*") || candidate.includes("?") || candidate.includes("$")) {
       return undefined;
     }
@@ -7830,7 +7830,7 @@ function withoutPathsIn(directory: string | undefined, commands: readonly ShellF
 }
 
 async function antiLeakResolvedPathCandidates(root: string, resolved: string, reads = new PathReads(false)): Promise<string[]> {
-  const candidates = new Set<string>([lookupSpelling(resolved) ?? resolved]);
+  const candidates = new Set<string>([lookupSpelling(resolved) ?? resolved]), opened = openedSpelling(resolved); if (opened !== resolved) for (const each of await antiLeakResolvedPathCandidates(root, opened, reads)) candidates.add(each);
   const real = await reads.realPath(resolved);
   if (real !== undefined) {
     candidates.add(real);
