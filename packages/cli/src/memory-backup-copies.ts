@@ -110,11 +110,11 @@ function memoryBackups(
       return undefined;
     }
   };
-  /** The real path of `file` when it is met for the first time. */
-  const first = (file: string): string | undefined => {
+  /** The real path of `file` when it is met for the first time in this use: links can make one folder a home and the backups of another. */
+  const first = (use: "home" | "backups" | "copies" | "copy", file: string): string | undefined => {
     const real = look(file, () => realpathSync(file));
-    if (real === undefined || seen.has(real)) return undefined;
-    seen.add(real);
+    if (real === undefined || seen.has(`${use} ${real}`)) return undefined;
+    seen.add(`${use} ${real}`);
     return real;
   };
   const list = (folder: string): readonly Dirent[] =>
@@ -133,18 +133,18 @@ function memoryBackups(
     connectHomeDir(env),
   ];
   for (const home of homes) {
-    if (first(home) === undefined) continue;
+    if (first("home", home) === undefined) continue;
     const backups = path.join(home, "backups");
-    if (first(backups) === undefined) continue;
+    if (first("backups", backups) === undefined) continue;
     for (const folder of list(backups)) {
       if (!folder.name.startsWith("upgrade-") || !kindOf(backups, folder)?.isDirectory()) continue;
       const copies = path.join(backups, folder.name);
-      if (first(copies) === undefined) continue;
+      if (first("copies", copies) === undefined) continue;
       for (const entry of list(copies))
         if (kindOf(copies, entry)?.isFile()) {
           // A copy that is itself a link is named by the file that holds the text: removing the link would not remove it.
           const file = path.join(copies, entry.name),
-            real = first(file);
+            real = first("copy", file);
           if (real !== undefined) found.push({ file: entry.isSymbolicLink() ? real : file });
         }
     }

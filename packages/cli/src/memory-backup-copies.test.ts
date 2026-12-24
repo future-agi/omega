@@ -313,6 +313,62 @@ describe("looking at the copies", () => {
     expect(file?.reason).toMatch(/^cannot be read/u);
   });
 
+  it("looks at a folder in each of its uses: as a home, as the backups and as a folder of copies", async () => {
+    const base = path.join(home, ".omega"),
+      work = path.join(base, "profiles", "work"),
+      folder = process.platform === "win32" ? "junction" : "dir";
+    const put = async (...at: string[]) => {
+      await mkdir(path.join(...at), { recursive: true });
+      const file = path.join(...at, "01-memory.json");
+      await writeFile(file, JSON.stringify({ records: [{ id: "a", content: TEXT }] }));
+      return file;
+    };
+    const own = await put(work, "backups", "upgrade-own");
+    const beside = await put(work, "upgrade-beside");
+    await symlink(work, path.join(base, "backups"), folder);
+    await symlink(work, path.join(work, "backups", "upgrade-home"), folder);
+    const inside = await put(work);
+    const real = await Promise.all([own, beside, inside].map((file) => realpath(file)));
+    const { files } = backupCopiesLeft([{ id: "a", content: TEXT }]);
+    const named = await Promise.all(files.map(({ file }) => realpath(file as string)));
+    expect(named.sort()).toEqual(real.sort());
+  });
+
+  it.each([
+    ["the backups lead to the home itself", ["."], [["backups", "."]], ["upgrade-v1-x"]],
+    [
+      "a profile and the backups of another lead to one folder",
+      ["disk", "profiles/b"],
+      [
+        ["profiles/a", "disk"],
+        ["profiles/b/backups", "disk"],
+      ],
+      ["disk", "upgrade-v1-x"],
+    ],
+    [
+      "a profile leads to the backups of another",
+      ["profiles/work/backups"],
+      [["profiles/a", "profiles/work/backups"]],
+      ["profiles", "work", "backups", "upgrade-v1-x"],
+    ],
+  ])("finds the copy when %s", async (_name, folders, links, at) => {
+    const base = path.join(home, ".omega");
+    for (const folder of folders) await mkdir(path.join(base, folder), { recursive: true });
+    for (const [link, to] of links)
+      await symlink(
+        path.join(base, to as string),
+        path.join(base, link as string),
+        process.platform === "win32" ? "junction" : "dir",
+      );
+    const file = path.join(base, ...at, "01-memory.json");
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, JSON.stringify({ records: [{ id: "a", content: TEXT }] }));
+    const { files } = backupCopiesLeft([{ id: "a", content: TEXT }]);
+    expect(await Promise.all(files.map((left) => realpath(left.file as string)))).toEqual([
+      await realpath(file),
+    ]);
+  });
+
   it("leaves out settings that hold no records, whole or damaged, and says of a closed linked folder that it was not looked at", async () => {
     await copy("02-connect.json", JSON.stringify({ apiKey: TEXT }));
     await copy("03-config.json", `{"note":${JSON.stringify(TEXT)}`);
