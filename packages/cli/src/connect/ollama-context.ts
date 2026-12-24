@@ -54,7 +54,7 @@ export function withOllamaContextWindow(
 ): ModelProvider {
   const settings: OllamaContextOptions = Object.assign(Object.create(null), options);
   const { model, baseUrl, apiKey, ...rest } = settings;
-  const root = baseUrl.replace(/\/+$/, "").replace(/\/v1$/, "");
+  const root = withoutTrailingSlashes(baseUrl).replace(/\/v1$/, "");
   if (/^https:\/\/(?:[^/]+\.)?ollama\.com(?:[:/]|$)/iu.test(root)) return provider;
   const key = apiKey === undefined || apiKey === "local" || apiKey === "" ? {} : { apiKey };
   const { firstByteMs } = resolveModelStreamStallLimits(rest, { local: true });
@@ -277,4 +277,16 @@ function record(value: unknown): Record<string, unknown> | undefined {
 
 function tokens(value: unknown): number | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : undefined;
+}
+
+// Declared last so the lines above keep their numbers (docs cite them).
+
+/**
+ * `url` without the slashes at its end, as `url.replace(/\/+$/, "")` gives it, in time linear in its length: that
+ * pattern backtracks on a long run of slashes inside the URL.
+ */
+function withoutTrailingSlashes(url: string): string {
+  let end = url.length;
+  while (end > 0 && url[end - 1] === "/") end -= 1;
+  return url.slice(0, end);
 }
