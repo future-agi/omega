@@ -233,7 +233,7 @@ import {
   checkpointInterruptedTurn,
   transcriptWithUserRow
 } from "./chat/turn-checkpoint.js";
-import { formatChatConfigDiagnostics, loadChatConfig, loadChatConfigWithDiagnostics } from "./chat/config.js";
+import { formatChatConfigDiagnostics, loadChatConfig, loadChatConfigWithDiagnostics, warningsForChatOutput } from "./chat/config.js";
 import { withConfiguredChatStateDirectory } from "./chat/state-directory.js";
 import {
   createChatSlashComposition,
@@ -842,7 +842,7 @@ async function runChatCommand(
   startupActivity.stop();
   // Same backfill as the TUI entry: an existing `.omega/` gets its self-ignoring `.gitignore` first.
   ensureWorkspaceOmegaDirGitignore(workspaceRoot);
-  writeOut(io, formatChatConfigDiagnostics(configDiagnostics, { json }));
+  writeOut(io, formatChatConfigDiagnostics(warningsForChatOutput(configDiagnostics, json || io.oneShot === true || !isInteractiveChatIo(io) ? io.stderr ?? process.stderr : undefined), { json }));
   const isTty = isInteractiveChatIo(io);
   let signalTurnController: AbortController | undefined;
   const slashSignals = new AsyncScope<AbortSignal>();

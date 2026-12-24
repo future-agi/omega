@@ -6716,7 +6716,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // MCP servers have their own time budget, so the time spent on them never counts against the startup deadline.
       let connectingMcpServers: readonly ChatMcpConnectingServer[] = []; const startupMcpClients: McpClient[] = [];
       const loadStartupMcpTools: typeof loadChatMcpTools = async (servers, io, bridgeOptions) => {
-        if (stopped || startupTimedOut) return { tools: [], notes: [], diagnostics: [] }; clearStartupTimeout(); disposeToolRuntime = () => closeMcpClients(startupMcpClients); // until the runtime that owns them exists
+        if (stopped || startupTimedOut) return { tools: [], notes: [], diagnostics: [] }; clearStartupTimeout(); if (options.headless !== true) sayMapServersOnce(servers, io.env ?? process.env, h); disposeToolRuntime = () => closeMcpClients(startupMcpClients); // until the runtime that owns them exists
         try {
           // Headless runs have nobody to tell that a server joined late: they wait for every server's own budget.
           const waitMs = options.mcpStartupWaitMs ?? (options.headless === true ? undefined : TUI_MCP_STARTUP_WAIT_MS);
@@ -17166,3 +17166,4 @@ function schedulesUnreadableText(error: unknown): string {
   return `⏰ ${reason.charAt(0).toUpperCase()}${reason.slice(1)}. None of the saved ones runs until Omega can read the file; it keeps trying.`;
 }
 import { type AskedModel, askedModel } from "../refused-model-advice.js"; // last, so no line above moves
+import { sayMapServersOnce } from "./map-servers-notice.js";

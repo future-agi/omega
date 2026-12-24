@@ -8,7 +8,7 @@ import { defaultOpenBrowser } from "./auth-command.js";
 import { forgetEarlierMcpServer, holdBackMcpServerChanges, recordEarlierMcpServers } from "./chat/mcp-earlier-servers.js";
 import { acceptMcpSurface, repinMcpSurfaceAfterApproval } from "./chat/mcp-surface.js";
 import { mergePluginMcpServers } from "./chat/plugin-mcp-servers.js";
-import { readChatConfigFileForWrite, UnreadableConfigError } from "./chat/config.js";
+import { leftOutMcpServers, readChatConfigFileForWrite, UnreadableConfigError } from "./chat/config.js";
 import { processAncestry, type ProcessEntry } from "./chat/tool-call-ancestry.js";
 import { applyMcpToolToggle, buildMcpToolChecklist, type McpToolSelectionConfig } from "./chat/mcp-tool-selection.js";
 import { ownField, regExpReplace } from "./own-fields.js";
@@ -99,7 +99,7 @@ export class McpSettingsUnreadableError extends Error {
 
 export async function mcpCommand(args: readonly string[], io: McpCommandIo = {}): Promise<number> {
   try {
-    return await runMcpCommand(args, io);
+    return noted(await runMcpCommand(args, io), args, io);
   } catch (error) {
     // Printed here, not thrown on: the message names the file.
     if (error instanceof UnreadableConfigError) {
@@ -117,7 +117,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
   const sub = args[0];
   const rest = sub === "add" || sub === "add-json" ? longAddFlags(args.slice(1)) : args.slice(1);
   const scope: Scope = valueAfter(rest, "--scope") === "project" ? "project" : "user";
-  const file = scopeFile(scope, io);
+  const file = scopeFile(scope, io); const unread = unreadServerRefusal(sub, rest, file); if (unread !== undefined) { out(unread); return 1; }
 
   if (sub === undefined || sub === "list" || sub === "ls") {
     // W1-09 — fail closed on unknown flags (QA #6 class) instead of silently ignoring them.
@@ -443,7 +443,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
     }
     const json = rest.includes("--json");
     const name = positionals(rest)[0];
-    const diskEntry = readServers(file).find((s) => s.name === name);
+    const diskEntry = (writtenServers(file) ?? []).flatMap((s) => serverAsWritten(s) ?? []).find((s) => s.name === name);
     const pluginEntry = diskEntry === undefined && scope === "user"
       ? mergePluginMcpServers(readServers(file), { env: io.env ?? process.env, displayOnly: true }).plugins.servers.find((s) => s.name === name)
       : undefined;
@@ -876,7 +876,7 @@ export function removeMcpServers(drop: (entry: McpServerEntry) => boolean, scope
 
 /** Names of the MCP servers configured in the given scope. */
 export function configuredServerNames(scope: Scope, io: McpCommandIo = {}): readonly string[] {
-  return readServers(scopeFile(scope, io)).map((s) => s.name);
+  return (writtenServers(scopeFile(scope, io)) ?? []).flatMap((s) => s.name ?? []); // with those not understood: their names are taken too
 }
 
 /** The full configured server entries from disk (not just names) — used by in-session hot-reconnect (MCP.4). */
@@ -1049,15 +1049,7 @@ function readRawToChange(file: string): Record<string, unknown> {
 
 /** Read the configured servers the way `pickChatConfig` does: `chat.mcpServers` if a chat object exists, else top-level. */
 export function readServers(file: string): McpServerEntry[] {
-  const raw = readRaw(file);
-  const host = raw.chat !== undefined && typeof raw.chat === "object" ? (raw.chat as Record<string, unknown>) : raw;
-  const list = host.mcpServers;
-  if (!Array.isArray(list)) return [];
-  return list.filter((e): e is McpServerEntry => {
-    if (e === null || typeof e !== "object") return false;
-    const entry = e as McpServerEntry;
-    return typeof entry.name === "string" && (typeof entry.command === "string" || typeof entry.url === "string");
-  });
+  return (writtenServers(file) ?? []).flatMap(({ server }) => server ?? []);
 }
 
 /** Adding a server by hand approves what it offers now, so its next start pins that. Project-scope servers never start. */
@@ -1068,15 +1060,14 @@ function repinAdded(name: string, scope: Scope, io: McpCommandIo): void {
 }
 
 function writeServers(file: string, servers: McpServerEntry[], io: McpCommandIo): void {
-  if (file === scopeFile("user", io)) recordEarlierMcpServers(io.env ?? process.env);
   const raw = readRawToChange(file);
-  // Preserve whichever shape the file already uses (nested `chat` object or flat), so we don't
-  // strand the value where pickChatConfig won't read it.
-  if (raw.chat !== undefined && typeof raw.chat === "object") {
-    (raw.chat as Record<string, unknown>).mcpServers = servers;
-  } else {
-    raw.mcpServers = servers;
-  }
+  // Preserve whichever shape the file already uses (nested `chat` object or flat; a list or a map of servers), so we
+  // don't strand the value where pickChatConfig won't read it, and keep the entries nobody asked to change.
+  const host = mcpServersHost(raw);
+  const next = Array.isArray(host) ? { refusal: '"chat" is a list' } : withMcpServers(host.mcpServers, servers);
+  if ("refusal" in next) throw new UnreadableConfigError(`nothing was written to ${file}: ${next.refusal}. Correct that file, then run this again.`);
+  host.mcpServers = next.value;
+  if (file === scopeFile("user", io)) recordEarlierMcpServers(io.env ?? process.env);
   mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   writeFileSync(file, JSON.stringify(raw, null, 2) + "\n", { mode: 0o600 });
 }
@@ -1619,4 +1610,38 @@ export function remoteTransport(url: string, transport: string | undefined): { t
 function signInTail(entry: McpServerEntry): string {
   const known = entry.authTokenEnv !== undefined || entry.headers !== undefined || entry.oauth !== undefined;
   return known ? "" : `If the server asks you to sign in: omega mcp login ${entry.name}\n`;
+}
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { mcpServersHost, serverAsWritten, withMcpServers, writtenMcpServerNotes, writtenMcpServers, type WrittenMcpServer } from "./mcp-written-servers.js";
+
+function writtenServers(file: string): readonly WrittenMcpServer[] | undefined {
+  return writtenMcpServers(mcpServersHost(readRaw(file)).mcpServers);
+}
+
+const NAMES_ONE_SERVER = new Set(["get", "edit", "update", "enable", "disable", "tools", "test", "login", "logout", "remove", "rm"]);
+
+/** What to say about a named server that is in the file and not understood. A script that asked for JSON gets its usual answer and the note. */
+function unreadServerRefusal(sub: string | undefined, rest: readonly string[], file: string): string | undefined {
+  if (sub === undefined || !NAMES_ONE_SERVER.has(sub) || rest.includes("--json")) return undefined;
+  const name = positionals(rest)[0]?.toLowerCase();
+  const named = (writtenServers(file) ?? []).filter((entry) => entry.name?.toLowerCase() === name);
+  if (name === undefined || named.length === 0 || named.some((entry) => entry.server !== undefined)) return undefined;
+  return `${maskEchoedSpan(named[0]!.label)} in ${file} is not understood: ${named[0]!.problem}. Correct it there, then run this again.\n`;
+}
+
+/** Name, on stderr, what the settings file holds that Omega does not read. */
+function noted(code: number, args: readonly string[], io: McpCommandIo): number {
+  const flags = args[0] === "add" ? splitPassthrough(args).pre : args;
+  const file = scopeFile(valueAfter(flags, "--scope") === "project" ? "project" : "user", io);
+  const write = io.stderr ?? ((text: string) => process.stderr.write(text));
+  if (code !== 2 && !["help", "--help", "-h", "trust"].includes(args[0] ?? "list")) {
+    for (const note of writtenMcpServerNotes(mcpServersHost(readRaw(file)).mcpServers, file, maskEchoedSpan)) write(`${note}\n`);
+    for (const { message } of leftOutMcpServers(readRaw(file))) write(`note: ${message.replace("~/.omega/config.json", () => file)}\n`);
+  }
+  return code;
+}
+
+export interface McpCommandIo {
+  readonly stderr?: (text: string) => void;
 }

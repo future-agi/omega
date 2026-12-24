@@ -56,6 +56,8 @@ export interface ChatMcpServerConfig {
   readonly enabledTools?: readonly string[];
   /** Plugin identifier when this MCP server was contributed by an installed `omega plugins` package. */
   readonly pluginId?: string;
+  /** Written in the map form, which 1.9.0 did not read; set by the loader, never read from a config file or saved. */
+  readonly fromMap?: true;
   /** 1.9.0 or earlier approved the plugin, so a tool that the server changes stays in use; never read from user config. */
   readonly approvedEarlier?: true;
   /** In-memory launch policy for an installed plugin's stdio server; never read from user config. */
@@ -284,7 +286,7 @@ export interface ChatConfig {
   };
 }
 
-export type ChatConfigDiagnosticCode = "invalid-json" | "invalid-shape" | "safety-floor" | "trust-withheld" | "offline-backend";
+export type ChatConfigDiagnosticCode = "invalid-json" | "invalid-shape" | "safety-floor" | "trust-withheld" | "offline-backend" | "server-left-out";
 
 /**
  * The project config's `setup` fields, every one of which applies only in a trusted directory
@@ -648,19 +650,19 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
   if (sandbox !== undefined) {
     out.sandbox = sandbox;
   }
-  if (Array.isArray(chat.mcpServers)) {
+  if (chat.mcpServers !== undefined) {
     const servers: ChatMcpServerConfig[] = [];
-    for (const entry of chat.mcpServers) {
+    for (const entry of mcpServerEntries(chat.mcpServers)) {
       if (entry !== null && typeof entry === "object") {
         const e = entry as Record<string, unknown>;
-        // Refuse the entry rather than silently changing an invalid auth scheme to Bearer.
-        if (!isValidMcpQueryAuth(e) || !isValidMcpNonSecretHeaders(e)) continue;
-        if (e.authHeader !== undefined && (!(Object.hasOwn(e, "url") && typeof e.url === "string") || !isValidMcpAuthHeader(e.authHeader))) continue;
-        if (e.authPrefix !== undefined && (!(Object.hasOwn(e, "url") && typeof e.url === "string") || !isValidMcpAuthPrefix(e.authPrefix))) continue;
-        if (!isValidMcpRemoteTransport(e)) continue;
+        // Refuse the entry rather than silently changing an invalid auth scheme to Bearer. The chat says which one it
+        // left out, and why (`leftOutMcpServers`): the name of the server and of the setting, never what is in it.
+        // `omega mcp` says the same of the user's file. A project's servers never start, so nothing is said of those.
+        const fault = mcpEntryFault(e);
+        if (fault !== undefined) continue;
         if (typeof e.name === "string" && (typeof e.command === "string" || typeof e.url === "string")) {
           servers.push({
-            name: e.name,
+            name: e.name, ...(Array.isArray(chat.mcpServers) ? {} : { fromMap: true }),
             ...(typeof e.command === "string" ? { command: e.command } : {}),
             ...(Array.isArray(e.args) ? { args: e.args.filter((a): a is string => typeof a === "string") } : {}),
             ...(typeof e.cwd === "string" ? { cwd: e.cwd } : {}),
@@ -1104,7 +1106,7 @@ export function readChatConfigScopes(
     config: merged.config,
     diagnostics: [
       ...userRead.diagnostics, ...configNameDiagnostics(userRead.raw, "user", userFile),
-      ...userModel,
+      ...userModel, ...leftOutMcpServers(userRead.raw),
       ...projectRead.diagnostics, ...configNameDiagnostics(projectRead.raw, "project", projectFile),
       ...projectMemory.diagnostics,
       ...projectModel,
@@ -1284,7 +1286,7 @@ export function mergeChatConfigs(user: ChatConfig, project: ChatConfig): ChatCon
   // servers are trusted; project-declared servers are dropped with a loud warning (copy one to user scope to opt in).
   if (project.mcpServers !== undefined && project.mcpServers.length > 0) {
     diagnostics.push({
-      code: "safety-floor",
+      code: project.mcpServers[0]?.fromMap === true ? "server-left-out" : "safety-floor", // nothing was said of a map in 1.9.0: not in a script's output
       source: "project",
       path: "mcpServers",
       message: `Project chat config declared ${project.mcpServers.length} MCP server(s); ignored for safety (project-scope MCP servers are never auto-spawned). Add them to ~/.omega/config.json to trust them.`
@@ -2215,3 +2217,44 @@ export function chatConfigHome(storeDir: string, env: NodeJS.ProcessEnv): string
 import { savedProfileHomeDir } from "../connect/store.js";
 import { usesOwnAddress } from "../connect/own-address.js";
 import { vendorForBackend } from "../connect/vendor-metadata.js";
+// Imported last (hoisted) so the lines above keep their numbers.
+import { maskEchoedSpan } from "../environment-variable-name.js";
+import { mcpServerEntries, mcpServersHost } from "../mcp-written-servers.js";
+
+/** The first setting of an MCP server entry that keeps Omega from starting it, or undefined. */
+function mcpEntryFault(e: Record<string, unknown>): string | undefined {
+  const hasUrl = Object.hasOwn(e, "url") && typeof e.url === "string";
+  if (!isValidMcpQueryAuth(e)) return "authQueryParam";
+  if (!isValidMcpNonSecretHeaders(e)) return "nonSecretHeaders";
+  if (e.authHeader !== undefined && (!hasUrl || !isValidMcpAuthHeader(e.authHeader))) return "authHeader";
+  if (e.authPrefix !== undefined && (!hasUrl || !isValidMcpAuthPrefix(e.authPrefix))) return "authPrefix";
+  return isValidMcpRemoteTransport(e) ? undefined : "transport";
+}
+
+/** One line for each server of a settings file that is not started because of a setting that is not valid. */
+export function leftOutMcpServers(settings: Record<string, unknown> | undefined): readonly ChatConfigDiagnostic[] {
+  if (settings === undefined) return [];
+  return mcpServerEntries(mcpServersHost(settings).mcpServers).flatMap((entry): ChatConfigDiagnostic[] => {
+    if (entry === null || typeof entry !== "object" || Array.isArray(entry)) return [];
+    const e = entry as Record<string, unknown>;
+    const fault = typeof e.name === "string" && e.enabled !== false ? mcpEntryFault(e) : undefined;
+    if (fault === undefined) return [];
+    const server = maskEchoedSpan(JSON.stringify(e.name));
+    return [{
+      code: "server-left-out",
+      source: "user",
+      path: `mcpServers.${fault}`,
+      message: `MCP server ${server} in ~/.omega/config.json is not started: its "${fault}" setting is not valid or does not fit the server. Correct it with omega mcp edit, or in the file.`
+    }];
+  });
+}
+
+/** Tell a script on stderr which servers were left out, and return the warnings its own output has. */
+export function warningsForChatOutput(
+  diagnostics: readonly ChatConfigDiagnostic[],
+  script: { readonly write: (text: string) => void } | undefined
+): readonly ChatConfigDiagnostic[] {
+  if (script === undefined) return diagnostics;
+  for (const { code, message } of diagnostics) if (code === "server-left-out") script.write(`omega chat: ${message}\n`);
+  return diagnostics.filter(({ code }) => code !== "server-left-out");
+}

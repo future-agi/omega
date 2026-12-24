@@ -466,6 +466,8 @@ Removed MCP server 'notes' (user scope).
 
 `add` also takes `--url`, `--auth-token-env` and `--header` for HTTP, `--env KEY=VALUE` for stdio, and `--trusted`. `list`, `get` and `test` take `--json`. `get` and `list --json` print arguments and addresses unmasked: keep secrets under `env`.
 
+`mcpServers` in that file is a list of entries with a `name`. A map from each name to its settings, as Claude Code, Cursor and Gemini CLI write it, is read too, and `omega mcp` keeps the form it finds.
+
 <details><summary>Source</summary>
 
 `omega mcp` reads and writes the config files `omega chat` loads, and project-scope servers do not start on their own (`packages/cli/src/mcp-command.ts:27-38`, `packages/cli/src/mcp-command.ts:803-811`). The `add` flags are read at `packages/cli/src/mcp-command.ts:196-284`, and `list` and `get` leave secret values out (`packages/cli/src/mcp-command.ts:126-156`, `packages/cli/src/mcp-command.ts:473-478`).

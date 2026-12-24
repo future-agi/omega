@@ -140,7 +140,7 @@ export interface CreateChatToolRuntimeOptions {
   readonly workspaceRoot: string;
   /** Session-only plugin roots from --plugin-dir; never merged into the persistent registry. */
   readonly pluginDirectories?: readonly string[];
-  readonly io: Pick<ChatCommandIo, "env" | "fetch" | "mcpClientFactory" | "stdout" | "stderr" | "isTty" | "confirm" | "profile">;
+  readonly io: Pick<ChatCommandIo, "env" | "fetch" | "mcpClientFactory" | "stdout" | "stderr" | "isTty" | "confirm" | "profile" | "oneShot">;
   readonly json: boolean;
   readonly isTty: boolean;
   /** Opt in to rejecting non-essential cookies when web_fetch falls back to the browser. */
@@ -1452,6 +1452,10 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     if (linesOnTerminal && starting) startLines.push(note);
     else (options.io.stderr ?? process.stderr).write(`${note}\n`);
   };
+  const sayMissingMapServer = (note: string): void => {
+    const line = note.trim().split("\n", 1)[0]!.replace(/^[⚠·] /u, "").replace(/ · (?:install it, then )?restart chat to .*$/u, "");
+    (options.io.stderr ?? process.stderr).write(`omega chat: ${maskForDisplay(withProjectProfile(line, options.io.profile))}\n`);
+  };
   const mcp: ChatMcpBridgeResult = await loadMcpTools(
     pluginServers?.servers ?? [],
     options.io,
@@ -1461,6 +1465,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       onLateTools: onLateMcpTools,
       // On a terminal the note about the server already says what is held back at the start.
       onSurfaceLine: (line, state) => { if (!(linesOnTerminal && starting && state === "held back")) say(line); },
+      ...(linesOnTerminal && options.io.oneShot !== true ? {} : { onMapServerMissing: sayMissingMapServer }),
       ...(options.elicitation !== undefined ? { elicitation: options.elicitation } : {}),
       ...(options.askPluginUnconfined !== undefined ? { askPluginUnconfined: options.askPluginUnconfined } : {}),
       ...(options.config.mcpDeferLoading !== undefined ? { deferLoading: options.config.mcpDeferLoading } : {}),
