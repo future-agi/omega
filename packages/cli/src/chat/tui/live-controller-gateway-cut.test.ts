@@ -1,7 +1,7 @@
 /**
- * An answer of the Future AGI gateway that was cut or went silent in the full screen. When a part of it had come, it is
- * asked for once: the gateway may already have charged for the part. When nothing of it had come, it is asked for once
- * more. Requests are counted where they would leave the machine. The process is hardened as `omega` hardens itself,
+ * An answer of the Future AGI gateway that was cut or went silent in the full screen. When it was cut after a part of it
+ * had come, it is asked for once: the gateway may already have charged for the part. When it was cut before, or went
+ * silent, it is asked for once more. Requests are counted where they would leave the machine. The process is hardened as `omega` hardens itself,
  * because the runtime's own retry read errors differently there.
  */
 import { execFileSync } from "node:child_process";
@@ -324,27 +324,33 @@ describe("full screen, an answer that goes silent", { timeout: 90_000 }, () => {
         expect({ requests, hosts }).toEqual({ requests: 2, hosts: [GATEWAY_HOST] });
         expect(out).toContain(WHOLE);
       });
-      it(`${name}, silent after text, ${said}: asked for once`, async () => {
+      it(`${name}, silent after text, ${said}: asked once more`, async () => {
         const { requests, hosts, out } = await ask(
           route,
           ["silent after text", "whole"],
           dispatched,
         );
-        expect({ requests, hosts }).toEqual({ requests: 1, hosts: [GATEWAY_HOST] });
-        expect(out).toContain("the model stream stalled before finishing");
-        expect(out).toContain("stream retries: 0");
-        expect(out).not.toContain(WHOLE);
-        expect(out).toContain(PART);
+        expect({ requests, hosts }).toEqual({ requests: 2, hosts: [GATEWAY_HOST] });
+        expect(out).toContain(WHOLE);
+        expect(out).not.toContain(PART);
       });
     }
 
+    it(`${name}, silent after text twice: the part stays and the message says so`, async () => {
+      const { requests, out } = await ask(route, ["silent after text", "silent after text"]);
+      expect(requests).toBe(2);
+      expect(out).toContain("the model stream stalled before finishing");
+      expect(out).toContain(PART);
+    });
+
     it.each([
-      [["silent while thinking", "whole"], 1],
-      [["silent in a tool call", "whole"], 1],
+      [["silent while thinking", "whole"], 2],
+      [["silent in a tool call", "whole"], 2],
+      [["silent after text", "cut after text", "whole"], 2],
       [["silent after start", "silent after start", "whole"], 2],
       [["silent after start", "silent after text", "whole"], 2],
       [[503, "silent after start", "whole"], 3],
-      [[503, "silent after text", "whole"], 2],
+      [[503, "silent after text", "whole"], 3],
     ] as const)(`${name}, %j: %i requests`, async (replies, count) => {
       const { requests } = await ask(route, replies);
       expect(requests).toBe(count);
@@ -355,8 +361,10 @@ describe("full screen, an answer that goes silent", { timeout: 90_000 }, () => {
       ["--max-retries 1", { args: ["--max-retries", "1"] }, 2],
       ["OMEGA_MODEL_RETRY=off", { env: { OMEGA_MODEL_RETRY: "off" } }, 1],
     ] as const)(`${name} with %s`, async (_name, given, count) => {
-      const { requests } = await ask(route, ["silent after start", 503, "whole"], undefined, given);
-      expect(requests).toBe(count);
+      for (const silent of ["silent after start", "silent after text"] as const) {
+        const { requests } = await ask(route, [silent, 503, "whole"], undefined, given);
+        expect([silent, requests]).toEqual([silent, count]);
+      }
     });
 
     // A number never gives fewer tries than none, as long as it allows them.
@@ -401,13 +409,16 @@ describe("full screen, an answer that goes silent", { timeout: 90_000 }, () => {
 });
 
 describe("full screen, signed in to the gateway", { timeout: 90_000 }, () => {
-  for (const reply of ["cut after text", "silent after text"] as const)
+  for (const [reply, count] of [
+    ["cut after text", 1],
+    ["silent after text", 2],
+  ] as const)
     it.each([
       ["and nothing else", SIGNED_IN],
       ["with a server of your own set", SIGNED_IN_WITH_OWN_SERVER],
-    ] as const)(`%s, ${reply}: asked for once`, async (_name, route) => {
+    ] as const)(`%s, ${reply}: ${count} requests`, async (_name, route) => {
       const { requests, hosts } = await ask(route, [reply, "whole"]);
-      expect({ requests, hosts }).toEqual({ requests: 1, hosts: [GATEWAY_HOST] });
+      expect({ requests, hosts }).toEqual({ requests: count, hosts: [GATEWAY_HOST] });
     });
 });
 

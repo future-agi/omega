@@ -1,7 +1,7 @@
 /**
  * Whether a frame of a model stream brings a part of the answer: text, a thought or a tool call. The Future AGI gateway
- * may already have charged for a part, so an answer that breaks off after one is asked for once. A stream that only
- * said it had begun brought nothing. What is not known to be empty counts as a part.
+ * may already have charged for a part, so an answer that is cut after one is asked for once. A stream that only said it
+ * had begun brought nothing. What is not known to be empty counts as a part.
  */
 
 /** The frames that come before the model says, thinks or calls anything, in the Responses and the Anthropic API. */
@@ -65,27 +65,24 @@ export function isPartOfAnswer(raw: unknown): boolean {
   return !(opens || isRoleOnly(raw) || isEmptyBegin(raw));
 }
 
-/** Reads the bytes of a model stream as they come and says whether a part of the answer was among them. */
-export function createAnswerPartReader(): { read(chunk: Uint8Array): void; hasPart(): boolean } {
-  const decoder = new TextDecoder();
-  let line = "";
-  let part = false;
-  const judge = (whole: string): void => {
-    if (whole === "" || /^(?::|event:|id:|retry:)/u.test(whole)) return;
-    try {
-      part = !whole.startsWith("data:") || isPartOfAnswer(JSON.parse(whole.slice(5)));
-    } catch {
-      part = true;
-    }
-  };
-  return {
-    read(chunk) {
-      if (part) return;
-      const lines = (line + decoder.decode(chunk, { stream: true })).split(/\r?\n/u);
-      line = lines.pop() ?? "";
-      for (const whole of lines) if (!part) judge(whole);
-    },
-    // A line that is not whole yet may hold anything.
-    hasPart: () => part || !(line === "" || line.startsWith(":")),
-  };
+const lengthOf = (value: unknown): number => (typeof value === "string" ? value.length : 0);
+const lengthIn = (value: unknown, names: readonly string[]): number =>
+  names.reduce((sum, name) => sum + lengthOf(field(value, name)), 0);
+
+/** How many characters of text, thoughts and tool calls `raw` adds to the answer. */
+export function partLength(raw: unknown): number {
+  const delta = field(raw, "delta");
+  let length = lengthOf(delta) + lengthIn(delta, ["text", "thinking", "partial_json"]);
+  length +=
+    lengthIn(field(raw, "item"), ["name"]) + lengthIn(field(raw, "content_block"), ["name"]);
+  const choices = field(raw, "choices");
+  for (const choice of Array.isArray(choices) ? choices : []) {
+    const given = field(choice, "delta");
+    const thought = lengthIn(given, ["reasoning_content"]) || lengthIn(given, ["reasoning"]);
+    length += lengthIn(given, ["content"]) + thought;
+    const calls = field(given, "tool_calls");
+    for (const call of Array.isArray(calls) ? calls : [])
+      length += lengthIn(field(call, "function"), ["name", "arguments"]);
+  }
+  return length;
 }

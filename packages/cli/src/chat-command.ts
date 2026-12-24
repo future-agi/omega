@@ -1014,7 +1014,7 @@ async function runChatCommand(
   let countUnownedCall: ((call: ModelCallRecord) => void) | undefined; let spendGate: ChatSpendGate | undefined; // set with a budget
   const modelCalls = createModelCallMeter({
     getContext: () => ({ providerId: activeProviderId, model, route: activeProvider.route }),
-    admitCall: (request, pricing) => spendGate?.admitCall(request, pricing), beforeCall: (pricing) => hardBudget?.beforeCall(pricing),
+    admitCall: (...asked) => spendGate?.admitCall(...asked), beforeCall: (pricing) => hardBudget?.beforeCall(pricing),
     onCall: (call, pricing) => { hardBudget?.recordCall(call, pricing); spendGate?.recordCall(call, pricing); },
     onUnowned: (call) => countUnownedCall?.(call), onLeaf: sendOnceAfterText,
   });

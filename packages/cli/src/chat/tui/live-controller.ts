@@ -6125,7 +6125,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // same records; a call sent outside every turn and side task still reaches the session.
   const meterCallsOn = (getContext: ModelCallMeterOptions["getContext"]) => createModelCallMeter({
     getContext,
-    admitCall: (request, pricing) => spendGate?.admitCall(request, pricing), beforeCall: (pricing) => tuiHardBudget?.beforeCall(pricing),
+    admitCall: (...asked) => spendGate?.admitCall(...asked), beforeCall: (pricing) => tuiHardBudget?.beforeCall(pricing),
     onCall: (call, pricing) => { tuiHardBudget?.recordCall(call, pricing); spendGate?.recordCall(call, pricing); },
     onUnowned: (call) => sessionSpendFn()?.add(call.usage, "side", modelCallChild(call.agentId, call)),
   });

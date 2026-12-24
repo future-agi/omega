@@ -11,6 +11,8 @@ export interface ModelCallRecord {
   readonly usage: ModelUsage;
   /** False when the attempt failed or was stopped after it reported usage. */
   readonly completed: boolean;
+  /** The provider reported no usage: `usage` is what the call probably used, the prompt and the part that came. */
+  readonly estimated?: true;
   /** The provider, model and route that served the call: what it is priced by. */
   readonly providerId: string;
   readonly model: string;
