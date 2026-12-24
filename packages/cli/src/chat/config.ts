@@ -2254,8 +2254,7 @@ export function warningsForChatOutput(
   return diagnostics.filter(({ code }) => code !== "server-left-out");
 }
 
-import type { ConnectVendor } from "../connect/store.js";
-import { otherMakerLine, payingCredential, savedPayer } from "./saved-payer.js";
+import { makerCanAnswer, otherMakerLine, savedPayer } from "./saved-payer.js";
 
 /** The other maker that `<maker>/<id>` names for a chat saved for a provider with models of its own only. */
 function otherMakerNamed(model: string | undefined, backend: string | undefined): string | undefined {
@@ -2270,11 +2269,11 @@ function otherMakerNamed(model: string | undefined, backend: string | undefined)
 /**
  * Whether a chat saved for `backend` goes to `maker`, whose key is then billed. An address in OPENAI_BASE_URL or
  * ANTHROPIC_BASE_URL (a proxy, a gateway) and the gateway's one key may serve any maker's models: such a chat stays. One on a
- * sign-in goes only when there is a key for the maker.
+ * sign-in goes only to a maker that needs no key, such as a server on this computer, or that there is a key for.
  */
 function savedPayerLeaves(backend: string, maker: string, env: NodeJS.ProcessEnv): boolean {
   const payer = savedPayer(chatProviderBackendId(backend), env);
-  return payer === "sign-in" ? payingCredential(maker, env) !== undefined : payer !== "gateway" && payer !== "address";
+  return payer === "sign-in" ? makerCanAnswer(maker, env) : payer !== "gateway" && payer !== "address";
 }
 
 /** The line for a chat saved for a ChatGPT sign-in whose `--model` names another maker: who pays now, or what is missing. */
@@ -2283,6 +2282,5 @@ export function savedSignInLine(args: readonly string[], config: ChatConfig, env
   if (maker === undefined) return undefined;
   const saved = chatProviderBackendId(config.backend!);
   if (!saved.startsWith("openai") || savedPayer(saved, env) !== "sign-in") return undefined;
-  const vendor = chatProviderCatalogEntryForBackend(maker)?.vendor as ConnectVendor | undefined;
-  return vendor === undefined ? undefined : otherMakerLine(vendor, model!.trim(), env);
+  return otherMakerLine(maker, model!.trim(), env);
 }

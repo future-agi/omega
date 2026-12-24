@@ -776,6 +776,20 @@ describe("augmentArgsWithConfig — a saved model belongs to its saved backend",
       expect(line(backend, env)?.startsWith("This chat stays on your ChatGPT sign-in")).toBe(leaves || undefined);
     });
 
+    it.each([
+      ["ollama/qwen3", "Ollama"],
+      ["lmstudio/qwen3", "LM Studio"],
+      ["claude-code/opus", undefined],
+      ["gateway/gpt-4o", undefined],
+      ["vertex/gemini-3.5-flash", undefined],
+    ])("a ChatGPT sign-in is left for %s, which needs no key from `omega login`", (model: string, name: string | undefined) => {
+      for (const backend of ["openai", "openai-chatgpt"]) {
+        stored(backend, "oauth");
+        expect(goes(backend, {}, model)).toBe(true);
+        expect(line(backend, {}, model)).toBe(name && `${name} answers, not your ChatGPT sign-in. To stay on the sign-in, start without --model or name an OpenAI model.`);
+      }
+    });
+
     it("says nothing where no sign-in is left", () => {
       expect(line("openai", { ...KEY, OPENAI_API_KEY: "fixture" })).toBeUndefined();
       expect(line("openrouter", KEY)).toBeUndefined();

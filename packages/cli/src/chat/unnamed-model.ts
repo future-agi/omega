@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import path from "node:path";
 import { resolveVertexCredentialsPath, type ModelProvider } from "@omega/core";
 import { getProviderCredential, normalizeProviderId } from "../auth/keyring.js";
@@ -21,6 +20,12 @@ import { readProviderKeyFile } from "../connect/key-file.js";
 import { providerCredential } from "../connect/provider-credential.js";
 import { resolveVertexServiceAccount } from "../connect/vertex-service-account.js";
 import { loadGatewayAuth } from "../gateway-auth-store.js";
+import {
+  CHAT_MODEL_MEMORY_FILE,
+  readChatModelMemory,
+  withoutRefusedEnvKeys,
+  type ChatModelMemory,
+} from "./chat-model-memory.js";
 import { savedProfileHomes, savedProviderStore } from "./key-stores.js";
 import { writeChatConfigFileAtomically } from "./config.js";
 import { profileConnectStore, profileHome } from "./profiles.js";
@@ -38,6 +43,8 @@ import {
 import { takeEnvKey } from "./taken-env-keys.js";
 import type { ChatCommandIo } from "./types.js";
 import { valueAfter } from "./utils.js";
+
+export { readChatModelMemory, withoutRefusedEnvKeys, type ChatModelMemory };
 
 /**
  * Which model a plain `omega chat` runs on when nothing names one: no `--backend`, no `--model` and no saved
@@ -182,13 +189,6 @@ export function refuseEnvKey(env: NodeJS.ProcessEnv, envVar: string): void {
   writeChatModelMemory(env, { ...memory, refusedEnvKeys: [...memory.refusedEnvKeys, envVar] });
 }
 
-/** The environment without the key variables the person said no to, for setup and for the model list a launch fetches. */
-export function withoutRefusedEnvKeys(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const refused = readChatModelMemory(env).refusedEnvKeys;
-  if (refused.length === 0) return env;
-  return Object.fromEntries(Object.entries(env).filter(([name]) => !refused.includes(name)));
-}
-
 /**
  * {@link storedChatChoice}, else the environment key the person said yes to in this home. The yes counts like a saved
  * provider, so for a script too. Without one, a key that is only in the environment is never used.
@@ -320,38 +320,6 @@ export function storedChatChoiceLine(choice: StoredChatChoice, model: string): s
     `${using}, ${choice.usedLast ? "the provider you used last" : "the first of your saved providers"}. ` +
     `To change it: /model in the chat, or start with --backend ${choice.other}.`
   );
-}
-
-/** What the last chats taught: the provider used last, and the key variables the person said yes to. Never a key. */
-export interface ChatModelMemory {
-  readonly lastVendor?: string;
-  readonly envKeys: readonly string[];
-  /** The key variables the person said no to: not asked about again, and not sent anywhere at a launch. */
-  readonly refusedEnvKeys: readonly string[];
-}
-
-const CHAT_MODEL_MEMORY_FILE = "chat-model-choice.json";
-
-/** Reads the memory. A missing or broken file reads as empty. */
-export function readChatModelMemory(env: NodeJS.ProcessEnv): ChatModelMemory {
-  try {
-    const raw = JSON.parse(
-      readFileSync(path.join(profileHome(env), CHAT_MODEL_MEMORY_FILE), "utf8"),
-    ) as Record<string, unknown>;
-    return {
-      ...(typeof raw["lastVendor"] === "string" ? { lastVendor: raw["lastVendor"] } : {}),
-      envKeys: names(raw["envKeys"]),
-      refusedEnvKeys: names(raw["refusedEnvKeys"]),
-    };
-  } catch {
-    return { envKeys: [], refusedEnvKeys: [] };
-  }
-}
-
-function names(value: unknown): readonly string[] {
-  return Array.isArray(value)
-    ? value.filter((name): name is string => typeof name === "string")
-    : [];
 }
 
 function writeChatModelMemory(env: NodeJS.ProcessEnv, memory: ChatModelMemory): boolean {

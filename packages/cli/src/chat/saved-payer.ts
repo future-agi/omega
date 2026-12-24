@@ -1,6 +1,6 @@
-import type { ConnectVendor } from "../connect/store.js";
 import { inspectFastAuthStatus, type FastAuthVendorStatus } from "../startup-fast-path.js";
-import { chatVendorName, withoutRefusedEnvKeys } from "./unnamed-model.js";
+import { withoutRefusedEnvKeys } from "./chat-model-memory.js";
+import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 
 /**
  * What pays for the chats saved for `vendor`: an address of the person's own in OPENAI_BASE_URL or ANTHROPIC_BASE_URL, a key of
@@ -37,24 +37,40 @@ export function payingCredential(
   );
 }
 
+/** Whether `maker` takes no key from `omega login`: a server on this computer, the `claude` program, a gateway, Vertex AI. */
+function needsNoKey(maker: string): boolean {
+  const entry = chatProviderCatalogEntryForBackend(maker);
+  return entry !== undefined && (entry.keyless === true || entry.credential !== "omega-connect");
+}
+
+/** Whether a chat on a sign-in goes to the `maker` that `--model` names: it needs no key, or there is one for it. */
+export function makerCanAnswer(maker: string, env: NodeJS.ProcessEnv): boolean {
+  return needsNoKey(maker) || payingCredential(maker, env) !== undefined;
+}
+
 /**
  * What a chat saved for a ChatGPT sign-in says when `--model` names another maker's model: whose key pays for it now and how
- * to stay, or, without a key of that maker, that it stays and how to add one.
+ * to stay, or, without a key of that maker, that it stays and how to add one. Nothing for a provider that starts another way
+ * (`--backend vertex`): that start says itself what it needs.
  */
 export function otherMakerLine(
-  vendor: ConnectVendor,
+  maker: string,
   model: string,
   env: NodeJS.ProcessEnv,
-): string {
-  const name = chatVendorName(vendor);
-  const paying = payingCredential(vendor, env);
+): string | undefined {
+  const entry = chatProviderCatalogEntryForBackend(maker);
+  const name = (entry?.label ?? maker).replace(/ \(.*\)$/u, "");
+  const stay = "To stay on the sign-in, start without --model or name an OpenAI model.";
+  if (needsNoKey(maker) && entry?.keyless !== true) return undefined;
+  if (entry?.keyless === true) return `${name} answers, not your ChatGPT sign-in. ${stay}`;
+  const paying = payingCredential(maker, env);
   if (paying === undefined)
-    return `This chat stays on your ChatGPT sign-in, which has no ${model}: there is no key for ${name} here. Add one with \`omega login ${vendor} --api-key\`.`;
+    return `This chat stays on your ChatGPT sign-in, which has no ${model}: there is no key for ${name} here. Add one with \`omega login ${maker} --api-key\`.`;
   const credential =
     paying.envVar !== undefined
       ? `the key in ${paying.envVar}`
       : paying.authMode === "oauth"
         ? "your saved sign-in"
         : "your saved key";
-  return `${name} answers and is paid with ${credential}, not with your ChatGPT sign-in. To stay on the sign-in, start without --model or name an OpenAI model.`;
+  return `${name} answers and is paid with ${credential}, not with your ChatGPT sign-in. ${stay}`;
 }
