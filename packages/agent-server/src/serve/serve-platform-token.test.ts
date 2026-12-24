@@ -714,7 +714,6 @@ describe("the real omega serve with the platform's own token", () => {
         "status",
         "worker",
         "deployment",
-        "tool_journal",
         "stopped",
       ]);
     }

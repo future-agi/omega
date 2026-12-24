@@ -22,7 +22,7 @@ describe("the local Docker templates", () => {
     expect(runtimeDockerfile({ baseImage: "node:22-bookworm-slim" })).toContain('org.omega.runtime.contract="7"');
   });
 
-  it("names what its server understands in a label of every image with omega serve in it", () => {
+  it("names what its server understands in a label of the runtime image and of the published server images", () => {
     expect(RUNTIME_CAPABILITIES).toEqual(["platform-token-digest"]);
     const label = 'org.omega.runtime.capabilities="platform-token-digest"';
     for (const source of ["checkout", "package"] as const) {
@@ -33,8 +33,10 @@ describe("the local Docker templates", () => {
     const released = runtimeDockerfile({ baseImage: "node:22-bookworm-slim", labels });
     expect(released).toContain('org.opencontainers.image.version="1.2.3"');
     expect(released.match(/org\.omega\.runtime\.capabilities="[^"]*"/g)).toEqual([label]);
-    // The published server image, whose Dockerfile is written by hand.
-    expect(readFileSync(new URL("../../../../docker/agent-server.Dockerfile", import.meta.url), "utf8")).toContain(`      ${label}\n`);
+    // The published images that run omega serve, whose Dockerfiles are written by hand.
+    for (const name of ["agent-server", "studio"]) {
+      expect(readFileSync(new URL(`../../../../docker/${name}.Dockerfile`, import.meta.url), "utf8"), name).toContain(`      ${label}\n`);
+    }
     // A project image inherits the label from the runtime it is built FROM, so it does not set it again.
     expect(projectDockerfile({ runtimeImage: "r:1", name: "fixture", revision: 1, studio: true })).not.toContain(RUNTIME_CAPABILITIES_LABEL);
   });

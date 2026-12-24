@@ -90,7 +90,8 @@ export const BRIDGE_RUNTIME_CONTRACT = "5";
 export const RUNTIME_SOURCE_LABEL = "org.omega.runtime.source";
 /**
  * The label naming what the server in an image understands: fixed words, separated by commas. A platform reads it before
- * it starts a container, and images built FROM the runtime inherit it. docker/agent-server.Dockerfile sets the same value.
+ * it starts a container. Images built FROM the runtime inherit it; one built on a project's own `bridge.image` only
+ * copies the runtime's files, so it has no such label. docker/agent-server.Dockerfile and docker/studio.Dockerfile set the same value.
  */
 export const RUNTIME_CAPABILITIES_LABEL = "org.omega.runtime.capabilities";
 /** `platform-token-digest`: the server reads OMEGA_SERVE_PLATFORM_TOKEN_DIGEST. `GET /studio/v1/info` lists each word too (@omega/studio routes/capabilities.ts). */
