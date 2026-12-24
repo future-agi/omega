@@ -42,11 +42,11 @@ async function check(args: readonly string[], env: NodeJS.ProcessEnv = {}) {
   return { code, text: lines.join("") };
 }
 
-function managed(denylist: readonly string[]): void {
+function managed(denylist: readonly string[], auth?: object): void {
   const file = path.join(dir, "managed.json");
   writeFileSync(
     file,
-    JSON.stringify({ protocol: "omega-managed-settings/v1", models: { denylist } }),
+    JSON.stringify({ protocol: "omega-managed-settings/v1", models: { denylist }, auth }),
     { mode: 0o600 },
   );
   setManagedSettingsSystemPathForTests(file);
@@ -71,6 +71,32 @@ describe("omega provider check --live under a managed model policy", () => {
     managed(["anthropic/*"]);
     expect((await check(["openai/gpt-4o-mini", "--live"])).code).toBe(0);
     expect(requests).toHaveLength(1);
+  });
+});
+
+describe("omega provider check --live under a managed list of providers", () => {
+  it("sends nothing to a provider that is not on it, and says so", async () => {
+    managed([], { allowedProviders: ["anthropic"] });
+    await expect(check(["openai/gpt-4o-mini", "--live"])).rejects.toThrow(
+      new ModelPolicyRefusedError(
+        'Provider "openai" is not permitted by managed policy (allowed: anthropic).',
+      ),
+    );
+    expect(requests).toEqual([]);
+    expect((await check(["openai/gpt-4o-mini"])).code).toBe(0);
+  });
+
+  it("checks one that is on it, whatever the policy says about signing in", async () => {
+    managed([], { allowedProviders: ["open*"], forceLoginMethod: "gateway", forceOrgId: "org-a" });
+    expect((await check(["openai/gpt-4o-mini", "--live"])).code).toBe(0);
+    expect(requests).toHaveLength(1);
+  });
+
+  it("sends nothing when the managed settings cannot be read", async () => {
+    managed([]);
+    writeFileSync(path.join(dir, "managed.json"), "not json");
+    await expect(check(["openai/gpt-4o-mini", "--live"])).rejects.toThrow(/failed closed/u);
+    expect(requests).toEqual([]);
   });
 });
 

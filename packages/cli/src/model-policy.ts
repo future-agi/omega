@@ -8,6 +8,7 @@
 import type { ModelProvider } from "@omega/core";
 import {
   checkLoadedModelPolicy,
+  checkManagedLoginPolicy,
   failedClosedRefusal,
   loadManagedSettings,
   managedModelRefusal,
@@ -45,6 +46,18 @@ export function modelRefusal(
 export function requirePermittedModel(env: PolicyEnv, model: string, provider?: string): void {
   const refusal = modelRefusal(env, model, provider);
   if (refusal !== undefined) throw new ModelPolicyRefusedError(refusal);
+}
+
+/** Throws {@link ModelPolicyRefusedError} when the managed policy (`auth.allowedProviders`) does not permit `provider`. */
+export function requirePermittedProvider(env: PolicyEnv, provider: string): void {
+  const managed = loadManagedSettings(env as NodeJS.ProcessEnv);
+  if (managed.failClosed)
+    throw new ModelPolicyRefusedError(failedClosedRefusal(managed, `Provider "${provider}"`));
+  const allowedProviders = managed.settings.auth?.allowedProviders;
+  if (allowedProviders === undefined) return;
+  // Only the rule about providers: a check signs nobody in, so the login method and the organization do not count.
+  const verdict = checkManagedLoginPolicy({ auth: { allowedProviders } }, { provider });
+  if (!verdict.allowed) throw new ModelPolicyRefusedError(verdict.reason);
 }
 
 /** What a resolver returns for a backend: its provider, the model it chose, and the backend it chose when none was named. */

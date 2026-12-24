@@ -205,7 +205,7 @@ omega provider check my-vllm/qwen3 --live
 - `active` (exit 0): the endpoint answered with text or a tool call, or up to the output limit, or its model or a filter declined the question, which the line then says.
 - `refused`, `unreachable` or `failed` (exit 1): the `Diagnosis:` line has status, cause and next step. For a refused parameter it adds the setting or chat option that leaves it out, if any.
 
-For any provider, `--live` sends nothing for a model that a managed policy refuses (exit 2), nor to another computer with `OMEGA_LOCAL_ONLY=1`.
+For any provider, `--live` sends nothing for a model or provider that a managed policy refuses (exit 2), nor to another computer with `OMEGA_LOCAL_ONLY=1`.
 
 **Related:** [Model registry](../../reference/configuration.md#model-registry-modelsjson)
 

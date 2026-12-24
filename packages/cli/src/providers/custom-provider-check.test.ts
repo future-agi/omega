@@ -629,6 +629,27 @@ describe("what stops the check before a request", () => {
     expect((await check("own", "--live")).code).toBe(0);
   });
 
+  it("sends nothing to a provider the managed policy does not list, as chat does", async () => {
+    const file = path.join(home, "managed.json");
+    writeFileSync(
+      file,
+      JSON.stringify({
+        protocol: "omega-managed-settings/v1",
+        auth: { allowedProviders: ["own"] },
+      }),
+      { mode: 0o600 },
+    );
+    setManagedSettingsSystemPathForTests(file);
+    await expect(check("lab", "--live")).rejects.toThrow(
+      new ModelPolicyRefusedError(
+        'Provider "lab" is not permitted by managed policy (allowed: own).',
+      ),
+    );
+    expect(requests).toEqual([]);
+    expect((await check("lab")).code).toBe(0);
+    expect((await check("own", "--live")).code).toBe(0);
+  });
+
   it("sends nothing to another computer in local-only mode", async () => {
     settings("providers.json", {
       providers: [

@@ -29,7 +29,11 @@ import {
   modelNetworkErrorSentence,
   vendorReplyReason,
 } from "../model-network-error.js";
-import { ModelPolicyRefusedError, resolvedModelRefusal } from "../model-policy.js";
+import {
+  ModelPolicyRefusedError,
+  requirePermittedProvider,
+  resolvedModelRefusal,
+} from "../model-policy.js";
 import { localOnlyCheckRefusal } from "./local-only-check.js";
 import { refusedParameterLines } from "./provider-check-setting.js";
 
@@ -91,6 +95,7 @@ export async function tryCustomProvider(input: CustomProviderCheckInput): Promis
   const { resolution, provider } = opened;
   const refusal = resolvedModelRefusal(env, resolution, { backend: definition.id, model });
   if (refusal !== undefined) throw new ModelPolicyRefusedError(refusal);
+  requirePermittedProvider(env, definition.id);
   const blocked = localOnlyCheckRefusal(definition.baseUrl ?? "https://api.anthropic.com", env);
   if (blocked !== undefined) {
     warn(blocked);

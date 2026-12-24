@@ -768,6 +768,7 @@ async function check(input: {
     return 1;
   }
   if (live) requirePermittedModel(input.env, parsed.ref.modelId, parsed.ref.providerId);
+  if (live) requirePermittedProvider(input.env, parsed.ref.providerId);
   const wire = showHeaders ? recordedNotSent() : undefined;
   const resolution = await resolveModelSelection({
     selection: { ref: withWholeModelId(parsed.ref, input.registry) },
@@ -855,7 +856,7 @@ import { maskEchoedSpan } from "../environment-variable-name.js";
 import { addedProviderCatalogLines, customProviderRefCommand } from "./custom-provider-refs.js";
 import { keyUnlessStored, misplacedApiKey } from "../auth/pasted-api-key.js";
 import { vendorForBackend } from "../connect/vendor-metadata.js";
-import { requirePermittedModel } from "../model-policy.js";
+import { requirePermittedModel, requirePermittedProvider } from "../model-policy.js";
 import { builtInHeaderLines, recordedNotSent } from "./custom-provider-check.js";
 import { localOnlyCheckRefusal } from "./local-only-check.js";
 import { closestProviderNames } from "../provider-name-refusal.js";
