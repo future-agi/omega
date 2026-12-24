@@ -641,7 +641,10 @@ it.each(["docker", "sandbox"] as const)(
     await desktop.start();
     // What an open viewer sets; opening one needs a real display.
     const { instance } = desktop as unknown as { instance?: number };
-    Object.assign(desktop, kind === "docker" ? { viewerInstance: instance } : { viewerSlotTaken: true });
+    Object.assign(
+      desktop,
+      kind === "docker" ? { viewerInstance: instance } : { viewerSlotTaken: true },
+    );
     outcome.after = new Promise((resolve) => setTimeout(resolve, 900));
     const action = new AbortController();
     setTimeout(() => action.abort(new Error("enough")), 20);
