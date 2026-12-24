@@ -61,7 +61,7 @@ export function isUnfinishedTurnNote(message: Message): boolean {
 }
 
 /** The chat's own row behind an answer that was cut off, by the user or by a failure. */
-const isCutOffRow = (message: Message | undefined): boolean =>
+export const isCutOffRow = (message: Message | undefined): boolean =>
   message?.role === "system" &&
   typeof message.content === "string" &&
   message.content.startsWith("[the assistant reply above was cut off");

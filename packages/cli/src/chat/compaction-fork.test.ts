@@ -35,6 +35,8 @@ import {
   planCompactionFork,
   type CompactionForkInput,
 } from "./compaction-fork.js";
+import { modelHistory } from "./model-history.js";
+import { TURN_FAILED_CUT_OFF_MARKER } from "./tui/turn-failure-disposition.js";
 import { withNotesInPlace } from "./unfinished-turn-steps.js";
 import { CHAT_TOOL_SURFACE_AGENT_ID } from "./deferred-tools-provider.js";
 import type { ChatToolSurface } from "./tool-surface.js";
@@ -654,6 +656,17 @@ describe("compaction cache fork: earlier messages the request left out", () => {
     const note: Message = { role: "user", content: "[unfinished turn]\nIt sent one mail." };
     const history = [...LONG_HISTORY, note];
     expect(firstHeldMessage({ ...request, messages: withNotesInPlace(history) }, history)).toBe(0);
+    // With the note, the row that says the answer was cut off is not sent; without one it is, and is looked for.
+    const cutOff: Message = { role: "system", content: TURN_FAILED_CUT_OFF_MARKER };
+    const next: Message = { role: "user", content: "go on" };
+    const answered: Message[] = [...LONG_HISTORY, { role: "assistant", content: "The first part." }];
+    const stopped = [...answered, cutOff, note, next];
+    expect(firstHeldMessage({ ...request, messages: modelHistory(stopped) }, stopped)).toBe(0);
+    const bare = [...answered, cutOff, next];
+    expect(firstHeldMessage({ ...request, messages: modelHistory(bare) }, bare)).toBe(0);
+    expect(firstHeldMessage({ ...request, messages: [...answered, next] }, bare)).toBe(
+      answered.length + 1,
+    );
   });
 
   it("carries an earlier summary at the head of the history on a second fold", async () => {

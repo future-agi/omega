@@ -16,7 +16,7 @@ import {
   type ModelResponse,
   type ModelStreamEvent,
   type ModelUsage,
-} from "@omega/core"; import { isUnfinishedTurnNote } from "./unfinished-turn-steps.js";
+} from "@omega/core"; import { isCutOffRow, isUnfinishedTurnNote } from "./unfinished-turn-steps.js";
 
 /**
  * Cache-safe compaction fork.
@@ -295,8 +295,10 @@ function holds(sent: Message, message: Message): boolean {
 export function firstHeldMessage(request: ModelRequest, history: readonly Message[]): number {
   let sentAt = request.messages.length - 1;
   for (let at = history.length - 1; at >= 0; at -= 1) {
-    if (isUnfinishedTurnNote(history[at]!)) continue; let match = sentAt; // a note is sent as a part of the answer before it
-    while (match >= 0 && !holds(request.messages[match]!, history[at]!)) match -= 1;
+    const row = history[at]!; const next = history[at + 1]; let match = sentAt;
+    // A note is sent as a part of the answer before it, in place of the row that says the answer was cut off.
+    if (isUnfinishedTurnNote(row) || (isCutOffRow(row) && next !== undefined && isUnfinishedTurnNote(next))) continue;
+    while (match >= 0 && !holds(request.messages[match]!, row)) match -= 1;
     if (match < 0) return at + 1;
     sentAt = match - 1;
   }
