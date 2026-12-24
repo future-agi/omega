@@ -1,5 +1,0 @@
----
-"@omega/cli": patch
----
-
-Fixed: the retry of a refused model request (such as a 429) now follows the retry count you set. `omega run --backend <vendor>` takes `--max-retries <n>` and `omega society run` applies a saved `maxRetries` of 1 or more, with or without `--model`; both used 6 retries whatever was set. `--max-retries 0` turns the retry off. After a request that brings no answer at all, `omega run` may still send one more request than the number says. A `0` saved for the chat does not count for `omega society run`, which keeps its 6 retries; `OMEGA_MODEL_RETRY=off` turns them off. A value that is not a number from 0 up, or `--max-retries` without `--backend`, is refused with exit code 2. The `gateway` backend, in `omega chat` too, now sends at most `1 + maxRetries` requests: it had a second layer of 6 retries underneath that ignored the setting (the default is still 6). A vendor backend that `AGENTCC_API_KEY` serves, in `omega chat` too, follows the count as well instead of always using 3 retries. What is sent again without a setting does not change. `--max-output-tokens` no longer adds a second retry layer either.
