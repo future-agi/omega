@@ -38,6 +38,7 @@ export interface RemoteSseFrame {
 /** Incremental SSE parser: feed it text chunks as they arrive. */
 export class RemoteSseParser {
   private buffer = "";
+  private skipLeadingLF = false;
   private id: string | undefined;
   private event = "";
   private data: string[] = [];
@@ -46,12 +47,14 @@ export class RemoteSseParser {
   constructor(private readonly onFrame: (frame: RemoteSseFrame) => void, private readonly onComment?: (text: string) => void) {}
 
   push(chunk: string): void {
-    this.buffer += chunk;
+    if (chunk === "") return;
+    // CR ends the line immediately. Only a following LF belongs to the same terminator.
+    this.buffer += this.skipLeadingLF && chunk.startsWith("\n") ? chunk.slice(1) : chunk;
+    this.skipLeadingLF = false;
     for (;;) {
       const match = /\r\n|\r|\n/.exec(this.buffer);
       if (match === null) return;
-      // A lone `\r` at the end may be the first half of `\r\n`: wait for the next chunk.
-      if (match[0] === "\r" && match.index === this.buffer.length - 1) return;
+      this.skipLeadingLF = match[0] === "\r" && match.index === this.buffer.length - 1;
       const line = this.buffer.slice(0, match.index);
       this.buffer = this.buffer.slice(match.index + match[0].length);
       this.line(line);

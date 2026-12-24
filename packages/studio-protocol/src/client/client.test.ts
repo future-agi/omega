@@ -104,6 +104,22 @@ describe("Studio client reads", () => {
 });
 
 describe("Studio SSE", () => {
+  it("dispatches a CR-terminated frame without waiting for another chunk", () => {
+    const frames: StudioSseFrame[] = [];
+    const parser = new StudioSseParser((frame) => frames.push(frame));
+    parser.push("id: 7\revent: studio.end\rdata: {}\r\r");
+    expect(frames).toEqual([{ id: "7", event: "studio.end", data: "{}" }]);
+  });
+
+  it("keeps a split CRLF inside a multi-line frame even across empty chunks", () => {
+    const frames: StudioSseFrame[] = [];
+    const parser = new StudioSseParser((frame) => frames.push(frame));
+    parser.push("data: first\r");
+    parser.push("");
+    parser.push("\ndata: second\r\n\r\n");
+    expect(frames).toEqual([{ id: undefined, event: "message", data: "first\nsecond" }]);
+  });
+
   it("parses frames split anywhere, with CRLF, multi-line data and comments", () => {
     const frames: StudioSseFrame[] = [];
     let comments = 0;
