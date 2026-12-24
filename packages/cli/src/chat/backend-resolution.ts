@@ -34,6 +34,7 @@ import {
 import { resolveVertexServiceAccount } from "../connect/vertex-service-account.js";
 import type { ChatConfig } from "./config.js";
 import { userModelForBackend } from "./config-model-choice.js";
+import { isPassthroughProvider } from "./passthrough-providers.js";
 import { defaultModelNotice, gatewayDefaultModelNotice } from "./default-model-notice.js"; import { resolveDefaultConnectBackend, resolveGatewayDefault } from "./previous-default-model.js";
 import type { ChatCommandIo } from "./types.js";
 import { hasFlag, valueAfter } from "./utils.js";
@@ -126,23 +127,6 @@ async function firstStoredVendor(env: NodeJS.ProcessEnv): Promise<ConnectVendor 
 const GATEWAY_BASE_URL_MISSING =
   "The gateway backend needs an OpenAI-compatible endpoint: set OMEGA_MODEL_BASE_URL (and OMEGA_MODEL, " +
   "OMEGA_MODEL_API_KEY), or choose another backend with --backend.";
-
-/**
- * Providers that PROXY other vendors' models rather than serving a fixed set of their own.
- *
- * For these the catalog is advisory, never a gate. OpenRouter fronts hundreds of models and adds
- * them continuously; any pinned models.dev snapshot lags reality by construction. Measured: the
- * snapshot in `~/.omega/models-dev.json` carries 353 openrouter entries and still misses live
- * `:free` variants, so a strict check rejected model ids that route perfectly well. A wrong id here
- * costs one honest upstream 404 from the proxy; a false rejection makes real models unreachable and
- * is the worse failure. Keep this list to genuine proxies — a fixed-catalog vendor belongs nowhere
- * near it, because for those the catalog check is what turns a typo into a legible error.
- */
-const PASSTHROUGH_PROVIDERS: ReadonlySet<string> = new Set(["openrouter"]);
-
-export function isPassthroughProvider(providerId: string): boolean {
-  return PASSTHROUGH_PROVIDERS.has(providerId.trim().toLowerCase());
-}
 
 /** The unstuck line for a `--model` / catalog miss. Shared by resolution, TUI startup, and slash copy. */
 export const UNKNOWN_MODEL_FIX =

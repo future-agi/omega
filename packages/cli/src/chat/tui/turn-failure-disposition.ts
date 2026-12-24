@@ -23,13 +23,9 @@ import { safeTuiDetailText } from "./error-safety.js";
 import { CUT_ANSWER_HEADLINE, CUT_ANSWER_KEPT, isAnswerCutError } from "../cut-answer.js";
 import { signedOutErrorIn } from "./signed-out.js";
 import { type AskedModel, refusedModelAdvice } from "../refused-model-advice.js";
+import { HOST_REJECTED_ANSWER_HEADLINE, SCRIPT_DECLINED_ANSWER_HEADLINE } from "./turn-headline-texts.js";
 
-export const HOST_REJECTED_ANSWER_HEADLINE =
-  "Message failed: omega did not accept the draft answer, so it was withheld.";
-
-/** the headline of the same withheld exact answer when the operator chose deny on this turn's script card. */
-export const SCRIPT_DECLINED_ANSWER_HEADLINE =
-  "Message stopped: you declined the script, so it did not run and no computed answer was given.";
+export { HOST_REJECTED_ANSWER_HEADLINE, SCRIPT_DECLINED_ANSWER_HEADLINE };
 
 const EXACT_ANSWER_WITHHELD_REASON = "An exact deterministic answer cannot settle without successful local-executor evidence.";
 

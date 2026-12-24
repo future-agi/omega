@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { spawnDetached } from "../background-worktree-actions.js";
-import { splitEditorCommand } from "../input-source.js";
+import { splitEditorCommand } from "../split-editor-command.js";
 import { sanitizeLinkUrl } from "./markdown-format.js";
 
 export interface AnswerLink {
