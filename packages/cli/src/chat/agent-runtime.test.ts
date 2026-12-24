@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -38,6 +38,17 @@ import { createChatVisualizationTool } from "./viz-tool.js";
 /** The `OMEGA_CHAT_TOOL_SURFACE=full` opt-out: every tool shown, every organ's guidance in the prompt. */
 function fullSurface(tools: readonly ToolDefinition[]) {
   return { toolSurface: resolveChatToolSurface({ env: { OMEGA_CHAT_TOOL_SURFACE: "full" }, tools }) };
+}
+
+/** Saves one session as a published release does: with no id of the folder beside it. */
+async function saveSession(folder: string, projectId: string, env: NodeJS.ProcessEnv): Promise<void> {
+  const store = openChatSessionStore([], folder, { notify: () => {} }, env);
+  await store.create({
+    agent: { id: "omega-chat", name: "Omega", instructions: "test", model: "fixture", sandbox: { mode: "none" } },
+    input: { input: "", sessionId: "s1", workspaceId: projectId },
+    metadata: { chatSessionId: "s1", projectId, transcript: [] }
+  });
+  await store.list();
 }
 
 describe("chat agent runtime helpers", () => {
@@ -448,39 +459,12 @@ describe("chat agent runtime helpers", () => {
     }
   });
 
-  it("adopts a legacy session project id when a workspace moved before upgrade", () => {
-    const root = mkdtempSync(path.join(tmpdir(), "omega-legacy-workspace-"));
-    const before = path.join(root, "before");
-    const after = path.join(root, "after");
-    try {
-      mkdirSync(path.join(before, ".omega"), { recursive: true });
-      writeFileSync(path.join(before, ".omega", "chat-sessions.json"), JSON.stringify([
-        { input: { workspaceId: "legacy-project" }, metadata: { projectId: "legacy-project" } }
-      ]));
-      renameSync(before, after);
-
-      expect(resolveProjectId([], after)).toBe("legacy-project");
-      expect(readFileSync(path.join(after, ".omega", "workspace-id"), "utf8").trim()).toBe("legacy-project");
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
-  });
-
   it("adopts the name of a folder renamed before the update from the sessions saved there", async () => {
     const root = mkdtempSync(path.join(tmpdir(), "omega-renamed-workspace-"));
     const env = { HOME: path.join(root, "home") };
-    const save = async (folder: string, projectId: string): Promise<void> => {
-      const store = openChatSessionStore([], folder, { notify: () => {} }, env);
-      await store.create({
-        agent: { id: "omega-chat", name: "Omega", instructions: "test", model: "fixture", sandbox: { mode: "none" } },
-        input: { input: "", sessionId: "s1", workspaceId: projectId },
-        metadata: { chatSessionId: "s1", projectId, transcript: [] }
-      });
-      await store.list();
-    };
     const renamed = async (name: string, ...projects: string[]): Promise<string> => {
       mkdirSync(path.join(root, name));
-      for (const project of projects) await save(path.join(root, name), project);
+      for (const project of projects) await saveSession(path.join(root, name), project, env);
       renameSync(path.join(root, name), path.join(root, `${name}-new`));
       return path.join(root, `${name}-new`);
     };
@@ -496,29 +480,67 @@ describe("chat agent runtime helpers", () => {
     }
   });
 
-  it("never takes the name a --project gave for the name of the folder", () => {
+  it.each([
+    { what: "the folder keeps its name", renamedTo: "folder" },
+    { what: "the folder is renamed", renamedTo: "other" },
+  ])("never takes a --project name for the folder's when only such sessions are saved: $what", async ({ renamedTo }) => {
     const root = mkdtempSync(path.join(tmpdir(), "omega-chosen-project-"));
-    const sessions = (projectId: string): void =>
-      writeFileSync(path.join(root, ".omega", "chat-sessions.json"), JSON.stringify([{ input: {}, metadata: { projectId } }]));
+    const folder = path.join(root, renamedTo);
+    try {
+      mkdirSync(path.join(root, "folder"));
+      await saveSession(path.join(root, "folder"), "chosen", { HOME: path.join(root, "home") });
+      if (renamedTo !== "folder") renameSync(path.join(root, "folder"), folder);
+      expect(readProjectId([], folder)).toBe(renamedTo);
+      expect(resolveProjectId(["--project", "chosen"], folder)).toBe("chosen");
+      expect(resolveProjectId([], folder)).toBe(renamedTo);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps the names of a renamed folder and a copied one apart", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-copied-workspace-"));
+    const env = { HOME: path.join(root, "home") };
+    const at = (name: string): string => path.join(root, name);
+    try {
+      mkdirSync(at("first"));
+      await saveSession(at("first"), "first", env);
+      cpSync(at("first"), at("copy"), { recursive: true });
+      expect(resolveProjectId([], at("copy"))).toBe("copy");
+      // Used under its own name before it got an id: the copied store still names the first folder.
+      rmSync(path.join(at("copy"), ".omega", "workspace-id"));
+      await saveSession(at("copy"), "copy", env);
+      expect(readProjectId([], at("copy"))).toBe("copy");
+
+      renameSync(at("first"), at("second"));
+      expect(resolveProjectId(["--project", "first"], at("second"))).toBe("first");
+      expect(resolveProjectId([], at("second"))).toBe("first");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("does not take a project name from the oldest session file, which names no folder", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-oldest-store-"));
     try {
       mkdirSync(path.join(root, ".omega"));
-      sessions("chosen");
-      expect(resolveProjectId(["--project", "chosen"], root)).toBe("chosen");
+      writeFileSync(path.join(root, ".omega", "chat-sessions.json"), JSON.stringify([{ input: {}, metadata: { projectId: "chosen" } }]));
       expect(resolveProjectId([], root)).toBe(path.basename(root));
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
   });
 
-  it("reads the project id of a folder without writing there", () => {
+  it("reads the project id of a folder without writing there", async () => {
     const root = mkdtempSync(path.join(tmpdir(), "omega-read-workspace-id-"));
     try {
       expect([readProjectId([], root), readdirSync(root)]).toEqual([path.basename(root), []]);
 
       const omega = path.join(root, ".omega");
-      mkdirSync(omega);
-      writeFileSync(path.join(omega, "chat-sessions.json"), JSON.stringify([{ input: {}, metadata: { projectId: "legacy-project" } }]));
-      expect([readProjectId([], root), readdirSync(omega)]).toEqual(["legacy-project", ["chat-sessions.json"]]);
+      await saveSession(root, path.basename(root), { HOME: path.join(root, "home") });
+      const files = readdirSync(omega);
+      expect([readProjectId([], root), readdirSync(omega)]).toEqual([path.basename(root), files]);
+      expect(files).not.toContain("workspace-id");
 
       writeFileSync(path.join(omega, "workspace-id"), "the-saved-id\n");
       expect(readProjectId([], root)).toBe("the-saved-id");

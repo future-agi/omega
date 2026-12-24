@@ -1084,6 +1084,9 @@ export function readProjectId(args: readonly string[], workspaceRoot: string): s
 
 function projectIdOf(args: readonly string[], workspaceRoot: string, save: boolean): string {
   const override = valueAfter(args, "--project") ?? valueAfter(args, "--workspace-id");
+  if (override !== undefined && override.length > 0) {
+    return override;
+  }
   const resolvedRoot = path.resolve(workspaceRoot);
   const base = path.basename(resolvedRoot) || "default-project";
   // Workspace-local stores are already isolated by directory. Persisting the historical basename
@@ -1091,11 +1094,6 @@ function projectIdOf(args: readonly string[], workspaceRoot: string, save: boole
   // Shared store overrides need a collision-safe, stable identity for same-named workspaces.
   const sharedStore = valueAfter(args, "--memory-store") !== undefined ||
     valueAfter(args, "--session-store") !== undefined;
-  if (override !== undefined && override.length > 0) {
-    // The folder gets its own id now: later its sessions alone could not tell this name from an earlier name of the folder.
-    if (save && !sharedStore) resolveWorkspaceId(resolvedRoot, base, true, override);
-    return override;
-  }
   if (!sharedStore) {
     return resolveWorkspaceId(resolvedRoot, base, save);
   }
@@ -1103,7 +1101,7 @@ function projectIdOf(args: readonly string[], workspaceRoot: string, save: boole
   return `${base}-${rootHash}`;
 }
 
-function resolveWorkspaceId(workspaceRoot: string, fallback: string, save: boolean, chosen?: string): string {
+function resolveWorkspaceId(workspaceRoot: string, fallback: string, save: boolean): string {
   const omegaDir = path.join(workspaceRoot, ".omega");
   const identityFile = path.join(omegaDir, WORKSPACE_ID_FILE);
   const persisted = readWorkspaceId(identityFile);
@@ -1121,9 +1119,9 @@ function resolveWorkspaceId(workspaceRoot: string, fallback: string, save: boole
     if (!lstatSync(omegaDir).isDirectory()) {
       return fallback;
     }
-    const legacyId = readLegacyWorkspaceId(omegaDir, chosen);
-    if (!save) return legacyId ?? fallback;
-    writeFileSync(identityFile, `${legacyId ?? fallback}\n`, { encoding: "utf8", flag: "wx", mode: 0o600 });
+    const id = readEarlierFolderName(omegaDir) ?? fallback;
+    if (!save) return id;
+    writeFileSync(identityFile, `${id}\n`, { encoding: "utf8", flag: "wx", mode: 0o600 });
   } catch {
     // A folder without .omega, read-only workspaces and concurrent first launches retain the in-memory fallback.
   }
@@ -1131,42 +1129,26 @@ function resolveWorkspaceId(workspaceRoot: string, fallback: string, save: boole
 }
 
 /**
- * The one project all saved sessions of a folder without an id name: an earlier version saved them under the name the folder had
- * then. Not `chosen`, which a `--project` gave, and not a name the store masked, which is no name of a folder.
+ * The name a folder had when it was renamed before it had an id: the one project of all its saved sessions, when the session
+ * store was also set up in a folder of that name, which is gone. Any other name there came from --project, or cannot be told from
+ * one that did; and a folder that is still there was copied, not renamed.
  */
-function readLegacyWorkspaceId(omegaDir: string, chosen: string | undefined): string | undefined {
-  const files = [
-    path.join(omegaDir, "chat-sessions.json"),
-    path.join(omegaDir, "chat-sessions.v2", "index.json")
-  ];
-  const ids = new Set<string>();
-  for (const file of files) {
-    try {
-      collectWorkspaceIds(JSON.parse(readFileSync(file, "utf8")) as unknown, ids);
-    } catch {
-      // A missing or corrupt store cannot safely establish an alias; use the current basename.
-    }
-  }
-  const [id] = ids;
-  return ids.size === 1 && id !== chosen && id?.includes("[redacted") !== true ? id : undefined;
-}
-
-function collectWorkspaceIds(value: unknown, ids: Set<string>): void {
-  if (Array.isArray(value)) {
-    for (const entry of value) collectWorkspaceIds(entry, ids);
-    return;
-  }
-  if (value === null || typeof value !== "object") return;
-  const record = value as Record<string, unknown>;
-  for (const candidate of [
-    record.projectId,
-    ownField(record.metadata ?? {}, "projectId"), // a row of the index has neither metadata nor input
-    ownField(record.input ?? {}, "workspaceId")
-  ]) {
-    if (typeof candidate === "string" && isWorkspaceId(candidate)) ids.add(candidate);
-  }
-  if (Array.isArray(record.entries)) {
-    for (const entry of record.entries) collectWorkspaceIds(entry, ids);
+function readEarlierFolderName(omegaDir: string): string | undefined {
+  const store = path.join(omegaDir, "chat-sessions.v2");
+  const read = (file: string): Record<string, unknown> => JSON.parse(readFileSync(path.join(store, file), "utf8")) as Record<string, unknown>;
+  try {
+    const { source } = read("migration.json"); // <folder>/.omega/chat-sessions.json, written once by every release
+    const { entries } = read("index.json");
+    if (typeof source !== "string" || !Array.isArray(entries)) return undefined;
+    const folder = path.dirname(path.dirname(source));
+    const name = path.basename(folder);
+    const saved = entries as ReadonlyArray<{ readonly projectId?: unknown } | null>;
+    // A name the store masked is no name of a folder.
+    return saved.length > 0 && saved.every((row) => row?.projectId === name) && isWorkspaceId(name) && !name.includes("[redacted") && !existsSync(folder)
+      ? name
+      : undefined;
+  } catch {
+    return undefined; // no store, or a damaged one: nothing shows an earlier name
   }
 }
 
