@@ -172,7 +172,7 @@ describe("live controller — edit approval card (F4)", () => {
     });
     controller = live;
     await live.start(handlers(approvals, [], (request) => live.resolveApproval(request.id, "deny")));
-    live.runShell("chmod 777 build");
+    live.runShell!("chmod 777 build");
     await vi.waitFor(() => expect(approvals).toHaveLength(1), { timeout: 20_000 });
     expect(approvalOptionsForRequest(approvals[0]!)).toEqual(choices);
   }, 60_000);
