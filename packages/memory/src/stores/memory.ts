@@ -11003,7 +11003,7 @@ function scoreAndOrderBaseMemoryRecords(
   // Keyword-leg stemming: the query, the record sets, the corpus statistics and the tie-break below all read the
   // same alphabet, so they cannot disagree about what a term is. `exact` is a literal lookup and never stems.
   const stemKeywords = (retrieval.mode ?? "keyword") !== "exact" && keywordStemOn(retrieval);
-  const tokens = tokenize(query.text, stemKeywords), searchTokens = createMemorySearchTokens(); // this search's token memo (`lexical/search-tokens.ts`)
+  const tokens = tokenize(query.text, stemKeywords), searchTokens = memorySearchTokensSlot ?? createMemorySearchTokens(); // this search's token memo (`lexical/search-tokens.ts`); one per store search when its passes share it
   const queryForms = stemKeywords ? keywordQueryForms(query.text, queryMorphologyOn(query), searchTokens.stem) : undefined;
   // Explicit variant opt-in also works with strategy:"off"; no strategy/weight defaults change.
   const clock = query.now === undefined ? undefined : { now: query.now };
@@ -14061,12 +14061,12 @@ function scoreHybridMemoryRecord(
   forms?: ReadonlyMap<string, readonly string[]>, memo: MemorySearchTokens = createMemorySearchTokens()
 ): MemoryRecordScore {
   const { matched: matchedTokens, stemOnly, variantOnly } = splitKeywordMatches(record, tokens, forms, memo);
-  const recordTags = record.tags.flatMap((tag) => Array.from(tokenize(tag, forms !== undefined)));
+  const recordTags = record.tags.flatMap((tag) => Array.from(forms !== undefined ? memo.stems(tag) : memo.words(tag))); // tokenize(tag, stem), through the memo
   const tagOverlap = Array.from(tokens).filter((token) => recordTags.includes(token)).length;
   const normalizedRecordEntities = memoryRecordEntities(record).map(normalizeMemoryEntity);
   const matchedEntities = uniqueStrings(queryEntities.filter((entity) => normalizedRecordEntities.includes(entity)));
-  const exactPhrase = normalizedSearchText(queryTextFromTokens(queryText === undefined ? tokens : lexicalTokens(queryText)));
-  const exactPhraseMatch = exactPhrase.length > 0 && normalizedSearchText(record.content).includes(exactPhrase);
+  const exactPhrase = queryText === undefined ? normalizedSearchText(queryTextFromTokens(tokens)) : memo.derived("exactPhrase", queryText, hybridExactPhrase);
+  const exactPhraseMatch = exactPhrase.length > 0 && sharedPassContentValue(memo, "phrase", record.content, normalizedSearchText).includes(exactPhrase);
   const importance = memoryImportanceScore(record);
   const recency = memoryRecencyScore(record);
   const usageDecayRaw = memoryUsageDecayWeight(policy) === 0 ? 0 : memoryUsageDecayRaw(record);
@@ -15819,7 +15819,7 @@ function aggregateExpansionSearch(
   };
   // Collect from the original pass's admitted records and keep recap rows out of both ranked lists.
   const deferredSummary: DeferredSessionSummary = { append: undefined };
-  const first = pass(query.text, deferredSummary, deferredTurnNeighbours), second = pass(expansionText, false, deferredTurnNeighbours !== undefined ? false : undefined, { strategy: { value: "aggregate", enumerable: true, writable: true, configurable: true } });
+  const [first, second] = withSharedMemorySearchTokens(() => [pass(query.text, deferredSummary, deferredTurnNeighbours), pass(expansionText, false, deferredTurnNeighbours !== undefined ? false : undefined, { strategy: { value: "aggregate", enumerable: true, writable: true, configurable: true } })] as const); // both passes, one token memo
   // The fusion re-ranks both passes, so a reserved preference slot is taken out and placed again in the fused list.
   // Each pass and the place hook read the recommendation cue from the caller's question (`query.text`), not from the
   // frame-stripped text, so a recall question ("did you suggest") gets no slot when the stripped text carries a cue word.
@@ -18558,3 +18558,39 @@ async function putFileMemoryRecords(store: FileMemoryStore, given: readonly Omit
 // record at a time. A document's chunks are never automatic records: their metadata holds the ingest fields.
 registerMemoryPutMany(FileMemoryStore.prototype.put, (store) => (store as FileMemoryStore)["automaticRecordLimit"] !== undefined ? undefined
   : (records) => putFileMemoryRecords(store as FileMemoryStore, records));
+
+// Declared last so the lines above keep their numbers (docs cite them).
+/**
+ * The token memo every scoring pass of one store search reads (`lexical/search-tokens.ts`), while that search's passes
+ * share one; otherwise undefined and each pass makes its own. Set only around synchronous passes, never across an await,
+ * so no other search, store or tenant can read it.
+ */
+let memorySearchTokensSlot: MemorySearchTokens | undefined;
+
+/**
+ * Runs `passes` with one token memo shared by every scoring pass inside it, then restores the slot (also on a throw).
+ * The aggregate expansion's two passes read the same records, so the second reuses the keyword-leg tokens, tag tokens
+ * and normalized content the first built. It still builds its own query-variant BM25 index and extracts entities.
+ */
+function withSharedMemorySearchTokens<T>(passes: () => T): T {
+  const previous = memorySearchTokensSlot;
+  memorySearchTokensSlot = createMemorySearchTokens();
+  try {
+    return passes();
+  } finally {
+    memorySearchTokensSlot = previous;
+  }
+}
+
+/** The hybrid leg's exact phrase for a query text: a query-only value, so a pass builds it once, not once per record. */
+function hybridExactPhrase(queryText: string): string {
+  return normalizedSearchText(queryTextFromTokens(lexicalTokens(queryText)));
+}
+
+/**
+ * A value derived from one record's content. One pass reads each record's content once, so the memo keeps the value
+ * only while several passes share it (`withSharedMemorySearchTokens`), where the next pass reads it again.
+ */
+function sharedPassContentValue<T>(memo: MemorySearchTokens, name: string, content: string, derive: (text: string) => T): T {
+  return memo === memorySearchTokensSlot ? memo.derived(name, content, derive) : derive(content);
+}

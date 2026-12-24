@@ -5,7 +5,10 @@
  *
  * SCOPE. A memo is created inside one search and dropped with it. It is not shared between searches, stores or
  * tenants, so it holds only text that search had already admitted. The values are pure functions of the text, so a
- * search with the memo returns exactly the bytes it returned without it.
+ * search with the memo returns exactly the bytes it returned without it. When one store search scores in several
+ * synchronous passes over the same records (the aggregate expansion's two), those passes share one memo; that is still
+ * one search. `derived` keeps other pure per-text values (a query's exact phrase, a content's normalized text) under the
+ * same rule.
  */
 import { stemLexicalToken } from "./bm25.js";
 import { lexicalTokens } from "./tokenize.js";
@@ -24,13 +27,19 @@ export interface MemorySearchTokens {
   recordHas(content: string, tags: readonly string[], stem: boolean): (token: string) => boolean;
   /** A record's distinct tokens (content, then tags), stemmed when `stem`, in the order that same text gives them. */
   recordTokens(content: string, tags: readonly string[], stem: boolean): ReadonlySet<string>;
+  /**
+   * `derive(text)`, computed once per `name` and text in this search. `derive` must be a pure function of `text` alone,
+   * and one `name` must always mean the same `derive`. The value is shared by every reader, so it is never mutated.
+   */
+  derived<T>(name: string, text: string, derive: (text: string) => T): T;
 }
 
 export function createMemorySearchTokens(): MemorySearchTokens {
   const stemByWord = new Map<string, string>();
   const wordsByText = new Map<string, ReadonlySet<string>>();
   const stemsByText = new Map<string, ReadonlySet<string>>();
-  const stem = (word: string): string => {
+  const derivedByName = new Map<string, Map<string, unknown>>();
+  const stem =(word: string): string => {
     let value = stemByWord.get(word);
     if (value === undefined) {
       value = stemLexicalToken(word);
@@ -76,6 +85,17 @@ export function createMemorySearchTokens(): MemorySearchTokens {
       const all = new Set(inContent);
       for (const token of inTags) all.add(token);
       return all;
+    },
+    derived<T>(name: string, text: string, derive: (text: string) => T): T {
+      let byText = derivedByName.get(name);
+      if (byText === undefined) {
+        byText = new Map();
+        derivedByName.set(name, byText);
+      }
+      if (byText.has(text)) return byText.get(text) as T;
+      const value = derive(text);
+      byText.set(text, value);
+      return value;
     }
   };
 }
