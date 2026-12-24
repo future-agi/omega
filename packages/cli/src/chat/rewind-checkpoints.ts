@@ -20,6 +20,7 @@ import type { OmegaApp, RuntimeMiddleware, ToolDefinition } from "@omega/core";
 import { ownField, regExpReplace, regExpTest, splitLiteral } from "../own-fields.js";
 import { countsAsReadOnlyTool } from "./approval-tool-source.js";
 import { execGit } from "./git-exec.js";
+import { NO_GIT_FETCH, NO_GIT_PROGRAMS } from "./git-programs.js";
 
 /** Protocol version stamped onto structured rewind checkpoint & diff receipts. */
 export const REWIND_CHECKPOINT_PROTOCOL = "omega-chat-rewind-checkpoint/v1";
@@ -411,11 +412,11 @@ function tryConfineWorkspacePath(
 function execGitBuffer(args: readonly string[], options: { readonly cwd: string; readonly timeoutMs: number }): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const detached = process.platform !== "win32";
-    const child = spawn("git", [...args], {
+    const child = spawn("git", [...NO_GIT_PROGRAMS, ...args], {
       cwd: options.cwd,
       stdio: ["ignore", "pipe", "pipe"],
       detached,
-      env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0" }
+      env: { ...process.env, ...NO_GIT_FETCH, GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0" }
     });
     const chunks: Buffer[] = [];
     let totalBytes = 0;
@@ -1019,31 +1020,32 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       }
 
       const entries = new Map<string, GitBlobEntry>();
+      const indexInfo: string[] = [];
       const tempIndexPath = path.join(tmpdir(), `omega-rewind-index-${randomUUID()}`);
       try {
         for (let offset = 0; offset < filesToHash.length; offset += GIT_BATCH_SIZE) {
           const batch = filesToHash.slice(offset, offset + GIT_BATCH_SIZE);
           const hashOutput = await execGit(
-            ["--no-optional-locks", "hash-object", "-w", "--", ...batch.map((item) => item.absPath)],
+            ["--no-optional-locks", "hash-object", "-w", "--no-filters", "--", ...batch.map((item) => item.absPath)],
             { cwd: gitRepo.gitTopLevel, timeoutMs }
           );
           const oids = splitLiteral(hashOutput.trim(), "\n").filter((line) => line.length > 0);
           if (oids.length !== batch.length) {
             throw new Error(`git hash-object returned ${oids.length} OIDs for ${batch.length} files.`);
           }
-          const cacheInfoArgs: string[] = ["--no-optional-locks", "update-index", "--add"];
           for (let idx = 0; idx < batch.length; idx += 1) {
             const item = batch[idx]!;
             const oid = oids[idx]!.trim();
             entries.set(item.relPath, { oid, mode: item.mode });
-            cacheInfoArgs.push("--cacheinfo", item.mode, oid, item.repoRelPath);
+            indexInfo.push(`${item.mode} ${oid}\t${item.repoRelPath}\0`);
           }
-          await execGit(cacheInfoArgs, {
-            cwd: gitRepo.gitTopLevel,
-            timeoutMs,
-            env: { GIT_INDEX_FILE: tempIndexPath }
-          });
         }
+        await execGit(["--no-optional-locks", "update-index", "-z", "--index-info"], {
+          cwd: gitRepo.gitTopLevel,
+          timeoutMs,
+          env: { GIT_INDEX_FILE: tempIndexPath },
+          input: indexInfo.join("")
+        });
 
         const treeOid = (await execGit(["--no-optional-locks", "write-tree"], {
           cwd: gitRepo.gitTopLevel,

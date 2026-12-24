@@ -16991,8 +16991,9 @@ export async function gitCheckIgnoredPaths(
       resolve(result);
     };
     try {
-      const child = spawn("git", ["check-ignore", "--stdin", "-z"], {
+      const child = spawn("git", [...NO_GIT_PROGRAMS, "check-ignore", "--stdin", "-z"], {
         cwd: workspaceRoot,
+        env: { ...process.env, ...NO_GIT_FETCH },
         stdio: ["pipe", "pipe", "ignore"]
       });
       const chunks: Buffer[] = [];
@@ -17136,6 +17137,7 @@ import { createChatSpendGate, type ChatSpendGate } from "../spend-gate.js";
 import { setOwnSlashCommands } from "./slash-newer-commands.js";
 import { keyHomeOf, keyHomes } from "../key-homes.js";
 import type { ResolveTuiConnectProviderRebindOptions } from "./provider-rebind.js";
+import { NO_GIT_FETCH, NO_GIT_PROGRAMS } from "../git-programs.js";
 import { providerCredential, type ProviderCredential } from "../../connect/provider-credential.js";
 import { vendorEnvApiKey, vendorForBackend } from "../../connect/vendor-metadata.js";
 import type { ChatModelRoute } from "../backend-resolution.js";

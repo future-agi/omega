@@ -23,6 +23,7 @@ import {
 import path from "node:path";
 import { isatty } from "node:tty";
 import { directoryTrustAllowsRelaxations } from "./chat/directory-trust.js";
+import { NO_GIT_FETCH, NO_GIT_PROGRAMS } from "./chat/git-programs.js";
 import { connectBaseHomeDir, connectHomeDir } from "./connect/store.js";
 import {
   noteFirstStart,
@@ -119,16 +120,15 @@ function trackedByGit(
     const listed = execFileSync(
       "git",
       [
+        ...NO_GIT_PROGRAMS,
         "--no-optional-locks",
-        "-c",
-        "core.fsmonitor=false",
         "ls-files",
         "--",
         ...files.map((file) => pathspec(repository, directory, file)),
       ],
       {
         cwd: directory,
-        env: gitEnv,
+        env: { ...gitEnv, ...NO_GIT_FETCH },
         stdio: ["ignore", "pipe", "ignore"],
         timeout: GIT_CHECK_TIMEOUT_MS,
       },

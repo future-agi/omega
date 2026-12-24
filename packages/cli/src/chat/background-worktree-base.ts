@@ -406,7 +406,7 @@ async function gitText(
 }
 
 function errorSummary(error: unknown): string {
-  return (error instanceof Error ? error.message : String(error)).slice(0, 160);
+  return error instanceof GitProgramRefusal ? error.tell() : (error instanceof Error ? error.message : String(error)).slice(0, 160);
 }
 
 /** Each file's part of a lane's recorded diff, by its path from the repository root. A file the diff left out has none. */
@@ -421,3 +421,6 @@ export function recordedDiffParts(diffSummary: string | undefined): ReadonlyMap<
     return to.startsWith("b/") && from === `a/${to.slice(2)}` ? [[to.slice(2), part] as const] : [];
   }));
 }
+
+// Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
+import { GitProgramRefusal } from "./git-programs.js";

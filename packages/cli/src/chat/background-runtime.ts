@@ -550,10 +550,10 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   const keptCheckouts = new Map<string, string>();
   const mayRemoveCheckout = async (
     worktree: Parameters<typeof reasonToKeepWorktree>[0]["worktree"],
-    options: { readonly saved?: Promise<boolean>; readonly withinMs?: number; readonly branchStays?: boolean } = {}
+    options: { readonly saved?: Promise<boolean>; readonly withinMs?: number; readonly branchStays?: boolean; readonly readings?: Map<string, Promise<unknown>> } = {}
   ): Promise<boolean> => {
     const look = (async () => await options.saved === false ? "its changes could not be saved as a patch"
-      : reasonToKeepWorktree({ worktree, ...(options.saved !== undefined ? { uncommittedSaved: true } : {}), ...(options.withinMs !== undefined ? { withinMs: options.withinMs } : {}), ...(options.branchStays === true ? { branchStays: true } : {}) }))();
+      : reasonToKeepWorktree({ worktree, ...(options.saved !== undefined ? { uncommittedSaved: true } : {}), ...(options.withinMs !== undefined ? { withinMs: options.withinMs } : {}), ...(options.branchStays === true ? { branchStays: true } : {}), ...(options.readings !== undefined ? { readings: options.readings } : {}) }))();
     const reason = await (options.withinMs === undefined ? look : Promise.race([look, new Promise<string>((resolve) => {
       setTimeout(() => resolve("git did not say in time what it holds"), options.withinMs).unref();
     })]));
@@ -711,7 +711,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   };
 
   /** Whether a patch now holds what the checkout holds. An earlier patch is compared: the checkout can have changed since. */
-  const saveRecoveryPatch = async (task: ChatBackgroundTask): Promise<boolean> => {
+  const saveRecoveryPatch = async (task: ChatBackgroundTask, readings?: Map<string, Promise<unknown>>): Promise<boolean> => {
     if (task.worktree === undefined) {
       return false;
     }
@@ -719,7 +719,8 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       workspaceRoot: input.workspaceRoot,
       taskId: task.id,
       worktree: task.worktree,
-      ...(task.recoveryPatch !== undefined ? { previous: task.recoveryPatch } : {})
+      ...(task.recoveryPatch !== undefined ? { previous: task.recoveryPatch } : {}),
+      ...(readings !== undefined ? { readings } : {})
     });
     if (recoveryPatch !== undefined && recoveryPatch !== task.recoveryPatch) {
       task.recoveryPatch = recoveryPatch;
@@ -732,12 +733,16 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   // lane changed nothing), or no checkout left on disk. When git could not export the diff (a timeout,
   // an untracked file over the output cap), the checkout stays on the task record, and the sweep never
   // removes a terminal lane's checkout that has no recovery patch.
-  const recoveryPatchSecured = async (task: ChatBackgroundTask): Promise<boolean> => {
-    return await saveRecoveryPatch(task) || task.worktree === undefined || !existsSync(task.worktree.path);
+  const recoveryPatchSecured = async (task: ChatBackgroundTask, readings?: Map<string, Promise<unknown>>): Promise<boolean> => {
+    return await saveRecoveryPatch(task, readings) || task.worktree === undefined || !existsSync(task.worktree.path);
   };
   /** Whether the lane's checkout may go: a patch has its files, and it holds nothing that a patch cannot hold. */
-  const mayReleaseLane = async (task: ChatBackgroundTask, options: { readonly withinMs?: number; readonly branchStays?: boolean } = {}): Promise<boolean> =>
-    task.worktree === undefined || mayRemoveCheckout(task.worktree, { saved: recoveryPatchSecured(task), ...options });
+  const mayReleaseLane = async (task: ChatBackgroundTask, options: { readonly withinMs?: number; readonly branchStays?: boolean } = {}): Promise<boolean> => {
+    // Both questions are about the same checkout, and an exit has a second for them.
+    const readings = new Map<string, Promise<unknown>>();
+    return task.worktree === undefined ||
+      mayRemoveCheckout(task.worktree, { saved: recoveryPatchSecured(task, readings), readings, ...options });
+  };
 
   // Many old checkouts can take git a while: the chat opens after 2 s, and the sweep ends behind it.
   await Promise.race([sweepOrphanedWorktrees(), new Promise((resolve) => { setTimeout(resolve, 2_000).unref(); })]);

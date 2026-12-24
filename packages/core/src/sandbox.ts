@@ -361,7 +361,7 @@ function queryGit(root: string, args: readonly string[], options: { readonly tim
   ], {
     cwd: root,
     // The system's settings count, as for the user's own Git: a `safe.directory` there lets it read the repository.
-    env: { ...process.env, LC_ALL: "C", GIT_OPTIONAL_LOCKS: "0" },
+    env: { ...process.env, LC_ALL: "C", GIT_OPTIONAL_LOCKS: "0", GIT_ALLOW_PROTOCOL: "none" },
     encoding: "buffer",
     ...options
   });

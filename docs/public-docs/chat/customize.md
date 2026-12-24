@@ -388,6 +388,8 @@ To keep named worktrees beside a repository, configure both the destination and 
 
 `root` may also be an absolute path on another drive. Existing worktrees remain where they are; the setting applies when a name is first created.
 
+Omega's own git calls start only the filters, hooks and other programs your global git settings name, plus Git LFS and git-crypt. `--worktree` also runs the project's git hooks. A background lane's worktree does not.
+
 `~/.omega/notify-settings.json`, written by `/notifications`:
 
 <!-- fields -->

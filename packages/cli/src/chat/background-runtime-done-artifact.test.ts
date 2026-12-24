@@ -476,6 +476,24 @@ describe("chat background runtime: a lane's checkout is removed only when the la
     expect(said).toBe(`omega chat: work that is not merged is saved in ${patch} (bg-1). To take it: git apply <patch>.\n`);
   });
 
+  it.skipIf(process.platform === "win32")("leaving the chat reads the settings and the index of a lane once for each look at it", async () => {
+    const { runtime, lane, checkout } = await finished(writeNew);
+    await vi.waitFor(() => expect(lane.recoveryPatch).toBeDefined(), { timeout: 10_000 });
+    writeFileSync(path.join(checkout, "later.txt"), "later\n");
+    const bin = folder();
+    const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+    writeFileSync(path.join(bin, "git"), `#!/bin/sh\necho "$*" >> '${bin}/calls'\nexec '${real}' "$@"\n`);
+    chmodSync(path.join(bin, "git"), 0o755);
+    vi.stubEnv("PATH", `${bin}${path.delimiter}${process.env.PATH}`);
+    await stderrOf(() => runtime.shutdown());
+    expect(existsSync(checkout)).toBe(false);
+    const calls = readFileSync(path.join(bin, "calls"), "utf8").split("\n");
+    const about = (folder: string, what: RegExp): number => calls.filter((call) => call.startsWith(`-C ${folder} `) && what.test(call)).length;
+    // An exit has a second for the first look; the second one comes just before the removal.
+    expect([about(checkout, / config .*--list$/u), about(checkout, / ls-files --stage /u)]).toEqual([2, 2]);
+    expect(calls.filter((call) => / config .*--list$/u.test(call))).toHaveLength(3); // and the removal
+  });
+
   it.each([
     ["", []],
     [" with diff.noprefix on", ["diff.noprefix", "true"]],
