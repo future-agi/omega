@@ -25,12 +25,20 @@ const FILE = Array.from(
 ).join("\n");
 const WIRES = ["chat-completions", "anthropic-messages"] as const;
 type Wire = (typeof WIRES)[number];
+/** Chat Completions with a prompt composed for every turn, and both wires with one prompt for the whole chat (stable-prompt.ts). */
+const ROUTES = [
+  { wire: WIRES[0], prompt: "a prompt for each turn", keeps: false },
+  ...WIRES.map((wire) => ({ wire, prompt: "one prompt", keeps: true })),
+];
 
 /**
  * A real provider class over a scripted fetch. `bodies` holds the chat model's request bodies as sent, each as the text
  * a provider matches against its cache: the tools, then the system prompt, then the messages.
  */
-function wired(wire: Wire): { readonly provider: ModelProvider; readonly bodies: string[] } {
+function wired(
+  wire: Wire,
+  keepsTurnHints: boolean,
+): { readonly provider: ModelProvider; readonly bodies: string[] } {
   const bodies: string[] = [];
   const sse = (events: readonly object[]) =>
     new Response(
@@ -95,6 +103,7 @@ function wired(wire: Wire): { readonly provider: ModelProvider; readonly bodies:
             baseUrl: "http://127.0.0.1:9/v1",
             apiKey: "k",
             fetch: fetchFake,
+            keepsTurnHints,
           } as never)
         : new AnthropicMessagesProvider({
             id: "claude-sonnet-4-5",
@@ -108,7 +117,7 @@ function wired(wire: Wire): { readonly provider: ModelProvider; readonly bodies:
 
 type Chat = (steps: readonly (string | (() => Promise<void>))[]) => Promise<void>;
 
-describe.each(WIRES)("pinned files over %s", (wire) => {
+describe.each(ROUTES)("pinned files over $wire, $prompt", ({ wire, keeps }) => {
   let workspace: string;
   let controller: ChatTuiController | undefined;
   let sent: ReturnType<typeof wired>;
@@ -116,7 +125,7 @@ describe.each(WIRES)("pinned files over %s", (wire) => {
   let lean: boolean;
   beforeEach(async () => {
     workspace = await mkdtemp(path.join(tmpdir(), "omega-pinned-turn-"));
-    sent = wired(wire);
+    sent = wired(wire, keeps);
     memory = new InMemoryMemoryStore();
     lean = false;
   });
@@ -251,7 +260,7 @@ describe.each(WIRES)("pinned files over %s", (wire) => {
       expect(behind(second)).toContain("BLOCK_ONE");
       expect(behind(third)).toContain("BLOCK_TWO");
       for (const body of [first, second, third])
-        expect(behind(body)).toContain("# Omega TUI Self-Awareness");
+        expect(behind(body).includes("# Omega TUI Self-Awareness")).toBe(!keeps);
       // Anthropic caches up to a mark, so the file ends at one.
       if (wire === "anthropic-messages")
         expect(behind(third)).toMatch(/^(?:\\n)*<\/pinned-file>","cache_control":/u);
@@ -323,8 +332,9 @@ describe.each(WIRES)("pinned files over %s", (wire) => {
         expect(turn[1]!.content).toContain("question one");
         // What the chat says anew each turn is still sent, in front of the question it belongs to.
         const last = turn.at(-1)!.content;
-        expect(last).toMatch(/^<system-reminder>\n# Omega TUI Self-Awareness/u);
         expect(last).toContain(question);
+        if (keeps) continue;
+        expect(last).toMatch(/^<system-reminder>\n# Omega TUI Self-Awareness/u);
         expect(turn[0]!.content).not.toContain("# Omega TUI Self-Awareness");
       }
     },
@@ -371,6 +381,22 @@ describe("layOutPinnedTurn", () => {
     ]);
     // Core keeps a message with this mark when it cuts older turns or starts a stuck run afresh.
     expect(laidOut.input.history!.at(-1)!.metadata?.omegaSyntheticTurn).toBe("turn-context");
+  });
+
+  it("moves only the files when the chat keeps one prompt", () => {
+    const laidOut = layOutPinnedTurn(
+      spec,
+      { input: `question${pinned}`, history },
+      pinned,
+      undefined,
+    );
+    expect(laidOut.spec).toEqual(spec);
+    expect(laidOut.input.input).toBe("question");
+    expect(laidOut.input.history!.map(({ content }) => content)).toEqual([
+      "Pinned context:\nFILE",
+      "earlier",
+      "answer",
+    ]);
   });
 
   it("keeps the images of the prompt", () => {

@@ -3000,7 +3000,7 @@ async function runChatCommand(
         detailed: interactiveTurn && isTuiCapabilityInquiry(turnInquiryText) && memberBaseAgentSpec.instructions === lastLineBaseInstructions
           ? composeChatAgent(chatAgent(activeProviderId, tools, projectInstructionText, lineChatEnvironment("detailed"))).spec
           : undefined,
-        note: preTurnTrajectHint,
+        note: preTurnTrajectHint, blocks: workflowRun.routeControl === undefined && contextResult.pinned !== "" ? memoryBlockSection : undefined,
         keep: interactiveTurn && keepsOneSystemPrompt(lineInnerProvider),
         historyLength: history.length
       });

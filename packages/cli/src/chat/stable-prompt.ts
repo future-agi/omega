@@ -106,6 +106,12 @@ function withoutRecordCounts(prompt: string): string {
   );
 }
 
+/** `text` without the last `piece` in it. */
+export function withoutLast(text: string, piece: string): string {
+  const at = text.lastIndexOf(piece);
+  return at < 0 ? text : text.slice(0, at) + text.slice(at + piece.length);
+}
+
 /** The self-awareness section of a composed prompt (its paragraphs are separated by an empty line). */
 function awarenessSection(instructions: string): string | undefined {
   return instructions.split("\n\n").find((part) => part.startsWith(`${AWARENESS_HEADING}\n`));
@@ -118,6 +124,11 @@ export interface ChatTurnPromptInput {
   readonly detailed?: AgentSpec | undefined;
   /** This turn's own text for the model, such as earlier work that matches the request. */
   readonly note?: string | undefined;
+  /**
+   * The memory blocks of a turn with pinned files. A block that changes would change the kept prompt, and with it all the
+   * vendor has cached of the files behind it, so on such a turn the blocks leave the prompt and go with the turn's own text.
+   */
+  readonly blocks?: string | undefined;
   /** Whether the turn's route takes one system prompt for the whole chat ({@link keepsOneSystemPrompt}). */
   readonly keep: boolean;
   /** Messages of the conversation before this turn. */
@@ -152,7 +163,12 @@ export class ChatTurnPrompts {
       };
     }
     const { prompt: composed, brief } = splitLivingBrief(spec.instructions);
-    const prompt = withoutRecordCounts(composed);
+    // Line mode passes the blocks with the wake-up brief behind them, which is split off already.
+    const given = splitLivingBrief(input.blocks ?? "").prompt;
+    const blocks = given !== "" && composed.includes(`\n\n${given}`) ? given : undefined;
+    const prompt = withoutRecordCounts(
+      blocks === undefined ? composed : withoutLast(composed, `\n\n${blocks}`),
+    );
     const changed =
       this.sent === undefined || input.historyLength === 0 || shortened
         ? undefined
@@ -164,6 +180,7 @@ export class ChatTurnPrompts {
         ? [CHANGED_LINES_HEADING, ...changed].join("\n")
         : undefined,
       brief,
+      blocks,
       section === undefined ? undefined : `${DETAILED_SECTION_HEADING}\n\n${section}`,
       note,
     ]

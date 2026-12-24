@@ -9585,7 +9585,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 ).spec
               : undefined;
           const turnPrompt = liveTurnPrompts.next({ // the same system prompt every turn where the vendor caches it (stable-prompt.ts)
-            spec: agent!.spec, detailed: detailedSelfAwarenessSpec, note: liveTurnPriorTrajectoriesHint, historyLength: history.length,
+            spec: agent!.spec, detailed: detailedSelfAwarenessSpec, note: liveTurnPriorTrajectoriesHint, historyLength: history.length, blocks: liveTurnPinnedText === "" ? undefined : liveMemoryBlockSection,
             keep: !strictTaskToolCap && keepsOneSystemPrompt(liveInnerProvider)
           });
           const { spec: activeTurnAgentSpec, input: runInput } = layOutPinnedTurn(turnPrompt.spec, input, liveTurnPinnedText,

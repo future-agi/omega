@@ -1,4 +1,5 @@
 import type { AgentSpec, Message, RunInput } from "@omega/core";
+import { withoutLast } from "./stable-prompt.js";
 
 /**
  * Where a direct turn puts its pinned files.
@@ -71,11 +72,6 @@ export function layOutPinnedTurn(
       ],
     },
   };
-}
-
-function withoutLast(text: string, piece: string): string {
-  const at = text.lastIndexOf(piece);
-  return at < 0 ? text : text.slice(0, at) + text.slice(at + piece.length);
 }
 
 /** The section `renderOmegaTuiSelfAwareness` writes. It holds no blank line, so it ends at the first one. */

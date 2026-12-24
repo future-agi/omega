@@ -39,7 +39,7 @@ const composed = (
 const turn = (
   prompts: ChatTurnPrompts,
   spec: AgentSpec,
-  more: { detailed?: AgentSpec; note?: string; historyLength?: number; keep?: boolean } = {},
+  more: { detailed?: AgentSpec; note?: string; blocks?: string; historyLength?: number; keep?: boolean } = {},
 ) => prompts.next({ spec, keep: true, historyLength: 2, ...more });
 
 describe("the system prompt of a chat", () => {
@@ -140,13 +140,25 @@ describe("the system prompt of a chat", () => {
     expect(next.turnContext).toBe(brief);
   });
 
+  it("leaves out the memory blocks of a turn with pinned files, so a changed block does not change it", () => {
+    const prompts = new ChatTurnPrompts();
+    const spec = composed();
+    const withBlocks = (text: string) => ({ ...spec, instructions: `${spec.instructions}\n\n${text}` });
+    const first = turn(prompts, withBlocks("BLOCK 1"), { blocks: "BLOCK 1", historyLength: 0 });
+    const second = turn(prompts, withBlocks("BLOCK 2"), { blocks: "BLOCK 2", historyLength: 2 });
+    expect(second.spec.instructions).toBe(first.spec.instructions);
+    expect(first.spec.instructions).not.toContain("BLOCK");
+    expect([first.turnContext, second.turnContext]).toEqual(["BLOCK 1", "BLOCK 2"]);
+  });
+
   it("is composed for each turn on a route without the one prompt", () => {
     const prompts = new ChatTurnPrompts();
     const spec = composed();
     const detailed = composed({ tuiSelfAwarenessDetail: "detailed" });
-    expect(turn(prompts, spec, { keep: false })).toEqual({ spec });
+    expect(turn(prompts, spec, { keep: false })).toEqual({ kept: false, spec });
     expect(turn(prompts, spec, { keep: false }).spec).toBe(spec);
     expect(turn(prompts, spec, { keep: false, detailed, note: "Earlier work: x" })).toEqual({
+      kept: false,
       spec: { ...detailed, instructions: `${detailed.instructions}\n\nEarlier work: x` },
     });
   });
