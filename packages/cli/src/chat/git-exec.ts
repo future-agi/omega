@@ -33,7 +33,8 @@ export interface GitExecOptions {
   readonly projectHooks?: boolean;
   /**
    * Holds what was read of the project's settings, so that each call does not read them again. One for a few calls
-   * right after each other, while no program of the project or the model runs that could change them.
+   * right after each other, while no program of the project or the model runs that could change them. The calls use
+   * the same index, or a copy of it.
    */
   readonly readings?: Map<string, Promise<unknown>>;
   /** Exit codes that still return stdout, such as `git diff --no-index` returning 1 for differences. */

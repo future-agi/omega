@@ -66,6 +66,8 @@ export async function exportBackgroundWorktreePatch(input: {
   readonly worktree: Pick<ChatBackgroundWorktree, "path">;
   /** The patch taken of this checkout before. It is returned again, and stays the one that is named, while it still holds everything. */
   readonly previous?: ChatBackgroundRecoveryPatch;
+  /** Shared with {@link reasonToKeepWorktree} when that asks about the checkout at the same time. */
+  readonly readings?: Map<string, Promise<unknown>>;
 }): Promise<ChatBackgroundRecoveryPatch | undefined> {
   const { worktree: { path: checkout }, previous } = input;
   // A path read back from a session record may name any folder: no git runs in one this module did not make.
@@ -80,7 +82,7 @@ export async function exportBackgroundWorktreePatch(input: {
   };
   if (unfinishedPatches.add(end).size === 1) process.on("exit", endUnfinishedPatches);
   try {
-    const readings = new Map<string, Promise<unknown>>();
+    const { readings = new Map<string, Promise<unknown>>() } = input;
     const git = (args: readonly string[], env: Readonly<Record<string, string>> = {}) => execGit(
       ["-C", checkout, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args],
       { cwd: checkout, timeoutMs: GIT_DIFF_TIMEOUT_MS, maxBufferBytes: GIT_DIFF_MAX_BUFFER_BYTES, env, signal: ended.signal, readings }
@@ -120,18 +122,17 @@ export async function exportBackgroundWorktreePatch(input: {
         if (mode !== "000000" && await realpath(path.join(real, folder)) !== path.join(real, folder)) return undefined;
       }
     }
-    // A filter (Git LFS, nbstripout) stores something else than the file has.
-    const filters = (await git(["check-attr", "-z", "filter", "--", ...changed])).split("\0").filter((_, at) => at % 3 === 2);
-    if (filters.some((filter) => filter !== "unspecified" && filter !== "unset")) return undefined;
-
-    // Git writes the file itself: read as text here, a Latin-1 file would lose its bytes.
     const draft = path.join(scratch, "patch");
-    await git(["diff-tree", "-p", "--binary", "--full-index", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "-U3",
-      "--src-prefix=a/", "--dst-prefix=b/", "--submodule=short", "--ignore-submodules=none", `--output=${draft}`, base, held], store);
+    const [attributes, ignored] = await Promise.all([git(["check-attr", "-z", "filter", "--", ...changed]), ignoredInWorktree(checkout, readings),
+      // Git writes the file itself: read as text here, a Latin-1 file would lose its bytes.
+      git(["diff-tree", "-p", "--binary", "--full-index", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "-U3",
+        "--src-prefix=a/", "--dst-prefix=b/", "--submodule=short", "--ignore-submodules=none", `--output=${draft}`, base, held], store)]);
+    // A filter (Git LFS, nbstripout) stores something else than the file has.
+    const filters = attributes.split("\0").filter((_, at) => at % 3 === 2);
+    if (filters.some((filter) => filter !== "unspecified" && filter !== "unset")) return undefined;
     if ((await stat(draft)).size > GIT_DIFF_MAX_BUFFER_BYTES) return undefined;
     const patch = await readFile(draft);
     if (/^[-+]Subproject commit /mu.test(patch.toString("latin1"))) return undefined; // not what is inside it
-    const ignored = await ignoredInWorktree(checkout, readings);
     // git apply skips the lines before the first file.
     const content = Buffer.concat([Buffer.from(ignored === "" ? "" : `Ignored by git, so not in this patch: ${ignored}\n\n`), patch]);
     await writeFile(draft, content);
@@ -292,10 +293,13 @@ export async function removeBackgroundWorktree(input: {
     return false;
   }
   let removed = false;
+  const readings = new Map<string, Promise<unknown>>();
+  const git = (args: readonly string[]) => gitOutput(topLevel, args, GIT_METADATA_TIMEOUT_MS, [], true, undefined, readings);
   try {
     await execGit(["-C", topLevel, "worktree", "remove", "--force", input.worktree.path], {
       cwd: topLevel,
-      timeoutMs: GIT_WORKTREE_REMOVE_TIMEOUT_MS
+      timeoutMs: GIT_WORKTREE_REMOVE_TIMEOUT_MS,
+      readings
     });
     removed = true;
   } catch {
@@ -311,10 +315,10 @@ export async function removeBackgroundWorktree(input: {
   }
   if (input.worktree.branch.startsWith("omega/chat/")) {
     // A lane can commit its work, and then only its branch holds it.
-    const committed = await gitOutput(topLevel, ["rev-list", "--count", "--end-of-options", `${input.worktree.baseCommit ?? input.worktree.baseRef}..${input.worktree.branch}`]);
-    if (committed === "0") await gitOutput(topLevel, ["branch", "-D", input.worktree.branch]);
+    const committed = await git(["rev-list", "--count", "--end-of-options", `${input.worktree.baseCommit ?? input.worktree.baseRef}..${input.worktree.branch}`]);
+    if (committed === "0") await git(["branch", "-D", input.worktree.branch]);
   }
-  await gitOutput(topLevel, ["worktree", "prune"]);
+  await git(["worktree", "prune"]);
   return removed;
 }
 
@@ -389,11 +393,12 @@ export async function reasonToKeepWorktree(input: {
   readonly uncommittedSaved?: boolean;
   /** Ends each git call after this time: an exit does not wait for git. */
   readonly withinMs?: number;
+  readonly readings?: Map<string, Promise<unknown>>;
 }): Promise<string | undefined> {
   const { path: checkout, branch } = input.worktree;
   const baseRef = input.worktree.baseCommit ?? input.worktree.baseRef;
   if (!isBackgroundWorktreePath(checkout)) return undefined; // not made here: no git runs in it, and its removal is refused
-  const readings = new Map<string, Promise<unknown>>();
+  const { readings = new Map<string, Promise<unknown>>() } = input;
   const read = (args: readonly string[], timeoutMs = GIT_METADATA_TIMEOUT_MS) => gitOutput(checkout, args, Math.min(timeoutMs, input.withinMs ?? timeoutMs), [], true, undefined, readings);
   try {
     if ((await readdir(checkout)).length === 0) return undefined;

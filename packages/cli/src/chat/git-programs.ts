@@ -155,9 +155,9 @@ export function createGitGuard(run: RunGit) {
     options: GitExecOptions,
     readIt: () => Promise<T>,
   ): Promise<T> {
-    // An index or an object folder of its own changes no setting.
+    // An index or an object folder of its own changes no setting. Calls that share `readings` have one index.
     const env =
-      what === "nested"
+      what === "nested" && options.readings === undefined
         ? options.env
         : Object.entries(options.env ?? {}).filter(([name]) => !/INDEX|OBJECT/u.test(name));
     const key = JSON.stringify([what, directory, env]);
@@ -294,18 +294,29 @@ export function createGitGuard(run: RunGit) {
     options: GitExecOptions,
     outer?: string,
   ): Promise<readonly Setting[] | undefined> {
+    let refused: unknown;
+    // The whole index, whatever folder this is. `latin1` keeps the bytes of a name that is not UTF-8.
+    const index = await run(
+      ["-C", directory, ...NO_GIT_PROGRAMS, "ls-files", "--stage", "--full-name", "-z", "--", ":/"],
+      {
+        ...options,
+        env: { ...options.env, GIT_LITERAL_PATHSPECS: undefined },
+        encoding: "latin1",
+        maxBufferBytes: INDEX_MAX_BYTES,
+      },
+    ).catch((error: Partial<GitExecError>) => {
+      unlessGitRefused(error);
+      refused = error;
+    });
+    const links = [...(index ?? "").matchAll(NESTED_LINK)];
+    if (refused === undefined && links.length === 0) return [];
     const top = (
       await run(["-C", directory, "rev-parse", "--show-toplevel"], options).catch(unlessGitRefused)
     )?.replace(/\n$/u, "");
     if (top === undefined) return [];
-    // `latin1` keeps the bytes of a name that is not UTF-8.
-    const index = await run(["-C", top, ...NO_GIT_PROGRAMS, "ls-files", "--stage", "-z"], {
-      ...options,
-      encoding: "latin1",
-      maxBufferBytes: INDEX_MAX_BYTES,
-    });
+    if (refused !== undefined) throw refused;
     const found: Setting[] = [];
-    for (const [, name = ""] of index.matchAll(NESTED_LINK)) {
+    for (const [, name = ""] of links) {
       const bytes = Buffer.from(name, "latin1");
       // Nothing there. A project inside WSL is not to be seen from here, so git is asked.
       if (
