@@ -233,6 +233,10 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
   /** The record file this store wrote last: its masked text and the values it was masked with (see {@link holdsMetadata}). */
   private lastRecordWrite: { readonly filePath: string; readonly text: string; readonly values: readonly string[] } | undefined;
 
+  /** Where the chats are, for a message about a store that cannot be written. */
+  get folder(): string {
+    return this.root;
+  }
   constructor(storePath: string, options: ChatSessionStoreV2Options = {}) {
     this.legacyPath = path.resolve(storePath);
     this.root = chatSessionStoreV2Root(storePath);

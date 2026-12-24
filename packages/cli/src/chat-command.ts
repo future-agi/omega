@@ -280,7 +280,7 @@ import { failedTurnMessage, oneShotFailureContext, renderFailedTurnOutput, rende
 import { savedSessionRoute, sessionRouteChangeNote, trackSessionRoute } from "./chat/session-route.js";
 import { modelHistory } from "./chat/model-history.js";
 import { canSaveSubmittedMessage, resumeHint, sessionExitForScript, sessionExitLine, takeSharedSessionNotice, unansweredMessageNote } from "./chat/session-saves.js";
-import { saveFailureReason, sessionNotSavedNotice, sessionStoreUnavailableReason } from "./chat/save-failure.js";
+import { saveFailureReason, sessionNotSavedNotice } from "./chat/save-failure.js";
 import { resolveChatInitiator } from "./chat/run-initiator.js";
 import { sanitizeExternalTerminalText } from "./chat/terminal-text-sanitizer.js";
 import { openSocietyBrain } from "./society/brain-store.js";
@@ -1987,7 +1987,7 @@ async function runChatCommand(
     mcpNotes: sessionRuntime.retentionNotice === undefined ? mcpNotes : [...mcpNotes, sessionRuntime.retentionNotice],
     setupConfigured: setupCompleted,
     keylessFallback,
-    notSavedReason: sessionStoreUnavailableReason(sessionStore),
+    notSavedNotice: sessionNotSavedNotice(sessionStore),
     unansweredNote: unansweredMessageNote(history),
     routeNote: sessionRouteChangeNote(savedSessionRoute(sessionRecord), liveRoute(), { sessionId, oneShot }),
     previousRoute: savedSessionRoute(sessionRecord),
@@ -2986,8 +2986,8 @@ async function runChatCommand(
         if (stopping) break;
         eventStream ??= newTurnEventStream(); eventStream?.bindSession(liveSessionId); // the first record names the session to continue
         eventStreamProvisional = false;
-        const notSavedReason = sessionStoreUnavailableReason(sessionStore);
-        if (notSavedReason !== undefined) eventStream?.warn("session_not_saved", sessionNotSavedNotice(notSavedReason));
+        const notSaved = sessionNotSavedNotice(sessionStore);
+        if (notSaved !== undefined) eventStream?.warn("session_not_saved", notSaved);
       }
       signalTurnController = controller;
       turnInFlight = true; closeEarlierEdits(editUndoStack);
@@ -3630,7 +3630,7 @@ async function runChatCommand(
     if (eventStream !== undefined) {
       takeReducedRunRefusals(reducedRunStop);
       const saveWarnings = turnSaveWarnings({ traceEvents: turnTraceEvents, ...(checkpoint.memoryWarning !== undefined ? { memoryWarning: checkpoint.memoryWarning } : {}), ...(checkpoint.sessionWarning !== undefined ? { sessionWarning: checkpoint.sessionWarning } : {}) });
-      if (saveWarnings.sessionWarning !== undefined && sessionStoreUnavailableReason(sessionStore) === undefined) eventStream.warn("session_not_saved", saveWarnings.sessionWarning);
+      if (saveWarnings.sessionWarning !== undefined && sessionNotSavedNotice(sessionStore) === undefined) eventStream.warn("session_not_saved", saveWarnings.sessionWarning);
       if (saveWarnings.memoryWarning !== undefined) eventStream.warn("memory_not_saved", saveWarnings.memoryWarning);
     } else renderSuccessfulTurnOutput({
       io: legacyRecordIo,
@@ -4256,10 +4256,14 @@ function flagsWithJoinedTitle(args: readonly string[], io: ChatCommandIo, prompt
   return withoutScriptTitle(args, opens);
 }
 
-/** Creates the folder `--workspace` names when it does not exist. That, or why the folder cannot be used, goes to stderr. */
+/**
+ * Creates the folder `--workspace` names when it does not exist. That, or why the folder cannot be used, goes to stderr, and so does that nothing can
+ * be saved in the Omega home.
+ */
 function noteChatWorkspace(args: readonly string[], io: ChatCommandIo): void {
-  const note = openChatWorkspace(args, io.workspace);
-  if (note === undefined) return;
+  const home = omegaHomeNotice(io.env);
+  const note = `${openChatWorkspace(args, io.workspace) ?? ""}${home === undefined ? "" : `${home}\n`}`;
+  if (note === "") return;
   stopStartupProgress(); // or the note lands on the end of its line
   (io.stderr ?? process.stderr).write(note);
 }
@@ -4267,4 +4271,5 @@ import { withDroppedProfileName } from "./profile-name.js"; // appended so no li
 import { askedModel, refusedModelAdvice } from "./chat/refused-model-advice.js";
 import { forkEndedFold } from "./chat/compaction-fork.js";
 import { ciEnvironment } from "./chat/ci-environment.js";
+import { omegaHomeNotice } from "./state-folder-notice.js";
 import { plainNamesNotice, withPlainNames } from "./chat-command/plain-names.js";

@@ -571,7 +571,7 @@ import { withAnswerCaveat } from "../answer-caveat.js";
 import { sessionOpenElsewhereNote } from "../live-sessions.js";
 import { savedSessionRoute, sessionRouteChangeNote, trackSessionRoute, type ChatSessionRoute } from "../session-route.js";
 import { canSaveSubmittedMessage, noteTranscriptSaveRuns, resumeHint, takeSharedSessionNotice, unansweredMessageNote } from "../session-saves.js";
-import { sessionNotSavedNotice, sessionStoreUnavailableReason } from "../save-failure.js";
+import { sessionNotSavedNotice } from "../save-failure.js";
 import { refreshInstructionSpec, restoreInstructionSpec, trackMemberInstructionFiles } from "../instruction-prompt-refresh.js";
 import { InstructionFileEvents, instructionFileCwd } from "../instruction-file-events.js";
 import { collectProjectInstructionSnapshot, collectProjectInstructions, projectInstructionSystemText } from "../project-instructions.js";
@@ -4675,7 +4675,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   const saveTranscript = async (...args: Parameters<typeof persistTranscriptToRecord>): Promise<void> => {
     const result = await persistTranscriptToRecord(...args);
     // A session with no record at all said so at launch.
-    const news = result.warning !== undefined && result.warning !== lastSaveWarning && sessionStoreUnavailableReason(args[0]) === undefined;
+    const news = result.warning !== undefined && result.warning !== lastSaveWarning && sessionNotSavedNotice(args[0]) === undefined;
     lastSaveWarning = result.warning;
     const shared = stopped ? undefined : takeSharedSessionNotice(args[0], args[1]);
     if (shared !== undefined) handlers?.onMessage({ id: `sys-shared-session-${createIdentifierSuffix()}`, role: "system", text: shared });
@@ -10471,9 +10471,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const turnsRemoved = turnsRemovedNote(session.sessionRecord);
         if (turnsRemoved !== undefined) h.onMessage({ id: `sys-turns-removed-${createIdentifierSuffix()}`, role: "system", text: turnsRemoved });
         // A session with no saved record says so here, not first at exit.
-        const notSavedReason = sessionStoreUnavailableReason(session.sessionStore);
-        if (notSavedReason !== undefined) {
-          h.onMessage({ id: `sys-not-saved-${createIdentifierSuffix()}`, role: "system", text: sessionNotSavedNotice(notSavedReason) });
+        const notSaved = sessionNotSavedNotice(session.sessionStore);
+        if (notSaved !== undefined) {
+          h.onMessage({ id: `sys-not-saved-${createIdentifierSuffix()}`, role: "system", text: notSaved });
         }
         await summaryModelNote.check(); // Fresh startup (nothing resumed), before any held input drains below: the same one
         // Sandbox: line the line-mode first run prints, only where chat's own shell runs here without a mount namespace or

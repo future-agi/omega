@@ -380,7 +380,7 @@ function withInitFindings(results: readonly DoctorCheckResult[], workspaceRoot: 
     checkProjectHooksConfig(readJsonFile(path.join(workspaceRoot, ".omega", "hooks.json"))),
     checkProjectSkillPacks(readJsonFile(path.join(workspaceRoot, ".omega", "skillpacks", "installations.json")))
   ].filter((row): row is DoctorCheckResult => row !== undefined);
-  return [...shown, ...(sandbox === undefined ? [] : [sandbox]), ...featureRows];
+  return [...shown, ...(sandbox === undefined ? [] : [sandbox]), ...featureRows, ...closedFolders(workspaceRoot, env)];
 }
 
 /**
@@ -590,6 +590,22 @@ function checkStartCache(env: NodeJS.ProcessEnv): DoctorCheckResult | undefined 
   };
 }
 import { exitFor, verdictCode } from "../telemetry/exit-reason.js";
+import { type FolderTrouble, folderTrouble, omegaHomeTrouble } from "../state-folder-notice.js";
+
+/** A row for the Omega home and for the project's `.omega` when Omega cannot save in it. */
+function closedFolders(workspaceRoot: string, env: NodeJS.ProcessEnv): readonly DoctorCheckResult[] {
+  const row = (id: string, group: "core" | "project", shown: string, trouble: FolderTrouble | undefined): readonly DoctorCheckResult[] =>
+    trouble === undefined ? [] : [{
+      id, group, label: "state folder", status: "warn",
+      measured: `cannot save in ${shown}: ${trouble.cause}`,
+      expected: "a folder you can write to",
+      ...(trouble.repair === undefined ? {} : { fixHint: trouble.repair })
+    }];
+  const home = omegaHomeTrouble(env);
+  const project = path.join(workspaceRoot, ".omega");
+  return [...row("state-folder-home", "core", home?.shown ?? "", home),
+    ...(existsSync(project) ? row("state-folder-project", "project", ".omega", folderTrouble(project)) : [])];
+}
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { readJsonFileSync } from "../json-file.js";

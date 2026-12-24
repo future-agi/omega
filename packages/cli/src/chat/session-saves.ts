@@ -140,6 +140,7 @@ export function sessionExitForScript(input: {
   readonly resume: string;
   readonly plainResume: string;
 }): { readonly stdout: string; readonly stderr: string } {
+  if (input.recordId.startsWith("chat-ephemeral-")) return { stdout: "", stderr: "" }; // said at the start of the chat
   const line = sessionExitLine(input);
   if (line.startsWith("session not saved")) return { stdout: "", stderr: line };
   const named = input.resume === input.plainResume ? "" : `with the same model — ${input.resume}\n`;

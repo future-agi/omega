@@ -31,6 +31,7 @@ import { installCrashHook } from "../../telemetry/crash-hook.js";
 import type { PreparedChatTuiLaunch } from "./entry.js";
 import { useTerminalInputGuard } from "./use-terminal-input-guard.js";
 import { inputTurn, loadChatApp } from "./load-app.js";
+import { omegaHomeNotice } from "../../state-folder-notice.js";
 import { openChatWorkspace } from "../workspace-root.js";
 
 /**
@@ -666,9 +667,10 @@ export async function tryRunFastChatTui(
   }
 
   const workspaceNote = openChatWorkspace(expandedArgs);
-  if (workspaceNote !== undefined) {
+  const homeNote = omegaHomeNotice(env);
+  if (workspaceNote !== undefined || homeNote !== undefined) {
     stopStartupProgress(); // or the note lands on the end of its line
-    process.stderr.write(workspaceNote);
+    process.stderr.write(`${workspaceNote ?? ""}${homeNote === undefined ? "" : `${homeNote}\n`}`);
   }
 
   // The fast path IS the bin: claim process ownership so `/cd` relaunch and `omega sessions --live`

@@ -1,10 +1,12 @@
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import type { DurableRunStore } from "@omega/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { MemoryFileHeldError } from "../memory-file-problem.js";
 import { foreignMemoryRefusal } from "../project-data-gate.js";
 import {
   memoryWriteFailureReason,
+  noteSessionStoreUnavailable,
   saveFailureReason,
   sessionNotSavedNotice,
 } from "./save-failure.js";
@@ -46,19 +48,24 @@ describe("a folder the chat cannot save in", () => {
       memoryWriteFailureReason(
         events("EACCES: permission denied, mkdir '/work/.omega/x.lock.stage'"),
       ),
-    ).toBe("permission denied (EACCES) at /work/.omega/x.lock.stage");
+    ).toBe("permission denied (EACCES) at /work/.omega");
   });
 
   it("names a folder of the chat store that is a link, and what helps", () => {
+    const notice = (error: unknown): string | undefined => {
+      const store = {} as DurableRunStore;
+      noteSessionStoreUnavailable(store, "record", error);
+      return sessionNotSavedNotice(store);
+    };
     const refused =
       "chat folder chat-sessions.v2 is a symbolic link. Remove it, or run `omega permissions trust-directory trusted`.";
     for (const error of [new Error(refused), refused])
-      expect(sessionNotSavedNotice(saveFailureReason(error))).toBe(
+      expect(notice(error)).toBe(
         "This chat will not be saved and cannot be resumed: the chat folder chat-sessions.v2 is a symbolic link that may have come with this project. Remove the link, or trust the folder with `omega permissions trust-directory trusted`, and start again.",
       );
     const outputs = path.join("chat-sessions.v2", "tool-output");
     const error = new Error(`chat session store folder ${outputs} is a symbolic link; refusing`);
-    expect(sessionNotSavedNotice(saveFailureReason(error))).toContain(
+    expect(notice(error)).toContain(
       `${outputs} is a symbolic link that may have come with this project. Remove the link and start again.`,
     );
   });
@@ -75,28 +82,34 @@ describe("a folder the chat cannot save in", () => {
       );
   });
 
-  it("line mode says before the first turn that nothing will be saved, where and how to fix it", async () => {
+  it("a script reads once on stderr, before the first turn, that nothing will be saved, where and how to fix it", async () => {
     const workspace = unwritableWorkspace();
     let err = "";
+    let errBeforeReply = "";
     const stderr = { write: (text: string) => ((err += text), true) };
     const { out } = await runLineChat(
       workspace,
-      new ScriptedModel(() => "hello"),
+      new ScriptedModel(() => {
+        errBeforeReply = err;
+        return "hello";
+      }),
       ["hi", "/exit"],
       [],
       undefined,
       { stderr },
     );
-    const beforeReply = out.slice(0, out.indexOf("hello"));
-    expect(beforeReply).toContain("This chat will not be saved and cannot be resumed:");
-    expect(beforeReply).toContain(path.join(workspace, ".omega"));
-    expect(beforeReply).toContain("--session-store <file>");
+    const omega = path.join(workspace, ".omega");
+    expect(errBeforeReply).toMatch(
+      /This chat will not be saved and cannot be resumed: [^\n]+\(E[A-Z]+\) at /u,
+    );
+    expect(errBeforeReply).toContain(
+      `. Move it away: \`mv ${omega} ${omega}.old\`, or restart with --session-store <file> in a folder`,
+    );
     expect(out).not.toContain("resume later with /resume");
     expect(out).toMatch(/not saved to session transcript: [^\n]+\(E[A-Z]+\) at /u);
-    // A script reads stdout, so the reason that a session was not saved goes to stderr.
-    expect(err).toMatch(
-      /session not saved — [^\n]+\(E[A-Z]+\) at [^\n]+, so there is nothing to resume/u,
-    );
+    // A script reads stdout as 1.9.0 wrote it.
+    expect(err).toBe(errBeforeReply);
+    expect(out).not.toContain("This chat will not be saved");
     expect(out).not.toContain("session saved");
     expect(out).not.toContain("session not saved");
   });
