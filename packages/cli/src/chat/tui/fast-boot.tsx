@@ -312,6 +312,7 @@ function readConfiguredBackend(raw: Record<string, unknown> | undefined): string
  */
 function hasFastBootKnownBackend(args: readonly string[], env: NodeJS.ProcessEnv): boolean {
   if (args.includes("--demo")) return true;
+  if (withPlainNames(args, env).changed.length > 0) return false; // `chatCommand` says which name it changed
   let explicitBackend: string | undefined;
   for (let i = 0; i < args.length; i += 1) {
     const tok = args[i]!;
@@ -780,3 +781,4 @@ export async function tryRunFastChatTui(
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { readJsonFileSync } from "../../json-file.js";
+import { withPlainNames } from "../../chat-command/plain-names.js";

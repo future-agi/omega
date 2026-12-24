@@ -547,7 +547,7 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
   if (instructions !== undefined) out.instructions = instructions;
   if (isPlainConfigName(chat.model)) out.model = chat.model;
   if (isPlainConfigName(chat.backend)) out.backend = chat.backend;
-  if (typeof chat.fetchProvider === "string") out.fetchProvider = chat.fetchProvider;
+  if (isPlainConfigName(chat.fetchProvider)) out.fetchProvider = chat.fetchProvider;
   if (typeof chat.maxRetries === "number" && Number.isFinite(chat.maxRetries) && chat.maxRetries >= 0) {
     out.maxRetries = Math.floor(chat.maxRetries);
   }

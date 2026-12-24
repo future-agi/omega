@@ -1,26 +1,20 @@
 /**
  * The backend and model a chat config file names: which text is accepted, and which file a pair came from.
  *
- * The project file (`.omega/chat.config.json`) comes with the repository, and both names are printed before the
- * directory is trusted: the header, the status line, the resume command. A name that holds a terminal escape sequence
- * or another control character is therefore not a name: it is left out when the file is read, so no surface has to
- * clean it, and the load reports which key was ignored without repeating its value.
+ * Both names are shown in many places: the header, the status line, the resume command. A name that holds a control
+ * character is not a name: it is left out when the file is read, so no surface has to clean it, and the load reports
+ * which key was ignored without repeating its value.
  */
 import { homedir } from "node:os";
 import path from "node:path";
-import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
+import { plainNameText, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { chatProviderBackendId } from "./provider-catalog-data.js";
 import { valueAfter } from "./utils.js";
 import type { ChatConfig, ChatConfigDiagnostic, ChatConfigDiagnosticSource } from "./config.js";
 
 /** True for one line of text with no control character, escape sequence or bidirectional mark. */
 export function isPlainConfigName(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
-    !value.includes("\n") &&
-    !value.includes("\t") &&
-    sanitizeExternalTerminalText(value) === value
-  );
+  return typeof value === "string" && plainNameText(value) === value;
 }
 
 /** The longest model id a provider takes: Amazon Bedrock's limit, for an ARN. */
@@ -40,7 +34,7 @@ export function overlongConfigModel(raw: Record<string, unknown> | undefined): s
 }
 
 /**
- * One warning for each of `backend` and `model` that {@link isPlainConfigName} refuses. `raw` is the file as parsed.
+ * One warning for each of `backend`, `model` and `fetchProvider` that {@link isPlainConfigName} refuses. `raw` is the file as parsed.
  * A model that is too long has its own warning, whatever it holds.
  */
 export function configNameDiagnostics(
@@ -51,7 +45,7 @@ export function configNameDiagnostics(
   if (raw === undefined) return [];
   const chat = chatSection(raw);
   const tooLong = overlongConfigModel(raw) !== undefined;
-  return (["backend", "model"] as const)
+  return (["backend", "model", "fetchProvider"] as const)
     .filter((key) => typeof chat[key] === "string" && !isPlainConfigName(chat[key]))
     .filter((key) => key !== "model" || !tooLong)
     .map((key) => ({

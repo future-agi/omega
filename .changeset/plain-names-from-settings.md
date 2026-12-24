@@ -1,0 +1,5 @@
+---
+"@omega/cli": patch
+---
+
+Fixed: names from a project's settings are shown as plain text. A `fetchProvider` in a chat config file that holds a control character is ignored, as `model` and `backend` are, with a warning that names the key. Control characters in `--model` and `--backend` of `omega chat`, or in a variable that names the chat's model, are removed, and one line on stderr says so. Ordinary names stay as they are.

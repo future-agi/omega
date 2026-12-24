@@ -520,6 +520,11 @@ export async function chatCommand(
     return chatSendCommand(args.slice(1), io);
   }
   const typedFlags = splitAtPromptText(args).flags; const { flags, promptText } = splitAtPromptText(separateFlagValues(args)); args = flags;
+  const names = withPlainNames(args, io.env ?? process.env); args = names.args;
+  if (names.changed.length > 0) {
+    if (names.env !== (io.env ?? process.env)) io = { ...io, env: names.env };
+    (io.stderr ?? process.stderr).write(plainNamesNotice(names.changed));
+  }
   // Set while setup holds the signal listeners and the tool runtime, before the loop's own cleanup takes
   // them over: a throw in setup releases them here.
   const setup: ChatSetupRelease = {};
@@ -4255,3 +4260,4 @@ import { withDroppedProfileName } from "./profile-name.js"; // appended so no li
 import { askedModel, refusedModelAdvice } from "./chat/refused-model-advice.js";
 import { forkEndedFold } from "./chat/compaction-fork.js";
 import { ciEnvironment } from "./chat/ci-environment.js";
+import { plainNamesNotice, withPlainNames } from "./chat-command/plain-names.js";
