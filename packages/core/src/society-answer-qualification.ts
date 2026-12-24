@@ -47,6 +47,23 @@
  * failure, that leads and fixes the scope at "as a whole", and the scope names the overall/on-balance
  * reading explicitly, because that is the one a partial failure invites.
  *
+ * ## NOT CHECKED is a third state, and only the host can set it
+ *
+ * Some work has nothing a machine could check: an opinion, pros and cons, a summary. Counting it with the
+ * failures put the failure notice above good answers. A receipt whose host verifier said so carries
+ * `checked: false` (society-criterion-receipt.ts); a run whose only open receipts are of that kind gets one
+ * short sentence with the count instead. Such receipts still count in `unverifiedCriteria`, and one failed
+ * check, one receipt this module cannot validate, one declared failure or one unfinished count brings the
+ * failure notice back. Nothing the lead or a member writes is read for it.
+ *
+ * ## Helpers that were refused before they started, and sent again
+ *
+ * A host that lets only the lead write files refuses a helper whose task includes writing. It did nothing, and the
+ * lead may send it again once, under the same id (delegate-society-tool.ts). The first result carries a `resendId`
+ * minted for it, the second names it in `resendOf`, and then the refused helpers are judged by their second run:
+ * their receipts and the failure the first result declared for them are left out here. A result never carries both,
+ * so none excuses itself. A first delegation that was not sent again, or in which anything else failed, counts in full.
+ *
  * ## Why it fails CLOSED on a receipt it cannot validate
  *
  * A receipt is counted `verified` only when `verifySocietyCriterionReceipt` accepts it AND its status
@@ -176,6 +193,8 @@ export interface SocietyAnswerQualification {
   /** Members whose latest attempt did not verify, plus every receipt-shaped object that failed verification. */
   readonly unverifiedCriteria: number;
   readonly totalCriteria: number;
+  /** How many of `unverifiedCriteria` the host could not check at all, so did not fail. Absent when there are none. */
+  readonly uncheckedCriteria?: number;
   /** Delegation results that declared their own failure (an `answerConstraint` was present). */
   readonly failedDelegations: number;
   /** True when the bounded walk gave up before enumerating every node. */
@@ -199,7 +218,7 @@ interface ReceiptTally {
    * receipt the canonical verifier accepts may be keyed this way: a receipt that does not verify cannot
    * be trusted to say which member it belongs to, so it is never allowed to supersede anything.
    */
-  readonly byMember: Map<string, { attempt: number; verified: boolean }>;
+  readonly byMember: Map<string, { attempt: number; verified: boolean; unchecked: boolean }>;
   /** Receipt-shaped objects the canonical verifier REJECTED. Each counts against the answer on its own. */
   unverifiable: number;
   failedDelegations: number;
@@ -211,6 +230,8 @@ interface ReceiptTally {
    * receipts would make the guard fall silent exactly when it has most to say.
    */
   carriedReceiptsDropped: boolean;
+  /** The `resendId`s of refused helpers that were sent again: their refusals are judged by the second run. */
+  readonly resent: ReadonlySet<string>;
   /** What the failed `delegate_to_society` results say was not finished or not confirmed, in plain words. */
   readonly parts: UnconfirmedPart[];
   /** How many parts that were not finished a later hand-off of the run finished: they are not in `parts` any more. */
@@ -328,7 +349,7 @@ function clearFinishedParts(content: JsonValue | undefined, tally: ReceiptTally)
 /** Whether something was not confirmed that no named part speaks of. */
 function hasOtherUnconfirmed(tally: ReceiptTally): boolean {
   return tally.otherUnconfirmed || tally.truncated ||
-    [...tally.byMember].some(([key, { verified }]) => !verified && !tally.namedScopes.has(key.slice(0, key.indexOf("\0"))));
+    [...tally.byMember].some(([key, { verified, unchecked }]) => !verified && !unchecked && !tally.namedScopes.has(key.slice(0, key.indexOf("\0"))));
 }
 
 /**
@@ -365,6 +386,8 @@ function tallyResult(
   tallyValue(content, tally, budget, scope);
   tallyValue(metadata, tally, budget, scope);
   if (tally.unverifiable > unverifiable) tally.otherUnconfirmed = true;
+  // Helpers that were refused and sent again are judged by their second run, and nothing else failed here.
+  if (isJsonObject(content) && refusalWasResent(content, tally.resent)) return;
   if (tool === DELEGATE_SOCIETY_TOOL_NAME) clearFinishedParts(content, tally);
   if (readUnconfirmedParts(tool, content, tally)) {
     tally.namedScopes.add(scope);
@@ -389,14 +412,15 @@ function tallyReceipt(tally: ReceiptTally, value: Record<string, JsonValue>, sco
   // evidence lanes disjoint by CONSTRUCTION rather than by a numeric range nobody can audit.
   const key = `${scope}\0${value.societyId}\0${value.assignee}\0${value.subtaskId}`;
   const verified = value.status === "verified";
+  const unchecked = value.checked === false;
   const existing = tally.byMember.get(key);
   if (existing === undefined || value.attempt > existing.attempt) {
-    tally.byMember.set(key, { attempt: value.attempt, verified });
+    tally.byMember.set(key, { attempt: value.attempt, verified, unchecked });
     return;
   }
-  // Same attempt, two receipts (a re-issued artifact): the pessimistic one wins.
+  // Same attempt, two receipts (a re-issued artifact): the pessimistic one wins, failed before not checked.
   if (value.attempt === existing.attempt && !verified) {
-    tally.byMember.set(key, { attempt: existing.attempt, verified: false });
+    tally.byMember.set(key, { attempt: existing.attempt, verified: false, unchecked: unchecked && (existing.verified || existing.unchecked) });
   }
 }
 
@@ -446,6 +470,39 @@ function declaresDelegationFailure(value: Record<string, JsonValue>): boolean {
   return value["executionSucceeded"] === false && value["ok"] === false;
 }
 
+/** An own field of a value that may be anything: a tool result can have no content at all, or a list with gaps in it. */
+function fieldOf(value: unknown, key: string): unknown {
+  return typeof value === "object" && value !== null ? ownField(value, key) : undefined;
+}
+
+/** Whether this delegation result failed only because helpers were refused before they started, and they were sent again. */
+function refusalWasResent(value: Record<string, JsonValue>, resent: ReadonlySet<string>): boolean {
+  const refused = fieldOf(value, "refusedMembers");
+  const resendId = fieldOf(refused, "resendId");
+  return typeof resendId === "string" && resent.has(resendId) && fieldOf(value, "resendOf") === undefined &&
+    fieldOf(refused, "onlyFailure") === true && Array.isArray(fieldOf(value, "completedMemberResults"));
+}
+
+/** The refusals that a `delegate_to_society` result says it sent again. No other tool's result is read for it. */
+function resentRefusals(toolResults: readonly ToolResult[], ...messages: readonly (readonly Message[])[]): ReadonlySet<string> {
+  const resent = new Set<string>();
+  const add = (content: unknown): void => {
+    const resendOf = fieldOf(content, "resendOf");
+    if (typeof resendOf === "string") resent.add(resendOf);
+  };
+  for (const result of toolResults) if (result.name === "delegate_to_society") add(result.content);
+  for (const message of messages.flat()) {
+    if (message.role !== "tool" || message.name !== "delegate_to_society" || typeof message.content !== "string" ||
+      message.content.length > MAX_TOOL_MESSAGE_CHARS || !message.content.includes("resendOf")) continue;
+    try {
+      add(JSON.parse(message.content));
+    } catch {
+      // Not JSON: it names no refusal, so nothing is left out.
+    }
+  }
+  return resent;
+}
+
 /**
  * Bounded, iterative walk over one JSON value, tallying every receipt-shaped node it meets.
  *
@@ -490,6 +547,18 @@ function tallyValue(
       // A receipt has no nested receipts; its evidence bindings are not receipts. Stop descending.
       continue;
     }
+    if (depth === 0 && refusalWasResent(value, tally.resent)) {
+      // Everything else in this delegation finished. What its other helpers' receipts say still counts.
+      const key = (entry: JsonValue, member: string): string =>
+        `${String(fieldOf(entry, "societyId"))}\0${String(fieldOf(entry, member))}\0${String(fieldOf(entry, "subtaskId"))}`;
+      const refused = new Set((fieldOf(value, "completedMemberResults") as JsonValue[])
+        .filter((entry) => fieldOf(entry, "refused") === true).map((entry) => key(entry, "memberId")));
+      const receipts = fieldOf(value, "criterionVerificationReceipts");
+      for (const receipt of Array.isArray(receipts) ? receipts as JsonValue[] : []) {
+        if (!refused.has(key(receipt, "assignee"))) queue.push({ value: receipt, depth: depth + 1 });
+      }
+      continue;
+    }
     if (declaresDelegationFailure(value)) tally.failedDelegations += 1;
     for (const entry of Object.values(value)) queue.push({ value: entry, depth: depth + 1 });
   }
@@ -501,6 +570,10 @@ function tallyValue(
  * injection channel into what the user reads.
  */
 function qualificationNotice(counts: CriterionCounts, tally: ReceiptTally): string {
+  if (tally.failedDelegations === 0 && !tally.truncated && counts.unverified === counts.unchecked) {
+    return notCheckedNote(counts);
+  }
+  const uncheckedPart = counts.unchecked > 0 ? ` (${counts.unchecked} of them could not be checked)` : "";
   const truncation = tally.truncated
     ? ", and this run's receipts could not be fully enumerated"
     : "";
@@ -529,7 +602,7 @@ function qualificationNotice(counts: CriterionCounts, tally: ReceiptTally): stri
     if (counts.unverified > 0) {
       finding = "a delegation in this run reported that it did NOT succeed, and " +
         `${counts.verified} of ${counts.total} delegated member criteria were machine-verified ` +
-        `and ${counts.unverified} were NOT${truncation}`;
+        `and ${counts.unverified} were NOT${uncheckedPart}${truncation}`;
     } else if (counts.total > 0) {
       // "N of N verified" and "the delegation did not succeed" are both true here. A single template
       // reporting this as "UNSUPPORTED for the parts that were not verified" would describe zero
@@ -550,7 +623,7 @@ function qualificationNotice(counts: CriterionCounts, tally: ReceiptTally): stri
     // in this run's receipts says the delegation as a whole failed, and claiming it did would be an
     // accusation the receipts do not carry.
     finding = `${counts.verified} of ${counts.total} delegated member criteria were machine-verified ` +
-      `and ${counts.unverified} were NOT${truncation}`;
+      `and ${counts.unverified} were NOT${uncheckedPart}${truncation}`;
     scope = "is UNSUPPORTED for the parts that were not verified; treat their content as advisory";
   } else {
     finding = "this run's delegation receipts could not be fully enumerated";
@@ -566,6 +639,13 @@ function qualificationNotice(counts: CriterionCounts, tally: ReceiptTally): stri
  * was, and what to do about it. It says less than `qualificationNotice` and never more, but it leaves no failure out:
  * what no part names stands behind the named ones.
  */
+/** What stands above the answer when nothing failed and the host had nothing to check some of the work against. */
+function notCheckedNote({ verified, unchecked }: CriterionCounts): string {
+  const total = verified + unchecked;
+  return `_Note from Omega: ${unchecked} of ${total} helper results could not be checked by a machine ` +
+    `(${verified} of ${total} checked), so read them before you rely on them._`;
+}
+
 function answerNotice(counts: CriterionCounts, tally: ReceiptTally): string {
   const say = (sentence: string): string => `_Note: ${sentence}._`;
   const refused = tally.refusedDelegations;
@@ -576,7 +656,9 @@ function answerNotice(counts: CriterionCounts, tally: ReceiptTally): string {
       ? "other work that was handed off could not be confirmed"
       : refused > 0
         ? `${refused === 1 ? "another hand-off to a team was" : `${refused} other hand-offs to a team were`} refused and did no work`
-        : undefined;
+        : counts.unchecked > 0
+          ? `${counts.unchecked === 1 ? "one other result" : `${counts.unchecked} other results`} could not be checked by a machine`
+          : undefined;
     const advice = (alone: string): string => rest === undefined ? alone : `, and ${rest}, so check this answer before you rely on it`;
     if (tally.parts.length === 1) {
       const { member, part, unfinished } = first;
@@ -595,6 +677,7 @@ function answerNotice(counts: CriterionCounts, tally: ReceiptTally): string {
   if (refused > 0 && !other) {
     return say(`${refused === 1 ? "one hand-off to a team was" : `${refused} hand-offs to a team were`} refused and did no work, so check what this answer says about it`);
   }
+  if (counts.unchecked > 0 && !other) return notCheckedNote(counts);
   if (tally.failedDelegations === 0 && !tally.truncated && counts.unverified > 0 && counts.total > 1) {
     return say(`${counts.unverified} of ${counts.total} parts of the team's work could not be confirmed, so check the answer before you rely on it`);
   }
@@ -604,6 +687,8 @@ function answerNotice(counts: CriterionCounts, tally: ReceiptTally): string {
 interface CriterionCounts {
   readonly verified: number;
   readonly unverified: number;
+  /** How many of `unverified` the host could not check. */
+  readonly unchecked: number;
   readonly total: number;
 }
 
@@ -611,11 +696,13 @@ interface CriterionCounts {
 function criterionCounts(tally: ReceiptTally): CriterionCounts {
   let verified = 0;
   let unverified = tally.unverifiable;
+  let unchecked = 0;
   for (const entry of tally.byMember.values()) {
     if (entry.verified) verified += 1;
     else unverified += 1;
+    if (entry.unchecked) unchecked += 1;
   }
-  return { verified, unverified, total: verified + unverified };
+  return { verified, unverified, unchecked, total: verified + unverified };
 }
 
 /**
@@ -716,7 +803,10 @@ export function classifyToolMessageReceiptEvidence(
     namedScopes: new Set(),
     refusedDelegations: 0,
     otherUnconfirmed: false,
+    resent: new Set(),
   };
+  // A result that sent refused helpers again says how to read the first one, also when it holds no receipt itself.
+  if (message.name === "delegate_to_society" && typeof fieldOf(parsed, "resendOf") === "string") return "receipts";
   tallyValue(parsed, scratch, { nodes: MAX_WALK_NODES_PER_RESULT }, "probe");
   if (scratch.byMember.size > 0 || scratch.unverifiable > 0 || scratch.failedDelegations > 0) {
     return "receipts";
@@ -759,6 +849,7 @@ export function societyAnswerQualification(
     namedScopes: new Set(),
     refusedDelegations: 0,
     otherUnconfirmed: false,
+    resent: resentRefusals(toolResults, messages, carried?.messages ?? []),
   };
   const coveredCallIds = new Set<string>();
   for (let index = 0; index < toolResults.length; index += 1) {
@@ -794,12 +885,13 @@ export function societyAnswerQualification(
     (tally.truncated && isDelegatingRun);
   if (!qualifies) return undefined;
   // Every part that failed was done by a later hand-off, and nothing else is open: like a member whose retry passed.
-  if (tally.finishedLater > 0 && tally.parts.length === 0 && tally.refusedDelegations === 0 && !hasOtherUnconfirmed(tally)) return undefined;
+  if (tally.finishedLater > 0 && tally.parts.length === 0 && tally.refusedDelegations === 0 && counts.unchecked === 0 && !hasOtherUnconfirmed(tally)) return undefined;
   return {
     protocol: OMEGA_SOCIETY_ANSWER_QUALIFICATION_PROTOCOL,
     verifiedCriteria: counts.verified,
     unverifiedCriteria: counts.unverified,
     totalCriteria: counts.total,
+    ...(counts.unchecked > 0 ? { uncheckedCriteria: counts.unchecked } : {}),
     failedDelegations: tally.failedDelegations,
     enumerationTruncated: tally.truncated,
     notice: qualificationNotice(counts, tally),
@@ -814,6 +906,7 @@ export function societyAnswerQualificationToJson(value: SocietyAnswerQualificati
     verifiedCriteria: value.verifiedCriteria,
     unverifiedCriteria: value.unverifiedCriteria,
     totalCriteria: value.totalCriteria,
+    ...(value.uncheckedCriteria !== undefined ? { uncheckedCriteria: value.uncheckedCriteria } : {}),
     failedDelegations: value.failedDelegations,
     enumerationTruncated: value.enumerationTruncated,
     notice: value.notice,

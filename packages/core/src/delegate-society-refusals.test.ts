@@ -117,3 +117,35 @@ describe("delegate_to_society: managed fan-out refusals", () => {
     expect(admission(out)).toMatchObject({ decision: "rejected", reason: "proposal-limit" });
   });
 });
+describe("delegate_to_society: the rule for a success criterion names where it is checked", () => {
+  const criterionRule = (t: ReturnType<typeof tool>) => {
+    const children = asObject(asObject(t.inputSchema!["properties"])["children"]);
+    return String(asObject(asObject(asObject(children["items"])["properties"])["successCriterion"])["description"]);
+  };
+  const verifier: Partial<DelegateSocietyOptions> = { workerCriterionVerifier: () => ({ satisfied: true, evidence: [], reason: "r" }) };
+  const vague = [good("a", { successCriterion: "a fair list of pros and cons" }), good("b")];
+  it("without a verifier it is the member's own answer, and an opinion quotes its headings", async () => {
+    for (const fanOutAdmission of [true, undefined]) {
+      const rule = criterionRule(tool({ fanOutAdmission: fanOutAdmission as never }));
+      expect(rule).toMatch(/^REQUIRED FORM/);
+      expect(rule).toContain("in this member's own ANSWER");
+      expect(rule).toContain('the answer has exactly the headings "Pros" and "Cons"');
+      expect(rule).not.toMatch(/tool output|read tools/);
+    }
+    const out = asObject(await tool().execute!({ task: TASK, children: vague } as unknown as JsonObject, CTX));
+    expect(admission(out)).toMatchObject({ reason: "uncheckable-criterion" });
+    expect(String(out["message"])).toContain("against the member's own answer");
+    expect(String(out["message"])).not.toContain("tool output");
+  });
+  it("following that rule, an opinion passes its check; one without the headings still fails it", async () => {
+    const opinions = ["a", "b"].map((id) => good(id, { successCriterion: 'the answer has exactly the headings "Pros" and "Cons"' }));
+    const ask = async (answer: string) => asObject(await tool({ workerExecutor: async () => answer }).execute!({ task: TASK, children: opinions } as unknown as JsonObject, CTX));
+    expect(await ask("Pros: fast. Cons: dear.")).toMatchObject({ ok: true, completedMemberCount: 2 });
+    expect(await ask("It is fast but dear.")).toMatchObject({ ok: false, completedMemberCount: 0 });
+  });
+  it("with a verifier it is the member's tool results, as before", async () => {
+    expect(criterionRule(tool(verifier))).toContain("INSIDE the values this member's own read tools return");
+    const out = asObject(await tool(verifier).execute!({ task: TASK, children: vague } as unknown as JsonObject, CTX));
+    expect(String(out["message"])).toContain("declared a successCriterion the host verifier cannot check");
+  });
+});

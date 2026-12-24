@@ -115,7 +115,8 @@ function memberFailure(content: unknown, subtaskId: string, memberId: string): s
  *
  * A member whose work threw still sends a response (its artifact is the runtime's failure marker), so
  * it is listed with status "failed" and the error it reported, never as "succeeded". Every other
- * response is "succeeded".
+ * response is "succeeded". A member the host did not start because its task includes writing
+ * (`MemberWriteRefusedError`) also has `refused: true`.
  */
 export function completedMemberResults(root: NodeResult): JsonObject[] {
   const results = new Map<string, JsonObject>();
@@ -130,7 +131,7 @@ export function completedMemberResults(root: NodeResult): JsonObject[] {
       const error = memberFailure(message.content, subtaskId, memberId);
       results.set(key, error === undefined
         ? { societyId, memberId, subtaskId, status: "succeeded" }
-        : { societyId, memberId, subtaskId, status: "failed", error });
+        : { societyId, memberId, subtaskId, status: "failed", error, ...(ownField(message.metadata, "refused") === true ? { refused: true } : {}) });
     }
     for (const child of node.subResults.values()) visit(child);
   };
@@ -231,12 +232,12 @@ export interface PlannedLane {
  * criterion, and the same of every lane it waits for, whose ids say nothing about their work. A lane that nobody wrote a
  * row for has none.
  */
-function workKeys(root: NodeResult, planned: readonly PlannedLane[]): Map<string, string> {
+export function workKeys(root: NodeResult, planned: readonly PlannedLane[]): Map<string, string> {
   const keys = new Map<string, string>();
   if (root.runResult.planSubstituted === true) return keys;
   const objectives = dispatchedObjectives(root);
   const rows = new Map(planned.map((row) => [row.id, row]));
-  const laneFor = (id: string): string => `${root.runResult.societyId}\0${id}`;
+  const laneFor = (id: string): string => laneIn(root, id);
   // The admission refuses a plan that goes in a circle, so this ends.
   const keyOf = (id: string): string => {
     const lane = laneFor(id);
@@ -251,17 +252,23 @@ function workKeys(root: NodeResult, planned: readonly PlannedLane[]): Map<string
   for (const id of rows.keys()) keyOf(id);
   return keys;
 }
+/** The lane of a part of the plan that the lead wrote. */
+export const laneIn = (root: NodeResult, id: string): string => `${root.runResult.societyId}\0${id}`;
+
 /**
  * The `work` keys of the lanes this hand-off finished, of those the lead wrote. An open part of an earlier hand-off with
  * the same key in `unconfirmedParts` is finished with that. A key that also stands for an open lane here is left out.
+ * `earlier` holds, by lane id, the key that the work of helpers which are sent again had in their first delegation.
  */
 export function finishedWork(
   root: NodeResult,
   confirmed: readonly JsonObject[],
   planned: readonly PlannedLane[],
+  earlier: ReadonlyMap<string, string> = new Map(),
 ): string[] {
   const settled = new Set(confirmed.map(laneOf));
-  const works = [...workKeys(root, planned)];
+  const own = workKeys(root, planned);
+  const works = [...own, ...[...earlier].map(([id, work]) => [laneIn(root, id), work] as const).filter(([lane]) => own.has(lane))];
   const open = new Set(works.flatMap(([lane, work]) => (settled.has(lane) ? [] : [work])));
   return [...new Set(works.map(([, work]) => work))].filter((work) => !open.has(work));
 }

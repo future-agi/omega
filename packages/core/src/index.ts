@@ -686,6 +686,7 @@ export { runWithScopedTools } from "./tool-scope.js";
 export type { SocietyPeerReviewContext } from "./society-peer-review.js";
 export * from "./society-scaling.js";
 export * from "./delegate-society-tool.js";
+export { MemberWriteRefusedError } from "./society-member-write-refusal.js";
 // The ONE fan-out concurrency contract every surface derives from — see the module header.
 export * from "./fan-out-limits.js";
 export * from "./context-manager-monitor.js";

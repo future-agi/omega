@@ -28,7 +28,7 @@
  * @module society-runtime
  */
 
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto"; import { MemberWriteRefusedError } from "./society-member-write-refusal.js";
 import { ownField, ownJsonCopy, setOwn } from "./own-fields.js";
 import { dedupeSocietyLearningHits } from "./society-learning-dedup.js";
 import { renderSocietyChildHandoffs, type SocietyChildHandoff } from "./society-child-handoff.js";
@@ -1029,6 +1029,13 @@ export interface SocietyWorkerCriterionDecision {
   readonly evidence: readonly SocietyCriterionToolEvidence[];
   /** Why the verifier decided as it did. It is recorded on the verification receipt. */
   readonly reason: string;
+  /**
+   * `false`, next to `satisfied: false`, when the host had nothing to check the criterion against: an opinion, pros
+   * and cons, a summary. The member then counts as done and not checked, never as failed and never as verified.
+   * Decide it from the host's own evidence, never from what the member or the lead wrote, and leave it out when
+   * something was checked and did not hold: a test or command that failed, a file that is missing or different.
+   */
+  readonly checked?: boolean;
 }
 
 /** Exact execution binding supplied to the host criterion verifier. */
@@ -1173,6 +1180,7 @@ async function issueSocietyCriterionReceipt(
       ? normalizeCriterionToolEvidence(decision.evidence)
       : undefined;
     const satisfied = decision?.satisfied === true && evidence !== undefined && evidence.length > 0;
+    const unchecked = evidence !== undefined && decision.satisfied === false && ownField(decision, "checked") === false;
     return createSocietyCriterionReceipt({
       status: satisfied ? "verified" : "unverified",
       societyId: input.societyId,
@@ -1185,6 +1193,7 @@ async function issueSocietyCriterionReceipt(
       reason: evidence === undefined
         ? "host criterion verifier returned malformed tool-evidence bindings"
         : decision.reason,
+      ...(unchecked ? { checked: false as const } : {}),
     });
   } catch (error) {
     return createSocietyCriterionReceipt({
@@ -1205,7 +1214,7 @@ function criterionReceiptEvidenceSummary(
   receipt: SocietyCriterionVerificationReceipt,
   artifact: string
 ): string {
-  return `${receipt.status} criterion receipt ${receipt.receiptId}: ${receipt.reason}; advisory artifact: ${artifact}`;
+  return `${receipt.checked === false ? "not checked" : receipt.status} criterion receipt ${receipt.receiptId}: ${receipt.reason}; advisory artifact: ${artifact}`;
 }
 
 function subtaskMayFeedDependents(state: SubtaskState | undefined): boolean {
@@ -2036,7 +2045,7 @@ export interface SocietyRuntimeOptions {
   readonly debateJudge?: SocietyDebateJudge;
   /**
    * Keep the disagreement. Each debater whose final answer was not kept (`assignmentPolicy: "debate"`) and each member
-   * artifact the `workerCriterionVerifier` did not confirm is raised as a dissent on a register, the integrator signs a
+   * artifact the `workerCriterionVerifier` rejected is raised as a dissent on a register, the integrator signs a
    * receipt that disposes every one, and the minority report is appended to `mergedArtifact` and returned as
    * `dissent`. Off, a losing answer is only visible in `debates` and a rejected artifact in the criterion receipts.
    */
@@ -2075,6 +2084,11 @@ export interface SocietyRuntimeOptions {
    * inbox (cross-branch messages addressed to this member) is passed through so the executor can use it.
    * Falls back to the runAgent worker when absent (byte-identical default). For a managed fixed or
    * allowed-list subagent policy, use `createManagedSocietyWorker` with that task's nested runtime.
+   *
+   * An executor whose members may only read, and that does not start one because its task includes writing, throws
+   * `MemberWriteRefusedError`. `delegate_to_society` then tells the lead why, and lets it send such members again
+   * once. Text that the executor returns is the member's answer or its failure, never this refusal, whatever it
+   * says: only the host can throw.
    */
   readonly workerExecutor?: (input: {
     /** Physical executor invocation within this part, including revisions/fixes; supplied when phase tracing is enabled. */
@@ -2093,7 +2107,8 @@ export interface SocietyRuntimeOptions {
    * Trusted host boundary for criterion satisfaction. When present, non-empty worker output is advisory until
    * this verifier binds the exact declared success criterion to canonical tool evidence. Missing, malformed,
    * thrown, or negative decisions produce an `unverified` receipt and a failed member terminal outcome while
-   * retaining the artifact for root consolidation. Unset, no receipt is issued, and `checkQuotedCriteria`
+   * retaining the artifact for root consolidation. A negative decision with `checked: false` (the host had nothing to
+   * check against) produces an `unverified` receipt that says so, and the member is done. Unset, no receipt is issued, and `checkQuotedCriteria`
    * checks quoted criteria against the member's own artifact.
    */
   readonly workerCriterionVerifier?: (
@@ -2179,12 +2194,13 @@ export interface SocietyRuntimeMemberTaskControl {
 
 /**
  * A member-lifecycle event streamed live during a society run (assigned → completed per subtask). A `member.completed`
- * event's `spend` is what the subtask's member runs spent so far (`SocietySpend`), absent when none of their calls reported usage.
+ * event's `spend` is what the subtask's member runs spent so far (`SocietySpend`), absent when none of their calls reported usage;
+ * its `checked: false` means the host's verifier had nothing to check the member's work against: done, not verified.
  */
 export type SocietyMemberEvent =
   | { readonly kind: "member.assigned"; readonly memberId: string; readonly subtaskId: string; readonly objective: string }
   | { readonly kind: "member.delta"; readonly memberId: string; readonly subtaskId: string; readonly text: string; /** Which member call streamed: `subtask` (the owner or a debater), `peer` (a peer's reply; `subtaskId` is the negotiated subtask, "" when none), `review` and `fix` (the subtask), `ask` (the asking subtask), `integrate` (`subtaskId` is "(integrate)"). Absent on older hosts. */ readonly callKind?: "subtask" | "peer" | "review" | "ask" | "integrate" | "fix"; readonly turn?: number; readonly model?: string }
-  | { readonly kind: "member.completed"; readonly memberId: string; readonly subtaskId: string; readonly ok: boolean; readonly summary: string; readonly spend?: SocietySpend };
+  | { readonly kind: "member.completed"; readonly memberId: string; readonly subtaskId: string; readonly ok: boolean; readonly summary: string; readonly checked?: false; readonly spend?: SocietySpend };
 
 /** One failure of the managed shared-memory plane during a run. */
 export interface SocietySharedMemoryFailure {
@@ -4652,10 +4668,12 @@ export async function runSociety(
           ...(memberToolResults.has(debateWinner ?? toId) ? { toolResults: memberToolResults.get(debateWinner ?? toId)! } : {}),
         }, verifiedOutcome, verifier));
         criterionVerificationReceipts.push(criterionReceipt);
-        if (criterionReceipt.status !== "verified") {
+        // A criterion the host could not check is no rejection: the member is done, and its receipt says not checked.
+        const rejected = criterionReceipt.status !== "verified" && criterionReceipt.checked !== false;
+        if (rejected) {
           dissentRecorder?.recordVerifierRejection({ subtaskId, memberId: debateWinner ?? toId, artifact, reason: criterionReceipt.reason });
         }
-        if (criterionReceipt.status !== "verified" && artifactOutcome.ok) {
+        if (rejected && artifactOutcome.ok) {
           artifactOutcome = {
             kind: "criterion_unverified",
             ok: false,
@@ -4757,7 +4775,8 @@ export async function runSociety(
       }
 
       const completedSubtask = subtasks.find((s) => s.id === subtaskId);
-      if (completedSubtask !== undefined && artifactOutcome.ok) {
+      // Work the host could not check does not hand its capabilities to the other members.
+      if (completedSubtask !== undefined && artifactOutcome.ok && criterionReceipt?.checked !== false) {
         // The artifact's author: in a debate, the member whose answer was kept, not the lane's owner.
         await processForgedCapabilitiesAfterDelivery({
           societyId,
@@ -4787,6 +4806,7 @@ export async function runSociety(
         summary: (criterionReceipt !== undefined
           ? criterionReceiptEvidenceSummary(criterionReceipt, artifact)
           : artifact).slice(0, 200),
+        ...(criterionReceipt?.checked === false ? { checked: false as const } : {}),
         // What the subtask's member runs spent so far, as on its completion event in the trace; absent with none.
         ...societySpendEventField(spendRun, subtaskId),
       });
@@ -4811,11 +4831,12 @@ export async function runSociety(
           content: artifact,
           metadata: {
             subtaskId,
-            societyId,
+            societyId, ...(memberExecutionError?.error instanceof MemberWriteRefusedError ? { refused: true } : {}), // the host's own refusal, by its class: no member text sets it
             ...(criterionReceipt !== undefined
               ? {
                   criterionReceiptId: criterionReceipt.receiptId,
                   criterionVerified: criterionReceipt.status === "verified",
+                  ...(criterionReceipt.checked === false ? { criterionChecked: false } : {}),
                 }
               : {}),
             // What the subtask's member runs spent so far (the row's `spend` adds a later fix round); absent with none.
@@ -6386,7 +6407,7 @@ export async function runSociety(
     }
     const prog = progressLedger.perSubtask.get(subtaskId);
     // Degraded advisory artifacts may feed a dependent that can independently recover/verify them, but they do
-    // not fulfill the leased assignment. Only exact criterion-verified `done` work settles as completed.
+    // not fulfill the leased assignment. Only `done` work settles as completed: verified, or not checkable by the host.
     const ok = prog?.state === "done";
     try {
       // Check current ownership before the society-first settlement path. A blocked event loop may

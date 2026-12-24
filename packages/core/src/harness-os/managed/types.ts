@@ -761,7 +761,8 @@ export interface ManagedTaskResult {
    * PRESENT IS NEVER A PASS. It is derived from the run's own receipts and exists only when something
    * did NOT verify: `unverifiedCriteria > 0`, or `failedDelegations > 0`, or the receipt walk could not
    * be finished. So a consumer must read its presence as "this completion is not a confirmation",
-   * exactly the way `adversarialVerification.status: "abstained"` is read.
+   * exactly the way `adversarialVerification.status: "abstained"` is read. `uncheckedCriteria` says how
+   * many of the unverified ones the host had nothing to check against: those did not fail.
    *
    * It is a field, not only a sentence in `finalMessage`, so a program can act on it: a root task can
    * complete while its children failed criterion verification, and a notice in the answer text alone

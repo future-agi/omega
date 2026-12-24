@@ -2209,7 +2209,7 @@ function runFinishedAnswerQualificationFields(metadata: JsonObject | undefined):
   const unverified = safeCount(record["unverifiedCriteria"]);
   const total = safeCount(record["totalCriteria"]);
   const failedDelegations = safeCount(record["failedDelegations"]);
-  const truncated = record["enumerationTruncated"];
+  const truncated = record["enumerationTruncated"], unchecked = safeCount(record["uncheckedCriteria"]);
   if (verified === undefined || unverified === undefined || total === undefined ||
     failedDelegations === undefined || typeof truncated !== "boolean") {
     return {};
@@ -2218,7 +2218,7 @@ function runFinishedAnswerQualificationFields(metadata: JsonObject | undefined):
     delegationVerifiedCriteria: verified,
     delegationUnverifiedCriteria: unverified,
     delegationTotalCriteria: total,
-    failedDelegations,
+    failedDelegations, ...(unchecked !== undefined ? { delegationUncheckedCriteria: unchecked } : {}),
     delegationReceiptEnumerationTruncated: truncated
   };
 }
