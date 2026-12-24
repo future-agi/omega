@@ -98,7 +98,7 @@ export function namesShare(word: string): boolean {
 }
 
 /**
- * A path with each name as most Windows programs open it: without `\\\\?\\` before the drive, dots and spaces at the end of a
+ * A path with each name as most Windows programs open it: without `\\?\` before the drive, dots and spaces at the end of a
  * name and `::$DATA` or `::$INDEX_ALLOCATION` behind it. A name of dots only stays (`./...`), and so does every path on other
  * systems.
  */
