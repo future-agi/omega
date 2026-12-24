@@ -192,7 +192,7 @@ The MCP tool `omega_forget`, `SupermemoryCompat.forget` and `forgetAll`, `Cognee
 
 An unknown id and another tenant's id get the same answer. Forgetting an id again finishes an erase that a failing store or a remote copy did not confirm, and removes the text a `delete` with `redactContent: true` left in the history. It changes nothing while another memory, or the history of one, holds the same text: forget that memory too, or erase all of them with `forgetAll`. `eraseEpisode` answers only `true` (confirmed) or `false`.
 
-Two cases stay `erased: false`. In a store organizations share, a link that names the record is kept, because a tenant view does not remove links. A memory that a plain `delete` or a dream removed earlier keeps its text in the history when the record named an organization, because the store then holds no proof of whose it was. In a store with `tenancy: "single-org"` that proof does not tell organizations apart, so give each organization its own store, or use `"multi-tenant"`.
+Two cases stay `erased: false`. In a store organizations share, a link that names the record is kept, because a tenant view does not remove links. A memory that a plain `delete` or a dream removed earlier keeps its text in the history when the record named an organization, because the store then holds no proof of whose it was. In a store organizations share, an entry like that can also keep later forgets in the same scope at `erased: false`, although their own text is gone. In a store with `tenancy: "single-org"` that proof does not tell organizations apart, so give each organization its own store, or use `"multi-tenant"`.
 
 ### Open known limits of the erase guard
 

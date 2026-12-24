@@ -110,6 +110,17 @@ describe("a copy that an upgrade made and that still holds an erased memory", ()
     expect(of(id)).toMatchObject({ verified: false, backupCopies: [{ file: copy }] });
     expect(of(later.id)).toMatchObject({ verified: true });
     expect(of(later.id)).not.toHaveProperty("backupCopies");
+    // The way out that the notes name: remove the copy, then renew the receipt of each memory it held.
+    const check = () => run("erase", "--verify-receipts", "--receipt-dir", receipts);
+    expect((await check()).code).toBe(3);
+    await rm(copy);
+    const renewed = path.join(receipts, `${id}.json`);
+    expect((await run("delete", id, "--erase", "--receipt-out", renewed)).code).toBe(0);
+    expect(JSON.parse(await readFile(renewed, "utf8"))).toMatchObject({
+      recordId: id,
+      verified: true,
+    });
+    expect((await check()).code).toBe(0);
   });
 
   it("keeps omega_forget unverified; the answer has no path, the error output does", async () => {

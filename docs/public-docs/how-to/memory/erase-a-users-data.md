@@ -270,7 +270,7 @@ The request and answer types: `packages/studio-protocol/src/memory-project.ts`. 
 
 ## Limits
 
-This procedure covers one store, not snapshots, exports, backups, derived records or data owned by another tenant. The `omega` commands name a copy that an upgrade left in `backups/upgrade-*` of the Omega home, and are not verified while it holds the text; they do not remove it. Read [what erasure does and does not reach](../../memory/erasure-and-retention-mechanics.md#what-erasure-does-and-does-not-reach) before promising removal.
+This procedure covers one store, not snapshots, exports, backups, derived records or data owned by another tenant. The `omega` commands name a copy that an upgrade left in `backups/upgrade-*` of the Omega home, and are not verified while it holds the text; they do not remove it. `omega memory erase` looks at such copies for the records it finds in the store, so once the store holds none of the user, check that folder yourself. Read [what erasure does and does not reach](../../memory/erasure-and-retention-mechanics.md#what-erasure-does-and-does-not-reach) before promising removal.
 
 ## If something goes wrong
 

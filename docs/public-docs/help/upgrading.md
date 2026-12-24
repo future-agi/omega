@@ -961,7 +961,7 @@ A plain `omega memory delete <id>` and `--all-tenants` exit 0, an unknown id inc
 
 | What you run | Before | After | What to do |
 | --- | --- | --- | --- |
-| `omega memory delete <id> --erase` (or `--verify`), `omega memory erase` | `verified=true`, exit 0 | `verified=false`, exit 3. The error output names the file, and `--json` and the receipt list it in `backupCopies` | Remove the file and run the command again |
+| `omega memory delete <id> --erase` (or `--verify`), `omega memory erase` | `verified=true`, exit 0 | `verified=false`, exit 3. The error output names the file, and `--json` and the receipt list it in `backupCopies` | Remove the file. Then run `omega memory delete <id> --erase` for each id in `recordIds`; after `omega memory erase`, add `--receipt-out <receipt-dir>/<id>.json` to renew its receipt |
 | `omega memory delete <id>` | Exit 0 | Exit 0. The error output names the file | Remove the file if the text must go |
 | `omega_forget` of `omega memory mcp` | `erased: true` | `verified: false` with a `reason`. The error output of the server names the file | Remove the file and call it again |
 
