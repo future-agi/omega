@@ -52,13 +52,16 @@ export function isInvalidAgentSpecRefusal(error: unknown): error is Error {
 }
 /**
  * Whether core's refusal of an agent spec is the user's mistake (true) or a crash to report (false), or undefined when
- * `error` is not such a refusal. Only the heading is read, not the reasons listed.
+ * `error` is not such a refusal. Only the heading or the name is read, not the reasons listed.
  */
 export function isUserAgentSpecRefusal(
   error: unknown,
   command: string | undefined,
 ): boolean | undefined {
   if (!(error instanceof Error) || typeof error.message !== "string") return undefined;
+  if (error.name === "OmegaGuardrailUnenforcedError") {
+    return command !== undefined && USER_AGENT_SPEC_COMMANDS.has(command);
+  }
   if (error.message.startsWith(SERVER_RECORD_SPEC_REFUSAL)) return false; // the server's fault in any command
   if (!regExpTest(AGENT_SPEC_REFUSAL, error.message)) return undefined;
   return isPlainError(error) && command !== undefined && USER_AGENT_SPEC_COMMANDS.has(command);

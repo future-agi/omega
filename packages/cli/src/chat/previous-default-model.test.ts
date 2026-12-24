@@ -22,6 +22,7 @@ import {
   wrapEachDefault,
 } from "./previous-default-model.js";
 import { defaultModelIn190, oldDefaultModel } from "./old-default-models.js";
+import { startModel } from "./start-default-model.js";
 import { priceChatTurn } from "./turn-cost.js";
 
 /** The managed settings of the machine; the file itself has to belong to root. */
@@ -287,6 +288,7 @@ describe("a default model that the provider refuses for this account", () => {
         for (const models of [{ allowlist: [before] }, { denylist: [defaultModel] }]) {
           managed.models = models;
           await ask(await connect(vendor, RETENTION, { refused: [] }));
+          expect(startModel(vendor, "apiKey", {})).toBe(before);
         }
         expect(sent.map((body) => body.model)).toEqual([before, before]);
         expect(lines).toEqual([
@@ -334,6 +336,16 @@ describe("a default model that the provider refuses for this account", () => {
   ] as const)("%s with %s=%s starts on %s", async (vendor, variable, address, model) => {
     await ask(await connect(vendor, RETENTION, { env: { [variable]: address }, refused: [] }));
     expect(models()).toEqual([model]);
+    expect(startModel(vendor, "apiKey", { [variable]: address })).toBe(model);
+    expect(lines).toEqual([]);
+  });
+
+  it("an own address keeps its default after OpenAI has ended that model", async () => {
+    vi.setSystemTime(new Date("2027-01-14T00:00:00Z"));
+    const own = { OPENAI_BASE_URL: "http://127.0.0.1:4000/v1" };
+    await ask(await connect("openai", RETENTION, { env: own, refused: [] }));
+    await ask(await connect("openai", RETENTION, { refused: [] })); // OpenAI itself
+    expect(models()).toEqual(["gpt-4o", "gpt-6.2-sol"]);
     expect(lines).toEqual([]);
   });
 
@@ -476,24 +488,31 @@ describe("a default model that the provider refuses for this account", () => {
         "an address of the person's own",
         "2027-01-13T23:59:00Z",
         "http://127.0.0.1:4000/v1",
-        "openai/gpt-4o-mini",
+        "openai/gpt-5-mini",
       ],
       [
         "the same on the day OpenAI ends the old model",
         "2027-01-14T00:00:00Z",
         "http://127.0.0.1:4000/v1",
-        "openai/gpt-6-luna",
+        "openai/gpt-5-mini",
       ],
       [
         "an address that only looks like ours",
         "2027-01-13T23:59:00Z",
         "https://futureagi.com.example/v1",
-        "openai/gpt-4o-mini",
+        "openai/gpt-5-mini",
       ],
     ])("%s starts on the right model", (_name, now, address, model) => {
       vi.setSystemTime(new Date(now));
       expect(start(address).model).toBe(model);
       expect(lines).toEqual([]);
+    });
+
+    it("leaves the model of 1.9.0 at an address of the person's own when the managed settings do not allow it", () => {
+      managed.models = { allowlist: ["openai/gpt-4o-mini"] };
+      expect(start("http://127.0.0.1:4000/v1").model).toBe("openai/gpt-4o-mini");
+      managed.models = { allowlist: ["openai/gpt-6-luna"] };
+      expect(start("http://127.0.0.1:4000/v1").model).toBe("openai/gpt-6-luna");
     });
   });
 });

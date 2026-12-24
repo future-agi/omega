@@ -297,6 +297,17 @@ function ThoughtRow({ theme, text, durationMs, expanded }: WithTheme & { readonl
   );
 }
 
+/** Whether a reply names a web address or a file, so the `/links` hint is worth a row. */
+export function messageHasReference(text: string): boolean {
+  if (/https?:\/\/|\w-*\.(?:md|tsx?|jsx?|py|json)\b/iu.test(text)) return true;
+  // A folder, a slash, and later in the same path a dot with an ending. The first slash decides.
+  for (const [run] of text.matchAll(/[\w./-]+/giu)) {
+    const folderEnd = run.search(/[\w.-]\//iu);
+    if (folderEnd !== -1 && /\.\w/iu.test(run.slice(folderEnd + 3))) return true;
+  }
+  return false;
+}
+
 export const MessageLine = memo(function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, columns, plain = false, fullscreen = false, progressGrouping = true }: MessageLineProps) {
   if (message.role === "user") {
     // You: magenta gutter + label, text indented under it so the turn reads as one block.
@@ -328,7 +339,7 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
               expanded={fullscreen}
             />
           ) : null}
-          {/(?:https?:\/\/|[\w.-]+\/[\w./-]+\.\w+\b|\b[\w-]+\.(?:md|tsx?|jsx?|py|json)\b)/iu.test(message.text)
+          {messageHasReference(message.text)
             ? <Text color={theme.muted}>/links · open or copy references</Text> : null}
           {plain ? (
             <Text wrap="wrap">{bidiVisualText(message.text)}</Text>

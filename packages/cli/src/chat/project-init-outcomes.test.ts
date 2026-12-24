@@ -51,7 +51,7 @@ describe("/init memory-write output", () => {
     expect(receipt.writes.agentsMd.status).toBe("skipped-existing");
     expect(receipt.counts).toEqual(counts);
     expect(plain.text).toContain(message);
-    expect(plain.text).toContain(`\n  \u270e ${message} \u00b7 2 dirs, 3 files, 1 signal(s) scanned.\n`);
+    expect(plain.text).toContain(`\n  \u270e ${message} \u00b7 1 dirs, 3 files, 1 signal(s) scanned.\n`);
     if (outcome !== "created") expect(plain.text).not.toContain("initialized project memory");
     expect(plain.text).not.toContain("Later turns in this project will recall");
     expect(plain.text).toContain("Project scan complete; inspect stored records with /memory.");

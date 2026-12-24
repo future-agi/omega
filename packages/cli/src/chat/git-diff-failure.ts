@@ -29,7 +29,7 @@ export type ReviewDiffFailureCause =
  */
 export async function classifyGitRunFailure(workspaceRoot: string, run: GitRunner): Promise<ReviewDiffFailureCause> {
   try {
-    await run(["--version"], workspaceRoot);
+    await run(["version"], workspaceRoot); // not "--version": `execGit` puts options before the command, and Git takes none after that
   } catch {
     return "git-unavailable";
   }

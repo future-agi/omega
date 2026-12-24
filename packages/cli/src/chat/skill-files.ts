@@ -113,7 +113,7 @@ export function parseSkillFileMirror(text: string): { readonly fields: Readonly<
   const fields = Object.create(null) as Record<string, string>;
   for (const line of match[1]!.split("\n")) {
     if (!line.trim() || line.trimStart().startsWith("#")) continue;
-    const pair = /^([A-Za-z][A-Za-z0-9_-]{0,63}):\s*(.*)$/.exec(line);
+    const pair = /^([A-Za-z][A-Za-z0-9_-]{0,63}):\s*(?!\s)(.*)$/.exec(line); // `(?!\s)`: the blanks have one place to go, so a line that does not fit is given up at once.
     // A continuation or list line belongs to the key above it; keep the raw text so the key is still reported.
     if (!pair) {
       const last = Object.keys(fields).at(-1);

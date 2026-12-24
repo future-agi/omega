@@ -248,8 +248,8 @@ export function toolDisplayName(raw: string | undefined): string {
   if (key.length === 0) return "Tool";
   // A delegated member's tool arrives lane-prefixed (`society:file_read`, `elastic:find_files`, see
   // elastic-member-tool-events.ts). The lane is protocol; the operator sees a helper agent's action.
-  const lane = /^(?:society|elastic):(.+)$/u.exec(key);
-  if (lane !== null) return `Team ${toolDisplayName(lane[1]).toLowerCase()}`;
+  const lane = /^(society|elastic|reviewer):(.+)$/u.exec(key);
+  if (lane !== null) return `${lane[1] === "reviewer" ? "Reviewer" : "Team"} ${toolDisplayName(lane[2]).toLowerCase()}`;
   const mapped = TOOL_DISPLAY_NAMES[key];
   if (mapped !== undefined) return mapped;
   // Browser action set (built-in + the Playwright MCP `*_browser_*` namespacing) → "Browser: click".

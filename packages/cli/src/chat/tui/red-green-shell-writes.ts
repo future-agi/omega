@@ -47,12 +47,34 @@ export const INLINE_CODE_WRITE = /\b(?:writeFileSync|writeFile|appendFileSync|ap
 const SNAPSHOT_UPDATE_FLAG = /(?:^|\s)(?:-u|--update|--updateSnapshot|--update-snapshots?|--snapshot-update|-update|-golden|-update-golden|--force-regen|--regen-all|--inline-snapshot=\S+|--accept|--bless)(?=\s|=|$)/u;
 const TEST_RUNNER_MENTION = /\b(?:pytest|vitest|jest|mocha|playwright|ava|tap)\b|\b(?:cargo|go|pnpm|npm|yarn|bun|deno|dotnet|mix|swift)\s+(?:run\s+)?test\b|(?:^|\s)(?:\.\/|bin\/)test\b/u;
 const SNAPSHOT_UPDATE_ENV = /(?:^|[\s;&|])(?:export\s+)?(?:UPDATE_SNAPSHOTS?|SNAPSHOTS?_UPDATE|UPDATE_GOLDEN(?:S|_FILES)?|GOLDEN_UPDATE|INSTA_UPDATE|INSTA_FORCE_PASS|UPDATE_EXPECT|TRYBUILD|BLESS|JEST_UPDATE_SNAPSHOT)=/u;
-const SNAPSHOT_UPDATE_COMMAND = /\bcargo\s+insta\s+(?:accept|review)\b|\bcargo\s+insta\s+test\b[^|;&\n]*--accept\b|\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?[\w:-]*(?:snap|golden|regen|approve|bless|update-tests?|tests?:update|fix-tests?|tests?:fix)[\w:-]*(?=\s|$)/u;
+/** The part of a package script's name that says it rewrites expectations (`npm run test:update`). */
+const SNAPSHOT_UPDATE_SCRIPT = /snap|golden|regen|approve|bless|update-test|tests?:update|fix-test|tests?:fix/u;
+
+/** `cargo insta accept`, `cargo insta test … --accept` or a package script named like a snapshot update. */
+function hasSnapshotUpdateCommand(text: string): boolean {
+  if (/\bcargo\s+insta\s+(?:accept|review)\b/u.test(text)) return true;
+  for (const segment of text.split(/[|;&]/u)) {
+    // `--accept` counts on the line where `cargo insta test` ends; the first one there sees all of that line.
+    const run = /\bcargo\s+insta\s+test\b/gu;
+    let read = -1; // the end of the last line that was searched
+    while (run.exec(segment) !== null) {
+      if (run.lastIndex <= read) continue;
+      const lineEnd = segment.indexOf("\n", run.lastIndex);
+      if (/--accept\b/u.test(segment.slice(run.lastIndex, lineEnd === -1 ? undefined : lineEnd))) return true;
+      if (lineEnd === -1) break;
+      read = lineEnd;
+    }
+  }
+  for (const script of text.matchAll(/\b(?:npm|pnpm|yarn|bun)(?=\s+(?:run\s+)?([\w:-]*)(?:\s|$))/gu)) {
+    if (SNAPSHOT_UPDATE_SCRIPT.test(script[1]!)) return true;
+  }
+  return false;
+}
 
 /** Does this line rewrite test expectations (a snapshot, golden or approval update)? */
 export function shellCommandRewritesTests(command: string): boolean {
   const skeleton = shellSkeleton(command);
-  if (SNAPSHOT_UPDATE_ENV.test(skeleton) || SNAPSHOT_UPDATE_COMMAND.test(skeleton)) return true;
+  if (SNAPSHOT_UPDATE_ENV.test(skeleton) || hasSnapshotUpdateCommand(skeleton)) return true;
   return splitShellPieces(unwrapSubshell(command)).some((piece) => {
     const rest = shellSkeleton(splitEnvPrefix(piece.text).rest);
     return TEST_RUNNER_MENTION.test(rest) && SNAPSHOT_UPDATE_FLAG.test(rest);

@@ -9,6 +9,7 @@ import {
   writeChatConfigFileAtomicallyWhileLocked,
 } from "./config.js";
 import { chatProviderBackendId } from "./provider-catalog.js";
+import { oldDefaultModel } from "./old-default-models.js";
 
 export interface OnboardingProviderChoicePersistence {
   readonly backend: string;
@@ -39,6 +40,8 @@ interface PersistOnboardingProviderChoiceInput {
   readonly model: string;
   /** Somebody named `model` for this chat: it is used and not saved, and what the settings name for `backend` stays. */
   readonly modelNamed?: boolean;
+  /** The person picked `model` here. Without this and `modelNamed`, an earlier default is not saved like a choice. */
+  readonly modelPicked?: boolean;
   readonly now?: () => Date;
   /**
    * Whether the chosen provider actually has a usable credential (env key or stored login).
@@ -77,8 +80,11 @@ export function persistOnboardingProviderChoice(
       recordConfigWrite(input.workspaceRoot, { before, after: input.modelNamed === true ? pickChatConfig(raw) : { ...before, backend, model: input.model }, actor: "model-pick" });
     };
     target.backend = backend;
-    if (input.modelNamed !== true) setModelUnlessDefault(target, backend, input.model);
-    else if (otherProvider) delete target.model;
+    if (input.modelNamed === true) {
+      if (otherProvider) delete target.model;
+    } // Nobody chose an earlier default: it is used at an address of one's own, or because the provider refused the one of now.
+    else if (input.modelPicked !== true && oldDefaultModel(backend, input.model) !== undefined) delete target.model;
+    else setModelUnlessDefault(target, backend, input.model);
     if (configured) {
       const completedAt = typeof currentSetup.completedAt === "string" && currentSetup.completedAt.length > 0
         ? currentSetup.completedAt

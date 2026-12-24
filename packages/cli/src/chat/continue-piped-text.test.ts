@@ -52,14 +52,14 @@ describe("omega chat --continue <word> in a real process with no terminal", () =
     async (input) => {
       const { code, out, err } = await launch(["--continue", "old title"], input);
       expect(code, out).toBe(1);
-      expect(err).toContain('Send it as a prompt: omega chat --continue -- "old title"');
+      expect(err).toContain('Send it as a prompt: omega chat --continue -p "old title"');
       expect(out + err).not.toContain("resumed session");
     },
     60_000,
   );
 
   it("runs the command it prints, and keeps the old JSON keys", async () => {
-    const sent = await launch(["--continue", "--", "old title"], { pipe: "left open" });
+    const sent = await launch(["--continue", "-p", "old title"], { pipe: "left open" });
     expect(sent.code, sent.out).toBe(0);
     expect(sent.out + sent.err).toContain("resumed session s-last");
     const { code, out } = await launch(["--json", "--continue", "old title"], { pipe: "none" });

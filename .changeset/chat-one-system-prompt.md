@@ -11,4 +11,3 @@ Changed: a chat with an Anthropic or OpenAI API key sends one system prompt for 
 Upgrade: nothing to change. Code that lists every value of `recallPlacement` needs a case for `"hint"`.
 
 <!-- api-compatible: @omega/core/framework#OmegaRuntimeRunOptions - one more merged declaration that only adds the optional turnContext; every value it held before is still valid -->
-<!-- api-compatible: @omega/memory#MemoryPolicy.recallPlacement - a union that gains one value; every value it held before is still valid and the default stays "system" -->

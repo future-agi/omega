@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { AgentSpec, Message } from "@omega/core";
@@ -41,7 +41,7 @@ const history: Message[] = [
   { role: "assistant", content: "two files" }
 ];
 
-function run(input: { from: string; env: NodeJS.ProcessEnv; confirm?: (request: { command: string }) => Promise<boolean>; launchArgs?: readonly string[]; json?: boolean; route?: CdRoute; profile?: ChatProfileSelection }) {
+function run(input: { from: string; env: NodeJS.ProcessEnv; confirm?: (request: { command: string }) => Promise<boolean>; launchArgs?: readonly string[]; json?: boolean; route?: CdRoute; profile?: ChatProfileSelection; incognito?: boolean }) {
   let out = "";
   const io: ChatCommandIo = { env: input.env, ...(input.profile !== undefined ? { profile: input.profile } : {}), stdout: { write: (text: string) => { out += text; return true; } } } as ChatCommandIo;
   const promptIo: ChatCommandIo = { ...io, ...(input.confirm !== undefined ? { confirm: input.confirm as ChatCommandIo["confirm"] } : {}) } as ChatCommandIo;
@@ -58,6 +58,7 @@ function run(input: { from: string; env: NodeJS.ProcessEnv; confirm?: (request: 
     getHistory: () => history,
     getAgentSpec: () => agent,
     persistCurrent: async () => { persisted += 1; },
+    isIncognito: () => input.incognito === true,
     env: input.env
   });
   return { command, output: () => out, persisted: () => persisted };
@@ -84,6 +85,19 @@ describe("/cd", () => {
     expect(record).toBeDefined();
     expect(restoreTranscript(record!).map((m) => m.content)).toEqual(["what is in this folder?", "two files"]);
     expect(record!.metadata?.movedFrom).toEqual({ workspace: from, sessionId: "chat-1" });
+    expect(request!.recordId).toBe(record!.id);
+  });
+
+  it("an incognito chat stays where it is, and nothing of it is saved in the other folder", async () => {
+    const { from, to, env } = fixture();
+    const asked: string[] = [];
+    const cd = run({ from, env, incognito: true, confirm: async (request) => { asked.push(request.command); return true; } });
+    await cd.command.run(`/cd ${to}`, {} as never);
+    expect(cd.output()).toContain("Not moved: this chat is incognito");
+    expect(pendingChatRelaunch()).toBeUndefined();
+    expect(asked).toEqual([]);
+    expect(cd.persisted()).toBe(0);
+    expect(existsSync(path.join(to, ".omega"))).toBe(false);
   });
 
   it("the question names where the new folder's models.json providers connect, and trusting confirms them", async () => {
@@ -517,7 +531,7 @@ describe("/cd and the profile of a project", () => {
     const same = await profiles({ from: "work", to: "work", saved: { default: ["groq"], work: ["openai"] } });
     const moved = await move(same, ["--backend", "openai"]);
     expect(moved.next.profile.name).toBe("work");
-    expect(moved.request).toEqual({ args: ["--backend", "openai", "--workspace", same.to, "--session", "chat-1"], cwd: same.to, env: same.env });
+    expect(moved.request).toEqual({ args: ["--backend", "openai", "--workspace", same.to, "--session", "chat-1"], cwd: same.to, env: same.env, recordId: expect.any(String) });
     expect(JSON.parse(moved.output).cd).not.toHaveProperty("profile");
   });
 
@@ -525,7 +539,7 @@ describe("/cd and the profile of a project", () => {
     const at = await profiles({ from: "work", to: "client", saved: { default: ["groq"], work: ["openai"], client: ["mistral"] } });
     const { request, next } = await move(at, ["--backend", "openai"], { ...at.env, OMEGA_PROFILE: "work" });
     expect(next.profile).toEqual({ name: "work", source: "environment" });
-    expect(request).toEqual({ args: ["--backend", "openai", "--workspace", at.to, "--session", "chat-1"], cwd: at.to });
+    expect(request).toEqual({ args: ["--backend", "openai", "--workspace", at.to, "--session", "chat-1"], cwd: at.to, recordId: expect.any(String) });
   });
 });
 

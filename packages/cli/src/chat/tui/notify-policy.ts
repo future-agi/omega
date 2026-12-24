@@ -205,8 +205,8 @@ function oneLinePreview(text: string): string {
 }
 
 // (at the end so no line above moves: the docs cite them by number)
-import { completeTextMasked, ECHO_PREFIX_FLOOR, maskSecretShapes, redactWithKnownValues } from "../../environment-variable-name.js";
-import { regExpMatchAll } from "../../own-fields.js";
+import { completeTextMasked, ECHO_PREFIX_FLOOR, looksLikeGeneratedToken, maskSecretShapes, redactWithKnownValues } from "../../environment-variable-name.js";
+import { regExpMatchAll, regExpTest } from "../../own-fields.js";
 import { redactApprovalVisibleText } from "../sensitive-text-redaction.js";
 
 /**
@@ -216,14 +216,42 @@ import { redactApprovalVisibleText } from "../sensitive-text-redaction.js";
  */
 const PLAIN_ID = /(?<![A-Za-z0-9])(?:0[0-9A-HJKMNP-TV-Z]{25}|[a-z]+(?:[A-Z][a-z]+)+(?:20[0-9]{6}|[0-9]{1,2}))(?![A-Za-z0-9])/g;
 
-/** {@link maskSecretShapes}, but a {@link PLAIN_ID} stays unless it is a known value or follows a secret's name. */
+/**
+ * The end of a text after which a password, a session or a code stands: a short option for a password (`-p x`, `-px`, `-a x`),
+ * `-u name:`, a header (`X-Auth:`), a cookie, a part of an address (`?code=`), or words such as "the password is"
+ * and "code:".
+ */
+const SECRET_PLACE = new RegExp(
+  [
+    String.raw`(?:^|\s)-(?:[pa][\s=]*["']?)?`,
+    String.raw`(?:^|\s)(?:-u|--user)[\s=]*["']?[^\s:"']+:`,
+    String.raw`[A-Za-z]-[A-Za-z]+:\s*["']?`,
+    String.raw`\bcookie:(?:[^\n]*=)?\s*["']?`,
+    String.raw`[?&](?!run=)[\w.-]+=`,
+    // The marks between the words and the value are quotes, or bold and code in a reply.
+    String.raw`\b(?:password|passwd|passphrase|passcode|secret|token|(?:api|access)[ _-]?key)s?(?:[^\n.:=]{0,40}\s(?:is|was)(?:\s+now)?)?[\s:="'*\x60]*`,
+    String.raw`\b(?<!\b(?:error|exit|status)\s)(?:code|otp|pin|pass|auth|sid)(?:\s+(?:is|was)\s|\*{0,2}\s*[:=])[\s"'*\x60]*`,
+  ].map((place) => `(?:${place})$`).join("|"),
+  "i",
+);
+/** How far back {@link SECRET_PLACE} looks. */
+const PLACE_LENGTH = 120;
+
+/** `piece` through {@link maskSecretShapes}; one without a run that it could hide is left as it is, for speed. */
+function pieceMasked(piece: string): string {
+  return regExpTest(/[A-Za-z0-9]{16}/, piece) ? maskSecretShapes(piece) : piece;
+}
+
+/** {@link maskSecretShapes}, but a {@link PLAIN_ID} stays unless it is a known value or stands where a secret does. */
 function maskAllButPlainIds(text: string): string {
   const known = redactWithKnownValues(text); // over the whole text first: `--password <id>` is hidden here
   let shown = "";
   let from = 0;
   for (const match of regExpMatchAll(known, PLAIN_ID)) {
-    shown += maskSecretShapes(known.slice(from, match.index)) + match[0];
+    const isSecret = regExpTest(SECRET_PLACE, known.slice(Math.max(0, match.index - PLACE_LENGTH), match.index));
+    // By itself in both cases: `<id>.<key>` read as one piece would pass for a path, and nothing of it be hidden.
+    shown += pieceMasked(known.slice(from, match.index)) + (isSecret && looksLikeGeneratedToken(match[0]) ? "[redacted]" : match[0]);
     from = match.index + match[0].length;
   }
-  return shown + maskSecretShapes(known.slice(from));
+  return shown + pieceMasked(known.slice(from));
 }

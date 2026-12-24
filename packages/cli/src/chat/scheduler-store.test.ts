@@ -338,8 +338,8 @@ describe("a scheduled-task file that cannot be read", () => {
       mkdirSync(file, { recursive: true }); // a folder in the place of the file
       workspaceScheduledTaskStore(root, env).save([sample]);
       recordDirectoryTrustDecision({ workspaceRoot: root, decision: "trusted", sessionId: "s", env });
-      expect(() => workspaceScheduledTaskStore(root, env)).toThrow(/^the scheduled tasks can not be read: E/u);
-      expect(() => workspaceScheduledTaskStore(root, env)).toThrow(file);
+      expect(() => workspaceScheduledTaskStore(root, env).load()).toThrow(/^the scheduled tasks can not be read: E/u);
+      expect(() => workspaceScheduledTaskStore(root, env).load()).toThrow(file);
       expect(droppedSchedulesNotice(root, env)).toBe("1 scheduled task will not run: Omega could not write .omega/scheduled-tasks.json.");
       rmSync(file, { recursive: true });
       expect(workspaceScheduledTaskStore(root, env).load()).toEqual([sample]);

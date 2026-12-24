@@ -14,6 +14,7 @@
  * — never clobbers newer v2 state) and crash-safe (receipt LAST); the legacy file is never touched.
  */
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { chmod, lstat, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -22,6 +23,7 @@ import {
   createDurableRunRecord,
   isDurableRunRecord,
   patchDurableRunRecord,
+  redactSecretsInText,
   withFileStoreLock,
   renameWithRetry,
   type DurableRunCheckpoint,
@@ -34,10 +36,15 @@ import {
   type Message
 } from "@omega/core";
 import { ensureOmegaDirGitignoreFor } from "./omega-dir-gitignore.js";
+import type { ChatSessionRetentionStore } from "./session-retention.js";
+import { forgetSessionRecord } from "./session-record-recovery.js"; import { noteDeletedRecords, recordWasDeleted } from "./deleted-session-records.js";
+import { LIVING_BRIEF_MARKER } from "../living-brief-marker.js";
 import { chatSessionFirstMessage } from "./session-first-message.js";
 import { countTranscriptTurns, validCompactedTurns } from "./transcript-turns.js";
 import { assertHeldSecretAdmission, sameSecretValues } from "../connect/known-secret-values.js";
 import { ownField } from "../own-fields.js";
+import { CHAT_SESSION_USER_METADATA_KEY } from "./chat-user-id.js";
+import { indexedSession, projectKeyOfRef, sessionMayBeOfProject, sessionProjectRefs, withSessionProjectKey } from "./session-project.js"; import { withOwnSessionName } from "./session-name.js";
 
 export const CHAT_SESSION_INDEX_PROTOCOL = "omega-chat-session-index/v1" as const;
 export const CHAT_SESSION_SEARCH_INDEX_PROTOCOL = "omega-chat-session-search-index/v3" as const;
@@ -68,6 +75,8 @@ export interface ChatSessionIndexEntry {
   /** `metadata.chatSessionId` — the chat identity `--session <id>` stamps (session-controls contract). */
   readonly chatSessionId?: string;
   readonly projectId?: string;
+  /** The hash of the project id, on a row whose project id is stored masked (session-project.ts). */
+  readonly projectKey?: string;
   readonly userId?: string;
   readonly title?: string;
   /** The picker's label: the first question asked, one bounded line; `""` when there is none. */
@@ -114,6 +123,23 @@ export interface ChatSessionRecordLookup {
   findBySessionId(sessionId: string): Promise<DurableRunRecord | undefined>;
 }
 
+/** What {@link ChatSessionStoreV2.importRecords} did with each record it was given. */
+export interface ChatSessionImport {
+  /** The ids of the records that were added. */
+  readonly copied: readonly string[];
+  /** Records this store has already; they stay as they are here. */
+  readonly present: number;
+  /** Records a person deleted from this store; they stay deleted. */
+  readonly deleted: number;
+  /** The names of sessions left out because another chat here has the same name, project and user: only one of the two could be opened by it. */
+  readonly sameName: readonly string[];
+}
+
+/** Capability used by destructive chat-session surfaces to remove a record and its index row. */
+export interface ChatSessionRecordDeletion {
+  deleteRecord(id: string): Promise<boolean>;
+}
+
 /** Capability probe for list/search surfaces: avoids loading every transcript file. */
 export interface ChatSessionIndexLookup {
   listSessionIndexEntries(): Promise<readonly ChatSessionIndexEntry[]>;
@@ -142,6 +168,7 @@ export function chatSessionIndexEntry(record: DurableRunRecord): Omit<ChatSessio
   const meta: JsonObject = Object.assign(Object.create(null) as JsonObject, record.metadata ?? {});
   const chatSessionId = typeof meta["chatSessionId"] === "string" ? meta["chatSessionId"] : undefined;
   const projectId = typeof meta["projectId"] === "string" ? meta["projectId"] : undefined;
+  const projectKey = typeof meta["projectKey"] === "string" ? meta["projectKey"] : undefined;
   const userId = typeof meta["userId"] === "string" && meta["userId"].length > 0 ? meta["userId"] : undefined;
   const title = typeof meta["sessionTitle"] === "string" && meta["sessionTitle"].trim().length > 0
     ? meta["sessionTitle"].trim().slice(0, 120)
@@ -158,6 +185,7 @@ export function chatSessionIndexEntry(record: DurableRunRecord): Omit<ChatSessio
     firstMessage,
     ...(chatSessionId !== undefined ? { chatSessionId } : {}),
     ...(projectId !== undefined ? { projectId } : {}),
+    ...(projectKey !== undefined ? { projectKey } : {}),
     ...(userId !== undefined ? { userId } : {}),
     ...(title !== undefined ? { title } : {})
   } as Omit<ChatSessionIndexEntry, "size"> & { readonly size?: number };
@@ -167,21 +195,28 @@ export function chatSessionIndexEntry(record: DurableRunRecord): Omit<ChatSessio
 export class LinkedChatSessionStoreError extends Error {}
 
 /**
- * Throws when a folder of the store at `root` is a symbolic link. A checked-in `.omega` can carry one, and the store would
- * then read, quarantine (rename), chmod and erase files elsewhere: refused before anything is touched.
+ * Throws when a folder of the store at `root` is a symbolic link the person did not make. A checked-in `.omega` can carry one, and the store would
+ * then read, quarantine (rename), chmod and erase files elsewhere. A person's own link (chats kept on another drive) is followed, as in 1.9.0: git
+ * does not track it. The tool-output folder is newer than 1.9.0 and may never be one: nothing is saved in it or erased from it through a link.
  */
 export async function refuseLinkedChatSessionStore(root: string): Promise<void> {
-  for (const dir of [root, path.join(root, "records"), path.join(root, TOOL_OUTPUT_DIRECTORY)]) {
+  const outputs = path.join(root, TOOL_OUTPUT_DIRECTORY);
+  for (const dir of [root, path.join(root, "records"), outputs]) {
     const linked = await lstat(dir).then((info) => info.isSymbolicLink(), (error: unknown) => {
       if (isMissingFileError(error)) return false;
       throw error;
     });
+    if (!linked || (dir !== outputs && !cameWithUntrustedFolder(dir))) continue;
     // The folder by its name in `.omega` only: an error message reaches crash reports, a local path never should.
-    if (linked) throw new LinkedChatSessionStoreError(`chat session store folder ${path.relative(path.dirname(root), dir)} is a symbolic link; refusing to use it. Remove the link to start a fresh store.`);
+    const name = path.relative(path.dirname(root), dir);
+    throw new LinkedChatSessionStoreError(dir === outputs
+      ? `chat session store folder ${name} is a symbolic link; refusing to use it. Remove the link to start a fresh store.`
+      // A chat shows the first 120 characters (background-runtime.ts), so both ways out come first.
+      : `chat folder ${name} is a symbolic link. Remove it, or run \`omega permissions trust-directory trusted\`. It may have come with this project, so nothing is read or saved through it.`);
   }
 }
 
-export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLookup, ChatSessionIndexLookup {
+export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLookup, ChatSessionRecordDeletion, ChatSessionRetentionStore, ChatSessionIndexLookup {
   private readonly legacyPath: string;
   private readonly root: string;
   private readonly recordsDir: string;
@@ -223,6 +258,48 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     return this.readRecordFile(chatSessionRecordFileName(id));
   }
 
+  /** Whether the record's file is there, asked on the way out of a chat, where nothing can wait. */
+  recordPresent(id: string): boolean {
+    return existsSync(path.join(this.recordsDir, chatSessionRecordFileName(id)));
+  }
+
+  /** Whether a person deleted the record, in this process or another. */
+  recordWasDeleted(id: string): boolean {
+    return recordWasDeleted(this.root, id);
+  }
+
+  /** Remove one record, its derived index row, and any legacy copy left by migration. */
+  async deleteRecord(id: string): Promise<boolean> {
+    await this.ensureReady();
+    return withFileStoreLock(this.indexPath, STORE_NAME, async () => {
+      let removed = false;
+      const recordFile = path.join(this.recordsDir, chatSessionRecordFileName(id));
+      await this.removeTracesLocked(new Set([id]));
+      noteDeletedRecords(this.root, [id]);
+      if (await fileExists(recordFile)) {
+        await rm(recordFile, { force: true });
+        removed = true;
+      }
+      const index = await this.readIndex();
+      if (index.ok) {
+        const kept = index.index.entries.filter((entry) => entry.id !== id);
+        if (kept.length !== index.index.entries.length) {
+          await this.writeIndexLocked(kept);
+          removed = true;
+        }
+      }
+      const legacy = await readJsonArray(this.legacyPath);
+      if (legacy !== undefined) {
+        const kept = legacy.filter((row) => row === null || typeof row !== "object" || Array.isArray(row) || (row as Record<string, unknown>)["id"] !== id);
+        if (kept.length !== legacy.length) {
+          await this.writeJsonAtomic(this.legacyPath, kept);
+          removed = true;
+        }
+      }
+      return removed;
+    });
+  }
+
   /** O(store) by contract (returns full records) — reads record files directly, never trusts the index. */
   async list(status?: DurableRunStatus): Promise<DurableRunRecord[]> {
     await this.ensureReady();
@@ -234,6 +311,64 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
       }
     }
     return records.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
+
+  /** Add records of another store, under one lock. Nothing here is replaced or brought back; the answer says what was left out. */
+  async importRecords(records: readonly DurableRunRecord[]): Promise<ChatSessionImport> {
+    await this.ensureReady();
+    return withFileStoreLock(this.indexPath, STORE_NAME, async () => {
+      const names = new Set((await this.list()).map(sessionIdentity)), sameName: string[] = [];
+      const copied: string[] = [];
+      let present = 0, deleted = 0;
+      for (const record of records) {
+        const file = path.join(this.recordsDir, chatSessionRecordFileName(record.id));
+        if (await fileExists(file)) present += 1;
+        else if (recordWasDeleted(this.root, record.id)) deleted += 1;
+        else if (names.has(sessionIdentity(record))) sameName.push(sessionNameOf(record));
+        else {
+          await this.writeJsonAtomic(file, await this.withProjectKey(record));
+          copied.push(record.id);
+        }
+      }
+      if (copied.length > 0) await this.reconcileIndexLocked();
+      return { copied, present, deleted, sameName };
+    });
+  }
+
+  /** Remove selected chat records, their index rows, and matching legacy rows under one lock. */
+  async removeSessionRecords(ids: readonly string[]): Promise<number> {
+    await this.ensureReady();
+    const requested = new Set(ids);
+    if (requested.size === 0) return 0;
+    return withFileStoreLock(this.indexPath, STORE_NAME, async () => {
+      const removed = new Set<string>();
+      await this.removeTracesLocked(requested);
+      for (const file of await this.listRecordFiles()) {
+        const record = await this.readRecordFile(file);
+        if (record !== undefined && requested.has(record.id)) {
+          await rm(path.join(this.recordsDir, file), { force: true });
+          removed.add(record.id);
+        }
+      }
+
+      const legacy = await readFile(this.legacyPath, "utf8").then((text) => JSON.parse(text) as unknown).catch(() => undefined);
+      if (Array.isArray(legacy)) {
+        const kept = legacy.filter((entry) => !isDurableRunRecord(entry) || !requested.has(entry.id));
+        if (kept.length !== legacy.length) {
+          for (const entry of legacy) {
+            if (isDurableRunRecord(entry) && requested.has(entry.id)) removed.add(entry.id);
+          }
+          await this.writeJsonAtomic(this.legacyPath, kept);
+        }
+      }
+
+      const index = await this.readIndex();
+      if (index.ok) {
+        const kept = index.index.entries.filter((entry) => !requested.has(entry.id));
+        if (kept.length !== index.index.entries.length) await this.writeIndexLocked(kept);
+      }
+      return removed.size;
+    });
   }
 
   /**
@@ -268,7 +403,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     await this.ensureReady();
     const index = await this.listSessionIndexEntries();
     const eligible = index.filter((row) => row.chatSessionId !== undefined &&
-      (projectId === undefined || row.projectId === projectId) &&
+      (projectId === undefined || sessionMayBeOfProject(indexedSession(row), projectId)) &&
       sameOptionalUser(Object.hasOwn(row, "userId") ? row.userId : undefined, userId));
     const normalized = query.trim().toLowerCase();
     if (normalized.length < SEARCH_GRAM_LENGTH) {
@@ -474,7 +609,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
         skipped += 1;
         continue;
       }
-      await this.writeJsonAtomic(path.join(this.recordsDir, file), record);
+      await this.writeJsonAtomic(path.join(this.recordsDir, file), await this.withProjectKey(record));
       migrated += 1;
     }
     if (migrated > 0) {
@@ -494,7 +629,8 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
   }
 
   /** Write one record file atomically, then upsert its index row (lock held by the caller). */
-  private async writeRecordLocked(record: DurableRunRecord): Promise<void> {
+  private async writeRecordLocked(given: DurableRunRecord): Promise<void> {
+    const record = await this.withProjectKey(withoutLivingBrief(given));
     if (!this.ready) {
       await this.ensureDirsLocked();
     }
@@ -513,7 +649,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     const read = await this.readIndex();
     const index = read.ok ? read.index : await this.rebuildIndexLocked(read.reason);
     // The row is cut from the masked record on disk: a label cut from the raw one could end inside a key and keep its start.
-    const entry = await this.indexEntryForRecord(JSON.parse(written) as DurableRunRecord, file);
+    const entry = await this.indexEntryForRecord(withOwnSessionName(JSON.parse(written) as DurableRunRecord), file);
     const kept = index.entries.filter((row) => row.id !== entry.id && row.file !== file);
     // The search index is refreshed when a search needs it, so a turn's write stays O(session).
     await this.writeIndexLocked([...kept, entry]);
@@ -539,7 +675,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     try {
       const parsed = JSON.parse(await readFile(filePath, "utf8")) as unknown;
       if (isDurableRunRecord(parsed)) {
-        return parsed;
+        return withOwnSessionName(parsed);
       }
     } catch (error) {
       if (isMissingFileError(error)) {
@@ -642,6 +778,35 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
       { protocol: CHAT_SESSION_INDEX_PROTOCOL, updatedAt: new Date().toISOString(), entries };
     await this.writeJsonAtomic(this.indexPath, index);
     return index;
+  }
+
+  /**
+   * Before records go: their saved tool outputs, and the search index, which holds pieces of their text and is built again
+   * from the records that stay. A session name is not unique in a store, so the folder of a name another session has stays.
+   */
+  private async removeTracesLocked(ids: ReadonlySet<string>): Promise<void> {
+    const outputRoot = path.join(this.root, TOOL_OUTPUT_DIRECTORY);
+    if (await fileExists(outputRoot)) {
+      const doomed: DurableRunRecord[] = [], kept = new Set<string>();
+      for (const file of await this.listRecordFiles()) {
+        const record = await this.readRecordFile(file);
+        if (record === undefined) continue;
+        if (ids.has(record.id)) doomed.push(record);
+        else kept.add(sessionNameOf(record));
+      }
+      for (const record of doomed) {
+        const name = sessionNameOf(record), shared = name === "" || kept.has(name);
+        for (const file of savedToolOutputFiles(outputRoot, shared ? "" : name, record)) await rm(file, { force: true });
+        if (!shared) await rm(toolOutputSessionDirectory(outputRoot, name), { recursive: true, force: true });
+      }
+    }
+    await rm(this.searchIndexPath, { force: true });
+  }
+
+  /** The record with what names its project when the write below masks the project id. */
+  private async withProjectKey(record: DurableRunRecord): Promise<DurableRunRecord> {
+    const values = await this.currentSecretValues();
+    return withSessionProjectKey(record, (text) => redactSecretsInText(text, { values }));
   }
 
   private async readSearchIndex(): Promise<{ ok: true; index: ChatSessionSearchIndexFile } | { ok: false }> {
@@ -757,7 +922,13 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
       let sliceEnd = 0;
       for (const text of texts) {
         // One text is masked in one go, so one that can take long is left to the write.
-        if (text.length > MASK_AHEAD_TEXT_CHARS || holdsLongWord(text) || holdsManyFlags(text)) continue;
+        if (
+          text.length > MASK_AHEAD_TEXT_CHARS ||
+          (text.length > MASK_AHEAD_HIDDEN_TEXT_CHARS && HIDDEN_CHARACTER.test(text)) ||
+          holdsLongWord(text) ||
+          holdsManyFlags(text)
+        )
+          continue;
         if (performance.now() >= sliceEnd) {
           if (!(await next())) return;
           sliceEnd = performance.now() + MASK_AHEAD_SLICE_MS;
@@ -773,6 +944,11 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
 /** A key press waits for one slice at most: this long, plus the text that crosses the end of it. */
 const MASK_AHEAD_SLICE_MS = 6;
 const MASK_AHEAD_TEXT_CHARS = 32_000;
+/** The same for a text that holds a {@link HIDDEN_CHARACTER}: the rules run over it more than once. */
+const MASK_AHEAD_HIDDEN_TEXT_CHARS = 8_000;
+/** A character that shows as nothing or as an odd blank, raw or as a JSON escape. */
+const HIDDEN_CHARACTER =
+  /(?![\t\n\r])[\p{Default_Ignorable_Code_Point}\p{Cf}\p{Cc}\p{Zl}\p{Zp}\u00a0\u202f\u2800]|\\u/u;
 const LONG_WORD_CHARS = 1_000;
 const MANY_FLAGS = 500;
 
@@ -821,6 +997,19 @@ function isWordCharCode(code: number): boolean {
 
 const SEARCH_GRAM_LENGTH = 3;
 
+/** What a chat is opened by: its name, its project and its user. A record without a name is only itself. */
+function sessionIdentity(record: DurableRunRecord): string {
+  const name = sessionNameOf(record);
+  if (name === "") return JSON.stringify([record.id]);
+  const user = ownField(record.metadata ?? {}, CHAT_SESSION_USER_METADATA_KEY);
+  return JSON.stringify([name, sessionProjectRefs(record).map(projectKeyOfRef).sort(), typeof user === "string" && user !== "" ? user : null]);
+}
+
+function sessionNameOf(record: DurableRunRecord): string {
+  const name = ownField(record.metadata ?? {}, "chatSessionId");
+  return typeof name === "string" ? name : "";
+}
+
 /**
  * Read-only listing for callers that only look (tab completion, `--continue`, archive export):
  * the records `list()` would return, without creating, locking, migrating or quarantining
@@ -838,7 +1027,7 @@ export async function peekChatSessionRecords(storePath: string, onUnreadable?: (
   const records: DurableRunRecord[] = [];
   for (const file of files) {
     const record = await peekJson(path.join(recordsDir, file));
-    if (isDurableRunRecord(record)) records.push(record);
+    if (isDurableRunRecord(record)) records.push(withOwnSessionName(record));
     else if (record !== PEEK_MISSING) onUnreadable?.();
   }
   if (!(await fileExists(path.join(root, "migration.json")))) {
@@ -850,7 +1039,7 @@ export async function peekChatSessionRecords(storePath: string, onUnreadable?: (
       const file = chatSessionRecordFileName(record.id);
       if (!present.has(file)) {
         present.add(file);
-        records.push(record);
+        records.push(withOwnSessionName(record));
       }
     }
   }
@@ -1034,6 +1223,34 @@ async function fileExists(filePath: string): Promise<boolean> {
   return stat(filePath).then(() => true, () => false);
 }
 
+async function readJsonArray(filePath: string): Promise<unknown[] | undefined> {
+  try {
+    const parsed = JSON.parse(await readFile(filePath, "utf8")) as unknown;
+    return Array.isArray(parsed) ? parsed : undefined;
+  } catch (error) {
+    return isMissingFileError(error) ? undefined : undefined;
+  }
+}
+
+/** Remove a session record when the backing store supports the v2 deletion capability. */
+export async function deleteChatSessionRecord(store: DurableRunStore, recordId: string): Promise<boolean> {
+  const candidate = store as Partial<ChatSessionRecordDeletion>;
+  if (typeof candidate.deleteRecord !== "function") return false;
+  const deleted = await candidate.deleteRecord.call(store, recordId);
+  if (deleted) forgetSessionRecord(store, recordId);
+  return deleted;
+}
+
+/**
+ * The record without the memory brief a chat puts at the end of its instructions (living-memory-hook.ts). The brief quotes
+ * remembered facts and is built again on every turn, so a saved copy would only outlive the facts when they are deleted.
+ */
+function withoutLivingBrief(record: DurableRunRecord): DurableRunRecord {
+  const instructions: unknown = record.agent?.instructions;
+  const start = typeof instructions === "string" ? instructions.indexOf(LIVING_BRIEF_MARKER) : -1;
+  return start < 0 ? record : { ...record, agent: { ...record.agent, instructions: (instructions as string).slice(0, start).trimEnd() } };
+}
+
 function isMissingFileError(error: unknown): boolean {
   return error instanceof Error && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT";
 }
@@ -1041,8 +1258,9 @@ function isMissingFileError(error: unknown): boolean {
 // Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
 import { readableCompactSummary } from "./auto-compaction.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
-import { TOOL_OUTPUT_DIRECTORY } from "./tui/tool-output-artifacts.js";
+import { TOOL_OUTPUT_DIRECTORY, savedToolOutputFiles, toolOutputSessionDirectory } from "./tui/tool-output-artifacts.js";
 import { createSavedTextMemo, maskingAhead, stringifyForSaving, valuesToMaskWhenSaving } from "../saved-text-masking.js";
+import { cameWithUntrustedFolder } from "../project-data-gate.js";
 
 /**
  * When a version without the merge of session-controls.ts (1.10.0 and before) saved this record last: it writes its own

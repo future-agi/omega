@@ -64,7 +64,7 @@ async function loadPlaywright(): Promise<PlaywrightModule> {
         { cause: error }
       );
     }
-    throw error;
+    throw new Error(`Playwright, which the browser tools need, does not load. Repair it with \`npm i -g @future-agi/omega\`. It is installed, but: ${error instanceof Error ? error.message.split("\n", 1)[0] : String(error)}`, { cause: error });
   }
 }
 import {
@@ -10926,6 +10926,14 @@ export function browserToolsReadiness(options: BrowserToolsReadinessOptions = {}
   const systemBrowser = systemChromiumExecutableCandidates(options.platform ?? process.platform, options.env ?? process.env)
     .find((candidate) => exists(candidate));
   const system = systemBrowser !== undefined ? { systemBrowser } : {};
+  if (options.resolve === undefined) {
+    // The same answer without loading Playwright, where its files and its browser folder settle it.
+    const program = playwrightChromiumProgram();
+    const version = program === undefined ? undefined : playwrightAsPublished();
+    if (version !== undefined) {
+      return { playwrightVersion: version, ...(program && exists(program) ? { chromiumExecutable: program } : {}), ...system };
+    }
+  }
   let playwrightVersion: string;
   let playwright: { readonly chromium?: { executablePath?: () => string } };
   try {
@@ -10947,4 +10955,5 @@ export function browserToolsReadiness(options: BrowserToolsReadinessOptions = {}
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { playwrightChromiumInstalled } from "./playwright-chromium-installed.js";
+import { playwrightAsPublished } from "./playwright-as-published.js";
+import { playwrightChromiumInstalled, playwrightChromiumProgram } from "./playwright-chromium-installed.js";

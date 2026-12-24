@@ -2028,7 +2028,7 @@ function parseFrontmatterLines(lines: readonly string[]): JsonObject {
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index]!;
     if (!line.trim() || line.trimStart().startsWith("#")) continue;
-    const match = /^([A-Za-z0-9_-]+):(?:\s*(.*))?$/.exec(line);
+    const match = /^([A-Za-z0-9_-]+):(?:\s*(?!\s)(.*))?$/.exec(line); // `(?!\s)`: the blanks have one place to go, so a line that does not fit is given up at once.
     if (!match) continue;
     const key = match[1]!;
     const raw = match[2] ?? "";

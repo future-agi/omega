@@ -11048,7 +11048,7 @@ export function approvalWriteTargets(request: ToolApprovalRequest): readonly str
 export const approximateTokenizer: Readonly<TokenTokenizer<string>>;
 
 // @public (undocumented)
-export interface AppSpec {
+export interface AppSpec extends DeliverableFacts {
     // (undocumented)
     readonly entity: AppEntity;
     // (undocumented)
@@ -12591,7 +12591,7 @@ export interface AudioPort {
 }
 
 // @public (undocumented)
-interface AudioSpec {
+interface AudioSpec extends DeliverableFacts {
     // (undocumented)
     readonly brief: string;
     readonly clip?: {
@@ -27695,7 +27695,7 @@ export type DeckErrorCode = "generation_failed" | "invalid_spec" | "invalid_deck
 export type DeckGeminiPort = GeminiPort;
 
 // @public
-export interface DeckGenerationInput {
+export interface DeckGenerationInput extends DeliverableFactsInput {
     readonly audience?: string;
     readonly mode?: DeckThemeMode;
     readonly preset?: DeckPalettePreset;
@@ -27770,7 +27770,7 @@ export interface DeckSlide {
 export type DeckSlideLayout = "title" | "section" | "statement" | "bullets" | "two-column" | "metrics" | "roadmap" | "closing";
 
 // @public
-export interface DeckSpec {
+export interface DeckSpec extends DeliverableFacts {
     // (undocumented)
     readonly metadata?: DeckSpecMetadata;
     // (undocumented)
@@ -28956,7 +28956,6 @@ export interface DeliverableContractLike {
 export interface DeliverableCreateRequest {
     // (undocumented)
     readonly kind: DeliverableKind;
-    // (undocumented)
     readonly options?: Record<string, unknown>;
     readonly parentId?: string;
     readonly prompt?: string;
@@ -29035,6 +29034,19 @@ export interface DeliverableExport {
     readonly filename: string;
     // (undocumented)
     readonly mime: string;
+}
+
+// @public
+export interface DeliverableFacts {
+    readonly example?: boolean;
+    readonly leftOut?: readonly string[];
+    readonly missing?: readonly string[];
+}
+
+// @public
+export interface DeliverableFactsInput {
+    readonly example?: boolean;
+    readonly source?: string;
 }
 
 // @public
@@ -29140,6 +29152,9 @@ export interface DeliverableMeta {
     readonly sourcePrompt: string;
     readonly taskId?: string;
 }
+
+// @public
+export function deliverableNotes(spec: unknown): string[];
 
 // @public
 export interface DeliverableRegisterOptions {
@@ -29488,7 +29503,7 @@ interface DesignImage {
 }
 
 // @public (undocumented)
-interface DesignSpec {
+interface DesignSpec extends DeliverableFacts {
     readonly assetPrompts: readonly {
         readonly prompt: string;
         readonly caption?: string;
@@ -30561,7 +30576,7 @@ interface DocQuoteBlock {
 }
 
 // @public
-interface DocSpec {
+interface DocSpec extends DeliverableFacts {
     // (undocumented)
     readonly blocks: readonly DocBlock[];
     // (undocumented)
@@ -37660,6 +37675,9 @@ export interface GatewayConnectLinkInput {
     readonly successRedirectUri?: string;
 }
 
+// @internal
+export function gatewayDispatchFetch(base: typeof fetch, key: () => string | undefined): typeof fetch;
+
 // @public
 export interface GatewayKeyBudget {
     // (undocumented)
@@ -40678,7 +40696,7 @@ export interface ImageProvider {
 }
 
 // @public (undocumented)
-interface ImageSpec {
+interface ImageSpec extends DeliverableFacts {
     readonly alt: string;
     // (undocumented)
     readonly aspectRatio?: string;
@@ -46400,6 +46418,7 @@ export class LocalSandbox implements Sandbox {
     deleteDirectory(dirPath: string, options?: SandboxDeleteDirectoryOptions): Promise<void>;
     deleteFile(filePath: string): Promise<void>;
     describeConfinement(): SandboxConfinementReport;
+    describeShellWrites(): Pick<SandboxConfinementReport["shell"], "writeConfinement" | "mechanism" | "writableRoots" | "kernelRules">;
     describeTempDirectory(): SandboxTempDirectoryReport;
     dispose(): Promise<void>;
     protected fileToolReadRoots(): readonly string[];
@@ -56193,7 +56212,7 @@ export const OMEGA_DATASET_EXPERIMENT_PROTOCOL: "omega-dataset-experiment/v0";
 export const OMEGA_DEEP_VOICE_PIPELINE_PROTOCOL: "omega-deep-voice-pipeline/v0";
 
 // @public
-export const OMEGA_DEFAULT_BUILDER_MODEL = "anthropic:claude-sonnet-5-5";
+export const OMEGA_DEFAULT_BUILDER_MODEL = "anthropic:claude-sonnet-5-6";
 
 // @public
 export const OMEGA_DEFAULT_PERSONAL_CONNECTOR_IDS: readonly string[];
@@ -65441,10 +65460,13 @@ export class OmegaRuntime {
     readonly toolConcurrency: number;
     readonly toolForge: EmbodiedToolLoop | undefined;
     readonly toolForgeEngine: RuntimeToolForge | undefined;
+    readonly toolMaxTimeoutMs: number | undefined;
+    readonly toolMaxTimeoutMsByTool: Readonly<Record<string, number>>;
     readonly toolMediaBudget: ToolMediaAdmissionLimits;
     readonly tools: ToolRegistry;
     readonly toolSkill: RuntimeToolSkill | undefined;
     readonly toolTimeoutMs: number | undefined;
+    readonly toolTimeoutMsByTool: Readonly<Record<string, number>>;
     readonly trace: TraceSink;
     readonly unannotatedTools: "allow" | "ask";
     readonly unboundedTurns: boolean;
@@ -67122,10 +67144,13 @@ export interface OmegaRuntimeOptions extends RuntimeMiddlewareOptions, ContextRe
     readonly toolJournal?: {
         readonly legacyUnscopedMarkers?: "ignore" | "accept";
     };
+    readonly toolMaxTimeoutMs?: number;
+    readonly toolMaxTimeoutMsByTool?: Readonly<Record<string, number>>;
     readonly toolMediaBudget?: Partial<ToolMediaAdmissionLimits>;
     readonly tools?: ToolRegistry;
     readonly toolSkill?: RuntimeToolSkill;
     readonly toolTimeoutMs?: number;
+    readonly toolTimeoutMsByTool?: Readonly<Record<string, number>>;
     readonly trace?: TraceSink;
     readonly unannotatedTools?: "allow" | "ask";
     readonly unboundedTurns?: boolean;
@@ -68695,6 +68720,7 @@ export interface OmegaSpendAttemptSettlement {
     readonly conservative: boolean;
     // (undocumented)
     readonly outcome: OmegaPhysicalAttemptOutcome;
+    readonly providerReportedUsd?: number;
     // (undocumented)
     readonly reservation: OmegaSpendReservation;
     readonly reservationAdjustment: OmegaSpend;
@@ -75532,6 +75558,7 @@ export interface PreWriteVerifyOptions {
     readonly maxSystemChars?: number;
     readonly model?: string;
     readonly provider: ModelProvider;
+    readonly whenCheckFails?: "allow" | "refuse";
 }
 
 // @public (undocumented)
@@ -75548,6 +75575,7 @@ export interface PreWriteVerifyStats {
     skippedCapReached: number;
     // (undocumented)
     skippedReadOnly: number;
+    unchecked: number;
 }
 
 // @public
@@ -82244,7 +82272,7 @@ interface ResearchSource {
 }
 
 // @public
-interface ResearchSpec {
+interface ResearchSpec extends DeliverableFacts {
     // (undocumented)
     readonly metadata?: ResearchSpecMetadata;
     readonly question: string;
@@ -89735,7 +89763,7 @@ type SheetColumnType = "text" | "number" | "currency" | "percent" | "date" | "fo
 export const sheetGenerator: DeliverableGenerator<SheetSpec>;
 
 // @public
-interface SheetSpec {
+interface SheetSpec extends DeliverableFacts {
     // (undocumented)
     readonly metadata?: SheetSpecMetadata;
     // (undocumented)
@@ -90672,7 +90700,7 @@ type SitePalettePreset = "aurora" | "sunset" | "forest" | "mono" | "grape" | "sl
 type SiteSection = SiteHeroSection | SiteFeaturesSection | SiteCtaSection | SiteGallerySection | SiteTextSection | SiteFooterSection;
 
 // @public
-interface SiteSpec {
+interface SiteSpec extends DeliverableFacts {
     // (undocumented)
     readonly metadata?: SiteSpecMetadata;
     readonly name: string;
@@ -101105,10 +101133,12 @@ export class ToolRegistry {
 
 // @public (undocumented)
 export interface ToolRegistryExecutionOptions {
+    readonly maxTimeoutMs?: number;
     readonly mediaAdmission?: ToolMediaAdmissionBudget;
     readonly onRetryAttempt?: (attempt: JsonObject) => void;
     readonly supportsResultMedia?: (modalities: readonly Modality[]) => boolean;
     readonly timeoutMs?: number;
+    readonly timeoutSource?: string;
     readonly toolErrors?: ToolErrorPolicy;
     readonly toolRetry?: ToolRetryOptions;
 }
@@ -101116,6 +101146,7 @@ export interface ToolRegistryExecutionOptions {
 // @public
 export interface ToolRegistryOptions {
     readonly toolErrors?: ToolErrorPolicy;
+    readonly toolMaxTimeoutMs?: number;
     readonly toolTimeoutMs?: number;
     readonly validateInput?: boolean;
 }
@@ -103657,6 +103688,9 @@ export function unknownModelMessage(model: string, hint: string, field: OmegaMod
 // @public (undocumented)
 export function unknownSurfaceFact<T>(reason: string): SurfaceParityValue<T>;
 
+// @internal
+export function unmarkModelTransportRetriesExhausted(error: unknown): void;
+
 // @public
 export function unmetQuorumMinimums(counts: QuorumCounts, required: QuorumRequirement): readonly string[];
 
@@ -104907,7 +104941,7 @@ interface VideoShot {
 }
 
 // @public (undocumented)
-interface VideoSpec {
+interface VideoSpec extends DeliverableFacts {
     // (undocumented)
     readonly brief: string;
     readonly clip?: {
@@ -105052,7 +105086,7 @@ interface VizSeries {
 }
 
 // @public
-interface VizSpec {
+interface VizSpec extends DeliverableFacts {
     // (undocumented)
     readonly charts: readonly VizChart[];
     // (undocumented)
@@ -105908,6 +105942,9 @@ export function withFileStoreLock<T>(filePath: string, storeName: string, operat
 
 // @public
 export function withFixingParser<T>(parser: OutputParser<T>, options: OutputRepairOptions): FixingOutputParser<Awaited<T>>;
+
+// @internal
+export function withGatewayDispatchEvidence<T>(work: () => Promise<T>): Promise<T>;
 
 // @public
 export function withHiddenSecretFields<T extends object>(options: T, fields: readonly (keyof T)[]): T;

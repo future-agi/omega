@@ -16,6 +16,24 @@ import { MemoryIngestError } from "./types.js";
 
 const enc = (s: string): Uint8Array => new TextEncoder().encode(s);
 
+/**
+ * How much longer `run` takes for a text four times as long: about 4 when its time grows with the length and about 16
+ * when it grows with the square. Each size counts with its best of three runs, and never as less than 5 ms, so that a
+ * short pause of the machine is not read as growth.
+ */
+function growthForFourTimesTheLength(run: (length: number) => unknown, length: number): number {
+  const best = (size: number): number => {
+    let shortest = Number.POSITIVE_INFINITY;
+    for (let round = 0; round < 3; round += 1) {
+      const started = performance.now();
+      run(size);
+      shortest = Math.min(shortest, performance.now() - started);
+    }
+    return Math.max(shortest, 5);
+  };
+  return best(4 * length) / best(length);
+}
+
 /** Build a real, spec-compliant ZIP archive using Node's built-in DEFLATE. */
 function buildZip(
   files: ReadonlyArray<{ readonly name: string; readonly data: Uint8Array; readonly method?: 0 | 8; readonly flags?: number }>
@@ -319,5 +337,68 @@ describe("connector-ooxml: pure deterministic Office Open XML connector", () => 
     // Encrypted ZIP flag bit 0
     const encrypted = buildZip([{ name: "word/document.xml", data: enc("secret"), method: 0, flags: 0x0001 }]);
     expect(() => readZipEntries(encrypted)).toThrow(/Encrypted/i);
+  });
+
+  const parse = (extension: string, files: Readonly<Record<string, string>>) => {
+    const name = `a.${extension}`;
+    const bytes = buildZip(Object.entries(files).map(([path, xml]) => ({ name: path, data: enc(xml), method: 0 as const })));
+    return ooxmlConnector().parse({ uri: name, filename: name, bytes });
+  };
+  const word = (xml: string, core = "") => parse("docx", { "word/document.xml": xml, "docProps/core.xml": core });
+  const slide = (xml: string, presentation = "") =>
+    parse("pptx", { "ppt/presentation.xml": presentation, "ppt/_rels/presentation.xml.rels": "", "ppt/slides/slide1.xml": xml });
+  const sheet = (xml: string, sharedStrings = "", workbook = "") =>
+    parse("xlsx", {
+      "xl/workbook.xml": workbook,
+      "xl/_rels/workbook.xml.rels": "",
+      "xl/sharedStrings.xml": sharedStrings,
+      "xl/worksheets/sheet1.xml": xml
+    });
+  const p = "<w:p><w:t>a</w:t></w:p>";
+  const slideText = "<a:p><a:t>a</a:t></a:p>";
+  const row = "<row><c><v>1</v></c></row>";
+
+  it.each<[string, (repeat: (unit: string) => string) => unknown]>([
+    ["Word tables and paragraphs", (r) => word(`${p}${r("<w:tbl><w:p>")}`)],
+    ["Word bodies", (r) => word(`${p}${r("<w:body>")}`)],
+    ["Word runs and breaks", (r) => word(`<w:p>${r("<w:t><w:br/>")}</w:p>${p}`)],
+    ["Word tabs", (r) => word(`<w:p>${r("<w:tab ")}</w:p>${p}`)],
+    ["Word blanks", (r) => word(`<w:p><w:t>a${r(" ")}b</w:t></w:p>`)],
+    ["Word paragraph styles", (r) => word(`<w:p><w:t>a</w:t>${r("<w:pStyle ")}</w:p>`)],
+    ["Word table rows", (r) => word(`${p}<w:tbl>${r("<w:tr>")}</w:tbl>`)],
+    ["Word table cells", (r) => word(`${p}<w:tbl><w:tr>${r("<w:tc>")}</w:tr></w:tbl>`)],
+    ["Word table paragraphs", (r) => word(`${p}<w:tbl><w:tr><w:tc>${r("<w:p>")}</w:tc></w:tr></w:tbl>`)],
+    ["the title", (r) => word(p, r("<dc:title>"))],
+    ["slide paragraphs", (r) => slide(`${slideText}${r("<a:p>")}`)],
+    ["slide runs", (r) => slide(`${slideText}<a:p>${r("<a:t>")}</a:p>`)],
+    ["slide shapes", (r) => slide(`${slideText}${r("<p:sp>")}`)],
+    ["slide tables", (r) => slide(`${slideText}${r("<a:tbl>")}`)],
+    ["slide table rows", (r) => slide(`${slideText}<a:tbl>${r("<a:tr>")}</a:tbl>`)],
+    ["slide table cells", (r) => slide(`${slideText}<a:tbl><a:tr>${r("<a:tc>")}</a:tr></a:tbl>`)],
+    ["slide order", (r) => slide(slideText, r("<p:sldId "))],
+    ["sheet rows", (r) => sheet(`${row}${r("<row>")}`)],
+    ["sheet cells", (r) => sheet(`${row}<row>${r("<c>")}</row>`)],
+    ["sheet values", (r) => sheet(`${row}<row><c>${r("<v>")}</c></row>`)],
+    ["sheet inline text", (r) => sheet(`${row}<row><c t="inlineStr">${r("<t>")}</c></row>`)],
+    ["shared strings", (r) => sheet(row, r("<si>"))],
+    ["shared string runs", (r) => sheet(row, `<si>${r("<t>")}</si>`)],
+    ["sheet order", (r) => sheet(row, "", r("<sheet "))]
+  ])("the time grows with the length of the file: %s", (_name, run) => {
+    const growth = growthForFourTimesTheLength((length) => run((unit) => unit.repeat(Math.ceil(length / unit.length))), 16_384);
+    expect(growth).toBeLessThan(9);
+  });
+
+  it.each<[string, () => ReturnType<typeof parse>, string]>([
+    ["a Word paragraph before a table", () => word("<w:p <w:tbl><w:tr><w:tc><w:p><w:t>a</w:t></w:p></w:tc></w:tr></w:tbl><w:tbl>"), "a"],
+    ["a Word table before a paragraph", () => word("<w:tbl><w:p><w:t>a</w:t><w:tab>b<w:tab/><w:br/><w:t>c</w:t></w:p>"), "a\nc"],
+    ["a slide table before text", () => slide("<a:tbl><a:p><a:t>a</a:t></a:p>"), "a"],
+    ["cells before empty cells", () => sheet('<row r="3"><c r="A3"><v>1</v></c><c><v>2</v></c><c r="D3"/><c/></row><row><c>'), "column_1: 1\ncolumn_2: 2"]
+  ])("reads the text around a missing closing tag: %s", (_name, read, text) => {
+    expect(read().segments[0]?.text.endsWith(text)).toBe(true);
+  });
+
+  it("reads a value and a slide title by the whole name of their tags", () => {
+    expect(sheet("<row><c><vx>1</vx><v>2</v></c></row>").segments[0]?.text).toContain("column_1: 2");
+    expect(slide('<p:sp type="TITLE"><p:ph type="Title"/><a:p><a:t>Plan</a:t></a:p></p:sp>').segments[0]?.headingPath).toContain("Slide 1: Plan");
   });
 });

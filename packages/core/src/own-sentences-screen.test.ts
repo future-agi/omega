@@ -123,7 +123,7 @@ describe("Omega's own sentences and its prompt-injection screen", () => {
     );
   });
 
-  it("flags none of the sentences Omega writes itself", () => {
+  it("flags none of the sentences Omega writes itself", async () => {
     const sources = readdirSync(path.join(REPOSITORY, "packages"), { withFileTypes: true })
       .filter(
         (entry) =>
@@ -133,7 +133,13 @@ describe("Omega's own sentences and its prompt-injection screen", () => {
       .flatMap((entry) => filesBelow(`packages/${entry.name}/src`, /\.(?:[cm]?[jt]s|tsx)$/));
     expect(sources).toContain("packages/core/src/delegate-society-tool.ts");
     expect(sources).toContain("packages/cli/src/chat/memory-tools.ts");
-    expect(sources.flatMap((name) => flaggedSentences(name, read(name)))).toEqual([]);
+    const found: string[] = [];
+    for (const name of sources) {
+      found.push(...flaggedSentences(name, read(name)));
+      // Lets the test runner speak with this worker: on a slow machine the whole takes longer than the runner waits.
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    expect(found).toEqual([]);
   }, 240_000);
 
   it("flags no skill that comes with Omega", () => {

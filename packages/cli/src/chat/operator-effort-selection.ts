@@ -4,7 +4,8 @@
  *
  * With a route (the model the session is on), both are model-aware:
  *  - an effort level is fitted to the levels the model takes and remembered for that model;
- *  - `/fast` turns the route's fast tier on or off where it has one, and never touches the effort level.
+ *  - `/fast` turns the route's fast tier on or off where it has one, and never touches the effort level (but it ends the
+ *    steering below).
  * Where the route has no fast tier, `/fast` keeps its older meaning — low-effort steering that hands the
  * previous effort back on the way out (GATE-RW-204) — and says so.
  */
@@ -22,6 +23,7 @@ import {
   chatModelEffortProfile,
   effortMemoryKey,
   fitEffortToProfile,
+  modelsWithFastTier,
   type ChatEffortRoute,
   type ChatFastTier,
   type ChatModelEffortProfile,
@@ -110,6 +112,8 @@ export type ChatFastSelection =
       readonly model?: string;
       /** False when the route's model takes no effort setting either, so the steering changes nothing on it. */
       readonly takesEffort: boolean;
+      /** The models of this vendor that have a fast tier. */
+      readonly tierOn?: string;
       readonly on: boolean;
       /** The effort the steering restored on the way out, when it held one. */
       readonly restored?: ChatEffortMode;
@@ -126,8 +130,8 @@ export function applyChatFastSelection(
   if (profile?.fast !== undefined) {
     const on = next ?? !chatFastTierOn(state, profile);
     state.fastTier = on;
-    if (!on && state.fastSteering === true) {
-      // Off means off here too: low-effort steering turned on from a route without a tier ends with it.
+    if (state.fastSteering === true) {
+      // Low-effort steering, turned on from a route without a tier, stood in for this one: on or off, it ends here.
       writeEffortPosture(state, applyFastModePosture(readEffortPosture(state), false));
       delete state.fastSteering;
     }
@@ -141,11 +145,13 @@ export function applyChatFastSelection(
   else delete state.fastSteering;
   // Off means off: a fast-tier choice made on another route does not linger either.
   if (!on) delete state.fastTier;
+  const tierOn = route === undefined ? undefined : modelsWithFastTier(route);
   return {
     kind: "steering",
     ...(route !== undefined ? { model: route.model } : {}),
     takesEffort: profile === undefined || profile.levels.length > 0,
     on,
+    ...(tierOn !== undefined ? { tierOn } : {}),
     ...(!on && before.effortBeforeFast !== undefined ? { restored: before.effortBeforeFast } : {}),
   };
 }
@@ -159,9 +165,12 @@ export function formatChatFastSelection(selection: ChatFastSelection): string {
   }
   const model = selection.model ?? "this model";
   if (selection.on) {
-    return selection.takesEffort
+    const steering = selection.takesEffort
       ? `${model} has no fast tier, so fast mode lowers reasoning effort to low instead. /fast off restores it.`
       : `${model} has no fast tier and takes no effort setting, so fast mode changes nothing on it; it lowers effort to low on reasoning models.`;
+    return selection.tierOn === undefined
+      ? steering
+      : `${steering} For the fast tier: /model ${selection.tierOn}, then /fast on.`;
   }
   return selection.restored !== undefined
     ? `fast mode off: effort back to ${canonicalChatEffortMode(selection.restored)}.`

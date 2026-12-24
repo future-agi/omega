@@ -1,5 +1,6 @@
 import path from "node:path";
 import { augmentArgsWithConfig, loadChatConfig } from "../chat/config.js";
+import { startModel } from "../chat/start-default-model.js";
 import type { ChatCommandIo } from "../chat/types.js";
 import {
   agreedEnvKey,
@@ -15,7 +16,6 @@ import {
   type EnvKey,
 } from "../chat/unnamed-model.js";
 import { hasFlag, valueAfter } from "../chat/utils.js";
-import { defaultModelForVendor } from "../connect/backend.js";
 import type { ConnectVendor } from "../connect/store.js";
 import { VENDOR_PROFILES, vendorEnvApiKey, vendorsByEnvKey } from "../connect/vendor-metadata.js";
 import { stopStartupProgress } from "../startup-progress.js";
@@ -71,13 +71,13 @@ export async function envKeyToAsk(
     return undefined;
   if (chatRouteNamed(savedLaunchArgs(args, io), env) || (await storedChatVendors(env)).size > 0)
     return undefined;
-  return key;
+  return (await savedKeysCanBeRead(key.vendor, env)) ? key : undefined;
 }
 
 /** `Found OPENAI_API_KEY. Use OpenAI (gpt-6.2-sol)? Enter yes, Esc no`, and the host when a base URL sends the key elsewhere. */
 export function envKeyQuestion(key: EnvKey, env: NodeJS.ProcessEnv): string {
   const host = customHost(key.vendor, env);
-  return `Found ${key.envVar}. Use ${chatVendorName(key.vendor)}${host === undefined ? "" : ` at ${host}`} (${envKeyModel(key.vendor, env)})? Enter yes, Esc no `;
+  return `Found ${key.envVar}. Use ${chatVendorName(key.vendor)}${host === undefined ? "" : ` at ${host}`} (${startModel(key.vendor, "apiKey", env)})? Enter yes, Esc no `;
 }
 
 function customHost(vendor: ConnectVendor, env: NodeJS.ProcessEnv): string | undefined {
@@ -88,10 +88,6 @@ function customHost(vendor: ConnectVendor, env: NodeJS.ProcessEnv): string | und
         ? env["ANTHROPIC_BASE_URL"]
         : undefined;
   return url !== undefined && URL.canParse(url.trim()) ? new URL(url.trim()).host : undefined;
-}
-
-function envKeyModel(vendor: ConnectVendor, env: NodeJS.ProcessEnv): string {
-  return env[VENDOR_PROFILES[vendor].modelEnv]?.trim() || defaultModelForVendor(vendor, "apiKey");
 }
 
 /** The terminal the question is read from; `process.stdin` and `process.stdout` in the CLI. */
@@ -229,6 +225,13 @@ function savedLaunchArgs(args: readonly string[], io: ChatCommandIo): readonly s
   }
 }
 
+/** `--model auto` names no provider: whether one is there now is decided without it. */
+function withoutAutoModel(args: readonly string[]): readonly string[] {
+  if (valueAfter(args, "--model")?.trim().toLowerCase() !== "auto") return args;
+  const at = args.indexOf("--model");
+  return args.filter((_, index) => index !== at && index !== at + 1);
+}
+
 /** `omega setup` for line mode, without a key the person said no to. `--add`: it asks even when another one is ready. */
 async function runTerminalSetup(args: readonly string[], io: ChatCommandIo): Promise<number> {
   const { setupCommand } = await import("../setup-command.js");
@@ -253,10 +256,47 @@ export async function setupForHeldMessage(
   );
   await runTerminalSetup(args, io);
   const env = io.env ?? process.env;
-  const saved = savedLaunchArgs(args, io);
+  const saved = withoutAutoModel(savedLaunchArgs(args, io));
   if (chatRouteNamed(saved, env) || (await personChatChoice(saved, env)) !== undefined) return true;
   process.stdout.write(
     `\n  No model was connected, so this message was not sent:\n  ${message}\n  Connect one with \`omega setup\`, or try the offline demo with \`omega chat --backend echo\`.\n`,
   );
   return false;
 }
+
+/** Saved keys that can not be read stop a chat on this provider, so a yes would only end the start. */
+async function savedKeysCanBeRead(vendor: ConnectVendor, env: NodeJS.ProcessEnv): Promise<boolean> {
+  return await keyStoreFor(vendor, env)
+    .load()
+    .then(
+      () => true,
+      () => false,
+    );
+}
+
+/**
+ * For a chat with no model: true when the file with the saved keys can not be read, which stderr then says in one line
+ * with the reason and the way out. Setup reads that file first, so it could connect nothing: the message that waited for
+ * it would be lost, and the offline echo answers instead.
+ */
+export async function noteClosedSavedKeys(io: ChatCommandIo): Promise<boolean> {
+  const env = io.env ?? process.env;
+  const store = savedKeyStore(env);
+  try {
+    await store.load();
+    return false;
+  } catch (error) {
+    const why =
+      omegaHomePermissionLine(error, env) ??
+      ((error as NodeJS.ErrnoException).code === "ENOTDIR"
+        ? "A file is in the place of a folder in this path: move it away."
+        : (error as Error).message);
+    const line = `omega chat: your saved keys in ${store.file} cannot be read, so no AI model can be connected. ${why}`;
+    (io.stderr ?? process.stderr).write(`${line.replace(/\p{Cc}+/gu, " ")}\n`);
+    return true;
+  }
+}
+
+// Imported last (imports are hoisted) so the line numbers above stay put.
+import { keyStoreFor, savedKeyStore } from "../chat/key-stores.js";
+import { omegaHomePermissionLine } from "../omega-home-permission.js";

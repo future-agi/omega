@@ -300,6 +300,7 @@ Source: `omega help --all`.
 
 ```text
 omega sessions import --from claude-code|codex [--all] [--dry-run] [--home <dir>] [--workspace <dir>] [--json]
+omega sessions rm <session-id> --confirm [--user <id>] [--workspace <dir>] [--json]
 omega sessions --live [--json]   list the chat sessions running on this machine (state, cost, pending approvals)
 omega sessions inspect <session-id> [--workspace <dir>] [--json]
 omega sessions message <session-id> --text <message> [--workspace <dir>] [--json]
@@ -1354,7 +1355,7 @@ Source: `omega help --all`.
 omega memory list [--store .omega/memory.json] [--scope workspace] [--user id] [--project id] [--workspace-id ws] [--org-id org] [--tenancy single-org|multi-tenant] [--provenance] [--json]
 omega memory search --query "..." [--scope workspace] [--user id] [--project id] [--org-id org] [--kind semantic] [--limit 8] [--strategy auto|focused|entity|relational|temporal|aggregate|off] [--tenancy single-org|multi-tenant] [--include-quarantined] [--json]
 omega memory delete <memoryId> [--verify|--erase] [--no-cascade] [--reason "..."] [--requested-by who] [--receipt-out receipt.json] [--tenancy single-org|multi-tenant] [--json]
-omega memory erase [--user <id>] [--workspace-id <id>] [--sessions a,b] [--org-id <org>] [--store .omega/memory.json] [--receipt-dir .omega/erase-receipts] [--reason "..."] [--requested-by who] [--blocks] [--transcripts] [--session-store .omega/chat-sessions.json] [--dry-run] [--verbose] [--verify-receipts] [--json]
+omega memory erase [--user <id>] [--workspace-id <id>] [--sessions a,b] [--org-id <org>] [--store <path>] [--receipt-dir .omega/erase-receipts] [--reason "..."] [--requested-by who] [--blocks] [--transcripts] [--session-store .omega/chat-sessions.json] [--dry-run] [--verbose] [--verify-receipts] [--json]
 omega memory audit-global --tenancy multi-tenant [--store .omega/memory.json|memory.db] [--json]
 omega memory repair-tenant-ids [--store .omega/memory.json|memory.db] [--set <memoryId>.<field>=<value>]... [--apply --actor <userId>] [--json]
 omega memory key export [--store .omega/memory.json]
@@ -1417,7 +1418,7 @@ omega memory dream rollback <dreamId> [--store .omega/memory.json] [--json]
 omega memory brief [--store .omega/memory.json] [--out OMEGA-MEMORY.md] [--max-tokens <n>] [--json]
 omega memory doctor [--store .omega/memory.json] [--fix] [--json]
 omega memory evolve [--store .omega/memory.json] [--dry-run] [--apply] [--json]
-omega memory ingest <file> [--store .omega/memory.json] [--org-id org] [--workspace-id ws] [--json]
+omega memory ingest <file> [--store .omega/chat-memory.json] [--workspace <id>] [--json]
 omega memory mcp [--store .omega/memory.json] [--scope <scope>] [--org <id>] [--workspace <id>] [--agent <id>] [--user <id>] [--list-tools] [--request <json>] [--json]
 omega memory multimodal <inspect|ingest|recall|erase> [options] [--json]
 omega memory proxy [--port <n>] [--upstream <url>] [--store .omega/memory.json]

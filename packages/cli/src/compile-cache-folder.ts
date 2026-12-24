@@ -176,6 +176,16 @@ export function deleteCompileCache(env: Env): void {
   }
 }
 
+/** Whether something lies where the cache belongs, also a link that leads nowhere. Yes where that cannot be told. */
+function hasCompileCache(home: string): boolean {
+  try {
+    lstatSync(path.join(home, "compile-cache"));
+    return true;
+  } catch (error) {
+    return !isMissing(error);
+  }
+}
+
 /** Where core looks for the program that puts a command under Linux's file rules (sandbox-linux-landlock.ts). */
 const PYTHONS = ["/usr/bin/python3", "/bin/python3", "/usr/local/bin/python3"];
 
@@ -218,14 +228,17 @@ export function hostConfinesWrites(platform: string = process.platform, root = "
   }
 }
 
-/** The folder a chat with these arguments works in; every one that is named, should there be more. */
+/**
+ * Every folder a chat with these arguments may work in: the current one and each that is named, in either form. Which of
+ * them it takes is decided later, for example when the name stands in the message behind `--`, so all of them count.
+ */
 function chatWorkspaces(args: readonly string[], cwd: string): string[] {
   const named = args.flatMap((arg, index) => {
     if (arg === "--workspace") return [args[index + 1] ?? ""];
     return arg.startsWith("--workspace=") ? [arg.slice("--workspace=".length)] : [];
   });
   // The chat takes a flag in place of the folder as no folder.
-  return (named.length === 0 ? [""] : named).map((folder) =>
+  return ["", ...named].map((folder) =>
     realpathSync(path.resolve(cwd, folder.startsWith("-") ? "" : folder)),
   );
 }
@@ -256,8 +269,8 @@ export interface StartCache {
   readonly home: string;
   /** Belongs before a program that may write the cache. The answer belongs after it, and says whether it could. */
   readonly started: () => (couldWrite: boolean) => void;
-  /** Belongs at the end of this process: keeps the cache for the next start, or deletes it. */
-  readonly finish: (couldWrite: boolean) => void;
+  /** Belongs at the end of this process: keeps the cache for the next start, or deletes it. Asks only where the answer counts. */
+  readonly finish: (couldWrite: () => boolean) => void;
 }
 const START_CACHE = Symbol.for("omega.start-cache");
 type WithStartCache = { [START_CACHE]?: StartCache };
@@ -318,8 +331,10 @@ export function trackPrograms(env: Env, home: string): StartCache {
     },
     finish: (couldWrite) => {
       // A chat that deleted it does not make it again: the next one would only fill it for nothing.
-      if (couldWrite || written) deleteCompileCache(env);
-      else if (!userDecides(env) && hostConfinesWrites()) makeCompileCache(env);
+      const makes = !written && !userDecides(env) && hostConfinesWrites();
+      // A cache that this chat does not use counts too: a later start may use it.
+      if (written || ((makes || hasCompileCache(home)) && couldWrite())) deleteCompileCache(env);
+      else if (makes) makeCompileCache(env);
       if (running === 0) setMark(false);
     },
   };
@@ -398,5 +413,5 @@ export function clearCompileCacheAfterCommands(env: Env, args: readonly string[]
       program.once("exit", () => ended(true));
     });
   });
-  process.once("exit", () => programs.finish(true));
+  process.once("exit", () => programs.finish(() => true));
 }

@@ -5,14 +5,7 @@
  */
 import { createCoreAgentToolkit, LocalSandbox, type ToolDefinition } from "@omega/core";
 import { chatSandboxPolicy } from "../chat/sandbox-policy.js";
-
-/** None of these writes a file or runs a command. */
-export const SOCIETY_RUN_READ_TOOL_NAMES: readonly string[] = Object.freeze([
-  "file_list",
-  "file_read",
-  "grep",
-  "find_files",
-]);
+import { SOCIETY_RUN_READ_TOOL_NAMES } from "./run-read-tool-names.js";
 
 /** Each call runs in a sandbox rooted at the workspace under the chat's policy, so a path outside it is refused as in chat. */
 export function createSocietyRunReadTools(workspaceRoot: string): ToolDefinition[] {

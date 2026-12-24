@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { constants, type Stats } from "node:fs";
+import { constants, type BigIntStats } from "node:fs";
 import { lstat, mkdir, open, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Sandbox } from "@omega/core";
@@ -44,10 +44,10 @@ export function resolveOutputDir(value: unknown): string {
   return parts.join("/");
 }
 
-async function readStable(file: string, info: Stats): Promise<Uint8Array> {
+async function readStable(file: string, info: BigIntStats): Promise<Uint8Array> {
   const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
-    const opened = await handle.stat();
+    const opened = await handle.stat({ bigint: true });
     if (opened.ino !== info.ino || opened.dev !== info.dev || !opened.isFile() || opened.nlink > 1) throw new Error("changed while it was staged");
     const buffer = Buffer.alloc(Math.min(Number(opened.size), STAGE_LIMITS.maxFileBytes) + 1);
     const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
@@ -80,7 +80,7 @@ async function protectedForms(files: readonly string[]): Promise<string[]> {
   return [...forms];
 }
 
-interface OutputOnDisk { readonly exists: boolean; readonly rel: string; readonly infos: readonly Stats[] }
+interface OutputOnDisk { readonly exists: boolean; readonly rel: string; readonly infos: readonly BigIntStats[] }
 
 /**
  * The output directory as it is on disk under the (canonical) workspace root. A link or non-directory in ANY
@@ -89,10 +89,10 @@ interface OutputOnDisk { readonly exists: boolean; readonly rel: string; readonl
  * judged on `out`, exactly as the file tools judge it.
  */
 async function outputDirOnDisk(workspaceRoot: string, outputDir: string): Promise<OutputOnDisk> {
-  const parts = outputDir.split("/"), names: string[] = [], infos: Stats[] = [];
+  const parts = outputDir.split("/"), names: string[] = [], infos: BigIntStats[] = [];
   let current = workspaceRoot;
   for (const [index, part] of parts.entries()) {
-    const info = await lstat(path.join(current, part)).catch((error: NodeJS.ErrnoException) => { if (error.code === "ENOENT") return undefined; throw error; });
+    const info = await lstat(path.join(current, part), { bigint: true }).catch((error: NodeJS.ErrnoException) => { if (error.code === "ENOENT") return undefined; throw error; });
     if (!info) return { exists: false, rel: [...names, ...parts.slice(index)].join("/"), infos };
     if (info.isSymbolicLink() || !info.isDirectory()) throw new Error(`${outputDir} is not a plain directory in the workspace`);
     const name = await onDiskName(current, part, info);
@@ -103,28 +103,28 @@ async function outputDirOnDisk(workspaceRoot: string, outputDir: string): Promis
 }
 
 /** The entry of `parent` that IS `info` (same device and inode): `part` itself, or its other-case spelling. */
-async function onDiskName(parent: string, part: string, info: Stats): Promise<string | undefined> {
+async function onDiskName(parent: string, part: string, info: BigIntStats): Promise<string | undefined> {
   const names = await readdir(parent);
   if (names.includes(part)) return part;
   for (const name of names) {
-    const other = await lstat(path.join(parent, name)).catch(() => undefined);
+    const other = await lstat(path.join(parent, name), { bigint: true }).catch(() => undefined);
     if (other && other.dev === info.dev && other.ino === info.ino) return name;
   }
   return undefined;
 }
 
 /** Walk `root` without following links; call `visit` for each regular, singly-linked file. */
-async function walk(root: string, skip: (rel: string, info: Stats) => boolean, visit: (rel: string, info: Stats) => Promise<void>, omitted: string[], signal: AbortSignal): Promise<void> {
+async function walk(root: string, skip: (rel: string, info: BigIntStats) => boolean, visit: (rel: string, info: BigIntStats) => Promise<void>, omitted: string[], signal: AbortSignal): Promise<void> {
   const pending = [""];
   while (pending.length) {
     const dir = pending.pop()!;
     for (const name of (await readdir(path.join(root, dir))).sort()) {
       signal.throwIfAborted();
       const rel = dir ? `${dir}/${name}` : name;
-      const info = await lstat(path.join(root, rel));
+      const info = await lstat(path.join(root, rel), { bigint: true });
       if (skip(rel, info)) { omitted.push(rel); continue; }
       if (info.isDirectory()) pending.push(rel);
-      else if (info.isFile() && info.nlink === 1) await visit(rel, info);
+      else if (info.isFile() && info.nlink === 1n) await visit(rel, info);
       else omitted.push(rel);
     }
   }
@@ -150,14 +150,14 @@ export async function stageWorkspace(input: { readonly workspaceRoot: string; re
     // A workspace inside a configured credential directory (under any spelling) stages nothing, like the file tools.
     const identities = await credentialIdentities(input.protectedFiles);
     const everything = await underCredential(workspaceRoot, identities);
-    const isProtected = (rel: string, info: Stats) => {
+    const isProtected = (rel: string, info: BigIntStats) => {
       const absolute = path.join(workspaceRoot, rel);
       return everything || protectedWorkspacePath(rel) || identities.has(identityOf(info)) ||
         credential.some((form) => absolute === form || absolute.startsWith(form + path.sep));
     };
     const omitted: string[] = [];
     let files = 0, bytes = 0;
-    const copy = async (fromRoot: string, toRoot: string, rel: string, info: Stats, skipped: string[], digests?: Map<string, string>) => {
+    const copy = async (fromRoot: string, toRoot: string, rel: string, info: BigIntStats, skipped: string[], digests?: Map<string, string>) => {
       if (++files > STAGE_LIMITS.maxFiles) throw new Error(`the workspace has more than ${STAGE_LIMITS.maxFiles} files to stage; narrow it`);
       if (info.size > STAGE_LIMITS.maxFileBytes) { skipped.push(rel); return; }
       const data = await readStable(path.join(fromRoot, rel), info);

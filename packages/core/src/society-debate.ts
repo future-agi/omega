@@ -258,8 +258,8 @@ function shortestNumber(raw: string): string {
  */
 export function normalizedSocietyDebateAnswer(answer: string): string {
   const lines = answer.split(/\r?\n/u).map((line) => line.trim()).filter((line) => line.length > 0);
-  const line = (lines.at(-1) ?? "").replace(ANSWER_LABEL, "");
-  const quoted = [...line.matchAll(QUOTED_SPAN)].map((match) => match[1] ?? match[2] ?? match[3] ?? "").filter((span) => span.trim().length > 0);
+  const line = (lines.at(-1) ?? "").replace(ANSWER_LABEL, ""), lastClose = line.lastIndexOf("\u201d") + 1; // a curly quote opened after it opens no span
+  const quoted = [...(line.slice(0, lastClose) + line.slice(lastClose).replace(/\u201c/gu, " ")).matchAll(QUOTED_SPAN)].map((match) => line.slice(match.index + 1, match.index + match[0].length - 1)).filter((span) => span.trim().length > 0);
   const target = quoted.at(-1) ?? line;
   const tokens = [...target.normalize("NFC").toLowerCase().matchAll(TOKEN)]
     .map((match) => (match[1] !== undefined ? { number: true, text: shortestNumber(match[1]) } : { number: false, text: match[2] ?? match[3] ?? "" }))

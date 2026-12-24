@@ -173,14 +173,28 @@ describe("agent-server deploy and ACP regressions", () => {
       expect(sent).toHaveLength(1);
     });
 
-    it.each(["OPENAI", "OMEGA_MODEL"])("stays on the model before it at an own %s_BASE_URL while OpenAI has that", async (name) => {
+    it.each([
+      ["OPENAI", "https://api.openai.com/v1"],
+      ["OPENAI", "https://eu.api.openai.com/v1/"],
+      ["OMEGA_MODEL", "https://api.openai.com/v1"],
+      ["OMEGA_MODEL", "https://gateway.futureagi.com/v1/"],
+    ])("goes to the new model at %s_BASE_URL=%s on the day OpenAI ends the one before it", async (name, address) => {
+      const env = { [`${name}_BASE_URL`]: address, [`${name}_API_KEY`]: "test-key" };
+      const before = await turn(env, { now: "2027-01-13T23:59:00Z" });
+      expect(before.sent[0]!.body).toMatchObject({ model: "gpt-4o-mini" });
+      // OpenAI takes tools for gpt-6-luna on Chat Completions only with reasoning off.
+      const after = await turn(env, { now: "2027-01-14T00:00:00Z" });
+      expect(after.sent[0]!.body).toMatchObject({ model: "gpt-6-luna", reasoning_effort: "none" });
+    });
+
+    it.each(["OPENAI", "OMEGA_MODEL"])("stays on the model before it at an own %s_BASE_URL, also after OpenAI has ended that", async (name) => {
       const env = { [`${name}_BASE_URL`]: "http://127.0.0.1:4000/v1", [`${name}_API_KEY`]: "test-key" };
       const before = await turn(env);
       expect(before.sent[0]!.body).toMatchObject({ model: "gpt-4o-mini" });
       expect(before.sent[0]!.body).not.toHaveProperty("reasoning_effort");
-      // OpenAI takes tools for gpt-6-luna on Chat Completions only with reasoning off.
       const after = await turn(env, { now: "2027-01-14T00:00:00Z" });
-      expect(after.sent[0]!.body).toMatchObject({ model: "gpt-6-luna", reasoning_effort: "none" });
+      expect(after.sent[0]!.body).toMatchObject({ model: "gpt-4o-mini" });
+      expect(after.sent[0]!.body).not.toHaveProperty("reasoning_effort");
       const named = await turn(env, { model: "gpt-6-luna" });
       expect(named.sent[0]!.body).not.toHaveProperty("reasoning_effort");
     });

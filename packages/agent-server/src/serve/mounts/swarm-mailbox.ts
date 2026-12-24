@@ -9,7 +9,9 @@
 // instruction from the server.
 
 import { createHash } from "node:crypto";
+import { chmodSync, closeSync, mkdirSync, openSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import path from "node:path";
 import {
   createAgentMessage,
   createWorkQueueSqliteEventStore,
@@ -204,24 +206,37 @@ function sha256(text: string): string {
   return createHash("sha256").update(text).digest("hex");
 }
 
+/** The file of the hub and the mailboxes holds members' prompts, results and mail, so only the server's own user may read it. */
+export function keepPrivate(file: string): void {
+  mkdirSync(path.dirname(file), { recursive: true });
+  try {
+    closeSync(openSync(file, "wx", 0o600));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    // By path: closing a descriptor on a file SQLite has open would drop this process's locks on it.
+    chmodSync(file, 0o600);
+  }
+}
+
 export function createAgentMailboxRoutes(
   options: AgentMailboxRoutesOptions = {},
 ): AgentMailboxRoutes {
   const now = options.now ?? Date.now;
   // Opened on the first mailbox request, so a server that never uses mailboxes opens no connection and creates no table.
   let opened: AgentMailboxStore | undefined;
+  const local = (databasePath = ":memory:"): AgentMailboxStore => {
+    if (databasePath !== ":memory:") keepPrivate(databasePath);
+    return new PostgresAgentMailboxStore({
+      streamId: MAILBOX_STREAM,
+      eventStore: createWorkQueueSqliteEventStore({ databasePath, streamId: MAILBOX_STREAM }),
+    });
+  };
   const store = (): AgentMailboxStore =>
     (opened ??=
       options.store ??
       (options.postgres !== undefined
         ? new PostgresAgentMailboxStore({ streamId: MAILBOX_STREAM, ...options.postgres })
-        : new PostgresAgentMailboxStore({
-            streamId: MAILBOX_STREAM,
-            eventStore: createWorkQueueSqliteEventStore({
-              databasePath: options.databasePath ?? ":memory:",
-              streamId: MAILBOX_STREAM,
-            }),
-          })));
+        : local(options.databasePath)));
   const maxInbox =
     Number.isSafeInteger(options.maxInboxSize) && options.maxInboxSize! > 0
       ? options.maxInboxSize!

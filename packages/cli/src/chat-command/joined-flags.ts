@@ -4,7 +4,8 @@
  * that names the two-word form. Two count: `--backend=<name>` and `--model=<id>`.
  */
 
-import { CHAT_TUI_BOOL_FLAGS } from "./tui-routing.js";
+import { chatLaunchFlagTakesValue } from "./launch-flag-redirects.js";
+import { CHAT_TUI_BOOL_FLAGS, CHAT_TUI_VALUE_FLAGS } from "./tui-routing.js";
 
 /** Stands where a flag was passed over, so that the words before and after it are read as if the flag were still there. */
 export const PASSED_OVER_TOKEN = "--(passed over)";
@@ -26,7 +27,7 @@ const PASSED_OVER: ReadonlyMap<string, TwoWordForm> = new Map<string, TwoWordFor
   ["--forged-tool-store", ["<file>"]],
   ["--effort", ["<level>"]],
   ["--reasoning-effort", ["<level>"]],
-  ["--learning", ["off", "limit"]],
+  ["--learning", ["on|off", "limit"]],
   ["--max-turns", ["<n>", "limit"]],
   ["--max-retries", ["<n>", "limit"]],
   ["--token-budget", ["<n>", "limit"]],
@@ -68,4 +69,31 @@ export function passedOverLines(flags: readonly string[], workspace: string): re
     return [`omega chat: ${flag}=<value> ${what}${folder} Write ${flag} ${form}.\n`];
   });
   return [...new Set(lines)];
+}
+
+/** Letters other command-line chats have. Chat never read them, and the word after one was part of the message. */
+const LONG_FORM: ReadonlyMap<string, string> = new Map([
+  ["-b", "--backend <name>"],
+  ["-m", "--model <id>"],
+  ["-s", "--session <id>"],
+  ["-w", "--workspace <dir>"],
+]);
+
+/** One line for each of these letters in `flags` (what stands before `--`), alone or as `-m=<value>`. The value is not repeated. */
+export function shortFlagLines(flags: readonly string[]): readonly string[] {
+  const letters = new Set<string>();
+  for (let index = 0; index < flags.length; index += 1) {
+    const token = flags[index]!;
+    const letter = token.slice(0, 2);
+    if (LONG_FORM.has(letter) && (token.length === 2 || token[2] === "=")) letters.add(letter);
+    // The word after a flag that takes a value is that value, and the one after --continue is read as a title.
+    const next = flags[index + 1];
+    const takesNext =
+      token === "--continue" || chatLaunchFlagTakesValue(token, CHAT_TUI_VALUE_FLAGS);
+    if (takesNext && next !== undefined && !next.startsWith("--")) index += 1;
+  }
+  return [...letters].map(
+    (letter) =>
+      `omega chat: ${letter} was left out: chat has no such flag, and a word after it is part of the message. Write ${LONG_FORM.get(letter)}.\n`,
+  );
 }

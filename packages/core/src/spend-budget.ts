@@ -35,7 +35,7 @@ import { carryPhysicalRouteUncertainty, physicalProviderMap } from "./model-prov
 import { carryAppliedDefaultsReader, modelServerEndpoints } from "./trace-context/embedding-telemetry-fields.js";
 import { withModelRequestOptionScope } from "./model-request-option-snapshot.js";
 import { createId } from "./id.js"; import { modelListPrice, OMEGA_MODEL_LIST_PRICES, VERTEX_REGION_PLACEHOLDER } from "./model-list-prices.js";
-import { normalizeUsageForSettlement, outputAgainstCap, reportedBilledOutput, tokenCount } from "./spend-usage.js";
+import { billedUsd, normalizeUsageForSettlement, outputAgainstCap, reportedBilledOutput, tokenCount } from "./spend-usage.js";
 
 export const OMEGA_SPEND_BUDGET_PROTOCOL = "omega-spend-budget/v0" as const;
 export const OMEGA_SPEND_BUDGET_LEDGER_PROTOCOL = "omega-spend-budget/v1" as const;
@@ -694,6 +694,8 @@ export interface OmegaSpendAttemptSettlement {
   readonly outcome: OmegaPhysicalAttemptOutcome;
   readonly chargedUsage: SettledTokenUsage;
   readonly chargedSpend: OmegaSpend;
+  /** The charge OpenRouter reported for a completed call, unless it ran on the caller's own provider key; `chargedSpend.usd` is never below it. */
+  readonly providerReportedUsd?: number;
   /** Delta from the already-reserved maximum to the final charge; normally zero or negative. */
   readonly reservationAdjustment: OmegaSpend;
   readonly conservative: boolean;
@@ -958,11 +960,13 @@ export class OmegaSpendBudgetLedger {
       };
       const nextSpend = addSpend(this.committed, chargedSpend);
       const adjustment = subtractSpend(chargedSpend, reservation.reservedSpend);
+      const providerReportedUsd = outcome === "completed" && !isUnpriced ? billedUsd(usage) : undefined;
       const settlement: OmegaSpendAttemptSettlement = {
         reservation,
         outcome,
         chargedUsage: normalized.usage,
         chargedSpend,
+        ...(providerReportedUsd !== undefined ? { providerReportedUsd } : {}),
         reservationAdjustment: adjustment,
         conservative: outcome === "failed" || normalized.usedEstimate,
         spend: nextSpend, ...(isUnpriced ? { unpriced: true } : {})

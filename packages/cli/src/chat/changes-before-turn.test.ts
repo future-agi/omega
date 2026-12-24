@@ -22,7 +22,7 @@ const READS = {
 };
 const UNKNOWN_TOOL = undefined; // it may change anything
 
-/** A `git` that writes down each start, waits `OMEGA_TEST_GIT_WAIT` seconds before a diff, then runs the real one. */
+/** A `git` that writes down each command, waits `OMEGA_TEST_GIT_WAIT` seconds before a diff, then runs the real one. */
 describe.skipIf(process.platform === "win32")("what a turn asks Git", () => {
   let folder = "";
   let workspace = "";
@@ -33,7 +33,12 @@ describe.skipIf(process.platform === "win32")("what a turn asks Git", () => {
     execFileSync(realGit, ["-C", workspace, ...name, ...args], { stdio: "ignore" });
   };
   const started = (): readonly string[] =>
-    existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [];
+    existsSync(log)
+      ? readFileSync(log, "utf8")
+          .trim()
+          .split("\n")
+          .map((call) => call.replace(/^(-[cC] \S+ )+/u, "").split(" ")[0]!)
+      : [];
   const turn = async (): Promise<readonly string[]> => {
     rmSync(log, { force: true });
     await readChangesBeforeTurn(workspace).read;
@@ -74,7 +79,7 @@ describe.skipIf(process.platform === "win32")("what a turn asks Git", () => {
     mkdirSync(workspace);
     const wrapper = path.join(folder, "bin/git");
     const wait = 'case "$*" in *numstat*) sleep "${OMEGA_TEST_GIT_WAIT:-0}";; esac';
-    writeFileSync(wrapper, `#!/bin/sh\necho "$1" >> '${log}'\n${wait}\nexec '${realGit}' "$@"\n`);
+    writeFileSync(wrapper, `#!/bin/sh\necho "$*" >> '${log}'\n${wait}\nexec '${realGit}' "$@"\n`);
     chmodSync(wrapper, 0o755);
     vi.stubEnv("PATH", `${path.dirname(wrapper)}${path.delimiter}${process.env["PATH"]}`);
   });
@@ -89,10 +94,11 @@ describe.skipIf(process.platform === "win32")("what a turn asks Git", () => {
     expect(await turn()).toContain("diff");
   });
 
-  it("is one process a turn in a repository, once its prefix is known", async () => {
+  it("is the project's settings, its nested repositories and one diff a turn, once its prefix is known", async () => {
     commitOneFile();
-    await turn();
-    expect(await turn()).toEqual(["diff"]);
+    expect([...(await turn())].sort()).toEqual(["config", "diff", "ls-files", "rev-parse"]);
+    // The first two each time: the turn before may have changed which programs the project names.
+    expect(await turn()).toEqual(["config", "ls-files", "diff"]);
   });
 
   it("holds the first tool that can change files until Git has answered, and no tool that reads", async () => {

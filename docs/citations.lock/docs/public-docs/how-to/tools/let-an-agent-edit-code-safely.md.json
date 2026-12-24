@@ -7,9 +7,9 @@
       "packages/core/src/baseline-bash-tools.ts:766-774": [{ "text": "", "sha": "50de33be967f" }],
       "packages/core/src/personal-tools.ts:1072": [{ "text": "defineTool({", "sha": "c9e39bc0fbf1" }],
       "packages/core/src/runtime.ts:11038-11054": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }],
-      "packages/core/src/runtime.ts:1746-1750": [{ "text": "* `run.checkpointed` event for it.", "sha": "bba863ad4028" }],
-      "packages/core/src/runtime.ts:2397-2401": [{ "text": "private readonly availabilityExemptForgeTools = new Map<string, ToolDefinition>();", "sha": "7a0b16769a9b" }],
-      "packages/core/src/sandbox.ts:1822-1863": [{ "text": "}", "sha": "53877a5105e5" }],
+      "packages/core/src/runtime.ts:1715-1719": [{ "text": "* `run.checkpointed` event for it.", "sha": "bba863ad4028" }],
+      "packages/core/src/runtime.ts:2376-2380": [{ "text": "private readonly availabilityExemptForgeTools = new Map<string, ToolDefinition>();", "sha": "7a0b16769a9b" }],
+      "packages/core/src/sandbox.ts:1839-1880": [{ "text": "}", "sha": "53877a5105e5" }],
       "packages/core/src/sandbox.ts:660-662": [{ "text": "async writeFile(): Promise<void> {", "sha": "3d54703277bf" }]
     }
   }

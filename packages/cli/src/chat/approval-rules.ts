@@ -289,7 +289,7 @@ export function saveApprovalRule(input: SaveApprovalRuleInput): SaveApprovalRule
   }
   const notices = [...(snapshot.quarantined ?? [])];
   let quarantinedTo: string | undefined;
-  if (!snapshot.chainOk && existsSync(approvalRulesPath(input.workspaceRoot))) {
+  refuseOtherFoldersRules(input.workspaceRoot, snapshot.chainOk, env); if (!snapshot.chainOk && existsSync(approvalRulesPath(input.workspaceRoot))) {
     quarantinedTo = quarantineApprovalRulesStore(input.workspaceRoot, now());
     notices.push({ file: quarantinedTo, at: now().toISOString() });
   }
@@ -384,3 +384,19 @@ function writeFileAtomic(file: string, content: string): void {
 import { regExpTest } from "../own-fields.js";
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { replaceFileSync } from "../replace-file.js";
+/** The key of this machine for what a person approved here; undefined when there is none yet. `make`: it is made then. */
+export function approvalKey(env: NodeJS.ProcessEnv, missing?: "make"): Buffer | undefined {
+  return missing === "make" ? loadOrCreateApprovalRulesKey(env) : readApprovalRulesKey(env);
+}
+/** The rule is not saved: the file belongs to another folder. The message is one line for the person. */
+export class ApprovalRulesOfOtherFolderError extends Error {}
+/** Where a link leads the rules of this folder, when they are another folder's and do not verify here: they are neither used, moved aside nor added to. */
+export function otherFoldersRules(workspaceRoot: string, chainOk: boolean, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  return behindLink(approvalRulesPath(workspaceRoot), env, !chainOk);
+}
+function refuseOtherFoldersRules(workspaceRoot: string, chainOk: boolean, env: NodeJS.ProcessEnv): void {
+  const left = otherFoldersRules(workspaceRoot, chainOk, env);
+  if (left !== undefined)
+    throw new ApprovalRulesOfOtherFolderError(`Approved for this session only. The rule was not saved: ${left}, and the rules there were left as they are.`);
+}
+import { behindLink } from "../project-data-gate.js";

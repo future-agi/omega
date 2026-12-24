@@ -129,7 +129,7 @@ The store keeps what `generate` returned as the spec. You get back a `Deliverabl
 
 <details><summary>Source</summary>
 
-The contract (`packages/core/src/harness-os/deliverables/types.ts:187-215`); the registry and its `duplicate_kind` refusal (`packages/core/src/harness-os/deliverables/registry.ts:48-80`); the id derivation (`packages/core/src/harness-os/deliverables/store.ts:466-468`, `packages/core/src/harness-os/deliverables/share.ts:48-51`); re-hashing on read (`packages/core/src/harness-os/deliverables/store.ts:586-644`); the passthrough engine (`packages/core/src/harness-os/deliverables/passthrough.ts:28-46`).
+The contract (`packages/core/src/harness-os/deliverables/types.ts:187-215`); the registry and its `duplicate_kind` refusal (`packages/core/src/harness-os/deliverables/registry.ts:48-80`); the id derivation (`packages/core/src/harness-os/deliverables/store.ts:470-472`, `packages/core/src/harness-os/deliverables/share.ts:48-51`); re-hashing on read (`packages/core/src/harness-os/deliverables/store.ts:590-648`); the passthrough engine (`packages/core/src/harness-os/deliverables/passthrough.ts:28-46`).
 
 </details>
 
@@ -142,7 +142,7 @@ Every engine calls the text model once in `generate` to write its spec; none of 
 | `deck` | `deckGenerator` | Slides with layouts and notes | none | `html`, `pptx` |
 | `site` | `siteGenerator` | A multi-section page | none | `html` |
 | `sheet` | `sheetGenerator` | Typed columns, rows and formulas | none | `csv`, `xlsx`, `json`, `html` |
-| `viz` | `vizGenerator` | Charts over a dataset | none | `svg`, `html`, `json` (PNG is drawn in a browser) |
+| `viz` | `vizGenerator` | Charts of the given numbers | none | `svg`, `html`, `json` (PNG is drawn in a browser) |
 | `doc` | `docGenerator` | Headings, prose, lists, tables, callouts | none | `md`, `html`; PDF with a renderer you inject |
 | `research` | `researchGenerator` | A structured research report | none | `md`, `html`; PDF with a renderer you inject |
 | `design` | `designGenerator` | A design concept and image prompts | `image` | `png`, `html` |
@@ -155,7 +155,7 @@ Two ways make a deliverable without a model: the passthrough engine, and a spec 
 
 <details><summary>Source</summary>
 
-The `generate` of each engine: `packages/core/src/harness-os/deliverables/deck/generator.ts:33`, `packages/core/src/harness-os/deliverables/site/generator.ts:100`, `packages/core/src/harness-os/deliverables/sheet/generator.ts:41`, `packages/core/src/harness-os/deliverables/viz/generator.ts:43`, `packages/core/src/harness-os/deliverables/doc/generator.ts:41`, `packages/core/src/harness-os/deliverables/research/generator.ts:41`, `packages/core/src/harness-os/deliverables/design/generator.ts:25-34`, `packages/core/src/harness-os/deliverables/image/generator.ts:37-56`, `packages/core/src/harness-os/deliverables/video/generator.ts:38-44`, `packages/core/src/harness-os/deliverables/audio/generator.ts:30-36`, `packages/core/src/harness-os/deliverables/app/generator.ts:110`. The exports: `packages/core/src/harness-os/deliverables/deck/generator.ts:24`, `packages/core/src/harness-os/deliverables/sheet/export.ts:23`, `packages/core/src/harness-os/deliverables/viz/export.ts:39-57`, `packages/core/src/harness-os/deliverables/doc/export.ts:38-59`, `packages/core/src/harness-os/deliverables/research/export.ts:39-60`, `packages/core/src/harness-os/deliverables/site/generator.ts:113-115`, `packages/core/src/harness-os/deliverables/app/generator.ts:122-124`, `packages/core/src/harness-os/deliverables/design/generator.ts:79-91`, `packages/core/src/harness-os/deliverables/image/generator.ts:77-89`, `packages/core/src/harness-os/deliverables/video/generator.ts:68-75`, `packages/core/src/harness-os/deliverables/audio/generator.ts:64-71`. The HTML fallback for every kind (`packages/core/src/harness-os/deliverables/store.ts:321-345`).
+The `generate` of each engine: `packages/core/src/harness-os/deliverables/deck/generator.ts:34`, `packages/core/src/harness-os/deliverables/site/generator.ts:101`, `packages/core/src/harness-os/deliverables/sheet/generator.ts:42`, `packages/core/src/harness-os/deliverables/viz/generator.ts:45`, `packages/core/src/harness-os/deliverables/doc/generator.ts:43`, `packages/core/src/harness-os/deliverables/research/generator.ts:43`, `packages/core/src/harness-os/deliverables/design/generator.ts:40-49`, `packages/core/src/harness-os/deliverables/image/generator.ts:49-68`, `packages/core/src/harness-os/deliverables/video/generator.ts:51-57`, `packages/core/src/harness-os/deliverables/audio/generator.ts:42-48`, `packages/core/src/harness-os/deliverables/app/generator.ts:107`. The exports: `packages/core/src/harness-os/deliverables/deck/generator.ts:25`, `packages/core/src/harness-os/deliverables/sheet/export.ts:24`, `packages/core/src/harness-os/deliverables/viz/export.ts:39-57`, `packages/core/src/harness-os/deliverables/doc/export.ts:39-60`, `packages/core/src/harness-os/deliverables/research/export.ts:40-61`, `packages/core/src/harness-os/deliverables/site/generator.ts:114-116`, `packages/core/src/harness-os/deliverables/app/generator.ts:119-121`, `packages/core/src/harness-os/deliverables/design/generator.ts:95-107`, `packages/core/src/harness-os/deliverables/image/generator.ts:90-102`, `packages/core/src/harness-os/deliverables/video/generator.ts:82-89`, `packages/core/src/harness-os/deliverables/audio/generator.ts:77-84`. The HTML fallback for every kind (`packages/core/src/harness-os/deliverables/store.ts:325-349`).
 
 </details>
 
@@ -207,6 +207,17 @@ export: from-cron-to-durable-runs.md, text/markdown; charset=utf-8
 ```
 
 The test checks what the model was sent: one request, no tools, and the prompt with the genre. A scripted model plays the vendor here; the engine, the normalizer, the renderer and the store are real. Set `OMEGA_LIVE_MODEL` to run it on a real model.
+
+### Files from the person's own data
+
+An engine knows only the prompt and the options, not the conversation. Pass the table, letter or notes of the person in full as `source` in the `options` of `store.create`, for example `options: { source: tableAsText }`:
+
+- **Only what was given.** The engine tells the model to copy names, numbers and dates exactly, to keep every row, and to leave a gap empty.
+- **What is missing is named.** `spec.missing` lists it. `spec.leftOut` lists what one of the [limits](deliverables-options.md#engine-options) cut, such as the rows after the 500th. The file shows both under its title. Put them into the answer of your tool.
+- **Examples are marked.** `example: true`, or a prompt that asks for an example, a template or a demo, allows made-up values, and the title and a note say so.
+- **Reports cite given sources.** The `research` engine opens no page. It lists a source only when its link or title is in the prompt or in `source`, takes any other web address (`http://`, `https://` or `www.`) out of the text, and says how many it took out.
+
+This is a rule for the model and a check of its reply, not a proof: compare the numbers of an important file with your data.
 
 ## Edit in place and compare versions
 
@@ -315,7 +326,7 @@ Anyone can run the first check: it needs only the receipt. The signature check n
 
 <details><summary>Source</summary>
 
-The attestation, its chain and its signature (`packages/core/src/harness-os/deliverables/share.ts:91-109`, `:285-287`); the receipt (`:155-170`); the offline verifier and its violation codes (`:175-276`). Edit in place, versions and compare (`packages/core/src/harness-os/deliverables/store.ts:260-271`, `:330-429`).
+The attestation, its chain and its signature (`packages/core/src/harness-os/deliverables/share.ts:91-109`, `:285-287`); the receipt (`:155-170`); the offline verifier and its violation codes (`:175-276`). Edit in place, versions and compare (`packages/core/src/harness-os/deliverables/store.ts:264-275`, `:334-433`).
 
 </details>
 
@@ -414,7 +425,7 @@ Every store error is a `DeliverableError` with a `code`:
 | `duplicate_kind` | `register` for a kind that already has an engine, without `replace: true` |
 | `invalid_request` | An unknown kind, an empty prompt with no `spec`, an id that is not `sha256-<64 hex>`, or `parentId` without `spec` |
 | `not_found` | No stored spec has that id |
-| `generation_failed` | The model call failed, its reply held no JSON the engine could read, a generator returned no `{ title, spec }`, or `render` threw on the spec: in every case nothing is stored, `has(id)` is false and `get(id)` is `not_found` |
+| `generation_failed` | The model call failed, its reply held no JSON the engine could read, a sheet or dashboard came back empty without naming what is missing, a generator returned no `{ title, spec }`, or `render` threw on the spec: in every case nothing is stored, `has(id)` is false and `get(id)` is `not_found` |
 | `integrity_failed` | The stored spec file hashes to a value other than its id (edited or damaged on disk); not served |
 | `unsupported_format` | The engine cannot export that format, such as PDF with no renderer or PNG for a `viz` |
 | `lineage_conflict`, `invalid_lineage` | A `parentId` of another kind, or a version chain that is malformed or crosses roots |
@@ -424,7 +435,7 @@ A spec file changed on disk is refused on `get` with a `DeliverableError` whose 
 
 <details><summary>Source</summary>
 
-Error codes (`packages/core/src/harness-os/deliverables/errors.ts:9-29`); `generation_failed` wrapping (`packages/core/src/harness-os/deliverables/store.ts:275-291`, `:824-834`); the spec stored before `render` runs (`packages/core/src/harness-os/deliverables/store.ts:205-212`); the limits (`packages/core/src/harness-os/deliverables/store.ts:57-62`).
+Error codes (`packages/core/src/harness-os/deliverables/errors.ts:9-29`); `generation_failed` wrapping (`packages/core/src/harness-os/deliverables/store.ts:279-295`, `:828-838`); the spec stored before `render` runs (`packages/core/src/harness-os/deliverables/store.ts:209-216`); the limits (`packages/core/src/harness-os/deliverables/store.ts:57-62`).
 
 </details>
 

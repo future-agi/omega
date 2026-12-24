@@ -62,7 +62,7 @@ function rawMcpServers(parsed: Record<string, unknown> | undefined): readonly Do
   const chat = parsed["chat"] !== null && typeof parsed["chat"] === "object" ? (parsed["chat"] as Record<string, unknown>) : parsed;
   const servers = chat["mcpServers"];
   if (!Array.isArray(servers)) {
-    return undefined;
+    return servers === undefined ? undefined : writtenMcpServers(servers)?.map(({ server }) => server ?? {});
   }
   return servers.map((entry) => (entry !== null && typeof entry === "object" ? (entry as DoctorMcpEntry) : {}));
 }
@@ -645,3 +645,6 @@ function withSharedKeyNote(results: readonly DoctorCheckResult[], env: NodeJS.Pr
     ? { ...row, measured: "none connected (GOOGLE_API_KEY is set and not checked: it may be for another Google service. If it is a Gemini key, run omega chat --backend google)" }
     : row);
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { writtenMcpServers } from "../mcp-written-servers.js";

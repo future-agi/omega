@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   EchoModelProvider,
   InMemoryTraceSink,
@@ -87,6 +87,33 @@ describe("SimulationRunner", () => {
     expect(trace.events.map((event) => event.kind)).toContain("simulation.started");
     expect(trace.events.map((event) => event.kind)).toContain("simulation.turn.finished");
     expect(trace.events.map((event) => event.kind)).toContain("simulation.finished");
+  });
+
+  it("ends its trace with the error when it throws, and throws the first error", async () => {
+    // A key this process knows: event error text never carries it.
+    const known = "fixture-simulation-text-0123456789";
+    vi.stubEnv("OPENAI_API_KEY", known);
+    onTestFinished(() => void vi.unstubAllEnvs());
+    const failing: ModelProvider = {
+      id: "simulation-model",
+      supports: ["text"],
+      generate: async () => {
+        throw new Error(`the model is down, ${known}`);
+      }
+    };
+    const trace = new InMemoryTraceSink();
+    const providers = new ProviderRegistry().register(failing);
+    const turns = [{ id: "t1", input: "Hi" }];
+    await expect(new SimulationRunner({ runtime: new OmegaRuntime({ providers, trace }), agent }).runScenario({ id: "refund", turns })).rejects.toThrow("the model is down");
+    const own = trace.events.filter((event) => event.kind.startsWith("simulation."));
+    expect(own.map((event) => event.kind)).toEqual(["simulation.started", "simulation.finished"]);
+    expect(own[1]!.data).toEqual({ scenarioId: "refund", passed: false, error: expect.stringContaining("the model is down") });
+    expect(own[1]!.runId).toBe(own[0]!.runId);
+    expect(JSON.stringify(own)).not.toContain(known);
+
+    // A sink that cannot take that end does not hide why the simulation failed.
+    const full = { record: async (event: { kind: string }) => { if (event.kind === "simulation.finished") throw new Error("disk full"); } };
+    await expect(new SimulationRunner({ runtime: new OmegaRuntime({ providers, trace: full }), agent }).runScenario({ id: "refund", turns })).rejects.toThrow("the model is down");
   });
 
   it("fails a simulation turn when a required judge fails", async () => {

@@ -113,7 +113,7 @@ Source:
 - `packages/browser-tools-provider/src/consequential-action.ts:11-14`
 - `packages/browser-tools-provider/src/consequential-action.ts:86-114`
 - `packages/browser-tools-provider/src/index.ts:9948-9988`
-- `packages/cli/src/agent-platform-tools.ts:259-259`
+- `packages/cli/src/agent-platform-tools.ts:266-266`
 - `packages/agent-harness/src/agents/browser.ts:374-394`
 
 </details>
@@ -162,8 +162,8 @@ The Anthropic provider sends `strict: true` on each function tool whose schema t
 
 Source:
 
-- `packages/core/src/models.ts:5286-5295`
-- `packages/core/src/models.ts:10424-10429`
+- `packages/core/src/models.ts:5284-5293`
+- `packages/core/src/models.ts:10453-10458`
 - `packages/core/src/structured-output-native.ts:137-158`
 
 </details>
@@ -178,7 +178,7 @@ Source:
 
 - `packages/core/src/structured-output-native.ts:125-134`
 - `packages/core/src/structured-output-native-fallback.ts:102-132`
-- `packages/core/src/models.ts:4546-4546`
+- `packages/core/src/models.ts:4544-4544`
 
 </details>
 
@@ -296,10 +296,10 @@ In the full-screen terminal chat, a local PNG, JPEG, GIF or WebP image you attac
 
 Source:
 
-- `packages/cli/src/agent-platform-tools.ts:329-368`
-- `packages/cli/src/chat/browser-upload-attachments.ts:206-233`
-- `packages/cli/src/chat/browser-upload-attachments.ts:84-100`
-- `packages/cli/src/chat/browser-upload-attachments.ts:173-199`
+- `packages/cli/src/agent-platform-tools.ts:336-379`
+- `packages/cli/src/chat/browser-upload-attachments.ts:477-504`
+- `packages/cli/src/chat/browser-upload-attachments.ts:191-310`
+- `packages/cli/src/chat/browser-upload-attachments.ts:442-470`
 
 </details>
 
@@ -339,7 +339,7 @@ In local and Docker sandboxes, `commandAllowlist` is checked against every progr
 
 Source:
 
-- `packages/core/src/sandbox.ts:7094-7168`
+- `packages/core/src/sandbox.ts:7111-7185`
 
 </details>
 

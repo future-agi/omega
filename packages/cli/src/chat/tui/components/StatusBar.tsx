@@ -275,7 +275,7 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
   const modeTagFirst = modeTag?.danger === true && tagLimit < (status.keylessFallback === true ? stringWidth(OFFLINE_LABEL) : MIN_MODEL_WIDTH);
   const limit = modeTagFirst ? tagLimit + beforeTag : tagLimit;
   const room = limit - widthOf(effort, fast, cacheUse, hasContext ? `ctx ${contextPctLabel}` : undefined);
-  // The compact id, then the name typed for it while that id is current: `fable-5-1 (from fable)`.
+  // The compact id, then the name typed for it while that id is current: `fable-5-2 (from fable)`.
   // From 80 columns the provider goes before the id when the id does not say who serves it (`fx/gpt-4o`); narrower, the settled summary needs the room.
   const route = effectiveColumns >= 80 ? modelWithProvider(status.model, status.vendor) : status.model;
   const model = fitModelLabel(route, status.model, requestedModelName(status.model, status.requestedModel), room, limit);

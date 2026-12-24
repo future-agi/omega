@@ -192,7 +192,7 @@ Every tool body gets a context with the run's `userId`, `sessionId`, `orgId` and
 
 <details><summary>Source</summary>
 
-The tool context: `packages/core/src/types.ts:1754-1823`. `remember`: `packages/core/src/runtime.ts:8221-8278`. The write gate is on by default: `packages/core/src/runtime.ts:2323`, `packages/core/src/runtime-memory-write-screen.ts:24-35`.
+The tool context: `packages/core/src/types.ts:1754-1823`. `remember`: `packages/core/src/runtime.ts:8192-8249`. The write gate is on by default: `packages/core/src/runtime.ts:2302`, `packages/core/src/runtime-memory-write-screen.ts:24-35`.
 
 </details>
 

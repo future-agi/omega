@@ -54,7 +54,7 @@ async function expectTrace(sampler: string | undefined, arg: string | undefined,
   try {
     for (const entry of entries) sink.record(entry);
     await sink.flush();
-    const names = ["chat echo", "execute_tool lookup", ...(start === "run.started" ? ["invoke_agent fixture"] : [])];
+    const names = ["chat echo", "execute_tool lookup", start === "run.started" ? "invoke_agent fixture" : "invoke_workflow fixture"];
     expect(spans().map((span) => span.name).sort()).toEqual(kept ? names.sort() : []);
     expect(sink.stats().recorded).toBe(kept ? entries.length : 0);
     expect(sink.stats().dropped.sampled_out).toBe(kept ? 0 : entries.length);
@@ -189,7 +189,7 @@ describe("OTEL_TRACES_SAMPLER selection", () => {
         sink.record(event(TRACE, "end", "workflow.finished"));
         await sink.flush();
         expect(spans().map((span) => span.name).sort()).toEqual(sampled
-          ? ["chat echo", "execute_tool lookup", "invoke_agent fixture", "workflow.checkpointed"] : []);
+          ? ["chat echo", "execute_tool lookup", "invoke_agent fixture", "invoke_workflow fixture", "workflow.checkpointed"] : []);
         expect(sink.stats().recorded).toBe(sampled ? 9 : 0);
         expect(sink.stats().dropped.sampled_out).toBe(sampled ? 0 : 9);
       } finally { sink.close(); }
@@ -204,7 +204,7 @@ describe("OTEL_TRACES_SAMPLER selection", () => {
         for (const entry of events(TRACE, !sampled)) sink.record({ ...entry, runId: "child" });
         sink.record(event(TRACE, "end", "workflow.finished"));
         await sink.flush();
-        expect(spans()).toHaveLength(sampled ? 3 : 0);
+        expect(spans()).toHaveLength(sampled ? 4 : 0);
         expect(sink.stats().dropped.sampled_out).toBe(sampled ? 0 : 8);
       } finally { sink.close(); }
     }
@@ -276,7 +276,7 @@ describe("parent-based sampling decision lifetime", () => {
           for (const entry of entries) sink.record(entry);
           await sink.flush();
           const names = ["memory.recalled", "chat echo", "execute_tool lookup",
-            ...(start === "run.started" ? ["invoke_agent fixture"] : [])];
+            start === "run.started" ? "invoke_agent fixture" : "invoke_workflow fixture"];
           expect(spans().map((span) => span.name).sort()).toEqual(sampled ? names.sort() : []);
           expect(sink.stats().recorded).toBe(sampled ? entries.length + 1 : 0);
           expect(sink.stats().dropped.sampled_out).toBe(sampled ? 0 : entries.length + 1);

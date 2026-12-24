@@ -5,6 +5,7 @@ import {
   closeDefaultTraceEgress,
   createTrajectDB,
   createTrajectDBTraceSink,
+  defineTool,
   flushDefaultTrajectDbEgress,
   InMemoryTraceSink,
   OmegaRuntime,
@@ -17,6 +18,7 @@ import {
   type ModelProvider,
   type ToolDefinition
 } from "./index.js";
+import { withBuiltInToolIdentity } from "./built-in-tool-identity.js";
 
 interface CapturedTrajectRequests {
   readonly spans: Record<string, unknown>[];
@@ -408,6 +410,41 @@ describe("OmegaRuntime -> TrajectDB trace sink integration", () => {
       expect(toolSpans.length).toBe(2);
       expect(toolSpans.every((s) => s["status"] === "OK")).toBe(true);
       expect(agentSpans.length).toBe(1);
+    } finally {
+      client.close();
+      await trajectServer.close();
+    }
+  });
+
+  it("records one tool span for a repeated call that ran again before it was answered with the short answer", async () => {
+    const trajectServer = await startTrajectCaptureServer();
+    const client = new TrajectClient({ baseUrl: trajectServer.baseUrl, maxRetries: 0 });
+    try {
+      const db = createTrajectDB({ remoteClient: client });
+      const trace = createTrajectDBTraceSink(db, { agentId: "look-agent" });
+      let turns = 0;
+      const provider: ModelProvider = {
+        id: "look-model",
+        supports: ["text"],
+        async generate() {
+          turns += 1;
+          return turns > 3 ? { content: "Done." } : { content: "", toolCalls: [{ id: `c${turns}`, name: "state_status", arguments: { of: "x" } }] };
+        }
+      };
+      const tool = defineTool({
+        name: "state_status",
+        description: "The state.",
+        inputSchema: { type: "object", properties: { of: { type: "string" } }, additionalProperties: false },
+        annotations: withBuiltInToolIdentity("state_status", { readOnly: true, repeatPolicy: "reuse-until-mutation" }),
+        execute: () => ({ state: "on" })
+      });
+      const output = await new OmegaRuntime({ providers: new ProviderRegistry().register(provider), tools: new ToolRegistry().register(tool), trace }).run(
+        { id: "look-agent", name: "Look", instructions: "Look.", model: provider.id, tools: ["state_status"] },
+        { input: "Look." }
+      );
+      expect(output.toolResults.map((result) => result.metadata?.repeatSuppressed === true)).toEqual([false, true, true]);
+      await db.flushRemote(true);
+      expect(trajectServer.captured.spans.filter((s) => s["tool_name"] === "state_status").length).toBe(3);
     } finally {
       client.close();
       await trajectServer.close();

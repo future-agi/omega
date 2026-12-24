@@ -208,7 +208,7 @@ export class MemoryFileCipher {
     }
     const key = await this.key(false);
     if (keyId(key) !== envelope.keyId) {
-      throw new MemoryFileKeyError("key_mismatch", `The memory file is sealed with a different key (id ${envelope.keyId}) than the one found (id ${keyId(key)}).`, this.filePath);
+      throw new MemoryFileKeyError("key_mismatch", `The memory file is sealed with a different key (id ${envelope.keyId}) than the one found (id ${keyId(key)}).${this.keyFilePath === undefined && this.source.key === undefined ? ` That key comes from ${MEMORY_FILE_KEY_ENV}, which Omega uses for every memory it opens: start it without that variable for a memory that has a key of its own.` : ""}`, this.filePath);
     }
     const iv = Buffer.from(envelope.iv, "base64");
     const tag = Buffer.from(envelope.tag, "base64");
@@ -257,7 +257,7 @@ export class MemoryFileCipher {
       : this.source.keyFile !== undefined ? path.resolve(this.source.keyFile)
       : (process.env[MEMORY_FILE_KEY_ENV] ?? "") !== "" ? undefined
       : await this.defaultKeyFile();
-    if (keyFile === undefined || !(await exists(keyFile))) return;
+    if (keyFile === undefined || !(await exists(keyFile) || (this.source.keyFile === undefined && claimedKeyId(await resolveStoreTarget(this.filePath)) !== undefined))) return;
     this.warnedEmpty = true;
     process.emitWarning("A sealed memory store file is empty although its key file exists. It was read as a new store, and the next save replaces it. If the file was truncated, restore it from a backup.", { type: "OmegaMemoryWarning", code: "OMEGA_MEMORY_EMPTY_SEALED_STORE" });
   }
@@ -299,11 +299,10 @@ export class MemoryFileCipher {
       if (fromEnv !== undefined && fromEnv !== "") return decodeKey(fromEnv, `the ${MEMORY_FILE_KEY_ENV} environment variable`, this.filePath);
     }
     const keyFile = file ?? await this.defaultKeyFile();
-    try {
-      return decodeKey(await readKeyFile(keyFile, file === undefined), "the key file", keyFile);
-    } catch (error) {
-      if (!missing(error)) throw error;
-    }
+    const beside = await readKeyFile(keyFile, file === undefined).then((text) => ({ text }), (refusal: unknown) => ({ refusal }));
+    if ("text" in beside) return decodeKey(beside.text, "the key file", keyFile);
+    const kept = file === undefined ? await this.keyInHome(keyFile, create, beside.refusal) : undefined; if (kept !== undefined) return kept;
+    if (!missing(beside.refusal)) throw beside.refusal;
     if (!create) {
       throw new MemoryFileKeyError("key_missing", "The memory file is encrypted and its key file is missing. Restore the key (see omega memory key export) or the file cannot be read.", keyFile);
     }
@@ -389,6 +388,52 @@ export class MemoryFileCipher {
    */
   async readyKey(create: boolean): Promise<Buffer> {
     return await this.key(create);
+  }
+
+  /**
+   * The key of a memory whose disk gives every file the same rights, from the Omega home (`memory-home-keys.ts`); undefined when that is not where it is.
+   * With `create`, the first save on such a disk makes it there. `refusal` is why the key file beside the memory gave no key.
+   */
+  private async keyInHome(keyFile: string, create: boolean, refusal: unknown): Promise<Buffer | undefined> {
+    if (!missing(refusal) && !(refusal instanceof MemoryFileKeyError)) return undefined;
+    const store = await resolveStoreTarget(this.filePath);
+    const sealed = await this.storeIsSealed();
+    if (sealed) {
+      const id = sealedMemoryFileKeyId(await readStoreDocumentNoFollow(store));
+      if (!isKeyId(id)) return undefined;
+      const key = await readHomeKey(id);
+      if (key === undefined && missing(refusal) && await rightsAreFixed(keyFile)) throw new MemoryFileKeyError("key_missing", keyIsNotHere(id), keyFile);
+      return key;
+    }
+    if (!create || (!missing(refusal) && await exists(`${store}.tombstones.json`))) return undefined; // that file is sealed with the key beside it
+    await mkdir(path.dirname(keyFile), { recursive: true, mode: 0o700 });
+    if (!(await rightsAreFixed(keyFile))) return undefined;
+    try {
+      return await firstHomeKey(store);
+    } catch (error) {
+      throw error instanceof MemoryFileKeyError ? error : new MemoryFileKeyError("key_invalid", noPlaceForKey("and its key could not be saved in the Omega home either, so nothing was saved"), keyFile);
+    }
+  }
+
+  /**
+   * @internal Copies the key file beside the sealed memory at `filePath`, which other users can read, into the Omega home, and gives the two names; undefined
+   * when there is nothing to copy: the home has it, or the key does not open this memory. The caller has asked whether the disk gives every file the same
+   * rights, and whether the memory may be used at all: one that came with a project nobody trusts must not get here.
+   */
+  static async keepKeyInHome(filePath: string): Promise<{ readonly beside: string; readonly kept: string } | undefined> {
+    const store = await resolveStoreTarget(filePath), raw = await readStoreDocumentNoFollow(store), id = sealedMemoryFileKeyId(raw);
+    if (!isKeyId(id) || await exists(homeKeyFile(id))) return undefined;
+    const beside = await new MemoryFileCipher(filePath).defaultKeyFile(), { bytes, stats } = await readStoreFileDescriptor(beside, { allowHardlink: false });
+    if (typeof process.getuid === "function" && stats.uid !== process.getuid()) return undefined;
+    const key = decodeKey(bytes.toString("utf8"), "the key file", beside);
+    if (keyId(key) !== id) return undefined;
+    await new MemoryFileCipher(filePath, { key }).open(raw); // it opens this memory, or this throws
+    const kept = writeHomeKey(id, key.toString("base64"));
+    if (!claimKey(store, id)) {
+      const earlier = claimedKeyId(store); // of a memory that was here before this one
+      if (earlier !== undefined && earlier !== id) { dropClaim(store, earlier); claimKey(store, id); }
+    }
+    return { beside, kept };
   }
 
   /** Whether {@link resolved} may create the key. */
@@ -660,7 +705,7 @@ async function keyFileText(published: string, key: Buffer): Promise<string> {
 /** A FAT disk gives every file the permissions it was mounted with. A key that others can read there would be refused at its next use, and with it the memory. */
 function refuseKeyOthersCanRead(keyFile: string, made: { readonly mode: number }): void {
   if (process.platform === "win32" || (made.mode & 0o077) === 0) return;
-  throw new MemoryFileKeyError("key_invalid", `This disk gives every file the same rights, so it cannot keep the memory's key file private, and nothing was saved. Keep the memory on an ordinary disk, or give it a key of your own in ${MEMORY_FILE_KEY_ENV}, the same one at every start: 32 bytes as base64, for example from \`openssl rand -base64 32\`.`, keyFile);
+  throw new MemoryFileKeyError("key_invalid", noPlaceForKey("and nothing was saved"), keyFile);
 }
 
 // ---- a disk that gives every file the same rights (FAT, NTFS): chmod changes nothing there ----
@@ -671,12 +716,13 @@ const KEY_ON_DISK_WITH_FIXED_RIGHTS =
 
 /**
  * Whether the disk of the key file cannot keep a file private. A new empty file beside it is asked, and removed again;
- * the key file itself is never changed, because another Omega may be reading it. Without an answer, the usual text is used.
+ * the key file itself is never changed, because another Omega may be reading it. Without an answer, the disk counts as an ordinary one.
  */
 async function rightsAreFixed(keyFile: string): Promise<boolean> {
+  if (process.platform === "win32") return false;
   let probe: string | undefined;
   try {
-    const name = path.join(path.dirname(await realpath(keyFile)), `.omega-rights-${randomBytes(12).toString("hex")}`);
+    const name = path.join(await realpath(keyFile).then(path.dirname, () => realpath(path.dirname(keyFile))), `.omega-rights-${randomBytes(12).toString("hex")}`);
     const handle = await open(name, "wx", 0o600);
     probe = name;
     try {
@@ -689,4 +735,46 @@ async function rightsAreFixed(keyFile: string): Promise<boolean> {
   } finally {
     if (probe !== undefined) await rm(probe, { force: true }).catch(() => undefined);
   }
+}
+
+// ---- the key of a memory on such a disk is in the Omega home ----
+import { claimedKeyId, claimKey, dropClaim, homeKeyFile, isKeyId, writeHomeKey } from "../memory-home-keys.js";
+
+const noPlaceForKey = (what: string): string =>
+  `This disk gives every file the same rights, so it cannot keep the memory's key file private, ${what}. Keep the memory on an ordinary disk, or give it a key of your own in ${MEMORY_FILE_KEY_ENV}, the same one at every start: 32 bytes as base64, for example from \`openssl rand -base64 32\`.`;
+
+/** For a disk that was taken to another computer. */
+const keyIsNotHere = (id: string): string =>
+  `The key of this memory is not on this computer. Nothing is lost: the key is on the computer where the memory was made, in the Omega home (usually ~/.omega) as memory-store-keys/${id}.key. ` +
+  `Copy that file to the same place on this computer, or start Omega with ${MEMORY_FILE_KEY_ENV} set to the text in that file.`;
+
+/** The key `id` from the Omega home, or undefined. A home on a disk that gives every file the same rights keeps it as well as that disk can. */
+async function readHomeKey(id: string): Promise<Buffer | undefined> {
+  const file = homeKeyFile(id);
+  const read = await readStoreFileDescriptor(file, { allowHardlink: false }).catch((error: unknown) => {
+    if (missing(error)) return undefined;
+    throw error;
+  });
+  if (read === undefined) return undefined;
+  const ours = typeof process.getuid !== "function" || read.stats.uid === process.getuid();
+  if (!ours || ((read.stats.mode & 0o077) !== 0 && !(await rightsAreFixed(file)))) await refuseSharedKeyFile(file, read.stats);
+  const key = decodeKey(read.bytes.toString("utf8"), "the key file in the Omega home", file);
+  if (keyId(key) !== id) throw new MemoryFileKeyError("key_invalid", "The key file of this memory in the Omega home holds another key.", file);
+  return key;
+}
+
+/** The key of the first save at `store`: the one another process has just made there, else a new one. */
+async function firstHomeKey(store: string): Promise<Buffer> {
+  for (let tries = 0; tries < 5; tries += 1) {
+    const claimed = claimedKeyId(store);
+    if (claimed !== undefined) {
+      const key = await readHomeKey(claimed);
+      if (key !== undefined) return key;
+      dropClaim(store, claimed); // its key was removed, and no memory is sealed with it here
+    }
+    const fresh = randomBytes(KEY_BYTES), id = keyId(fresh), file = writeHomeKey(id, fresh.toString("base64")); // the key is there before anything names it
+    if (claimKey(store, id)) return fresh;
+    await rm(file, { force: true });
+  }
+  throw new Error("no key could be made");
 }

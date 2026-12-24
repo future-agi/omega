@@ -26,8 +26,9 @@ import {
 } from "@omega/core";
 
 import { isQuestionOnlyUserInput } from "./chat/question-only.js";
+import { ownField } from "./own-fields.js";
 
-export const LIVING_BRIEF_MARKER = "<!-- OMEGA-LIVING-WAKEUP-BRIEF -->";
+import { LIVING_BRIEF_MARKER } from "./living-brief-marker.js"; export { LIVING_BRIEF_MARKER };
 
 /**
  * an answer that says the memory holds no such fact. Such a turn did not succeed, and recording it as
@@ -145,6 +146,99 @@ export interface RecordClosedLoopEpisodeResult {
   readonly recorded: boolean;
   readonly episodeId?: string;
   readonly distilledPlaybooks: number;
+}
+
+/** Number of recovered episodes to collect before doing an expensive store-wide dream pass. */
+export const LIVING_RECONCILIATION_BATCH_SIZE = 5;
+
+interface PendingLivingReconciliation {
+  readonly tenant: LivingTenantBinding;
+  readonly episodeIds: Set<string>;
+  /**
+   * False until this process reconciled the tenant once. That first pass runs at once and over every
+   * undistilled episode, so episodes an earlier process left queued are still distilled.
+   */
+  fullPassDone: boolean;
+  running?: Promise<void> | undefined;
+}
+
+const pendingLivingReconciliations = new WeakMap<MemoryStore, Map<string, PendingLivingReconciliation>>();
+
+function livingTenantKey(tenant: LivingTenantBinding): string {
+  const fields = ["scope", "orgId", "workspaceId", "agentId", "ownerId", "sessionId"] as const;
+  return fields.map((field) => ownField(tenant, field) ?? "").join("\u0000");
+}
+
+function getPendingLivingReconciliation(memory: MemoryStore, tenant: LivingTenantBinding): PendingLivingReconciliation {
+  let byTenant = pendingLivingReconciliations.get(memory);
+  if (byTenant === undefined) {
+    byTenant = new Map();
+    pendingLivingReconciliations.set(memory, byTenant);
+  }
+  const key = livingTenantKey(tenant);
+  let pending = byTenant.get(key);
+  if (pending === undefined) {
+    pending = { tenant, episodeIds: new Set(), fullPassDone: false };
+    byTenant.set(key, pending);
+  }
+  return pending;
+}
+
+async function drainLivingReconciliation(
+  memory: MemoryStore,
+  tenant: LivingTenantBinding,
+  pending: PendingLivingReconciliation,
+  flush = false
+): Promise<void> {
+  if (pending.running !== undefined) {
+    if (!flush) return;
+    await pending.running;
+    return drainLivingReconciliation(memory, tenant, pending, flush);
+  }
+  if (pending.episodeIds.size === 0) return;
+  if (!flush && pending.fullPassDone && pending.episodeIds.size < LIVING_RECONCILIATION_BATCH_SIZE) return;
+
+  const episodeIds = [...pending.episodeIds];
+  const fullPass = !pending.fullPassDone;
+  pending.episodeIds.clear();
+  let succeeded = false;
+  const run = (async () => {
+    try {
+      await runLivingReconciliation(memory, tenant, { dryRun: false, ...(fullPass ? {} : { episodeIds }) });
+      pending.fullPassDone = true;
+      succeeded = true;
+    } catch {
+      // Keep the marker so a later recovered turn can retry, but never delay the turn that queued it.
+      for (const episodeId of episodeIds) pending.episodeIds.add(episodeId);
+    } finally {
+      pending.running = undefined;
+      if (succeeded && pending.episodeIds.size >= LIVING_RECONCILIATION_BATCH_SIZE) {
+        void drainLivingReconciliation(memory, tenant, pending);
+      }
+    }
+  })();
+  pending.running = run;
+  await run;
+}
+
+/**
+ * Reconcile every recovered episode still queued for `memory`, whatever the batch size. A chat or a run
+ * calls it before it exits, so a session with fewer recovered turns than a batch still gets its playbooks.
+ */
+export async function flushLivingReconciliations(memory: MemoryStore): Promise<void> {
+  const byTenant = pendingLivingReconciliations.get(memory);
+  if (byTenant === undefined) return;
+  await Promise.all([...byTenant.values()].map((pending) => (
+    drainLivingReconciliation(memory, pending.tenant, pending, true).catch(() => undefined)
+  )));
+}
+
+function enqueueLivingReconciliation(memory: MemoryStore, tenant: LivingTenantBinding, episodeId: string): void {
+  const pending = getPendingLivingReconciliation(memory, tenant);
+  pending.episodeIds.add(episodeId);
+  // Reconciliation is deliberately detached from the turn's critical path. Its episodeIds marker
+  // makes the eventual batch incremental instead of rediscovering every episode for each turn.
+  void drainLivingReconciliation(memory, tenant, pending);
 }
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
@@ -346,17 +440,15 @@ export async function recordClosedLoopActionEpisode(
       ...(options.summary !== undefined ? { resolution: options.summary.slice(0, 600) } : {})
     });
 
-    let distilledPlaybooks = 0;
     const hadRecovery = effectiveOutcome === "success" && !(questionOnly && memoryLookupOnly) && (errors.length > 0 || steps.length >= 2);
     if (options.reconcileOnRecovery !== false && hadRecovery) {
-      const recon = await runLivingReconciliation(options.memory, options.tenant, { dryRun: false });
-      distilledPlaybooks = recon.distilledPlaybooks.length;
+      enqueueLivingReconciliation(options.memory, options.tenant, saved.episode.episodeId);
     }
 
     return {
       recorded: true,
       episodeId: saved.episode.episodeId,
-      distilledPlaybooks
+      distilledPlaybooks: 0
     };
   } catch {
     return { recorded: false, distilledPlaybooks: 0 };

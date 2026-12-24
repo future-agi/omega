@@ -12,12 +12,15 @@ import {
   formatPriorTrajectoriesHint,
   MAX_PRIOR_TRAJECTORIES_CHARS,
   rankTrajectoriesBm25,
+  readLocalTrajectories,
   TRAJECTDB_TURN_INGEST_COOLDOWN_MS,
   TRAJECTDB_TURN_INGEST_RECHECK_TIMEOUT_MS,
   type ChatTrajectoryRecord,
   type TrajectDbIngestOptions,
   type TrajectDbRemoteTransport
 } from "./trajectdb-bridge.js";
+import { sessionProjectKey } from "./session-project.js";
+import { rowProject } from "./trajectory-erasure.js";
 
 const tempDirs: string[] = [];
 const openServers: http.Server[] = [];
@@ -144,6 +147,39 @@ describe("TrajectDB bridge zero-config fallback, secret redaction, and remote sy
     expect(bridge.getStatus().totalTrajectories).toBe(1);
     expect(bridge.inspect(recorded.id)?.verifyVerdict).toBe("pass");
     expect(bridge.inspect(recorded.id.slice(0, 8))?.id).toBe(recorded.id);
+  });
+
+  it("names the chat's project in a local row by its hash, and does not send it to a server", async () => {
+    const home = makeTempDir("omega-row-project-");
+    const workspaceRoot = path.join(home, "ws");
+    const projectId = ["sk", "synthetic1234567890abcdef"].join("-"); // a folder named like a key
+    const sent: object[] = [];
+    const bridge = createTrajectDbBridge({
+      workspaceRoot,
+      projectId,
+      url: "http://127.0.0.1:9",
+      env: { OMEGA_HOME: path.join(home, "home") },
+      transport: {
+        health: async () => true,
+        ingest: async (_url, record) => void sent.push(record),
+        searchHybrid: async () => [],
+      },
+    });
+    await bridge.recordTurn({ workspace: workspaceRoot, goal: "hello", model: "fixture", status: "completed", sessionId: "s1" });
+    const text = readFileSync(bridge.storePath, "utf8");
+    const row = JSON.parse(text) as Record<string, unknown>;
+    expect(text).not.toContain(projectId);
+    expect(row["projectKey"]).toBe(sessionProjectKey(projectId));
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).not.toHaveProperty("projectKey");
+    expect(readLocalTrajectories(bridge.storePath)).toHaveLength(1);
+
+    const at = (key: "sessionId" | "userId" | "workspace" | "projectKey"): unknown => row[key];
+    expect(rowProject(at, projectId)).toBe("this");
+    expect(rowProject(at, sessionProjectKey(projectId))).toBe("this");
+    expect(rowProject(at, "another")).toBe("other");
+    expect(rowProject(at, undefined)).toBe("unsaid");
+    for (const odd of [undefined, 7, "another", "project-key:short"]) expect(rowProject(() => odd, projectId)).toBe("unsaid");
   });
 
   it("connects to a live TrajectDB HTTP server, ingests spans/scores/memories, and degrades safely on offline probes", async () => {

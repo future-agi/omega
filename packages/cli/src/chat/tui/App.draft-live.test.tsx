@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp } from "./App.js";
+import { LACKS_KEY } from "./form-command.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createTuiTurnQueue, type TuiTurnQueue } from "./turn-queue.js";
 import {
@@ -185,6 +186,19 @@ describe("ChatApp — T7 · App consumes the LIVE draft, never its render-lagged
     await vi.waitFor(() => expect(turnQueue.size()).toBe(1));
     expect(turnQueue.snapshot().items[0]?.input).toBe(pasted);
     expect(noted).toEqual([[pasted]]);
+  });
+
+  it("Ctrl+S sends no line that waits for its key", async () => {
+    const turnQueue = createTuiTurnQueue();
+    const steer = vi.fn(() => ({ registered: true, receipt: "steering in" }));
+    const controller = Object.assign(createSteeringController(turnQueue), { steer });
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await goBusy(stdin, lastFrame);
+    burst(stdin, "use [key left out] now");
+    stdin.write("\u0013");
+    await vi.waitFor(() => expect((lastFrame() ?? "").replace(/\s+/gu, " ")).toContain(LACKS_KEY));
+    expect(composerDraft(lastFrame() ?? "")).toBe("use [key left out] now");
+    expect([steer.mock.calls.length, turnQueue.size()]).toEqual([0, 0]);
   });
 
   it("the Esc flush restores the live draft AHEAD of a pending steer, instead of overwriting it", async () => {

@@ -32,7 +32,7 @@ import { FileMemoryStore, isSealedMemoryFile, MemoryFileCipher } from "@omega/co
 import { connectBaseHomeDir, connectHomeDir } from "./connect/store.js";
 import { applyConfigMigrations } from "./chat/config-migrations.js";
 import { appendConfigHistory } from "./chat/config-forensics.js";
-import { cliVersion, isNewerRelease } from "./cli-version.js"; import { chatMemoryWay, closedMemoryNotice, foreignMemoryHold, foreignMemoryNotice, memoryEncryptionHold, memoryEncryptionHoldNotice, openMemoryKeyNotice, projectConfigHold, type HeldMemoryUse, type ProjectDataHold } from "./project-data-gate.js"; import { noteOwnMemoryKey, projectCannotBeOpened } from "./own-memory-keys.js";
+import { cliVersion, isNewerRelease } from "./cli-version.js"; import { chatMemoryWay, closedMemoryNotice, foreignMemoryHold, foreignMemoryNotice, memoryEncryptionHold, memoryEncryptionHoldNotice, openMemoryKeyNotice, projectConfigHold, type HeldMemoryUse, type ProjectDataHold } from "./project-data-gate.js"; import { forgetHomeKeyOf, memoryHadKey, memoryKeyFile, noteOwnMemoryKey, projectCannotBeOpened } from "./own-memory-keys.js"; import { keepMemoryKeyInHome } from "./memory-home-key.js";
 
 /** Current `~/.omega/` state schema version. */
 export const OMEGA_USER_DATA_SCHEMA_VERSION = 2;
@@ -251,7 +251,7 @@ export async function migratePlaintextMemoryStoreFile(
   // Anti-downgrade guard: if a key file already exists beside this store, the store was
   // previously sealed and must stay fail-closed (never silently seal a swapped plaintext file).
   const keyFile = `${resolved}.key`;
-  if (existsSync(keyFile)) {
+  if (memoryHadKey(resolved, env)) {
     return { status: "skipped", reason: "keyfile-exists-refuse-downgrade" };
   }
   if (!isLegacyPlaintextMemoryDocument(raw)) {
@@ -282,7 +282,7 @@ export async function migratePlaintextMemoryStoreFile(
       throw new Error(
         `Record count mismatch after sealing (${verifiedRecords.length} !== ${priorCount})`
       );
-    } noteOwnMemoryKey(keyFile, env);
+    } noteOwnMemoryKey(memoryKeyFile(resolved, env) ?? keyFile, env);
     return {
       status: "migrated",
       item: {
@@ -295,7 +295,7 @@ export async function migratePlaintextMemoryStoreFile(
   } catch {
     // Roll back to exact original plaintext bytes and remove any newly generated keyfile.
     try {
-      copyFileSync(backupPath, resolved);
+      copyFileSync(backupPath, resolved); forgetHomeKeyOf(resolved, env);
       if (existsSync(keyFile)) {
         unlinkSync(keyFile);
       }
@@ -470,7 +470,7 @@ export function needsPlaintextMemoryMigration(
   }
   const resolved = path.resolve(filePath);
   if (!isRegularNonSymlinkFile(resolved)) return false;
-  if (existsSync(`${resolved}.key`)) return false;
+  if (memoryHadKey(resolved, env)) return false;
   try {
     const raw = readFileSync(resolved, "utf8");
     return isLegacyPlaintextMemoryDocument(raw);
@@ -513,6 +513,7 @@ export async function ensureMemoryStoreMigrated(
       notice: noticeLine
     };
   }
+  const kept = options.sayOpenKey === true ? await keepMemoryKeyInHome(filePath, env) : undefined; if (kept !== undefined) options.notice?.(kept);
   const openKey = options.sayOpenKey === true && (options.named === true || foreignMemoryHold(filePath, env) === undefined) ? openMemoryKeyNotice(filePath, env) : undefined; if (openKey !== undefined) options.notice?.(openKey); else if (res.reason === "folder-not-trusted" || res.reason === "tracked-by-git" || res.reason === "git-cannot-tell") {
     const use = options.heldUse ?? ((hold) => chatUseOf(filePath, hold));
     options.notice?.(memoryEncryptionHoldNotice(filePath, res.reason, use(res.reason), env));

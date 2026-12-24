@@ -347,8 +347,9 @@ function normalizeEntry(value: string): string {
 }
 
 function dateForMemory(text: string, modifiedAt: string): string {
+  // The blanks before a label start at the line break of its own line, so each run of blank lines is read once.
   const match =
-    /(?:^|\n)\s*(?:date|created|updated)\s*:\s*(\d{4}-\d{2}-\d{2})\b/i.exec(text) ??
+    /(?:^|\n)[^\S\n]*(?:date|created|updated)\s*:\s*(\d{4}-\d{2}-\d{2})\b/i.exec(text) ??
     /^\s*[-*+]\s*\[?(\d{4}-\d{2}-\d{2})\b/.exec(text);
   return match?.[1] ?? modifiedAt.slice(0, 10);
 }

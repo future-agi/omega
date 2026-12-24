@@ -12,7 +12,7 @@ import { genAiToken, genAiTokens } from "./runtime-model-response-telemetry.js";
 import { ownField, regExpTest } from "./own-fields.js";
 import { customSpanData } from "./trace-context/custom-span-data.js";
 import { modelCostAttributes, runCostAttributes } from "./otel-genai-cost.js";
-import { indexCallEnds } from "./trace-call-lifecycle.js";
+import { indexCallEnds, otherRunState } from "./trace-call-lifecycle.js";
 import type { OTelGenAISpan, OTelGenAISpanOptions } from "./tracing.js";
 import type { JsonObject, JsonValue, TraceEvent, TraceEventKind } from "./types.js";
 
@@ -21,9 +21,9 @@ export { jsonNestsTooDeep } from "./json-nesting-depth.js";
 /**
  * Maps trace events to spans. Pure: no I/O.
  *
- * Events are sorted by timestamp. Each run with a `run.started` event gets a root `invoke_agent` span,
- * and each eval suite (a run with `eval.suite.started` and no `run.started`) a root `eval_suite` span,
- * so the suite's point spans have their parent in the output.
+ * Events are sorted by timestamp. Each run with a `run.started` event gets a root `invoke_agent` span, each eval suite
+ * (a run with `eval.suite.started` and no `run.started`) a root `eval_suite` span, and each workflow, simulation,
+ * optimization, dispatched durable run, traced society and stand-alone subagent a root span of its own, so a run's spans have their parent in the output.
  * Each `model.requested` pairs with the next `model.responded` or unretracted `model.stream.failed`
  * of the same run and turn; each
  * `tool.started` pairs with the next `tool.finished` of the same run and call id (by tool name only
@@ -91,13 +91,13 @@ export function toOpenTelemetryGenAISpans(events: readonly TraceEvent[], options
 
   const parents = new Map(sorted.filter((event) => event.kind === "run.started" || event.kind === "workflow.started")
     .map((event) => [event.runId, Object.hasOwn(event.data, "traceParent") ? objectAttr(event.data.traceParent) : undefined] as const));
-  const localIds = new Set(spans.map((span) => span.spanId));
+  const localIds = new Set(spans.map((span) => span.spanId)), localRoots = rootsByWireId(rootSpans);
   const sessions = new Map(rootSpans.map((span) => [span.attributes["omega.run.id"], stringAttr(span.attributes["session.id"])]));
   return spans.map((original) => {
     const sessionId = sessions.get(original.attributes["omega.run.id"]);
     const span = sessionId ? { ...original, attributes: { ...original.attributes, "gen_ai.conversation.id": sessionId } } : original;
     const parent = parents.get(stringAttr(span.attributes["omega.run.id"]) ?? "");
-    const parentSpanId = stringAttr(parent?.spanId);
+    const callerSpanId = stringAttr(parent?.spanId), parentSpanId = localRoots.get(callerSpanId ?? "") ?? callerSpanId;
     if (parentSpanId === undefined) return span;
     const traceState = stringAttr(parent?.traceState);
     return {
@@ -146,8 +146,8 @@ function rootRunSpans(events: readonly TraceEvent[], keep: EventDataFilter): OTe
   return Array.from(byRun.entries()).flatMap(([runId, runEvents]) => {
     const started = runEvents.find((event) => event.kind === "run.started");
     if (!started) {
-      const suite = evalSuiteRootSpan(runId, runEvents, keep);
-      return suite ? [suite] : [];
+      const root = evalSuiteRootSpan(runId, runEvents, keep) ?? otherRunRootSpan(runId, runEvents, keep);
+      return root ? [root] : [];
     }
 
     const failed = [...runEvents].reverse().find((event) => event.kind === "run.failed");
@@ -704,3 +704,54 @@ function firstEndByStartedId(ends: readonly TraceEvent[]): ReadonlyMap<string, T
   }
   return first;
 }
+
+/** A failed run's status message while content is not captured: its error text may quote content. */
+export const FAILED_RUN_LABEL = "run failed";
+
+/** What a run with no `run.started` is a run of: the event field its root span is named after. */
+const OTHER_RUN_NAME_FIELDS: Readonly<Record<string, string>> = {
+  invoke_workflow: "workflowId", simulation: "scenarioId", durable_run: "agentId",
+  society: "societyId", subagent: "profileId"
+};
+
+/**
+ * The root of a run with no `run.started`: a workflow, a simulation, an optimization, a durable run, a society that
+ * records its phases or a command subagent with no parent run. It carries no
+ * cost or token totals: the agent runs inside carry their own, and a backend that adds up spans would count them twice.
+ * A failed one says only that it failed. The recorded error can quote a tool's output or a prompt, so just an exporter
+ * that captures content adds it (`otherRunErrors`).
+ */
+function otherRunRootSpan(runId: string, runEvents: readonly TraceEvent[], keep: EventDataFilter): OTelGenAISpan | undefined {
+  const state = otherRunState(runEvents);
+  if (state === undefined) return undefined;
+  const { start, operation, end } = state;
+  const field = OTHER_RUN_NAME_FIELDS[operation];
+  const id = field === undefined ? undefined : stringAttr(ownAttr(start.data, field));
+  const ended = end?.status === "paused" ? undefined : end;
+  return {
+    traceId: start.traceId,
+    spanId: rootSpanId(runId),
+    name: field === undefined ? operation : `${operation} ${id ?? "unknown"}`,
+    kind: "INTERNAL",
+    startTime: start.timestamp,
+    // Not ended yet, or paused: the span's end time is only the last event seen.
+    endTime: (ended?.event ?? runEvents[runEvents.length - 1] ?? start).timestamp,
+    status: ended?.status === "ERROR" ? { code: "ERROR", message: FAILED_RUN_LABEL } : { code: ended?.status ?? "UNSET" },
+    attributes: compactAttributes({
+      "gen_ai.operation.name": operation,
+      "gen_ai.provider.name": "omega",
+      "gen_ai.agent.id": stringAttr(ownAttr(start.data, "agentId")),
+      "omega.run.id": runId,
+      "omega.trace.id": start.traceId,
+      "omega.trace.partial": ended === undefined ? true : undefined
+    }),
+    events: timelineEvents(runEvents, keep)
+  };
+}
+
+/** Root span ids by the id an exporter sends: a workflow step's run records that one as its `traceParent`. */
+function rootsByWireId(roots: readonly OTelGenAISpan[]): ReadonlyMap<string, string> {
+  return new Map(roots.length < 2 ? [] : roots.map((root) => [otlpWireId(root.spanId, 16), root.spanId]));
+}
+
+import { otlpWireId } from "./otlp-wire-id.js";

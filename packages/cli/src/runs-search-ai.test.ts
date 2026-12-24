@@ -1,8 +1,9 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { InMemoryDurableRunStore } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setManagedSettingsSystemPathForTests } from "./chat/managed-settings.js";
 import { RedactedSecret } from "./connect/redacted-secret.js";
 import { OmegaConnectStore } from "./connect/store.js";
 import { ownField, splitLiteral } from "./own-fields.js";
@@ -57,8 +58,40 @@ describe("omega runs search --ai (stub provider, no network)", () => {
     expect(ownField(data(result.text), "plan")).toEqual(expected);
     expect(stubs.generate).toHaveBeenCalledTimes(1); expect(list).toHaveBeenCalledTimes(1);
     expect(stubs.load).toHaveBeenCalledWith(process.cwd(), process.env);
-    expect(stubs.augment).toHaveBeenCalledWith([], { backend: "fixture", model: "saved-model" });
+    expect(stubs.augment).toHaveBeenCalledWith([], { backend: "fixture", model: "saved-model" }, process.env);
     expect(stubs.resolve).toHaveBeenCalledWith({ env: process.env }, ["--backend", "fixture", "--model", "saved-model"], { config: { backend: "fixture", model: "saved-model" } });
+  });
+
+  it("takes the key variable the person said yes to in omega chat, unless the company's rules refuse it", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-runs-search-yes-"));
+    try {
+      vi.stubEnv("OMEGA_HOME", home);
+      vi.stubEnv("OPENAI_API_KEY", "fake-key-of-the-environment");
+      stubs.augment.mockReturnValue([]);
+      fixture([record("hit")]);
+      await run(["--ai", "refund", "--json"]);
+      expect(stubs.resolve.mock.lastCall?.[1]).toEqual([]);
+      writeFileSync(path.join(home, "chat-model-choice.json"), JSON.stringify({ envKeys: ["OPENAI_API_KEY"] }));
+      expect((await run(["--ai", "refund", "--json"])).code).toBe(0);
+      expect(stubs.resolve.mock.lastCall?.[1]).toEqual(["--backend", "openai"]);
+      const calls = stubs.generate.mock.calls.length;
+      const rules = path.join(home, "rules.json");
+      writeFileSync(rules, JSON.stringify({ auth: { allowedProviders: ["anthropic"] } }));
+      setManagedSettingsSystemPathForTests(rules);
+      const refused = await run(["--ai", "refund", "--json"]);
+      expect(refused.code).toBe(2);
+      expect(refused.text).toContain('Provider "openai" is not permitted by managed policy');
+      // The same rule for a backend saved in the chat config, and one that allows it.
+      stubs.augment.mockReturnValue(["--backend", "openai"]);
+      stubs.load.mockReturnValue({ backend: "openai" });
+      const saved = await run(["--ai", "refund", "--json"]);
+      expect(saved).toEqual(refused);
+      expect(saved.text).toMatch(/^Blocked by managed settings: /u);
+      expect(stubs.generate).toHaveBeenCalledTimes(calls);
+      writeFileSync(rules, JSON.stringify({ auth: { allowedProviders: ["openai"], allowedLoginMethods: ["api-key"] } }));
+      expect((await run(["--ai", "refund", "--json"])).code).toBe(0);
+      expect(stubs.generate).toHaveBeenCalledTimes(calls + 1);
+    } finally { setManagedSettingsSystemPathForTests(undefined); rmSync(home, { recursive: true, force: true }); }
   });
 
   it("takes a saved provider when no backend is saved, as omega chat does; a named one still wins", async () => {

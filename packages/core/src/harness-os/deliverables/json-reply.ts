@@ -15,7 +15,8 @@ import type { ContentPart, JsonObject, Message, ModelProvider, ModelRequest } fr
 export const DELIVERABLE_JSON_REPAIR_INSTRUCTION =
   "That reply was not one complete JSON object (it may have been cut off at the output limit). Reply again with " +
   "ONLY the JSON object, minified on one line (no indentation, no line breaks): no prose, no markdown fence, no " +
-  "thinking. Keep every text short so the whole object fits.";
+  "thinking. Shorten long texts so the whole object fits, but keep every given row, name and number; name in " +
+  "\"leftOut\" what still does not fit.";
 
 /** The longest earlier reply quoted back in the repair turn, in characters. */
 const MAX_QUOTED_REPLY = 8_000;

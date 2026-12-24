@@ -59,6 +59,26 @@ describe("a config file's backend and model hold no terminal control characters"
     expect(diagnostics).toMatchObject([{ source: "user", path: "model" }]);
   });
 
+  it("takes the file's model out with its backend, so the user's own pair is used", () => {
+    saveUser({ backend: "anthropic", model: "claude-opus-4-8" });
+    saveProject({ backend: unsafe["clear screen"], model: "gpt-4o" });
+    const { config, diagnostics } = loadChatConfigWithDiagnostics(workspace, env);
+    expect(config).toMatchObject({ backend: "anthropic", model: "claude-opus-4-8" });
+    expect(diagnostics.map(({ message }) => message)).toEqual([
+      'project chat config "backend" ignored because it holds control characters. Its "model" is not used either.',
+    ]);
+    // A model alone that is left out takes nothing with it.
+    saveProject({ backend: "openai", model: unsafe["clear screen"] });
+    expect(loadChatConfigWithDiagnostics(workspace, env).config.backend).toBe("openai");
+  });
+
+  it("the same for `fetchProvider`", () => {
+    saveProject({ fetchProvider: unsafe["clear screen"] });
+    const { config, diagnostics } = loadChatConfigWithDiagnostics(workspace, env);
+    expect(config.fetchProvider).toBeUndefined();
+    expect(diagnostics).toMatchObject([{ source: "project", path: "fetchProvider" }]);
+  });
+
   it("keeps ordinary names, with slashes, colons and other scripts", () => {
     for (const model of ["accounts/fireworks/models/kimi-k3", "qwen2.5:3b", "modèle-é", "模型"]) {
       saveProject({ backend: "my-proxy", model });

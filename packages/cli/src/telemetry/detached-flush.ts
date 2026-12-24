@@ -7,11 +7,12 @@
  *
  * A lock file next to the queue lets only one flusher run at a time, so a burst of short commands starts at most
  * one process; a lock older than {@link FLUSH_LOCK_STALE_MS} (a flusher that was killed) is taken over. The flusher
- * claims the queue by renaming it, so events added while it sends are never deleted with the sent batch.
+ * deletes only the queue files whose events it has delivered, so events added while it sends stay, and a flusher that
+ * is killed loses nothing.
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import {
   omegaHomeDirectory,
@@ -19,11 +20,12 @@ import {
   type ResolvedTelemetryConfig,
 } from "./config.js";
 import {
-  claimTelemetryQueue,
-  claimedTelemetryQueues,
-  readClaimedTelemetryQueue,
-  returnClaimedTelemetryQueue,
-  telemetryQueuePath,
+  appendToTelemetryQueue,
+  deleteTelemetryQueueFiles,
+  hasTelemetryQueue,
+  joinTelemetryQueue,
+  takeTelemetryQueue,
+  telemetryQueueNeedsJoin,
   type QueuedTelemetryEvent,
 } from "./queue.js";
 
@@ -37,7 +39,7 @@ export const DETACHED_SEND_TIMEOUT_MS = 5_000;
 export const FLUSH_CHILD_DEADLINE_MS = 30_000;
 /** A lock older than this belongs to a flusher that died; the next exit takes it over. */
 export const FLUSH_LOCK_STALE_MS = 60_000;
-/** Queue files the flusher sends per run: one, plus what other commands queued while it sent. */
+/** Batches the flusher sends per run: the queue, plus what other commands queued while it sent. */
 const MAX_SEND_ROUNDS = 6;
 
 export function telemetryFlushLockPath(env: NodeJS.ProcessEnv = process.env): string {
@@ -64,7 +66,8 @@ export function acquireFlushLock(
       } catch {
         continue; // released between the two calls: try again
       }
-      if (ageMs < FLUSH_LOCK_STALE_MS) return undefined;
+      // A lock from the future was left before the clock was set back.
+      if (Math.abs(ageMs) < FLUSH_LOCK_STALE_MS) return undefined;
       try {
         rmSync(lockPath, { force: true });
       } catch {
@@ -83,6 +86,20 @@ export function releaseFlushLock(token: string, env: NodeJS.ProcessEnv = process
   } catch {
     // already gone
   }
+}
+
+/** Add events to the disk queue, and keep it within its limits when nothing gets sent (offline, a crash loop). */
+export function queueTelemetryEvents(
+  events: readonly QueuedTelemetryEvent[],
+  env: NodeJS.ProcessEnv = process.env,
+  nowMs: number = Date.now(),
+): void {
+  appendToTelemetryQueue(events, env, nowMs);
+  if (!telemetryQueueNeedsJoin(env)) return;
+  const token = acquireFlushLock(env, nowMs);
+  if (token === undefined) return; // a flusher is sending these files, and joins them when that fails
+  joinTelemetryQueue(env, nowMs);
+  releaseFlushLock(token, env);
 }
 
 /** What child_process.spawn takes: the command that runs this program again. */
@@ -131,7 +148,7 @@ function spawnDetached(
 export async function spawnDetachedFlush(options: SpawnDetachedFlushOptions): Promise<boolean> {
   const { env } = options;
   if (env[TELEMETRY_FLUSH_TOKEN_ENV] !== undefined) return false;
-  if (!existsSync(telemetryQueuePath(env))) return false;
+  if (!hasTelemetryQueue(env)) return false;
   let again: FlusherCommand;
   try {
     again = await (options.processCommand ?? currentProcessCommand)([TELEMETRY_FLUSH_ARG]);
@@ -177,6 +194,7 @@ export async function postTelemetryBatch(
     return false;
   } finally {
     clearTimeout(timer);
+    controller.abort(); // the reply's body is not read: left open, it would keep the process alive
   }
 }
 
@@ -200,34 +218,30 @@ export async function runTelemetryFlushChild(options: TelemetryFlushChildOptions
     const resolveOptions = { allowInTest: options.allowInTest ?? false };
     const cfg = resolveTelemetryConfig(env, resolveOptions);
     if (!cfg.enabled || !cfg.apiKey) return 0;
-    for (const orphan of claimedTelemetryQueues(env)) {
-      returnClaimedTelemetryQueue(orphan, env, now());
-    }
     for (let round = 0; round < MAX_SEND_ROUNDS; round += 1) {
       // `omega telemetry off` while this runs stops the next send.
       if (round > 0 && !resolveTelemetryConfig(env, resolveOptions).enabled) break;
-      const claimed = claimTelemetryQueue(env);
-      if (claimed === undefined) {
+      const { files, events } = takeTelemetryQueue(env, now());
+      if (files.length === 0) {
         // A command that exits while this flusher holds the lock queues its events and starts nothing. So release
         // the lock, then look once more: events queued before the release are found here, and a command that
         // queues after it takes the lock and starts its own flusher.
         if (token !== undefined) releaseFlushLock(token, env);
         token = undefined;
-        if (!existsSync(telemetryQueuePath(env))) break;
+        if (!hasTelemetryQueue(env)) break;
         token = acquireFlushLock(env, now());
         if (token === undefined) break; // another flusher has started
         continue;
       }
-      const events = readClaimedTelemetryQueue(claimed, now());
       if (
         events.length > 0 &&
         !(await postTelemetryBatch(cfg, events, DETACHED_SEND_TIMEOUT_MS, options.fetchImpl))
       ) {
-        returnClaimedTelemetryQueue(claimed, env, now());
+        joinTelemetryQueue(env, now());
         break;
       }
-      rmSync(claimed, { force: true });
       delivered += events.length;
+      if (!deleteTelemetryQueueFiles(files)) break; // the next round would send them again
     }
     return delivered;
   } finally {

@@ -419,6 +419,16 @@ export function isModelRequestConnectRefused(error: unknown): boolean {
 }
 
 /**
+ * @internal At the catch of a send, before `modelCall` has recorded it: whether the only request of the attempt under
+ * way was refused at connect. The proof is the one {@link isModelRequestConnectRefused} rests on. Outside an attempt
+ * there is none.
+ */
+export function isModelConnectRefusedNow(error: unknown): boolean {
+  const attempt = executing.getStore();
+  return attempt?.binding !== undefined && answeredNothing(attempt) && connectRefusedBeforeSend(error, attempt);
+}
+
+/**
  * Attempts that Omega's own transport (`createModelHttpFetch`) sent through a dispatcher other than a plain undici
  * `Agent`: only its single-POST proof speaks for a refused connect. Through a plain one the check is that of any fetch.
  */

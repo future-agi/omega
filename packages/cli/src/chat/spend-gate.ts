@@ -11,6 +11,8 @@
  *   The lead's calls and the other side calls hold their cost, so those societies see it.
  * - `--max-budget-usd` is a hard cap: every call waits for it and is refused by it.
  * - Calls a society's members make go before a new team's planning, so the money ends in finished parts.
+ * - A society's call that asks again for an answer the gateway began and never ended goes only when what is left covers
+ *   it: the person may already have paid for the first one.
  * - A call with no list price holds what its provider's finished calls cost on average, as far as that is known (a
  *   gateway says what a call cost once it is done), else no dollars. Each budget keeps its own rule for such a call.
  */
@@ -120,7 +122,7 @@ export function createChatSpendGate(input: {
   };
 
   return {
-    admitCall(request: ModelRequest, pricing) {
+    admitCall(request: ModelRequest, pricing, again) {
       const usage = {
         inputTokens: expectedInputTokens(request),
         outputTokens: output.expected(request.maxOutputTokens),
@@ -130,11 +132,23 @@ export function createChatSpendGate(input: {
       const society = stoppedBySessionBudget();
       const session = (of: SpendLimit | undefined, amount: number): SpendHold[] =>
         of === undefined ? [] : [{ of, amount, ...(society ? {} : { waits: false as const }) }];
+      const expected = {
+        tokens: tokenScale.scaled(usage.inputTokens + usage.outputTokens),
+        usd: costScale.scaled(usd),
+      };
+      if (again && society) {
+        const covers = (of: SpendLimit | undefined, amount: number): boolean =>
+          of === undefined || of.spent() + queue.held(of) + amount <= of.limit;
+        if (!covers(tokenLimit, expected.tokens))
+          throw new SocietySpendBudgetError(SESSION_TOKEN_BUDGET_REASON);
+        if (!covers(costLimit, expected.usd))
+          throw new SocietySpendBudgetError(SESSION_COST_BUDGET_REASON);
+      }
       const place = queue.start({
         holds: [
-          ...session(tokenLimit, tokenScale.scaled(usage.inputTokens + usage.outputTokens)),
-          ...session(costLimit, costScale.scaled(usd)),
-          ...(hardLimit === undefined ? [] : [{ of: hardLimit, amount: costScale.scaled(usd) }]),
+          ...session(tokenLimit, expected.tokens),
+          ...session(costLimit, expected.usd),
+          ...(hardLimit === undefined ? [] : [{ of: hardLimit, amount: expected.usd }]),
         ],
         refusal: () => hardBudget?.exceededError() ?? (society ? societyRefusal() : undefined),
         plans: isSocietyPlanningCall(request),
@@ -145,8 +159,8 @@ export function createChatSpendGate(input: {
           const { outputTokens, tokens, usd: cost } = counted;
           const given = { inputTokens: usage.inputTokens, outputTokens };
           tokenScale.finished(given.inputTokens + given.outputTokens, tokens);
-          const expected = priceChatTurn({ ...pricing, usage: given })?.usd;
-          if (expected !== undefined && cost !== undefined) costScale.finished(expected, cost);
+          const price = priceChatTurn({ ...pricing, usage: given })?.usd;
+          if (price !== undefined && cost !== undefined) costScale.finished(price, cost);
         }
         counted = undefined;
         end();
@@ -156,14 +170,19 @@ export function createChatSpendGate(input: {
     recordCall(call, pricing) {
       counted = undefined;
       if (call === undefined) return;
-      output.finished(call.usage.outputTokens);
+      if (call.estimated !== true) output.finished(call.usage.outputTokens);
       settle();
       const tokens = usageTokenCount(call.usage) ?? 0;
       sinceTokens += tokens;
-      const usd = priceChatTurn({ ...pricing, usage: call.usage })?.usd;
+      const price = priceChatTurn({ ...pricing, usage: call.usage })?.usd;
+      // An answer that broke off comes without a cost: it is charged what this provider's finished calls cost on average.
+      // Before the first of them has finished nothing is known, and it is charged no dollars.
+      const usd = price ?? (call.estimated ? expectedUsd(call.usage, pricing) : undefined);
+      if (usd !== undefined) sinceUsd += usd;
+      // An estimate says nothing about what a call really costs.
+      if (call.estimated) return;
       counted = { outputTokens: call.usage.outputTokens ?? 0, tokens, usd };
       if (usd === undefined) return;
-      sinceUsd += usd;
       const known = priced.get(pricing.providerId) ?? { calls: 0, usd: 0 };
       priced.set(pricing.providerId, { calls: known.calls + 1, usd: known.usd + usd });
     },

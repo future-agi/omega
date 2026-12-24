@@ -1,7 +1,5 @@
 import { createHash, createPrivateKey, generateKeyPairSync, type KeyObject } from "node:crypto";
-import { execFile } from "node:child_process";
 import { chmod, mkdir, readFile, realpath, rename, writeFile } from "node:fs/promises";
-import { promisify } from "node:util";
 import path from "node:path";
 import {
   signOmegaSessionReceipt,
@@ -15,8 +13,8 @@ import {
 import { connectHomeDir } from "./connect/store.js";
 import { loadManagedSettings } from "./chat/managed-settings.js";
 import { ownField } from "./own-fields.js";
+import { execGit } from "./chat/git-exec.js";
 
-const execFileAsync = promisify(execFile);
 const RECEIPT_KEY_FILE = "session-receipt-signing.key";
 const DEFAULT_RECEIPT_FILE = ".omega/session-receipt.json";
 
@@ -161,8 +159,8 @@ async function changedFileSubjects(
 
 async function git(cwd: string, args: readonly string[], separator = "\0"): Promise<string[]> {
   try {
-    const result = await execFileAsync("git", args, { cwd, encoding: "utf8" });
-    return String(result.stdout).split(separator).filter(Boolean);
+    const output = await execGit(args, { cwd, timeoutMs: 60_000 });
+    return output.split(separator).filter(Boolean);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     throw new Error(`omega receipt could not inspect git: ${message}`);

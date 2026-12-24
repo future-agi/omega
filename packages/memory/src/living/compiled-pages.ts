@@ -170,7 +170,43 @@ export interface MemoryDoctorReport {
   readonly countsByKind: Readonly<Record<MemoryDoctorIssueKind, number>>;
 }
 
-const WIKILINK_REGEX = /\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|([^\]]+))?\]\]/gu;
+/** The last group is optional so that an unfinished link is passed over in one step: without `]]` it is no link. */
+const WIKILINK_REGEX = /\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|([^\]]+))?(\]\])?/gu;
+const FINISHED_WIKILINK_REGEX = /\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|([^\]]+))?\]\]/gu;
+
+/** `text` with a blank in place of every link; unfinished links stay. A long text goes from one `]` to the next, so no part is read once per opening. */
+function withoutWikilinks(text: string): string {
+  let open = text.indexOf("[[");
+  if (open === -1) return text;
+  if (text.length <= 1_000) return text.replace(FINISHED_WIKILINK_REGEX, " ");
+  let out = "";
+  let done = 0;
+  while (open !== -1) {
+    const close = text.indexOf("]", open + 2);
+    if (close === -1) break;
+    let next = close + 1;
+    // Without `]]` no opening before this `]` is a link; with it, the first one without an empty part is.
+    for (let at = open; text[close + 1] === "]" && at !== -1 && at + 2 < close; ) {
+      let i = at + 2;
+      while (i < close && text[i] !== "#" && text[i] !== "|") i += 1;
+      let empty = i === at + 2;
+      if (!empty && text[i] === "#") {
+        const from = ++i;
+        while (i < close && text[i] !== "|") i += 1;
+        empty = i === from;
+      }
+      if (!empty && i < close) empty = i + 1 === close;
+      if (!empty) {
+        out += `${text.slice(done, at)} `;
+        done = next = close + 2;
+        break;
+      }
+      at = text.indexOf("[[", i);
+    }
+    open = text.indexOf("[[", next);
+  }
+  return out + text.slice(done);
+}
 
 /** Extract all `[[target]]` or `[[target|alias]]` wikilink targets from text. */
 export function extractWikilinks(text: string): Array<{ readonly rawTarget: string; readonly slug: string; readonly display: string }> {
@@ -179,6 +215,7 @@ export function extractWikilinks(text: string): Array<{ readonly rawTarget: stri
   let match: RegExpExecArray | null;
   const rx = new RegExp(WIKILINK_REGEX.source, "gu");
   while ((match = rx.exec(text)) !== null) {
+    if (match[3] === undefined) continue;
     const rawTarget = (match[1] ?? "").trim();
     if (rawTarget.length === 0) continue;
     const slug = toPageSlug(rawTarget);
@@ -220,6 +257,14 @@ function ensureInsideDir(rootDir: string, targetPath: string): string {
   return resolvedTarget;
 }
 
+/** A list item without its outer blanks and one quote mark at each end. */
+function yamlListItem(item: string): string {
+  let text = item.trim();
+  if (text.startsWith('"') || text.startsWith("'")) text = text.slice(1).trimStart();
+  if (text.endsWith('"') || text.endsWith("'")) text = text.slice(0, -1).trimEnd();
+  return text;
+}
+
 function parseYamlList(raw: string): string[] {
   const trimmed = raw.trim();
   if (trimmed.length === 0) return [];
@@ -227,12 +272,12 @@ function parseYamlList(raw: string): string[] {
     return trimmed
       .slice(1, -1)
       .split(",")
-      .map((item) => item.replace(/^\s*["']?|["']?\s*$/gu, "").trim())
+      .map(yamlListItem)
       .filter((s) => s.length > 0);
   }
   return trimmed
     .split(/\n|,/u)
-    .map((item) => item.replace(/^\s*-\s*/u, "").replace(/^\s*["']?|["']?\s*$/gu, "").trim())
+    .map((item) => yamlListItem(item.replace(/^\s*-\s*/u, "")))
     .filter((s) => s.length > 0);
 }
 
@@ -248,7 +293,7 @@ export function parseGBrainMarkdown(markdown: string, filePath = "page.md"): Par
     let currentKey: string | undefined;
     for (const line of (fmMatch[1] ?? "").split("\n")) {
       if (!line.trim() || line.trimStart().startsWith("#")) continue;
-      const pair = /^([A-Za-z][A-Za-z0-9_-]{0,63}):\s*(.*)$/u.exec(line);
+      const pair = /^([A-Za-z][A-Za-z0-9_-]{0,63}):\s*(?!\s)(.*)$/u.exec(line); // `(?!\s)`: the blanks have one place to go, so a line that does not fit is given up at once.
       if (pair) {
         currentKey = pair[1]!.toLowerCase();
         fields[currentKey] = pair[2]!.replace(/^(["'])(.*)\1$/u, "$2").trim();
@@ -268,12 +313,13 @@ export function parseGBrainMarkdown(markdown: string, filePath = "page.md"): Par
 
   // Split sections by `## ` headings
   const sections = new Map<string, string>();
-  const sectionRegex = /^##\s+(.+?)\s*$/gmu;
+  // A heading ends at the last word of its line. A `##` with only blanks up to the end of the page is an empty heading.
+  const sectionRegex = /^##\s+(?:(?!\s)(.*\S)|[^\S\r\n\u2028\u2029])\s*$/gmu;
   const matches: Array<{ readonly heading: string; readonly start: number; readonly contentStart: number }> = [];
   let m: RegExpExecArray | null;
   while ((m = sectionRegex.exec(body)) !== null) {
     matches.push({
-      heading: m[1]!.toLowerCase().trim(),
+      heading: (m[1] ?? "").toLowerCase().trim(),
       start: m.index,
       contentStart: m.index + m[0].length
     });
@@ -308,7 +354,7 @@ export function parseGBrainMarkdown(markdown: string, filePath = "page.md"): Par
       if (!line.startsWith("-") && !line.startsWith("*")) continue;
       const stripped = line.replace(/^[-*]\s+/u, "").trim();
       if (stripped.length === 0) continue;
-      const dateMatch = /^(?:\*\*)?(\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:\d{2})?)?)(?:\*\*)?\s*[:—–-]\s*(.+)$/u.exec(stripped);
+      const dateMatch = /^(?:\*\*)?(\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:\d{2})?)?)(?:\*\*)?\s*[:—–-]\s*(?!\s)(.+)$/u.exec(stripped); // `(?!\s)`: the blanks have one place to go, so a line that does not fit is given up at once.
       if (dateMatch) {
         timelineEntries.push({ date: dateMatch[1]!, text: dateMatch[2]!.trim() });
       } else {
@@ -473,7 +519,7 @@ export async function compileEntityPages(
     // references are NOT mistakenly treated as defined pages of their own, and skip raw
     // tag entities so internal tags (`omega:*`, `type:*`) don't pollute entity pages.
     const source = memoryRecordGraphSource(rec);
-    const textWithoutWikilinks = source.text.replace(WIKILINK_REGEX, " ");
+    const textWithoutWikilinks = withoutWikilinks(source.text);
     const extracted = extractMemoryGraph(
       textWithoutWikilinks,
       source.tags !== undefined ? { tags: source.tags } : undefined

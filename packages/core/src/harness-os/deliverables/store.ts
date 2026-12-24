@@ -96,6 +96,10 @@ export interface DeliverableCreateRequest {
   readonly kind: DeliverableKind;
   /** The natural-language prompt the engine generates from. Optional ONLY when a pre-built `spec` is supplied. */
   readonly prompt?: string;
+  /**
+   * Hints of the engine. Every engine reads `source` (the person's own data in full: fill it whenever you have it, the
+   * engine sees nothing else of a conversation) and `example: true` (made-up values are allowed and marked).
+   */
   readonly options?: Record<string, unknown>;
   /** The chat/task this deliverable belongs to (recorded in meta; filters `list`). */
   readonly taskId?: string;

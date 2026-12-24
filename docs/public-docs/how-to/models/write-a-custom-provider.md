@@ -190,7 +190,7 @@ if (process.argv[1] === import.meta.filename) await main(process.argv[2], true);
 
 <details><summary>Source</summary>
 
-The request's tools: `packages/core/src/types.ts:337-343`, `packages/core/src/types.ts:373-375`. The replayed assistant message and the tool result: `packages/core/src/runtime.ts:7146-7148`, `packages/core/src/runtime.ts:9123-9131`. The adapter, its descriptor and its default `supports`: `packages/model-provider-adapter/src/index.ts:91-136`. A request with a modality the provider lacks is refused: `packages/core/src/runtime.ts:10567-10570`.
+The request's tools: `packages/core/src/types.ts:337-343`, `packages/core/src/types.ts:373-375`. The replayed assistant message and the tool result: `packages/core/src/runtime.ts:7116-7118`, `packages/core/src/runtime.ts:9120-9128`. The adapter, its descriptor and its default `supports`: `packages/model-provider-adapter/src/index.ts:91-136`. A request with a modality the provider lacks is refused: `packages/core/src/runtime.ts:10567-10570`.
 
 </details>
 
@@ -233,7 +233,7 @@ service request 3: turns system, user; functions none
 
 <details><summary>Source</summary>
 
-The smoke request and its one-time phrase: `packages/core/src/models.ts:6575-6624`, `packages/core/src/models.ts:9908-9938`. The gates, the verdict and `ready`: `packages/core/src/models.ts:6872-6898`. The live gate: `packages/core/src/models.ts:7516-7537`. `redactionSecrets` join the kit's forbidden strings: `packages/model-provider-adapter/src/index.ts:197`.
+The smoke request and its one-time phrase: `packages/core/src/models.ts:6575-6624`, `packages/core/src/models.ts:9937-9967`. The gates, the verdict and `ready`: `packages/core/src/models.ts:6872-6898`. The live gate: `packages/core/src/models.ts:7516-7537`. `redactionSecrets` join the kit's forbidden strings: `packages/model-provider-adapter/src/index.ts:197`.
 
 </details>
 
@@ -255,7 +255,7 @@ Add a `stream` function that yields text deltas, tool calls and a completed even
 
 <details><summary>Source</summary>
 
-The budget's refusal of a provider without the declarations: `packages/core/src/spend-budget.ts:884-900`. The kit's single call, with no tools and text only: `packages/core/src/models.ts:6593-6616`.
+The budget's refusal of a provider without the declarations: `packages/core/src/spend-budget.ts:886-902`. The kit's single call, with no tools and text only: `packages/core/src/models.ts:6593-6616`.
 
 </details>
 

@@ -211,4 +211,44 @@ describe("chat exploration budget", () => {
       expect(execute).toHaveBeenCalledTimes(6);
     },
   );
+
+  it.each(["file_search", "find_files"])(
+    "leaves a repeated %s to the runtime, which looks again: it is neither counted, refused nor given the reminder",
+    async (name) => {
+      const execute = vi.fn(() => ({ content: "same" }));
+      const annotations = { readOnly: true, repeatPolicy: "reuse-until-mutation" };
+      const [search, read, edit] = withChatExplorationBudget([
+        { name, annotations, execute } as unknown as ToolDefinition,
+        readTool(() => ({ content: "text" })),
+        { name: "edit_file", execute: () => ({ ok: true }) } as unknown as ToolDefinition,
+      ]) as [ToolDefinition, ToolDefinition, ToolDefinition];
+      const budget = createChatExplorationBudget("watch a.txt");
+      const context = contextWithBudget(budget);
+      for (let n = 0; n < 14; n++)
+        expect(await search.execute({ path: ".", callId: `c${n}` }, context)).toEqual({
+          content: "same",
+        });
+      expect(execute).toHaveBeenCalledTimes(14);
+      expect(budget.used).toBe(1);
+      for (let n = 0; n < budget.limit; n++) await read.execute({ path: `f${n}.txt` }, context);
+      expect(budget.used).toBe(budget.limit + 1);
+      expect(await search.execute({ path: "." }, context)).toEqual({ content: "same" });
+      expect(budget.used).toBe(budget.limit + 1);
+      // After another tool changed something the runtime gives the next one in full: it counts again.
+      await edit.execute({}, context);
+      await search.execute({ path: "." }, context);
+      expect(budget.used).toBe(budget.limit + 2);
+    },
+  );
+
+  it("does not cap tools when a host does not provide a task budget", async () => {
+    const execute = vi.fn(() => ({ content: "ok" }));
+    const tool = withChatExplorationBudget([readTool(execute)])[0]!;
+
+    await tool.execute({ path: "a.ts" }, {} as ToolExecutionContext);
+    await tool.execute({ path: "a.ts" }, {} as ToolExecutionContext);
+    await tool.execute({ path: "a.ts" }, {} as ToolExecutionContext);
+
+    expect(execute).toHaveBeenCalledTimes(3);
+  });
 });

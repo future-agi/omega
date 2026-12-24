@@ -30,11 +30,11 @@
       "packages/core/src/model-retry.ts:711-713": [{ "text": "function isRetryableStatus(status: number): boolean {", "sha": "1ee255c934e3" }],
       "packages/core/src/model-retry.ts:870-880": [{ "text": "function statusFrom(error: unknown): number | undefined {", "sha": "a41797506eed" }],
       "packages/core/src/runtime.ts:11943-11987": [{ "text": "function modelResponseRouteEvidence(response: ModelResponse): JsonObject {", "sha": "8c49735a9e80" }],
-      "packages/core/src/runtime.ts:6059-6069": [{ "text": "};", "sha": "55b1fc922571" }],
-      "packages/core/src/spend-budget.ts:1074-1078": [{ "text": "const mapPhysical = physicalProviderMap(provider);", "sha": "1ee384f04354" }],
-      "packages/core/src/spend-budget.ts:1271-1275": [{ "text": "} catch (error) {", "sha": "ae9c0cca516b" }],
-      "packages/core/src/spend-budget.ts:1337-1349": [{ "text": "/**", "sha": "c2f5e8dac7f6" }],
-      "packages/core/src/spend-budget.ts:937-949": [{ "text": "const normalized = outcome === \"completed\"", "sha": "546f1ed9c12b" }],
+      "packages/core/src/runtime.ts:6029-6039": [{ "text": "};", "sha": "55b1fc922571" }],
+      "packages/core/src/spend-budget.ts:1078-1082": [{ "text": "const mapPhysical = physicalProviderMap(provider);", "sha": "1ee384f04354" }],
+      "packages/core/src/spend-budget.ts:1275-1279": [{ "text": "} catch (error) {", "sha": "ae9c0cca516b" }],
+      "packages/core/src/spend-budget.ts:1341-1353": [{ "text": "/**", "sha": "c2f5e8dac7f6" }],
+      "packages/core/src/spend-budget.ts:939-951": [{ "text": "const normalized = outcome === \"completed\"", "sha": "546f1ed9c12b" }],
       "packages/core/src/testing/fake-openai-server.ts:69-166": [{ "text": "/**", "sha": "fce64d16adf4" }]
     }
   }

@@ -22,12 +22,14 @@ import path from "node:path";
 import type { AgentSpec, DurableRunRecord, DurableRunStore, JsonObject, JsonValue } from "@omega/core";
 import { nodeScanFs, type ScanFs } from "../import/scan-fs.js";
 import { ownField } from "../own-fields.js";
+import { sessionMayBeOfProject } from "./session-project.js";
 import { resolveCodexHome } from "../import/codex-reader.js";
 import { CHAT_AGENT_ID } from "./agent-runtime.js";
 import { CHAT_SESSION_USER_METADATA_KEY } from "./chat-user-id.js";
 import {
   CHAT_SESSION_METADATA_KEY,
   CHAT_SESSION_PROTOCOL,
+  CHAT_LAST_MESSAGE_AT_METADATA_KEY,
   CHAT_TRANSCRIPT_METADATA_KEY
 } from "./session-controls.js";
 
@@ -329,7 +331,7 @@ async function landForeignSession(
   const turns = session.messages.filter((message) => message.role === "user").length;
   const base = { foreignId: session.foreignId, ...(session.title !== undefined ? { title: session.title } : {}), sessionId, turns };
   const prior = existing.find((record) =>
-    record.metadata?.[CHAT_SESSION_METADATA_KEY] === sessionId && record.metadata?.projectId === options.projectId
+    record.metadata?.[CHAT_SESSION_METADATA_KEY] === sessionId && sessionMayBeOfProject(record, options.projectId)
   );
   const transcript = session.messages.map((message) => ({ role: message.role, content: message.content }));
   const importedFrom: JsonObject = {
@@ -357,6 +359,7 @@ async function landForeignSession(
       await options.store.update(prior.id, {
         metadata: {
           [CHAT_TRANSCRIPT_METADATA_KEY]: transcript as unknown as JsonValue,
+          [CHAT_LAST_MESSAGE_AT_METADATA_KEY]: new Date().toISOString(),
           [SESSION_IMPORTED_FROM_METADATA_KEY]: importedFrom
         }
       });

@@ -89,7 +89,7 @@ describe("the house model with no key", () => {
 
   it("answers with standard vendor API keys (Anthropic, OpenAI, Google/Gemini, OpenRouter, Future AGI) and OMEGA_SAMPLE_MODEL without Vertex credentials", async () => {
     const cases: ReadonlyArray<readonly [Record<string, string>, string]> = [
-      [{ ANTHROPIC_API_KEY: "test-anthropic-key" }, "anthropic:claude-sonnet-5-5"],
+      [{ ANTHROPIC_API_KEY: "test-anthropic-key" }, "anthropic:claude-sonnet-5-6"],
       [{ OPENAI_API_KEY: "test-openai-key" }, "openai:gpt-6-luna"],
       [{ GOOGLE_API_KEY: "test-google-key" }, "google:gemini-3.5-flash-lite"],
       [{ GEMINI_API_KEY: "test-gemini-key" }, "google:gemini-3.5-flash-lite"],

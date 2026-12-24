@@ -715,6 +715,17 @@ describe("setupRecapModelLine (FR-05)", () => {
       .toBe("Ollama (local) is running, not in use — /model ollama to use it.");
   });
 
+  it("a key the person said no to is named when they have no other, and never called ready", () => {
+    const refused = { ...openaiEnv, configured: false, via: "none" as const, keyRefused: true as const };
+    const ollama = { vendor: "ollama", label: "Ollama (local)", configured: true, via: "local" as const };
+    const line = "OpenAI key found (OPENAI_API_KEY), not in use — /model openai to use it.";
+    expect(setupRecapModelLine([refused], { keylessFallback: true }, {})).toBe(line);
+    expect(setupRecapModelLine([ollama, refused], { keylessFallback: true }, {})).toBe(line);
+    expect(setupRecapModelLine([refused, groqEnv], { keylessFallback: true }, {}))
+      .toBe("Groq key found (GROQ_API_KEY), not in use — /model groq to use it.");
+    expect(setupRecapModelLine([refused, ollama], { vendor: "ollama", keylessFallback: false }, {})).toBe("Ollama (local) is ready.");
+  });
+
   it("a bound model is ready, and nothing configured asks for a login", () => {
     expect(setupRecapModelLine([groqEnv, openaiEnv], { vendor: "openai", keylessFallback: false })).toBe("OpenAI is ready.");
     expect(setupRecapModelLine([togetherNone], { keylessFallback: true }))

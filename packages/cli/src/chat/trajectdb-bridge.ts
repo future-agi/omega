@@ -19,10 +19,10 @@ import path from "node:path";
 import {
   deriveTrajectTraceId,
   TrajectClient,
-  type TrajectHybridSearchHit
+  type TrajectHybridSearchHit, writeFileAtomicSync
 } from "@omega/core";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
-import { ownField } from "../own-fields.js"; import { noteFirstStartBefore } from "../first-start.js";
+import { ownField } from "../own-fields.js"; import { sessionProjectKey } from "./session-project.js"; import { noteFirstStartBefore } from "../first-start.js";
 import {
   persistUserChatTrajectDbConfig,
   type ChatTrajectDbConfig
@@ -150,6 +150,8 @@ export interface CreateTrajectDbBridgeOptions {
   readonly env?: NodeJS.ProcessEnv;
   readonly config?: ChatTrajectDbConfig;
   readonly storePath?: string;
+  /** The chat's project. A local row names it by its hash, so that a delete knows whose row it is; a server does not get it. */
+  readonly projectId?: string;
   /** Optional `--user` identity to isolate trajectories per user in multi-user bots/sessions. */
   readonly userId?: string;
   readonly url?: string;
@@ -345,7 +347,7 @@ export function readLocalTrajectories(storePath: string): ChatTrajectoryRecord[]
   }
 }
 
-/** The first start is written down before the first line: a home that holds a line and no first start is an earlier release's (first-start.ts). */ function appendLocalTrajectory(storePath: string, record: ChatTrajectoryRecord, env: NodeJS.ProcessEnv): void {
+/** The first start is written down before the first line: a home that holds a line and no first start is an earlier release's (first-start.ts). */ function appendLocalTrajectory(storePath: string, record: ChatTrajectoryRecord & { readonly projectKey?: string }, env: NodeJS.ProcessEnv): void {
   mkdirSync(path.dirname(storePath), { recursive: true, mode: 0o700 }); noteFirstStartBefore(storePath, env);
   appendFileSync(storePath, `${JSON.stringify(record)}\n`, { encoding: "utf8", mode: 0o600 });
 }
@@ -355,7 +357,7 @@ export function tokenizeTrajectoryText(text: string): string[] {
   return text
     .toLowerCase()
     .split(/[^a-z0-9_./-]+/u)
-    .map((t) => t.replace(/^[./-]+|[./-]+$/gu, ""))
+    .map((t) => t.replace(/^[./-]+|(?<![./-])[./-]+$/gu, ""))
     .filter((t) => t.length >= 2 && !STOPWORDS.has(t));
 }
 
@@ -849,7 +851,8 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
       });
       lastRecordedId = record.id;
       try {
-        appendLocalTrajectory(storePath, record, env);
+        const projectId = ownField(options, "projectId");
+        appendLocalTrajectory(storePath, projectId === undefined ? record : { ...record, projectKey: sessionProjectKey(projectId) }, env);
         cachedStatKey = undefined;
       } catch {
         // Local persistence is best-effort and must never break a chat turn.
@@ -877,6 +880,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
           connected = true;
           lastProbeError = undefined;
           remoteRetryAt = undefined;
+          noteTrajectoryServer(storePath, sendUrl);
         } catch (err) {
           // Keep the local JSONL store authoritative without disrupting chat, but count the loss.
           connected = false;
@@ -1320,4 +1324,40 @@ export function trajectoryWorkspace(workspaceRoot: string): string {
 /** A session id as a row names it. An id that looks like a key or is very long is masked or cut there, and other such ids may share that name. */
 export function trajectorySessionId(sessionId: string): string {
   return sanitizeText(sessionId, 120);
+}
+
+// ---- the servers that got copies: `omega memory erase` names them, because it cannot erase there ----
+/** Beside the trajectory files: the addresses of the TrajectDB servers their rows were sent to, with no key and no text of a turn. */
+const TRAJECTORY_SERVERS_FILE = "trajectory-servers.json";
+
+/** The scheme, host and port of a server's address. A path or a query can hold a key, so they are left out. */
+export function trajectoryServerAddress(url: string | undefined): string | undefined {
+  const normalized = normalizeHttpUrl(url);
+  return normalized === undefined ? undefined : new URL(normalized).origin;
+}
+
+/** The servers noted in `directory`. The file may be in a project folder, so only addresses are taken from it. */
+export function notedTrajectoryServers(directory: string): string[] {
+  try {
+    const noted: unknown = JSON.parse(readFileSync(path.join(directory, TRAJECTORY_SERVERS_FILE), "utf8"));
+    const servers = noted !== null && typeof noted === "object" ? ownField(noted as { servers?: unknown }, "servers") : undefined;
+    return Array.isArray(servers)
+      ? [...new Set(servers.flatMap((server) => typeof server === "string" ? trajectoryServerAddress(server) ?? [] : []))]
+      : [];
+  } catch {
+    return []; // none noted
+  }
+}
+
+/** Remember that rows of `storePath` were sent to `url`. Like the local rows, it must never break a chat turn. */
+function noteTrajectoryServer(storePath: string, url: string): void {
+  const directory = path.dirname(storePath), address = trajectoryServerAddress(url);
+  try {
+    const noted = notedTrajectoryServers(directory);
+    if (address === undefined || noted.includes(address)) return;
+    mkdirSync(directory, { recursive: true, mode: 0o700 });
+    writeFileAtomicSync(path.join(directory, TRAJECTORY_SERVERS_FILE), `${JSON.stringify({ servers: [...noted, address] })}\n`);
+  } catch {
+    // The erase still names a server that is set in the environment or the config.
+  }
 }

@@ -173,7 +173,9 @@ describe("omega chat sends the project's memory blocks each turn", () => {
 // (the list of tools lost it, "7 more" became "8 more") and the instruction on protected paths names `.env` alone again. With both put back the
 // requests hash to d4d1f457; no memory block.
 // Re-recorded (was a7d07299) once six lines on tools in the system prompt got shorter. Nothing else in the requests changed; no memory block.
-const BASE_NO_BLOCK_REQUEST_SHA256 = "af598ed8eeac61e4ba42e443ef99bb190e44d3d2996ecafc4c241bce778f0c49";
+// Re-recorded (was af598ed8) once `workspace_snapshot` is offered only to a call with a prompt argument ("8 more" became "7 more").
+// With that count put back the requests hash to af598ed8; no memory block.
+const BASE_NO_BLOCK_REQUEST_SHA256 = "c44e4c55c5ee8f3291a80723167b41fdec13a94afa4cce77704e9535441275a7";
 
 // L4k brief, LEAD DECISION: "memory blocks are a chat feature; code-worker does NOT read `--no-memory-blocks`.
 // ... keep it chat-only, so omega chat still reads it ... Do not add it to code-worker-declared-flags.ts." omega chat's

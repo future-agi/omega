@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
-import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { ensurePrivateOmegaDir } from "../omega-dir.js";
-import { withoutKeys } from "./form-command.js";
+import { draftWithoutKeys } from "./form-command.js";
 import type { ComposerDraft } from "./composer-draft.js";
 import type { CollapsedPaste } from "./paste-collapse.js";
 
@@ -41,7 +41,9 @@ export function tuiComposerDraftFilePath(
 function createKeyFilter(): (texts: readonly string[]) => readonly string[] {
   let last = new Map<string, string>();
   return (texts) => {
-    const next = new Map(texts.map((text) => [text, last.get(text) ?? withoutKeys(text)] as const));
+    const next = new Map(
+      texts.map((text) => [text, last.get(text) ?? draftWithoutKeys(text)] as const),
+    );
     last = next;
     return texts.map((text) => next.get(text) ?? "");
   };
@@ -130,7 +132,8 @@ export function fileComposerDraftStore(
     },
     clear: (sessionId) => {
       try {
-        rmSync(fileFor(sessionId), { force: true });
+        const file = fileFor(sessionId);
+        if (existsSync(file)) rmSync(file, { force: true });
       } catch {
         /* fail-soft */
       }

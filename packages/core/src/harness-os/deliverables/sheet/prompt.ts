@@ -6,6 +6,8 @@
  * are computed, not guessed. The schema + a worked example are in the system prompt; the brief is the user turn.
  */
 
+import { EXAMPLE_RULE, FACTS_RULE, factsTurn } from "../facts.js";
+import { MAX_COLUMNS, MAX_ROWS, MAX_SHEETS } from "./normalize.js";
 import type { SheetGenerationInput } from "./types.js";
 
 /** The strict-JSON contract + formula rules + a worked financial-model example. */
@@ -19,10 +21,10 @@ no markdown, no code fence. Output a single JSON object matching this shape:
   "sheets": [
     {
       "name": string,                     // tab name
-      "columns": [                        // 2..20 columns
+      "columns": [                        // up to ${MAX_COLUMNS} columns
         { "header": string, "type": "text"|"number"|"currency"|"percent"|"date"|"formula", "decimals"?: number, "unit"?: string }
       ],
-      "rows": [ [cell, cell, ...], ... ], // 6..60 data rows; each row has one cell per column, in order
+      "rows": [ [cell, cell, ...], ... ], // every given row, up to ${MAX_ROWS}; one cell per column, in order
       "note": string                      // optional assumptions/caption
     }
   ]
@@ -49,14 +51,16 @@ FORMULAS (this is what makes it a real spreadsheet — USE THEM for every total/
   (e.g. cumulative = previous cell + this month); never hardcode a number you could compute.
 
 RULES:
-- Populate REAL, plausible, internally-consistent numbers for the input's domain — never leave rows empty or
-  fill with placeholders like "TBD". Numeric columns hold numbers (or formulas), not strings.
+- A numeric column holds numbers or formulas, not strings; a number that was not given is null.
 - Every formula must reference only cells that exist in ITS OWN sheet and use only the allowed functions, so it
   computes to a number (no #ERR!, #NAME?, #REF!, #VALUE!, #DIV/0!).
-- Prefer ONE well-built sheet unless the brief clearly needs more tabs (cap 8).
+- Prefer ONE well-built sheet unless the brief clearly needs more tabs (cap ${MAX_SHEETS}).
 - Return ONLY the JSON object.
 
-WORKED EXAMPLE (shape only — build for the ACTUAL brief):
+${FACTS_RULE}
+${EXAMPLE_RULE}
+
+WORKED EXAMPLE (shape only: never copy its names or values):
 {
   "title": "SaaS 12-Month Model",
   "subtitle": "MRR growth, costs, and runway",
@@ -87,10 +91,12 @@ export function sheetUserPrompt(input: SheetGenerationInput): string {
   if (input.sheetType !== undefined && input.sheetType.trim().length > 0) {
     parts.push(`Preferred kind: ${input.sheetType.trim()}.`);
   }
-  if (typeof input.rows === "number" && Number.isFinite(input.rows)) {
-    const target = Math.max(4, Math.min(60, Math.floor(input.rows)));
-    parts.push(`Aim for about ${target} data rows.`);
+  // The rows of a source text are the rows of the sheet, so a wished number counts only without one.
+  if (typeof input.rows === "number" && Number.isFinite(input.rows) && input.source === undefined) {
+    const target = Math.max(1, Math.min(MAX_ROWS, Math.floor(input.rows)));
+    parts.push(`Aim for about ${target} data rows${input.example === true ? "" : ", but never make up a row to reach that number"}.`);
   }
-  parts.push("Return only the JSON workbook object with real numbers and live = formulas for every total.");
+  parts.push(...factsTurn(input));
+  parts.push("Return only the JSON workbook object, with a live = formula for every total.");
   return parts.join("\n");
 }

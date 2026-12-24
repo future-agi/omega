@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { chatSendCommand } from "./operator-send.js";
 import { registerLiveSession } from "./live-sessions.js";
+import { storableSessionName } from "./session-name.js";
 import { createOperatorChannel } from "./tui/operator-channel.js";
 
 const roots: string[] = [];
@@ -32,6 +33,42 @@ function capture() {
 }
 
 describe("omega chat send", () => {
+  it("finds the running chat whose name is saved as a hash", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-chat-send-"));
+    roots.push(root);
+    const env = { HOME: root, OMEGA_HOME: path.join(root, ".omega") };
+    const name = ["sk", "proj-Ab3dEf6hIj9kLm2nOp5qRs8t"].join("-");
+    const submitted: string[] = [];
+    const channel = createOperatorChannel({
+      env,
+      sessionId: () => storableSessionName(name),
+      submit: (text) => {
+        submitted.push(text);
+        return { accepted: true, turnId: "turn-1" };
+      },
+    });
+    const live = registerLiveSession({
+      sessionId: storableSessionName(name),
+      workspace: root,
+      surface: "fullscreen",
+      env,
+      pid: process.pid,
+      controlSocket: channel.socketPath,
+    });
+    try {
+      await vi.waitFor(() => expect(existsSync(channel.socketPath)).toBe(true));
+      const io = capture();
+      await expect(
+        chatSendCommand(["--session", name, "hello", "--json"], { ...io, env }),
+      ).resolves.toBe(0);
+      expect(submitted).toEqual(["hello"]);
+      expect(io.out() + io.err()).not.toContain(name);
+    } finally {
+      live.close();
+      channel.close();
+    }
+  });
+
   it("submits to the matching live TUI and returns an admission receipt", async () => {
     const root = mkdtempSync(path.join(os.tmpdir(), "omega-chat-send-"));
     roots.push(root);

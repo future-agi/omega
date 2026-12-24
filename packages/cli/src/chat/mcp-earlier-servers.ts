@@ -12,6 +12,7 @@ import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
 import { changeHomeRecord, readHomeRecord } from "../home-record.js";
 import { readJsonFileSync } from "../json-file.js";
+import { mcpServersHost } from "../mcp-written-servers.js";
 import { pickChatConfig, userChatConfigPath } from "./config.js";
 const PROTOCOL = "omega-mcp-servers/v1";
 interface McpServerRecord {
@@ -38,7 +39,10 @@ function configuredServerNames(env: NodeJS.ProcessEnv): readonly string[] | unde
   const file = userChatConfigPath(env);
   if (!existsSync(file)) return [];
   try {
-    const servers = pickChatConfig(readJsonFileSync(file) as Record<string, unknown>).mcpServers;
+    const settings = readJsonFileSync(file) as Record<string, unknown>;
+    // Earlier versions started no server from a map, only those of the list.
+    if (!Array.isArray(mcpServersHost(settings).mcpServers)) return [];
+    const servers = pickChatConfig(settings).mcpServers;
     return (servers ?? []).map((server) => nameKey(server.name));
   } catch {
     return undefined;

@@ -49,12 +49,11 @@ export function createOperatorChannel(options: {
   const env = options.env ?? process.env;
   const pid = options.pid ?? process.pid;
   const socketPath = operatorSocketPath(env, pid);
-  const dir = path.dirname(socketPath);
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
   try {
+    mkdirSync(path.dirname(socketPath), { recursive: true, mode: 0o700 });
     rmSync(socketPath, { force: true });
   } catch {
-    /* a stale endpoint is safe to replace */
+    // A home that cannot be written has no channel: `listen` fails below, and the chat goes on without it.
   }
 
   let closed = false;

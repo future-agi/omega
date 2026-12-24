@@ -1,11 +1,14 @@
 // The v2 session index is derived data under `<workspace>/.omega/`, which a repository can ship. A record file name it
 // gives is read only as a plain name inside `records/`: one that leads elsewhere is never opened, renamed or quarantined.
+import { execFileSync } from "node:child_process";
 import {
   chmod,
+  lstat,
   mkdir,
   mkdtemp,
   readFile,
   readdir,
+  rename,
   rm,
   stat,
   symlink,
@@ -15,6 +18,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AgentSpec } from "@omega/core";
+import { chatCommand } from "../chat-command.js";
+import { eraseChatSessions } from "../chat-session-erasure.js";
 import {
   CHAT_SESSION_INDEX_PROTOCOL,
   ChatSessionStoreV2,
@@ -37,6 +42,18 @@ beforeEach(async () => {
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
+
+/** Save one chat with that session id through `store`. */
+function createChat(
+  chatSessionId: string,
+  store = new ChatSessionStoreV2(legacyPath, { notify: () => undefined }),
+) {
+  return store.create({
+    agent,
+    input: { input: "", sessionId: chatSessionId },
+    metadata: { chatSessionId },
+  });
+}
 
 async function tamperIndex(entries: readonly Record<string, string>[]): Promise<void> {
   const at = new Date().toISOString();
@@ -80,8 +97,11 @@ describe("chat session store v2 index file names", () => {
 
 describe("chat session store v2 folders that are symbolic links", () => {
   it.each([["records"], ["store"]])(
-    "refuses a store whose %s folder links elsewhere, and reads, renames and chmods nothing there",
+    "refuses a store whose %s folder is a link that came with the repository, and reads, renames and chmods nothing there",
     async (which) => {
+      const git = (...args: string[]) =>
+        execFileSync("git", ["-c", "user.name=a", "-c", "user.email=a@b", ...args], { cwd: dir });
+      git("init", "-q");
       await new ChatSessionStoreV2(legacyPath, { notify: () => undefined }).list();
       const root = chatSessionStoreV2Root(legacyPath);
       const outside = path.join(dir, "outside");
@@ -92,6 +112,7 @@ describe("chat session store v2 folders that are symbolic links", () => {
       const linked = which === "records" ? path.join(root, "records") : root;
       await rm(linked, { recursive: true, force: true });
       await symlink(outside, linked);
+      git("add", "-f", linked);
       const refusals = await Promise.all(
         [
           new ChatSessionStoreV2(legacyPath, { notify: () => undefined }).list(),
@@ -107,6 +128,7 @@ describe("chat session store v2 folders that are symbolic links", () => {
       );
       for (const message of refusals) {
         expect(message).toMatch(/symbolic link/);
+        expect(message).toContain("`omega permissions trust-directory trusted`");
         // An error message reaches crash reports: it names the folder in `.omega`, never a local path.
         expect(message).not.toContain(dir);
       }
@@ -115,6 +137,70 @@ describe("chat session store v2 folders that are symbolic links", () => {
         '{"theme":"dark"}\n',
       );
       expect((await stat(victims)).mode & 0o777).toBe(0o755);
+    },
+  );
+
+  it.each([["records"], ["store"]])(
+    "a script that may not save through the link of its %s folder reads both ways out",
+    async (which) => {
+      const git = (...args: string[]) => execFileSync("git", args, { cwd: dir });
+      git("init", "-q");
+      await createChat("sess-old");
+      const root = chatSessionStoreV2Root(legacyPath);
+      const linked = which === "records" ? path.join(root, "records") : root;
+      const moved = path.join(dir, "elsewhere");
+      await rename(linked, moved);
+      await symlink(moved, linked);
+      git("add", "-f", linked);
+      let printed = "";
+      const write = (text: string) => ((printed += text), true);
+      const exitCode = await chatCommand(["--workspace", dir, "--backend", "echo", "-p", "hello"], {
+        env: { HOME: dir, OMEGA_HOME: path.join(dir, "home") },
+        stdin: (async function* () {})(),
+        stdout: { write },
+        stderr: { write },
+        isTty: false,
+      });
+      expect(exitCode).toBe(0);
+      expect(printed).toContain("Echo: hello");
+      expect(printed).toContain(
+        `${path.relative(path.dirname(root), linked)} is a symbolic link. Remove it, or run \`omega permissions trust-directory trusted\`.`,
+      );
+    },
+  );
+
+  it.each([["records"], ["store"], [".omega"]])(
+    "opens, lists, saves in and erases from a store whose %s folder is the person's own link, in a repository too",
+    async (which) => {
+      execFileSync("git", ["init", "-q"], { cwd: dir });
+      const kept = await createChat("sess-kept");
+      const root = chatSessionStoreV2Root(legacyPath);
+      const linked =
+        which === "records"
+          ? path.join(root, which)
+          : which === "store"
+            ? root
+            : path.dirname(root);
+      const moved = path.join(dir, "other-drive");
+      await rename(linked, moved);
+      await symlink(moved, linked);
+
+      const reopened = new ChatSessionStoreV2(legacyPath, { notify: () => undefined });
+      expect((await reopened.findBySessionId("sess-kept"))?.id).toBe(kept.id);
+      const added = await createChat("sess-new", reopened);
+      expect(new Set((await reopened.list()).map((row) => row.id))).toEqual(
+        new Set([kept.id, added.id]),
+      );
+      expect((await lstat(linked)).isSymbolicLink()).toBe(true);
+      await mkdir(path.join(dir, "receipts"));
+      const receipts = await eraseChatSessions(legacyPath, [kept], path.join(dir, "receipts"), {
+        reason: "asked",
+        requestedBy: "the person",
+      });
+      expect(receipts).toHaveLength(1);
+      const names = (await readdir(moved, { recursive: true })).map(String);
+      expect(names.filter((name) => name.includes(kept.id))).toEqual([]);
+      expect(names.some((name) => name.endsWith(`${added.id}.json`))).toBe(true);
     },
   );
 });

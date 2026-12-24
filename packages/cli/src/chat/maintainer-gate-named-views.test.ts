@@ -491,7 +491,7 @@ const MEMORY_ORGAN_PURPOSE: RewordedView = {
  * as pinned.
  */
 const PALETTE_INVENTORY_OME74: RewordedView = {
-  now: ['"visible":50}'],
+  now: ['"visible":50}', '"/rules","/guidance"'], // `/guidance` is another name of `/rules`
   gone: ['"inventory":{"total":150,', '"inventory":{"total":152,', '"inventory":{"total":153,']
 };
 
@@ -902,9 +902,9 @@ const PINNED_GUIDE_JSON = "97ac0662feef373acec68f44b4a20f032e3613acc76e052d5faa2
  * names were re-pinned after their wording changed.
  */
 const PINNED_JSON_RECORDS: Readonly<Record<string, string>> = {
-  "fresh /help release --json": "c0a2a08c9928f5588f89438d72fbe4ef72ba95f9a43fee11f3e14b8a05c6445a 18242",
-  "fresh /help --release --json": "c0a2a08c9928f5588f89438d72fbe4ef72ba95f9a43fee11f3e14b8a05c6445a 18242",
-  "fresh /help runbook --json": "c0a2a08c9928f5588f89438d72fbe4ef72ba95f9a43fee11f3e14b8a05c6445a 18242",
+  "fresh /help release --json": "05def9d435f0e58613b39e4e110aab9d998cd9cec5a727d5157c236078300238 18254",
+  "fresh /help --release --json": "05def9d435f0e58613b39e4e110aab9d998cd9cec5a727d5157c236078300238 18254",
+  "fresh /help runbook --json": "05def9d435f0e58613b39e4e110aab9d998cd9cec5a727d5157c236078300238 18254",
   "fresh /now --debug --json": "088042238e3b76fb3f0b1a4f7ef666cbd4378f3bcc0b0a81c9cfb06f073cb1ad 33099",
   "ready /now --debug --json": "606a8bf8cd5c656d7ea2aa8b6cd8a54827e01af6303d0f3c5faa2f98e31c92bb 33118",
   "fresh /today --debug --json": "7e645906c4ab7af8b3c40fcf4d1e7bd8ae5499fed24206af4dcb4d9b8f4c3436 33103",

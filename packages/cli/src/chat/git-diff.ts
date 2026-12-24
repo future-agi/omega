@@ -91,7 +91,7 @@ export type GitRunner = (args: readonly string[], cwd: string) => string | Promi
  * thread that renders the TUI, and `execFileSync` froze it (no spinner, dropped keys) for every git
  * call — up to five `rev-parse` probes for a bare `--base`, and more to classify a failure.
  */
-const defaultGitRunner: GitRunner = (args, cwd) =>
+export const defaultGitRunner: GitRunner = (args, cwd) =>
   execGit(args, {
     cwd,
     timeoutMs: 5_000,
@@ -112,7 +112,7 @@ function untrackedDiffArgs(path: string): readonly string[] {
   return ["diff", "--no-index", "--no-ext-diff", "--", "/dev/null", path];
 }
 
-const UNTRACKED_FILES: readonly string[] = ["ls-files", "--others", "--exclude-standard", "-z"];
+export const UNTRACKED_FILES: readonly string[] = ["ls-files", "--others", "--exclude-standard", "-z"];
 
 /** New files git does not track are read one by one, so a diff takes at most this many, and this much of them. */
 const NEW_FILES_MAX = 200;

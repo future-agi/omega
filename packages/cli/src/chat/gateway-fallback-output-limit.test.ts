@@ -37,6 +37,8 @@ interface SentRequest {
   readonly model?: string;
   readonly max_tokens?: number;
   readonly stream?: boolean;
+  readonly tools?: readonly unknown[];
+  readonly reasoning_effort?: string;
 }
 
 async function chat(
@@ -133,12 +135,12 @@ describe("the output limit of the gateway's fallback model before this one", () 
   });
 
   it.each([
-    ["one prompt", ["say hi"], {}],
-    ["one prompt with --json", ["--json", "say hi"], {}],
-    ["a piped session", ["--no-tui"], { piped: "say hi\n" }],
+    ["one prompt", ["--model", PREVIOUS, "say hi"], {}],
+    ["one prompt with --json", ["--json", "--model", PREVIOUS, "say hi"], {}],
+    ["a piped session", ["--no-tui", "--model", PREVIOUS], { piped: "say hi\n" }],
     [
       "a gateway key instead of a sign-in",
-      ["--backend", "gateway", "say hi"],
+      ["--backend", "gateway", "--model", PREVIOUS, "say hi"],
       {
         signedIn: false,
         env: { AGENTCC_API_KEY: GATEWAY_KEY, AGENTCC_BASE_URL: "http://127.0.0.1:1/v1" },
@@ -163,8 +165,12 @@ describe("the output limit of the gateway's fallback model before this one", () 
   );
 
   it.each([
-    ["--max-output-tokens", ["--max-output-tokens", "20000", "say hi"], {}],
-    ["OMEGA_MAX_OUTPUT_TOKENS", ["say hi"], { OMEGA_MAX_OUTPUT_TOKENS: "20000" }],
+    ["--max-output-tokens", ["--model", PREVIOUS, "--max-output-tokens", "20000", "say hi"], {}],
+    [
+      "OMEGA_MAX_OUTPUT_TOKENS",
+      ["--model", PREVIOUS, "say hi"],
+      { OMEGA_MAX_OUTPUT_TOKENS: "20000" },
+    ],
   ] as const)(
     "does not change a limit set with %s: the refusal is shown",
     async (_name, args, env) => {
@@ -180,5 +186,24 @@ describe("the output limit of the gateway's fallback model before this one", () 
     const { sent } = await chat(["--model", "deepseek/deepseek-v4.1-flash", "say hi"]);
     expect(sent[0]?.model).toBe("deepseek/deepseek-v4.1-flash");
     expect(sent[0]?.max_tokens).toBeGreaterThan(MODEL_WRITES_AT_MOST);
+  }, 60_000);
+});
+
+describe("GPT-6 Luna on Chat Completions, where OpenAI takes its tools only with reasoning off", () => {
+  const CHAT_MODE = { OMEGA_OPENAI_API_MODE: "chat" };
+
+  it("is asked with reasoning off when OMEGA_OPENAI_API_MODE=chat sends the chat there", async () => {
+    const { sent } = await chat(["--model", GATEWAY_FALLBACK_MODEL, "say hi"], { env: CHAT_MODE });
+    const withTools = sent.filter((request) => (request.tools?.length ?? 0) > 0);
+    expect(withTools.length).toBeGreaterThan(0);
+    for (const request of withTools) expect(request.reasoning_effort).toBe("none");
+  }, 60_000);
+
+  it("leaves other models as they were", async () => {
+    const { sent } = await chat(["--model", "deepseek/deepseek-v4.1-flash", "say hi"], {
+      env: CHAT_MODE,
+    });
+    expect(sent.length).toBeGreaterThan(0);
+    for (const request of sent) expect(request.reasoning_effort).toBeUndefined();
   }, 60_000);
 });

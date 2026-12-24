@@ -236,5 +236,10 @@ describe("viz format helpers", () => {
     expect(toNumber("$1.2M")).toBe(1200000);
     expect(toNumber("3,400")).toBe(3400);
     expect(toNumber("nope")).toBeUndefined();
+    expect(["1,234,567.5", "$12,345", "-1,200", "1.5k", "12%"].map(toNumber)).toEqual([1234567.5, 12345, -1200, 1500, 12]);
+  });
+
+  it("parses a decimal comma without changing the amount", () => {
+    expect(["1.200,50", "EUR 1.234.567,8", "12,5 %", "7 081,25 €", "-0,75", "1,5M"].map(toNumber)).toEqual([1200.5, 1234567.8, 12.5, 7081.25, -0.75, 1500000]);
   });
 });

@@ -1885,11 +1885,25 @@ function scanOperationLog(
   const state = operationScanState(store);
   const full = [...targets].some((id) => !state.coverage.has(id));
   const audit = heldTombstoneAuditEntryIds(store);
-  let changed = false; const places = new Map<string, ErasureIdentity | undefined>();
+  let changed = false; const places = new Map<string, ErasureIdentity | undefined>(), gate: { gateHeld?: true } = {};
+  let held: Map<string, TombstoneEntry> | undefined; const parked = (): Map<string, TombstoneEntry> => held ??= tolerantEntries(store); // one read of the parked entries: nothing here changes them
+  // `erasureOwnEntryWritable` reads the id's own entries and the restores, in their order, and no other entry of the log. A redaction replaces an
+  // entry in its place, so the positions hold for the whole scan, and a large set is not checked by a walk of the whole log for each of its entries.
+  const own = new Map<string, number[]>(), restores: number[] = [];
+  for (let index = 0; index < operations.length; index += 1) {
+    const entry: unknown = operations[index]; if (entry === null || typeof entry !== "object") continue;
+    const id: unknown = ownField(entry, "memoryId");
+    if (ownField(entry, "kind") === "snapshot.restore") restores.push(index);
+    else if (typeof id === "string" && targets.has(id)) { const at = own.get(id); if (at === undefined) own.set(id, [index]); else at.push(index); }
+  }
+  const entriesOf = (id: string): OperationLike[] => {
+    const at = own.get(id) ?? [];
+    return (restores.length === 0 ? at : [...at, ...restores].sort((a, b) => a - b)).map((index) => operations[index]!);
+  };
   for (let index = 0; index < operations.length; index += 1) {
     if (!full && state.clean.has(operations[index]!)) continue;
     for (const id of memoryOperationMentionedIds(operations[index] as unknown as Parameters<typeof memoryOperationMentionedIds>[0], targets)) {
-      if (operations[index]?.memoryId === id && ((places.has(id) ? places.get(id) : places.set(id, erasureIdentityOf(tolerantEntries(store).get(id)?.record) ?? erasedRecordPlace(store, id) ?? erasureOwnDeletePlace(store, id, operations, () => [...store.records.values(), ...[...tolerantEntries(store).values()].map((held) => held.record)], undefined)).get(id)) === undefined || !erasureOwnEntryWritable(operations[index]!, id, operations, !store.records.has(id), places.get(id), true, undefined, tolerantEntries(store).has(id) ? audit : undefined, erasureCloseAudit(store, places.get(id), operations, () => [...store.records.values(), ...[...tolerantEntries(store).values()].map((held) => held.record)]) === undefined ? undefined : audit))) continue; const prior = operations[index]; // v3.7 (item 7, b2wn1-file-tombstone-owner): the parked or erased record's place vetoes another owner's snapshot; v3.8 (V3): an id with no place (one an import or a restore carried onto the erased list) writes none of its own entries
+      if (operations[index]?.memoryId === id && ((places.has(id) ? places.get(id) : places.set(id, erasureIdentityOf(parked().get(id)?.record) ?? erasedRecordPlace(store, id) ?? erasureOwnDeletePlace(store, id, operations, () => [...store.records.values(), ...[...parked().values()].map((held) => held.record)], undefined)).get(id)) === undefined || !erasureOwnEntryWritable(operations[index]!, id, entriesOf(id), !store.records.has(id), places.get(id), true, undefined, parked().has(id) ? audit : undefined, erasureCloseAudit(store, places.get(id), operations, () => [...store.records.values(), ...[...parked().values()].map((held) => held.record)], undefined, gate) === undefined ? undefined : audit))) continue; const prior = operations[index]; // v3.7 (item 7, b2wn1-file-tombstone-owner): the parked or erased record's place vetoes another owner's snapshot; v3.8 (V3): an id with no place (one an import or a restore carried onto the erased list) writes none of its own entries
       const count = redactAt(operations, index, id, audit, digester);
       if (count > 0 || operations[index] !== prior) changed = true; // a swap of plain digests for keyed ones replaces the entry and counts none
       if (count > 0) { redacted?.add(id); const sink = scrubCountSinks.get(store); if (sink !== undefined) sink.set(id, (sink.get(id) ?? 0) + count); }
@@ -2767,4 +2781,14 @@ function memoryDeleteOptionsAtCall(options: MemoryDeleteOptions | undefined, fil
   for (const key of fileStore ? ["redactContent", "signal", "lockTimeoutMs"] : ["redactContent"]) hold(copy, key, () => { copy[key] = (options as Held)[key]; });
   if (erasureCallViaTenantView(options)) copy[ERASURE_TENANT_REDACTION_GUARD] = true;
   return Object.freeze(copy) as MemoryDeleteOptions;
+}
+
+/** @internal For a receipt call whose record goes with others in one write: pins the document as the call's own delete would. */
+export async function pinMemoryErasureDocument(store: object, id: string): Promise<void> {
+  if (typeof (store as { filePath?: unknown }).filePath === "string") await pinDocument(store as StoreInternals, id);
+}
+
+/** @internal Counts `redacted` log entries for the receipt of `id`, on top of what the write's own redaction counts. */
+export function countErasureRedactions(store: object, id: string, redacted: number): void {
+  carryRedactions(store, id, redacted);
 }

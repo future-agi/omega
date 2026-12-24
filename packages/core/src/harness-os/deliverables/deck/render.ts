@@ -9,6 +9,7 @@
  * All slide text is HTML-escaped: a DeckSpec often originates from a model, so it is untrusted content.
  */
 
+import { notesHtml } from "../facts.js";
 import { DECK_STYLESHEET, deckScript, themeVariables } from "./render-chrome.js";
 import { resolveDeckTheme } from "./themes.js";
 import type { DeckSection, DeckSlide, DeckSpec } from "./types.js";
@@ -73,7 +74,8 @@ function slideInner(slide: DeckSlide, spec: DeckSpec, index: number): string {
         `<div class="rule"></div>`,
         heading(slide.title),
         slide.subtitle !== undefined ? `<p class="subtitle">${escapeHtml(slide.subtitle)}</p>` : "",
-        spec.metadata?.audience !== undefined ? `<p class="subtitle" style="margin-top:2vmin;font-size:2vmin">${escapeHtml(spec.metadata.audience)}</p>` : ""
+        spec.metadata?.audience !== undefined ? `<p class="subtitle" style="margin-top:2vmin;font-size:2vmin">${escapeHtml(spec.metadata.audience)}</p>` : "",
+        index === 0 ? notesHtml(spec) : ""
       ].join("");
     case "section":
       return [

@@ -2,7 +2,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ModelProvider } from "@omega/core";
 import { createOmegaAcpBackend } from "./acp-server.js";
 
@@ -50,6 +50,41 @@ describe("an ACP backend whose host refuses a model", () => {
       expect(await prompt()).toMatchObject({ stopReason: "end_turn" });
       expect({ calls, asked }).toEqual({ calls: 1, asked: ["vendor:a", "vendor:a"] });
     } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("asks a server of the person's own nothing when the host refuses the default there, also after OpenAI has ended it", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-acp-refusal-"));
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-15T12:00:00Z") });
+    const fetched = vi.fn();
+    vi.stubGlobal("fetch", fetched);
+    const backend = createOmegaAcpBackend({
+      env: { OMEGA_HOME: root, OPENAI_API_KEY: "fake", OPENAI_BASE_URL: "http://127.0.0.1:9/v1" },
+      modelRefusal: (model) =>
+        model.id.endsWith("gpt-6-luna") ? undefined : `${model.id} is refused.`,
+    });
+    try {
+      await expect(
+        backend.runPrompt({
+          session: {
+            sessionId: "acp-own-server",
+            cwd: root,
+            mode: "read-only",
+            mcpServers: [],
+            history: [],
+            createdAt: new Date().toISOString(),
+          },
+          prompt: [{ type: "text", text: "hi" }],
+          signal: new AbortController().signal,
+          emitUpdate: () => undefined,
+          requestPermission: async () => ({ outcome: "cancelled" }),
+        }),
+      ).rejects.toThrow("gpt-4o-mini is refused.");
+      expect(fetched).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
       rmSync(root, { recursive: true, force: true });
     }
   });

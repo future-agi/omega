@@ -6,6 +6,7 @@
 import { managedRefusalAdvice } from "./managed-settings.js";
 import { isModelUnavailableError } from "./model-unavailable-error.js";
 import { saysKeyRefused } from "./key-refused-words.js";
+import { withoutStreamCounts } from "./stream-counts.js";
 import { safeTuiDetailText } from "./tui/error-safety.js";
 
 export { isModelUnavailableError };
@@ -40,7 +41,7 @@ export function classifiedTurnFailureHeadline(firstLine: string): ClassifiedTurn
 
 /** True when `code` appears as a whole number, not inside a port or an id (`:52999` is not a 529). */
 function hasStatusCode(message: string, code: string): boolean {
-  return new RegExp(`(^|[^0-9])${code}([^0-9]|$)`).test(message);
+  return new RegExp(`(^|[^0-9])${code}([^0-9]|$)`).test(withoutStreamCounts(message));
 }
 
 /** True when a turn-error message looks like a provider AUTH failure (401 / invalid credentials). */

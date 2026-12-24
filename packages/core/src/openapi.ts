@@ -1981,7 +1981,9 @@ function resolveServerUrl(
   if (url === undefined) {
     return "";
   }
-  return url.replace(/\{([^}]+)\}/g, (_match, key: string) => {
+  // `}` is optional so that an unfinished `{name` is passed over in one step; it stays as it is.
+  return url.replace(/\{([^}]+)(\})?/g, (match, key: string, close: string | undefined) => {
+    if (close === undefined) return match;
     const override = overrides[key];
     if (override !== undefined) {
       return override;

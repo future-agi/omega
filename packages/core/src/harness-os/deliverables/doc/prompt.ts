@@ -4,9 +4,11 @@
  * The document-generation prompt. It steers the house model (Gemini) to emit a STRUCTURED long-form document as
  * strict JSON matching the {@link DocSpec} shape — a real title, an executive lede, headed sections with prose,
  * lists, a data table, callouts — rather than an outline or a wall of text. The normalizer (`./normalize.ts`)
- * is the safety net that repairs any drift, so this prompt optimizes for depth, structure, and real content.
+ * is the safety net that repairs any drift, so this prompt optimizes for structure and for the facts of the brief.
  */
 
+import { EXAMPLE_RULE, FACTS_RULE, factsTurn } from "../facts.js";
+import { MAX_TABLE_COLS, MAX_TABLE_ROWS } from "./normalize.js";
 import type { DocGenerationInput } from "./types.js";
 
 /** The system instruction: role, the exact JSON block contract, and the quality bar. */
@@ -40,15 +42,16 @@ export function docSystemPrompt(): string {
     "Quality bar — this is a real deliverable, not an outline:",
     "- Open with a level-1 heading section (e.g. \"Overview\" or \"Summary\") followed by a substantive lede",
     "  paragraph that states the purpose, the reader, and the headline conclusion.",
-    "- Organize the body into 4-8 level-1 sections, each with a heading and MULTIPLE blocks of real content",
-    "  (prose paragraphs plus, where they fit, a list, a table, or a callout). Use level-2/3 headings for",
-    "  sub-structure inside a large section.",
-    "- Include at LEAST one real data table with concrete columns and rows (e.g. requirements + priority +",
-    "  owner; metrics + target; risks + likelihood + mitigation), and at least one list and one callout.",
-    "- Write specific, grounded content: invent plausible concrete specifics (names, numbers, dates, criteria)",
-    "  rather than leaving placeholders or meta-instructions like \"describe X here\".",
+    "- Organize the body into as many level-1 sections as the brief needs, each with a heading and prose.",
+    "  Use level-2/3 headings for sub-structure inside a large section.",
+    "- Use a table for given rows, and a list or a callout where the brief calls for one. A letter, a notice",
+    "  or a memo needs none of them.",
+    `- One table holds at most ${MAX_TABLE_ROWS} rows and ${MAX_TABLE_COLS} columns; put more rows into a second table.`,
     "- Prose is tight and information-dense; no filler, no restating the heading. Prefer active voice.",
-    "- Close with a final section (e.g. \"Next steps\", \"Open questions\", or \"Appendix\") that lands the document."
+    "- Close with a final section (e.g. \"Next steps\" or \"Open questions\") when the brief has something for it.",
+    "",
+    FACTS_RULE,
+    EXAMPLE_RULE
   ].join("\n");
 }
 
@@ -60,22 +63,25 @@ export function docUserPrompt(input: DocGenerationInput): string {
     lines.push(`Document type: ${input.docType.trim()}.`);
   }
   const target = clampSectionCount(input.sections);
-  lines.push(`Aim for roughly ${target} major sections, each developed in depth.`);
+  if (target !== undefined) {
+    lines.push(`Aim for roughly ${target} major sections.`);
+  }
   if (input.tone !== undefined && input.tone.trim().length > 0) {
     lines.push(`Tone / style: ${input.tone.trim()}.`);
   }
   if (input.audience !== undefined && input.audience.trim().length > 0) {
     lines.push(`Primary audience: ${input.audience.trim()}.`);
   }
+  lines.push(...factsTurn(input));
   lines.push("");
-  lines.push("Include at least one data table, one list, and one callout. Return ONLY the JSON object.");
+  lines.push("Return ONLY the JSON object.");
   return lines.join("\n");
 }
 
-/** The target section count the prompt asks for, clamped to a sensible band (with a default). */
-export function clampSectionCount(sections: number | undefined): number {
+/** The section count the caller asked for, in a sensible band; undefined leaves it to the brief. */
+export function clampSectionCount(sections: number | undefined): number | undefined {
   if (typeof sections !== "number" || !Number.isFinite(sections)) {
-    return 6;
+    return undefined;
   }
-  return Math.min(12, Math.max(3, Math.round(sections)));
+  return Math.min(40, Math.max(1, Math.round(sections)));
 }

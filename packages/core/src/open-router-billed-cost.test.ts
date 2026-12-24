@@ -34,18 +34,19 @@ function fixture(usage: JsonObject, baseUrl = endpoint) {
   return provider;
 }
 
-async function charged(usage: JsonObject, stream: boolean, baseUrl = endpoint): Promise<{ response: ModelResponse; usd: number }> {
+async function charged(usage: JsonObject, stream: boolean, baseUrl = endpoint): Promise<{ response: ModelResponse; usd: number; reported: number | undefined }> {
   const provider = fixture(usage, baseUrl);
   const spent: number[] = [];
+  let reported: number | undefined;
   const ledger = createSpendBudgetLedger({
     policy: { maxRunUsd: 100, reserveOutputTokens: 32, priceTable: {
       [provider.id]: { inputPerMillionUsd: 2, outputPerMillionUsd: 8, cacheReadPerMillionUsd: 0.2, cacheWritePerMillionUsd: 3 }
     } },
-    onSettle: (settlement) => { spent.push(settlement.chargedSpend.usd); }
+    onSettle: (settlement) => { spent.push(settlement.chargedSpend.usd); reported = settlement.providerReportedUsd; }
   });
   const wrapped = createSpendBudgetedModelProvider(provider, ledger);
   const response = stream ? await collectModelStream(wrapped.stream!(request)) : await wrapped.generate(request);
-  return { response, usd: spent[0]! };
+  return { response, usd: spent[0]!, reported };
 }
 
 describe("OpenRouter billed cost", () => {
@@ -90,6 +91,12 @@ describe("OpenRouter billed cost", () => {
       }
     });
 
+    it(`${mode}: the settlement carries the reported charge, and not the fee of a BYOK call`, async () => {
+      expect((await charged({ ...tokens, cost: 0.75, is_byok: false }, stream)).reported).toBe(0.75);
+      expect((await charged({ ...tokens, cost: LOCAL_USD / 4 }, stream)).reported).toBe(LOCAL_USD / 4);
+      expect((await charged({ ...tokens, cost: 0.001, is_byok: true }, stream)).reported).toBeUndefined();
+      expect((await charged(tokens, stream)).reported).toBeUndefined();
+    });
     it(`${mode}: an is_byok that is not a boolean is ignored`, async () => {
       for (const flag of ["true", 1, null, {}]) {
         const { response } = await charged({ ...tokens, cost: 0.75, is_byok: flag } as JsonObject, stream);

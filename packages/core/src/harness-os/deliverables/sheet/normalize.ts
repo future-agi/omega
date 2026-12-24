@@ -10,6 +10,7 @@
  * is stable to hash and content-address — the provable identity.
  */
 
+import { capped, factsTitle, normalizeFacts, type DeliverableFactsInput } from "../facts.js";
 import { repairSheetFormulas } from "./repair.js";
 import type { CellValue, SheetColumn, SheetColumnType, SheetSpec, SheetSpecMetadata, SheetTab } from "./types.js";
 import { SHEET_SPEC_VERSION } from "./types.js";
@@ -28,17 +29,31 @@ const COLUMN_TYPES: ReadonlySet<SheetColumnType> = new Set([
   "formula"
 ]);
 
-/** Repair any object into a valid {@link SheetSpec}. Empty sheets are dropped; never throws. */
-export function normalizeSheetSpec(
-  input: unknown,
-  context: { input?: { prompt?: string; sheetType?: string }; generator?: string } = {}
-): SheetSpec {
+/** What {@link normalizeSheetSpec} knows next to the raw object. */
+interface NormalizeSheetContext {
+  readonly input?: { readonly prompt?: string; readonly sheetType?: string } & DeliverableFactsInput;
+  readonly generator?: string;
+}
+
+/**
+ * Repair any object into a valid {@link SheetSpec}; never throws. A sheet without columns is dropped, and so is one
+ * without rows, unless the object itself names what is `missing`: then the empty columns stay. Only its author knows
+ * whether data was missing or got lost, so nothing here claims it, and an example is never empty.
+ */
+export function normalizeSheetSpec(input: unknown, context: NormalizeSheetContext = {}): SheetSpec {
   const obj = isRecord(input) ? input : {};
   const rawSheets = Array.isArray(obj.sheets) ? obj.sheets : [];
-  const sheets = rawSheets
-    .slice(0, MAX_SHEETS)
-    .map((sheet, index) => normalizeSheet(sheet, index))
+  const cut: string[] = [];
+  const structured = capped(rawSheets, MAX_SHEETS, "sheets", cut)
+    .map((sheet, index) => normalizeSheet(sheet, index, cut))
     .filter((sheet): sheet is SheetTab => sheet !== undefined);
+  const named = normalizeFacts(obj, context.input);
+  const sheets = structured.filter((sheet) => {
+    const kept = sheet.rows.length > 0 || (named.missing !== undefined && named.example !== true);
+    if (!kept) cut.push(`the sheet "${sheet.name}" (it came without rows)`);
+    return kept;
+  });
+  const facts = normalizeFacts(obj, context.input, cut);
 
   const title = cleanString(obj.title) ?? cleanString(context.input?.prompt)?.slice(0, 80) ?? "Untitled sheet";
   const subtitle = cleanString(obj.subtitle);
@@ -46,34 +61,44 @@ export function normalizeSheetSpec(
 
   return {
     version: SHEET_SPEC_VERSION,
-    title,
+    title: factsTitle(title, facts),
     ...(subtitle !== undefined ? { subtitle } : {}),
     sheets,
-    ...(metadata !== undefined ? { metadata } : {})
+    ...(metadata !== undefined ? { metadata } : {}),
+    ...facts
   };
 }
 
-/** Normalize one tab; returns undefined when it has no usable columns+rows (so it gets dropped). */
-function normalizeSheet(input: unknown, index: number): SheetTab | undefined {
+/** Normalize one tab; returns undefined when it has no columns (so it gets dropped). */
+function normalizeSheet(input: unknown, index: number, cut: string[]): SheetTab | undefined {
   const obj = isRecord(input) ? input : {};
-  const columns = (Array.isArray(obj.columns) ? obj.columns : []).slice(0, MAX_COLUMNS).map(normalizeColumn);
+  const name = cleanString(obj.name) ?? `Sheet ${index + 1}`;
+  const rawColumns = Array.isArray(obj.columns) ? obj.columns : [];
+  const columns = capped(rawColumns, MAX_COLUMNS, `columns of the sheet "${name}"`, cut).map(normalizeColumn);
   if (columns.length === 0) return undefined;
   const rawRows = Array.isArray(obj.rows) ? obj.rows : [];
-  const rows = rawRows.slice(0, MAX_ROWS).map((row) => normalizeRow(row, columns.length));
-  if (rows.length === 0) return undefined;
-
-  const name = cleanString(obj.name) ?? `Sheet ${index + 1}`;
+  const rows = capped(rawRows, MAX_ROWS, `rows of the sheet "${name}"`, cut).map((row) => normalizeRow(row, columns.length));
+  const beyond = rawRows.flatMap((row) => rowCells(row).slice(rawColumns.length)).filter((cell) => cell !== null && cell !== undefined && cell !== "").length;
+  if (beyond > 0) {
+    cut.push(`${beyond} cell${beyond === 1 ? "" : "s"} beyond the last column of the sheet "${name}"`);
+  }
   const note = cleanString(obj.note);
   const formulas = normalizeFormulas(obj.formulas);
   // Validate + repair every formula against THIS grid so no error token (`#ERR!`/`#NAME?`/…) can reach the
   // renderer: absolute/European refs are rescued to live formulas, uncomputable ones drop to plain values.
-  return repairSheetFormulas({
+  const tab = repairSheetFormulas({
     name,
     columns,
     rows,
     ...(formulas !== undefined ? { formulas } : {}),
     ...(note !== undefined ? { note } : {})
   });
+  const emptied = rows.flatMap((row, r) => row.filter((cell, c) => typeof cell === "string" && cell.trimStart().startsWith("=") && tab.rows[r]![c] === null));
+  const dropped = emptied.length + Object.keys(formulas ?? {}).length - Object.keys(tab.formulas ?? {}).length;
+  if (dropped > 0) {
+    cut.push(`${dropped} formula${dropped === 1 ? "" : "s"} of the sheet "${name}" that cannot be calculated`);
+  }
+  return tab;
 }
 
 function normalizeColumn(input: unknown): SheetColumn {
@@ -96,16 +121,17 @@ function normalizeColumn(input: unknown): SheetColumn {
 
 /** Coerce a row to exactly `width` cells (pad with null / truncate); each cell to a {@link CellValue}. */
 function normalizeRow(input: unknown, width: number): CellValue[] {
-  const source = Array.isArray(input)
-    ? input
-    : isRecord(input)
-      ? Object.values(input)
-      : [input];
+  const source = rowCells(input);
   const cells: CellValue[] = [];
   for (let c = 0; c < width; c += 1) {
     cells.push(normalizeCell(source[c]));
   }
   return cells;
+}
+
+/** The cells of a row, given as a list, as an object or as a single value. */
+function rowCells(row: unknown): unknown[] {
+  return Array.isArray(row) ? row : isRecord(row) ? Object.values(row) : [row];
 }
 
 function normalizeCell(value: unknown): CellValue {
@@ -128,10 +154,7 @@ function normalizeFormulas(input: unknown): Record<string, string> | undefined {
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-function normalizeMetadata(
-  input: unknown,
-  context: { input?: { prompt?: string; sheetType?: string }; generator?: string }
-): SheetSpecMetadata | undefined {
+function normalizeMetadata(input: unknown, context: NormalizeSheetContext): SheetSpecMetadata | undefined {
   const obj = isRecord(input) ? input : {};
   const prompt = cleanString(obj.prompt) ?? cleanString(context.input?.prompt);
   const sheetType = cleanString(obj.sheetType) ?? cleanString(context.input?.sheetType);

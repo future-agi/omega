@@ -17,6 +17,8 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ModelProvider, ModelRequest, ModelResponse, SwarmDispatchHubClient, SwarmDispatchRequest, SwarmMemberUsage } from "@omega/core";
 import { resolveChatBackend } from "./chat/backend-resolution.js";
+import { setManagedSettingsSystemPathForTests } from "./chat/managed-settings.js";
+import { rememberEnvKey } from "./chat/unnamed-model.js";
 import { RedactedSecret } from "./connect/redacted-secret.js";
 import { OmegaConnectStore } from "./connect/store.js";
 import { runSociety } from "./society/run-society.js";
@@ -221,6 +223,33 @@ describe("HIGH-2 without --model, the model omega chat uses with no flags", () =
     if (!chat.ok) throw new Error(chat.message);
     const saved = await resolveSocietyModel(undefined, home.env, home.workspace);
     expect(saved.ok && saved.provider.id).toBe(chat.provider.id);
+  });
+
+  it("takes the key variable the person said yes to in omega chat, as omega chat does", async () => {
+    const home = await freshHome();
+    const env = { ...home.env, OPENAI_API_KEY: FAKE_OPENAI_KEY };
+    expect((await resolveSocietyModel(undefined, env, home.workspace)).ok).toBe(false);
+    expect(rememberEnvKey(env, "OPENAI_API_KEY")).toBe(true);
+    const chat = await resolveChatBackend({ env }, ["--backend", "openai"]);
+    if (!chat.ok) throw new Error(chat.message);
+    const saved = await resolveSocietyModel(undefined, env, home.workspace);
+    expect(saved.ok && saved.provider.id).toBe(chat.provider.id);
+    // The company's rules come before that yes, as in omega chat.
+    try {
+      for (const [auth, says] of [
+        [{ allowedProviders: ["anthropic"] }, 'Provider "openai" is not permitted by managed policy'],
+        [{ allowedLoginMethods: ["oauth-browser"] }, 'Login method "api-key" is not allowed by managed policy'],
+        [{ forceLoginMethod: "oauth-browser" }, 'Managed policy requires login method "oauth-browser"'],
+      ] as const) {
+        const rules = path.join(home.workspace, `rules-${Object.keys(auth)[0]}.json`);
+        await writeFile(rules, JSON.stringify({ auth }));
+        setManagedSettingsSystemPathForTests(rules);
+        const refused = await resolveSocietyModel(undefined, env, home.workspace);
+        expect(!refused.ok && refused.message).toContain(says);
+      }
+    } finally {
+      setManagedSettingsSystemPathForTests(undefined);
+    }
   });
 
   it("a model saved with the backend goes with it, and an explicit --model still wins", async () => {

@@ -5,7 +5,7 @@
  * `/model anthropic fable` switched.
  *
  * Lead ruling 266: the switch also hands the controller the name typed (`fable`), so the HUD reads
- * `fable-5-1 (from fable)` after `/model fable` as it does after `--model fable`; the `✓ model →` line is unchanged.
+ * `fable-5-2 (from fable)` after `/model fable` as it does after `--model fable`; the `✓ model →` line is unchanged.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp } from "./App.js";
@@ -78,26 +78,26 @@ function spiedController(): ChatTuiController & { readonly switchModel: ReturnTy
 }
 
 describe("full-screen /model <shorthand> switches like line mode", () => {
-  it("/model fable on the anthropic backend switches to claude-fable-5-1 without opening the picker", async () => {
+  it("/model fable on the anthropic backend switches to claude-fable-5-2 without opening the picker", async () => {
     const controller = spiedController();
     const { lastFrame, stdin } = render(<ChatApp controller={controller} columns={110} initialStatus={STATUS} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitSlashLine(stdin, lastFrame, "/model fable");
-    await vi.waitFor(() => expect(controller.switchModel).toHaveBeenCalledWith("anthropic", "claude-fable-5-1", "fable"));
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("\u2713 model \u2192 claude-fable-5-1"));
+    await vi.waitFor(() => expect(controller.switchModel).toHaveBeenCalledWith("anthropic", "claude-fable-5-2", "fable"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("\u2713 model \u2192 claude-fable-5-2"));
     expect(controller.switchModel).toHaveBeenCalledTimes(1);
     expect(lastFrame() ?? "").not.toContain("isn't a known model");
     expect(lastFrame() ?? "").not.toContain("select model");
   });
 
-  it("lead ruling 266: --model fable's HUD reads fable-5-1 (from fable), and /model fable then shows the same label", async () => {
+  it("lead ruling 266: --model fable's HUD reads fable-5-2 (from fable), and /model fable then shows the same label", async () => {
     const controller = liveLikeController();
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} columns={110}
-        initialStatus={{ ...STATUS, model: "claude-fable-5-1", providerId: "claude-fable-5-1", requestedModel: { name: "fable", model: "claude-fable-5-1" } }} />
+        initialStatus={{ ...STATUS, model: "claude-fable-5-2", providerId: "claude-fable-5-2", requestedModel: { name: "fable", model: "claude-fable-5-2" } }} />
     );
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
-    expect(lastFrame() ?? "").toContain("fable-5-1 (from fable)");
+    expect(lastFrame() ?? "").toContain("fable-5-2 (from fable)");
     // Picker-free switch away to a full id: the HUD drops the suffix.
     await submitSlashLine(stdin, lastFrame, "/model claude-opus-4-8");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("\u2713 model \u2192 claude-opus-4-8"));
@@ -105,10 +105,10 @@ describe("full-screen /model <shorthand> switches like line mode", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("(from "));
     // `/model fable`: the switch names the id and the HUD the same label as the launch.
     await submitSlashLine(stdin, lastFrame, "/model fable");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("\u2713 model \u2192 claude-fable-5-1"));
-    expect(controller.switchModel).toHaveBeenLastCalledWith("anthropic", "claude-fable-5-1", "fable");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("fable-5-1 (from fable)"));
-    expect(lastFrame() ?? "").not.toContain("\u2713 model \u2192 claude-fable-5-1 (from");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("\u2713 model \u2192 claude-fable-5-2"));
+    expect(controller.switchModel).toHaveBeenLastCalledWith("anthropic", "claude-fable-5-2", "fable");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("fable-5-2 (from fable)"));
+    expect(lastFrame() ?? "").not.toContain("\u2713 model \u2192 claude-fable-5-2 (from");
   });
 
   it("the switch line names the provider when the chat moves to another one", async () => {

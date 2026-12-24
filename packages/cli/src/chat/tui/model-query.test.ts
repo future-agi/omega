@@ -61,9 +61,9 @@ describe("resolveTypedModelTarget", () => {
   // alias table (connect/model-aliases.ts) for the ACTIVE vendor. At 5761599db each of these opened the picker.
   it("a shorthand of the active vendor switches that vendor to the id it names", () => {
     expect(resolveTypedModelTarget("fable", OPTIONS, models, "anthropic"))
-      .toEqual({ kind: "switch", vendor: "anthropic", modelId: "claude-fable-5-1" });
+      .toEqual({ kind: "switch", vendor: "anthropic", modelId: "claude-fable-5-2" });
     expect(resolveTypedModelTarget("  FABLE ", OPTIONS, models, "anthropic"))
-      .toEqual({ kind: "switch", vendor: "anthropic", modelId: "claude-fable-5-1" });
+      .toEqual({ kind: "switch", vendor: "anthropic", modelId: "claude-fable-5-2" });
     expect(resolveTypedModelTarget("opus", OPTIONS, models, "anthropic"))
       .toEqual({ kind: "switch", vendor: "anthropic", modelId: "claude-opus-5-6" });
     expect(resolveTypedModelTarget("gpt5", OPTIONS, models, "openai"))

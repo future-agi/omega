@@ -280,7 +280,7 @@ function extractableText(parsed: Record<string, unknown>): string | undefined {
   for (const field of TEXT_FIELDS) {
     const value = parsed[field];
     if (typeof value === "string" && value.length > 0) {
-      const trimmed = value.replace(/\s+$/, "");
+      const trimmed = value.trimEnd();
       if (trimmed.length > 0) {
         parts.push(trimmed);
       }

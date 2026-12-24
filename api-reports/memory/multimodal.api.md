@@ -1070,6 +1070,19 @@ interface MemoryDeleteOptions extends MemoryStoreMutationOptions, MemoryIdentity
 }
 
 // @public
+interface MemoryDeletionOwnerMark {
+    // (undocumented)
+    readonly orgId?: string;
+    // (undocumented)
+    readonly ownerId?: string;
+    readonly seal: string;
+    // (undocumented)
+    readonly sessionId?: string;
+    // (undocumented)
+    readonly workspaceId?: string;
+}
+
+// @public
 interface MemoryDeletionReceipt {
     readonly auditContentResidual: boolean;
     readonly auditEntriesRedacted: number;
@@ -1081,6 +1094,8 @@ interface MemoryDeletionReceipt {
     // (undocumented)
     readonly deletedAt: string;
     readonly found: boolean;
+    // (undocumented)
+    readonly ownerMark?: MemoryDeletionOwnerMark;
     readonly physicalResidual: boolean;
     readonly physicalResidualReason?: StoreResidualReason;
     // (undocumented)

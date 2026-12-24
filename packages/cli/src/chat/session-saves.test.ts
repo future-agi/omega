@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   noteTranscriptNotSaved,
   noteTranscriptSaveRuns,
+  runningTranscriptSaves,
   noteTranscriptOnDisk,
   sessionExitForScript,
   sessionExitLine,
@@ -19,6 +20,7 @@ import {
   sessionWorkspace,
 } from "./session-save-fixture.test-helper.js";
 import { ChatSessionStoreV2 } from "./session-store-v2.js";
+import { currentLiveChatSessionRef } from "./session-switch.js";
 
 afterEach(cleanSessionSaveFixtures);
 
@@ -246,6 +248,67 @@ describe("the exit line", () => {
     expect(transcriptSaveIsOpen("r3")).toBe(false);
     noteTranscriptNotSaved("r3", [{ role: "user" }], "disk full (ENOSPC)");
     expect(transcriptSaveIsOpen("r3")).toBe(true);
+  });
+
+  it("does not say saved while the last save still runs", async () => {
+    let finish = (): void => {};
+    const run = (recordId: string): void =>
+      noteTranscriptSaveRuns(
+        recordId,
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+      );
+    noteTranscriptOnDisk("r5", [{ role: "user" }]);
+    expect(runningTranscriptSaves("r5")).toBeUndefined();
+    run("r5");
+    expect(sessionExitLine({ recordId: "r5", resume })).toBe(
+      `session saved only up to an earlier message (the last save did not finish before the chat closed) — ${resume}\n`,
+    );
+    const first = finish;
+    const saves = runningTranscriptSaves("r5");
+    run("r5"); // one more, started while the first still runs
+    let ended = false;
+    void saves?.then(() => {
+      ended = true;
+    });
+    first();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(ended).toBe(false);
+    finish();
+    await saves;
+    expect(sessionExitLine({ recordId: "r5", resume })).toBe(`session saved — ${resume}\n`);
+    noteTranscriptOnDisk("r6", []);
+    run("r6");
+    expect(sessionExitLine({ recordId: "r6", resume })).toMatch(/^session not saved — /u);
+    finish();
+  });
+
+  it("knows of the save of a turn from the moment the turn has settled", async () => {
+    const workspace = sessionWorkspace();
+    const window = await openWindow(
+      workspace,
+      new ScriptedModel((_request, call) => `answer ${call}`),
+    );
+    await window.ask("first question");
+    await vi.waitFor(() => expect(savedTexts(workspace)).toHaveLength(2), { timeout: 20_000 });
+    const recordId = currentLiveChatSessionRef()!.recordId;
+    const open: boolean[] = [];
+    const onStatus = window.seen.handlers.onStatus;
+    window.seen.handlers.onStatus = (status) => {
+      onStatus(status);
+      if (status.settledTurn === true)
+        queueMicrotask(() => open.push(transcriptSaveIsOpen(recordId)));
+    };
+    await window.ask("second question");
+    await vi.waitFor(() => expect(open).toEqual([true]));
+    await runningTranscriptSaves(recordId);
+    expect(savedTexts(workspace)).toEqual([
+      "first question",
+      "answer 1",
+      "second question",
+      "answer 2",
+    ]);
   });
 
   it("the brief a carried session starts with is not an unanswered message", async () => {

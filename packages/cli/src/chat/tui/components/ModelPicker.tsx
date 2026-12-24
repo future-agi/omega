@@ -191,12 +191,12 @@ export interface ModelPickerProps extends WithTheme {
   readonly maxRows?: number;
   readonly currentVendor?: string;
   readonly currentModel?: string;
-  readonly onSelect: (vendor: string) => void;
+  readonly onSelect: (vendor: string, sessionOnly?: boolean) => void;
   /**
    * When provided, the picker is TWO-LEVEL: Enter on a vendor opens its model list; Enter on a model
    * calls this with (vendor, modelId). Without it, the picker stays single-level (Enter → onSelect).
    */
-  readonly onSelectModel?: (vendor: string, modelId: string) => void;
+  readonly onSelectModel?: (vendor: string, modelId: string, sessionOnly?: boolean) => void;
   /**
    * When provided, the picker shows a final "+ connect another provider" row (Hermes-style): selecting it opens
    * the login menu, so a user can add a provider (or, with none configured, connect a first one) without leaving chat.
@@ -252,6 +252,8 @@ interface PickerPosition {
   /** The text narrowing the list on screen; undefined = not filtering. */
   readonly modelFilter?: string | undefined;
   readonly confirm?: ExpensiveConfirm | undefined;
+  /** Tab: the choice is for this session, and the project keeps its default model. */
+  readonly sessionOnly?: boolean;
 }
 
 /**
@@ -279,7 +281,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
     positionRef.current = { ...positionRef.current, ...change };
     setRenderedPosition(positionRef.current);
   };
-  const { sel, vendorForModels, modelSel, modelFilter, confirm } = position;
+  const { sel, vendorForModels, modelSel, modelFilter, confirm, sessionOnly = false } = position;
   // The refresh row's state: undefined until used, then "refreshing…" and the outcome's first line.
   const [refreshNote, setRefreshNote] = useState<string | undefined>(undefined);
   const [refreshing, setRefreshing] = useState(false);
@@ -360,6 +362,16 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
     });
   }
 
+  /** Hand the choice over, with the scope that is on screen. */
+  function selectModel(vendor: string, modelId: string): void {
+    if (positionRef.current.sessionOnly === true) onSelectModel?.(vendor, modelId, true);
+    else onSelectModel?.(vendor, modelId);
+  }
+  function selectVendor(vendor: string): void {
+    if (positionRef.current.sessionOnly === true) onSelect(vendor, true);
+    else onSelect(vendor);
+  }
+
   /** One answer for one row. The list is drawn again at once, and then it takes answers again if its owner kept it open. */
   function markAnswered(): void {
     answered.current = true;
@@ -376,7 +388,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
     const picked = list.rows[index];
     if (picked === undefined) return;
     // A provider that waits for the person's answer has no model list yet: the caller says how to answer.
-    if (onSelectModel !== undefined && picked.waiting !== true) { openVendor(picked); } else { onSelect(picked.vendor); }
+    if (onSelectModel !== undefined && picked.waiting !== true) { openVendor(picked); } else { selectVendor(picked.vendor); }
   }
 
   /** Enter or a click on a row of the open model list. */
@@ -433,7 +445,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
       if (onKeep !== undefined) { onKeep(vendor, modelId); } else { onCancel?.(); }
       return;
     }
-    if (isCustomModelEntry(modelId)) { onSelectModel?.(vendor, modelId); return; }
+    if (isCustomModelEntry(modelId)) { selectModel(vendor, modelId); return; }
     const assessment = assessModelSwitchCost({
       targetModelId: modelId,
       currentModelId: currentModel,
@@ -447,7 +459,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
       setPosition({ confirm: { modelId, assessment } });
       return;
     }
-    onSelectModel?.(vendor, modelId);
+    selectModel(vendor, modelId);
   }
 
   // Ink re-subscribes useInput in a passive effect, so a key that lands right after a render (text typed just
@@ -504,15 +516,19 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
       if (action === "cancel") { setPosition({ confirm: undefined }); return; }
       if (action === "accept") {
         answered.current = true;
-        onSelectModel?.(vendorForModels.vendor, confirm.modelId);
+        selectModel(vendorForModels.vendor, confirm.modelId);
         setPosition({ confirm: undefined });
         return;
       }
       if (action === "cheaper" && confirm.assessment.cheaper !== undefined) {
         answered.current = true;
-        onSelectModel?.(vendorForModels.vendor, confirm.assessment.cheaper.modelId);
+        selectModel(vendorForModels.vendor, confirm.assessment.cheaper.modelId);
         setPosition({ confirm: undefined });
       }
+      return;
+    }
+    if (key.tab && !pasting) {
+      setPosition({ sessionOnly: positionRef.current.sessionOnly !== true });
       return;
     }
     // Typed or pasted text narrows the list on screen, at both levels. Esc clears the filter; a second Esc
@@ -573,6 +589,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
     }
   };
 
+  const scopeLabel = sessionOnly ? "session only" : "project default";
   if (vendorForModels !== undefined && confirm !== undefined) {
     // W3-10 — expensive-pick confirm: quote the operator's own projected $/day + a cheaper option.
     const hasCheaper = confirm.assessment.cheaper !== undefined;
@@ -597,8 +614,8 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
       <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1}>
         <Text bold color={theme.accent} wrap={modelWindow.windowed ? "truncate-end" : "wrap"}>
           {modelFilter !== undefined
-            ? `${vendorForModels.label} — pick a model · showing ${shownCount} of ${catalogCount}`
-            : `${vendorForModels.label} — pick a model · ${catalogCount} ${catalogCount === 1 ? "model" : "models"}`}
+            ? `${vendorForModels.label} — pick a model · showing ${shownCount} of ${catalogCount} · ${scopeLabel}`
+            : `${vendorForModels.label} — pick a model · ${catalogCount} ${catalogCount === 1 ? "model" : "models"} · ${scopeLabel}`}
         </Text>
         <Box flexDirection="column" marginTop={1}>
           {modelRows.slice(modelWindow.start, modelWindow.start + modelWindow.count).map((row, offset) => {
@@ -628,7 +645,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
           {modelFilter !== undefined ? (
             <Text color={theme.dim}>{`filter: ${modelFilter}▏ · ${modelSel < 0 ? "no model matches · ↑/↓ select" : "↑/↓ select · enter use"} · esc clear filter`}</Text>
           ) : (
-            <Text color={theme.dim}>{"↑/↓ or 1-9 select · type to filter · enter use · esc back"}</Text>
+            <Text color={theme.dim}>{"↑/↓ or 1-9 select · type to filter · enter use · tab scope · esc back"}</Text>
           )}
           {anyProvisional ? (
             <Text color={theme.dim}>{"≈ = projected at your last-7-day volume · provisional rates"}</Text>
@@ -647,6 +664,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
           : vendors.windowed
             ? `select model${activeBadge} · ${vendors.start + 1}–${vendors.start + vendors.count} of ${providerRows.length} providers`
             : `select model${activeBadge}`}
+        {sessionOnly ? " · session only" : ""}
       </Text>
       <Box flexDirection="column" marginTop={1}>
         {providerRows.length === 0 ? (
@@ -693,7 +711,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
           ? "esc cancel"
           : providerFilter !== undefined
             ? `filter: ${providerFilter}▏ · ↑/↓ select · enter use · ctrl-u empty · esc clear filter`
-            : `↑/↓ or 1-9 select · enter ${onSelectModel !== undefined ? "▶ models" : "switch"} · type to filter · esc cancel`}</Text>
+            : `↑/↓ or 1-9 select · enter ${onSelectModel !== undefined ? "▶ models" : "switch"} · type to filter · tab scope · esc cancel`}</Text>
       </Box>
     </Box>
   );

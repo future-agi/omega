@@ -176,13 +176,14 @@ function readFastBootSeed(args: readonly string[], env: NodeJS.ProcessEnv): Fast
         ? cfgFeatures["tips"]
         : true;
 
+  const saved = plainConfigChoice(globalCfg ?? {}); // empty for the demo, which reads no settings
   let backend = demo
     ? undefined
     : (ownFlagValue(args, "--backend") ??
-      (typeof globalCfg?.["backend"] === "string" ? globalCfg["backend"] : undefined));
+      saved.backend);
   let model =
     ownFlagValue(args, "--model") ??
-    (!demo && typeof globalCfg?.["model"] === "string" ? globalCfg["model"] : undefined) ??
+    saved.model ??
     "echo";
 
   if (!demo && backend === undefined && model === "echo" && connectCfg !== undefined) {
@@ -312,6 +313,7 @@ function readConfiguredBackend(raw: Record<string, unknown> | undefined): string
  */
 function hasFastBootKnownBackend(args: readonly string[], env: NodeJS.ProcessEnv): boolean {
   if (args.includes("--demo")) return true;
+  if (withPlainNames(args, env).changed.length > 0) return false; // `chatCommand` says which name it changed
   let explicitBackend: string | undefined;
   for (let i = 0; i < args.length; i += 1) {
     const tok = args[i]!;
@@ -514,7 +516,7 @@ function BootableChatRoot({
     const draftAtSwap = composerDraft.read();
     const submitsAtSwap = queuedRef.current;
     return (
-      <CrashBoundary onCrash={prepared.exitOnCrash}>
+      <CrashBoundary onCrash={prepared.exitOnCrash} exitText={prepared.exitText}>
         <ChatAppComp
           {...prepared.appProps}
           keysWereTaken
@@ -780,3 +782,5 @@ export async function tryRunFastChatTui(
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { readJsonFileSync } from "../../json-file.js";
+import { withPlainNames } from "../../chat-command/plain-names.js";
+import { plainConfigChoice } from "../config-model-choice.js";

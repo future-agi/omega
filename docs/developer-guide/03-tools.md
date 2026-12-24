@@ -31,7 +31,7 @@ uses it.
 
 <details><summary>Source</summary>
 
-Input validation and its failed result: `packages/core/src/tools.ts:631-653`.
+Input validation and its failed result: `packages/core/src/tools.ts:638-660`.
 
 Validation default: for tool arrays and live tool sources, `createOmega` creates a registry with validation enabled unless `validateToolInput` is `false`; an existing `ToolRegistry` keeps its own setting (`packages/core/src/framework.ts:1738-1761`, `packages/core/src/framework.ts:5515-5527`).
 
@@ -44,7 +44,7 @@ any run starts, and says what it expected:
 <!-- include: docs/developer-guide/examples/03-tools.mjs#L86-L99 -->
 ```js
 // The field is `inputSchema`. A tool written with `parameters` is refused when the app is built,
-// before any run starts (packages/core/src/tools.ts:401-414).
+// before any run starts (packages/core/src/tools.ts:402-415).
 let refused;
 try {
   createOmega({
@@ -72,7 +72,7 @@ missing or is not an object is refused the same way, with a message that shows t
 
 <details><summary>Source</summary>
 
-`isClosedNoArgumentToolSchema` is `packages/core/src/runtime.ts:11289`, `packages/core/src/tools.ts:528-540`.
+`isClosedNoArgumentToolSchema` is `packages/core/src/runtime.ts:11289`, `packages/core/src/tools.ts:535-547`.
 
 </details>
 
@@ -119,7 +119,7 @@ The refusal is a failed tool result with `metadata.runtimeToolDenied: true`; `ex
 
 <details><summary>Source</summary>
 
-The refusal is built at `packages/core/src/runtime.ts:7200-7208`.
+The refusal is built at `packages/core/src/runtime.ts:7170-7178`.
 
 </details>
 
@@ -225,7 +225,7 @@ run still returned: "I could not do that."
 
 <details><summary>Source</summary>
 
-Thrown tool errors become failed results: `packages/core/src/tools.ts:934-948`.
+Thrown tool errors become failed results: `packages/core/src/tools.ts:948-962`.
 
 </details>
 

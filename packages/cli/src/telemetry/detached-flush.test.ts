@@ -1,8 +1,19 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -25,7 +36,16 @@ import {
   type QueuedTelemetryEvent,
   type SpawnDetachedFlushOptions,
 } from "./index.js";
-import { removeFromTelemetryQueue } from "./queue.js";
+import {
+  MAX_TELEMETRY_QUEUE_BYTES,
+  MAX_TELEMETRY_QUEUE_EVENTS,
+  MAX_TELEMETRY_QUEUE_FILES,
+  removeFromTelemetryQueue,
+} from "./queue.js";
+import { KNOWN_TOOLS } from "./value-kinds.js";
+
+/** Tools that ship with Omega: a queued event keeps only known names. */
+const LONG_TOOL_NAMES = [...KNOWN_TOOLS].sort((a, b) => b.length - a.length).slice(0, 20);
 
 const cleanupDirs: string[] = [];
 
@@ -53,6 +73,110 @@ function event(name: string, ageMs = 1_000): QueuedTelemetryEvent {
     timestamp: new Date(Date.now() - ageMs).toISOString(),
     properties: { subcommand: name, $process_person_profile: false },
   };
+}
+
+/** An event as this version records it, with an id. */
+function withId(name: string, ageMs?: number): QueuedTelemetryEvent {
+  return { uuid: randomUUID(), ...event(name, ageMs) };
+}
+
+const names = (events: readonly QueuedTelemetryEvent[]) =>
+  events.map((e) => e.properties["subcommand"]);
+const ids = (events: readonly QueuedTelemetryEvent[]) => events.map((e) => e.uuid);
+
+/** An event close to the largest one that may be sent, about 900 bytes. */
+function largeEvent(ageMs?: number): QueuedTelemetryEvent {
+  const tools = Array.from({ length: 20 }, (_, i) => LONG_TOOL_NAMES[i % LONG_TOOL_NAMES.length]!);
+  return {
+    ...withId("run", ageMs),
+    event: "tui_turn_completed",
+    properties: { tool_names: tools, $process_person_profile: false },
+  };
+}
+
+/** Every file of the queue, whatever its name. */
+function queueFiles(env: NodeJS.ProcessEnv): string[] {
+  const dir = env["OMEGA_HOME"]!;
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((name) => name.startsWith("telemetry-queue.json"))
+    .map((name) => path.join(dir, name));
+}
+
+/** Write a queue file the way an older version does. */
+function writeOldFile(file: string, events: readonly unknown[]): void {
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify(events));
+}
+
+/** A container's main process, or the child of its init. */
+const PID_1 = [
+  { pid: 1, ppid: 0 },
+  { pid: 7, ppid: 1 },
+];
+
+/** Record one event and exit as a child of pid 1. Fails when a detached flusher starts instead. */
+async function exitUnderPid1(
+  env: NodeJS.ProcessEnv,
+  name: string,
+  fetchImpl?: typeof fetch,
+): Promise<void> {
+  const client = createTelemetryClient({
+    env,
+    allowInTest: true,
+    processIds: { pid: 7, ppid: 1 },
+    ...(fetchImpl !== undefined ? { fetchImpl } : {}),
+    spawnDetachedFlush: () => Promise.reject(new Error("started a flusher under pid 1")),
+  });
+  client.capture("cli_invoked", { subcommand: name, exit_code: 0 });
+  await client.flushDetached();
+  client.dispose();
+}
+
+/** Processes that each add `count` events, one write each, all starting at the same moment. */
+async function writeTogether(env: NodeJS.ProcessEnv, writers: number, count: number) {
+  const script = `
+    import { existsSync, writeFileSync } from "node:fs";
+    import { appendToTelemetryQueue } from ${JSON.stringify(path.resolve(process.cwd(), "dist/telemetry/index.js"))};
+    const [, writer, go] = process.argv;
+    writeFileSync(go + writer, "ready");
+    while (!existsSync(go)) await new Promise((resolve) => setTimeout(resolve, 1));
+    for (let i = 0; i < ${count}; i += 1) {
+      appendToTelemetryQueue([{
+        uuid: crypto.randomUUID(), event: "cli_invoked", distinct_id: crypto.randomUUID(),
+        timestamp: new Date().toISOString(), properties: { subcommand: "run" },
+      }], process.env);
+    }
+  `;
+  const go = path.join(env["HOME"]!, "go");
+  const ended = Array.from({ length: writers }, (_, writer) => {
+    const child = spawn(
+      process.execPath,
+      ["--input-type=module", "-e", script, String(writer), go],
+      { env, stdio: ["ignore", "ignore", "inherit"] },
+    );
+    return new Promise<number | null>((resolve) => child.on("close", resolve));
+  });
+  const ready = () => Array.from({ length: writers }, (_, writer) => existsSync(go + writer));
+  while (ready().includes(false)) await new Promise((resolve) => setTimeout(resolve, 5));
+  writeFileSync(go, "");
+  return Promise.all(ended).then((codes) => {
+    expect(codes).toEqual(codes.map(() => 0));
+  });
+}
+
+/** Join the queue in a process that can write only the first bytes of a file, as on a full disk. */
+async function joinOnFullDisk(env: NodeJS.ProcessEnv): Promise<void> {
+  const script = `
+    import { joinTelemetryQueue } from ${JSON.stringify(path.resolve(process.cwd(), "dist/telemetry/queue.js"))};
+    joinTelemetryQueue(process.env);
+  `;
+  const child = spawn(
+    "sh",
+    ["-c", 'ulimit -f 1; exec "$@"', "sh", process.execPath, "--input-type=module", "-e", script],
+    { env, stdio: ["ignore", "ignore", "inherit"] },
+  );
+  expect(await new Promise((resolve) => child.on("close", resolve))).toBe(0);
 }
 
 interface SpawnCall {
@@ -148,6 +272,7 @@ describe("detached telemetry flush", () => {
         expect(await client.flushDetached()).toBe(false);
         expect(spawns).toBe(0);
         expect(existsSync(telemetryQueuePath(env))).toBe(false);
+        expect(queueFiles(env)).toEqual([]);
       }
       expect(server.batches).toHaveLength(2);
       for (const batch of server.batches)
@@ -177,6 +302,7 @@ describe("detached telemetry flush", () => {
       expect(await client.flushDetached()).toBe(false);
       expect(spawns).toBe(0);
       expect(existsSync(telemetryQueuePath(env))).toBe(false);
+      expect(queueFiles(env)).toEqual([]);
     }
   });
 
@@ -287,15 +413,359 @@ describe("detached telemetry flush", () => {
     const env = await home();
     const first = { ...event("first"), uuid: "00000000-0000-4000-8000-000000000001" };
     const second = { ...first, uuid: "00000000-0000-4000-8000-000000000002" };
-    const ids = () => loadTelemetryQueue(env).map((e) => e.uuid);
+    const queued = () => ids(loadTelemetryQueue(env));
 
     appendToTelemetryQueue([first], env);
     appendToTelemetryQueue([second], env);
     appendToTelemetryQueue([first], env); // already queued: not added again
-    expect(ids()).toEqual([first.uuid, second.uuid]);
+    expect(queued()).toEqual([first.uuid, second.uuid]);
 
     removeFromTelemetryQueue([first], env);
-    expect(ids()).toEqual([second.uuid]);
+    expect(queued()).toEqual([second.uuid]);
+  });
+
+  it("does not delete a file that also holds events that were not delivered", async () => {
+    const env = await home();
+    const [sent, waiting] = [withId("run"), withId("serve")];
+    appendToTelemetryQueue([sent, waiting], env);
+    removeFromTelemetryQueue([sent], env);
+    expect(names(loadTelemetryQueue(env))).toEqual(["run", "serve"]);
+    removeFromTelemetryQueue([sent, waiting], env);
+    expect(queueFiles(env)).toEqual([]);
+  });
+
+  it("orders events by when they were recorded, not by when they were queued", async () => {
+    const env = await home();
+    appendToTelemetryQueue([withId("serve", 1_000)], env);
+    appendToTelemetryQueue([withId("run", 5_000)], env);
+    expect(names(loadTelemetryQueue(env))).toEqual(["run", "serve"]);
+  });
+
+  it("keeps every event of commands that end at the same moment", async () => {
+    const env = await home();
+    await writeTogether(env, 8, 25);
+    expect(new Set(ids(loadTelemetryQueue(env))).size).toBe(200);
+  }, 30_000);
+
+  it("loses no event to a flusher that sends while commands write", async () => {
+    const env = await home();
+    const sent: QueuedTelemetryEvent[] = [];
+    let sends = 0;
+    const fetchImpl = (async (_url: string, init: RequestInit) => {
+      sends += 1;
+      if (sends % 2 === 0) return new Response("{}", { status: 503 });
+      sent.push(...(JSON.parse(String(init.body)) as { batch: QueuedTelemetryEvent[] }).batch);
+      return new Response("{}");
+    }) as unknown as typeof fetch;
+    let writing = true;
+    const written = writeTogether(env, 8, 50).finally(() => (writing = false));
+    while (writing) {
+      await runTelemetryFlushChild({ env, allowInTest: true, fetchImpl });
+      await new Promise((resolve) => setTimeout(resolve, 1));
+    }
+    await written;
+    expect(sends).toBeGreaterThan(1);
+    expect(new Set(ids([...sent, ...loadTelemetryQueue(env)])).size).toBe(400);
+  }, 30_000);
+
+  it("the next command sends what a process that died during its send had queued", async () => {
+    const server = await startServer();
+    try {
+      for (const processIds of PID_1) {
+        const env = await home({ OMEGA_POSTHOG_HOST: server.host });
+        server.batches.length = 0;
+        appendToTelemetryQueue([withId("run")], env);
+        // An uncaught crash under pid 1: the send starts, and the process ends before any reply.
+        const crashing = createTelemetryClient({
+          env,
+          allowInTest: true,
+          processIds,
+          fetchImpl: () => new Promise(() => undefined),
+        });
+        crashing.captureCrash("cli_crash", new Error("placeholder crash"));
+        void crashing.flushDetached();
+        crashing.dispose();
+        // The same for a flusher that is killed.
+        void runTelemetryFlushChild({
+          env,
+          allowInTest: true,
+          fetchImpl: () => new Promise(() => undefined),
+        });
+        await exitUnderPid1(env, "serve");
+        expect(server.batches).toHaveLength(1);
+        expect(server.batches[0]!.map((e) => e.event).sort()).toEqual([
+          "cli_crash",
+          "cli_invoked",
+          "cli_invoked",
+        ]);
+        expect(queueFiles(env)).toEqual([]);
+      }
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("under pid 1 also sends the queue an older version left, renamed for a send or not", async () => {
+    const server = await startServer();
+    try {
+      const env = await home({ OMEGA_POSTHOG_HOST: server.host });
+      writeOldFile(telemetryQueuePath(env), [event("run")]);
+      writeOldFile(`${telemetryQueuePath(env)}.sending.99999.dead`, [event("serve")]);
+      await exitUnderPid1(env, "doctor");
+      expect(names(server.batches.flat()).sort()).toEqual(["doctor", "run", "serve"]);
+      expect(queueFiles(env)).toEqual([]);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("does not wait for the rest of a reply that never ends", async () => {
+    let closed = 0;
+    const server = createServer((req, res) => {
+      req.resume();
+      res.on("close", () => (closed += 1));
+      res.writeHead(200).write("{");
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+    try {
+      const env = await home({ OMEGA_POSTHOG_HOST: `http://127.0.0.1:${port}` });
+      await exitUnderPid1(env, "doctor");
+      await expect.poll(() => closed).toBe(1);
+      appendToTelemetryQueue([withId("run")], env);
+      expect(await runTelemetryFlushChild({ env, allowInTest: true })).toBe(1);
+      await expect.poll(() => closed).toBe(2);
+      expect(queueFiles(env)).toEqual([]); // and the events count as delivered
+    } finally {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  it("under pid 1 sends its events also while a flusher elsewhere holds the lock", async () => {
+    const env = await home();
+    const token = acquireFlushLock(env)!;
+    let sends = 0;
+    const fetchImpl = (async () => {
+      sends += 1;
+      return new Response("{}");
+    }) as unknown as typeof fetch;
+    await exitUnderPid1(env, "doctor", fetchImpl);
+    expect(sends).toBe(1);
+    expect(queueFiles(env)).toEqual([]);
+    expect(readFileSync(telemetryFlushLockPath(env), "utf8")).toBe(token);
+  });
+
+  it("leaves a file alone that another process is still writing", async () => {
+    const env = await home();
+    appendToTelemetryQueue([withId("run")], env);
+    const unfinished = `${telemetryQueuePath(env)}.tmp.4242.${randomUUID()}`;
+    writeFileSync(unfinished, "[{");
+    const fetchImpl = (async () => new Response("{}")) as unknown as typeof fetch;
+    expect(await runTelemetryFlushChild({ env, allowInTest: true, fetchImpl })).toBe(1);
+    expect(queueFiles(env)).toEqual([unfinished]);
+  });
+
+  it("does not take the file of a command that was killed before it finished writing it", async () => {
+    const env = await home();
+    const script = `
+      import fs from "node:fs";
+      import { syncBuiltinESMExports } from "node:module";
+      const rename = fs.renameSync;
+      fs.renameSync = (from, to) =>
+        from.includes(".tmp.") ? process.kill(process.pid, "SIGKILL") : rename(from, to);
+      syncBuiltinESMExports();
+      const { appendToTelemetryQueue } = await import(${JSON.stringify(path.resolve(process.cwd(), "dist/telemetry/queue.js"))});
+      appendToTelemetryQueue([${JSON.stringify(withId("run"))}], process.env);
+    `;
+    const child = spawn(process.execPath, ["--input-type=module", "-e", script], {
+      env,
+      stdio: ["ignore", "ignore", "inherit"],
+    });
+    expect(await new Promise((resolve) => child.on("close", resolve))).not.toBe(0);
+    expect(queueFiles(env)).toHaveLength(1);
+    expect(loadTelemetryQueue(env)).toEqual([]);
+  });
+
+  it("keeps different events without an id that share a kind and a millisecond", async () => {
+    // 1.9.0 stores no ids, and two of its commands can end in one millisecond.
+    const env = await home();
+    const old = ["models", "doctor", "serve"].map((name) => ({
+      ...event(name),
+      timestamp: event("").timestamp.replace(/\d{3}Z$/u, "500Z"),
+    }));
+    const [first, second, third] = old;
+    writeOldFile(telemetryQueuePath(env), [first]);
+    writeOldFile(`${telemetryQueuePath(env)}.sending.99999.dead`, [second, third, third]);
+    const batches: QueuedTelemetryEvent[][] = [];
+    const fetchImpl = (async (_url: string, init: RequestInit) => {
+      batches.push((JSON.parse(String(init.body)) as { batch: QueuedTelemetryEvent[] }).batch);
+      return new Response("{}", { status: batches.length === 1 ? 503 : 200 });
+    }) as unknown as typeof fetch;
+    for (let i = 0; i < 2; i += 1)
+      await runTelemetryFlushChild({ env, allowInTest: true, fetchImpl });
+    expect(batches).toHaveLength(2);
+    for (const batch of batches)
+      expect(names(batch).sort()).toEqual(["doctor", "models", "serve", "serve"]);
+    expect(queueFiles(env)).toEqual([]);
+  });
+
+  it("keeps events whose id is damaged and sends them without it, so PostHog accepts the batch", async () => {
+    const at = Date.now();
+    const good = randomUUID();
+    const damaged = [good, good.toUpperCase(), "x", "x", "", `${good}0`, null, 7, { id: good }];
+    const old = damaged.map((uuid, i) => ({
+      ...event("run"),
+      properties: { subcommand: "run", duration_ms: i },
+      uuid,
+    }));
+    for (const processIds of [undefined, ...PID_1]) {
+      const env = await home();
+      writeOldFile(telemetryQueuePath(env), old);
+      expect(loadTelemetryQueue(env, at)).toHaveLength(old.length);
+      const received: QueuedTelemetryEvent[] = [];
+      const fetchImpl = (async (_url: string, init: RequestInit) => {
+        received.push(
+          ...(JSON.parse(String(init.body)) as { batch: QueuedTelemetryEvent[] }).batch,
+        );
+        return new Response("{}");
+      }) as unknown as typeof fetch;
+      if (processIds === undefined)
+        await runTelemetryFlushChild({ env, allowInTest: true, fetchImpl });
+      else
+        await createTelemetryClient({
+          env,
+          allowInTest: true,
+          processIds,
+          fetchImpl,
+        }).flushDetached();
+      expect(received.map((e) => e.properties["duration_ms"])).toEqual(old.map((_, i) => i));
+      expect(received.map((e) => ("uuid" in e ? e.uuid : "none"))).toEqual([
+        good,
+        good.toUpperCase(),
+        ...damaged.slice(2).map(() => "none"),
+      ]);
+      expect(queueFiles(env)).toEqual([]);
+    }
+  });
+
+  it("stays within its limits when nothing can be sent, dropping the oldest events", async () => {
+    const env = await home();
+    const offline = (async () => new Response("{}", { status: 503 })) as unknown as typeof fetch;
+    const bytes = () => queueFiles(env).reduce((sum, file) => sum + statSync(file).size, 0);
+    for (let i = 0; i < 60; i += 1) {
+      await exitUnderPid1(env, i % 2 === 0 ? "models" : "doctor", offline);
+      expect(queueFiles(env).length).toBeLessThanOrEqual(MAX_TELEMETRY_QUEUE_FILES);
+      expect(loadTelemetryQueue(env)).toHaveLength(i + 1);
+    }
+    const many = Array.from({ length: MAX_TELEMETRY_QUEUE_EVENTS }, (_, i) =>
+      withId("run", 60_000 - i),
+    );
+    appendToTelemetryQueue(many, env);
+    await exitUnderPid1(env, "doctor", offline);
+    const kept = loadTelemetryQueue(env);
+    expect(kept.length).toBeLessThanOrEqual(MAX_TELEMETRY_QUEUE_EVENTS);
+    expect(ids(kept)).not.toContain(many[0]!.uuid);
+    expect(names(kept).at(-1)).toBe("doctor");
+    for (let i = 0; i < 5; i += 1) {
+      const large = Array.from({ length: 150 }, () => largeEvent());
+      expect(JSON.stringify(large).length).toBeGreaterThan(MAX_TELEMETRY_QUEUE_BYTES / 3);
+      appendToTelemetryQueue(large, env);
+      await exitUnderPid1(env, "models", offline);
+      expect(bytes()).toBeLessThanOrEqual(MAX_TELEMETRY_QUEUE_BYTES);
+    }
+    expect(existsSync(telemetryFlushLockPath(env))).toBe(false);
+  });
+
+  it("a flusher that cannot send joins the queue into one file for the owner only", async () => {
+    const env = await home({ OMEGA_POSTHOG_HOST: "http://127.0.0.1:9" });
+    for (const name of ["run", "serve", "dev"]) appendToTelemetryQueue([withId(name)], env);
+    expect(queueFiles(env)).toHaveLength(3);
+    expect(await runTelemetryFlushChild({ env, allowInTest: true })).toBe(0);
+    expect(queueFiles(env)).toHaveLength(1);
+    if (process.platform !== "win32")
+      expect(statSync(queueFiles(env)[0]!).mode & 0o777).toBe(0o600);
+    expect(names(loadTelemetryQueue(env))).toEqual(["run", "serve", "dev"]);
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "loses no event when the disk is full while the queue is joined",
+    async () => {
+      const env = await home();
+      for (let i = 0; i < 2; i += 1) appendToTelemetryQueue([largeEvent(), largeEvent()], env);
+      const [before, waiting] = [queueFiles(env), ids(loadTelemetryQueue(env))];
+      expect(waiting).toHaveLength(4);
+      await joinOnFullDisk(env);
+      expect(queueFiles(env)).toEqual(before); // and leaves no unfinished file behind
+      expect(ids(loadTelemetryQueue(env))).toEqual(waiting);
+    },
+  );
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "a flusher that cannot delete what it sent does not send it again and again",
+    async () => {
+      const env = await home();
+      appendToTelemetryQueue([withId("run")], env);
+      let sends = 0;
+      const fetchImpl = (async () => {
+        sends += 1;
+        return new Response("{}");
+      }) as unknown as typeof fetch;
+      chmodSync(env["OMEGA_HOME"]!, 0o500);
+      await runTelemetryFlushChild({ env, allowInTest: true, fetchImpl });
+      chmodSync(env["OMEGA_HOME"]!, 0o700);
+      expect(sends).toBe(1);
+    },
+  );
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "does not delete a queue file it may not read",
+    async () => {
+      const env = await home();
+      appendToTelemetryQueue([withId("run")], env);
+      const [file] = queueFiles(env);
+      chmodSync(file!, 0);
+      const fetchImpl = (async () => new Response("{}")) as unknown as typeof fetch;
+      await runTelemetryFlushChild({ env, allowInTest: true, fetchImpl });
+      chmodSync(file!, 0o600);
+      expect(names(loadTelemetryQueue(env))).toEqual(["run"]);
+    },
+  );
+
+  it("rewrites what an older version queued without the texts it kept, also when nothing can be sent", async () => {
+    const old = { ...event("run"), properties: { subcommand: "run", prompt: "older text" } };
+    const onDisk = (env: NodeJS.ProcessEnv) =>
+      queueFiles(env).map((file) => readFileSync(file, "utf8"));
+    const offline = (async () => new Response("{}", { status: 503 })) as unknown as typeof fetch;
+    const steps: Readonly<Record<string, (env: NodeJS.ProcessEnv) => Promise<unknown>>> = {
+      "an event is added": async (env) => appendToTelemetryQueue([withId("serve")], env),
+      "a flusher fails": (env) =>
+        runTelemetryFlushChild({ env, allowInTest: true, fetchImpl: offline }),
+      "a send under pid 1 fails": (env) => exitUnderPid1(env, "serve", offline),
+    };
+    for (const [step, run] of Object.entries(steps)) {
+      const env = await home();
+      writeOldFile(telemetryQueuePath(env), [old]);
+      await run(env);
+      expect(onDisk(env).join("\n"), step).not.toContain("older text");
+      expect(names(loadTelemetryQueue(env)), step).toContain("run");
+    }
+    // A file that a killed flusher of an older version had renamed.
+    const env = await home();
+    writeOldFile(`${telemetryQueuePath(env)}.sending.99999.dead`, [old]);
+    await steps["a flusher fails"]!(env);
+    expect(onDisk(env).join("\n")).not.toContain("older text");
+    expect(names(loadTelemetryQueue(env))).toEqual(["run"]);
+  });
+
+  it("takes over a lock from the future, left before the clock was set back", async () => {
+    const env = await home();
+    const killed = acquireFlushLock(env)!;
+    const later = Date.now() / 1_000 + 3_600;
+    utimesSync(telemetryFlushLockPath(env), later, later);
+    const token = acquireFlushLock(env);
+    expect(token).toBeTruthy();
+    expect(token).not.toBe(killed);
   });
 
   it("sends an event again under the same uuid when PostHog stored the batch but its reply was lost", async () => {
@@ -350,16 +820,18 @@ describe("detached telemetry flush", () => {
     }
   });
 
-  it("`omega telemetry off` also deletes a batch a flusher has claimed", async () => {
+  it("`omega telemetry off` also deletes a batch a flusher has claimed and what a killed write left", async () => {
     const env = await home();
     appendToTelemetryQueue([event("run")], env);
     const claimed = `${telemetryQueuePath(env)}.sending.99999.inflight`;
     writeFileSync(claimed, JSON.stringify([event("serve")]));
+    writeFileSync(`${telemetryQueuePath(env)}.tmp.99999.dead`, JSON.stringify([event("dev")]));
     expect(
       await telemetryCommand(["off"], { env, allowInTest: true, stdout: { write: () => true } }),
     ).toBe(0);
     expect(existsSync(telemetryQueuePath(env))).toBe(false);
     expect(existsSync(claimed)).toBe(false);
+    expect(queueFiles(env)).toEqual([]);
   });
 
   it("the built bin runs as the flusher with the hidden argument: it sends the queue and prints nothing", async () => {
@@ -381,6 +853,7 @@ describe("detached telemetry flush", () => {
       expect(stdout).toBe("");
       expect(server.batches.flat().map((e) => e.properties["subcommand"])).toEqual(["logout"]);
       expect(existsSync(telemetryQueuePath(env))).toBe(false);
+      expect(queueFiles(env)).toEqual([]);
     } finally {
       await server.close();
     }

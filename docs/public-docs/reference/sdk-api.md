@@ -71,7 +71,7 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 
 | Import path | Summary | Source | Values |
 | --- | --- | --- | --- |
-| `@omega/core` | The package root. | `packages/core/src/index.ts` | 6857 |
+| `@omega/core` | The package root. | `packages/core/src/index.ts` | 6862 |
 | `@omega/core/agent-contract` | No module comment. Values include `OMEGA_AGENT_CONTRACT_POLICIES`, `assertAgentContractPolicy`, `assertAgentContractReady`, `createAgentContract`, `createAgentContractVersion` and 10 more. | `packages/core/src/agent-contract.ts` | 15 |
 | `@omega/core/schema` | JSON Schemas and runtime validators for Omega's portable documents: the agent spec, the Agent Interaction Protocol documents, and the runtime-adapter documents. | `packages/core/src/schema.ts` | 15 |
 | `@omega/core/schema-versioning` | Schema versions for Omega's portable artifacts, and migration plans for artifacts written against an older, newer or missing version. | `packages/core/src/schema-versioning.ts` | 15 |
@@ -120,7 +120,7 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 | `@omega/core/harness-os-memory-mgmt` | Memory management (Phase 4D.1 consolidation/rest cycles, 4D.5 export/backup, 4D.6 retention policy). | `packages/core/src/harness-os-memory-mgmt.ts` | 22 |
 | `@omega/core/harness-os-artifact-fs` | Re-exports `packages/core/src/harness-os/artifact/index.ts`. | `packages/core/src/harness-os-artifact-fs.ts` | 5 |
 | `@omega/core/harness-os-deck` | Re-exports `packages/core/src/harness-os/deliverables/deck/index.ts`. | `packages/core/src/harness-os-deck.ts` | 22 |
-| `@omega/core/harness-os-deliverables` | Re-exports `packages/core/src/harness-os/deliverables/index.ts`. | `packages/core/src/harness-os-deliverables.ts` | 42 |
+| `@omega/core/harness-os-deliverables` | Re-exports `packages/core/src/harness-os/deliverables/index.ts`. | `packages/core/src/harness-os-deliverables.ts` | 43 |
 | `@omega/core/harness-os-sandbox` | Re-exports `packages/core/src/harness-os/sandbox/index.ts`. | `packages/core/src/harness-os-sandbox.ts` | 38 |
 | `@omega/core/harness-os-sandbox-docker` | Re-exports `packages/core/src/harness-os/sandbox-docker/index.ts`. | `packages/core/src/harness-os-sandbox-docker.ts` | 33 |
 | `@omega/core/harness-os-sandbox-conformance` | Sandbox provider CONFORMANCE suite (Phase 6B.1/6D). | `packages/core/src/harness-os-sandbox-conformance.ts` | 6 |

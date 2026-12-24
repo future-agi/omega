@@ -1,7 +1,9 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { bindLiveChatSession } from "../session-switch.js";
+import { fileComposerDraftStore, tuiComposerDraftFilePath } from "./composer-draft-store.js";
 import { ChatApp } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createMockTuiController } from "./mock-controller.js";
@@ -283,6 +285,188 @@ describe("idle Ctrl-C with a draft (flow-idle-exit-with-draft, flow-exit-habits,
       await vi.waitFor(() => expect(stop).toHaveBeenCalled());
       const saved = readFileSync(path.join(home, "omega-home", "chat-input-history.jsonl"), "utf8");
       expect(saved).toContain("next I want the tests fixed");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
+
+/** A chat of the session `work` whose saved record is `recordId`; it opens when `open` is called. */
+function chatOfWork(home: string, env: NodeJS.ProcessEnv): { readonly open: (recordId: string) => void; readonly frame: () => string; readonly type: (text: string) => void } {
+  const { controller } = recordingController();
+  controller.currentSessionId = () => "work";
+  let opened: ((sessionId: string, recordId: string) => void) | undefined;
+  const start = controller.start.bind(controller);
+  controller.start = (handlers) => { opened = handlers.onSessionId?.bind(handlers); return start(handlers); };
+  const { lastFrame, stdin } = render(
+    <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30} workspaceRoot={home} env={env} />
+  );
+  return { open: (recordId) => opened!("work", recordId), frame: () => lastFrame() ?? "", type: (text) => { stdin.write(text); } };
+}
+
+// Before the tests that open a session of this process: until one is open, the text is on the screen only.
+it("keeps text typed before the chat has a saved record on the screen only, and then under that record", async () => {
+  const home = mkdtempSync(path.join(tmpdir(), "omega-draft-early-"));
+  try {
+    const env = { OMEGA_HOME: path.join(home, "omega-home") } as NodeJS.ProcessEnv;
+    const folder = path.join(home, "omega-home", "composer-drafts");
+    const files = () => (existsSync(folder) ? readdirSync(folder) : []);
+    fileComposerDraftStore(env).save("rec-work", { text: "the waiting plan", pastes: [] });
+    fileComposerDraftStore(env).save("rec-other", { text: "the plan of another user", pastes: [] });
+    const before = files();
+    const chat = chatOfWork(home, env);
+    await vi.waitFor(() => expect(chat.frame()).toContain("type a task"));
+    chat.type("typed early");
+    await vi.waitFor(() => expect(composerDraft(chat.frame())).toBe("typed early"));
+    expect(files()).toEqual(before);
+    chat.open("rec-work");
+    await vi.waitFor(() => expect(fileComposerDraftStore(env).load("rec-work")?.text).toBe("the waiting plan\ntyped early"));
+    expect(files()).toEqual(before);
+    expect(composerDraft(chat.frame())).toBe("the waiting plan\ntyped early");
+    expect(fileComposerDraftStore(env).load("rec-other")?.text).toBe("the plan of another user");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+it("shows no text that was kept under the name of the session alone, whose it is not known", async () => {
+  const home = mkdtempSync(path.join(tmpdir(), "omega-draft-name-"));
+  try {
+    const env = { OMEGA_HOME: path.join(home, "omega-home") } as NodeJS.ProcessEnv;
+    fileComposerDraftStore(env).save("work", { text: "the plan of another user", pastes: [] });
+    const chat = chatOfWork(home, env);
+    await vi.waitFor(() => expect(chat.frame()).toContain("type a task"));
+    chat.open("rec-mine");
+    await pause(50);
+    expect(chat.frame()).not.toContain("the plan of another user");
+    // It is not taken away either: `/delete` names the file.
+    expect(existsSync(tuiComposerDraftFilePath("work", env))).toBe(true);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+it("a draft found again when the chat opens is kept once, and does not come back after it was sent", async () => {
+  const home = mkdtempSync(path.join(tmpdir(), "omega-draft-again-"));
+  try {
+    const env = { OMEGA_HOME: path.join(home, "omega-home") } as NodeJS.ProcessEnv;
+    const folder = path.join(home, "omega-home", "composer-drafts");
+    fileComposerDraftStore(env).save("rec-work", { text: "the unsent plan", pastes: [] });
+    // A chat opened with `--session work`: its record is known only after the start.
+    const open = async () => {
+      const { controller, submitted } = recordingController();
+      const start = controller.start.bind(controller);
+      let opened = false;
+      controller.currentSessionId = () => "work";
+      controller.start = async (handlers) => {
+        await start(handlers);
+        handlers.onSessionId?.("work", "rec-work");
+        bindLiveChatSession({}, { sessionId: "work", recordId: "rec-work" });
+        opened = true;
+      };
+      const chat = render(
+        <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30} workspaceRoot={home} env={env} />
+      );
+      await vi.waitFor(() => expect(opened).toBe(true));
+      await vi.waitFor(() => expect(chat.lastFrame() ?? "").toMatch(/type a task|the unsent plan/u));
+      return { ...chat, submitted };
+    };
+    const first = await open();
+    await vi.waitFor(() => expect(composerDraft(first.lastFrame() ?? "")).toBe("the unsent plan"));
+    expect(readdirSync(folder)).toEqual([path.basename(tuiComposerDraftFilePath("rec-work", env))]);
+    await pause(1_000); // an Enter right after the text came back does not send it
+    first.stdin.write("\r");
+    await vi.waitFor(() => expect(first.submitted).toEqual(["the unsent plan"]));
+    first.unmount();
+    expect(readdirSync(folder)).toEqual([]);
+    const second = await open();
+    await pause(50);
+    expect(composerDraft(second.lastFrame() ?? "")).toBe("");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+describe("a prompt in the durable input history names the chat session it was typed in", () => {
+  it("so that deleting the session finds it when the transcript no longer holds it", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-history-session-"));
+    try {
+      const { controller, submitted } = recordingController();
+      const { lastFrame, stdin } = render(
+        <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30}
+          workspaceRoot={home} env={{ OMEGA_HOME: path.join(home, "omega-home") } as NodeJS.ProcessEnv} />
+      );
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+      for (const [sessionId, line] of [["chat-first", "the first plan"], ["chat-second", "the second plan"]] as const) {
+        bindLiveChatSession({}, { sessionId, recordId: `rec-${sessionId}` });
+        const sent = submitted.length;
+        stdin.write(line);
+        await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(line));
+        // The unsent text too: under the saved record, and only there.
+        await vi.waitFor(() => expect(readdirSync(path.join(home, "omega-home", "composer-drafts"))).toEqual([path.basename(tuiComposerDraftFilePath(`rec-${sessionId}`, {}))]));
+        await pause(COMPOSER_ALT_ENTER_MS + 20);
+        stdin.write("\r");
+        await vi.waitFor(() => expect(submitted.length).toBe(sent + 1));
+      }
+      const saved = readFileSync(path.join(home, "omega-home", "chat-input-history.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as object);
+      expect(saved).toEqual([
+        expect.objectContaining({ text: "the first plan", session: "rec-chat-first" }),
+        expect.objectContaining({ text: "the second plan", session: "rec-chat-second" })
+      ]);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("the unsent draft of an incognito chat", () => {
+  it("is not saved, and a draft saved before incognito was switched on is removed", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-incognito-draft-"));
+    try {
+      const { controller } = recordingController();
+      let incognito = false;
+      controller.isIncognito = () => incognito;
+      const { lastFrame, stdin } = render(
+        <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30}
+          workspaceRoot={home} env={{ OMEGA_HOME: path.join(home, "omega-home") } as NodeJS.ProcessEnv} />
+      );
+      const folder = path.join(home, "omega-home", "composer-drafts");
+      const drafts = () => (existsSync(folder) ? readdirSync(folder) : []).map((name) => readFileSync(path.join(folder, name), "utf8")).join("");
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+      bindLiveChatSession({}, { sessionId: "chat-private", recordId: "rec-chat-private" });
+      stdin.write("the open");
+      await vi.waitFor(() => expect(drafts()).toContain("the open"));
+      incognito = true;
+      stdin.write(" and the private plan");
+      await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("the open and the private plan"));
+      expect(drafts()).toBe("");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("an incognito chat keeps its prompts out of the durable input history", () => {
+  it("a prompt sent while incognito never reaches the history file", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-incognito-history-"));
+    try {
+      const { controller, submitted } = recordingController();
+      controller.isIncognito = () => true;
+      const { lastFrame, stdin } = render(
+        <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30}
+          workspaceRoot={home} env={{ OMEGA_HOME: path.join(home, "omega-home") } as NodeJS.ProcessEnv} />
+      );
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+      stdin.write("the private plan");
+      await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("the private plan"));
+      await pause(COMPOSER_ALT_ENTER_MS + 20);
+      stdin.write("\r");
+      await vi.waitFor(() => expect(submitted).toEqual(["the private plan"]));
+      const file = path.join(home, "omega-home", "chat-input-history.jsonl");
+      expect(existsSync(file) ? readFileSync(file, "utf8") : "").not.toContain("the private plan");
+      stdin.write(UP);
+      await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("the private plan"));
     } finally {
       rmSync(home, { recursive: true, force: true });
     }

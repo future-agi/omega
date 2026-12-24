@@ -105,22 +105,28 @@ function isOmegaFolder(root: string, env: NodeJS.ProcessEnv): boolean {
  */
 export function sandboxCanWrite(sandbox: LocalSandbox, folders: readonly string[]): boolean {
   try {
-    const { shell } = sandbox.describeConfinement();
+    const shell = sandbox.describeShellWrites();
     if (shell.writeConfinement !== "enforced") return true;
-    const mount = shell.mountNamespace;
+    // Only a folder in a writable root needs this: it can take a tenth of a second.
+    let whole: ReturnType<LocalSandbox["describeConfinement"]> | undefined;
+    const mounted = () => (whole ??= sandbox.describeConfinement()).shell.mountNamespace;
     const rules = shell.mechanism === "macos-seatbelt" ? shell.kernelRules : undefined;
-    const isProtected = (root: string, folder: string): boolean =>
-      rules !== undefined
-        ? [
-            ...rules.secretPaths,
-            ...rules.toolchainConfigPaths,
-            ...rules.statePaths,
-            ...rules.readOnlyPaths,
-          ].includes(folder)
-        : mount?.enforced === true &&
-          // The folders above a hidden path are held in place, those above a read-only one are not.
-          (mount.hiddenPaths.includes(folder) ||
-            (path.dirname(folder) === root && mount.readOnlyPaths.includes(folder)));
+    const isProtected = (root: string, folder: string): boolean => {
+      if (rules !== undefined)
+        return [
+          ...rules.secretPaths,
+          ...rules.toolchainConfigPaths,
+          ...rules.statePaths,
+          ...rules.readOnlyPaths,
+        ].includes(folder);
+      const mount = mounted();
+      return (
+        mount?.enforced === true &&
+        // The folders above a hidden path are held in place, those above a read-only one are not.
+        (mount.hiddenPaths.includes(folder) ||
+          (path.dirname(folder) === root && mount.readOnlyPaths.includes(folder)))
+      );
+    };
     const roots = shell.writableRoots.map(realPath);
     return folders
       .flatMap((folder) => [...places(folder), ...linksTo(folder)])

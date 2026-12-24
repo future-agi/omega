@@ -131,6 +131,18 @@ describe.runIf(confines)("the installed command and the compile cache", () => {
       "with no folder after --workspace",
       (folder) => start(["chat", "--workspace", "--json"], {}, folder),
     ],
+    [
+      "started there, with another folder named",
+      (folder) => start(["chat", "--workspace", project], {}, folder),
+    ],
+    [
+      "started there, with another folder named with --workspace=",
+      (folder) => start(["chat", `--workspace=${project}`], {}, folder),
+    ],
+    [
+      "started there, with another folder named in the message",
+      (folder) => start(["chat", "--", "--workspace", project], {}, folder),
+    ],
   ])("is off in a workspace that holds Omega's home or is it, %s", (_name, run) => {
     start();
     for (const folder of [root, home]) expect(run(folder).here).toBeNull();
@@ -178,7 +190,7 @@ describe.runIf(confines)("the installed command and the compile cache", () => {
     const act = (what) =>
       writeFileSync(
         path.join(root, "bundle", "part.mjs"),
-        `globalThis[Symbol.for("omega.start-cache")]?.finish(${what === "remove"});\nexport const part = "loaded";\n`,
+        `globalThis[Symbol.for("omega.start-cache")]?.finish(() => ${what === "remove"});\nexport const part = "loaded";\n`,
       );
     const chosen = path.join(root, "chosen by the file");
     const canary = path.join(chosen, "compile-cache", "canary");

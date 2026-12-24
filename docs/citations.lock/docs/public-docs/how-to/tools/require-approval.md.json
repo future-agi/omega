@@ -11,9 +11,9 @@
       "packages/core/src/runtime.ts:11796-11829": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }],
       "packages/core/src/runtime.ts:11822-11826": [{ "text": "if (!policy && (annotationField(annotations, \"destructive\") || isRiskAtLeast(annotationField(annotations, \"risk\"), threshold))) {", "sha": "428e7277ad19" }],
       "packages/core/src/runtime.ts:2460": [{ "text": "this.approvalRiskThreshold = runtimeGateOption(options, \"approvalRiskThreshold\") ?? \"high\";", "sha": "cc2d202d1b3f" }],
-      "packages/core/src/runtime.ts:7751-7755": [{ "text": "taskId: journalTaskId,", "sha": "496545bc5b7f" }],
-      "packages/core/src/runtime.ts:7767-7778": [{ "text": "toolResultMediaNonReplayable: true,", "sha": "c432ad01391b" }],
-      "packages/core/src/runtime.ts:8759-8780": [{ "text": "// Physical failure is host-visible, never model-visible. Diagnostics must not replace it.", "sha": "ec925655386c" }],
+      "packages/core/src/runtime.ts:7721-7725": [{ "text": "taskId: journalTaskId,", "sha": "496545bc5b7f" }],
+      "packages/core/src/runtime.ts:7737-7748": [{ "text": "toolResultMediaNonReplayable: true,", "sha": "c432ad01391b" }],
+      "packages/core/src/runtime.ts:8756-8777": [{ "text": "// Physical failure is host-visible, never model-visible. Diagnostics must not replace it.", "sha": "ec925655386c" }],
       "packages/core/src/tool-dispatch.ts:34-48": [{ "text": "export async function dispatchToolCalls<C, R>(", "sha": "3313ee82fc24" }]
     }
   }

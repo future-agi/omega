@@ -15,41 +15,23 @@ import {
   type ConnectBackendResolution,
   type ResolveConnectBackendOptions,
 } from "../connect/backend.js";
-import { anthropicBaseUrlFromEnv, VENDOR_PROFILES } from "../connect/vendor-metadata.js";
-import type { ConnectVendor } from "../connect/store.js";
+import { GPT_BEFORE, namesTheDefault } from "../connect/model-aliases.js";
+import { isVendorAddress } from "../connect/own-address.js";
+import { VENDOR_PROFILES } from "../connect/vendor-metadata.js";
 import { telemetryHttpStatus } from "../telemetry/schema.js";
 import {
+  GATEWAY_DEFAULT_IN_190,
   isRefusedDefaultModel,
   rememberDefaultModel,
   rememberRefusedDefaultModel,
 } from "./default-model-notice.js";
 import { GATEWAY_FALLBACK_MODEL } from "./gateway-billed-cost.js";
 import { checkManagedModelPolicy, loadManagedSettings } from "./managed-settings.js";
-import { defaultModelIn190, oldDefaultModel } from "./old-default-models.js";
+import { MODEL_REFUSALS } from "./model-refusals.js";
 import { resolveChatRequestedReasoningEffort } from "./reasoning-effort-provider.js";
+import { earlierDefault, isAllowed } from "./start-default-model.js";
 
-/**
- * How a provider says that this account can not use the model it was asked for, as the provider's own page prints it
- * (read 2026-12-23). A wrong key (401), a limit (429), an empty balance (402) or any other bad request is not in the list.
- */
-const MODEL_REFUSALS: readonly (readonly [status: number, body: RegExp])[] = [
-  // platform.claude.com/docs/en/manage-claude/api-and-data-retention#model-specific-data-retention-requirements
-  [400, /must have data retention enabled/],
-  // OpenAI for a ChatGPT sign-in whose plan or workspace does not have the model: github.com/openai/codex/issues/14190.
-  [400, /model is not supported when using Codex with a ChatGPT account/],
-  // The same page and platform.claude.com/docs/en/api/errors: not_found_error. OpenAI, developers.openai.com/api/docs/guides/error-codes,
-  // and Qwen, alibabacloud.com/help/en/model-studio/error-code: model_not_found. Poe, creator.poe.com/docs/external-applications/openai-compatible-api: not_found_error.
-  [404, /"(?:code|type)"\s*:\s*"(?:model_not_found|ModelNotFound|not_found_error)"/],
-  // Qwen, the same page: the workspace of the key may not call the model.
-  [403, /Model\.AccessDenied|Model access denied/],
-  // OpenAI for a project that may not use the model: community.openai.com/t/989589 and /t/1371814. Its other 403s have another code.
-  [403, /"code"\s*:\s*"model_not_found"/],
-  // docs.z.ai/api-reference/api-code: Unknown Model.
-  [400, /"code"\s*:\s*"?1211\b/],
-  // openrouter.ai/docs/api/reference/errors-and-debugging: `error.code` is the HTTP status, and 404 is "The requested resource
-  // (model, file, etc.) does not exist". A chat request names no resource but the model.
-  [404, /"code"\s*:\s*404\b/],
-];
+export { isVendorAddress };
 
 /** Whether the provider refused the model itself for this account, and did nothing. */
 function isModelRefusal(error: unknown): boolean {
@@ -251,37 +233,6 @@ function requestFor(provider: ModelProvider, model: string, request: ModelReques
   return { ...rest, ...(effort !== undefined ? { reasoningEffort: effort } : {}) };
 }
 
-/**
- * Whether the requests go to an address of the person's own (a proxy, a local server) and not to the vendor. Such a server has
- * its own list of models, words its refusals its own way and may not speak the Responses API that a new default needs.
- */
-function usesOwnAddress(vendor: ConnectVendor, env: NodeJS.ProcessEnv): boolean {
-  const { kind } = VENDOR_PROFILES[vendor];
-  const address =
-    kind === "openai-responses"
-      ? env.OPENAI_BASE_URL?.trim()
-      : kind === "anthropic"
-        ? anthropicBaseUrlFromEnv(env)
-        : undefined;
-  return address !== undefined && address !== "" && !isVendorAddress(address);
-}
-
-/** Whether `address` is OpenAI's, Anthropic's or the Future AGI gateway's own. */
-export function isVendorAddress(address: string): boolean {
-  const host = URL.canParse(address) ? new URL(address).hostname : "";
-  return /^(?:[a-z]+\.)?api\.openai\.com$|^api\.anthropic\.com$|(?:^|\.)futureagi\.com$/iu.test(
-    host,
-  );
-}
-
-/** Whether the managed settings of this machine allow `model`. */
-function isAllowed(vendor: string, model: string, env: NodeJS.ProcessEnv): boolean {
-  const managed = loadManagedSettings(env);
-  return (
-    managed.failClosed !== true && checkManagedModelPolicy(managed.settings, model, vendor).allowed
-  );
-}
-
 /** Where a start says which default it uses. */
 interface DefaultStart {
   readonly key: string;
@@ -291,7 +242,11 @@ interface DefaultStart {
   readonly notice: (line: string) => void;
   /** How this command takes another model, when it has no chat to type `/model` in. */
   readonly choose?: string;
+  /** What the notice says about the earlier model, when it was not the default. */
+  readonly before?: string;
 }
+
+const earlier = ({ before = "the default before it" }: DefaultStart): string => before;
 
 const toChoose = ({ choose = "--model or /model" }: DefaultStart): string =>
   `To choose another: ${choose}`;
@@ -305,7 +260,7 @@ export function isWithheldDefault(current: string, before: string, start: Defaul
   if (isAllowed(vendor, current, env) || !isAllowed(vendor, before, env)) return false;
   if (rememberDefaultModel(`${key} not allowed`, current, env))
     start.notice(
-      `${current} is not allowed by the managed settings of this machine; using ${before}, the default before it. ${toChoose(start)}`,
+      `${current} is not allowed by the managed settings of this machine; using ${before}, ${earlier(start)}. ${toChoose(start)}`,
     );
   return true;
 }
@@ -326,7 +281,7 @@ function withPreviousDefault(
       () => {
         rememberRefusedDefaultModel(told.key, current.model, told.env);
         told.notice(
-          `${current.model} is not available to this ${told.label} account; using ${before.model}, the default before it. ${toChoose(told)}`,
+          `${current.model} is not available to this ${told.label} account; using ${before.model}, ${earlier(told)}. ${toChoose(told)}`,
         );
       },
     ],
@@ -335,8 +290,8 @@ function withPreviousDefault(
 
 /**
  * The small OpenAI default for a start that names no model: `prefix` and the model, on the server at `address`. An address of
- * the person's own, an account that was refused the new model before, and a machine whose managed settings do not allow the
- * new one, stay on the model before it while OpenAI has it.
+ * the person's own stays on the model before it. So do an account that was refused the new model before, and a machine whose
+ * managed settings do not allow the new one, while OpenAI has it.
  */
 export function resolveSmallDefault(
   start: DefaultStart & {
@@ -346,14 +301,15 @@ export function resolveSmallDefault(
   },
   build: (model: string) => ModelProvider,
 ): PreviousDefault {
-  const small = previousSmallOpenAiModel();
+  const own = !isVendorAddress(start.address);
+  const small = own ? previousSmallOpenAiModel(new Date(0)) : previousSmallOpenAiModel();
   const current = { model: start.model, provider: build(start.model) };
   if (small === undefined || !isAllowed(start.vendor, `${start.prefix}${small}`, start.env))
     return current;
   const model = `${start.prefix}${small}`;
   const before = { model, provider: build(model) };
   if (
-    !isVendorAddress(start.address) ||
+    own ||
     isRefusedDefaultModel(start.key, start.model, start.env) ||
     isWithheldDefault(start.model, model, start)
   )
@@ -361,18 +317,25 @@ export function resolveSmallDefault(
   return { model: current.model, provider: withPreviousDefault(current, before, start) };
 }
 
-/** {@link resolveSmallDefault} for the Future AGI gateway, which lists the models as `openai/...`. */
+/**
+ * {@link resolveSmallDefault} for the Future AGI gateway, which lists the models as `openai/...`. A gateway at an address of
+ * the person's own stays on the model of 1.9.0, unless the managed settings do not allow it.
+ */
 export function resolveGatewayDefault(
   env: NodeJS.ProcessEnv,
   notice: (line: string) => void,
   build: (model: string) => ModelProvider,
 ): PreviousDefault {
+  const address = env.OMEGA_MODEL_BASE_URL ?? "";
+  const model = GATEWAY_DEFAULT_IN_190;
+  if (!isVendorAddress(address) && isAllowed("gateway", model, env))
+    return { model, provider: build(model) };
   return resolveSmallDefault(
     {
       key: "gateway",
       vendor: "gateway",
       label: "Future AGI gateway",
-      address: env.OMEGA_MODEL_BASE_URL ?? "",
+      address,
       model: GATEWAY_FALLBACK_MODEL,
       prefix: "openai/",
       env,
@@ -386,7 +349,8 @@ export function resolveGatewayDefault(
  * {@link resolveConnectBackend} for a start on which nobody has to have named a model. A model named with a flag, a variable or
  * in the settings is used as it is. The default can go on with the default before it, when that one still works and the
  * managed settings allow it; a provider that refused the default once starts on the previous one until the default changes. So
- * does a server at an address of the person's own, and a machine whose managed settings do not allow the new default.
+ * does a machine whose managed settings do not allow the new default, and a server at an address of the person's own, also
+ * after the vendor has ended the previous one.
  */
 export async function resolveDefaultConnectBackend(
   options: ResolveConnectBackendOptions,
@@ -396,30 +360,54 @@ export async function resolveDefaultConnectBackend(
   const env = options.env ?? process.env;
   const { vendor } = options;
   const profile = VENDOR_PROFILES[vendor];
+  if (resolved.ok && namesTheDefault(vendor, options.model ?? env[profile.modelEnv]))
+    return await goOnFromShortName(resolved, options, notice);
   if (resolved.ok && isCodexBackend(vendor, resolved.authMode)) {
     const named = options.model !== undefined || (env[profile.modelEnv]?.trim() ?? "") !== "";
     return named || resolved.model !== defaultModelForVendor(vendor, resolved.authMode)
       ? resolved
       : await withNextChatGptModels(resolved, options, notice);
   }
-  const model = defaultModelIn190(vendor);
-  if (
-    !resolved.ok ||
-    options.model !== undefined ||
-    (env[profile.modelEnv]?.trim() ?? "") !== "" ||
-    resolved.model !== profile.defaultModel ||
-    model === undefined ||
-    oldDefaultModel(vendor, model)?.ended !== false
-  )
-    return resolved;
-  if (!isAllowed(vendor, model, env)) return resolved;
+  if (!resolved.ok || options.model !== undefined) return resolved;
+  const earlier = earlierDefault(vendor, resolved.model, env);
+  if (earlier === undefined) return resolved;
+  const { model, because } = earlier;
   const before = await resolveConnectBackend({ ...options, model });
   if (!before.ok) return resolved;
   const told = { key: vendor, vendor, label: profile.label, env, notice };
+  if (because === "not allowed") isWithheldDefault(resolved.model, model, told); // says so once
+  if (because !== "if refused") return before;
+  return { ...resolved, provider: withPreviousDefault(resolved, before, told) };
+}
+
+/**
+ * A start that named `gpt`, which means the default. A script that ran on it before goes on when the account can not use the
+ * default or the managed settings of this machine do not allow it: with a key on the model `gpt` meant up to 1.9, with a
+ * ChatGPT sign-in on what that sign-in's default goes on with.
+ */
+async function goOnFromShortName(
+  resolved: Extract<ConnectBackendResolution, { ok: true }>,
+  options: ResolveConnectBackendOptions,
+  notice: (line: string) => void,
+): Promise<ConnectBackendResolution> {
+  const env = options.env ?? process.env;
+  const { vendor } = options;
+  if (isCodexBackend(vendor, resolved.authMode))
+    return await withNextChatGptModels(resolved, options, notice);
+  if (resolved.model === GPT_BEFORE || !isAllowed(vendor, GPT_BEFORE, env)) return resolved;
+  const before = await resolveConnectBackend({ ...options, model: GPT_BEFORE });
+  if (!before.ok) return resolved;
+  const told: DefaultStart = {
+    key: `${vendor} gpt`,
+    vendor,
+    label: VENDOR_PROFILES[vendor].label,
+    env,
+    notice,
+    before: "which `gpt` meant before",
+  };
   if (
-    usesOwnAddress(vendor, env) ||
-    isRefusedDefaultModel(vendor, resolved.model, env) ||
-    isWithheldDefault(resolved.model, model, told)
+    isRefusedDefaultModel(told.key, resolved.model, env) ||
+    isWithheldDefault(resolved.model, before.model, told)
   )
     return before;
   return { ...resolved, provider: withPreviousDefault(resolved, before, told) };

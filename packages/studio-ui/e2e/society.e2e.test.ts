@@ -22,6 +22,7 @@ import { SOCIETY_SELECTORS as S, societyOnPage, societyScrubberOnPage, type Soci
 import {
   artifactsDir, e2eEngines, killAllDevServers, launchEngine, startDev, watchedContext, workspace, type DevServer, type EngineName, type WatchedContext
 } from "./harness.js";
+import { screenshotAsIs } from "./u2-support.js";
 
 const AXE = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const INPUT = { deadlineDays: 14 };
@@ -244,7 +245,7 @@ describe.each(e2eEngines())("Society view in %s (built omega dev; scripted biddi
         expect(table.y).toBeGreaterThan(needs.y + needs.height);
         expect([table.x, table.width]).toEqual([needs.x, needs.width]);
       }
-      await page.screenshot({ path: path.join(artifactsDir(), `society-${engine}-done-${width}.png`), caret: "initial" });
+      await screenshotAsIs(page, engine, path.join(artifactsDir(), `society-${engine}-done-${width}.png`), watched);
     }
     await page.setViewportSize({ width: 1280, height: 800 });
     expect(await calmViolations(page)).toEqual([]);

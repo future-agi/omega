@@ -305,12 +305,12 @@ export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournal
     return withFileStoreLock(this.filePath, "durable task journal store", () => this.runExclusive(async () => {
       await this.syncUnlocked();
       const record = normalizeOmegaDurableTaskJournalRecord(input);
-      const next = this.placeUnlocked(record);
+      const before = this.records.get(record.idempotencyKey); const next = this.placeUnlocked(record); const retried = before?.status === "failed" && next.status === "started" && isToolNeverStarted(before.metadata); // releases up to 1.9.0 cannot read a file that holds both lines
       // The size check is updated inside evictExcessTerminalUnlocked to avoid skipping the cap boundary
       // when active records pushed records.size past maxTerminalRecords before completedCount exceeded it.
       const prunedExcess = this.records.size > this.maxTerminalRecords && this.records.size >= this.nextEvictionCheckSize
         && this.evictExcessTerminalUnlocked() > 0;
-      if (!this.needsRewrite() && !prunedExcess && this.deadLinesSinceCompact < this.autoCompactDeadLines) {
+      if (!retried && !this.needsRewrite() && !prunedExcess && this.deadLinesSinceCompact < this.autoCompactDeadLines) {
         await this.appendUnlocked(next);
         return next;
       }
@@ -682,9 +682,9 @@ export function mergeOmegaDurableTaskJournalRecord(
   if (current.fingerprint === next.fingerprint) {
     return current;
   }
-  const retryingPreExecutionMediaDenial =
+  const retryingPreExecution =
     current.status === "failed" &&
-    (current.metadata?.providerToolResultMediaDenied === true || isSuspendedToolCall(current.metadata)) &&
+    (current.metadata?.providerToolResultMediaDenied === true || isSuspendedToolCall(current.metadata) || isToolNeverStarted(current.metadata)) &&
     next.status === "started";
   // A workflow tool step's pause (workflow-tool-node-journal.ts) is claimed again by compare-and-swap on its claim id: the
   // new claim names the claim it read, so a blind or stale re-claim, or a second concurrent one, is refused. The journal
@@ -699,7 +699,7 @@ export function mergeOmegaDurableTaskJournalRecord(
       );
     }
   }
-  if (retryingPreExecutionMediaDenial && typeof current.metadata?.journalClaimId === "string" &&
+  if (retryingPreExecution && typeof current.metadata?.journalClaimId === "string" &&
       next.metadata !== undefined && Object.hasOwn(next.metadata, "journalReclaimOf") &&
       next.metadata.journalReclaimOf !== current.metadata.journalClaimId) {
     throw new Error(
@@ -712,7 +712,7 @@ export function mergeOmegaDurableTaskJournalRecord(
     typeof current.metadata?.journalClaimId === "string" &&
     typeof next.metadata?.journalReclaimOf === "string" &&
     next.metadata.journalReclaimOf === current.metadata.journalClaimId;
-  if (isLegalJournalTransition(current.status, next.status) || retryingPreExecutionMediaDenial || isStepClaimTakeover(current, next) || reclaimingToolNodePause || reclaimingJournalClaim) {
+  if (isLegalJournalTransition(current.status, next.status) || retryingPreExecution || isStepClaimTakeover(current, next) || reclaimingToolNodePause || reclaimingJournalClaim) {
     return {
       ...next,
       recordId: current.recordId,
@@ -939,3 +939,8 @@ function holdsJournalLines(trimmed: string): boolean {
 
 // The own-property read (P-POLL B2). At the end so that no line above it moves (the docs cite these files by line number).
 import { ownField } from "./own-fields.js";
+
+/** Whether a failed step says that its tool never started, so a later run may start it. */
+function isToolNeverStarted(metadata: JsonObject | undefined): boolean {
+  return metadata !== undefined && Object.hasOwn(metadata, "toolNeverStarted") && metadata.toolNeverStarted === true;
+}

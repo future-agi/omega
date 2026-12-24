@@ -95,7 +95,28 @@ describe("live sessions registry", () => {
     const listed = listLiveSessions({ env: e, isAlive: (pid) => pid === 4242 });
     expect(listed.map((entry) => entry.sessionId)).toEqual(["chat-live"]);
     expect(existsSync(stale)).toBe(false);
+    expect(existsSync(path.join(dir, "12.json"))).toBe(false);
     alive.close();
+  });
+
+  it("keeps an entry it cannot read while the process its file name names runs, and tells of it", () => {
+    const e = env();
+    const dir = liveSessionsDir(e);
+    mkdirSync(dir, { recursive: true });
+    const entryOf = (pid: number) => JSON.stringify({ protocol: LIVE_SESSION_PROTOCOL, pid, sessionId: "s1", workspace: "/w" });
+    const broken = path.join(dir, "4242.json");
+    const ofAnother = path.join(dir, "4243.json");
+    writeFileSync(broken, "{broken");
+    writeFileSync(ofAnother, entryOf(999_999_9));
+    const list = (...running: readonly number[]) => {
+      const unread: string[] = [];
+      const listed = listLiveSessions({ env: e, isAlive: (pid) => running.includes(pid), onUnread: (file, code) => void unread.push(`${path.basename(file)} ${code}`) });
+      return [listed, unread.sort(), [broken, ofAnother].map((file) => existsSync(file))];
+    };
+    expect(list(4242, 4243)).toEqual([[], ["4242.json INVALID", "4243.json INVALID"], [true, true]]);
+    expect(list(4242, 4243)).toEqual([[], ["4242.json INVALID", "4243.json INVALID"], [true, true]]);
+    expect(list(4243)).toEqual([[], ["4243.json INVALID"], [false, true]]);
+    expect(list()).toEqual([[], [], [false, false]]);
   });
 });
 

@@ -56,7 +56,7 @@ function needsPlaintextMemoryMigrationFast(filePath: string, env: NodeJS.Process
   }
   const resolved = path.resolve(filePath);
   if (!isRegularNonSymlinkFile(resolved)) return false;
-  if (existsSync(`${resolved}.key`)) return false;
+  if (memoryHadKey(resolved, env)) return false;
   let raw: string;
   try {
     raw = readFileSync(resolved, "utf8").trim();
@@ -235,3 +235,4 @@ export function shouldStepAsideForChatFastBoot(
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { readJsonFileSync } from "./json-file.js";
+import { memoryHadKey } from "./own-memory-keys.js";
