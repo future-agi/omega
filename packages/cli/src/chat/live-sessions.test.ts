@@ -121,6 +121,19 @@ describe("live sessions registry", () => {
     expect(seen).toEqual([]);
   });
 
+  it("deletes nothing when it closes, where it took no message", async () => {
+    const e = env();
+    const receiver = registerLiveSession({ sessionId: "receiver", workspace: "/work/shared", surface: "line", env: e, messaging: true, messageRefusal: () => "start the chat in a project folder" });
+    await vi.waitFor(() => expect(listLiveSessions({ env: e })[0]?.messagingRefused).toBeDefined(), { timeout: 5_000 });
+    // A command in such a chat can put a link in place of the folder that holds the inboxes.
+    const other = path.join(e.HOME!, "other");
+    mkdirSync(path.join(other, String(process.pid)), { recursive: true });
+    writeFileSync(path.join(other, String(process.pid), "kept.json"), "{}");
+    symlinkSync(other, path.join(e.OMEGA_HOME!, "live-session-messages"));
+    receiver.close();
+    expect(readdirSync(path.join(other, String(process.pid)))).toEqual(["kept.json"]);
+  });
+
   it("delivers a message that came before the chat knew that it takes messages", async () => {
     const e = env();
     const seen: string[] = [];
