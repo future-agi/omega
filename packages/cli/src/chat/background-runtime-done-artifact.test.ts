@@ -770,6 +770,19 @@ exec '${real}' "$@"
     expect(readFileSync(path.join(checkout, "run.log"), "utf8")).toBe("log\n");
   });
 
+  it("a lane that ends without a change while the chat ends keeps the checkout the exit has named", async () => {
+    const { runtime, release, lane } = await coderLaneSummarizing(ignoring);
+    const { path: checkout } = lane.worktree!;
+    const said = await stderrOf(async () => {
+      runtime.detachForExit();
+      await runtime.reportKeptWork();
+    });
+    expect(said).toContain(`stays in ${checkout}.`);
+    release();
+    await Promise.allSettled(runtime.tasks.map((task) => task.promise));
+    expect(existsSync(checkout)).toBe(true);
+  });
+
   it("no lane is said to be resumable that /resume-task refuses", async () => {
     const { runtime, lane, release } = await coderLaneSummarizing(ignoring);
     const can = (): boolean => runtime.canResumeInNextChat("bg-1");

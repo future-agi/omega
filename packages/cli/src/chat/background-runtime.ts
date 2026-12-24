@@ -1371,7 +1371,8 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
           record.worktree = completedWorktree;
           // A clean checkout has no merge payload. Release it immediately; the artifact below keeps
           // its branch and empty-diff evidence. Changed worktrees remain available for merge review.
-          if (backgroundWorktreeIsClean(completedWorktree) && await recoveryPatchSecured(record)) {
+          // A chat that ends meanwhile has said that this checkout stays for /resume-task.
+          if (backgroundWorktreeIsClean(completedWorktree) && await recoveryPatchSecured(record) && !detachedForExit) {
             const released = await removeBackgroundWorktree({
               workspaceRoot: input.workspaceRoot,
               worktree: completedWorktree,
