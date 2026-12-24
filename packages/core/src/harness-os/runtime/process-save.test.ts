@@ -333,6 +333,25 @@ describe.each(stores)("a save of the process table shares its records, $name sto
     expect(saved()).toEqual(table());
   });
 
+  it("metadata edited in place after a restart is saved with the next save", () => {
+    const { store, saved } = open();
+    const first = loadProcessKernel({ snapshotStore: store });
+    first.spawn({ id: "a", identity: { role: "worker" }, metadata: { topic: "y" } });
+    first.spawn({ id: "b", identity: { role: "worker" } });
+    const kernel = loadProcessKernel({ snapshotStore: store });
+    kernel.start("b");
+    const record = kernel.getProcess("a")!;
+    // Read from storage, the process and its ref hold one object each.
+    expect(record.metadata).not.toBe(record.ref.metadata);
+    record.metadata!.topic = "of the process";
+    kernel.heartbeat("b");
+    expect(saved()).toMatchObject([{ metadata: { topic: "of the process" } }, {}]);
+    record.ref.metadata!.topic = "of the ref";
+    kernel.heartbeat("b");
+    expect(saved()).toEqual(JSON.parse(JSON.stringify(kernel.listProcesses())));
+    expect(saved()).toMatchObject([{ ref: { metadata: { topic: "of the ref" } } }, {}]);
+  });
+
   it("metadata that no snapshot can hold is refused, and the next save works", () => {
     const { store, saved } = open();
     const kernel = loadProcessKernel({ snapshotStore: store });
