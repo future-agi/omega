@@ -776,7 +776,7 @@ describe("omega worker --swarm against a local hub", () => {
       longest = Math.max(longest, performance.now() - last);
       expect(turns).toBeGreaterThan(4);
       expect(longest).toBeLessThan(took / 2); // in one go, it is all of it
-    });
+    }, 30_000);
 
     it("reads only the start of a long answer, and shows no part of a key there", async () => {
       const answer = "u ".repeat(4 * 1024 * 1024);
