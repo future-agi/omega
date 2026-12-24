@@ -299,7 +299,7 @@ export async function runForgedTestInSandbox(
   try {
     result = await runScriptInSandbox(sandbox, spec, body, test.input, timeoutMs);
   } catch {
-    // No plan, a sandbox refusal, a write or install failure: the body NEVER ran, so no assertion can pass
+    // No plan, a sandbox refusal, a write or install failure: the body never ran as far as is known, so no assertion can pass
     // (a `throws` test must not be satisfied by infrastructure failure).
     return false;
   }
@@ -371,8 +371,18 @@ const FORGE_SANDBOX_NO_WASM_REFUSAL =
   "forge-sandbox: refused: the sandbox's node rejects --no-expose-wasm and does not show WebAssembly turned off with " +
   "--jitless, so it cannot run a forged node body without WebAssembly, and the body did not run. Put node 22 or 23 (22.13 or later; they accept --no-expose-wasm) first on the sandbox's PATH, or a node whose --jitless leaves WebAssembly undefined.";
 
-/** What a sandbox's node says to {@link askNodeFlags}: the arguments to start a body with, or why there are none. */
-type NodeFlagsAnswer = readonly string[] | "neither" | "unknown";
+/** The refusal when a start ended as node ends on a flag it rejects, and the sandbox does not say whether its node takes the flag. */
+const FORGE_SANDBOX_UNKNOWN_RUN_REFUSAL =
+  "forge-sandbox: refused: this start ended as node ends when it rejects --no-expose-wasm, and the sandbox did not answer Omega's " +
+  "question whether its node takes that flag, so it is not known whether the forged body ran. It was not started again. " +
+  "Let the sandbox run Omega's `node -e` question, so that Omega can tell.";
+
+/**
+ * What a sandbox's node says to {@link askNodeFlags}: the arguments to start a body with, or why there are none.
+ * "neither": it rejects the first flag and keeps WebAssembly with the second. "rejected": it rejects the first, and
+ * there was no answer about the second. "unknown": no answer at all.
+ */
+type NodeFlagsAnswer = readonly string[] | "neither" | "rejected" | "unknown";
 /** The answer of each sandbox that gave one, shared by concurrent calls. A sandbox can run another node than this process, so there is no answer for all. */
 const nodeFlagsAnswers = new WeakMap<Sandbox, Promise<NodeFlagsAnswer>>();
 /** This process's node rejects {@link NODE_NO_WASM_FLAG}, so a sandbox's node most likely does too: it is asked before the first body. */
@@ -404,18 +414,21 @@ async function askNodeFlags(sandbox: Sandbox, timeoutMs?: number): Promise<NodeF
   if (isOff(first)) return NODE_PLAN.interpreterArgs;
   if (!looksRejected(first)) return "unknown";
   const second = await probe(NODE_JITLESS_ARGS);
-  if (second === undefined) return "unknown";
+  if (second === undefined) return "rejected";
   return isOff(second) ? NODE_JITLESS_ARGS : "neither";
 }
 
 /** {@link askNodeFlags} once per sandbox; only arguments are kept, so a sandbox without any is asked again. */
 async function nodeFlagsOf(sandbox: Sandbox, timeoutMs?: number): Promise<NodeFlagsAnswer> {
   const key = sandboxBehind(sandbox);
-  let asked = nodeFlagsAnswers.get(key);
-  if (asked === undefined) {
-    asked = askNodeFlags(sandbox, timeoutMs);
-    nodeFlagsAnswers.set(key, asked);
+  const running = nodeFlagsAnswers.get(key);
+  if (running !== undefined) {
+    const shared = await running;
+    // A question that another call asked can stop with that call. Then this call asks for itself.
+    if (shared !== "unknown" && shared !== "rejected") return shared;
   }
+  const asked = askNodeFlags(sandbox, timeoutMs);
+  nodeFlagsAnswers.set(key, asked);
   const answer = await asked;
   if (typeof answer === "string" && nodeFlagsAnswers.get(key) === asked) nodeFlagsAnswers.delete(key);
   return answer;
@@ -426,8 +439,9 @@ async function nodeFlagsOf(sandbox: Sandbox, timeoutMs?: number): Promise<NodeFl
  * {@link NODE_NO_WASM_FLAG}, the sandbox's node is asked first. Elsewhere, and where the sandbox does not answer, the
  * body starts with that flag. When that start looks rejected, only the sandbox's node can say whether the body ran: if
  * it takes the flag, the body did and this is its own end. The body starts again only when node rejected the flag. When
- * no arguments turn WebAssembly off, the call throws {@link FORGE_SANDBOX_NO_WASM_REFUSAL} (a test fails, a `throws`
- * test too), the process is warned once per sandbox, and the next call asks again.
+ * no arguments turn WebAssembly off, the call throws {@link FORGE_SANDBOX_NO_WASM_REFUSAL}, or
+ * {@link FORGE_SANDBOX_UNKNOWN_RUN_REFUSAL} when the body may have run (a test fails, a `throws` test too), the process
+ * is warned once per sandbox, and the next call asks again.
  */
 async function runNodeWithoutWasm(
   sandbox: Sandbox,
@@ -436,7 +450,7 @@ async function runNodeWithoutWasm(
 ): Promise<SandboxCommandResult> {
   const key = sandboxBehind(sandbox);
   let answer: NodeFlagsAnswer = ASKS_BEFORE_THE_BODY || nodeFlagsAnswers.has(key) ? await nodeFlagsOf(sandbox, timeoutMs) : "unknown";
-  if (answer === "unknown") {
+  if (answer === "unknown" || answer === "rejected") {
     const result = await run(NODE_PLAN.interpreterArgs);
     if (!looksRejected(result)) {
       // It ran, so node took the flag: a sandbox that does not answer is not asked again at every call.
@@ -447,11 +461,12 @@ async function runNodeWithoutWasm(
     if (answer === NODE_PLAN.interpreterArgs) return result;
   }
   if (typeof answer === "string") {
+    const refusal = answer === "unknown" ? FORGE_SANDBOX_UNKNOWN_RUN_REFUSAL : FORGE_SANDBOX_NO_WASM_REFUSAL;
     if (!warnedNoWasmSandboxes.has(key)) {
       warnedNoWasmSandboxes.add(key);
-      process.emitWarning(FORGE_SANDBOX_NO_WASM_REFUSAL, { code: "OMEGA_FORGE_SANDBOX_NO_WASM" });
+      process.emitWarning(refusal, { code: "OMEGA_FORGE_SANDBOX_NO_WASM" });
     }
-    throw new Error(FORGE_SANDBOX_NO_WASM_REFUSAL);
+    throw new Error(refusal);
   }
   return run(answer);
 }
