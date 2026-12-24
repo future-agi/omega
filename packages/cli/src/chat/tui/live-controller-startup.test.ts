@@ -493,3 +493,15 @@ describe("an @ typed while the chat is starting", () => {
     expect(await asked).toEqual([]);
   }, 60_000);
 });
+
+describe("a chat whose --model names another maker over a saved sign-in", () => {
+  it("says who pays, also when the settings are in its arguments already", async () => {
+    const line = "Google answers and is paid with the key in GEMINI_API_KEY.";
+    const chat = await launch([], {
+      args: ["--model", "fixture", "--backend", "openai-chatgpt", "--no-society-auto"],
+      payerLine: line,
+    });
+    await chat.started;
+    expect(chat.text()).toContain(line);
+  }, 60_000);
+});

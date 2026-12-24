@@ -14,6 +14,7 @@ import {
 } from "./backend-resolution.js";
 import {
   augmentArgsWithConfig,
+  savedSignInLine,
   loadChatConfigWithDiagnostics,
   resolveChatProfileEnvironment,
   type ChatConfig
@@ -179,7 +180,7 @@ export interface ChatStartupRuntime {
    * Benchmark route witnesses attest THIS name: a campaign declares the requested route, while the
    * resolved provider identity travels in the witness's provider fields.
    */
-  readonly requestedBackend: string | undefined; /** See `ChatBackendResolution.impliedBackend`. */ readonly impliedBackend?: string; /** Which saved provider answers, when nothing named one (`unnamed-model.ts`). */ readonly storedChoiceLine?: string;
+  readonly requestedBackend: string | undefined; /** See `ChatBackendResolution.impliedBackend`. */ readonly impliedBackend?: string; /** Which saved provider answers, when nothing named one (`unnamed-model.ts`). */ readonly storedChoiceLine?: string; /** Who pays, when `--model` takes a chat off its saved sign-in. */ readonly payerLine?: string;
   /** True only when no backend was configured and the implicit echo fallback answered resolution. */
   readonly keylessFallback: boolean;
 }
@@ -512,7 +513,7 @@ export async function resolveChatStartupRuntime(
   const effectiveTypedModel = autoModel ? undefined : typedModel;
   const requested = backend.model !== undefined ? chatRequestedModel(effectiveTypedModel, backend.model) : undefined;
   const model = requested?.model ?? effectiveTypedModel ?? backend.model ?? provider.id;
-  const activeProviderId = provider.id; const choiceLine = storedChoice !== undefined ? storedChatChoiceLine(storedChoice, model) : io.provider === undefined ? refusedKeyInUseLine(requestedChatBackend(cfgArgs), model, io.env ?? process.env) : undefined;
+  const activeProviderId = provider.id; const payerLine = savedSignInLine(args, config, profileResolution.env); const choiceLine = storedChoice !== undefined ? storedChatChoiceLine(storedChoice, model) : io.provider === undefined ? refusedKeyInUseLine(requestedChatBackend(cfgArgs), model, io.env ?? process.env) : undefined;
   const requestedBackend = valueAfter(cfgArgs, "--backend")?.trim() || undefined;
   const backendId = chatProviderBackendId(valueAfter(cfgArgs, "--backend"));
   const chatVendor = chatProviderVendor(valueAfter(cfgArgs, "--backend"));
@@ -543,7 +544,7 @@ export async function resolveChatStartupRuntime(
       chatVendor,
       ...(backend.resolvedCredentialVendor !== undefined ? { resolvedCredentialVendor: backend.resolvedCredentialVendor } : {}), ...(backend.credentialHome !== undefined ? { credentialHome: backend.credentialHome } : {}), ...(backend.modelRoute !== undefined ? { modelRoute: backend.modelRoute } : {}), ...(backend.loginMethod !== undefined ? { loginMethod: backend.loginMethod } : {}),
       liveTerminalUx,
-      requestedBackend, ...(backend.impliedBackend !== undefined ? { impliedBackend: backend.impliedBackend } : {}), ...(choiceLine !== undefined ? { storedChoiceLine: choiceLine } : {}),
+      requestedBackend, ...(backend.impliedBackend !== undefined ? { impliedBackend: backend.impliedBackend } : {}), ...(choiceLine !== undefined ? { storedChoiceLine: choiceLine } : {}), ...(io.provider === undefined && payerLine !== undefined ? { payerLine } : {}),
       keylessFallback: backend.keylessFallback === true
     }
   };

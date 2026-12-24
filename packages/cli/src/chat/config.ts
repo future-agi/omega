@@ -1362,6 +1362,7 @@ export function formatChatConfigDiagnostics(
 const SINGLE_VENDOR_BACKENDS: ReadonlySet<string> = new Set([
   "anthropic",
   "openai",
+  "openai-chatgpt",
   "google",
   "xai",
   "deepseek",
@@ -1380,18 +1381,8 @@ export function augmentArgsWithConfig(
   // single-vendor backend that could never serve it. Hosts and aggregators (OpenRouter, the gateway,
   // Together, …) serve `vendor/model` ids natively and keep the saved backend, so the prompt still goes
   // where the user configured. Only the slash form is a route: `llama3:8b` is a native model tag.
-  // An address in OPENAI_BASE_URL or ANTHROPIC_BASE_URL (a proxy, a gateway) may serve any maker's models too: a chat
-  // saved for it stays there and is not billed to that maker's key.
-  const modelRoute = explicitModel?.trim().match(/^([^/]+)\//u)?.[1];
-  const savedId = config.backend === undefined ? undefined : chatProviderBackendId(config.backend);
-  const savedAddress = savedId === "openai" ? env.OPENAI_BASE_URL : savedId === "anthropic" ? env.ANTHROPIC_BASE_URL : undefined;
-  const routedAwayFromSaved =
-    !savedAddress?.trim()
-    && modelRoute !== undefined
-    && config.backend !== undefined
-    && chatProviderCatalogEntryForBackend(modelRoute) !== undefined
-    && SINGLE_VENDOR_BACKENDS.has(chatProviderBackendId(config.backend))
-    && chatProviderBackendId(modelRoute) !== chatProviderBackendId(config.backend);
+  const modelRoute = otherMakerNamed(explicitModel, config.backend);
+  const routedAwayFromSaved = modelRoute !== undefined && savedPayerLeaves(config.backend!, modelRoute, env);
   const savedBackendApplies =
     config.backend === undefined
     || ((explicitBackend === undefined
@@ -2261,4 +2252,37 @@ export function warningsForChatOutput(
   if (script === undefined) return diagnostics;
   for (const { code, message } of diagnostics) if (code === "server-left-out") script.write(`omega chat: ${message}\n`);
   return diagnostics.filter(({ code }) => code !== "server-left-out");
+}
+
+import type { ConnectVendor } from "../connect/store.js";
+import { otherMakerLine, payingCredential, savedPayer } from "./saved-payer.js";
+
+/** The other maker that `<maker>/<id>` names for a chat saved for a provider with models of its own only. */
+function otherMakerNamed(model: string | undefined, backend: string | undefined): string | undefined {
+  const route = model?.trim().match(/^([^/]+)\//u)?.[1];
+  if (route === undefined || backend === undefined || chatProviderCatalogEntryForBackend(route) === undefined) return undefined;
+  const maker = chatProviderBackendId(route), saved = chatProviderBackendId(backend);
+  // OpenAI's own models stay on a ChatGPT sign-in: its API key is billed for each request.
+  if (!SINGLE_VENDOR_BACKENDS.has(saved) || maker === saved || (saved === "openai-chatgpt" && maker === "openai")) return undefined;
+  return maker;
+}
+
+/**
+ * Whether a chat saved for `backend` goes to `maker`, whose key is then billed. An address in OPENAI_BASE_URL or
+ * ANTHROPIC_BASE_URL (a proxy, a gateway) and the gateway's one key may serve any maker's models: such a chat stays. One on a
+ * sign-in goes only when there is a key for the maker.
+ */
+function savedPayerLeaves(backend: string, maker: string, env: NodeJS.ProcessEnv): boolean {
+  const payer = savedPayer(chatProviderBackendId(backend), env);
+  return payer === "sign-in" ? payingCredential(maker, env) !== undefined : payer !== "gateway" && payer !== "address";
+}
+
+/** The line for a chat saved for a ChatGPT sign-in whose `--model` names another maker: who pays now, or what is missing. */
+export function savedSignInLine(args: readonly string[], config: ChatConfig, env: NodeJS.ProcessEnv): string | undefined {
+  const model = valueAfter(args, "--model"), maker = valueAfter(args, "--backend") === undefined ? otherMakerNamed(model, config.backend) : undefined;
+  if (maker === undefined) return undefined;
+  const saved = chatProviderBackendId(config.backend!);
+  if (!saved.startsWith("openai") || savedPayer(saved, env) !== "sign-in") return undefined;
+  const vendor = chatProviderCatalogEntryForBackend(maker)?.vendor as ConnectVendor | undefined;
+  return vendor === undefined ? undefined : otherMakerLine(vendor, model!.trim(), env);
 }

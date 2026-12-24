@@ -889,6 +889,11 @@ async function runChatCommand(
   if (!launchPolicy.ok) {
     return emitManagedStartupRefusal(launchPolicy.reason);
   }
+  const { payerLine } = startup.runtime;
+  if (payerLine !== undefined) {
+    if (isInteractiveChatIo(io)) writeOut(io, `  ${payerLine}\n`);
+    else (io.stderr ?? process.stderr).write(`omega: ${payerLine}\n`);
+  }
   const managedStartup = launchPolicy.managed;
   const envEffort = normalizeChatEffortMode((chatEnv.OMEGA_MODEL_EFFORT ?? "").trim());
   const operatorState = applyLaunchBrowserAutonomy(
