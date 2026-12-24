@@ -36,7 +36,7 @@ export interface TurnRecordOwner {
 
 const ownerKey = ({ userId, projectId }: TurnRecordOwner): string =>
   createHash("sha256")
-    .update(JSON.stringify([userId ?? null, projectId]))
+    .update(`[${JSON.stringify(userId ?? null)},${JSON.stringify(projectId)}]`)
     .digest("hex");
 
 /** The deleted sessions of `by` whose records were left. */

@@ -1,3 +1,4 @@
+import { ownField } from "../../own-fields.js";
 import { setProjectChatModelChoice } from "../config.js";
 import {
   cheaperAlternative,
@@ -224,7 +225,7 @@ function persistSwitchOutcome(
 const savedWhere = (result: TuiModelSwitchOutcome & { readonly ok: true }): string =>
   result.savedForProject === true
     ? " (saved for this project)"
-    : result.scope === "session" ? " (session only; project default unchanged)" : "";
+    : ownField(result, "scope") === "session" ? " (session only; project default unchanged)" : "";
 
 /**
  * The line a finished switch prints, with the model as {@link modelWithProvider} and the status line write it. When the

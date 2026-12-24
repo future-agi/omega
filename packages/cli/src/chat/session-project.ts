@@ -100,7 +100,7 @@ export function sessionMayBeOfProject(record: DurableRunRecord, projectId: strin
 
 /** The project ids a record names: the chat's metadata, and the input of its run. */
 function storedProjectIds(record: DurableRunRecord): string[] {
-  const workspaceId = (record.input as DurableRunRecord["input"] | undefined)?.workspaceId; // a caller's own store can leave it out
+  const workspaceId = ownField((record.input as DurableRunRecord["input"] | undefined) ?? {}, "workspaceId"); // a caller's own store can leave it out
   return [
     ...new Set(
       [storedText(record, "projectId"), workspaceId].filter(

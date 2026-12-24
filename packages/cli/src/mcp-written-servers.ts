@@ -5,6 +5,7 @@
  */
 import type { McpServerEntry } from "./mcp-command.js";
 import { normalizeMcpServer } from "./import/mcp-normalize.js";
+import { ownField } from "./own-fields.js";
 
 type Fields = Record<string, unknown>;
 
@@ -81,6 +82,7 @@ function inOwnWords(name: string, raw: Fields): Fields | undefined {
   const kept = Object.fromEntries(Object.entries(raw).filter(([key]) => !OTHER_NAMES.has(key)));
   const { env: _env, headers: _headers, ...rest } = kept;
   const remote = read.command === undefined;
+  const url = ownField(read, "url");
   // The kind of server is not said: these tools try both transports, so Omega does too.
   const either =
     remote &&
@@ -93,7 +95,7 @@ function inOwnWords(name: string, raw: Fields): Fields | undefined {
     ...rest,
     ...(read.command !== undefined ? { command: read.command } : {}),
     ...(Array.isArray(raw.command) && read.args !== undefined ? { args: read.args } : {}),
-    ...(read.url !== undefined ? { url: read.url } : {}),
+    ...(url !== undefined ? { url } : {}),
     ...(own(raw, "transport") === undefined && transport !== undefined ? { transport } : {}),
     ...(read.env !== undefined ? { env: read.env } : {}),
     ...(read.headers !== undefined ? { headers: read.headers } : {}),
