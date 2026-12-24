@@ -5,6 +5,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { ownField } from "../own-fields.js";
+import { chatsLeadOutside } from "../project-data-gate.js";
 import type { ScheduledTask } from "./scheduler.js";
 import { FileScheduledTaskStore, resolveScheduledTaskStorePath } from "./scheduler-store.js";
 /** A file of scheduled tasks that cannot be read, so whose tasks it holds is not known. */
@@ -18,6 +19,11 @@ export class ScheduledTaskFileError extends Error {
 }
 export interface UserScheduledTasks {
   readonly count: number;
+  /**
+   * The user's tasks in a file that a link leads out of a project nobody has trusted. They are not in `count`, and an erase keeps them: they belong to the
+   * project the file lies in. `count` is undefined when the file cannot be read.
+   */
+  readonly left: { readonly file: string; readonly count: number | undefined } | undefined;
   /** Erase them from the files as they are now. A file that cannot be changed is in `failed`. */
   erase(): {
     readonly count: number;
@@ -51,8 +57,13 @@ export function findUserScheduledTasks(
   /** A row is as it was read from the file, so it may be anything. */
   const isOfUser = (task: ScheduledTask | null): boolean =>
     typeof task === "object" && task !== null && ownField(task, "userId") === userId;
-  const files = taskFiles(options);
+  const all = taskFiles(options);
+  const files = all.filter((file) => !chatsLeadOutside([file], process.env));
   return {
+    left: leftIn(
+      all.filter((file) => !files.includes(file)),
+      isOfUser,
+    ),
     count: files.reduce((sum, file) => sum + tasksIn(file).filter(isOfUser).length, 0),
     erase() {
       let count = 0;
@@ -97,4 +108,19 @@ function tasksIn(file: string): readonly ScheduledTask[] {
     throw new ScheduledTaskFileError(file, "not valid JSON");
   }
   return Array.isArray(held) ? (held as ScheduledTask[]) : [];
+}
+/** The first of `files` that holds a task of the user, or may hold one. */
+function leftIn(
+  files: readonly string[],
+  isOfUser: (task: ScheduledTask | null) => boolean,
+): UserScheduledTasks["left"] {
+  for (const file of files) {
+    try {
+      const count = tasksIn(file).filter(isOfUser).length;
+      if (count > 0) return { file, count };
+    } catch {
+      return { file, count: undefined };
+    }
+  }
+  return undefined;
 }

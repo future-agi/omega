@@ -116,7 +116,7 @@ import { TUI_NATIVE_COMMANDS, tuiNativeHelpCommands } from "./slash.js";
 import { chatApprovalPosture, chatReducedTrustNotice, makeChatApproveTool, looksUnclassifiedDestructive, looksOpaqueOrEgressCapable, quickShellEscalation, withOrchestrationScriptGateRecording } from "../approval-gate.js"; import { createLeftOutOutputLimitNote } from "../left-out-output-limit.js";
 import { taskTreeOrchestrationRequested, turnAsksForOrchestration } from "../approval-orchestration.js";
 import { enforceDeclinedWrites, liftDeclinedWritesForNewUserTurn } from "../declined-write-gate.js";
-import { loadApprovalRules, matchApprovalRule, saveApprovalRule } from "../approval-rules.js";
+import { ApprovalRulesOfOtherFolderError, loadApprovalRules, matchApprovalRule, saveApprovalRule } from "../approval-rules.js";
 import { directoryTrustAllowsRelaxations, directoryTrustAutoApprovalGate, directoryTrustWithheldFiles, directoryTrustWithheldLine, shouldRunDirectoryTrustCeremony } from "../directory-trust.js";
 import { cancelElicitation, createTuiElicitationController, openElicitationQueue, type TuiElicitationController } from "../elicitation.js";
 import { handleQuickShell, resolveFileMentions, shellCommandTypedInChatNotice } from "../input-workflow.js";
@@ -5798,7 +5798,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
    */
   const currentSessionId = (): string =>
     (sessionStore === undefined ? undefined : liveChatSessionRef(sessionStore)?.sessionId) ?? activeSessionId;
-  const toolOutputRoot = path.join(
+  const toolOutputRoot = (): string => path.join( // asked when it is used: opening the store decides where the chats are
     chatSessionStoreV2Root(resolveSessionStorePath(options.args, options.workspaceRoot)),
     "tool-output"
   );
@@ -5815,7 +5815,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     } catch {
       return tool; // An incomplete set of held values cannot mask: the card keeps its preview and nothing is saved.
     }
-    const written = writeToolOutputFile(toolOutputRoot, currentSessionId(), tool.id, sanitized);
+    const written = writeToolOutputFile(toolOutputRoot(), currentSessionId(), tool.id, sanitized);
     if (written === undefined) return tool;
     const artifact: StoredToolOutputArtifact = {
       artifactId: written.artifactId,
@@ -7612,7 +7612,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                     const quarantineNote = saved.quarantinedTo !== undefined ? ` · previous store failed verification, quarantined to ${saved.quarantinedTo}` : "";
                     h.onMessage({ id: `approval-rule-${saved.rule.id}-${createIdentifierSuffix()}`, role: "system", text: `✓ saved rule #${saved.rule.id} — this exact command skips the prompt here (sandbox still applies) · /permissions rules to review${quarantineNote}` });
                   } catch (error) {
-                    h.onMessage({ id: `approval-rule-err-${createIdentifierSuffix()}`, role: "system", text: "Couldn't save the always-rule. [TUI-APPROVAL-001] Approved for this session only." });
+                    h.onMessage({ id: `approval-rule-err-${createIdentifierSuffix()}`, role: "system", text: error instanceof ApprovalRulesOfOtherFolderError ? error.message : "Couldn't save the always-rule. [TUI-APPROVAL-001] Approved for this session only." });
                   }
                 },
               };
@@ -8575,7 +8575,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // row (its stored text kept as is), not a user bubble; steering rows stay hidden.
           return [
             ...resumedTranscriptMessages(restoreTranscript(record)),
-            ...restoredToolOutputMessages(record, toolOutputRoot)
+            ...restoredToolOutputMessages(record, toolOutputRoot())
           ];
         };
         deleteSessionFn = async (id: string): Promise<TuiSessionDeletionResult> => {

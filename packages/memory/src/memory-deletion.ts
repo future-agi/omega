@@ -189,7 +189,7 @@ export interface MemoryDeletionReceipt {
   readonly scope?: MemoryScope;
   // The receipt holds no tag information: no tag text and no tag count (P1-8).
   /** Provenance of the erased record, when it carried a stamp: the protocol, a write source from the enum, an ISO-8601 `writtenAt` in the canonical `toISOString` form, an admitted or ungated `gateStatus`, and, on a store with a data key only, a keyed pseudonym (HMAC-SHA256 under an erasure subkey, 64 hex) of each of `writerAgentId`, `sessionId` and `reviewId`; a store with no data key drops the three; no free string of the record and no `note`. */
-  readonly provenance?: MemoryDeletionReceiptProvenance;
+  readonly provenance?: MemoryDeletionReceiptProvenance; /** Whose record it was, as keyed marks that only this store can compare: {@link recheckMemoryDeletionReceipt} then leaves out another person's own copy of the same text, as the erase does. Absent when the store has no data key. */ readonly ownerMark?: MemoryDeletionOwnerMark;
   /** Link ids removed because they referenced the record. */
   readonly cascadedLinkIds: string[];
   /** Link ids LEFT referencing the record (only when cascadeLinks was disabled) — reported honestly. */
@@ -358,7 +358,7 @@ export async function verifiablyDeleteMemory(
 
   const verified = recordGone && tombstoneGone && referencesGone && !auditContentResidual && !physicalResidual && !tagCopy && !factHeld && !remoteResidual;
 
-  const provenance = target !== undefined ? receiptProvenance(readMemoryProvenance(target), await receiptIdPseudonym(store, target)) : undefined; const erased = target !== undefined ? await erasedContentDigest(store, target.content) : undefined; const erasedDigest = erased?.digest; const digestUnresolved = erased?.unresolved === true;
+  const provenance = target !== undefined ? receiptProvenance(readMemoryProvenance(target), await receiptIdPseudonym(store, target)) : undefined; const erased = target !== undefined ? await erasedContentDigest(store, target.content) : undefined; const erasedDigest = erased?.digest; const ownerMark = target !== undefined && erasedDigest !== undefined ? await ownerMarkOf(store, target, erasedDigest) : undefined; const digestUnresolved = erased?.unresolved === true;
   return markTenantRefusal(hidden, {
     protocol: OMEGA_MEMORY_DELETION_PROTOCOL,
     recordId,
@@ -366,7 +366,7 @@ export async function verifiablyDeleteMemory(
     found: target !== undefined || tombstoned === true,
     deleted,
     ...(target !== undefined ? { ...(erasedDigest !== undefined ? { contentSha256: erasedDigest } : {}), scope: target.scope } : {}),
-    ...(provenance !== undefined ? { provenance } : {}),
+    ...(provenance !== undefined ? { provenance } : {}), ...(ownerMark !== undefined ? { ownerMark } : {}),
     cascadedLinkIds,
     danglingLinkIds,
     auditEntriesRedacted, auditContentResidual, ...(tombstoned === undefined || (!tombstoned && !supportsMemoryTombstones(store)) ? {} : { tombstonesErased: tombstoned && tombstoneGone ? 1 : 0 }), // a tenant view names the field only for a tombstone it owns, so a refused receipt looks like an unknown id's
@@ -392,7 +392,7 @@ export function memoryDeletionReceiptToJson(receipt: MemoryDeletionReceipt): Jso
     ...(receipt.contentSha256 !== undefined ? { contentSha256: receipt.contentSha256 } : {}),
     ...(ownField(receipt, "scope") !== undefined ? { scope: ownField(receipt, "scope")! } : {}),
     // the receipt holds no tag information (P1-8)
-    ...(ownField(receipt, "provenance") !== undefined ? { provenance: ownField(receipt, "provenance") as unknown as JsonObject } : {}),
+    ...(ownField(receipt, "provenance") !== undefined ? { provenance: ownField(receipt, "provenance") as unknown as JsonObject } : {}), ...(ownField(receipt, "ownerMark") !== undefined ? { ownerMark: { ...ownField(receipt, "ownerMark")! } } : {}),
     cascadedLinkIds: [...receipt.cascadedLinkIds],
     danglingLinkIds: [...receipt.danglingLinkIds],
     auditEntriesRedacted: receipt.auditEntriesRedacted, auditContentResidual: receipt.auditContentResidual,
@@ -914,6 +914,10 @@ export interface MemoryDeletionReceiptRecheckInput {
   readonly blockId?: string;
   readonly found?: boolean;
   readonly contentSha256?: string;
+  /** The receipt's `ownerMark`. Without one, or with one that was changed, every copy of the text counts, whoever's it is. */
+  readonly ownerMark?: unknown;
+  /** The record ids of the erase requests this receipt is checked with: a record derived from one of them counts, whoever's it is. The receipt's own id always does. */
+  readonly erasedIds?: Iterable<string>;
   /** The receipt's own verdict: `false` when its erase could not verify (a copy, a tag copy, a derived fact or residue it found). */
   readonly verified?: boolean;
 }
@@ -925,7 +929,7 @@ export interface MemoryDeletionReceiptRecheck {
   readonly kind: "record" | "block";
   /** The id is live in the store again, or parked (an evicted record). */
   readonly idPresent: boolean;
-  /** Ids of the live and parked records whose content or a tag has the receipt's keyed digest (a copy of the erased text under another id). */
+  /** Ids of the live and parked records whose content or a tag has the receipt's keyed digest (a copy of the erased text under another id) and which count for this receipt (see `ownerMark`). */
   readonly heldBy: readonly string[];
   /** Operation-log entries that hold the erased id's content, or content with the receipt's keyed digest. */
   readonly operationsHolding: number;
@@ -950,7 +954,8 @@ export interface MemoryDeletionReceiptRecheck {
  * holds the erased id's content (the verify's residual rule) or content or a tag with that digest, and the receipt itself reads
  * `verified: true` (a receipt its erase wrote at `verified: false` does not verify here). Nothing is erased or written. A record
  * receipt that names a record that was found carries a keyed digest; when it has none, or the store has no data key, copies cannot
- * be looked for and the result reads `verified: false` with `digestCompared: false`.
+ * be looked for and the result reads `verified: false` with `digestCompared: false`. With the receipt's `ownerMark` a copy counts by the
+ * rule of the erase itself: when the erasure could own it, or when it derives from an erased record.
  */
 export async function recheckMemoryDeletionReceipt(store: MemoryStore, receipt: MemoryDeletionReceiptRecheckInput): Promise<MemoryDeletionReceiptRecheck> {
   const connector = isMemoryConnector(store) ? store : undefined;
@@ -974,10 +979,11 @@ export async function recheckMemoryDeletionReceipt(store: MemoryStore, receipt: 
   const holdsDigest = (content: unknown): boolean => digest !== undefined && digester.keyed && content !== undefined
     && digester.digest("contentSha256", sha256(contentString(content as MemoryRecord["content"]))) === digest;
   const tagsOf = (value: unknown): unknown[] => (Array.isArray(value) ? value.filter((tag) => typeof tag === "string") : []);
-  const heldBy = [...live, ...(parked ?? [])].filter((record) => record.id !== recordId && [record.content, ...tagsOf(record.tags)].some(holdsDigest)).map((record) => record.id);
+  const counts = await ownerRule(store, recordId, receipt);
+  const heldBy = [...live, ...(parked ?? [])].filter((record) => record.id !== recordId && counts(record) && [record.content, ...tagsOf(record.tags)].some(holdsDigest)).map((record) => record.id);
   const exempt = connector !== undefined ? await memoryTombstoneAuditEntryIds(connector) : new Set<string>();
   const operationsHolding = logged.filter((operation) => memoryOperationHasErasureResidual(operation, recordId, exempt)
-    || [operation.before, operation.after].some((snapshot) => snapshot !== null && typeof snapshot === "object" && [(snapshot as JsonObject)["content"], ...tagsOf((snapshot as JsonObject)["tags"])].some(holdsDigest))).length;
+    || [operation.before, operation.after].some((snapshot) => snapshot !== null && typeof snapshot === "object" && counts(snapshot) && [(snapshot as JsonObject)["content"], ...tagsOf((snapshot as JsonObject)["tags"])].some(holdsDigest))).length;
   const parkedUnread = parkedIds.length > 0 && parked === undefined;
   const receiptUnverified = receipt.verified !== true;
   return {
@@ -1086,3 +1092,52 @@ function recordHoldsText(record: MemoryRecord, text: string): boolean {
   }
   return false;
 }
+
+// ---- the owner mark of a receipt: at the end so that no line above moves ----
+
+/** The erased record's ids as keyed marks (hex HMAC-SHA256). An id the record did not have is absent. */
+export interface MemoryDeletionOwnerMark {
+  readonly orgId?: string;
+  readonly ownerId?: string;
+  readonly workspaceId?: string;
+  readonly sessionId?: string;
+  /** Over the marks above and the receipt's `contentSha256`, so that a changed or exchanged mark is not used. */
+  readonly seal: string;
+}
+
+type OwnerMarker = (field: string, value: string) => string;
+type OwnerMarks = Omit<MemoryDeletionOwnerMark, "seal">;
+
+/** `identity` with each id as its keyed mark: two marked identities compare as the identities do ({@link erasureCouldOwn}). */
+function markedIdentity([, orgId, ownerId, workspaceId, , sessionId]: ErasureIdentity, marker: OwnerMarker): ErasureIdentity {
+  const mark = (field: string, id: string): string => (id === "" ? "" : marker(field, id));
+  return ["", mark("orgId", orgId), mark("ownerId", ownerId), mark("workspaceId", workspaceId), "", mark("sessionId", sessionId)];
+}
+
+const sealOf = (marker: OwnerMarker, digest: string, marks: OwnerMarks): string =>
+  marker("seal", JSON.stringify([digest, ...(["orgId", "ownerId", "workspaceId", "sessionId"] as const).map((field) => ownField(marks, field) ?? null)]));
+
+/** The owner mark of the receipt of `record`, whose keyed digest is `digest`; `undefined` when it cannot be made: every copy then counts. */
+async function ownerMarkOf(store: MemoryStore, record: MemoryRecord, digest: string): Promise<MemoryDeletionOwnerMark | undefined> {
+  const identity = erasureIdentityOf(record), marker = identity === undefined ? undefined : await memoryStoreOwnerMarker(store, record.id);
+  if (identity === undefined || marker === undefined) return undefined;
+  const [, orgId, ownerId, workspaceId, , sessionId] = markedIdentity(identity, marker);
+  const marks = { ...(orgId !== "" ? { orgId } : {}), ...(ownerId !== "" ? { ownerId } : {}), ...(workspaceId !== "" ? { workspaceId } : {}), ...(sessionId !== "" ? { sessionId } : {}) };
+  return { ...marks, seal: sealOf(marker, digest, marks) };
+}
+
+/** Whether a record, or a record in an operation-log entry, that holds the text counts for `receipt`: the rule of the erase's own verify ({@link erasureKeyedCopyReason}). */
+async function ownerRule(store: MemoryStore, recordId: string, receipt: MemoryDeletionReceiptRecheckInput): Promise<(record: unknown) => boolean> {
+  const held: unknown = receipt.ownerMark, digest = receipt.contentSha256;
+  const marker = held !== null && typeof held === "object" && digest !== undefined ? await memoryStoreOwnerMarker(store, recordId) : undefined;
+  if (marker === undefined) return () => true;
+  const read = (field: string): string | undefined => { const value: unknown = ownField(held as Record<string, unknown>, field); return typeof value === "string" ? value : undefined; };
+  const orgId = read("orgId"), ownerId = read("ownerId"), workspaceId = read("workspaceId"), sessionId = read("sessionId");
+  if (read("seal") !== sealOf(marker, digest!, { ...(orgId !== undefined ? { orgId } : {}), ...(ownerId !== undefined ? { ownerId } : {}), ...(workspaceId !== undefined ? { workspaceId } : {}), ...(sessionId !== undefined ? { sessionId } : {}) })) return () => true;
+  const erased: ErasureIdentity = ["", orgId ?? "", ownerId ?? "", workspaceId ?? "", "", sessionId ?? ""], ids = new Set([recordId, ...(receipt.erasedIds ?? [])]);
+  return (record) => {
+    const place = erasureIdentityOf(record);
+    return place === undefined || erasureCouldOwn(erased, markedIdentity(place, marker)) || erasureDerivedFromIds(ownField(record as MemoryRecord, "metadata")).some((id) => ids.has(id));
+  };
+}
+import { memoryStoreOwnerMarker } from "./stores/memory-audit-digests.js";

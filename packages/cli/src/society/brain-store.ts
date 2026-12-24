@@ -465,13 +465,7 @@ export async function eraseRememberedCopies(dir: string, facts: readonly MemoryR
   try {
     return await withFileStoreLock(file, "society brain insights", async () => {
       const secrets = await valuesToMaskWhenSaving();
-      const masked = (text: string): string => JSON.parse(stringifyForSaving(text, secrets)) as string;
-      const wanted = facts.map((fact) => ({ id: fact.id, sessionId: factField(fact, "sessionId"), texts: typeof fact.content === "string" ? [fact.content, masked(fact.content)] : [] }));
-      const memoryOf = (entry: BrainMemoryState["entries"][number]): string | undefined => {
-        if (factField(entry.record, "source") !== REMEMBER_SOURCE) return undefined;
-        const memoryId = factField(entry.record, "memoryId"), sessionId = factField(entry.record, "sessionId");
-        return wanted.find((fact) => (memoryId !== undefined ? fact.id === memoryId : sessionId !== undefined && fact.sessionId === sessionId && fact.texts.includes(entry.record.content)))?.id;
-      };
+      const memoryOf = rememberedMemoryOf(facts, secrets);
       const read = async (): Promise<BrainMemoryState> => {
         const backend = new BrainMemoryBackend();
         backend.importState(JSON.parse(await readOwnFile(file)) as BrainMemoryState);
@@ -495,6 +489,17 @@ export async function eraseRememberedCopies(dir: string, facts: readonly MemoryR
   } catch {
     return left(mayHaveCopy, UNCHANGED);
   }
+}
+
+/** Which of `facts` an entry is `remember`'s copy of. `secrets` are masked in a saved entry, so both forms of a fact match. */
+function rememberedMemoryOf(facts: readonly MemoryRecord[], secrets: readonly string[]): (entry: BrainMemoryState["entries"][number]) => string | undefined {
+  const masked = (text: string): string => JSON.parse(stringifyForSaving(text, secrets)) as string;
+  const wanted = facts.map((fact) => ({ id: fact.id, sessionId: factField(fact, "sessionId"), texts: typeof fact.content === "string" ? [fact.content, masked(fact.content)] : [] }));
+  return (entry) => {
+    if (factField(entry.record, "source") !== REMEMBER_SOURCE) return undefined;
+    const memoryId = factField(entry.record, "memoryId"), sessionId = factField(entry.record, "sessionId");
+    return wanted.find((fact) => (memoryId !== undefined ? fact.id === memoryId : sessionId !== undefined && fact.sessionId === sessionId && fact.texts.includes(entry.record.content)))?.id;
+  };
 }
 
 /** How many notes the insights file in `dir` holds from the chat sessions `sessionIds`. 0 when it cannot be read. */
@@ -522,3 +527,167 @@ function isPresent(file: string): boolean {
 
 import type { MemoryRecord } from "@omega/core";
 import type { BrainProvenanceSource } from "./brain.js";
+
+// ---- what `omega memory erase` finds in a brain, beside the copies of remembered facts (appended, so that no line above moves) ----
+
+/** What an erase removes: its records, the words of its sessions, and the ids of those sessions. */
+export interface ErasedFromChats {
+  readonly facts: readonly MemoryRecord[];
+  readonly said: readonly { readonly sessionId: string; readonly text: string }[];
+  readonly sessionIds: readonly string[];
+}
+
+export interface BrainFileFailure {
+  readonly file: string;
+  readonly code: string;
+}
+
+/** The entries of the brains that an erase takes, and what stays there. */
+export interface BrainTraces {
+  /** Entries that go: copies of the facts, and notes of a session whose request holds words of that session. */
+  readonly matched: number;
+  /** The same count by file, for each file that could be read. */
+  readonly matchedIn: ReadonlyMap<string, number>;
+  /** The notes among them, by file: {@link eraseRememberedCopies} takes the copies of facts. */
+  readonly notes: readonly { readonly file: string; readonly ids: readonly string[] }[];
+  /** Entries that name an erased session and match nothing erased. */
+  readonly ofSessions: number;
+  /** Entries that hold erased words and name no session. */
+  readonly unnamed: number;
+  /** Checked answers and task splits. They are kept under a hash and name no session. */
+  readonly hashed: number;
+  /** The files that hold the entries that stay. */
+  readonly files: readonly string[];
+  readonly failed: readonly BrainFileFailure[];
+}
+
+/** A request around a message is taken for that message only from this length on: a short one ("yes") is part of many requests. */
+const MESSAGE_IN_REQUEST_CHARS = 16;
+
+/**
+ * Finds what the brains in `dirs` hold of `erased`. An entry names its session and no person, and a session id can be used twice,
+ * so a note counts as matched only when its session AND its words match. Unlike a chat, this reads a damaged file as a failure and
+ * not as an empty brain. It writes nothing.
+ */
+export async function findBrainTraces(dirs: readonly string[], erased: ErasedFromChats): Promise<BrainTraces> {
+  const notes: { file: string; ids: string[] }[] = [], failed: BrainFileFailure[] = [], files = new Set<string>(), matchedIn = new Map<string, number>();
+  let ofSessions = 0, unnamed = 0, hashed = 0;
+  let verdictOf: ReturnType<typeof brainTraceMatcher> | undefined;
+  const look = async (file: string, read: () => Promise<void>): Promise<void> => {
+    try {
+      await read();
+    } catch (error) {
+      failed.push({ file, code: brainErrorCode(error) });
+    }
+  };
+  for (const dir of dirs) {
+    const insights = path.join(dir, "insights-brain.json");
+    await look(insights, async () => {
+      const state = await readBrainState(insights);
+      if (state === undefined || state.entries.length === 0) return void matchedIn.set(insights, 0);
+      verdictOf ??= brainTraceMatcher(erased, await valuesToMaskWhenSaving());
+      const verdicts = verdictOf(state), count = (wanted: BrainTraceVerdict): number => verdicts.filter((verdict) => verdict === wanted).length;
+      const ids = state.entries.filter((_, at) => verdicts[at] === "note").map((entry) => entry.record.id);
+      if (ids.length > 0) notes.push({ file: insights, ids });
+      matchedIn.set(insights, ids.length + count("fact")); ofSessions += count("session"); unnamed += count("words");
+      if (count("session") + count("words") > 0) files.add(insights);
+    });
+    for (const name of ["verified-tree.json", "decompositions-tree.json"]) {
+      const file = path.join(dir, name);
+      await look(file, async () => {
+        const count = await countHashedRecords(file);
+        hashed += count;
+        if (count > 0) files.add(file);
+      });
+    }
+  }
+  return { matched: [...matchedIn.values()].reduce((sum, count) => sum + count, 0), matchedIn, notes, ofSessions, unnamed, hashed, files: [...files], failed };
+}
+
+/** Removes the notes {@link findBrainTraces} found. The answer names each file that could not be changed. */
+export async function eraseBrainNotes({ notes }: Pick<BrainTraces, "notes">): Promise<readonly BrainFileFailure[]> {
+  const failed: BrainFileFailure[] = [];
+  for (const { file, ids } of notes) {
+    try {
+      await withFileStoreLock(file, "society brain insights", async () => {
+        const state = await readBrainState(file); // read again under the lock: a chat may have written since
+        if (state === undefined) return;
+        const backend = new BrainMemoryBackend();
+        backend.importState(state);
+        if (backend.erase(ids).live === 0) return;
+        const text = stringifyForSaving(backend.exportState(), await valuesToMaskWhenSaving()); assertHeldSecretAdmission();
+        writeFileAtomicSync(file, text);
+      });
+    } catch (error) {
+      failed.push({ file, code: brainErrorCode(error, "busy") }); // it could be read before: a lock that was not given back in time
+    }
+  }
+  return failed;
+}
+
+type BrainTraceVerdict = "fact" | "note" | "session" | "words" | "other";
+
+/** Both sides are compared as a brain saves them, with `secrets` and key shapes masked, and with any run of spaces as one. */
+function brainTraceMatcher({ facts, said, sessionIds }: ErasedFromChats, secrets: readonly string[]): (state: BrainMemoryState) => BrainTraceVerdict[] {
+  const saved = <T>(value: T): T => JSON.parse(stringifyForSaving(value, secrets)) as T;
+  const plain = (text: string): string => text.replace(/\s+/gu, " ").trim();
+  const bySession = new Map<string, Set<string>>(), all = new Set<string>();
+  for (const { sessionId, text } of saved(said)) {
+    const words = plain(text);
+    if (words.length === 0) continue;
+    all.add(words);
+    bySession.set(sessionId, (bySession.get(sessionId) ?? new Set<string>()).add(words));
+  }
+  const names = new Set([...saved(sessionIds.map((sessionId) => ({ sessionId }))).map(({ sessionId }) => sessionId), ...bySession.keys()]);
+  // A session whose id looks like a key goes by a hash or by its record id; an earlier release saved the entry with the id masked.
+  const hasRenamed = [...names].some((name) => /^(?:session-[0-9a-f]{32}$|durable_run_)/u.test(name));
+  const holds = (texts: ReadonlySet<string>, words: string): boolean =>
+    texts.has(words) || [...texts].some((text) => text.length >= MESSAGE_IN_REQUEST_CHARS && words.includes(text));
+  const memoryOf = rememberedMemoryOf(facts, secrets);
+  return (state) => {
+    const entries = saved(state.entries.map(({ record }) => ({ sessionId: factField(record, "sessionId"), goal: factField(record, "goal"), content: record.content })));
+    return state.entries.map((entry, at) => {
+      if (memoryOf(entry) !== undefined) return "fact";
+      const { sessionId, goal, content } = entries[at]!;
+      // A remembered fact is the entry's text; a note of a society holds the request whole as its goal, and cut in its text.
+      const remembered = factField(entry.record, "source") === REMEMBER_SOURCE;
+      const words = plain(remembered || goal === undefined ? content : goal);
+      if (sessionId === undefined) return holds(all, words) ? "words" : "other";
+      if (!names.has(sessionId)) return hasRenamed && sessionId.includes("[redacted") ? "session" : "other";
+      const ofAnotherMemory = remembered && factField(entry.record, "memoryId") !== undefined;
+      return !ofAnotherMemory && holds(bySession.get(sessionId) ?? new Set(), words) ? "note" : "session";
+    });
+  };
+}
+
+/** The saved entries, or undefined without the file. Throws when it is there and is not a brain. */
+async function readBrainState(file: string): Promise<BrainMemoryState | undefined> {
+  const parsed = await readBrainJson(file);
+  if (parsed === undefined) return undefined;
+  if (!Array.isArray(ownField(parsed, "entries"))) throw new Error("not a brain");
+  new BrainMemoryBackend().importState(parsed as BrainMemoryState); // throws on an entry it cannot hold
+  return parsed as BrainMemoryState;
+}
+
+async function countHashedRecords(file: string): Promise<number> {
+  const parsed = await readBrainJson(file);
+  if (parsed === undefined) return 0;
+  return ["verified", "decompositions"].reduce((total, key) => {
+    const records = ownField(parsed, key);
+    if (records !== undefined && !Array.isArray(records)) throw new Error("not a brain");
+    return total + (records?.length ?? 0);
+  }, 0);
+}
+
+async function readBrainJson(file: string): Promise<object | undefined> {
+  if (!isPresent(file)) return undefined;
+  const parsed: unknown = JSON.parse(await readOwnFile(file));
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("not a brain");
+  return parsed;
+}
+
+/** The system's code, or `other`: a file that is there and does not hold what it should is "damaged". */
+function brainErrorCode(error: unknown, other = "damaged"): string {
+  const code = error instanceof Error ? ownField(error as NodeJS.ErrnoException, "code") : undefined;
+  return typeof code === "string" ? code : other;
+}

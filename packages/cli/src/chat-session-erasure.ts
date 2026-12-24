@@ -310,7 +310,7 @@ function turnWords(turns: number): string {
   return `${turns} turn${turns === 1 ? "" : "s"}`;
 }
 
-interface StoredRows {
+export interface StoredRows {
   /** Every session record the store folder and the single-file store hold, with where each was read. */
   readonly records: ReadonlyArray<DurableRunRecord & { readonly from: string }>;
   /** The record ids an index row names. */
@@ -320,7 +320,7 @@ interface StoredRows {
 }
 
 /** Everything the store keeps on disk after the erase: the single-file store, the folder's files and its record files. */
-async function storedRows(storePath: string): Promise<StoredRows> {
+export async function storedRows(storePath: string): Promise<StoredRows> {
   const root = chatSessionStoreV2Root(storePath);
   const records: Array<DurableRunRecord & { readonly from: string }> = [];
   const indexed = new Set<string>();

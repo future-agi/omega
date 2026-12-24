@@ -1,5 +1,5 @@
 /**
- * The local trajectories `omega memory erase --user <id> --transcripts` and `/delete` erase: the rows a chat wrote, which hold
+ * The local trajectories `omega memory erase` and `/delete` erase: the rows a chat wrote, which hold
  * the text of its turns. A user's rows are in a file of their own or, with `--memory-store` or a configured store path, in one
  * file several users share, and then only the rows that name the user go.
  */
@@ -31,6 +31,8 @@ import { projectKeyOfRef, sessionIsOfProject } from "./session-project.js";
 import {
   defaultTrajectDbStorePath,
   earlierTrajectoryUserId,
+  notedTrajectoryServers,
+  trajectoryServerAddress,
   trajectorySessionId,
   trajectoryUserId,
   trajectoryWorkspace,
@@ -48,6 +50,8 @@ export interface TrajectoryRows {
 
 /** The trajectories of one user: what is there now, and the erase, which reads the files again and names those it cannot change. */
 export interface UserTrajectories extends TrajectoryRows {
+  /** The files that cannot be read, when the caller goes on without them; the erase names them in `failed` too. */
+  readonly unread?: readonly TrajectoryFileError[];
   erase(): TrajectoryRows & { readonly failed: readonly TrajectoryFileError[] };
 }
 
@@ -89,7 +93,7 @@ function sharedFiles({ memoryStorePath, workspaceRoot, env }: TrajectoryPlaces):
 /**
  * How many trajectories there still are of these chat sessions. An erase by session or project leaves them, and counts them by
  * session and user only: a saved session does not name the folder a row names, so rows of another project's session with the
- * same id are counted too.
+ * same id are counted too. So are the user's rows with a masked id, when a session that an earlier release saved with one is erased.
  */
 export function countSessionTrajectories(
   sessions: readonly { readonly sessionId: string; readonly userId: string | undefined }[],
@@ -112,18 +116,32 @@ export function countSessionTrajectories(
       key(sessionId, userId === undefined ? undefined : trajectoryUserId(userId)),
     ),
   );
+  const ofRenamed = new Set(
+    sessions
+      .filter(({ sessionId }) => STANDS_FOR_MASKED.test(sessionId))
+      .map(({ userId }) => key(userId === undefined ? undefined : trajectoryUserId(userId))),
+  );
   const files = distinct([
     ...sharedFiles(places),
     ...users.map((own) => defaultTrajectDbStorePath(places.env, own)),
   ]);
-  return files.reduce(
-    (sum, file) => sum + countRows(file, (row) => wanted.has(key(row("sessionId"), row("userId")))),
-    0,
-  );
+  const isLeft: RowRule = (row) => {
+    const name = row("sessionId"),
+      user = row("userId");
+    return (
+      wanted.has(key(name, user)) ||
+      (typeof name === "string" && ofRenamed.has(key(user)) && isMaskedName(name))
+    );
+  };
+  return files.reduce((sum, file) => sum + countRows(file, isLeft), 0);
 }
 
 /** The trajectories of `userId`: in the user's own file, the shared default, the one beside the memory store and the configured one. */
-export function findUserTrajectories(userId: string, places: TrajectoryPlaces): UserTrajectories {
+export function findUserTrajectories(
+  userId: string,
+  places: TrajectoryPlaces,
+  options: { readonly skipUnreadable?: boolean } = {},
+): UserTrajectories {
   const { env } = places,
     own = trajectoryUserId(userId),
     earlier = earlierTrajectoryUserId(userId);
@@ -136,22 +154,21 @@ export function findUserTrajectories(userId: string, places: TrajectoryPlaces): 
   const rowsOf = (name: string, work: Work): number =>
     distinct(files).reduce((sum, file) => sum + work(file, (row) => row("userId") === name), 0);
   const maskedRows = (count: Work): number => (earlier === own ? 0 : rowsOf(earlier, count));
+  const unread: TrajectoryFileError[] = [];
+  const count: Work = (file, goes) =>
+    options.skipUnreadable === true
+      ? orNoted(unread, () => countRows(file, goes))
+      : countRows(file, goes);
   return {
-    rows: rowsOf(own, countRows),
-    masked: maskedRows(countRows),
+    rows: rowsOf(own, count),
+    masked: maskedRows(count),
+    unread,
     erase() {
       const failed: TrajectoryFileError[] = [];
       const orFailed =
         (work: Work): Work =>
-        (file, goes) => {
-          try {
-            return work(file, goes);
-          } catch (error) {
-            if (!(error instanceof TrajectoryFileError)) throw error;
-            if (!failed.some((known) => known.file === error.file)) failed.push(error);
-            return 0;
-          }
-        };
+        (file, goes) =>
+          orNoted(failed, () => work(file, goes));
       const rows = rowsOf(own, orFailed(eraseRows)),
         masked = maskedRows(orFailed(countRows));
       return { rows, masked, failed };
@@ -506,4 +523,90 @@ function eraseRows(file: string, goes: RowRule): number {
       appendFileSync(file, `${rest.kept.join("\n")}\n`, { encoding: "utf8", mode: 0o600 });
     return first.gone + rest.gone;
   });
+}
+
+/** The rows `work` counts or erases, or 0 with the file noted in `failed` when it cannot be read or changed. */
+function orNoted(failed: TrajectoryFileError[], work: () => number): number {
+  try {
+    return work();
+  } catch (error) {
+    if (!(error instanceof TrajectoryFileError)) throw error;
+    if (!failed.some((known) => known.file === error.file)) failed.push(error);
+    return 0;
+  }
+}
+
+/**
+ * The trajectories of saved chat sessions that `omega memory erase` erases by project or by session id. The files hold the rows of
+ * every project, and a session id is not unique, so only rows of `folder`, where these sessions were saved, go, with the same
+ * session and the same user (or no user). {@link countSessionTrajectories} counts what stays.
+ */
+export function findFolderTrajectories(
+  sessions: readonly { readonly sessionId: string; readonly userId: string | undefined }[],
+  folder: string,
+  places: TrajectoryPlaces,
+): UserTrajectories {
+  const users = new Set(
+      sessions.flatMap(({ userId }) => (userId === undefined ? [] : [trajectoryUserId(userId)])),
+    ),
+    wanted = new Set(
+      sessions
+        .filter(({ sessionId }) => trajectorySessionId(sessionId) === sessionId)
+        .map(({ sessionId, userId }) =>
+          JSON.stringify([sessionId, userId === undefined ? null : trajectoryUserId(userId)]),
+        ),
+    ),
+    folders = new Set<unknown>(
+      [path.resolve(folder), realFolder(folder)]
+        .filter((name) => storedFolderIsClear(name, places.env))
+        .map(trajectoryWorkspace),
+    ),
+    files = distinct([
+      ...sharedFiles(places),
+      ...[...users].map((own) => defaultTrajectDbStorePath(places.env, own)),
+    ]);
+  const goes: RowRule = (row) =>
+    folders.has(row("workspace")) &&
+    wanted.has(JSON.stringify([row("sessionId"), row("userId") ?? null]));
+  const sum = (work: (file: string) => number): number =>
+    files.reduce((total, file) => total + work(file), 0);
+  const unread: TrajectoryFileError[] = [];
+  return {
+    rows: sum((file) => orNoted(unread, () => countRows(file, goes))),
+    masked: 0,
+    unread,
+    erase() {
+      const failed: TrajectoryFileError[] = [];
+      return {
+        rows: sum((file) => orNoted(failed, () => eraseRows(file, goes))),
+        masked: 0,
+        failed,
+      };
+    },
+  };
+}
+
+/** The TrajectDB servers that have, or may have, copies of these rows: the ones a chat noted when it sent one, and the one that is set. */
+export function trajectoryServers(places: TrajectoryPlaces): string[] {
+  let configured: string | undefined;
+  try {
+    const { trajectdb } = loadChatConfig(places.workspaceRoot, places.env);
+    configured = trajectdb === undefined ? undefined : ownField(trajectdb, "url");
+  } catch {
+    /* a config that cannot be read names no server */
+  }
+  const files = sharedFiles(places),
+    set = trajectoryServerAddress(
+      places.env["OMEGA_TRAJECTDB_URL"] ?? places.env["TRAJECTDB_URL"] ?? configured,
+    );
+  const directories = new Set([
+    ...files.map((file) => path.dirname(file)),
+    path.dirname(defaultTrajectDbStorePath(places.env, "user")),
+  ]);
+  return [
+    ...new Set([
+      ...[...directories].flatMap(notedTrajectoryServers),
+      ...(set !== undefined ? [set] : []),
+    ]),
+  ];
 }

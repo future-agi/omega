@@ -162,6 +162,25 @@ describe("omega memory erase and the original file of an ingest", () => {
     expect(existsSync(file)).toBe(false);
   });
 
+  it.skipIf(process.platform === "win32")(
+    "keeps a file that a memory behind a link to another project may use, and leaves that memory",
+    async () => {
+      await ingest("--store", MEMORY);
+      await ingest("--store", CHAT);
+      const file = await original();
+      await mkdir(path.join(dir, "mine", ".omega"), { recursive: true });
+      for (const name of (await readdir(".omega")).filter((entry) => entry.startsWith("chat-")))
+        await rename(path.join(".omega", name), path.join(dir, "mine", ".omega", name));
+      await symlink(path.join(dir, "mine", CHAT), CHAT);
+      const erased = await erase();
+      expect(erased.code).toBe(3);
+      expect(erased.stdout).toContain("1 erased, 0 verified");
+      expect(erased.stdout).toContain("could not be read, so another memory may use it"); // the store opens no file that is a link itself
+      expect(await readFile(file, "utf8")).toBe(PDF);
+      expect(await live(path.join(dir, "mine", CHAT))).toHaveLength(1);
+    },
+  );
+
   it("counts the kept files by folder in a receipt and in --json, and names none of them", async () => {
     await writeFile("second.pdf", PDF.replace("4417", "5528"));
     for (const store of [MEMORY, CHAT]) {

@@ -113,7 +113,7 @@ describe("S8 omega memory erase: the dry run counts the ids it does not print, a
 
   it("(c) one erased record's text put back under another record: that receipt fails by id, exit 3, and the summary counts it", { timeout: 120_000 }, async () => {
     const { file, receipts, dana } = await erasedFolder();
-    const copy = await put(new FileMemoryStore(file), { ownerId: "fay", sessionId: "fay-1", content: `${TEXT} #2` });
+    const copy = await put(new FileMemoryStore(file), { ownerId: "dana", sessionId: "dana-4", content: `${TEXT} #2` });
     const result = await run(["erase", "--verify-receipts", "--store", file, "--receipt-dir", receipts]);
     expect(result.error?.message).toBeUndefined();
     // RED at BASE: --verify-receipts is an unknown flag (exit 2).
@@ -166,7 +166,7 @@ describe("S8 omega memory erase: the dry run counts the ids it does not print, a
   it("(h) a verified receipt whose text is later put back as a tag of another record fails, by id, exit 3", { timeout: 120_000 }, async () => {
     // RED at 7319f2eb: the re-check reads only whole-content copies, so this receipt read verified, exit 0.
     const clean = await erasedFolder();
-    const tagCopy = await put(new FileMemoryStore(clean.file), { ownerId: "gil", sessionId: "gil-1", content: "SYNTH other", tags: [`${TEXT} #1`] });
+    const tagCopy = await put(new FileMemoryStore(clean.file), { ownerId: "dana", sessionId: "dana-4", content: "SYNTH other", tags: [`${TEXT} #1`] });
     const later = await run(["erase", "--verify-receipts", "--store", clean.file, "--receipt-dir", clean.receipts]);
     expect(later.code, later.stdout).toBe(3);
     expect(later.stdout).toContain(`  memory ${clean.dana[0]}: a copy is held by record ${tagCopy}; 1 operation-log entry holds its text · VERIFY FAILED ✗\n`);
@@ -307,5 +307,77 @@ describe("S8 omega memory erase: the dry run counts the ids it does not print, a
     const help = await run(["erase", "--help"]);
     expect(help.code).toBe(0);
     expect(help.stdout).toContain("[--verify-receipts]");
+  });
+});
+
+describe("--verify-receipts counts a copy by the rule of the erase itself", () => {
+  const SAME = "SYNTH the same words of two people";
+  /** The store after `--user dana` was erased; ezra has saved the same words. */
+  async function sharedWords() {
+    const { file, receipts } = await scratch();
+    const store = new FileMemoryStore(file);
+    const fields = { orgId: "org", workspaceId: "ws", content: SAME };
+    const dana = [
+      await put(store, { ...fields, ownerId: "dana", sessionId: "s1" }),
+      await put(store, { ...fields, ownerId: "dana", sessionId: "s2", content: `${SAME} too` })
+    ];
+    await put(store, { ...fields, ownerId: "ezra", sessionId: "s1" });
+    const erase = await run(["erase", "--store", file, "--user", "dana", "--receipt-dir", receipts]);
+    expect(erase.code, erase.stdout + erase.stderr).toBe(0);
+    const verify = () => run(["erase", "--verify-receipts", "--store", file, "--receipt-dir", receipts]);
+    const receipt = (index: number): string => path.join(receipts, `${dana[index]}.json`);
+    return { file, dana, verify, receipt };
+  }
+  const change = async (file: string, edit: (body: Record<string, any>) => void): Promise<void> => {
+    const body = JSON.parse(await readFile(file, "utf8")) as Record<string, any>;
+    edit(body);
+    await writeFile(file, JSON.stringify(body));
+  };
+
+  it("another person's own copy does not fail a receipt that the erase verified, and the receipt names nobody", async () => {
+    const { verify, receipt } = await sharedWords();
+    const checked = await verify();
+    expect(checked.stdout).toContain("2 receipts re-checked: 2 verified");
+    expect(checked.code).toBe(0);
+    const marks = await Promise.all([0, 1].map(async (index) => JSON.parse(await readFile(receipt(index), "utf8")).ownerMark));
+    for (const mark of marks) for (const value of Object.values(mark)) expect(value).toMatch(/^[0-9a-f]{64}$/u);
+    expect(Object.keys(marks[0])).toEqual(["orgId", "ownerId", "workspaceId", "sessionId", "seal"]);
+    expect(marks[0].ownerId).not.toBe(marks[1].ownerId); // the two receipts do not show that they are of one person
+  });
+
+  it.each([
+    ["of the same person", { scope: "user", ownerId: "dana" }],
+    ["of nobody, in the workspace", { scope: "workspace", workspaceId: "ws" }],
+    ["of nobody, in the session", { scope: "session", sessionId: "s1" }]
+  ] as const)("a copy saved later fails it: %s", async (_whose, fields) => {
+    const { file, verify } = await sharedWords();
+    const copy = await put(new FileMemoryStore(file), { ...fields, content: SAME });
+    const checked = await verify();
+    expect(checked.code).toBe(3);
+    expect(checked.stdout).toContain(`a copy is held by record ${copy}`);
+  });
+
+  it.each([0, 1])("another person's record made from an erased one fails it (%i)", async (source) => {
+    const { file, dana, verify } = await sharedWords();
+    const metadata = { consolidatedFrom: [dana[source]!] };
+    await put(new FileMemoryStore(file), { scope: "user", ownerId: "ezra", orgId: "org", content: SAME, metadata });
+    expect((await verify()).code).toBe(3);
+  });
+
+  it("without a mark that this store made for this receipt, every copy counts", async () => {
+    for (const edit of [
+      (body: Record<string, any>) => void delete body.ownerMark, // a receipt of an earlier release
+      (body: Record<string, any>) => void (body.ownerMark.ownerId = "0".repeat(64)),
+      (body: Record<string, any>) => void delete body.ownerMark.workspaceId,
+      (body: Record<string, any>) => void (body.ownerMark = "x")
+    ]) {
+      const { verify, receipt } = await sharedWords();
+      await change(receipt(0), edit);
+      expect((await verify()).code).toBe(3);
+    }
+    const { verify, receipt } = await sharedWords();
+    const other = JSON.parse(await readFile(receipt(1), "utf8")).ownerMark;
+    await change(receipt(0), (body) => void (body.ownerMark = other));
+    expect((await verify()).code).toBe(3);
   });
 });

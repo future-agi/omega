@@ -97,15 +97,15 @@ function foldersOfRepository(directory: string): readonly string[] {
 
 /**
  * Whether git tracks one of `files`, which lie in one folder: undefined when it does not. The repository is the one whose `.git` is in a folder above
- * them, so one whose git folder is kept elsewhere (`--git-dir` with `--work-tree`) is not seen.
- * Where the disk takes `.Omega` for `.omega`, a name that differs only so counts as tracked too.
+ * them, so one whose git folder is kept elsewhere (`--git-dir` with `--work-tree`) is not seen. Where the disk takes `.Omega` for `.omega`, a path that differs only so counts as tracked too.
  */
 function trackedByGit(
   files: readonly [string, ...string[]],
   env: NodeJS.ProcessEnv,
 ): GitHold | undefined {
   const directory = realPathOr(path.dirname(path.resolve(files[0])));
-  if (foldersOfRepository(directory).length === 0) return undefined;
+  const repository = foldersOfRepository(directory).at(-1);
+  if (repository === undefined) return undefined;
   // GIT_DIR and its like would point git at another repository.
   const gitEnv: NodeJS.ProcessEnv = Object.fromEntries(
     Object.entries(env).filter(([name]) => !name.startsWith("GIT_")),
@@ -119,7 +119,7 @@ function trackedByGit(
         "core.fsmonitor=false",
         "ls-files",
         "--",
-        ...files.map((file) => pathspec(path.basename(file))),
+        ...files.map((file) => pathspec(repository, directory, file)),
       ],
       {
         cwd: directory,
@@ -252,7 +252,7 @@ export function foreignMemoryHold(
 ): "came-with-project" | undefined {
   const file = path.resolve(filePath);
   if (!waitsForTrust(file, env)) return undefined;
-  if (liesOutside(file, env)) return "came-with-project";
+  if (memoryLeadsOutside(file, env)) return "came-with-project";
   if ((ownField(env, "OMEGA_MEMORY_FILE_KEY") ?? "") !== "")
     return clearTextBeside(file).some((name) => trackedByGit([name], env) !== undefined)
       ? "came-with-project"
@@ -323,7 +323,7 @@ function withPath(flag: string, file: string): string {
   if (printableLine(file) !== file || (windows && /[$`]/u.test(file))) return `${flag} <that file>`;
   return `${flag} ${windows ? `"${file}"` : `'${file.split("'").join("'\\''")}'`}`;
 }
-function trustCommandFor(file: string, env: NodeJS.ProcessEnv): string {
+export function trustCommandFor(file: string, env: NodeJS.ProcessEnv): string {
   const folder = realPathOr(foldersToTrust(file, env).at(-1) ?? path.dirname(file));
   const here = folder === realPathOr(process.cwd());
   return `\`omega permissions trust-directory trusted\`${here ? "" : ` (run it in ${printableLine(folder)})`}`;
@@ -391,7 +391,7 @@ export function memoryLeadsOutside(
   filePath: string,
   env: NodeJS.ProcessEnv = process.env,
 ): boolean {
-  return liesOutside(path.resolve(filePath), env);
+  return linksOfMemory(path.resolve(filePath)).some((file) => liesOutside(file, env));
 }
 /** Why such a memory is not simply the person's own. */
 function whereFrom(file: string, env: NodeJS.ProcessEnv): string {
@@ -466,6 +466,49 @@ function isIn(home: string, file: string, real: string): boolean {
     isInside(index === 0 ? file : real, at),
   );
 }
+/** Whether a link leads one of `files`, a project's chat store, out of a project nobody has trusted. The person's own link counts as {@link liesOutside} says. */
+export function chatsLeadOutside(files: readonly string[], env: NodeJS.ProcessEnv): boolean {
+  return files.some((file) => waitsForTrust(file, env) && liesOutside(file, env));
+}
+/** The one line about chats behind such a link: `files` are the project's store, the one to name first, and `apart` is the store that is used. */
+export function chatsApartNotice(
+  files: readonly [string, ...string[]],
+  apart: string,
+  env: NodeJS.ProcessEnv,
+): string {
+  const file = files.find((one) => liesOutside(one, env)) ?? files[0];
+  const place = printableLine(memoryPlace(file, env) ?? "a place that cannot be read");
+  const way = isatty(0)
+    ? ""
+    : ` Without a terminal, name them with \`${withPath("--session-store", nearPath(files[0]))}\`.`;
+  return `[omega] The saved chats in ${shownPath(file)} are a link to ${place}, outside this project. They are not used, and this chat is saved apart from them in ${printableLine(apart)}, until you trust the folder with ${trustCommandFor(file, env)} and start the chat again.${way}`;
+}
+/**
+ * Why a project file is neither used nor changed: a link leads it out of a project nobody has trusted. Undefined when that is not so.
+ * `anyLink`: also for a link of the person's own, and in a trusted folder.
+ */
+export function behindLink(
+  filePath: string,
+  env: NodeJS.ProcessEnv,
+  anyLink = false,
+): string | undefined {
+  const file = path.resolve(filePath);
+  const project = projectFolderOf(file, env);
+  if (project === undefined) return undefined;
+  const place = memoryPlace(file, env);
+  if (place !== undefined && isInside(place, realPathOr(project))) return undefined;
+  if (!anyLink && !chatsLeadOutside([file], env)) return undefined;
+  return `${shownPath(file)} is a link to ${printableLine(place ?? "a place that cannot be read")}, outside this project`;
+}
+/** The one line of an erase about chats behind such a link: they belong to the project they lie in. */
+export function chatsLeftNotice(
+  files: readonly [string, ...string[]],
+  env: NodeJS.ProcessEnv,
+): string {
+  const file = files.find((one) => liesOutside(one, env)) ?? files[0];
+  const place = printableLine(memoryPlace(file, env) ?? "a place that cannot be read");
+  return `The saved chats in ${shownPath(file)} were left as they are: they are a link to ${place}, outside this project. To erase from them too, name them with \`${withPath("--session-store", nearPath(files[0]))}\`.`;
+}
 // Imported last (imports are hoisted) so no line above moves.
 import { workedInBefore } from "./earlier-work.js";
 import { earlierReleaseEnd } from "./first-start.js";
@@ -473,9 +516,35 @@ import { isOwnMemoryPlace, noteOwnMemoryPlace } from "./own-memory-keys.js";
 import { readlinkSync } from "node:fs";
 import { printableLine } from "./chat/terminal-text-sanitizer.js";
 
-/** `name` as git is asked for it: as it is written, and in any case where the disk does not tell them apart. */
-function pathspec(name: string): string {
-  return `:(literal${process.platform === "linux" ? "" : ",icase"})${name}`;
+/** The memory file, and each file beside it that is a link of its own. */
+function linksOfMemory(file: string): readonly string[] {
+  const beside = [...BESIDE_MEMORY.map((ending) => `${file}${ending}`), ...clearTextBeside(file)];
+  return [file, ...beside.filter(isLink)];
+}
+function isLink(file: string): boolean {
+  try {
+    return lstatSync(file).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
+/** `file`, which lies in `directory`, as git is asked for it: by its path in the repository, in any case where the disk does not tell them apart. */
+function pathspec(repository: string, directory: string, file: string): string {
+  const name = path.relative(repository, path.join(directory, path.basename(file)));
+  const icase = process.platform === "linux" ? "" : ",icase";
+  return `:(top,literal${icase})${name.split(path.sep).join("/")}`;
+}
+
+/** The project that `filePath`, a file in an `.omega/`, belongs to: the one the person shares it from with a link of their own, else the one it is named in. */
+export function projectOfFile(filePath: string, env: NodeJS.ProcessEnv): string {
+  const file = path.resolve(filePath);
+  const named = holderOfOmegaDir(file) ?? path.dirname(file);
+  if (liesOutside(file, env)) return named;
+  const root = realPathOr(named);
+  const place = placeOf(root, path.relative(named, file))?.place;
+  if (place === undefined || isInside(place, root)) return named;
+  return holderOfOmegaDir(place) ?? named;
 }
 
 /** As many as Linux follows. */
@@ -504,7 +573,7 @@ export function placeOf(from: string, rest: string): PlaceOfFile | undefined {
         continue;
       }
       const next = path.join(at, name);
-      const info = lstatSync(next, { throwIfNoEntry: false });
+      const info = entryAt(next);
       if (info === undefined || !info.isSymbolicLink()) {
         at = next;
         continue;
@@ -564,3 +633,75 @@ export function closedMemoryNotice(
     ? undefined
     : `[omega] The memory in ${printableLine(path.dirname(file))} cannot be opened: ${printableLine(why)}. It is not used: nothing is read from it or saved in it.`;
 }
+
+/**
+ * Whether a link leads `filePath`, in the `.omega/` of a git worktree, into the `.omega/` of a trusted checkout of the same repository. Omega makes such
+ * links when it sets a worktree up (`link` in `.omega/worktree.json`), and the worktree has no trust decision of its own.
+ */
+export function linkedFromTrustedCheckout(filePath: string, env: NodeJS.ProcessEnv): boolean {
+  const file = path.resolve(filePath);
+  const worktree = projectFolderOf(file, env);
+  const place = memoryPlace(file, env);
+  const checkout = place === undefined ? undefined : projectFolderOf(place, env);
+  if (worktree === undefined || checkout === undefined) return false;
+  try {
+    const shared = gitFolderOfWorktree(realPathOr(worktree));
+    if (shared === undefined || shared !== gitFolderOf(checkout)) return false;
+  } catch {
+    return false; // not there, or it cannot be read
+  }
+  return directoryTrustAllowsRelaxations({ workspaceRoot: checkout, env });
+}
+
+/** The git folder of the checkout at `top`: its own, or the one it shares as a worktree. */
+function gitFolderOf(top: string): string | undefined {
+  const own = path.join(top, ".git");
+  return lstatSync(own).isDirectory() ? realpathSync.native(own) : gitFolderOfWorktree(top);
+}
+
+/**
+ * The git folder that the worktree at `top` shares with its repository. Read in both directions, since a folder can bring any `.git` file: that file names
+ * an entry in the repository's `worktrees/`, and the entry must name this file. Undefined when it does not; throws when a file is missing.
+ */
+function gitFolderOfWorktree(top: string): string | undefined {
+  const own = path.join(top, ".git");
+  const named = /^gitdir: (.+?)\r?\n?$/u.exec(shortFile(own))?.[1];
+  if (named === undefined) return undefined;
+  const entry = realpathSync.native(path.resolve(top, named));
+  const back = path.resolve(entry, shortFile(path.join(entry, "gitdir")).trim());
+  if (realpathSync.native(back) !== realpathSync.native(own)) return undefined;
+  const shared = realpathSync.native(
+    path.resolve(entry, shortFile(path.join(entry, "commondir")).trim()),
+  );
+  return path.dirname(entry) === path.join(shared, "worktrees") ? shared : undefined;
+}
+
+/** The text of a small file of git; empty for a link, a folder, a pipe or a large file. */
+function shortFile(file: string): string {
+  const info = lstatSync(file);
+  return info.isFile() && info.size <= 64 * 1024 ? readFileSync(file, "utf8") : "";
+}
+
+/** The one line of an erase about a memory it was not given and that a link leads out of a project nobody has trusted: it stays. Undefined for any other. */
+export function memoryLeftNotice(filePath: string, env: NodeJS.ProcessEnv): string | undefined {
+  const file = path.resolve(filePath);
+  if (!waitsForTrust(file, env)) return undefined;
+  const link = linksOfMemory(file).find((one) => liesOutside(one, env));
+  if (link === undefined) return undefined;
+  const place = memoryPlace(link, env);
+  if (!existsSync(file))
+    return `There is no memory file that Omega can read at ${shownPath(file)}; ${link === file ? "it" : shownPath(link)} is a link to ${place === undefined ? "a place that cannot be read" : `${printableLine(place)}, outside this project`}.`;
+  const store = isLink(file) ? (memoryPlace(file, env) ?? file) : nearPath(file); // a memory file that is a link itself is never opened by that name
+  return `The memory in ${shownPath(file)} is left as it is: ${link === file ? "it" : shownPath(link)} is a link to ${printableLine(place ?? "a place that cannot be read")}, outside this project. To include it, name it with \`${withPath("--store", store)}\`.`;
+}
+
+/** What is at `file`, without following a link; undefined when nothing is there, also when a name before it is a plain file. */
+function entryAt(file: string): Stats | undefined {
+  try {
+    return lstatSync(file, { throwIfNoEntry: false });
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOTDIR") return undefined;
+    throw error;
+  }
+}
+import type { Stats } from "node:fs";

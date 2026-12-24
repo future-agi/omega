@@ -1537,4 +1537,21 @@ function wordStart(text: string, at: number): number {
   while (start > 0 && text[start - 1] !== " " && text[start - 1] !== '"') start -= 1;
   return start;
 }
+
+/** From this many characters on, the start of a value at the end of a line that Omega composed is masked. */
+const WHOLE_LINE_PREFIX_FLOOR = 8;
+
+/**
+ * {@link maskForDisplay} for a line that Omega composed and holds whole. Its end is no cut, so a few last characters that happen to start a saved value
+ * stay (`call_cli_2`, with a key that begins with "2"); a whole value, and a start of {@link WHOLE_LINE_PREFIX_FLOOR} characters or more, is masked. For
+ * text that a tool, a model, a stream or a limit may have cut, use {@link maskForDisplay}.
+ */
+export function maskWholeLine(line: string): string {
+  try {
+    return completeTextMasked(cutTextMasker(line).mask, line, WHOLE_LINE_PREFIX_FLOOR);
+  } catch {
+    reportOutputMaskError();
+    return REDACTED_PLACEHOLDER;
+  }
+}
 import { ownKeyFileValues } from "./connect/stored-secret-values.js";
