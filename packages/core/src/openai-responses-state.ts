@@ -48,7 +48,7 @@ export function defaultPromptCacheRetention(
   baseUrl: string, model: string,
   context: { readonly billingSource?: string | undefined; readonly env?: Readonly<Record<string, string | undefined>> } = {}
 ): "24h" | "in_memory" | undefined {
-  if (baseUrl.replace(/\/+$/, "") !== OPENAI_API_BASE_URL || !modelSupportsExtendedCacheRetention(model)) return undefined;
+  if (!isOpenAIApiBaseUrl(baseUrl) || !modelSupportsExtendedCacheRetention(model)) return undefined;
   return context.billingSource === "caller" && managedDeploymentSignal(context.env) === undefined ? "24h" : "in_memory";
 }
 
@@ -57,7 +57,7 @@ export function defaultPromptCacheRetention(
  * prompt-caching guide (read 2026-12-23) says to send them as the first `developer` message instead.
  */
 export function defaultCacheSystemInInput(baseUrl: string, model: string): boolean {
-  return baseUrl.replace(/\/+$/, "") === OPENAI_API_BASE_URL && /^gpt-(?:6\.(?:[2-9]|\d{2})|[7-9]|\d{2})/.test(model);
+  return isOpenAIApiBaseUrl(baseUrl) && /^gpt-(?:6\.(?:[2-9]|\d{2})|[7-9]|\d{2})/.test(model);
 }
 
 /** Whether a failed request's error text names the field, so the request may be sent once more without it. */
@@ -146,4 +146,18 @@ export class ResponsesChainTracker {
     this.broken = reason;
     return { fallback: reason };
   }
+}
+
+// Declared last so the lines above keep their numbers (docs cite them).
+
+/**
+ * Whether `baseUrl` is OpenAI's own API base URL, with or without slashes at its end: the same answer as
+ * `baseUrl.replace(/\/+$/, "") === OPENAI_API_BASE_URL`, whose own end is no slash, in time linear in the URL's length.
+ * That pattern backtracks on a long run of slashes inside the URL.
+ */
+function isOpenAIApiBaseUrl(baseUrl: string): boolean {
+  if (!baseUrl.startsWith(OPENAI_API_BASE_URL)) return false;
+  for (let index = OPENAI_API_BASE_URL.length; index < baseUrl.length; index += 1)
+    if (baseUrl[index] !== "/") return false;
+  return true;
 }
