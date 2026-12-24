@@ -79,6 +79,7 @@ export interface ShellLexResult {
 export const EMPTY_QUOTES: ShellPart = Object.freeze({ kind: "text", text: "", quoted: true });
 
 const MAX_NESTING = 16;
+const TOO_DEEP = "nesting too deep";
 const PLAIN_PARAM = /^(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*#?$!\-])$/;
 const REDIRECT_AT = /(?:[0-9]+|\{[A-Za-z_][A-Za-z0-9_]*\})?(<<<|<<-|<<|<>|<&|<|>>|>\||>&|>)/y;
 const PARAM_AT = /[A-Za-z_][A-Za-z0-9_]*|[0-9@*#?$!\-]/y;
@@ -461,7 +462,7 @@ class Lexer {
   /** Whether what comes next is nested deeper than is read: then the line counts as not read ({@link ShellLexResult.unread}). */
   private tooDeep(): boolean {
     if (this.depth < MAX_NESTING) return false;
-    this.anomalies.push("nesting too deep");
+    this.anomalies.push(TOO_DEEP);
     this.seen.unread = true;
     return true;
   }
@@ -540,13 +541,20 @@ class Lexer {
   }
 
   private exactEnd(close: "}" | "]" | ")", from: number, quoted: boolean): number {
-    if (this.tooDeep()) return -1;
+    // Nested too deeply to tell: the reading goes on behind the end that the simpler rules give, and the line counts as not read.
+    const simple = (): number => this.scans || close === ")" ? -1 : this.simpleEnd(close, from);
+    if (this.tooDeep()) return simple();
+    let deep = false;
     const find = (quotes: Quotes): number => {
-      const scanner = new Lexer(this.src, this.depth + 1, [], this.closes, this.seen, true);
+      const found: string[] = [];
+      const scanner = new Lexer(this.src, this.depth + 1, found, this.closes, this.seen, true);
       scanner.i = from;
-      return scanner.endAt(close, quoted, quotes);
+      const at = scanner.endAt(close, quoted, quotes);
+      if (found.includes(TOO_DEEP)) { deep = true; this.anomalies.push(TOO_DEEP); }
+      return at;
     };
     const end = find(this.seen.plainSh === true ? "plain" : "bash");
+    if (deep) return simple();
     if (!quoted || this.scans || end < 0 || !this.src.slice(from, end).includes("'")) return end;
     const others: readonly Quotes[] = close === "}" && TRIMS.test(this.src.slice(from, end)) ? ["plain"] : ["plain", "text"];
     if (others.some((way) => find(way) !== end))

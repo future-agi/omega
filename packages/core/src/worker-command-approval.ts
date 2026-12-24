@@ -708,7 +708,7 @@ export interface CreateOmegaWorkerCommandApprovalInput {
 /**
  * Grade a proposed worker command into an auditable approval decision. Precedence:
  * 1) deny rule -> denied; 2) requireApprovalFor rule -> requires_approval;
- * 3) risk above autoApproveMaxRisk -> requires_approval;
+ * 3) risk above autoApproveMaxRisk -> requires_approval; denied when 4) denies it and only a part that was not read or a change of a deployment raises the risk;
  * 4) allow list or explicit default set -> allowed if matched else defaultDecision; 5) otherwise allowed.
  */
 export function createOmegaWorkerCommandApproval(
@@ -739,9 +739,9 @@ export function createOmegaWorkerCommandApproval(
     matchedRule = { kind: "require_approval", rule: approvalRule };
     reasons.push(`matched require-approval rule "${approvalRule}"`);
   } else if (tooLarge || RISK_ORDER[risk.level] > RISK_ORDER[maxRisk]) {
-    decision = tooLarge && graded.denies ? "denied" : "requires_approval"; // a deny rule may match a command never read
-    reasons.push(tooLarge ? TOO_LARGE_TO_GRADE_REASON : `risk ${risk.level} exceeds auto-approve max ${maxRisk}`);
-    const advice = !tooLarge && risk.factors.includes("deployment_change") ? writtenOutAdvice(command) : undefined;
+    const unread = staysDenied(command, policy, graded, maxRisk); decision = unread || (tooLarge && graded.denies) ? "denied" : "requires_approval"; // a deny rule may match a command never read
+    reasons.push(tooLarge ? TOO_LARGE_TO_GRADE_REASON : `risk ${risk.level} exceeds auto-approve max ${maxRisk}`, ...(unread ? [noAllowRuleReason(policy, "denied")] : []));
+    const advice = !tooLarge && !unread && risk.factors.includes("deployment_change") ? writtenOutAdvice(command) : undefined;
     if (advice !== undefined) reasons.push(advice);
   } else if (ownField(policy, "allow") !== undefined || configuredDefaultDecision !== undefined) {
     if (allowRule !== undefined) {
@@ -1434,4 +1434,31 @@ function matchesPlainRule(rule: string, command: string): boolean {
   if (program === undefined || trimmed.startsWith("re:")) return false;
   const name = shellProgramName(program);
   return name !== program && matchesCommandRule(name + trimmed.slice(program.length), command, trimmed === program);
+}
+
+/** Whether the policy denies a line that no allow rule covers. */
+function ownDefaultDecisionDenies(policy: OmegaWorkerCommandApprovalPolicy): boolean {
+  const own = ownDefaultDecision(policy);
+  return (own ?? "denied") === "denied" && (own !== undefined || ownField(policy, "allow") !== undefined);
+}
+
+/** The risk factors that alone never turn "denied" into a question: a line that was not read to its end, and a change of a deployment. */
+const NO_REASON_TO_ASK: ReadonlySet<string> = new Set(["nested_too_deep", TOO_LARGE_TO_GRADE, "deployment_change"]);
+
+/**
+ * Whether a line the policy denies by default stays denied: no allow rule covers it, and nothing that was read in it is
+ * asked about. A part that was not read, or a change of a deployment, is no reason to ask instead.
+ */
+function staysDenied(command: string, policy: OmegaWorkerCommandApprovalPolicy, graded: LineRules, maxRisk: OmegaCommandRiskLevel): boolean {
+  if (graded.allowRule !== undefined || !ownDefaultDecisionDenies(policy)) return false;
+  if (graded.tooLarge) return !mayBeAllowed(ownField(policy, "allow"), command.trim());
+  const levelOf = (factor: string): OmegaCommandRiskLevel => BUILTIN_RISK_RULES.find((rule) => rule.factor === factor)?.level ?? "high";
+  return graded.risk.factors.every((factor) => NO_REASON_TO_ASK.has(factor) || RISK_ORDER[levelOf(factor)] <= RISK_ORDER[maxRisk]);
+}
+
+/** Whether an allow rule may cover a line too large to read: it is the line, it names the line's only command, or it is `*`. */
+function mayBeAllowed(rules: readonly string[] | undefined, line: string): boolean {
+  const oneCommand = !/[;&|<>()`$\n]/.test(line);
+  return rules?.some((rule) => rule.trim() !== "" && (rule.trim() === line
+    || (oneCommand ? matchesCommandRule(rule, line, true) : rule.trim() === "*" && !/[<>]/.test(line)))) === true;
 }
