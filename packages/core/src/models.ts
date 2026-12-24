@@ -21,9 +21,7 @@ import type { ProviderAppliedDefaultsReader } from "./trace-context/embedding-te
 import { OMEGA_STABLE_CACHE_BREAKPOINT_KEY, chatCompletionsPromptCacheKeyField, promptCacheKeyField, promptCacheBreakpoints, promptCacheDiagnosticMask, promptCacheHttpError, withOpenRouterCacheBreakpoints, geminiBodyWritesCache, hardBudgetCacheWriteChecks } from "./prompt-cache.js";
 import { THINKING_ONLY_METADATA } from "./thinking-only-reask.js";
 import { declareRequestServiceTier, maskRequestWithReasoning, readRequestReasoning, readRequestSpeed } from "./model-request-reasoning.js";
-import {
-  OMEGA_MODEL_PROVIDER_PHYSICAL_MAP, OMEGA_MODEL_PROVIDER_SERVER_TOOL_ROUTE, OMEGA_MODEL_PROVIDER_SPEND_BINDING
-} from "./types.js";
+import { OMEGA_MODEL_PROVIDER_PHYSICAL_MAP, OMEGA_MODEL_PROVIDER_SERVER_TOOL_ROUTE, OMEGA_MODEL_PROVIDER_SPEND_BINDING } from "./types.js";
 import type {
   AgentSpec,
   BinaryPart,
@@ -46,12 +44,7 @@ import type {
   ModelUsage,
   ToolCall
 } from "./types.js";
-import {
-  createOmegaEvidenceProofReceipt,
-  type OmegaEvidenceProofReceipt,
-  type OmegaProofReceiptStatus,
-  type OmegaVisualProofReceiptCheck
-} from "./proof-receipts.js";
+import { createOmegaEvidenceProofReceipt, type OmegaEvidenceProofReceipt, type OmegaProofReceiptStatus, type OmegaVisualProofReceiptCheck } from "./proof-receipts.js";
 import type { AgentReleaseEvidence } from "./releases.js";
 import { collectModelStream } from "./streaming.js";
 import { OutputByteCounter } from "./output-byte-cap.js";
@@ -59,11 +52,7 @@ import { adaptTextEditorCall, textEditorReplayInput, textEditorResultText } from
 import { markModelRefusalFailure } from "./model-refusal.js";
 import { markCoreRefusal } from "./refusal-provenance.js";
 import { estimateSerializedInputTokensUpperBound } from "./spend-budget.js";
-import {
-  ANTHROPIC_IMAGE_TOKEN_CEILING,
-  anthropicPdfTokenUpperBound,
-  anthropicUrlPdfUnbounded
-} from "./anthropic-media-token-bound.js";
+import { ANTHROPIC_IMAGE_TOKEN_CEILING, anthropicPdfTokenUpperBound, anthropicUrlPdfUnbounded } from "./anthropic-media-token-bound.js";
 import {
   projectModelRequestForProviderToolResultMedia,
   providerSupportsToolResultMedia,
@@ -73,12 +62,7 @@ import { keyRouteFetch, registerKeyHint, withKeyErrorMessage } from "./model-key
 import { cleanMcpApprovalReason } from "./mcp-approval-reason.js";
 import { hostedChatRouteReadsImages, openAiApiRefusesTemperature } from "./model-registry/transport-flags.js"; import { withKnownImageInput } from "./model-registry/route-image-input.js";
 import { imageDimensionsFromBase64, responsesImageTokenUpperBound } from "./image-token-bound.js";
-import {
-  OpenAIResponsesMcpApprovalRequiredError, assertNoDeniedOpenAIResponsesMcpCall, declaresOpenAIResponsesMcpTool, deniedOpenAIResponsesMcpName,
-  markOpenAIResponsesMcpCallsRan, mcpApprovalResponseItems, openAIResponsesMcpApprovalRequests, openAIResponsesMcpCalls, openAIResponsesMcpForcedAsk, openAIResponsesMcpListings, openAIResponsesMcpToolsWithDeny,
-  readOpenAIResponsesMcpServers, redactOpenAIResponsesMcpSecrets, sumModelUsage, withoutOpenAIResponsesMcpSecrets,
-  type OpenAIResponsesMcpApprovalHandler, type OpenAIResponsesMcpConfig, type OpenAIResponsesMcpServer
-} from "./openai-responses-mcp.js";
+import { OpenAIResponsesMcpApprovalRequiredError, assertNoDeniedOpenAIResponsesMcpCall, declaresOpenAIResponsesMcpTool, deniedOpenAIResponsesMcpName, markOpenAIResponsesMcpCallsRan, mcpApprovalResponseItems, openAIResponsesMcpApprovalRequests, openAIResponsesMcpCalls, openAIResponsesMcpForcedAsk, openAIResponsesMcpListings, openAIResponsesMcpToolsWithDeny, readOpenAIResponsesMcpServers, redactOpenAIResponsesMcpSecrets, sumModelUsage, withoutOpenAIResponsesMcpSecrets, type OpenAIResponsesMcpApprovalHandler, type OpenAIResponsesMcpConfig, type OpenAIResponsesMcpServer } from "./openai-responses-mcp.js";
 import { MODELS_DEV_PROVIDERS, MODELS_DEV_RESERVED_PREFIXES, findModelsDevProvider, modelsDevApiKey, modelsDevBaseUrl, modelsDevRoute, openAiApiSupportsOriginalImageDetail, registryBaseUrl, registryVendorRoute, type ModelsDevPrefixRoute, type ModelsDevProvider } from "./model-registry/index.js";
 import { modelProviderDeclaration } from "./model-provider-declaration.js";
 import type { ModelLimits } from "./model-registry/capabilities.js";
@@ -98,10 +82,7 @@ export type { ModelProviderStreamIntegrityOptions, ModelProviderStreamIntegrityW
 import { createRetryingModelProvider, modelErrorHttpStatus, type ModelRetryOptions } from "./model-retry.js";
 import { createAzureOpenAIProviderFromModelSpec } from "./azure-openai-provider.js";
 import { createBedrockProviderFromModel } from "./bedrock-provider.js";
-export {
-  projectModelRequestForProviderToolResultMedia,
-  providerSupportsToolResultMedia
-} from "./model-provider-media.js";
+export { projectModelRequestForProviderToolResultMedia, providerSupportsToolResultMedia } from "./model-provider-media.js";
 import { nativeFramingAllowance } from "./provider-framing.js";
 import { nativeProtocolRoute, nativeProtocolRouteTakesNativeStructuredOutput, nativeProtocolVendors } from "./native-protocol-registry.js";
 export const OMEGA_MODEL_PROVIDER_SMOKE_PROTOCOL = "omega-model-provider-smoke/v0";

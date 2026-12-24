@@ -21,21 +21,10 @@ import {
   type ResolvedRuntimeModelRetryPolicy,
   type RuntimeModelRetryOptions
 } from "./model-transient-retry.js";
-import {
-  buildPreFinishVerifyPrompt,
-  isLikelyReadOnlyToolCall,
-  modelCallBudgetGuidance,
-  RuntimeToolGuidanceTracker,
-  toolResultLooksLikeError,
-  type ObservedToolCallOutcome
-} from "./runtime-tool-guidance.js";
+import { buildPreFinishVerifyPrompt, isLikelyReadOnlyToolCall, modelCallBudgetGuidance, RuntimeToolGuidanceTracker, toolResultLooksLikeError, type ObservedToolCallOutcome } from "./runtime-tool-guidance.js";
 import { EpistemicLedger } from "./epistemic-ledger.js";
 import { PidBudgetController } from "./pid-budget-controller.js";
-import {
-  extractTurnTelemetryForPid,
-  filterHeadlessAutonomousTools,
-  shouldDeferParallelMutations
-} from "./clth-headless-policy.js";
+import { extractTurnTelemetryForPid, filterHeadlessAutonomousTools, shouldDeferParallelMutations } from "./clth-headless-policy.js";
 import { WorkspaceTransactionManager } from "./workspace-transactions.js";
 import {
   VERIFIER_SHELL_APPROVAL_TOOL,
@@ -152,27 +141,7 @@ import { createOneKeyGatewayAttemptRecord, createOneKeyGatewayReplayScope, isOne
 import { isToolResultMediaRefusalStatus, stripToolResultMedia } from "./model-provider-media.js";
 import { hasUnresolvedPhysicalRoute } from "./model-provider-physical-map.js"; import { markRunOutputCap, mayRefuseOutputCap, takesNoOutputCap } from "./model-chain-output-cap.js";
 import { modelErrorHttpStatus, withModelTransportRetryObserver } from "./model-retry.js";
-import {
-  ZERO_SPEND,
-  MEMORY_SELECTOR_BUDGET_CAP_REACHED,
-  MEMORY_SELECTOR_BUDGET_UNCHECKABLE,
-  OMEGA_NESTED_MODEL_PROVIDER_METADATA_KEY,
-  OMEGA_SPEND_LEDGER_ID_METADATA_KEY,
-  createSpendBudgetedModelProvider,
-  createSpendBudgetLedger,
-  createRunCappedModelProvider,
-  isAbortedSpendProvenanceScope,
-  planSpendBudgetCall,
-  settleSpendBudgetCall,
-  spendBudgetLedgerForProvider,
-  spendBudgetDecisionToJson,
-  withDefaultModelOutputAllowance,
-  OmegaSpendBudgetExceededError,
-  type OmegaSpend,
-  type OmegaSpendBudgetLedger,
-  type OmegaSpendBudgetDecision,
-  type OmegaSpendBudgetPolicy
-} from "./spend-budget.js";
+import { ZERO_SPEND, MEMORY_SELECTOR_BUDGET_CAP_REACHED, MEMORY_SELECTOR_BUDGET_UNCHECKABLE, OMEGA_NESTED_MODEL_PROVIDER_METADATA_KEY, OMEGA_SPEND_LEDGER_ID_METADATA_KEY, createSpendBudgetedModelProvider, createSpendBudgetLedger, createRunCappedModelProvider, isAbortedSpendProvenanceScope, planSpendBudgetCall, settleSpendBudgetCall, spendBudgetLedgerForProvider, spendBudgetDecisionToJson, withDefaultModelOutputAllowance, OmegaSpendBudgetExceededError, type OmegaSpend, type OmegaSpendBudgetLedger, type OmegaSpendBudgetDecision, type OmegaSpendBudgetPolicy } from "./spend-budget.js";
 import { actionFollowThroughProposal } from "./action-follow-through.js";
 import {
   AdversarialVerificationExhaustedError, withAcceptedVerificationUnavailable,
@@ -5951,7 +5920,8 @@ export class OmegaRuntime {
           // A completed earlier turn must not veto the next turn's authoritative false response.
           const generateRefittable = async (request: ModelRequest, callProvider: ModelProvider = provider): Promise<ModelResponse> => {
             // Keep the latest wire offers separate from the run's history, including earlier refits.
-            availabilityOffered = new Set(); sentMessages = request.messages;
+            availabilityOffered = new Set();
+            sentMessages = request.messages;
             for (const { name } of request.tools) {
               if (!availabilityCandidates.has(name) || syntheticToolNames.has(name) || availabilityExempt.has(name)) continue;
               availabilityOffered.add(name);
@@ -7984,7 +7954,8 @@ export class OmegaRuntime {
                     this.toolApprovalPolicy(toolDefinition, call);
                   resumeGated = resumeReason !== undefined || this.runInjectionEscalation(context, toolDefinition) !== undefined; // a tainted run's resume is gated; resolveToolApproval adds its reason once
                   if (resumeGated || reviewed === undefined || canonicalJson(reviewed) === canonicalJson(call.arguments)) {
-                    resumedSuspension = existing.metadata!.toolSuspension as JsonObject; pausedCall = { toolSuspension: resumedSuspension, toolSuspensionCall: suspendedCall as JsonObject, ...(reviewed === undefined ? {} : { toolSuspensionArguments: reviewed }) };
+                    resumedSuspension = existing.metadata!.toolSuspension as JsonObject;
+                    pausedCall = { toolSuspension: resumedSuspension, toolSuspensionCall: suspendedCall as JsonObject, ...(reviewed === undefined ? {} : { toolSuspensionArguments: reviewed }) };
                     resumedArguments = reviewed;
                   }
                 }
@@ -8668,7 +8639,9 @@ export class OmegaRuntime {
             let executionBodyEntered = false;
             let executionRequested = false;
             let retryingAfterTool = false;
-            let toolFailureRaised = false; let openNexts = 0; const trackNext = async (run: () => Promise<ToolResult>): Promise<ToolResult> => { openNexts += 1; try { return await run(); } finally { openNexts -= 1; } };
+            let toolFailureRaised = false;
+            let openNexts = 0;
+            const trackNext = async (run: () => Promise<ToolResult>): Promise<ToolResult> => { openNexts += 1; try { return await run(); } finally { openNexts -= 1; } };
             const enterToolExecutionBody = async (): Promise<boolean> => {
               if (toolFailureRaised) return false;
               if (!executionBodyEntered) {
@@ -9152,7 +9125,8 @@ export class OmegaRuntime {
                   toolCallId: call.id,
                   content: [{ type: "text", text: messageContent }, ...result.media!]
                 }
-              : { role: "tool", name: result.name, toolCallId: call.id, content: messageContent }; if (contentDigest !== undefined && unchangedSinceCallId === undefined) repeatGuardResults.set(repeatGuardKey, { epoch: repeatGuardMutationEpoch, callId: call.id, contentDigest, turn, text: toolMessage.content });
+              : { role: "tool", name: result.name, toolCallId: call.id, content: messageContent };
+              if (contentDigest !== undefined && unchangedSinceCallId === undefined) repeatGuardResults.set(repeatGuardKey, { epoch: repeatGuardMutationEpoch, callId: call.id, contentDigest, turn, text: toolMessage.content });
           return {
             message: toolMessage,
             toolResult: withModelBoundError(modelBoundToolErrors, result, toolResultAsRaised(result)) // the run keeps the text a screened tool raised; the model read the screened text
@@ -9748,7 +9722,8 @@ export class OmegaRuntime {
             // The attempt's receipts do NOT die with it: an abandoned attempt whose delegation failed
             // is still a failed delegation this run must not claim it confirmed.
             receiptCarry.harvest(messages, review.freshStartMessages);
-            const summaries = messages.filter(isConversationSummary); messages.length = 0;
+            const summaries = messages.filter(isConversationSummary);
+            messages.length = 0;
             messages.push(...freshStartReseedMessages(messages, review.freshStartMessages, summaries));
             // The brief is the fresh attempt's starting point, never the context-overflow guard's to cut.
             contextOverflowRunStart = messages.length;
@@ -10203,7 +10178,8 @@ export class OmegaRuntime {
 
       // `enabled` gates the automatic writes as well as recall: a policy that says memory is off
       // stores nothing, whatever its write flags say.
-      const automaticMemoryWrites = agent.memory?.enabled === true; const writesTurnTogether = automaticMemoryWrites && agent.memory?.writeAssistantMessages === true && finalResponse !== undefined && agent.memoryConflictPolicy === undefined && this.conversationFactWriter === undefined && !this.conversationProvenance && sharesMemoryWrites(this.memory);
+      const automaticMemoryWrites = agent.memory?.enabled === true;
+      const writesTurnTogether = automaticMemoryWrites && agent.memory?.writeAssistantMessages === true && finalResponse !== undefined && agent.memoryConflictPolicy === undefined && this.conversationFactWriter === undefined && !this.conversationProvenance && sharesMemoryWrites(this.memory);
       const automaticWriteScope = automaticMemoryWrites ? automaticConversationWriteScope(agent.memory, runScope) : "session"; const automaticSessionBound = automaticWriteScope === "session" || !automaticWriteNamesUser(ownField(runScope, "userId")); const ownDataField = (holder: unknown, key: string): unknown => { if (holder === null || typeof holder !== "object") return undefined; const desc = Object.getOwnPropertyDescriptor(holder, key); return desc !== undefined && Object.hasOwn(desc, "value") ? desc.value : undefined; }; const automaticTurnRole = (role: "user" | "assistant"): { readonly turnRole?: "user" | "assistant" } => ownDataField(ownDataField(agent.memory, "retrieval"), "echoDemotion") === false ? {} : { turnRole: role }; // a record at a scope other than `session` that names its owner keeps the run's session in `metadata.sessionId`, not on the record, so the owner's later conversations recall it; a run that names no user, or names the empty string, writes as at BASE (round 2: it carries `metadata.omegaAutomaticWrite: true`, and the admission law admits it only to a query naming the same owner; round 3: "" names no user); echo demotion reads it (own data echoDemotion: false writes none)
       if (automaticMemoryWrites && agent.memory?.writeUserMessages) {
         await gatedPut({
