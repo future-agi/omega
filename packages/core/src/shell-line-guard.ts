@@ -309,7 +309,7 @@ async function walkShellCommand(argv: readonly string[], policy: ShellLineReadin
   if (spent <= MAX_SECOND_COST) for (const program of first) told.add(JSON.stringify(program));
   let found = inBash.verdict;
   if (inBash.differs) found = either(found, (await walkAs("simple", argv, once, reads, spent)).verdict, argv);
-  if (inBash.differs && found.denied === undefined && argv.some((word) => READS_PARTLY.test(word))) found = either(found, (await walkAs("partly", argv, once, reads, spent)).verdict, argv);
+  if (inBash.differs && inBash.partly && found.denied === undefined) found = either(found, (await walkAs("partly", argv, once, reads, spent)).verdict, argv);
   if (text === undefined || found.denied !== undefined) return found;
   found = either(found, (await walkAs("plain sh", argv, once, reads)).verdict, argv);
   if (!onlyInPlainSh(text)) return found;
@@ -356,7 +356,7 @@ function either(one: ShellLineVerdict, other: ShellLineVerdict, argv: readonly s
   };
 }
 
-async function walkAs(way: "bash" | "plain sh" | "simple" | "partly", argv: readonly string[], policy: ShellLineReadingPolicy, reads: PathReads, spent = 0): Promise<{ readonly verdict: ShellLineVerdict; readonly differs: boolean }> {
+async function walkAs(way: "bash" | "plain sh" | "simple" | "partly", argv: readonly string[], policy: ShellLineReadingPolicy, reads: PathReads, spent = 0): Promise<{ readonly verdict: ShellLineVerdict; readonly differs: boolean; readonly partly: boolean }> {
   const walk = new ShellLineWalk(policy, argv.join(" "), reads);
   walk.plainSh = way === "plain sh";
   walk.simple = way === "partly" ? way : way === "simple";
@@ -364,10 +364,10 @@ async function walkAs(way: "bash" | "plain sh" | "simple" | "partly", argv: read
   walk.noInput = argv.slice(1).every(givesNoInput);
   try {
     const verdict = await walkWhole(walk, argv, policy);
-    return { verdict: walk.patterned ? walk.unfinished(argv, verdict.unfinished ?? PATTERN_NOT_READ) : verdict, differs: walk.differs };
+    return { verdict: walk.patterned ? walk.unfinished(argv, verdict.unfinished ?? PATTERN_NOT_READ) : verdict, differs: walk.differs, partly: walk.partly };
   } catch (error) {
     if (!(error instanceof ReadingStopped) && !(error instanceof RangeError)) throw error;
-    return { verdict: walk.unfinished(argv, error instanceof ReadingStopped ? TOO_LONG_TO_CHECK : NESTED_TOO_DEEPLY), differs: walk.differs };
+    return { verdict: walk.unfinished(argv, error instanceof ReadingStopped ? TOO_LONG_TO_CHECK : NESTED_TOO_DEEPLY), differs: walk.differs, partly: walk.partly };
   }
 }
 async function walkWhole(walk: ShellLineWalk, argv: readonly string[], policy: ShellLineReadingPolicy): Promise<ShellLineVerdict> {
@@ -466,6 +466,8 @@ class ShellLineWalk implements ShellProgramHost {
   simple: boolean | "partly" = false;
   /** Those rules give another reading of the line, or of one it starts. */
   differs = false;
+  /** Such a line is one that {@link READS_PARTLY} matches. */
+  partly = false;
   /** The shell reads `$'…'` as Bash 5 does. */
   readsBashQuotes = true;
   /** Nothing in the whole line can hand a program input. */
@@ -596,6 +598,7 @@ class ShellLineWalk implements ShellProgramHost {
     this.spendAgain(text.length * SECOND_READING_COST.sign);
     const lexed = lexShellLine(text, this.plainSh, this.simple);
     this.differs ||= lexed.differs;
+    this.partly ||= READS_PARTLY.test(text);
     this.writesGroups ||= lexed.groups;
     if (lexed.unread) {
       this.program(lexed.anomalies.includes(NOT_FOLLOWED) ? UNFOLLOWED_PROGRAMS : UNREAD_PROGRAMS, true);

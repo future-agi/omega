@@ -156,7 +156,7 @@ export function isSum(text: string): boolean {
   let left = text.replace(/"/g, "");
   for (let round = 0, before = ""; round <= SURE_NESTING * 2 && before !== left; round += 1) {
     before = left;
-    left = left.replace(/`[^`]*`|\$\{[^{}]*\}|\$\([^()]*\)|(?:\(|[$\w]\[)([^()[\]]*)[)\]]/g, (_part, inner?: string) => {
+    left = left.replace(/`[^`]*`|\$\{[^{}]*\}|\$\([^()]*\)|(?:\(|[$\w]\[)([^()[\]{}`]*)[)\]]/g, (_part, inner?: string) => {
       if (inner !== undefined && !plain(inner)) sum = false;
       return "0";
     });
@@ -170,10 +170,10 @@ const SPLIT = "a sign that goes on after a `\\` at the end of a line";
 /** How a `'` between the braces of a `${…}` is read: as Bash does, without its `$'…'`, or as text, as others do in a `"…"`. */
 type Quotes = "bash" | "plain" | "text";
 const QUOTE_OR_TEXT = "a `'` in a `${…}` that not every shell reads as a quote";
-/** What a quote without an end may have been read wrongly behind. */
 /** Expansions that end at the same place in every shell. */
 const PLAIN_PARTS = /\$\{\w+\}|\$\((?:(?!\bcase\b)(?:[^()[{}'"`\\#<]|(?<!\$)\[)|\((?:(?!\bcase\b)(?:[^()[{}'"`\\#<]|(?<!\$)\[))*\))*\)/g;
 const PLAIN_BACKTICKS = /`(?:[^`\\$<(]|\$(?=[\w@*#?!-])|\\(?![`\\$"])|<(?!<)|\((?!\())*`/g;
+/** What a quote without an end may have been read wrongly behind. */
 const HOLDS_PARTS = /\$[({['"]|`|\(\(|<</;
 /** So many `${…}` of a text are looked at once more, with a `'` as text. */
 const MAX_TRIES = 32;
