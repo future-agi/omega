@@ -442,6 +442,8 @@ export async function compileEntityPages(
 
   const buckets = new Map<string, EntityBucket>();
   const recordById = new Map<string, MemoryRecord>();
+  /** The place of each record in the store's list: records of one time, such as the parts of a document, stay in this order. */
+  const savedAs = new Map(records.map((record, index) => [record.id, index]));
   const recordEntities = new Map<string, Set<string>>();
 
   const ensureBucket = (
@@ -624,7 +626,7 @@ export async function compileEntityPages(
     const linkedRecords = [...bucket.recordIds]
       .map((id) => recordById.get(id))
       .filter((r): r is MemoryRecord => r !== undefined)
-      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || savedAs.get(a.id)! - savedAs.get(b.id)!);
 
     const compiledTruth: string[] = [];
     const seenTruth = new Set<string>();
@@ -685,7 +687,7 @@ export async function compileEntityPages(
       }
     }
 
-    timeline.sort((a, b) => a.timestamp.localeCompare(b.timestamp) || a.recordId.localeCompare(b.recordId));
+    timeline.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
 
     pages.push({
       protocol: OMEGA_COMPILED_PAGES_PROTOCOL,

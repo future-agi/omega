@@ -1,7 +1,7 @@
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { InMemoryMemoryStore } from "../stores/memory.js";
 import { recordActionEpisode, type LivingTenantBinding } from "./action-ledger.js";
 import {
@@ -35,6 +35,24 @@ afterEach(async () => {
 });
 
 describe("Compiled Truth Entity Pages, Bidirectional Markdown Sync, and Memory Doctor", () => {
+  it("keeps records of one time, such as the parts of a document, in the order they were saved", async () => {
+    const store = new InMemoryMemoryStore({ tenancy: "multi-tenant" });
+    // A page finds a name in small letters in a later pass than the name itself.
+    const contents = Array.from({ length: 12 }, (_, index) => `${index % 3 === 0 ? "First kestrelapi" : "KestrelAPI"} step ${index + 1} of twelve.`);
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.parse("2026-03-01T10:00:00.000Z") });
+    const ids: string[] = [];
+    try {
+      for (const content of contents)
+        ids.push((await store.put({ kind: "semantic", scope: "workspace", ...TENANT, content, tags: [], importance: 0.5 })).id);
+    } finally {
+      vi.useRealTimers();
+    }
+    const page = await compileEntityPage(store, TENANT, "KestrelAPI");
+    expect(page?.timeline.map((entry) => entry.summary)).toEqual(contents);
+    expect(page?.compiledTruth).toEqual(contents);
+    expect(page?.sourceRecordIds).toEqual(ids);
+  });
+
   it("compiles Compiled Truth (excluding superseded facts), [[wikilink]] backlinks, and chronological timelines at $0 LLM cost", async () => {
     const store = new InMemoryMemoryStore({ tenancy: "multi-tenant" });
 
