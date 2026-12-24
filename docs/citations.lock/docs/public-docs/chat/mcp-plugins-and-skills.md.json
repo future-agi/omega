@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/chat/mcp-plugins-and-skills.md": {
-      "packages/cli/src/auth-command.ts:977-982": [{ "text": "if (hasFlag(rest, \"--reuse\")) {", "sha": "5e2a7e20bfca" }],
+      "packages/cli/src/auth-command.ts:992-997": [{ "text": "if (hasFlag(rest, \"--reuse\")) {", "sha": "5e2a7e20bfca" }],
       "packages/cli/src/chat-command.ts:1318": [{ "text": "...toolingStatusTools,", "sha": "07125aea679d" }],
       "packages/cli/src/chat/approval-gate.ts:1247-1346": [{ "text": "async function approveNonShellTool(", "sha": "a35c3e657d92" }],
       "packages/cli/src/chat/approval-gate.ts:2308-2351": [{ "text": "/** {@link requestChatConfirmation}, keeping why a \"no\" was a \"no\" (the operator's deny vs no answer). */", "sha": "e8f19aff316c" }],
@@ -17,7 +17,7 @@
       "packages/cli/src/chat/chat-forge-wiring.ts:324-446": [{ "text": "const storePath = location.explicit || input.workspaceRoot !== undefined ? location.path : undefined;", "sha": "d5a3b2682559" }],
       "packages/cli/src/chat/chat-forge-wiring.ts:98-148": [{ "text": "return { path: path.join(workspaceRoot, \".omega\", CHAT_FORGED_TOOL_STORE_FILE), explicit: false };", "sha": "006e7f5cc288" }],
       "packages/cli/src/chat/config.ts:16-59": [{ "text": "export interface ChatMcpServerConfig {", "sha": "84cc0051ceae" }, { "text": "export interface ChatMcpServerConfig {", "sha": "84cc0051ceae" }],
-      "packages/cli/src/chat/config.ts:739-795": [{ "text": "message: `Project chat config requested costBudgetUsd=${project.costBudgetUsd}, but user config keeps the tighter $${user.costBudgetUsd} budget.`", "sha": "45ecf810e1a9" }],
+      "packages/cli/src/chat/config.ts:751-807": [{ "text": "// SECURITY FLOOR (S0): MCP servers are spawned as local processes with the user's privileges on chat", "sha": "0bbf30049b33" }],
       "packages/cli/src/chat/file-backed-inventory.ts:148-246": [{ "text": "/**", "sha": "c5559972bba6" }],
       "packages/cli/src/chat/file-backed-inventory.ts:394-445": [{ "text": "function skillArtifactRow(value: unknown, filePath: string): ChatSkillInventoryRow | undefined {", "sha": "45da3ebac13b" }],
       "packages/cli/src/chat/file-backed-inventory.ts:487-526": [{ "text": "function skillActivationPlan(input: {", "sha": "0f5a881d26fa" }],
@@ -50,7 +50,7 @@
       "packages/cli/src/chat/skill-files.ts:312-353": [{ "text": "/** A project SKILL.md that directory trust withholds: named by its folder and path; the file is not opened. */", "sha": "ed2019755f2b" }],
       "packages/cli/src/chat/subagents.ts:32-115": [{ "text": "export const CHAT_SUBAGENTS: readonly ChatSubAgentDescriptor[] = [", "sha": "7088d127a566" }],
       "packages/cli/src/chat/subagents.ts:80-82": [{ "text": "const named = descriptor.toolNames === undefined ? tools : tools.filter((tool) => descriptor.toolNames!.includes(tool.name));", "sha": "0cc112de5e0d" }],
-      "packages/cli/src/chat/tui/App.tsx:4247-4278": [{ "text": "modelRegistry: (argv) => { modelRegistrySlash.start(argv, line); }, mcpAdd: (argv) => {", "sha": "25b9bacee342" }],
+      "packages/cli/src/chat/tui/App.tsx:4250-4281": [{ "text": "modelRegistry: (argv) => { modelRegistrySlash.start(argv, line); }, mcpAdd: (argv) => {", "sha": "25b9bacee342" }],
       "packages/cli/src/chat/tui/live-controller.ts:6045": [{ "text": "// Esc/Ctrl-C on the foreground turn must abort a delegated society run too (all member lanes),", "sha": "a9666b0a9d6c" }],
       "packages/cli/src/chat/tui/live-controller.ts:6051-6053": [{ "text": "// or idle delegate call — the exact lanes an operator most needs described.", "sha": "660b7dc72033" }],
       "packages/cli/src/chat/tui/live-controller.ts:6054": [{ "text": "provider: startupProvider, workspaceRoot: options.workspaceRoot,", "sha": "68d7fae62910" }],

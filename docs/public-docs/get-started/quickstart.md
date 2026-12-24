@@ -87,7 +87,7 @@ pnpm build
 
 <!-- output-of: node packages/cli/dist/index.js --version -->
 ```text
-1.9.0
+1.9.1
 ```
 
 ## 2. Run the agent with no API key

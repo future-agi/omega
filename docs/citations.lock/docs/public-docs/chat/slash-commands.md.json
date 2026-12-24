@@ -25,10 +25,10 @@
       "packages/cli/src/chat/operator-state.ts:327-329": [{ "text": "if (state.activeAgent !== undefined) {", "sha": "24304f94baf6" }],
       "packages/cli/src/chat/slash-command-registration.ts:185-192": [{ "text": "}", "sha": "72ba34ada845" }],
       "packages/cli/src/chat/slash-command-runtime.ts:232-238": [{ "text": "export function chatSlashCompletionNames<Ctx>(", "sha": "8f72770816bb" }],
-      "packages/cli/src/chat/tui/App.tsx:1727-1728": [{ "text": "// TUI-B06 (FR-02): the first-run chooser can offer a local model server only once it has been asked.", "sha": "ee8505a25c4a" }],
-      "packages/cli/src/chat/tui/App.tsx:2372-2377": [{ "text": "const pickModelOrAskForKey = (vendor: string, modelId?: string, requestedName?: string): void => {", "sha": "42e64e6fa3da" }],
-      "packages/cli/src/chat/tui/App.tsx:3246-3248": [{ "text": "// TUI-B06 (FR-02): a local model server that is running shows as ready, with its installed models.", "sha": "e293009f6818" }],
-      "packages/cli/src/chat/tui/App.tsx:5548-5584": [{ "text": "// 2026-07-14 fix: key saved (outside onboarding) — auto-switch the active model to it (see reuse path).", "sha": "a4ae67fb40f8" }],
+      "packages/cli/src/chat/tui/App.tsx:1730-1731": [{ "text": "// TUI-B06 (FR-02): the first-run chooser can offer a local model server only once it has been asked.", "sha": "ee8505a25c4a" }],
+      "packages/cli/src/chat/tui/App.tsx:2375-2380": [{ "text": "const pickModelOrAskForKey = (vendor: string, modelId?: string, requestedName?: string): void => {", "sha": "42e64e6fa3da" }],
+      "packages/cli/src/chat/tui/App.tsx:3249-3251": [{ "text": "// TUI-B06 (FR-02): a local model server that is running shows as ready, with its installed models.", "sha": "e293009f6818" }],
+      "packages/cli/src/chat/tui/App.tsx:5565-5601": [{ "text": "// 2026-07-14 fix: key saved (outside onboarding) — auto-switch the active model to it (see reuse path).", "sha": "a4ae67fb40f8" }],
       "packages/cli/src/chat/tui/command-search.ts:35-59": [{ "text": "function commandSearchTier(q: string, command: TuiSlashCommandInfo): number | undefined {", "sha": "5cc413e7a566" }],
       "packages/cli/src/chat/tui/components/ApiKeyOverlay.tsx:106-177": [{ "text": "* `vendor`, the field is for that vendor alone.", "sha": "70e0e8d5b08c" }],
       "packages/cli/src/chat/tui/components/CommandPalette.tsx:40-52": [{ "text": "export function commandPaletteLayout(", "sha": "adf040479bf8" }],
@@ -72,7 +72,7 @@
       "packages/cli/src/connect/local-server-probe.ts:216-249": [{ "text": "export function chooseLocalServerModel(", "sha": "00f0b325fb4d" }],
       "packages/cli/src/connect/local-server-probe.ts:89-113": [{ "text": "export async function probeLocalServer(vendor: LocalServerVendor, options: ProbeLocalServerOptions = {}): Promise<LocalServerProbeResult> {", "sha": "dafaeec3381e" }],
       "packages/cli/src/connect/vendor-argument.ts:129": [{ "text": "export const API_KEY_VENDORS: readonly ConnectVendor[] = CONNECT_VENDORS.filter((vendor) => VENDOR_PROFILES[vendor].keyless !== true);", "sha": "21330b8599dd" }],
-      "packages/cli/src/setup-command.ts:403-455": [{ "text": "async function saveLocalServerChoice(", "sha": "cd28c25a1339" }]
+      "packages/cli/src/setup-command.ts:441-493": [{ "text": "async function saveLocalServerChoice(", "sha": "cd28c25a1339" }]
     }
   }
 }

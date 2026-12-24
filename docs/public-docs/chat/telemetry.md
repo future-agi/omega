@@ -56,7 +56,7 @@ Common envelope properties attached to events: `omega_version`, `os`, `arch`, `n
 | `tui_session_started` | `backend`, `model`, `model_family`, `endpoint_kind` (`default` \| `custom`), `permission_mode`, `is_resumed`, `directory_trust`, `surface`, `mcp_server_count`, `hook_count`, `plugin_count`, `skill_count` |
 | `tui_session_ended` | `duration_ms`, `duration_bucket`, `turn_count`, `total_input_tokens`, `total_output_tokens`, `total_cost_usd`, `exit_reason`, `surface` |
 | `tui_onboarding_completed` | `step`, `step_count`, `outcome`, `skipped`, `backend`, `duration_ms`, `duration_bucket`, `time_to_first_turn_ms` |
-| `tui_login_completed` | `provider`, `auth_method`, `success`, `surface` |
+| `tui_login_completed` | `provider`, `auth_method`, `success`, `surface`, `reason` (`cancelled` \| `port_in_use` \| `browser_not_opened` \| `code_expired` \| `refused_by_vendor` \| `network` \| `store_not_writable`) |
 | `tui_turn_completed` | `provider`, `model`, `model_family`, `endpoint_kind`, `duration_ms`, `duration_bucket`, `ttft_ms`, `ttft_bucket`, `input_tokens`, `output_tokens`, `cost_usd`, `tool_call_count`, `tool_names`, `approvals_asked`, `approvals_granted`, `approvals_denied`, `stop_reason`, `interrupted`, `permission_mode`, `is_streamed` (yes or no), `surface` |
 | `tui_session_lifecycle` | `action` (`resume` \| `fork` \| `export`), `surface` |
 | `tui_provider_error` | `provider`, `model`, `error_class`, `http_status`, `surface` |
