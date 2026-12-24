@@ -15,7 +15,10 @@ beforeEach(() => {
 afterEach(() => rmSync(base, { recursive: true, force: true }));
 
 const sandbox = (shell: object): LocalSandbox =>
-  ({ describeConfinement: () => ({ shell }) }) as unknown as LocalSandbox;
+  ({
+    describeConfinement: () => ({ shell }),
+    describeShellWrites: () => shell,
+  }) as unknown as LocalSandbox;
 const confined = (root: string, hiddenPaths?: readonly string[]): LocalSandbox =>
   sandbox({
     requested: "auto",
