@@ -517,7 +517,7 @@ function checkNetworkVariable(
   const typed = env[CHAT_SANDBOX_NETWORK_ENV_VAR]?.trim() ?? "";
   if (typed === "" || normalizeSandboxNetworkPolicy(typed) !== undefined) return {};
   const isNot = `${CHAT_SANDBOX_NETWORK_ENV_VAR} is not ${NETWORK_VALUES}, but ${quotedValue(typed)}`;
-  if (resolveEffectiveChatNetworkFields(options).network !== undefined)
+  if (ownField(resolveEffectiveChatNetworkFields(options), "network") !== undefined)
     return { note: `${isNot}. It has no effect, because the network is set elsewhere.` };
   return asksForOpenNetwork(typed)
     ? { note: `${isNot}. The network is full; write ${CHAT_SANDBOX_NETWORK_ENV_VAR}=full.` }
@@ -540,7 +540,9 @@ function sandboxNetworkErrorOf(
     readonly managed: ManagedSettings["sandbox"];
   },
 ): string | undefined {
-  const { network, egressAllowlist = [] } = resolveEffectiveChatNetworkFields(options);
+  const fields = resolveEffectiveChatNetworkFields(options);
+  const network = ownField(fields, "network");
+  const egressAllowlist = ownField(fields, "egressAllowlist") ?? [];
   try {
     // The words are checked, and no program of the host is looked for: the sandbox does that.
     resolveSandboxNetworkConfinement({
