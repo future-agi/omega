@@ -105,11 +105,11 @@ export function namesShare(word: string): boolean {
 export function openedSpelling(value: string): string {
   if (process.platform !== "win32") return value;
   const names = withoutDevicePrefix(value.replaceAll("/", "\\")).split("\\");
-  return names.map(openedName).join("\\");
+  return names.map((name, index) => openedName(name, index === 0)).join("\\");
 }
 
-function openedName(name: string): string {
-  const start = regExpTest(/^[A-Za-z]:/, name) ? 2 : 0; // `C:a.txt` is a path too, from the folder in use on that drive
+function openedName(name: string, first: boolean): string {
+  const start = first && regExpTest(/^[A-Za-z]:/, name) ? 2 : 0; // `C:a.txt` is a path too, from the folder in use on that drive
   let end = name.indexOf(":$", start) === -1 ? name.length : name.indexOf(":", start);
   while (end > start && (name[end - 1] === "." || name[end - 1] === " ")) end -= 1;
   return end === start ? name : name.slice(0, end);
