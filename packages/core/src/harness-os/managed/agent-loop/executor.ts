@@ -2576,7 +2576,7 @@ async function runAgentGoal(
     const nestedHistory = nestedCheckpointState?.messages;
     const nestedControllerInstance = createTaskController(subagentProviders, subagentBoundedProvider);
     try {
-      const output = await memberCallScope.run(nestedAgent.id, nestedControllerInstance.controller.run.bind(nestedControllerInstance.controller),
+      const output = withFailedCheckSentence(await memberCallScope.run(nestedAgent.id, nestedControllerInstance.controller.run.bind(nestedControllerInstance.controller),
         nestedAgent,
         {
           input: nestedInput.input,
@@ -2613,7 +2613,7 @@ async function runAgentGoal(
           journal: { store: toolJournal, runId: nestedSessionId, epochId: "nested-agent-loop" },
           ...(nestedSignal !== undefined ? { signal: nestedSignal } : {})
         }
-      );
+      ));
       if (nestedControllerInstance.activationSegment !== undefined) {
         organActivation!.markSegmentReady(nestedControllerInstance.activationSegment);
       }
@@ -2821,7 +2821,7 @@ async function runAgentGoal(
     }
     // The baseline is loaded or taken before any tool runs, so the first turn's files are new against it.
     await workspaceHarvest?.begin();
-    out = await controller.run(agentSpec, runInput, runOptions);
+    out = withFailedCheckSentence(await controller.run(agentSpec, runInput, runOptions));
   } catch (error) {
     if (isAgentLoopAwaitingApproval(error)) {
       // A parallel delegation can finish after the pending checkpoint. Dispatch has drained it here.
@@ -3183,8 +3183,8 @@ function safeTokenSum(left: number | undefined, right: number | undefined): numb
 
 /**
  * Read the runtime's own verification account off a completed run, or `undefined` when the run had no
- * adversarial verifier configured. Narrow on purpose: only the three statuses the runtime emits are
- * accepted, so nothing else in `metadata` can dress itself up as a verification claim.
+ * adversarial verifier configured. Narrow on purpose: only statuses the runtime emits are accepted
+ * (`refuted` too, a rejected answer that was delivered), so nothing else can pass as a verification claim.
  */
 function runOutputAdversarialVerification(
   out: RunOutput
@@ -3192,7 +3192,7 @@ function runOutputAdversarialVerification(
   const value = out.metadata?.["adversarialVerification"];
   if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
   const status = (value as { readonly status?: unknown }).status;
-  if (status !== "verified" && status !== "abstained" && status !== "deferred_to_official_grader") {
+  if (status !== "verified" && status !== "abstained" && status !== "refuted" && status !== "deferred_to_official_grader") {
     return undefined;
   }
   return value as unknown as OmegaAdversarialVerificationReceipt;
@@ -3386,3 +3386,15 @@ function trustedDeploymentVersion(ctx: ManagedTaskExecutionContext): number {
 import { maskModelRequestForProvider } from "../../../provider-secret-mask.js"; import { isOneKeyFailoverForbidden } from "../../../one-key-gateway.js";
 import { keepInternalCallsOnGenerate, overridesOnlyGenerate } from "../../../provider-generate-layer.js";
 import { cachedInputUsage } from "../../../spend-usage.js";
+
+/** An answer delivered although its executed check failed, with the one sentence that says so, for the person who reads it. */
+function withFailedCheckSentence(out: RunOutput): RunOutput {
+  const receipt = runOutputAdversarialVerification(out);
+  if (receipt?.status !== "refuted" || receipt.mode !== "executed_spec") return out;
+  return {
+    ...out,
+    content: typeof out.content === "string"
+      ? `${out.content}\n\n${receipt.claim}`.trim()
+      : [...out.content, { type: "text", text: `\n\n${receipt.claim}` }]
+  };
+}

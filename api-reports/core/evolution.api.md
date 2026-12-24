@@ -2076,6 +2076,7 @@ export interface EvolveVoicePopulationResult {
 
 // @public
 interface ExecutedSpecAdversarialVerifyRuntimeOptions {
+    readonly exhaustion?: AdversarialVerifyExhaustionPolicy;
     readonly isolationUnavailable?: "abstain" | "block";
     readonly maxRetries?: number;
     readonly mode: "executed_spec";

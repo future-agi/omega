@@ -15,7 +15,7 @@
       "packages/agent-harness/src/agent/create-harness-agent.ts:628-638": [{ "text": "mode: sandbox.mode,", "sha": "56da4fc9bebd" }],
       "packages/agent-harness/src/agent/create-harness-agent.ts:943-955": [{ "text": "seen.add(sandbox);", "sha": "4182d33e16d0" }],
       "packages/agent-harness/src/agent/governance.ts:59-87": [{ "text": "export function buildGovernance(options: BuildGovernanceOptions): GovernanceWiring {", "sha": "ab5cfd6e98f1" }],
-      "packages/agent-harness/src/agent/organs.ts:244-280": [{ "text": "if (organs.adversarialVerify !== false) {", "sha": "5b114f6743bb" }],
+      "packages/agent-harness/src/agent/organs.ts:244-280": [{ "text": "if (organs.adversarialVerify !== false) {", "sha": "983e562d61cc" }],
       "packages/agent-harness/src/agent/profiles.ts:153-182": [{ "text": "/** Switches that turn each component on or off: `false` leaves the component out, and an object turns it on with those settings. */", "sha": "8fc1c94cf855" }],
       "packages/agent-harness/src/agent/profiles.ts:287-294": [{ "text": "/**", "sha": "59d395229f1e" }],
       "packages/agent-harness/src/agent/profiles.ts:369-557": [{ "text": "/** Legacy createHarnessAgent defaults: society off and fresh per-task in-memory stores; memory.persistDir selects file-backed stores. */", "sha": "709ba3b03294" }],

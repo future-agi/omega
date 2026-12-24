@@ -122,7 +122,7 @@
       "packages/cli/src/index.ts:159-164": [{ "text": "}", "sha": "b9e35ae1e935" }, { "text": "}", "sha": "b9e35ae1e935" }],
       "packages/cli/src/shell-confinement-flag.ts:20-38": [{ "text": "export function resolveSurfaceShellConfinement(", "sha": "fe0f16c1c988" }],
       "packages/cli/src/terminal-bench-release-policy.ts:6-9": [{ "text": "export const TERMINAL_BENCH_RELEASE_GATE_ENV = \"TUI_SIM_TERMINAL_BENCH_RELEASE_GATE\" as const;", "sha": "18ba72c9f6ff" }],
-      "packages/core/src/adversarial-verify.ts:646-693": [{ "text": "/**", "sha": "159f1aa79acd" }],
+      "packages/core/src/adversarial-verify.ts:651-708": [{ "text": "/**", "sha": "3d13853a2a27" }],
       "packages/core/src/delegated-work.ts:2914-2948": [{ "text": "export function evaluateOmegaInteractiveWorkerSession(", "sha": "aee7bf5cd053" }],
       "packages/core/src/delegated-work.ts:5479-5545": [{ "text": "function interactiveWorkerSessionEvalFindings(", "sha": "13f3103e5951" }, { "text": "function interactiveWorkerSessionEvalFindings(", "sha": "13f3103e5951" }],
       "packages/core/src/forge-name-guard.ts:44-81": [{ "text": "/** Why `forge_tool` will not forge `capability`, before the writer is asked; undefined when it may. */", "sha": "f504fe1afb8b" }],

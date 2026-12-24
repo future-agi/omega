@@ -792,7 +792,7 @@ Each node keeps its status, evidence and certificate kind, and an `adversarialVe
 
 - **`runExecutedRealityGate` does not throw.** A model or port error, an empty script, a missing verdict line, a verdict on stderr, a timeout, or `PASS` with a non-zero exit returns `insufficient`, with the reason in `evidence`.
 - **In a tree, `insufficient` does not pass.** The node splits, or is abandoned at the depth limit ([Society](../orchestration/society.md)).
-- **The model skeptic fails open by default:** a throwing `generate` accepts the answer as `abstained` unless `onError: "block"`. Exhausted repairs return it `refuted` (`abstained` if not judged); `exhaustion: "fail_closed"` throws `AdversarialVerificationExhaustedError`.
+- **The model skeptic fails open by default:** a throwing `generate` accepts the answer as `abstained` unless `onError: "block"`. Exhausted repairs return it `refuted`, a missing verdict `abstained`; `exhaustion: "fail_closed"` throws `AdversarialVerificationExhaustedError`.
 - **`createExecutedAdversarialVerifier`** fails open by default, as `abstained`, but refuses when a copy cannot be opened or removed; missing dependencies abstain only with `isolationUnavailable: "abstain"`.
 - **`heldOutGate` fails closed:** a reference that cannot load gives `failure: "missing"`, a scorer that throws `failure: "error"`.
 - **`verifyAcceptance`** counts a constraint that throws as a violation. **`createTreeCertifier`** treats a thrown primary as `insufficient`, but a `structuredVerify` that throws rejects the call. It checks `deadlineMs` before each primary call, not before the fallback.

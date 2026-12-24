@@ -382,10 +382,10 @@ describe("createHarnessAgent (full profile organs constructible)", () => {
     const result = await handle.runTask({ taskId: "skeptic-unavailable", goal: "What is 6 * 7?" });
     expect(result.status).toBe("completed");
     expect(result.output).toContain("42");
-    // The repair retry still ran (full profile: maxRetries 1), so the skeptic was asked twice.
-    expect(skepticCalls).toBe(2);
+    // Nothing was found wrong, so no repair round ran and the skeptic was asked once.
+    expect(skepticCalls).toBe(1);
     // `retries` marks a skeptic that was asked and could not answer, as opposed to one never consulted.
-    expect(result.verification).toMatchObject({ status: "abstained", capability: "verifier_judgement", retries: 1 });
+    expect(result.verification).toMatchObject({ status: "abstained", capability: "verifier_judgement", retries: 0 });
   });
 
   it("delivers an answer as abstained, not refuted, when the skeptic's replies carry no text", async () => {
@@ -406,12 +406,12 @@ describe("createHarnessAgent (full profile organs constructible)", () => {
       const result = await handle.runTask({ taskId: "skeptic-silent", goal: "What is 6 * 7?" });
       const label = JSON.stringify(content);
       expect(result.status, label).toBe("completed");
-      expect(skepticCalls, label).toBe(2);
-      expect(result.verification, label).toMatchObject({ status: "abstained", capability: "verifier_judgement", retries: 1 });
+      expect(skepticCalls, label).toBe(1);
+      expect(result.verification, label).toMatchObject({ status: "abstained", capability: "verifier_judgement", retries: 0 });
     }
   });
 
-  it("fails closed when the hard budget cannot fund the independent skeptic", async () => {
+  it("keeps the finished answer, as not verified, when the hard budget cannot fund the independent skeptic", async () => {
     const workdir = mkdtempSync(join(tmpdir(), "harness-hard-organ-"));
     const traceFile = join(workdir, "trace.jsonl");
     const requests: ModelRequest[] = [];
@@ -446,7 +446,10 @@ describe("createHarnessAgent (full profile organs constructible)", () => {
       metadata: { traceFile }
     });
 
-    expect(result.status).toBe("budget_exhausted");
+    expect(result.status).toBe("completed");
+    expect(result.output).toBe("terminal answer");
+    expect(result.verification).toMatchObject({ status: "abstained", capability: "verifier_judgement", retries: 0 });
+    expect(result.verificationVerdict).toBe("unverified");
     expect(requests).toHaveLength(1);
     expect(requests[0]?.maxOutputTokens).toBe(6);
     expect(result.usage).toMatchObject({ inputTokens: 5, outputTokens: 1, totalTokens: 6, costUsd: 0 });
@@ -840,7 +843,7 @@ describe("createHarnessAgent failureCode", () => {
       hardBudget: { estimateInputTokens: () => 5 },
       generate: async () => ({ content: "terminal answer", usage: { inputTokens: 5, outputTokens: 1, totalTokens: 6 } }) };
     const base = fullProfile();
-    const profile = fullProfile({ id: "full-fc", webSearch: false, governance: { ...base.governance, spendBudget: { maxRunTokens: 11 } } });
+    const profile = fullProfile({ id: "full-fc", webSearch: false, governance: { ...base.governance, spendBudget: { maxRunTokens: 5 } } });
     const result = await createHarnessAgent({ profile, provider, sandboxKind: "local" }).runTask({ taskId: "fc-spend", goal: "answer once" });
     expect(result.status).toBe("budget_exhausted");
     expect(result.failureCode).toBe("spend_budget");

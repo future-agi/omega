@@ -748,9 +748,9 @@ export interface ManagedTaskResult {
   /**
    * The run's OWN adversarial-verification account, copied verbatim from the completed runtime output.
    * Absent ⇒ the drive ran no adversarial verifier. `status: "abstained"` means verification did NOT
-   * run and the composition's declared abstain policy let the run finish unverified — it is never a
-   * pass. The managed sandbox is `local`, which can stage no isolated verifier, so this is the field
-   * that keeps a managed completion from reading as a verified one.
+   * run, so the answer is unverified, never passed. `status: "refuted"` means the check rejected the
+   * answer and it was delivered all the same; `claim` says what the check found. A `local` sandbox can
+   * stage no isolated verifier, so there this keeps a completion from reading as a verified one.
    */
   readonly adversarialVerification?: OmegaAdversarialVerificationReceipt;
   /**
