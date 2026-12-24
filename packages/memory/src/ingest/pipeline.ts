@@ -1209,8 +1209,8 @@ function clampImportance(value: number): number {
  * a store that can redact its log (`redactMemoryOperations`) the earlier `put` entries lose it too. A plain
  * `delete` left every replaced chunk's text in the operation log.
  */
-async function eraseReplacedChunk(store: MemoryIngestStore, id: string): Promise<void> {
-  const removed = await store.delete(id, { redactContent: true });
+async function eraseReplacedChunk(store: MemoryIngestStore, id: string, erase: () => unknown = () => store.delete(id, { redactContent: true })): Promise<void> {
+  const removed = await erase();
   const redactor = store as Partial<{ redactMemoryOperations(memoryId: string): Promise<number> }>;
   if (removed && typeof redactor.redactMemoryOperations === "function") {
     await redactor.redactMemoryOperations(id);
@@ -1243,8 +1243,11 @@ function chunkProvenance(chunk: MemoryChunk): MemoryDocument["provenance"] {
 
 /** Erase the previous generation of a re-ingested document, once every chunk of the new one is stored. */
 async function eraseReplacedChunks(store: MemoryIngestStore, ids: readonly string[]): Promise<void> {
+  const calls = new CallsForRecords(store, "delete", ids.length, memoryEraseTogether);
+  // In one write where the store can. The links that name an old chunk stay, as after its own `delete`.
+  const gone = calls.known ? await memoryEraseTogether.get(calls.first as object)!(store, ids, "keep") : new Set<string>();
   for (const id of ids) {
-    await eraseReplacedChunk(store, id); // content leaves the operation log too
+    await eraseReplacedChunk(store, id, () => gone.has(id) || calls.next(id, { redactContent: true })); // content leaves the operation log too
   }
 }
 
@@ -1488,7 +1491,7 @@ async function listIngestScopeBounded(
 import { onlyFactIdDigits } from "../guards/record-id-fields.js";
 // ---- one write for all the chunks of a document ----
 // Declared last so the lines above keep their numbers (docs cite them).
-import { memoryPutsFor, type MemoryPutMany } from "../stores/memory-put-many.js"; import type { CallsForRecords } from "../internal/calls-for-records.js";
+import { memoryPutsFor, type MemoryPutMany } from "../stores/memory-put-many.js"; import { CallsForRecords } from "../internal/calls-for-records.js"; import { memoryEraseTogether } from "../stores/memory-shared-puts.js";
 
 /** The chunk records of one ingest that wait for their one write, and the receipt field each one's masking goes under. */
 interface IngestBatch { readonly putMany: MemoryPutMany; readonly records: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">[]; readonly fields: string[]; remaining: number }

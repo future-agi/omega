@@ -267,6 +267,23 @@ describe("a store around the memory file", () => {
       rmSync(file);
     }
   });
+  it("may count how often its delete is asked for when a document is replaced: once for each old passage", async () => {
+    let [asked, limit] = [0, Number.POSITIVE_INFINITY];
+    const store = new Proxy(new FileMemoryStore(file), {
+      get(target, property, self) {
+        if (property === "delete" && ++asked > limit) throw new Error("no more than that");
+        return Reflect.get(target, property, self);
+      },
+    });
+    const { recordIds } = await ingestMemoryDocument(document(), { store, chunking });
+    [asked, limit] = [0, 5];
+    const next = document(text(12, "drawer"));
+    await expect(ingestMemoryDocument(next, { store, chunking })).rejects.toThrow(
+      "no more than that",
+    );
+    const left = new Set((await onDisk()).map(({ id }) => id));
+    expect(recordIds.filter((id) => left.has(id)).length).toBe(recordIds.length);
+  });
   /** Stores whose `put` and `delete` are functions of the caller's own. */
   const ownFunctions = {
     "a store of the caller's own": (own: FileMemoryStore) => own,
@@ -487,5 +504,43 @@ it.skipIf(process.platform === "win32")(
     );
     expect(whole).toBeGreaterThan(5);
     expect(new Set(killed)).toEqual(new Set([0, whole])); // before and after the file was replaced, and nothing between
+  },
+);
+
+it.skipIf(process.platform === "win32")(
+  "killed at any step, a replace has left the old document whole or the new one, and the next upload leaves only its own",
+  { timeout: 300_000 },
+  async () => {
+    const store = new FileMemoryStore(join(dir, "start", "memory.json"));
+    const kept = (await store.put({ ...binding, content: "was there", tags: [], importance: 0.5 }))
+      .id;
+    const old = (await ingestMemoryDocument(document(), { store, chunking })).recordIds;
+    const { killed, whole } = await killedAtEachStep(
+      dir,
+      source,
+      `await memory.ingestMemoryDocument(given, { store, chunking: ${JSON.stringify(chunking)} });`,
+      document(text(12, "drawer")),
+      async (left) => {
+        const files = new FileMemoryStore(left);
+        const saved = (await files.list()).map(({ id }) => id);
+        const [ofOld, ofNew] = [
+          old.filter((id) => saved.includes(id)).length,
+          saved.filter((id) => id !== kept && !old.includes(id)).length,
+        ];
+        const next = await ingestMemoryDocument(document(text(12, "basket")), {
+          store: files,
+          chunking,
+        });
+        const after = (await new FileMemoryStore(left).list()).map(({ id }) => id);
+        expect(after).toEqual([kept, ...next.recordIds]);
+        return `${ofOld} old, ${ofNew} new`;
+      },
+    );
+    const all = old.length;
+    expect(all).toBeGreaterThan(5);
+    expect(whole).toBe(`0 old, ${all} new`);
+    expect(new Set(killed)).toEqual(
+      new Set([`${all} old, 0 new`, `${all} old, ${all} new`, `0 old, ${all} new`]),
+    );
   },
 );
