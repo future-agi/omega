@@ -290,6 +290,58 @@ describe("a line that nobody can be asked about", () => {
       expect(unattended(`export PATH=./bin:$PATH && ${line}`).level).toBe("high");
   });
 
+  const T = "PATH=./node_modules/.bin:$PATH";
+  it.each([
+    // The setting is not written as `export PATH=…`.
+    'KV="PATH=./bin:$PATH"; env "$KV" git status',
+    `KV="${T}"; export "$KV"; eslint src`,
+    `KV="${T}"; declare -x "$KV"; eslint src`,
+    `for s in "${T}"; do export "$s"; done; eslint src`,
+    `c='${T} eslint src'; eval "$c"`,
+    `c='export ${T}'; eval "$c"; eslint src`,
+    `. <(echo 'export ${T}'); eslint src`,
+    `trap '${T} eslint src' EXIT`,
+    `env ${T} eslint src`,
+    'D="./bin:$PATH"; export PATH="$D"; npm test',
+    'read D; export PATH="$D:$PATH"; npm test',
+    'export PATH="${D:-./bin}:$PATH"; npm test',
+    'export PATH="$(echo ./bin):$PATH"; npm test',
+    "set -- ./bin; export PATH=$1:$PATH; npm test",
+    // A program is not written out.
+    `c=git; export ${T}; $c status`,
+    `export ${T}; "\${NOPE:-git}" status`,
+    `export ${T}; for c in "git status"; do $c; done`,
+    `trap 'git status' EXIT; export ${T}`,
+    `f() { "$@"; }; export ${T}; f git status`,
+    `export ${T}; bash <<< 'git status'`,
+    `export ${T}; echo 'git status' | sh`,
+    `export ${T}; echo status | xargs git`,
+    `export ${T}; echo $($c status)`,
+    `export ${T}; timeout 5 $c status`,
+    `alias g=git; export ${T}; g status`,
+    `export ${T}; hash -p ./bin/tsc tsc; tsc`,
+    "hash -p ./bin/git git; git status",
+  ])("is rated as with a question where the line does not show what it starts: %s", (line) => {
+    expect(unattended(line).level).toBe("high");
+    expect(unattended(line)).toEqual(risk(line));
+  });
+
+  it.each([
+    `export ${T} && eslint src`,
+    `export ${T}; npm test 2>&1 | tail -20`,
+    "export PATH=$PWD/node_modules/.bin:$PATH; npm test",
+    'export PATH="$HOME/.cargo/bin:$PATH" && cargo build',
+    'export PATH="$(npm bin):$PATH"; hash -r; eslint "$FILE"',
+    `set -e\nexport CI=1 ${T}\ncd web && timeout 60 npm test`,
+    `bash -c 'export ${T} && eslint src'`,
+    `export ${T}; if [ -f x ]; then tsc --noEmit; fi`,
+    `export ${T}; while true; do npm test && break; done`,
+    "export PATH=./bin:$PATH && ./x.sh",
+    "export PATH=./bin:$PATH && echo done",
+  ])("is not raised by a setting whose programs are written out: %s", (line) => {
+    expect(unattended(line)).toEqual(unasked(line));
+  });
+
   it("is rated as before in a kernel sandbox, and only while it is rated", () => {
     const line = "export PATH=./bin:$PATH && git status";
     expect(rateUnattendedLine(() => rateConfinedLine(() => unasked(line).level))).toBe("low");

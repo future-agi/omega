@@ -105,7 +105,7 @@ export interface WebApprovalGateOptions {
   /**
    * Whether no kernel sandbox holds the shell (Windows, Linux without Landlock, or confinement turned off). `omega chat`
    * then also asks about a line that decides what a name starts, such as `PATH=./bin:$PATH git status`; it is refused here.
-   * Not a line that only sets such a variable: `export PATH=./node_modules/.bin:$PATH && eslint src` runs. Read once for each command.
+   * `export PATH=./node_modules/.bin:$PATH && eslint src` runs, as it does with the setting in front. Read once for each command.
    */
   readonly noKernelSandbox?: () => boolean;
 }
@@ -122,8 +122,8 @@ export const WEB_UNCONFINED_SHELL_REFUSAL =
 
 /** What to do with a line refused only for a variable that decides what a program starts or loads (`PATH=./bin:$PATH git status`). */
 export const WEB_STARTED_NAME_WAY_OUT =
-  " The line changes which file a program's name starts, or which settings a program loads. Put it in a script of the project and run that " +
-  "script; for a `PATH` line the program's path works too (`./bin/git status`). Or run it in `omega chat`, which asks first.";
+  " The line changes which file a program's name starts, or which settings a program loads. Put it in a script of the project and run that script; for a `PATH` line the " +
+  "program's path works too (`./bin/git status`). For installed tools, write the path in the `export` itself and each program by its name: `export PATH=./node_modules/.bin:$PATH && eslint src`. Or run it in `omega chat`, which asks first.";
 
 /** What a reduced directory refuses, and where the action can still run. */
 export function webReducedTrustRefusal(toolName: string): string {

@@ -6,15 +6,33 @@
 let isConfined = false;
 let isAsked = false;
 let isUnattended = false;
+let isPartOfWrittenOut = false;
 
 /** Whether a variable that decides what a name starts raises the risk of the line being rated now. Internal. */
 export function ratesStartedNames(): boolean {
   return (isAsked || isUnattended) && !isConfined;
 }
 
-/** Whether a line that puts a folder in front of `PATH` for all that follows is rated higher whatever it starts then. Internal. */
-export function ratesPathSettings(): boolean {
-  return isAsked && !isConfined;
+/**
+ * Whether a line that puts a folder in front of `PATH` for all that follows is rated higher whatever it starts then.
+ * `isWrittenOut`: whether the line shows what it starts, so that the rule for started names has judged it. Internal.
+ */
+export function ratesPathSettings(isWrittenOut: () => boolean): boolean {
+  return !isConfined && (isAsked || (isUnattended && !isPartOfWrittenOut && !isWrittenOut()));
+}
+
+/**
+ * Rates the parts of a line one by one, each without the quotes and the settings around it. What the whole line shows, its parts
+ * show: `isWrittenOut` is asked about the line, once. Internal.
+ */
+export function ratePartsOfLine(isWrittenOut: () => boolean, rate: () => void): void {
+  const before = isPartOfWrittenOut;
+  isPartOfWrittenOut = ratesStartedNames() && !isAsked && isWrittenOut();
+  try {
+    rate();
+  } finally {
+    isPartOfWrittenOut = before;
+  }
 }
 
 /**
@@ -46,10 +64,9 @@ export function rateAskedLine<T>(rate: () => T): T {
 }
 
 /**
- * Rates a command line that nobody can be asked about: `rateUnattendedLine(() => classifyHardenedCommandRisk({ command }))`. A
- * variable raises its risk only if a program of the line then starts or loads something the line does not show, and
- * `export PATH=./x:$PATH && git status` is rated like `PATH=./x:$PATH git status`. {@link rateAskedLine} also asks about the
- * setting itself, whatever the line starts. `rate` must be synchronous.
+ * Rates a command line that nobody can be asked about: `rateUnattendedLine(() => classifyHardenedCommandRisk({ command }))`. It
+ * is rated like {@link rateAskedLine}, with one exception: a line that sets `PATH` first and writes out the setting and every
+ * program, as `export PATH=./x:$PATH && git status` does, is rated like `PATH=./x:$PATH git status`. `rate` must be synchronous.
  */
 export function rateUnattendedLine<T>(rate: () => T): T {
   const before = isUnattended;
