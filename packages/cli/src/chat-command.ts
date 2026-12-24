@@ -3824,7 +3824,7 @@ async function runChatCommand(
           try {
             await dispatchHoldingReducedRunStop(() => slashRegistry.dispatch(command, { ...slashCtx, autoCompactionSignal: foldController.signal }), reducedRunStop);
             if (endsOnReducedStop(command)) break;
-          } catch {
+          } catch (error) { if (forkEndedFold(error)) compactionMonitor.foldAgain();
             const message = action.kind === "forecast" ? "Compaction forecast unavailable." : formatAutoCompactFailedNote();
             writeOut(io, json ? `${JSON.stringify({ autoCompaction: { error: message } })}\n` : `${message}\n`);
           } finally {
@@ -4250,3 +4250,4 @@ function noteChatWorkspace(args: readonly string[], io: ChatCommandIo): void {
 }
 import { withDroppedProfileName } from "./profile-name.js"; // appended so no line above moves
 import { askedModel, refusedModelAdvice } from "./chat/refused-model-advice.js";
+import { forkEndedFold } from "./chat/compaction-fork.js";

@@ -4440,7 +4440,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           receipt = await runSlashCaptured("/compact");
         }
       } catch (error) {
-        failure = { error };
+        failure = { error }; if (forkEndedFold(error)) autoCompaction.foldAgain();
       }
       const ended = postTurnFold.end(ticket);
       if (stopped || ended === undefined) { return; }
@@ -17169,3 +17169,4 @@ import { type AskedModel, askedModel } from "../refused-model-advice.js"; // las
 import { sayMapServersOnce } from "./map-servers-notice.js";
 // Imported last (imports are hoisted) so the lines above do not move.
 import { societyStoppedInstruction, societyStoppedNote } from "../../society/unfinished-parts.js";
+import { forkEndedFold } from "../compaction-fork.js";

@@ -8,6 +8,7 @@ import {
   modelProviderDeclaration,
   renderCompactionTranscript,
   reportedUsageForSpendResponse,
+  withGatewayDispatchEvidence,
   type ContentPart,
   type Message,
   type ModelProvider,
@@ -231,6 +232,7 @@ export interface CompactionForkInput {
 
 /** Why no fork was sent; the caller sends the helper request instead. */
 export type CompactionForkSkip =
+  | "last-fork-failed"
   | "disabled"
   | "no-recorded-request"
   | "no-cache-use"
@@ -424,6 +426,18 @@ export type CompactionForkOutcome =
       readonly renderedMessages: number;
     };
 
+/** Where a fork ended its fold: the next fold there sends the helper request and no fork. */
+const helperNext = new WeakSet<ModelProvider>();
+const foldEnders = new WeakSet<object>();
+
+/**
+ * Whether `error` is a fork's failure that ended an automatic fold because no other request may follow it. The fold
+ * did not get to its helper request, so the chat folds again after the next turn; a failed helper request ends that.
+ */
+export function forkEndedFold(error: unknown): boolean {
+  return typeof error === "object" && error !== null && foldEnders.has(error);
+}
+
 /**
  * Sends the fork. A `summary` outcome carries a text-only response; any other outcome means the caller
  * sends the helper request instead. Tool calls in the reply are never run: they are dropped, and the
@@ -432,18 +446,24 @@ export type CompactionForkOutcome =
 export async function compactionCacheFork(
   input: CompactionForkInput,
 ): Promise<CompactionForkOutcome> {
+  const target = forkTarget(input.dispatchProvider);
+  if (helperNext.delete(target)) return { kind: "skipped", reason: "last-fork-failed" };
   const plan = planCompactionFork(input);
   if ("skipped" in plan) return { kind: "skipped", reason: plan.skipped };
   let response: ModelResponse;
   try {
-    response = await generateViaStream(forkTarget(input.dispatchProvider), plan.request, {
-      stream: input.stream,
-    });
+    // Through the Future AGI gateway only a call that asks for it says whether its request was sent.
+    response = await withGatewayDispatchEvidence(() =>
+      generateViaStream(target, plan.request, { stream: input.stream }),
+    );
   } catch (error) {
     // A stop is a stop. A failure that the shared one-key gate says must not be followed by another
     // request is not retried as the helper request either: it surfaces as before.
-    if (input.signal?.aborted === true || isOneKeyFailoverForbidden(error)) throw error;
-    return { kind: "failed" };
+    if (input.signal?.aborted === true) throw error;
+    if (!isOneKeyFailoverForbidden(error)) return { kind: "failed" };
+    helperNext.add(target);
+    if (typeof error === "object" && error !== null) foldEnders.add(error);
+    throw error;
   }
   const text = partsText(response.content).trim();
   const toolCalls = response.toolCalls?.length ?? 0;

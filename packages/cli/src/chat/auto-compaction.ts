@@ -55,6 +55,8 @@ export interface AutoCompactionMonitor {
    * when nothing new crossed. `isOptedIn` is only consulted on a 90-crossing (it may read disk).
    */
   evaluate(pressure: AutoCompactionPressure, isOptedIn: () => boolean): AutoCompactionAction | undefined;
+  /** The fold of the last crossing ended early (`forkEndedFold`): the next evaluation may fold again. */
+  foldAgain(): void;
 }
 
 /**
@@ -88,6 +90,9 @@ export function createAutoCompactionMonitor(
       }
       firedForecast = false; // fell back below 70 → re-arm
       return undefined;
+    },
+    foldAgain(): void {
+      firedConsent = false;
     },
   };
 }
