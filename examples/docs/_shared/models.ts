@@ -56,8 +56,18 @@ export const README_OPENAI_MODEL = "openai:gpt-6.3-astra";
 /** Model ids of the README's provider table that differ from the defaults above. */
 export const README_PROVIDER_TABLE_MODELS: readonly string[] = Object.freeze(["xai:grok-4", "deepseek:deepseek-chat"]);
 
-/** Default models of the CLI that its pages show: in `omega doctor` output, the list of shorthands and the price table. */
-export const CLI_DEFAULT_MODEL_IDS: readonly string[] = Object.freeze(["claude-opus-5-6", "openai:gpt-6.2-sol"]);
+/**
+ * Default models of the CLI that its pages show: in `omega doctor` output, the list of shorthands, the price table and the
+ * release notes. `gpt-6-luna` is the ChatGPT sign-in default and `claude-sonnet-5.5` Poe's (packages/cli/src/connect/vendor-metadata.ts),
+ * and `gpt-5.6-terra` the code worker's (packages/cli/src/code-worker-provider-setup.ts).
+ */
+export const CLI_DEFAULT_MODEL_IDS: readonly string[] = Object.freeze(["claude-opus-5-6", "openai:gpt-6.2-sol", "gpt-6-luna", "claude-sonnet-5.5", "gpt-5.6-terra"]);
+
+/**
+ * Models the CLI's release notes name that a person can still choose: the Ollama tag the chat used to ask for, and an
+ * OpenRouter model whose own name starts with the provider's (packages/cli/src/chat/backend-resolution.ts).
+ */
+export const CLI_RELEASE_NOTE_MODELS: readonly string[] = Object.freeze(["llama3.3", "openrouter:openrouter/free"]);
 
 /** A key of `MODELS`: a `vendor:` prefix, an alias, or `vertex`. */
 export type ModelVendor = keyof typeof MODELS;
