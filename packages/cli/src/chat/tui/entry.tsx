@@ -816,7 +816,7 @@ export async function prepareChatTuiLaunch(
           )
     : createLiveTuiController({
         io: controllerIo,
-        args: cfgArgs, labelsDemo: true, ...(storedChoice !== undefined ? { storedChoice } : {}),
+        args: cfgArgs, labelsDemo: true, showsUnsavedSignIn: true, ...(storedChoice !== undefined ? { storedChoice } : {}),
         workspaceRoot: path.resolve(workspaceRoot),
         ...(lifecycleObservers.length > 0
           ? { onLifecycleEvent: (event: LiveControllerLifecycleEvent) => {
