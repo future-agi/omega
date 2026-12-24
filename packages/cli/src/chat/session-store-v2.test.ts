@@ -129,6 +129,57 @@ describe("ChatSessionStoreV2 layout and record IO", () => {
     expect(JSON.parse(await readFile(legacyPath, "utf8"))).toEqual([]);
   });
 
+  it("deletes a record on a full disk, where the lock and the index cannot be written", async () => {
+    const store = new ChatSessionStoreV2(legacyPath, { notify });
+    const create = (sessionId: string) => store.create({
+      agent,
+      input: { input: "", sessionId, workspaceId: "proj-1" },
+      metadata: { chatSessionId: sessionId, transcript: [], projectId: "proj-1" }
+    });
+    const doomed = await create("sess-doomed"), kept = await create("sess-kept"), migrated = await create("sess-migrated");
+    const hooks = globalThis as Record<symbol, unknown>, name = Symbol.for("omega.fileStoreLock.hooks");
+    const full = Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" });
+    hooks[name] = { beforeTake: () => Promise.reject(full) };
+    try {
+      expect(await store.deleteRecord(doomed.id)).toBe(true);
+      expect(await store.deleteRecord(doomed.id)).toBe(false);
+      // The old one-file store still holds this one, and cannot be written again: it is not called deleted.
+      await writeFile(legacyPath, JSON.stringify([migrated]));
+      await expect(store.deleteRecord(migrated.id)).rejects.toThrow("ENOSPC");
+    } finally {
+      delete hooks[name];
+    }
+    expect(await readdir(v2Paths(legacyPath).records)).toEqual([chatSessionRecordFileName(kept.id)]);
+    expect(await store.deleteRecord(migrated.id)).toBe(true);
+    expect((await store.list()).map(({ id }) => id)).toEqual([kept.id]);
+  });
+
+  it.each(["ENOSPC", "EBUSY"])("does not call a record deleted that another window saved again on the full disk (%s)", async (code) => {
+    const store = new ChatSessionStoreV2(legacyPath, { notify });
+    const record = await store.create({
+      agent,
+      input: { input: "", sessionId: "sess-again", workspaceId: "proj-1" },
+      metadata: { chatSessionId: "sess-again", transcript: [], projectId: "proj-1" }
+    });
+    const file = path.join(v2Paths(legacyPath).records, chatSessionRecordFileName(record.id)), saved = await readFile(file, "utf8");
+    const hooks = globalThis as Record<symbol, unknown>, name = Symbol.for("omega.fileStoreLock.hooks");
+    let takes = 0;
+    hooks[name] = { beforeTake: async () => {
+      takes += 1;
+      if (takes === 2) await writeFile(file, saved);
+      const failed = takes === 1 ? "ENOSPC" : code;
+      throw Object.assign(new Error(`${failed}: the lock cannot be made`), { code: failed });
+    } };
+    try {
+      await expect(store.deleteRecord(record.id)).rejects.toThrow(code);
+    } finally {
+      delete hooks[name];
+    }
+    expect(takes).toBe(2);
+    expect(await store.deleteRecord(record.id)).toBe(true);
+    expect(await store.list()).toEqual([]);
+  });
+
   it("persists one file per record, round-trips create/get/update/checkpoint, and maintains the index", async () => {
     const store = new ChatSessionStoreV2(legacyPath, { notify });
     const record = await store.create({

@@ -15,7 +15,7 @@ import {
   type Message
 } from "@omega/core";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
-import { createSessionLifecycleSlashCommands } from "./session-lifecycle-surface.js";
+import { createSessionLifecycleSlashCommands, type SessionDeletionOutcome } from "./session-lifecycle-surface.js";
 import { orderedChatSessionIds } from "./session-controls.js";
 import { registerLiveSession } from "./live-sessions.js";
 import { ChatSessionStoreV2, deleteChatSessionRecord } from "./session-store-v2.js";
@@ -89,6 +89,7 @@ interface HarnessOptions {
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   readonly handoffStore?: SessionHandoffStore;
   readonly runnerArmed?: () => boolean;
+  readonly afterDelete?: () => Promise<SessionDeletionOutcome>;
 }
 
 async function createHarness(options: boolean | HarnessOptions = false): Promise<Harness> {
@@ -139,6 +140,7 @@ async function createHarness(options: boolean | HarnessOptions = false): Promise
     },
     afterDelete: async () => {
       callbacks.deleted += 1;
+      if (typeof options !== "boolean") return options.afterDelete?.();
     },
     afterResume: async (turns) => {
       callbacks.resumedTurns.push(turns);
@@ -806,6 +808,20 @@ describe("session lifecycle slash commands", () => {
     await deleteHuman.run("/delete confirm");
     expect(deleteHuman.output()).toContain("Prior workflow: needs setup: next action Inspect /delete --json before claiming deleted transcript readiness.");
     expect(deleteHuman.output()).toContain("Workflow receipt cleared for deleted transcript.");
+  });
+
+  it("says that a session could not be removed, and why, in place of naming it deleted", async () => {
+    const afterDelete = async () => ({ recordDeleted: false, notRemoved: "permission denied (EACCES) at /work/.omega", promptsKept: false });
+    const line = await createHarness({ afterDelete });
+    await line.run("/delete confirm");
+    expect(line.output()).toContain("could not be removed: permission denied (EACCES) at /work/.omega.");
+    expect(line.output()).not.toContain("Deleted session");
+
+    const json = await createHarness({ afterDelete });
+    await json.run("/delete confirm --json");
+    expect(jsonLines(json.output())).toContainEqual({
+      delete: expect.objectContaining({ ok: false, sessionNotRemoved: "permission denied (EACCES) at /work/.omega" })
+    });
   });
 
   it("threads prior workflow cockpit evidence through resume receipts", async () => {

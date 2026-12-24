@@ -76,7 +76,7 @@ import {
 
 /** What a delete could remove: the session's record, and its prompts in the prompt history. */
 export interface SessionDeletionOutcome {
-  readonly recordDeleted: boolean;
+  readonly recordDeleted: boolean; /** Why the record could not be removed. */ readonly notRemoved?: string;
   /** The prompt-history file could not be changed, so the prompts are still in it. */
   readonly promptsKept: boolean;
   /** Entries of the prompt history that name no session, or another one, and may be from the deleted ones; `incomplete` when some of those certainly were not looked for by text. */
@@ -290,7 +290,7 @@ function createDeleteSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         json: parsed.json,
         removedMessages, turnRecords: deleted.turnRecords ?? { turnRecordsErased: 0 },
         sessionId: activeSessionId, userId: ownField(input, "userId"),
-        sessionDeleted: deleted.recordDeleted, sameNameLeft: await sameNameLeft(input, activeSessionId),
+        sessionDeleted: deleted.recordDeleted, notRemoved: deleted.notRemoved, sameNameLeft: await sameNameLeft(input, activeSessionId),
         promptsKept: deleted.promptsKept,
         promptsUnattributed: deleted.promptsUnattributed ?? 0,
         promptsIncomplete: deleted.incomplete === true,
@@ -1529,7 +1529,7 @@ function formatDeleteReceipt(input: {
   readonly removedMessages: number; readonly turnRecords: TurnRecordErasure;
   /** The durable record the deletion was applied to. */
   readonly sessionId: string; readonly userId?: string | undefined;
-  readonly sessionDeleted?: boolean;
+  readonly sessionDeleted?: boolean; readonly notRemoved?: string | undefined;
   /** Saved sessions of the same name that still hold messages, or "unread" when the store could not be read again. */
   readonly sameNameLeft: number | "unread";
   readonly promptsKept?: boolean;
@@ -1541,11 +1541,11 @@ function formatDeleteReceipt(input: {
 }): string {
   const left = input.sameNameLeft;
   const receipt = {
-    ok: input.promptsKept !== true && input.promptsIncomplete !== true && left === 0 && !turnRecordsLeft(input.turnRecords),
+    ok: input.notRemoved === undefined && input.promptsKept !== true && input.promptsIncomplete !== true && left === 0 && !turnRecordsLeft(input.turnRecords),
     transcriptCleared: left === 0,
     removedMessages: input.removedMessages, ...(left === "unread" ? { sessionsUnread: true } : left > 0 ? { sessionsLeft: left } : {}), ...turnRecordFields(input.turnRecords),
     sessionId: input.sessionId,
-    ...(input.sessionDeleted === true ? { sessionDeleted: true } : {}),
+    ...(input.sessionDeleted === true ? { sessionDeleted: true } : {}), ...(input.notRemoved !== undefined ? { sessionNotRemoved: input.notRemoved } : {}),
     ...(input.promptsKept === true ? { promptsKept: true } : {}), ...((input.promptsUnattributed ?? 0) > 0 ? { promptsUnattributed: input.promptsUnattributed } : {}),
     ...(input.leftovers.length > 0 ? { stillThere: input.leftovers } : {}),
     memoryPreserved: true,
@@ -1557,7 +1557,9 @@ function formatDeleteReceipt(input: {
   }
   return [
     "",
-    input.removedMessages === 0
+    input.notRemoved !== undefined
+      ? `  Session ${input.sessionId} could not be removed: ${input.notRemoved}.`
+      : input.removedMessages === 0
       ? `  Session ${input.sessionId} had no saved messages, so none were deleted.${input.sessionDeleted ? " Its empty record was removed." : ""}`
       : `  Deleted session ${input.sessionId}: ${input.removedMessages} message${input.removedMessages === 1 ? "" : "s"} removed from the durable record${input.sessionDeleted ? " and the session record was removed" : ""}.`,
     ...(left === "unread" ? ["  The saved sessions could not be read again, so whether another one has this name was not checked."] : left > 0 ? [`  Still there: ${left} saved session${left === 1 ? "" : "s"} named ${input.sessionId} with messages. To erase ${left === 1 ? "it" : "them"}: omega sessions rm ${input.sessionId} --confirm${ownField(input, "userId") === undefined ? "" : ` --user ${ownField(input, "userId")}`}`] : []),

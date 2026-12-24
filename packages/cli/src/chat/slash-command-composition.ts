@@ -140,7 +140,7 @@ import { countTurns, listChatSessionSummaries, resolveSessionStorePath, persistT
 import { deleteChatSessionRecord } from "./session-store-v2.js";
 import { removeSessionPrompts } from "./tui/input-history-store.js";
 import { resolveChatStateDirectory } from "./state-directory.js";
-import { liveChatSessionRef, switchLiveChatSession } from "./session-switch.js";
+import { liveChatSessionRef, switchLiveChatSession } from "./session-switch.js"; import { saveFailureReason } from "./save-failure.js";
 import type { ChatTerminalInputLayer } from "./terminal-input-layer.js";
 import { resolveNewChatResetTarget, type NewChatResetTarget } from "./new-chat-reset-target.js";
 import type { ChatSessionRealtimeAttachment } from "./session-controls.js";
@@ -1291,7 +1291,7 @@ export function createChatSlashComposition(
       input.setLastWorkflowReceipt(undefined);
       input.setTurn(0);
       const deletedRecordId = liveSessionRecordId();
-      const deleted = await deleteChatSessionRecord(input.sessionStore, deletedRecordId);
+      let notRemoved: string | undefined; const deleted = await deleteChatSessionRecord(input.sessionStore, deletedRecordId).catch((error: unknown) => { notRemoved = saveFailureReason(error); return false; });
       const turnRecords = eraseTurnRecords(event.sessions.map(({ id }) => id), { file: trajectDbBridge.storePath, workspaceRoot: input.workspaceRoot, userId: ownField(input, "userId"), env: io.env ?? process.env, projectId: input.projectId, all: event.all === true, otherSessions: await otherSessionNames({ store: input.sessionStore, projectId: input.projectId, userId: ownField(input, "userId"), workspaceRoot: input.workspaceRoot, env: io.env ?? process.env }), ...(event.openSessions !== undefined ? { openSessions: event.openSessions } : {}) });
       const { removed, ...prompts } = removeSessionPrompts(event.sessions, io.env ?? process.env);
       input.onSessionDeleted?.({ sessionId: event.sessionId, prompts: [...event.sessions.flatMap((session) => session.prompts), ...removed] });
@@ -1308,7 +1308,7 @@ export function createChatSlashComposition(
         // Also when its record cannot be made now: later turns never belong to the deleted chat.
         switchLiveChatSession(input.sessionStore, { sessionId: target.sessionId, recordId: target.recordId });
       }
-      return { recordDeleted: deleted, ...prompts, turnRecords };
+      return { recordDeleted: deleted, ...(notRemoved !== undefined ? { notRemoved } : {}), ...prompts, turnRecords };
     },
     afterResume: async (turns) => {
       refreshPlanContext(); input.operatorState.approvedToolCalls.clear();

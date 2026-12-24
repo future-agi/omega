@@ -273,7 +273,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
   }
 
   /** Remove one record, its derived index row, and any legacy copy left by migration. */
-  async deleteRecord(id: string): Promise<boolean> {
+  private async deleteRecordUnderLock(id: string): Promise<boolean> {
     await this.ensureReady();
     return withFileStoreLock(this.indexPath, STORE_NAME, async () => {
       let removed = false;
@@ -294,7 +294,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
       }
       const legacy = await readJsonArray(this.legacyPath);
       if (legacy !== undefined) {
-        const kept = legacy.filter((row) => row === null || typeof row !== "object" || Array.isArray(row) || (row as Record<string, unknown>)["id"] !== id);
+        const kept = legacy.filter((row) => !isRowOf(row, id));
         if (kept.length !== legacy.length) {
           await this.writeJsonAtomic(this.legacyPath, kept);
           removed = true;
@@ -807,6 +807,27 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     await rm(this.searchIndexPath, { force: true });
   }
 
+  /** Remove one record as {@link deleteRecordUnderLock} does, also on a disk with no room for the lock. */
+  async deleteRecord(id: string): Promise<boolean> {
+    const recordFile = path.join(this.recordsDir, chatSessionRecordFileName(id)), existed = await fileExists(recordFile);
+    try {
+      return await this.deleteRecordUnderLock(id);
+    } catch (error) {
+      if (!needsRoom(error)) throw error;
+      // The lock and the index need room, taking the files away does not, and it frees some for them.
+      await refuseLinkedChatSessionStore(this.root);
+      await this.removeTracesLocked(new Set([id]));
+      await rm(recordFile, { force: true });
+      noteDeletedRecords(this.root, [id]);
+      const removed = await this.deleteRecordUnderLock(id).catch(async (again: unknown) => {
+        // Another window can have saved it again since, and the old one-file store can still hold it.
+        if (await fileExists(recordFile) || (await readJsonArray(this.legacyPath))?.some((row) => isRowOf(row, id)) === true) throw again;
+        return false;
+      });
+      return existed || removed;
+    }
+  }
+
   /** The record with what names its project when the write below masks the project id. */
   private async withProjectKey(record: DurableRunRecord): Promise<DurableRunRecord> {
     const values = await this.currentSecretValues();
@@ -1251,6 +1272,15 @@ async function readJsonArray(filePath: string): Promise<unknown[] | undefined> {
   } catch (error) {
     return isMissingFileError(error) ? undefined : undefined;
   }
+}
+
+function needsRoom(error: unknown): boolean {
+  const code = error instanceof Error ? (error as NodeJS.ErrnoException).code : undefined;
+  return code === "ENOSPC" || code === "EDQUOT";
+}
+
+function isRowOf(row: unknown, id: string): boolean {
+  return row !== null && typeof row === "object" && !Array.isArray(row) && (row as Record<string, unknown>)["id"] === id;
 }
 
 /** Remove a session record when the backing store supports the v2 deletion capability. */
