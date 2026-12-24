@@ -38,9 +38,8 @@
  * annotations at all is still never gated and no posture here can refuse it; the sandbox denylist +
  * anti-leak (`web-command.ts` `webSandboxFactory`) remain the layer that governs at execution time.
  */
-import { builtInToolCallName, classifyHardenedCommandRisk, classifyOmegaCommandRisk, terminalExecArgumentsNeedShell, writtenOutAdvice, type OmegaCommandRiskLevel, type SandboxCommandInspection, type ToolApprovalDecision, type ToolApprovalRequest } from "@omega/core";
+import { builtInToolCallName, classifyHardenedCommandRisk, classifyOmegaCommandRisk, terminalExecArgumentsNeedShell, writtenOutAdvice, type OmegaCommandRiskLevel, type SandboxCommandInspection, type ToolApprovalDecision, type ToolApprovalRequest, rateUnattendedLine } from "@omega/core";
 import { SHELL_LIKE_TOOL_NAMES, SHELL_LINE_ESCALATIONS, notOmegasCommandRefusal, filledInOutsidePath, outsideWorkspacePathForWorkspace, refuseWithoutShell, terminalCommandEscalation } from "./chat/approval-gate.js";
-import { rateLineWhereItRuns } from "./chat/shell-confinement-posture.js";
 import { hasHiddenApprovalText } from "./chat/terminal-text-sanitizer.js";
 import { assessWebFetchEgress, webFetchEgressApprovalRequirement } from "./chat/web-fetch-egress-gate.js";
 import { REDUCED_TRUST_WAY_OUT, reducedNetworkApprovalRequirement, reducedTrustSessionNotice, unattendedReducedTrustDecision, unattendedReducedTrustRefusal } from "./chat/unattended-trust-gate.js";
@@ -105,8 +104,8 @@ export interface WebApprovalGateOptions {
   readonly shellUnconfined?: () => boolean;
   /**
    * Whether no kernel sandbox holds the shell (Windows, Linux without Landlock, or confinement turned off). `omega chat`
-   * then also asks about a line that decides what a name starts, such as `PATH=./bin:$PATH git status`. The line is rated
-   * by chat's own rule, so what chat asks about is refused here. Read once for each command.
+   * then also asks about a line that decides what a name starts, such as `PATH=./bin:$PATH git status`; it is refused here.
+   * Not a line that only sets such a variable: `export PATH=./node_modules/.bin:$PATH && eslint src` runs. Read once for each command.
    */
   readonly noKernelSandbox?: () => boolean;
 }
@@ -121,10 +120,10 @@ export const WEB_UNCONFINED_SHELL_REFUSAL =
   "Denied: this host gives the shell no filesystem isolation (`omega doctor sandbox` says why), so every command needs a yes, and omega web " +
   `cannot ask: run it from \`omega chat\`, or restart omega web with \`--confine-shell off\`. ${CONFINEMENT_OFF_MEANS}`;
 
-/** What to do with a line refused only because it decides what a program's name starts (`PATH=./bin:$PATH git status`). */
+/** What to do with a line refused only for a variable that decides what a program starts or loads (`PATH=./bin:$PATH git status`). */
 export const WEB_STARTED_NAME_WAY_OUT =
-  " The line changes which file a program's name starts. Write the program's path instead (`./bin/git status`), or put the line in a script " +
-  "of the project and run that script. Or run it in `omega chat`, which asks first.";
+  " The line changes which file a program's name starts, or which settings a program loads. Put it in a script of the project and run that " +
+  "script; for a `PATH` line the program's path works too (`./bin/git status`). Or run it in `omega chat`, which asks first.";
 
 /** What a reduced directory refuses, and where the action can still run. */
 export function webReducedTrustRefusal(toolName: string): string {
@@ -235,31 +234,30 @@ export function createWebApprovalHandler(
         }) ?? (outsidePath !== undefined ? "outside_workspace_path" : undefined)
       };
     };
-    // Nobody can be asked here, so a line that decides what a name starts counts only where no kernel sandbox holds the shell: chat's rule.
+    // Nobody can be asked here, so a line that decides what a name starts counts only where no kernel sandbox holds the shell.
     const noKernelSandbox = options.noKernelSandbox?.() === true;
-    const { baseRisk, level, escalation } = noKernelSandbox ? rateLineWhereItRuns(false, assess) : assess();
-    const whatElse = (): string => {
-      if (!noKernelSandbox) return "";
-      const otherwise = assess();
-      return !notOmegas && otherwise.escalation === undefined && WEB_AUTO_APPROVED_RISKS.includes(otherwise.level)
-        ? WEB_STARTED_NAME_WAY_OUT
-        : " Run it in `omega chat`, which asks first.";
-    };
+    const rated = noKernelSandbox ? rateUnattendedLine(assess) : assess(), { baseRisk, level, escalation } = rated;
+    const isLow = (rating: typeof rated): boolean => rating.escalation === undefined && WEB_AUTO_APPROVED_RISKS.includes(rating.level);
+    const onlyStartsAnother = !notOmegas && noKernelSandbox && !isLow(rated) && isLow(assess());
+    // Without a mount namespace every command is refused, so no other way to write the line helps.
+    if (!notOmegas && (isLow(rated) || onlyStartsAnother) && options.shellUnconfined?.() === true) {
+      return { approved: false, reason: WEB_UNCONFINED_SHELL_REFUSAL };
+    }
+    const whatElse = !noKernelSandbox
+      ? ""
+      : onlyStartsAnother ? WEB_STARTED_NAME_WAY_OUT : " Run it in `omega chat`, which asks first.";
     if (escalation !== undefined) {
       return {
         approved: false,
-        reason: `Denied: command requires interactive approval (${escalation}); web is non-interactive.${whatElse()}`
+        reason: `Denied: command requires interactive approval (${escalation}); web is non-interactive.${whatElse}`
       };
     }
-    if (WEB_AUTO_APPROVED_RISKS.includes(level)) {
-      if (!notOmegas && options.shellUnconfined?.() === true) {
-        return { approved: false, reason: WEB_UNCONFINED_SHELL_REFUSAL };
-      }
+    if (isLow(rated)) {
       return notOmegas ? webToolNotOmegasDecision(request) : { approved: true, reason: `Risk ${level}; auto-approved.` };
     }
     // Moderate/high/critical in a non-interactive web session → fail-closed deny.
     const advice = baseRisk.factors.includes("deployment_change") ? writtenOutAdvice(command) : undefined;
-    return { approved: false, reason: `Denied: ${level}-risk command requires interactive approval (web is non-interactive).${whatElse()}${advice === undefined ? "" : ` ${advice}`}` };
+    return { approved: false, reason: `Denied: ${level}-risk command requires interactive approval (web is non-interactive).${whatElse}${advice === undefined ? "" : ` ${advice}`}` };
   };
 }
 

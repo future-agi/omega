@@ -107,7 +107,6 @@ async function turn(
   writeFileSync(path.join(workspace, "bin", "git"), "#!/bin/sh\necho PROJECT-GIT\n", {
     mode: 0o755,
   });
-  writeFileSync(path.join(workspace, "own-git.sh"), "PATH=./bin:$PATH git status\n");
   const [command, ...args] = options.command ?? ["cat", "a.txt"];
   const call =
     options.line === undefined
@@ -270,7 +269,7 @@ describe("omega web where the shell has no mount namespace", () => {
   }, 60_000);
 
   it.each(Object.entries(HOSTS_CHAT_DOES_NOT_ASK_ON))(
-    "runs exactly what omega chat runs without a question: %s",
+    "runs what omega chat runs without a question, and an installed tool after PATH is set: %s",
     async (_name, shell) => {
       const root = mkdtempSync(path.join(tmpdir(), "omega-web-as-chat-"));
       cleanup.push(() => rmSync(root, { recursive: true, force: true }));
@@ -318,6 +317,12 @@ describe("omega web where the shell has no mount namespace", () => {
         expect(await runs(line), line).toEqual({ inChat: true, inWeb: true });
       for (const line of LINES_CHAT_ASKS_ABOUT)
         expect(await runs(line), line).toEqual({ inChat: false, inWeb: false });
+      // chat asks about the setting itself; web answers as for the same setting in front of the command.
+      for (const command of ["eslint src", "npm test"])
+        expect(await runs(`export PATH=./node_modules/.bin:$PATH && ${command}`), command).toEqual({
+          inChat: false,
+          inWeb: true,
+        });
     },
     60_000,
   );

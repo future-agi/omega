@@ -578,7 +578,7 @@ export function classifyOmegaCommandRisk(rawCommand: string): OmegaCommandRiskAs
   let level: OmegaCommandRiskLevel = "low";
   const found: LineFindings = { programSearch: false, renames: { launchers: new Set(), unknown: new Set(), copies: new Set(), words: new Set(), any: false } }, deployment = withinOwnShellReadBudget(new ShellReadBudget(command.length),
     () => isDeploymentWithRenames(command, found) ? "deployment_change" : undefined, () => TOO_LARGE_TO_GRADE);
-  const movesSearch = found.programSearch && ratesStartedNames(); if (deployment !== undefined || movesSearch) {
+  const movesSearch = found.programSearch && ratesPathSettings(); if (deployment !== undefined || movesSearch) {
     factors.push(...(deployment !== undefined ? [deployment] : []), ...(movesSearch ? ["env_command_injection"] : []));
     level = "high"; // a line not read to its end, or one that decides where programs are found, is asked about, never rated low
   }
@@ -1206,7 +1206,7 @@ function globMatches(glob: string, text: string): boolean {
   return true;
 }
 // The readers of a line's raw text; at the end so that no line above moves (the docs cite this file by line number).
-import { ratesStartedNames } from "./confined-line.js";
+import { ratesPathSettings } from "./confined-line.js";
 import { SHELL_DECLARATIONS, declarationWord, evalSets, noteCopies, noteRenames, setsUnseenNames, substitutesOnlyFiles, type ShellRenameReader, type ShellRenames } from "./shell-line-meanings.js";
 import { replaceInnermostExtglobs, spellsDeploymentChange } from "./shell-pattern-readers.js";
 

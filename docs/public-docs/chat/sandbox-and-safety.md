@@ -110,7 +110,8 @@ Where commands run without a kernel sandbox, a line that looks harmless asks too
 | --- | --- |
 | `PATH=./x:$PATH git status`, `HOME=x git log` | Asks. With another folder of your project in front of `PATH`, any program asks. |
 | `PATH=node_modules/.bin:$PATH eslint .` | Runs as before: this program runs your project's code anyway. |
-| Any of these in a kernel sandbox, or in `omega web`, which cannot ask | Runs without a question. |
+| Any of these in a kernel sandbox | Runs without a question. |
+| A line of the first row in `omega web` without a kernel sandbox: on Windows, on Linux without Landlock, or with `--confine-shell off` | Refused, because `omega web` cannot ask. Put the line in a script of the project and run that script. For a `PATH` line the program's path works too (`./x/git status`). |
 
 ### Confinement and code scripts
 

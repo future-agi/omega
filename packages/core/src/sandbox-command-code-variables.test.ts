@@ -8,6 +8,7 @@ import {
   classifyHardenedCommandRisk,
   rateAskedLine,
   rateConfinedLine,
+  rateUnattendedLine,
 } from "./sandbox-command-risk.js";
 
 const unasked = (command: string) => classifyHardenedCommandRisk({ command });
@@ -256,5 +257,47 @@ describe("a line rated as one that runs in a kernel sandbox", () => {
       }),
     ).toThrow("x");
     isRaised("PATH=.:$PATH ls");
+  });
+});
+
+describe("a line that nobody can be asked about", () => {
+  const unattended = (command: string) => rateUnattendedLine(() => unasked(command));
+  const settings = [
+    "PATH=./node_modules/.bin:$PATH",
+    "PATH=$PWD/node_modules/.bin:$PATH",
+    "PATH=./bin:$PATH",
+    'PATH="$PWD/bin:$PATH"',
+    "PATH=/usr/local/sbin:$PATH",
+    "PATH=$PATH:bin",
+    "HOME=.",
+  ];
+  const programs = ["eslint src", "npm test", "tsc --noEmit", "node app.js", "git status", "ls"];
+
+  it.each(settings)("is rated alike with %s before a command and set first", (setting) => {
+    for (const program of programs) {
+      const inline = unattended(`${setting} ${program}`);
+      expect(inline).toEqual(risk(`${setting} ${program}`));
+      expect(unattended(`export ${setting} && ${program}`), program).toEqual(inline);
+      expect(unattended(`export ${setting}; ${program}`), program).toEqual(inline);
+      expect(unattended(`${setting}; ${program}`), program).toEqual(inline);
+    }
+  });
+
+  it("still runs the project's installed tools, and is raised where a name may be another file", () => {
+    for (const line of ["eslint src", "npm test", "tsc --noEmit"])
+      expect(unattended(`export PATH=./node_modules/.bin:$PATH && ${line}`).level).toBe("low");
+    for (const line of ["git status", "npm test", "ls"])
+      expect(unattended(`export PATH=./bin:$PATH && ${line}`).level).toBe("high");
+  });
+
+  it("is rated as before in a kernel sandbox, and only while it is rated", () => {
+    const line = "export PATH=./bin:$PATH && git status";
+    expect(rateUnattendedLine(() => rateConfinedLine(() => unasked(line).level))).toBe("low");
+    expect(() =>
+      rateUnattendedLine(() => {
+        throw new Error("stop");
+      }),
+    ).toThrow("stop");
+    expect(unasked(line).level).toBe("low");
   });
 });
