@@ -85,7 +85,7 @@ import { isUserTurn } from "./context-dropped-digest.js";
 import { replayedReasoningChars } from "./chat-completions-reasoning.js";
 import type { ContextAdmissionGate } from "./context-admission.js";
 import { modelContextWindow, type ModelContextWindow } from "./model-context-window.js";
-import type { Message, ModelProvider, OmegaContextRotSignal } from "./types.js"; import { isStandingContextMessage, turnContextLeftOut, withStandingContext } from "./prompt-cache.js";
+import type { Message, ModelProvider, OmegaContextRotSignal } from "./types.js"; import { isStandingContextMessage, isTurnContextMessage, turnContextLeftOut, withStandingContext } from "./prompt-cache.js";
 
 export {
   DEFAULT_CONTEXT_WINDOW_TOKENS,
@@ -1404,7 +1404,7 @@ export class RuntimeContextManager {
     if (summarizer === undefined) return undefined;
 
     const keepRecent = this.options.compactionKeepRecent ?? ORGANIZED_COMPACTION_DEFAULT_KEEP_RECENT;
-    const { anchor, priorSummary, toSummarize, recent } = partitionForOrganizedCompaction(input.messages, keepRecent);
+    const { anchor, standing, priorSummary, toSummarize, recent } = partitionBehindStandingContext(input.messages, keepRecent);
     // Nothing older to fold AND no prior summary to carry forward → no-op. (If only a priorSummary
     // exists with no new older turns, there is nothing to re-merge either.)
     if (toSummarize.length === 0) return undefined;
@@ -1441,7 +1441,7 @@ export class RuntimeContextManager {
         ? { memoryPointers }
         : {})
     });
-    const repaired = repairToolPairing(organized);
+    const repaired = repairToolPairing(withStandingContext(organized, standing));
 
     // Only adopt the rewrite when it actually shrinks the transcript IN SIZE, not just in message
     // count: a count-based check would adopt a rewrite that folds many small messages into one large
@@ -1508,4 +1508,19 @@ function escapeRoleHeaders(text: string): string {
 function viewBudget(budget: number, body: readonly Message[]): number {
   const pinned = body.filter((message) => isPinnedSummaryMessage(message));
   return pinned.length === 0 ? budget : Math.max(budget - estimateTranscriptTokens(pinned), Math.floor(budget / 2));
+}
+
+/**
+ * The partition of a transcript whose standing context (a chat's pinned files) stays where it is. The files are pinned like
+ * a progress summary, so in front of the turns they would be taken for the earlier one: folded into the new summary and
+ * gone afterwards. `standing` is the files, then the turn context and the recalled memory that `recent` does not carry.
+ */
+function partitionBehindStandingContext(messages: readonly Message[], keepRecent: number) {
+  const files = messages.filter(isStandingContextMessage);
+  if (files.length === 0) return { ...partitionForOrganizedCompaction(messages, keepRecent), standing: files };
+  const turns = messages.filter((message) =>
+    !isStandingContextMessage(message) && !isTurnContextMessage(message) && message.metadata?.omegaSyntheticTurn !== "recalled-memory"
+  );
+  const partition = partitionForOrganizedCompaction(turns, keepRecent);
+  return { ...partition, standing: [...files, ...turnContextLeftOut(messages, partition.recent)] };
 }

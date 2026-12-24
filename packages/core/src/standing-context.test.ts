@@ -143,6 +143,70 @@ describe("standing context (the pinned files of a chat)", () => {
     }
   });
 
+  it("stays in place through the compactions of a run, and only the earlier summary is replaced", async () => {
+    const recalled = "<recalled-memory>\nThe codename is heron.\n</recalled-memory>";
+    const folded: string[] = [];
+    const compacting = new RuntimeContextManager({
+      thresholds,
+      windowMax: 8_000,
+      compactionKeepRecent: 2,
+      transcriptSummarizer: async ({ transcript }) => `summary ${folded.push(transcript)}`,
+    });
+    const compact = async (messages: readonly Message[]): Promise<readonly Message[]> => {
+      const { compactedMessages } = await compacting.reviewTurn({
+        turn: 1,
+        anchor,
+        messages,
+        estTokens: 100_000,
+        rotSignals: [],
+        repeatCount: 0,
+        turnsSinceCoreProgress: 0,
+        sandboxId: "s",
+      });
+      return compactedMessages!;
+    };
+    const request: Message = { role: "user", content: `${recalled}\n\nRead the ledgers.` };
+    const once = await compact([system, pin, ...conversation(4), turnContext, request, ...conversation(4)]);
+    const twice = await compact([...once, ...conversation(4)]);
+    for (const [round, messages] of [once, twice].entries()) {
+      expect(messages.slice(0, 4).map(({ content }) => content)).toEqual([
+        system.content,
+        PIN,
+        turnContext.content,
+        recalled,
+      ]);
+      expect(messages).toHaveLength(7);
+      expect(messages[4]!.content).toContain(`summary ${round + 1}`);
+      expect(messages.slice(5)).toEqual(conversation(4).slice(2));
+    }
+    expect(folded).toHaveLength(2);
+    expect(folded.join("\n")).not.toContain("of the pinned file");
+    expect(folded[1]).toContain("summary 1");
+  });
+
+  it("keeps recalled memory once while the request that carries it is recent", async () => {
+    const recalled = "<recalled-memory>\nThe codename is heron.\n</recalled-memory>";
+    const compacting = new RuntimeContextManager({
+      thresholds,
+      windowMax: 8_000,
+      compactionKeepRecent: 1,
+      transcriptSummarizer: async () => "earlier work",
+    });
+    const request: Message = { role: "user", content: `${recalled}\n\nRead the ledgers.` };
+    const { compactedMessages } = await compacting.reviewTurn({
+      turn: 1,
+      anchor,
+      messages: [system, pin, ...conversation(4), turnContext, request],
+      estTokens: 100_000,
+      rotSignals: [],
+      repeatCount: 0,
+      turnsSinceCoreProgress: 0,
+      sandboxId: "s",
+    });
+    expect(compactedMessages!.slice(0, 3)).toEqual([system, pin, turnContext]);
+    expect(compactedMessages!.slice(4)).toEqual([request]);
+  });
+
   it.each([
     ["a conversation", conversation(2)],
     ["one request", [] as Message[]],
