@@ -339,12 +339,12 @@ export interface SandboxAntiLeakPolicy {
    * to repository history size.
    */
   readonly commandMutationMetadataOnlyPaths?: readonly string[];
-  /**
-   * Called synchronously with every violation, before the operation throws, so a caller can collect
+  /** Called synchronously with every violation, before the operation throws, so a caller can collect
    * violations across the {@link Sandbox} interface (see `createSandboxAntiLeakViolationCollector`).
-   * Errors it throws are ignored, so they cannot hide the violation.
-   */
-  readonly onViolation?: (violation: SandboxAntiLeakViolation) => void; /** What may be read although `forbiddenPaths` or `forbiddenNames` refuses it, in a local sandbox: file reads and lists, searches, and commands, by the rule of `readOnlyNames`. A name (`.env.local`, `.env.*`) counts for `forbiddenNames`, in every folder. An entry with a `/` is one path from the root, or an absolute one, and counts for both lists; `./.env` is the root's own file. The file tools refuse to change it. A link is judged by where it leads. */ readonly allowedReads?: readonly string[]; /** One sentence added to a read or list that is refused, given the protected path, such as how to allow it. For a command, ask `inspectCommand` with that path. */ readonly readRefusalHint?: (protectedPath: string) => string | undefined;
+   * Errors it throws are ignored, so they cannot hide the violation. */
+  readonly onViolation?: (violation: SandboxAntiLeakViolation) => void;
+  /** What may be read although `forbiddenPaths` or `forbiddenNames` refuses it, in a local sandbox: file reads and lists, searches, and commands, by the rule of `readOnlyNames`. A name (`.env.local`, `.env.*`) counts for `forbiddenNames`, in every folder. An entry with a `/` is one path from the root, or an absolute one, and counts for both lists; `./.env` is the root's own file. The file tools refuse to change it. A link is judged by where it leads. */ readonly allowedReads?: readonly string[];
+  /** One sentence added to a read or list that is refused, given the protected path, such as how to allow it. For a command, ask `inspectCommand` with that path. */ readonly readRefusalHint?: (protectedPath: string) => string | undefined;
 }
 
 export type SandboxAntiLeakOperation = "read" | "write" | "exec" | "list";
