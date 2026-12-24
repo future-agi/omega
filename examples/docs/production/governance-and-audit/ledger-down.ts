@@ -25,7 +25,7 @@ export async function main() {
   const agent = {
     name: "Support desk",
     instructions: "Notify on-call with post_webhook.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [readTicket, postWebhook]
   };
   const principal = { id: "agent:support-desk", roles: [] };

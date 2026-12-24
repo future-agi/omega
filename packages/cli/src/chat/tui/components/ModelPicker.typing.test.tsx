@@ -149,6 +149,52 @@ describe("typing in the open model picker filters it", () => {
     await vi.waitFor(() => expect(picker.frame()).toContain("filter: xai▏"));
     picker.nothingChosen();
   });
+  it.each([
+    ["after a moment", ["3", "\u007f"]],
+    ["in one read", ["3\u007f"]],
+    ["one Backspace for each digit", ["3", "4", "\u007f", "\u007f"]],
+  ])(
+    "Backspace takes a row number back, and Enter opens the row from before it: %s",
+    async (_name, reads) => {
+      const picker = openPicker("openai");
+      await vi.waitFor(() => expect(picker.frame()).toMatch(/▸ ● 2\. OpenAI/u));
+      for (const read of reads) {
+        picker.stdin.write(read);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      expect(picker.frame()).toMatch(/▸ ● 2\. OpenAI/u);
+      picker.stdin.write("\r");
+      await vi.waitFor(() => expect(picker.frame()).toContain("OpenAI — pick a model"));
+      const row = /▸ +(\d)\. /u.exec(picker.frame())?.[1];
+      await picker.type("4");
+      await vi.waitFor(() => expect(picker.frame()).toMatch(/▸ +4\. /u));
+      picker.stdin.write("\u007f");
+      await vi.waitFor(() => expect(picker.frame()).toMatch(new RegExp(`▸ +${row}\\. `, "u")));
+      picker.nothingChosen();
+    },
+  );
+  it("Backspace after `3` and `2` goes back to row 3, and text then joins only the digit that is left", async () => {
+    const picker = openPicker();
+    await picker.type("32");
+    await vi.waitFor(() => expect(picker.frame()).toMatch(/▸ ● 2\. OpenAI/u));
+    picker.stdin.write("\u007f");
+    await vi.waitFor(() => expect(picker.frame()).toMatch(/▸ ○ 3\. Groq/u));
+    await picker.type("x");
+    await vi.waitFor(() => expect(picker.frame()).toContain("filter: 3x▏"));
+    picker.nothingChosen();
+  });
+  it("Backspace moves nothing after an arrow or the wheel: the row is the one they chose", async () => {
+    for (const move of ["\u001b[B", "\u001b[<65;1;1M"]) {
+      const picker = openPicker();
+      await picker.type("2");
+      await vi.waitFor(() => expect(picker.frame()).toMatch(/▸ ● 2\. OpenAI/u));
+      picker.stdin.write(move);
+      await vi.waitFor(() => expect(picker.frame()).toMatch(/▸ ○ 3\. Groq/u));
+      picker.stdin.write("\u007f");
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect(picker.frame()).toMatch(/▸ ○ 3\. Groq/u);
+    }
+  });
   it("in a model list, Enter on text that names no model takes no row; ↓ reaches the custom id row", async () => {
     const picker = openPicker("openai");
     picker.stdin.write("\r");

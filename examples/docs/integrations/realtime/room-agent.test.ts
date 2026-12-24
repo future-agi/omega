@@ -86,7 +86,7 @@ test("a room without on and off: start() attaches nothing, and handleData takes 
   const adapter = createRealtimeRoomDataChannelAdapter({
     room,
     allowedParticipantIdentities: ["caller"],
-    agent: { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-4o-mini" },
+    agent: { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-6-luna" },
     topic: "omega.realtime"
   });
   adapter.start();

@@ -11,7 +11,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Files",
       instructions: "Read a file before you write about it. Save new files with mode add, and do not replace a file.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: dropbox
     },
     "Read /Notes/Meeting.md and save a three-line summary as /Notes/Meeting summary.md.",

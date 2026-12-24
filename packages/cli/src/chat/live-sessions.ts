@@ -58,6 +58,8 @@ export interface LiveSessionEntry {
   readonly approvalsTracked?: false;
   /** True only when this chat explicitly opted in to local cross-session messaging. */
   readonly messaging?: true;
+  /** This window adds its turns to a session that another one saves too; one without this can write over them. */
+  readonly mergesSaves?: true;
   /** The latest user input, bounded before it is written to disk. */
   readonly lastPrompt?: string;
   /** The latest settled assistant output, bounded before it is written to disk. */
@@ -173,6 +175,7 @@ export function registerLiveSession(input: RegisterLiveSessionInput): LiveSessio
     costUsd: 0,
     costPriced: false,
     pendingApprovals: 0,
+    mergesSaves: true,
     ...(input.controlSocket !== undefined ? { controlSocket: input.controlSocket } : {}),
     ...(input.model !== undefined ? { model: input.model } : {}),
     ...(worktree !== undefined ? { worktree } : {}),
@@ -327,8 +330,25 @@ export function listLiveSessions(options: {
   return out.sort((left, right) => right.startedAt.localeCompare(left.startedAt));
 }
 
+function olderWindowOf(sessionId: string, env: NodeJS.ProcessEnv): LiveSessionEntry | undefined {
+  return listLiveSessions({ env, prune: false }).find(
+    (entry) => entry.sessionId === sessionId && entry.pid !== process.pid && entry.mergesSaves !== true,
+  );
+}
+
+/** The line under "session saved" while a window that can still write over the session is open. */
+export function olderWindowExitNote(sessionId: string, env: NodeJS.ProcessEnv = process.env): string {
+  const older = olderWindowOf(sessionId, env);
+  return older === undefined
+    ? ""
+    : `An older version of Omega still has this session open (process ${older.pid}). Close it without sending a message there: its next save can remove the turns of this window.\n`;
+}
+
 /** Said when a chat opens a session that another running chat has open; undefined when none has. */
 export function sessionOpenElsewhereNote(sessionId: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const older = olderWindowOf(sessionId, env);
+  if (older !== undefined)
+    return `An older version of Omega has this session open too (process ${older.pid}). When it saves, it can remove the turns of this window. A /rewind or /compact there does not hold while this window is open. Close it first, or continue here on your own with /fork <name>.`;
   const other = listLiveSessions({ env, prune: false }).find((entry) => entry.sessionId === sessionId && entry.pid !== process.pid);
   return other === undefined
     ? undefined
@@ -384,15 +404,20 @@ function realFolder(folder: string): string {
 }
 
 /** The git checkout that holds `folder`: the nearest folder with a `.git`, a file in a worktree or a submodule. */
-function checkoutRoot(folder: string): string | undefined {
+export function checkoutRoot(folder: string): string | undefined {
   for (let at = folder; ; at = path.dirname(at)) {
     if (existsSync(path.join(at, ".git"))) return at;
     if (path.dirname(at) === at) return undefined;
   }
 }
 
+/** True when the process that registered itself under this pid at `startedAt` has ended. */
+export function processIsGone(entry: Pick<LiveSessionEntry, "pid" | "startedAt">): boolean {
+  return !processIsAlive(entry.pid) || pidWasReused(entry, processStartTime);
+}
+
 /** A chat registers itself after its process starts, so a process that started later only has the pid of a chat that is gone. */
-function pidWasReused(entry: LiveSessionEntry, processStartedAt: (pid: number) => number | undefined): boolean {
+function pidWasReused(entry: Pick<LiveSessionEntry, "pid" | "startedAt">, processStartedAt: (pid: number) => number | undefined): boolean {
   const registeredAt = Date.parse(entry.startedAt);
   const startedAt = processStartedAt(entry.pid);
   return startedAt !== undefined && startedAt > registeredAt + PROCESS_START_SLACK_MS;
@@ -449,6 +474,7 @@ function readEntry(file: string): LiveSessionEntry | undefined {
       ...(typeof parsed.worktree === "string" ? { worktree: parsed.worktree } : {}),
       ...(parsed.approvalsTracked === false ? { approvalsTracked: false as const } : {}),
       ...(parsed.messaging === true ? { messaging: true as const } : {}),
+      ...(parsed.mergesSaves === true ? { mergesSaves: true as const } : {}),
       ...(typeof parsed.lastPrompt === "string" ? { lastPrompt: boundedLiveText(parsed.lastPrompt) } : {}),
       ...(typeof parsed.lastReply === "string" ? { lastReply: boundedLiveText(parsed.lastReply) } : {})
     };

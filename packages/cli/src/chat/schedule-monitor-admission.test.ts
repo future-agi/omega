@@ -3,6 +3,7 @@
  * admission rules through the REAL chat sandbox policy (its denylist, protected paths and shell-line
  * guard), so a refusal here is exactly what the sandbox would refuse at run time.
  */
+import { existsSync, realpathSync } from "node:fs";
 import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -93,6 +94,11 @@ describe("admitScheduleTrigger — at creation", () => {
   it("a surface that cannot ask refuses what needs a confirmation, and a sandbox that is not ready refuses everything", async () => {
     await expect(admitScheduleTrigger(monitor("eval \"$CHECK\""), { inspect: inspect(), confirm: undefined }, "model"))
       .rejects.toThrow(/needs an explicit confirmation \(unresolvable_shell_construct\) and this surface cannot ask/);
+    for (const line of ["DIR=$PWD/build; make -C $DIR", "declare DIR=./build; make -C $DIR"])
+      await expect(admitScheduleTrigger(monitor(line), { inspect: inspect(), confirm: undefined }, "model"), line)
+        .rejects.toThrow(/\(deployment_change\) and this surface cannot ask\. .*write the value out where it is used/);
+    for (const line of ["make -C $PWD/build", "make -C ./build"])
+      await expect(admitScheduleTrigger(monitor(line), { inspect: inspect(), confirm: undefined }, "model"), line).resolves.not.toThrow();
     await expect(admitScheduleTrigger(monitor("true"), { inspect: undefined, confirm: asker(true).confirm }, "operator"))
       .rejects.toThrow(/sandbox is not ready/);
   });
@@ -153,12 +159,18 @@ describe("checkMonitorTick — every tick", () => {
     expect(await checkMonitorTick({ kind: "command", command: "test -f out.json" }, inspect())).toEqual({ run: true });
   });
 
-  // On macOS `sh` is bash, which reads the string as it was checked.
-  it.runIf(process.platform === "linux")("says what an earlier monitor with a $'…' string needs, and runs it once it is confirmed", async () => {
-    const command = "printf %s $'a\\n' | grep -q a";
+  it.each(["printf %s $'a\\n' | grep -q a", "if [[ -f a ]]; then echo hi; fi; [ -f b ]", "curl -sf http://127.0.0.1:1 &>/dev/null", "[[ -f a && ! -f b ]]"])(
+    "keeps an earlier monitor that harms nothing under any sh: %s",
+    async (command) => {
+      expect(await checkMonitorTick({ kind: "command", command, confirmed: [] }, inspect())).toEqual({ run: true });
+    },
+  );
+
+  // Where `sh` is Bash (macOS, Fedora) it reads the line as it was checked.
+  it.runIf(existsSync("/bin/dash") && realpathSync("/bin/sh").endsWith("dash")).each(["[[ x || . ./s.sh ]]", "((1 || . ./s.sh ))", "echo &>x . ./s.sh", "(( 5 > 3 )) && echo big"])("says what an earlier monitor needs that runs more under dash, and runs it once it is confirmed: %s", async (command) => {
     const saved = await checkMonitorTick({ kind: "command", command, confirmed: [] }, inspect());
     if (saved.run) throw new Error("unreachable");
-    expect(saved.stop).toMatch(/re-create it to confirm\. What was not clear: a \$'…' string/u);
+    expect(saved.stop).toMatch(/re-create it to confirm\. What was not clear: a part that an sh other than Bash runs/u);
     const task = (text: string) => ({ prompt: "look at it", trigger: { kind: "monitor" as const, check: { kind: "command" as const, command: text } } });
     expect(howToConfirmMonitor(task(command), saved.stop)).toBe(`\nTo confirm it, type: /schedule when ${command} then look at it`);
     for (const text of ["printf  $'a'", "printf $'a'\ntrue", "echo then $'a'", "printf $'a\u202e'"])

@@ -6,7 +6,7 @@ import { vendorEndpoint, withReplay } from "@omega/core/testing";
 import { main as noKey } from "./worker-no-key.ts";
 import { main as worker } from "./worker.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 
 test("a worker claims a delivery, runs an agent on it and acknowledges it with evidence", async (t) => {
   const log = t.mock.method(console, "log", () => {});

@@ -18,7 +18,7 @@ export async function main() {
   const support = {
     name: "Support",
     instructions: "Call who_am_i.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [whoAmI]
   };
   return runAgent(

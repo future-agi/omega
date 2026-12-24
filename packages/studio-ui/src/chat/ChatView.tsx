@@ -135,16 +135,19 @@ export function ChatView({ route, entryId, navigate, onThreadChange, title, runn
   const railOverlays = useMediaQuery(RAIL_OVERLAY_QUERY);
   const main = useRef<HTMLDivElement>(null);
   // Another conversation shows "Opening the conversation…" first, so this view mounts again: focus waits for the route.
+  // The one already shown changes no route, so each pick counts too: closing the list would leave focus on the page's body.
+  const [picks, setPicks] = useState(0);
   const pick = useCallback<typeof navigate>((...args) => {
     const [to] = args;
     pickedFor = railOverlays && (to.kind !== "thread" || to.view !== "graph") ? (to.kind === "thread" ? to.threadId : "") : undefined;
     navigate(...args);
+    setPicks((count) => count + 1);
   }, [navigate, railOverlays]);
   useEffect(() => {
     if (pickedFor !== (threadId ?? "")) return;
     pickedFor = undefined;
     main.current?.querySelector<HTMLElement>('[data-testid="chat-transcript"]')?.focus({ preventScroll: true });
-  }, [threadId, route.runId]);
+  }, [threadId, route.runId, picks]);
   const [showTools, setShowTools] = useState(readToolCalls);
   const toggleTools = () => setShowTools((value) => { writeToolCalls(!value); return !value; });
   const answering = isAnswering(chat.view, chat.live);

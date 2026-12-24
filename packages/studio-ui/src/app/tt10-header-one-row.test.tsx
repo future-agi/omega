@@ -51,7 +51,7 @@ describe("the header on a phone is one row that keeps the project's name", () =>
 describe("behind omega serve on a phone (480 px and narrower) the project's crumb shows the whole name", () => {
   it("sets no 45% cap on the project's crumb: it gives way first by its flex-shrink alone", () => {
     expect(css).not.toMatch(/\.crumbs \.crumb-project\s*\{[^}]*max-width:\s*45%/);
-    expect(lastPhone(".crumbs .crumb-project", "flex")).toBe("0 100 auto");
+    expect(lastPhone(".crumbs .crumb-project", "flex")).toBe("0 10000 auto");
   });
 });
 

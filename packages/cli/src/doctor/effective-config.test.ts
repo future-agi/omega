@@ -203,6 +203,25 @@ describe("DX-04: doctor measures the effective user-then-project chat config", (
     expect(existsSync(`${projectPath}.bak`)).toBe(false);
   });
 
+  it("--fix saves no default model when the person's settings name none, and says so", async () => {
+    writeConfig(projectPath, { backend: "echo", model: "echo" });
+    const result = await command(["--fix"]);
+    expect(result.code).toBe(0);
+    expect(JSON.parse(readFileSync(projectPath, "utf8"))).toEqual({ backend: "openai" });
+    expect(loadChatConfig(workspace, env).model).toBeUndefined(); // chat starts on the vendor's default, also a later one
+    expect(result.text).toContain("→ wrote openai, no model saved (backed up to ");
+    expect(backendCheck()).toMatchObject({ status: "ok", configSources: { backend: projectPath } });
+    expect(backendCheck().measured).toContain("backend=openai · model=(default)");
+  });
+
+  it("--fix leaves the model a person set for the connected vendor in use", async () => {
+    writeConfig(userPath, { backend: "openai", model: "person-model" });
+    writeConfig(projectPath, { backend: "echo", model: "echo" });
+    expect((await command(["--fix"])).code).toBe(0);
+    expect(JSON.parse(readFileSync(projectPath, "utf8"))).toEqual({ backend: "openai" });
+    expect(loadChatConfig(workspace, env)).toMatchObject({ backend: "openai", model: "person-model" });
+  });
+
   it("--fix changes only the existing project section and backs up its exact prior bytes", async () => {
     writeConfig(userPath, { backend: "echo", model: "echo", preactionDeny: true });
     writeConfig(projectPath, { chat: { plain: true }, other: "keep-project" });

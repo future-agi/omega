@@ -16,7 +16,7 @@ export async function main() {
   const checkout = {
     name: "Checkout",
     instructions: "Charge the card, then confirm.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [chargeCard]
   };
   const journal = {

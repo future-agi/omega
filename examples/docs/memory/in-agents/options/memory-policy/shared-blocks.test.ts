@@ -13,7 +13,7 @@ test("an empty scopes list also leaves the shared blocks out", async () => {
   const helper = agent({
     name: "Trip helper",
     instructions: "Answer in one sentence.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     memory: { enabled: true, scopes: [], sharedBlockIds: [style.id] }
   });
   const exchanges = [answer("01", "Noted.", { system: "Answer in one sentence." })];

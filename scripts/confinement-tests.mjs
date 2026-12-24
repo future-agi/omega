@@ -40,14 +40,15 @@ export const SELECTION = {
   darwin: {
     switches:
       /(?:runIf|skipIf)\([^\n]*"darwin"|= process\.platform === "darwin"(?:;| && existsSync\((?:MACOS_SEATBELT_EXECUTABLE|"\/usr\/bin\/sandbox-exec")\))/,
-    names: /confinement|kernel-rules|temp-directory|shell-line-guard|execution-verifier/,
+    names:
+      /confinement|kernel-rules|policy-layers|temp-directory|shell-line-guard|execution-verifier/,
     not: /linux|orchestration/,
     atLeast: 45,
   },
   linux: {
     switches:
       /process\.platform [!=]== "linux"|probeLinux\w+\(|probeSandbox\w+Namespace\(|hasRealOrchestrationLauncher\(/,
-    names: /sandbox-linux|orchestration-script-(?:confinement|launcher)/,
+    names: /sandbox-linux|policy-layers|orchestration-script-(?:confinement|launcher)/,
     only: /sandbox|confinement|orchestration-script|execution-verifier|temp-directory/,
     not: /sandbox-docker|docker-daemon|docker-defaults|managed-sandbox|sandbox-conformance|adapter-container/,
     atLeast: 25,

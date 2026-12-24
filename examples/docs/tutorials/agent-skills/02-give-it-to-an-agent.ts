@@ -47,7 +47,7 @@ export function printRun(result: RunOutput) {
 }
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   db = createShop()
 ) {
   const { skill } = await readSkill(SALES_ANALYTICS);

@@ -18,7 +18,7 @@ export async function main() {
   const travelDesk = agent({
     name: "Travel desk",
     instructions: "Book travel. Use what you remember about the traveller.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     memory: { enabled: true, scopes: ["user", "session"], writeUserMessages: true } // (3)
   });
   const question = "Which seat should I book on my Oslo flight?";

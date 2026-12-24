@@ -182,7 +182,7 @@ export async function main() {
   });
   const families = [
     "anthropic:claude-sonnet-4-6",
-    "openai:gpt-4o-mini",
+    "openai:gpt-6-luna",
     "xai:grok-4.3",
     "deepseek:deepseek-flash"
   ].map((spec) => modelContextWindow(spec)); // (4)
@@ -194,7 +194,7 @@ export async function main() {
 1. From the catalog: `{ tokens: 1048576, source: "catalog" }`.
 2. `windowMax` wins: `{ tokens: 100000, source: "option" }`.
 3. A model Omega does not know: `{ tokens: 180000, source: "default" }`.
-4. The lookup on its own, each from its family: 200,000, 128,000, 131,072 and 1,000,000 tokens.
+4. The lookup on its own: 200,000 tokens from the family, 922,000 from the catalog, then 131,072 and 1,000,000 from their families.
 
 <details><summary>Source</summary>
 

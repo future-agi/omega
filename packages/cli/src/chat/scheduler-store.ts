@@ -8,7 +8,7 @@ import path from "node:path";
 import { CorruptStoreFileError, readJsonFileOrQuarantine, withFileLockSync, writeFileAtomicSync } from "@omega/core";
 import { ownField } from "../own-fields.js";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
-import { InMemoryScheduledTaskStore, type ScheduledTask, type ScheduledTaskStore } from "./scheduler.js";
+import { InMemoryScheduledTaskStore, isActiveScheduledTask, isUsableScheduledTask, type ScheduledTask, type ScheduledTaskStore } from "./scheduler.js";
 
 export function resolveScheduledTaskStorePath(workspaceRoot: string): string {
   return path.join(workspaceRoot, ".omega", "scheduled-tasks.json");
@@ -45,44 +45,57 @@ export function workspaceScheduledTaskStore(workspaceRoot: string, env?: NodeJS.
 }
 
 /**
- * The tasks a chat of `userId` (undefined: a chat without `--user`) may see and run: its own, and those that name no user.
- * A save keeps every task it does not show, or that another chat added since, as the store holds it now. It gives a new task the chat's user, and leaves
- * every other task with the user it had. A task this store has shown or saved and the file no longer holds was erased by somebody, so a save does not
- * write it again.
+ * The tasks a chat of `userId` (undefined: a chat without `--user`) may see and change: its own, and those that name no
+ * user. A change keeps the tasks it does not show. A new task gets the chat's user, and every other task keeps the user
+ * it had. A task this store has shown and the file no longer holds was erased by somebody, so a change does not write it
+ * again; but when the file itself is gone or was moved aside as broken, the tasks an open chat last saw are used and
+ * written again with its next change.
  */
 export function userScheduledTaskStore(inner: ScheduledTaskStore, userId: string | undefined): ScheduledTaskStore {
   const ownerOf = (task: ScheduledTask): string | undefined => ownField(task, "userId");
   const shown = (task: ScheduledTask): boolean => ownerOf(task) === undefined || ownerOf(task) === userId;
-  /** By id, the user of each task this store has shown or saved. The copy a scheduler keeps of a task it made names no user. */
+  /** By id, the user of each task this store has seen in the file. The copy a scheduler keeps of a task it made names no user. */
   const known = new Map<string, string | undefined>();
-  const seen = (tasks: readonly ScheduledTask[]): readonly ScheduledTask[] => { for (const task of tasks) known.set(task.id, ownerOf(task)); return tasks; };
-  /** What to write for `tasks`: all of it, and the part that is this chat's to change. */
-  const next = (tasks: readonly ScheduledTask[], held: readonly ScheduledTask[] | undefined): { readonly all: readonly ScheduledTask[]; readonly own: readonly ScheduledTask[] } => {
-    const there = new Map(held?.map((task) => [task.id, task] as const)), saved = new Set(tasks.map((task) => task.id));
-    const kept = held === undefined ? tasks : tasks.filter((task) => there.has(task.id) || !known.has(task.id));
-    const own = kept.map((task) => {
-      if (ownerOf(task) !== undefined) return task;
-      const same = there.get(task.id), owner = same !== undefined ? ownerOf(same) : known.has(task.id) ? known.get(task.id) : userId;
-      return owner === undefined ? task : { ...task, userId: owner };
+  let last: readonly ScheduledTask[] = [];
+  const see = (held: readonly ScheduledTask[]): readonly ScheduledTask[] => {
+    last = held.filter(shown);
+    for (const task of last) known.set(task.id, ownerOf(task));
+    return last;
+  };
+  const fileGone = (): boolean => inner instanceof FileScheduledTaskStore && inner.gone;
+  /** What this chat shows of the tasks just read. */
+  const visible = (held: readonly ScheduledTask[]): readonly ScheduledTask[] => fileGone() ? last : see(held);
+  const update = (change: (tasks: readonly ScheduledTask[]) => readonly ScheduledTask[]): readonly ScheduledTask[] | undefined => {
+    let changed = true;
+    const stored = inner.update((held) => {
+      const mine = visible(held);
+      const made = change(mine);
+      changed = made !== mine;
+      if (!changed) return held;
+      const there = new Map(held.map((task) => [task.id, task] as const));
+      const kept = fileGone() ? made : made.filter((task) => there.has(task.id) || !known.has(task.id));
+      const own = kept.map((task) => {
+        if (ownerOf(task) !== undefined) return task;
+        const same = there.get(task.id);
+        const owner = same !== undefined ? ownerOf(same) : known.has(task.id) ? known.get(task.id) : userId;
+        return owner === undefined ? task : { ...task, userId: owner };
+      });
+      return [...held.filter((task) => !shown(task)), ...own];
     });
-    return { all: [...(held ?? []).filter((task) => !shown(task) || (!known.has(task.id) && !saved.has(task.id))), ...own], own };
+    if (stored === undefined) return undefined;
+    return changed ? see(stored) : last;
   };
   return {
-    load: () => seen(inner.load().filter(shown)),
+    load: () => visible(inner.load()),
     save: (tasks) => {
-      let own: readonly ScheduledTask[] = [];
-      const edit = (held: readonly ScheduledTask[] | undefined): readonly ScheduledTask[] => { const made = next(tasks, held); own = made.own; return made.all; };
-      try {
-        if (inner instanceof FileScheduledTaskStore) inner.change(edit);
-        else inner.save(edit(inner.load()));
-      } catch {
-        // No lock to be had: better written without one than not at all. That write can fail without a word, and only a task that is in the file is known.
-        inner.save(edit(inner.load()));
-        const written = new Set(inner.load().map((task) => task.id));
-        own = own.filter((task) => written.has(task.id));
-      }
-      seen(own);
-    }
+      const saved = new Set(tasks.map((task) => task.id));
+      const seen = new Set(known.keys());
+      // Another chat may have added a task since `tasks` was read: it stays.
+      update((stored) => [...stored.filter((task) => !seen.has(task.id) && !saved.has(task.id)), ...tasks]);
+    },
+    update,
+    get problem() { return inner.problem ?? ""; },
+    get skipped() { return inner.skipped ?? 0; }
   };
 }
 
@@ -99,30 +112,69 @@ function folderScheduledTaskStore(workspaceRoot: string, env?: NodeJS.ProcessEnv
   const file = new FileScheduledTaskStore(resolveScheduledTaskStorePath(workspaceRoot));
   const session = untrustedSessionSchedules.get(key);
   if (session !== undefined) {
-    const held = file.load();
-    untrustedSessionSchedules.delete(key); // after the read: a file that could not be read keeps them for the next try
-    const ids = new Set(held.map((task) => task.id));
-    const carried = session.load().filter((task) => !ids.has(task.id));
-    if (carried.length > 0) file.save([...held, ...carried]);
+    file.load(); // a file that cannot be read is said here, and keeps the tasks for the next try
+    const carried = file.update((held) => {
+      const ids = new Set(held.map((task) => task.id));
+      const added = session.load().filter((task) => !ids.has(task.id));
+      return added.length === 0 ? held : [...held, ...added];
+    });
+    if (carried !== undefined) untrustedSessionSchedules.delete(key);
   }
   return file;
 }
 
+/**
+ * What a chat says when it closes with tasks that only it holds, or undefined when it holds none. A folder that was
+ * trusted meanwhile gets them in its file first, so they are not lost.
+ */
+export function droppedSchedulesNotice(workspaceRoot: string, env?: NodeJS.ProcessEnv): string | undefined {
+  const key = path.resolve(workspaceRoot);
+  if (!untrustedSessionSchedules.has(key)) return undefined;
+  let trusted = true;
+  try { trusted = folderScheduledTaskStore(workspaceRoot, env) instanceof FileScheduledTaskStore; } catch (error) {
+    if (!(error instanceof ScheduledTasksUnreadableError)) throw error;
+  }
+  const count = untrustedSessionSchedules.get(key)?.load().filter(isActiveScheduledTask).length ?? 0;
+  if (count === 0) return undefined;
+  return `${count} scheduled task${count === 1 ? "" : "s"} will not run: ${trusted
+    ? "Omega could not write .omega/scheduled-tasks.json."
+    : "in a folder you have not trusted, schedules end with the chat. To keep schedules, trust the folder first (/trust, or omega chat --trust-directory trusted)."}`;
+}
+
+/** The lock is held for one read and one write. Waiting blocks the chat's own thread, so give up well before that shows, and take over a lock
+ * that is older than any such read and write. */
+const STORE_LOCK = { timeoutMs: 2_000, staleMs: 4_000 };
+
 export class FileScheduledTaskStore implements ScheduledTaskStore {
   /** Set when the last load() found and quarantined a corrupt file. */
   lastCorruption?: CorruptStoreFileError;
+  /** Entries the last load() left out because they are not usable tasks (`isUsableScheduledTask`). */
+  skipped = 0;
+  /** Why the last update() was not written. */
+  problem = "";
+  /** The last read found no file, or moved a broken one aside. */
+  gone = false;
   constructor(private readonly file: string) {}
 
   load(): readonly ScheduledTask[] {
-        let parsed: unknown;
+    const { tasks, unusable } = this.read();
+    this.skipped = unusable.length;
+    return tasks;
+  }
+
+  private read(): { readonly tasks: readonly ScheduledTask[]; readonly unusable: readonly unknown[] } {
+    let parsed: unknown;
     try {
       parsed = readJsonFileOrQuarantine(this.file);
+      this.gone = !Array.isArray(parsed);
     } catch (e) {
       if (!(e instanceof CorruptStoreFileError)) throw unreadable(e, this.file);
       this.lastCorruption = e; // moved aside, never overwritten; chat keeps running with an empty list
-      return [];
+      this.gone = true;
+      return { tasks: [], unusable: [] };
     }
-    return Array.isArray(parsed) ? (parsed as ScheduledTask[]) : [];
+    const entries: readonly unknown[] = Array.isArray(parsed) ? parsed : [];
+    return { tasks: entries.filter(isUsableScheduledTask), unusable: entries.filter((entry) => !isUsableScheduledTask(entry)) };
   }
 
   /**
@@ -139,17 +191,37 @@ export class FileScheduledTaskStore implements ScheduledTaskStore {
       }
       const tasks = edit(Array.isArray(held) ? (held as ScheduledTask[]) : undefined);
       if (tasks !== undefined) writeFileAtomicSync(this.file, JSON.stringify(tasks, null, 2));
-    }, { timeoutMs: 2_000 });
+    }, STORE_LOCK);
   }
+
   save(tasks: readonly ScheduledTask[]): void {
+    this.update(() => tasks);
+  }
+
+  update(change: (tasks: readonly ScheduledTask[]) => readonly ScheduledTask[]): readonly ScheduledTask[] | undefined {
     try {
-      // A blind overwrite must never destroy a corrupt file: quarantine it first, then write atomically.
-      try { readJsonFileOrQuarantine(this.file); } catch (e) { if (!(e instanceof CorruptStoreFileError)) throw e; }
-      writeFileAtomicSync(this.file, JSON.stringify(tasks, null, 2));
-    } catch {
-      // Persistence is best-effort — a write failure must not crash the live session.
+      mkdirSync(path.dirname(this.file), { recursive: true });
+      return withFileLockSync(`${this.file}.lock`, () => { // the lock change() takes
+        // A write must never destroy a corrupt file: read() quarantines it first, then this writes atomically.
+        // Entries load() leaves out stay in the file for whoever wrote them.
+        const { tasks, unusable } = this.read();
+        const next = change(tasks);
+        if (next !== tasks) writeFileAtomicSync(this.file, JSON.stringify([...next, ...unusable], null, 2));
+        return next;
+      }, STORE_LOCK);
+    } catch (error) {
+      this.problem = `Omega cannot save .omega/scheduled-tasks.json (${whyNotSaved(error)})`;
+      return undefined; // a write failure must not crash the live session; the caller decides what it means
     }
   }
+}
+
+function whyNotSaved(error: unknown): string {
+  const { code, message } = error as NodeJS.ErrnoException;
+  if (code === "ENOSPC" || code === "EDQUOT") return "the disk is full";
+  if (code === "EROFS") return "the disk is read-only";
+  if (code === "EACCES" || code === "EPERM") return "no permission for it";
+  return code ?? (message.startsWith("Timed out") ? "another Omega window is using it" : "it could not be written");
 }
 
 /** The error of a file that is there and cannot be read, in words for the person whose schedules do not run. */

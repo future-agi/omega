@@ -11,7 +11,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Sales",
       instructions: "Find the lead the user names, read its notes, and add a note only when asked.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: zoho
     },
     "Find the lead ana@example.com, check its notes and add a note that she asked for pricing and we follow up Friday.",

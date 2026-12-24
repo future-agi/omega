@@ -58,7 +58,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/36-support-ticket-router/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/36-support-ticket-router/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/36-support-ticket-router/index.mjs
 ```
 
@@ -100,7 +100,7 @@ For a real model, `omega workflow run` accepts `--provider chat-completions --ba
 
 <details><summary>Source</summary>
 
-The live run's two tickets are picked at `examples/cookbook/36-support-ticket-router/index.mjs:110`. The CLI builds one provider from `--provider` at `packages/cli/src/cli-main.ts:7763-7841`, with the default provider id at `packages/cli/src/cli-main.ts:7785`.
+The live run's two tickets are picked at `examples/cookbook/36-support-ticket-router/index.mjs:110`. The CLI builds one provider from `--provider` at `packages/cli/src/cli-main.ts:7909-7987`, with the default provider id at `packages/cli/src/cli-main.ts:7931`.
 
 </details>
 

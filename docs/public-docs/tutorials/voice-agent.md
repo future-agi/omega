@@ -89,7 +89,7 @@ export const branchLine = {
   instructions:
     "You answer phone calls for a bank. Call branch_hours for any question about opening times. " +
     "Answer in one short sentence with no markdown, because it is read aloud.", // (1)
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [branchHours]
 };
 
@@ -276,7 +276,7 @@ The verdict is one of three:
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/tutorials/voice-agent/checkpoint.ts 3 -->
 ```text
-openai:gpt-4o-mini: DEGRADE, 1370 ms, llm 950 ms > 800 ms
+openai:gpt-6-luna: DEGRADE, 1370 ms, llm 950 ms > 800 ms
   said: The Mission branch closes at 18:00 today.
 groq:openai/gpt-oss-120b: PASS, 1070 ms
   said: The Soma branch opens at 10:00 today.

@@ -1,7 +1,7 @@
 // Recorded OpenAI replies for the context-manager examples: the reader asks for pages, then answers.
 import { type ReplayExchange, type ReplayExpectation, replyExchange } from "@omega/core/testing";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 
 /** One model turn that calls read_page for `page`. */
 export function readCall(id: string, page: number, expect?: ReplayExpectation): ReplayExchange {

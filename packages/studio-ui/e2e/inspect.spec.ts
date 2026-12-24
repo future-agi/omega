@@ -15,7 +15,7 @@ import {
   showOptional
 } from "../src/testing/page-objects.js";
 import {
-  e2eEngines, killAllDevServers, launchEngine, startDev, watchedContext, workspace, type DevServer, type EngineName, type WatchedContext
+  e2eEngines, killAllDevServers, launchEngine, startDev, watchedContext, workspace, settledLook, type DevServer, type EngineName, type WatchedContext
 } from "./harness.js";
 import { clickStepRow, openRailOnLoad } from "./u2-support.js";
 
@@ -122,6 +122,7 @@ describe.each(e2eEngines())("W3b inspection in %s (built omega dev; router uses 
 
   /** axe's serious and critical findings on the page as it is now. */
   async function axeSerious(page: Page, where: string): Promise<void> {
+    await settledLook(page);
     await page.evaluate(AXE);
     const found = await page.evaluate(async () => {
       const axe = (window as unknown as { axe: { run(context: Document, options: object): Promise<{ violations: any[] }> } }).axe;

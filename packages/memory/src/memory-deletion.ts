@@ -313,7 +313,7 @@ export async function verifiablyDeleteMemory(
   let referencesGone = hidden?.referencesGone ?? true;
   if (connector !== undefined) {
     referencesGone = referencesGone && (await connector.listLinks()).every((link) => link.sourceId !== recordId && link.targetId !== recordId);
-    const exempt = await memoryTombstoneAuditEntryIds(connector); const logged = await connector.listOperations(); opLogResidual = logged.some((operation) => memoryOperationHasErasureResidual(operation, recordId, exempt, copy)); const opLogText = logged.some((operation) => memoryOperationHoldsErasedText(operation, recordId, target?.content ?? parkedTarget?.[0]?.content, copy)); keyedCopy = opLogResidual ? undefined : erasureKeyedCopyHeld(copy, recordId, await store.list()); /* a live copy names the cause before its own write's entry does */ heldTextResidual = !opLogResidual && (opLogText || keyedCopy !== undefined); /* v3.8 fold (f3235d83 ruling 4): another record's entry in the erased place that the erase left holding the erased text counts; a keyed copy counts only in a record the erasure could own or one derived from the subject, and gives its own reason */ auditContentResidual ||= opLogResidual || heldTextResidual; // the store's own tombstone entries keep their audit fields
+    const exempt = await memoryTombstoneAuditEntryIds(connector); const logged = await connector.listOperations(); opLogResidual = logged.some((operation) => memoryOperationHasErasureResidual(operation, recordId, exempt, copy)); const opLogText = logged.some((operation) => memoryOperationHoldsErasedText(operation, recordId, target?.content ?? parkedTarget?.[0]?.content, copy)); keyedCopy = opLogResidual ? undefined : erasureKeyedCopyHeld(copy, recordId, await store.list()) ?? (target === undefined && copy?.mac === undefined ? erasureKeyedCopyHeld(await captureErasureCopyScope(store, recordId), recordId, await store.list()) : undefined); /* after a plain delete the digest of the text is kept only by the redaction above, so it is read again for the first erase of an id that is gone */ /* a live copy names the cause before its own write's entry does */ heldTextResidual = !opLogResidual && (opLogText || keyedCopy !== undefined); /* v3.8 fold (f3235d83 ruling 4): another record's entry in the erased place that the erase left holding the erased text counts; a keyed copy counts only in a record the erasure could own or one derived from the subject, and gives its own reason */ auditContentResidual ||= opLogResidual || heldTextResidual; // the store's own tombstone entries keep their audit fields
   }
   const damaged = hidden?.damaged ?? await damagedSidecarResidual(store, recordId); // a file moved aside that is not provably free of the erased id and text keeps the erase unverified (a tenant view asks its own store about its own id)
   const physicalResidual = (reportsPhysicalErasureResidual(store) && store.physicalErasureResidual()) || damaged.count > 0;
@@ -406,10 +406,10 @@ export function memoryDeletionReceiptToJson(receipt: MemoryDeletionReceipt): Jso
   };
 }
 
-/** One-line human summary for CLI/audit display. */
+/** One-line human summary for CLI/audit display. For an id that is gone, a copy of the text in a tag or inside a longer text is not looked for, so its line gives only what was found under the id. */
 export function summarizeMemoryDeletionReceipt(receipt: MemoryDeletionReceipt): string {
   if (!receipt.found && receipt.verified && !receipt.auditContentResidual && !receipt.physicalResidual) {
-    return `memory ${receipt.recordId} not found (already absent) — verified erased`;
+    return `memory ${receipt.recordId} not found (already absent) — ${receipt.cascadedLinkIds.length + receipt.auditEntriesRedacted > 0 ? `links cascaded=${receipt.cascadedLinkIds.length} · audit redacted=${receipt.auditEntriesRedacted}` : "nothing found under this id"}; a copy of its text in another record may not show here`;
   }
   // A tenant view that may not delete the id (unknown, another tenant's, or shared) prints one line for all three, so
   // the text says nothing about whether the id exists elsewhere. The receipt still reports verified: false.

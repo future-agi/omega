@@ -30,12 +30,12 @@ export async function main() {
   };
 
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [
       agent({
         name: "Refunds",
         instructions: "Read the refund request.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         output: refundOutput
       })
     ]

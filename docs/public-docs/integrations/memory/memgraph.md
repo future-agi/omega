@@ -134,7 +134,7 @@ import { agent, runAgent, type MemoryStore } from "@omega/core";
 const financeDesk = agent({
   name: "Finance desk",
   instructions: "Answer in one sentence, from memory.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   memory: { enabled: true, scopes: ["workspace", "session"], writeUserMessages: true } // (1)
 });
 
@@ -443,7 +443,7 @@ Both come with the shared store options. This store serves its own vectors, so i
 
 <details><summary>Source</summary>
 
-The store options are `packages/memory/src/backends/memory-memgraph.ts:83-99`, and `open` uses `client` before `memgraph` at `packages/memory/src/backends/memory-memgraph.ts:144-146`. The client options and their defaults are `packages/memory/src/backends/memory-memgraph-client.ts:71-166`; the offered versions are `packages/memory/src/backends/memory-memgraph-client.ts:171-176`; the handshake timeout and the Bolt 5 refusal are `packages/memory/src/backends/memory-memgraph-client.ts:213-230`; the connection and the `HELLO` credentials are `packages/memory/src/backends/memory-memgraph-client.ts:254-293`. Statements are serialised at `packages/memory/src/backends/memory-memgraph-client.ts:353-363`, and a failed statement resets the connection at `packages/memory/src/backends/memory-memgraph-client.ts:298-324`. The constructor reads `keyPrefix`, `embedder`, `embeddingWeight`, `graph`, `lexical`, `selector` and `tenancy` (`packages/memory/src/backends/memory-memgraph.ts:120-142`); the only other shared option the store uses is `writeGate`, which `put` applies through `createMemoryRecord` (`packages/memory/src/backends/memory-memgraph.ts:192`, `packages/memory/src/stores/memory.ts:9548-9556`). `indexVectors` skips degraded vectors at `packages/memory/src/backends/memory-memgraph.ts:315-318`, `dropPrefix` is `packages/memory/src/backends/memory-memgraph.ts:374-378`, and `close` calls the client's `close` at `packages/memory/src/backends/memory-memgraph.ts:380-382`.
+The store options are `packages/memory/src/backends/memory-memgraph.ts:83-99`, and `open` uses `client` before `memgraph` at `packages/memory/src/backends/memory-memgraph.ts:144-146`. The client options and their defaults are `packages/memory/src/backends/memory-memgraph-client.ts:71-166`; the offered versions are `packages/memory/src/backends/memory-memgraph-client.ts:171-176`; the handshake timeout and the Bolt 5 refusal are `packages/memory/src/backends/memory-memgraph-client.ts:213-230`; the connection and the `HELLO` credentials are `packages/memory/src/backends/memory-memgraph-client.ts:254-293`. Statements are serialised at `packages/memory/src/backends/memory-memgraph-client.ts:353-363`, and a failed statement resets the connection at `packages/memory/src/backends/memory-memgraph-client.ts:298-324`. The constructor reads `keyPrefix`, `embedder`, `embeddingWeight`, `graph`, `lexical`, `selector` and `tenancy` (`packages/memory/src/backends/memory-memgraph.ts:120-142`); the only other shared option the store uses is `writeGate`, which `put` applies through `createMemoryRecord` (`packages/memory/src/backends/memory-memgraph.ts:192`, `packages/memory/src/stores/memory.ts:9551-9559`). `indexVectors` skips degraded vectors at `packages/memory/src/backends/memory-memgraph.ts:315-318`, `dropPrefix` is `packages/memory/src/backends/memory-memgraph.ts:374-378`, and `close` calls the client's `close` at `packages/memory/src/backends/memory-memgraph.ts:380-382`.
 
 </details>
 

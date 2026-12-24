@@ -10,7 +10,7 @@ import {
 import { main } from "./official-runs.ts";
 
 export const EXPECTED = [
-  "plan: tb run --dataset terminal-bench-core==0.1.1 --model openai/gpt-4o-mini --agent terminus " +
+  "plan: tb run --dataset terminal-bench-core==0.1.1 --model openai/gpt-6-luna --agent terminus " +
     "(leaderboard run)",
   "nightly-1: accuracy 0.5, runner succeeded, grading timeout_failure, gate fail " +
     "(accuracy 0.5000 is below required 0.7000; integrity violations 1 exceeds allowed 0)",

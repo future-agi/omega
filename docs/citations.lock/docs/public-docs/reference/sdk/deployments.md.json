@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/reference/sdk/deployments.md": {
-      "docs/public-docs/deploy/connect-to-a-deployment.md:111-133": [{ "text": "### Give it to another agent", "sha": "3b37c57afd07" }],
+      "docs/public-docs/deploy/connect-to-a-deployment.md:111-133": [{ "text": "### Give it to another agent", "sha": "f9cc000e71c1" }],
       "docs/public-docs/deploy/connect-to-a-deployment.md:22-38": [{ "text": "### Connect", "sha": "3336e9c55309" }],
       "docs/public-docs/deploy/deployments-api.md:8-10": [{ "text": "## Authentication and base URL", "sha": "7fa160951ab5" }],
       "docs/public-docs/deploy/deployments-api.md:8-12": [{ "text": "## Authentication and base URL", "sha": "65a790b92b5c" }],

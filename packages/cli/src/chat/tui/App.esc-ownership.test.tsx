@@ -172,6 +172,19 @@ it("schedules controller submit after Ink's pending ESC flush", async () => {
   expect(events).toEqual(["esc flushed", "submit"]);
 });
 
+it("names a sent message to the controller from the moment it is on the screen until its submit", async () => {
+  const events: string[] = [];
+  const controller = createController(createTuiTurnQueue(), { onSubmit: (text) => events.push(`submit ${text}`) });
+  controller.willSubmit = (text) => events.push(`will submit ${text}`);
+  const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} />);
+  await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+  burst(stdin, "first job");
+  await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("first job"));
+  stdin.write("\r");
+  await vi.waitFor(() => expect(controller.submitted).toEqual(["first job"]));
+  expect(events).toEqual(["will submit first job", "will submit undefined", "submit first job"]);
+});
+
 describe("Ctrl-C and other keys in one read", () => {
   async function open(typed: string) {
     const controller = createController(createTuiTurnQueue());

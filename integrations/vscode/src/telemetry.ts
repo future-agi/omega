@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
-import { chmodSync, lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { readManagedTelemetry } from "../../../packages/core/src/oss-telemetry/managed.js";
 import type { VsCodeApi } from "./vscode-types.js";
 
 export type VsCodeTelemetryEventName = "vscode_activated" | "vscode_command_used" | "$exception";
@@ -146,6 +147,7 @@ function resolveConfigDir(options: VsCodeTelemetryOptions): string {
 /** The object in a JSON file: undefined when there is no such file, null when it is there but cannot be read. */
 function readJson(filePath: string): Record<string, unknown> | null | undefined {
   try {
+    if (!statSync(filePath).isFile()) return null; // reading a pipe could wait for ever
     const parsed: unknown = JSON.parse(readFileSync(filePath, "utf8"));
     return typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown> | null) : null;
   } catch {
@@ -163,17 +165,18 @@ function turnsOff(record: Record<string, unknown> | null | undefined): boolean {
   return [own(record, "telemetry"), own(own(record, "chat"), "telemetry")].some((value) => value !== undefined && value !== true);
 }
 
-function normalizeHost(raw: string | undefined): string {
-  const trimmed = (raw ?? "").trim();
+/** The host to send to; undefined when one was set that is not a full http(s) address without a user name or password. */
+function normalizeHost(raw: string): string | undefined {
+  const trimmed = raw.trim();
   if (trimmed.length === 0) return DEFAULT_POSTHOG_HOST;
   try {
     const parsed = new URL(trimmed);
     if ((parsed.protocol !== "https:" && parsed.protocol !== "http:") || parsed.username || parsed.password) {
-      return DEFAULT_POSTHOG_HOST;
+      return undefined;
     }
     return `${parsed.origin}${parsed.pathname.replace(/\/+$/, "")}`;
   } catch {
-    return DEFAULT_POSTHOG_HOST;
+    return undefined;
   }
 }
 
@@ -207,11 +210,14 @@ export function createVsCodeTelemetryClient(options: VsCodeTelemetryOptions = {}
     return trimmed && !/\s/.test(trimmed) ? trimmed : undefined;
   };
 
-  const resolveHost = (): string => {
+  const resolveHost = (): string | undefined => {
     const explicit = ownStr(options, "host");
     if (explicit !== undefined && explicit.trim().length > 0) return normalizeHost(explicit);
     const fromEnv = ownStr(env, "OMEGA_POSTHOG_HOST");
-    return normalizeHost(fromEnv !== undefined && fromEnv.trim().length > 0 ? fromEnv : BUILD_POSTHOG_HOST);
+    if (fromEnv !== undefined && fromEnv.trim().length > 0) return normalizeHost(fromEnv);
+    const managedHost = readManagedTelemetry(env).host;
+    if (managedHost !== undefined) return managedHost.length > 0 ? normalizeHost(managedHost) : undefined;
+    return normalizeHost(BUILD_POSTHOG_HOST);
   };
 
   const isEnabled = (): boolean => {
@@ -240,6 +246,8 @@ export function createVsCodeTelemetryClient(options: VsCodeTelemetryOptions = {}
       }
     }
 
+    if (readManagedTelemetry(env).off) return false;
+
     const dir = resolveConfigDir(options);
     const primary = readJson(path.join(dir, "telemetry.json"));
     const cliSwitch = own(primary, "enabled"); // written by `omega telemetry on|off`
@@ -249,7 +257,8 @@ export function createVsCodeTelemetryClient(options: VsCodeTelemetryOptions = {}
       if (turnsOff(readJson(path.join(folder.uri.fsPath, ".omega", "chat.config.json")))) return false;
     }
 
-    return true;
+    // Events never go to the default host in place of one that was set.
+    return resolveHost() !== undefined;
   };
 
   const getOrCreateInstallId = (): string => {

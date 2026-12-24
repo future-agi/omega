@@ -36,6 +36,19 @@ describe("SocietyTreePanel (Phase E — pure consumer of the contract)", () => {
   });
 });
 
+describe("SocietyTreePanel with 500 agents", () => {
+  it("keeps to its lines and says how many more there are", () => {
+    const tree = foldSocietyTree([
+      { kind: "plan", nodeId: "root", title: "read every note" },
+      ...Array.from({ length: 500 }, (_, i) => ({ kind: "agent.start" as const, nodeId: "root", agentId: `m${i}`, label: `reader-${i}` })),
+    ]);
+    const frame = render(<SocietyTreePanel theme={defaultTuiTheme} tree={tree} maxRows={12} />).lastFrame() ?? "";
+    expect(frame).toContain("500 agents");
+    expect(frame).toContain("… 490 more · ⌃A shows all");
+    expect(frame.trim().split("\n")).toHaveLength(13);
+  });
+});
+
 describe("SocietyTreePanel — header glyph (S29)", () => {
   it("uses ⧉ agents (not the ▌ speaker gutter)", () => {
     const tree = foldSocietyTree(SAMPLE_SOCIETY_RUN);

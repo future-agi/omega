@@ -7,7 +7,7 @@ This page covers every field of the types a crew takes and returns, with a teste
 
 A crew uses the app you pass. It creates no app of its own, keeps no resume state of its own and does not route handoffs: a run that ends with a handoff fails its task. Every task run starts from an empty history, so one task sees an earlier task's work only through `context`.
 
-All the examples run with no key. The ones that call `openai:gpt-4o-mini` replay recorded replies in their tests, and the rest use agents that name no model, which run on the built-in `echo` model.
+All the examples run with no key. The ones that call `openai:gpt-6-luna` replay recorded replies in their tests, and the rest use agents that name no model, which run on the built-in `echo` model.
 
 ## CrewDefinition
 
@@ -135,9 +135,9 @@ import {
 
 export async function main() {
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [agent({ id: "grader", name: "Grader", instructions: "Grade the essay.",
-      model: "openai:gpt-4o-mini" })]
+      model: "openai:gpt-6-luna" })]
   });
   const grade = {
     id: "grade",
@@ -193,9 +193,9 @@ import {
 
 export async function main() {
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [agent({ id: "writer", name: "Writer", instructions: "Write plainly.",
-      model: "openai:gpt-4o-mini" })]
+      model: "openai:gpt-6-luna" })]
   });
   const headline: CrewTask = {
     id: "headline",
@@ -381,9 +381,9 @@ export async function main() {
   const kickoff = (executionId?: string) => {
     const app = createOmega({ // a fresh app each time, as after a process restart
       journal: { store, runId: "billing" },
-      providers: [createProviderFromModel("openai:gpt-4o-mini")],
+      providers: [createProviderFromModel("openai:gpt-6-luna")],
       agents: [agent({ id: "clerk", name: "Clerk", instructions: "Refund when asked.",
-        model: "openai:gpt-4o-mini", tools: [refund] })]
+        model: "openai:gpt-6-luna", tools: [refund] })]
     });
     const crew = defineCrew({ app, tasks: [{ id: "refund", agent: "clerk",
       description: "Refund order {order}.", expectedOutput: "A confirmation." }] });

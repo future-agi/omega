@@ -12,7 +12,7 @@ export const SIGNALS: readonly RealtimeTurnSignal[] = [
 
 export async function main() {
   const session = new OmegaRealtimeSession({
-    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" },
+    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" },
     turnHandling: { turnDetection: { mode: "manual" } }
   });
   for (const signal of SIGNALS) {

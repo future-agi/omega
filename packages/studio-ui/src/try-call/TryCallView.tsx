@@ -116,16 +116,11 @@ export function TryCallView(props: TryCallViewProps): ReactElement {
     <section className="try-call" data-testid="try-call" data-node-id={nodeId} aria-label={`Try this call of ${stepName}`}>
       <header className="step-view-head">
         <button type="button" className="text-button" onClick={close} data-testid="try-call-back">← {stepName}</button>
-        <div className="try-call-mode-tabs" role="tablist" aria-label="Try call mode">
-          <button type="button" role="tab" aria-selected={!playground} className="text-button try-call-mode-tab"
-            onClick={() => setPlayground(false)} data-testid="try-call-mode-try">
-            Try call
-          </button>
-          <button type="button" role="tab" aria-selected={playground} className="text-button try-call-mode-tab"
-            onClick={() => setPlayground(true)} data-testid="try-call-mode-playground">
-            Prompt Playground
-          </button>
-        </div>
+        {/* One button to the other way to try the call: the page itself says which one is open. */}
+        <button type="button" className="text-button try-call-mode-tab" onClick={() => setPlayground(!playground)}
+          data-testid={playground ? "try-call-mode-try" : "try-call-mode-playground"}>
+          {playground ? "Try call" : "Prompt Playground"}
+        </button>
         {place !== undefined && (
           <select className="try-call-pick" aria-label="Which call of this step" value={index} onChange={(event) => props.pick(Number(event.target.value))}
             data-testid="try-call-pick">

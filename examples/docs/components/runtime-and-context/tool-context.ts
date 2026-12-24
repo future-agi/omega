@@ -37,7 +37,7 @@ export async function main() {
     {
       name: "Concierge",
       instructions: "Save the user's preference with note_preference.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [notePreference]
     },
     "I prefer window seats.",

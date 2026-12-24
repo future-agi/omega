@@ -19,7 +19,7 @@
       "packages/memory/src/event-log/sqlite-store.ts:71-74": [{ "text": "db.exec(\"PRAGMA foreign_keys = ON;\");", "sha": "e90afc0ff9c2" }],
       "packages/memory/src/memory-expired-purge.ts:169-201": [{ "text": "export async function purgeExpired(", "sha": "823738797991" }],
       "packages/memory/src/memory-file-lock.ts:108": [{ "text": "return heldTemp(`${filePath}.${process.pid}.${tempCounter}.${randomBytes(4).toString(\"hex\")}.tmp`);", "sha": "9bb3239ebd78" }],
-      "packages/memory/src/memory-file-lock.ts:284-324": [{ "text": "let stopHeartbeat: (() => Promise<void>) | undefined;", "sha": "53fa6141dfd6" }],
+      "packages/memory/src/memory-file-lock.ts:284-324": [{ "text": "let stopHeartbeat: (() => Promise<void>) | undefined;", "sha": "da61277b89d2" }],
       "packages/memory/src/memory-file-lock.ts:55-62": [{ "text": "export const MEMORY_FILE_LOCK_STALE_MS = 10_000;", "sha": "7b285ccb480f" }],
       "packages/memory/src/memory-operational-lesson-sweep.ts:184-202": [{ "text": "// The existing operational writer supplies the same scope, demotion, TTL and dedupe as a", "sha": "9d6a297ddb68" }],
       "packages/memory/src/memory-operational-lessons.ts:181-219": [{ "text": "async function storeOperationalLesson(", "sha": "07626e5b4785" }],
@@ -30,13 +30,13 @@
       "packages/memory/src/mgmt/types.ts:100-102": [{ "text": "export function canonicalSha256(value: unknown): string {", "sha": "efb9252d8101" }],
       "packages/memory/src/stores/memory-file-document.ts:56-123": [{ "text": "export function parseMemoryFileDocument<R, B, L, O>(", "sha": "833a8a12273e" }],
       "packages/memory/src/stores/memory-file-encryption.ts:241-248": [{ "text": "/** The document in `raw` as parsed JSON: an empty file is a new store (`{}`), anything else goes through {@link open}. */", "sha": "979b56392aec" }],
-      "packages/memory/src/stores/memory.ts:3949": [{ "text": "}, { replaceDocument: true, readFirst: options.expectedStateFingerprint !== undefined || !priorDocumentUnreadable });", "sha": "ae05aabbe748" }],
-      "packages/memory/src/stores/memory.ts:4026": [{ "text": "this.adoptFileState(documentState(document)); this.checked.holdRead(text, this.records);", "sha": "06c388b7d3df" }],
-      "packages/memory/src/stores/memory.ts:4083-4096": [{ "text": "if (this.adoptions === adoptions) this.writtenStamp = stamp !== undefined && stamp === publishedStamp ? stamp : undefined;", "sha": "6319b3324d4f" }],
-      "packages/memory/src/stores/memory.ts:4086-4099": [{ "text": "/** Publish and reconcile while holding the outer dispatch -> publication lease. */", "sha": "0fad791797d8" }],
-      "packages/memory/src/stores/memory.ts:4333-4349": [{ "text": "throw new Error(\"Memory snapshot bundle store is read-only: updateBlock\");", "sha": "26f49b5318d6" }],
-      "packages/memory/src/stores/memory.ts:7297": [{ "text": "if (filter.reviewStatus !== undefined) {", "sha": "799389247227" }],
-      "packages/memory/src/stores/memory.ts:7412-7533": [{ "text": "planFingerprint: plan.fingerprint,", "sha": "2698cfcbd9ac" }]
+      "packages/memory/src/stores/memory.ts:3952": [{ "text": "}, { replaceDocument: true, readFirst: options.expectedStateFingerprint !== undefined || !priorDocumentUnreadable });", "sha": "ae05aabbe748" }],
+      "packages/memory/src/stores/memory.ts:4029": [{ "text": "this.adoptFileState(documentState(document)); this.checked.holdRead(text, this.records);", "sha": "06c388b7d3df" }],
+      "packages/memory/src/stores/memory.ts:4086-4099": [{ "text": "if (this.adoptions === adoptions) this.writtenStamp = stamp !== undefined && stamp === publishedStamp ? stamp : undefined;", "sha": "c0c2eca04fee" }],
+      "packages/memory/src/stores/memory.ts:4089-4102": [{ "text": "/** Publish and reconcile while holding the outer dispatch -> publication lease. */", "sha": "7b3f284635b1" }],
+      "packages/memory/src/stores/memory.ts:4336-4352": [{ "text": "throw new Error(\"Memory snapshot bundle store is read-only: updateBlock\");", "sha": "26f49b5318d6" }],
+      "packages/memory/src/stores/memory.ts:7300": [{ "text": "if (filter.reviewStatus !== undefined) {", "sha": "799389247227" }],
+      "packages/memory/src/stores/memory.ts:7415-7536": [{ "text": "planFingerprint: plan.fingerprint,", "sha": "2698cfcbd9ac" }]
     }
   }
 }

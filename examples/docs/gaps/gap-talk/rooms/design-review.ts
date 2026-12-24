@@ -11,7 +11,7 @@ const ROLES: Record<string, string> = {
   cost: "You are the cost reviewer in a design review. Reply in one sentence."
 };
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const person = (id: string, kind: "agent" | "human" = "agent"): InteractionParticipant => ({
     id, kind, displayName: id, permissions: { canSpeak: true, canHear: true, canAddress: true }
   });

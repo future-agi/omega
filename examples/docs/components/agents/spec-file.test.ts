@@ -35,7 +35,7 @@ test("the same spec on an app that lacks the tool is blocked before any model ca
 });
 
 test("a plain spec with `tools: []` is offered no tools through app.run, as agent() is", async () => {
-  const spec = { id: "plain", name: "Plain", instructions: "Answer briefly.", model: "openai:gpt-4o-mini", tools: [] };
+  const spec = { id: "plain", name: "Plain", instructions: "Answer briefly.", model: "openai:gpt-6-luna", tools: [] };
   const { requests } = await withReplay({ exchanges: [answer("I cannot look orders up.")] }, async () => {
     const app = createOmega({ providers: [createProviderFromModel(spec.model)], tools: [], agents: [spec] });
     return app.run("Where is order A-1042?");

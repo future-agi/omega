@@ -1023,7 +1023,7 @@ Consult [AG2's network documentation](https://docs.ag2.ai/docs/user-guide/networ
 <!-- tab: OpenAI -->
 ```text title="Not run by CI: calls OpenAI"
 export OPENAI_API_KEY="<your OpenAI API key>"
-OMEGA_LIVE_MODEL=openai:gpt-4o-mini node --import tsx examples/docs/showcases/research-society/society.ts
+OMEGA_LIVE_MODEL=openai:gpt-6-luna node --import tsx examples/docs/showcases/research-society/society.ts
 ```
 <!-- tab: Anthropic -->
 ```text title="Not run by CI: calls Anthropic"

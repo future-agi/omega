@@ -16,22 +16,24 @@ const WHY: Readonly<Record<string, string>> = {
 const GATE_OFF =
   "omega chat: the contract check did not run, because the verify gate is off and turns every check off.\n";
 
-/** Follows one turn's trace; `notice()` is the line to print after it, or undefined when the last check gave a verdict. */
+/** Follows one turn's trace; `notice()` is the line to print after it, or undefined when a check gave a verdict. */
 export function createContractCheckWatch(input: { readonly gateOff: boolean }): {
   readonly observe: (event: { readonly kind: string; readonly data?: unknown }) => void;
   readonly notice: () => string | undefined;
 } {
   let reason: string | undefined;
+  let failed = false; // the line about what failed says how the last check ended (contract-verification-failure.ts)
   return {
     observe(event) {
       if (event.kind !== "model.contract_verify.completed") return;
       const data = (event.data ?? {}) as { verdict?: unknown; abstainReason?: unknown };
+      if (data.verdict !== "abstain") failed = data.verdict === "fail";
       reason = data.verdict === "abstain" ? String(data.abstainReason) : undefined;
     },
     notice() {
       if (input.gateOff) return GATE_OFF;
       // The person's own stop needs no explanation.
-      if (reason === undefined || reason === "aborted") return undefined;
+      if (reason === undefined || reason === "aborted" || failed) return undefined;
       const why = Object.hasOwn(WHY, reason) ? WHY[reason] : "it could not finish";
       return `omega chat: the contract check did not check this work: ${why}. The answer stands as the model gave it.\n`;
     },

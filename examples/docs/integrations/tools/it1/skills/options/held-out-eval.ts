@@ -16,7 +16,7 @@ function askSupportDesk(skills: SkillRegistry): ExecutePort {
       {
         name: "Support desk",
         instructions: "Answer customers in one sentence.",
-        model: "openai:gpt-4o-mini" // (1)
+        model: "openai:gpt-6-luna" // (1)
       },
       question,
       { skills }

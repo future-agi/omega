@@ -104,7 +104,7 @@ describe("TuiCrashBoundary (audit: a render crash must show a card, not vanish i
     const frame = lastFrame() ?? "";
     expect(frame).toContain("omega chat crashed");
     expect(frame).toContain("internal error");
-    expect(frame).toContain("/bug");
+    expect(frame).toContain("omega chat --no-tui");
     expect(frame).toContain("[TUI-CRASH-001]");
     expect(frame).toContain("kaboom while painting");
     expect(frame).not.toContain(SECRET);

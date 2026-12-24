@@ -26,7 +26,7 @@ export async function main(options: { clock?: () => number } = {}) {
       apiKey: process.env.OPENAI_API_KEY ?? ""
     }),
     run: async (transcript, { signal, degraded, recommendedModel }) => { // (2)
-      const model = degraded && recommendedModel ? recommendedModel : "openai:gpt-4o-mini";
+      const model = degraded && recommendedModel ? recommendedModel : "openai:gpt-6-luna";
       models.push(model);
       const agent = { name: "Store", instructions: "Answer in one short sentence.", model };
       const result = await runAgent(agent, transcript, signal ? { run: { signal } } : {});

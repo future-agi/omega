@@ -116,7 +116,7 @@ The model reads the tool's name and description, decides to call it, and the run
 <!-- include: examples/docs/tutorials/support-desk/01-look-up-orders.ts#L36-L46 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini") // (1)
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna") // (1)
 ) {
   const question = "Was I charged twice for order A-1042?";
   const result = await runAgent(billingAgent(provider.id), question, { providers: [provider] });
@@ -222,7 +222,7 @@ Pass the policy as `approveTool` on every run. Leave it out and every call to `i
 <!-- include: examples/docs/tutorials/support-desk/02-gate-refunds.ts#L58-L76 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const results = [];
   for (const question of QUESTIONS) {

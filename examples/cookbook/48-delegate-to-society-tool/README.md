@@ -50,7 +50,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/48-delegate-to-society-tool/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/48-delegate-to-society-tool/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/48-delegate-to-society-tool/index.mjs
 ```
 
@@ -97,7 +97,7 @@ The tool runs each member as a one-agent run on `workerProvider`, with no tools,
 
 <details><summary>Source</summary>
 
-The member's agent and its system prompt: `packages/core/src/society-runtime.ts:4269-4287`.
+The member's agent and its system prompt: `packages/core/src/society-runtime.ts:4330-4348`.
 
 </details>
 
@@ -300,7 +300,7 @@ The fan-out input schema and the roles: `packages/core/src/delegate-society-tool
 >
 <details><summary>Source</summary>
 
-The depth clamp in `execute`: `packages/core/src/delegate-society-tool.ts:722-726`. Criterion receipts are read only when a verifier produced them, and otherwise the quoted-text checks, which mark a lane `criterion_unmet`: `packages/core/src/delegate-society-tool.ts:889-904`; the quoted-text check: `packages/core/src/society-runtime.ts:4590-4616`. `workerExecutor` and `workerCriterionVerifier` are passed to the society: `packages/core/src/delegate-society-tool.ts:826-828`. The one-delegation gate and `fanOutAdmissionGate`: `packages/core/src/delegate-society-tool.ts:654-716`. The peer-check default: `packages/core/src/delegate-society-tool.ts:492`, `packages/core/src/delegate-society-tool.ts:788`.
+The depth clamp in `execute`: `packages/core/src/delegate-society-tool.ts:722-726`. Criterion receipts are read only when a verifier produced them, and otherwise the quoted-text checks, which mark a lane `criterion_unmet`: `packages/core/src/delegate-society-tool.ts:889-904`; the quoted-text check: `packages/core/src/society-runtime.ts:4653-4679`. `workerExecutor` and `workerCriterionVerifier` are passed to the society: `packages/core/src/delegate-society-tool.ts:826-828`. The one-delegation gate and `fanOutAdmissionGate`: `packages/core/src/delegate-society-tool.ts:654-716`. The peer-check default: `packages/core/src/delegate-society-tool.ts:492`, `packages/core/src/delegate-society-tool.ts:788`.
 
 </details>
 

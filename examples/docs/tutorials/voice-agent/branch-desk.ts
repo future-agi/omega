@@ -23,7 +23,7 @@ export const branchLine = {
   instructions:
     "You answer phone calls for a bank. Call branch_hours for any question about opening times. " +
     "Answer in one short sentence with no markdown, because it is read aloud.", // (1)
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [branchHours]
 };
 

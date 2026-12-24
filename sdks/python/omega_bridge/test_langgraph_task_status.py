@@ -514,7 +514,8 @@ def cases():
                 self.ready(runtime, ["chosen"])
                 _, frames = self.turn(runtime, kind="error", taskStatus=True)
                 failed = [frame for frame in self.tasks(frames, "result") if frame["status"] == "failed"]
-                self.assertIn("secret text input", failed[0]["error"])
+                # The node quotes the word the run was given ("input"); the text stays, the word does not.
+                self.assertEqual(failed[0]["error"], "secret text [REDACTED]")
                 # `wrote` follows the updates parts: a node that returns nothing wrote nothing.
                 wrote = {(frame["name"], len(frame["ns"])): frame["wrote"] for frame in self.tasks(frames, "result")}
                 self.assertIs(wrote[("quiet", 0)], True)  # an `updates` part is seen even for a node that returns None

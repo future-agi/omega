@@ -11,7 +11,7 @@ import { createSupervisor } from "@langchain/langgraph-supervisor";
 import { ChatOpenAI } from "@langchain/openai";
 import * as z from "zod";
 
-const model = new ChatOpenAI({ model: "gpt-4o-mini" });
+const model = new ChatOpenAI({ model: "gpt-6-luna" });
 
 const webSearch = tool(
   () =>

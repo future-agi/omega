@@ -21,7 +21,7 @@ export async function main() {
     inputSchema: {},
     execute: () => ({ up: true })
   });
-  const provider = createProviderFromModel("openai:gpt-4o-mini");
+  const provider = createProviderFromModel("openai:gpt-6-luna");
   const trace = new InMemoryTraceSink();
   const runtime = new OmegaRuntime({
     providers: new ProviderRegistry().register(provider),

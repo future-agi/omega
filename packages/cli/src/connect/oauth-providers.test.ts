@@ -1011,6 +1011,32 @@ describe("CLI auth validation, refused vendors, terms gate, storage 0600, logout
     expect(isTosAcknowledgedForVendor(cfg, "openai")).toBe(false);
   });
 
+  it("Google sign-in without a client ID asks nothing with --yes and says what to do instead", async () => {
+    const run = async (flags: readonly string[]): Promise<{ code: number; asked: number; err: string }> => {
+      const err = sink();
+      let asked = 0;
+      const code = await authCommand(["login", "--google", "--oauth", ...flags], {
+        stdout: sink().stream,
+        stderr: err.stream,
+        env: {} as NodeJS.ProcessEnv,
+        store,
+        isTty: true,
+        prompt: async () => { asked += 1; return ""; },
+        openBrowser: () => { throw new Error("no browser may open"); }
+      });
+      return { code, asked, err: err.text() };
+    };
+    for (const flags of [["--yes"], ["--yes", "--accept-subscription-terms"]]) {
+      const { code, asked, err } = await run(flags);
+      expect([code, asked]).toEqual([2, 0]);
+      expect(isTosAcknowledgedForVendor(await store.load(), "google")).toBe(flags.length > 1); // --yes accepts no terms
+      expect(err).toContain("--client-id <id>");
+      expect(err).toContain("OMEGA_OAUTH_GOOGLE_CLIENT_ID");
+      expect(err).toContain("omega login google --api-key");
+    }
+    expect((await run([])).asked).toBe(1); // without --yes the key is still asked for
+  });
+
   it("routes `auth login --anthropic --oauth` through native Anthropic PKCE", async () => {
     const out = sink();
     const err = sink();

@@ -29,7 +29,7 @@ export const TASK =
 export const BUGGY =
   "export function applyDiscount(price, percent) {\n  return price - percent;\n}\n";
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const root = mkdtempSync(join(tmpdir(), "verified-fix-"));
   writeFileSync(join(root, "discount.mjs"), BUGGY);
   const sandbox = new LocalSandbox({ mode: "local", root, inheritEnv: false }); // (1)

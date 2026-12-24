@@ -34,6 +34,7 @@ import type { ShellField } from "./shell-line-expand.js";
 import type { PatternUse, ShellMention } from "./shell-line-mentions.js";
 import { expandGlobOnDisk, fieldGlobSegments, literalSegments, matchGlobSegment, normalizeGlobSegments, patternCouldReference, procLinkPaths, procLinkPatterns, type GlobBudget, type GlobSegment } from "./shell-line-glob.js";
 import { LONGEST_PATH, type PathLookup, type PathReads } from "./path-lookups.js";
+import { shellProgramName } from "./shell-line-wrappers.js";
 import type { SandboxCommandUnresolved } from "./types.js";
 
 export interface ShellFieldInfo {
@@ -114,7 +115,7 @@ export class ShellPathTracker {
   /** The literal words already checked from the directories the line may be in: a loop's repeated words cost one check. */
   private readonly checked = new Set<string>();
   /** The first protected path found, or {@link UNCHECKED} once the guard gave up on a line that has paths to protect. `inWord`: read out of a longer word ({@link namedPlaces}). */
-  hit: { readonly matched: string; readonly inWord?: boolean; /** Read out of a quoted pattern that also matches it. */ readonly byPattern?: boolean; /** It may be read, by a command that only reads. */ readonly readable?: boolean } | undefined;
+  hit: { readonly matched: string; readonly inWord?: boolean; /** Read out of a quoted pattern that also matches it. */ readonly byPattern?: boolean; /** Matched by a pattern with a part that counts as a `*` ({@link FieldGlob}). */ readonly widened?: boolean; /** It may be read, by a command that only reads. */ readonly readable?: boolean } | undefined;
   /**
    * The line's ONE budget of filesystem work: directory entries a glob lists, and every path resolved or checked. Past
    * it nothing more is looked at, and the guard gives up on the line ({@link giveUp}).
@@ -265,7 +266,7 @@ export class ShellPathTracker {
         for (const absolute of await this.resolve(candidate, inGit.has(candidate) || (options.git === true && named.includes(candidate)))) {
           if (!this.spend(1)) return;
           const matched = await protectedPathOf(absolute);
-          if (matched === undefined || (options.reads === true && (await this.policy.mayRead?.(absolute)) === true)) continue;
+          if (matched === undefined || ((options.reads === true || options.mention === "loads") && (await this.policy.mayRead?.(absolute)) === true)) continue;
           if (options.readableOnly === true && (await this.policy.mayRead?.(absolute)) !== true) continue;
           if (named.includes(candidate) && !path.basename(candidate).startsWith(".") && (await this.realPath(absolute)) === undefined) continue; // a pattern finds only what is there
           if ((options.inText === true || candidate === secret) && (this.policy.protectedPaths?.includes(matched) ?? true)) continue;
@@ -299,11 +300,12 @@ export class ShellPathTracker {
     const glob = fieldGlobSegments(field.field.pieces);
     if (glob === undefined) return;
     if (!glob.absolute && this.cwdUnknown) this.report("unresolvable_path_shape", "a relative path after a cd the guard cannot follow");
+    const reading = { ...options, widened: glob.widened === true };
     const cwds = [...this.cwds, ...this.commandCwds];
     for (const base of glob.absolute ? ["/"] : cwds) {
-      if (await this.checkGlob(base, glob.segments, protectedPathOf, options)) return;
+      if (await this.checkGlob(base, glob.segments, protectedPathOf, reading)) return;
       const absolute = glob.absolute ? glob.segments : [...literalSegments(base), ...glob.segments];
-      for (const spelling of this.linked(procLinkPatterns(absolute, cwds))) if (await this.checkGlob("/", spelling, protectedPathOf, options)) return;
+      for (const spelling of this.linked(procLinkPatterns(absolute, cwds))) if (await this.checkGlob("/", spelling, protectedPathOf, reading)) return;
       if (this.hit !== undefined) return;
     }
   }
@@ -312,7 +314,8 @@ export class ShellPathTracker {
    * Check the glob, expanded from `base` and read as a pattern, for a protected path (recorded as the hit). True when
    * nothing more of the word needs checking: it names one, or it is too large to expand.
    */
-  private async checkGlob(base: string, segments: readonly GlobSegment[], protectedPathOf: (absolutePath: string) => Promise<string | undefined>, options: { readonly reads?: boolean; readonly changes?: boolean }): Promise<boolean> {
+  private async checkGlob(base: string, segments: readonly GlobSegment[], protectedPathOf: (absolutePath: string) => Promise<string | undefined>, options: { readonly reads?: boolean; readonly changes?: boolean; readonly widened: boolean }): Promise<boolean> {
+    const widened = options.widened ? { widened: true } : {};
     const matches = await this.expand(base, segments); // a match costs no more than the entry it was read from
     if (matches !== "overflow") for (const match of matches) {
       for (const absolute of await this.physical(match)) {
@@ -321,14 +324,14 @@ export class ShellPathTracker {
         const readable = (await this.policy.mayRead?.(absolute)) === true;
         if (readable && options.reads === true) continue;
         if (readable && options.changes !== true) { this.report("unresolvable_path_shape", MAY_CHANGE, matched); continue; }
-        this.hit = { matched, ...(readable ? { readable } : {}) };
+        this.hit = { matched, ...widened, ...(readable ? { readable } : {}) };
         return true;
       }
       if (this.hit !== undefined) return true;
     }
     const pattern = normalizeGlobSegments(base, segments);
     const target = (this.policy.protectedTargets ?? []).find((entry) => patternCouldReference(pattern, entry.path, !this.globRelaxed));
-    if (target !== undefined) this.hit = { matched: target.matched };
+    if (target !== undefined) this.hit = { matched: target.matched, ...widened };
     return target !== undefined || matches === "overflow";
   }
 
@@ -374,9 +377,9 @@ export class ShellPathTracker {
   async enterCommand(fields: readonly ShellFieldInfo[]): Promise<boolean> {
     this.commandCwds = [];
     if (this.policy.protectedPathOf === undefined || this.hit !== undefined) return false;
-    const at = fields.findIndex((field) => field.literal !== undefined && CHDIR_PROGRAMS.has(path.basename(field.literal)));
+    const at = fields.findIndex((field) => field.literal !== undefined && CHDIR_PROGRAMS.has(programOf(field.literal)));
     if (at < 0) return false;
-    const sudo = fields.some((field) => field.literal !== undefined && path.basename(field.literal) === "sudo");
+    const sudo = fields.some((field) => field.literal !== undefined && programOf(field.literal) === "sudo");
     let bases = [...this.cwds];
     for (let i = at + 1; i < fields.length; i += 1) {
       const word = fields[i]!.literal ?? "";
@@ -560,7 +563,7 @@ function otherBranch(words: readonly (string | undefined)[], opens: string, clos
 export function exclusionOperands(fields: readonly ShellFieldInfo[]): Set<ShellFieldInfo> {
   const out = new Set<ShellFieldInfo>();
   const words = findExpression(fields.map((field) => field.literal));
-  const zip = fields.some((field) => field.literal !== undefined && path.basename(field.literal) === "zip");
+  const zip = fields.some((field) => field.literal !== undefined && programOf(field.literal) === "zip");
   const prunes = words.includes("-prune");
   let tests = 0;
   for (let i = 0; i < fields.length; i += 1) {
@@ -584,7 +587,7 @@ const GIT_REMOTE_COMMANDS = new Set(["clone", "remote", "fetch", "pull", "push",
 
 /** Whether the words are a git command in which `REV:FILE` and `:/FILE` name files. */
 export function readsGitObjects(words: readonly (string | undefined)[]): boolean {
-  let at = words.findIndex((word) => word !== undefined && path.basename(word) === "git");
+  let at = words.findIndex((word) => word !== undefined && programOf(word) === "git");
   if (at < 0) return false;
   do at += /^(?:-[Cc]|--(?:git-dir|work-tree|namespace))$/.test(words[at] ?? "") ? 2 : 1;
   while (words[at]?.startsWith("-") === true);
@@ -725,4 +728,9 @@ async function kernelPath(spelling: string, realPath: PathLookup<string>): Promi
     else current = current.length > LONGEST_PATH ? `${current}${path.sep}${segment}` : path.join(current, segment); // joining rereads it all
   }
   return current;
+}
+
+/** The program a word names. Windows also finds it by the name without `.exe`. */
+function programOf(word: string): string {
+  return process.platform === "win32" ? shellProgramName(word) : path.basename(word);
 }

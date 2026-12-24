@@ -80,8 +80,20 @@ describe("erasure summary without a tenant view", () => {
     expect(summarizeMemoryDeletionReceipt(receipt)).toBe("memory mem_never_seen NOT erased · links cascaded=0 · audit redacted=0 · AUDIT RESIDUAL ⚠ · VERIFY FAILED ✗");
   });
 
-  it("keeps the verified line for an id that is absent from the whole store", async () => {
+  it("says for an absent id only what was looked for, not that its text is erased", async () => {
     const receipt = await verifiablyDeleteMemory(new InMemoryMemoryStore(), "mem_never_seen", { now });
-    expect(summarizeMemoryDeletionReceipt(receipt)).toBe("memory mem_never_seen not found (already absent) — verified erased");
+    expect(summarizeMemoryDeletionReceipt(receipt)).toBe("memory mem_never_seen not found (already absent) — nothing found under this id; a copy of its text in another record may not show here");
+  });
+  it("gives the counts when the erase after a plain delete still finds the text in the operation log", async () => {
+    const store = new InMemoryMemoryStore();
+    const record = await store.put({ scope: "session", sessionId: "s1", content: "The dog eats at seven.", tags: [], importance: 0.5 });
+    await store.delete(record.id);
+    expect(JSON.stringify(await store.listOperations())).toContain("The dog eats at seven.");
+    const receipt = await verifiablyDeleteMemory(store, record.id, { now });
+    expect(receipt).toMatchObject({ found: false, deleted: false, verified: true });
+    expect(receipt.auditEntriesRedacted).toBeGreaterThan(0);
+    expect(JSON.stringify(await store.listOperations())).not.toContain("The dog eats at seven.");
+    expect(summarizeMemoryDeletionReceipt(receipt)).toBe(`memory ${record.id} not found (already absent) — links cascaded=0 · audit redacted=${receipt.auditEntriesRedacted}; a copy of its text in another record may not show here`);
+    expect(summarizeMemoryDeletionReceipt(await verifiablyDeleteMemory(store, record.id, { now }))).toContain("nothing found under this id");
   });
 });

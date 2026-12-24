@@ -2,7 +2,7 @@
 // routed to it, as one more hop, so that agent answers last.
 import { agent, createOmega, createProviderFromModel } from "@omega/core";
 
-const model = "openai:gpt-4o-mini";
+const model = "openai:gpt-6-luna";
 
 export const agents = [
   agent({

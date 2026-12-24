@@ -36,14 +36,18 @@ export interface RunningProcess {
   readonly kind: ProcessKind;
   readonly label: string;
   readonly status: ProcessStatus;
-  /** The newest redacted output line from a shell job, shown in the process panel/tray. */
-  readonly output?: string;
   /** ISO timestamp the work started, when the source knows it. */
   readonly startedAt?: string;
   /** A short one-line detail (e.g. the agent target, the command, the server transport). */
   readonly detail?: string;
   /** Shared operator-attention state for a background lane, when the seam has it. */
   readonly attention?: LaneAttention;
+  /** The newest line a background shell wrote, already masked. */
+  readonly output?: string;
+  /** How a background shell ended, when it did not end well (`exit 1`, `stopped`). */
+  readonly ended?: string;
+  /** The source keeps this row to say how it ended, so a row that is gone says nothing about the outcome. */
+  readonly reportsEnd?: true;
 }
 
 /** A background task as it appears in a snapshot (decoupled from the runtime's `ChatBackgroundTask`). */
@@ -60,19 +64,12 @@ export interface SnapshotBackgroundTask {
 /** A governed `!cmd` / shell job in a snapshot. */
 export interface SnapshotShellJob {
   readonly id: string;
-  /** Short fallback command name, used when the full command line is unavailable. */
   readonly command: string;
-  /** Redacted command line used to distinguish retained jobs in the process panel. */
-  readonly commandLine?: string;
   /** When omitted, treated as still running. */
   readonly state?: string;
-  /** Exit status for an exited job; zero is a successful completion. */
-  readonly exitCode?: number;
   readonly startedAt?: string;
   /** Seam-supplied origin (e.g. "! shell", "shell tool · this turn"); shown as the row's detail. */
-  readonly detail?: string;
-  /** Redacted cumulative output; the aggregator keeps only its latest non-empty line for display. */
-  readonly output?: string;
+  readonly detail?: string; /** The newest line the job wrote, already masked. */ readonly output?: string; /** How it ended, when it did not end well; joined to the detail. */ readonly ended?: string; /** Passed on to {@link RunningProcess.reportsEnd}. */ readonly reportsEnd?: true;
 }
 
 /** A scheduled / recurring job in a snapshot. */
@@ -196,13 +193,6 @@ export function processStatusGlyph(status: ProcessStatus): string {
  * is a failure; starting/ready/restarting/degraded are all live processes (still up or being brought
  * back), so they render running — the DETAIL line, not the glyph, carries the degraded/restarting truth.
  */
-/** Keep the newest useful shell output visible even when the source retains a cumulative buffer. */
-export function latestProcessOutput(output: string): string {
-  const latest = [...output.split(/\r?\n/u)].reverse().find((line) => line.trim().length > 0)?.trim() ?? "";
-  const maxChars = 240;
-  return latest.length > maxChars ? `…${latest.slice(-(maxChars - 1))}` : latest;
-}
-
 export function mcpLifecycleStatus(state: McpLifecycleState): ProcessStatus {
   return state === "dead" ? "failed" : "running";
 }
@@ -260,16 +250,14 @@ export function aggregateProcesses(snapshot: ProcessSnapshot): RunningProcess[] 
   }
 
   for (const job of snapshot.shellJobs ?? []) {
-    const output = job.output !== undefined ? latestProcessOutput(job.output) : "";
-    const state = job.state === "exited" && job.exitCode === 0 ? "done" : job.state;
     out.push({
       id: job.id,
       kind: "shell",
-      label: job.commandLine ?? job.command,
-      status: normalizeStatus(state),
+      label: job.command,
+      status: normalizeStatus(job.state),
       ...(job.startedAt !== undefined ? { startedAt: job.startedAt } : {}),
-      ...(job.detail !== undefined ? { detail: job.detail } : {}),
-      ...(output.length > 0 ? { output } : {})
+      ...(job.detail !== undefined || job.ended !== undefined ? { detail: [job.detail, job.ended].filter((part) => part !== undefined).join(" · ") } : {}),
+      ...(job.output !== undefined ? { output: job.output } : {}), ...(job.ended !== undefined ? { ended: job.ended } : {}), ...(job.reportsEnd === true ? { reportsEnd: true as const } : {})
     });
   }
 

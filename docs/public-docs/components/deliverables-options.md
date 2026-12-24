@@ -32,7 +32,7 @@ function base(): DeliverableStoreOptions {
   return {
     artifactFs: createArtifactFs({ root: mkdtempSync(join(tmpdir(), "deliverable-options-")) }),
     registry: createDeliverableRegistry(),
-    gemini: createProviderFromModel("openai:gpt-4o-mini"),
+    gemini: createProviderFromModel("openai:gpt-6-luna"),
     now: () => "2026-09-27T00:00:00.000Z"
   };
 }
@@ -108,7 +108,7 @@ The passthrough engine is the usual fallback while you add real engines one kind
 
 ### gemini, image, video and audio
 
-`gemini` is the text model every engine drives. It is a plain `ModelProvider`, so `createProviderFromModel("openai:gpt-4o-mini")`, a local model through `chatCompletionsModel`, or `buildDeliverableGemini` (Vertex AI) all work. Its `id` is recorded as `meta.model`.
+`gemini` is the text model every engine drives. It is a plain `ModelProvider`, so `createProviderFromModel("openai:gpt-6-luna")`, a local model through `chatCompletionsModel`, or `buildDeliverableGemini` (Vertex AI) all work. Its `id` is recorded as `meta.model`.
 
 `image`, `video` and `audio` are optional media ports. When one is absent, the engine that reads it still returns a spec, with the prompt and the plan and a `mediaUnavailable` flag, instead of failing. [Media generation](../integrations/models/media-generation.md) shows each port, with a stub and with Vertex AI.
 

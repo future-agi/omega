@@ -5,7 +5,7 @@ import { createGovernedBrowserAgent } from "@omega/browser-tools-provider";
 
 export async function main(cdpEndpoint: string, site = "http://127.0.0.1:8080/") {
   const browserAgent = createGovernedBrowserAgent({
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     allowedDomains: [new URL(site).hostname],
     browser: {
       cdpEndpoint, // (1)

@@ -3,7 +3,7 @@ import { runAgent } from "@omega/core";
 export async function main(signal: AbortSignal = AbortSignal.timeout(60_000)) {
   try {
     const result = await runAgent(
-      { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-4o-mini" },
+      { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-6-luna" },
       "What is the capital of Portugal?",
       { run: { signal } } // (1)
     );

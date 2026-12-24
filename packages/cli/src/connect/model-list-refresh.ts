@@ -57,6 +57,7 @@ import {
   type ConnectVendor,
 } from "./store.js";
 import { VENDOR_PROFILES, anthropicBaseUrlFromEnv, vendorEnvApiKey } from "./vendor-metadata.js";
+import { onlySharedKeySet } from "../startup-fast-path.js";
 
 /** A refresh at full-screen chat launch runs at most this often (6 hours). */
 export const MODEL_LIST_REFRESH_TTL_MS = 6 * 60 * 60 * 1000;
@@ -476,8 +477,14 @@ async function planProviderListing(
       ? { kind: "skip", reason: "a Claude sign-in token is never used; add an Anthropic API key" }
       : { kind: "list", key };
   }
-  const key = vendorEnvApiKey(vendor, env)?.value ?? (await fileKey()) ?? storedKey;
-  return key !== undefined ? { kind: "list", key } : { kind: "absent" };
+  const fromEnv = vendorEnvApiKey(vendor, env);
+  const key = (fromEnv?.shared === true ? undefined : fromEnv?.value) ?? (await fileKey()) ?? storedKey;
+  if (key !== undefined) return { kind: "list", key };
+  // GOOGLE_API_KEY may be for another service: sent only when asked, and when nothing else is connected.
+  if (fromEnv === undefined || trigger !== "manual") return { kind: "absent" };
+  if (onlySharedKeySet(env)) return { kind: "list", key: fromEnv.value };
+  const own = VENDOR_PROFILES[vendor].apiKeyEnv;
+  return { kind: "skip", reason: `${fromEnv.envVar} may be for another service; set ${own} to include it` };
 }
 
 /** Ask one provider's endpoint for its model ids. Never throws. */

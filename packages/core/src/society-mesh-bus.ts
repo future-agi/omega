@@ -288,7 +288,8 @@ export function meshBusLogToJson(bus: SocietyMeshBus): JsonObject {
       read: m.readBy !== undefined,
       ...(m.readBy !== undefined ? { readBy: m.readBy.subtaskId } : {}),
       ...(m.blockedReason !== undefined ? { blockedReason: m.blockedReason } : {}),
-      content: m.content.slice(0, 200),
+      content: textStart(m.content, 200),
     })),
   } as JsonObject;
 }
+import { textStart } from "./society-text-cut.js";

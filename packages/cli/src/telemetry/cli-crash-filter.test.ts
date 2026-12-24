@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { mintServeToken, startAgentServer } from "@omega/agent-server";
 import { type AgentSpec, ToolRegistry, assertAgentContractPolicy, assertAgentContractReady, assertAgentSpec, assertAgentWorkflow, createAgentContract } from "@omega/core";
 import { describe, expect, it, vi } from "vitest";
+import { registeredCommands } from "../cli-registered-commands.js";
 import { OmegaCliUsageError } from "../cli-strict-flags.js";
 import { codeWorkerMissingKeyEnvMessage } from "../code-worker-refusal-names.js";
 import { claimRemoteRun } from "../omega-server-client.js";
@@ -295,5 +296,9 @@ describe("sanitizeCliSubcommand", () => {
       expect(sanitizeCliSubcommand(cmd)).toBe(cmd);
     }
     expect(sanitizeCliSubcommand("totally-nonexistent-cmd")).toBe("unknown");
+  });
+
+  it("knows every command main() answers, so that only a mistyped one counts as unknown", () => {
+    expect(registeredCommands().filter((command) => sanitizeCliSubcommand(command) !== command)).toEqual([]);
   });
 });

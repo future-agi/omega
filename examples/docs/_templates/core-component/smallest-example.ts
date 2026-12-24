@@ -15,7 +15,7 @@ export async function main() {
   const math = {
     name: "Math",
     instructions: "Use the add tool.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [add]
   };
   const result = await runAgent(math, "What is 27 + 15?");

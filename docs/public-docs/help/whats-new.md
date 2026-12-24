@@ -147,8 +147,8 @@ Source:
 - `sdks/python/omega_bridge/store_migrate.py:36-45`
 - `sdks/python/omega_bridge/store_migrate.py:108-119`
 - `sdks/python/omega_bridge/store_migrate.py:150-151`
-- `sdks/python/omega_bridge/bootstrap.py:121-123`
-- `sdks/python/omega_bridge/bootstrap.py:267-270`
+- `sdks/python/omega_bridge/bootstrap.py:122-124`
+- `sdks/python/omega_bridge/bootstrap.py:268-271`
 
 </details>
 
@@ -163,7 +163,7 @@ The Anthropic provider sends `strict: true` on each function tool whose schema t
 Source:
 
 - `packages/core/src/models.ts:5286-5295`
-- `packages/core/src/models.ts:10423-10428`
+- `packages/core/src/models.ts:10424-10429`
 - `packages/core/src/structured-output-native.ts:137-158`
 
 </details>
@@ -221,8 +221,8 @@ Source:
 
 - `packages/memory/src/stores/memory-read-log.ts:1-11`
 - `packages/memory/src/stores/memory-read-log.ts:80-93`
-- `packages/memory/src/stores/memory.ts:2391-2392`
-- `packages/memory/src/stores/memory.ts:2464-2474`
+- `packages/memory/src/stores/memory.ts:2394-2395`
+- `packages/memory/src/stores/memory.ts:2467-2477`
 
 </details>
 
@@ -269,8 +269,8 @@ Source:
 Source:
 
 - `packages/cli/src/society-run-command.ts:1-24`
-- `packages/cli/src/society-run-command.ts:47-56`
-- `packages/cli/src/society-run-command.ts:243-386`
+- `packages/cli/src/society-run-command.ts:55-64`
+- `packages/cli/src/society-run-command.ts:251-399`
 
 </details>
 
@@ -284,7 +284,7 @@ Source:
 
 - `packages/cli/src/serve-token-command.ts:13-45`
 - `packages/cli/src/serve-token-command.ts:110-139`
-- `packages/cli/src/cli-main.ts:1507`
+- `packages/cli/src/cli-main.ts:1521`
 
 </details>
 
@@ -339,7 +339,7 @@ In local and Docker sandboxes, `commandAllowlist` is checked against every progr
 
 Source:
 
-- `packages/core/src/sandbox.ts:7098-7172`
+- `packages/core/src/sandbox.ts:7094-7168`
 
 </details>
 
@@ -370,8 +370,8 @@ Source:
 
 Source:
 
-- `packages/core/src/mcp.ts:3668-3672`
-- `packages/core/src/mcp.ts:4432-4448`
+- `packages/core/src/mcp.ts:3669-3673`
+- `packages/core/src/mcp.ts:4433-4449`
 - `packages/core/src/mcp-config.ts:139-143`
 - `packages/core/src/mcp-config.ts:188-197`
 - `packages/core/src/mcp-registry.ts:254-267`

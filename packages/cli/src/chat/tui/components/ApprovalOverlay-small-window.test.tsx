@@ -1,5 +1,5 @@
 import { render } from "ink-testing-library";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultTuiTheme } from "../theme.js";
 import type { TuiApprovalDecision, TuiApprovalRequest } from "../types.js";
 import { ApprovalOverlay } from "./ApprovalOverlay.js";
@@ -141,9 +141,12 @@ describe("an approval card in a small window", () => {
     }
   }
 
-  it("names the tool, its arguments and every choice at 40x10", async () => {
-    const { view } = open(toolCall, 40, 10);
-    await pause(680);
+  it.each([
+    ["the tool", toolCall],
+    ["the tool the team wrote", { ...toolCall, kind: "team-tool" }],
+  ])("names %s, its arguments and every choice at 40x10", async (_what, request) => {
+    const { view } = open(request, 40, 10);
+    await vi.waitFor(() => expect(flat(view.lastFrame())).toContain("1 once"), { timeout: 10_000 });
     const frame = flat(view.lastFrame());
     for (const text of [
       "every call is asked",

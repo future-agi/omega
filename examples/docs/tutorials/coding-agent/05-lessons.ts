@@ -46,7 +46,7 @@ export async function fixWithLessons(home: string, project: string, model: strin
   }
 }
 
-export async function main(model = "openai:gpt-4o-mini", home = tempDir("omega-coder-")) {
+export async function main(model = "openai:gpt-6-luna", home = tempDir("omega-coder-")) {
   const runs = [];
   for (const name of ["first", "second"]) {
     const project = await createProject(join(home, `${name}-project`)); // (5)

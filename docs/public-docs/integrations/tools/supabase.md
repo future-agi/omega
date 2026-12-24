@@ -73,7 +73,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Data",
       instructions: "Read the open tickets before you write anything. Add only the ticket the user asks for.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: supabase
     },
     "List the open tickets, then add a ticket titled: renewal quote for Ada.",

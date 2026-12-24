@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { main, registerWithParameters } from "./input-schema.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 const call = (id: string, percent: number) => replyExchange(MODEL, {
   id,
   toolCalls: [{ id: `call_${id}`, name: "set_discount", arguments: { percent } }]

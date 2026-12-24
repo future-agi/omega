@@ -6,7 +6,7 @@
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { main as example } from "./turn-budget.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 const call = (id: string, topic: string) =>
   replyExchange(MODEL, { id, toolCalls: [{ id: `call_${id}`, name: "look_up", arguments: { topic } }] });
 export const RECORDED = [call("01", "Lisbon"), call("02", "Oporto"), call("03", "Faro"), replyExchange(MODEL, { id: "04", text: "All three are cities in Portugal." })];

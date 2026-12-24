@@ -31,7 +31,7 @@ test("an aborted signal rejects before the first model call", async () => {
   try {
     const signal = AbortSignal.abort();
     await assert.rejects(
-      runAgent({ name: "Helper", instructions: "Hi.", model: "openai:gpt-4o-mini" }, "Hello", { run: { signal } }),
+      runAgent({ name: "Helper", instructions: "Hi.", model: "openai:gpt-6-luna" }, "Hello", { run: { signal } }),
       { name: "AbortError" }
     );
     assert.equal(replay.requests.length, 0);

@@ -59,13 +59,13 @@ export async function main(executor: SkillExecutor = uppercase) {
   console.log(`stored skills: ${names.join(", ") || "none"}`);
 
   const target = { method: "lora" as const, targetModules: ["q_proj", "v_proj"], rank: 8 };
-  const spec = defineSkillAdapterSpec("format_an_order_id", "gpt-4o-mini", target, "ids", "c1");
+  const spec = defineSkillAdapterSpec("format_an_order_id", "gpt-6-luna", target, "ids", "c1");
   const adapter = await buildSkillAdapter({ // (5)
     spec,
     dataset: trajectory.examples,
     promoteIf: () => admission.admitted
   });
-  const composed = composeSkillAdapters("gpt-4o-mini", adapter.adapter ? [adapter.adapter] : []);
+  const composed = composeSkillAdapters("gpt-6-luna", adapter.adapter ? [adapter.adapter] : []);
   console.log(`adapter ${adapter.adapter?.spec.status}, rollback ${adapter.adapter?.rollbackRef}`);
   const active = composed.activeAdapters.map((a) => a.skillName);
   console.log(`composed: ${active.join(", ") || "base only"}`);

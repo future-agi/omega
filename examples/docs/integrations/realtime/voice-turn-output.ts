@@ -8,7 +8,7 @@ import { main as voiceTurn } from "./voice-turn.ts";
 export const QUESTION = "what time does the mission branch close today";
 export const RECORDED = [
   replyExchange(
-    "openai:gpt-4o-mini",
+    "openai:gpt-6-luna",
     { id: "01", text: "The Mission branch closes at 6 pm today." },
     { userIncludes: [QUESTION] }
   )

@@ -42,7 +42,7 @@ Send traces to an OpenTelemetry collector over OTLP/HTTP with a JSON body by def
 
 <details><summary>Source</summary>
 
-Trace delivery: the traces URL (`packages/core/src/otel-egress.ts:484-488`), request headers (`packages/core/src/otel-egress.ts:926-935`), and the default retry and per-attempt timeout (`packages/core/src/otel-egress-delivery.ts:66-67`, `packages/core/src/otel-egress-delivery.ts:96-127`, `packages/core/src/otel-egress.ts:1111`). The metrics emitter resolves its own URL and posts JSON (`packages/core/src/otel-genai-metrics.ts:40-48`, `packages/core/src/otel-genai-metrics.ts:255-260`). Per-trace sampling (`packages/core/src/otel-egress.ts:401-410`, `packages/core/src/otel-egress.ts:618-646`). `omega run` and `omega a2a` tee the configured exporter beside their own sink (`packages/cli/src/cli-main.ts:1569-1573`, `packages/cli/src/a2a-command.ts:476-488`); automatic runtime tracing uses the default sink when no `trace` is supplied (`packages/core/src/runtime.ts:2380-2385`, `packages/core/src/default-trace-sink.ts:271-279`).
+Trace delivery: the traces URL (`packages/core/src/otel-egress.ts:484-488`), request headers (`packages/core/src/otel-egress.ts:926-935`), and the default retry and per-attempt timeout (`packages/core/src/otel-egress-delivery.ts:66-67`, `packages/core/src/otel-egress-delivery.ts:96-127`, `packages/core/src/otel-egress.ts:1111`). The metrics emitter resolves its own URL and posts JSON (`packages/core/src/otel-genai-metrics.ts:40-48`, `packages/core/src/otel-genai-metrics.ts:255-260`). Per-trace sampling (`packages/core/src/otel-egress.ts:401-410`, `packages/core/src/otel-egress.ts:618-646`). `omega run` and `omega a2a` tee the configured exporter beside their own sink (`packages/cli/src/cli-main.ts:1588-1592`, `packages/cli/src/a2a-command.ts:476-488`); automatic runtime tracing uses the default sink when no `trace` is supplied (`packages/core/src/runtime.ts:2380-2385`, `packages/core/src/default-trace-sink.ts:271-279`).
 
 </details>
 
@@ -119,7 +119,7 @@ export async function main(env: Record<string, string | undefined> = process.env
       id: "order-desk",
       name: "Order desk",
       instructions: "Call lookup_order, then answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [lookupOrder]
     },
     "Where is order A-1042?",
@@ -196,7 +196,7 @@ Port 62318 is the OTLP receiver, 62686 the UI and query API. Run the test; `OMEG
 OMEGA_TEST_JAEGER_REQUIRED=1 node --import tsx --import ./examples/docs/_shared/preload.ts --test examples/docs/integrations/ix2/otlp/live/jaeger.docker.test.ts
 ```
 
-What the test read back on 2026-11-25, ids left out (the live check is opt-in and compares a new run with this capture):
+What the test read back on 2026-11-25, ids left out (the live check is opt-in and compares a new run with this capture, which the example made on `gpt-4o-mini`):
 
 <!-- output-of: cat examples/docs/integrations/ix2/otlp/live/captured/jaeger.txt -->
 ```text

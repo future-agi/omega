@@ -11,7 +11,7 @@ export async function main() {
     {
       name: "Researcher",
       instructions: "Look the topic up on Wikipedia and arXiv, then answer in two sentences.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools // (2) read-only and low risk: they run with no approval handler
     },
     "Who introduced the transformer architecture, and in which paper?"

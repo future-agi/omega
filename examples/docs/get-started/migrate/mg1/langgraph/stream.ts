@@ -5,7 +5,7 @@ import { jokeGraph } from "./joke-graph.ts";
 
 export async function main() {
   const updates: string[] = [];
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
   const run = await app.runWorkflow(jokeGraph, { subject: "ice cream", style: "pun" }, {
     onEvent: (event) => { // (1)
       if (event.kind === "workflow.step.finished" && event.step !== undefined) {

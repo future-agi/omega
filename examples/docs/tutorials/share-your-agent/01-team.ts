@@ -122,7 +122,7 @@ export function summary({ tree, rejected }: Awaited<ReturnType<typeof translate>
 }
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const run = await translate(provider);
   for (const line of summary(run)) console.log(line);

@@ -44,7 +44,7 @@ test("prose-identifiers: names the code does not have warn in development and fa
     ...CODEBASE,
     [PAGE]: add([
       "Resolves: `runAgent`, `runAgent()`, `RunAgentOptions.maxTurns`, `stepFinished`, `omega run --json`, `omega r`,",
-      "`OMEGA_MODEL`, `$OMEGA_MODEL`, `OMEGA_MODEL=openai:gpt-4o-mini`, `OMEGA_MOD*`, `@omega/core`, `@omega/core/sdk`, `@omega/core/*`.",
+      "`OMEGA_MODEL`, `$OMEGA_MODEL`, `OMEGA_MODEL=openai:gpt-6-luna`, `OMEGA_MOD*`, `@omega/core`, `@omega/core/sdk`, `@omega/core/*`.",
       "Not checked: `app.session()`, `file_write`, `MAX_TURNS`, `package.json`, `node:fs`.",
       "Stale: `runAgentLoop`, `RunAgentOptions.maxTurn`, `--no-such-flag`, `OMEGA_NOT_READ`, `omega deploy --json`, `@omega/nosuch`, `@omega/core/missing`."
     ])

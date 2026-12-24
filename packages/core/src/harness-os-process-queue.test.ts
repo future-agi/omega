@@ -252,6 +252,21 @@ describe("work queue leasing", () => {
     expect(b2.item.id).toBe(b1.item.id);
   });
 
+  it("lease expiry retries infrastructure work three times, then dead-letters it", () => {
+    const queue = makeQueue({ leaseVisibilityMs: 100 });
+    queue.enqueue({ idempotencyKey: "lost-worker", kind: "society-work", payload: {} });
+    for (let attempt = 1; attempt <= 4; attempt += 1) {
+      const lease = queue.lease(`worker-${attempt}`, { now: T0 + attempt * 200 })!;
+      const expired = queue.expireLeases({ now: T0 + attempt * 200 + 101 });
+      expect(expired[0]?.attempts).toBe(attempt);
+      if (attempt < 4) expect(expired[0]?.state).toBe("queued");
+      else expect(expired[0]?.state).toBe("dead");
+      expect(lease.item.id).toBe(expired[0]?.id);
+    }
+    expect(queue.listDead()).toHaveLength(1);
+    expect(queue.listDead()[0]?.attempts).toBe(4);
+  });
+
   it("non-retryable fail lands in `failed` (not dead) and mutates nothing else", () => {
     const queue = makeQueue();
     queue.enqueue({ idempotencyKey: "k", kind: "job", payload: {} }, { now: T0 });
@@ -581,3 +596,13 @@ function capture(fn: () => unknown): unknown {
 // Type-only sanity: list results are readonly views of plain JSON items.
 const _typeCheck = (items: readonly WorkQueueItem[]): number => items.length;
 void _typeCheck;
+
+it("grants the lease id that mintLeaseId returned, and marks it with the epoch only when one is named", () => {
+  const grant = (options: WorkQueueOptions): string | undefined => {
+    const queue = createWorkQueue({ ...mints(), ...options });
+    queue.enqueue({ idempotencyKey: "a", kind: "k", payload: {} });
+    return queue.lease("w")?.leaseId;
+  };
+  expect(grant({})).toBe("lease-1");
+  expect(grant({ shardEpoch: "owner-2" })).toBe("omega-lease:owner-2:lease-1");
+});

@@ -11,7 +11,7 @@
  * directory's files as they are; a member's commits are named, never carried over, and a branch it makes in the
  * repository the worktrees share is named too. A skip-named entry (`.git`, `node_modules`) a member makes in its copy
  * is named as not merged; tool caches are never copied, compared or merged; a file that holds its copy's own path is
- * not merged. Copies and worktrees are removed however the wave ends.
+ * not merged. Copies and worktrees are removed however the wave ends, except one that holds work found nowhere else.
  *
  * Each merge record says what its member's copy cost: the bytes of the files copied into it, and the time, read from
  * the run's clock, to make it and to merge it back. A run that makes no copy has no merge record, so none of these.
@@ -105,6 +105,7 @@ interface MergeView {
   readonly subtaskId: string;
   readonly failed?: readonly { readonly path: string; readonly reason: string; readonly neverMerged?: true }[];
   readonly notMerged?: string;
+  readonly keptCopy?: string;
   readonly commits?: readonly string[];
   readonly refs?: readonly { readonly ref: string; readonly change: string; readonly from?: string; readonly to?: string; readonly attribution: string }[];
   readonly copyBytes?: number;
@@ -1358,4 +1359,34 @@ describe("what the completion check is given about the work directory's conflict
     expect(reportOf(result)?.conflicts).toEqual([]);
     expect(checked).toEqual(["absent"]);
   }, 60_000);
+});
+
+describe("a run never removes a copy whose work was not merged", () => {
+  it("keeps the copy of a member that did not stop when its time ran out, and the answer names it", async () => {
+    const task = tempDirectory("soc-wd-task-");
+    const copies = tempDirectory("soc-wd-copies-");
+    writeFileSync(join(task, "seed.txt"), "seed");
+    const late = deferred();
+    const result = await runSociety("Write a notes file and a code file", CANDIDATES, { societyId: "wd-kept-copy" }, options(TWO_PARTS, {
+      maxConcurrentSubtasks: 2,
+      workDirectory: task,
+      memberWorkDirectories: { parentDirectory: copies },
+      termination: { maxRounds: 10, maxMessages: 200, maxWallClockMs: 60_000, maxStallRounds: 3, perSubtaskMs: 2_000 },
+      workerExecutor: async (input: { readonly subtaskId: string; readonly context: unknown }) => {
+        writeFileSync(join(workDirectoryOf(input.context)!, `${input.subtaskId}.txt`), "written");
+        if (input.subtaskId === "subtask-1") await late.promise;
+        return `wrote ${input.subtaskId}.txt`;
+      },
+    }));
+    late.resolve();
+
+    const kept = mergeOf(result, "subtask-1")?.keptCopy;
+    expect(kept).toBeDefined();
+    expect(readdirSync(copies)).toEqual([basename(kept!)]);
+    expect(readFileSync(join(kept!, "subtask-1.txt"), "utf8")).toBe("written");
+    expect(finalAnswerOf(result)).toContain(`worked in is kept at ${kept!}`);
+    expect(existsSync(join(task, "subtask-1.txt"))).toBe(false);
+    expect(readFileSync(join(task, "subtask-2.txt"), "utf8")).toBe("written");
+    expect(result.status).not.toBe("completed");
+  }, 90_000);
 });

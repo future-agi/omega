@@ -8,7 +8,7 @@ const ask = (provider: ModelProvider) =>
   );
 
 export async function main(vaultKey: string, fetchThroughProxy: typeof fetch) {
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   return [
     await ask(createProviderFromModel(model)), // (1)
     await ask(createProviderFromModel(model, { apiKey: vaultKey })), // (2)

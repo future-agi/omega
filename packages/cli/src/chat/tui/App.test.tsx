@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FORM_QUIET_MS } from "./form-command.js";
-import { readTuiExitEpilogue } from "./exit-epilogue.js";
+import { createTuiExitLines } from "./exit-epilogue.js";
 import { ChatApp, IDLE_CTRL_C_EXIT_WINDOW_MS } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createMockTuiController } from "./mock-controller.js";
@@ -1962,6 +1962,21 @@ describe("ChatApp — process panel per-row cancel (Phase V.4)", () => {
     expect(lastFrame() ?? "").not.toContain("/Users/alice/.omega/connect.json");
   });
 
+  it("the newest output line of a background shell shows without its secrets and terminal codes", async () => {
+    const secret = "sk-ant-process-secret-424242";
+    const base = createMockTuiController({ schedule: (fn) => { fn(); } });
+    const controller = {
+      ...base,
+      listProcesses: () => [{ id: "job_1", kind: "shell" as const, label: "npm run dev", status: "running" as const, output: `\u001b[2Jready \u001b]0;renamed\u0007${secret} on 3000` }]
+    } as typeof base;
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/processes");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("↳ ready"));
+    expect(lastFrame() ?? "").not.toContain(secret);
+    expect(lastFrame() ?? "").not.toMatch(/\u001b\[2J|\u001b\]0;|renamed/u);
+  });
+
   it("'k' on a selected scheduled row cancels that scheduled task (not the active turn)", async () => {
     const cancelled: string[] = [];
     let interrupted = 0;
@@ -2007,7 +2022,10 @@ describe("ChatApp — process panel per-row cancel (Phase V.4)", () => {
     } as typeof base;
     const { lastFrame } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
-    const text = readTuiExitEpilogue(controller);
+    let text = "";
+    const lines = createTuiExitLines(controller, (said) => { text = said; }, () => false);
+    lines.hold();
+    lines.print();
     expect(text).toContain("background lane still running: bg-1");
     expect(text).toContain("build the report");
     expect(text).toContain("it cannot be resumed. Start it again in the next session, for example with /background.");

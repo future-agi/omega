@@ -72,7 +72,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Marketing",
       instructions: "Look the member up before you change anything. Tag only the member the user names.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: mailchimp
     },
     "Find ada@example.com in audience a1b2c3d4e5 and tag her 'vip'.",

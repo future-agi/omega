@@ -5,7 +5,7 @@ import { createDeviceRegistry, type DeviceChangeEvent, type DeviceFilter } from 
 export async function main() {
   let tick = 0;
   const devices = createDeviceRegistry({
-    seed: [{ id: "openai:gpt-4o-mini", class: "model", name: "OpenAI" }], // (1)
+    seed: [{ id: "openai:gpt-6-luna", class: "model", name: "OpenAI" }], // (1)
     nowIso: () => `2026-09-01T09:00:0${tick++}.000Z` // (2)
   });
   const events: string[] = [];
@@ -32,7 +32,7 @@ export async function main() {
     healthy: ids({ health: "up" }),
     streaming: ids({ attributes: { streaming: true } }),
     streamingAsText: ids({ attributes: { streaming: "true" } }), // (6)
-    mountedAt: devices.get("openai:gpt-4o-mini")?.mountedAt,
+    mountedAt: devices.get("openai:gpt-6-luna")?.mountedAt,
     duplicate,
     events
   };

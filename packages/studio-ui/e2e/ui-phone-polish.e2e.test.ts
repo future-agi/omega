@@ -127,7 +127,7 @@ describe.each(e2eEngines())("Studio phone polish in %s (built omega dev; scripte
     await ask(page, QUESTIONS[1]!, 1);
     // Open the conversations list the way a person does.
     await page.locator('[data-testid="turn-menu"]').last().click();
-    await page.getByRole("menuitem", { name: /Show conversations/ }).click();
+    await page.getByRole("menuitem", { name: /Show chats/ }).click();
     await page.waitForSelector('[data-testid="thread-row"]');
     const labels = await page.locator('[data-testid="thread-row"] [data-testid="thread-open"]').evaluateAll((items) => items.map((item) => (item as HTMLElement).innerText.replace(/\s+/g, " ").trim()));
     expect(labels.length).toBeGreaterThanOrEqual(2);

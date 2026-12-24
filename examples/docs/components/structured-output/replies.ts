@@ -2,7 +2,7 @@
 // words are recorded; the provider, the contract, the parsing and the validation run for real.
 import { type RecordedRequest, type ReplayExchange, replyExchange, type ToolCallReply } from "@omega/core/testing";
 
-export const MODEL = "openai:gpt-4o-mini";
+export const MODEL = "openai:gpt-6-luna";
 
 /** A reply with this exact text. */
 export function reply(text: string, id = "01"): ReplayExchange {

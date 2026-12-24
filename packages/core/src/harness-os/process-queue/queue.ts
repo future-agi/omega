@@ -31,9 +31,9 @@ import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, sta
 
 import type { JsonObject } from "../../types.js";
 import { withJsonlLogLock } from "../runtime/jsonl-log-lock.js";
-import { appendJsonlSync, parseJsonl } from "../runtime/persistence.js";
+import { appendJsonlSync, parseJsonl, writeBytesAtomicSync } from "../runtime/persistence.js";
 import { WorkQueueError, WorkQueueLeaseExpiredError, WorkQueueStaleLeaseError, WorkQueueUnknownLeaseError } from "./errors.js";
-import { OMEGA_WORK_QUEUE_EVENT_PROTOCOL, isWorkQueueEvent, type WorkQueueEvent, type WorkQueueEventType } from "./events.js";
+import { OMEGA_WORK_QUEUE_EVENT_PROTOCOL, isWorkQueueEvent, type WorkQueueCheckpointEvent, type WorkQueueEvent, type WorkQueueEventType, type WorkQueueLogEvent } from "./events.js";
 import { createTenantLeaseWindow } from "./lease-window.js";
 import { DEFAULT_AGE_UP_MS, pickNextWorkItem, tenantKeyOf, type TenantFairnessRecord } from "./scheduler.js";
 import type {
@@ -44,7 +44,8 @@ import type {
   FailWorkOptions,
   LeasedWork,
   ListWorkFilter,
-  WorkQueue,
+  ShardWorkQueue,
+  WorkQueueCheckpointOptions,
   WorkQueueItem,
   WorkQueueLeaseOptions,
   WorkQueueItemPriority,
@@ -68,7 +69,7 @@ const MAX_APPEND_RETRIES = 50;
 
 const LIVE_STATES: ReadonlySet<string> = new Set(["queued", "leased", "done"]);
 /** Refusals decided from the queue's state; on a shared log they may come from a stale copy of it. */
-const STATE_REFUSALS: ReadonlySet<string> = new Set(["unknown_lease", "stale_lease", "lease_expired"]);
+const STATE_REFUSALS: ReadonlySet<string> = new Set(["unknown_lease", "stale_lease", "lease_expired", "not_live"]);
 
 /**
  * Create a work queue. With `filePath` or `eventStore` it is DURABLE: prior events are replayed on
@@ -76,7 +77,7 @@ const STATE_REFUSALS: ReadonlySet<string> = new Set(["unknown_lease", "stale_lea
  * fail-closed) and every mutation appends synchronously. Without persistence it is a pure in-memory
  * fixture (Article XI: not for production state).
  */
-export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
+export function createWorkQueue(options: WorkQueueOptions = {}): ShardWorkQueue {
   const filePath = options.filePath;
   const eventStore = options.eventStore;
   if (filePath !== undefined && eventStore !== undefined) {
@@ -85,6 +86,11 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
   const clock = options.now ?? Date.now;
   const leaseVisibilityMs = positiveMs(options.leaseVisibilityMs ?? DEFAULT_LEASE_VISIBILITY_MS, "leaseVisibilityMs", false);
   const ageUpMs = positiveMs(options.ageUpMs ?? DEFAULT_AGE_UP_MS, "ageUpMs", true);
+  const streamId = nonEmptyText(options.streamId ?? "default", "streamId");
+  const takeoverEpoch = options.shardEpoch !== undefined;
+  const leaseHistorySize = positiveInteger(options.leaseHistorySize ?? 10_000, "leaseHistorySize");
+  const groupCommitSize = positiveInteger(options.groupCommitSize ?? 100, "groupCommitSize");
+  const defaultSettledRetentionMs = nonNegativeMs(options.settledEventRetentionMs ?? 0, "settledEventRetentionMs");
   const defaultThrottleRetryMs = positiveMs(options.defaultThrottleRetryMs ?? DEFAULT_THROTTLE_RETRY_MS, "defaultThrottleRetryMs", false);
   const tenantWeights = options.tenantWeights;
   const configuredWindowMs = positiveMs(options.fairnessWindowMs ?? DEFAULT_FAIRNESS_WINDOW_MS, "fairnessWindowMs", true);
@@ -108,10 +114,36 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
     failed: new Set(),
     dead: new Set()
   };
+  /** Item ids per state and tenant, so one tenant's list, lease and sweep never read another tenant's items. */
+  const idsByTenant = new Map<string, Set<string>>();
+  /**
+   * Per tenant, no lease expires before this instant: a sweep before it has nothing to do. Only a sweep raises it, so
+   * a heartbeat that extends a lease leaves it early (one wasted scan), never late.
+   */
+  const earliestExpiry = new Map<string | undefined, number>();
   /** Tenant-scoped dedup scope -> the single live item holding it (see `dedupScopeKey`). */
   const liveByKey = new Map<string, string>();
-  /** Every lease id ever granted (distinguishes `stale_lease` from `unknown_lease`). */
+  /** A bounded recent lease window; lease epochs keep old tokens distinguishable without an unbounded Set. */
   const issuedLeases = new Set<string>();
+  const issuedLeaseOrder: string[] = [];
+  /** Only a queue that names its epoch marks its lease ids with it; any other lease id is what `mintLeaseId` returned. */
+  const leasePrefix = options.shardEpoch === undefined ? "" : `omega-lease:${nonEmptyText(options.shardEpoch, "shardEpoch")}:`;
+
+  function rememberIssuedLease(leaseId: string): void {
+    if (issuedLeases.has(leaseId)) return;
+    issuedLeases.add(leaseId);
+    issuedLeaseOrder.push(leaseId);
+    while (issuedLeaseOrder.length > leaseHistorySize) {
+      const expired = issuedLeaseOrder.shift();
+      if (expired !== undefined) issuedLeases.delete(expired);
+    }
+  }
+
+  function wasIssuedLease(leaseId: string): boolean {
+    // The bounded history is intentional: once a token falls out of the window it is
+    // indistinguishable from an unknown token after compaction or a long-running swarm.
+    return issuedLeases.has(leaseId);
+  }
   /** Currently-held lease -> item id. */
   const currentLease = new Map<string, string>();
   /** Tenant fairness ledger consumed by the pure scheduler; rebuilt identically by replay. */
@@ -135,33 +167,76 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
   let lastFileOffset = 0;
   let lastFileIno: bigint | undefined;
 
-  /** The ONE reducer: both live mutation (after append) and boot replay go through here. */
-  function applyEvent(event: WorkQueueEvent): void {
-    const previous = items.get(event.item.id);
+  /** Clear state superseded by a compact checkpoint. */
+  function resetState(): void {
+    items.clear();
+    for (const ids of Object.values(itemsByState)) ids.clear();
+    idsByTenant.clear();
+    earliestExpiry.clear();
+    liveByKey.clear();
+    currentLease.clear();
+    fairness.clear();
+    leaseWindow?.clear?.();
+    issuedLeases.clear();
+    issuedLeaseOrder.length = 0;
+    itemOrder.clear();
+    nextItemOrder = 0;
+    queuedOrderDirty = false;
+  }
+
+  function applyItem(item: WorkQueueItem): void {
+    const previous = items.get(item.id);
     if (previous === undefined) {
-      itemOrder.set(event.item.id, nextItemOrder++);
-    } else if (previous.state !== event.item.state) {
-      itemsByState[previous.state].delete(event.item.id);
-      if (event.item.state === "queued") {
-        queuedOrderDirty = true;
+      itemOrder.set(item.id, nextItemOrder++);
+    } else if (previous.state !== item.state) {
+      itemsByState[previous.state].delete(item.id);
+      const scope = tenantStateKey(previous.state, ownField(previous, "tenantId"));
+      const ids = idsByTenant.get(scope);
+      if (ids?.delete(item.id) === true && ids.size === 0) idsByTenant.delete(scope);
+      if (item.state === "queued") queuedOrderDirty = true;
+    }
+    if (previous?.leaseId !== undefined && previous.leaseId !== item.leaseId) currentLease.delete(previous.leaseId);
+    items.set(item.id, item);
+    itemsByState[item.state].add(item.id);
+    const tenant = ownField(item, "tenantId");
+    const scope = tenantStateKey(item.state, tenant);
+    const ids = idsByTenant.get(scope);
+    if (ids === undefined) idsByTenant.set(scope, new Set([item.id]));
+    else ids.add(item.id);
+    if (item.state === "leased" && item.leaseExpiresAt !== undefined) {
+      earliestExpiry.set(tenant, Math.min(earliestExpiry.get(tenant) ?? Number.POSITIVE_INFINITY, item.leaseExpiresAt));
+    }
+    if (item.leaseId !== undefined) currentLease.set(item.leaseId, item.id);
+    const key = dedupScopeKey(item.idempotencyKey, tenant);
+    if (LIVE_STATES.has(item.state)) liveByKey.set(key, item.id);
+    else if (liveByKey.get(key) === item.id) liveByKey.delete(key);
+  }
+
+  /** The ONE reducer: both live mutation (after append) and boot replay go through here. */
+  function applyEvent(event: WorkQueueLogEvent): void {
+    if (event.type === "checkpoint") {
+      // Another writer's checkpoint cannot know the heartbeats this queue holds in memory: keep the later deadline.
+      const deadlines = new Map([...currentLease].map(([leaseId, id]) => [leaseId, items.get(id)?.leaseExpiresAt ?? 0]));
+      resetState();
+      for (const item of event.items) {
+        const deadline = item.leaseId === undefined ? undefined : deadlines.get(item.leaseId);
+        applyItem(deadline === undefined || deadline <= (item.leaseExpiresAt ?? 0) ? item : { ...item, leaseExpiresAt: deadline });
       }
+      for (const leaseId of event.recentLeaseIds ?? []) rememberIssuedLease(leaseId);
+      fairness.clear();
+      for (const entry of event.fairness ?? []) {
+        fairness.set(entry.tenant, { count: entry.count, lastServedAt: entry.lastServedAt });
+      }
+      if (leaseWindow !== undefined) {
+        for (const item of event.items) {
+          if (item.state === "leased" && item.leaseId !== undefined) leaseWindow.add(tenantKeyOf(item), event.at);
+        }
+      }
+      return;
     }
-    if (previous?.leaseId !== undefined && previous.leaseId !== event.item.leaseId) {
-      currentLease.delete(previous.leaseId);
-    }
-    items.set(event.item.id, event.item);
-    itemsByState[event.item.state].add(event.item.id);
-    if (event.item.leaseId !== undefined) {
-      currentLease.set(event.item.leaseId, event.item.id);
-    }
-    const key = dedupScopeKey(event.item.idempotencyKey, ownField(event.item, "tenantId")); // own tenant only (P-POLL, B2 verify repair H3)
-    if (LIVE_STATES.has(event.item.state)) {
-      liveByKey.set(key, event.item.id);
-    } else if (liveByKey.get(key) === event.item.id) {
-      liveByKey.delete(key);
-    }
+    applyItem(event.item);
     if (event.type === "leased" && event.leaseId !== undefined) {
-      issuedLeases.add(event.leaseId);
+      rememberIssuedLease(event.leaseId);
       const tenant = tenantKeyOf(event.item);
       const record = fairness.get(tenant);
       fairness.set(tenant, { count: (record?.count ?? 0) + 1, lastServedAt: event.at });
@@ -170,16 +245,22 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
   }
 
   // --- rehydrate (replay): boot state IS replayed state -----------------------------------
+  /** Keep one applied event; a checkpoint, this queue's or another writer's, stands for every event before it. */
+  function remember(event: WorkQueueLogEvent): void {
+    if (event.type === "checkpoint") events.length = 0;
+    else events.push(event);
+    nextSeq = Math.max(nextSeq, event.seq + 1);
+  }
   /** Apply events from the shared event store that this queue has not seen (all, at boot). */
   function ingest(loaded: readonly unknown[]): void {
     for (const [index, record] of loaded.entries()) {
       if (!isWorkQueueEvent(record)) {
         throw new WorkQueueError("corrupt_event_log", `Work-queue event store has a non-event record at index ${index}; refusing to boot on corrupt or foreign data.`, { index });
       }
+      if (record.streamId !== undefined && record.streamId !== streamId) continue;
       if (record.seq < nextSeq) continue;
       applyEvent(record);
-      events.push(record);
-      nextSeq = Math.max(nextSeq, record.seq + 1);
+      remember(record);
     }
   }
   /** Read only newly-appended newline-delimited JSONL records past `lastFileOffset` (O(delta) vs O(file)). */
@@ -252,9 +333,9 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
       if (!isWorkQueueEvent(record)) {
         throw new WorkQueueError("corrupt_event_log", `Work-queue event log ${filePath} has a non-event record at line index ${index}; refusing to boot on a corrupt or foreign file.`, { filePath, index });
       }
+      if (record.streamId !== undefined && record.streamId !== streamId) continue;
       applyEvent(record);
-      events.push(record);
-      nextSeq = Math.max(nextSeq, record.seq + 1);
+      remember(record);
     }
     // This read holds no lock (a held one must not delay an open, and a read-only folder has no room for
     // one), so another process can append while it runs. The position is where the bytes read above end,
@@ -264,6 +345,20 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
     lastFileOffset = loaded.offset;
     lastFileIno = loaded.ino;
   }
+
+  /** A takeover gets a fresh in-memory grace window for leases that were already past their old deadline. */
+  function giveTakeoverGrace(): void {
+    const takeoverAt = clock();
+    if (typeof takeoverAt !== "number" || !Number.isFinite(takeoverAt)) return;
+    for (const id of [...itemsByState.leased]) {
+      const item = items.get(id);
+      if (item === undefined || item.leaseExpiresAt === undefined || takeoverAt <= item.leaseExpiresAt) continue;
+      applyItem({ ...item, leaseExpiresAt: takeoverAt + leaseVisibilityMs });
+    }
+  }
+  // An explicit epoch is the handoff signal. Ordinary reopens omit it and must replay
+  // byte-for-byte; a new owner supplies its epoch (or asks outright) and gets a bounded grace window.
+  if (options.takeoverGrace ?? takeoverEpoch) giveTakeoverGrace();
 
   /**
    * The fairness ledger the scheduler sees at `at`: the lifetime ledger, or, with `fairnessWindowMs`,
@@ -279,6 +374,42 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
   }
 
   /** Append (durably first), then apply to memory, in that order - see LOG BEFORE MEMORY. */
+  function recordBatch(batch: readonly WorkQueueLogEvent[]): void {
+    if (batch.length === 0) return;
+    for (let offset = 0; offset < batch.length; offset += groupCommitSize) {
+      const chunk = batch.slice(offset, offset + groupCommitSize);
+      if (appendIfCurrent !== undefined && chunk.length === 1) {
+        const event = chunk[0]!;
+        const result = appendIfCurrent(event, nextSeq - 1);
+        if (!result.appended) {
+          ingest(result.newer);
+          caughtUp = true;
+          throw new WorkQueueError("append_conflict", `Work-queue event ${event.seq} was not stored: the log holds newer events.`, { seq: event.seq });
+        }
+      } else if (eventStore !== undefined) {
+        if (chunk.length > 1 && eventStore.appendBatch !== undefined) eventStore.appendBatch(chunk);
+        else if (eventStore.appendBatch !== undefined) eventStore.appendBatch(chunk);
+        else for (const event of chunk) eventStore.append(event);
+      } else if (filePath !== undefined) {
+        for (const event of chunk) {
+          appendJsonlSync(filePath, event, { durable: durableAppends, separateUnterminatedTail: true });
+        }
+        try {
+          const st = statSync(filePath, { bigint: true });
+          lastFileIno = st.ino;
+          lastFileOffset = Number(st.size);
+        } catch {
+          // Fallback to full check on next refresh.
+        }
+      }
+      for (const event of chunk) {
+        applyEvent(event);
+        remember(event);
+        appendCount += 1;
+      }
+    }
+  }
+
   function record(
     type: WorkQueueEventType,
     item: WorkQueueItem,
@@ -290,6 +421,7 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
       seq: nextSeq,
       type,
       at,
+      streamId,
       itemId: item.id,
       item,
       ...(extra.workerId !== undefined ? { workerId: extra.workerId } : {}),
@@ -297,31 +429,7 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
       ...(extra.error !== undefined ? { error: extra.error } : {}),
       ...(extra.reason !== undefined ? { reason: extra.reason } : {})
     };
-    if (appendIfCurrent !== undefined) {
-      const result = appendIfCurrent(event, nextSeq - 1);
-      if (!result.appended) {
-        // Behind the log: apply what the other writers stored and let sharedLog run the mutation again.
-        ingest(result.newer);
-        caughtUp = true;
-        throw new WorkQueueError("append_conflict", `Work-queue event ${event.seq} was not stored: the log holds newer events.`, { seq: event.seq });
-      }
-    } else if (eventStore !== undefined) {
-      eventStore.append(event);
-    } else if (filePath !== undefined) {
-      // Both tail inspection and append run under the existing mutation lock.
-      appendJsonlSync(filePath, event, { durable: durableAppends, separateUnterminatedTail: true });
-      try {
-        const st = statSync(filePath, { bigint: true });
-        lastFileIno = st.ino;
-        lastFileOffset = Number(st.size);
-      } catch {
-        // Fallback to full check on next refresh.
-      }
-    }
-    applyEvent(event);
-    events.push(event);
-    nextSeq += 1;
-    appendCount += 1;
+    recordBatch([event]);
   }
 
   /**
@@ -402,7 +510,7 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
     const itemId = currentLease.get(leaseId);
     const item = itemId === undefined ? undefined : items.get(itemId);
     if (item === undefined || item.leaseId !== leaseId || item.state !== "leased") {
-      if (issuedLeases.has(leaseId)) {
+      if (wasIssuedLease(leaseId)) {
         throw new WorkQueueStaleLeaseError(leaseId, operation);
       }
       throw new WorkQueueUnknownLeaseError(leaseId, operation);
@@ -413,29 +521,104 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
     return item;
   }
 
-  /** Return every over-deadline lease to `queued` (attempts+1) or dead-letter it. */
-  function sweepExpiredLeases(at: number): WorkQueueItem[] {
+  /** The queued or leased item an operator acts on by its id; no lease token is needed, so an expired one is no obstacle. */
+  function resolveLiveItem(itemId: string, operation: string, reason: string): WorkQueueItem {
+    if (typeof reason !== "string" || reason.trim().length === 0) {
+      throw new WorkQueueError("invalid_argument", `${operation}() requires a non-empty reason.`);
+    }
+    const item = items.get(itemId);
+    if (item === undefined || (item.state !== "queued" && item.state !== "leased")) {
+      throw new WorkQueueError("not_live", `Cannot ${operation} work item ${String(itemId)}: it is not queued or leased.`, { itemId: String(itemId) });
+    }
+    return item;
+  }
+
+  /** Return every over-deadline lease (of one tenant, when given) to `queued` (attempts+1) or dead-letter it. */
+  function sweepExpiredLeases(at: number, tenantId?: string): WorkQueueItem[] {
+    const due = new Set<string | undefined>();
+    for (const [tenant, bound] of earliestExpiry) {
+      if (at > bound && (tenantId === undefined || tenant === tenantId)) due.add(tenant);
+    }
+    if (due.size === 0) return [];
+    for (const tenant of due) earliestExpiry.delete(tenant);
     const affected: WorkQueueItem[] = [];
-    for (const id of [...itemsByState.leased]) {
+    const pending: WorkQueueEvent[] = [];
+    for (const id of tenantId === undefined ? itemsByState.leased : idsByTenant.get(tenantStateKey("leased", tenantId)) ?? []) {
       const item = items.get(id);
-      if (item === undefined || item.state !== "leased" || item.leaseExpiresAt === undefined || at <= item.leaseExpiresAt) {
-        continue;
-      }
+      if (item === undefined || item.state !== "leased" || item.leaseExpiresAt === undefined) continue;
+      const tenant = ownField(item, "tenantId");
+      // Expired leases count too: when the append below collides with another writer, the next sweep still finds them.
+      if (due.has(tenant)) earliestExpiry.set(tenant, Math.min(earliestExpiry.get(tenant) ?? Number.POSITIVE_INFINITY, item.leaseExpiresAt));
+      if (at <= item.leaseExpiresAt) continue;
       const attempts = item.attempts + 1;
       const error = `lease expired at ${item.leaseExpiresAt} (visibility timeout)`;
       const dead = attempts > item.maxAttempts;
       const next: WorkQueueItem = { ...stripLease(item), state: dead ? "dead" : "queued", attempts, lastError: error };
-      record(dead ? "dead_lettered" : "expired", next, at, {
-        ...(item.leaseId !== undefined ? { leaseId: item.leaseId } : {}),
+      pending.push({
+        protocol: OMEGA_WORK_QUEUE_EVENT_PROTOCOL,
+        seq: nextSeq + pending.length,
+        type: dead ? "dead_lettered" : "expired",
+        at,
+        streamId,
+        itemId: next.id,
+        item,
+        leaseId: item.leaseId,
         error,
         reason: dead ? "retries_exhausted" : "lease_expired"
-      });
+      } as WorkQueueEvent);
       affected.push(next);
     }
+    recordBatch(pending.map((event, index) => ({ ...event, item: affected[index]! })));
     return affected;
   }
 
-  const queue: WorkQueue = {
+  function compactQueue(options?: WorkQueueCheckpointOptions): WorkQueueCheckpointEvent {
+    const at = atOf(options);
+    const retention = nonNegativeMs(options?.settledEventRetentionMs ?? defaultSettledRetentionMs, "settledEventRetentionMs");
+    const cutoff = at - retention;
+    const lastAtByItem = new Map<string, number>();
+    for (const event of events) lastAtByItem.set(event.itemId, event.at);
+    const retainedItems = [...items.values()].filter((item) =>
+      item.state === "queued" || item.state === "leased" || (lastAtByItem.get(item.id) ?? item.enqueueAt) >= cutoff || options?.keep?.(item) === true
+    );
+    const checkpoint: WorkQueueCheckpointEvent = {
+      protocol: OMEGA_WORK_QUEUE_EVENT_PROTOCOL,
+      seq: nextSeq,
+      type: "checkpoint",
+      at,
+      streamId,
+      items: retainedItems,
+      recentLeaseIds: [...issuedLeaseOrder],
+      fairness: [...fairness.entries()].map(([tenant, value]) => ({ tenant, ...value }))
+    };
+    if (eventStore?.replace !== undefined) {
+      eventStore.replace([checkpoint]);
+      resetState();
+      applyEvent(checkpoint);
+      remember(checkpoint);
+      appendCount += 1;
+      return checkpoint;
+    }
+    if (filePath !== undefined) {
+      writeBytesAtomicSync(filePath, Buffer.from(`${JSON.stringify(checkpoint)}\n`, "utf8"), { durable: durableAppends });
+      resetState();
+      applyEvent(checkpoint);
+      remember(checkpoint);
+      appendCount += 1;
+      try {
+        const st = statSync(filePath, { bigint: true });
+        lastFileIno = st.ino;
+        lastFileOffset = Number(st.size);
+      } catch {
+        lastFileOffset = 0;
+      }
+      return checkpoint;
+    }
+    recordBatch([checkpoint]);
+    return checkpoint;
+  }
+
+  const queue: ShardWorkQueue = {
     enqueue(input: EnqueueWorkInput, timeOptions?: WorkQueueTimeOptions): EnqueueWorkResult {
       validateEnqueueInput(input);
       const at = atOf(timeOptions);
@@ -474,7 +657,7 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
       }
       validateLeaseScope(leaseOptions);
       const at = atOf(leaseOptions);
-      sweepExpiredLeases(at);
+      sweepExpiredLeases(at, scopeTenant(leaseOptions));
       // A throttled pick is only rescheduled, which leaves the fairness ledger as it is: read it once.
       const ledger = fairnessAt(at);
       // Each throttled pick gets a future notBefore, shrinking the eligible set: terminates.
@@ -486,7 +669,8 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
           candidates = single !== undefined && single.state === "queued" && inLeaseScope(single, leaseOptions) ? [single] : [];
         } else {
           candidates = [];
-          for (const id of itemsByState.queued) {
+          const tenant = scopeTenant(leaseOptions);
+          for (const id of tenant === undefined ? itemsByState.queued : idsByTenant.get(tenantStateKey("queued", tenant)) ?? []) {
             const item = items.get(id);
             if (item !== undefined && inLeaseScope(item, leaseOptions)) {
               candidates.push(item);
@@ -513,9 +697,10 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
           record("rescheduled", { ...pick, notBefore: at + retryInMs }, at, { reason: "budget_pressure" });
           continue;
         }
-        const leaseId = mintLeaseId();
+        const mintedLeaseId = mintLeaseId();
+        const leaseId = `${leasePrefix}${mintedLeaseId}`;
         if (issuedLeases.has(leaseId)) {
-          throw new WorkQueueError("invalid_argument", `mintLeaseId produced a duplicate lease id: ${leaseId}.`, { leaseId });
+          throw new WorkQueueError("invalid_argument", `mintLeaseId produced a duplicate lease id: ${mintedLeaseId}.`, { leaseId });
         }
         // The caller's fence rides the `leased` event itself: no second event, and a replay of the log reads it.
         // An append conflict re-runs this whole lease, hook included, so the hook must be free of side effects.
@@ -540,6 +725,14 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
       const item = resolveCurrentLease(leaseId, "renew", at);
       const renewed: WorkQueueItem = { ...item, leaseExpiresAt: Math.max(item.leaseExpiresAt!, at + leaseVisibilityMs) };
       record("lease_renewed", renewed, at, { leaseId });
+      return renewed;
+    },
+
+    heartbeat(leaseId: string, timeOptions?: WorkQueueTimeOptions): WorkQueueItem {
+      const at = atOf(timeOptions);
+      const item = resolveCurrentLease(leaseId, "heartbeat", at);
+      const renewed: WorkQueueItem = { ...item, leaseExpiresAt: Math.max(item.leaseExpiresAt!, at + leaseVisibilityMs) };
+      applyItem(renewed);
       return renewed;
     },
 
@@ -610,12 +803,38 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
       return next;
     },
 
-    expireLeases(timeOptions?: WorkQueueTimeOptions): readonly WorkQueueItem[] {
-      return sweepExpiredLeases(atOf(timeOptions));
+    requeue(itemId: string, reason: string, requeueOptions?: WorkQueueTimeOptions & { readonly payload?: JsonObject }): WorkQueueItem {
+      const at = atOf(requeueOptions);
+      const item = resolveLiveItem(itemId, "requeue", reason);
+      const next: WorkQueueItem = {
+        ...stripLease(item),
+        state: "queued",
+        lastError: reason,
+        ...(requeueOptions?.payload !== undefined ? { payload: requeueOptions.payload } : {})
+      };
+      record("rescheduled", next, at, { ...(item.leaseId !== undefined ? { leaseId: item.leaseId } : {}), error: reason, reason: "requeued" });
+      return next;
+    },
+
+    cancel(itemId: string, reason: string, cancelOptions?: WorkQueueTimeOptions): WorkQueueItem {
+      const at = atOf(cancelOptions);
+      const item = resolveLiveItem(itemId, "cancel", reason);
+      const next: WorkQueueItem = { ...stripLease(item), state: "failed", lastError: reason };
+      record("failed", next, at, { ...(item.leaseId !== undefined ? { leaseId: item.leaseId } : {}), error: reason, reason: "canceled" });
+      return next;
+    },
+
+    expireLeases(expireOptions?: WorkQueueTimeOptions & { readonly tenantId?: string }): readonly WorkQueueItem[] {
+      return sweepExpiredLeases(atOf(expireOptions), scopeTenant(expireOptions));
     },
 
     get(id: string): WorkQueueItem | undefined {
       return items.get(id);
+    },
+
+    getByLease(leaseId: string): WorkQueueItem | undefined {
+      const itemId = currentLease.get(leaseId);
+      return itemId === undefined ? undefined : items.get(itemId);
     },
 
     getLiveByIdempotencyKey(idempotencyKey: string, tenantId?: string): WorkQueueItem | undefined {
@@ -628,7 +847,7 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
       const source: Iterable<WorkQueueItem> =
         filter?.state !== undefined
           ? (function* () {
-              const ids = itemsByState[filter.state!];
+              const ids = tenant === undefined ? itemsByState[filter.state!] : idsByTenant.get(tenantStateKey(filter.state!, tenant));
               if (ids === undefined) return;
               for (const id of ids) {
                 const item = items.get(id);
@@ -668,6 +887,9 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
 
     refresh,
 
+    checkpoint: compactQueue,
+    compact: compactQueue,
+
     close(): void {
       eventStore?.close?.();
     }
@@ -685,18 +907,26 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
       enqueue: locked(queue.enqueue),
       lease: locked(queue.lease),
       renewLease: locked(queue.renewLease),
+      heartbeat: locked(queue.heartbeat),
       complete: locked(queue.complete),
       fail: locked(queue.fail),
       defer: locked(queue.defer),
+      requeue: locked(queue.requeue),
+      cancel: locked(queue.cancel),
       expireLeases: locked(queue.expireLeases),
       get: fresh(queue.get),
+      getByLease: fresh(queue.getByLease),
       getLiveByIdempotencyKey: fresh(queue.getLiveByIdempotencyKey),
       list: fresh(queue.list),
       listDead: fresh(queue.listDead),
       listEvents: fresh(queue.listEvents),
-      size: fresh(queue.size)
+      size: fresh(queue.size),
+      checkpoint: locked(queue.checkpoint),
+      compact: locked(queue.compact)
     };
   }
+  // Catch up first, then replace the log; a writer that appended in between makes the store refuse, and this tries again.
+  const compactShared = (options?: WorkQueueCheckpointOptions): WorkQueueCheckpointEvent => sharedLog(() => { refresh(); return queue.checkpoint(options); });
   if (appendIfCurrent !== undefined) {
     return {
       ...queue,
@@ -705,10 +935,15 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
       // A peer may have renewed the same token: a stale deadline refuses before any append, and
       // sharedLogOneTrip re-reads and retries such a refusal (STATE_REFUSALS).
       renewLease: (leaseId, options) => sharedLogOneTrip(() => queue.renewLease(leaseId, options)),
+      heartbeat: (leaseId, options) => sharedLogOneTrip(() => queue.heartbeat(leaseId, options)),
       complete: (leaseId, options) => sharedLogOneTrip(() => queue.complete(leaseId, options)),
       fail: (leaseId, error, options) => sharedLogOneTrip(() => queue.fail(leaseId, error, options)),
       defer: (leaseId, reason, options) => sharedLogOneTrip(() => queue.defer(leaseId, reason, options)),
-      expireLeases: (options) => sharedLogOneTrip(() => queue.expireLeases(options))
+      requeue: (itemId, reason, options) => sharedLogOneTrip(() => queue.requeue(itemId, reason, options)),
+      cancel: (itemId, reason, options) => sharedLogOneTrip(() => queue.cancel(itemId, reason, options)),
+      expireLeases: (options) => sharedLogOneTrip(() => queue.expireLeases(options)),
+      checkpoint: compactShared,
+      compact: compactShared
     };
   }
   return {
@@ -718,14 +953,40 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
     // A peer may have renewed the same token. Refresh BEFORE expiry validation: a stale
     // deadline rejects before append, so append-conflict recovery alone cannot catch up.
     renewLease: (leaseId, options) => sharedLog(() => { refresh(); return queue.renewLease(leaseId, options); }),
+    heartbeat: (leaseId, options) => sharedLog(() => { refresh(); return queue.heartbeat(leaseId, options); }),
     complete: (leaseId, options) => sharedLog(() => { refresh(); return queue.complete(leaseId, options); }),
     fail: (leaseId, error, options) => sharedLog(() => { refresh(); return queue.fail(leaseId, error, options); }),
     defer: (leaseId, reason, options) => sharedLog(() => { refresh(); return queue.defer(leaseId, reason, options); }),
-    expireLeases: (options) => sharedLog(() => queue.expireLeases(options))
+    requeue: (itemId, reason, options) => sharedLog(() => { refresh(); return queue.requeue(itemId, reason, options); }),
+    cancel: (itemId, reason, options) => sharedLog(() => { refresh(); return queue.cancel(itemId, reason, options); }),
+    expireLeases: (options) => sharedLog(() => queue.expireLeases(options)),
+    checkpoint: compactShared,
+    compact: compactShared
   };
 }
 
 /** Validate a construction duration: finite (or Infinity when allowed) and > 0. */
+function nonEmptyText(value: string, name: string): string {
+  if (typeof value !== "string" || value.trim().length === 0) {
+    throw new WorkQueueError("invalid_argument", `${name} must be a non-empty string.`);
+  }
+  return value.trim();
+}
+
+function positiveInteger(value: number, name: string): number {
+  if (!Number.isInteger(value) || value < 1) {
+    throw new WorkQueueError("invalid_argument", `${name} must be an integer >= 1, got ${String(value)}.`);
+  }
+  return value;
+}
+
+function nonNegativeMs(value: number, name: string): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+    throw new WorkQueueError("invalid_argument", `${name} must be a finite number >= 0, got ${String(value)}.`);
+  }
+  return value;
+}
+
 function positiveMs(value: number, name: string, allowInfinity: boolean): number {
   const finiteOk = Number.isFinite(value) || (allowInfinity && value === Number.POSITIVE_INFINITY);
   if (typeof value !== "number" || !finiteOk || value <= 0) {
@@ -766,6 +1027,10 @@ function inLeaseScope(item: WorkQueueItem, options: WorkQueueLeaseOptions | unde
  */
 function dedupScopeKey(idempotencyKey: string, tenantId: string | undefined): string {
   return JSON.stringify([tenantId ?? null, idempotencyKey]);
+}
+
+function tenantStateKey(state: WorkQueueItem["state"], tenantId: string | undefined): string {
+  return tenantId === undefined ? state : `${state}:${tenantId}`;
 }
 
 /** Fail-closed input validation: a malformed submission is rejected before any state changes. */

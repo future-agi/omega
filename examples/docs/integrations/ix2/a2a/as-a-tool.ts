@@ -29,7 +29,7 @@ export async function main(fxDesk: A2AHttpClient) {
     {
       name: "Travel desk",
       instructions: "For any currency conversion, call ask_fx_desk and answer from its reply.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [askFxDesk(fxDesk)] // (3)
     },
     "I have 250 US dollars. How many euros is that?"

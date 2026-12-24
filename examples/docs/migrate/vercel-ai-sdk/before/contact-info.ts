@@ -16,7 +16,7 @@ const contactInfo = z.object({
 
 export async function main() {
   const { output } = await generateText({
-    model: openai("gpt-4o-mini"),
+    model: openai("gpt-6-luna"),
     instructions: "Extract the contact details from the text.",
     output: Output.object({ schema: contactInfo }),
     prompt: "Extract contact info from: John Doe, john@example.com, (555) 123-4567"

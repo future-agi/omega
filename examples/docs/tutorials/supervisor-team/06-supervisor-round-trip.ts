@@ -39,7 +39,7 @@ export function supervisorTeam(model: string) {
 export const QUESTION = "Which supplier, Acme or Bolt, can deliver 500 widgets within 14 days, and at what cost?";
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   maxHandoffs = 4
 ) {
   const app = createOmega({ providers: [provider], agents: supervisorTeam(provider.id) });

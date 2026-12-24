@@ -119,6 +119,7 @@ export const PUBLIC_HELP_GROUPS: readonly PublicHelpGroup[] = [
       every("interrupts"),
       every("approvals"),
       every("worker"),
+      every("swarm"),
       every("durable-task"),
       every("agent-mailbox"),
       every("delegated-work"),

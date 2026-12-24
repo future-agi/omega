@@ -9,7 +9,7 @@ export function providerStatus(error: unknown): number | undefined {
   return match === null ? undefined : Number(match[1]);
 }
 
-export async function main(model = "openai:gpt-4o-mini") {
+export async function main(model = "openai:gpt-6-luna") {
   try {
     const result = await runAgent(
       { name: "Helper", instructions: "Answer in one sentence.", model },

@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { SCRIPT, main, withOrderModel, withoutMemory } from "./check.ts";
 
 const SIMULATE = ["simulate", "--spec", "omega.agent.json", "--scenario", "omega.simulation.json",
-  "--provider", "chat-completions", "--provider-id", "openai:gpt-4o-mini"];
+  "--provider", "chat-completions", "--provider-id", "openai:gpt-6-luna"];
 
 type SimulationJson = {
   passed: boolean;
@@ -22,7 +22,7 @@ test("check that it works: without memory the follow-up forgets the order; with 
   assert.deepEqual(lines, [
     "$ bash simulate.sh   # with the memory block removed from the spec",
     "Simulation: late-order",
-    "Provider: openai:gpt-4o-mini",
+    "Provider: openai:gpt-6-luna",
     "Spec: omega.agent.json",
     "Scenario: omega.simulation.json",
     "Result: failed (1/2 turns, score 0.833)",
@@ -32,7 +32,7 @@ test("check that it works: without memory the follow-up forgets the order; with 
     "(exit 1)",
     "$ bash simulate.sh",
     "Simulation: late-order",
-    "Provider: openai:gpt-4o-mini",
+    "Provider: openai:gpt-6-luna",
     "Spec: omega.agent.json",
     "Scenario: omega.simulation.json",
     "Result: passed (2/2 turns, score 1.000)",
@@ -92,5 +92,5 @@ test("if something goes wrong: a scenario with no turns is refused before any mo
 test("the script the steps include is the one CI runs", () => {
   assert.ok(readFileSync(SCRIPT, "utf8").includes(
     "omega simulate --spec omega.agent.json --scenario omega.simulation.json \\\n" +
-    "  --provider chat-completions --provider-id openai:gpt-4o-mini\n"));
+    "  --provider chat-completions --provider-id openai:gpt-6-luna\n"));
 });

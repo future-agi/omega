@@ -22,10 +22,10 @@ const usd = (amount = 0) => amount.toFixed(6);
 export async function main(questions: readonly string[] = QUESTIONS) {
   const ledger = createSpendBudgetLedger({
     id: "support-desk-2026-09-25", // (1)
-    policy: { maxRunUsd: 0.0025, priceTable: { "openai:gpt-4o-mini": PRICE } } // (2)
+    policy: { maxRunUsd: 0.0025, priceTable: { "openai:gpt-6-luna": PRICE } } // (2)
   });
   const model = createSpendBudgetedModelProvider(
-    createProviderFromModel("openai:gpt-4o-mini"),
+    createProviderFromModel("openai:gpt-6-luna"),
     ledger // (3)
   );
   const agent = { name: "Support desk", instructions: "Answer in one sentence.", model: model.id };

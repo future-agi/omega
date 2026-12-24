@@ -879,7 +879,7 @@ export function main() {
 - **`customRules`** run after the fifteen built-in rules, in order. A rule returns `pass`, `fail` with a severity (`reject` or `needs_human`), or `not_applicable`. A rule that throws, or returns anything else, counts as a `reject` failure. A rule id that repeats a built-in or another custom rule throws `Custom rule id '<id>' collides with a built-in or another custom rule; custom rules may only add constraints.`
 - **`proofReceiptRefs`**, **`rollbackRef`** and **`obligations`** are recorded on the decision; the ledger keeps them. `obligations` defaults to the policy's `obligations`.
 - **`decidedBy`** defaults to `omega-promotion-policy`, and **`reason`** to a line naming the subject, the verdict and the failed codes.
-- **`candidateVerdict`** records how the candidate compared with its bar and baseline (`candidateId`, `score`, `bar`, optional `barLabel`, `baseline`, optional `delta` and `summary`, and `won`). Without `summary`, one is written from these values; it says so when the baseline was kept. Malformed ids, non-finite numbers, or a non-boolean `won` throw. The release promotion gate fills it from the release's optimizer result, unless that result does not hold `minScore` and `minImprovement`.
+- **`candidateVerdict`** records how the candidate compared with its bar and baseline (`candidateId`, `score`, `bar`, optional `barLabel`, `baseline`, optional `delta` and `summary`, and `won`). Without `summary`, one is written from these values; it says so when the baseline was kept. Malformed ids, non-finite numbers, or a non-boolean `won` throw. The release promotion gate fills it from the release's optimizer result, unless that result lacks `minScore`, `minImprovement`, or the score of the candidate or the baseline.
 - **`metadata`** is stored on the decision next to `promotionPolicy`, the full report of every rule's outcome.
 
 <details><summary>Source</summary>
@@ -1272,7 +1272,7 @@ A tool that exists only as a stub in the project's `omega.capabilities.json` fai
 
 <details><summary>Source</summary>
 
-`contractSpec`: `packages/cli/src/cli-main.ts:1814-2010`. The built-in policies: `packages/core/src/agent-contract.ts:262-304`.
+`contractSpec`: `packages/cli/src/cli-main.ts:1833-2029`. The built-in policies: `packages/core/src/agent-contract.ts:262-304`.
 
 </details>
 

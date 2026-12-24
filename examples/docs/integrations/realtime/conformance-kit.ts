@@ -18,7 +18,7 @@ export async function certify(room: RealtimeRoomLike) {
         adapter: createRealtimeRoomDataChannelAdapter({
           room,
           allowedParticipantIdentities: ["caller"],
-          agent: { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-4o-mini" }
+          agent: { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-6-luna" }
         }),
         ...(credentialResolution !== undefined ? { credentialResolution } : {}),
         credentialPolicy: { allowBlocked: true }, // (4)

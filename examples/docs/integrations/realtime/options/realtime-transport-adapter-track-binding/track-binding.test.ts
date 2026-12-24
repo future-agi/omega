@@ -9,7 +9,7 @@ import { FakeRoom, FakeSdkTrack, words } from "../../fake-room.ts";
 import { tagFrames } from "./frame-metadata.ts";
 import { bindMicrophone } from "./track-events.ts";
 
-const agent = { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" };
+const agent = { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" };
 const newAdapter = (room = new FakeRoom()) => createRealtimeRoomDataChannelAdapter({ room, allowedParticipantIdentities: ["caller", "caller-ana"], agent, topic: "omega.realtime" });
 const events = async (adapter: ReturnType<typeof newAdapter>, kind: string): Promise<RealtimeEvent[]> =>
   (await adapter.bridge.session.events()).filter((event) => event.kind === kind);

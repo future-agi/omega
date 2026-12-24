@@ -64,7 +64,7 @@ export async function takeTurn(agent: HarnessAgentHandle, transcript: Message[],
 
 <!-- include: examples/docs/how-to/agents/keep-a-conversation-across-harness-turns/keep-a-conversation.ts#L21-L27 -->
 ```ts
-export async function main(model: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")) {
+export async function main(model: ModelProvider = createProviderFromModel("openai:gpt-6-luna")) {
   const agent = createChatAgent(model);
   const transcript: Message[] = []; // (1)
   const first = await takeTurn(agent, transcript, "turn-1", "My name is Ada.");
@@ -118,7 +118,7 @@ Which runs get `history` under a society or verified-society profile, and what t
 
 ## If something goes wrong
 
-- [Model provider errors](../../help/troubleshooting/model-provider-errors.md#model-provider-openaigpt-4o-mini-failed-400-context_length_exceeded): a conversation that has outgrown the model's context window.
+- [Model provider errors](../../help/troubleshooting/model-provider-errors.md#model-provider-openaigpt-6-luna-failed-400-context_length_exceeded): a conversation that has outgrown the model's context window.
 - [Running agents](../../help/troubleshooting/running-agents.md): errors a run throws.
 - [Societies and subagents](../../help/troubleshooting/societies-and-subagents.md): team runs, which pass `history` to each local member run and give the planner its user and assistant turns.
 

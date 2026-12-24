@@ -1,14 +1,24 @@
 /**
- * New files git does not track are read with one git process each. A folder with thousands of them started all of those
- * at once, and a file whose process failed was missing from the diff without a word.
+ * The review reads new files git does not track with one git process each. A folder with thousands of them started all
+ * of those at once, and a file whose process failed was missing from the diff without a word. The recovery patch of a
+ * lane once read them in the same way; it now takes them all in one step.
  */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  truncateSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const git = vi.hoisted(() => ({
+  calls: 0,
   started: 0,
   running: 0,
   most: 0,
@@ -19,7 +29,11 @@ vi.mock("./git-exec.js", async (importOriginal) => {
   return {
     ...real,
     execGit: async (...call: Parameters<typeof real.execGit>) => {
-      if (!call[0].includes("--no-index")) return real.execGit(...call);
+      git.calls += 1;
+      if (!call[0].includes("--no-index")) {
+        if (git.fails(call[0])) throw new Error("git failed");
+        return real.execGit(...call);
+      }
       git.started += 1;
       git.running += 1;
       git.most = Math.max(git.most, git.running);
@@ -49,7 +63,7 @@ const writeNew = (folder: string, count: number): void => {
 const uncommitted = () => computeReviewDiff(repo, parseReviewScope("--uncommitted"));
 
 beforeEach(() => {
-  Object.assign(git, { started: 0, running: 0, most: 0, fails: () => false });
+  Object.assign(git, { calls: 0, started: 0, running: 0, most: 0, fails: () => false });
   repo = mkdtempSync(path.join(tmpdir(), "omega-new-files-"));
   const run = (...args: string[]) =>
     execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
@@ -126,7 +140,7 @@ describe("a diff with many new files", () => {
       await command.run("/review --uncommitted", ctx);
       return { out: out.join(""), err: err.join(""), prompt: String(ctx.pendingTurnInput) };
     };
-    const line = "4 new files are not in this review; `git add -N <file>` puts one in.";
+    const line = "2 new files are not in this review; `git add -N <file>` puts one in.";
 
     beforeEach(() => {
       writeFileSync(path.join(repo, "a.txt"), "after\n");
@@ -167,7 +181,7 @@ describe("a diff with many new files", () => {
       const { prompt, err } = await review(false, false);
       expect(prompt).toContain("b/plain.txt");
       expect(prompt.match(/not for the model/gu)).toHaveLength(1);
-      expect(err).toContain("3 new files are not in this review");
+      expect(err).toContain("1 new file is not in this review");
     });
 
     it("sends no new file when nothing else has changed", async () => {
@@ -196,17 +210,22 @@ describe("the recovery patch of a lane with many new files", () => {
       });
   };
 
-  it("holds all 300, read eight at a time", async () => {
-    const patch = await (await lane())();
-    expect(git.started).toBe(300);
-    expect(git.most).toBe(8);
+  it("holds all 300, and starts no git process for each file", async () => {
+    const save = await lane();
+    git.calls = 0;
+    const patch = await save();
+    expect(git.started).toBe(0);
+    expect(git.calls).toBeLessThan(20);
     expect(patch?.files).toBe(300);
     expect(readFileSync(patch!.path, "utf8").match(/^\+line of \d+$/gmu)).toHaveLength(300);
   });
 
-  it("is not made when one file cannot be read, and the rest is not started", async () => {
-    git.fails = (args) => args.includes("new-0020.txt");
-    expect(await (await lane())()).toBeUndefined();
-    expect(git.started).toBeLessThan(40);
+  it("is not made when git cannot read the files, so the checkout stays", async () => {
+    const save = await lane();
+    let refused = 0;
+    git.fails = (args) => args.includes("--all") && (refused += 1) > 0;
+    expect(await save()).toBeUndefined();
+    expect(refused).toBe(1);
+    expect(existsSync(path.join(repo, ".omega", "background-recovery"))).toBe(false);
   });
 });

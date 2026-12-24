@@ -16,7 +16,7 @@ export async function main() {
     {
       name: "Stock clerk",
       instructions: "Call check_stock, then answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [checkStock]
     },
     "Is SKU-1 in stock?"

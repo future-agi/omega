@@ -220,7 +220,7 @@ async function serveCommand(args: readonly string[], io: ServeCommandIo = DEFAUL
     return isOmegaCliUsageError(error) ? 2 : 1;
   } const warning = sharedTokenFileWarning(token); if (warning !== undefined) io.printError(`omega serve: ${warning}`);
   const options: AgentServerOptions = {
-    modelRefusal: servedModelRefusal(process.env),
+    modelRefusal: servedModelRefusal(process.env, (line) => io.printError(`omega serve: ${line}`), (line) => io.printError(`omega serve: ${line}`)),
     projectPath: parsed.projectPath, host: parsed.host, port: parsed.port, token: token.token ?? token.digest, storePath: parsed.storePath,
     ...serveTokenSourceOption(token),
     ...(parsed.runStoreUrl === undefined ? {} : { runStoreUrl: parsed.runStoreUrl }),

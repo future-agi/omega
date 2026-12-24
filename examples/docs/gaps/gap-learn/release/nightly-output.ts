@@ -13,7 +13,7 @@ import { withVendorsReplay } from "./vendors-replay.ts";
 export async function main(keep = false) {
   const dir = mkdtempSync(join(tmpdir(), "nightly-"));
   const responders = {
-    "openai:gpt-4o-mini": openaiResponder(),
+    "openai:gpt-6-luna": openaiResponder(),
     "anthropic:claude-sonnet-4-6": anthropicResponder()
   };
   try {

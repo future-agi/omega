@@ -84,7 +84,7 @@ async function validateProofReceipt(args: readonly string[], io: ProofCommandIo)
     }
   }
 
-  return ok ? 0 : 1;
+  return verdictCode(ok ? 0 : 1);
 }
 
 async function saveProofReceipt(args: readonly string[], io: ProofCommandIo): Promise<number> {
@@ -212,7 +212,7 @@ async function summarizeProofReceipt(args: readonly string[], io: ProofCommandIo
     writeOut(io, `${summary.summary}\n${proofIntegrityLine(summary, args)}`);
     writeOut(io, `passed=${summary.passed}\n`);
   }
-  return ok ? 0 : 1;
+  return verdictCode(ok ? 0 : 1);
 }
 
 function summarizeValidProofReceipt(value: unknown): OmegaProofReceiptStatusSummary {
@@ -390,6 +390,7 @@ function proofIntegrityLine(summary: OmegaProofReceiptStatusSummary, args: reado
 function proofIntegrityRequirementMet(args: readonly string[], summary: OmegaProofReceiptStatusSummary | undefined): boolean {
   return !hasFlag(args, "--require-integrity") || summary?.integrity === "verified";
 }
+import { verdictCode } from "./telemetry/exit-reason.js";
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { readJsonInput } from "./run-spec-file.js";

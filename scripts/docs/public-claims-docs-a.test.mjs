@@ -62,7 +62,7 @@ test("H614-HOWTO-A-02: Vertex batch command overrides an inherited named model",
     writeFileSync(join(cookbook, "01-selection/index.mjs"), 'console.log("SELECTED=" + process.env.OMEGA_LIVE_MODEL);\n');
     const result = spawnSync(process.execPath, [join(cookbook, "run-all.mjs"), "--live", "--verbose"], {
       cwd: fixture,
-      env: { PATH: process.env.PATH, OMEGA_LIVE_MODEL: "openai:gpt-4o-mini", ...assignments },
+      env: { PATH: process.env.PATH, OMEGA_LIVE_MODEL: "openai:gpt-6-luna", ...assignments },
       encoding: "utf8", timeout: 10_000
     });
     assert.equal(result.status, 0, result.stderr);

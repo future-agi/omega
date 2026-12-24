@@ -84,10 +84,10 @@ Expected stdout (selection, then the answer and its model):
 ```text
 {
   policy: 'fixed',
-  requested: 'openai:gpt-4o-mini',
-  effective: 'openai:gpt-4o-mini'
+  requested: 'openai:gpt-6-luna',
+  effective: 'openai:gpt-6-luna'
 }
-{ answer: 'A waggle dance.', model: 'openai:gpt-4o-mini' }
+{ answer: 'A waggle dance.', model: 'openai:gpt-6-luna' }
 ```
 
 Pass the fields on each `session.run` turn that needs the pin. If the model is unknown, register it on both apps and rerun the command. To check the same policy over HTTP or in Studio, use [Inspect a trace or the Studio Graph](#inspect-a-trace-or-the-studio-graph).
@@ -108,7 +108,7 @@ export async function main() {
       "Bees share locations with a waggle dance."
     ]
   });
-  const cheapModel = scriptedModel({ id: "openai:gpt-4o-mini", turns: ["A waggle dance."] });
+  const cheapModel = scriptedModel({ id: "openai:gpt-6-luna", turns: ["A waggle dance."] });
   const defaultModel = scriptedModel({
     id: "google:gemini-3.5-flash", turns: ["A dance that encodes direction and distance."]
   });
@@ -164,8 +164,8 @@ Expected stdout (the first request is refused, then the listed model runs):
 subagent_model_not_allowed { modelCalls: 0 }
 {
   policy: 'allowed-list',
-  requested: 'openai:gpt-4o-mini',
-  effective: 'openai:gpt-4o-mini'
+  requested: 'openai:gpt-6-luna',
+  effective: 'openai:gpt-6-luna'
 }
 ```
 
@@ -186,7 +186,7 @@ export async function main() {
       "Bees share locations with a waggle dance."
     ]
   });
-  const cheapModel = scriptedModel({ id: "openai:gpt-4o-mini", turns: ["A waggle dance."] });
+  const cheapModel = scriptedModel({ id: "openai:gpt-6-luna", turns: ["A waggle dance."] });
   const defaultModel = scriptedModel({
     id: "google:gemini-3.5-flash", turns: ["A dance that encodes direction and distance."]
   });
@@ -320,8 +320,8 @@ Expected stdout from the loopback server's one-step workflow:
 ```text
 {
   policy: { mode: 'fixed' },
-  requested: 'openai:gpt-4o-mini',
-  effective: 'openai:gpt-4o-mini'
+  requested: 'openai:gpt-6-luna',
+  effective: 'openai:gpt-6-luna'
 }
 ```
 
@@ -346,7 +346,7 @@ export async function main({ registerChildModel = true } = {}) {
       "Bees share locations with a waggle dance."
     ]
   });
-  const cheapModel = scriptedModel({ id: "openai:gpt-4o-mini", turns: ["A waggle dance."] });
+  const cheapModel = scriptedModel({ id: "openai:gpt-6-luna", turns: ["A waggle dance."] });
   const defaultModel = scriptedModel({
     id: "google:gemini-3.5-flash", turns: ["A dance that encodes direction and distance."]
   });
@@ -555,7 +555,7 @@ jq -c '.[] | select(.kind == "run.started" and .data.agentId == "lead") | .data.
 After the fixed example's stdout, `jq` prints:
 
 ```text
-{"policy":"fixed","requested":"openai:gpt-4o-mini","effective":"openai:gpt-4o-mini"}
+{"policy":"fixed","requested":"openai:gpt-6-luna","effective":"openai:gpt-6-luna"}
 ```
 
 Use a fresh trace path for a clean capture. If the file is missing, run `test -w .omega` from the checkout root. If the directory is writable, retry the block from that root; otherwise pick a writable path and set it in both commands. See [Where traces go by default](../production/observability.md#where-traces-go-by-default) for tracing in your app.
@@ -600,7 +600,7 @@ post_subagent_run() {
 }
 
 post_subagent_run '{"entry":"lead","input":"Find out how bees share locations.",
-  "subagentModelPolicy":{"mode":"fixed"},"subagentModelId":"openai:gpt-4o-mini","onCompletion":"keep"}' \
+  "subagentModelPolicy":{"mode":"fixed"},"subagentModelId":"openai:gpt-6-luna","onCompletion":"keep"}' \
   --fail-with-body -o .omega/fixed.run.json
 jq -c '{status, subagentModel}' .omega/fixed.run.json
 ```
@@ -608,10 +608,10 @@ jq -c '{status, subagentModel}' .omega/fixed.run.json
 Expected stdout from `jq` for the HTTP 200 response:
 
 ```text
-{"status":"succeeded","subagentModel":{"policy":{"mode":"fixed"},"requested":"openai:gpt-4o-mini","effective":"openai:gpt-4o-mini"}}
+{"status":"succeeded","subagentModel":{"policy":{"mode":"fixed"},"requested":"openai:gpt-6-luna","effective":"openai:gpt-6-luna"}}
 ```
 
-With the browser authenticated on `ORIGIN`, append the path printed by `jq -r '"#/t/" + .threadId + "?run=" + .id' .omega/fixed.run.json` to `ORIGIN/` and open it. Choose **Graph**. The turn summary shows `subagents: openai:gpt-4o-mini`. The child choice is separate from **Ran on** in **Chat**, which shows the parent model when the picker is visible.
+With the browser authenticated on `ORIGIN`, append the path printed by `jq -r '"#/t/" + .threadId + "?run=" + .id' .omega/fixed.run.json` to `ORIGIN/` and open it. Choose **Graph**. The turn summary shows `subagents: openai:gpt-6-luna`. The child choice is separate from **Ran on** in **Chat**, which shows the parent model when the picker is visible.
 
 If the key file is unreadable or the server returns HTTP 401, check `ORIGIN` against the server URL and run `test -r "$TOKEN_FILE"` from the project directory. If `OMEGA_STUDIO_TOKEN` was set when starting `omega dev`, it replaces the key file: set the same value in the request terminal and run `unset TOKEN_FILE` before resending. For HTTP 400 or 422, read `jq .error .omega/fixed.run.json` and follow [Refusals and failures](#refusals-and-failures) before retrying. If the thread is missing, check `jq -r .threadId .omega/fixed.run.json` and resend with `"onCompletion":"keep"`. See the [Run API](../deploy/run-api.md#request) for the request fields.
 
@@ -622,7 +622,7 @@ On either stack, use the same helper with `lead-missing`. This entry registers t
 <!-- verified-by: examples/docs/components/subagent-model/subagent-studio-project.test.ts -->
 ```sh
 post_subagent_run '{"entry":"lead-missing","input":"Find out how bees share locations.",
-  "subagentModelPolicy":{"mode":"fixed"},"subagentModelId":"openai:gpt-4o-mini","onCompletion":"keep"}' \
+  "subagentModelPolicy":{"mode":"fixed"},"subagentModelId":"openai:gpt-6-luna","onCompletion":"keep"}' \
   --fail-with-body -o .omega/missing-child.run.json
 jq -r '.status, (.steps[] | select(.status == "failed") | .error)' .omega/missing-child.run.json
 ```
@@ -631,13 +631,13 @@ The HTTP status is 200. `jq` prints:
 
 ```text
 failed
-Unknown model "openai:gpt-4o-mini". The agent tool's child run has no provider for this subagent model: the app passed to createAgentTool({ app, agentId }) does not register "openai:gpt-4o-mini"; registering it only on the parent app is not enough.
+Unknown model "openai:gpt-6-luna". The agent tool's child run has no provider for this subagent model: the app passed to createAgentTool({ app, agentId }) does not register "openai:gpt-6-luna"; registering it only on the parent app is not enough.
 ```
 
 Use `jq -r '"#/t/" + .threadId + "?run=" + .id' .omega/missing-child.run.json` to find the run in Studio and choose **Graph**. Expected turn summary:
 
 ```text
-subagents: openai:gpt-4o-mini (chosen; child run failed: Register the model on the child app.)
+subagents: openai:gpt-6-luna (chosen; child run failed: Register the model on the child app.)
 ```
 
 Runs recorded before `step.metadata.subagentModelFailure` was recorded show the chosen id without the suffix; read the failed step's `error` in the run record or failure card. If `inherit` could not resolve a single effective model, the summary shows the policy and names the model from the failed step. Other child errors can appear as failed tool results; inspect the call in **Timing**.
@@ -660,8 +660,8 @@ show_subagent_run() {
 }
 
 post_subagent_run '{"entry":"lead","input":"Find out how bees share locations.",
-  "subagentModelPolicy":{"mode":"allowed-list","modelIds":["openai:gpt-4o-mini"]},
-  "subagentModelId":"openai:gpt-4o-mini"}' \
+  "subagentModelPolicy":{"mode":"allowed-list","modelIds":["openai:gpt-6-luna"]},
+  "subagentModelId":"openai:gpt-6-luna"}' \
   -o .omega/allowed-explicit.run.json && show_subagent_run .omega/allowed-explicit.run.json
 post_subagent_run '{"entry":"lead","input":"Find out how bees share locations.",
   "subagentModelPolicy":{"mode":"allowed-list","modelIds":["mistral:mistral-large-latest"]}}' \
@@ -671,7 +671,7 @@ post_subagent_run '{"entry":"lead","input":"Find out how bees share locations.",
 Expected stdout, one line for each successful run:
 
 ```text
-{"policy":{"mode":"allowed-list","modelIds":["openai:gpt-4o-mini"]},"requested":"openai:gpt-4o-mini","effective":"openai:gpt-4o-mini"}
+{"policy":{"mode":"allowed-list","modelIds":["openai:gpt-6-luna"]},"requested":"openai:gpt-6-luna","effective":"openai:gpt-6-luna"}
 {"policy":{"mode":"allowed-list","modelIds":["mistral:mistral-large-latest"]},"effective":"mistral:mistral-large-latest"}
 ```
 
@@ -687,7 +687,7 @@ post_subagent_run '{"entry":"lead","input":"Find out how bees share locations.",
   "subagentModelPolicy":{"mode":"inherit"},"onCompletion":"keep"}' \
   -o .omega/inherit-default.run.json && show_subagent_run .omega/inherit-default.run.json
 post_subagent_run '{"entry":"lead","input":"Find out how bees share locations.",
-  "model":"openai:gpt-4o-mini","subagentModelPolicy":{"mode":"inherit"},"onCompletion":"keep"}' \
+  "model":"openai:gpt-6-luna","subagentModelPolicy":{"mode":"inherit"},"onCompletion":"keep"}' \
   -o .omega/inherit-override.run.json && show_subagent_run .omega/inherit-override.run.json
 ```
 
@@ -695,10 +695,10 @@ Expected stdout on the single-agent sample, one line for each successful run:
 
 ```text
 {"policy":{"mode":"inherit"},"effective":"mistral:mistral-large-latest"}
-{"policy":{"mode":"inherit"},"effective":"openai:gpt-4o-mini"}
+{"policy":{"mode":"inherit"},"effective":"openai:gpt-6-luna"}
 ```
 
-`"onCompletion":"keep"` preserves the thread for each run. Open the saved records in Studio using the [fixed walkthrough](#start-studio-and-post-a-fixed-choice), substituting each inherit response file. Graph shows `subagents: mistral:mistral-large-latest` for the default and `subagents: openai:gpt-4o-mini` for the override. A multi-agent entry without a single changeable agent records only `{"policy":{"mode":"inherit"}}` in `subagentModel`. If `model` is refused, resend without the override or use a registered parent model on a changeable entry. If the child fails, register the parent model on the child app or in standalone `options.providers` and resend; see [Reproduce a failed child in Graph](#reproduce-a-failed-child-in-graph).
+`"onCompletion":"keep"` preserves the thread for each run. Open the saved records in Studio using the [fixed walkthrough](#start-studio-and-post-a-fixed-choice), substituting each inherit response file. Graph shows `subagents: mistral:mistral-large-latest` for the default and `subagents: openai:gpt-6-luna` for the override. A multi-agent entry without a single changeable agent records only `{"policy":{"mode":"inherit"}}` in `subagentModel`. If `model` is refused, resend without the override or use a registered parent model on a changeable entry. If the child fails, register the parent model on the child app or in standalone `options.providers` and resend; see [Reproduce a failed child in Graph](#reproduce-a-failed-child-in-graph).
 
 ## Refusals and failures
 
@@ -722,7 +722,7 @@ Use the [request helper](#start-studio-and-post-a-fixed-choice) on either stack.
 <!-- verified-by: examples/docs/components/subagent-model/subagent-studio-project.test.ts -->
 ```sh
 post_subagent_run '{"entry":"lead","input":"Find out how bees share locations.",
-  "subagentModelPolicy":{"mode":"allowed-list","modelIds":["openai:gpt-4o-mini","not valid"]}}' \
+  "subagentModelPolicy":{"mode":"allowed-list","modelIds":["openai:gpt-6-luna","not valid"]}}' \
   --write-out '\nHTTP %{http_code}\n'
 ```
 
@@ -748,7 +748,7 @@ Expected stdout with no model calls:
 subagent_model_invalid subagentModelPolicy subagentModelPolicy.modelIds must list 1 to 100 model ids; it lists 0.
 subagent_model_invalid subagentModelPolicy subagentModelPolicy.modelIds[1] must not contain whitespace.
 model_unknown subagentModelId Unknown subagentModelId "missing-model". Choose a configured model: echo, mistral:mistral-large-latest, google:gemini-3.5-flash.
-subagent_model_not_allowed subagentModelId Subagent model "google:gemini-3.5-flash" is not in the allowed list: openai:gpt-4o-mini, mistral:mistral-large-latest, groq:openai/gpt-oss-120b, openrouter:qwen/qwen3-coder, xai:grok-4.3 and 1 more.
+subagent_model_not_allowed subagentModelId Subagent model "google:gemini-3.5-flash" is not in the allowed list: openai:gpt-6-luna, mistral:mistral-large-latest, groq:openai/gpt-oss-120b, openrouter:qwen/qwen3-coder, xai:grok-4.3 and 1 more.
 ```
 
 Fix an invalid policy by replacing the malformed entry or supplying a nonempty list. For `model_unknown`, choose a configured id and register it on the child app too. For `subagent_model_not_allowed`, send a listed id. Retry your run with the corrected fields. The script itself deliberately sends invalid inputs; rerunning it reproduces the refusals.
@@ -795,7 +795,7 @@ export async function main() {
     subagentModelPolicy: { mode: "allowed-list", modelIds: [] }
   });
   const malformedEntry = await showRefusal({
-    subagentModelPolicy: { mode: "allowed-list", modelIds: ["openai:gpt-4o-mini", "not valid"] }
+    subagentModelPolicy: { mode: "allowed-list", modelIds: ["openai:gpt-6-luna", "not valid"] }
   });
   const unknown = await showRefusal({
     subagentModelPolicy: { mode: "fixed" }, subagentModelId: "missing-model"
@@ -803,7 +803,7 @@ export async function main() {
   const unlisted = await showRefusal({
     subagentModelPolicy: {
       mode: "allowed-list",
-      modelIds: ["openai:gpt-4o-mini", leadModel.id, "groq:openai/gpt-oss-120b",
+      modelIds: ["openai:gpt-6-luna", leadModel.id, "groq:openai/gpt-oss-120b",
         "openrouter:qwen/qwen3-coder", "xai:grok-4.3", "deepseek:deepseek-flash"]
     },
     subagentModelId: otherModel.id // Registered, but not listed.

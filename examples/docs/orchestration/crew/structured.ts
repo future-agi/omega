@@ -6,9 +6,9 @@ import {
 
 export async function main() {
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [agent({ id: "grader", name: "Grader", instructions: "Grade the essay.",
-      model: "openai:gpt-4o-mini" })]
+      model: "openai:gpt-6-luna" })]
   });
   const grade = {
     id: "grade",

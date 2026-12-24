@@ -1,4 +1,5 @@
 import { InMemoryMemoryStore, type ModelRequest } from "@omega/core";
+import { buildMemorySelectionPrompt } from "@omega/memory";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   conversationMemoryText,
@@ -23,6 +24,28 @@ const LOG = Array.from(
 const copies = (request: ModelRequest): number =>
   JSON.stringify(request.messages).split("line-600 INFO").length - 1;
 const size = (request: ModelRequest): number => JSON.stringify(request.messages).length;
+
+describe("a long message on the list the selection model reads", () => {
+  it("is shown as its matching sentences, as a whole long message is", () => {
+    const answer = "The checkout worker listens on port 7411.";
+    const text = `${"The build went well. ".repeat(10)}${answer} ${"Nothing else happened. ".repeat(200)}`;
+    const shown = (content: string): string =>
+      JSON.parse(
+        buildMemorySelectionPrompt({
+          query: "Which port does the checkout worker use?",
+          limit: 8,
+          queryCenteredWindow: true,
+          candidates: [{ id: "m1", content }],
+        })
+          .split("\n")
+          .find((line) => line.startsWith("{"))!,
+      ).content;
+    const sentences = (view: string): string => view.slice(view.indexOf("\n") + 1).trim();
+    expect(shown(conversationMemoryText(text))).toContain(answer);
+    expect(sentences(shown(conversationMemoryText(text)))).toBe(sentences(shown(text)));
+    expect(shown(conversationMemoryText(text)).length).toBeLessThan(200);
+  });
+});
 
 describe("a long paste as the first message", () => {
   it("is sent once per request, not again in the goal or in recalled memory", async () => {

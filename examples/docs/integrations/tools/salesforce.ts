@@ -14,7 +14,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "CRM",
       instructions: "Look the record up before you change it. Change only what the user asks for.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: salesforce
     },
     "Rename the account called Acme Corp to Acme Holdings.",

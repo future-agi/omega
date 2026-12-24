@@ -716,3 +716,22 @@ describe("a paste marker cut in two by the end of a read", () => {
     expect(guard.filter("hello")).toBe("hello");
   });
 });
+
+describe("what the terminal answers when it is asked what it is", () => {
+  it("goes to onAttributes and is never delivered as a key, at any time and with its ESC split off", () => {
+    const answers: string[] = [];
+    let clock = 0;
+    const guard = createTerminalInputGuard({
+      exitWindowMs: 1_000,
+      onExit: () => undefined,
+      now: () => clock,
+      onAttributes: (reply) => answers.push(reply),
+    });
+    expect(guard.filter("[>41;390;0c")).toBeUndefined();
+    expect(guard.filter("a")).toBe("a");
+    clock = 60_000;
+    expect(guard.filter("\u001b[?1;2c")).toBeUndefined();
+    expect(guard.filter("\u001b[>84;0;0c")).toBeUndefined();
+    expect(answers).toEqual(["[>41;390;0c", "\u001b[?1;2c", "\u001b[>84;0;0c"]);
+  });
+});

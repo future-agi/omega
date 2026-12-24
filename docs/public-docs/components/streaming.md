@@ -63,7 +63,7 @@ export async function main(write: (text: string) => void = (text) => process.std
     {
       name: "Weather helper",
       instructions: "Call get_weather, then answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [getWeather]
     },
     "What's the weather in Lisbon today?",
@@ -160,7 +160,7 @@ Hold and projections: `packages/core/src/runtime-stream-hold.ts:7-75`. Runtime s
 ```ts
 import { runAgent, type RuntimeStreamingMode } from "@omega/core";
 
-export async function main(streaming: RuntimeStreamingMode, model = "openai:gpt-4o-mini") {
+export async function main(streaming: RuntimeStreamingMode, model = "openai:gpt-6-luna") {
   const kinds: string[] = [];
   const result = await runAgent(
     { name: "Helper", instructions: "Answer in one sentence.", model },
@@ -337,7 +337,7 @@ import {
 } from "@omega/core";
 
 export async function main(log: (line: string) => void = console.log) {
-  const provider = createProviderFromModel("openai:gpt-4o-mini");
+  const provider = createProviderFromModel("openai:gpt-6-luna");
   const request: ModelRequest = {
     agent: { id: "writer", name: "Writer", instructions: "", model: provider.id },
     messages: [
@@ -479,7 +479,7 @@ export function chatServer(): Server {
     res.on("close", () => stop.abort()); // (3)
     try {
       const result = await runAgent(
-        { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-4o-mini" },
+        { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-6-luna" },
         question,
         {
           run: {
@@ -553,7 +553,7 @@ A run's `onModelStreamEvent` also hears the model tokens of agents that run insi
 
 <details><summary>Source</summary>
 
-The forward and its namespace: `packages/core/src/model-stream-forward.ts:26-44`. A run installs it around each tool call (`packages/core/src/runtime.ts:7391`), skips synthetic events and ignores a listener that throws (`packages/core/src/runtime.ts:13634-13644`). The agent-as-tool segment: `packages/core/src/agent-as-tool.ts:384-392`. The workflow step's path: `packages/core/src/workflow.ts:2641`. Society `member.delta` and its `callKind`: `packages/core/src/society-runtime.ts:2135`, `packages/core/src/society-runtime.ts:8554-8577`; the tree's progress record: `packages/core/src/society-tree.ts:582`. Named teams: `packages/core/src/named-team.ts:369-377`, and as a tool `packages/core/src/named-team-tools.ts:216-226`. The chat bubble rule: `packages/studio-protocol/src/chat.ts:241`.
+The forward and its namespace: `packages/core/src/model-stream-forward.ts:26-44`. A run installs it around each tool call (`packages/core/src/runtime.ts:7391`), skips synthetic events and ignores a listener that throws (`packages/core/src/runtime.ts:13634-13644`). The agent-as-tool segment: `packages/core/src/agent-as-tool.ts:384-392`. The workflow step's path: `packages/core/src/workflow.ts:2641`. Society `member.delta` and its `callKind`: `packages/core/src/society-runtime.ts:2183`, `packages/core/src/society-runtime.ts:8705-8728`; the tree's progress record: `packages/core/src/society-tree.ts:665`. Named teams: `packages/core/src/named-team.ts:369-377`, and as a tool `packages/core/src/named-team-tools.ts:216-226`. The chat bubble rule: `packages/studio-protocol/src/chat.ts:241`.
 
 </details>
 
@@ -571,7 +571,7 @@ import { runAgent, type ModelStreamEvent } from "@omega/core";
 
 export async function main(render: (event: ModelStreamEvent) => void) {
   return runAgent(
-    { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-4o-mini" },
+    { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-6-luna" },
     "What is the capital of Portugal?",
     {
       run: {

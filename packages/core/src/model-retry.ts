@@ -316,9 +316,9 @@ export type ModelTransportRetryObserver = (info: {
 
 const transportRetryObserver = new AsyncLocalStorage<ModelTransportRetryObserver>();
 
-/** @internal Observe transport retries performed by `createRetryingModelProvider` within `fn`. */
+/** @internal Observe transport retries performed by `createRetryingModelProvider` within `fn`. An observer around `fn` is told too. */
 export function withModelTransportRetryObserver<T>(observer: ModelTransportRetryObserver, fn: () => Promise<T>): Promise<T> {
-  return transportRetryObserver.run(observer, fn);
+  const outer = transportRetryObserver.getStore(); return transportRetryObserver.run(outer === undefined ? observer : (info) => { observer(info); outer(info); }, fn);
 }
 
 const defaultSleep = (ms: number, signal?: AbortSignal): Promise<void> => new Promise((resolve) => { if (signal?.aborted === true) return resolve(); const timer = setTimeout(() => { signal?.removeEventListener("abort", stop); resolve(); }, ms); const stop = (): void => clearTimeout(timer); signal?.addEventListener("abort", stop, { once: true }); }); // a cancelled wait must not keep the process running

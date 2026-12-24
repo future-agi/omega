@@ -22,7 +22,7 @@ const deskRoom = createOmegaRoomRealtimeProvider({
     recording: false, ingress: false, egress: false, handoff: false
   }
 });
-const agent = { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" };
+const agent = { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" };
 
 function kit(withMicrophone: boolean, media: "audio" | "unset" | "none" = "audio"): OmegaRealtimeProviderConformanceKitOptions {
   const tracks = [

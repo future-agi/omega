@@ -31,7 +31,7 @@ From the repository root, after `pnpm install && pnpm build`:
 pnpm docs:snippets --only showcases/research-society       # every test, with no API key
 node --import tsx --import ./examples/docs/_shared/preload.ts \
   examples/docs/showcases/research-society/show.ts society  # also: report, ledger, trace
-OMEGA_LIVE_MODEL=openai:gpt-4o-mini OPENAI_API_KEY=... \
+OMEGA_LIVE_MODEL=openai:gpt-6-luna OPENAI_API_KEY=... \
   node --import tsx examples/docs/showcases/research-society/society.ts   # a real model
 ```
 

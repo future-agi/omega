@@ -6,7 +6,7 @@ export async function main(request: string) {
   const support = agent({
     name: "Support",
     instructions: "Help with accounts.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     guardrails: [
       {
         id: "no-credentials",

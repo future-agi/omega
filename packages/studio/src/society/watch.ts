@@ -95,7 +95,8 @@ async function controlMember(control: SocietyTreeControl, action: StudioSocietyC
   if (action !== "steer") return "not_running";
   // The control answers at once for a task that is not this tree's running member. Otherwise the note is queued on
   // the member's lane, and its provider-boundary delivery is reported in the stream.
-  const delivery = control.steer(taskId, note ?? "");
+  // A member on a swarm hub's worker is reached through the hub.
+  const delivery = (control.remote ?? control).steer(taskId, note ?? "");
   void delivery.catch(() => undefined);
   const early = await Promise.race([delivery, new Promise<undefined>((resolve) => setImmediate(() => resolve(undefined)))]).catch(() => undefined);
   if (early?.status === "not_running" || early?.status === "delivered") return early.status;

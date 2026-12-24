@@ -350,6 +350,36 @@ describe("the budget controller's output cap", () => {
     expect(bodies[0]?.max_output_tokens).toBe(321);
   });
 
+  it.each([
+    ...chains,
+    [
+      "withModelFallbacks",
+      ([first, ...rest]: readonly ModelProvider[]) => withModelFallbacks(first!, rest),
+    ],
+    ["modelRouter", (members: readonly ModelProvider[]) => modelRouter({ providers: members })],
+  ])(
+    "a cap chosen for the run still reaches the member of %s that takes it",
+    async (_name, chain) => {
+      for (const options of [
+        { baseMaxOutputTokens: 4000 },
+        resolvePidBudgetControllerOptionsFromEnv({ OMEGA_MAX_OUTPUT_TOKENS: "4000" }),
+      ]) {
+        const { bodies, runtime } = setup(true, (route) => ({
+          ...chain([route, backup({ honorsMaxOutputTokens: false })]),
+          id: "login-route",
+        }));
+        const pidBudgetController = new PidBudgetController({
+          ...options,
+          headlessAutonomous: true,
+        });
+
+        await runtime.run(agent, { input: "Say hello." }, { pidBudgetController });
+
+        expect(bodies.map((body) => body.max_output_tokens)).toEqual([4000]);
+      }
+    },
+  );
+
   it.each(chains)("%s sees a refusing route inside another chain", (_name, chain) => {
     const yes = backup({ honorsMaxOutputTokens: true });
     const inner = withModelFallback([

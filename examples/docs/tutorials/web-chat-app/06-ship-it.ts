@@ -24,7 +24,7 @@ export function createChatServer(provider: ModelProvider, threads: Threads, appr
 
 export async function main(
   env: NodeJS.ProcessEnv = process.env,
-  provider = createProviderFromModel("openai:gpt-4o-mini")
+  provider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const threads = openThreads(env.THREADS_DB ?? "threads.db");
   const approvals = createApprovals();

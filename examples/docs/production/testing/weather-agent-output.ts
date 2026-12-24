@@ -7,7 +7,7 @@ import { main as run } from "./weather-agent.ts";
 
 export async function main(): Promise<string[]> {
   const model = scriptedModel({
-    id: "openai:gpt-4o-mini",
+    id: "openai:gpt-6-luna",
     turns: [
       { toolCalls: [{ id: "call_1", name: "get_weather", arguments: { city: "Lisbon" } }] },
       (request) => `In Lisbon today it is ${lastToolOutputs(request)[0]!.output.forecast}.`

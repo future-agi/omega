@@ -140,7 +140,7 @@ export function codingApp(root: string, model: string, approveTool?: ToolApprova
   });
 }
 
-export async function main(model = "openai:gpt-4o-mini", root?: string) {
+export async function main(model = "openai:gpt-6-luna", root?: string) {
   const project = root ?? (await createProject());
   const result = await codingApp(project, model).run(TASK);
   for (const call of result.toolResults) console.log(describeCall(call));
@@ -198,7 +198,7 @@ Unless the app sets `approvalRequired`, only a tool's annotations make it ask. A
 
 <details><summary>Source</summary>
 
-The file tools refuse paths outside the root (`packages/core/src/sandbox.ts:1816-1857`). `LocalSandbox` defaults `inheritEnv` to `false` (`packages/core/src/sandbox.ts:1123-1126`): it starts from `PATH`, `HOME`, `TMPDIR`, `TMP`, `TEMP`, `SystemRoot` and `WINDIR` when present (`packages/core/src/sandbox.ts:7106-7114`), then applies configured `env`, `secretEnv` and command environment values; `inheritEnv: true` copies the host environment (`packages/core/src/sandbox.ts:7078-7104`). When configured, `commandApproval` grades the command line and its simple commands, with `moderate` as the default auto-approval ceiling (`packages/core/src/worker-command-approval.ts:619-659`); a denied command or a command requiring approval with no `commandApprover` is refused, unless `commandApproval.ask` is `"approveTool"` and the run has an approval gate, which then decides it (`packages/core/src/sandbox.ts:1916-1944`). `auto` confinement uses the host mechanism when available (`packages/core/src/sandbox-shell-confinement.ts:63-71`); seatbelt writable roots include the workspace, configured extra paths and scratch directories (`packages/core/src/sandbox-shell-confinement.ts:511-515`). The toolkit options are documented at `packages/core/src/agent-toolkit.ts:48-69` and `packages/core/src/baseline-bash-tools.ts:58-69`. `fullAccess` defaults to `true` and sets the toolkit's shell, file, edit and network approval policies to `never` (`packages/core/src/agent-toolkit.ts:215-228`). A required approval with no handler is refused (`packages/core/src/runtime.ts:11038-11054`). Unannotated tools are allowed by default, but `unannotatedTools: "ask"` requests approval, and the application's `approvalRequired` hook can add an approval requirement (`packages/core/src/runtime.ts:2462`, `packages/core/src/runtime.ts:11796-11829`, `packages/core/src/runtime.ts:10921`).
+The file tools refuse paths outside the root (`packages/core/src/sandbox.ts:1822-1863`). `LocalSandbox` defaults `inheritEnv` to `false` (`packages/core/src/sandbox.ts:1128-1131`): it starts from `PATH`, `HOME`, `TMPDIR`, `TMP`, `TEMP`, `SystemRoot` and `WINDIR` when present (`packages/core/src/sandbox.ts:7102-7110`), then applies configured `env`, `secretEnv` and command environment values; `inheritEnv: true` copies the host environment (`packages/core/src/sandbox.ts:7074-7100`). When configured, `commandApproval` grades the command line and its simple commands, with `moderate` as the default auto-approval ceiling (`packages/core/src/worker-command-approval.ts:675-717`); a denied command or a command requiring approval with no `commandApprover` is refused, unless `commandApproval.ask` is `"approveTool"` and the run has an approval gate, which then decides it (`packages/core/src/sandbox.ts:1922-1950`). `auto` confinement uses the host mechanism when available (`packages/core/src/sandbox-shell-confinement.ts:63-71`); seatbelt writable roots include the workspace, configured extra paths and scratch directories (`packages/core/src/sandbox-shell-confinement.ts:515-519`). The toolkit options are documented at `packages/core/src/agent-toolkit.ts:48-69` and `packages/core/src/baseline-bash-tools.ts:58-69`. `fullAccess` defaults to `true` and sets the toolkit's shell, file, edit and network approval policies to `never` (`packages/core/src/agent-toolkit.ts:215-228`). A required approval with no handler is refused (`packages/core/src/runtime.ts:11038-11054`). Unannotated tools are allowed by default, but `unannotatedTools: "ask"` requests approval, and the application's `approvalRequired` hook can add an approval requirement (`packages/core/src/runtime.ts:2462`, `packages/core/src/runtime.ts:11796-11829`, `packages/core/src/runtime.ts:10921`).
 
 </details>
 
@@ -258,7 +258,7 @@ export function projectPolicy(onDecision: (decision: Decision) => void): ToolApp
   };
 }
 
-export async function main(model = "openai:gpt-4o-mini", root?: string) {
+export async function main(model = "openai:gpt-6-luna", root?: string) {
   const project = root ?? (await createProject());
   const decisions: Decision[] = [];
   const policy = projectPolicy((decision) => decisions.push(decision));
@@ -359,7 +359,7 @@ export function defineCoder(harness: HarnessHandle, project: string, model: stri
   });
 }
 
-export async function main(model = "openai:gpt-4o-mini", home = tempDir("omega-coder-")) {
+export async function main(model = "openai:gpt-6-luna", home = tempDir("omega-coder-")) {
   const project = await createProject(join(home, "project"));
   const harness = await startHarness(home);
   try {
@@ -414,7 +414,7 @@ Each decision from step 3 is an event on the governed memory log, under the harn
 
 <!-- include: examples/docs/tutorials/coding-agent/04-audit-trail.ts#L8-L30 -->
 ```ts
-export async function main(model = "openai:gpt-4o-mini", home = tempDir("omega-coder-")) {
+export async function main(model = "openai:gpt-6-luna", home = tempDir("omega-coder-")) {
   const project = await createProject(join(home, "project"));
   const harness = await startHarness(home);
   const run = await defineCoder(harness, project, model).start();
@@ -524,7 +524,7 @@ export async function fixWithLessons(home: string, project: string, model: strin
   }
 }
 
-export async function main(model = "openai:gpt-4o-mini", home = tempDir("omega-coder-")) {
+export async function main(model = "openai:gpt-6-luna", home = tempDir("omega-coder-")) {
   const runs = [];
   for (const name of ["first", "second"]) {
     const project = await createProject(join(home, `${name}-project`)); // (5)

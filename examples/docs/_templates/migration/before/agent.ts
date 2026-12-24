@@ -11,7 +11,7 @@ const add = tool(({ a, b }) => a + b, {
 });
 
 const agent = createAgent({
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [add],
   systemPrompt: "Use the add tool."
 });

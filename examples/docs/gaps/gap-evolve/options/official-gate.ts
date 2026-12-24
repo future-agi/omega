@@ -12,7 +12,7 @@ const RUN = await privateCopy(new URL("../fixtures/tb-official/nightly-2/", impo
 const NIGHTLY_1 = await privateCopy(new URL("../fixtures/tb-official/nightly-1/", import.meta.url));
 
 export async function main() {
-  const plan = { runner: "tb", agent: "terminus", model: "openai/gpt-4o-mini",
+  const plan = { runner: "tb", agent: "terminus", model: "openai/gpt-6-luna",
     dataset: "terminal-bench-core==0.1.1" } as const;
   const full = createTerminalBenchOfficialRunManifest(plan);
   const subset = createTerminalBenchOfficialRunManifest({ // (1)

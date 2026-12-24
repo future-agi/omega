@@ -76,7 +76,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Community",
       instructions: "Read the post before you reply. Keep replies short and polite.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: reddit
     },
     "Read post abc123 in r/typescript and thank the author in a short comment.",

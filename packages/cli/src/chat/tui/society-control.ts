@@ -4,7 +4,7 @@
  *
  * A verb returns `false` when no live society run can take it (none is running, or its route has no controls), so the
  * overlay never claims a pause, stop or hold that did not happen. `steer` resolves with the outcome's `status`
- * (`delivered`, `not_running`, or `unavailable` when no run can take it).
+ * (`delivered`, `queued` for a remote member's next input, `not_running`, or `unavailable` when no run can take it).
  */
 export interface TuiSocietyControl {
   /** Whether a live run takes controls now; absent means it does. */
@@ -15,6 +15,8 @@ export interface TuiSocietyControl {
   readonly hold: () => boolean | void;
   readonly release: () => boolean | void;
   readonly steer: (taskId: string, note: string) => void | Promise<unknown>;
+  /** Run a member's work again at the swarm hub; it resolves `not_running` for a local society run. */
+  readonly retry?: (taskId: string) => Promise<unknown>;
   readonly approve?: (taskId: string) => void;
   readonly reject?: (taskId: string) => void;
 }

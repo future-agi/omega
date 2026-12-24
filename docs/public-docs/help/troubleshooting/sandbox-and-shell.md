@@ -34,7 +34,7 @@ export async function main(root: string) {
     {
       name: "Note taker",
       instructions: "Save the note the user gives you.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [saveNote],
       sandbox: { mode: "local", root, inheritEnv: false } // (1)
     },
@@ -53,7 +53,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`NoopSandbox` throws on every call (`packages/core/src/sandbox.ts:645-673`), and it is what `createSandbox` builds for no policy (`packages/core/src/sandbox.ts:6676-6679`), the runtime's default sandbox factory (`packages/core/src/runtime.ts:2397-2401`).
+`NoopSandbox` throws on every call (`packages/core/src/sandbox.ts:645-673`), and it is what `createSandbox` builds for no policy (`packages/core/src/sandbox.ts:6672-6675`), the runtime's default sandbox factory (`packages/core/src/runtime.ts:2397-2401`).
 
 </details>
 
@@ -93,7 +93,7 @@ export async function main(projectDir: string) {
 
 <details><summary>Source</summary>
 
-`resolveInsideRoot` (`packages/core/src/sandbox.ts:1818-1824`).
+`resolveInsideRoot` (`packages/core/src/sandbox.ts:1824-1830`).
 
 </details>
 
@@ -118,7 +118,7 @@ realpath shared/notes.txt
 
 <details><summary>Source</summary>
 
-`assertCanonicalPathInsideRoot` (`packages/core/src/sandbox.ts:1841-1859`).
+`assertCanonicalPathInsideRoot` (`packages/core/src/sandbox.ts:1847-1865`).
 
 </details>
 
@@ -156,7 +156,7 @@ export async function main(root: string, line = "ls && rm notes.txt") {
 
 <details><summary>Source</summary>
 
-The list check (`packages/core/src/sandbox.ts:6884-6906`) and the guard's refusal (`packages/core/src/sandbox.ts:1139-1143`).
+The list check (`packages/core/src/sandbox.ts:6880-6902`) and the guard's refusal (`packages/core/src/sandbox.ts:1144-1148`).
 
 </details>
 
@@ -197,7 +197,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`packages/core/src/sandbox.ts:6898-6905`.
+`packages/core/src/sandbox.ts:6894-6901`.
 
 </details>
 
@@ -238,7 +238,7 @@ For a line a person should decide, pass a `commandApprover` next to `commandAppr
 
 <details><summary>Source</summary>
 
-`createOmegaWorkerCommandApproval` (`packages/core/src/worker-command-approval.ts:619-664`) and the refusal (`packages/core/src/sandbox.ts:1920-1938`).
+`createOmegaWorkerCommandApproval` (`packages/core/src/worker-command-approval.ts:675-722`) and the refusal (`packages/core/src/sandbox.ts:1926-1944`).
 
 </details>
 
@@ -281,7 +281,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`assertPathAntiLeakAllowed` (`packages/core/src/sandbox.ts:1868-1904`).
+`assertPathAntiLeakAllowed` (`packages/core/src/sandbox.ts:1874-1910`).
 
 </details>
 
@@ -308,7 +308,7 @@ export async function main(root: string) {
     terminalExecShellLines: "shell" // (1)
   });
   return runAgent(
-    { name: "Workspace helper", instructions: "Answer with the command's output.", model: "openai:gpt-4o-mini", tools },
+    { name: "Workspace helper", instructions: "Answer with the command's output.", model: "openai:gpt-6-luna", tools },
     "How many entries does the workspace have? Use one shell line.",
     {
       sandboxFactory: () => new LocalSandbox({ mode: "local", root }),
@@ -366,7 +366,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`effectiveSandboxTimeout` (`packages/core/src/sandbox.ts:6367-6380`), called with the 30-second fallback in `local` mode (`packages/core/src/sandbox.ts:986`).
+`effectiveSandboxTimeout` (`packages/core/src/sandbox.ts:6363-6376`), called with the 30-second fallback in `local` mode (`packages/core/src/sandbox.ts:986`).
 
 </details>
 
@@ -407,7 +407,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`packages/core/src/sandbox-shell-confinement.ts:358-370`, `packages/core/src/sandbox-shell-confinement.ts:487-499`, and the check before spawning (`packages/core/src/sandbox.ts:1115-1118`).
+`packages/core/src/sandbox-shell-confinement.ts:362-374`, `packages/core/src/sandbox-shell-confinement.ts:491-503`, and the check before spawning (`packages/core/src/sandbox.ts:1120-1123`).
 
 </details>
 
@@ -427,7 +427,7 @@ The tsx CLI prints that. `docker`, `logger`, ssh-agent and tmux clients and `mul
 
 <details><summary>Source</summary>
 
-The filter (`packages/core/src/sandbox-linux-landlock.ts:58-92`) and where the sandbox asks for it (`packages/core/src/sandbox.ts:1215`).
+The filter (`packages/core/src/sandbox-linux-landlock.ts:58-92`) and where the sandbox asks for it (`packages/core/src/sandbox.ts:1220`).
 
 </details>
 
@@ -443,7 +443,7 @@ The filter (`packages/core/src/sandbox-linux-landlock.ts:58-92`) and where the s
 
 <details><summary>Source</summary>
 
-Where npm's cache goes (`packages/core/src/sandbox-npm-cache.ts:55-77`), and the call before spawning (`packages/core/src/sandbox.ts:1134-1135`).
+Where npm's cache goes (`packages/core/src/sandbox-npm-cache.ts:55-77`), and the call before spawning (`packages/core/src/sandbox.ts:1139-1140`).
 
 </details>
 
@@ -482,7 +482,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-The plan per host and the Linux probe (`packages/core/src/sandbox-network-confinement.ts:168-283`), the message (`packages/core/src/sandbox-network-confinement.ts:327-330`), the measured settings and the fix (`packages/core/src/sandbox-network-fix.ts:48-225`), and the check before spawning (`packages/core/src/sandbox.ts:1119-1122`).
+The plan per host and the Linux probe (`packages/core/src/sandbox-network-confinement.ts:168-283`), the message (`packages/core/src/sandbox-network-confinement.ts:327-330`), the measured settings and the fix (`packages/core/src/sandbox-network-fix.ts:48-225`), and the check before spawning (`packages/core/src/sandbox.ts:1124-1127`).
 
 </details>
 
@@ -500,7 +500,7 @@ SandboxProtectedPathMutationError: Sandbox anti-leak policy detected command mut
 
 <details><summary>Source</summary>
 
-The comparison and the restore (`packages/core/src/sandbox.ts:7232-7300`, `packages/core/src/sandbox-read-only-restore.ts:101-127`).
+The comparison and the restore (`packages/core/src/sandbox.ts:7228-7296`, `packages/core/src/sandbox-read-only-restore.ts:101-127`).
 
 </details>
 
@@ -518,7 +518,7 @@ SandboxProtectedPathMutationError: Sandbox anti-leak policy cannot confirm that 
 
 <details><summary>Source</summary>
 
-The supervisor (`packages/core/src/sandbox-orphan-reap.ts:590-672`) and the check after the command (`packages/core/src/sandbox.ts:8299-8318`).
+The supervisor (`packages/core/src/sandbox-orphan-reap.ts:590-672`) and the check after the command (`packages/core/src/sandbox.ts:8293-8312`).
 
 </details>
 
@@ -573,7 +573,7 @@ export function policies(root: string): Record<"local" | "docker", SandboxPolicy
 
 <details><summary>Source</summary>
 
-`createSandbox` (`packages/core/src/sandbox.ts:6680-6701`).
+`createSandbox` (`packages/core/src/sandbox.ts:6676-6697`).
 
 </details>
 
@@ -598,7 +598,7 @@ docker version
 
 <details><summary>Source</summary>
 
-`packages/core/src/sandbox.ts:6689-6692`.
+`packages/core/src/sandbox.ts:6685-6688`.
 
 </details>
 

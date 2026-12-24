@@ -59,6 +59,7 @@ async function watch(changesAfter: number, args: string[], terminal: boolean, st
     stdout: { isTTY: terminal, write: (value: string) => chunks.push(value) > 0 },
     stderr: { write: () => true },
     isTty: terminal,
+    ...(terminal ? { stdinIsTty: true } : {}),
     color: false,
     env: {
       PATH: process.env.PATH ?? "/usr/bin:/bin",
@@ -83,12 +84,14 @@ async function watch(changesAfter: number, args: string[], terminal: boolean, st
 
 describe("a file that is read again until it changes", () => {
   it.each([
-    ["-p", ["-p", "watch the state"], undefined],
-    ["--json", ["--json", "watch the state"], undefined],
-    ["a pipe", [], "watch the state"],
-  ] as const)("is read every time by a script (%s)", async (_name, args, stdin) => {
+    ["-p", ["-p", "watch the state"], false, undefined],
+    ["-p at a terminal", ["-p", "watch the state"], true, undefined],
+    ["--lean -p at a terminal", ["--lean", "-p", "watch the state"], true, undefined],
+    ["--json", ["--json", "watch the state"], false, undefined],
+    ["a pipe", [], false, "watch the state"],
+  ] as const)("is read every time by a script (%s)", async (_name, args, terminal, stdin) => {
     for (const changesAfter of [2, 4, 8]) {
-      const run = await watch(changesAfter, [...args], false, stdin);
+      const run = await watch(changesAfter, [...args], terminal, stdin);
       expect(run.reads).toBe(changesAfter + 1);
       expect(run.stdout).toContain(`finished after ${changesAfter + 1} reads`);
       expect(run.refused).toBe(false);
@@ -97,9 +100,9 @@ describe("a file that is read again until it changes", () => {
     }
   });
 
-  it("is seen changed at a terminal by the very next read, and an unchanged third read is refused", async () => {
+  it("is seen changed in a typed chat by the very next read, and an unchanged third read is refused", async () => {
     for (const changesAfter of [2, 4, 5]) {
-      const run = await watch(changesAfter, ["watch the state"], true);
+      const run = await watch(changesAfter, [], true, "watch the state");
       expect(run.reads).toBe(changesAfter + 1);
       expect(run.refused).toBe(changesAfter > 2);
     }

@@ -409,7 +409,8 @@ export function defaultModelFetch(): typeof fetch {
  * It decodes a gzip, deflate or br body and does not follow redirects itself. For a single Chat Completions or
  * native Vertex Gemini POST in the current retry attempt, Omega can use a private stock Agent if it observed Node
  * install the default dispatcher and that dispatcher remains unchanged and unused. Only this private Agent can
- * report a failure before its first connect callback as no-send evidence. Calls that use the process dispatcher,
+ * report a failure before its first connect callback as no-send evidence. A refused connect through a plain undici
+ * `Agent` is judged as it is for Node's own fetch. Calls that use the process dispatcher,
  * `globalModelFetch()` or another fetch implementation
  * cannot supply this proof. An errno alone never establishes whether an earlier request reached the server.
  *
@@ -575,4 +576,16 @@ export function keepDirectPost(fetchImpl: typeof fetch, kept: typeof fetch): voi
   });
 }
 import { sameHostFetch, sendsAsIs } from "./same-host-fetch.js";
+import { types as utilTypes } from "node:util";
 import { withAddressMasked } from "./model-address-mask.js";
+
+/**
+ * @internal True while the process sends through an undici `Agent` as undici made it: no other class, no `compose`
+ * around it (a Proxy), no `dispatch` put on it. A refused connect that the direct transport reports is then undici's own.
+ */
+export function sendsThroughPlainAgent(): boolean {
+  const legacy = slot[GLOBAL_DISPATCHER_KEY];
+  const backing = slot[GLOBAL_DISPATCHER_2_KEY];
+  return legacy !== undefined && [legacy, backing ?? legacy].every((agent) => !utilTypes.isProxy(agent) && !Object.hasOwn(agent, "dispatch")) &&
+    dispatcherClassName(legacy) === "Agent";
+}

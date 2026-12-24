@@ -52,7 +52,7 @@ Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's
 Not run by CI:
 
 ```text
-OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/25-multi-tenant-memory/index.mjs
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/25-multi-tenant-memory/index.mjs
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/25-multi-tenant-memory/index.mjs
 ```
 
@@ -112,7 +112,7 @@ A query with a missing id is refused, not widened: a run with no `orgId` gets no
 
 <details><summary>Source</summary>
 
-The admission rule per scope: `packages/memory/src/stores/memory.ts:12213-12265`. The write-time check for a scope's id: `packages/memory/src/stores/memory.ts:10388-10414`.
+The admission rule per scope: `packages/memory/src/stores/memory.ts:12216-12268`. The write-time check for a scope's id: `packages/memory/src/stores/memory.ts:10391-10417`.
 
 </details>
 
@@ -198,7 +198,7 @@ Called without an identity, `store.list(scope?)` returns every tenant's records 
 
 <details><summary>Source</summary>
 
-`memoryAdmissionVerdict` and its gates: `packages/memory/src/stores/memory.ts:11945-11996`. `list` and `delete` with no identity: `packages/memory/src/stores/memory.ts:2691-2744`. `filterMemoryRecordsForScopeIdentity`: `packages/memory/src/stores/memory.ts:12191-12196`.
+`memoryAdmissionVerdict` and its gates: `packages/memory/src/stores/memory.ts:11948-11999`. `list` and `delete` with no identity: `packages/memory/src/stores/memory.ts:2694-2747`. `filterMemoryRecordsForScopeIdentity`: `packages/memory/src/stores/memory.ts:12194-12199`.
 
 </details>
 

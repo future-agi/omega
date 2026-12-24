@@ -123,10 +123,10 @@ describe("default cost options: the first request", () => {
     // Re-pinned when shell and terminal_exec began to describe their line as a POSIX shell line (bash or zsh).
     // Re-pinned again for file_write's append mode, the only change: its longer description, the `mode` property
     // (overwrite | append) and `idempotent: false`.
-    // Re-pinned when the shell tool began to name the shell that runs the line: bash, or the one OMEGA_SHELL names.
+    // Re-pinned when the shell tool began to name the shell that runs the line: bash, or the one OMEGA_SHELL names. Then for shorter tool descriptions.
     vi.stubEnv("OMEGA_SHELL", undefined);
     const body = await firstRequest(longHorizonV2Profile({ webSearch: false, ...OFF, organs: { ...longHorizonV2Profile().organs, sideCallCaching: false } }), "https://relay.example.test/slot-1");
-    expect(createHash("sha256").update(JSON.stringify(body)).digest("hex")).toBe("2e3ddf5b650784e4b368f4ec5b9d1eb265db270bf89ccc7583ed35a336eb2ce6");
+    expect(createHash("sha256").update(JSON.stringify(body)).digest("hex")).toBe("58e1baa514d6b841d097729c988c121152c32c0ba7333bf55e42e0c8237a03a1");
   });
 });
 

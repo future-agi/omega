@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
-import { modelRetryEnabled, namedModelRetries, parseAgentSpec, type AgentSpec } from "@omega/core";
+import { modelRetryEnabled, namedModelRetries, type AgentSpec } from "@omega/core";
 import { createProviderFromModel, NATIVE_PROTOCOL_VENDOR_INFO, type CreateProviderFromModelOptions, type ModelProvider, type ModelRetryOptions } from "@omega/core";
 import { parseStrictFlags, refuseStrictFlags } from "./strict-flags.js";
 import { RUN_FLAG_TABLE } from "./strict-flag-tables.js"; import { withExitReason } from "./telemetry/exit-reason.js";
@@ -202,16 +202,5 @@ export function coreRouteModelId(backend: string, model: string): string {
   const lead = model.slice(0, backend.length + 1).toLowerCase();
   const named = lead === `${backend.toLowerCase()}:` || lead === "bedrock/" && backend.toLowerCase() === "bedrock";
   return named && model.length > lead.length ? model.slice(lead.length) : model;
-}
-
-/** Check a spec that was read. The message of a refusal is core's; the usage data says only that the spec is not valid. */
-export function checkedRunSpec(value: unknown): AgentSpec {
-  try {
-    return parseAgentSpec(value);
-  } catch (error) {
-    // A refusal is a plain Error. A TypeError or a RangeError here is a fault of Omega and stays a crash.
-    const refused = error instanceof Error && Object.getPrototypeOf(error) === Error.prototype;
-    throw refused ? withExitReason(error, "invalid_spec") : error;
-  }
 }
 import { parseJsonText, readTextFile } from "./json-file.js";

@@ -16,7 +16,7 @@ export async function main() {
     {
       name: "Weather",
       instructions: "Answer in one sentence.", // (2)
-      model: "openai:gpt-4o-mini", // (3)
+      model: "openai:gpt-6-luna", // (3)
       tools: [weather]
     },
     "What is the weather in San Francisco?",

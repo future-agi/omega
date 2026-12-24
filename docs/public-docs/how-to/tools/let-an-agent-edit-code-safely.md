@@ -117,7 +117,7 @@ export async function main(project = process.cwd()) {
     {
       name: "Bug fixer",
       instructions: "Fix the bug that makes `node test.mjs` fail. Change as little as you can.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: editTools
     },
     "node test.mjs fails. Fix it.",
@@ -137,7 +137,7 @@ export async function main(project = process.cwd()) {
 
 <details><summary>Source</summary>
 
-`LocalSandbox` refuses a path outside the root, lexically and through symlinks (`packages/core/src/sandbox.ts:1816-1857`). The runtime builds the run's sandbox with `sandboxFactory` (`packages/core/src/runtime.ts:1746-1750`). `createCoreAgentToolkit` joins the file tools and the shell tools (`packages/core/src/baseline-bash-tools.ts:766-774`), and `file_write` and `edit_file` default to an `on-risk` policy (`packages/core/src/personal-tools.ts:1072`, `packages/core/src/baseline-bash-tools.ts:630`).
+`LocalSandbox` refuses a path outside the root, lexically and through symlinks (`packages/core/src/sandbox.ts:1822-1863`). The runtime builds the run's sandbox with `sandboxFactory` (`packages/core/src/runtime.ts:1746-1750`). `createCoreAgentToolkit` joins the file tools and the shell tools (`packages/core/src/baseline-bash-tools.ts:766-774`), and `file_write` and `edit_file` default to an `on-risk` policy (`packages/core/src/personal-tools.ts:1072`, `packages/core/src/baseline-bash-tools.ts:630`).
 
 </details>
 

@@ -24,7 +24,7 @@ export function askUnlessInternal(dir: string, domain: string): ToolApprovalHand
 }
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   dir = ".omega/inbox-assistant"
 ) {
   openMailbox(join(dir, "mailbox.json")).receive({

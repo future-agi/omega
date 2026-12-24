@@ -47,11 +47,11 @@ test("a plain runAgent call reaches Langfuse's OpenTelemetry endpoint", async (t
   assert.equal(post!.headers["x-langfuse-ingestion-version"], "4");
   assert.equal(post!.raw.includes(KEYS.LANGFUSE_SECRET_KEY), false, "the keys travel only in the header");
 
-  const chats = spans.filter((span) => span.name === "chat gpt-4o-mini");
+  const chats = spans.filter((span) => span.name === "chat gpt-6-luna");
   assert.equal(chats.length, 2);
   for (const chat of chats) {
     const attributes = attributeList(chat, "gen_ai.");
-    for (const pair of ["gen_ai.operation.name=chat", "gen_ai.provider.name=openai", "gen_ai.response.model=gpt-4o-mini"]) {
+    for (const pair of ["gen_ai.operation.name=chat", "gen_ai.provider.name=openai", "gen_ai.response.model=gpt-6-luna"]) {
       assert.ok(attributes.includes(pair), `${pair} in ${attributes.join(", ")}`);
     }
     assert.ok(attributes.includes("gen_ai.usage.input_tokens=50") && attributes.includes("gen_ai.usage.output_tokens=10"));
@@ -122,11 +122,11 @@ test("the output script prints the answer and what Langfuse received", async (t)
       "content-type: application/json",
       "authorization: Basic cGstbGYtcHVibGljOnNrLWxmLXNlY3JldA== (decodes to pk-lf-public:sk-lf-secret)",
       "x-langfuse-ingestion-version: 4",
-      "spans: invoke_agent order-desk, agent.contract.evaluated, run.checkpointed, chat gpt-4o-mini, " +
-        "execute_tool lookup_order, chat gpt-4o-mini",
-      "chat gpt-4o-mini model: gen_ai.provider.name=openai, gen_ai.request.model=gpt-4o-mini, " +
-        "gen_ai.response.model=gpt-4o-mini, gen_ai.response.id=resp_01, gen_ai.response.finish_reasons=completed",
-      "chat gpt-4o-mini tokens: gen_ai.usage.input_tokens=50, gen_ai.usage.output_tokens=10, gen_ai.usage.total_tokens=60",
+      "spans: invoke_agent order-desk, agent.contract.evaluated, run.checkpointed, chat gpt-6-luna, " +
+        "execute_tool lookup_order, chat gpt-6-luna",
+      "chat gpt-6-luna model: gen_ai.provider.name=openai, gen_ai.request.model=gpt-6-luna, " +
+        "gen_ai.response.model=gpt-6-luna, gen_ai.response.id=resp_01, gen_ai.response.finish_reasons=completed",
+      "chat gpt-6-luna tokens: gen_ai.usage.input_tokens=50, gen_ai.usage.output_tokens=10, gen_ai.usage.total_tokens=60",
       "the question on the wire: no"
     ]
   );

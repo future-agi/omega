@@ -1,4 +1,4 @@
-import { AsyncLocalStorage } from "node:async_hooks";
+import { AsyncScope } from "./async-scope.js";
 import { createHash, randomUUID } from "node:crypto";
 import { readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -192,7 +192,7 @@ export class StudioDeploymentStop {
   private readonly backwards = new Set<number>();
   private stopping = false;
   private readonly leases = new Map<() => void, { readonly pending: Promise<void>; revoked: boolean }>();
-  private readonly admission = new AsyncLocalStorage<() => void>();
+  private readonly admission = new AsyncScope<() => void>();
   private writing: Promise<unknown> = Promise.resolve();
   private acceptingWrites = true;
   private readonly observationWork = new Set<Promise<void>>();

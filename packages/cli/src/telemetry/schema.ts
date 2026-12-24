@@ -246,6 +246,14 @@ export const KNOWN_CLI_SUBCOMMANDS: ReadonlySet<string> = new Set([
   "personal",
   "subagent",
   "mailbox",
+  // The rest of what main() answers (cli-crash-filter.test.ts compares): a command missing here counts as "unknown".
+  "project", "schema", "first-run", "firstrun", "export", "contract", "prompt", "prompts", "context", "contexts",
+  "releases", "deployment", "deployments", "framework", "frameworks", "prototype", "prototypes", "speech-provider",
+  "speech-providers", "speech", "trace", "traces", "proof", "proofs", "portable", "pcl", "realtime", "os",
+  "runtime-adapter", "runtime-adapters", "runtime-session", "runtime-sessions", "worker-runtime", "worker-runtimes",
+  "worker-engine", "codeworker", "coder", "gateway", "account", "onboarding", "onboard", "web-chat", "gui",
+  "agent-mailbox", "mailboxes", "agent-bus", "delegated", "learn", "blueprint", "capability-packs", "skillpacks",
+  "a2a", "channels", "fleet", "permissions", "ide", "acp", "learning", "receipt", "receipts", "swarm",
 ]);
 
 export function sanitizeCliSubcommand(raw: string | undefined): string {

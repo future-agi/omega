@@ -44,8 +44,8 @@
       "packages/memory/src/memory-quarantine.ts:1-46": [{ "text": "import type { MemoryRecord } from \"./types.js\";", "sha": "3a21d949a886" }],
       "packages/memory/src/memory-quarantine.ts:34-91": [{ "text": "/** Reserved `MemoryRecord.metadata` key holding the quarantine verdict. */", "sha": "e7dc55b2a82b" }],
       "packages/memory/src/stores/memory-store-write-gate.ts:509-596": [{ "text": "/**", "sha": "9b1e01f36f0c" }],
-      "packages/memory/src/stores/memory.ts:11952-11963": [{ "text": "| \"kind_not_requested\"", "sha": "f5a6119b218e" }],
-      "packages/memory/src/stores/memory.ts:12900-13002": [{ "text": "/**", "sha": "4c2a0e843398" }],
+      "packages/memory/src/stores/memory.ts:11955-11966": [{ "text": "| \"kind_not_requested\"", "sha": "f5a6119b218e" }],
+      "packages/memory/src/stores/memory.ts:12903-13005": [{ "text": "/**", "sha": "4c2a0e843398" }],
       "packages/memory/src/types.ts:31-69": [{ "text": "/**", "sha": "c9a4916f1cf0" }],
       "packages/memory/src/types.ts:37-69": [{ "text": "export interface MemoryWriteConflictPolicy {", "sha": "83e4cff61849" }]
     }

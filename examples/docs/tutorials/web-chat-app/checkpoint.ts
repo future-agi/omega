@@ -103,7 +103,7 @@ export async function withDatabase<T>(use: (file: string) => Promise<T>): Promis
   }
 }
 
-const provider = () => createProviderFromModel("openai:gpt-4o-mini");
+const provider = () => createProviderFromModel("openai:gpt-6-luna");
 const print = (lines: readonly string[]) => {
   for (const line of lines) console.log(line);
 };

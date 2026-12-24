@@ -15,7 +15,7 @@ export function organsFor(profile: HarnessProfile, model: string) {
   return buildOrgans({ organs: profile.organs, provider });
 }
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const lines: string[] = [];
   for (const id of ["lean", "alpha-parity-v1", "full", "full~no-foraging~no-toolForgeEngine"]) {
     const built = Object.keys(organsFor(resolveProfile(id), model)).sort(); // (2)

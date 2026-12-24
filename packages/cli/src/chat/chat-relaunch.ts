@@ -39,6 +39,7 @@ export function runChatRelaunchSync(
   request: ChatRelaunchRequest,
   options: { readonly env?: NodeJS.ProcessEnv; readonly spawn?: typeof spawnSync } = {}
 ): number {
+  if (request.note !== undefined) process.stderr.write(`  ${request.note}\n`);
   if (request.restart !== undefined) {
     const { command: installed, note } = request.restart;
     const env = { ...(options.env ?? process.env), [CHAT_RESTART_ENV]: note };
@@ -48,7 +49,6 @@ export function runChatRelaunchSync(
   const { command, args } = chatRelaunchArgv(request);
   const spawn = options.spawn ?? spawnSync;
   try {
-    if (request.note !== undefined) process.stderr.write(`  ${request.note}\n`);
     const result = spawn(command, [...args], { cwd: request.cwd, stdio: "inherit", env: request.env ?? options.env ?? process.env });
     if (result.error !== undefined) {
       process.stderr.write(`omega chat could not start in ${request.cwd}: ${result.error.message}\n`);

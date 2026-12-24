@@ -60,7 +60,7 @@ test("fix-termination: generous limits let both members finish, and nothing term
 
 test("fix-delegate: in-range values build the tool; each bound refuses the value just past it", () => {
   assert.equal(delegate(), "delegate_to_society");
-  const workerProvider = createProviderFromModel("openai:gpt-4o-mini");
+  const workerProvider = createProviderFromModel("openai:gpt-6-luna");
   assert.equal(createDelegateSocietyTool({ workerProvider, defaultDepth: 3, maxConcurrentSubtasks: 32 }).name, "delegate_to_society");
   assert.throws(() => createDelegateSocietyTool({ workerProvider, defaultDepth: 4 }), {
     name: "TypeError",

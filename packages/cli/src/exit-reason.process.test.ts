@@ -86,6 +86,7 @@ async function failed(args: readonly string[], env: Readonly<Record<string, stri
 
 const RUN = ["run", "--spec", "agent.json", "--input", PRIVATE_WORDS];
 const OPENAI = [...RUN, "--backend", "openai", "--model", "gpt-5.4"];
+const CHAT = ["chat", "--backend", "openai", "--model", "gpt-5.4", PRIVATE_WORDS];
 const UNKNOWN_ID = `subagent_${PRIVATE_WORDS}`;
 
 describe("the usage data of a command that failed", () => {
@@ -166,6 +167,52 @@ describe("the usage data of a command that failed", () => {
       "usage",
       undefined,
       `Unknown subagent session: ${UNKNOWN_ID}`,
+    ],
+    [
+      "an invalid spec for another command",
+      ["contract", "--spec", `${PRIVATE_WORDS}-invalid.json`],
+      {},
+      1,
+      "invalid_spec",
+      undefined,
+      "Invalid AgentSpec",
+    ],
+    [
+      "a workflow that is not valid",
+      ["workflow", "validate", `${PRIVATE_WORDS}-invalid.json`],
+      {},
+      1,
+      "check_failed",
+      undefined,
+      "",
+    ],
+    [
+      "a chat message refused by the vendor",
+      CHAT,
+      { OPENAI_API_KEY: FAKE_KEY },
+      1,
+      "refused_by_vendor",
+      401,
+      "",
+    ],
+    ["a chat with no key", CHAT, {}, 1, "no_key", undefined, ""],
+    [
+      "a chat with a flag that does not exist",
+      ["chat", `--${PRIVATE_WORDS}`],
+      {},
+      1,
+      "usage",
+      undefined,
+      "",
+    ],
+    [
+      "setup for a vendor that does not exist",
+      ["setup", "--provider", PRIVATE_WORDS],
+      {},
+      2,
+      "usage",
+      undefined,
+      "",
     ],
   ])(
     "%s",

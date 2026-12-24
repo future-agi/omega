@@ -6,7 +6,7 @@ import { createOmegaWebRealtimeProvider } from "@omega/realtime-web-provider";
 import { FakeRoom } from "../../fake-room.ts";
 import { webrtcStats } from "./webrtc-stats.ts";
 
-const agent = { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" };
+const agent = { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" };
 const report = new Map([
   ["RI1", { id: "RI1", type: "remote-inbound-rtp", timestamp: 1_758_700_000_000, roundTripTime: 0.042, jitter: 0.0031, packetsLost: 2, packetsReceived: 98, bytesSent: 12_000, bytesReceived: 3_000, audioLevel: 0.4 }],
   ["T1", { id: "T1", type: "transport", bytesSent: 1 }]

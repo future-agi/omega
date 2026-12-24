@@ -199,7 +199,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
   const namedVendor = named.kind === "vendor" ? named.vendor : undefined; // --provider <vendor> (lead ruling 410 Q1)
   const namedClaudeCode = named.kind === "claude-code";
   const refusal = setupProviderRefusal(named, isHeadlessSetupCommand(args) || args.includes("--json")); // exit 2 (lead rulings 309, 410)
-  if (refusal !== undefined || isHeadlessSetupCommand(args)) return await emitSetupTelemetry(refusal !== undefined ? writeSetupProviderRefusal(io, refusal) : await runHeadlessChatSetup(args, io), "headless");
+  if (refusal !== undefined || isHeadlessSetupCommand(args)) return await emitSetupTelemetry(refusal !== undefined ? exitFor("usage", writeSetupProviderRefusal(io, refusal)) : await runHeadlessChatSetup(args, io), "headless");
   const env = io.env ?? process.env;
   const store = io.store ?? savedKeyStore(env);
   if (io.store === undefined) noteSavedProfileHome(env, io.stderr ?? process.stderr);
@@ -237,7 +237,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
       const start = claudeCodeConfiguredReady || ready.some((backend) => backend.backend === saved) ? "omega chat" : ready[0]?.startCommand ?? "omega chat";
       if (interactive) writeOut(io, `  A model is connected, so you can still chat, without shell commands: ${start}\n`);
     }
-    return 1;
+    return exitFor("sandbox_not_ready", 1);
   }
   const connected = (code: number): number => {
     if (code === 0 && sandboxBlock !== undefined) {
@@ -331,7 +331,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
   // 2. Guided API-key store (the GA path). Non-interactive without a prompt → a short pointer;
   //    the full machine receipt stays behind `omega setup --json`.
   if (!interactive) {
-    if (namedVendor !== undefined) return setupVendorWithoutTerminal(io, namedVendor, args); // --provider: exit 2 naming omega login, or a local server's start
+    if (namedVendor !== undefined) return exitFor("usage", setupVendorWithoutTerminal(io, namedVendor, args)); // --provider: exit 2 naming omega login, or a local server's start
     writeOut(io, "omega setup is interactive — run it in a terminal.\n");
     writeOut(io, "Non-interactive: omega login <vendor> --api-key --key <key>, then omega chat --backend <vendor>.\n");
     writeOut(io, `Vendors: ${API_KEY_VENDORS.join(", ")}. ${localServerLine()}\n`);
@@ -364,7 +364,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
       if (vendorToKey === undefined && looksLikePastedCredential(chosenRaw)) {
         writeOut(io, "That looks like an API key — choose a provider name first (the next prompt hides your key).\n");
         if (askAgain(2)) continue;
-        return 2;
+        return exitFor("usage", 2);
       }
       const makeDefault = args.includes("--default") || args.includes("--set-default");
       if (vendorToKey === undefined && detectedReusables.length > 0 && /^(?:reuse|y|yes)$/iu.test(chosenRaw)) {
@@ -385,6 +385,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
       const vendor = vendorToKey ?? setupAnswerVendor(vendorToken);
       if (vendor === undefined) {
         (io.stderr ?? io.stdout).write(unknownSetupAnswer(chosenRaw));
+        noteExitReason("usage");
         if (askAgain(2)) continue;
         return 2;
       }
@@ -425,6 +426,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
           return connected(code);
         }
         writeOut(io, noSetupKeyEntered());
+        noteExitReason("no_key");
         if (namedVendor === undefined && askAgain(1)) continue; // --provider asks for that one key only
         return 1;
       }
@@ -454,6 +456,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
       if (verification.status === "rejected") {
         const detail = verification.reason !== undefined ? `: ${maskEchoedSpan(verification.reason)}` : "";
         (io.stderr ?? io.stdout).write(setupKeyRefused(vendor, verification.httpStatus, detail));
+        noteExitReason("refused_by_vendor", verification.httpStatus);
         if (askAgain(1, vendor)) continue;
         return 1;
       }
@@ -493,7 +496,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
   } catch (error) {
     if (error instanceof PromptInterruptedError) {
       writeOut(io, "Cancelled; nothing stored.\n");
-      return error.signal === "SIGINT" ? 130 : mistakeCode ?? 1;
+      return error.signal === "SIGINT" ? exitFor("cancelled", 130) : mistakeCode ?? exitFor("cancelled", 1);
     }
     throw error;
   } finally {
@@ -523,7 +526,7 @@ async function saveLocalServerChoice(
   if (!choice.ok) {
     writeOut(io, `${maskEchoedSpan(choice.reason)} Nothing saved.\n`);
     writeOut(io, `Nothing stored. ${maskEchoedSpan(localServerNextStep(vendor))}\n`); // B6 composition: guidance without dropping the failed probe's exit status
-    return 1;
+    return exitFor("no_provider", 1);
   }
   const policy = checkCurrentModelPolicy(env, choice.model, vendor);
   if (!policy.allowed) {
@@ -553,7 +556,7 @@ async function saveLocalServerChoice(
     });
   } catch (error) {
     writeOut(io, `Could not save the choice: ${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}\n`);
-    return 1;
+    return exitFor("store_not_writable", 1);
   }
   if (!defaultUpdated) {
     writeOut(io, `Global default backend unchanged (pass --default to make ${vendor} the default). Start with: omega chat --backend ${vendor} --model ${choice.model}\n`);
@@ -721,13 +724,13 @@ async function detectReadySetupBackends(
     if (envKey !== undefined) {
       ready.push({
         backend: vendor,
-        label: `${vendor} (apiKey via ${envKey.envVar})`,
+        label: `${vendor} (apiKey via ${envKey.envVar}${envKey.shared === true ? ", if it is a Gemini key" : ""})`,
         source: "env",
         startCommand: `omega chat --backend ${vendor}`
       });
     }
   }
-  return ready;
+  const shared = (backend: ReadySetupBackend): boolean => backend.source === "env" && vendorEnvApiKey(backend.backend, env)?.shared === true; return [...ready.filter((backend) => !shared(backend)), ...ready.filter(shared)]; // GOOGLE_API_KEY last
 }
 
 function buildSetupChatOnboardingReceipt(input: {
@@ -998,26 +1001,26 @@ async function runHeadlessChatSetup(args: readonly string[], io: AuthCommandIo):
     } else {
       writeOut(io, formatSetupSandboxBlock(sandboxBlock));
     }
-    return 1;
+    return exitFor("sandbox_not_ready", 1);
   } const headlessFailClosed = writeHeadlessFailClosed(io, env, { json, workspaceRoot, projectId }); if (headlessFailClosed !== undefined) return headlessFailClosed;
   if (dryRun && apply) {
     writeOut(io, json
       ? `${JSON.stringify({ setupBootstrap: { ok: false, reason: "choose_dry_run_or_apply", next: "omega setup --answers <json-or-file> --dry-run --check" } })}\n`
       : "Choose either --dry-run or --apply, not both.\n");
-    return 1;
+    return exitFor("usage", 1);
   }
   if (!dryRun && !apply) {
     writeOut(io, json
       ? `${JSON.stringify({ setupBootstrap: { ok: false, reason: "headless_setup_requires_dry_run_or_apply", next: "omega setup --answers <json-or-file> --dry-run --check" } })}\n`
       : "Headless setup requires --dry-run for preview or --apply/--write for an explicit write.\n");
-    return 1;
+    return exitFor("usage", 1);
   }
   const answersResult = readHeadlessSetupAnswers(args, workspaceRoot);
   if (!answersResult.ok) {
     writeOut(io, json
       ? `${JSON.stringify({ setupBootstrap: { ok: false, reason: maskEchoedField(answersResult.reason) } })}\n`
       : `omega setup: ${maskEchoedSpan(answersResult.reason)}\n`);
-    return 1;
+    return exitFor("usage", 1);
   }
   const existingConfig = withProjectFileMaxRetries(workspaceRoot, loadChatConfig(workspaceRoot, env));
   const config = mergeChatConfig(existingConfig, answersResult.config);
@@ -1029,9 +1032,9 @@ async function runHeadlessChatSetup(args: readonly string[], io: AuthCommandIo):
     writeOut(io, json
       ? `${JSON.stringify({ setupBootstrap: { ok: false, writes: false, reason: "unknown_backend", backend, next } })}\n`
       : `omega setup: unknown backend ${maskEchoedSpan(backend)}: it is neither a catalog backend nor a registered custom provider; nothing was written.\n  next: ${next}\n`);
-    return 1;
+    return exitFor("usage", 1);
   }
-  const model = config.model ?? defaultSetupModel(backend); const resolvedTarget = resolveSetupBackendAndModel(backend, config.model); const headlessPolicyCode = (check || apply || smokeRequested || liveModelSmokeRequested) ? writeHeadlessModelPolicyBlock(io, env, { json, backend: resolvedTarget.backend, model: resolvedTarget.model }) : undefined; if (headlessPolicyCode !== undefined) return headlessPolicyCode;
+  const model = config.model ?? defaultSetupModel(backend); const resolvedTarget = resolveSetupBackendAndModel(backend, config.model); const headlessPolicyCode = (check || apply || smokeRequested || liveModelSmokeRequested) ? writeHeadlessModelPolicyBlock(io, env, { json, backend: resolvedTarget.backend, model: resolvedTarget.model, typed: model }) : undefined; if (headlessPolicyCode !== undefined) return headlessPolicyCode;
   const hasMcpServers = (config.mcpServers?.length ?? 0) > 0;
   const plan = buildChatSetupPlan({
     workspaceRoot,
@@ -1176,7 +1179,7 @@ async function runHeadlessChatSetup(args: readonly string[], io: AuthCommandIo):
   };
   if (json) {
     writeOut(io, `${JSON.stringify({ setupBootstrap: receipt })}\n`);
-    return receipt.ok ? 0 : 1;
+    return verdictCode(receipt.ok ? 0 : 1);
   }
   writeOut(io, "omega setup · headless chat setup preview\n");
   writeOut(io, formatSetupPlan(plan, false));
@@ -1190,7 +1193,7 @@ async function runHeadlessChatSetup(args: readonly string[], io: AuthCommandIo):
     writeOut(io, formatHeadlessSetupApply(applied));
   }
   writeOut(io, `  next: ${receipt.next}\n`);
-  return receipt.ok ? 0 : 1;
+  return verdictCode(receipt.ok ? 0 : 1);
 }
 
 function isKnownSetupBackend(backend: string, env: NodeJS.ProcessEnv): boolean {
@@ -1319,7 +1322,7 @@ async function standaloneLiveModelSmokeCheck(input: {
     env: input.env,
     ...(input.io.store !== undefined ? { store: input.io.store } : {}),
     ...(input.io.fetch !== undefined ? { fetch: input.io.fetch } : {})
-  }), input.env, input.backend);
+  }), input.env, input.backend, input.model);
   if (!resolved.ok) {
     return async () => ({
       name: "modelProvider",
@@ -1589,8 +1592,7 @@ function managedEnvModelOverrideForSetup(vendor: ConnectVendor, env: NodeJS.Proc
   if (!modelPolicyInForce(env)) return undefined;
   const envModel = env[VENDOR_PROFILES[vendor].modelEnv]?.trim();
   if (envModel === undefined || envModel.length === 0) return undefined;
-  const canonical = canonicalizeModelAlias(vendor, envModel);
-  return checkSetupModelPolicy(env, canonical, vendor).allowed ? canonical : undefined;
+  return checkSetupModelPolicy(env, envModel, vendor).allowed ? canonicalizeModelAlias(vendor, envModel) : undefined;
 }
 
 function userDefaultModelForSetup(
@@ -1605,6 +1607,7 @@ function userDefaultModelForSetup(
   return checkSetupModelPolicy(env, vendorDefault, vendor).allowed ? vendorDefault : undefined;
 }
 
+/** The model that setup would use for a vendor, by the name it was saved or set with. */
 function setupTargetModelForVendor(
   vendor: ConnectVendor,
   workspaceRoot: string,
@@ -1613,24 +1616,22 @@ function setupTargetModelForVendor(
 ): string {
   const cfg = loadChatConfig(workspaceRoot, env);
   const configured = cfg.backend !== undefined && vendorForBackend(cfg.backend) === vendor;
-  const raw = (configured ? cfg.model?.trim() : undefined)
+  return (configured ? cfg.model?.trim() : undefined)
     || env[VENDOR_PROFILES[vendor].modelEnv]?.trim()
     || defaultModelForVendor(vendor, authMode);
-  return canonicalizeModelAlias(vendor, raw);
 }
 
+/** What chat decides about `model` on `backend`: a rule counts for the name as it was typed or saved and for the ID it means. */
 function checkSetupModelPolicy(
   env: NodeJS.ProcessEnv,
   model: string,
   backend: string
 ): { readonly allowed: true } | { readonly allowed: false; readonly reason: string } {
   const resolved = resolveSetupBackendAndModel(backend, model);
-  const providers = resolved.backend === CLAUDE_CODE_BACKEND ? [CLAUDE_CODE_BACKEND, "anthropic"] : [resolved.backend];
-  for (const provider of providers) {
-    const check = checkCurrentModelPolicy(env, resolved.model, provider);
-    if (!check.allowed) return check;
-  }
-  return { allowed: true };
+  const typed = model.trim() || resolved.model;
+  // Claude Code is handed a short name as it was typed; the check knows the ID behind it.
+  const sent = resolved.backend === CLAUDE_CODE_BACKEND ? typed : resolved.model;
+  return checkCurrentModelPolicy(env, sent, resolved.backend, undefined, typed);
 }
 
 function setupBackendPolicyBlock(env: NodeJS.ProcessEnv, model: string, backend: string): string | undefined {
@@ -1656,7 +1657,7 @@ function filterSetupReadyByPolicy(
     if (check.allowed) {
       allowed.push(entry);
     } else {
-      blocked.push({ backend: entry.backend, model, reason: check.reason });
+      blocked.push({ backend: entry.backend, model: canonicalizeModelAlias(entry.backend, model), reason: check.reason });
     }
   }
   return { allowed, blocked };
@@ -1730,15 +1731,16 @@ function writeHeadlessFailClosed(
 function writeHeadlessModelPolicyBlock(
   io: AuthCommandIo,
   env: NodeJS.ProcessEnv,
-  context: { readonly json: boolean; readonly backend: string; readonly model: string }
+  context: { readonly json: boolean; readonly backend: string; readonly model: string; readonly typed: string }
 ): number | undefined {
-  const policy = checkSetupModelPolicy(env, context.model, context.backend);
+  const policy = checkSetupModelPolicy(env, context.typed, context.backend);
   if (policy.allowed) return undefined;
   writeOut(io, context.json
     ? `${JSON.stringify({ setupBootstrap: { ok: false, writes: false, reason: "managed_policy_blocked", backend: context.backend, model: context.model, detail: policy.reason, next: "choose a model allowed by managed policy" } })}\n`
     : `omega setup: ${maskEchoedSpan(policy.reason)} Nothing written.\n`);
   return 1;
 }
+import { exitFor, noteExitReason, verdictCode } from "./telemetry/exit-reason.js";
 import { incompleteApiKeyReason, pastedApiKey } from "./auth/pasted-api-key.js";
 import { noteSavedProfileHome, savedKeyStore } from "./chat/key-stores.js"; // appended so no line above moves
 import { chatConfigHome } from "./chat/config.js";

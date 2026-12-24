@@ -26,7 +26,7 @@ export async function main(project = true) {
     {
       name: "Support",
       instructions: "Look the customer up, then answer.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [lookupCustomer]
     },
     "Which plan is customer C-7 on?"

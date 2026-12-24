@@ -3,7 +3,7 @@
 import { createModelAdversarialVerifier, runAgent, type RunAgentOptions } from "@omega/core";
 
 export async function main() {
-  const agent = { name: "Desk", instructions: "Answer the customer.", model: "openai:gpt-4o-mini" };
+  const agent = { name: "Desk", instructions: "Answer the customer.", model: "openai:gpt-6-luna" };
   const verifier = createModelAdversarialVerifier({ generate: async () => "VERDICT: CORRECT" });
   const cases: Record<string, RunAgentOptions> = {
     "block + dualProcess": {

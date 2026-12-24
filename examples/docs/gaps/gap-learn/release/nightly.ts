@@ -45,7 +45,7 @@ const T = {
   cronAgain: "2026-09-27T02:15:00.000Z"
 };
 const DAY = 24 * 60 * 60 * 1000;
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 
 export async function main(dir: string) {
   const lines: string[] = [];

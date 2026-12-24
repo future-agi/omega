@@ -38,7 +38,7 @@ export async function workOnce(store: AgentMailboxStore, sessionId: string, mode
   }
 }
 
-export async function main(model = "openai:gpt-4o-mini") {
+export async function main(model = "openai:gpt-6-luna") {
   const store = new InMemoryAgentMailboxStore();
   const session = await store.saveSession({
     objective: "Ship 2.4.0",

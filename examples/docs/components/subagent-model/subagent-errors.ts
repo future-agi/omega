@@ -38,7 +38,7 @@ export async function main() {
     subagentModelPolicy: { mode: "allowed-list", modelIds: [] }
   });
   const malformedEntry = await showRefusal({
-    subagentModelPolicy: { mode: "allowed-list", modelIds: ["openai:gpt-4o-mini", "not valid"] }
+    subagentModelPolicy: { mode: "allowed-list", modelIds: ["openai:gpt-6-luna", "not valid"] }
   });
   const unknown = await showRefusal({
     subagentModelPolicy: { mode: "fixed" }, subagentModelId: "missing-model"
@@ -46,7 +46,7 @@ export async function main() {
   const unlisted = await showRefusal({
     subagentModelPolicy: {
       mode: "allowed-list",
-      modelIds: ["openai:gpt-4o-mini", leadModel.id, "groq:openai/gpt-oss-120b",
+      modelIds: ["openai:gpt-6-luna", leadModel.id, "groq:openai/gpt-oss-120b",
         "openrouter:qwen/qwen3-coder", "xai:grok-4.3", "deepseek:deepseek-flash"]
     },
     subagentModelId: otherModel.id // Registered, but not listed.

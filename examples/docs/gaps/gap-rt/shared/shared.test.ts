@@ -46,10 +46,10 @@ test("the stand-in model answers by content, holds a request until it is aborted
   const before = globalThis.fetch;
   const controller = new AbortController();
   const { result, requests } = await withStandInModel(
-    "openai:gpt-4o-mini",
+    "openai:gpt-6-luna",
     (view) => (lastUserText(view).includes("wait") ? "hold" : { text: `answer to ${lastUserText(view)}` }),
     async () => {
-      const agent = { name: "A", instructions: "Answer.", model: "openai:gpt-4o-mini" };
+      const agent = { name: "A", instructions: "Answer.", model: "openai:gpt-6-luna" };
       const first = await runAgent(agent, "ping");
       const held = runAgent(agent, "wait for me", { run: { signal: controller.signal } }).then(
         () => "answered",

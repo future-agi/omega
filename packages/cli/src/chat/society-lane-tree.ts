@@ -121,8 +121,8 @@ export interface CreateSocietyLaneTreeOptions {
   readonly maxLanes?: number;
 }
 
-/** Enough to hold a deep run's lanes; far past what any surface renders. */
-const DEFAULT_MAX_LANES = 500;
+/** Enough to hold a very wide run's lanes; far past what any surface renders. */
+const DEFAULT_MAX_LANES = 10_000;
 
 function laneKey(runId: string, laneId: string): string {
   return `${runId}:${laneId}`;

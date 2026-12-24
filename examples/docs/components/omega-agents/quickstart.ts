@@ -5,7 +5,7 @@ import { createOmegaAgent } from "@omega/agent-harness/agents";
 
 export async function main(workspaceRoot: string) {
   const agent = await createOmegaAgent({
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     env: { OPENAI_API_KEY: process.env.OPENAI_API_KEY },
     workspaceRoot,
     approval: (request) =>

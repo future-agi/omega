@@ -10,7 +10,7 @@ import {
 
 export function joinRoom(room: RealtimeRoomLike) {
   const runtime = new OmegaRuntime({
-    providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-4o-mini")) // (1)
+    providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-6-luna")) // (1)
   });
   const adapter = createRealtimeRoomDataChannelAdapter({
     room, // (2)
@@ -20,7 +20,7 @@ export function joinRoom(room: RealtimeRoomLike) {
       id: "support-desk",
       name: "Support desk",
       instructions: "You answer callers in one short sentence.",
-      model: "openai:gpt-4o-mini"
+      model: "openai:gpt-6-luna"
     },
     runtime,
     sessionId: "call-1"

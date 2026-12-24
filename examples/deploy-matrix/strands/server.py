@@ -38,7 +38,7 @@ def run_strands_agent(run: dict[str, object]) -> dict[str, object]:
             "OPENAI_API_KEY is required; forward it with --secret OPENAI_API_KEY or set OPENAI_API_KEY in the runtime environment."
         )
     base_url = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
-    model = os.environ.get("OPENAI_MODEL", "gpt-4o-mini").strip() or "gpt-4o-mini"
+    model = os.environ.get("OPENAI_MODEL", "gpt-6-luna").strip() or "gpt-6-luna"
 
     history_messages: list[dict[str, object]] = []
     for turn in run.get("history") or []:

@@ -23,7 +23,7 @@ export function refundPolicyWithManager(askManager: AskManager): ToolApprovalHan
 }
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   askManager: AskManager = async () => true
 ) {
   const question = "Please refund order A-1043. I changed my mind.";

@@ -33,7 +33,7 @@ export async function main({ required = true, contractPolicy }: {
     {
       name: "Support agent",
       instructions: "Look customers up.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [createLookup(required)]
     },
     "How do I reach customer C-9?",

@@ -196,11 +196,11 @@ test("omega run registers only echo: a spec naming a vendor model is refused unl
   t.after(() => rmSync(home, { recursive: true, force: true }));
   writeFileSync(
     join(home, "omega.agent.json"),
-    JSON.stringify({ id: "helper", name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-4o-mini" })
+    JSON.stringify({ id: "helper", name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-6-luna" })
   );
   const refused = omega(["run", "--spec", "omega.agent.json", "--input", "hello"], { cwd: home });
   assert.equal(refused.status, 1);
-  assert.match(refused.stdout + refused.stderr, /^omega run: no provider for model openai:gpt-4o-mini; pass --backend openai --model gpt-4o-mini, or set the spec's model to echo for a local check\.$/m);
+  assert.match(refused.stdout + refused.stderr, /^omega run: no provider for model openai:gpt-6-luna; pass --backend openai --model gpt-6-luna, or set the spec's model to echo for a local check\.$/m);
 
   const onEcho = omega(["run", "--spec", "omega.agent.json", "--input", "hello", "--backend", "echo"], { cwd: home });
   assert.equal(onEcho.status, 0, onEcho.stderr);

@@ -6,7 +6,7 @@ import { lookupOrder } from "./order-tools.ts";
 const support = {
   name: "Support",
   instructions: "Call lookup_order, then answer.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [lookupOrder]
 };
 

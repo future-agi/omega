@@ -179,7 +179,7 @@ export async function main() {
   const triage = agent({
     name: "Triage",
     instructions: "Classify the ticket as billing, bug or other. Answer with one word.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: []
   });
   const steps = (options = {}) => [
@@ -190,7 +190,7 @@ export async function main() {
   const byId = defineWorkflow({ name: "By id", steps: steps() });
   const inline = defineWorkflow({ name: "Inline", steps: steps({ inline: true }) }); // (1)
 
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
   const unknown = await app.runWorkflow(byId.workflow, "I was charged twice."); // (2)
   const carried = await app.runWorkflow(inline.workflow, "I was charged twice.");
   return { byId, inline, unknown, carried };
@@ -511,7 +511,7 @@ Studio under `omega serve` reads the same list on every route that decides, and 
 
 <details><summary>Source</summary>
 
-The CLI user, the list check and the refusals: `packages/cli/src/workflow-approver-identity.ts:53-197`; the OS user: `packages/cli/src/workflow-resume-claim.ts:476-489`. `approve` checks before it claims the run: `packages/cli/src/cli-main.ts:5159-5186`.
+The CLI user, the list check and the refusals: `packages/cli/src/workflow-approver-identity.ts:53-197`; the OS user: `packages/cli/src/workflow-resume-claim.ts:476-489`. `approve` checks before it claims the run: `packages/cli/src/cli-main.ts:5178-5205`.
 
 </details>
 
@@ -1033,7 +1033,7 @@ An asked run can finish after the workflow returns. If the observer throws, the 
 
 <!-- include: examples/docs/orchestration/workflows/options/omega-workflow-run-options/agents.ts#L40-L46 -->
 ```ts
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
   const missing = await app.runWorkflow(graph, "I was charged twice.");
   const withAgent = await app.runWorkflow(graph, "I was charged twice.", {
     agents: [classifier] // (1)
@@ -1199,12 +1199,12 @@ export async function main() {
     id,
     name: id,
     instructions: "Answer in one sentence.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: []
   });
 
   const runtime = new OmegaRuntime({ // (2)
-    providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-4o-mini"))
+    providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-6-luna"))
   });
   const one = new AgentWorkflowRunner({ runtime, agents: [spec("helper")] });
   const two = new AgentWorkflowRunner({ runtime, agents: [spec("helper"), spec("expert")] });
@@ -1430,7 +1430,7 @@ A workflow's agents send each other messages, context leases and tasks, and each
 
 <details><summary>Source</summary>
 
-The subcommands and the default store: `packages/cli/src/cli-main.ts:2056-2070`, `packages/cli/src/cli-main.ts:2553-2580`, `packages/cli/src/cli-main.ts:9271`. Each agent-to-agent edge records a context lease, a message and, into an agent, a task: `packages/core/src/workflow.ts:3220-3327`.
+The subcommands and the default store: `packages/cli/src/cli-main.ts:2075-2089`, `packages/cli/src/cli-main.ts:2572-2599`, `packages/cli/src/cli-main.ts:9438`. Each agent-to-agent edge records a context lease, a message and, into an agent, a task: `packages/core/src/workflow.ts:3220-3327`.
 
 </details>
 

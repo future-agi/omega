@@ -23,7 +23,7 @@ export async function main() {
     {
       name: "Order desk",
       instructions: "Cancel the orders you are asked to, then report what happened.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [cancelOrder]
     },
     "Cancel order A-1 (20 USD) and order B-2 (400 USD).",

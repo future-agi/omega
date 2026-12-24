@@ -11,7 +11,7 @@ import { atlasApp } from "./typed-reply.ts";
 /** budget.ts's run with a budget that has no price for the model: refused before any request. */
 export function runUnpriced() {
   return runAgent(
-    { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-4o-mini" },
+    { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-6-luna" },
     "What is the capital of Portugal?",
     { spendBudget: { maxRunUsd: 0.05, priceTable: {} } }
   );

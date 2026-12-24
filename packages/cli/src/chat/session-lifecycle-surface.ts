@@ -9,6 +9,7 @@ import {
   createForkedSession,
   formatForkReceipt,
   adoptLoadedTranscript,
+  loadedTurnsRemovedNote,
   loadedSessionRoute,
   loadSessionTranscript,
   persistSessionTitle,
@@ -164,7 +165,7 @@ function createForkSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput): 
       // with `forkedFrom` lineage recorded on the new record's metadata.
       const switched = fork.ok && fork.durableRunId !== undefined;
       if (switched) {
-        switchLiveChatSession(input.sessionStore, { sessionId: fork.sessionId, recordId: fork.durableRunId! });
+        switchLiveChatSession(input.sessionStore, { sessionId: fork.sessionId, recordId: fork.durableRunId! }, requestedTurn === undefined ? "branch" : "cut-branch");
         if (requestedTurn !== undefined) {
           input.history.splice(0, input.history.length, ...forkHistory);
           await input.afterFork?.(countTurns(forkHistory));
@@ -373,6 +374,8 @@ function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       if (routeNote !== undefined) writeOut(input.io, `${routeNote}\n`);
       const openElsewhere = switched && !parsed.json ? sessionOpenElsewhereNote(target, input.io.env ?? process.env) : undefined;
       if (openElsewhere !== undefined) writeOut(input.io, `${openElsewhere}\n`);
+      const removed = parsed.json ? undefined : loadedTurnsRemovedNote(loaded);
+      if (removed !== undefined) writeOut(input.io, `${removed}\n`);
     }
   };
 }

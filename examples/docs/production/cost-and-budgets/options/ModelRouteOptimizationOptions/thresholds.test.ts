@@ -24,11 +24,11 @@ test("the recommendation ranks the route that recovered, reads no prices, and ca
   const r = createModelRouteOptimizationRecommendation(events);
   assert.deepEqual(r.routePriorities.map((p) => [p.providerId, p.priority]), [
     ["anthropic:claude-sonnet-4-6", 10],
-    ["openai:gpt-4o-mini", 0]
+    ["openai:gpt-6-luna", 0]
   ]);
-  // A fallback failure is counted under the route that failed, `openai:gpt-4o-mini`, not its vendor.
+  // A fallback failure is counted under the route that failed, `openai:gpt-6-luna`, not its vendor.
   const stats = Object.fromEntries(r.providerStats.map((s) => [s.providerId, s.fallbackFailures]));
-  assert.deepEqual(stats, { "anthropic:claude-sonnet-4-6": 0, "openai:gpt-4o-mini": 2 });
+  assert.deepEqual(stats, { "anthropic:claude-sonnet-4-6": 0, "openai:gpt-6-luna": 2 });
   assert.equal(r.fallbackRate, 0.5);
   assert.deepEqual(r.recommendedPolicy, {
     id: "learned-support-model-routing-policy",

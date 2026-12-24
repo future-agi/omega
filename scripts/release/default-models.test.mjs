@@ -10,6 +10,7 @@ import {
   checkDefaultModels,
   defaultModels,
   findings,
+  pullRequestRefusals,
   RECORD,
   registryDefaults,
   releaseRefusals,
@@ -65,6 +66,22 @@ test("a release refuses a finding unless it is accepted for today", () => {
     releaseRefusals(at("2026-06-11", "acme:one", { ends, accepted }))[0],
     /accepted only until 2026-06-10: name a model/,
   );
+});
+
+test("a pull request refuses only a default the bundled list does not hold, on any day", () => {
+  const unlisted = at("2026-01-01", "acme:newest");
+  assert.match(
+    pullRequestRefusals(unlisted)[0],
+    /acme:newest is not listed .*renew the list with `node packages\/cli\/scripts\/gen-models-dev-snapshot\.mjs`/,
+  );
+  assert.deepEqual(pullRequestRefusals(unlisted), releaseRefusals(unlisted));
+  assert.deepEqual(pullRequestRefusals(at("2026-01-01", "acme:old")), []);
+  assert.deepEqual(pullRequestRefusals(at("2026-07-01", "acme:one", { ends })), []);
+  // An exception that ran out refuses the release, and no pull request that has nothing to do with it.
+  const accepted = { "acme:newest": { until: "2026-01-01", reason: "a test" } };
+  const ranOut = at("2026-01-02", "acme:newest", { accepted });
+  assert.deepEqual(pullRequestRefusals(ranOut), []);
+  assert.equal(releaseRefusals(ranOut).length, 1);
 });
 
 test("the registry's rows are read with their own names", () => {

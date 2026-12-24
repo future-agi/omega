@@ -3,7 +3,14 @@ import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 /** Ink paints nothing interactive when it believes it runs in CI (read once at import): pin it off first. */
 const savedCiEnv = vi.hoisted(() => {
-  const saved = { CI: process.env.CI, CONTINUOUS_INTEGRATION: process.env.CONTINUOUS_INTEGRATION };
+  const saved = {
+    CI: process.env.CI,
+    CONTINUOUS_INTEGRATION: process.env.CONTINUOUS_INTEGRATION,
+    TERM: process.env.TERM,
+    TERM_PROGRAM: process.env.TERM_PROGRAM,
+    TMUX: process.env.TMUX,
+    XTERM_VERSION: process.env.XTERM_VERSION,
+  };
   process.env.CI = "false";
   process.env.CONTINUOUS_INTEGRATION = "false";
   return saved;
@@ -52,7 +59,8 @@ class ResizableStdout extends EventEmitter {
   readonly isTTY = true;
   readonly rows = ROWS;
   readonly terminal: Terminal;
-  written = "";
+  /** Everything the program wrote. */
+  output = "";
   constructor(
     public columns: number,
     private readonly kind: Terminals,
@@ -74,7 +82,7 @@ class ResizableStdout extends EventEmitter {
   }
   write = (chunk: string): boolean => {
     this.terminal.write(chunk);
-    this.written += chunk;
+    this.output += chunk;
     return true;
   };
   private flushed(): Promise<void> {
@@ -114,6 +122,15 @@ class ResizableStdout extends EventEmitter {
     while (lines.at(-1) === "") lines.pop();
     return lines;
   }
+}
+
+/** What the environment says in such a terminal. */
+function runsIn(kind: Terminals): void {
+  for (const name of ["TERM_PROGRAM", "TMUX", "XTERM_VERSION"]) delete process.env[name];
+  process.env.TERM = "xterm-256color";
+  if (kind === "cursor on its text") process.env.TERM_PROGRAM = "WezTerm";
+  if (kind === "cursor on its row") process.env.TERM_PROGRAM = "vscode";
+  if (kind === "no wrapping") process.env.XTERM_VERSION = "XTerm(390)";
 }
 
 const DRAFT = "› draft";
@@ -159,6 +176,7 @@ function Frame({
 }
 
 async function mountFrame(columns: number, cursor: boolean, kind: Terminals) {
+  runsIn(kind);
   const stdout = new ResizableStdout(columns, kind);
   const stream = stdout as unknown as NodeJS.WriteStream;
   const instance = inkRender(<Frame status="ready" cursor={cursor} />, {
@@ -277,25 +295,41 @@ it("takes no answer with it when the cursor was asked for below the frame", asyn
   expect(await settled(stdout)).toEqual([...ABOVE, "the next frame"]);
 });
 
-it("never erases down from the first column: tmux would copy the window to its scrollback each time", async () => {
-  const { stdout, instance } = await mountFrame(110, true, "cursor on its text");
-  instance.rerender(<Frame status="working" cursor />);
-  await stdout.resizeWindow(80);
-  stdout.tellProgram();
-  await settled(stdout);
-  expect(stdout.written).toContain("\u001B[J");
-  expect(stdout.written).not.toContain("\u001B[1G\u001B[J");
+it("takes no answer with it when the window is resized while the cursor is asked for below the frame", async () => {
+  runsIn("cursor on its text");
+  const stdout = new ResizableStdout(110, "cursor on its text");
+  const stream = stdout as unknown as NodeJS.WriteStream;
+  const instance = inkRender(<CursorBelow />, {
+    stdout: stream,
+    stderr: stream,
+    patchConsole: false,
+  });
+  cleanups.push(() => {
+    instance.unmount();
+    instance.cleanup();
+  });
+  for (const columns of [80, 60]) {
+    await settled(stdout);
+    await stdout.resizeWindow(columns);
+    stdout.tellProgram();
+  }
+  expect(await settled(stdout)).toEqual([...ABOVE, "two rows", "and no more"]);
 });
 
-it("keeps the cursor in the input in the frame it draws at once for a new width", async () => {
+it("erases down from the second column, because tmux copies a window erased from its corner", async () => {
   const { stdout } = await mountFrame(110, true, "cursor on its text");
+  stdout.output = "";
   await stdout.resizeWindow(80);
-  stdout.written = "";
   stdout.tellProgram();
-  expect(stdout.written).toContain("ready");
-  expect(stdout.written.lastIndexOf("\u001B[?25h")).toBeGreaterThan(
-    stdout.written.lastIndexOf("ready"),
-  );
+  await expectWhole(stdout, true);
+  expect(stdout.output).toContain("\u001B[2G\u001B[J");
+  expect(stdout.output).not.toContain("\u001B[1G\u001B[J");
+});
+
+it("keeps the cursor in the input when a resize changes nothing the app draws", async () => {
+  const { stdout } = await mountFrame(110, true, "cursor on its text");
+  stdout.tellProgram();
+  expect(await expectWhole(stdout, true)).toEqual([]);
 });
 
 /** A TTY-shaped stdin nobody types into. */
@@ -311,16 +345,10 @@ class QuietStdin extends EventEmitter {
 }
 
 describe("the chat in a window full of answers that becomes narrower", () => {
-  it.each([
-    ["cursor on its text", "xterm"],
-    ["cursor on its text", "vscode"],
-    ["cursor on its row", "xterm"],
-    ["cursor on its row", "vscode"],
-    ["no wrapping", "xterm"],
-    ["no wrapping", "vscode"],
-  ] as const)(
-    "keeps the answers and draws one input box (%s, TERM_PROGRAM %s)",
-    async (kind, program) => {
+  it.each(["cursor on its text", "cursor on its row", "no wrapping"] as const)(
+    "keeps the answers and one input box (%s)",
+    async (kind) => {
+      runsIn(kind);
       const stdout = new ResizableStdout(110, kind);
       let handlers: TuiEventHandlers | undefined;
       const controller: ChatTuiController = {
@@ -348,7 +376,7 @@ describe("the chat in a window full of answers that becomes narrower", () => {
             statusLabel: "ready",
           }}
           onboarding={false}
-          env={{ TERM_PROGRAM: program }}
+          env={{ ...process.env }}
           keymapStore={{ load: () => ({}), save: () => {} }}
           detectReusableLogins={() => []}
         />,

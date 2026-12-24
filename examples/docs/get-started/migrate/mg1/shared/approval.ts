@@ -24,7 +24,7 @@ export async function main() {
     {
       name: "Orders assistant",
       instructions: "Answer questions about orders with execute_sql.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [executeSql]
     },
     "How many orders are open? Then delete the cancelled ones.",

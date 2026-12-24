@@ -238,7 +238,7 @@ describe("resolveContinueTarget", () => {
     // Without a terminal nothing is a prompt: the message names the form that is.
     const script = resolveContinueWordAsTitle(rows, "fix the failing test", { atTerminal: false });
     if (script.kind !== "refused") throw new Error("unreachable");
-    expect(formatContinueWordRefusal(script, false)).toContain("no saved session in this project has that title, and without a terminal a prompt needs `--` before it. No turn ran.");
+    expect(formatContinueWordRefusal(script, false)).toContain("no saved session in this project has that title, and a prompt needs `--` before it. No turn ran.");
     expect(formatContinueWordRefusal(script, false)).toContain('Send it as a prompt: omega chat --continue -- "fix the failing test"');
     expect(resolveContinueWordAsTitle(rows, "parser", { atTerminal: false })).toMatchObject({ kind: "title", sessionId: "s1" });
     expect(resolveContinueWordAsTitle(rows, "docs", { atTerminal: true })).toMatchObject({ kind: "refused", reason: "ambiguous_title" });

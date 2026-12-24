@@ -5,7 +5,7 @@ import { returnWithProof, runAgent, type Proof } from "@omega/core";
 const writer = {
   name: "Blog writer",
   instructions: "Write the blog summary you are asked for.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: []
 };
 

@@ -23,7 +23,7 @@ Both read the built packages, so run `pnpm build` first.
   ([Testing API](../../docs/public-docs/reference/core/testing.md)). Do not write a scripted model
   or a replay of your own. `_shared/` holds only the runner's plumbing and docs data.
 - The shown code is the code a reader writes: `import { runAgent } from "@omega/sdk"` and
-  `model: "openai:gpt-4o-mini"`. Fixtures, stubs and helpers stay in the test.
+  `model: "openai:gpt-6-luna"`. Fixtures, stubs and helpers stay in the test.
 - Build providers inside `main()`. A provider keeps the `fetch` it was built with, so one built at
   module load bypasses the replay and the network guard rejects it.
 - Model ids come from `_shared/models.ts`. Add one there only with the page that needs it.

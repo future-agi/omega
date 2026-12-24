@@ -90,26 +90,30 @@ describe("the house model with no key", () => {
   it("answers with standard vendor API keys (Anthropic, OpenAI, Google/Gemini, OpenRouter, Future AGI) and OMEGA_SAMPLE_MODEL without Vertex credentials", async () => {
     const cases: ReadonlyArray<readonly [Record<string, string>, string]> = [
       [{ ANTHROPIC_API_KEY: "test-anthropic-key" }, "anthropic:claude-sonnet-5-5"],
-      [{ OPENAI_API_KEY: "test-openai-key" }, "openai:gpt-4o-mini"],
+      [{ OPENAI_API_KEY: "test-openai-key" }, "openai:gpt-6-luna"],
       [{ GOOGLE_API_KEY: "test-google-key" }, "google:gemini-3.5-flash-lite"],
       [{ GEMINI_API_KEY: "test-gemini-key" }, "google:gemini-3.5-flash-lite"],
-      [{ OPENROUTER_API_KEY: "test-openrouter-key" }, "openrouter:openai/gpt-4o-mini"],
-      [{ FUTUREAGI_API_KEY: "test-futureagi-key" }, "openai:gpt-4o-mini"],
+      [{ OPENROUTER_API_KEY: "test-openrouter-key" }, "openrouter:openai/gpt-6-luna"],
+      [{ FUTUREAGI_API_KEY: "test-futureagi-key" }, "openai:gpt-6-luna"],
       [{ OMEGA_SAMPLE_MODEL: "openrouter:anthropic/claude-sonnet-4.5", OPENROUTER_API_KEY: "test-openrouter-key" }, "openrouter:anthropic/claude-sonnet-4.5"]
     ];
     for (const [env, expectedSpec] of cases) {
       let seenSpec: string | undefined;
       let seenEnv: Readonly<Record<string, string | undefined>> | undefined;
+      let seenEffort: string | undefined;
       const model = houseModel({
         env: () => env,
-        build: (spec, passedEnv) => {
+        build: (spec, passedEnv, reasoningEffort) => {
           seenSpec = spec;
           seenEnv = passedEnv;
+          seenEffort = reasoningEffort;
           return { id: spec, supports: ["text"], generate: async () => ({ content: `answered:${spec}` }) as never };
         }
       });
       await expect(model.generate({ messages: [{ role: "user", content: "hi" }] } as never)).resolves.toMatchObject({ content: `answered:${expectedSpec}` });
       expect(seenSpec).toBe(expectedSpec);
+      // The gateway speaks Chat Completions, where OpenAI takes this model's tools only with reasoning off.
+      expect(seenEffort).toBe(env.FUTUREAGI_API_KEY === undefined ? undefined : "none");
       if (env.FUTUREAGI_API_KEY !== undefined) {
         expect(seenEnv?.AGENTCC_API_KEY).toBe("test-futureagi-key");
       }

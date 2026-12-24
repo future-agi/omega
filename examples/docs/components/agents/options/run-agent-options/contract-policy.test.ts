@@ -35,7 +35,7 @@ test("at run time the release policy passes an agent whose handoff target is reg
 });
 
 test("the enterprise policy turns every contract warning into an error, such as an agent with no tools", async () => {
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const app = createOmega({
     providers: [createProviderFromModel(model)],
     contractPolicy: resolveAgentContractPolicy("enterprise"),

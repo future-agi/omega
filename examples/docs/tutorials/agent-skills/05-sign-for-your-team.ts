@@ -71,7 +71,7 @@ export function markRefunded(db: string) {
 }
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   key = process.env.OMEGA_SKILL_SIGNING_KEY ?? "", // (1)
   db = createShop(),
   file = ".omega/agent-skills/sales-analytics.skill.json"

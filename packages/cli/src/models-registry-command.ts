@@ -19,7 +19,7 @@
  *                 [--auth-env NAME | --key-stdin | --keyless] [--header Name=Value|Name=env:VAR]
  *                 [--default-model <id>] [--discover] [--project]
  *   omega providers edit <custom id> [--label <text>] [--openai-compatible <base-url>] [--header Name=Value] [--default-model <id>]
- *   omega providers discover <id> · omega providers remove <custom id>
+ *   omega providers discover <id> [--default-model <id>] [--project|--global] · omega providers remove <custom id>
  *   omega providers confirm <id> --base-url <address>      (a provider of the project's file)
  *
  * `--project` edits `<cwd>/.omega/models.json` (it wins over the global file); the default is the global file.
@@ -51,6 +51,7 @@ import {
   formatTokenCount,
   isLoopbackHost,
   isReservedBackendName,
+  keepsConnection,
   RESERVED_BACKEND_NAMES,
   loadModelRegistry,
   modelKey,
@@ -63,13 +64,17 @@ import {
   type CompactionStrategy,
   type EditableOverlay,
   type MergedModelRegistry,
+  type MergedOverlayProvider,
   type OverlayCapabilities,
+  type OverlayFileState,
   type OverlayLayer,
   type OverlayLocationOptions,
   type OverlayModel,
   type OverlayProvider,
   type ReasoningEffort,
 } from "./connect/model-registry-overlay.js";
+import { shadowedProviderNote } from "./connect/custom-provider-name.js";
+import { defaultListedModel } from "./connect/default-chat-model.js";
 import {
   IMPORT_FORMATS,
   mapImport,
@@ -77,6 +82,7 @@ import {
   readImportSource,
   type ImportFormat,
 } from "./connect/model-registry-import.js";
+import { registryFileProblem } from "./connect/model-registry-problem.js";
 import {
   overlayProviderInactiveReason,
   overlayProviderRefusal,
@@ -161,7 +167,8 @@ export const PROVIDERS_REGISTRY_USAGE = [
   "omega providers edit <id> [--openai-compatible <base-url>] [--label <text>] [--header Name=Value] [--default-model <id>]",
   "omega providers confirm <id> --base-url <address> [--json]",
   "    use a provider of this project's models.json; the address must be the one in the file",
-  "omega providers discover <id> [--json]     list the provider's /models and add what it serves",
+  "omega providers discover <id> [--default-model <id>] [--project|--global] [--json]",
+  "    list the provider's /models and add what it serves",
   "omega providers remove <id>                remove a custom provider (and its models) from models.json",
   "",
 ].join("\n");
@@ -405,6 +412,8 @@ function resolveProviderFor(
       );
     }
     if (!knownProviderIds(registry, env).has(provider)) {
+      const problem = registryFileProblem(registry, provider);
+      if (problem !== undefined) throw new UsageError(problem);
       throw new UsageError(
         `Unknown provider "${provider}". Built-in: ${CONNECT_VENDORS.join(", ")}; or add one: omega providers add --openai-compatible <base-url> --id ${provider}`,
       );
@@ -1030,11 +1039,12 @@ function validate(io: ModelRegistryCommandIo, out: Out): number {
   }
   for (const file of files) {
     if (!file.exists) out.line(`${file.layer}: ${file.path} (none)`);
-    else if (file.errors.length === 0)
+    else if (file.errors.length === 0) {
       out.line(
         `${file.layer}: ${file.path} ok (${file.doc?.models?.length ?? 0} model(s), ${Object.keys(file.doc?.providers ?? {}).length} provider(s), ${file.doc?.hide?.length ?? 0} hidden pattern(s))${file.layer === "project" && untrusted ? "; not applied: this folder is not trusted (/trust)" : ""}`,
       );
-    else {
+      for (const line of shadowedIn(file)) out.line(`  ${line}`);
+    } else {
       out.line(
         `${file.layer}: ${file.path} has ${file.errors.length} error(s), so it is not applied:`,
       );
@@ -1427,6 +1437,12 @@ async function addProvider(
       raw = raw.replace(/^bearer\s+/iu, "").trim();
       strippedBearer = true;
     }
+    // No request can carry such a text in a header, so a key saved with one would fail every time.
+    // eslint-disable-next-line no-control-regex
+    if (/[\u0000-\u001f\u007f]|[^\u0000-\u00ff]/u.test(raw))
+      throw new UsageError(
+        "The text on stdin is not one API key: it has a line break or a character that no request can carry. Nothing was saved. Pipe in the key alone.",
+      );
     if (raw === "")
       throw new UsageError(
         'No key on stdin. Pipe it in: printf %s "$KEY" | omega providers add --openai-compatible <url> --key-stdin',
@@ -1527,10 +1543,15 @@ async function addProvider(
       out.line(`  Note: $${authEnv} is not set in this shell; set it before chatting.`);
     noteUntrustedProject(layer, io, out);
   }
+  const shadowed = shadowedProviderNote(id, saved.path);
+  if (shadowed !== undefined) out.warn(`  ${shadowed}`);
   let discovered: DiscoverResult | undefined;
   if (args.includes("--discover")) {
-    discovered = await discover(id, io, out, layer);
+    discovered = await discover(id, io, out, { preferLayer: layer });
     if (discovered === undefined) {
+      out.warn(
+        `  ${id} is saved in ${saved.path}. Once its server answers, list its models with: omega providers discover ${id}`,
+      );
       if (out.json)
         out.line(
           JSON.stringify({
@@ -1703,75 +1724,93 @@ interface DiscoverResult {
   readonly models: number;
   readonly added: number;
   readonly updated: number;
+  /** The model chat starts on, when the entry has one. */
+  readonly defaultModel?: string;
 }
 
-/** GET `<baseUrl>/models` with the provider's own key and file what it serves. Returns undefined (and says why) on failure. */
+/** What a discover asks and where it files the answer. `leftOut`: why the file that a flag names is not the one used. */
+interface DiscoverTarget {
+  readonly provider: MergedOverlayProvider;
+  readonly layer: OverlayLayer;
+  readonly leftOut?: string;
+}
+
+/**
+ * The provider that `--project` or `--global` names: the entry in that file, with its own server and key. When the file
+ * has none, or the entry may not be used, the one chat uses is asked, as without a flag.
+ */
+function targetInFile(
+  id: string,
+  flag: "--project" | "--global",
+  inUse: MergedOverlayProvider,
+  registry: MergedModelRegistry,
+  env: NodeJS.ProcessEnv,
+): DiscoverTarget {
+  // Run from the Omega home, the project's file is the global one.
+  const layer: OverlayLayer =
+    registry.files.length === 1 || flag === "--global" ? "global" : "project";
+  const file = registry.files.find((entry) => entry.layer === layer);
+  const own = file?.doc?.providers?.[id];
+  const other = (why: string): DiscoverTarget => ({
+    provider: inUse,
+    layer: inUse.layer,
+    leftOut: `${flag} was left out: ${why}. The entry of ${id} that chat uses is asked.`,
+  });
+  if (own === undefined) return other(`${id} is not in ${file?.path ?? "that file"}`);
+  const provider =
+    inUse.layer === layer || keepsConnection(inUse, own) ? inUse : { ...own, id, layer };
+  const refusal = overlayProviderRefusal(provider, registry, env);
+  return refusal !== undefined && inUse.layer !== layer
+    ? other(`the entry is ${refusal}`)
+    : { provider, layer };
+}
+
+/**
+ * GET `<baseUrl>/models` with the provider's own key and file what it serves, with the model chat starts on: the one
+ * chosen, else the one the entry has, else one from the list. Returns undefined (and says why) on failure.
+ */
 async function discover(
   id: string,
   io: ModelRegistryCommandIo,
   out: Out,
-  preferLayer?: OverlayLayer,
+  options: {
+    readonly preferLayer?: OverlayLayer;
+    readonly flag?: "--project" | "--global";
+    readonly defaultModel?: string;
+  } = {},
 ): Promise<DiscoverResult | undefined> {
   const env = io.env ?? process.env;
   const registry = loadModelRegistry(locationOf(io));
-  const provider = registry.providers.find((entry) => entry.id === id);
-  if (provider === undefined) {
+  const inUse = registry.providers.find((entry) => entry.id === id);
+  if (inUse === undefined) {
     out.warn(
-      `No custom provider "${id}" in models.json (omega providers list). Built-in providers are refreshed from their catalogs.`,
+      registryFileProblem(registry, id) ??
+        `No custom provider "${id}" in models.json (omega providers list). Built-in providers are refreshed from their catalogs.`,
     );
     return undefined;
   }
+  const { provider, layer, leftOut } =
+    options.flag !== undefined
+      ? targetInFile(id, options.flag, inUse, registry, env)
+      : { provider: inUse, layer: options.preferLayer ?? inUse.layer };
+  if (leftOut !== undefined) out.warn(leftOut);
   const refusal = overlayProviderRefusal(provider, registry, env);
   if (refusal !== undefined) {
     out.warn(`Not discovering ${id}: it is ${refusal}.`);
     return undefined;
   }
-  const headers: Record<string, string> = {};
-  for (const [name, value] of Object.entries(provider.headers ?? {})) {
-    const resolved = typeof value === "string" ? value : env[value.env];
-    if (resolved) headers[name] = resolved;
-  }
-  const auth = provider.auth;
-  if (auth !== undefined && "env" in auth) {
-    const key = env[auth.env]?.trim();
-    if (!key) {
-      out.warn(`Not discovering ${id}: $${auth.env} is not set.`);
-      return undefined;
-    }
-    headers.authorization = `Bearer ${key}`;
-  } else if (auth !== undefined && "credential" in auth) {
-    const store = io.store ?? new OmegaProviderStore({ env });
-    const account = await store.account(auth.credential);
-    const material =
-      account !== undefined && account.providerId === id
-        ? await store.resolveSecret(auth.credential)
-        : undefined;
-    if (material === undefined || material.kind !== "api-key") {
-      out.warn(
-        `Not discovering ${id}: its stored credential ${auth.credential} was not found for this provider.`,
-      );
-      return undefined;
-    }
-    headers.authorization = `Bearer ${material.secret.reveal()}`;
-  }
-  const layer = preferLayer ?? provider.layer;
   const asked = readOverlayFile(layer, locationOf(io)).doc?.providers?.[id];
-  const url = `${provider.baseUrl}/models`;
-  const read = await readImportSource(url, {
-    ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
-    headers,
-    allowLoopbackHttp: true,
-  });
-  if (!read.ok) {
-    out.warn(`Discover failed for ${id} (GET ${url}): ${read.error}`);
+  const listed = await listProviderModels(provider, io);
+  if (!listed.ok) {
+    out.warn(
+      listed.url !== undefined
+        ? `Discover failed for ${id} (GET ${listed.url}): ${listed.reason}`
+        : `Not discovering ${id}: ${listed.reason}`,
+    );
     return undefined;
   }
-  const mapped = mapOpenAIModels(read.body, { provider: id });
-  if (!mapped.ok) {
-    out.warn(`Discover failed for ${id}: ${mapped.error}`);
-    return undefined;
-  }
-  const found = mapped.models;
+  const { url, models: found } = listed;
+  const ids = found.map((model) => model.id);
   const saved = await changeOverlay(layer, io, out, (overlay) => {
     const own = overlay.doc.providers?.[id];
     if (own?.baseUrl !== asked?.baseUrl) {
@@ -1796,18 +1835,106 @@ async function discover(
       }
     }
     const providers = { ...(overlay.doc.providers ?? {}) };
-    if (own !== undefined && own.defaultModel === undefined && found[0] !== undefined)
-      providers[id] = { ...own, defaultModel: found[0].id };
+    const kept = options.defaultModel ?? own?.defaultModel;
+    const defaultModel = kept ?? defaultListedModel(ids);
+    if (own !== undefined && defaultModel !== undefined) providers[id] = { ...own, defaultModel };
     overlay.doc = { ...overlay.doc, models, providers };
-    return save(overlay, out) ? { added, updated, path: overlay.path } : undefined;
+    return save(overlay, out)
+      ? { added, updated, path: overlay.path, defaultModel, picked: kept === undefined }
+      : undefined;
   });
   if (saved === undefined) return undefined;
-  const { added, updated } = saved;
-  if (!out.json)
+  const { added, updated, defaultModel } = saved;
+  if (!out.json) {
     out.line(
-      `Discovered ${mapped.models.length} model(s) at ${url}: ${added} added, ${updated} updated (${saved.path})`,
+      `Discovered ${found.length} model(s) at ${url}: ${added} added, ${updated} updated (${saved.path})`,
     );
-  return { ok: true, models: mapped.models.length, added, updated };
+    if (defaultModel !== undefined)
+      out.line(
+        `  Default model: ${defaultModel}${ids.includes(defaultModel) ? "" : ", which this server does not list"} (${saved.picked ? "picked from the list; " : ""}change it: omega providers discover ${id} --default-model <id>)`,
+      );
+  }
+  return {
+    ok: true,
+    models: found.length,
+    added,
+    updated,
+    ...(defaultModel !== undefined ? { defaultModel } : {}),
+  };
+}
+
+type ProviderModelList =
+  | { readonly ok: true; readonly url: string; readonly models: readonly OverlayModel[] }
+  /** `url`: the address asked, when a request went out; the reason is what it answered. */
+  | { readonly ok: false; readonly url: string | undefined; readonly reason: string };
+
+/** GET `<baseUrl>/models` with the provider's own key. Saves nothing and never prints or returns the key. */
+async function listProviderModels(
+  provider: MergedOverlayProvider,
+  io: ModelRegistryCommandIo,
+): Promise<ProviderModelList> {
+  const env = io.env ?? process.env;
+  const { id } = provider;
+  const notAsked = (reason: string): ProviderModelList => ({ ok: false, url: undefined, reason });
+  const headers: Record<string, string> = {};
+  for (const [name, value] of Object.entries(provider.headers ?? {})) {
+    const resolved = typeof value === "string" ? value : env[value.env];
+    if (resolved) headers[name] = resolved;
+  }
+  const auth = provider.auth;
+  if (auth !== undefined && "env" in auth) {
+    const key = env[auth.env]?.trim();
+    if (!key) return notAsked(`$${auth.env} is not set.`);
+    headers.authorization = `Bearer ${key}`;
+  } else if (auth !== undefined && "credential" in auth) {
+    const store = io.store ?? new OmegaProviderStore({ env });
+    const account = await store.account(auth.credential);
+    const material =
+      account !== undefined && account.providerId === id
+        ? await store.resolveSecret(auth.credential)
+        : undefined;
+    if (material === undefined || material.kind !== "api-key")
+      return notAsked(
+        `its stored credential ${auth.credential} was not found for this provider.`,
+      );
+    headers.authorization = `Bearer ${material.secret.reveal()}`;
+  }
+  const url = `${provider.baseUrl}/models`;
+  const read = await readImportSource(url, {
+    ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
+    headers,
+    allowLoopbackHttp: true,
+  });
+  if (!read.ok) {
+    const unversioned =
+      read.error.includes("HTTP 404") && !/\/v\d/.test(new URL(provider.baseUrl).pathname);
+    const hint = unversioned
+      ? `. Most OpenAI-compatible servers need the version in the address: ${provider.baseUrl}/v1`
+      : "";
+    return { ok: false, url, reason: `${read.error}${hint}` };
+  }
+  const mapped = mapOpenAIModels(read.body, { provider: id });
+  return mapped.ok
+    ? { ok: true, url, models: mapped.models }
+    : { ok: false, url, reason: mapped.error };
+}
+
+/** Ask the server of a custom provider in use for the ids of its models, and save nothing. */
+export async function askCustomProvider(
+  id: string,
+  io: ModelRegistryCommandIo,
+): Promise<
+  | { readonly ok: true; readonly url: string; readonly modelIds: readonly string[] }
+  | { readonly ok: false; readonly refused: boolean; readonly reason: string }
+> {
+  const provider = loadModelRegistry(locationOf(io)).providers.find((entry) => entry.id === id);
+  if (provider === undefined)
+    return { ok: false, refused: false, reason: `"${id}" is not in models.json any more.` };
+  const listed = await listProviderModels(provider, io);
+  if (listed.ok)
+    return { ok: true, url: listed.url, modelIds: listed.models.map((model) => model.id) };
+  const reason = `${listed.url !== undefined ? `GET ${listed.url}: ` : ""}${listed.reason}`;
+  return { ok: false, refused: /HTTP 40[13]\b/.test(listed.reason), reason };
 }
 
 async function discoverCommand(
@@ -1816,8 +1943,16 @@ async function discoverCommand(
   out: Out,
 ): Promise<number> {
   const id = positionals(args)[0];
-  if (id === undefined) throw new UsageError("Usage: omega providers discover <id>");
-  const result = await discover(id, io, out);
+  if (id === undefined)
+    throw new UsageError(
+      "Usage: omega providers discover <id> [--default-model <id>] [--project|--global]",
+    );
+  const defaultModel = flagValue(args, "--default-model")?.trim();
+  const flag = (["--project", "--global"] as const).filter((name) => args.includes(name));
+  const result = await discover(id, io, out, {
+    ...(flag.length === 1 ? { flag: flag[0]! } : {}),
+    ...(defaultModel ? { defaultModel } : {}),
+  });
   if (out.json)
     out.line(
       JSON.stringify({ modelRegistry: { action: "discover", id, ...(result ?? { ok: false }) } }),
@@ -1854,6 +1989,9 @@ async function removeProvider(
   });
   if (saved === undefined) return 1;
   const { own, removedModels } = saved;
+  const elsewhere = registry.files.find(
+    (file) => file.layer !== layer && file.providerIds?.includes(id) === true,
+  );
   const key: SettledKey =
     own.auth !== undefined && "credential" in own.auth
       ? await settleStoredKey(
@@ -1887,6 +2025,10 @@ async function removeProvider(
     );
     sayKeptKey(key, out);
   }
+  if (elsewhere !== undefined)
+    out.warn(
+      `  ${id} is also in ${elsewhere.path}, which was not changed (omega providers remove ${id} --${elsewhere.layer}).`,
+    );
   // The key had to go with the person's own entry; with a project's entry nothing was left to do.
   return layer === "global" && key.kept?.error !== undefined ? 1 : 0;
 }
@@ -1896,6 +2038,13 @@ function ignoredFieldLines(registry: MergedModelRegistry): string[] {
   return registry.ignoredCapabilities.map(
     ({ id, fields }) =>
       `not used: ${fields.join(", ")} in the project's entry for ${id}: only your own models.json sets ${fields.length === 1 ? "it" : "them"} for your provider`,
+  );
+}
+
+/** A note for every provider of a file whose id chat reads as a built-in backend. */
+function shadowedIn(file: OverlayFileState): readonly string[] {
+  return Object.keys(file.doc?.providers ?? {}).flatMap(
+    (id) => shadowedProviderNote(id, file.path) ?? [],
   );
 }
 
@@ -1924,6 +2073,8 @@ export function customProvidersListLines(io: ModelRegistryCommandIo = {}): strin
     );
   }
   for (const line of ignoredFieldLines(registry)) lines.push(`    ${line}`);
+  for (const file of registry.files)
+    for (const line of shadowedIn(file)) lines.push(`    ${line}`);
   for (const error of registry.errors) lines.push(`    error: ${error}`);
   return lines;
 }

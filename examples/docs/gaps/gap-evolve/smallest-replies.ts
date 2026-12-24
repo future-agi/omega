@@ -3,7 +3,7 @@
 // check, so the loop refuses it and stops.
 import { lastUserText, type ModelRequestView, type ReplyOptions } from "@omega/core/testing";
 
-export const MODEL = "openai:gpt-4o-mini";
+export const MODEL = "openai:gpt-6-luna";
 
 export const V0 = "(title) => title.toLowerCase().replace(/ /g, '-')";
 export const V1 = "(title) => title.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).join('-')";

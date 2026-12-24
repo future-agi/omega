@@ -14,7 +14,7 @@ import {
 const concierge = agent({
   name: "Concierge",
   instructions: "Answer questions about the user's plan in one sentence.",
-  model: "openai:gpt-4o-mini"
+  model: "openai:gpt-6-luna"
 });
 
 export const brain: GatewayBrain = {

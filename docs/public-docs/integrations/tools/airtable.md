@@ -70,7 +70,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Leads",
       instructions: "Look for the lead before you add it. Add it only if it is missing.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: airtable
     },
     "In base appFixture0000001, table Leads: add Grace Hopper with status New unless she is already there.",

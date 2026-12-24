@@ -3,9 +3,9 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/chat/sessions-and-context-details.md": {
-      "packages/cli/src/chat-command.ts:1107-1135": [{ "text": "mcpDiagnostics,", "sha": "cd70426504ab" }],
-      "packages/cli/src/chat-command.ts:3453-3454": [{ "text": "...(turnTokens !== undefined ? { tokens: turnTokens } : {}),", "sha": "6be8f075d385" }],
-      "packages/cli/src/chat-command.ts:586-596": [{ "text": "// surface and left its twin silently accepting the cap. Placed above `maybeShowChatUpdateNotice`", "sha": "bba8a2e8d29a" }],
+      "packages/cli/src/chat-command.ts:1108-1136": [{ "text": "mcpDiagnostics,", "sha": "cd70426504ab" }],
+      "packages/cli/src/chat-command.ts:3456-3457": [{ "text": "...(turnTokens !== undefined ? { tokens: turnTokens } : {}),", "sha": "6be8f075d385" }],
+      "packages/cli/src/chat-command.ts:587-597": [{ "text": "// surface and left its twin silently accepting the cap. Placed above `maybeShowChatUpdateNotice`", "sha": "3f8ba2e67a8f" }],
       "packages/cli/src/chat/auto-compaction.ts:71-89": [{ "text": "evaluate(pressure: AutoCompactionPressure, isOptedIn: () => boolean): AutoCompactionAction | undefined {", "sha": "b6c67366e75f" }],
       "packages/cli/src/chat/memory-transparency-surface.ts:106-112": [{ "text": "", "sha": "4ae94a0c7ef3" }],
       "packages/cli/src/chat/project-init-surface.ts:153": [{ "text": "name: \"/init\",", "sha": "72baf403a7b5" }],

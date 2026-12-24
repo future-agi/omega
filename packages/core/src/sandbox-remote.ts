@@ -238,7 +238,7 @@ export const REMOTE_ANTI_LEAK_FIELDS = {
   commandMutationExemptPaths: "refuse",
   commandMutationMetadataOnlyPaths: "refuse",
   protectIgnoredPaths: "refuse",
-  onViolation: "enforced"
+  onViolation: "enforced", allowedReads: "ignore", readRefusalHint: "ignore"
 } as const satisfies Record<keyof SandboxAntiLeakPolicy, RemotePolicyFieldDisposition>;
 
 /** `commandApproval`, key by key. `forgedToolCalls` is read only by the CLI's forged-tool gate, which a remote sandbox has no part in, so it is refused rather than accepted and ignored (ignoring a protection would fail open). */

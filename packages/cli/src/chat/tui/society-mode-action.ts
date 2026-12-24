@@ -25,13 +25,13 @@ export function renderSocietyConfigInspect(input: TuiSocietyRoutingReceiptInput)
   return [
     "society config",
     `  routing: ${societyRoutingDescription(input.mode)}${input.addressee !== undefined ? ` | talking to ${input.addressee}` : ""}`,
-    `  depth: ${input.depth ?? "engine default"}${input.depth !== undefined ? " recursion levels" : ""}`,
-    `  agents: ${input.maxAgents !== undefined ? `up to ${input.maxAgents}` : "engine default"}`,
+    `  depth: ${input.depth === undefined ? "engine default" : Number.isFinite(input.depth) ? `${input.depth} recursion levels` : "no limit"}`,
+    `  agents: ${input.maxAgents !== undefined && Number.isFinite(input.maxAgents) ? `up to ${input.maxAgents}` : "no limit"}`,
     ...(input.memberCopies === true ? ["  member copies: on (members work in their own copies; one approval card before the workspace changes)"] : []),
     "  full organism routes: /workflow elastic | /workflow society",
     "  task distribution: /task-tree run <task> --route elastic | /task-tree drive --route elastic",
     "  inspect: /society --json | /agents --json | /route last --json",
-    "  change: /society-config depth <0-4> | /society-config agents <n>",
+    "  change: /society-config depth <n|unlimited> | /society-config agents <n|unlimited>",
   ].join("\n");
 }
 
@@ -40,7 +40,7 @@ export function renderSocietyConfigSetReceipt(input: {
   readonly value: number;
 }): string {
   const label = input.field === "depth" ? "society depth" : "society agent budget";
-  const value = input.field === "depth"
+  const value = !Number.isFinite(input.value) ? "no limit" : input.field === "depth"
     ? `${input.value} recursion level${input.value === 1 ? "" : "s"}`
     : `up to ${input.value} agents`;
   return [

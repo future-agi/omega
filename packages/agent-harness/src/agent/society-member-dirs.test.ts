@@ -721,20 +721,20 @@ const PIN_CASES: Readonly<Record<string, readonly [SocietyConfig, boolean]>> = {
 
 /** Captured at the base, before members got copies of the task's workdir (printed by this test with no values pinned). The
  * runSociety hash is of its arguments without the two society-plane options, which the base did not pass. The planner hash
- * is of the base's planner requests plus the two goal-size rules core's planner prompt gained in #169; every
- * other line of those requests, and every other hash, is the base's. */
+ * is of the base's planner requests plus the two goal-size rules core's planner prompt gained in #169, and with its rule on
+ * the number of subtasks, which names no fixed limit any more; every other line of those requests, and every other hash, is the base's. */
 const PINNED: Readonly<Record<string, readonly string[]>> = {
   "a task workdir, width unset": [
     "task 0 d07025b481eee41c", "task 1 9b604f6c62a61d48", "task 2 0a44fed2f7afabf0", "runSociety d147aaec07d2068f",
-    "planner 5ff13badf5e2066a", "started abd6a3dbadf44f07", "result 4d55fa0b254fcd35"
+    "planner d32760d3bf6996c7", "started abd6a3dbadf44f07", "result 4d55fa0b254fcd35"
   ],
   "a task workdir, width 1": [
     "task 0 d07025b481eee41c", "task 1 9b604f6c62a61d48", "task 2 0a44fed2f7afabf0", "runSociety 3d5f6d5b0c622484",
-    "planner 5ff13badf5e2066a", "started abd6a3dbadf44f07", "result 85f73fb2fbb99118"
+    "planner d32760d3bf6996c7", "started abd6a3dbadf44f07", "result 85f73fb2fbb99118"
   ],
   "a task workdir in a workspace the caller declares shared, width 3": [
     "task 0 d07025b481eee41c", "task 1 9b604f6c62a61d48", "task 2 0a44fed2f7afabf0", "runSociety 3d5f6d5b0c622484",
-    "planner 5ff13badf5e2066a", "started abd6a3dbadf44f07", "result 238b28b59917216c"
+    "planner d32760d3bf6996c7", "started abd6a3dbadf44f07", "result 238b28b59917216c"
   ]
 };
 

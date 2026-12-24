@@ -359,7 +359,7 @@ Both refusals throw `OmegaSpendBudgetExceededError`. `mode: "warn"` does not ref
 <!-- include: examples/docs/components/runtime-and-context/options/omega-runtime-options/spend-budget-interactions.ts#L5-L41 -->
 ```ts
 export async function main() {
-  const agent = { name: "Desk", instructions: "Answer the customer.", model: "openai:gpt-4o-mini" };
+  const agent = { name: "Desk", instructions: "Answer the customer.", model: "openai:gpt-6-luna" };
   const verifier = createModelAdversarialVerifier({ generate: async () => "VERDICT: CORRECT" });
   const cases: Record<string, RunAgentOptions> = {
     "block + dualProcess": {
@@ -424,7 +424,7 @@ The two refusals, before the provider is wrapped for the run (`packages/core/src
 <!-- include: examples/docs/components/runtime-and-context/options/omega-runtime-options/route-policy-store.ts#L12-L40 -->
 ```ts
 export async function main() {
-  const openai = createProviderFromModel("openai:gpt-4o-mini");
+  const openai = createProviderFromModel("openai:gpt-6-luna");
   const anthropic = createProviderFromModel("anthropic:claude-sonnet-4-6");
   const router = modelRouter({ id: "support-model", providers: [openai, anthropic] });
   const providers = [router, openai, anthropic];
@@ -484,7 +484,7 @@ export async function main(voiceNote: Uint8Array = new Uint8Array([82, 73, 70, 7
     apiKey: process.env.OPENAI_API_KEY ?? ""
   });
   const result = await runAgent(
-    { name: "Voice desk", instructions: "Answer the caller.", model: "openai:gpt-4o-mini" },
+    { name: "Voice desk", instructions: "Answer the caller.", model: "openai:gpt-6-luna" },
     [
       {
         type: "audio",
@@ -654,14 +654,14 @@ export async function main() {
   const verifier = createModelAdversarialVerifier({ // (1)
     generate: async (prompt) => {
       const skeptic = await runAgent(
-        { name: "Skeptic", instructions: "Find what is wrong.", model: "openai:gpt-4o-mini" },
+        { name: "Skeptic", instructions: "Find what is wrong.", model: "openai:gpt-6-luna" },
         prompt
       );
       return String(skeptic.content);
     }
   });
   const result = await runAgent(
-    { name: "Calculator", instructions: "Reply with the number.", model: "openai:gpt-4o-mini" },
+    { name: "Calculator", instructions: "Reply with the number.", model: "openai:gpt-6-luna" },
     "What is 17 * 23?",
     { adversarialVerify: { verifier, maxRetries: 1 } } // (2)
   );
@@ -723,7 +723,7 @@ export async function main() {
   const agent = {
     name: "Checkout",
     instructions: "Give the order total.",
-    model: "openai:gpt-4o-mini"
+    model: "openai:gpt-6-luna"
   };
   const question = "Two books at $17.50 each. What is the total?";
   const failClosed = await runAgent(agent, question, {
@@ -801,7 +801,7 @@ export async function main(label: keyof typeof CASES) {
       {
         name: "Builder",
         instructions: "Do the task in the workspace.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         sandbox: { mode: "local", root } // (4)
       },
       label === "task not eligible" ? "What does hello.txt hold?" : "Create hello.txt holding hi.",
@@ -856,7 +856,7 @@ The two forms (`packages/core/src/adversarial-verify.ts:576-697`) and the model-
 
 - **`generate`** takes the prompt and returns the reply text. It is the only place the verifier calls a model.
 - The reply decides. It is accepted only when it holds `VERDICT: CORRECT` and not `VERDICT: WRONG`. Any other reply refutes the answer: its `FLAW:` line goes back to the agent, or a stock sentence when it has none. A reply that repeats the prompt's own instructions is treated as no judgement: the answer is accepted and marked as not verified. A reply with no text, empty or `null`, counts as a failed call.
-- **`onError`** (default `"accept"`) decides what a `generate` that throws, or returns no text, does. Either way the verdict carries `verificationUnavailable: "verifier_judgement"`: no judgement was made. With `"accept"` the answer goes through with an `abstained` receipt, so a verifier whose model is down lets every answer through, marked unverified. With `"block"` the answer is refused with `adversarial verifier errored (fail-closed)` and the run repairs; when its retries run out, `"fail_closed"` fails the run and `"deliver_refuted"` returns the answer `abstained`. Use `"block"` when an unverified answer must not count.
+- **`onError`** (default `"accept"`) decides what a `generate` that throws, or returns no text, does. Either way the verdict carries `verificationUnavailable: "verifier_judgement"`: no judgement was made. With `"accept"` the answer goes through with an `abstained` receipt that carries `retries`, so a verifier whose model is down lets every answer through, marked unverified. With `"block"` the answer is refused with `adversarial verifier errored (fail-closed)` and the run repairs; when its retries run out, `"fail_closed"` fails the run and `"deliver_refuted"` returns the answer `abstained`. Use `"block"` when an unverified answer must not count.
 
 <!-- fields: AdversarialVerifyInput -->
 
@@ -1006,7 +1006,7 @@ export async function main(helper: keyof typeof HELPERS = "curiosity") {
     {
       name: "Ops",
       instructions: "Check the status.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [fetchStatus]
     },
     "Is the status service up?",
@@ -2238,7 +2238,7 @@ The engine's `maxForgesPerRun` budget starts again at each run, except a run tha
 <!-- include: examples/docs/components/runtime-and-context/options/omega-runtime-options/tool-forge-engine.ts#L18-L33 -->
 ```ts
 export async function main() {
-  const codegenModel = createProviderFromModel("openai:gpt-4o-mini");
+  const codegenModel = createProviderFromModel("openai:gpt-6-luna");
   const forge = new RuntimeToolForge({
     codegen: createIterativeCodegenFromProvider(codegenModel, { // (1)
       id: "codegen",
@@ -2409,7 +2409,7 @@ export async function main() {
     answeredBy.push(path);
     return { content };
   };
-  const desk = { name: "Desk", instructions: "Answer the customer.", model: "openai:gpt-4o-mini" };
+  const desk = { name: "Desk", instructions: "Answer the customer.", model: "openai:gpt-6-luna" };
   for (const question of ["Where is my order?", "Can you refund a gift card bought abroad?"]) {
     await runAgent(desk, question, {
       dualProcess: {
@@ -2505,7 +2505,7 @@ export async function main() {
   for (const [label, { signal, ...options }] of Object.entries(CASES)) {
     const trace = new InMemoryTraceSink();
     await runAgent(
-      { name: "Desk", instructions: "Answer the customer.", model: "openai:gpt-4o-mini" },
+      { name: "Desk", instructions: "Answer the customer.", model: "openai:gpt-6-luna" },
       "Where is my order?",
       {
         trace,
@@ -2575,7 +2575,7 @@ The options of one `runtime.run(agent, input, options)` call, as the runtime API
 | `pendingToolTurn` | `RuntimePendingToolTurn` | No | — | Resume one previously persisted tool-call turn without another model dispatch. |
 | `receiptCarry` | `SocietyReceiptCarry` | No | — | Criterion receipts from an earlier part of this run that a transcript rewrite dropped, read back from the same checkpoint as the restored history (see `onTurnCommitted`). When it is absent, the run starts with no carried receipts. |
 | `signal` | `AbortSignal` | No | — | Aborts the run, like `RunInput.signal`; the input's signal wins when both are set. |
-| `shellJobs` | `RunShellJobs` | No | — | Reuse a host-owned background shell table instead of making one that ends with this run. |
+| `shellJobs` | `RunShellJobs` | No | — | Keeps this run's background shell jobs in a host session's table (`createRunShellJobs({ persistent: true })`) instead of ending them with the run. The sandbox must outlive the run too. A child run keeps its own table. |
 | `initialToolChoice` | `"auto"` \| `"none"` \| `"required"` \| `{ type: "tool"; name: ToolName }` | No | — | The provider-enforced tool choice (`"auto"`, `"none"` or `"required"`) for the first model request of this invocation only. Later turns, and the first one when it is absent, use the ordinary automatic choice. |
 | `parallelToolCalls` | `boolean` | No | — | Provider-side parallel tool-call policy for every model request in this invocation. Omit for provider defaults. Does not change `toolConcurrency`, which controls tool execution. See `ModelRequest.parallelToolCalls` for transport support. |
 | `initialReasoningEffort` | `string` | No | — | Explicit native reasoning effort for the first model request in this invocation. An empty string deliberately suppresses wrapper-injected thinking for protocol-only tool boundaries; later tool-result turns return to the provider's ordinary effort policy. |
@@ -2619,6 +2619,7 @@ The options of one `runtime.run(agent, input, options)` call, as the runtime API
 | `inputAuthoredByOwner` | `boolean` | No | `false` | Marks this run's input as text the run owner typed. |
 | `beforeFirstModelDispatch` | `() => void` | No | — | Called synchronously right before the run's first model request goes to the provider: after middleware, trace sinks and stream callbacks for that request have settled, with no await between this call and the provider call. After it returns normally, later requests of the same `run` call skip it. A throw refuses that request: no provider call is made, `onModelFailure` is not called, and the run rejects with the thrown error; a repeated send of that request (a `wrapModelCall` repeat or a context refit) calls it again. A returned promise is refused with a `TypeError`. On a refused request sent with `generate()`, `onModelStreamEvent` sees the synthetic `model.stream.started` and then a synthetic `model.stream.failed`; on a refused streamed request it sees `model.stream.started` and no later event. Unset by default. |
 | `rawStringToolResults` | `boolean` | No | — | When `true`, a successful unedited tool result whose model-bound payload is already a `string` (after secret masking and untrusted-content screening) is placed verbatim in the tool message's `content` instead of passing through `JSON.stringify` (matching `omega_expand`). Off by default. |
+| `turnContext` | `string` | No | — | Text the model reads for this run only, such as a setting that changed since the last run. On a route that keeps turn hints with prompt caching on (`ModelProvider.keepsTurnHints`) it is shown behind the run's input and kept in the run's transcript, so the system prompt, and the vendor's cache of it, stay the same from run to run. On any other route it ends the system prompt. |
 
 <!-- /fields -->
 
@@ -2630,7 +2631,8 @@ The options of one `runtime.run(agent, input, options)` call, as the runtime API
 - `pidBudgetController` (default unset): attaches a closed-loop `PidBudgetController` to bound per-turn `maxOutputTokens` dynamically and emit at most two prefix-safe convergence advisories to prevent reasoning spirals and wall-time exhaustion. With a provider that declares `honorsMaxOutputTokens: false`, or a fallback chain or router that contains one, its built-in cap is left out. A cap you chose with `baseMaxOutputTokens` is left out only for a provider that declares `honorsMaxOutputTokens: false`, such as the ChatGPT login route; the other members of a chain or router still get it. A cap in `modelSettings.maxOutputTokens` is always passed on, and such a provider refuses the request.
 - `promptCacheKey` (default unset): sets a sticky `prompt_cache_key` forwarded on every model request of the run so multi-turn trajectories hit the same KV cache prefix.
 - `workspaceTransactions` (default unset): attaches a `WorkspaceTransactionManager` that captures external checkpoints (`cp-0`, `cp-pass-N`, `cp-pre-repair`) automatically without polluting the workspace.
-- `contractVerifier` (default unset): configures a clean-context executable Design-by-Contract verifier that runs bounded read-and-probe checks when a mutating workspace run attempts completion and returns concrete counterexamples on failure.
+- `contractVerifier` (default unset): configures a clean-context executable Design-by-Contract verifier that runs bounded read-and-probe checks when a mutating workspace run attempts completion and returns concrete counterexamples on failure. The last repair is checked too, without another repair round, unless you set `checkLastRepair: false`; `RunOutput.metadata.contractVerification` holds the last verdict and, for a failure, its counterexamples.
+- `turnContext` (default unset): adds text that the model reads in this run only. Use it for what your host tells the model and changes from run to run, such as a mode the person switched: the system prompt, and the vendor's cache of it, then stay the same. On a route that does not keep turn hints, or for an agent with `promptCaching: false`, the text ends the system prompt instead, so a changed text changes the prompt there. An empty string, or a value that is not a string, adds nothing.
 - `rawStringToolResults` (default `false`): passes successful unedited string tool outputs verbatim in the tool message's `content` (after secret masking and untrusted-content screening) instead of double-encoding through `JSON.stringify`.
 
 **`priorToolOffers`** is optional and has no entries by default. If your host starts a separate `runtime.run` for each model turn, pass the registered tool names offered on the previous turn. The runtime uses them for withdrawal notices and stale-call refusals; the list grants no tool access. Omit it on approval resume: the runtime reads offer information from `pendingToolTurn` instead. Pass the names from the actual prior offer rather than all registered tools, or the notice can describe a tool that the model was not offered.
@@ -2647,6 +2649,8 @@ The options of one `runtime.run(agent, input, options)` call, as the runtime API
 
 `OmegaRuntimeRunOptions.continueOnOutputTruncation` handles a tool-free reply that stops at the provider's output cap. It is off by default, and the partial text is then accepted as the answer. Set it to `true` in a bounded run to keep a visible partial in the conversation and ask the model to continue. Output guardrails check the partial first, and a partial that a guardrail blocks is dropped. Each continuation uses an ordinary turn, so `maxTurns` still bounds the run. It has no effect in an unbounded run.
 
+`OmegaRuntimeRunOptions.shellJobs` keeps this run's background shell jobs in a table the host owns, made with `createRunShellJobs({ persistent: true })`. Without it, a job ends with its run. Set it in a chat or another host whose runs share one sandbox that outlives them: a later run given the same table can read and stop the job. Call `reap()` on the table when the session ends, or its jobs run until they exit, reach their time limit or the process ends. A table that was reaped refuses new background jobs. A run started inside this one keeps its own table.
+
 `OmegaRuntimeRunOptions.failOnOutputTruncation` ends the run with `OmegaFinalResponseRequiredError("output_truncated")` when a tool-free reply with visible text stops at the output limit. It defaults to `false`. Set it when a cut-off answer is worse than an error. The error is thrown before output checks, `run.finished` and every output callback, so no trace or output sink sees the draft as a final answer. A recovery by `continueOnOutputTruncation` runs first, so this option decides what happens where that does not apply, for example in an unbounded run.
 
 `OmegaRuntimeRunOptions.dedupeIdenticalMutations` skips exact repeats of a mutating tool call within the same run. It defaults to `false`, because repeating a mutation with identical arguments can be intended (such as adding another item). Set it to `true` as an own data property to suppress accidental duplicate writes. When a tool declares `mutating: true` and not `idempotent: true`, and a call with the same canonical arguments already succeeded earlier in the run, the runtime skips execution and approval. It records `tool.repeat_suppressed` and returns a receipt naming the earlier call (`reason: "identical_mutation"`). Failed calls are not recorded and retry normally, changed arguments still run, and inherited or non-`true` values leave the guard off.
@@ -2659,7 +2663,7 @@ The options of one `runtime.run(agent, input, options)` call, as the runtime API
 
 </details>
 
-`OmegaRuntimeRunOptions.verifyBeforeFinish` is off when omitted (`undefined`). When enabled, a text-only answer gets a reminder to run a check if a tool call that could change the workspace ran after the last qualifying successful execution. `file_write`, `edit_file`, `file_delete`, `file_move`, `shell`, `terminal_exec` and `python_session` exec, start, kill and reset calls arm it before running, even if nothing changes. A `shell` or `terminal_exec` exit code 0 that did not time out or get cancelled, a successful Python `exec`, or a `python_session` poll or wait showing a current command exited 0 clears it, whatever the command checked. `maxContinuations` caps reminders per run and falls back to 2 if the policy omits it; zero disables them. A reminder also needs remaining allowance and a later turn that can call tools. A bound that is not a nonnegative safe integer raises `RangeError`.
+`OmegaRuntimeRunOptions.verifyBeforeFinish` is off when omitted (`undefined`). When enabled, a text-only answer gets a reminder to run a check if a tool call that could change the workspace ran after the last qualifying successful execution. `file_write`, `edit_file`, `file_delete`, `file_move`, `shell`, `terminal_exec` and `python_session` exec, start, kill and reset calls arm it before running, even if nothing changes. A `shell` or `terminal_exec` command the sandbox refused before starting it does not count, unless `toolRetry` is set. A `shell` or `terminal_exec` exit code 0 that did not time out or get cancelled, a successful Python `exec`, or a `python_session` poll or wait showing a current command exited 0 clears it, whatever the command checked. `maxContinuations` caps reminders per run and falls back to 2 if the policy omits it; zero disables them. A reminder also needs remaining allowance and a later turn that can call tools. A bound that is not a nonnegative safe integer raises `RangeError`.
 
 `OmegaRuntimeRunOptions.actionFollowThrough` is on by default as `{ maxContinuations: 1 }`; `false` turns it off. After a user replies to an action proposal, a text-only answer can get one extra model call with a follow-through note. The note asks the model to act only if the user confirmed; it does not force a tool call or grant approval. A run sends back at most once, so the effective cap is one, even for a larger `maxContinuations`.
 
@@ -2727,8 +2731,6 @@ Declaration (`packages/core/src/runtime.ts:1372-1373`); dispatch (`packages/core
 Declaration (`packages/core/src/runtime.ts:1374-1375`); response and collection checks (`packages/core/src/runtime.ts:5688-5693`, `packages/core/src/runtime.ts:5374-5385`, `packages/core/src/runtime.ts:6013-6014`); error fields and marked failures (`packages/core/src/model-refusal.ts:1-31`).
 
 </details>
-
-`shellJobs` hands the run a host-owned table of background shell jobs instead of one that ends with the run. A chat session passes one so a later turn can read or stop a job an earlier turn started; the host reaps the table when its session ends, and any job still running is stopped when the process exits. Leave it unset for a single run, which gets its own table.
 
 ### Subagent model
 
@@ -2802,7 +2804,7 @@ export async function main() {
       return { charged: amount };
     }
   });
-  const provider = createProviderFromModel("openai:gpt-4o-mini");
+  const provider = createProviderFromModel("openai:gpt-6-luna");
   const runtime = new OmegaRuntime({ // (1)
     providers: new ProviderRegistry().register(provider),
     tools: new ToolRegistry({ validateInput: true }).register(charge)
@@ -2877,7 +2879,7 @@ export async function main() {
       return { query, hits: 1 };
     }
   });
-  const provider = createProviderFromModel("openai:gpt-4o-mini");
+  const provider = createProviderFromModel("openai:gpt-6-luna");
   const runtime = new OmegaRuntime({
     providers: new ProviderRegistry().register(provider),
     tools: new ToolRegistry({ validateInput: true }).register(search)
@@ -2938,7 +2940,7 @@ export async function main() {
     inputSchema: {},
     execute: () => ({ status: "shipped" })
   });
-  const provider = createProviderFromModel("openai:gpt-4o-mini");
+  const provider = createProviderFromModel("openai:gpt-6-luna");
   const agent = {
     id: "orders",
     name: "Orders",
@@ -3008,7 +3010,7 @@ export async function main() {
       return { charged: amountUsd };
     }
   });
-  const provider = createProviderFromModel("openai:gpt-4o-mini");
+  const provider = createProviderFromModel("openai:gpt-6-luna");
   const trace = new InMemoryTraceSink();
   const runtime = new OmegaRuntime({
     providers: new ProviderRegistry().register(provider),
@@ -3083,7 +3085,7 @@ export async function main() {
     inputSchema: { orderId: "string" },
     execute: ({ orderId }: { orderId: string }) => ({ orderId, status: "shipped" })
   });
-  const provider = createProviderFromModel("openai:gpt-4o-mini");
+  const provider = createProviderFromModel("openai:gpt-6-luna");
   const runtime = new OmegaRuntime({
     providers: new ProviderRegistry().register(provider),
     tools: new ToolRegistry().register(lookupOrder)
@@ -3152,7 +3154,7 @@ export async function main() {
     inputSchema: {},
     execute: () => ({ up: true })
   });
-  const provider = createProviderFromModel("openai:gpt-4o-mini");
+  const provider = createProviderFromModel("openai:gpt-6-luna");
   const trace = new InMemoryTraceSink();
   const runtime = new OmegaRuntime({
     providers: new ProviderRegistry().register(provider),

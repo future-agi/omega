@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/how-to/production/run-online-evals.md": {
       "packages/cli/src/delegated-work-artifact-store.ts:29-31": [{ "text": "export function isSqliteStorePath(storePath: string): boolean {", "sha": "9232e56366e5" }],
-      "packages/cli/src/release-command.ts:1202-1314": [{ "text": "async function releaseOnlineEvals(args: string[], io: ReleaseCommandIo): Promise<number> {", "sha": "59d511c811fc" }],
+      "packages/cli/src/release-command.ts:1202-1314": [{ "text": "async function releaseOnlineEvals(args: string[], io: ReleaseCommandIo): Promise<number> {", "sha": "f2802a09d103" }],
       "packages/cli/src/release-command.ts:1206-1218": [{ "text": "const tags = uniqueArgValues([", "sha": "0589e3ef2dc8" }],
       "packages/cli/src/release-command.ts:1219-1238": [{ "text": "const window = evaluateAgentReleaseOnlineEvalWindow(", "sha": "b3d7ea487732" }],
       "packages/cli/src/release-command.ts:1242-1299": [{ "text": "async function releaseOnlineEvalWorker(args: string[], io: ReleaseCommandIo): Promise<void> {", "sha": "8ce672b823f0" }],

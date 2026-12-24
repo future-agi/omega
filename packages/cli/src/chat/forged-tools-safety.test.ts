@@ -167,6 +167,13 @@ describe("reach: a test runs with the network denied, in the read-confined sandb
     expect(result.refused).toEqual([{ name: "sum_pair", reason: "the forge sandbox's node cannot confine a test (it needs the stable permission model of Node 22.13+, 23.5+ or 24+), so its tests did not run" }]);
     expect(toolRuns).toEqual([]);
   });
+  it.each(["throws", "exits"])("a sandbox that cannot start node says why in its own words, and never blames Node's version: it %s", async (how) => {
+    const why = "Sandbox network 'none' cannot be enforced for a local command on this host";
+    const box: ForgeSandbox = { run: async () => { if (how === "throws") throw new Error(why); return { exitCode: 126, stdout: "", stderr: `${why}\n` }; } };
+    const result = await testForgedTools(box, [tool("sum_pair")], yes);
+    expect(result.refused).toEqual([{ name: "sum_pair", reason: `the sandbox did not start node for a test (${why}), so its tests did not run` }]);
+    expect(await runForgedTool(box, tool("sum_pair"), {})).toEqual({ ok: false, stop: "unconfined", error: `the sandbox did not start node, so the tool did not run: ${why}` });
+  });
 });
 
 describe("caps: time, output, budget and tools per turn", () => {

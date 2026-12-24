@@ -119,7 +119,7 @@ test("a reply under the wrong key parks the run again, still waiting", async (t)
   );
   const record = (await new FileWorkflowRunStore(storePath).get(started.runId))!;
   const { result: again, requests } = await withReplay({ exchanges: [] }, async () => {
-    const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+    const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
     const runner = new AgentWorkflowRunner({ runtime: app.runtime });
     return runner.resume(record.workflow, {
       ...record.input,

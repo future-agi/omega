@@ -38,7 +38,7 @@ test("with no helper, no request carries a hint", async () => {
     }
   });
   const { requests } = await withReplay({ exchanges: RECORDED }, () =>
-    runAgent({ name: "Ops", instructions: "Check the status.", model: "openai:gpt-4o-mini", tools: [fetchStatus] }, "Is the status service up?")
+    runAgent({ name: "Ops", instructions: "Check the status.", model: "openai:gpt-6-luna", tools: [fetchStatus] }, "Is the status service up?")
   );
   for (const request of requests) {
     assert.doesNotMatch([request.view.system, ...request.view.messages.map((m) => m.text)].join("\n"), /\[[A-Z-]+\]/);

@@ -22,7 +22,7 @@ export function approveDelegations(askPerson: AskPerson): ToolApprovalHandler {
 
 export async function main(
   askPerson: AskPerson,
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const app = createOmega({
     providers: [provider],

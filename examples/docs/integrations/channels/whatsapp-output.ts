@@ -6,7 +6,7 @@ import { withPlatformApis } from "./platform-fake.ts";
 import { main as requests } from "./whatsapp-requests.ts";
 
 export const RECORDED = [
-  replyExchange("openai:gpt-4o-mini", { id: "01", text: "Yes: order 88 left the warehouse this morning." })
+  replyExchange("openai:gpt-6-luna", { id: "01", text: "Yes: order 88 left the warehouse this morning." })
 ];
 
 export const CONFIG = {

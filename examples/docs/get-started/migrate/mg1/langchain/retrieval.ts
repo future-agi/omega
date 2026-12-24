@@ -45,7 +45,7 @@ export async function main() {
     {
       name: "Policy assistant",
       instructions: "Answer travel questions from what the retrieve tool returns.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [retrieve] // (5)
     },
     "How much can I spend on a hotel night?"

@@ -38,7 +38,7 @@ export async function main() {
   for (const [label, { signal, ...options }] of Object.entries(CASES)) {
     const trace = new InMemoryTraceSink();
     await runAgent(
-      { name: "Desk", instructions: "Answer the customer.", model: "openai:gpt-4o-mini" },
+      { name: "Desk", instructions: "Answer the customer.", model: "openai:gpt-6-luna" },
       "Where is my order?",
       {
         trace,

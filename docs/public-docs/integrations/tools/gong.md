@@ -69,7 +69,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Account review",
       instructions: "Find the calls in the window the user names, then read the transcript of the most recent one and summarise it.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: gong
     },
     "What did we discuss on our last call between 2026-01-05 and 2026-01-12?"

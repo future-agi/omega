@@ -77,7 +77,7 @@ export function threadRoute(threads: Threads): Handler {
 }
 
 export async function main(
-  provider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider = createProviderFromModel("openai:gpt-6-luna"),
   port = 3000,
   file = "threads.db"
 ) {

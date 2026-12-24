@@ -4,7 +4,7 @@ import { createDelegateSocietyTool, createProviderFromModel } from "@omega/core"
 
 export function main() {
   const delegate = createDelegateSocietyTool({
-    workerProvider: createProviderFromModel("openai:gpt-4o-mini"),
+    workerProvider: createProviderFromModel("openai:gpt-6-luna"),
     defaultDepth: 1, // (1)
     maxConcurrentSubtasks: 4
   });

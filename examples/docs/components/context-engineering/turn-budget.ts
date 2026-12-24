@@ -12,13 +12,13 @@ const lookUp = tool({
 
 export async function main() {
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     maxTurns: 3, // (1)
     agents: [
       agent({
         name: "Researcher",
         instructions: "Look things up, then answer.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: [lookUp]
       })
     ]

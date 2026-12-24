@@ -25,6 +25,8 @@ export interface StudioModelRefusal {
   (model: StudioServedModel): string | undefined;
   /** False while the host has no policy: then no model is looked at or asked about. */
   readonly inForce?: () => boolean;
+  /** Told after each load of the project why models it registers are refused, each reason once; not called for none. */
+  readonly onLoaded?: (reasons: readonly string[]) => void;
 }
 /** The host's answers over the worker's channel, in the order asked: null permits, and null for all is no policy. */
 export type AskModelRefusals = (
@@ -64,18 +66,8 @@ export async function applyModelPolicy(
 ): Promise<string | undefined> {
   const registries = new Set<Registry>();
   for (const fixture of fixtures) {
-    const app = fixture.app as
-      | {
-          providers?: Registry;
-          runtime?: { providers?: Registry };
-          modelRefusal?: (id: string) => Promise<string | undefined>;
-        }
-      | undefined;
-    const runner = fixture.runnerOptions?.runtime as { readonly providers?: Registry } | undefined;
-    for (const registry of [app?.providers, app?.runtime?.providers, runner?.providers]) {
-      if (typeof registry?.list === "function" && typeof registry.get === "function")
-        registries.add(registry);
-    }
+    const app = fixtureApp(fixture);
+    for (const registry of fixtureRegistries(fixture)) registries.add(registry);
     // An Omega Agents entry builds its handle inside each run, so its adapter asks then.
     if (app !== undefined && isOmegaAgentWorkflow(fixture.workflow))
       app.modelRefusal = async (id) => (await ask([{ id }]))?.[0] ?? undefined;
@@ -95,22 +87,63 @@ export async function applyModelPolicy(
     ...served.flatMap(({ models }) => models),
     ...(selected === undefined ? [] : [{ id: selected }]),
   ]);
-  let next = 0;
-  // One refused model refuses the wrapper it is in: only the wrapper knows which one a call goes to.
-  const refusals = served.map(({ models, unreadable }) => {
-    if (answers === null) return undefined; // the policy went away since
-    const words = answers.slice(next, (next += models.length));
-    return words.find((why) => typeof why === "string") ?? unreadable;
-  });
+  const refusals = refusalsOf(served, answers);
   served.forEach(({ registry, id }, index) => settle(registry, id, refusals[index], question));
   if (selected === undefined) return undefined;
-  const named = answers?.[next] ?? undefined;
+  const named = answers?.at(-1) ?? undefined;
   // By what was listed when it was asked: another run may have registered the model since.
   for (const registry of registries)
     if (!served.some((model) => model.registry === registry && model.id === selected))
       settle(registry, selected, named, question);
   const listed = refusals.filter((_why, index) => served[index]?.id === selected);
   return listed.length === 0 ? named : listed.find((why) => why !== undefined);
+}
+
+/**
+ * Why the host refuses the models these entries register now, each reason once: a start and a reload name them before a
+ * run does. It changes no registry; each run asks for itself.
+ */
+export async function registeredModelRefusals(
+  fixtures: Iterable<StudioWorkflowFixture>,
+  ask: AskModelRefusals,
+): Promise<readonly string[]> {
+  if ((await ask([])) === null) return [];
+  const served = [...new Set([...fixtures].flatMap(fixtureRegistries))].flatMap((registry) =>
+    registry.list().map((id) => servedModel(registry, id)),
+  );
+  const refusals = refusalsOf(served, await ask(served.flatMap(({ models }) => models)));
+  return [...new Set(refusals.filter((why) => why !== undefined))];
+}
+
+type FixtureApp = {
+  providers?: Registry;
+  runtime?: { providers?: Registry };
+  modelRefusal?: (id: string) => Promise<string | undefined>;
+};
+const fixtureApp = (fixture: StudioWorkflowFixture) => fixture.app as FixtureApp | undefined;
+
+/** The registries an entry's runs take their models from. */
+function fixtureRegistries(fixture: StudioWorkflowFixture): readonly Registry[] {
+  const app = fixtureApp(fixture);
+  const runner = fixture.runnerOptions?.runtime as { readonly providers?: Registry } | undefined;
+  return [app?.providers, app?.runtime?.providers, runner?.providers].filter(
+    (registry): registry is Registry =>
+      typeof registry?.list === "function" && typeof registry.get === "function",
+  );
+}
+
+/** Why each of `served` is refused by the host's answers, which come in the order of their models. */
+function refusalsOf(
+  served: readonly Served[],
+  answers: readonly (string | null)[] | null,
+): readonly (string | undefined)[] {
+  let next = 0;
+  // One refused model refuses the wrapper it is in: only the wrapper knows which one a call goes to.
+  return served.map(({ models, unreadable }) => {
+    if (answers === null) return undefined; // the policy went away since
+    const words = answers.slice(next, (next += models.length));
+    return words.find((why) => typeof why === "string") ?? unreadable;
+  });
 }
 
 /** A listed model with what the host is asked about it. */

@@ -18,7 +18,7 @@ The Hub's keyless runner selects the scripted model. Its responses branch on the
 
 ```bash
 export OPENAI_API_KEY=...
-omega hub run self-improving-agent --live openai:gpt-4o-mini
+omega hub run self-improving-agent --live openai:gpt-6-luna
 ```
 
 The live switch uses the named model for the question sets and for both sides of each gate comparison, so the gate can compare the resulting number-match counts. These model calls are billed to your account. The Hub supplies a 108-call budget from this entry's manifest; `ask` allows at most six turns per question. To avoid live model calls, omit `--live` and use the keyless command above. Do not run the command if you do not want to execute the demo.

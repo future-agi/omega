@@ -511,6 +511,8 @@ function providerDiagnosticCause(status: number, message: string): Pick<Provider
     return { cause: "network", next: "check the endpoint and network, then resend" };
   }
   if (status === 404) {
+    const refusal = modelRequestRefusal(message);
+    if (refusal !== undefined) return MODEL_REQUEST_REFUSAL_DIAGNOSIS[refusal];
     return { cause: "model_or_endpoint_not_found", next: "check the model name and base URL" };
   }
   if (status === 400 || status === 422) {
@@ -776,7 +778,7 @@ const TLS_CERTIFICATE_VERIFICATION_MESSAGES: readonly RegExp[] = [
 ];
 import { regExpReplace, regExpTest } from "../own-fields.js";
 import { maskEchoedValue } from "../environment-variable-name.js";
-import { MODEL_REQUEST_REFUSAL_FIX, modelRequestRefusal } from "./model-request-refusal.js";
+import { MODEL_REQUEST_REFUSAL_DIAGNOSIS, MODEL_REQUEST_REFUSAL_FIX, modelRequestRefusal } from "./model-request-refusal.js";
 import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-window-full.js";
 
 /**

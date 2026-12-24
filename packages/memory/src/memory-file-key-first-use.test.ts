@@ -27,6 +27,8 @@ const at = vi.hoisted(() => ({
   rename: undefined as (() => Promise<void>) | undefined,
   /** The code with which the disk refuses a hard link (Android answers EACCES); none when it makes them. */
   noHardLinks: undefined as string | undefined,
+  /** Every file can be read by all users, whatever it is created with. */
+  modeOfMount: false,
 }));
 function once(step: "link" | "sealedLook"): void {
   const other = at[step];
@@ -42,6 +44,11 @@ vi.mock("node:fs/promises", async (original) => {
       if (other !== undefined) at.rename = undefined;
       await other?.();
       await real.rename(from, to);
+    },
+    lstat: async (name: string) => {
+      const stats = await real.lstat(name);
+      if (at.modeOfMount) stats.mode |= 0o055;
+      return stats;
     },
     link: async (from: string, to: string) => {
       if (at.noHardLinks !== undefined)
@@ -78,6 +85,7 @@ beforeEach(() => {
 afterEach(() => {
   at.link = at.sealedLook = at.rename = undefined;
   at.noHardLinks = undefined;
+  at.modeOfMount = false;
   vi.unstubAllEnvs();
   rmSync(dir, { recursive: true, force: true });
 });
@@ -267,4 +275,21 @@ describe.each(["EPERM", "EACCES"])("on a disk without hard links (%s)", (code) =
     expect(readFileSync(key, "utf8")).toBe(made);
     if (process.platform !== "win32") expect(statSync(key).mode & 0o777).toBe(0o600);
   });
+  it.skipIf(process.platform === "win32")(
+    "that lets all users read every file, nothing is saved with a key of its own",
+    async () => {
+      at.modeOfMount = true;
+      await expect(new FileMemoryStore(file).put(note("a"))).rejects.toMatchObject({
+        code: "key_invalid",
+        message: expect.stringContaining("nothing was saved"),
+      });
+      expect(readdirSync(dir)).toEqual([]);
+      vi.stubEnv("OMEGA_MEMORY_FILE_KEY", Buffer.alloc(32, 7).toString("base64"));
+      await new FileMemoryStore(file).put(note("b"));
+      expect((await new FileMemoryStore(file).list()).map((record) => record.content)).toEqual([
+        "b",
+      ]);
+      expect(readdirSync(dir)).toEqual(["memory.json"]);
+    },
+  );
 });

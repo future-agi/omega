@@ -44,12 +44,12 @@ export async function main() {
   });
 
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [
       agent({
         name: "Ticket triage",
         instructions: "Classify the support ticket. Priority 1 is the most urgent.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         output: ticketOutput
       })
     ]
@@ -109,12 +109,12 @@ export async function main() {
   };
 
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [
       agent({
         name: "Refunds",
         instructions: "Read the refund request.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         output: refundOutput
       })
     ]
@@ -539,7 +539,7 @@ The runtime puts the agent's schema on every model request (`packages/core/src/r
 <!-- model-view -->
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/structured-output/smallest-example-model-view.ts -->
 ```text
-request 1: gpt-4o-mini
+request 1: gpt-6-luna
 system: Classify the support ticket. Priority 1 is the most urgent.
 
 Structured output contract:
@@ -578,10 +578,10 @@ export async function main() {
   const stock = agent({
     name: "Stock",
     instructions: "Extract the stock line.",
-    model: "openai:gpt-4o-mini"
+    model: "openai:gpt-6-luna"
   });
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [stock]
   });
 
@@ -655,11 +655,11 @@ export async function main(calls: number) {
   const triage = agent({
     name: "Triage",
     instructions: "Classify the ticket.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     output
   });
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [triage]
   });
 
@@ -721,7 +721,7 @@ An agent with tools keeps them under `runJson`:
 
 <!-- include: examples/docs/components/structured-output/with-tools.ts#L16-L35 -->
 ```ts
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const app = createOmega({
     providers: [createProviderFromModel(model)],
     agents: [
@@ -792,10 +792,10 @@ The model sees the repair turn as the next message of the conversation, after it
 <!-- model-view -->
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/structured-output/repair-model-view.ts -->
 ```text
-request 1: gpt-4o-mini
+request 1: gpt-6-luna
 user: The export button does nothing.
 
-request 2: gpt-4o-mini
+request 2: gpt-6-luna
 user: The export button does nothing.
 assistant: {"category":"feature"}
 user: Your last reply was rejected: Structured output failed validation: $.category must be one of ["billing","bug","other"]
@@ -838,8 +838,8 @@ A Zod schema works as a contract, as does any [Standard Schema](https://standard
   });
 
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
-    agents: [agent({ name: "Refunds", instructions: "Read the refund request.", model: "openai:gpt-4o-mini" })]
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
+    agents: [agent({ name: "Refunds", instructions: "Read the refund request.", model: "openai:gpt-6-luna" })]
   });
 
   const result = await app.runJson("Refund order A-1042: 1250 and 3000 cents.", { output: refundOutput }); // (3)
@@ -885,8 +885,8 @@ A `.transform()` changes the value after the check, so its output has no JSON Sc
   });
 
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
-    agents: [agent({ name: "Refunds", instructions: "Read the refund amount.", model: "openai:gpt-4o-mini" })]
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
+    agents: [agent({ name: "Refunds", instructions: "Read the refund amount.", model: "openai:gpt-6-luna" })]
   });
 
   const result = await app.runJson("Refund 42.50 dollars.", { output: amountOutput });
@@ -923,7 +923,7 @@ export async function main() {
     {
       name: "Triage",
       instructions: "Classify the ticket.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       output: jsonObjectOutput({ category: { type: "string", enum: ["billing", "bug", "other"] } })
     },
     "The export button does nothing."
@@ -963,7 +963,7 @@ Each run may make several model calls if the agent uses tools; a repair turn is 
 <!-- include: examples/docs/components/structured-output/handoff-empty.ts#L5-L31 -->
 ```ts
 export async function main() {
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const app = createOmega({
     providers: [createProviderFromModel(model)],
     agents: [

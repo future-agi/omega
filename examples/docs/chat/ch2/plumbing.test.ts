@@ -16,7 +16,7 @@ test("a keyless run never sees a model credential or an OMEGA_* setting of the c
   const ws = makeWorkspace();
   try {
     process.env["OPENAI_API_KEY"] = "sk-test-not-a-key";
-    process.env["OMEGA_LIVE_MODEL"] = "openai:gpt-4o-mini";
+    process.env["OMEGA_LIVE_MODEL"] = "openai:gpt-6-luna";
     const env = keylessEnv(ws);
     assert.equal(env["OPENAI_API_KEY"], undefined);
     assert.equal(env["OMEGA_LIVE_MODEL"], undefined);

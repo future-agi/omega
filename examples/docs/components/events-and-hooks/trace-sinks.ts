@@ -11,7 +11,7 @@ export async function main() {
   };
   const trace = new CompositeTraceSink([new InMemoryTraceSink(), meter]); // (2)
 
-  const agent = { name: "Helper", instructions: "Answer briefly.", model: "openai:gpt-4o-mini" };
+  const agent = { name: "Helper", instructions: "Answer briefly.", model: "openai:gpt-6-luna" };
   const first = await runAgent(agent, "What is 2 + 2?", { trace });
   const second = await runAgent(agent, "What is 3 + 3?", { trace });
 

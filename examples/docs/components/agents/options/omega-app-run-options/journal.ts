@@ -13,7 +13,7 @@ export async function main() {
       return { customer: context.userId ?? "unknown", charged: amountUsd };
     }
   });
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const app = createOmega({
     providers: [createProviderFromModel(model)],
     agents: [agent({ id: "checkout", name: "Checkout", instructions: "Charge the card, then confirm.", model, tools: [chargeCard] })]

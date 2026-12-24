@@ -10,7 +10,6 @@
     "qwen:qwen-max": { "date": "2027-03-01", "source": "planned date on https://www.alibabacloud.com/help/en/model-studio/model-depreciation, read 2026-12-23" }
   },
   "accepted": {
-    "openai:gpt-4o-mini": { "until": "2027-01-10", "reason": "the replacement is being chosen" },
     "openai:gpt-4o-mini-tts": { "until": "2027-01-31", "reason": "OpenAI names no replacement for this endpoint, and other servers speak this name" },
     "openai:whisper-1": { "until": "2027-01-31", "reason": "the replacement takes other request fields and returns no timestamps" },
     "google:gemini-2.5-flash": { "until": "2027-03-31", "reason": "Google answers the old name with gemini-3.5-flash-lite" },

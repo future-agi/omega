@@ -74,7 +74,7 @@ export async function main(file = "order-status.skill.json") {
     {
       name: "Support desk",
       instructions: "Help customers with their orders.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       skills: ["order-status"],
       tools: agentTools
     },

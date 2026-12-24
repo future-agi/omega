@@ -10,8 +10,10 @@ import { cp, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { gunzipSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as server from "@omega/agent-server";
+import { imageUsage, parseImageArgs } from "./deploy-build.js";
 import { deployCommand, deployHelp } from "./deploy-command.js";
 
 vi.mock("@omega/agent-server", async (original) => ({
@@ -47,6 +49,35 @@ async function withNpmDependencies(): Promise<void> {
 }
 
 describe("omega deploy dockerfile", () => {
+  it("notes an --allow-secret-file path that names no file of the project", async () => {
+    const c = capture();
+    expect(await deployCommand(["dockerfile", "--project", project, "--stdout", "--allow-secret-file", "absent.txt", "--allow-secret-file", "omega.studio.json"], c.io)).toBe(0);
+    expect(c.err.filter((line) => line.startsWith("Note: "))).toEqual([
+      "Note: --allow-secret-file absent.txt names no file of the project, so it does nothing. Give the path from the project folder, such as docs/example.txt."
+    ]);
+  });
+
+  it("takes the flag its Left out line names for an earlier bundle, as omega deploy build does", async () => {
+    const earlier = capture();
+    expect(await deployCommand(["bundle", "--project", project, "--out", path.join(project, "v1.tgz")], earlier.io)).toBe(0);
+    const c = capture();
+    expect(await deployCommand(["dockerfile", "--project", project, "--out", path.join(root, "without")], c.io)).toBe(0);
+    const flag = /v1\.tgz \(earlier bundle; to send it: (--allow-secret-file) (v1\.tgz)\)/.exec(c.out.join("\n"))?.slice(1) ?? [];
+    expect(flag).toHaveLength(2);
+    const sent = capture();
+    expect(await deployCommand(["dockerfile", "--project", project, "--out", path.join(root, "with"), ...flag], sent.io)).toBe(0);
+    expect(sent.err).toEqual([]);
+    expect(sent.out.join("\n")).not.toContain("v1.tgz");
+    const files = async (folder: string) => server.readTar(gunzipSync(await readFile(path.join(root, folder, "project.tar.gz")))).map((file) => file.path);
+    expect(await files("without")).not.toContain("v1.tgz");
+    expect(await files("with")).toContain("v1.tgz");
+    for (const verb of ["build", "dockerfile"] as const) {
+      const args = [...(verb === "build" ? ["--tag", "a:1"] : []), "--project", project, ...flag, "--allow-secret-file=b.tgz"];
+      expect(() => parseImageArgs(verb, args)).not.toThrow();
+      expect(imageUsage(verb)).toContain("[--allow-secret-file <path>]");
+    }
+  });
+
   it("writes the Dockerfile and its build context under .omega/deploy/dockerfile/<name> by default, and prints where", async () => {
     const c = capture();
     expect(await deployCommand(["dockerfile", "--project", project], c.io)).toBe(0);

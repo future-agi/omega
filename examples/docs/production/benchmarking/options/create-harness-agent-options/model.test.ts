@@ -20,7 +20,7 @@ test("model is a spec string; provider replaces it; apiKey and env supply the ke
 
 test("a spec whose key or credentials cannot be found fails when the agent is created", () => {
   const { noKey, defaultModel, badSpec } = refusals();
-  assert.match(noKey, /^Model spec "openai:gpt-4o-mini" needs OPENAI_API_KEY set \(or pass an explicit API key\)/);
+  assert.match(noKey, /^Model spec "openai:gpt-6-luna" needs OPENAI_API_KEY set \(or pass an explicit API key\)/);
   // With no model, the default is Vertex AI, which needs a service-account file.
   assert.match(defaultModel, /^No Vertex service-account file configured/);
   assert.match(badSpec, /^Model spec must be "echo" or "vendor:model"/);

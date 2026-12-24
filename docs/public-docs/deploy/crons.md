@@ -5,8 +5,8 @@ A cron starts a run on a schedule. `omega serve` runs its crons itself: they are
 
 <details><summary>Source</summary>
 
-- `packages/agent-server/src/serve/agent-server.ts:464-523`: The run store, cron mount and runtime authentication are wired into the served deployment.
-- `packages/agent-server/src/serve/agent-server.ts:565-581`: Startup starts the scheduler; draining stops new firings.
+- `packages/agent-server/src/serve/agent-server.ts:466-532`: The run store, cron mount and runtime authentication are wired into the served deployment.
+- `packages/agent-server/src/serve/agent-server.ts:574-590`: Startup starts the scheduler; draining stops new firings.
 
 </details>
 

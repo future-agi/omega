@@ -7,8 +7,8 @@ import { main } from "./devices.ts";
 
 test("mount, seed and filters behave as the page says", async () => {
   assert.deepEqual(await main(), {
-    models: ["openai:gpt-4o-mini", "anthropic:claude-sonnet-4-6"],
-    healthy: ["openai:gpt-4o-mini", "sandbox:local"],
+    models: ["openai:gpt-6-luna", "anthropic:claude-sonnet-4-6"],
+    healthy: ["openai:gpt-6-luna", "sandbox:local"],
     streaming: ["anthropic:claude-sonnet-4-6"],
     streamingAsText: [],
     mountedAt: "2026-09-01T09:00:00.000Z",

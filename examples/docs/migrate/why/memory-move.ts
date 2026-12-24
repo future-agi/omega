@@ -71,7 +71,7 @@ const privacyDesk: ToolApprovalHandler = (request) =>
 
 export async function main(
   dir = ".",
-  model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini"
+  model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna"
 ) {
   const assistant = (store: MemoryStore) =>
     agent({

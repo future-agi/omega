@@ -239,7 +239,7 @@ describe("createLiveModel", () => {
     );
     // A refusal that is not about a missing variable keeps its own wording.
     expect(() => createLiveModel("gpt-4o-mini", { env: {}, fetch, otherwise })).toThrow(
-      /^createLiveModel\("gpt-4o-mini"\): name the model as <vendor>:<model>, such as openai:gpt-4o-mini\.$/
+      /^createLiveModel\("gpt-4o-mini"\): name the model as <vendor>:<model>, such as openai:gpt-6-luna\.$/
     );
     expect(sent).toHaveLength(0);
   });

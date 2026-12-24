@@ -65,7 +65,7 @@ export const orderDesk = {
   id: "order-desk",
   name: "Order desk",
   instructions: "Call lookup_order, then answer in one sentence.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [lookupOrder]
 };
 
@@ -111,7 +111,7 @@ node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/how-
 ```text
 answer: Order A-1042 has shipped.
 POST /v1/traces  authorization: Bearer test-token  service.name: order-desk
-spans: invoke_agent order-desk, agent.contract.evaluated, run.checkpointed, chat gpt-4o-mini, execute_tool lookup_order, chat gpt-4o-mini
+spans: invoke_agent order-desk, agent.contract.evaluated, run.checkpointed, chat gpt-6-luna, execute_tool lookup_order, chat gpt-6-luna
 the question on the wire: no
 ```
 
@@ -147,7 +147,7 @@ Ratio sampling uses `OTEL_TRACES_SAMPLER_ARG` from 0 to 1; `OTEL_TRACES_SAMPLER`
 
 <details><summary>Source</summary>
 
-The CLI commands that add the exporter beside their own sink: `omega run` (`packages/cli/src/cli-main.ts:1572`), `omega workflow run`, `eval` and `optimize` (`packages/cli/src/cli-main.ts:5253`, `packages/cli/src/cli-main.ts:2264`, `packages/cli/src/cli-main.ts:2452`), `omega eval` (`packages/cli/src/cli-main.ts:6199`), `omega simulate` (`packages/cli/src/cli-main.ts:6199`) and `omega optimize` (`packages/cli/src/cli-main.ts:6295`). `teeWithDefaultTraceEgress`: `packages/core/src/default-trace-sink.ts:407-422`.
+The CLI commands that add the exporter beside their own sink: `omega run` (`packages/cli/src/cli-main.ts:1591`), `omega workflow run`, `eval` and `optimize` (`packages/cli/src/cli-main.ts:5272`, `packages/cli/src/cli-main.ts:2283`, `packages/cli/src/cli-main.ts:2471`), `omega eval` (`packages/cli/src/cli-main.ts:6222`), `omega simulate` (`packages/cli/src/cli-main.ts:6222`) and `omega optimize` (`packages/cli/src/cli-main.ts:6441`). `teeWithDefaultTraceEgress`: `packages/core/src/default-trace-sink.ts:407-422`.
 
 </details>
 
@@ -156,7 +156,7 @@ The CLI commands that add the exporter beside their own sink: `omega run` (`pack
 > [!WARNING]
 > **Limits.**
 > - Traces support OTLP/HTTP JSON and protobuf; `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL` takes precedence over `OTEL_EXPORTER_OTLP_PROTOCOL`, and `OTEL_TRACES_SAMPLER` selects head sampling.
-> - A model span is named `chat ` plus the model sent on the wire: the provider's declared route model, else the `requestModel` the built-in providers declare (`chat gpt-4o-mini` for `openai:gpt-4o-mini`), else the agent's `model` string. The vendor's own model is in `gen_ai.response.model`, and the token usage in `gen_ai.usage.*`, only when the provider reports them ([Spans](../../production/observability.md#spans)).
+> - A model span is named `chat ` plus the model sent on the wire: the provider's declared route model, else the `requestModel` the built-in providers declare (`chat gpt-6-luna` for `openai:gpt-6-luna`), else the agent's `model` string. The vendor's own model is in `gen_ai.response.model`, and the token usage in `gen_ai.usage.*`, only when the provider reports them ([Spans](../../production/observability.md#spans)).
 > - A failed POST is retried once; then its spans are dropped and counted. Export does not fail or slow a run, and it is not a system of record.
 > - A `SIGKILL` loses whatever is still queued.
 > - Each POST attempt uses `OTEL_EXPORTER_OTLP_TRACES_TIMEOUT`, then `OTEL_EXPORTER_OTLP_TIMEOUT`, then 10 seconds by default; one retry can add a second attempt timeout per batch during shutdown.

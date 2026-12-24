@@ -1023,18 +1023,22 @@ describe("the launch refresh on a global npm install", () => {
     const { prefix, method, env } = npmInstall();
     const markers = path.join(prefix, "lib/node_modules/@future-agi/omega/.omega-sessions");
     mkdirSync(markers, { mode: 0 });
-    const noOmega = (install: PackageManagerInstall): readonly number[] | undefined =>
-      otherInstallProcesses(install, process.platform, process.pid, [[process.pid, "omega"]]);
-    expect(noOmega(method)).toEqual([]);
-    const steps: PackageManagerStep[] = [];
-    await runPackageManagerUpdate({
-      args: ["--check", "--background"],
-      io: capture(env).io,
-      env,
-      method,
-      seams: seams(steps, { otherInstallProcesses: noOmega }),
-    });
-    expect(readUpdateCheckState(env)).toMatchObject({ autoUpdatedTo: "1.4.0" });
+    try {
+      const noOmega = (install: PackageManagerInstall): readonly number[] | undefined =>
+        otherInstallProcesses(install, process.platform, process.pid, [[process.pid, "omega"]]);
+      expect(noOmega(method)).toEqual([]);
+      const steps: PackageManagerStep[] = [];
+      await runPackageManagerUpdate({
+        args: ["--check", "--background"],
+        io: capture(env).io,
+        env,
+        method,
+        seams: seams(steps, { otherInstallProcesses: noOmega }),
+      });
+      expect(readUpdateCheckState(env)).toMatchObject({ autoUpdatedTo: "1.4.0" });
+    } finally {
+      chmodSync(markers, 0o755); // Node 24 and later cannot remove a folder they cannot read, not even an empty one
+    }
   });
 
   it("finds another process running the standalone bundle by its launcher or entry path", async () => {

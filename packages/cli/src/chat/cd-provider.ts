@@ -125,6 +125,27 @@ export function checkCdProvider(input: {
   };
 }
 
+/**
+ * Whether the provider that `args` name comes from the models.json of `target` and starts there in `env`. With `asTrusted`,
+ * whether it will after a yes to the trust question. A start in this process reads the file of the current folder instead.
+ */
+export function folderProviderStarts(
+  args: readonly string[],
+  target: string,
+  env: NodeJS.ProcessEnv,
+  asTrusted: boolean,
+): boolean {
+  const named = valueAfter(args, "--backend");
+  if (named === undefined) return false;
+  const id = chatProviderBackendId(named);
+  if (chatProviderCatalogEntryForBackend(id) !== undefined) return false;
+  const { entry, hasModels, keyVariable, waits } = connection(id, target, env);
+  if (entry === undefined || entry.conflict !== undefined || entry.storedKey === true) return false;
+  if (!hasModels || (keyVariable !== undefined && !env[keyVariable]?.trim())) return false;
+  // In a trusted folder one that waits has a question of its own.
+  return asTrusted || !waits || directoryTrustAllowsRelaxations({ workspaceRoot: target, env });
+}
+
 interface Connection {
   /** Where its requests go once it is in use; undefined when no file defines it. */
   readonly address?: string;

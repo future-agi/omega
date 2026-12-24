@@ -3,10 +3,10 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/agents/read-token-usage.md": {
-      "packages/cli/src/chat/turn-cost.ts:154-241": [{ "text": "/** A `vendor:` prefix, as on `vertex:gemini-3.5-flash` or `anthropic:claude-sonnet-5`. */", "sha": "a38fff74e1f0" }],
-      "packages/cli/src/chat/turn-cost.ts:253-317": [{ "text": "/** One settled turn's price: its USD figure, or the reason it has none. */", "sha": "e9a79b3be644" }],
+      "packages/cli/src/chat/turn-cost.ts:154-241": [{ "text": "/** A `vendor:` prefix, as on `vertex:gemini-3.5-flash` or `anthropic:claude-sonnet-5`. */", "sha": "f17d36f2f647" }],
+      "packages/cli/src/chat/turn-cost.ts:253-320": [{ "text": "/** One settled turn's price: its USD figure, or the reason it has none. */", "sha": "16e76bb1130b" }],
       "packages/core/src/bedrock-converse-answer.ts:192-218": [{ "text": "/**", "sha": "03839dd64d7f" }],
-      "packages/core/src/model-list-prices.ts:112-284": [{ "text": "/**", "sha": "cae6ff9f008d" }],
+      "packages/core/src/model-list-prices.ts:112-284": [{ "text": "/**", "sha": "958727cdd211" }],
       "packages/core/src/models.ts:8826-8893": [{ "text": "/** The `<tool>_call` item types of the built-in tools this request sends. */", "sha": "4c488d3d502f" }],
       "packages/core/src/runtime.ts:12294-12298": [{ "text": "function callTotalTokens(usage: { totalTokens?: number; inputTokens?: number; outputTokens?: number; reasoningTokens?: number }): number | undefined {", "sha": "09db44c0a7ef" }],
       "packages/core/src/runtime.ts:4082-4093": [{ "text": "}", "sha": "9ea4cb34016c" }],

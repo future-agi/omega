@@ -28,12 +28,12 @@
       "packages/memory/src/stores/memory-consolidation-types.ts:236-535": [{ "text": "/**", "sha": "18143cd969ac" }],
       "packages/memory/src/stores/memory-consolidation-types.ts:580-768": [{ "text": "/**", "sha": "d179f6dff6f8" }],
       "packages/memory/src/stores/memory-consolidation-types.ts:956-961": [{ "text": "/**", "sha": "b3f0953f5759" }],
-      "packages/memory/src/stores/memory.ts:12993-13007": [{ "text": "risk,", "sha": "17e4fb15d273" }],
-      "packages/memory/src/stores/memory.ts:13144-13146": [{ "text": "tags: [...block.tags],", "sha": "e7bce5e6d906" }],
-      "packages/memory/src/stores/memory.ts:1705-1747": [{ "text": "export interface MemoryConflictPolicyReviewOptions {", "sha": "29497f34e194" }],
-      "packages/memory/src/stores/memory.ts:3854-3871": [{ "text": "async project(options: MemoryProjectionOptions = {}): Promise<MemoryProjection> {", "sha": "919e88cc45ae" }],
-      "packages/memory/src/stores/memory.ts:5853-6090": [{ "text": "};", "sha": "f8363e29cae2" }],
-      "packages/memory/src/stores/memory.ts:9957-9961": [{ "text": "}", "sha": "327b59c3d58a" }]
+      "packages/memory/src/stores/memory.ts:12996-13010": [{ "text": "risk,", "sha": "17e4fb15d273" }],
+      "packages/memory/src/stores/memory.ts:13147-13149": [{ "text": "tags: [...block.tags],", "sha": "e7bce5e6d906" }],
+      "packages/memory/src/stores/memory.ts:1708-1750": [{ "text": "export interface MemoryConflictPolicyReviewOptions {", "sha": "29497f34e194" }],
+      "packages/memory/src/stores/memory.ts:3857-3874": [{ "text": "async project(options: MemoryProjectionOptions = {}): Promise<MemoryProjection> {", "sha": "919e88cc45ae" }],
+      "packages/memory/src/stores/memory.ts:5856-6093": [{ "text": "};", "sha": "f8363e29cae2" }],
+      "packages/memory/src/stores/memory.ts:9960-9964": [{ "text": "}", "sha": "327b59c3d58a" }]
     }
   }
 }

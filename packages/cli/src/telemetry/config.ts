@@ -11,10 +11,10 @@
  * Workspace config and managed settings can only disable telemetry, never enable it.
  */
 import { randomUUID } from "node:crypto";
-import { chmodSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { loadManagedSettings } from "../chat/managed-settings.js";
+import { loadManagedSettings, systemManagedSettingsPath } from "../chat/managed-settings.js";
 import { ownField, regExpTest } from "../own-fields.js"; import { TELEMETRY_UUID } from "./value-kinds.js";
 
 /** Build-time defines injected by packages/cli/scripts/bundle.mjs during release packaging (never committed to git). */
@@ -53,7 +53,7 @@ export type TelemetryDisableReason =
   | "test"
   | "managed_policy"
   | "user_opt_out"
-  | "config_opt_out" | "config_unreadable";
+  | "config_opt_out" | "config_unreadable" | "host_unusable";
 
 export interface TelemetryStateFile {
   readonly enabled?: boolean;
@@ -133,7 +133,7 @@ export function telemetryStatePath(env: NodeJS.ProcessEnv = process.env): string
 /** The object in a JSON file: undefined when there is no such file, null when it is there but cannot be read. */
 function readJsonRecord(filePath: string): Record<string, unknown> | null | undefined {
   try {
-    const parsed: unknown = JSON.parse(readFileSync(filePath, "utf8"));
+    const parsed: unknown = statSync(filePath).isFile() ? JSON.parse(readFileSync(filePath, "utf8")) : undefined; // reading a pipe could wait for ever
     return typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown> | null) : null;
   } catch {
     return isAbsent(filePath) ? undefined : null;
@@ -250,7 +250,7 @@ export function resolveTelemetryConfig(
   if (options.allowInTest !== true && isTestEnvironment(env)) {
     return { ...base, enabled: false, reason: "test" };
   }
-  if (managedLoaded.failClosed || managed?.enabled === false) {
+  if (managedLoaded.failClosed || managed?.enabled === false || managedPathIsNoFile(env)) {
     return { ...base, enabled: false, reason: "managed_policy" };
   }
   if (existing?.enabled === false) {
@@ -259,6 +259,11 @@ export function resolveTelemetryConfig(
   const fromConfig = configOff(env, [...(options.workspaceRoot ? [options.workspaceRoot] : []), ...(options.workspaceRoots ?? [])]);
   if (fromConfig !== undefined || stored === null) {
     return { ...base, enabled: false, reason: fromConfig ?? "config_unreadable" };
+  }
+  // Events never go to the default host in place of one that was set.
+  const chosenHost = env["OMEGA_POSTHOG_HOST"]?.trim() || managed?.posthogHost;
+  if (chosenHost !== undefined && !isUsableHost(chosenHost)) {
+    return { ...base, enabled: false, reason: "host_unusable" };
   }
   // On by default: nothing above turned it off.
   return { ...base, enabled: true, reason: "enabled" };
@@ -355,6 +360,25 @@ function isAbsent(filePath: string): boolean {
 /** A switch that is there and is not `true` counts as off, so `"false"` or `0` is never taken for on. */
 function isOff(value: unknown): boolean {
   return value !== undefined && value !== true;
+}
+
+/** A folder or a pipe in place of the managed settings file cannot be read, and the file may say off. */
+function managedPathIsNoFile(env: NodeJS.ProcessEnv): boolean {
+  try {
+    return !statSync(systemManagedSettingsPath(env)).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/** A full http(s) address without a user name or password. */
+function isUsableHost(host: string): boolean {
+  try {
+    const url = new URL(host);
+    return (url.protocol === "https:" || url.protocol === "http:") && url.username === "" && url.password === "";
+  } catch {
+    return false;
+  }
 }
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { replaceFileSync } from "../replace-file.js";

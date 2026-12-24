@@ -8,7 +8,7 @@ import {
   type OmegaSpendBudgetPolicy
 } from "@omega/core";
 
-export const PRICES = { "openai:gpt-4o-mini": { inputPerMillionUsd: 5, outputPerMillionUsd: 20 } };
+export const PRICES = { "openai:gpt-6-luna": { inputPerMillionUsd: 5, outputPerMillionUsd: 20 } };
 
 const lookupOrder = tool({
   name: "lookup_order",
@@ -23,7 +23,7 @@ export async function runUnder(spendBudget: OmegaSpendBudgetPolicy): Promise<str
   const agent = {
     name: "Order support",
     instructions: "Call lookup_order, then answer in one sentence.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [lookupOrder]
   };
   const caps = () =>

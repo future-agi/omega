@@ -18,7 +18,7 @@ export async function takeTurn(agent: HarnessAgentHandle, transcript: Message[],
   return result;
 }
 
-export async function main(model: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")) {
+export async function main(model: ModelProvider = createProviderFromModel("openai:gpt-6-luna")) {
   const agent = createChatAgent(model);
   const transcript: Message[] = []; // (1)
   const first = await takeTurn(agent, transcript, "turn-1", "My name is Ada.");

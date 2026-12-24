@@ -15,7 +15,7 @@ import { ReconnectView } from "./ReconnectView.js";
 import { intakeToken } from "./token.js";
 
 const SERVE_REFUSAL = "This request carries no valid bearer token for this agent server.";
-const DEV_REFUSAL = "This request carries no valid Studio token. Open Studio from the link omega dev printed.";
+const DEV_REFUSAL = "This request carries no valid Studio key. The link needs this project's Studio key: it is in .omega/studio.key in the project, readable only by you, or in OMEGA_STUDIO_TOKEN when omega dev was started with it.";
 const WRONG = "sk-wrong-0002";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

@@ -152,6 +152,8 @@ def logged_child(root, extra_env, log):
     def popen(argv, **options):
         if "runtime_child.py" not in " ".join(map(str, argv)):
             return real(argv, **options)  # e.g. the Postgres-mode harness starting its throwaway cluster
+        # The bootstrap itself, not runtime_child.py around it: that shim sends the child's log to /dev/null, and no model runs here.
+        argv = [sys.executable, "-I", "-B", argv[argv.index("--bootstrap") + 1]]
         options["env"] = {**options["env"], **extra_env}
         options["stdout"] = log
         options["stderr"] = log
@@ -257,7 +259,10 @@ def cases():
                 for context in ({"token": "t"}, {"token": "t", "limit": "2"}, {"token": 1, "limit": 2}, {"token": "t", "limit": 2.5}):
                     status, frames = runtime.request("POST", "runs", body("typed", context=context))
                     self.assertEqual(status, 200)
-                    self.assertEqual(self.terminal(frames, "error")["message"], "Adapter execution failed")
+                    # Refused before the graph starts: one error frame, no node and no checkpoint.
+                    self.assertEqual([frame["kind"] for frame in frames], ["error"])
+                    self.assertEqual(frames[0]["code"], "adapter_failed")
+                    self.assertTrue(frames[0]["message"].startswith("Adapter execution failed"))
                 self.assertEqual(json_reply(raw_request(runtime, "runs", body("typed", context=[]))), REFUSED)
 
         def planted_runs(self, runtime, planted):
@@ -308,6 +313,7 @@ def cases():
 
         def test_planted_values_absent_from_child_logs(self):
             planted, _, logs, _ = self.exercise()
+            self.assertEqual(logs.count(b"failed: ValidationError: "), 2)  # Both failed runs are in the log.
             for value in planted.values():
                 self.assertNotIn(value.encode(), logs)
 

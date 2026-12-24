@@ -71,7 +71,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Triage",
       instructions: "Triage the unassigned conversations of one inbox. Comment internally, assign, tag, then reply to the customer.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: front
     },
     "Triage the newest unassigned conversation in inbox inb_1a2b.",

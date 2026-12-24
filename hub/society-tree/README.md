@@ -51,7 +51,7 @@ elastic: accepted=true rounds=2 peakMembers=5 peakInFlight=2
 
 ```bash
 export OPENAI_API_KEY=...
-omega hub run society-tree --live openai:gpt-4o-mini
+omega hub run society-tree --live openai:gpt-6-luna
 ```
 
 Part two's section writers run on your model. Part one stays scripted: one tree run makes up to twelve model calls, so the live run covers only the release notes, at most twelve calls.

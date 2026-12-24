@@ -47,7 +47,7 @@ export async function main() {
   const helper = {
     name: "Helper",
     instructions: "Answer in one sentence.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: []
   };
   const result = await runAgent(helper, "What is Omega?");
@@ -80,7 +80,7 @@ export async function main() {
   });
 
   const result = await runAgent(
-    { name: "Math", instructions: "Use the add tool.", model: "openai:gpt-4o-mini", tools: [add] },
+    { name: "Math", instructions: "Use the add tool.", model: "openai:gpt-6-luna", tools: [add] },
     "What is 27 + 15?"
   );
   console.log(result.content);
@@ -135,7 +135,7 @@ export async function main() {
     {
       name: "Math",
       instructions: "Use the subtract tool.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [subtract]
     },
     "What is 27 - 15?"

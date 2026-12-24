@@ -796,24 +796,6 @@
     },
     {
       "file": "packages/agent-server/src/acp-server.ts",
-      "fn": "resolveOmegaAcpProvider",
-      "category": "proto-read",
-      "field": "apiKey",
-      "site": "candidate.apiKey",
-      "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on apiKey; open"
-    },
-    {
-      "file": "packages/agent-server/src/acp-server.ts",
-      "fn": "resolveOmegaAcpProvider",
-      "category": "proto-read",
-      "field": "apiKey",
-      "site": "candidate.apiKey",
-      "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on apiKey; open"
-    },
-    {
-      "file": "packages/agent-server/src/acp-server.ts",
       "fn": "AcpServer.dispatch",
       "category": "proto-read",
       "field": "sessionId",
@@ -12613,15 +12595,6 @@
       "site": "report.agentId",
       "inventory": null,
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited agentId is read as this object's own and can name a tenant, owner, agent, session or scope the caller did not (unreviewed); open"
-    },
-    {
-      "file": "packages/cli/src/plugin-command.ts",
-      "fn": "inspectPlugin.<anonymous>",
-      "category": "proto-read",
-      "field": "url",
-      "site": "server.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
     },
     {
       "file": "packages/cli/src/plugin-command.ts",

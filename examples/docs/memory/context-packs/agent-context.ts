@@ -17,7 +17,7 @@ export async function main() {
     {
       name: "Refund desk",
       instructions: "Answer in one sentence, from memory.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       memory: {
         enabled: true,
         scopes: ["workspace"], // (1)

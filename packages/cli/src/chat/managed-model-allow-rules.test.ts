@@ -1,3 +1,4 @@
+import { CLAUDE_CODE_DEFAULT_MODEL } from "./claude-code-backend.js";
 import { describe, expect, it } from "vitest";
 import { canonicalizeModelAlias, modelAliasNames } from "../connect/model-aliases.js";
 import { checkManagedModelPolicy } from "./managed-settings.js";
@@ -70,6 +71,18 @@ describe("which models a rule of the admin's model policy is about", () => {
       expect(allowed("allowlist", "openai/*", "openai/gpt-4o", provider), provider).toBe(true);
     }
     expect(allowed("allowlist", "openai:*", "openai/gpt-4o", "openai")).toBe(true);
+    // Nor for an id typed with a colon. A name that is no provider of Omega, and a local server's tag, are part of the id.
+    for (const provider of ["openrouter", "groq", "gateway", "corp"]) {
+      expect(allowed("allowlist", "openai:*", "openai:gpt-4o", provider), provider).toBe(false);
+      const own = provider === "corp"; // the next test
+      expect(allowed("allowlist", "openai:gpt-4o", "openai:gpt-4o", provider), provider).toBe(own);
+      for (const rule of ["openai:*", "openai:gpt-4o"]) {
+        expect(allowed("denylist", rule, "openai:gpt-4o", provider), provider).toBe(false);
+      }
+      expect(allowed("allowlist", `${provider}:*`, "openai:gpt-4o", provider), provider).toBe(true);
+      expect(allowed("allowlist", "team-a:*", "team-a:fast", provider), provider).toBe(true);
+    }
+    expect(allowed("allowlist", "mistral:*", "mistral:7b", "ollama")).toBe(true);
   });
 
   it("permits a Claude Code model by its short name on the allowlist, unless a denylist rule names it", () => {
@@ -109,9 +122,107 @@ describe("which models a rule of the admin's model policy is about", () => {
             false,
           );
         }
+        for (const name of picked === full ? [full] : [short, full]) {
+          for (const rule of [`anthropic/${name}`, `anthropic:${name}`]) {
+            expect(allowed("denylist", rule, picked, "claude-code"), `${rule}, ${picked}`).toBe(
+              false,
+            );
+          }
+        }
         expect(allowed("denylist", "claude-code:claude-other", picked, "claude-code")).toBe(true);
         expect(allowed("denylist", `claude-code/${full}`, full, "anthropic")).toBe(true);
       }
     }
+  });
+
+  it("permits a tag by its whole name at a person's own endpoint, as in 1.9.0", () => {
+    const tags = ["mistral:7b", "deepseek:r1", "qwen:7b", "llama3:8b"];
+    for (const tag of tags) {
+      for (const provider of [
+        "corp",
+        "vllm",
+        "custom",
+        "ollama-cloud",
+        "openai",
+        "ollama",
+        "lmstudio",
+      ]) {
+        expect(allowed("allowlist", tag, tag, provider), `${tag}, ${provider}`).toBe(true);
+        expect(allowed("denylist", tag, tag, provider), `${tag}, ${provider}`).toBe(false);
+        expect(allowed("allowlist", `${provider}:*`, tag, provider), `${tag}, ${provider}`).toBe(
+          true,
+        );
+        expect(allowed("allowlist", "mistral:8x7b", tag, provider), `${tag}, ${provider}`).toBe(
+          false,
+        );
+      }
+    }
+    for (const provider of ["openrouter", "huggingface", "groq", "gateway", "future-agi"]) {
+      expect(allowed("allowlist", "mistral:7b", "mistral:7b", provider), provider).toBe(false);
+    }
+    // With a star the rule is about the vendor, except on a local server.
+    for (const provider of ["corp", "vllm", "openai"]) {
+      expect(allowed("allowlist", "mistral:*", "mistral:7b", provider), provider).toBe(false);
+    }
+    expect(allowed("allowlist", "openai:*", "openai:gpt-5", "openai-chatgpt")).toBe(true);
+  });
+
+  it("permits a Claude Code model typed with its provider under a rule for that name, as in 1.9.0", () => {
+    const full = canonicalizeModelAlias("anthropic", "sonnet");
+    for (const picked of ["claude-code/sonnet", `claude-code/${full}`]) {
+      for (const rule of ["claude-code/*", picked, "claude-*", "*"]) {
+        expect(allowed("allowlist", rule, picked, "claude-code"), `${rule}, ${picked}`).toBe(true);
+        const models = { allowlist: [rule], denylist: [full] };
+        expect(checkManagedModelPolicy({ models }, picked, "claude-code").allowed, picked).toBe(
+          false,
+        );
+      }
+      expect(allowed("allowlist", "claude-code/opus", picked, "claude-code")).toBe(false);
+    }
+  });
+
+  it("does not permit the model a short name sends under a rule for another model of that name, as in 1.9.0", () => {
+    for (const [provider, typed, sent] of [
+      ["openai", "gpt-5", "gpt-5.5"],
+      ["perplexity", "sonar-reasoning", "sonar-reasoning-pro"],
+      ["moonshot", "kimi-k2", "kimi-k3.1-pro"],
+    ] as const) {
+      expect(canonicalizeModelAlias(provider, typed)).toBe(sent);
+      const check = (rule: string) =>
+        checkManagedModelPolicy({ models: { allowlist: [rule] } }, sent, provider, typed).allowed;
+      expect(check(typed), typed).toBe(false);
+      expect(check(`${provider}/${typed}`), typed).toBe(false);
+      expect(check(sent), typed).toBe(true);
+      expect(allowed("allowlist", typed, typed, provider), typed).toBe(true);
+    }
+  });
+
+  it("permits Claude Code's default model under a rule for Claude Code", () => {
+    const model = CLAUDE_CODE_DEFAULT_MODEL;
+    for (const rule of ["claude-code/*", "claude-code:*", `claude-code/${model}`]) {
+      expect(allowed("allowlist", rule, model, "claude-code"), rule).toBe(true);
+      expect(allowed("denylist", rule, model, "claude-code"), rule).toBe(false);
+    }
+    const models = { allowlist: ["claude-code/*"], denylist: [`anthropic/${model}`] };
+    expect(checkManagedModelPolicy({ models }, model, "claude-code").allowed).toBe(false);
+    for (const rule of ["claude-code/sonnet", "openai/*", "openrouter:*"]) {
+      expect(allowed("allowlist", rule, model, "claude-code"), rule).toBe(false);
+    }
+    expect(allowed("allowlist", "claude-code/*", model, "anthropic")).toBe(false);
+    expect(allowed("allowlist", "claude-code/*", `anthropic/${model}`, "claude-code")).toBe(false);
+  });
+
+  it("does not permit a short name at Claude Code under a rule for a full ID, as in 1.9.0", () => {
+    const full = canonicalizeModelAlias("anthropic", "sonnet");
+    for (const rule of [full, `anthropic/${full}`, `anthropic:${full}`, "claude-sonnet-*"]) {
+      for (const typed of ["sonnet", "Sonnet", "claude-code/sonnet"]) {
+        expect(allowed("allowlist", rule, typed, "claude-code"), `${rule}, ${typed}`).toBe(false);
+        expect(allowed("denylist", rule, typed, "claude-code"), `${rule}, ${typed}`).toBe(false);
+      }
+    }
+    for (const rule of ["sonnet", "claude-code/*", "claude-code:*", "anthropic/*", "*"]) {
+      expect(allowed("allowlist", rule, "sonnet", "claude-code"), rule).toBe(true);
+    }
+    expect(allowed("allowlist", full, full, "claude-code")).toBe(true);
   });
 });

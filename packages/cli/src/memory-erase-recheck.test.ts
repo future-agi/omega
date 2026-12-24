@@ -176,11 +176,68 @@ describe("S8 omega memory erase: one re-check of a verified=false receipt after 
     const result = await run(["erase", "--store", file, "--workspace-id", "dana", "--receipt-dir", receipts]);
     expect(result.error?.message).toBeUndefined();
     expect(result.code, "a copy is still stored").toBe(3);
-    expect(result.stdout.includes(`  memory ${fact}: a copy is still held by record ${outside}`), "only a record in reach is named").toBe(own);
+    expect(result.stdout.includes(`  memory ${fact}: a copy is still held by record ${outside}`), "only a record in reach is named").toBe(own && !parked);
+    expect(result.stdout.includes(`  memory ${fact}: a copy may be held by parked record ${outside};`)).toBe(parked);
     const receipt = await readReceipt(receipts, fact);
     expect(receipt["verified"]).toBe(false);
     expect(receipt["setErase"]).toBeUndefined();
     expect(result.stdout).not.toContain("ZZ1160");
+  });
+
+  it("(g) a parked record only may hold a copy, because its text is not read: here it holds something else", { timeout: 60_000 }, async () => {
+    const make = async (alsoLive: boolean) => {
+      const { file, receipts } = await scratch();
+      const store = new FileMemoryStore(file);
+      const fact = await put(store, { ...remembered("dana", "dana-1", FACT), ownerId: "dana" });
+      await put(store, { ...checkpoint("dana", "dana-2", TURN), ownerId: "dana" });
+      const other = await put(store, { ...remembered("other", "other-1", "the weather is fine"), ownerId: "dana" });
+      const live = alsoLive ? await put(store, { ...remembered("other", "other-2", `noted: ${FACT}`), ownerId: "dana" }) : undefined;
+      expect(await store.tombstone(other, { reason: "evict", allTenants: true, actor: { userId: "fixture-administrator" } })).toBeDefined();
+      return { fact, other, live, receipts, args: ["erase", "--store", file, "--workspace-id", "dana", "--receipt-dir", receipts] };
+    };
+    const alone = await make(false), said = await run(alone.args);
+    expect(said.code, "not confirmed").toBe(3);
+    expect(said.stdout).toContain(`  memory ${alone.fact}: a copy may be held by parked record ${alone.other}; the text of a parked record is not read here`);
+    expect(said.stdout).toContain("1 receipt(s) read verified=false: a parked record outside this request may hold the same text, and its text is not read here");
+    expect(said.stdout).not.toMatch(/still held|holds the same text/u);
+    expect((await readReceipt(alone.receipts, alone.fact))["auditVerificationReason"]).toMatch(/^Erasure is not confirmed: a parked record .* may still hold/u);
+
+    const both = await make(true), body = JSON.parse((await run([...both.args, "--json"])).stdout) as { readonly recheck: Record<string, unknown> };
+    expect(body.recheck).toMatchObject({ heldBy: { [both.fact]: [both.live, both.other] }, parked: [both.other] });
+
+    const mixed = await make(true);
+    expect((await run(mixed.args)).stdout).toContain(`  memory ${mixed.fact}: a copy is still held by record ${mixed.live}; a copy may be held by parked record ${mixed.other} too\n`);
+
+    // A certain cause is not hidden behind the parked record: another owner's record made from an erased one holds the text.
+    const sure = await scratch(), store = new FileMemoryStore(sure.file);
+    const fact = await put(store, { ...remembered("dana", "dana-1", FACT), ownerId: "dana" });
+    const turnOf = await put(store, { ...checkpoint("dana", "dana-2", TURN), ownerId: "dana" });
+    const parkedToo = await put(store, { ...remembered("other", "other-1", "the weather is fine"), ownerId: "dana" });
+    const made = remembered("other", "other-3", FACT);
+    await put(store, { ...made, ownerId: "lee", metadata: { ...made.metadata, consolidatedFrom: [turnOf] } });
+    await store.tombstone(parkedToo, { reason: "evict", allTenants: true, actor: { userId: "fixture-administrator" } });
+    const told = await run(["erase", "--store", sure.file, "--workspace-id", "dana", "--receipt-dir", sure.receipts]);
+    expect(told.code).toBe(3);
+    expect(told.stdout).toContain(`  memory ${fact}: verified=false after the re-check: a record derived from the erased record still holds its text; a copy may be held by parked record ${parkedToo} too`);
+    expect(told.stdout).toContain("receipt(s) read verified=false: a record derived from the erased record still holds its text");
+  });
+
+  it.each([
+    ["a live record of another owner", false],
+    ["the parked record itself", true]
+  ])("(h) a copy in a tag of %s is a certain cause: the line does not say that a parked record only may hold one", { timeout: 60_000 }, async (_, onParked) => {
+    const { file, receipts } = await scratch();
+    const store = new FileMemoryStore(file);
+    const fact = await put(store, { ...remembered("dana", "dana-1", FACT), ownerId: "dana" });
+    if (!onParked) await put(store, { scope: "workspace", workspaceId: "dana", ownerId: "lee", content: "a note", tags: [FACT] });
+    const parked = await put(store, { scope: "workspace", workspaceId: "dana", content: "the weather is fine", tags: onParked ? [FACT] : [] });
+    expect(await store.tombstone(parked, { reason: "evict", allTenants: true, actor: { userId: "fixture-administrator" } })).toBeDefined();
+    const result = await run(["erase", "--store", file, "--user", "dana", "--receipt-dir", receipts]);
+    expect(result.code).toBe(3);
+    expect(result.stdout).toContain(`its receipt names the cause; a copy may be held by parked record ${parked} too`);
+    expect(result.stdout).toContain("1 receipt(s) read verified=false: each receipt names its cause");
+    expect(result.stdout).not.toContain("a parked record outside this request may hold");
+    expect((await readReceipt(receipts, fact))["auditVerificationReason"]).toMatch(/tag/u);
   });
 
   it("(e) a turn the runtime wrote with echo demotion off (no turnRole: the run id and the conversation tag) counts as a chat turn", { timeout: 60_000 }, async () => {

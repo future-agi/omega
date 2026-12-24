@@ -30,7 +30,7 @@ From the repository root, after `pnpm install && pnpm build`:
 pnpm docs:snippets --only showcases/self-improving-agent   # every test, with no API key
 node --import tsx --import ./examples/docs/_shared/preload.ts \
   examples/docs/showcases/self-improving-agent/show.ts compare   # also: week1, learn, gate, week2, trace
-OMEGA_LIVE_MODEL=openai:gpt-4o-mini OPENAI_API_KEY=... \
+OMEGA_LIVE_MODEL=openai:gpt-6-luna OPENAI_API_KEY=... \
   node --import tsx examples/docs/showcases/self-improving-agent/scenario.ts   # a real model
 ```
 
