@@ -4,7 +4,6 @@
  * value of a cookie, or one side of an `id:secret` pair. Whoever hides a sent value hides these too.
  */
 import { regExpReplace, regExpTest } from "./own-fields.js";
-import { secretValueSpellings } from "./provider-secret-mask.js";
 
 /** The shortest part that is hidden: as short as the shortest known secret value. */
 const SHORTEST_PART = 8;
@@ -47,7 +46,7 @@ function readsAsName(text: string): boolean {
  * What of `value`, sent in the header `header`, counts as a secret by itself. A part has 8 characters or more and does
  * not read as an ordinary word or name, so `team:production` does not hide the word "production" in an error text. In a
  * header whose name does not speak of a credential only the second side of a single `id:secret` pair counts, and none of
- * a route (`openai:gpt-4.1-mini`). The whole value is not in the list. {@link secretValueSpellings} gives the forms
+ * a route (`openai:gpt-4.1-mini`). The whole value is not in the list. `secretValueSpellings` gives the forms
  * (JSON, URL) that a text can hold a part in.
  */
 export function sentCredentialParts(header: string, value: string): readonly string[] {
@@ -113,19 +112,4 @@ function encodedLogin(text: string): string {
 
 function readsAsWords(part: string): boolean {
   return regExpTest(ADDRESS, part) || (part.length < PASSPHRASE && regExpTest(WORDS, part));
-}
-
-/** Headers that say what a request is, and hold nothing of the person who sent it. */
-const FRAMING = /^(?:accept|anthropic-(?:beta|version)|content-type|user-agent)$/i;
-
-/** Every form in which a reply can repeat the key and the headers that were sent, or a part of them, longest first. */
-export function sentCredentialSpellings(
-  headers: Readonly<Record<string, string>>,
-  key: string,
-): readonly string[] {
-  const values = [key, ...sentCredentialParts("authorization", key)];
-  for (const [name, value] of Object.entries(headers)) {
-    if (!regExpTest(FRAMING, name)) values.push(...sentCredentialValues(name, value));
-  }
-  return secretValueSpellings(values);
 }
