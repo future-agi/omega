@@ -158,7 +158,7 @@ export function serveMemories(devStore: StudioDevStore, store: MemoryStore, poli
     }));
   };
   // Whatever order the fields were written in (a request may or may not name user_id).
-  const identityKey = ({ identity }: Entry) => JSON.stringify(Object.keys(identity).sort().map(field => [field, ownField(identity, field)]));
+  const identityKey = ({ identity }: Entry) => Object.keys(identity).sort().map(field => `${field}=${JSON.stringify(String(ownField(identity, field)))}`).join("&");
   const byIdentity = (items: readonly Entry[]) => {
     const groups = new Map<string, Entry[]>();
     for (const item of items) { const key = identityKey(item); groups.set(key, [...(groups.get(key) ?? []), item]); }
