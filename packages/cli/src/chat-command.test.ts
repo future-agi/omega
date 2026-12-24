@@ -11744,7 +11744,8 @@ describe("chatCommand (X7 /init + command palette)", () => {
         workspace,
         memory: new InMemoryMemoryStore(),
         sessionStore: store,
-        stdinIsTty: true // typed at a terminal
+        stdinIsTty: true, // typed at a terminal
+        env: { ...process.env, CI: "" } // CI counts as a script
       });
       return { code, out };
     };
