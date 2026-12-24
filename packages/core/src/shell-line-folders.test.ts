@@ -35,8 +35,8 @@ async function check(
     cwd: root,
     env: { PATH: "/usr/bin:/bin", HOME: path.join(root, "docs"), ...env },
     ...(signal !== undefined ? { signal } : {}),
-    denylist: [],
-    deniedProgram: () => false,
+    denylist: ["denied"],
+    deniedProgram: (program) => program === "denied",
     protectedPathOf: async (file) => {
       compared += 1;
       return file === path.join(root, "keys/k") ? "keys/k" : undefined;
@@ -44,7 +44,7 @@ async function check(
   });
   return {
     answer:
-      verdict.protectedPath !== undefined
+      verdict.denied !== undefined || verdict.protectedPath !== undefined
         ? "refused"
         : verdict.unresolved.length > 0
           ? "asked"
@@ -347,6 +347,9 @@ describe("a function that a line defines many times", () => {
   it("is followed as far as the limit of the line", async () => {
     const part = "f(){ cd a;};f;";
     expect((await check(part.repeat(40))).answer).toBe("clean");
-    expect((await check(part.repeat(1_500))).answer).toBe("asked");
+    expect((await check(`${part.repeat(1_500)}cat b/c`)).answer).toBe("asked");
+    expect((await check(`${part.repeat(1_500)}cat a/../keys/k`)).answer).not.toBe("clean");
+    expect((await check(`${part.repeat(1_500)}denied x`)).answer).toBe("refused");
+    expect((await check(`${"f(){ ls;};f;".repeat(300)}denied x`)).answer).toBe("refused");
   }, 30_000);
 });

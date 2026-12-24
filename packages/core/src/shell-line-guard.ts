@@ -178,6 +178,8 @@ const COMMAND_COST = 200;
  * read: about two seconds. One is a character of a value.
  */
 const MAX_READING_COST = 18_000_000;
+/** So many calls of functions are followed to see where they leave the shell. After them its place is unknown, and the line is read on. */
+const MAX_CALLS_FOLLOWED = 500_000;
 /** The same for the commands with very many values, which are counted apart. */
 const MAX_MANY_COST = 6_000_000;
 /**
@@ -409,6 +411,7 @@ class ShellLineWalk implements ShellProgramHost {
   private depth = 0;
   /** What was spent on reading so far. */
   readingCost = 0;
+  private callsFollowed = 0;
   private literalFields = new WeakMap<ShellWord, readonly ShellFieldInfo[]>();
   /** What {@link tryMany} has cost so far, and whether it is reading now. */
   private manyCost = 0;
@@ -964,7 +967,11 @@ class ShellLineWalk implements ShellProgramHost {
     for (const name of new Set(fields.map((field) => field.literal ?? ""))) {
       const bodies = this.bodies.get(name);
       for (const body of bodies?.values() ?? []) {
-        this.spend(COMMAND_COST);
+        if (this.callsFollowed >= MAX_CALLS_FOLLOWED) {
+          folders.lose();
+          break;
+        }
+        this.callsFollowed += 1;
         await folders.call(body, sure && name === fields[0]?.literal && bodies?.size === 1);
       }
     }

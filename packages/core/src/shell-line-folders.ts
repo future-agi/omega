@@ -341,6 +341,11 @@ export class ShellFolders {
     return false;
   }
 
+  /** From here on nothing is known about where the shell stands. */
+  lose(): void {
+    this.unknown = this.full = true;
+  }
+
   /** Why a relative path is asked about once the folder is {@link unknown}. */
   get why(): string {
     return this.full || this.cutShort
