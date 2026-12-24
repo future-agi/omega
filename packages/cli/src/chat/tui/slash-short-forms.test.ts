@@ -76,13 +76,17 @@ describe("a short form of a command keeps its meaning", () => {
     expect(changed, "a new command goes into SLASH_LISTED_AFTER_1_9_0").toEqual([]);
   });
 
-  it("every command the menu did not list in 1.9.0 is on the list, and every name on it is new there", () => {
+  it("every command the menu did not list in 1.9.0 is on the list, and every name on it is newly listed", () => {
     const before = new Set((RECORDED.enter["run typed"] ?? "").split(" "));
     const names = entries.filter((entry) => entry.isAlias !== true).map((entry) => entry.name);
     expect(
       names.filter((name) => !before.has(name) && !SLASH_LISTED_AFTER_1_9_0.has(name)),
     ).toEqual([]);
-    expect([...SLASH_LISTED_AFTER_1_9_0].filter((name) => before.has(name))).toEqual([]);
+    // 1.9.0 ran these two when typed in full, but did not list them.
+    expect([...SLASH_LISTED_AFTER_1_9_0].filter((name) => before.has(name))).toEqual([
+      "/focus",
+      "/voice",
+    ]);
   });
 
   it("a new name that used to run another command shows both, and the first Enter only fills it in", () => {

@@ -33,7 +33,9 @@ export const SLASH_LISTED_AFTER_1_9_0: ReadonlySet<string> = new Set([
   ...SLASH_NAMES_AFTER_1_9_0,
   "/add-dir --write",
   "/deep-research",
+  "/focus",
   "/permission-profile",
+  "/voice",
 ]);
 
 /**
