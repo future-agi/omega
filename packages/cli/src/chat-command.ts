@@ -87,7 +87,7 @@ import { currentGitBranch } from "./chat/git-branch.js";
 import { createChatActiveTurnActivity } from "./chat/active-turn-activity.js";
 import { resolveChatHomeShortcut } from "./chat/home-shortcuts.js";
 import { createChatBackgroundRuntime, permissionModeForChatRun } from "./chat/background-runtime.js";
-import { formatBackgroundExitNotice } from "./chat/background-tasks.js";
+import { formatBackgroundExitNotice } from "./chat/background-tasks.js"; import { backgroundFailureLine } from "./chat/background-failure-line.js";
 import { defaultPackageScriptCommand } from "./chat/package-scripts.js";
 import { checkManagedModePolicy, permittedBackend } from "./chat/managed-settings.js";
 import { evaluateChatManagedLaunchPolicy } from "./chat/managed-launch-policy.js";
@@ -2112,10 +2112,10 @@ async function runChatCommand(
     browserAutonomy: () => operatorState.browserAutonomy,
     // The policy object the session's browser tools were built with, so the lanes attest what the tools enforce.
     browserOriginPolicy: toolRuntime.browserOriginPolicy,
-    maxRetries,
+    maxRetries, retryWindowMs,
     sleep,
     getSubagents, getScriptSubagents,
-    onLaneUsage: (usage, child) => sessionSpend.add(usage, "lanes", child), onTaskSettled: (event) => { notifyLine({ kind: "lane-settled", laneId: event.task.id, status: event.status, task: event.task.task }); if (event.status === "done" && event.task.worktree !== undefined) notifyLine({ kind: "merge-pending", taskId: event.task.id }); },
+    onLaneUsage: (usage, child) => sessionSpend.add(usage, "lanes", child), onTaskSettled: (event) => { notifyLine({ kind: "lane-settled", laneId: event.task.id, status: event.status, task: event.task.task }); if (event.status === "done" && event.task.worktree !== undefined) notifyLine({ kind: "merge-pending", taskId: event.task.id }); const failure = event.status === "failed" && !json ? backgroundFailureLine(event.task, backgroundTasks) : undefined; if (failure !== undefined) (io.stderr ?? process.stderr).write(`\n  ${failure.replaceAll("\n", "\n  ")}\n`); },
     ...(preActionAuthorizer !== undefined ? { preActionAuthorizer } : {})
   });
   const backgroundTasks = backgroundRuntime.tasks;

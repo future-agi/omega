@@ -434,7 +434,7 @@ import { setImmediate as nextEventLoopTurn } from "node:timers/promises";
 import { replaceFileSync } from "../../replace-file.js";
 import path from "node:path";
 import { resetTerminalTitle } from "./notify.js";
-import { backgroundTaskAttention } from "../background-tasks.js";
+import { backgroundTaskAttention, bestOfTaskRunning } from "../background-tasks.js";
 import { summarizeLaneAttention, type LaneAttentionSummary } from "../lane-attention.js";
 import { turnFailureHeadline } from "./notify-policy.js";
 import { PROVIDER_RECOVERY_FAILURE_HEADLINE } from "./provider-recovery-copy.js";
@@ -4859,7 +4859,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // model turn and so was previously unreachable by interrupt() (Esc was a hard no-op while the HUD
   // said "working… Esc or Ctrl-C to interrupt"). Owns one AbortSignal per run — the sandbox kills
   // the spawned process group on abort — plus the epoch that disowns a cancelled run's late settle.
-  const quickShellCancel = createQuickShellCancelRegistry();
+  const quickShellCancel = createQuickShellCancelRegistry(); const quickShellEnds = createQuickShellEnds();
   /**
    * f0000 — `/processes` shell rows. The governed process table lists only children whose env
    * provenance it can read, and on macOS `ps -E` hides the environment of platform binaries (`sh`,
@@ -4870,13 +4870,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
    * claim the same command (its words appear in order in the row's command line, the program possibly
    * path-qualified), so nothing is listed twice.
    */
-  const chatShellJobs = createChatShellJobs(); const liveShellJobs = (governed: readonly PsProcessRow[]): SnapshotShellJob[] => {
+  const chatShellJobs = createChatShellJobs(); const liveShellJobs = (governed: readonly PsProcessRow[], endedToo: boolean): SnapshotShellJob[] => {
     const words = (text: string): string[] => text.replace(/["']/g, "").split(/\s+/).filter((word) => word.length > 0);
     const governedWords = governed.map((row) => words(row.command));
-    const coveredByPidRow = (command: string): boolean => {
+    const pidRowOf = (command: string): PsProcessRow | undefined => {
       const wanted = words(command);
-      if (wanted.length === 0) return false;
-      return governedWords.some((line) => {
+      if (wanted.length === 0) return undefined;
+      return governed.find((_row, index) => { const line = governedWords[index]!;
         for (let start = 0; start + wanted.length <= line.length; start += 1) {
           const program = line[start]!;
           if ((program === wanted[0] || program.endsWith(`/${wanted[0]}`))
@@ -4887,18 +4887,18 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         return false;
       });
     };
-    const quickShells = quickShellCancel.liveRuns()
-      .filter((run) => !coveredByPidRow(run.command))
+    const quickShellPids = new Map<number, string>(); const quickShells = quickShellCancel.liveRuns()
+      .filter((run) => { const pid = pidRowOf(run.command)?.pid; quickShellEnds.shownAs(run.id, pid === undefined ? `qs-${run.id}` : `pid-${pid}`); if (pid !== undefined) { quickShellPids.set(pid, new Date(run.startedAt).toISOString()); } return pid === undefined; })
       .map((run): SnapshotShellJob => ({
         id: `qs-${run.id}`,
         command: run.command,
         startedAt: new Date(run.startedAt).toISOString(),
-        detail: "! shell",
+        detail: "! shell", reportsEnd: true,
       }));
     const toolShells = [...inFlightShellCommands]
       .filter(([id, command]) => {
         const call = outstandingForegroundToolCalls.get(id);
-        return call !== undefined && call.physicallyStarted && !call.physicallySettled && !coveredByPidRow(command);
+        return call !== undefined && call.physicallyStarted && !call.physicallySettled && pidRowOf(command) === undefined;
       })
       .map(([id, command]): SnapshotShellJob => {
         const started = toolStart.get(id);
@@ -4906,14 +4906,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           id: `tool-${id}`,
           command,
           ...(started !== undefined ? { startedAt: new Date(started).toISOString() } : {}),
-          detail: "shell tool · this turn",
+          detail: "shell tool · this turn", reportsEnd: true,
         };
       });
-    return [
-      ...chatShellJobs.withoutJobs(governed).map((row): SnapshotShellJob => ({ id: `pid-${row.pid}`, command: row.command })),
-      ...quickShells,
-      ...toolShells, ...chatShellJobs.rows(currentSessionId()),
-    ];
+    // A row that is gone is not taken as done (`reportsEnd`): a `!` command says how it ended in the list
+    // that the screen reads (`listProcessesAsync`), and a tool call says it on its own card.
+    const processRows = chatShellJobs.withoutJobs(governed).map((row): SnapshotShellJob => { const startedAt = quickShellPids.get(row.pid); return { id: `pid-${row.pid}`, command: row.command, ...(startedAt !== undefined ? { startedAt } : {}), reportsEnd: true }; });
+    const live = [...processRows, ...quickShells, ...toolShells];
+    return [...live, ...(endedToo ? quickShellEnds.rows().filter((ended) => !live.some((row) => row.id === ended.id)) : []), ...chatShellJobs.rows(currentSessionId())];
   };
   // A timer that never keeps the process alive — the cancel VERIFICATION waits on it, and a pending
   // verification must not be the reason `omega chat` refuses to exit.
@@ -5197,7 +5197,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let dispatchSlashImpl: ((line: string, autoCompactionSignal?: AbortSignal) => Promise<string | undefined>) | undefined;
   // T5 — the quick shell takes the cancelling signal: `sandbox.run` SIGTERMs (then SIGKILLs) the
   // spawned child's process group when it aborts, which is what makes Esc a real cancel here.
-  let runShellImpl: ((cmd: string, signal?: AbortSignal) => Promise<void>) | undefined;
+  let runShellImpl: ((cmd: string, signal?: AbortSignal) => Promise<string | undefined>) | undefined;
   // Ruling 116: asked once before a team member's tool has its tests run (set in start(), where the approval gate is built).
   let approveForgedToolTestsImpl: ((tool: ForgedTool, tests: number) => Promise<ForgedToolTestApproval>) | undefined;
   let mentionSandbox: LocalSandbox | undefined; let mentionSandboxWired = (): void => {}; const mentionSandboxReady = new Promise<void>((resolve) => { mentionSandboxWired = resolve; }); let listMentionFolder: ChatCompletionListPathEntries | undefined;
@@ -7667,7 +7667,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 // Keep provenance visible even for legacy requests without a mapped display.
                 // It is a separate renderer field, never part of command identity or bytes.
                 command: request.command,
-                origin: request.origin ?? "foreground",
+                origin: request.origin ?? "foreground", ...(request.backgroundTask !== undefined ? { backgroundTask: request.backgroundTask } : {}),
                 ...(request.decisionIdentity !== undefined ? { decisionIdentity: request.decisionIdentity } : {}),
                 ...(request.decisionDisplay !== undefined ? { decisionDisplay: request.decisionDisplay } : {}),
                 ...(request.hasHiddenControlCharacters === true ? { hasHiddenControlCharacters: true } : {}),
@@ -8805,7 +8805,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           projectId: session.projectId, workspaceRoot: options.workspaceRoot, verificationCommand: backgroundVerificationCommand(rt.config, options.workspaceRoot),
           ...(userId !== undefined ? { userId } : {}),
           getAgentSpec: () => agent!.spec, getHistory: () => history,
-          sleep, getSubagents: () => chatSubagentsFor(options.workspaceRoot, { env: options.io.env ?? process.env }), getScriptSubagents: () => CHAT_SUBAGENTS,
+          sleep, getSubagents: () => chatSubagentsFor(options.workspaceRoot, { env: options.io.env ?? process.env }), getScriptSubagents: () => CHAT_SUBAGENTS, maxRetries: resolveMaxRetries(cfgArgs), retryWindowMs: resolveRetryWindowMs(cfgArgs),
           // GATE-CT-018 — a lane inherits the conversation's declines.
           declinedWritePaths: operatorState.declinedWritePaths,
           getToolCallBudget: () => activeTurnToolCallBudget,
@@ -8845,8 +8845,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             refreshSleepInhibitor();
             // W2-15 — route the settled lane through the notification policy; done work parked in a
             // worktree ALSO raises merge-pending (its result hasn't landed — /merge-task reviews it).
-            notifyRouter({ kind: "lane-settled", laneId: event.task.id, status: event.status, task: event.task.task });
-            if (event.status === "done" && event.task.worktree !== undefined) {
+            notifyRouter({ kind: "lane-settled", laneId: event.task.id, status: event.status, task: event.task.task }); const failure = event.status === "failed" ? backgroundFailureLine(event.task, backgroundRuntime?.tasks ?? []) : undefined;
+            if (failure !== undefined) { handlers?.onMessage({ id: `bg-failed-${event.task.id}-${createIdentifierSuffix()}`, role: "system", text: failure }); } if (event.status === "done" && event.task.worktree !== undefined) {
               notifyRouter({ kind: "merge-pending", taskId: event.task.id });
             }
             const scheduler = schedulerService;
@@ -8874,14 +8874,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // GATE-CT-003 — the /processes manager's cancel now has a receipt to show, so show it
         // rather than dropping it: a cancel that reports nothing is indistinguishable from one that
         // never ran.
-        cancelBackgroundTaskImpl = (id: string) => {
+        cancelBackgroundTaskImpl = (asked: string) => {
+          const find = (id: string) => background.tasks.find((task) => task.id === id);
+          const id = bestOfTaskRunning(find(asked), background.tasks)?.id ?? asked; // an attempt is part of the best-of task that runs it
+          const task = find(id); let ended = task?.status !== "running";
+          const end = task?.promise.catch(() => undefined).then(() => { ended = true; });
+          const say = (text: string): void => { if (text.length > 0) { h.onMessage({ id: `cancel-task-${id}-${createIdentifierSuffix()}`, role: "system", text }); } };
           void background.cancelBackgroundTask(id, false)
-            .then((receipt) => {
-              const text = receipt.trim();
-              if (text.length > 0) {
-                h.onMessage({ id: `cancel-task-${id}-${createIdentifierSuffix()}`, role: "system", text });
-              }
-            })
+            .then((receipt) => { say(receipt.trim()); if (!ended) { void end?.then(() => { if (!stopped) { say(`✓ background task ${id} has stopped.`); } }); } })
             .catch(() => undefined);
         };
         autonomyTools.attachBackgroundRuntime(background);
@@ -8903,7 +8903,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // W2-05 — LIVE controller-owned shell children only. The process table can also include
           // detached test/runtime helpers, so it is not itself an ownership boundary.
           // f0000 — plus the shell work the controller itself knows is running (see liveShellJobs).
-          shellJobs: liveShellJobs(asyncGovernedChildren ?? ownedGovernedChildren(readProcessTable())),
+          shellJobs: liveShellJobs(asyncGovernedChildren ?? ownedGovernedChildren(readProcessTable()), asyncGovernedChildren !== undefined),
           societyActive: (foregroundSocietyEpoch === turnEpoch && modelTurnActive) || societyLaneTree.summary().running > 0,
           // W1-09 — per-SERVER bridge truth for `/processes`: one row per configured/bridged server
           // (imported + LIVE tool count, or unavailable + why), not one always-green row per tool.
@@ -9399,7 +9399,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         mentionSandbox = wrapGovernedSandbox(toolRuntime.mentionSandbox, "operator-terminal"); mentionSandboxWired();
         runShellImpl = async (cmd: string, signal?: AbortSignal) => {
           currentCommandOutput().length = 0;
-          await handleQuickShell({
+          return handleQuickShell({
             command: cmd,
             sandbox: mentionSandbox!,
             io: captureIo,
@@ -15042,15 +15042,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // Its own output scope: a `!cmd` beside a slash command (or another `!cmd`) keeps its output.
       // Its live ticket is also its share of the busy period (busyPeriodCommands()).
       const shellScope = newCommandScope(ticket.signal);
-      let quickShellSettlement: Promise<void>;
+      let quickShellSettlement: Promise<void>; let howItEnded: string | undefined;
       quickShellSettlement = commandScopes.run(shellScope, () => runShellImpl!(cmd, ticket.signal))
-        .then(() => {
+        .then((how) => { howItEnded = how;
           const out = commandScopes.settle(shellScope);
           if (stopped || !quickShellCancel.owns(ticket)) { return; }
           // X-6 (a) — a silent shell exit is the command's own result; say that rather than "(no output)".
           h.onMessage({ id: `sh-${createIdentifierSuffix()}`, role: "system", text: out.length > 0 ? out : formatQuickShellSilentReceipt(cmd) });
         })
-        .catch(() => {
+        .catch(() => { howItEnded = "failed";
           commandScopes.settle(shellScope);
           if (!stopped && quickShellCancel.owns(ticket)) {
             h.onMessage({ id: `sh-err-${createIdentifierSuffix()}`, role: "system", text: safeTuiError("TUI-SHELL-001", "The shell command") });
@@ -15059,10 +15059,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         .finally(() => {
           quickShellSettlements.delete(quickShellSettlement);
           // Idempotent: a cancelled run already left the registry at the cancel (interrupt()).
-          quickShellCancel.end(ticket);
+          if (quickShellCancel.owns(ticket)) { for (const run of quickShellCancel.liveRuns()) { if (run.id === ticket.id) { quickShellEnds.add(run, howItEnded); } } } quickShellCancel.end(ticket);
           // A cancelled run was already settled by interrupt(); emitting again would clobber whatever
           // the user started next. Like a slash, only the last owner of the period ends it.
-          if (quickShellCancel.owns(ticket)) { emitOwnerFinished(h); }
+          if (quickShellCancel.owns(ticket)) { emitOwnerFinished(h, { commandEnd: howItEnded ?? "ok" }); }
         });
       // The settlement is the EVIDENCE a cancel actually took (interrupt() waits on it before it is
       // allowed to keep claiming the command stopped).
@@ -15120,7 +15120,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // The receipt then has to STAY true: `verifyQuickShellCancel` waits on the run's real
       // settlement, falls back to the kill-tree sweep if the sandbox ignored the abort, and only if
       // the command is STILL running does the user get told the cancel did not take.
-      const cancelledQuickShells = !stopped && quickShellCancel.liveCommands().length > 0
+      for (const run of quickShellCancel.liveRuns()) { quickShellEnds.add(run, "stopped"); } const cancelledQuickShells = !stopped && quickShellCancel.liveCommands().length > 0
         ? quickShellCancel.cancelAll()
         : undefined;
       if (cancelledQuickShells !== undefined) {
@@ -16870,7 +16870,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       }
       const child = (await ownedGovernedChildrenAsync()).find((row) => row.pid === pid);
       if (child === undefined) {
-        return { ok: false, note: `process ${pid} is not a governed shell child of this session — nothing killed.` };
+        return { ok: false, note: quickShellEnds.rows().some((row) => row.id === id) ? "that ! command has already finished — nothing to stop." : `process ${pid} is not a governed shell child of this session — nothing killed.` };
       }
       const result = await killOwnedGovernedProcessGroups(new Set([pid]));
       return result.killedProcesses > 0
@@ -17146,6 +17146,7 @@ function writeAtProcessExit(text: string | undefined): void {
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { createQuickShellEnds } from "./quick-shell-ends.js"; import { backgroundFailureLine } from "../background-failure-line.js";
 import { cleanExternalText } from "../external-text.js";
 import { createThinkingText } from "./error-safety.js";
 import { rememberSavedValues, stringifyForSaving, valuesToMaskWhenSaving } from "../../saved-text-masking.js";

@@ -38,6 +38,7 @@ import {
   backgroundTaskFromArtifact,
   backgroundTaskFromRecord,
   backgroundTaskToRecord,
+  bestOfAttempts,
   buildMergeBackgroundArtifactPrompt,
   findBackgroundTask,
   formatBackgroundArtifactOnlyWorkspaceNotice,
@@ -55,6 +56,7 @@ import {
   nextBackgroundTaskOrdinal,
   parseBackgroundCommand,
   type ChatBackgroundArtifact,
+  type ChatBackgroundCancelOutcome,
   type ChatBackgroundMergeEditDelta,
   type ChatBackgroundTask
 } from "./background-tasks.js";
@@ -191,7 +193,7 @@ export interface ChatBackgroundRuntimeInput {
   readonly browserAutonomy?: () => ChatBrowserAutonomy;
   /** The origin policy the session's browser tools run with; each lane attests it. Required: an omission is a type error, never `unrestricted`. */
   readonly browserOriginPolicy: ChatBrowserOriginPolicy;
-  readonly maxRetries?: number;
+  readonly maxRetries?: number; /** `--retry-window`, as for a turn. @default 0 */ readonly retryWindowMs?: number;
   readonly sleep: (ms: number) => Promise<void>;
   readonly preActionAuthorizer?: OmegaPreActionAuthorizer;
   /** Current outer-turn ledger. A lane captures this object once at launch. */
@@ -1329,7 +1331,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
           },
         }));
       }))),
-      maxRetries: input.maxRetries ?? DEFAULT_CHAT_MAX_RETRIES,
+      maxRetries: input.maxRetries ?? DEFAULT_CHAT_MAX_RETRIES, retryWindowMs: input.retryWindowMs ?? 0,
       signal: laneSignal,
       attemptLeftNoTrace: () => attemptLeftNoTrace,
       sleep: (ms, signal) => sleepForBackgroundRetry(input.sleep, ms, signal),
@@ -1612,7 +1614,9 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     backgroundTasks.push(group);
     const attempts: ChatBackgroundTask[] = [];
     let descriptor: ChatSubAgentDescriptor | undefined;
-    for (let attempt = 1; attempt <= parsed.tries; attempt += 1) {
+    // A cancel can land while an attempt's checkout is made: no further attempt starts then, and its receipt is out already.
+    const groupCancelled = (): boolean => group.status === "cancelled";
+    for (let attempt = 1; attempt <= parsed.tries && !groupCancelled(); attempt += 1) {
       const id = `bg-${nextBackgroundTaskNumber++}`;
       const record: ChatBackgroundTask = {
         id,
@@ -1630,7 +1634,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       if (launched !== undefined) descriptor = launched;
     }
     if (attempts.length === 0 || descriptor === undefined) {
-      discardUnlaunchedTask(group);
+      if (!groupCancelled()) discardUnlaunchedTask(group);
       return;
     }
     group.promise = Promise.allSettled(attempts.map((attempt) => attempt.promise)).then(async () => {
@@ -1641,7 +1645,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       group.error = error instanceof Error ? error.message.slice(0, 200) : String(error).slice(0, 200);
       await checkpointBackgroundTasks();
     });
-    writeOut(input.io, formatBackgroundBestOfStarted(group, descriptor, parsed.tries, verifyCommand!, commandJson));
+    if (!groupCancelled()) writeOut(input.io, formatBackgroundBestOfStarted(group, descriptor, parsed.tries, verifyCommand!, commandJson));
   };
 
   const startDeepResearchTask = async (question: string, commandJson: boolean): Promise<void> => {
@@ -1863,33 +1867,8 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     return formatBackgroundResumed(task, backgroundDescriptor, commandJson);
   };
 
-  const cancelBackgroundTask = async (id: string, commandJson: boolean): Promise<string> => {
-    const task = findBackgroundTask(backgroundTasks, id);
-    if (task === undefined || (task.status !== "running" && task.status !== "stale")) {
-      return formatBackgroundCancelUnavailable(id, task, commandJson);
-    }
-    if (task.bestOf?.role === "group") {
-      const previousStatus = task.status;
-      task.status = "cancelled";
-      task.completedAt = new Date().toISOString();
-      task.error = "cancelled by operator";
-      let abortedInFlight = false;
-      let worktreeReleased = false;
-      for (const attempt of backgroundTasks.filter((candidate) => candidate.bestOf?.role === "attempt" && candidate.bestOf.groupId === task.bestOf?.groupId)) {
-        if (attempt.status !== "running" && attempt.status !== "stale") continue;
-        attempt.status = "cancelled";
-        attempt.completedAt = task.completedAt;
-        attempt.error = "cancelled with best-of group";
-        abortedInFlight = laneAborts.abort(attempt.id) || abortedInFlight;
-        if (attempt.worktree !== undefined) {
-          await releaseRegisteredWorktree(attempt);
-          worktreeReleased = attempt.worktree === undefined || worktreeReleased;
-        }
-      }
-      await checkpointBackgroundTasks();
-      emitTaskSettled(task, "cancelled");
-      return formatBackgroundCancelled(task, previousStatus, commandJson, { abortedInFlight, worktreeReleased });
-    }
+  /** Stops one lane, saves its work as a recovery patch and then releases its checkout. */
+  const stopLane = async (task: ChatBackgroundTask, reason: string): Promise<ChatBackgroundCancelOutcome> => {
     const previousStatus = task.status;
     // W1-10 — mark cancelled BEFORE aborting so the run's rejection handler (a later microtask)
     // sees the cancel and preserves it; then abort the in-flight `runtime.run` (the model fetch
@@ -1897,7 +1876,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     // honestly reports false and the receipt says so.
     task.status = "cancelled";
     task.completedAt = new Date().toISOString();
-    task.error = "cancelled by operator";
+    task.error = reason;
     delete task.result;
     delete task.artifact;
     const abortedInFlight = laneAborts.abort(task.id);
@@ -1942,9 +1921,8 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     const worktreeKept = task.worktree === undefined ? undefined
       : worktreeKeptForRecovery ? "its changes could not be saved as a patch"
       : continuedLane ? "it holds the work of the lane's earlier attempts" : keptCheckouts.get(task.worktree.path);
-    await checkpointBackgroundTasks();
-    emitTaskSettled(task, "cancelled");
-    return formatBackgroundCancelled(task, previousStatus, commandJson, {
+    return {
+
       abortedInFlight,
       settled,
       waitedMs,
@@ -1952,7 +1930,53 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       ...(worktreeKept !== undefined ? { worktreeKept } : {}),
       ...(worktreeReleased && ignored !== "" ? { ignored } : {}),
       ...(worktreeKeptForRecovery ? { worktreeKeptForRecovery: true } : {})
-    });
+    };
+  };
+
+  /**
+   * Stops every attempt that has not ended. An attempt that had finished stays as it is, ready to merge by its own id.
+   * After /resume-task or /continue-task the task itself runs as a lane, which is stopped like any other.
+   */
+  const stopBestOfGroup = async (group: ChatBackgroundTask, attempts: readonly ChatBackgroundTask[]): Promise<ChatBackgroundCancelOutcome> => {
+    const ownLane = group.executionReceipt !== undefined;
+    if (!ownLane) {
+      group.status = "cancelled";
+      group.completedAt = new Date().toISOString();
+      group.error = "cancelled by operator";
+    }
+    // Every run is aborted before the first wait, so none goes on while the work of another is saved.
+    const lanes = [
+      ...(ownLane ? [group] : []),
+      ...attempts.filter((attempt) => attempt.status === "running" || attempt.status === "stale")
+    ];
+    const outcomes = await Promise.all(lanes.map((lane) => stopLane(lane, lane === group ? "cancelled by operator" : "cancelled with best-of group")));
+    const keptForRecovery = outcomes.some((outcome) => outcome.worktreeKeptForRecovery === true);
+    const worktreeKept = outcomes.find((outcome) => outcome.worktreeKept !== undefined)?.worktreeKept;
+    const ignored = [...new Set(outcomes.flatMap((outcome) => outcome.ignored ?? []))].join(", ");
+    return {
+      abortedInFlight: outcomes.some((outcome) => outcome.abortedInFlight),
+      settled: outcomes.every((outcome) => outcome.settled !== false),
+      waitedMs: Math.max(0, ...outcomes.map((outcome) => outcome.waitedMs ?? 0)),
+      worktreeReleased: lanes.every((lane) => lane.worktree === undefined) && outcomes.some((outcome) => outcome.worktreeReleased),
+      ...(worktreeKept !== undefined ? { worktreeKept } : {}),
+      ...(ignored !== "" ? { ignored } : {}),
+      ...(keptForRecovery ? { worktreeKeptForRecovery: true } : {})
+    };
+  };
+
+  const cancelBackgroundTask = async (id: string, commandJson: boolean): Promise<string> => {
+    const task = findBackgroundTask(backgroundTasks, id);
+    if (task === undefined || (task.status !== "running" && task.status !== "stale")) {
+      return formatBackgroundCancelUnavailable(id, task, commandJson);
+    }
+    const previousStatus = task.status;
+    const attempts = bestOfAttempts(task, backgroundTasks);
+    const outcome = task.bestOf?.role === "group"
+      ? await stopBestOfGroup(task, attempts)
+      : await stopLane(task, "cancelled by operator");
+    await checkpointBackgroundTasks();
+    emitTaskSettled(task, "cancelled");
+    return formatBackgroundCancelled(task, previousStatus, commandJson, outcome, attempts);
   };
 
   const recordTaskTreeNodeArtifact = async (
@@ -2437,7 +2461,7 @@ function laneOriginConfirm(
     confirm: async (request) => {
       onApproval?.(origin);
       try {
-        return !signal.aborted && (await confirm(withConfirmSignal(request, signal))) === true && !signal.aborted;
+        return !signal.aborted && (await confirm(withConfirmSignal({ ...request, backgroundTask: executionId }, signal))) === true && !signal.aborted;
       } finally {
         onApproval?.(undefined);
       }

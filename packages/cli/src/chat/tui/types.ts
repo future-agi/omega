@@ -241,6 +241,11 @@ export interface TuiStatus {
    * unrelated turn settles. Kept apart from `settledTurn` because startup is not a turn.
    */
   readonly sessionReady?: boolean;
+  /**
+   * TRANSIENT, on the frame that ends the busy period of a `!` command: "ok" when it ended well, otherwise how it
+   * ended (`exit 7`, `timed out`, `stopped`, `did not run`). The status line says that instead of "done".
+   */
+  readonly commandEnd?: string;
   /** "ready" | "thinking" | "running tools" | "error" | … */
   readonly statusLabel: string;
   /** Last visible route choice: direct, organism/task-tree, or live society. */
@@ -389,6 +394,8 @@ export interface TuiApprovalRequest extends K1DisplayCarrier {
   readonly command: string;
   /** Separate lane provenance, including legacy approvals; sanitize at paint, never join to command. */
   readonly origin?: string;
+  /** The background task that asks (`bg-1`), when it is not the running turn: Ctrl-C at the card stops that task. */
+  readonly backgroundTask?: string;
   /** Trusted controller-provided host where this approval will execute. */
   readonly executionTarget?: string;
   readonly risk: string;

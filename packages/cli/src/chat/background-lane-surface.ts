@@ -3,6 +3,7 @@ import { knownValueStream } from "../environment-variable-name.js";
 import { ownField } from "../own-fields.js";
 import {
   BACKGROUND_LANE_PROTOCOL,
+  bestOfAttempts,
   findBackgroundTask,
   formatBackgroundArtifact,
   formatBackgroundMergeUnavailable,
@@ -243,9 +244,10 @@ export function createBackgroundLaneSlashCommands<Ctx extends BackgroundLaneSlas
           return;
         }
         await input.waitForRunningBackgroundTasks(1000);
-        const task = findBackgroundTask(input.getBackgroundTasks(), parsed.id);
+        const tasks = input.getBackgroundTasks();
+        const task = findBackgroundTask(tasks, parsed.id);
         if (parsed.action === undefined) {
-          writeOut(input.io, formatBackgroundArtifact(task, parsed.json));
+          writeOut(input.io, formatBackgroundArtifact(task, parsed.json, bestOfAttempts(task, tasks)));
           return;
         }
         if (task === undefined) {

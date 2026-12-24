@@ -8,7 +8,7 @@ import {
   shellResolutionTarget,
   splitWindowsCommandLine,
   terminalExecSpawnArgv,
-  type LocalSandbox,
+  type LocalSandbox, type SandboxCommandResult,
   type OmegaCommandRiskLevel
 } from "@omega/core";
 import type { ChatConfirmRequest, ChatCommandIo } from "./types.js"; import { chatShellConfined, chatShellUnconfined, rateLineWhereItRuns } from "./shell-confinement-posture.js";
@@ -305,23 +305,27 @@ function quickShellConfirmation(
     ...(decisionDisplay.hasHidden ? { hasHiddenControlCharacters: true } : {}) };
 }
 
-export async function handleQuickShell(input: QuickShellInput): Promise<void> {
+/**
+ * Runs one `!` line. Resolves with how it ended when it did not end well: `exit 7`, `timed out`, `stopped`,
+ * `failed`, or `did not run` when it was refused or declined. Undefined when it ended well, or when there was nothing to run.
+ */
+export async function handleQuickShell(input: QuickShellInput): Promise<string | undefined> {
   const parsed = parseLeadingJson(input.command, input.json);
   const cmd = parsed.command;
   const json = parsed.json;
   if (cmd.length === 0) {
     if (json) {
       writeOut(input.io, formatQuickShellMissingCommandError(input.command));
-      return;
+      return undefined;
     }
     writeQuickShellHelp(input.io);
-    return;
+    return undefined;
   }
   if (cmd === "help") {
     if (!json) {
       writeQuickShellHelp(input.io);
     }
-    return;
+    return undefined;
   }
   // F32 — the line runs the way the model's `terminal_exec` runs it: a plain word list is split with
   // POSIX quoting and spawned directly; a line with shell syntax (`a && b`, `a | b`, `>`, `$VAR`, globs)
@@ -333,11 +337,11 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
     spawn = quickShellSpawn(cmd, input.sandbox);
   } catch (error) {
     writeQuickShellBlocked(input.io, cmd, error instanceof Error ? error.message : String(error), json);
-    return;
+    return QUICK_SHELL_NOT_RUN;
   }
   const program = spawn.argv[0];
   if (program === undefined) {
-    return;
+    return QUICK_SHELL_NOT_RUN;
   }
   const args = spawn.argv.slice(1);
   // The sandbox's own verdict BEFORE any prompt: its shell-line guard checks every program the line
@@ -353,7 +357,7 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
   const refusal = inspection?.refusal ?? unfinishedLineRefusal(inspection, input.io);
   if (refusal !== undefined) {
     writeQuickShellBlocked(input.io, cmd, withWayOut(refusal, wayOut), json);
-    return;
+    return QUICK_SHELL_NOT_RUN;
   }
   // The classifier and the safety net are whole-string scans, so a destructive shape in ANY segment
   // of the line (after `&&`, `;`, `|`) is graded — never just the first command.
@@ -378,7 +382,7 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
     // Esc while the line was being inspected: never put a cancelled line to the operator as a question.
     if (input.signal?.aborted === true) {
       writeOut(input.io, json ? `${JSON.stringify({ bash: cmd, cancelled: true })}\n` : "\n  \u26a0 cancelled: not run.\n");
-      return;
+      return QUICK_SHELL_NOT_RUN;
     }
     const level: OmegaCommandRiskLevel = escalation !== undefined ? "high" : assessment.level;
     const factor = escalation ?? (isAskedAnyway ? input.askFactor : assessment.factors[0]);
@@ -403,7 +407,7 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
         const way = input.isTty === true || input.io.confirm !== undefined ? undefined : wayOut; // a person who was asked said no
         writeOut(input.io, `\n  \u26a0 ${withWayOut(`declined: ${level}-risk command not run.`, way)}${way === undefined ? "" : "."}\n`);
       }
-      return;
+      return QUICK_SHELL_NOT_RUN;
     }
     sayYes?.();
   }
@@ -424,7 +428,7 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
     activity.stop();
     if (json) {
       writeOut(input.io, `${JSON.stringify({ bash: cmd, exitCode: result.exitCode, timedOut: result.timedOut, ...(result.signal !== undefined ? { signal: result.signal } : {}), ...(result.cancelled === true ? { cancelled: true } : {}) })}\n`);
-      return;
+      return howQuickShellEnded(result);
     }
     writeOut(input.io, `\n  \u250c\u2500 ! $ ${cmd}\n`);
     const out = (result.stdout ?? "").replace(/\n$/, "");
@@ -438,10 +442,20 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
     const ended = shellTerminationLabel(result);
     const termination = ended === undefined ? "" : ` (${ended})`;
     writeOut(input.io, `  \u2502 \u21b3 exit ${result.exitCode}${termination}\n  \u2514\u2500\n`);
+    return howQuickShellEnded(result);
   } catch (error) {
     activity.stop();
     writeQuickShellBlocked(input.io, cmd, error instanceof Error ? error.message : String(error), json);
+    return "failed"; // the error does not tell whether it had started
   }
+}
+
+/** How a `!` line that never started ended. */
+const QUICK_SHELL_NOT_RUN = "did not run";
+
+function howQuickShellEnded(result: SandboxCommandResult): string | undefined {
+  if (result.cancelled === true) return "stopped";
+  return shellTerminationLabel(result) ?? (result.exitCode === 0 ? undefined : `exit ${result.exitCode}`);
 }
 
 function writeQuickShellBlocked(io: ChatCommandIo, cmd: string, detail: string, json: boolean): void {

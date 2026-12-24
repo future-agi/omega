@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { InMemoryMemoryStore, type ModelProvider, type ModelRequest, type ModelStreamEvent } from "@omega/core";
 import { recordDirectoryTrustDecision } from "../directory-trust.js";
+import * as background from "../background-runtime.js";
 import { createLiveTuiController } from "./live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
 
@@ -109,10 +110,10 @@ describe("live TUI controller — a background lane's output goes through the TU
     await rm(dir, { recursive: true, force: true });
   });
 
-  function mkController(provider: ModelProvider): ChatTuiController {
+  function mkController(provider: ModelProvider, ...args: string[]): ChatTuiController {
     const controller = createLiveTuiController({
       io: { provider, memory: new InMemoryMemoryStore(), workspace: dir },
-      args: ["--model", "fixture", "--no-society-auto", "--lean"],
+      args: ["--model", "fixture", "--no-society-auto", "--lean", ...args],
       workspaceRoot: dir,
     });
     controllers.push(controller);
@@ -181,5 +182,82 @@ describe("live TUI controller — a background lane's output goes through the TU
     await vi.waitFor(() => expect(provider.laneAgents.slice(1)).toEqual(["chat-sub-writer: House writer"]), { timeout: 10_000 });
     // A finished lane is what ticks "Run work with a team" in the getting-started list.
     await vi.waitFor(async () => expect(await controller.readGettingStartedProgress!()).toMatchObject({ team: true }), { timeout: 10_000 });
+  }, 30_000);
+
+  it.each([
+    { args: ["--max-retries", "0"], least: 1, most: 1, why: "couldn't reach the AI provider" },
+    { args: ["--max-retries", "1"], least: 2, most: 2, why: "couldn't reach the AI provider" },
+    // The window goes on after the retries, and a turn that may not retry has none.
+    { args: ["--max-retries", "1", "--retry-window", "3"], least: 3, most: 50, why: "Provider remained unavailable after waiting 3s; retry window expired" },
+    { args: ["--max-retries", "0", "--retry-window", "3"], least: 1, most: 1, why: "couldn't reach the AI provider" },
+  ])("a lane that cannot reach the provider tries as often as a turn ($args), and the chat says once why it failed", async ({ args, least, most, why }) => {
+    let laneCalls = 0;
+    const lost = (request: ModelRequest): boolean => {
+      if (!request.agent.id.startsWith("chat-sub-")) return false;
+      laneCalls += 1;
+      return true;
+    };
+    const provider: ModelProvider = {
+      id: "fixture",
+      supports: ["text"],
+      generate: async (request) => {
+        if (lost(request)) throw new TypeError("fetch failed");
+        return { content: "foreground answer" };
+      },
+    };
+    const c = collector();
+    const controller = mkController(provider, ...args);
+    await controller.start(c.handlers);
+    controller.dispatchSlash!("/background researcher read the docs");
+    const said = (): string[] => c.messages.filter((m) => m.text.includes("bg-1 failed")).map((m) => m.text.replace(/waiting [\d.]+s/u, "waiting 3s"));
+    await vi.waitFor(() => expect(said()).toHaveLength(1), { timeout: 15_000 });
+    expect(said()).toEqual([`✗ background task bg-1 failed: ${why}.\n  try again: /resume-task bg-1 · details: /task bg-1`]);
+    expect(laneCalls).toBeGreaterThanOrEqual(least);
+    expect(laneCalls).toBeLessThanOrEqual(most);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(said()).toHaveLength(1);
+  }, 30_000);
+
+  it.each([
+    { group: { status: "running" }, stops: "bg-1", when: "the best-of task that runs it" },
+    { group: { status: "cancelled" }, stops: "bg-2", when: "itself after that task was cancelled" },
+    { group: { status: "failed" }, stops: "bg-2", when: "itself after that task had ended" },
+    { group: { status: "running", executionReceipt: {} }, stops: "bg-2", when: "itself beside that task, which was started again too" },
+  ])("a stop at the card of a best-of attempt stops $when", async ({ group, stops }) => {
+    const create = background.createChatBackgroundRuntime;
+    const cancelBackgroundTask = vi.fn(async () => "");
+    vi.spyOn(background, "createChatBackgroundRuntime").mockImplementation(async (input) => {
+      const runtime = Object.assign(await create(input), { cancelBackgroundTask });
+      const base = { target: "coder", task: "fix it", startedAt: new Date().toISOString(), carriedTurns: 0, promise: Promise.resolve() };
+      const bestOf = { groupId: "bg-1", tries: 2, verifyCommand: "true" } as const;
+      (runtime.tasks as object[]).push(
+        { ...base, id: "bg-1", bestOf: { ...bestOf, role: "group" }, ...group },
+        { ...base, id: "bg-2", status: "running", bestOf: { ...bestOf, role: "attempt", attempt: 1, hidden: true } },
+      );
+      return runtime;
+    });
+    const controller = mkController(new GatedLaneProvider());
+    await controller.start(collector().handlers);
+    controller.cancelBackgroundTask!("bg-2");
+    expect(cancelBackgroundTask).toHaveBeenCalledExactlyOnceWith(stops, false);
+  }, 30_000);
+
+  it("a task that does not stop at once says so when it has stopped", async () => {
+    // A run that is still ending when the receipt is written, as with a command that ignores the stop.
+    const create = background.createChatBackgroundRuntime;
+    vi.spyOn(background, "createChatBackgroundRuntime").mockImplementation(async (input) =>
+      Object.assign(await create(input), { cancelBackgroundTask: async () => "✓ cancelled bg-1 — still stopping after 2 s\n" }));
+    const provider = new GatedLaneProvider();
+    const c = collector();
+    const controller = mkController(provider);
+    await controller.start(c.handlers);
+    controller.dispatchSlash!("/background coder fix the flaky test");
+    await vi.waitFor(() => expect(provider.laneStarted).toBe(true), { timeout: 10_000 });
+    const posted = (): string[] => c.messages.filter((m) => m.id.startsWith("cancel-task-")).map((m) => m.text);
+
+    controller.cancelBackgroundTask!("bg-1");
+    await vi.waitFor(() => expect(posted()).toEqual(["✓ cancelled bg-1 — still stopping after 2 s"]), { timeout: 5_000 });
+    provider.release();
+    await vi.waitFor(() => expect(posted().slice(1)).toEqual(["✓ background task bg-1 has stopped."]), { timeout: 5_000 });
   }, 30_000);
 });

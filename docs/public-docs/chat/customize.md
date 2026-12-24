@@ -311,6 +311,8 @@ A card that asks you something, such as an approval, takes the keys while it is 
 | `⌃,` | reasoning effort — lower (⌥, also) |
 | `⌃.` | reasoning effort — deeper (⌥. also) |
 
+At an approval card, `⌃S` denies the step and steers the turn; `⌃C` stops the turn, or the background task that asked.
+
 With no shell, `⌃Z` undoes in the draft.
 
 ## When the screen itself fails
@@ -345,7 +347,7 @@ One activity line stays under the answer for as long as the chat is busy. It say
 - The time is the whole turn's. The token count is an estimate (characters ÷ 4) of the answer and reasoning streamed so far.
 - A wait before a retry, or a reconnect, counts down, and a switch of provider shows for a few seconds.
 - When nothing has arrived from the model for 15 seconds the line says `no data for 15s`, and a model call with no reasoning or answer on screen is then shown as `waiting for provider` rather than `thinking`. At 30 seconds it turns to a warning with a still `!` and names what to do: Esc stops the turn and ↑ brings your message back to send again. A running tool is not silence, nor is an answer the chat holds back to check, or streamed reasoning it does not show; a tool that runs over a minute shows `still running after 1m 02s`. `OMEGA_TUI_STALL_NOTICE_MS` sets the warning's threshold in milliseconds (the first note comes at half of it).
-- When the turn ends, the status line keeps how it ended until the next one starts: `✓ done in 12s · 3 tools · ~1.2k tokens`, `✗ failed after 4s — <reason>` or `■ interrupted after 9s`.
+- When the turn ends, the status line keeps how it ended until the next one starts: `✓ done in 12s · 3 tools · ~1.2k tokens`, `✗ failed after 4s — <reason>` or `■ interrupted after 9s`. A `!` command that fails shows `— exit 7`, a declined one `✗ did not run`.
 - The line animates at no more than 10 frames a second, the tools above it and the answer's cursor stay still while it is up, and nothing repaints while the chat is idle. It fits one row at any width: the token count, then the summary, then the hint give way first.
 - Work outside the turn, such as background lanes and MCP servers that are connecting, shows in a tray above the status line ([Run work in the background](background-tasks.md#run-work-in-the-background)).
 

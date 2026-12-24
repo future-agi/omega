@@ -87,6 +87,7 @@ function createHarness(
   globalJson = false,
   lastWorkflowReceipt?: ChatWorkflowTurnReceipt,
   subagents?: readonly ChatSubAgentDescriptor[],
+  tasks: readonly ChatBackgroundTask[] = [doneTask()],
 ): {
   readonly ctx: BackgroundLaneSlashContext;
   readonly out: ReturnType<typeof capture>;
@@ -110,7 +111,6 @@ function createHarness(
     cancels: [] as Array<{ readonly id: string; readonly json: boolean }>,
     routes: [] as string[],
   };
-  const tasks = [doneTask()];
   const commands = createBackgroundLaneSlashCommands<BackgroundLaneSlashContext>({
     io: { stdout: out.stdout },
     json: globalJson,
@@ -515,6 +515,18 @@ describe("background lane slash surface", () => {
         artifact: expect.objectContaining({ id: "art-bg-1" }),
       }),
     );
+  });
+
+  it("names the work of each attempt when /task shows a cancelled best-of task", async () => {
+    const bestOf = { groupId: "bg-1", tries: 2, verifyCommand: "true" } as const;
+    const { artifact: _artifact, result: _result, ...task } = doneTask();
+    const recoveryPatch = { path: "/ws/.omega/background-recovery/bg-2.patch", createdAt: task.startedAt, files: 1, bytes: 9 };
+    const h = createHarness(false, undefined, undefined, [
+      { ...task, status: "cancelled", bestOf: { ...bestOf, role: "group" } },
+      { ...task, id: "bg-2", status: "cancelled", bestOf: { ...bestOf, role: "attempt", attempt: 1 }, recoveryPatch },
+    ]);
+    await h.run("/task bg-1");
+    expect(h.out.text()).toContain(`attempt 1 (bg-2): recovery patch ${recoveryPatch.path} (1 file)`);
   });
 
   it("opens a lane worktree in a shell or editor without losing the exact path", async () => {

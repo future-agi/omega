@@ -290,6 +290,8 @@ export interface ApprovalOverlayProps extends WithTheme {
    * Ctrl-C denies like Esc.
    */
   readonly onInterrupt?: () => void;
+  /** Ctrl-S while a turn runs: send the kept text to the turn, which denies the card when it belongs to that turn. */
+  readonly onSteer?: () => void;
   /**
    * Esc while a decision is SUBMITTING: stop waiting for the acknowledgement and hand the card back
    * (the host shows the failure copy, so Esc again denies and any option can be retried).
@@ -359,6 +361,7 @@ export function ApprovalOverlay({
   timeoutMs,
   onAutoDeny,
   onInterrupt,
+  onSteer,
   onAbandonSubmit,
   preempted = false,
   coversPager = false,
@@ -752,6 +755,10 @@ export function ApprovalOverlay({
       }
       return;
     }
+    if (key.ctrl === true && ch === "s" && !pastePayload && onSteer !== undefined) {
+      onSteer();
+      return;
+    }
     if (viewTopRef.current !== undefined) {
       // X06 — the whole command and diff are open in the card: keys scroll them, and v, q or Esc go back
       // to the choice. Nothing here decides except Ctrl-C (deny + stop the turn), as everywhere on the card.
@@ -1032,7 +1039,7 @@ export function ApprovalOverlay({
   const visibleError = error === undefined ? undefined : drawnApprovalText(sanitizeApprovalText(error)).replace(/\s+/g, " ").trim();
   // The line under the pills: a notice when there is one (kept in every tier), else the gloss.
   const notice = submitting
-    ? `Submitting ${labelOf(selected)}... · esc stop waiting · ctrl-c stop the turn`
+    ? `Submitting ${labelOf(selected)}... · esc stop waiting · ctrl-c stop the ${request.backgroundTask !== undefined ? "task" : "turn"}`
     : visibleError !== undefined
       ? `Submission failed: ${visibleError} Choose again to retry.`
       : confirmHint !== undefined
@@ -1137,6 +1144,8 @@ export function ApprovalOverlay({
     label: transactionViewOpen ? "pending file changes" : isEdit ? (plan.notPreviewed > 0 ? "the change as previewed" : "the whole change") : "the whole request",
     hint: isScriptCard && shortcutsArmed ? `a approve · d deny · ${APPROVAL_FULL_VIEW_HINT}` : APPROVAL_FULL_VIEW_HINT
   });
+  // Ctrl-C at the card of a background task stops that task (same width as the words it replaces).
+  const keysOf = (hint: string): string => request.backgroundTask === undefined ? hint : hint.replace("stop the turn", "stop the task");
   const viewStart = viewPage.start;
   const viewRows = viewPage.count;
   fullViewSizeRef.current = { total: fullViewRows.length, page: Math.max(1, viewRows) };
@@ -1215,7 +1224,7 @@ export function ApprovalOverlay({
           <Text key={`view-${viewStart + i}`} color={row.main === true ? theme.text : toneColor(row.tone)}>{wrapApprovalText(row.text || " ", plan.bodyWidth).join("\n")}</Text>
         ))}
       </Box>
-      {line(viewPage.hint, viewPage.inner, theme.dim)}
+      {line(keysOf(viewPage.hint), viewPage.inner, theme.dim)}
     </>);
   }
 
@@ -1238,7 +1247,7 @@ export function ApprovalOverlay({
     </Box>
     {chrome.gloss !== undefined ? line(chrome.gloss, inner, notice !== undefined ? noticeColor : theme.muted) : null}
     <Box marginTop={chrome.margin} flexDirection="column" width={inner} flexShrink={0}>
-      {line(chrome.footer, inner, plan.tier === "mini" && miniNotices.includes(chrome.footer) ? noticeColor : theme.dim)}
+      {line(keysOf(chrome.footer), inner, plan.tier === "mini" && miniNotices.includes(chrome.footer) ? noticeColor : theme.dim)}
       {chrome.tip !== undefined ? line(chrome.tip, inner, theme.dim) : null}
     </Box>
   </>);
