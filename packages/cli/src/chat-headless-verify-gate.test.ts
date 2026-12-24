@@ -4,7 +4,7 @@
 import { chmodSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   InMemoryDurableRunStore,
   InMemoryMemoryStore,
@@ -120,7 +120,7 @@ async function runChat(script: readonly ModelResponse[], args: readonly string[]
 describe("headless omega chat: the verify gate on a one-shot run", () => {
   it("a one-shot that changed a file in a workdir with tests gets the gate's reminder in its next request after it answers", async () => {
     const run = await runChat([write(), done, done, done, done], ["fix it"]);
-    expect(run.code).toBe(1);
+    expect(run.code).toBe(0);
     const [first, second] = run.provider.agentRequests;
     expect(first?.messages.some((message) => message.content === VERIFY_GATE_NUDGE_TEXT)).toBe(false);
     expect(second?.messages.some((message) => message.content === VERIFY_GATE_NUDGE_TEXT)).toBe(false);
@@ -132,18 +132,26 @@ describe("headless omega chat: the verify gate on a one-shot run", () => {
   it("with the agent running nothing after its change, maxNudges reminders, then the next answer ends the turn and counts an override", async () => {
     const dones = Array.from({ length: CHAT_HEADLESS_VERIFY_GATE_MAX_NUDGES + 1 }, () => done);
     const run = await runChat([write(), ...dones], ["fix it"]);
-    expect(run.code).toBe(1);
+    expect(run.code).toBe(0);
     expect(run.provider.agentRequests).toHaveLength(CHAT_HEADLESS_VERIFY_GATE_MAX_NUDGES + 2);
     expect(run.provider.reminders()).toHaveLength(CHAT_HEADLESS_VERIFY_GATE_MAX_NUDGES);
     expect(run.record?.content).toBe("Done.");
     expect(run.record?.verifyGate).toMatchObject({ nudges: CHAT_HEADLESS_VERIFY_GATE_MAX_NUDGES, overridden: 1, qualifyingChecks: 0 });
   });
 
-  it("prints a not-verified status for a delivered override", async () => {
+  it.each([
+    { output: "text", json: false, args: ["fix it"] },
+    { output: "text with --verify-gate on", json: false, args: ["--verify-gate", "on", "fix it"] },
+    { output: "--json", json: true, args: ["fix it"] }
+  ])("says on stderr that an answer is not verified, and exits 0: $output", async ({ json, args }) => {
+    const said: string[] = [];
+    const spy = vi.spyOn(process.stderr, "write").mockImplementation((value) => (said.push(String(value)), true));
     const dones = Array.from({ length: CHAT_HEADLESS_VERIFY_GATE_MAX_NUDGES + 1 }, () => done);
-    const run = await runChat([write(), ...dones], ["fix it"], { json: false });
-    expect(run.code).toBe(1);
-    expect(run.text).toContain("Not verified: the completion check did not pass before the verification budget ran out.");
+    const run = await runChat([write(), ...dones], args, { json }).finally(() => spy.mockRestore());
+    expect(run.code).toBe(0);
+    expect(said.filter((line) => line.includes("not verified"))).toEqual(["omega chat: not verified: no check passed after the last change.\n"]);
+    expect(run.text).toContain("Done.");
+    expect(run.text).not.toMatch(/not verified/iu);
   });
 
   it("in a workdir without tests, a successful substantive command after the change clears the gate", async () => {
@@ -169,7 +177,7 @@ describe("headless omega chat: the verify gate on a one-shot run", () => {
     const files = { "package.json": JSON.stringify({ name: "app", scripts: { typecheck: "node -e \"process.exit(0)\"" } }) };
     const script = [write(), call("shell", { command: "npm run typecheck" }, "check-1"), write("write-2"), done, done];
     const run = await runChat(script, ["fix it"], { files });
-    expect(run.code).toBe(1);
+    expect(run.code).toBe(0);
     expect(run.provider.reminders()).toHaveLength(1);
   });
 

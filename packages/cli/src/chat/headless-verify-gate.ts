@@ -9,8 +9,8 @@
  * point in the workdir, any successful command does. Direct `vitest`, `jest` and `tsc` runs (also through `npx` or
  * `pnpm exec`) and a package's `typecheck` script count as checks, and a line that only reads (`git status`, `git diff`,
  * `ls`, `grep`, ...) neither arms the gate nor undoes a check that passed. The gate runs no command itself: it only sends the model back with
- * core's `VERIFY_GATE_NUDGE_TEXT`. After the last reminder, core allows the answer through and counts an override; the
- * headless chat surface reports that answer as not verified and exits non-zero.
+ * core's `VERIFY_GATE_NUDGE_TEXT`, and after the last reminder the finish is allowed and counted as an override. The answer
+ * stands then: one line on stderr says that it is not verified, and the exit code stays 0.
  *
  * `--verify-gate on|off`, else the chat config's `"verifyGate": "on" | "off"`, else on. An interactive session (TUI or
  * line mode) passes no gate whatever the setting.
@@ -24,12 +24,9 @@ export const CHAT_VERIFY_GATE_FLAG = "--verify-gate";
 /** Reminders the headless gate sends before it allows an unverified finish (core `VerifyGatePolicy.maxNudges`). */
 export const CHAT_HEADLESS_VERIFY_GATE_MAX_NUDGES = 1;
 
-/** The human-readable state when the runtime had to let an unverified one-shot answer through. */
-export const CHAT_HEADLESS_VERIFY_GATE_NOT_VERIFIED =
-  "Not verified: the completion check did not pass before the verification budget ran out.";
-
-export function formatChatHeadlessVerifyGateStatus(report: VerifyGateReport | undefined): string | undefined {
-  return report?.overridden === 1 ? CHAT_HEADLESS_VERIFY_GATE_NOT_VERIFIED : undefined;
+/** The line for stderr when a one-shot answer was let through although no check passed after the last change. */
+export function headlessVerifyGateNotice(report: VerifyGateReport | undefined): string | undefined {
+  return report?.overridden === 1 ? "omega chat: not verified: no check passed after the last change.\n" : undefined;
 }
 
 export type ChatVerifyGateSetting = "on" | "off";

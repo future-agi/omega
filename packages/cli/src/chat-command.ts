@@ -3695,13 +3695,8 @@ async function runChatCommand(
     if (verificationCaveat !== undefined) {
       writeOut(io, `${verificationCaveat}\n`);
     }
-    const headlessVerificationStatus = oneShot ? formatChatHeadlessVerifyGateStatus(run.verifyGate) : undefined;
-    if (headlessVerificationStatus !== undefined) {
-      if (!json) writeOut(io, `${headlessVerificationStatus}\n`);
-      // Core deliberately delivers the final answer after the bounded reminder budget. A headless
-      // caller must still be able to distinguish that answer from a verified completion.
-      oneShotFailed = true;
-    }
+    const notVerified = oneShot ? headlessVerifyGateNotice(run.verifyGate) : undefined;
+    if (notVerified !== undefined) process.stderr.write(notVerified); // under --json too, where `verifyGate` holds the counts
     if (contractFailure !== undefined) process.stderr.write(contractFailure); const misleading = !json && oneShot ? misleadingCheckLine(verifyTreeReceipt) : undefined; if (misleading !== undefined) process.stderr.write(`omega chat: ${misleading}\n`); if (!json && !oneShot && verifyTreeReceipt !== undefined && verifyTreeReceipt.verdict !== "skipped") {
       const verifyLine = verifyTreeReceiptLineForChat(verifyTreeReceipt, showDebugReceiptLines(), verificationCaveat !== undefined); if (verifyLine !== undefined) writeOut(io, `  ${verifyLine}\n`); const testFilesLine = changedTestFilesLine(verifyTreeReceipt, showDebugReceiptLines(), verificationCaveat !== undefined); if (testFilesLine !== undefined) writeOut(io, `  ${testFilesLine}\n`);
     }
@@ -4049,7 +4044,7 @@ import { approvedEdit, closeEarlierEdits, endRedo, notingOwnEdits, settleEdit } 
 // (S4): the project's memory blocks in each turn's prompt (fenced, capped; --no-memory-blocks turns it off). Appended so no line above moves.
 import { planChatMemoryBlockSend, renderChatMemoryBlockSection, withChatMemoryBlockSection } from "./chat/memory-block-send.js"; import { resolveChatMemoryBlockSend } from "./chat/memory-block-flag.js";
 import { chatScopeMemoryBlockReader } from "./chat/memory-transparency-surface.js";
-import { chatHeadlessVerifyGateOption, chatVerifyGateLaunchError, chatVerifyGateSetting, formatChatHeadlessVerifyGateStatus } from "./chat/headless-verify-gate.js"; // appended so no line above moves
+import { chatHeadlessVerifyGateOption, chatVerifyGateLaunchError, chatVerifyGateSetting, headlessVerifyGateNotice } from "./chat/headless-verify-gate.js"; // appended so no line above moves
 
 // Appended so no line above moves.
 import { EpistemicLedger, PidBudgetController, WorkspaceTransactionManager, createWorkspaceSnapshotTool, resolvePidBudgetControllerOptionsFromEnv, type ClthFusionTelemetry, type ToolDefinition } from "@omega/core";
