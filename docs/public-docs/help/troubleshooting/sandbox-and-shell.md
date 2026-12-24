@@ -207,7 +207,7 @@ export async function main(root: string) {
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl2/sandbox/what-you-see.ts requires-approval -->
 ```text
-Sandbox command-approval requires_approval (risk high): rm -rf build — risk high exceeds auto-approve max moderate; risk factors: recursive_force_remove, recursive_remove
+Sandbox command-approval requires_approval (risk high): rm -rf build — risk high exceeds auto-approve max moderate; risk factors: recursive_force_remove, recursive_remove. To let it run, set `commandApproval.autoApproveMaxRisk` to "high" or approve it with a `commandApprover`; an `allow` rule does not lift this limit.
 ```
 
 **Why.** `commandApproval` grades each line by risk, and every simple command inside it, and runs only what it grades `allowed`. The default runs up to `moderate`. A line graded `requires_approval` is refused unless the policy has a `commandApprover` that says yes.

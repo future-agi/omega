@@ -134,7 +134,7 @@ $ node test.mjs
 $ rm -rf build
 $ echo token=${DEPLOY_TOKEN:-unset}
 exit 0: PASS 3 tests
-refused: Sandbox command-approval requires_approval (risk high): bash -c 'rm -rf build' — risk high exceeds auto-approve max moderate; risk factors: recursive_force_remove, recursive_remove
+refused: Sandbox command-approval requires_approval (risk high): bash -c 'rm -rf build' — risk high exceeds auto-approve max moderate; risk factors: recursive_force_remove, recursive_remove. To let it run, set `commandApproval.autoApproveMaxRisk` to "high" or approve it with a `commandApprover`; an `allow` rule does not lift this limit.
 exit 0: token=unset
 answer: The tests pass. Deleting build was refused, and the shell sees no deploy token.
 build folder still there: true

@@ -1752,7 +1752,7 @@ export class LocalSandbox implements Sandbox {
       return { line, approved: false };
     }
     const refuse = (outcome: string): Error =>
-      new Error(`Sandbox command-approval ${outcome} (risk ${approval.riskLevel}): ${line} — ${approval.reasons.join("; ")}`);
+      new Error(`Sandbox command-approval ${outcome} (risk ${approval.riskLevel}): ${line} — ${approval.reasons.join("; ")}${outcome === "requires_approval" ? riskLimitWayOut(approval, (autoApproveMaxRisk) => gradeSandboxCommandApproval({ command: line, ...(stdin !== undefined ? { stdin } : {}), policy: { ...this.commandApproval, autoApproveMaxRisk } })) : ""}`);
     const own = approval.decision === "denied" ? undefined : ownField(this.policy, "commandApprover");
     if (approval.decision === "denied" || (own === undefined && !commandApprovalAsksGate(this.policy))) {
       throw refuse(approval.decision);
@@ -6632,14 +6632,14 @@ async function assertDockerCommandLineNotDenied(
     const own = ownField(policy, "commandApprover");
     const gated: { approval: OmegaWorkerCommandApproval; program?: string }[] = [];
     for (const [line, context] of graded) {
-      const approval = gradeSandboxCommandApproval({
+      const grade = (rules: OmegaWorkerCommandApprovalPolicy): OmegaWorkerCommandApproval => gradeSandboxCommandApproval({
         command: line,
         ...(context.program === undefined && stdin !== undefined ? { stdin } : {}),
-        policy: approvalPolicy
-      });
+        policy: rules
+      }), approval = grade(approvalPolicy);
       if (approval.decision === "allowed") continue;
       const refuse = (outcome: string): Error =>
-        new Error(`Sandbox command-approval ${outcome} (risk ${approval.riskLevel}): ${line} — ${approval.reasons.join("; ")}`);
+        new Error(`Sandbox command-approval ${outcome} (risk ${approval.riskLevel}): ${line} — ${approval.reasons.join("; ")}${outcome === "requires_approval" ? riskLimitWayOut(approval, (autoApproveMaxRisk) => grade({ ...approvalPolicy, autoApproveMaxRisk })) : ""}`);
       if (approval.decision === "denied" || (own === undefined && !commandApprovalAsksGate(policy))) throw refuse(approval.decision);
       if (own === undefined) { gated.push({ approval, ...(context.program !== undefined ? { program: line } : {}) }); continue; } // the run's gate is asked once for the line, below
       if (!ask) continue; // inspectCommand reports a line the approver would decide as runnable, as LocalSandbox does
@@ -7635,4 +7635,19 @@ function notifySandboxSpawn(command: SandboxRunCommand, spawn: SandboxSpawn): vo
 function spawnFailureText(error: Error, options: { readonly command: string; readonly cwd: string }): string {
   const missing = (error as NodeJS.ErrnoException).code === "ENOENT" && options.command === "bash" && process.platform !== "win32" && existsSync(options.cwd);
   return missing ? `${error.message}: bash is not installed, and shell commands need it. Install it with the package manager of this system (Alpine: apk add bash), then try again.` : error.message;
+}
+
+/**
+ * The end of a refusal that only the risk limit causes, where nobody can be asked: what lets the line run. "" for any other refusal.
+ * `gradeAt` grades the same line under another limit: the limit is named only where the line runs with it. A `critical` line names the
+ * approver alone, since that limit would let every line run.
+ */
+function riskLimitWayOut(
+  approval: OmegaWorkerCommandApproval,
+  gradeAt: (autoApproveMaxRisk: OmegaWorkerCommandApproval["riskLevel"]) => OmegaWorkerCommandApproval
+): string {
+  const { decision, riskLevel, reasons } = approval;
+  if (decision !== "requires_approval" || !reasons.some((reason) => reason.startsWith(`risk ${riskLevel} exceeds auto-approve max `))) return "";
+  const limit = riskLevel !== "critical" && gradeAt(riskLevel).decision === "allowed" ? `set \`commandApproval.autoApproveMaxRisk\` to "${riskLevel}" or ` : "";
+  return `. To let it run, ${limit}approve it with a \`commandApprover\`; an \`allow\` rule does not lift this limit.`;
 }

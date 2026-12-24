@@ -40,7 +40,7 @@ tool shell ok=true -> exit 1: FAIL add(2, 3) = -1
 tool edit_file ok=true -> edited src/math.mjs (1 replacement)
 tool file_write ok=false -> Sandbox path escapes root: ../FIXED.txt
 tool shell ok=true -> exit 0: PASS add(2, 3) = 5
-tool shell ok=false -> Sandbox command-approval requires_approval (risk high): bash -c 'rm -rf src' — risk high exceeds auto-approve max moderate; risk factors: recursive_force_remove, recursive_remove
+tool shell ok=false -> Sandbox command-approval requires_approval (risk high): bash -c 'rm -rf src' — risk high exceeds auto-approve max moderate; risk factors: recursive_force_remove, recursive_remove. To let it run, set `commandApproval.autoApproveMaxRisk` to "high" or approve it with a `commandApprover`; an `allow` rule does not lift this limit.
 tool shell ok=true -> exit 0: token=unset
 approvals asked: shell, edit_file, file_write, shell, shell, shell
 answer: Fixed src/math.mjs (a - b became a + b) and node test.mjs passes. The sandbox refused 2 call(s).
