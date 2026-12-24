@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { memoryPutManyOf } from "./stores/memory-put-many.js";
+import { memoryPutsFor } from "./stores/memory-put-many.js";
 import { SharedMemoryPuts } from "./stores/memory-shared-puts.js";
 import { FileMemoryStore } from "./stores/memory.js";
 
@@ -25,6 +25,12 @@ const note = (content: string) => ({
   tags: [],
   importance: 0.5,
 });
+/** Records of one call in the store's one-save form. */
+const putMany = async (store: FileMemoryStore, records: readonly ReturnType<typeof note>[]) => {
+  const saved = await memoryPutsFor(store, Math.max(records.length, 1)).putMany?.(records);
+  if (saved === undefined) throw new Error("the store has no one-save form");
+  return saved;
+};
 const names = (count: number, of = "record"): string[] =>
   Array.from({ length: count }, (_, index) => `${of} ${String(index).padStart(3, "0")}`);
 const onDisk = async () => (await new FileMemoryStore(file).list()).map((one) => one.content);
@@ -176,7 +182,7 @@ describe("several records in one write (memory-put-many.ts) beside single ones",
     const store = new FileMemoryStore(file);
     const [first, batch, last] = await Promise.all([
       store.put(note("first")),
-      memoryPutManyOf(store)!([note("chunk 1"), note("chunk 2")]),
+      putMany(store, [note("chunk 1"), note("chunk 2")]),
       store.put(note("last")),
     ]);
     const saved = [first, ...batch, last];
@@ -199,7 +205,7 @@ describe("several records in one write (memory-put-many.ts) beside single ones",
     };
     const [, batch] = await Promise.all([
       store.put(note("first")),
-      memoryPutManyOf(store)!([note("chunk 1"), note("chunk 2")]),
+      putMany(store, [note("chunk 1"), note("chunk 2")]),
       store.put(note("last")),
     ]);
     expect(failed).toBe(true);
