@@ -229,6 +229,31 @@ describe("cancelling a best-of-N background task", () => {
     expect(existsSync(held.checkout)).toBe(true);
     expect(receipt).not.toContain("worktree released");
     expect(receipt).toContain("attempt 2 (bg-3): recovery patch ");
+    expect(receipt).toContain(`(1 file), its checkout is still there: ${held.checkout}`);
+  });
+
+  it("names the ignored files of the attempts, which no patch holds", async () => {
+    const { runtime, startWithFiles } = await bestOfFixture();
+    for (const made of await startWithFiles()) {
+      writeFileSync(path.join(path.dirname(made), ".gitignore"), "*.log\n");
+      writeFileSync(path.join(path.dirname(made), "run.log"), "log\n");
+    }
+
+    const receipt = await runtime.cancelBackgroundTask("bg-1", false);
+
+    expect(receipt).toContain("not saved: run.log (ignored by git, removed with the worktree)");
+  });
+
+  it("says that a checkout is kept when an attempt committed its work there", async () => {
+    const { runtime, startWithFiles } = await bestOfFixture();
+    const checkout = path.dirname((await startWithFiles())[1]);
+    git(checkout, ["add", "-A"]);
+    git(checkout, ["commit", "-qm", "work"]);
+
+    const receipt = await runtime.cancelBackgroundTask("bg-1", false);
+
+    expect(existsSync(checkout)).toBe(true);
+    expect(receipt).toContain(" worktree kept.");
   });
 
   it("points to an attempt that had already finished, which can still be merged", async () => {
