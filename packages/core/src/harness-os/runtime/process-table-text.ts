@@ -41,7 +41,7 @@ export class ProcessTableTexts {
   read(snapshot: AgentProcessKernelSnapshot): ProcessTableText {
     const live = liveSnapshotRecords(snapshot);
     if (live === undefined) {
-      // Not from a durable kernel, or somebody has read or edited it: its objects may change, so nothing is kept.
+      // Not the records of a process table but copies somebody may edit, so nothing is kept.
       return {
         records: snapshot.processes,
         textOf: (record) => ({

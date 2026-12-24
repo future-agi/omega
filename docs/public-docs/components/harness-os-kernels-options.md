@@ -395,7 +395,7 @@ A preemption reaches running code only through the process table. A `defineAgent
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process/tree.ts:61-100`, `packages/core/src/harness-os/process/tree.ts:241-308`, `packages/core/src/harness-os/process/kernel.ts:448-450`, `packages/core/src/harness-os/process/kernel.ts:509-516`, `packages/core/src/harness-os/process/snapshot.ts:33-61`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:53-83`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:119-176`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:183-209`. The controller pauses the process and defers its item: `packages/core/src/harness-os/runtime/preemption-controller.ts:112-121`; the task id is a receipt: `packages/core/src/harness-os/process-queue/scheduler.ts:181-184`.
+`packages/core/src/harness-os/process/tree.ts:61-100`, `packages/core/src/harness-os/process/tree.ts:241-308`, `packages/core/src/harness-os/process/kernel.ts:448-450`, `packages/core/src/harness-os/process/kernel.ts:509-516`, `packages/core/src/harness-os/process/snapshot.ts:33-61`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:53-83`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:125-184`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:191-217`. The controller pauses the process and defers its item: `packages/core/src/harness-os/runtime/preemption-controller.ts:112-121`; the task id is a receipt: `packages/core/src/harness-os/process-queue/scheduler.ts:181-184`.
 
 </details>
 
@@ -429,7 +429,7 @@ A save makes only the text of the new events and of free-form `metadata`: each s
 
 Three things still take longer as the table grows. Each save looks at every event, to see whether its `metadata` was edited; that takes a few milliseconds for 10,000 events. The JSON file is written whole each time, and so is the row of the process that changed. The SQLite store also adds a row with the whole table for each save, because every 1.x version starts from the newest one; older rows are never read again and stay in the file.
 
-A store of your own gets copies of the records, which it can keep, edit or freeze; making them takes time for every event in the table.
+A store of your own gets copies of the records, made at each save, which it can keep, edit or freeze. Making them takes time for every event in the table, also when your store passes them on to a built-in one.
 
 An edit made in place to the free-form `metadata` of a process or of one of its events is saved with the next save of any process, as in 1.9.0. The `sourceId` and `delta` of a recorded charge are the exception: a changed value there is not saved.
 
@@ -437,7 +437,7 @@ An edit made in place to the free-form `metadata` of a process or of one of its 
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/runtime/durable-process-kernel.ts:46-51`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:85-107`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:114-217`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:248-271`, `packages/core/src/harness-os/process/kernel.ts:91-117`.
+`packages/core/src/harness-os/runtime/durable-process-kernel.ts:46-51`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:85-107`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:120-227`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:258-281`, `packages/core/src/harness-os/process/kernel.ts:91-117`.
 
 </details>
 

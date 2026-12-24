@@ -2,7 +2,6 @@ import { AgentProcessError } from "./errors.js";
 import {
   AGENT_PROCESS_SNAPSHOT_VERSION,
   OMEGA_AGENT_PROCESS_KERNEL_SNAPSHOT_PROTOCOL,
-  cloneRecord,
   type AgentProcessKernelSnapshot
 } from "./snapshot.js";
 import type { AgentProcessKernel, AgentProcessRecord, AgentProcessTransition } from "./types.js";
@@ -24,38 +23,21 @@ export function registerProcessTransaction(kernel: AgentProcessKernel, participa
 const liveRecords = new WeakMap<AgentProcessKernelSnapshot, readonly AgentProcessRecord[]>();
 
 /**
- * The snapshot one save gets. Whoever reads `processes` gets copies, made at that moment, so a store that edits what
- * it is given never edits the process table. A store that only turns the records into text asks
- * `liveSnapshotRecords` and nothing is copied: a copy of every record cost time for every event ever recorded.
+ * A snapshot that shares the table's own records: a copy of every record cost time for every event ever recorded. Only
+ * for a store that turns them into text at once. Whoever keeps or edits a snapshot needs `snapshotKernel()`.
  */
 export function createSaveSnapshot(capturedAt: string, records: readonly AgentProcessRecord[]): AgentProcessKernelSnapshot {
   const snapshot: AgentProcessKernelSnapshot = {
     protocol: OMEGA_AGENT_PROCESS_KERNEL_SNAPSHOT_PROTOCOL,
     version: AGENT_PROCESS_SNAPSHOT_VERSION,
     capturedAt,
-    processes: []
+    processes: records
   };
-  let given: readonly AgentProcessRecord[] | undefined;
-  Object.defineProperty(snapshot, "processes", {
-    get: () => {
-      liveRecords.delete(snapshot);
-      return (given ??= records.map(cloneRecord));
-    },
-    set: (processes: readonly AgentProcessRecord[]) => {
-      if (Object.isFrozen(snapshot)) throw new TypeError("Cannot assign to read only property 'processes' of a frozen snapshot");
-      liveRecords.delete(snapshot);
-      given = processes;
-    },
-    enumerable: true,
-    configurable: true
-  });
-  // Printed, it shows its records like any other object.
-  Object.defineProperty(snapshot, Symbol.for("nodejs.util.inspect.custom"), { value: () => ({ ...snapshot }) });
   liveRecords.set(snapshot, records);
   return snapshot;
 }
 
-/** The table's own records behind a snapshot nobody has read or changed yet. They are for reading only. */
+/** The records of a snapshot from `createSaveSnapshot`, for reading only; undefined for any other snapshot. */
 export function liveSnapshotRecords(snapshot: AgentProcessKernelSnapshot): readonly AgentProcessRecord[] | undefined {
   return liveRecords.get(snapshot);
 }
@@ -64,7 +46,8 @@ export function liveSnapshotRecords(snapshot: AgentProcessKernelSnapshot): reado
 export function transactAgentProcessKernel<T>(
   kernel: AgentProcessKernel,
   mutate: (staged: AgentProcessKernel) => T,
-  persist: (snapshot: AgentProcessKernelSnapshot) => void
+  persist: (snapshot: AgentProcessKernelSnapshot) => void,
+  shareRecords = false
 ): T {
   const participant = participants.get(kernel);
   if (participant === undefined) {
@@ -83,7 +66,7 @@ export function transactAgentProcessKernel<T>(
     }
     staged.kernel.onTransition((transition) => transitions.push(transition));
     result = mutate(staged.kernel);
-    persist(staged.snapshot());
+    persist(shareRecords ? staged.snapshot() : staged.kernel.snapshotKernel());
     staged.publish();
   } finally {
     active.delete(kernel);

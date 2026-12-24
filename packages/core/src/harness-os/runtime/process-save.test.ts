@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -6,6 +6,7 @@ import { inspect } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createAgentProcessKernel,
+  restoreAgentProcessKernel,
   type AgentProcessKernelSnapshot,
   type AgentProcessRecord,
 } from "../../harness-os-process-kernel.js";
@@ -354,6 +355,29 @@ describe.each(stores)("a save of the process table shares its records, $name sto
   });
 });
 
+describe("a save that was done and then reports an error", () => {
+  it("counts as done, also with a class value in the metadata", () => {
+    class Label {
+      readonly text = "x";
+    }
+    const file = path.join(tempDir(), "kernel.snapshot.json");
+    const kernel = loadProcessKernel({ snapshotPath: file });
+    const metadata = { label: new Label() } as unknown as JsonObject;
+    kernel.spawn({ id: "a", identity: { role: "worker" }, metadata });
+    const late: Parameters<typeof runWithPersistenceSyncIoForTest>[0] = {
+      renameSync: (from, to) => {
+        renameSync(from, to);
+        throw new Error("fixture-late");
+      },
+    };
+    expect(() => runWithPersistenceSyncIoForTest(late, () => kernel.start("a"))).toThrow(
+      "fixture-late",
+    );
+    expect(kernel.getProcess("a")!.status).toBe("running");
+    expect(kernel.heartbeat("a").events).toHaveLength(3);
+  });
+});
+
 describe("a store of your own still gets copies", () => {
   it("can keep, edit and compare what it is given without touching the live table", () => {
     const kept: AgentProcessKernelSnapshot[] = [];
@@ -412,6 +436,58 @@ describe("a store of your own still gets copies", () => {
       ["running", 3],
     ]);
     expect(saved[2]!.processes).toEqual(kernel.listProcesses());
+  });
+
+  const keeping: readonly [
+    string,
+    (keep: (s: AgentProcessKernelSnapshot) => void) => AgentProcessKernelSnapshotStore,
+  ][] = [
+    ["keeps the snapshots", (keep) => ({ loadSnapshot: () => undefined, saveSnapshot: keep })],
+    [
+      "keeps them frozen",
+      (keep) => ({ loadSnapshot: () => undefined, saveSnapshot: (s) => keep(Object.freeze(s)) }),
+    ],
+    ...stores.map(({ name, open }): (typeof keeping)[number] => [
+      `is the ${name} store with a saveSnapshot of your own around it`,
+      (keep) => {
+        const { store } = open();
+        const save = store.saveSnapshot.bind(store);
+        store.saveSnapshot = (snapshot) => {
+          keep(snapshot);
+          save(snapshot);
+        };
+        return store;
+      },
+    ]),
+  ];
+  it.each(keeping)("a store that %s keeps what each save held", (_name, make) => {
+    const versions: AgentProcessKernelSnapshot[] = [];
+    const kernel = loadProcessKernel({ snapshotStore: make((s) => void versions.push(s)) });
+    const given = { chapter: 1 };
+    const started = { state: "open" };
+    kernel.spawn({ id: "book", identity: { role: "writer" }, metadata: given });
+    kernel.start("book", { metadata: started });
+    given.chapter = 2;
+    kernel.recordSpend("book", { tokens: 4, sourceId: "two" });
+    kernel.getProcess("book")!.metadata!.chapter = 3;
+    kernel.getEvents("book")[1]!.metadata!.state = "closed";
+    kernel.recordSpend("book", { tokens: 4, sourceId: "three" });
+    given.chapter = 4;
+    // Nobody has read a version until now.
+    expect(
+      versions.map(({ processes: [record] }) => [
+        record!.metadata!.chapter,
+        record!.events[1]?.metadata!.state,
+        record!.spend.tokens,
+      ]),
+    ).toEqual([
+      [1, undefined, 0],
+      [1, "open", 0],
+      [2, "open", 4],
+      [3, "closed", 8],
+    ]);
+    const back = restoreAgentProcessKernel(versions[2]!);
+    expect(back.getProcess("book")!.metadata).toEqual({ chapter: 2 });
   });
 
   it("can freeze the snapshot and hand it to a built-in store, print it, and not edit it after that", () => {

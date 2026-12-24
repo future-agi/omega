@@ -112,6 +112,12 @@ export interface AgentProcessKernelPostgresQueryClient {
 }
 
 /**
+ * `saveSnapshot` of the built-in stores: they turn the records into text and keep none, so they get the table's own.
+ * Every other function, also one around these, gets copies made at the save, which it can keep, edit or freeze.
+ */
+const sharesRecords = new WeakSet<AgentProcessKernelSnapshotStore["saveSnapshot"]>();
+
+/**
  * Wrap a process kernel so every mutating call persists a fresh snapshot to
  * durable storage synchronously. Reads pass through untouched. The returned value
  * is a drop-in `AgentProcessKernel` (same synchronous signatures).
@@ -128,6 +134,7 @@ export function createDurableProcessKernel(
   const mutate = <T>(operation: (staged: AgentProcessKernel) => T): T => {
     assertUsable();
     let publishedError: { error: unknown } | undefined;
+    const shared = sharesRecords.has(store.saveSnapshot);
     const out = transactAgentProcessKernel(inner, operation, (next) => {
       try {
         store.saveSnapshot(next);
@@ -136,7 +143,8 @@ export function createDurableProcessKernel(
         let persisted: AgentProcessKernelSnapshot | undefined;
         try { persisted = store.loadSnapshot(); }
         catch { quarantined = true; throw error; }
-        if (isDeepStrictEqual(persisted, next)) {
+        // Storage gives plain objects back, the table may hold a class value: compare what a copy holds.
+        if (isDeepStrictEqual(persisted, shared ? structuredClone(next) : next)) {
           publishedError = { error };
           return;
         }
@@ -150,7 +158,7 @@ export function createDurableProcessKernel(
         if (!unchanged) quarantined = true;
         throw error;
       }
-    });
+    }, shared);
     if (publishedError !== undefined) throw publishedError.error;
     return out;
   };
@@ -210,10 +218,12 @@ function asPreemptible(kernel: AgentProcessKernel): PreemptibleProcessKernel {
 /** File-backed snapshot store preserving the original `<rootDir>/process/kernel.snapshot.json` behavior. */
 export function createFileProcessKernelSnapshotStore(snapshotPath: string): AgentProcessKernelSnapshotStore {
   const texts = new ProcessTableTexts();
-  return {
+  const store: AgentProcessKernelSnapshotStore = {
     loadSnapshot: () => readJsonSync<AgentProcessKernelSnapshot>(snapshotPath),
     saveSnapshot: (snapshot) => writeBytesAtomicSync(snapshotPath, Buffer.from(`${texts.read(snapshot).snapshot()}\n`, "utf8"))
   };
+  sharesRecords.add(store.saveSnapshot);
+  return store;
 }
 
 /** Open a synchronous SQLite-backed process-kernel snapshot store. */
@@ -393,6 +403,7 @@ class AgentProcessKernelSqliteSnapshotStore implements AgentProcessKernelSnapsho
     this.db.close();
   }
 }
+sharesRecords.add(AgentProcessKernelSqliteSnapshotStore.prototype.saveSnapshot);
 
 class AgentProcessKernelPostgresSnapshotStore implements AgentProcessKernelSnapshotStore {
   private readonly client: AgentProcessKernelPostgresQueryClient;
@@ -670,6 +681,7 @@ class AgentProcessKernelPostgresSnapshotStore implements AgentProcessKernelSnaps
     `);
   }
 }
+sharesRecords.add(AgentProcessKernelPostgresSnapshotStore.prototype.saveSnapshot);
 
 function setupProcessKernelSchema(db: AgentProcessSqliteDatabase): void {
   db.exec(`
