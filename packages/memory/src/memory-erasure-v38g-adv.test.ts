@@ -5,6 +5,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { verifiablyDeleteMemory } from "./memory-deletion.js";
 import { createTenantScopedMemoryStore } from "./memory-tenant-scoped-store.js";
 import { FileMemoryStore, InMemoryMemoryStore, type MemoryStore } from "./stores/memory.js";
+import { restoreEntriesHoldTheBundle } from "./restore-entry-holds-bundle.test-support.js";
 
 // v3.8g writer G, item 5: adversarial cells on the new write paths of items 1 and 2 (fi-security 0537f419 V5; Q2: a cross-org or unproven-org
 // write is P1). Each cell lands another holder's (org-b) snapshot copy of an erased id X through the memory-side import or restore scrub, and checks it
@@ -184,6 +185,7 @@ describe("v3.8g adversarial cells on the memory-side import and restore scrubs (
     it(`adv ${kind}: a restore of a restore keeps the org-b copy byte-identical in the log and in both snapshot.restore entries; the verify reads false`, {
       timeout: 60_000,
     }, async () => {
+      restoreEntriesHoldTheBundle();
       const opened = await open(kind);
       await erase(opened, "administrator");
       const bundle = (await opened.store.exportSnapshot({ ...admin } as never)) as unknown as {

@@ -444,7 +444,7 @@ A snapshot bundle that an earlier version exported as JSON has no `orgId` either
 
 A bundle object an earlier version created and kept as it was still names each record's `orgId`, for example in a rollback store of your own that saved it with `JSON.stringify`. Its `sha256-v2` fingerprint does not cover `orgId`, so nothing vouches for those organizations. It restores a record naming one only into the restoring caller's own organization, the restore's `orgId`. The undo of a durable `memory_write` step passes the organization of the record the step wrote, so it keeps working for that organization.
 
-A record naming another organization is refused with `MemorySnapshotOrgRehomeError` unless the platform administrator re-homes it with `allowOrgRehome`, and a consolidation rollback given such a bundle is blocked by `restore_keeps_record_orgs`. A restore that passes records the bundle re-sealed as `sha256-v3` on its `snapshot.restore` entry.
+A record naming another organization is refused with `MemorySnapshotOrgRehomeError` unless the platform administrator re-homes it with `allowOrgRehome`, and a consolidation rollback given such a bundle is blocked by `restore_keeps_record_orgs`. A restore that passes names the bundle on its `snapshot.restore` entry by the fingerprint and id it has re-sealed as `sha256-v3`.
 
 <details><summary>Source</summary>
 

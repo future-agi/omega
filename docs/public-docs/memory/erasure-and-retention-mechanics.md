@@ -305,7 +305,7 @@ export async function main() {
 1. A snapshot bundle, taken before the erasure.
 2. The store refuses the restore and writes nothing, because the bundle holds a record it erased. `FileMemoryStore` and `SqliteMemoryStore` refuse it the same way. A restore of a bundle that does not hold the record scrubs the erased ids out of it.
 3. `allowErased: true` brings the record back on purpose and takes its id off the erased list.
-4. The record restored this way is live again, and its log entries hold its text.
+4. The record restored this way is live again, so the store holds its text. The log entry of the restore names the record and holds no text.
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/memory/erasure-and-retention/snapshot-keeps-content.ts -->
 ```text
@@ -313,7 +313,7 @@ receipt verified: true, residual: false
 phone number in the earlier snapshot: true
 restore refused: true, record live after the refusal: false
 record back after a restore with allowErased: true
-phone number in the operation log after that restore: true
+phone number in the operation log after that restore: false
 ```
 
 Keep personal data you may have to erase out of the event log, and delete or re-export snapshots and backups after an erasure.

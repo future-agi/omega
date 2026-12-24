@@ -2985,7 +2985,7 @@ function checkDreamRollbackIds(patch: DreamRollbackStorePatch): void {
     this.recordOperation("snapshot.restore", {
       ...(entry.actor !== undefined ? { actor: entry.actor } : {}),
       before: memoryVersionSnapshotToJson(before),
-      after: erasureMirrorIncomingScrub(memorySnapshotBundleToJson(scrubErasedIdsFromIncoming(entry.bundle, erasureRestoreEntryScrubIds(this, this.records, this.operations, before, entry.bundle, scrubIds))), unscrubbed, bundle), // v3.8 H3 (item 4/5, fi-security 3a107e45 Q1): the restore row holds each carried entry as the guarded incoming scrub left it; re-sealed when the bundle did not vouch for its records' orgs; C4: scrubbed of erased ids as the stored copy is
+      after: memoryRestoredSnapshotToJson(entry.bundle), // re-sealed when the bundle did not vouch for its records' orgs
       ...erasureRestorePlacesAudit(erasureRestoreRelandedAudit(memoryAdministratorWriteAudit(bundle.records, this.tenancy, entry.metadata ?? entry.actor?.metadata), relanded), placed) // multi-tenant: + the global records' ids; v3.8 H2 (R-5): + the ids whose holder it replaced
     });
     scrubErasedIdsFromLastSnapshotEntry(this.operations, scrubIds, undefined, erasureLastSnapshotScrubbable(this, this.records, this.operations)); if (allowErased) forgetMemoryHeldErasedIds(this, this.erasedPlaces, bundle.records.map((record) => record.id)); return restored; // review SEC-1: the entry's `before` was read before the lock (or an await); an id erased since then leaves it here
@@ -3981,7 +3981,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     this.recordOperation("snapshot.restore", {
       ...(entry.actor !== undefined ? { actor: entry.actor } : {}),
       before: memoryVersionSnapshotToJson(before),
-      after: erasureMirrorIncomingScrub(memorySnapshotBundleToJson(scrubErasedIdsFromIncoming(entry.bundle, erasureRestoreEntryScrubIds(this, this.records, this.operations, before, entry.bundle, scrubIds), memoryFileCipherDigester(this.cipher))), unscrubbed, bundle), // v3.8 H3 (item 4/5, 3a107e45 Q1): as the in-memory store; re-sealed when the bundle did not vouch for its records' orgs; C4: scrubbed of erased ids as the stored copy is
+      after: memoryRestoredSnapshotToJson(entry.bundle), // re-sealed when the bundle did not vouch for its records' orgs
       // An operator reading the audit trail must be able to tell a routine restore from one that
       // recovered an unreadable document, because only the second means bytes were lost.
       ...erasureRestorePlacesAudit(erasureRestoreRelandedAudit(memoryAdministratorWriteAudit(bundle.records, this.tenancy, priorDocumentUnreadable || entry.metadata !== undefined
@@ -14784,7 +14784,7 @@ export interface MemorySnapshotUnsealedOrg {
 }
 
 /**
- * What a store records on a restore's `snapshot.restore` entry: its actor, its metadata, and the bundle as its `after`.
+ * What a store records on a restore's `snapshot.restore` entry: its actor, its metadata, and `memoryRestoredSnapshotToJson(bundle)` as its `after`.
  * `bundle` is the restored bundle; one whose fingerprint did not cover `orgId` and whose records name an organization
  * is re-sealed as `sha256-v3` (the same content, a fingerprint that covers each record's `orgId` as the check above
  * accepted it, and the `memb_` id that fingerprint gives), so the log never keeps an organization nothing vouches for.
@@ -16809,17 +16809,6 @@ function erasureLastSnapshotScrubbable(store: object, live: ReadonlyMap<string, 
 }
 
 /**
- * The ids of `ids` a restore may scrub out of the `snapshot.restore` entry it logs next (`before`, and the bundle as its `after`): each one
- * {@link erasureSnapshotEntryWritable} accepts for that entry, unscrubbed, as the last entry of `operations`. The others keep their copies there (counted).
- */
-function erasureRestoreEntryScrubIds(store: object, live: ReadonlyMap<string, unknown>, operations: readonly MemoryOperation[], before: MemoryVersionSnapshot, bundle: MemorySnapshotBundle, ids: ReadonlySet<string>): Set<string> {
-  if (ids.size === 0) return new Set();
-  const entry = { kind: "snapshot.restore", before: memoryVersionSnapshotToJson(before), after: memorySnapshotBundleToJson(bundle) } as unknown as MemoryOperation;
-  const writable = erasureLastSnapshotScrubbable(store, live, [...operations, entry]);
-  return new Set([...ids].filter((id) => writable(id)));
-}
-
-/**
  * The ids an in-memory store's erases named that it holds no live record for, held by the store object (not on its log or its bytes), as a file store holds
  * its erased list. A restore or an import into the store scrubs them out of what it brings in, through {@link erasureIncomingGuard}; an id with no place
  * is then counted, never written (0537f419 V3/V5). An erase the store's tenant guard refuses names none.
@@ -16849,27 +16838,6 @@ function memoryHeldErasedIds(store: object): string[] {
 /** The restore entry's audit metadata, plus the ids whose holder the restore replaced in place (`MEMORY_RESTORE_RELANDED_KEY`); unchanged when there are none. */
 function erasureRestoreRelandedAudit(audit: { readonly metadata?: JsonObject }, relanded: readonly string[]): { readonly metadata?: JsonObject } {
   return relanded.length === 0 ? audit : { metadata: { ...(audit.metadata ?? {}), [MEMORY_RESTORE_RELANDED_KEY]: [...relanded] } };
-}
-
-/**
- * v3.8 H3 (items 4 and 5, fi-security 3a107e45 Q1): the restore's own `snapshot.restore` row (`after`, the bundle as JSON) with each embedded
- * log entry that the restore's GUARDED incoming scrub rewrote (`unscrubbed` -> `scrubbed`, matched by entry id and by bytes: the row's copy must equal the
- * incoming entry as given) replaced by the scrubbed entry. The row then holds the erased record's own proven-place copies exactly as the stored log does
- * (scrubbed), and every entry the guard left (another organization's, an unproven one) byte-identical, as given. No entry is rewritten here that the
- * guarded scrub did not rewrite.
- */
-function erasureMirrorIncomingScrub<T>(after: T, unscrubbed: { readonly operations?: readonly unknown[] }, scrubbed: { readonly operations?: readonly unknown[] }): T {
-  try {
-    const json = (value: unknown): unknown => JSON.parse(JSON.stringify(value)) as unknown, idOf = (value: unknown): unknown => value !== null && typeof value === "object" ? ownField(value, "id") : undefined;
-    const given = new Map<unknown, unknown>(), changed = new Map<unknown, unknown>();
-    for (const op of unscrubbed.operations ?? []) if (typeof idOf(op) === "string") given.set(idOf(op), json(op));
-    for (const op of scrubbed.operations ?? []) { const id = idOf(op); if (typeof id === "string" && given.has(id) && !isDeepStrictEqual(json(op), given.get(id))) changed.set(id, json(op)); }
-    const operations: unknown = after !== null && typeof after === "object" ? ownField(after as object, "operations") : undefined;
-    if (changed.size === 0 || !Array.isArray(operations)) return after;
-    return { ...(after as object), operations: operations.map((op: unknown) => { const id = idOf(op); return changed.has(id) && isDeepStrictEqual(json(op), given.get(id)) ? changed.get(id) : op; }) } as T;
-  } catch {
-    return after;
-  }
 }
 
 /** v3.8 H6 (review #18593 N-1): the erased ids a document marks `counted` (listed by a tenant view's erase; no scrub writes their entries), tolerant of absence and of malformed entries (those mark nothing). */
@@ -18634,3 +18602,28 @@ async function putFileMemoryRecords(store: FileMemoryStore, given: readonly Omit
 // record at a time. A document's chunks are never automatic records: their metadata holds the ingest fields.
 registerMemoryPutMany(FileMemoryStore.prototype.put, (store) => (store as FileMemoryStore)["automaticRecordLimit"] !== undefined ? undefined
   : (records) => putFileMemoryRecords(store as FileMemoryStore, records));
+
+/**
+ * The `after` of a restore's `snapshot.restore` log entry: which snapshot was restored (the bundle's id and fingerprint, and its version
+ * snapshot's), when it was exported, and the id of each record with the ids and scope that place it. No text, and none of the bundle's
+ * log: a bundle carries every earlier entry, so an entry that held the bundle would hold the whole history again at each restore.
+ * Keep the bundle itself to restore it again.
+ */
+export function memoryRestoredSnapshotToJson(bundle: MemorySnapshotBundle): JsonObject {
+  const { records: _records, blocks: _blocks, ...snapshot } = memoryVersionSnapshotToJson(bundle.snapshot);
+  return {
+    id: bundle.id,
+    fingerprint: bundle.fingerprint,
+    ...(bundle.fingerprintVersion !== undefined ? { fingerprintVersion: bundle.fingerprintVersion } : {}),
+    exportedAt: bundle.exportedAt,
+    snapshot: { ...snapshot, records: bundle.snapshot.records.map((ref) => ({ kind: ref.kind, id: ref.id })) }, // the kind marks a reference, which an erase finds
+    records: bundle.records.map((record) => {
+      const held = memorySnapshotRecordToJson(record);
+      return Object.fromEntries(MEMORY_PLACE_FIELDS.flatMap((field) => { const value = ownField(held, field); return value === undefined ? [] : [[field, value]]; }));
+    }),
+    ...(bundle.metadata !== undefined ? { metadata: bundle.metadata } : {})
+  };
+}
+
+/** The fields of a record that name it and say whose it is: what a restore's log entry keeps of each record. */
+const MEMORY_PLACE_FIELDS = ["id", "scope", "orgId", "ownerId", "workspaceId", "agentId", "sessionId"] as const;

@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { verifiablyDeleteMemory } from "./memory-deletion.js";
 import { FileMemoryStore, InMemoryMemoryStore, type MemoryStore } from "./stores/memory.js";
+import { restoreEntriesHoldTheBundle } from "./restore-entry-holds-bundle.test-support.js";
 
 // v3.8b V5 (fi-security delta read 0537f419, P1 EXISTING; ruling 7d30adbf (3) amended: any cross-org or unproven-org write is P1).
 // Evidence class: deterministic fixtures through public entry points (put, exportSnapshot, restoreSnapshot, listOperations,
@@ -115,6 +116,7 @@ describe("a4898037: an org-less snapshot-held copy of the erased record (v3.8 fo
     it(`a4898037 (i) ${kind}: single-org store, a restore round trip, then an erase: verified:true and no text left (REL parity)`, {
       timeout: 60_000,
     }, async () => {
+      restoreEntriesHoldTheBundle();
       const opened = await open(kind, "single-org");
       await landAndSnapshot(opened.store, PLACE);
       expect(
@@ -137,6 +139,7 @@ describe("a4898037: an org-less snapshot-held copy of the erased record (v3.8 fo
     it(`a4898037 (ii) ${kind}: multi-tenant store, an org-less copy of the erased record: counted, never written`, {
       timeout: 60_000,
     }, async () => {
+      restoreEntriesHoldTheBundle();
       const opened = await open(kind, "multi-tenant");
       await landAndSnapshot(opened.store, PLACE);
       const before = await snapshotEntries(opened.handle);
@@ -216,6 +219,7 @@ describe("a4898037: an org-less snapshot-held copy of the erased record (v3.8 fo
       it(`a4898037 (iv) ${kind}: single-org store, an org-less copy whose ${label} differs from the erased place: counted, never written`, {
         timeout: 60_000,
       }, async () => {
+        restoreEntriesHoldTheBundle();
         const opened = await open(kind, "single-org");
         await landAndSnapshot(opened.store, held);
         expect(
@@ -250,6 +254,7 @@ describe("a4898037: an org-less snapshot-held copy of the erased record (v3.8 fo
     it(`a4898037 (v) ${kind}: single-org store, an unplaced id (plain delete, then an erase): its org-less copy is counted, never written`, {
       timeout: 60_000,
     }, async () => {
+      restoreEntriesHoldTheBundle();
       const opened = await open(kind, "single-org");
       await landAndSnapshot(opened.store, PLACE);
       expect(

@@ -167,7 +167,7 @@ import {
   createMemorySnapshotBundle,
   createMemoryVersionSnapshot,
   isMemoryRecord, memoryActorOptions, memoryOperationActor, memoryRowReadable, memoryAdministratorFilter, memoryAdministratorWriteAudit, memoryAuditedDeleteCall, memoryRestoreBundle, memoryDeleteAuditEntry, memoryDeleteCallMayDelete, memoryCallerList, memoryCallerQuery, memoryCallerRecord, resolveMemoryTenancy, memoryAdministratorBlock, memoryCallId, checkMemoryHeldTenantIdRewrite, memoryHeldTenantIdRewrite, type MemoryHeldTenantIdRewriteOptions, type MemoryHeldTenantIdTargets,
-  memorySnapshotBundleToJson,
+  memoryRestoredSnapshotToJson,
   memoryVersionSnapshotToJson,
   updateMemoryBlock,
   type MemoryBlock,
@@ -695,7 +695,7 @@ export class SqliteMemoryStore implements MemoryConnector {
       this.recordOperation("snapshot.restore", {
         ...(entry.actor !== undefined ? { actor: entry.actor } : {}),
         before: memoryVersionSnapshotToJson(before),
-        after: memorySnapshotBundleToJson(entry.bundle), // re-sealed when the bundle did not vouch for its records' orgs
+        after: memoryRestoredSnapshotToJson(entry.bundle), // re-sealed when the bundle did not vouch for its records' orgs
         ...erasureRestorePlacesAudit(sqliteRestoreRelandedAudit(memoryAdministratorWriteAudit(bundle.records, this.tenancy, entry.metadata ?? entry.actor?.metadata), relanded), placed) // multi-tenant: + the global records' ids; R-5: + the relanded ids
       }); this.listCarriedErasedIds(bundle, options); const named = this.erasedIdsWithoutRecord(bundle); this.dropErasedLinks(named); this.scrubErasedInRestore(named, sqliteRestoreLandedRows(this.db, landedLog)); // an erased id leaves the links, the log entries and the snapshot entries the restore wrote, in the restore's own commit: a crash after it leaves none of the text
     });
