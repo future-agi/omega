@@ -22,6 +22,8 @@ export interface ScriptedRequest {
   readonly callsSinceUser: readonly string[];
   /** The system messages' text (SW-TOOLS-11 reads the learned-skills index from it). */
   readonly system: string;
+  /** The reminders the chat adds behind the messages of the person and of the tools: recalled memory, notes of the turn. */
+  readonly reminders: string;
 }
 
 export type ScriptedReply = { readonly text: string } | { readonly toolCall: { readonly name: string; readonly arguments: Record<string, unknown> } };
@@ -51,6 +53,12 @@ function isInlineReminderMessage(message: { role?: string; content?: unknown }):
   return text.startsWith("<system-reminder>") && text.endsWith("</system-reminder>");
 }
 
+/** The reminders (recalled memory, notes of the turn) that a request adds behind a message; the saved chat does not hold them. */
+const ADDED_REMINDERS = /\n*<system-reminder>\n[\s\S]*<\/system-reminder>\s*$/u;
+/** What the person wrote or the tool returned. */
+const ownTextOf = (message: { content?: unknown }): string => textOf(message).replace(ADDED_REMINDERS, "");
+const remindersOf = (message: { content?: unknown }): string => ADDED_REMINDERS.exec(textOf(message))?.[0].trim() ?? "";
+
 /** Start the scripted model; `answer` decides each reply (`events` gets "writer", "diagnose" or "agent:<reply>"). */
 export async function startScriptedModel(answer: (request: ScriptedRequest) => ScriptedReply, events: string[] = []): Promise<ScriptedModel> {
   const log: { request: ScriptedRequest; reply: ScriptedReply }[] = [];
@@ -68,11 +76,12 @@ export async function startScriptedModel(answer: (request: ScriptedRequest) => S
         for (const tc of [...(messages[k]!.tool_calls ?? [])].reverse()) callsSinceUser.unshift(tc.function?.name ?? "");
       }
       const request: ScriptedRequest = {
-        lastUser: users.length > 0 ? textOf(users[users.length - 1]!) : "",
+        lastUser: users.length > 0 ? ownTextOf(users[users.length - 1]!) : "",
         tools: (parsed.tools ?? []).map((t) => t.function?.name ?? ""),
-        toolResultTexts: messages.filter((m) => m.role === "tool").map(textOf),
+        toolResultTexts: messages.filter((m) => m.role === "tool").map(ownTextOf),
         callsSinceUser,
-        system: messages.filter((m) => m.role === "system").map(textOf).join("\n")
+        system: messages.filter((m) => m.role === "system").map(textOf).join("\n"),
+        reminders: messages.filter((m) => m.role === "user" || m.role === "tool").map(remindersOf).filter(Boolean).join("\n")
       };
       const reply = answer(request);
       log.push({ request, reply });
