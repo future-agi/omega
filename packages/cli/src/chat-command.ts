@@ -1047,7 +1047,7 @@ async function runChatCommand(
   const memberToolBridge = createChatCommandMemberToolBridge();
   const getSubagents = () => chatSubagentsFor(workspaceRoot, { env: io.env ?? process.env }); const getScriptSubagents = () => getSubagents().filter((agent) => agent.source !== "ready-made"); // a script approved before keeps the roster it was approved with
   const autonomyTools = createChatAutonomyTools({
-    provider: reasoningProvider, workspaceRoot,
+    provider: reasoningProvider, workspaceRoot, plainNotes: isTty && !json && !oneShot && io.oneShot !== true,
     getProvider: () => activeProvider,
     mergeCoordinator: {
       setPendingBackgroundMerge: (next) => { pendingBackgroundMerge = next;

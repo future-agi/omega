@@ -116,8 +116,8 @@ export const MAX_MINIMUM_INDEPENDENT_MEMBERS = 3;
  * whole-task unit because the decomposer returned no units (`planSubstituted`): the request was not split.
  */
 export const SOCIETY_ELASTIC_WHOLE_TASK_NOTE =
-  "_Note: no usable split came back for this work, so one member worked on your whole request at least once " +
-  "instead of a team._";
+  "_Note: no usable split came back for at least one round of this team, so that round ran the runtime's own " +
+  "whole-task unit, one member on the entire request, instead of a plan._";
 
 /**
  * A decomposer is correct to return one unit for an inherently sequential/single-answer request,
@@ -648,7 +648,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
     joined = societyWorkingNotesFinalAnswer();
     deliverable = false;
   }
-  if (planSubstituted) joined = `${joined}\n\n${SOCIETY_ELASTIC_WHOLE_TASK_NOTE}`; const partsMissing = deliverable && uncovered !== undefined; if (partsMissing) { deliverable = false; joined = `${joined}\n\n_Partial result: ${uncovered}._`; } // the finished work, never as a success
+  if (planSubstituted) joined = `${joined}\n\n${input.plainNotes === true ? PLAIN_WHOLE_TASK_NOTE : SOCIETY_ELASTIC_WHOLE_TASK_NOTE}`; const partsMissing = deliverable && uncovered !== undefined; if (partsMissing) { deliverable = false; joined = `${joined}\n\n_Partial result: ${uncovered}._`; } // the finished work, never as a success
   emit({ kind: "final", text: joined });
   // Lead ruling 213 (b), as on the fixed society: an accepted round that ran the core engine's own whole-task unit
   // (the decomposer returned no units, planSubstituted) is never offered to the brain, so no insight, soft prior or
@@ -872,7 +872,7 @@ export interface ElasticChatTurnInput {
 }
 
 // How small parts share a member, and what the planner says of its parts. At the end so the cited lines above keep their numbers.
-import { shareParts, type PlannedPart, type PlannedTeam } from "./member-shares.js";
+import { shareParts, type PlannedPart, type PlannedTeam } from "./member-shares.js"; import { PLAIN_WHOLE_TASK_NOTE } from "./plain-team-notes.js";
 
 /** What the planner is asked to say of its sub-tasks, by number, so that small ones can share a member. */
 const ELASTIC_PART_SIZES =
@@ -927,6 +927,8 @@ export interface ElasticChatTurnInput {
   readonly workspaceRoot?: string;
   /** Told how many members work on how many parts, before the first one starts. */
   readonly onPlanned?: (team: PlannedTeam) => void;
+  /** As `SocietyChatTurnInput.plainNotes`. */
+  readonly plainNotes?: boolean;
 }
 
 /** Declared here so the cited lines above keep their numbers. */

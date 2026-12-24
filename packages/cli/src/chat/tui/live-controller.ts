@@ -6933,7 +6933,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // or idle delegate call — the exact lanes an operator most needs described.
         delegateSocietyWiring.attachTaskTreeHooks(() => societyLaneTreeHooks); delegateSocietyWiring.attachSessionBudget(() => sessionSpendFn()?.society({ live: true }));
         const autonomyTools = createChatAutonomyTools({
-          provider: startupProvider, workspaceRoot: options.workspaceRoot,
+          provider: startupProvider, workspaceRoot: options.workspaceRoot, plainNotes: true,
           getProvider: sessionProvider,
           mergeCoordinator: {
             setPendingBackgroundMerge: (next) => {
@@ -11594,7 +11594,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             const forgeFeedback = forgeRefusals.length > 0 ? forgedToolRefusalFeedback(forgeRefusals) : undefined;
             const elasticSpend = societyRoute === "elastic" ? sessionSpendFn()?.society({ live: true, childPrefix: `foreground:${turn}` }) : undefined, society = societyRoute === "elastic"
               ? await runElasticSocietyChatTurn({
-                  text: modelInput,
+                  text: modelInput, plainNotes: true,
                   provider: liveProvider,
                   signal,
                   ...(forgeFeedback !== undefined ? { forgeFeedback } : {}),
@@ -11620,7 +11620,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   societyTreeThrottle.cancel();
                 })
               : await runSocietyChatTurn({
-              text: modelInput,
+              text: modelInput, plainNotes: true,
               provider: liveProvider,
               signal,
               depth: depthForRun,

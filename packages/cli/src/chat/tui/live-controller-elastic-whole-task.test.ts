@@ -1,7 +1,7 @@
 /**
  * The TUI's elastic route (`/society-mode elastic`: live-controller's `runElasticSocietyChatTurn` call, with
  * `minimumIndependentMembers: 1`) when the elastic decomposer returns no units, so the core engine runs its own
- * whole-task unit. Lead ruling 262: the answer the user sees ends with SOCIETY_ELASTIC_WHOLE_TASK_NOTE, so the user
+ * whole-task unit. Lead ruling 262: the answer the user sees ends with PLAIN_WHOLE_TASK_NOTE, so the user
  * knows the request was not split, and the shared brain is taught nothing. At 27a917be5 the brain
  * was already skipped, but the answer carried no note. Controls: a decomposed elastic turn adds no note and still
  * learns; the fixed team's substituted plan keeps its own note and teaches nothing.
@@ -13,8 +13,7 @@ import path from "node:path";
 import { InMemoryMemoryStore, type ModelProvider, type ModelRequest, type ModelStreamEvent } from "@omega/core";
 import { createLiveTuiController } from "./live-controller.js";
 import type { TuiEventHandlers, TuiMessage } from "./types.js";
-import { SOCIETY_ELASTIC_WHOLE_TASK_NOTE } from "../../society/elastic-turn.js";
-import { SOCIETY_PLAN_SUBSTITUTED_NOTE } from "../../society/society-turn.js";
+import { PLAIN_PLAN_SUBSTITUTED_NOTE, PLAIN_WHOLE_TASK_NOTE } from "../../society/plain-team-notes.js";
 import { useOwnOmegaHome } from "../own-omega-home.test-helper.js";
 
 useOwnOmegaHome();
@@ -130,8 +129,8 @@ describe("TUI elastic route: an answer from the whole-task unit ends with the no
       const { text, brainFiles } = await runTurn(provider, "elastic");
       expect(provider.agents).toContain("elastic-decomposer");
       expect(provider.agents).not.toContain("elastic-joiner");
-      expect(text.endsWith(`${ANSWER}\n\n${SOCIETY_ELASTIC_WHOLE_TASK_NOTE}`)).toBe(true);
-      expect(text).not.toContain(SOCIETY_PLAN_SUBSTITUTED_NOTE);
+      expect(text.endsWith(`${ANSWER}\n\n${PLAIN_WHOLE_TASK_NOTE}`)).toBe(true);
+      expect(text).not.toContain(PLAIN_PLAN_SUBSTITUTED_NOTE);
       expect(brainFiles).toEqual([]);
     }, 60_000);
   }
@@ -160,7 +159,7 @@ describe("TUI elastic route: an answer from the whole-task unit ends with the no
     const provider = new WholeTaskProvider("unused");
     const { text, brainFiles } = await runTurn(provider, "fixed");
     expect(provider.agents).not.toContain("elastic-decomposer");
-    expect(text.endsWith(`\n\n${SOCIETY_PLAN_SUBSTITUTED_NOTE}`)).toBe(true);
+    expect(text.endsWith(`\n\n${PLAIN_PLAN_SUBSTITUTED_NOTE}`)).toBe(true);
     expect(brainFiles).toEqual([]);
   }, 60_000);
 });
