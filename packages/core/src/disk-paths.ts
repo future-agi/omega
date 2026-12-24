@@ -109,9 +109,8 @@ export function openedSpelling(value: string): string {
 }
 
 function openedName(name: string): string {
-  const type = name.indexOf(":$");
-  let end = type === -1 ? name.length : name.indexOf(":");
-  if (end === 0) return name;
-  while (end > 0 && (name[end - 1] === "." || name[end - 1] === " ")) end -= 1;
-  return end === 0 ? name : name.slice(0, end);
+  const start = regExpTest(/^[A-Za-z]:/, name) ? 2 : 0; // `C:a.txt` is a path too, from the folder in use on that drive
+  let end = name.indexOf(":$", start) === -1 ? name.length : name.indexOf(":", start);
+  while (end > start && (name[end - 1] === "." || name[end - 1] === " ")) end -= 1;
+  return end === start ? name : name.slice(0, end);
 }

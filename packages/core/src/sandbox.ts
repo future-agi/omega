@@ -1995,8 +1995,8 @@ export class LocalSandbox implements Sandbox {
     const listed = listedPaths(this.root, ownFieldOf(this.antiLeak, "forbiddenPaths") ?? []);
     const unmentioned = withoutSearchText(command, verdict?.unmentioned);
     const read = unmentioned === undefined ? undefined : commandPathTokenCandidates({ ...command, command: unmentioned[0]!, args: unmentioned.slice(1) }, false); const unread = withoutSearchText(command, verdict?.unread), notRead = unread === undefined ? undefined : commandPathTokenCandidates({ ...command, command: unread[0]!, args: unread.slice(1) }, false), asked = new Set((verdict?.unresolved ?? []).map((entry) => entry.path));
-    const allowed = await allowedReadsOf(this.root, this.antiLeak); await checkReadingOnce(async (reads) => { const { protectedPathOf, mayRead } = commandPathRules(this.root, ownFieldOf(this.antiLeak, "forbiddenPaths") ?? [], this.antiLeak, reads, allowed); for (const [candidate, inWord] of commandPathTokenCandidates(command)) {
-      const resolved = await this.resolveCommandPathToken(candidate, cwd, reads);
+    const allowed = await allowedReadsOf(this.root, this.antiLeak); await checkReadingOnce(async (reads) => { const { protectedPathOf, mayRead } = commandPathRules(this.root, ownFieldOf(this.antiLeak, "forbiddenPaths") ?? [], this.antiLeak, reads, allowed); for (const [candidate, inWord] of commandPathTokenCandidates(command)) for (const spelling of new Set([candidate, openedSpelling(candidate)])) {
+      const resolved = await this.resolveCommandPathToken(spelling, cwd, reads);
       if (resolved === undefined) continue;
       const forbidden = await protectedPathOf(resolved);
       const onlyMentioned = read?.has(candidate) === false && (inWord || !listed.includes(forbidden ?? ""));
@@ -2024,7 +2024,7 @@ export class LocalSandbox implements Sandbox {
     } });
   }
 
-  private async resolveCommandPathToken(word: string, cwd: string, reads: PathReads): Promise<string | undefined> { const candidate = openedSpelling(word); // before the next line: `?` and `$` are part of some Windows names
+  private async resolveCommandPathToken(candidate: string, cwd: string, reads: PathReads): Promise<string | undefined> {
     if (!candidate || candidate.startsWith("-") || candidate.includes("*") || candidate.includes("?") || candidate.includes("$")) {
       return undefined;
     }
