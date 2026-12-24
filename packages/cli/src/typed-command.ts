@@ -268,8 +268,8 @@ export function typedWordHint(
   if (word === ".") return "To chat in this folder, type: omega chat";
   if (/^[^"'`$%&|<>^]+$/u.test(word)) {
     const quoted = /^[\w.:\\/~-]+$/u.test(word) ? word : `"${word}"`;
-    if (isAgentFileName(word))
-      return `To run an agent file, type: omega run --spec ${quoted}`;
+    // A file whose own name holds "agent" and that ends in .json (isAgentFileName, at the end of this file).
+    if (isAgentFileName(word)) return `To run an agent file, type: omega run --spec ${quoted}`;
     if (/^\.\.?$|[\\/]/u.test(word) && isFolder(word))
       return `To chat in that folder, type: omega chat --workspace ${quoted}`;
   }
