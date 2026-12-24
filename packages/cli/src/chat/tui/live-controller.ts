@@ -9416,7 +9416,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             confirm: (request) => captureIo.confirm!({
               ...request,
               // A saved rule counts only in a trusted directory, so no other one is offered it.
-              ...(directoryTrustAllowsRelaxations({ workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env }) ? {} : { grants: (request.grants ?? []).filter((grant) => grant !== "always") }),
+              ...(directoryTrustAllowsRelaxations({ workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env }) ? {} : { grants: (ownField(request, "grants") ?? []).filter((grant) => grant !== "always") }),
               ...(signal !== undefined ? { signal } : {})
             }),
             // T5 — Esc reaches the spawned process through this signal (and, if Esc lands while the
