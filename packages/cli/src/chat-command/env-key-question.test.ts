@@ -99,6 +99,13 @@ describe("who is asked about a key in the environment", () => {
     expect(await ask(place({ OPENAI_API_KEY: " ", OLLAMA_API_KEY: "local" }))).toBeUndefined();
   });
 
+  it("not when the saved keys can not be read: a yes would only end the start", async () => {
+    const at = place();
+    mkdirSync(path.join(at.home, "connect.json"));
+    expect(await ask(at)).toBeUndefined();
+    expect(await ask(at, ["--no-tui"])).toBeUndefined();
+  });
+
   it("a yes is remembered for that variable: not asked again, and used where nothing else is named", async () => {
     const at = place();
     expect(rememberEnvKey(at.env, "OPENAI_API_KEY")).toBe(true);

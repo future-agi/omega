@@ -71,7 +71,7 @@ export async function envKeyToAsk(
     return undefined;
   if (chatRouteNamed(savedLaunchArgs(args, io), env) || (await storedChatVendors(env)).size > 0)
     return undefined;
-  return key;
+  return (await savedKeysCanBeRead(key.vendor, env)) ? key : undefined;
 }
 
 /** `Found OPENAI_API_KEY. Use OpenAI (gpt-6.2-sol)? Enter yes, Esc no`, and the host when a base URL sends the key elsewhere. */
@@ -263,3 +263,16 @@ export async function setupForHeldMessage(
   );
   return false;
 }
+
+/** Saved keys that can not be read stop a chat on this provider, so a yes would only end the start. */
+async function savedKeysCanBeRead(vendor: ConnectVendor, env: NodeJS.ProcessEnv): Promise<boolean> {
+  return await keyStoreFor(vendor, env)
+    .load()
+    .then(
+      () => true,
+      () => false,
+    );
+}
+
+// Imported last (imports are hoisted) so the line numbers above stay put.
+import { keyStoreFor } from "../chat/key-stores.js";
