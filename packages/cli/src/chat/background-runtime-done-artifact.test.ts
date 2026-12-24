@@ -692,6 +692,17 @@ exec '${real}' "$@"
     expect(patches()).toEqual([path.basename(lane.recoveryPatch!.path)]);
   });
 
+  it.skipIf(process.platform === "win32").each(["full-screen", "line"])("leaving the %s chat calls a patch old that was not compared with the checkout", async (chat) => {
+    const { runtime, lane, checkout } = await finished(writeNew);
+    await vi.waitFor(() => expect(lane.recoveryPatch).toBeDefined(), { timeout: 10_000 });
+    writeFileSync(path.join(checkout, "later.txt"), "later\n");
+    withoutAnswerTo("add");
+    const said = await stderrOf(() => chat === "line" ? runtime.reportKeptWork() : runtime.shutdown());
+    expect(said).toContain(`stays in ${checkout}. An older patch, without what changed there since: ${lane.recoveryPatch!.path} (bg-1).`);
+    expect(said).not.toContain("made of its files");
+    expect(readFileSync(lane.recoveryPatch!.path, "utf8")).not.toContain("later");
+  });
+
   it.skipIf(process.platform === "win32")("no patch is written after the line at exit", async () => {
     const { runtime, lane, checkout } = await finished(writeNew);
     await vi.waitFor(() => expect(lane.recoveryPatch).toBeDefined(), { timeout: 10_000 });
@@ -820,7 +831,7 @@ exec '${real}' "$@"
 
   describe("the line at exit for several checkouts that stay", () => {
     /** Two checkouts that Omega made under `area`, and the line for them and for `more`. */
-    const several = async (area = "area"): Promise<{ readonly made: readonly string[]; readonly line: (more?: readonly string[]) => string }> => {
+    const several = async (area = "area"): Promise<{ readonly made: readonly string[]; readonly line: (more?: readonly string[], isNew?: (id: string) => boolean) => string }> => {
       const { lane } = await finished(commitNew);
       mkdirSync(path.join(temporary, area));
       vi.stubEnv("TMPDIR", path.join(temporary, area));
@@ -833,7 +844,10 @@ exec '${real}' "$@"
       expect(made).toHaveLength(2);
       return {
         made,
-        line: (more = []) => formatKeptWorkAtExit([...made, ...more].map((place, at) => ({ ...lane, id: `bg-${at + 1}`, worktree: { ...lane.worktree!, path: place } })), "s", []),
+        line: (more = [], isNew = () => true) => formatKeptWorkAtExit([...made, ...more].map((place, at) => {
+          const id = `bg-${at + 1}`;
+          return { ...lane, id, worktree: { ...lane.worktree!, path: place }, recoveryPatch: { path: `/p/${id}.patch`, createdAt: "", files: 1, bytes: 1 } };
+        }), "s", [], ({ id }) => isNew(id)),
       };
     };
     const platform = process.platform;
@@ -844,6 +858,13 @@ exec '${real}' "$@"
       expect(line()).toContain(`work of 2 background lanes (bg-1, bg-2) is not merged and stays in ${path.dirname(made[0]!)}.`);
       execSync(/ To remove all 2: (.*)\n$/u.exec(line())![1]!, { cwd: tmpdir() });
       expect(made.filter((checkout) => existsSync(checkout))).toEqual([]);
+    });
+
+    it("has no command when one patch is older than its checkout", async () => {
+      const { line } = await several();
+      const said = line([], (id) => id === "bg-1");
+      expect(said).toContain("A patch made of its files: /p/bg-1.patch (bg-1). An older patch, without what changed there since: /p/bg-2.patch (bg-2).");
+      expect(said).not.toContain("To remove");
     });
 
     it("leaves out a folder elsewhere, and has no command when Omega did not make each one", async () => {

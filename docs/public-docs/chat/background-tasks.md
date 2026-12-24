@@ -241,7 +241,7 @@ The receipt, exit line and `/tasks` name what is left of a coder lane's worktree
 | The worktree | What the chat does |
 | --- | --- |
 | Nothing in it is unsaved. | Removes it, ignored files included. |
-| It holds uncommitted files when you cancel or exit. | Saves them first as a patch in `.omega/background-recovery`, then removes it. |
+| It holds uncommitted files when you cancel or exit. | Saves them first as a patch in `.omega/background-recovery`, then removes it. If the time of an exit is too short for that, keeps it and calls an earlier patch older. |
 | Its lane is still at work when you exit. | Keeps it as it is, for `/resume-task`. |
 | It holds unmerged commits, changed submodules, inner repositories, more than 64 MB of changes, or anything Git cannot read or cannot check in the short time of an exit. | Keeps it. |
 

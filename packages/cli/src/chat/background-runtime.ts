@@ -721,12 +721,16 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     }
   };
 
+  let exiting = false;
+  /** The checkouts whose patch was found to have all their files, or was made, at this exit. */
+  const comparedAtExit = new Set<string>();
   /** Whether a patch now holds what the checkout holds. An earlier patch is compared: the checkout can have changed since. */
   const saveRecoveryPatch = async (task: ChatBackgroundTask, readings?: Map<string, Promise<unknown>>): Promise<boolean> => {
     if (task.worktree === undefined) {
       return false;
     }
     const { path: checkout } = task.worktree;
+    const atExit = exiting;
     const recoveryPatch = await exportBackgroundWorktreePatch({
       workspaceRoot: input.workspaceRoot,
       taskId: task.id,
@@ -739,6 +743,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       task.recoveryPatch = recoveryPatch;
       await checkpointBackgroundTasks();
     }
+    if (atExit && recoveryPatch !== undefined) comparedAtExit.add(checkout);
     return recoveryPatch !== undefined;
   };
 
@@ -825,15 +830,16 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   const keptWorkNote = (kept: readonly ChatBackgroundTask[], saved: readonly ChatBackgroundTask[] = []): string => formatKeptWorkAtExit(
     kept.filter((task) => task.worktree !== undefined && existsSync(task.worktree.path)),
     input.sessionRecord.id.startsWith("chat-ephemeral-") ? undefined : input.sessionId,
-    saved
+    saved,
+    (task) => comparedAtExit.has(task.worktree!.path)
   );
   /** The lanes this exit has neither named as kept nor removed yet. */
   let lanesLeft: readonly ChatBackgroundTask[] = [];
-  let exiting = false;
   const isKept = (task: ChatBackgroundTask): boolean => task.worktree !== undefined && keptCheckouts.has(task.worktree.path);
   /** From here on, a process that ends names the lanes it leaves. */
   const watchLanesLeft = (): void => {
     exiting = true;
+    comparedAtExit.clear();
     lanesLeft = [...checkoutsToRelease(), ...backgroundTasks.filter(isKept)];
     process.off("exit", nameLanesLeft);
     if (lanesLeft.length > 0) process.once("exit", nameLanesLeft);
