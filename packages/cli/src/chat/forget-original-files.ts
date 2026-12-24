@@ -26,6 +26,8 @@ export interface ForgottenFiles {
   readonly lines: readonly string[];
   /** Those of `lines` about copies in the shared brain that could not be removed. */
   readonly copyLines: readonly string[];
+  /** Those of `lines` about a copy that an upgrade made and that still holds a memory. */
+  readonly backupLines: readonly string[];
 }
 
 /** What a memory made from a saved file holds: `mmv1:<tenant hash>:<sha256>`. */
@@ -44,14 +46,18 @@ export async function eraseForgottenFiles(
   leaving = false,
 ): Promise<ForgottenFiles> {
   const files = await eraseOriginalFiles(forgotten, memory, place, dryRun, leaving);
-  if (forgotten.length === 0 || place === undefined || dryRun) return { ...files, copyLines: [] };
+  if (forgotten.length === 0 || dryRun) return { ...files, copyLines: [], backupLines: [] };
+  const { backupCopiesLeft } = await import("../memory-backup-copies.js");
+  const backups = backupCopiesLeft(forgotten, place?.env), backupLines = backups.lines.map((line) => `  ${line}`);
+  if (place === undefined) return { ...files, kept: new Set([...files.kept, ...backups.kept]), lines: [...files.lines, ...backupLines], copyLines: [], backupLines };
   const { eraseBrainCopies } = await import("./forget-brain-copies.js");
   const copies = await eraseBrainCopies(forgotten, place);
   return {
     receipts: files.receipts,
-    kept: new Set([...files.kept, ...copies.kept]),
-    lines: [...files.lines, ...copies.lines],
+    kept: new Set([...files.kept, ...copies.kept, ...backups.kept]),
+    lines: [...files.lines, ...copies.lines, ...backupLines],
     copyLines: copies.lines,
+    backupLines,
   };
 }
 
@@ -61,7 +67,7 @@ async function eraseOriginalFiles(
   place: ChatFilesPlace | undefined,
   dryRun: boolean,
   leaving: boolean,
-): Promise<Omit<ForgottenFiles, "copyLines">> {
+): Promise<Omit<ForgottenFiles, "copyLines" | "backupLines">> {
   if (forgotten.length === 0) return { receipts: new Map(), kept: new Set(), lines: [] };
   if (place === undefined) return keptUnread(forgotten, "this chat does not erase original files");
   try {
@@ -82,7 +88,7 @@ async function eraseOriginalFiles(
 function keptUnread(
   forgotten: readonly MemoryRecord[],
   reason: string,
-): Omit<ForgottenFiles, "copyLines"> {
+): Omit<ForgottenFiles, "copyLines" | "backupLines"> {
   const ids = forgotten
     .filter((record) => FILE_REFERENCE.test(JSON.stringify(record)))
     .map(({ id }) => id);

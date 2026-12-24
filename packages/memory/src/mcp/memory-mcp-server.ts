@@ -48,7 +48,7 @@ import {
   saveProceduralPlaybook
 } from "../living/skill-distiller.js";
 import { remoteMemoryMirrorCount } from "../memory-deletion.js";
-import { CRYPTOGRAPHIC_ERASURE, eraseOwnedMemories, REMOTE_NOT_CONFIRMED } from "../memory-owned-erasure.js";
+import { CRYPTOGRAPHIC_ERASURE, eraseOwnedMemories, type MemoryCopyLeft, REMOTE_NOT_CONFIRMED } from "../memory-owned-erasure.js";
 import { createTenantScopedMemoryStore } from "../memory-tenant-scoped-store.js";
 import type { MemoryStore } from "../stores/memory.js";
 import type { JsonObject, MemoryKind, MemoryScope } from "../types.js";
@@ -158,6 +158,8 @@ export interface OmegaMemoryMcpServerOptions {
   readonly maxContentBytes?: number;
   /** Optional external/remote mirror erasure hook (e.g. remote Rust TrajectDB) invoked on `omega_forget`. */
   readonly remoteErasure?: McpRemoteErasureAdapter;
+  /** Says whether a copy outside the store still holds a memory that `omega_forget` erased, so that the answer is not `verified`. */
+  readonly copyLeft?: MemoryCopyLeft;
   readonly now?: () => string;
 }
 
@@ -388,6 +390,7 @@ export class OmegaMemoryMcpServer {
   private readonly maxHttpBodyBytes: number;
   private readonly maxContentBytes: number;
   private readonly remoteErasure: McpRemoteErasureAdapter | undefined;
+  private readonly copyLeft: MemoryCopyLeft | undefined;
   private readonly now: () => string;
 
   constructor(options: OmegaMemoryMcpServerOptions) {
@@ -402,6 +405,7 @@ export class OmegaMemoryMcpServer {
         ? Math.floor(options.maxContentBytes)
         : DEFAULT_MCP_MAX_CONTENT_BYTES;
     this.remoteErasure = options.remoteErasure;
+    this.copyLeft = options.copyLeft;
     if (options.defaultTenant !== undefined) {
       const resolvedDefault = resolveLivingTenant({ ...options.defaultTenant, strict: this.strictTenancy });
       this.defaultTenant = options.defaultTenant;
@@ -865,7 +869,7 @@ export class OmegaMemoryMcpServer {
           resolved.identity.ownerId ??
           resolved.identity.agentId;
         // Only the caller's own record is erased; an unknown id and another tenant's read the same.
-        const [erasure] = await eraseOwnedMemories(this.store, resolved.identity, [recordId], { remote: this.remoteErasure !== undefined });
+        const [erasure] = await eraseOwnedMemories(this.store, resolved.identity, [recordId], { remote: this.remoteErasure !== undefined, ...(this.copyLeft !== undefined ? { copyLeft: this.copyLeft } : {}) });
         if (erasure === undefined) {
           return toolSuccess({
             recordId,

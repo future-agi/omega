@@ -281,6 +281,7 @@ To find the sections that apply to you, search your code and scripts for these s
 | `.prototype.` assigned or passed to `Object.defineProperty` in a tool, plugin, project module or polyfill that an Omega process loads | [Omega processes freeze the built-in prototypes](#omega-processes-freeze-the-built-in-prototypes) |
 | A `fetch` wrapper that rebuilds `init`, `timeoutMs` on a model provider, a recorded model stream of your own, or an `isAdditionalReplaySafe` or `isTransient` rule that matches an error's message | [Model calls wait for the whole answer](#model-calls-wait-for-the-whole-answer) |
 | `omega memory delete` with `--erase` or `--verify` in a script that reads the exit code | [omega memory delete --erase exits by its receipt](#omega-memory-delete---erase-exits-by-its-receipt) |
+| `omega memory delete --erase`, `omega memory erase` or their receipts in a script, in an Omega home that has a `backups` folder | [An erase looks at the copies of an upgrade](#an-erase-looks-at-the-copies-of-an-upgrade) |
 | A program that reads `cryptographicErasure`, `erased` or `erasedCount` from `omega_forget` or the Supermemory and Cognee classes | [A forget says what was confirmed](#a-forget-says-what-was-confirmed) |
 | `--provider`, `--backend`, `omega login <vendor>` or `omega models --provider` in a script that reads the exit code | [Unknown provider and backend names exit 2](#unknown-provider-and-backend-names-exit-2) |
 | `authMode: "oauth"` on an `AnthropicMessagesProvider`, `ANTHROPIC_OAUTH_IMPERSONATION_SYSTEM_BLOCK`, `ANTHROPIC_OAUTH_BETA_HEADER`, `clientVersion`, or `omega login claude` and `omega login --reuse` in scripts | [Claude subscriptions: native OAuth or Claude Code](#claude-subscriptions-native-oauth-or-claude-code) |
@@ -953,6 +954,18 @@ The default `fetch`, the dispatcher and the proxy-variable warning: `packages/co
 | `verified=false` and nothing was erased (`deleted: false`): a record a tenant view kept or refused, or a hard-linked store file | Exit 0 | Exit 1 | Treat 1 as nothing erased: read the receipt line, then run the delete as the tenant that owns the record, or with `--all-tenants` |
 
 A plain `omega memory delete <id>` and `--all-tenants` exit 0, an unknown id included, and `--json` prints the same receipt object in every case. A script that read exit 0 as success after `--erase` reads 3 or 1 in the two cases above.
+
+### An erase looks at the copies of an upgrade
+
+*Changelog: Unreleased.* Before `omega` encrypts a memory file from an older release, it copies the file to `backups/upgrade-*` in the Omega home (`~/.omega`). An erase does not change that copy. It now reads the copy, and is not verified while the copy holds the text or cannot be read.
+
+| What you run | Before | After | What to do |
+| --- | --- | --- | --- |
+| `omega memory delete <id> --erase` (or `--verify`), `omega memory erase` | `verified=true`, exit 0 | `verified=false`, exit 3. The error output names the file, and `--json` and the receipt list it in `backupCopies` | Remove the file and run the command again |
+| `omega memory delete <id>` | Exit 0 | Exit 0. The error output names the file | Remove the file if the text must go |
+| `omega_forget` of `omega memory mcp` | `erased: true` | `verified: false` with a `reason`. The error output of the server names the file | Remove the file and call it again |
+
+The file holds every memory of that time, so keep what you still need before you remove it. Omega never deletes it by itself.
 
 ### A forget says what was confirmed
 

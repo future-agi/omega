@@ -69,6 +69,17 @@ export interface OwnedMemoryErasure {
 }
 
 /**
+ * Says whether a copy outside the store, such as a backup, still holds a memory that is erased: the reason to give, with no text
+ * of the memory, or `undefined` when none does. `content` is absent when the text is not known any more. The answer goes to the
+ * caller, so it must not tell what other people's memories in the copy hold: look only at those of `owner`.
+ */
+export type MemoryCopyLeft = (erased: {
+  readonly id: string;
+  readonly content?: string;
+  readonly owner: MemoryScopeIdentity;
+}) => string | undefined | Promise<string | undefined>;
+
+/**
  * The value every answer gives as `cryptographicErasure`. The word means that data became unreadable because its key was
  * destroyed. An erase removes the text and destroys no key, so it is `false`; `erased` and `verified` tell the result.
  */
@@ -94,13 +105,14 @@ const FOUND_ELSEWHERE: readonly (string | undefined)[] = [
  * stored, or that is another tenant's or a shared one, has no entry in the answer: both look the same to the caller. A record
  * deleted earlier whose text the change history still holds counts as the owner's memory and is erased from the history. An id
  * the owner erased earlier has an entry when a remote copy can be asked again: a mirror is registered, or `remote` is set.
- * Throws only when the store failed before anything was erased.
+ * Throws only when the store failed before anything was erased. `copyLeft` is asked about every memory that is gone: with a copy
+ * left outside the store, the erase is not `verified`.
  */
 export async function eraseOwnedMemories(
   store: MemoryStore,
   identity: MemoryScopeIdentity,
   select: readonly string[] | ((record: MemoryRecord) => boolean),
-  options: { readonly remote?: boolean } = {},
+  options: { readonly remote?: boolean; readonly copyLeft?: MemoryCopyLeft } = {},
 ): Promise<OwnedMemoryErasure[]> {
   const tenancy = tenantViewTenancy(store, undefined);
   const view = createTenantScopedMemoryStore(store, identity);
@@ -151,12 +163,28 @@ export async function eraseOwnedMemories(
   const done = shared
     ? await eraseThroughView(store, view, texts, new Set(past))
     : await eraseInStore(store, view, ids);
-  return await besideCopies(
+  const erased = await besideCopies(
     store,
     done,
     texts,
     shared ? (await view.list()).filter(owned) : undefined,
   );
+  if (options.copyLeft === undefined) return erased;
+  const out: OwnedMemoryErasure[] = [];
+  for (const entry of erased) {
+    const text = texts.get(entry.recordId);
+    const left = entry.recordDeleted
+      ? await options.copyLeft({
+          id: entry.recordId,
+          ...(text ? { content: text } : {}),
+          owner: identity,
+        })
+      : undefined;
+    out.push(
+      left === undefined ? entry : { ...entry, verified: false, reason: entry.reason ?? left },
+    );
+  }
+  return out;
 }
 
 /** The entries of `erasures` whose erase was not confirmed, as an answer gives them. */
