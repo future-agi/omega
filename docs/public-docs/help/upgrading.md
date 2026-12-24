@@ -281,6 +281,7 @@ To find the sections that apply to you, search your code and scripts for these s
 | `.prototype.` assigned or passed to `Object.defineProperty` in a tool, plugin, project module or polyfill that an Omega process loads | [Omega processes freeze the built-in prototypes](#omega-processes-freeze-the-built-in-prototypes) |
 | A `fetch` wrapper that rebuilds `init`, `timeoutMs` on a model provider, a recorded model stream of your own, or an `isAdditionalReplaySafe` or `isTransient` rule that matches an error's message | [Model calls wait for the whole answer](#model-calls-wait-for-the-whole-answer) |
 | `omega memory delete` with `--erase` or `--verify` in a script that reads the exit code | [omega memory delete --erase exits by its receipt](#omega-memory-delete---erase-exits-by-its-receipt) |
+| A program that reads `cryptographicErasure`, `erased` or `erasedCount` from `omega_forget` or the Supermemory and Cognee classes | [A forget says what was confirmed](#a-forget-says-what-was-confirmed) |
 | `--provider`, `--backend`, `omega login <vendor>` or `omega models --provider` in a script that reads the exit code | [Unknown provider and backend names exit 2](#unknown-provider-and-backend-names-exit-2) |
 | `authMode: "oauth"` on an `AnthropicMessagesProvider`, `ANTHROPIC_OAUTH_IMPERSONATION_SYSTEM_BLOCK`, `ANTHROPIC_OAUTH_BETA_HEADER`, `clientVersion`, or `omega login claude` and `omega login --reuse` in scripts | [Claude subscriptions: native OAuth or Claude Code](#claude-subscriptions-native-oauth-or-claude-code) |
 | `signaturePolicy`, `trustedKeys`, `keyStore`, `trustProviders` or `allowSignatureJku` on an `A2AHttpClient`, one of its calls, `verifyA2AAgentCardSignatures` or `verifyA2AAgentCardSignaturesWithTrustProviders`, without `mode` | [A2A signature keys enforce by default](#a2a-signature-keys-enforce-by-default) |
@@ -952,6 +953,18 @@ The default `fetch`, the dispatcher and the proxy-variable warning: `packages/co
 | `verified=false` and nothing was erased (`deleted: false`): a record a tenant view kept or refused, or a hard-linked store file | Exit 0 | Exit 1 | Treat 1 as nothing erased: read the receipt line, then run the delete as the tenant that owns the record, or with `--all-tenants` |
 
 A plain `omega memory delete <id>` and `--all-tenants` exit 0, an unknown id included, and `--json` prints the same receipt object in every case. A script that read exit 0 as success after `--erase` reads 3 or 1 in the two cases above.
+
+### A forget says what was confirmed
+
+*Changelog: Unreleased.* The MCP tool `omega_forget`, `SupermemoryCompat.forget` and `forgetAll`, `CogneeCompat.prune` and `ActionEpisodeLedger.eraseEpisode` remove the text of a memory from the store's change history as well.
+
+| The answer | Before | After | What to do |
+| --- | --- | --- | --- |
+| `cryptographicErasure` | Always `true` | Always `false`: an erase removes the text and destroys no key | Test `erased` and `verified`. For `prune`, test `verified` and `unfinished` |
+| `erased` | `true` when the record was deleted | `true` when the record and its text in the change history are confirmed gone | When it is `false`, read `recordDeleted` and `reason`. Call it again when the store or a remote copy was busy or failed; when another memory holds the text, forget that one too |
+| `erasedCount` | Deleted records | Confirmed erases; the others are in `unfinished` | Read `unfinished` |
+
+Memories forgotten with an earlier version can keep their text in the history. Call `omega_forget` or `forget` once more with the same id to remove it. [What a forget answers](../memory/erasure-and-retention-mechanics.md#what-a-forget-answers) has every field.
 
 ### Unknown provider and backend names exit 2
 

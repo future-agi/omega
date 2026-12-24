@@ -176,6 +176,23 @@ The index, its `secure-delete` flag and the open rebuild: `packages/core/src/sql
 
 </details>
 
+### What a forget answers
+
+The MCP tool `omega_forget`, `SupermemoryCompat.forget` and `forgetAll`, `CogneeCompat.prune`, `ActionEpisodeLedger.eraseEpisode` and `DELETE /v1/memories` erase through one function, `eraseOwnedMemories(store, identity, select)`. It erases only records the identity owns, calls `verifiablyDeleteMemories`, and answers per memory:
+
+| Field | Meaning |
+| --- | --- |
+| `erased` | The record is gone, and so is its text in the change history. A store that offers no change history confirms the record alone: `verified` is then `false` and `reason` says so |
+| `verified` | `erased`, and no remote copy and no other stored memory of the same owner is known to hold the text. For a TrajectDB copy it rests on that server's own answer |
+| `recordDeleted` | Given when `erased` is `false`: whether the record itself is gone |
+| `reason` | What is not confirmed, with no text of the memory |
+| `unfinished` | `forgetAll`, `prune` and `DELETE /v1/memories`: the memories whose erase is not confirmed, one by one |
+| `cryptographicErasure` | Always `false`. The word means that data became unreadable because its key was destroyed. An erase removes the text and destroys no key |
+
+An unknown id and another tenant's id get the same answer. Forgetting an id again finishes an erase that a failing store or a remote copy did not confirm, and removes the text a `delete` with `redactContent: true` left in the history. It changes nothing while another memory, or the history of one, holds the same text: forget that memory too, or erase all of them with `forgetAll`. `eraseEpisode` answers only `true` (confirmed) or `false`.
+
+Two cases stay `erased: false`. In a store organizations share, a link that names the record is kept, because a tenant view does not remove links. A memory that a plain `delete` or a dream removed earlier keeps its text in the history when the record named an organization, because the store then holds no proof of whose it was. In a store with `tenancy: "single-org"` that proof does not tell organizations apart, so give each organization its own store, or use `"multi-tenant"`.
+
 ### Open known limits of the erase guard
 
 These limits are open: the erase guard and the verify do not close them, and the receipt does not name them. [Open known limits of the erase guard](erasure-known-limits.md) lists each one, the stores it applies to, and what to do when a receipt reads `verified: false`.

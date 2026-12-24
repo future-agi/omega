@@ -327,7 +327,7 @@ export function createTenantScopedMemoryStore(store: MemoryStore, identity: Memo
  * supersedes links by itself, so it may not be looser than its store: `"single-org"` over a `"multi-tenant"` store throws
  * a `TypeError`, as does a value that is not a tenancy. A `"multi-tenant"` view over a `"single-org"` store is stricter, and allowed.
  */
-function tenantViewTenancy(store: MemoryStore, options: MemoryTenancyOptions | undefined): MemoryTenancy {
+export function tenantViewTenancy(store: MemoryStore, options: MemoryTenancyOptions | undefined): MemoryTenancy {
   const given: unknown = options !== null && typeof options === "object" ? ownField(options, "tenancy") : undefined; // own (P-POLL B2)
   const kept: unknown = (store as { readonly tenancy?: unknown }).tenancy;
   const storeTenancy = kept === undefined ? undefined : resolveMemoryTenancy(kept);

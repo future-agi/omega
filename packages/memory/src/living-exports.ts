@@ -20,3 +20,4 @@ export * from "./compat/cognee.js";
 export * from "./compat/gbrain.js";
 export * from "./router/memory-router-proxy.js";
 export * from "./mcp/memory-mcp-server.js";
+export { eraseOwnedMemories, unfinishedErasures, type MemoryErasureUnfinished, type OwnedMemoryErasure } from "./memory-owned-erasure.js";

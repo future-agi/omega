@@ -1141,3 +1141,8 @@ async function ownerRule(store: MemoryStore, recordId: string, receipt: MemoryDe
   };
 }
 import { memoryStoreOwnerMarker } from "./stores/memory-audit-digests.js";
+
+/** How many remote mirrors an erase in `store` also asks. @internal */
+export function remoteMemoryMirrorCount(store: MemoryStore): number {
+  return collectRemoteMirrors(store).length;
+}
