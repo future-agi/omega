@@ -97,7 +97,8 @@ const STARTS_NOTHING: ReadonlySet<string> = new Set([
 ]);
 /**
  * The commands that apply no filter or driver, but may need an object or run a hook. None writes the index: git then
- * reads a file changed in the second of the last write once more, through its filter.
+ * reads a file changed in the second of the last write once more, through its filter. `ls-files --modified` does so too,
+ * and is not asked for through here.
  */
 const NO_FILTERS: ReadonlySet<string> = new Set([
   "branch",

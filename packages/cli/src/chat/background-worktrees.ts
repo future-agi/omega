@@ -108,12 +108,19 @@ export async function exportBackgroundWorktreePatch(input: {
     await copyFile(index, mine.GIT_INDEX_FILE);
     const writtenAt = Math.floor((await stat(index)).mtimeMs / 1000);
     await utimes(mine.GIT_INDEX_FILE, writtenAt, writtenAt); // by this time git knows which files it has to read again
-    await git(["add", "--all"], mine);
+    const clean = { ...store, GIT_INDEX_FILE: path.join(scratch, "clean") };
+    // At the same time where it can be, here and below: a chat that ends has a second for all of this, and git starts slowly on Windows.
+    await Promise.all([git(["add", "--all"], mine), git(["read-tree", base], clean)]);
     const held = (await git(["write-tree"], mine)).trim();
     if (held === base) {
       return previous ?? { path: path.join(path.resolve(input.workspaceRoot), ".omega", "background-recovery"), createdAt: new Date().toISOString(), files: 0, bytes: 0 };
     }
-    const entries = (await git(["diff-tree", "-r", "-z", "--raw", base, held], store)).split("\0"); // `:<mode> <new mode> <id> <new id> <status>`, then the path
+    const draft = path.join(scratch, "patch");
+    const [raw, ignored] = await Promise.all([git(["diff-tree", "-r", "-z", "--raw", base, held], store), ignoredInWorktree(checkout, readings),
+      // Git writes the file itself: read as text here, a Latin-1 file would lose its bytes.
+      git(["diff-tree", "-p", "--binary", "--full-index", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "-U3",
+        "--src-prefix=a/", "--dst-prefix=b/", "--submodule=short", "--ignore-submodules=none", `--output=${draft}`, base, held], store)]);
+    const entries = raw.split("\0"); // `:<mode> <new mode> <id> <new id> <status>`, then the path
     const changed = entries.filter((_, at) => at % 2 === 1);
     if (process.platform === "win32") {
       // There git gives a link back as a text file, and takes a junction for a folder with files of its own.
@@ -125,14 +132,6 @@ export async function exportBackgroundWorktreePatch(input: {
         if (mode !== "000000" && await realpath(path.join(real, folder)) !== path.join(real, folder)) return undefined;
       }
     }
-    const draft = path.join(scratch, "patch");
-    const [attributes, ignored] = await Promise.all([git(["check-attr", "-z", "filter", "--", ...changed]), ignoredInWorktree(checkout, readings),
-      // Git writes the file itself: read as text here, a Latin-1 file would lose its bytes.
-      git(["diff-tree", "-p", "--binary", "--full-index", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "-U3",
-        "--src-prefix=a/", "--dst-prefix=b/", "--submodule=short", "--ignore-submodules=none", `--output=${draft}`, base, held], store)]);
-    // A filter (Git LFS, nbstripout) stores something else than the file has.
-    const filters = attributes.split("\0").filter((_, at) => at % 3 === 2);
-    if (filters.some((filter) => filter !== "unspecified" && filter !== "unset")) return undefined;
     if ((await stat(draft)).size > GIT_DIFF_MAX_BUFFER_BYTES) return undefined;
     const patch = await readFile(draft);
     if (/^[-+]Subproject commit /mu.test(patch.toString("latin1"))) return undefined; // not what is inside it
@@ -140,26 +139,34 @@ export async function exportBackgroundWorktreePatch(input: {
     const content = Buffer.concat([Buffer.from(ignored === "" ? "" : `Ignored by git, so not in this patch: ${ignored}\n\n`), patch]);
     await writeFile(draft, content);
 
-    const clean = { ...store, GIT_INDEX_FILE: path.join(scratch, "clean") };
-    const applied = async (file: string): Promise<string> => {
-      await git(["read-tree", base], clean);
-      await git(["apply", "--cached", "--whitespace=nowarn", "--no-ignore-whitespace", file], clean);
-      return (await git(["write-tree"], clean)).trim();
+    const applied = async (file: string, own: string): Promise<string> => {
+      const copy = { ...store, GIT_INDEX_FILE: own };
+      await copyFile(clean.GIT_INDEX_FILE, own);
+      await git(["apply", "--cached", "--whitespace=nowarn", "--no-ignore-whitespace", file], copy);
+      return (await git(["write-tree"], copy)).trim();
     };
-    if (await applied(draft) !== held) return undefined;
-
     // The patch holds the lane's file contents: a repository that commits either folder as a link elsewhere gets
     // no patch, and the caller keeps the checkout.
     const recoveryDir = containedWorkspaceDir(input.workspaceRoot, [".omega", "background-recovery"]);
     if (recoveryDir === undefined) {
       return undefined;
     }
-    if (previous !== undefined && path.dirname(previous.path) === recoveryDir && existsSync(previous.path)) {
-      if ((await readFile(previous.path)).equals(content)) return previous;
-      const before = await applied(previous.path);
+    const older = previous !== undefined && path.dirname(previous.path) === recoveryDir && existsSync(previous.path) ? previous : undefined;
+    const same = older !== undefined && (await readFile(older.path)).equals(content);
+    const [attributes, now, before] = await Promise.all([
+      git(["check-attr", "-z", "filter", "--", ...changed]),
+      applied(draft, path.join(scratch, "now")),
+      older === undefined || same ? undefined : applied(older.path, path.join(scratch, "before"))
+    ]);
+    // A filter (Git LFS, nbstripout) stores something else than the file has.
+    const filters = attributes.split("\0").filter((_, at) => at % 3 === 2);
+    if (filters.some((filter) => filter !== "unspecified" && filter !== "unset")) return undefined;
+    if (now !== held) return undefined;
+    if (same) return older;
+    if (before !== undefined) {
       const since = (await git(["diff-tree", "-r", "-z", "--name-status", before, held], store)).split("\0").filter((_, at) => at % 2 === 0).join("");
       // Files are gone since that patch, such as to a cleaner of old temporary files: it stays the one to take.
-      if (/^D*$/u.test(since)) return previous;
+      if (/^D*$/u.test(since)) return older;
       if (since.includes("D")) return undefined; // neither patch holds everything
     }
     // The name follows from the content: two that save the same at the same time write one patch.
@@ -189,7 +196,8 @@ export async function exportBackgroundWorktreePatch(input: {
   } finally {
     unfinishedPatches.delete(end);
     if (unfinishedPatches.size === 0) process.off("exit", endUnfinishedPatches);
-    if (scratch !== undefined) await rm(scratch, { recursive: true, force: true }).catch(() => undefined);
+    ended.abort(); // a call that still runs would write into the folder
+    if (scratch !== undefined) await rm(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 }).catch(() => undefined);
   }
 }
 
@@ -438,13 +446,12 @@ export async function reasonToKeepWorktree(input: {
   // A rebase or merge that stopped can hold the uncommitted files itself (--autostash) while the status is clean.
   if (["rebase-merge", "rebase-apply", "MERGE_AUTOSTASH"].some((name) => existsSync(path.join(gitDir, name)))) return "a rebase or merge in it has not ended";
   const own = branch ?? current;
-  const unsaved = await read([
+  const [unsaved, files] = await Promise.all([read([
     "rev-list", "--ignore-missing", "--max-count=1", ...(visited === "" ? ["HEAD"] : visited.split("\n")), "--not",
     ...(baseRef === undefined || baseRef.startsWith("-") ? [] : [baseRef]),
     ...(own?.startsWith("omega/chat/") === true && input.branchStays !== true ? [`--exclude=${own}`] : []), "--branches", "--tags", "--remotes"
-  ]);
+  ]), read(["ls-files", "-v", "-z"])]);
   if (unsaved !== "") return unsaved === undefined ? "git cannot say what it holds" : "it holds commits that are in no other branch";
-  const files = await read(["ls-files", "-v", "-z"]);
   if (files === undefined) return "git cannot say what it holds";
   // Files git was told not to look at (assume-unchanged, skip-worktree) never show in a status.
   return files.split("\0").some((file) => /^[a-zS] /u.test(file) && existsSync(path.join(checkout, file.slice(2))))

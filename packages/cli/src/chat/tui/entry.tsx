@@ -391,8 +391,8 @@ export interface TuiLifecycleCleanupOptions {
   readonly process?: TuiLifecycleProcess;
   /** Test seam; production exits after terminal cleanup has completed. */
   readonly terminate?: (code: number) => void;
-  /** Signal handlers wait only this long for background teardown before process termination. */
-  readonly shutdownTimeoutMs?: number;
+  /** Signal handlers wait only this long for background teardown before process termination. Asked once teardown has started. */
+  readonly shutdownTimeoutMs?: number | (() => number | undefined); /** Called at the end of that wait. */ readonly beforeTerminate?: () => void;
 }
 
 export interface TuiLifecycleCleanup {
@@ -461,13 +461,13 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
   };
   const terminate = (code: number): void => {
     if (terminating) return;
-    terminating = true; leaveExitToShutdown(); if (options.output.writableLength) { void awaitBounded(lastFrameWritten(options.output), options.shutdownTimeoutMs ?? TUI_SHUTDOWN_TIMEOUT_MS).then(() => { leave(code); }); return; } leave(code);
+    terminating = true; leaveExitToShutdown(); if (options.output.writableLength) { void awaitBounded(lastFrameWritten(options.output), typeof options.shutdownTimeoutMs === "number" ? options.shutdownTimeoutMs : TUI_SHUTDOWN_TIMEOUT_MS).then(() => { leave(code); }); return; } leave(code);
   }; const leave = (code: number): void => { cleanup();
-    const requestedTimeout = options.shutdownTimeoutMs ?? (pendingChatRelaunch()?.restart !== undefined ? RESTART_SHUTDOWN_TIMEOUT_MS : TUI_SHUTDOWN_TIMEOUT_MS);
+    const requestedTimeout = (typeof options.shutdownTimeoutMs === "function" ? options.shutdownTimeoutMs() : options.shutdownTimeoutMs) ?? (pendingChatRelaunch()?.restart !== undefined ? RESTART_SHUTDOWN_TIMEOUT_MS : TUI_SHUTDOWN_TIMEOUT_MS);
     const timeoutMs = Number.isFinite(requestedTimeout) ? Math.max(0, requestedTimeout) : TUI_SHUTDOWN_TIMEOUT_MS;
     const boundMs = pendingChatRelaunch() === undefined ? timeoutMs : Math.max(timeoutMs, RELAUNCH_SHUTDOWN_TIMEOUT_MS);
     void awaitBounded(shutdown(), boundMs).then(() => waitForSaves(code, RESTART_SHUTDOWN_TIMEOUT_MS - boundMs)).then(() => {
-      dispose(); lastWords(); if (options.output.writableLength && !options.alternateScreen) writeTerminalRestore(options.output, "\r\n\x1b[J"); // the rest is dropped, so the shell's prompt would stand behind half a line
+      dispose(); try { options.beforeTerminate?.(); } catch { /* the process ends all the same */ } lastWords(); if (options.output.writableLength && !options.alternateScreen) writeTerminalRestore(options.output, "\r\n\x1b[J"); // the rest is dropped, so the shell's prompt would stand behind half a line
       (options.terminate ?? ((exitCode: number) => process.exit(exitCode === 0 ? relaunchChatAfterTuiExit() ?? exitCode : exitCode)))(code); // /cd restarts the chat in its new folder
     });
   };
@@ -882,7 +882,7 @@ export async function prepareChatTuiLaunch(
   // It holds what is printed above the exit lines: nothing where the crash card stays in the terminal.
   let crashText: string | undefined;
   const terminalLifecycle = installTuiLifecycleCleanup({
-    controller: { stop: originalStop, ...(controller.shutdown !== undefined ? { shutdown: controller.shutdown.bind(controller) } : {}) },
+    controller: { stop: originalStop, ...(controller.shutdown !== undefined ? { shutdown: controller.shutdown.bind(controller) } : {}) }, shutdownTimeoutMs: () => controller.exitLimitMs?.(), beforeTerminate: () => controller.nameLanesLeft?.(),
     freezeRenderer: () => {
       try {
         if (pendingChatRelaunch()?.restart === undefined) exitLines.hold(); // a restart comes right back

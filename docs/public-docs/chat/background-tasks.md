@@ -242,7 +242,7 @@ The receipt, exit line and `/tasks` name what is left of a coder lane's worktree
 | --- | --- |
 | Nothing in it is unsaved. | Removes it, ignored files included. |
 | It holds uncommitted files when you cancel or exit. | Saves them first as a patch in `.omega/background-recovery`, then removes it. |
-| It holds unmerged commits, changed submodules, inner repositories, more than 64 MB of changes or anything Git cannot read. | Keeps it. |
+| It holds unmerged commits, changed submodules, inner repositories, more than 64 MB of changes, or anything Git cannot read or cannot check in the short time of an exit. | Keeps it. |
 
 | Command | What you see and what to do |
 | --- | --- |

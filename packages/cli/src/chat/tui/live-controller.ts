@@ -16726,6 +16726,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       handlers?.onExit();
     },
 
+    exitLimitMs: () => backgroundRuntime?.exitLimitMs(),
+    nameLanesLeft: () => backgroundRuntime?.nameLanesLeft(),
     shutdown() {
       queuePersistence.saveNow();
       controller.stop();

@@ -850,6 +850,10 @@ export interface ChatTuiController {
    * Older/demo/managed controllers may omit it when they have no local async resources to drain.
    */
   shutdown?(): Promise<TuiShutdownResult>;
+  /** How long an exit waits for a started `shutdown()`; undefined for the usual limit. */
+  exitLimitMs?(): number | undefined;
+  /** At the end of that wait: names on stderr the lanes that `shutdown()` has not dealt with. */
+  nameLanesLeft?(): void;
   stop(): void;
   /** The session's title (`/title`, `/rename`, a resumed session's saved title); the terminal title shows it. */
   sessionTitle?(): string | undefined;

@@ -453,7 +453,8 @@ describe("managed TUI transport selection", () => {
 describe("TUI terminal lifecycle cleanup", () => {
   function lifecycleFixture(options: {
     readonly shutdown?: () => Promise<void>;
-    readonly shutdownTimeoutMs?: number;
+    readonly shutdownTimeoutMs?: number | (() => number | undefined);
+    readonly beforeTerminate?: () => void;
     readonly output?: { readonly fd?: number; readonly writableLength?: number; write(value: string, written?: () => void): unknown };
     readonly freezeRenderer?: () => void;
     readonly alternateScreen?: boolean;
@@ -494,6 +495,7 @@ describe("TUI terminal lifecycle cleanup", () => {
       ...(options.runningSaves !== undefined ? { runningSaves: options.runningSaves, onSaveWait: () => { writes.push("saving"); } } : {}),
       ...(options.freezeRenderer !== undefined ? { freezeRenderer: options.freezeRenderer } : {}),
       ...(options.shutdownTimeoutMs !== undefined ? { shutdownTimeoutMs: options.shutdownTimeoutMs } : {}),
+      ...(options.beforeTerminate !== undefined ? { beforeTerminate: options.beforeTerminate } : {}),
       ...(options.restoreInputModes !== undefined ? { restoreInputModes: options.restoreInputModes } : {}),
       ...(options.restoreKeyboardEnhance !== undefined ? { restoreKeyboardEnhance: options.restoreKeyboardEnhance } : {})
     });
@@ -851,6 +853,19 @@ describe("TUI terminal lifecycle cleanup", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("asks for the limit once teardown has started, and calls beforeTerminate at its end", async () => {
+    const order: string[] = [];
+    const fixture = lifecycleFixture({
+      shutdown: () => { order.push("shutdown"); return new Promise<void>(() => {}); },
+      shutdownTimeoutMs: () => { order.push("limit"); return 0; },
+      beforeTerminate: () => { order.push(`end ${fixture.exits.length}`); }
+    });
+
+    fixture.cleanup.exitProcess(0);
+    await vi.waitFor(() => expect(fixture.exits).toEqual([0]));
+    expect(order).toEqual(["shutdown", "limit", "end 0"]);
   });
 
   it("/exit reuses the bounded teardown then terminates 0 (busy-turn sockets must not pin the process)", async () => {

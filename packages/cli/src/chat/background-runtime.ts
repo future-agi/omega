@@ -1,6 +1,6 @@
 import { firstApprovalRequirement } from "./unattended-trust-gate.js";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { existsSync } from "node:fs";
+import { existsSync, writeSync } from "node:fs";
 import { hasControlPromptTransport, withConfirmSignal } from "./terminal-io.js";
 import { LaneSandbox } from "./read-root-sandbox.js";
 import {
@@ -254,6 +254,10 @@ export interface ChatBackgroundRuntime {
    * worktrees, and checkpoints the resulting terminal state. Safe to await more than once.
    */
   readonly shutdown: () => Promise<void>;
+  /** How long the full-screen chat waits for a started {@link shutdown}; undefined for its usual limit. */
+  readonly exitLimitMs: () => number | undefined;
+  /** For an exit that ends before {@link shutdown}: names the lanes it has not dealt with, once. */
+  readonly nameLanesLeft: () => void;
   /** Says on stderr which lanes leave work behind at exit, where it is and how to get back to it. */
   readonly reportKeptWork: () => Promise<void>;
   /**
@@ -565,7 +569,9 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   // What the line at exit has said to stay, by path.
   const leftBehind = new Set<string>();
   let sweeping = false;
+  let sweepAgain = false;
   const sweepOrphanedWorktrees = async (): Promise<void> => {
+    sweepAgain = sweeping; // a lane that ends during a sweep can be one it has passed already
     if (sweeping) return;
     sweeping = true;
     try {
@@ -678,6 +684,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     } finally {
       sweeping = false;
     }
+    if (sweepAgain && acceptingBackgroundLaunches) await sweepOrphanedWorktrees();
   };
 
   const emitTaskSettled = (task: ChatBackgroundTask, status: ChatBackgroundTaskSettlementStatus): void => {
@@ -808,19 +815,55 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   const checkoutsToRelease = (): ChatBackgroundTask[] =>
     backgroundTasks.filter((task) => task.worktree !== undefined && goesWithChat(task) && !keptCheckouts.has(task.worktree.path));
 
+  // Git starts slowly on Windows, so an exit with a finished lane has more time there.
+  let slowExit = false;
+  const looksAtFinishedLaneOnWindows = (): boolean => process.platform === "win32" && checkoutsToRelease().some((task) => task.status !== "running");
+  const exitLimitMs = (): number | undefined => slowExit ? 3_000 : undefined;
+
+  const keptWorkNote = (kept: readonly ChatBackgroundTask[], saved: readonly ChatBackgroundTask[] = []): string => formatKeptWorkAtExit(
+    kept.filter((task) => task.worktree !== undefined && existsSync(task.worktree.path)),
+    input.sessionRecord.id.startsWith("chat-ephemeral-") ? undefined : input.sessionId,
+    saved
+  );
+  /** The lanes this exit has neither named as kept nor removed yet. */
+  let lanesLeft: readonly ChatBackgroundTask[] = [];
+  let exiting = false;
+  const isKept = (task: ChatBackgroundTask): boolean => task.worktree !== undefined && keptCheckouts.has(task.worktree.path);
+  /** From here on, a process that ends names the lanes it leaves. */
+  const watchLanesLeft = (): void => {
+    exiting = true;
+    lanesLeft = [...checkoutsToRelease(), ...backgroundTasks.filter(isKept)];
+    process.off("exit", nameLanesLeft);
+    if (lanesLeft.length > 0) process.once("exit", nameLanesLeft);
+  };
+  const nameLanesLeft = (): void => {
+    process.off("exit", nameLanesLeft);
+    process.off("SIGINT", leaveNow);
+    const note = keptWorkNote(lanesLeft);
+    lanesLeft = [];
+    exiting = false;
+    if (note.length === 0) return;
+    // The process may end right after this.
+    try { writeSync(2, note); } catch { process.stderr.write(note); }
+  };
+  /** A second Ctrl-C ends the exit at once. */
+  const leaveNow = (): void => { process.exit(130); };
+
   /** One line on stderr at exit: which lanes leave work behind, where it is and how to get back to it. */
   const reportKeptWork = async (options: { readonly releasing?: boolean } = {}): Promise<void> => {
+    if (options.releasing !== true) slowExit = looksAtFinishedLaneOnWindows();
     const looked = checkoutsToRelease();
-    // The full-screen chat ends the process 1.5 s after an exit: a lane git has not answered for by then stays, and is named.
-    await Promise.all(looked.map((task) => options.releasing === true && !staysToResume(task) ? mayReleaseLane(task, { withinMs: 1_000 }) : mayRemoveCheckout(task.worktree!, { withinMs: 1_000 })));
-    const stay = backgroundTasks.filter((task) => task.worktree !== undefined && keptCheckouts.has(task.worktree.path) && existsSync(task.worktree.path));
+    watchLanesLeft();
+    // The full-screen chat ends the process some time after an exit: a lane git has not answered for by then stays, and is named.
+    const withinMs = slowExit ? 2_000 : 1_000;
+    await Promise.all(looked.map((task) => options.releasing === true && !staysToResume(task) ? mayReleaseLane(task, { withinMs }) : mayRemoveCheckout(task.worktree!, { withinMs })));
+    const stay = backgroundTasks.filter((task) => isKept(task) && existsSync(task.worktree!.path));
     for (const task of stay) leftBehind.add(task.worktree!.path);
-    const note = formatKeptWorkAtExit(
-      stay,
-      input.sessionRecord.id.startsWith("chat-ephemeral-") ? undefined : input.sessionId,
-      options.releasing === true ? looked.filter((task) => task.worktree !== undefined && !staysToResume(task) && !keptCheckouts.has(task.worktree.path)) : []
-    );
+    const saved = options.releasing === true ? looked.filter((task) => task.worktree !== undefined && !staysToResume(task) && !isKept(task)) : [];
+    const note = keptWorkNote(stay, saved);
+    lanesLeft = saved;
     if (note.length > 0) process.stderr.write(note);
+    if (options.releasing !== true) nameLanesLeft();
   };
 
   const checkpointShutdownState = async (): Promise<void> => {
@@ -840,6 +883,9 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     acceptingBackgroundLaunches = false;
     launchGeneration += 1;
 
+    slowExit = looksAtFinishedLaneOnWindows();
+    watchLanesLeft();
+    if (lanesLeft.length > 0) process.once("SIGINT", leaveNow);
     const settling: Promise<void>[] = [];
     for (const task of backgroundTasks) {
       if (task.status === "running") {
@@ -896,6 +942,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         await releaseRegisteredWorktree(task);
       }
       await checkpointShutdownState();
+      nameLanesLeft();
     });
     return shutdownPromise;
   };
@@ -2234,6 +2281,8 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     waitForBackgroundTask,
     followBackgroundTask,
     shutdown,
+    exitLimitMs,
+    nameLanesLeft,
     reportKeptWork,
     detachForExit,
     startBackgroundTask,
