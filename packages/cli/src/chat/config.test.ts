@@ -703,6 +703,26 @@ describe("augmentArgsWithConfig — a saved model belongs to its saved backend",
     expect(out).toEqual(["--model", "anthropic/claude-opus-5-5"]);
   });
 
+  it.each([
+    ["openai", "OPENAI_BASE_URL"],
+    ["codex", "OPENAI_BASE_URL"],
+    ["gpt", "OPENAI_BASE_URL"],
+    ["anthropic", "ANTHROPIC_BASE_URL"],
+    ["claude", "ANTHROPIC_BASE_URL"],
+  ])("keeps %s on the address in %s for another maker's model", (backend, variable) => {
+    const start = (address: string) =>
+      augmentArgsWithConfig(["--model", "mistral/mistral-large-latest"], { backend }, { [variable]: address });
+    const stays = ["--model", "mistral/mistral-large-latest", "--backend", backend];
+    expect(start("http://127.0.0.1:4000/v1")).toEqual(stays);
+    expect(start("https://gateway.futureagi.com/v1")).toEqual(stays);
+    expect(start(" ")).toEqual(["--model", "mistral/mistral-large-latest"]);
+  });
+
+  it("does not keep a saved backend for an address that another provider uses", () => {
+    const env = { ANTHROPIC_BASE_URL: "http://127.0.0.1:4000" };
+    expect(augmentArgsWithConfig(["--model", "mistral/mistral-large-latest"], { backend: "openai" }, env)).toEqual(["--model", "mistral/mistral-large-latest"]);
+  });
+
   it("keeps a saved aggregator backend for a vendor-qualified model id it serves natively", () => {
     const out = augmentArgsWithConfig(
       ["--model", "openai/gpt-4o-mini"],

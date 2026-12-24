@@ -1380,9 +1380,14 @@ export function augmentArgsWithConfig(
   // single-vendor backend that could never serve it. Hosts and aggregators (OpenRouter, the gateway,
   // Together, …) serve `vendor/model` ids natively and keep the saved backend, so the prompt still goes
   // where the user configured. Only the slash form is a route: `llama3:8b` is a native model tag.
+  // An address in OPENAI_BASE_URL or ANTHROPIC_BASE_URL (a proxy, a gateway) may serve any maker's models too: a chat
+  // saved for it stays there and is not billed to that maker's key.
   const modelRoute = explicitModel?.trim().match(/^([^/]+)\//u)?.[1];
+  const savedId = config.backend === undefined ? undefined : chatProviderBackendId(config.backend);
+  const savedAddress = savedId === "openai" ? env.OPENAI_BASE_URL : savedId === "anthropic" ? env.ANTHROPIC_BASE_URL : undefined;
   const routedAwayFromSaved =
-    modelRoute !== undefined
+    !savedAddress?.trim()
+    && modelRoute !== undefined
     && config.backend !== undefined
     && chatProviderCatalogEntryForBackend(modelRoute) !== undefined
     && SINGLE_VENDOR_BACKENDS.has(chatProviderBackendId(config.backend))
