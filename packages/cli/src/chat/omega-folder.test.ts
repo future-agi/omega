@@ -59,11 +59,9 @@ interface Shell {
 }
 
 function sandboxAt(root: string, shell: Shell = {}): LocalSandbox {
-  return {
+  const sandbox = {
     root,
-    describeShellWrites() {
-      return this.describeConfinement().shell;
-    },
+    describeShellWrites: () => sandbox.describeConfinement().shell,
     describeConfinement: () => ({
       shell: {
         writeConfinement: "enforced",
@@ -75,7 +73,8 @@ function sandboxAt(root: string, shell: Shell = {}): LocalSandbox {
           : { mountNamespace: { readOnlyPaths: [], hiddenPaths: [], ...shell.mountNamespace } }),
       },
     }),
-  } as unknown as LocalSandbox;
+  };
+  return sandbox as unknown as LocalSandbox;
 }
 
 function terminal(command: string, args: string[]): ToolApprovalRequest {

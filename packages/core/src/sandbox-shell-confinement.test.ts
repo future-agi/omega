@@ -348,13 +348,13 @@ describe("LocalSandbox confinement reporting", () => {
       expect("kernelRules" in writes).toBe("kernelRules" in shell);
       return writes.writableRoots;
     };
-    const before = same();
+    same();
     if (name === "on macOS") return;
-    // A command brings a private temp directory, which it may write.
-    if (await sandbox.run({ command: "true" }).then(() => true, () => false)) {
-      const after = same();
-      if (sandbox.describeShellWrites().writeConfinement === "enforced") expect(after.length).toBeGreaterThan(before.length);
-    }
+    // A command brings a private temp directory, which it may write. A host can refuse the command.
+    await sandbox.run({ command: "true" }).catch(() => undefined);
+    const roots = same();
+    const own = sandbox.describeTempDirectory().path;
+    if (own !== undefined && sandbox.describeShellWrites().writeConfinement === "enforced") expect(roots).toContain(realpathSync(own));
     await sandbox.dispose();
   });
 

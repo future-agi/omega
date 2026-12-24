@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -117,6 +118,22 @@ describe.skipIf(process.platform === "win32")(
       for (const exit of exits) exit();
       expect([answer.mock.calls.length, there()]).toEqual([2, []]);
     });
+
+    it.skipIf(process.getuid?.() === 0)(
+      "a chat with the cache turned off asks at the end where Omega's home cannot be read",
+      async () => {
+        own[KEY] = trackPrograms({ OMEGA_HOME: home, NODE_DISABLE_COMPILE_CACHE: "1" }, home);
+        const answer = vi.fn(() => false);
+        await guard(answer);
+        chmodSync(home, 0);
+        try {
+          for (const exit of exits) exit();
+        } finally {
+          chmodSync(home, 0o700);
+        }
+        expect(answer).toHaveBeenCalledTimes(1);
+      },
+    );
 
     it("a chat that would make the cache asks first", async () => {
       rmSync(cache, { recursive: true });
