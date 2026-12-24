@@ -2890,7 +2890,7 @@ async function runChatCommand(
         turnApprovalsGranted = 0;
         turnApprovalsDenied = 0;
         if (reducedStop !== undefined) renderReducedRunStop({ io: legacyRecordIo, json, turn, line, stop: reducedStop });
-        else renderFailedTurnOutput({ io: legacyRecordIo, json, turn, line, message, attempt, maxAttempts, ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, liveSessionId, sessionRecord.id) } : {}) });
+        else renderFailedTurnOutput({ io: legacyRecordIo, json, turn, line, message: json ? message : failedTurnMessage(runError), attempt, maxAttempts, ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, liveSessionId, sessionRecord.id) } : {}) });
         legacyTurnAwaitingRecord = undefined;
       }
       notifyLine({
@@ -3570,3 +3570,4 @@ async function applyChatWorktreeLaunch(
   if (!json) writeOut(io, formatChatWorktreeNotice(prepared));
   return { args: [...withoutWorktreeAndWorkspaceArgs(args), "--workspace", prepared.path], io: { ...io, workspace: prepared.path } };
 }
+import { failedTurnMessage } from "./model-network-error.js";

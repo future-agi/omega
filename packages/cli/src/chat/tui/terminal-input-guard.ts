@@ -266,6 +266,7 @@ export function installTerminalInputGuard(
     if (filtered === undefined) {
       return false;
     }
+    notePerson();
     if (typeof filtered === "string") {
       return broadcast(filtered);
     }
@@ -451,3 +452,19 @@ export function splitCoalescedEscape(event: string): string | undefined {
 
 // Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
 import { regExpExec } from "../../own-fields.js";
+
+let lastInputAt = 0;
+let quietBefore = Number.POSITIVE_INFINITY;
+
+/** A key or a paste goes to the key handlers now; the terminal's own reports do not count. */
+function notePerson(): void {
+  const now = Date.now();
+  quietBefore = now - lastInputAt;
+  lastInputAt = now;
+}
+
+/** When the last key or paste came, whoever got it: the message box, a form or a card. */
+export const terminalInputAt = (): number => lastInputAt;
+
+/** How long nothing had come before the key that the handlers get now (ms). */
+export const terminalQuietBefore = (): number => quietBefore;

@@ -188,3 +188,23 @@ describe("formatTuiRenderCrash", () => {
     expect(text).toContain("[TUI-CRASH-001]");
   });
 });
+
+describe("a model server of this computer that is not running", () => {
+  const refusedAt = (address: string, port: number): TypeError => new TypeError("fetch failed", {
+    cause: Object.assign(new Error(`connect ECONNREFUSED ${address}:${port}`), { code: "ECONNREFUSED", syscall: "connect", address, port })
+  });
+
+  it("is named with its address and how to start it", () => {
+    for (const [address, shown] of [["127.0.0.1", "127.0.0.1:11434"], ["::1", "[::1]:11434"]] as const) {
+      expect(formatTuiTurnError(refusedAt(address, 11434))).toBe([
+        "Message failed: couldn't reach the AI provider.",
+        `Fix: nothing is listening at ${shown} (connection refused). Start your model server there (for Ollama: \`ollama serve\`), then resend.`,
+        "[TUI-TURN-001]"
+      ].join("\n"));
+    }
+  });
+
+  it("is not guessed for an address elsewhere", () => {
+    expect(formatTuiTurnError(refusedAt("192.0.2.7", 443))).toContain("Fix: check your internet connection and resend.");
+  });
+});

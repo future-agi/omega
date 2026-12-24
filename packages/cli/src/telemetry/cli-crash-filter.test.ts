@@ -1,9 +1,27 @@
+import { errorMonitor } from "node:events";
 import { describe, expect, it } from "vitest";
 import { OmegaCliUsageError } from "../cli-strict-flags.js";
 import { codeWorkerMissingKeyEnvMessage } from "../code-worker-refusal-names.js";
+import { installCrashHook } from "./crash-hook.js";
 import { isExpectedCliUserError, sanitizeCliSubcommand } from "./schema.js";
 
 describe("isExpectedCliUserError", () => {
+  it("counts a broken pipe of a child process or a socket, not one of Omega's own terminal", () => {
+    // The hook watches Omega's own streams; nothing is sent here.
+    const before = process.listeners("uncaughtExceptionMonitor");
+    installCrashHook({ subcommand: "chat", surface: "cli", start: "standard", version: "1.0.0", sender: () => undefined });
+    for (const code of ["EPIPE", "EIO"]) {
+      const childPipe = Object.assign(new Error(`write ${code}`), { code });
+      expect(isExpectedCliUserError(childPipe)).toBe(false);
+      const ownPipe = Object.assign(new Error(`write ${code}`), { code });
+      process.stdout.emit(errorMonitor, ownPipe);
+      expect(isExpectedCliUserError(ownPipe)).toBe(true);
+    }
+    for (const listener of process.listeners("uncaughtExceptionMonitor")) {
+      if (!before.includes(listener)) process.removeListener("uncaughtExceptionMonitor", listener);
+    }
+  });
+
   it("classifies unknown commands and usage errors as expected user errors", () => {
     expect(isExpectedCliUserError(new Error("Unknown command: foobar"))).toBe(true);
     expect(

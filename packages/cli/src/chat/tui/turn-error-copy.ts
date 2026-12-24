@@ -14,12 +14,14 @@ import {
 import { DECLINED_WRITE_REFUSAL_PREFIX } from "@omega/core";
 import { APPROVAL_CHOSE_DENY_MARK, APPROVAL_NO_ANSWER_MARK, withoutScriptDeniedNextStep } from "../approval-decline-copy.js";
 import {
+  CLASSIFIED_TURN_FAILURE_HEADLINES,
   decorateTurnError,
   formatTlsSetupCard,
   isNetworkError,
   isTlsCertificateVerificationError,
 } from "../auth-error-hint.js";
 import { PLAN_MODE_REFUSAL_PREFIX } from "../operator-state.js";
+import { localServerNotRunning } from "../../model-network-error.js";
 import { ORCHESTRATION_OUTCOME_TOOL_NAME, orchestrationScriptGateRefusal } from "../orchestration-script-outcome.js";
 import { loadSkillTrustRefusal } from "../load-skill-trust-refusal.js";
 import { toolAllowlistRefusal } from "../tool-allowlist-refusal.js";
@@ -114,6 +116,14 @@ export function formatTuiTurnError(error: unknown): string {
   }
   if (isTlsCertificateVerificationError(error)) {
     return formatTlsSetupCard("turn", TUI_TURN_CODE);
+  }
+  const notRunning = localServerNotRunning(error);
+  if (notRunning !== undefined) {
+    return [
+      CLASSIFIED_TURN_FAILURE_HEADLINES.network,
+      `Fix: ${notRunning.what}. ${notRunning.start}, then resend.`,
+      `[${TUI_TURN_CODE}]`
+    ].join("\n");
   }
   return `${decorateTurnError(cause)}\n[${TUI_TURN_CODE}]`;
 }

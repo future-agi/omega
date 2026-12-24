@@ -30,7 +30,7 @@ import {
 } from "./connect/providers.js";
 import { localServerLine, resolveVendorArgument, UNKNOWN_VENDOR_EXIT_CODE, unknownVendorMessage, vendorListText, vendorNameFlag } from "./connect/vendor-argument.js";
 import { checkManagedLoginPolicy, loadManagedSettings, type ManagedLoginMethod } from "./chat/managed-settings.js";
-import { getTelemetryClient } from "./telemetry/index.js";
+import { getTelemetryClient, type LoginFailureReason } from "./telemetry/index.js"; import { ownField } from "./own-fields.js";
 import {
   OAuthError,
   resolveOAuthFlowVariant,
@@ -260,6 +260,53 @@ export function closeInteractivePrompt(): void {
 /** Open the system browser to a URL (macOS `open`, Linux `xdg-open`, Windows `start`). Best-effort. */
 export { defaultOpenBrowser };
 
+/**
+ * Map a sign-in failure to the closed telemetry `reason` enum (never free-form text).
+ */
+export function classifyLoginFailureReason(error: unknown): LoginFailureReason | undefined {
+  if (error instanceof PromptInterruptedError) return "cancelled";
+  if (error instanceof Error && error.name === "OAuthLoginCancelledError") return "cancelled";
+  if (error instanceof OAuthError) {
+    const oauthCode = (error as { readonly code?: unknown }).code;
+    if (
+      oauthCode === "port_in_use" ||
+      oauthCode === "browser_not_opened" ||
+      oauthCode === "code_expired" ||
+      oauthCode === "refused_by_vendor"
+    ) {
+      return oauthCode;
+    }
+    const status = ownField(error, "status");
+    if (status === 408) return "code_expired";
+    if (status === 400 || status === 401 || status === 403) return "refused_by_vendor";
+    if (status !== undefined && status >= 500) return "network";
+    const msg = error.message.toLowerCase();
+    if (msg.includes("eaddrinuse") || msg.includes("already in use")) return "port_in_use";
+    if (msg.includes("timed out") || msg.includes("expired")) return "code_expired";
+    if (msg.includes("denied") || msg.includes("cancel") || msg.includes("refused")) return "refused_by_vendor";
+  }
+  const code =
+    typeof error === "object" && error !== null && "code" in error && typeof (error as { code?: unknown }).code === "string"
+      ? (error as { code: string }).code
+      : undefined;
+  if (code === "EADDRINUSE") return "port_in_use";
+  if (code === "EACCES" || code === "EPERM" || code === "EROFS" || code === "ENOSPC" || code === "ENOTDIR" || code === "EISDIR") {
+    return "store_not_writable";
+  }
+  if (
+    error instanceof TypeError ||
+    code === "ENOTFOUND" ||
+    code === "ECONNREFUSED" ||
+    code === "ECONNRESET" ||
+    code === "ETIMEDOUT" ||
+    code === "EAI_AGAIN" ||
+    code === "UND_ERR_CONNECT_TIMEOUT"
+  ) {
+    return "network";
+  }
+  return undefined;
+}
+
 /** `omega auth <login|status|logout>`. */
 export async function authCommand(args: readonly string[], io: AuthCommandIo): Promise<number> {
   if (hasFlag(args, "--help") || hasFlag(args, "-h") || args.length === 0) {
@@ -270,6 +317,23 @@ export async function authCommand(args: readonly string[], io: AuthCommandIo): P
   const rest = args.slice(1);
   const env = io.env ?? process.env;
   const store = io.store ?? new OmegaConnectStore({ env });
+  let failureReason: LoginFailureReason | undefined;
+
+  const captureLoginCompleted = (success: boolean, reason?: LoginFailureReason): void => {
+    const vendor = vendorFromArgs(rest, env);
+    const method = hasFlag(rest, "--device") || hasFlag(rest, "--headless")
+      ? "oauth-device"
+      : hasFlag(rest, "--oauth") || hasFlag(rest, "--browser") || hasFlag(rest, "--reuse")
+        ? "oauth-browser"
+        : "api-key";
+    getTelemetryClient({ env }).capture("tui_login_completed", {
+      ...(vendor !== undefined ? { provider: vendor } : {}),
+      auth_method: method,
+      success,
+      surface: "cli",
+      ...(!success && reason !== undefined ? { reason } : {})
+    });
+  };
 
   try {
     if (sub === "status") {
@@ -279,27 +343,24 @@ export async function authCommand(args: readonly string[], io: AuthCommandIo): P
       return await authLogout(io, store, env, rest);
     }
     if (sub === "login") {
-      const code = await authLogin(io, store, env, rest);
-      const vendor = vendorFromArgs(rest, env);
-      const method = hasFlag(rest, "--device") || hasFlag(rest, "--headless")
-        ? "oauth-device"
-        : hasFlag(rest, "--oauth") || hasFlag(rest, "--browser") || hasFlag(rest, "--reuse")
-          ? "oauth-browser"
-          : "api-key";
-      getTelemetryClient({ env }).capture("tui_login_completed", {
-        ...(vendor !== undefined ? { provider: vendor } : {}),
-        auth_method: method,
-        success: code === 0,
-        surface: "cli"
+      const code = await authLogin(io, store, env, rest, (reason) => {
+        failureReason ??= reason;
       });
+      captureLoginCompleted(code === 0, failureReason);
       return code;
     }
     writeErr(io, `Unknown auth subcommand: ${maskEchoedSpan(sub)}\n\n${authHelp()}`);
     return 1;
   } catch (error) {
     if (error instanceof PromptInterruptedError) {
+      if (sub === "login") {
+        captureLoginCompleted(false, "cancelled");
+      }
       writeOut(io, "Cancelled; nothing stored.\n");
       return error.signal === "SIGINT" ? 130 : 1;
+    }
+    if (sub === "login") {
+      captureLoginCompleted(false, failureReason ?? classifyLoginFailureReason(error));
     }
     throw error;
   } finally {
@@ -744,6 +805,20 @@ async function authStatus(
       status: claudeStatus
     })
   );
+  const home = env.HOME?.trim() || env.USERPROFILE?.trim();
+  const detectedUnused = detectReusableLoginEntries({
+    ...(home ? { home } : {}),
+    ...(env.CODEX_HOME?.trim() ? { codexHome: env.CODEX_HOME.trim() } : {}),
+    ...(env.CLAUDE_CONFIG_DIR?.trim() ? { claudeConfigDir: env.CLAUDE_CONFIG_DIR.trim() } : {}),
+    env
+  }).filter((entry) => {
+    if (entry.source !== "file") return false;
+    const mapped = entry.vendor === "codex" ? "openai" : entry.vendor === "claude-code" ? "anthropic" : "github-copilot";
+    return config.credentials[mapped] === undefined;
+  });
+  if (detectedUnused.length > 0) {
+    writeOut(io, `  found, not used yet: ${detectedUnused.map((entry) => reusableLoginLabel(entry.vendor)).join(", ")}\n`);
+  }
   return 0;
 }
 
@@ -854,7 +929,8 @@ async function authLogin(
   io: AuthCommandIo,
   store: OmegaConnectStore,
   env: NodeJS.ProcessEnv,
-  rest: readonly string[]
+  rest: readonly string[],
+  onFailureReason?: (reason: LoginFailureReason) => void
 ): Promise<number> {
   // Vendor validation is the FIRST thing this function does: an unknown vendor must not reach the
   // key prompt, the ToS gate, or `store.setCredential`. Falling back to the default here is how a
@@ -951,7 +1027,8 @@ async function authLogin(
       ...(enterpriseUrl !== undefined ? { enterpriseUrl } : {}),
       ...(clientId !== undefined ? { clientId } : {}),
       ...(account !== undefined ? { account } : {}),
-      ...(attemptOrg !== undefined && attemptOrg.length > 0 ? { orgId: attemptOrg } : {})
+      ...(attemptOrg !== undefined && attemptOrg.length > 0 ? { orgId: attemptOrg } : {}),
+      ...(onFailureReason !== undefined ? { onFailureReason } : {})
     });
   }
 
@@ -964,7 +1041,16 @@ async function authLogin(
     }
     key = await prompt(`Paste your ${vendor} API key (input hidden): `, { masked: true });
   }
-  return await storeApiKey(io, store, env, vendor, key, hasFlag(rest, "--yes"), hasFlag(rest, "--default") || hasFlag(rest, "--set-default"));
+  return await storeApiKey(
+    io,
+    store,
+    env,
+    vendor,
+    key,
+    hasFlag(rest, "--yes"),
+    hasFlag(rest, "--default") || hasFlag(rest, "--set-default"),
+    onFailureReason
+  );
 }
 
 /**
@@ -979,7 +1065,8 @@ async function storeApiKey(
   vendor: ConnectVendor,
   rawKey: string,
   yes: boolean,
-  setDefault = false
+  setDefault = false,
+  onFailureReason?: (reason: LoginFailureReason) => void
 ): Promise<number> {
   const key = rawKey.trim();
   if (key.length === 0) {
@@ -989,6 +1076,7 @@ async function storeApiKey(
 
   const verification = await verifyVendorApiKey(vendor, key, { env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) });
   if (verification.status === "rejected") {
+    onFailureReason?.("refused_by_vendor");
     const detail = verification.reason !== undefined ? `: ${maskEchoedSpan(verification.reason)}` : "";
     writeErr(io, `Rejected ${vendor} API key (HTTP ${verification.httpStatus}${detail}); nothing stored.\n`);
     return 1;
@@ -1169,6 +1257,8 @@ export interface OAuthLoginInvocationOptions {
    * own line (the chat TUI) can drop the generic one. Never carries the error text.
    */
   readonly onFailure?: (failure: OAuthLoginFailure) => void;
+  /** Closed-enum login failure reason for telemetry (never carries free-form text). */
+  readonly onFailureReason?: (reason: LoginFailureReason) => void;
 }
 
 /** Why an OAuth login ended without storing a credential (see {@link OAuthLoginInvocationOptions.onFailure}). */
@@ -1326,6 +1416,27 @@ async function oauthLogin(
     hasAutoCallback: io.autoCallback !== undefined
   });
 
+  if (flowVariant === "device-code") {
+    const loadedManaged = loadManagedSettings(env);
+    if (loadedManaged.failClosed === true) {
+      writeErr(
+        io,
+        `Login blocked by managed settings: managed settings failed closed (${loadedManaged.errors.join("; ") || "malformed admin file"}).\n`
+      );
+      return 2;
+    }
+    const attemptOrg = ownField(options, "orgId")?.trim() || env["OMEGA_ORG_ID"]?.trim();
+    const devicePolicyCheck = checkManagedLoginPolicy(loadedManaged.settings, {
+      method: "oauth-device",
+      provider: vendor,
+      ...(attemptOrg !== undefined && attemptOrg.length > 0 ? { orgId: attemptOrg } : {})
+    });
+    if (!devicePolicyCheck.allowed) {
+      writeErr(io, `Login blocked by managed settings: ${devicePolicyCheck.reason}\n`);
+      return 2;
+    }
+  }
+
   const signal = options.signal;
   const reportFailure = (failure: OAuthLoginFailure): void => {
     try {
@@ -1387,6 +1498,7 @@ async function oauthLogin(
     if (signal?.aborted === true) {
       // Cancelled after the provider answered: the answer is dropped, never stored.
       reportFailure({ kind: "cancelled" });
+      options.onFailureReason?.("cancelled");
       writeOut(io, "Login cancelled; nothing was stored.\n");
       return 1;
     }
@@ -1475,6 +1587,8 @@ async function oauthLogin(
     }
     const status = error instanceof OAuthError ? error.status : undefined;
     reportFailure(oauthLoginFailureOf(error, status));
+    const reason = classifyLoginFailureReason(error);
+    if (reason !== undefined) options.onFailureReason?.(reason);
     const hint =
       status === 403
         ? " — subscription login appears unavailable for this client/region; use `--api-key` instead."
@@ -1649,6 +1763,19 @@ async function runInteractiveLoginPicker(
   io: AuthCommandIo,
   prompt: (q: string, opts?: { readonly masked?: boolean; readonly notice?: string }) => Promise<string>
 ): Promise<number> {
+  const pickerEnv = io.env ?? process.env;
+  const isTerminal = io.isTty ?? Boolean(process.stdin.isTTY);
+  const detectedReusables = isTerminal
+    ? detectReusableLoginEntries({
+        ...(pickerEnv.HOME?.trim() || pickerEnv.USERPROFILE?.trim() ? { home: pickerEnv.HOME?.trim() || pickerEnv.USERPROFILE?.trim() } : {}),
+        ...(pickerEnv.CODEX_HOME?.trim() ? { codexHome: pickerEnv.CODEX_HOME.trim() } : {}),
+        ...(pickerEnv.CLAUDE_CONFIG_DIR?.trim() ? { claudeConfigDir: pickerEnv.CLAUDE_CONFIG_DIR.trim() } : {}),
+        env: pickerEnv
+      })
+    : [];
+  if (detectedReusables.length > 0) {
+    writeOut(io, `${reusableLoginDetectedNotice(detectedReusables[0]!)}. Choose 0 or type "reuse" to use it.\n`);
+  }
   writeOut(io, "Connect a model to Omega:\n");
   writeOut(io, "  1) Claude subscription — sign in via your local Claude Code (`claude`) for `omega chat --backend claude-code` and code-worker\n");
   writeOut(io, "  2) Anthropic API key — sign in to the Anthropic Console in your browser and paste a key (metered)\n");
@@ -1656,6 +1783,16 @@ async function runInteractiveLoginPicker(
   writeOut(io, "  4) Sign in with OAuth / subscription — ChatGPT, GitHub Copilot, xAI, OpenCode, Hugging Face, Qwen Code, Kimi, OpenRouter, Google, GitLab Duo, Snowflake Cortex, Poe\n");
   writeOut(io, "  5) Other vendor API key — any supported model provider\n");
   const choice = (await prompt("Choose [1-5] or type a vendor name: ")).trim();
+  if (detectedReusables.length > 0 && (choice === "0" || /^(?:reuse|y|yes)$/iu.test(choice))) {
+    const firstReuse = detectedReusables[0]!.vendor;
+    if (firstReuse === "claude-code") {
+      const env = io.env ?? process.env;
+      const store = io.store ?? new OmegaConnectStore({ env });
+      return await runClaudeCodeLoginAndPersist(io, store, env, false);
+    }
+    const reuseFlag = firstReuse === "github-copilot" ? "--github-copilot" : "--openai";
+    return await authCommand(["login", reuseFlag, "--reuse"], { ...io, prompt });
+  }
   if (choice === "1" || /^(?:claude-code|claude-sub|claude-subscription|claude\s+(?:--)?oauth|anthropic\s+(?:--)?oauth)$/iu.test(choice)) {
     const env = io.env ?? process.env;
     const store = io.store ?? new OmegaConnectStore({ env });
@@ -1741,3 +1878,4 @@ function oauthLoginFailureOf(error: unknown, status: number | undefined): OAuthL
 }
 
 import { verifyVendorApiKey } from "./providers/live-key-check.js";
+import { detectReusableLoginEntries, reusableLoginDetectedNotice, reusableLoginLabel } from "./chat/reusable-login.js";

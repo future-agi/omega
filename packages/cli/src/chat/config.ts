@@ -1,11 +1,12 @@
-import { copyFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError } from "@omega/core";
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { chatProviderBackendId } from "./provider-catalog.js";
+import { isOmegaDefaultModel, oldDefaultModel } from "./old-default-models.js";
 import { connectHomeDir } from "../connect/store.js";
 import { applyConfigMigrations } from "./config-migrations.js";
-import { appendConfigHistory, recordConfigWrite } from "./config-forensics.js";
+import { appendConfigHistory, loadConfigHistory, recordConfigWrite } from "./config-forensics.js";
 import { ensurePrivateOmegaDir } from "./omega-dir.js";
 import { ensureOmegaDirGitignoreFor } from "./omega-dir-gitignore.js";
 export { ensurePrivateOmegaDir };
@@ -102,6 +103,8 @@ export interface ChatGatewayConfig {
 export interface ChatConfig {
   readonly model?: string;
   readonly backend?: string;
+  /** Set by the loader, never saved: an earlier default that Omega wrote into `file`. An ended one is not in `model`. */
+  readonly savedOldDefault?: { readonly backend: string; readonly model: string; readonly file: string; readonly ended: boolean };
   readonly maxRetries?: number;
   /** First streamed model byte deadline in milliseconds; 0 disables it. */
   readonly firstByteTimeoutMs?: number;
@@ -427,8 +430,9 @@ export function userChatConfigPath(env: NodeJS.ProcessEnv = process.env): string
  * Persist a default `backend` and `model` into `<storeDir>/config.json` after `omega setup` or
  * `omega login <vendor>` stores a credential, matching `saveLocalServerChoice` so the immediate next
  * `omega chat` connects to the configured provider instead of falling back to offline `echo`.
- * Preserves an already-configured model when re-authenticating the same backend. Best-effort: never
- * mutates a corrupt config file and never fails credential storage.
+ * Omega's own default model is not saved, so the next version's default applies by itself. Preserves an
+ * already-configured model when re-authenticating the same backend, unless it is an old Omega default
+ * the provider has ended. Best-effort: never mutates a corrupt config file and never fails credential storage.
  */
 export function persistDefaultUserChatBackend(
   storeDir: string,
@@ -465,10 +469,11 @@ export function persistDefaultUserChatBackend(
     const hasModel =
       Object.hasOwn(target, "model") &&
       typeof target.model === "string" &&
-      target.model.trim().length > 0;
+      target.model.trim().length > 0 &&
+      oldDefaultModel(backend, target.model)?.ended !== true;
     target.backend = backend;
     if (!sameBackend || !hasModel) {
-      target.model = defaultModel;
+      setModelUnlessDefault(target, backend, defaultModel);
     }
     writeChatConfigFileAtomically(file, raw);
     return true;
@@ -507,7 +512,7 @@ export function repairDefaultUserChatBackendOnLogout(
     }
     if (fallback !== undefined) {
       target.backend = fallback.backend;
-      target.model = fallback.model;
+      setModelUnlessDefault(target, fallback.backend, fallback.model);
     } else {
       delete target.backend;
       delete target.model;
@@ -516,6 +521,77 @@ export function repairDefaultUserChatBackendOnLogout(
     return true;
   } catch {
     return false;
+  }
+}
+
+/** Save `model`, or no model when it is Omega's own default, so that a newer default applies without another login. */
+export function setModelUnlessDefault(target: Record<string, unknown>, backend: string, model: string): void {
+  if (isOmegaDefaultModel(backend, model)) delete target.model;
+  else target.model = model;
+}
+
+/** Note an earlier Omega default in a loaded config; drop it from `model` once its provider has ended it. */
+function noteSavedOldDefault(config: ChatConfig, file: string, omegaWroteIt: () => boolean = () => true): ChatConfig {
+  const { model, ...rest } = config;
+  const old = model === undefined || config.backend === undefined ? undefined : oldDefaultModel(config.backend, model);
+  if (model === undefined || config.backend === undefined || old === undefined || !omegaWroteIt()) return config;
+  const savedOldDefault = { backend: chatProviderBackendId(config.backend), model: model.trim(), file, ended: old.ended };
+  return old.ended ? { ...rest, savedOldDefault } : { ...config, savedOldDefault };
+}
+
+/**
+ * First-run setup in the full-screen chat stamps `setup` and leaves no history entry for the model it saved. `/model`
+ * and `omega setup --answers` leave one, and a file without the stamp was written by hand: those name a person's choice.
+ */
+function firstRunSetupWroteModel(workspaceRoot: string, config: ChatConfig, raw: Record<string, unknown> | undefined): boolean {
+  if (!hasSetupStamp(config, raw)) return false;
+  const history = loadConfigHistory(workspaceRoot);
+  return history.chainOk && !history.entries.some((entry) => entry.actor !== "migration" && entry.keys.includes("model"));
+}
+
+function hasSetupStamp(config: ChatConfig, raw: Record<string, unknown> | undefined): boolean {
+  return config.setup?.completedAt !== undefined || setupPendingProvider(raw) !== undefined;
+}
+
+/**
+ * The user's settings as they apply beside this project. First-run setup saves its provider without a model when that is
+ * the default, so the user's model for another provider does not go there; a project file a person wrote still gets it.
+ * A project that names its own model has no use for a note about the user's.
+ */
+function userConfigBeside(user: ChatConfig, project: ChatConfig, projectRaw: Record<string, unknown> | undefined): ChatConfig {
+  const { model, savedOldDefault, ...rest } = user;
+  if (project.model !== undefined) return { ...rest, ...(model !== undefined ? { model } : {}) };
+  const otherProvider = project.backend !== undefined &&
+    (user.backend === undefined || chatProviderBackendId(project.backend) !== chatProviderBackendId(user.backend));
+  return otherProvider && hasSetupStamp(project, projectRaw) ? { ...rest, ...(savedOldDefault !== undefined ? { savedOldDefault } : {}) } : user;
+}
+
+function setupPendingProvider(raw: Record<string, unknown> | undefined): unknown {
+  const setup = raw === undefined ? undefined : chatSection(raw).setup;
+  return setup !== null && typeof setup === "object" && Object.hasOwn(setup, "pendingProvider") ? (setup as Record<string, unknown>).pendingProvider : undefined;
+}
+
+function chatSection(raw: Record<string, unknown>): Record<string, unknown> {
+  return Object.hasOwn(raw, "chat") && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
+    ? (raw.chat as Record<string, unknown>)
+    : raw;
+}
+
+/** Take an ended old default out of the file that holds it. False when it is gone already or the file cannot be written. */
+export function removeSavedOldDefault(saved: NonNullable<ChatConfig["savedOldDefault"]>): boolean {
+  const raw = readJsonFileSafely(saved.file);
+  if (raw === undefined || Array.isArray(raw)) return false;
+  const target = chatSection(raw);
+  if (!Object.hasOwn(target, "model") || typeof target.model !== "string" || target.model.trim() !== saved.model) return false;
+  delete target.model;
+  try {
+    const file = realpathSync(saved.file); // a link to the person's own settings stays a link
+    const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
+    writeFileSync(tmp, `${JSON.stringify(raw, null, 2)}\n`, { mode: 0o600 });
+    renameSync(tmp, file);
+    return true;
+  } catch {
+    return false; // read-only settings: the ended model is left out of every load, so this chat still works
   }
 }
 
@@ -538,8 +614,9 @@ export function loadChatConfigWithDiagnostics(
   const projectFile = projectChatConfigPath(workspaceRoot);
   const userRead = readJsonFileWithDiagnostics(userFile, "user");
   const projectRead = readJsonFileWithDiagnostics(projectFile, "project");
-  const user = pickChatConfig(userRead.raw);
-  const projectAsRead = pickChatConfig(projectRead.raw);
+  const user = noteSavedOldDefault(pickChatConfig(userRead.raw), userFile);
+  const projectPicked = pickChatConfig(projectRead.raw);
+  const projectAsRead = noteSavedOldDefault(projectPicked, projectFile, () => firstRunSetupWroteModel(workspaceRoot, projectPicked, projectRead.raw));
   // The repo's own config text reaches the prompt only in a trusted directory: outside one, the trust-gated setup fields
   // are left out of the merge, so the user's own values apply. The diagnostic names the field and holds no content.
   const dirTrusted =
@@ -549,7 +626,7 @@ export function loadChatConfigWithDiagnostics(
     ? { project: projectAsRead, diagnostics: [] as ChatConfigDiagnostic[] }
     : withholdTrustGatedProjectSetup(projectAsRead, projectFile);
   const project = trustWithheld.project;
-  const merged = mergeChatConfigs(user, project);
+  const merged = mergeChatConfigs(userConfigBeside(user, projectAsRead, projectRead.raw), project);
   // A project note the load left out is recorded as the project's, so `/instructions` still lists it as withheld.
   const withheldNote = projectAsRead.setup?.projectInstructions;
   if (project !== projectAsRead && withheldNote !== undefined) recordWithheldProjectSetupInstructions(merged.config, user.setup?.projectInstructions, withheldNote);

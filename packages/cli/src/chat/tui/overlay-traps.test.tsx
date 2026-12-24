@@ -16,6 +16,7 @@ import type { PermissionStore } from "@omega/core";
 vi.mock("../reusable-login.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../reusable-login.js")>()),
   detectReusableLogins: () => [],
+  detectReusableLoginEntries: () => [],
 }));
 
 const { render, cleanup } = createTrackedInkRenderer();

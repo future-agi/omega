@@ -28,7 +28,7 @@ import {
   writeOut
 } from "./utils.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { formatSessionSearchClause, sessionSearchRecall } from "./session-search-recall-line.js";
-import { chatStyleFor } from "./theme.js";
+import { chatStyleFor } from "./theme.js"; import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-window-full.js";
 import { wrapReceiptLine } from "./tui/receipt-layout.js";
 import { reducedRunRefusalLine, type ReducedRunRefusal } from "./reduced-run-stop.js";
 
@@ -223,14 +223,14 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
   }
   const style = chatStyleFor(input.io);
   const columns = chatOutputColumns(input.io) ?? 80;
-  const secondary = [
-    "  Details withheld.",
+  const full = isContextWindowFullError(input.message); const secondary = [ // a full chat is named, with what to do; every other cause stays withheld
+    ...(full ? [] : ["  Details withheld."]),
     `  State: ${formatFailureState(recovery.failure)}`
   ].flatMap((line) => wrapReceiptLine(line, columns)).map((line) => style.muted(line));
   writeOut(input.io, [
     "",
     "  Turn failed.",
-    ...wrapReceiptLine(`  Use ${recovery.commands.previewRetry} to preview the last request.`, columns)
+    ...(full ? ["  This chat is longer than the model can read at once.", `  ${CONTEXT_WINDOW_FULL_FIX}`] : [`  Use ${recovery.commands.previewRetry} to preview the last request.`]).flatMap((line) => wrapReceiptLine(line, columns))
       .map((line) => style.bold(line)),
     ...secondary,
     ""

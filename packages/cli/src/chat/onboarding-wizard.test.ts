@@ -233,13 +233,13 @@ describe("/getstarted wizard", () => {
       const stored = pickChatConfig(readJsonFileSafely(file));
       expect(stored).toMatchObject({
         backend: "anthropic",
-        model: "claude-opus-5-5",
         learning: true,
         setup: {
           projectId: "existing-project",
           completedAt: "2026-06-29T00:00:00.000Z"
         }
       });
+      expect(stored.model).toBeUndefined(); // the default is not saved, so a newer one applies
       expect(stored.backend).not.toBe("echo");
       const parsed = JSON.parse(out.text().trim()) as { onboarding: { setupCompleted: boolean; completedAt: string } };
       expect(parsed.onboarding).toMatchObject({
@@ -264,10 +264,7 @@ describe("/getstarted wizard", () => {
       }, "/getstarted use anthropic");
 
       const stored = pickChatConfig(readJsonFileSafely(projectChatConfigPath(workspaceRoot)));
-      expect(stored).toMatchObject({
-        backend: "anthropic",
-        model: "claude-opus-5-5"
-      });
+      expect(stored).toEqual({ backend: "anthropic" });
       expect(stored.setup?.completedAt).toBeUndefined();
       // The pending marker is written to the raw config file (ChatConfig's typed parser only
       // surfaces the fields it knows; the on-disk record is what future launches inspect).

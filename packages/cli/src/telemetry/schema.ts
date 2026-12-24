@@ -6,7 +6,7 @@
  * raw URLs, environment values, API keys/tokens, MCP URLs, emails, or usernames.
  */
 import { ownField, regExpTest } from "../own-fields.js";
-import { isCrashMessage, isCrashStack, KNOWN_ERROR_NAMES } from "./crash-frames.js"; import { acceptTelemetryValue, builtText, FINGERPRINT, KNOWN_CHAT_COMMANDS, KNOWN_PROVIDERS, KNOWN_TERMINALS, KNOWN_TOOLS, listOf, LOCALE_TAG, MODEL_ID, NUMBER, oneOf, RELEASE_VERSION, shape, TELEMETRY_UUID, type TelemetryValueKind, YES_NO } from "./value-kinds.js";
+import { isOwnStreamGone } from "./crash-hook.js"; import { isCrashMessage, isCrashStack, KNOWN_ERROR_NAMES } from "./crash-frames.js"; import { acceptTelemetryValue, builtText, FINGERPRINT, KNOWN_CHAT_COMMANDS, KNOWN_PROVIDERS, KNOWN_TERMINALS, KNOWN_TOOLS, listOf, LOCALE_TAG, MODEL_ID, NUMBER, oneOf, RELEASE_VERSION, shape, TELEMETRY_UUID, type TelemetryValueKind, YES_NO } from "./value-kinds.js";
 export type TelemetryEventName =
   | "cli_invoked"
   | "tui_session_started"
@@ -29,7 +29,7 @@ export type TelemetryEventName =
   | "cli_doctor_failed"
   | "tui_error_rendered"
   | "tui_crash"
-  | "cli_crash"
+  | "cli_crash" | "tui_unhandled_rejection"
   | "cli_startup_failed";
 
 export type TelemetryPrimitive = string | number | boolean | readonly string[];
@@ -85,7 +85,7 @@ export const EVENT_PROPERTY_ALLOWLIST: Readonly<Record<TelemetryEventName, reado
       "duration_bucket",
       "time_to_first_turn_ms",
     ],
-    tui_login_completed: ["provider", "auth_method", "success", "surface"],
+    tui_login_completed: ["provider", "auth_method", "success", "surface", "reason"],
     tui_turn_completed: [
       "provider",
       "model",
@@ -145,9 +145,10 @@ export const EVENT_PROPERTY_ALLOWLIST: Readonly<Record<TelemetryEventName, reado
       "crash_fingerprint",
       "subcommand",
       "signal",
-      "surface",
+      "surface", "start",
       "breadcrumbs",
     ],
+    tui_unhandled_rejection: ["error_name", "error_message", "stack_trace", "error_fingerprint", "surface", "start"],
     cli_startup_failed: ["stage", "error_name", "error_category", "crash_fingerprint"],
   });
 
@@ -360,7 +361,6 @@ const EXPECTED_CLI_ERRNO_CODES: ReadonlySet<string> = new Set([
   "ENOTFOUND",
   "EAI_AGAIN",
   "ETIMEDOUT",
-  "EPIPE",
   "EADDRINUSE",
 ]);
 
@@ -407,6 +407,8 @@ export function isExpectedCliUserError(error: unknown): boolean {
     if (rawCode === "OMEGA_CLI_USAGE" || EXPECTED_CLI_ERRNO_CODES.has(rawCode)) {
       return true;
     }
+    // Expected when Omega's own terminal or pipe is gone; the same code from a child process or a socket is a fault.
+    if (rawCode === "EPIPE" || rawCode === "EIO") return isOwnStreamGone(error);
   }
   if (rawName === "OmegaCliUsageError" || rawName === "UnknownProviderNameError") {
     return true;
@@ -444,6 +446,18 @@ const DURATION_BUCKETS = ["unknown", "<100ms", "100ms-500ms", "500ms-2s", "2s-10
 const ERROR_CLASSES = ["auth", "rate_limit", "timeout", "cancelled", "5xx", "network", "other"];
 const PERMISSION_MODES = ["default", "auto-edit", "plan", "full-access"];
 const NOTHING_SENDS_IT: readonly string[] = [];
+
+export const LOGIN_FAILURE_REASONS = [
+  "cancelled",
+  "port_in_use",
+  "browser_not_opened",
+  "code_expired",
+  "refused_by_vendor",
+  "network",
+  "store_not_writable",
+] as const;
+
+export type LoginFailureReason = (typeof LOGIN_FAILURE_REASONS)[number];
 
 /**
  * What each property may hold (value-kinds.ts). A property without a kind here is never sent, and a value of another
@@ -528,6 +542,7 @@ export const TELEMETRY_PROPERTY_KINDS: ReadonlyMap<string, TelemetryValueKind> =
   ["skipped", YES_NO],
   ["time_to_first_turn_ms", NUMBER],
   ["auth_method", oneOf(["oauth-device", "oauth-browser", "api-key"])],
+  ["reason", oneOf(LOGIN_FAILURE_REASONS)],
   // Turns.
   ["ttft_ms", NUMBER],
   ["ttft_bucket", oneOf(DURATION_BUCKETS)],
@@ -560,6 +575,8 @@ export const TELEMETRY_PROPERTY_KINDS: ReadonlyMap<string, TelemetryValueKind> =
   ["error_message", builtText(isCrashMessage)],
   ["stack_trace", builtText(isCrashStack)],
   ["crash_fingerprint", shape(FINGERPRINT)],
+  ["error_fingerprint", shape(FINGERPRINT)],
+  ["start", oneOf(["fast", "standard"])],
   ["signal", oneOf(["uncaughtException", "unhandledRejection", "unhandledError"])],
   ["breadcrumbs", listOf(Object.keys(EVENT_PROPERTY_ALLOWLIST), 10)],
   ["stage", oneOf(NOTHING_SENDS_IT)],

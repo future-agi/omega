@@ -5583,7 +5583,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       };
     }
     const retrying =
-      providerRetryMaxRetries === 0
+      providerRetryMaxRetries === 0 || !modelRetryEnabled((options.io.env ?? process.env).OMEGA_MODEL_RETRY, true)
         ? reasoningProvider
         : createRetryingModelProvider(
             reasoningProvider,
@@ -5920,7 +5920,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             authRoute: requestedAuthRoute,
           });
         }
-        const startup = await resolveChatStartupRuntime(activeBootArgs, options.io);
+        const startup = await resolveChatStartupRuntime(activeBootArgs, options.io, { onNotice: (text) => h.onMessage({ id: `default-model-${createIdentifierSuffix()}`, role: "system", text }) });
         if (!startup.ok) {
           // ONE short card: the cause, the next action, the stable code. The setup-required guidance
           // and live-terminal-UX receipts (~150 lines measured for `--backend bogus`, the card then

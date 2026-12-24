@@ -138,7 +138,7 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
         `Manage with: omega mcp get|enable|disable <name> --scope project.\n`
       : `\nThese load automatically on the next 'omega chat' (disabled servers are skipped, config kept). ` +
         `Manage with: omega mcp get|enable|disable <name>.\n`);
-    return 0;
+    for (const note of mcpStoreNotes(io.env)) out(`\nnote: ${note}\n`); return 0;
   }
 
   if (sub === "add") {
@@ -463,7 +463,7 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
       out(`No MCP server '${maskEchoedField(name)}' in ${maskEchoedSpan(scope)} scope.\n`);
       return 1;
     }
-    if (sub === "logout") {
+    if (sub === "logout") { const [refused] = mcpStoreNotes(env, false); if (refused !== undefined) { out(`${refused}\n`); return 1; }
       const result: McpLogoutResult = logoutMcpServer(entry.name, env);
       out(json ? `${JSON.stringify({ protocol: "omega-mcp-logout/v1", ...result, receipt: result.receipt?.entryId ?? null })}\n` : `${mcpLogoutReceiptLine(result)}\n`);
       return 0;
@@ -474,7 +474,7 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
       return 2;
     }
     try {
-      const result: McpLoginResult = await loginMcpServer({
+      assertMcpTokensCanBeSaved(env); const result: McpLoginResult = await loginMcpServer({
         server: entry.name,
         provider: resolved.provider,
         env,
@@ -907,3 +907,4 @@ function busyRedirectHint(error: unknown, entry: McpServerEntry): string {
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { McpOAuthDiscoveryError, discoverMcpOAuthConfig } from "./chat/mcp-oauth-discovery.js";
+import { assertMcpTokensCanBeSaved, mcpStoreNotes } from "./chat/mcp-token-store.js";

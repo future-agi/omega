@@ -109,7 +109,7 @@ export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: strin
     : undefined;
   // Backend/model are scalar overrides in mergeChatConfigs. Attribute the selected value, not
   // the last file read or a truthy fallback: even an explicit empty string belongs to its file.
-  const sourceFor = (key: "backend" | "model"): string | undefined => project[key] !== undefined
+  const sourceFor = (key: "backend" | "model"): string | undefined => chatConfig?.[key] === undefined ? undefined : project[key] !== undefined
     ? chatConfigPath : user[key] !== undefined ? userConfigPath : undefined;
   const backendSource = sourceFor("backend");
   const modelSource = sourceFor("model");
@@ -245,7 +245,7 @@ export async function runDoctorCommand(
   }
 
   writeOut(io, "omega doctor — checking your setup\n\n");
-  writeOut(io, `${formatDoctorCheckRows(results).join("\n")}\n`);
+  writeOut(io, `${withFoundLoginLine(formatDoctorCheckRows(results), env).join("\n")}\n`);
   if (fixLines.length > 0) {
     writeOut(io, `\n${fixLines.join("\n")}\n`);
   } else if (!fix && fixable.length > 0) {
@@ -524,5 +524,13 @@ export async function doctorBrowserProbe(env: NodeJS.ProcessEnv): Promise<Doctor
   }
 }
 
+/** Below "none connected": a sign-in of another tool that is on this machine, by its kind. */
+function withFoundLoginLine(rows: readonly string[], env: NodeJS.ProcessEnv): readonly string[] {
+  const row = rows.findIndex((line) => line.includes(" AI connection · none connected"));
+  const found = row < 0 ? undefined : foundLoginDoctorLine(env);
+  return found === undefined ? rows : [...rows.slice(0, row + 1), found, ...rows.slice(row + 1)];
+}
+
 // Imported last (imports are hoisted) so the line numbers the docs cite above are unchanged.
+import { foundLoginDoctorLine } from "../found-logins.js";
 import type { DoctorBrowserProbe } from "./checks.js";

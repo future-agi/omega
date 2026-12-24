@@ -1,0 +1,161 @@
+import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+/**
+ * Who may open a file or folder on Windows. Node has no call for it, so this asks the two programs every Windows has:
+ * `icacls` for the rights, `whoami` for the person's account number (SID). Each takes about 20 ms. They are started
+ * directly by their full path with an argument list, never through a shell and never from PATH. Rights are read as SDDL
+ * (account numbers), because the printed account names are translated and lose letters.
+ */
+
+const SYSTEM_SID = "S-1-5-18";
+const ADMINISTRATORS_SID = "S-1-5-32-544";
+/** Short forms Windows writes for accounts that may always read the person's files. LA is the built-in Administrator. */
+const TRUSTED = new Set([SYSTEM_SID, ADMINISTRATORS_SID, "SY", "BA", "LA"]);
+/** Short forms Windows writes for service accounts, when Omega itself runs as one. */
+const SERVICE_ALIASES: Readonly<Record<string, string>> = { "S-1-5-19": "LS", "S-1-5-20": "NS" };
+/** Rights that open nothing: read attributes and rights, pass through, wait. */
+const HARMLESS_RIGHTS = 0x8 | 0x20 | 0x80 | 0x20000 | 0x100000;
+
+let systemDirectory: string | undefined;
+let personSid: string | undefined;
+
+function runSystemProgram(
+  name: "icacls.exe" | "whoami.exe",
+  args: readonly string[],
+): string | undefined {
+  try {
+    // Windows' own name for its folder: an environment variable cannot point it somewhere else.
+    systemDirectory ??= path.win32.join(
+      realpathSync.native("\\\\?\\GLOBALROOT\\SystemRoot"),
+      "System32",
+    );
+  } catch {
+    return undefined;
+  }
+  if (!/^[A-Za-z]:\\/u.test(systemDirectory)) return undefined;
+  const result = spawnSync(path.win32.join(systemDirectory, name), [...args], {
+    cwd: systemDirectory, // never the project folder
+    env: { SystemRoot: path.win32.dirname(systemDirectory) },
+    encoding: "latin1",
+    stdio: ["ignore", "pipe", "ignore"],
+    timeout: 60_000,
+    windowsHide: true,
+  });
+  return result.error === undefined && result.status === 0 ? result.stdout : undefined;
+}
+
+function currentPersonSid(): string | undefined {
+  personSid ??= /"(S-1-[0-9-]+)"\s*$/u.exec(
+    runSystemProgram("whoami.exe", ["/user", "/fo", "csv", "/nh"]) ?? "",
+  )?.[1];
+  return personSid;
+}
+
+/**
+ * True only when nobody but this person, SYSTEM and the Administrators can read or change the object. Anything that is
+ * missing, empty or not understood is false.
+ */
+export function onlyThisPerson(sddl: string, sid: string): boolean {
+  const list = /^D:(?:P|AR|AI)*((?:\([^()]*\))+)$/u.exec(sddl);
+  if (list === null) return false;
+  return list[1]!
+    .slice(1, -1)
+    .split(")(")
+    .every((entry) => {
+      const fields = entry.split(";");
+      if (fields.length !== 6) return false;
+      const [type, flags, rights, , , account] = fields as [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+      ];
+      if (type === "D") return true; // takes rights away
+      if (type !== "A") return false;
+      if (account === sid || TRUSTED.has(account) || account === SERVICE_ALIASES[sid]) return true;
+      const inheritOnly = flags.includes("IO");
+      if (account === "CO") return inheritOnly; // "whoever creates a file here": that is one of the accounts above
+      const mask = /^0x[0-9a-f]+$/iu.test(rights) ? Number(rights) : undefined;
+      return (
+        !flags.includes("OI") &&
+        !flags.includes("CI") &&
+        !inheritOnly &&
+        mask !== undefined &&
+        (mask & ~HARMLESS_RIGHTS) === 0
+      );
+    });
+}
+
+/** Rights for the person, SYSTEM and Administrators; a folder hands them on to what is created in it. */
+function ownRights(sid: string, folder: boolean): string[] {
+  return [...new Set([sid, SYSTEM_SID, ADMINISTRATORS_SID])].map(
+    (account) => `*${account}:${folder ? "(OI)(CI)" : ""}F`,
+  );
+}
+
+/** Read the rights back from Windows and judge them. */
+export function isPrivateOnWindows(target: string): boolean {
+  let scratch: string | undefined;
+  try {
+    const sid = currentPersonSid();
+    if (sid === undefined) return false;
+    // icacls writes its answer to a file. Close that folder first, so nobody else can write the answer for it.
+    scratch = realpathSync.native(mkdtempSync(path.join(tmpdir(), "omega-rights-")));
+    if (
+      runSystemProgram("icacls.exe", [
+        scratch,
+        "/inheritance:r",
+        "/grant:r",
+        ...ownRights(sid, true),
+      ]) === undefined
+    )
+      return false;
+    const answer = path.join(scratch, `${randomUUID()}.txt`);
+    if (runSystemProgram("icacls.exe", [target, "/save", answer]) === undefined) return false;
+    // Two lines: the name and the rights. A file name cannot hold a line break.
+    const lines = readFileSync(answer, "utf16le")
+      .split("\r\n")
+      .filter((line) => line !== "");
+    return lines.length === 2 && onlyThisPerson(lines[1]!, sid);
+  } catch {
+    return false;
+  } finally {
+    if (scratch !== undefined) {
+      try {
+        rmSync(scratch, { recursive: true, force: true, maxRetries: 3 });
+      } catch {
+        /* holds no secret */
+      }
+    }
+  }
+}
+
+/** Leave rights only to the person, SYSTEM and Administrators. The caller checks the result with isPrivateOnWindows. */
+export function makePrivateOnWindows(target: string, kind: "file" | "folder"): void {
+  const sid = currentPersonSid();
+  if (sid === undefined) return;
+  // First drop what was granted directly: to a folder by a person, to a new file by Windows itself when the folder
+  // hands nothing on. Then drop what comes from the folder above.
+  runSystemProgram("icacls.exe", [target, "/reset"]);
+  runSystemProgram("icacls.exe", [
+    target,
+    "/inheritance:r",
+    "/grant:r",
+    ...ownRights(sid, kind === "folder"),
+  ]);
+}
+
+/** The owner of a folder can always give rights again, whatever they are now, so the person has to be the owner. */
+export function takeOwnershipOnWindows(folder: string): boolean {
+  const sid = currentPersonSid();
+  return (
+    sid !== undefined &&
+    runSystemProgram("icacls.exe", [folder, "/setowner", `*${sid}`]) !== undefined
+  );
+}

@@ -114,7 +114,13 @@ export async function resolveChatCommandStartup(
   });
   startupActivity.start();
 
-  const runtimeOptions = { keylessScriptRefusal: true }; // a one-shot or --json launch never answers on the implicit echo; never the TUI
+  const onNotice = (line: string): void => {
+    startupActivity.stop();
+    (io.stderr ?? process.stderr).write(`${line}\n`);
+    startupActivity.start();
+  };
+  // keylessScriptRefusal: a one-shot or --json launch never answers on the implicit echo; never the TUI
+  const runtimeOptions = { keylessScriptRefusal: true, ...(startupActivityEnabled && options.oneShot !== true ? { onNotice } : {}) };
   let startup = await resolveChatStartupRuntime(args, io, runtimeOptions);
   let continuation: AsyncIterable<string> | undefined;
   while (!startup.ok) {

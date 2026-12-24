@@ -24,6 +24,8 @@ import {
   type TuiTheme,
 } from "./theme.js";
 import { resolveDesignerTheme } from "./themes.js";
+import { cliVersion } from "../../cli-version.js";
+import { installCrashHook } from "../../telemetry/crash-hook.js";
 import type { PreparedChatTuiLaunch } from "./entry.js";
 import { formatTuiStartupException } from "./turn-error-copy.js";
 
@@ -628,6 +630,15 @@ export async function tryRunFastChatTui(
     { exitOnCtrlC: false },
   );
   unmountInstance = unmount;
+  // This start never passes through cli-main, which reports an uncaught error for every other command. The sender
+  // loads after the first screen, with the chat's own code that needs it anyway.
+  let crashSender: typeof import("../../telemetry/index.js") | undefined;
+  installCrashHook({ subcommand: "chat", surface: "cli", start: "fast", version: cliVersion(), workspaceRoot: seed.workspaceRoot, sender: () => crashSender });
+  setImmediate(() => {
+    void import("../../telemetry/index.js").then((loaded) => {
+      crashSender = loaded;
+    }).catch(() => undefined);
+  });
   if (hooks?.startUpdateNotice === undefined) {
     void maybeShowChatUpdateNotice(expandedArgs, { workspace: seed.workspaceRoot, env });
   }

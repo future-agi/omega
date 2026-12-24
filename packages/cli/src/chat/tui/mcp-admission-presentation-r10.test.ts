@@ -16,6 +16,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 vi.mock("../reusable-login.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../reusable-login.js")>()),
   detectReusableLogins: () => [],
+  detectReusableLoginEntries: () => [],
 }));
 
 const originalEnv = process.env;

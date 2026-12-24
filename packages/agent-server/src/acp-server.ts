@@ -21,8 +21,11 @@ import path from "node:path";
 import { Readable, Writable } from "node:stream";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
+  builtinModelRegistry,
   ChatCompletionsCompatibleProvider,
   createProviderFromModel,
+  findModelsDevProvider,
+  isHandRoutedModelVendor,
   type AgentSpec,
   type ContentPart,
   type Message,
@@ -341,20 +344,39 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
   // 3. Explicit vendor:model or inferred vendor from env / connect.json
   const providerCandidates: Array<{ readonly spec: string; readonly apiKey?: string }> = [];
   const defaultModelForBackend = (backend: string): string => {
-    switch (backend) {
+    const registry = builtinModelRegistry();
+    const vendor = registry.providerId(backend) ?? backend;
+    switch (vendor) {
       case "anthropic":
-      case "claude":
         return "claude-sonnet-4-6";
-      case "gemini":
+      case "google":
         return "gemini-3.5-flash-lite";
       case "openrouter":
         return "anthropic/claude-sonnet-4.6";
       case "groq":
         return "openai/gpt-oss-120b";
+      case "vertex":
+        return registry.endpoint("google", "vertex")!.defaultModel!;
       case "openai":
-      default:
+      // Azure deployments are often named after OpenAI's model, and these gateways list it by OpenAI's own name.
+      case "azure":
+      case "azure-cognitive-services":
+      case "abacus":
+      case "concentrate":
+      case "cortecs":
+      case "edenai":
+      case "helicone":
+      case "llmgateway":
         return "gpt-4o-mini";
     }
+    const ownDefault = registry.endpoint(vendor, "api")?.defaultModel;
+    if (ownDefault !== undefined) return ownDefault;
+    // A name no route knows keeps createProviderFromModel's error, which lists the known ones.
+    if (!isHandRoutedModelVendor(vendor) && findModelsDevProvider(vendor) === undefined) return "gpt-4o-mini";
+    const variable = pickNonEmpty(env["OMEGA_ACP_BACKEND"]) !== undefined ? "OMEGA_ACP_BACKEND" : "OMEGA_BACKEND";
+    throw new Error(
+      `${variable}=${backend} needs a model, because Omega has no default model for it. Set OMEGA_MODEL to a model id from ${backend}, as in OMEGA_MODEL=${backend}:<model id>.`
+    );
   };
   if (explicitModel || (explicitBackend !== undefined && explicitBackend !== "gateway")) {
     const vendorPrefix = explicitBackend !== undefined && explicitBackend !== "gateway" ? explicitBackend : "openai";

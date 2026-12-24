@@ -11,7 +11,7 @@ import type { McpSmartRoutingPlan } from "./mcp-tool-selection.js";
 import { offeredChatCommands } from "./command-retirement.js";
 import { mcpServerAuthState, mcpAuthStateTag, type McpAuthStateResult } from "./mcp-auth-state.js";
 import { connectorByConfiguredName } from "./connectors.js";
-import { mcpSecretNames } from "./mcp-secrets.js";
+import { mcpSecretNames } from "./mcp-secrets.js"; import { mcpStoreNotes } from "./mcp-token-store.js";
 import type { ChatKeymapMode } from "./operator-state.js";
 import { buildWorkflowCockpitSummary } from "./workflow-cockpit-summary.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
@@ -699,7 +699,7 @@ function formatMcpInventoryAction(
     tools: input.tools,
     mcpToolNames: input.mcpToolNames,
     mcpServers: configuredMcpServers(input),
-    mcpNotes: input.mcpNotes,
+    mcpNotes: [...input.mcpNotes, ...mcpStoreNotes(input.io.env)],
     ...diagnostics,
     mcpOutages: liveMcpOutages(input, diagnostics.mcpDiagnostics),
     ...(smartRouting !== undefined ? { mcpSmartRouting: smartRouting } : {}),
@@ -790,7 +790,7 @@ function formatMcpInventoryAction(
       "",
       `  ${sectionRule(`mcp servers · ${inventory.servers.length}`, width, s)}`,
       ...(rows.length > 0 ? rows : [`   ${s.muted("none configured")}`]),
-      ...inventory.servers.flatMap(({ outage }) => outage ? [`    ${s.warn(formatMcpToolOutage(outage))}`] : []),
+      ...inventory.servers.flatMap(({ outage }) => outage ? [`    ${s.warn(formatMcpToolOutage(outage))}`] : []), ...mcpStoreNotes(input.io.env).map((note) => `    ${s.warn(note)}`),
       "",
       `  ${s.muted(`safety: no auto-start · no network probe · no secrets · no model turn`)}`,
       `  ${s.muted(`receipt ${receipt.protocol}  ·  release ${formatMcpReleaseLink(receipt.releaseLink)}`)}`,

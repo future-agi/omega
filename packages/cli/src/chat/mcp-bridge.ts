@@ -23,7 +23,7 @@ import {
   type McpFailureKind
 } from "./mcp-failure-hints.js";
 import { getMcpSecret, mcpSecretNames } from "./mcp-secrets.js";
-import { PrivateFileUnsafePathError } from "./private-file-write.js";
+import { ownField } from "../own-fields.js";
 import {
   computeMcpSmartRoutingPlan,
   estimateMcpToolSchemaTokens,
@@ -697,11 +697,11 @@ export function resolveMcpHttpAuthToken(
     // A decoded record without a usable bound bearer requires re-login, not fallback.
     // This includes legacy records; their presence is not evidence of a valid login.
     requiresReauth ||= getMcpToken(server.name, env) !== undefined;
-  } catch (error) {
-    // The Windows reader refuses before checking for a store. That typed refusal
-    // proves no stored login; preserve explicit non-OAuth env/public transports.
-    // Other unreadable stores still fail closed, as do all configured OAuth entries.
-    if (process.platform !== "win32" || !(error instanceof PrivateFileUnsafePathError)) requiresReauth = true;
+  } catch {
+    // A missing store reads as empty, so this one exists but cannot be opened or trusted.
+    // It may hold the login for this server: fail closed on every platform instead of
+    // sending another credential.
+    requiresReauth = true;
   }
   if (requiresReauth) {
     // Reuse the existing transport authorization-required signal, without a new copy surface.
@@ -839,6 +839,3 @@ function heldMcpBearer(bearer: string): string {
   registerMcpHeldValues([bearer]);
   return bearer;
 }
-
-// Imports are hoisted; this one sits last so the lines above keep the numbers the docs cite.
-import { ownField } from "../own-fields.js";

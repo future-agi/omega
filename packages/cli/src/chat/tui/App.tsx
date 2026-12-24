@@ -6,7 +6,7 @@ import { offlineSlashRefusal } from "./backend-bridge.js";
 import { registerTuiExitEpilogue } from "./exit-epilogue.js";
 import { Box, Text, useApp, useInput, useStdin, useStdout, type DOMElement } from "ink";
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type RefObject } from "react";
-import { detectReusableLogins as probeReusableLogins, reusableLoginOffer, type ReusableLoginVendor } from "../reusable-login.js";
+import { detectReusableLoginEntries, reusableLoginOffer, type ReusableLoginEntry, type ReusableLoginVendor } from "../reusable-login.js";
 import { Branding } from "./components/Branding.js";
 import { TuiCrashBoundary } from "./components/TuiCrashBoundary.js";
 import { Transcript } from "./components/Transcript.js";
@@ -80,7 +80,7 @@ import { WorkflowReceiptPanel } from "./components/WorkflowReceiptPanel.js";
 import { workflowReceiptSettledLine, workflowReceiptIsNotable } from "./workflow-receipt-chip.js";
 import { TodoPanel } from "./components/TodoPanel.js";
 import { annotateTodoChanges, formatTodoArchiveLine, loadResumedTodoModel, readLiveTaskTreeTodo, retireLiveTaskTreeTodo, todoModelFromSocietyTree, type TodoModel } from "./todo-feed.js";
-import { AUTH_MENU_REUSABLE_LOGINS, AuthOverlay, SubscriptionTermsCard, authMenuOffers, oauthMethodToVendor, type AuthMethod } from "./components/AuthOverlay.js";
+import { AUTH_MENU_REUSABLE_LOGINS, AuthOverlay, SubscriptionTermsCard, authMenuOffers, oauthMethodToVendor, reuseMethodToVendor, type AuthMethod } from "./components/AuthOverlay.js";
 import { checkManagedLoginPolicy, loadManagedSettings, type ManagedLoginMethod } from "../managed-settings.js";
 import { CONNECT_OAUTH_PROVIDERS, configuredOAuthProviderLabel } from "../../connect/providers.js";
 import { TERMS_DECLINED_LINE, type SubscriptionTermsRequest } from "./oauth-login-relay.js";
@@ -354,7 +354,7 @@ export interface ChatAppProps {
   /** Test seam: how long an approval decision may go unacknowledged (defaults to 15s). */
   readonly approvalSubmitTimeoutMs?: number;
   /** Draft typed during fast-boot before the full controller finished hydrating. */
-  readonly initialDraft?: string;
+  readonly initialDraft?: string; /** Started by a person in a terminal, who may have typed ahead: the setup guide ignores Enter in its first moment. */ readonly fromTerminal?: boolean;
   /** Prompts submitted during fast-boot before the full controller finished hydrating. */
   readonly initialSubmits?: readonly { readonly text: string; readonly options?: ComposerSubmitOptions }[];
   /** The launch's session-only motion level (`OMEGA_REDUCED_MOTION`, a non-TTY stdout); beats the saved `/motion`. */
@@ -570,7 +570,7 @@ const LiveWorkingIndicator = memo(function LiveWorkingIndicator({
   );
 });
 
-export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = readSystemClipboard, detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, initialSubmits, motionOverride, onRenderCrash }: ChatAppProps) {
+export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, fromTerminal = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = readSystemClipboard, detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, initialSubmits, motionOverride, onRenderCrash }: ChatAppProps) {
   const remoteIdentity = controller.controllerIdentity?.kind === "remote"
     ? controller.controllerIdentity
     : undefined;
@@ -894,7 +894,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     setProcesses(rows);
     return rows;
   };
-  const [authOverlayOpen, setAuthOverlayOpen] = useState(false); const pendingLogin = usePendingLogin(controller.cancelOAuthLogin !== undefined ? () => controller.cancelOAuthLogin!() : undefined); // the waiting browser/device login's status line, Esc and /login cancel
+  const [authOverlayOpen, setAuthOverlayOpen] = useState(false); const loginMenuUnaskedRef = useRef(false); const keyFieldUnaskedRef = useRef(false); const keyFieldTextRef = useRef(""); const openLoginMenuUnasked = (): void => { loginMenuUnaskedRef.current = true; keyFieldTextRef.current = ""; setAuthOverlayOpen(true); }; const pendingLogin = usePendingLogin(controller.cancelOAuthLogin !== undefined ? () => controller.cancelOAuthLogin!() : undefined); // the waiting browser/device login's status line, Esc and /login cancel
   const [gatewayAuth, setGatewayAuth] = useState<StoredGatewayAuth | undefined>(() => loadGatewayAuth(env));
   const [gatewayBillingSnap, setGatewayBillingSnap] = useState(() => getLatestGatewayBillingSnapshot());
   const [creditsOverlay, setCreditsOverlay] = useState<GatewayCreditsResponse | undefined>(undefined);
@@ -954,10 +954,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const [apiKeyPick, setApiKeyPick] = useState<{ readonly vendor: string; readonly modelId?: string; readonly requestedName?: string; readonly source?: "login" | "model" } | undefined>(undefined);
   // WOW-5 — detection stats a known Codex store without reading credentials. The shared menu rule
   // filters the result, so a detected store cannot restore the hidden reuse action.
-  const reusableLoginOfferLine = useMemo(
-    () => reusableLoginOffer((detectReusableLoginsProp ?? probeReusableLogins)().filter((reuse) => authMenuOffers({ reuse }))),
-    [detectReusableLoginsProp]
-  );
+  // A sign-in that managed settings refuse is offered nowhere, neither on the start screen nor in the login menu.
+  const readFoundLogins = useCallback((): readonly ReusableLoginEntry[] =>
+    (detectReusableLoginsProp?.().map((vendor) => ({ vendor, source: "file" as const })) ?? detectReusableLoginEntries({ ...(env !== undefined ? { env } : {}) }))
+      .filter((entry) => authMenuOffers({ reuse: entry.vendor }) && foundLoginRefusal(entry.vendor, env) === undefined), [detectReusableLoginsProp, env]);
+  const reusableLogins = useMemo(readFoundLogins, [readFoundLogins]);
   // A transient one-line note shown INSIDE the onboarding wizard (never the transcript, so it can't
   // linger in scrollback). Cleared on the wizard's next step change and when the wizard closes.
   const [onboardingNotice, setOnboardingNotice] = useState<string | undefined>(undefined);
@@ -971,7 +972,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // The launch card blocks the controller's start (below): it starts once the card is answered. Undefined with no launch card.
   const [launchTrustGate] = useState(() => (launchTrustCeremony !== undefined ? launchTrustAnswerSignal() : undefined));
   const [trustCommand, setTrustCommand] = useState<(TrustCommandCard & { readonly ceremony: TrustCeremonyModel }) | undefined>(undefined);
-  const trustCeremony = trustCommand?.ceremony ?? launchTrustCeremony; const trustInventory = useDirectoryTrustInventory(trustCeremonyOpen ? trustCeremony : undefined, env); useFirstRunLoginMenu(autoOpenLoginMenu && state.onboarding && !(trustCeremonyOpen && trustCeremony !== undefined) && controller.signInRefusal === undefined && state.modelOptions.length > 0 && !state.modelOptions.some((option) => option.configured && option.vendor !== "echo"), () => { dispatch({ type: "system", text: FIRST_RUN_LOGIN_MENU_LINE }); setAuthOverlayOpen(true); }); // what the open card's folder brings; first run with nothing to talk to: the login menu opens by itself, after trust
+  const trustCeremony = trustCommand?.ceremony ?? launchTrustCeremony; const trustInventory = useDirectoryTrustInventory(trustCeremonyOpen ? trustCeremony : undefined, env); useFirstRunLoginMenu(autoOpenLoginMenu && state.onboarding && !(trustCeremonyOpen && trustCeremony !== undefined) && controller.signInRefusal === undefined && state.modelOptions.length > 0 && !state.modelOptions.some((option) => option.configured && option.vendor !== "echo"), () => { dispatch({ type: "system", text: FIRST_RUN_LOGIN_MENU_LINE }); openLoginMenuUnasked(); }); // what the open card's folder brings; first run with nothing to talk to: the login menu opens by itself, after trust
+  const foundLogins = useFoundLogins({ atLaunch: reusableLogins, read: readFoundLogins, watching: state.onboarding && !trustCeremonyOpen && controller.signInRefusal === undefined, menuOpen: authOverlayOpen, options: state.modelOptions, env, onStoreChanged: () => controller.refreshModelOptions?.(), say: (text) => dispatch({ type: "system", text }) }); const reusableLoginOfferLine = reusableLoginOffer(foundLogins.inMenu.map((entry) => entry.vendor)); // also those finished in another window
+  const foundLoginRows = useFoundLoginRows({ found: foundLogins.now, controller, env, say: (text) => dispatch({ type: "system", text }), onStarted: () => { setOnboardingNotice(undefined); dispatch({ type: "onboarding", show: false }); }, onFailed: openLoginMenuUnasked }); // the start screen's rows for these logins
   // Phase MCP 3b — when set, the masked MCP-secret overlay is open for this env var.
   const [mcpSecretEnvVar, setMcpSecretEnvVar] = useState<string | undefined>(undefined);
   // W4-02 — the open live-preview configurator (`/theme`, `/skin`, or the busy-spinner picker), or
@@ -4813,11 +4816,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           columns={cols}
           rows={rows}
           options={state.modelOptions}
-          connectors={connectors}
+          connectors={connectors} {...foundLoginRows} messageWaits={composerDraft.hasNonWhitespace}
           {...(remoteOrigin !== undefined ? { remoteOrigin } : {})}
           {...(onboardingNotice !== undefined ? { notice: onboardingNotice } : {})}
           onStepChange={() => setOnboardingNotice(undefined)}
-          {...(wizardStateRef.current !== undefined ? { initialState: wizardStateRef.current } : {})}
+          {...(wizardStateRef.current !== undefined ? { initialState: wizardStateRef.current } : fromTerminal ? { openedItself: true } : {})}
           onStateChange={(next) => { wizardStateRef.current = next; }}
           onStrayInput={captureOverlayDraft}
           onCommand={submitWizardCommand}
@@ -5210,12 +5213,18 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           theme={theme}
           columns={cols}
           {...(reusableLoginOfferLine !== undefined ? { reusableOffer: reusableLoginOfferLine } : {})}
+          {...(loginMenuUnaskedRef.current ? { openedItself: true, typedBefore: composerDraft.hasNonWhitespace() } : {})}
+          {...(foundLogins.inMenu.length > 0 ? { detectedReusables: foundLogins.inMenu } : {})}
           onCancel={() => {
+            loginMenuUnaskedRef.current = false;
             setAuthOverlayOpen(false);
             setApiKeyPick(undefined);
           }}
           onStrayInput={(text) => setInput((draft) => draft + text)}
+          onKeyText={(text) => { keyFieldTextRef.current += text; }}
           onChoose={(method: AuthMethod) => {
+            keyFieldUnaskedRef.current = loginMenuUnaskedRef.current;
+            loginMenuUnaskedRef.current = false;
             setAuthOverlayOpen(false);
             // Enforce managed auth policy (forceLoginMethod, allowedLoginMethods, allowedProviders, forceOrgId).
             {
@@ -5226,12 +5235,23 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 if (state.onboarding) setOnboardingNotice(refusal);
                 return;
               }
+              const reuseVendor = reuseMethodToVendor(method);
               const mappedMethod: ManagedLoginMethod = method === "gateway"
                 ? "gateway"
-                : oauthMethodToVendor(method) !== undefined || method === "claude-code" || method === "reuse"
+                : oauthMethodToVendor(method) !== undefined || method === "claude-code" || method === "reuse" || reuseVendor !== undefined
                   ? "oauth-browser"
                   : "api-key";
-              const mappedProvider = oauthMethodToVendor(method) ?? (method === "browser-anthropic" || method === "claude-code" ? "anthropic" : method === "gateway" ? "future-agi" : undefined);
+              const mappedProvider =
+                oauthMethodToVendor(method) ??
+                (method === "browser-anthropic" || method === "claude-code" || reuseVendor === "claude-code"
+                  ? "anthropic"
+                  : reuseVendor === "codex"
+                    ? "openai"
+                    : reuseVendor === "github-copilot"
+                      ? "github-copilot"
+                      : method === "gateway"
+                        ? "future-agi"
+                        : undefined);
               const orgId = (env ?? process.env)["OMEGA_ORG_ID"]?.trim();
               const managedCheck = checkManagedLoginPolicy(loadedManaged.settings, {
                 method: mappedMethod,
@@ -5257,7 +5277,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             const reopenAfterFailure = (what: string): void => {
               if (state.onboarding) {
                 dispatch({ type: "system", text: `${what} Pick another way to connect below.` });
-                setAuthOverlayOpen(true);
+                openLoginMenuUnasked();
               } else {
                 dispatch({ type: "system", text: `${what} /login to try another way.` });
               }
@@ -5291,9 +5311,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               dispatch({ type: "system", text: switchText });
               if (vendor !== undefined) { switchModelFromPicker(vendor); }
             };
-            if (method === "reuse") {
+            const specificReuseVendor = reuseMethodToVendor(method);
+            if (method === "reuse" || specificReuseVendor !== undefined) {
               dispatch({ type: "system", text: "looking for a saved login on this machine…" });
-              void controller.loginReuse?.(AUTH_MENU_REUSABLE_LOGINS).then(async (r) => {
+              const targetVendors = specificReuseVendor !== undefined ? [specificReuseVendor] : AUTH_MENU_REUSABLE_LOGINS.filter((vendor) => foundLoginRefusal(vendor, env) === undefined);
+              void controller.loginReuse?.(targetVendors).then(async (r) => {
                 const completed = await completeTuiOnboardingAfterProviderAuth(controller, r, state.onboarding);
                 if (completed?.ok) {
                   dispatch({ type: "onboarding", show: false });
@@ -5439,7 +5461,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                   const what = r.reason ?? "The sign-in timed out; nothing was stored.";
                   if (state.onboarding) {
                     dispatch({ type: "system", text: `${what} Pick a way to try again below.` });
-                    setAuthOverlayOpen(true);
+                    openLoginMenuUnasked();
                   } else {
                     dispatch({ type: "system", text: `${what} Type /login to try again (it starts a fresh sign-in), or use an API key.` });
                   }
@@ -5448,7 +5470,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 if (r.declined === true) {
                   // Declined on the card: back to the menu with one line, inside onboarding or not.
                   dispatch({ type: "system", text: `${r.reason ?? TERMS_DECLINED_LINE} Pick another way to connect below.` });
-                  setAuthOverlayOpen(true);
+                  openLoginMenuUnasked();
                   return;
                 }
                 const completed = await completeTuiOnboardingAfterProviderAuth(controller, r, state.onboarding);
@@ -5494,9 +5516,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         <ApiKeyOverlay
           theme={theme}
           columns={cols}
+          {...(keyFieldUnaskedRef.current && apiKeyPick === undefined
+            ? { openedItself: true, takeEarlyText: () => { const text = keyFieldTextRef.current; keyFieldTextRef.current = ""; return text; } }
+            : {})}
           {...(apiKeyPick !== undefined ? { vendor: apiKeyPick.vendor } : {})}
           {...(apiKeyPick?.modelId !== undefined ? { switchTo: apiKeyPick.modelId } : {})}
           onCancel={() => {
+            keyFieldUnaskedRef.current = false;
             setApiKeyOverlayOpen(false);
             if (apiKeyPick !== undefined) {
               setApiKeyPick(undefined);
@@ -5504,6 +5530,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             }
           }}
           onSubmit={(vendor, key) => {
+            keyFieldUnaskedRef.current = false;
             const pick = apiKeyPick?.vendor === vendor ? apiKeyPick : undefined;
             setApiKeyPick(undefined);
             setApiKeyOverlayOpen(false);
@@ -5512,7 +5539,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               if (!r.ok && r.notice !== undefined) {
                 // Not stored, and why (an anthropic key over a quarantined Claude subscription token).
                 dispatch({ type: "system", text: r.notice });
-                if (state.onboarding) setAuthOverlayOpen(true); // keep wizard progress — back to the method menu
+                if (state.onboarding) openLoginMenuUnasked(); // keep wizard progress — back to the method menu
                 return;
               }
               const completed = await completeTuiOnboardingAfterProviderAuth(controller, r, state.onboarding);
@@ -5525,7 +5552,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 const why = signInFailureText(r.reason, safeTuiError("TUI-AUTH-002", "Saving the key"));
                 if (state.onboarding) {
                   dispatch({ type: "system", text: `${why} Pick another way to connect below.` });
-                  setAuthOverlayOpen(true); // keep wizard progress — back to the method menu
+                  openLoginMenuUnasked(); // keep wizard progress — back to the method menu
                 } else {
                   dispatch({ type: "system", text: `${why} /login to try another way.` });
                 }
@@ -5576,7 +5603,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               // No floating rejection: mirror the !r.ok failure copy so a store/IO throw reads the same.
               if (state.onboarding) {
                 dispatch({ type: "system", text: `${safeTuiError("TUI-AUTH-002", "Saving the key")} Pick another way to connect below.` });
-                setAuthOverlayOpen(true); // keep wizard progress — back to the method menu
+                openLoginMenuUnasked(); // keep wizard progress — back to the method menu
               } else {
                 dispatch({ type: "system", text: `${safeTuiError("TUI-AUTH-002", "Saving the key")} /login to try another way.` });
               }
@@ -5817,3 +5844,6 @@ function runModelListRefresh(dispatch: (event: TuiEvent) => void, afterRefresh?:
 
 // Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
 import { createModelRegistrySlash, runModelRegistryArgv } from "./model-registry-slash.js";
+import { useFoundLoginRows } from "./start-with-found-login.js";
+import { foundLoginRefusal } from "./found-login-rows.js";
+import { useFoundLogins } from "./use-found-logins.js";

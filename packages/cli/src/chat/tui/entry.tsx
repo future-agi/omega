@@ -6,7 +6,7 @@ import { stopStartupProgress } from "../../startup-progress.js";
 import { createElement } from "react";
 import { ChatApp, type ChatAppProps } from "./App.js";
 import { TuiCrashBoundary } from "./components/TuiCrashBoundary.js";
-import { getTelemetryClient } from "../../telemetry/index.js";
+import { getTelemetryClient, reportUnhandledRejection } from "../../telemetry/index.js";
 import { formatTuiRenderCrash } from "./turn-error-copy.js";
 import {
   createLiveTuiController,
@@ -35,7 +35,7 @@ import {
 import { applyDirectoryTrustArgv, trustCeremonyNeededAfterArgv } from "../directory-trust-argv.js";
 import { ciEnvironment } from "../directory-trust-line-card.js";
 import { detectProviders } from "../onboarding-wizard.js";
-import { defaultModelForVendor } from "../../connect/backend.js";
+import { defaultModelForVendor, VENDOR_PROFILES, vendorForBackend } from "../../connect/backend.js";
 import { fileTuiPreferencesStore, tuiPreferencesFilePath } from "./preferences.js";
 import {
   nodeTerminalBackgroundIo,
@@ -496,9 +496,9 @@ interface TuiRejectionProcess {
  */
 export function installTuiUnhandledRejectionHandler(
   processRef: TuiRejectionProcess = process,
-  write: (line: string) => void = (line) => { process.stderr.write(line); },
+  write: (line: string) => void = (line) => { process.stderr.write(line); }, report: (reason: unknown) => void = reportUnhandledRejection,
 ): () => void {
-  const listener = (reason: unknown): void => {
+  const listener = (reason: unknown): void => { report(reason);
     try {
       write(`${formatTuiRenderCrash(reason)}\n`);
     } catch {
@@ -636,7 +636,13 @@ export async function prepareChatTuiLaunch(
   let globalCredentialStored = false;
   let storedChoice: StoredChatChoice | undefined;
   if (!demo) {
-    globalCredentialStored = (await storedChatVendors(managedEnv)).size > 0;
+    const savedVendors = await storedChatVendors(managedEnv);
+    globalCredentialStored = savedVendors.size > 0;
+    // A provider named without a model runs on its default: show that, not the "echo" placeholder.
+    const named = remoteWorkspace === undefined ? vendorForBackend(backend) : undefined;
+    if (named !== undefined && valueAfter(cfgArgs, "--model") === undefined) {
+      model = managedEnv[VENDOR_PROFILES[named].modelEnv]?.trim() || defaultModelForVendor(named, savedVendors.get(named));
+    }
     if (remoteWorkspace === undefined && !managedDaemonConfigured) {
       storedChoice = await storedChatChoice(cfgArgs, managedEnv);
     }
@@ -853,7 +859,7 @@ export async function prepareChatTuiLaunch(
       controller,
       initialStatus,
       theme: launchTheme,
-      onboarding,
+      onboarding, fromTerminal: true,
       // First run with nothing to talk to: the login menu opens by itself once trust is answered.
       ...(launchAutoOpensLoginMenu({ onboarding, args, env: io.env ?? process.env, savedRoute: config })
         ? { autoOpenLoginMenu: true }
@@ -989,7 +995,7 @@ function launchAutoOpensLoginMenu(input: {
   let reusableLoginDetected = true;
   try {
     providerConfigured = detectProviders(input.env).some((provider) => provider.configured);
-    reusableLoginDetected = detectReusableLogins().some((reuse) => authMenuOffers({ reuse }));
+    reusableLoginDetected = foundLoginOnLaunch(input.env);
   } catch {
     // A failed read must never open a menu over a setup that could have used it: stay closed.
   }
@@ -1009,8 +1015,7 @@ function launchMotionProps(env: NodeJS.ProcessEnv, stdoutIsTTY: boolean): { read
 }
 
 // Imported last (imports are hoisted) so the cited line numbers above keep their place.
-import { detectReusableLogins } from "../reusable-login.js";
-import { authMenuOffers } from "./auth-menu-offers.js";
+import { foundLoginOnLaunch } from "./found-login-rows.js";
 import { shouldAutoOpenLoginMenu } from "./first-run-login.js";
 import { launchMotionOverride, type MotionLevel } from "./motion.js";
 import { attachTerminalTitle, createTerminalTitle, silenceTerminalTitle, terminalTitleEnabled } from "./terminal-title.js";

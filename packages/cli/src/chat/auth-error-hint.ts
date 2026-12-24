@@ -14,7 +14,7 @@ export const CLASSIFIED_TURN_FAILURE_HEADLINES = Object.freeze({
   temporary: "Message failed: the AI provider hit a temporary request error.",
   safety: "Message failed: blocked by the AI provider's safety policy.",
   stalled: "Message failed: the model stream stalled before finishing.",
-  network: "Message failed: couldn't reach the AI provider."
+  network: "Message failed: couldn't reach the AI provider.", window: "Message failed: this chat is longer than the model can read at once."
 } as const);
 
 export type ClassifiedTurnFailureHeadline = (typeof CLASSIFIED_TURN_FAILURE_HEADLINES)[keyof typeof CLASSIFIED_TURN_FAILURE_HEADLINES];
@@ -222,7 +222,7 @@ function withDetails(lines: readonly string[]): string {
  * Decorate a turn-error message: what happened in plain words first, the one fix action second,
  * and the withholding notice last. Unclassified errors keep the existing model-selection action.
  */
-export function decorateTurnError(message: string): string {
+export function decorateTurnError(message: string): string { if (isContextWindowFullError(message)) return withDetails([CLASSIFIED_TURN_FAILURE_HEADLINES.window, `Fix: ${CONTEXT_WINDOW_FULL_FIX}`]);
   if (isRevokedOAuthError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.revoked,
@@ -295,4 +295,4 @@ const TLS_CERTIFICATE_VERIFICATION_MESSAGES: readonly RegExp[] = [
   /unable to (?:get local issuer certificate|verify (?:the )?(?:first )?certificate)/iu,
   /hostname\/(?:ip )?does not match certificate/iu
 ];
-import { regExpTest } from "../own-fields.js";
+import { regExpTest } from "../own-fields.js"; import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-window-full.js";

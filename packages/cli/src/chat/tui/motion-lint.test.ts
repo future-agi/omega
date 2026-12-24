@@ -62,6 +62,12 @@ const TIMER_ALLOWLIST: readonly string[] = [
   // fire with motion off so a slow backend cannot hold the turn before the model is asked.
   "turn-await.ts",
   "turn-retry.ts",
+  // Non-animation: when a card or menu was first drawn. It must run with motion off, or the card never takes a key.
+  "use-shown-at.ts",
+  // Non-animation: looks for a sign-in finished in another window while the start screen is open, also with motion off.
+  "use-found-logins.ts",
+  // Non-animation: a digit or Enter in the login menu acts when nothing follows it (TYPING_PAUSE_MS), also with motion off.
+  "components/AuthOverlay.tsx",
   "components/ActivityLane.tsx",
   "components/Composer.tsx",
   "components/StreamingAssistant.tsx",

@@ -20,6 +20,12 @@ export {
   type TelemetryStateFile,
 } from "./config.js";
 export {
+  installCrashHook,
+  isOwnStreamGone,
+  type CrashHookOptions,
+  type CrashHookStart,
+} from "./crash-hook.js";
+export {
   buildScrubbedCrashReport,
   scrubCrashText,
   type CrashScrubOptions,
@@ -40,6 +46,7 @@ export {
   COMMON_TELEMETRY_PROPERTIES,
   EVENT_PROPERTY_ALLOWLIST,
   KNOWN_CLI_SUBCOMMANDS,
+  LOGIN_FAILURE_REASONS,
   bucketDurationMs,
   classifyEndpointKind,
   classifyTelemetryErrorClass,
@@ -47,6 +54,7 @@ export {
   sanitizeCliSubcommand,
   sanitizeTelemetryProperties,
   telemetryHttpStatus,
+  type LoginFailureReason,
   type TelemetryEventName,
   type TelemetryPrimitive,
 } from "./schema.js";
@@ -71,4 +79,5 @@ export {
   type TelemetryClient,
   type TelemetryClientOptions,
 } from "./client.js";
+export { reportUnhandledRejection } from "./unhandled-rejection.js";
 export { telemetryCommand, type TelemetryCommandIo } from "./telemetry-command.js";

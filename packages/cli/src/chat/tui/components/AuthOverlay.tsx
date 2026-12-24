@@ -1,14 +1,17 @@
 import { Box, Text, useInput, type Key } from "ink";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useShownAt } from "../use-shown-at.js";
 import type { WithTheme } from "../types.js";
 import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.js";
-import { reusableLoginLabel } from "../../reusable-login.js";
+import { reusableLoginEntryHint, reusableLoginEntryLabel, reusableLoginLabel, type ReusableLoginEntry } from "../../reusable-login.js";
 import {
   AUTH_MENU_REUSABLE_LOGINS,
   OAUTH_PROVIDER_MENU_ENTRIES,
   authMenuOffers,
   oauthMethodToVendor,
   providerSignInMethods,
+  reuseMethodToVendor,
+  vendorToReuseMethod,
   type AuthMethod,
   type OAuthProviderMenuEntry,
   type OAuthProviderMethod,
@@ -17,6 +20,10 @@ import {
 import { CONNECT_OAUTH_PROVIDERS } from "../../../connect/providers.js";
 import type { ConnectVendor } from "../../../connect/store.js";
 import { truncateText } from "../../utils.js";
+import { regExpTest } from "../../../own-fields.js";
+import { CONSENT_SHORTCUT_ARM_MS, consentShortcutsArmed } from "../consent-gesture.js";
+import { asConsentKey, terminalQuietBefore } from "../terminal-input-guard.js";
+import { TYPING_PAUSE_MS } from "../typing-pause.js";
 import { boundedOverlayWidth } from "./overlay-width.js";
 
 // The menu and import guidance share a non-UI rule; retain the existing public import path.
@@ -26,6 +33,8 @@ export {
   authMenuOffers,
   oauthMethodToVendor,
   providerSignInMethods,
+  reuseMethodToVendor,
+  vendorToReuseMethod,
   type AuthMethod,
   type AuthMenuEntry,
   type OAuthProviderMenuEntry,
@@ -103,16 +112,34 @@ export const OAUTH_PROVIDER_METHODS: readonly AuthMethodEntry[] = OAUTH_PROVIDER
 }));
 
 /**
- * Order the auth methods when a reusable login was detected on this machine.
- * Detection can reorder only an already-offered reuse row; it cannot create one.
+ * Order the auth methods when one or more reusable logins were detected on this machine.
+ * Keeps "Use an API key" at row 1 (highlighted by default, preserving X03 / bare-Enter safety),
+ * and places each detected login as its own explicit-pick row right below it.
+ * Detection can reorder only already-offered reuse rows; it cannot create one.
  */
-export function orderAuthMethods(detectedOffer?: string): readonly AuthMethodEntry[] {
-  if (detectedOffer === undefined || detectedOffer.length === 0) {
-    return AUTH_METHODS;
-  }
+export function orderAuthMethods(
+  detectedOffer?: string,
+  detectedReusables?: readonly ReusableLoginEntry[]
+): readonly AuthMethodEntry[] {
   const reuse = AUTH_METHODS.find((m) => m.method === "reuse");
   const apikey = AUTH_METHODS.find((m) => m.method === "apikey");
   if (reuse === undefined || apikey === undefined) {
+    return AUTH_METHODS;
+  }
+  const offeredEntries = (detectedReusables ?? []).filter((entry) => authMenuOffers({ reuse: entry.vendor }));
+  if (offeredEntries.length > 0) {
+    const reuseRows: AuthMethodEntry[] = offeredEntries.map((entry) => ({
+      method: vendorToReuseMethod(entry.vendor),
+      label: reusableLoginEntryLabel(entry),
+      hint: reusableLoginEntryHint(entry)
+    }));
+    return [
+      apikey,
+      ...reuseRows,
+      ...AUTH_METHODS.filter((m) => m.method !== "reuse" && m.method !== "apikey")
+    ];
+  }
+  if (detectedOffer === undefined || detectedOffer.length === 0) {
     return AUTH_METHODS;
   }
   return [
@@ -138,8 +165,9 @@ export function authOverlayAction(
 ): AuthOverlayAction {
   if (key.escape || (key.ctrl === true && ch === "c")) { return { kind: "cancel" }; }
   if (key.ctrl === true || key.meta === true) { return { kind: "noop" }; }
-  const digit = Number.parseInt(ch, 10);
-  if (!typed && Number.isInteger(digit) && digit >= 1 && digit <= count) {
+  // One digit key, never the start of a longer read: "3 bugs to fix" typed ahead is text.
+  const digit = /^[1-9]$/.test(ch) ? Number(ch) : 0;
+  if (!typed && digit >= 1 && digit <= count) {
     const m = methods[digit - 1];
     if (m !== undefined) { return { kind: "choose", method: m.method }; }
   }
@@ -158,15 +186,33 @@ export function authOverlayAction(
   return { kind: "noop" };
 }
 
+/** A word of 16 or more characters. */
+const MAY_HOLD_A_KEY = /\S{16,}/u;
+
 export interface AuthOverlayProps extends WithTheme {
   readonly onChoose: (method: AuthMethod) => void;
+  /** Text for the API-key field, which is not on screen yet. It may be a key: never show it. */
+  readonly onKeyText?: (text: string) => void;
   readonly onCancel?: () => void;
   /**
    * The one-line offer for a login already saved on this machine (`reusableLoginOffer(...)`).
    */
   readonly reusableOffer?: string;
+  /** Per-vendor detected reusable logins; each renders as its own row starting at row 1. */
+  readonly detectedReusables?: readonly ReusableLoginEntry[];
   /** Text typed here that the menu does not own — handed to the composer draft. */
   readonly onStrayInput?: (text: string) => void;
+  /**
+   * The menu opened without being asked for (first run, or a sign-in that ended), so the person may be typing a
+   * message. A digit or Enter chooses only when it stands alone: the menu was on screen for
+   * {@link CONSENT_SHORTCUT_ARM_MS}, and nothing was typed for {@link TYPING_PAUSE_MS} before it and after it. Any
+   * other digit is text, and any other Enter does nothing. An arrow key says that the person is choosing.
+   * What directly follows the digit is held until a space or a pause: with a space it is a message, without one it
+   * may be a key, so the digit of the API-key row then opens the masked field with it.
+   */
+  readonly openedItself?: boolean;
+  /** The message box already holds text, so the person may still be typing it: the menu opens as if it was typed here. */
+  readonly typedBefore?: boolean;
   /** Optional initial step (`"main"` default, or `"oauth-providers"` for tests / direct entry). */
   readonly initialStep?: "main" | "oauth-providers";
   /** Terminal width used to keep the bordered menu readable in narrow windows. */
@@ -179,46 +225,125 @@ export function AuthOverlay({
   onChoose,
   onCancel,
   reusableOffer,
+  detectedReusables,
   onStrayInput,
+  onKeyText,
+  openedItself = false,
+  typedBefore = false,
   initialStep = "main",
   columns
 }: AuthOverlayProps) {
   const [step, setStep] = useState<"main" | "oauth-providers">(initialStep);
   const [sel, setSel] = useState(0);
-  const [typed, setTypedState] = useState(false);
+  const [typed, setTypedState] = useState(typedBefore);
   const [refused, setRefused] = useState(false);
+  const [leftOut, setLeftOut] = useState(false);
   // Read through refs: burst input can arrive before Ink commits the menu state change.
   const stepRef = useRef<"main" | "oauth-providers">(initialStep);
   const selRef = useRef(0);
-  const typedRef = useRef(false);
+  const typedRef = useRef(typedBefore);
+  const shownAtRef = useShownAt();
   const pastingRef = useRef(false);
   const handleKey = useRef<(ch: string, key: Key) => void>(() => undefined);
   const setTyped = (value: boolean): void => { typedRef.current = value; setTypedState(value); };
-  const methods = step === "oauth-providers" ? OAUTH_PROVIDER_METHODS : orderAuthMethods(reusableOffer);
+  /** The person moved with the arrows after the menu was on screen. */
+  const navigatedRef = useRef(false);
+  /** A digit or Enter that chooses when nothing follows it. `text`: the digit and what came right behind it. */
+  const waitingRef = useRef<{ readonly timer: ReturnType<typeof setTimeout>; readonly text: string; readonly choice: AuthOverlayAction } | undefined>(undefined);
+  /** The API-key field opens: what still comes here belongs to it. */
+  const keyFieldRef = useRef(false);
+  const strayRef = useRef(onStrayInput);
+  strayRef.current = onStrayInput;
+  const stopWaiting = (): string => {
+    const text = waitingRef.current?.text ?? "";
+    clearTimeout(waitingRef.current?.timer);
+    waitingRef.current = undefined;
+    return text;
+  };
+  useEffect(() => () => {
+    const text = stopWaiting();
+    if (text.length === 1) { strayRef.current?.(text); }
+  }, []);
+  const methods = step === "oauth-providers" ? OAUTH_PROVIDER_METHODS : orderAuthMethods(reusableOffer, detectedReusables);
+  const act = useRef<(action: AuthOverlayAction) => void>(() => undefined);
   useInput((ch, key) => { handleKey.current(ch, key); });
+  /** The digit or Enter was not alone (`more`), or nothing followed it for {@link TYPING_PAUSE_MS}. */
+  const settle = useRef<(more: boolean) => void>(() => undefined);
+  settle.current = (more) => {
+    const choice = waitingRef.current?.choice;
+    const text = stopWaiting();
+    if (choice === undefined) { return; }
+    const mayBeKey = text.length > 1 && !/\s/u.test(text) && choice.kind === "choose" && choice.method === "apikey";
+    if (mayBeKey) { onKeyText?.(text.slice(1)); }
+    if (mayBeKey || (!more && text.length <= 1)) { act.current(choice); }
+    else if (text.length > 0) { act.current({ kind: "stray", text }); }
+    else { setTyped(true); }
+  };
+  const wait = (choice: AuthOverlayAction, text: string): void => {
+    stopWaiting();
+    const waiting = {
+      choice,
+      text,
+      // On a busy machine the time can be over while the next key is still unread, so read once more first.
+      timer: setTimeout(() => { setImmediate(() => { if (waitingRef.current === waiting) { settle.current(false); } }); }, TYPING_PAUSE_MS),
+    };
+    waitingRef.current = waiting;
+  };
   handleKey.current = (ch, key) => {
     const marker = carriesPasteMarker(ch);
     const pastePayload = pastingRef.current || marker;
     if (marker && /\[200~/.test(ch)) { pastingRef.current = true; }
     if (marker && /\[201~/.test(ch)) { pastingRef.current = false; }
-    const activeStep = stepRef.current;
-    const activeMethods = activeStep === "oauth-providers" ? OAUTH_PROVIDER_METHODS : orderAuthMethods(reusableOffer);
     const pastedText = sanitizeStrayPromptText(ch);
-    const action = pastePayload
+    if (marker && pastedText === undefined) { return; }
+    setLeftOut(false);
+    const plain = pastePayload ? undefined : authOverlayAction(ch, key, 0, 0, []);
+    const text = pastePayload ? pastedText : plain?.kind === "stray" ? plain.text : undefined;
+    if (keyFieldRef.current) {
+      if (text !== undefined) { onKeyText?.(text); }
+      return;
+    }
+    const held = waitingRef.current;
+    if (held !== undefined && held.text.length > 0 && text !== undefined) {
+      wait(held.choice, held.text + text);
+      if (/\s/u.test(text)) { settle.current(true); }
+      return;
+    }
+    if (held !== undefined) {
+      settle.current(true);
+      if (keyFieldRef.current) { return; }
+    }
+    const activeMethods = stepRef.current === "oauth-providers" ? OAUTH_PROVIDER_METHODS : orderAuthMethods(reusableOffer, detectedReusables);
+    const pressed: AuthOverlayAction = pastePayload
       ? pastedText !== undefined
         ? { kind: "stray" as const, text: pastedText }
         : { kind: "noop" as const }
       : authOverlayAction(ch, key, selRef.current, activeMethods.length, activeMethods, typedRef.current);
+    const onScreen = Date.now() - shownAtRef.current >= CONSENT_SHORTCUT_ARM_MS;
+    if (pressed.kind === "choose" && openedItself && !navigatedRef.current && onScreen && terminalQuietBefore() >= TYPING_PAUSE_MS) {
+      wait(pressed, key.return ? "" : ch);
+      return;
+    }
+    const early = openedItself && !(navigatedRef.current && onScreen);
+    if (pressed.kind === "move" && onScreen) { navigatedRef.current = true; }
+    if (pressed.kind === "stray") { navigatedRef.current = false; }
+    act.current(early && pressed.kind === "choose" ? key.return ? { kind: "noop" } : { kind: "stray", text: ch } : pressed);
+  };
+  act.current = (action) => {
+    const activeStep = stepRef.current;
+    const activeMethods = activeStep === "oauth-providers" ? OAUTH_PROVIDER_METHODS : orderAuthMethods(reusableOffer, detectedReusables);
     if (action.kind === "choose") {
       if (action.method === "oauth") {
         stepRef.current = "oauth-providers";
         selRef.current = 0;
+        navigatedRef.current = false;
         setStep("oauth-providers");
         setSel(0);
         setTyped(false);
         setRefused(false);
         return;
       }
+      if (openedItself && action.method === "apikey") { keyFieldRef.current = true; }
       onChoose(action.method);
     } else if (action.kind === "move") {
       // Navigating is an unambiguous act of choosing, so it re-arms the digit and Enter keys.
@@ -239,6 +364,8 @@ export function AuthOverlay({
         onCancel?.();
       }
     } else if (action.kind === "stray") {
+      // The message box shows its text. A word this long may be a key, so it does not go there.
+      if (regExpTest(MAY_HOLD_A_KEY, action.text)) { setLeftOut(true); return; }
       setTyped(true);
       onStrayInput?.(action.text);
     } else if (action.kind === "refuse") {
@@ -291,7 +418,11 @@ export function AuthOverlay({
         <Text color={theme.dim} wrap="truncate-end">{clip("stored ~/.omega/connect.json (0600, or $OMEGA_HOME) · /logout drops it")}</Text>
         <Text color={theme.dim} wrap="truncate-end">{clip("org/account is separate: omega account login (email code or --password)")}</Text>
       </Box>
-      {typed ? (
+      {leftOut ? (
+        <Box marginTop={1}>
+          <Text color={theme.warn} wrap="wrap">{"that text is not kept, because it may hold an API key. to enter a key, choose \"Use an API key\" first"}</Text>
+        </Box>
+      ) : typed ? (
         <Box marginTop={1}>
           <Text color={refused ? theme.warn : theme.muted} wrap="truncate-end">{clip(refused
             ? "you were typing, so Enter did not choose — press ↑/↓ to pick a way to log in"

@@ -9,7 +9,7 @@ The Omega Agents fold returns its summary the same way, as a user message under 
 
 ## Before you start
 
-Open a new or saved session in `omega chat`. See [Sessions and context](sessions-and-context.md) for how to resume by title or ID.
+Open a new or [saved session](sessions-and-context.md) in `omega chat`.
 
 ## Steps
 
@@ -22,7 +22,7 @@ Interactive chat checks pressure after a turn in both the full-screen interface 
 
 ### Set the automatic fold preference
 
-Automatic folds are on by default. Use `/compact --auto off` to save an opt-out, or launch `omega chat --no-auto-compact` to skip automatic folds for that invocation. Use `/compact --auto on` to save an opt-in. A preferences file that cannot be read or parsed keeps automatic folds off. Chat does not read `OMEGA_TUI_AUTO_COMPACT`.
+Automatic folds are on by default. Use `/compact --auto off` to save an opt-out, or launch `omega chat --no-auto-compact` to skip them for that invocation. Use `/compact --auto on` to save an opt-in. A preferences file that cannot be read or parsed keeps automatic folds off. Chat does not read `OMEGA_TUI_AUTO_COMPACT`.
 
 When automatic folds are off, line mode prints no forecast, 90% prompt or `autoCompaction` JSON record. The full-screen prompt at 90% names `/compact` and `/compact --auto on`. With `--no-auto-compact`, it explains that the saved setting applies to launches without the flag. When a fold runs automatically, its notice says `your saved opt-in` only for an explicit opt-in.
 
@@ -50,7 +50,7 @@ Text output names the turns folded and kept, the size before and after, and `/hi
 
 ## If something goes wrong
 
-- A summary helper receives older turns as one transcript message, with no tools or handoffs. Chat refuses without a model call if the selected turns contain image, audio or file parts, if the active provider changed, or if the prompt and reserved output do not fit. It asks for a summary half their size. Output is capped at the lowest of 4,096 tokens, a quarter of the context window and the provider’s output limit.
+- A summary helper receives older turns as one transcript message, with no tools or handoffs. Chat refuses without a model call if the selected turns contain image, audio or file parts, if the active provider changed, or if the prompt and reserved output do not fit. It asks for a summary half their size. Output is capped at the lowest of 4,096 tokens, a quarter of the context window and the provider’s output limit. A service that takes no output limit, such as a ChatGPT sign-in, gets none.
 - Manual `/compact` runs the summary with the chat agent’s instructions. Automatic compaction uses built-in instructions and no memory recall. Before either request, chat masks the known credential values that provider dispatch masks in tool, system and developer text.
 - A cutoff, empty summary or conflicting history rewrite prevents adoption. A fold keeps the turns if the summary would not shrink the transcript (usage, no boundary), or under 197 tokens (no call).
 

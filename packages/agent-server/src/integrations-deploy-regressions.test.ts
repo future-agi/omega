@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { builtinModelRegistry } from "@omega/core";
 import { describe, expect, it } from "vitest";
 import { resolveOmegaAcpProvider } from "./acp-server.js";
 import { waitForHealth, HealthWaitError } from "./deploy/health-wait.js";
@@ -38,6 +39,41 @@ describe("agent-server deploy and ACP regressions", () => {
     const env = { OMEGA_HOME: path.join(tmpdir(), "omega-acp-no-logins"), [keyName]: "test-key" };
     expect(resolveOmegaAcpProvider({ env }).id).toBe(id);
     expect(resolveOmegaAcpProvider({ env: { ...env, OMEGA_BACKEND: backend } }).id).toBe(id);
+  });
+
+  /** Resolves `OMEGA_BACKEND=<backend>` with no model, in a home with no saved logins. */
+  const backendOnly = (backend: string, env: Record<string, string> = {}) =>
+    resolveOmegaAcpProvider({
+      env: { OMEGA_HOME: path.join(tmpdir(), "omega-acp-no-logins"), OMEGA_BACKEND: backend, ...env },
+    });
+
+  it.each([
+    ["deepseek", "deepseek"],
+    ["moonshot", "moonshot"],
+    ["kimi", "moonshot"],
+    ["xai", "xai"],
+    ["grok", "xai"],
+    ["mistral", "mistral"],
+    ["cerebras", "cerebras"],
+    ["sambanova", "sambanova"],
+    ["ollama", "ollama"],
+  ])("gives OMEGA_BACKEND=%s with no model that vendor's own default", (backend, vendor) => {
+    const model = builtinModelRegistry().endpoint(vendor, "api")!.defaultModel!;
+    expect(model).not.toContain("gpt-4o");
+    expect(backendOnly(backend, { [`${vendor.toUpperCase()}_API_KEY`]: "test-key" }).id).toBe(`${backend}:${model}`);
+  });
+
+  it.each(["openai", "helicone"])("keeps the small OpenAI default for OMEGA_BACKEND=%s", (backend) => {
+    expect(backendOnly(backend, { [`${backend.toUpperCase()}_API_KEY`]: "test-key" }).id).toBe(`${backend}:gpt-4o-mini`);
+  });
+
+  it("asks for a model when the vendor has no default, and names the variable that was set", () => {
+    expect(() => backendOnly("bedrock", { AWS_BEARER_TOKEN_BEDROCK: "test-key", AWS_REGION: "us-east-1" })).toThrow(
+      "OMEGA_BACKEND=bedrock needs a model, because Omega has no default model for it. Set OMEGA_MODEL to a model id from bedrock, as in OMEGA_MODEL=bedrock:<model id>.",
+    );
+    expect(() => backendOnly("requesty", { OMEGA_ACP_BACKEND: "requesty", REQUESTY_API_KEY: "test-key" })).toThrow("OMEGA_ACP_BACKEND=requesty needs a model");
+    expect(backendOnly("requesty", { OMEGA_MODEL: "requesty:some/model", REQUESTY_API_KEY: "test-key" }).id).toBe("requesty:some/model");
+    expect(() => backendOnly("nonesuch", { NONESUCH_API_KEY: "test-key" })).toThrow("Unknown model vendor 'nonesuch'");
   });
 
   it("fails fast in waitForHealth when /health reports terminal entryDiagnostics (env_unreadable)", async () => {

@@ -476,3 +476,29 @@ import { displayText, maskForDisplay } from "./display-cut.js";
 function echoTailMerged(text: string): string {
   return regExpReplace(text, /\[redacted\][A-Za-z0-9_\-.]*\*{3,}[A-Za-z0-9_\-.*]*/gu, "[redacted]");
 }
+
+/** The address of a model call that was refused at connect (`127.0.0.1:11434`); `undefined` for any other error. */
+export function refusedModelAddress(error: unknown): string | undefined {
+  const failure = networkFailure(error);
+  return failure?.code === "ECONNREFUSED" ? failure.host : undefined;
+}
+
+/**
+ * Plain words for a model server of this computer that is not running, `undefined` for any other failure: an address
+ * elsewhere may be refused by a firewall, and its owner starts it.
+ */
+export function localServerNotRunning(error: unknown): { readonly what: string; readonly start: string } | undefined {
+  const address = refusedModelAddress(error);
+  if (address === undefined || !/^(?:127\.|\[::1\]|localhost\b)/u.test(address)) return undefined;
+  return {
+    what: `nothing is listening at ${address} (connection refused)`,
+    start: `Start your model server there (for Ollama: \`ollama serve\`)`
+  };
+}
+
+/** The error text `omega chat "..."` prints: the error's own words, which scripts look for, then the address that refused. */
+export function failedTurnMessage(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  const notRunning = localServerNotRunning(error);
+  return notRunning === undefined ? message : `${message}: ${notRunning.what}`;
+}

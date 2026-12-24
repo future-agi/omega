@@ -12,7 +12,7 @@
  */
 import { VENDOR_PROFILES } from "../connect/backend.js";
 import { isAuthError, isNetworkError, isQuotaError, isRateLimitError } from "./auth-error-hint.js";
-import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
+import { isContextWindowFullError } from "./context-window-full.js"; import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 import { requestedChatBackend } from "./requested-backend.js";
 import { safeTuiDetailText } from "./tui/error-safety.js";
 import { oneLine, truncateText, valueAfter } from "./utils.js";
@@ -100,7 +100,7 @@ export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShot
       case "quota":
         return { fix: `The ${name} account is out of credit or quota. Add credit with the provider, ${again}.`, next: [] };
       default:
-        return { fix: `Fix the cause above, ${again}.`, next: [] };
+        return { fix: isContextWindowFullError(input.message) ? "The chat, or this message, is longer than the model can read at once. Send a shorter message, or reopen the chat and type /compact." : `Fix the cause above, ${again}.`, next: [] };
     }
   })();
   const resume = input.sessionId === undefined ? undefined : input.resume ?? `omega chat --session ${input.sessionId}`;

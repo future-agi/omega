@@ -21,6 +21,7 @@ import {
   type ModelRegistry
 } from "@omega/core";
 import { RedactedSecret } from "../connect/redacted-secret.js";
+import { detectReusableLoginEntries, reusableLoginLabel } from "../chat/reusable-login.js";
 import { OmegaProviderStore } from "./provider-store.js";
 import { describeAccount, type ProviderSecretMaterial } from "./account.js";
 import { boundApiKeyForLiveCheck, resolveModelSelection } from "./resolve-selection.js";
@@ -153,7 +154,19 @@ async function listAccounts(input: {
     return 0;
   }
   if (view.accounts.length === 0 && environment.length === 0) {
-    input.write("No provider accounts configured. Add one: omega provider add <provider> --key-stdin"); for (const line of customProvidersListLines({ env: input.env as NodeJS.ProcessEnv })) input.write(line);
+    input.write("No provider accounts configured. Add one: omega provider add <provider> --key-stdin");
+    const env = input.env as NodeJS.ProcessEnv;
+    const home = env.HOME?.trim() || env.USERPROFILE?.trim();
+    const detected = detectReusableLoginEntries({
+      ...(home ? { home } : {}),
+      ...(env.CODEX_HOME?.trim() ? { codexHome: env.CODEX_HOME.trim() } : {}),
+      ...(env.CLAUDE_CONFIG_DIR?.trim() ? { claudeConfigDir: env.CLAUDE_CONFIG_DIR.trim() } : {}),
+      env
+    }).filter((entry) => entry.source === "file");
+    if (detected.length > 0) {
+      input.write(`  found, not used yet: ${detected.map((entry) => reusableLoginLabel(entry.vendor)).join(", ")}`);
+    }
+    for (const line of customProvidersListLines({ env })) input.write(line);
     return 0;
   }
   if (view.accounts.length > 0) {
