@@ -1,6 +1,8 @@
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { MemoryFileHeldError } from "../memory-file-problem.js";
+import { foreignMemoryRefusal } from "../project-data-gate.js";
 import {
   memoryWriteFailureReason,
   saveFailureReason,
@@ -59,6 +61,18 @@ describe("a folder the chat cannot save in", () => {
     expect(sessionNotSavedNotice(saveFailureReason(error))).toContain(
       `${outputs} is a symbolic link that may have come with this project. Remove the link and start again.`,
     );
+  });
+
+  it("the name of a folder does not make a held memory a busy project", () => {
+    const folder = "/work/blockchain";
+    const env = { HOME: "/work/home" };
+    for (const error of [
+      foreignMemoryRefusal(`${folder}/.omega/chat-memory.json`, env),
+      new MemoryFileHeldError("trusted-came-with-project").message,
+    ])
+      expect(memoryWriteFailureReason([{ data: { scope: "workspace", error } }])).toBe(
+        "the memory file is held",
+      );
   });
 
   it("line mode says before the first turn that nothing will be saved, where and how to fix it", async () => {

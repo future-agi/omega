@@ -131,10 +131,13 @@ export function memoryWriteFailureReason(events: readonly { readonly data: unkno
       ? String(ownField(event.data as { error?: unknown }, "error") ?? "")
       : "",
   );
-  if (errors.some((error) => /lock|lease|busy/iu.test(error) && !/\bE[A-Z]{3,}: /u.test(error)))
-    return "the project is busy";
+  // The kind of the error first: a system error and the text about a held file name a path, and a folder may be called `blockchain`.
   const reasons = errors.map((error) => saveFailureReason(error));
-  return reasons.find((reason) => reason !== "write failed") ?? "write failed";
+  const known = reasons.find((reason) => reason !== "write failed");
+  if (known !== undefined) return known;
+  return errors.some((error) => /lock|lease|busy/iu.test(error) && !/\bE[A-Z]{3,}: /u.test(error))
+    ? "the project is busy"
+    : "write failed";
 }
 
 /** How to keep the chat. Trust does not open a linked `tool-output` folder. */
