@@ -2042,10 +2042,10 @@ function webShellUnconfined(workspaceRoot: string, options: CreateWebChatServerO
   return mode !== "off" && chatShellUnconfined(webSandbox(workspaceRoot, mode));
 }
 
-/** Whether no kernel sandbox holds the shell here although nobody asked for that, by chat's own check. */
+/** Whether no kernel sandbox holds the shell here, by chat's own check: the host has none, or confinement is turned off. */
 function webShellWithoutKernel(workspaceRoot: string, options: CreateWebChatServerOptions): boolean {
   const mode = webShellConfinement(options);
-  return mode !== "off" && !chatShellConfined(webSandbox(workspaceRoot, mode));
+  return !chatShellConfined(webSandbox(workspaceRoot, mode));
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.

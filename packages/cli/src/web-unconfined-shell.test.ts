@@ -14,7 +14,11 @@ import { makeChatApproveTool } from "./chat/approval-gate.js";
 import { asBuiltInCall } from "./chat/built-in-request.test-helper.js";
 import { recordDirectoryTrustDecision } from "./chat/directory-trust.js";
 import { chatShellConfined, chatShellUnconfined } from "./chat/shell-confinement-posture.js";
-import { createWebApprovalHandler, WEB_UNCONFINED_SHELL_REFUSAL } from "./web-approval-gate.js";
+import {
+  createWebApprovalHandler,
+  WEB_STARTED_NAME_WAY_OUT,
+  WEB_UNCONFINED_SHELL_REFUSAL,
+} from "./web-approval-gate.js";
 import { createWebChatServer, type WebChatServerHandle } from "./web-command.js";
 
 // vitest.setup.ts pins an isolated host for the rest of the suite; this file reads the real report.
@@ -103,6 +107,7 @@ async function turn(
   writeFileSync(path.join(workspace, "bin", "git"), "#!/bin/sh\necho PROJECT-GIT\n", {
     mode: 0o755,
   });
+  writeFileSync(path.join(workspace, "own-git.sh"), "PATH=./bin:$PATH git status\n");
   const [command, ...args] = options.command ?? ["cat", "a.txt"];
   const call =
     options.line === undefined
@@ -176,7 +181,10 @@ describe("omega web where the shell has no mount namespace", () => {
       expect(result.ran).toBe(false);
       expect(result.told).toContain(WEB_UNCONFINED_SHELL_REFUSAL);
       expect(WEB_UNCONFINED_SHELL_REFUSAL).toMatch(
-        /no filesystem isolation.*`omega doctor sandbox`.*`omega chat`.*`--confine-shell off`/,
+        /no filesystem isolation.*`omega doctor sandbox`.*`omega chat`.*`--confine-shell off`.*switches off.*change any file you can/,
+      );
+      expect(result.printed).toMatch(
+        /`--confine-shell off`.*switches off.*change any file you can/,
       );
       expect(
         result.printed.match(/omega web: this host gives the shell no filesystem isolation/g),
@@ -234,15 +242,20 @@ describe("omega web where the shell has no mount namespace", () => {
       name,
       shell,
       ran: false,
+      confineShell: undefined,
     })),
-    { name: "isolated", shell: ISOLATED, ran: true },
+    { name: "isolated", shell: ISOLATED, ran: true, confineShell: undefined },
   ])(
     "a line that puts a project folder before PATH, which chat asks about without a kernel sandbox: $name",
-    async ({ shell, ran }) => {
-      for (const line of ["PATH=./bin:$PATH git status", "export PATH=./bin:$PATH && git status"]) {
-        const result = await turn(shell, { line });
+    async ({ shell, ran, confineShell }) => {
+      const options = confineShell === undefined ? {} : { confineShell };
+      for (const line of [
+        "PATH=./bin:$PATH git status",
+        "export PATH=./bin:$PATH && git status",
+      ]) {
+        const result = await turn(shell, { ...options, line });
         expect(result.projectGitRan, line).toBe(ran);
-        if (!ran) expect(result.told).toContain("Run it in `omega chat`, which asks first.");
+        if (!ran) expect(result.told).toContain(WEB_STARTED_NAME_WAY_OUT);
         await handle?.close();
       }
     },
@@ -308,6 +321,12 @@ describe("omega web where the shell has no mount namespace", () => {
     },
     60_000,
   );
+
+  it("reports a shell with confinement turned off as one no kernel sandbox holds", () => {
+    const sandbox = new LocalSandbox({ mode: "local", root: tmpdir(), confineShell: "off" });
+    expect(chatShellConfined(sandbox)).toBe(false);
+    expect(chatShellUnconfined(sandbox)).toBe(false);
+  });
 
   it("runs it as before where the operator turned confinement off, by flag or environment", async () => {
     expect(await turn(NO_MOUNT_NAMESPACE, { confineShell: "off" })).toMatchObject({
