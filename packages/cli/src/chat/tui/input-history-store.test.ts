@@ -12,6 +12,10 @@ import {
   tuiInputHistoryFilePath,
 } from "./input-history-store.js";
 
+const KEY = ["sk-fake", "745ddb889cd777e9"].join("-");
+const BASIC = Buffer.from("mia:sunny").toString("base64");
+const RANDOM = ["q7Xk2Lw9", "Zt4Rv8Nm", "3Pd6Hs1B", "c5Yf0GjA"].join("");
+
 describe("tuiInputHistoryFilePath (W1-13)", () => {
   it("lives in the Omega home dir and honors OMEGA_HOME", () => {
     expect(tuiInputHistoryFilePath({ OMEGA_HOME: "/tmp/omega-hist-home" } as NodeJS.ProcessEnv)).toBe(
@@ -71,7 +75,7 @@ describe("fileTuiInputHistoryStore", () => {
     store.append("keep this");
     store.append("password=hunter22");
     store.append("keep that");
-    expect(store.load()).toEqual(["keep this", "password=[redacted]", "keep that"]);
+    expect(store.load()).toEqual(["keep this", "password=[key left out]", "keep that"]);
     expect(store.removeAt(1)).toBe(true);
     expect(fileTuiInputHistoryStore(file()).load()).toEqual(["keep this", "keep that"]);
   });
@@ -131,6 +135,49 @@ describe("fileTuiInputHistoryStore", () => {
     second.append("same");
     second.append("other");
     expect(fileTuiInputHistoryStore(file()).load()).toEqual(["same", "other"]);
+  });
+
+  it("leaves out a word with the shape of a key, and keeps all others", () => {
+    const store = fileTuiInputHistoryStore(file());
+    const image = `! docker pull nginx@sha256:${"0f8fad5bd9cb469f".repeat(4)}`;
+    for (const line of [`! echo ${KEY} done`, KEY, image, "npm install hf-transformers"]) store.append(line);
+    expect(readFileSync(file(), "utf8")).not.toContain(KEY.slice(8));
+    expect(fileTuiInputHistoryStore(file()).load()).toEqual(["! echo [key left out] done", image, "npm install hf-transformers"]);
+  });
+
+  it.each([
+    ["PASSWORD=sunny-day,later ./run", "PASSWORD=[key left out] ./run"],
+    [`! curl -H "Authorization: Basic ${BASIC}" https://example.com`, '! curl -H "Authorization: Basic [key left out]" https://example.com'],
+    ["! git clone https://mia:sunny@example.com/a.git", "! git clone https://[key left out]@example.com/a.git"],
+    ["open https://example.com/a?key=sunny&page=2", "open https://example.com/a?key=[key left out]&page=2"],
+    [`! aws configure set aws_secret_access_key ${RANDOM}`, "! aws configure set aws_secret_access_key [key left out]"],
+    [`use -----BEGIN PRIVATE KEY-----\n${RANDOM}\n-----END PRIVATE KEY----- here`, "use [key left out] here"]
+  ])("masks what the shared detector masks: %s", (line, saved) => {
+    const store = fileTuiInputHistoryStore(file());
+    store.append(line);
+    // The second load reads what the first one may have written again.
+    for (let time = 0; time < 2; time += 1) expect(fileTuiInputHistoryStore(file()).load()).toEqual([saved]);
+  });
+
+  it("masks an entry that is in the file already, and keeps the words of a message", () => {
+    writeFileSync(file(), [`my key ${KEY} is new`, "password=[redacted] ./run", "why does it say [redacted] here"].map((text) => `${JSON.stringify({ text })}\n`).join(""));
+    const saved = ["my key [key left out] is new", "password=[key left out] ./run", "why does it say [redacted] here"];
+    for (let time = 0; time < 2; time += 1) expect(fileTuiInputHistoryStore(file()).load()).toEqual(saved);
+    expect(readFileSync(file(), "utf8")).not.toContain(KEY.slice(8));
+  });
+
+  it("finds a deleted prompt that was masked in another store", () => {
+    const store = fileTuiInputHistoryStore(file());
+    store.append(`my key ${KEY} is new`);
+    store.append("keep");
+    expect(store.remove(["my key [redacted] is new"])).toBe(1);
+    expect(store.load()).toEqual(["keep"]);
+  });
+
+  it("keeps every line as typed when masking is off", () => {
+    const store = fileTuiInputHistoryStore(file(), undefined, undefined, undefined, { maskSecrets: false });
+    store.append(`! echo ${KEY}`);
+    expect(store.load()).toEqual([`! echo ${KEY}`]);
   });
 
   it("skips empty lines", () => {

@@ -65,6 +65,8 @@ describe("memory storage documentation matches the retained conversation contrac
     expect(docs).toContain("Ctrl-D removes the selected entry; `/history prompts` lists entries, `/history prompts --delete <number>` removes one (newest first), and `/history prompts --clear` removes all entries.");
     expect(docs).toContain("The file replacements are atomic, so clearing from one chat does not resurrect an older snapshot from another chat.");
     expect(docs).toContain("An entry over 64 KiB is not stored");
+    expect(docs).toContain("In a later chat such a line is not sent until you put the key there or take the mark out");
+    expect(docs).toContain("stays in the file until you remove it with `/history prompts --clear`");
   });
 
   it("the chat page says what a session record keeps, its limits, how to clear it and that no switch exists", () => {

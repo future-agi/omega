@@ -5,6 +5,10 @@ import { ensurePrivateOmegaDir } from "../config.js";
 import path from "node:path";
 import { connectHomeDir } from "../../connect/store.js";
 import { redactSecretsInText } from "@omega/core";
+import { maskSecretsWith, sameLine, withoutKeys } from "./form-command.js";
+
+// `omega sessions rm` has no App that does it, and compares lines by the same rules.
+maskSecretsWith(redactSecretsInText);
 
 /** The retention policy for the durable composer history. */
 export type TuiInputHistoryRetention =
@@ -151,10 +155,15 @@ function effectiveCap(cap: number, retention: TuiInputHistoryRetention | undefin
 function maskHistoryText(text: string, maskSecrets: boolean): string {
   if (!maskSecrets) return text;
   try {
-    return redactSecretsInText(text);
+    return withoutKeys(text);
   } catch {
-    return "[redacted]";
+    return ""; // nothing is stored
   }
+}
+
+/** What the entries of `lines` can say, to compare with {@link sameLine} of an entry. */
+function savedTexts(lines: readonly string[], maskSecrets: boolean): ReadonlySet<string> {
+  return new Set(lines.flatMap((line) => [line, maskHistoryText(line, maskSecrets)]).filter((line) => line.length > 0).map(sameLine));
 }
 
 function recordLine(record: InputHistoryRecord, includeTimestamp: boolean): string {
@@ -384,7 +393,7 @@ export function fileTuiInputHistoryStore(
       return saved;
     },
     remove: (lines, sessionIds = []) => {
-      const texts = new Set(lines.flatMap((line) => line.length > 0 ? [line, maskHistoryText(line, maskSecrets)] : []));
+      const texts = savedTexts(lines, maskSecrets);
       const sessions = new Set(sessionIds);
       if (texts.size === 0 && sessions.size === 0) return 0;
       const rest = (record: InputHistoryRecord): InputHistoryRecord | undefined => withoutSessions(record, sessions, texts);
@@ -449,7 +458,7 @@ export function memoryTuiInputHistoryStore(
       return changed;
     },
     remove: (lines, sessionIds = []) => {
-      const doomed = new Set(lines.flatMap((line) => line.length > 0 ? [line, maskHistoryText(line, maskSecrets)] : []));
+      const doomed = savedTexts(lines, maskSecrets);
       const before = entries.length, sessions = new Set(sessionIds);
       entries = entries.flatMap((entry) => withoutSessions(entry, sessions, doomed) ?? []);
       return before - entries.length;
@@ -460,7 +469,7 @@ export function memoryTuiInputHistoryStore(
 
 /** What an entry is without `gone`: itself, the entry of the other sessions that typed it, or nothing. Only an entry that names no session goes by its text. */
 function withoutSessions(record: InputHistoryRecord, gone: ReadonlySet<string>, texts: ReadonlySet<string>): InputHistoryRecord | undefined {
-  if (record.sessions === undefined) return texts.has(record.text) ? undefined : record;
+  if (record.sessions === undefined) return texts.has(sameLine(record.text)) ? undefined : record;
   const others = record.sessions.filter((id) => !gone.has(id));
   if (others.length === record.sessions.length) return record;
   return others.length === 0 ? undefined : { ...record, sessions: others };
@@ -509,8 +518,8 @@ export function removeSessionPrompts(sessions: readonly DeletedPromptSession[], 
   const compacted = sessions.some((session) => session.compacted);
   const nameless = sessions.length === 0 ? 0 : store.unattributedSince(created.includes(undefined) ? undefined : created[0], compacted);
   // What is left with the words of a deleted prompt was typed in another session: a fork or an earlier record of this one, or an unrelated chat.
-  const words = new Set(prompts.flatMap((prompt) => [prompt, maskHistoryText(prompt, settings.maskSecrets !== false)]));
-  const typedElsewhere = changed ? lines.filter((line) => words.has(line)).length : 0;
+  const words = savedTexts(prompts, settings.maskSecrets !== false);
+  const typedElsewhere = changed ? lines.filter((line) => words.has(sameLine(line))).length : 0;
   return { promptsKept, promptsUnattributed: nameless + typedElsewhere, incomplete: compacted && nameless > 0, removed: before.filter((line) => !left.has(line)) };
 }
 

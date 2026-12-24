@@ -27,7 +27,7 @@ import { usePromptClock } from "./components/use-shown-ms.js";
 import { restoreTuiAfterStop, suspendTuiToShell } from "./suspend-to-shell.js";
 import { Composer, type ComposerSubmitOptions } from "./components/Composer.js"; import { modelArgSource } from "./slash-arg-sources.js";
 import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
-import { connectTarget, createEarlyText, createFormInputHold, EARLY_TEXT_KEPT, ERASED, FORM_TEXT_DROPPED, FORM_TEXT_KEPT, formOpening, isPlainSetup, KEY_LEFT_OUT, KEY_WITHOUT_FIELD, LOGIN_TEXT_DROPPED, maskSecretsWith } from "./form-command.js";
+import { askForKey, connectTarget, createEarlyText, createFormInputHold, EARLY_TEXT_KEPT, ERASED, FORM_TEXT_DROPPED, FORM_TEXT_KEPT, formOpening, isPlainSetup, KEY_LEFT_OUT, KEY_WITHOUT_FIELD, LACKS_KEY, lacksKey, LOGIN_TEXT_DROPPED, maskSecretsWith } from "./form-command.js";
 import { connectorById } from "../connectors.js";
 import { joinedLines } from "./joined-lines.js";
 import { switchPasteMarkersOff, switchPasteMarkersOn } from "./paste-markers.js";
@@ -3477,6 +3477,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       const payload = draft.trim().length > 0
         ? expandForController(draft).full
         : queued ?? display; if (queued === undefined && outgoingKeys.waits(payload)) return;
+      if (queued === undefined && lacksKey(payload)) { dispatch({ type: "system", text: LACKS_KEY }); return; }
       if (queued === undefined && outgoingKeys.holds(payload)) { dispatch({ type: "system", text: OUTGOING_KEY_HELD_LINE }); return; }
       const disposition = resolveSteerDisposition({
         busy: state.status.busy,
@@ -3969,7 +3970,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // Restore the held part before any command (including synchronous /paste and exit) runs.
     const submittedDraft = options.later === true ? text : composerDraft.take(text);
     const sanitizedDraft = sanitizeUserMessageText(submittedDraft);
-    const line = sanitizedDraft.text.trim();
+    const line = askForKey(sanitizedDraft.text.trim());
     clearSavedDraft();
     if (sanitizedDraft.changed) {
       const notice = formatUserMessageSanitizationNotice(sanitizedDraft);
@@ -3980,6 +3981,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
     setMessageDraft(undefined);
     fsTranscript.toLatest(); // a new turn jumps the full-screen transcript back to the bottom (newest)
+    if (lacksKey(expandPastePlaceholders(line, composerDraft.pastes()).text)) { setInput(submittedDraft); dispatch({ type: "system", text: LACKS_KEY }); return; }
     if (line === "/attach" || line.startsWith("/attach ")) {
       dispatch({ type: "localEcho", text: line });
       const setAttachments = controller.setManagedAttachments;
@@ -5817,7 +5819,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (rest.length > 0 || formHold.active()) nextLaterLine();
   }, [laterLines, pendingTurnSubmit, formOpenNow]);
   const stableComposerSubmit = useCallback((text: string, options?: ComposerSubmitOptions) => {
-    const command = joinedLines.split(text)?.command ?? text; const opening = options?.asMessage === true ? undefined : formOpening(command);
+    const command = joinedLines.split(text)?.command ?? text; const opening = options?.asMessage === true || lacksKey(askForKey(command.trim())) ? undefined : formOpening(command);
     if (opening !== undefined) formHold.start(opening, command); else formHold.forget();
     if (options?.later !== true && laterLinesRef.current.length === 0) {
       submitRef.current(text, options);
