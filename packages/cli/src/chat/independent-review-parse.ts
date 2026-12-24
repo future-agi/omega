@@ -77,8 +77,8 @@ const NO_BLOCKING = new RegExp(
   "giu"
 );
 /** "high" is an everyday word, so it counts only where a severity stands: first in the line, in brackets or in a table. */
-const BLOCKING_WORD = /\b(?:blocking|blockers?|critical)\b|^\W*(?:\d+\W+)?high\b|[[(|]\W*high\W*[\])|]|\bseverity\W+high\b/iu;
-const BLOCKING_MARK = /[[(|]\W*(?:blocking|blocker|critical|high)\W*[\])|]|\bseverity\W+(?:blocking|blocker|critical|high)\b/iu;
+const BLOCKING_WORD = /\b(?:blocking|blockers?|critical)\b|^\W*(?:\d+\W+)?high\b|[[(|][^\w[(|]*high\W*[\])|]|\bseverity\W+high\b/iu;
+const BLOCKING_MARK = /[[(|][^\w[(|]*(?:blocking|blocker|critical|high)\W*[\])|]|\bseverity\W+(?:blocking|blocker|critical|high)\b/iu;
 
 /**
  * Whether a line may be a blocking finding that {@link parseIndependentReviewText} did not read as one, whatever its

@@ -5,6 +5,8 @@ const LINES: Readonly<Record<string, (blanks: string) => string>> = {
   "a summary": (blanks) => `summary:${blanks}a\u2028b`,
   "a summary in markup": (blanks) => `summary:${"*".repeat(blanks.length)}a\u2028b`,
   "a list item": (blanks) => `- ${blanks}a\u2028b`,
+  "a row of bars": (blanks) => `x ${"|".repeat(blanks.length)} high`,
+  "a row of brackets": (blanks) => `x ${"(".repeat(blanks.length)} critical`,
   "a finding": (blanks) => `[high]${blanks}a\u2028b`,
 };
 
@@ -21,6 +23,12 @@ describe("a long line in a reviewer's answer", () => {
       return Math.min(...times);
     };
     expect(milliseconds(32_768)).toBeLessThan(milliseconds(4_096) * 20 + 20);
+  });
+
+  it("still finds a severity behind more than one opening mark", () => {
+    expect(hasUnclearBlocking("| ( [high]")).toBe(true);
+    expect(hasUnclearBlocking("x [(high)] y")).toBe(true);
+    expect(hasUnclearBlocking("x ( high y")).toBe(false);
   });
 
   it("keeps what it read before", () => {
