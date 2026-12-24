@@ -641,5 +641,6 @@ Release-server resolution checks `OMEGA_RELEASE_BASE_URL`, then the user config'
 - [Self-hosting](self-hosting.md): what open source Omega runs, and where its state lives.
 - [Multinode](multinode.md): several nodes that each own a disjoint set of tenants.
 - [Sandbox](../components/sandbox.md): run tool calls in containers.
+- [Omega on Railway (community template)](https://railway.com/deploy/omega-studio-agent-server-postgres): Studio, a headless server and a shared Postgres run store, one click. Not maintained by Future AGI.
 - [Environment variables](../reference/env.md): every variable the CLI reads.
 <!-- /cards -->
