@@ -169,6 +169,25 @@ An AWS secret access key has no prefix, so `secret.aws-secret-access-key` pairs 
 
 </details>
 
+### Ids of records
+
+A program can use plain digits as an id, and an id made from a hash can hold a long run of digits by chance. So the detectors that know personal data only by the shape of its digits (`pii.credit-card`, `pii.phone` and `pii.phone-e164`) leave an id as it is in these fields:
+
+| Where | Fields |
+| --- | --- |
+| The answers of the `omega memory mcp` tools | `id`, `recordId`, `sourceRecordIds` and the other id fields Omega puts in the answer |
+| The `metadata` of an item in a learning store | The fields that point to another record, such as `sourceTraceId`, `sourceRunIds`, `suiteId` and `workflowId`, at the top of the metadata. `evidenceRefs` can hold free text and is checked in full |
+| `metadata.fact` of a conversation fact | The `id` of a participant, and the ids of the conversation, participant, session, turn and record in `subjectId` and `canonicalKey`. The words of the fact in the same fields are checked in full |
+| An episode that `persistTrajectoryEpisode` keeps | `trajectoryId`, `runId`, `agentId` and the receipt ids. The summary text of the episode is scrubbed in full, so an id in it can be masked |
+
+Every other check still runs on an id: a key, a token or an email address used as an id is masked. The text of a memory, its tags and a field called `id` inside your own data are checked in full, and so is an id you give to `omega_forget` when no record has it.
+
+<details><summary>Source</summary>
+
+The list of field names is `RECORD_LINK_FIELDS` in `packages/memory/src/guards/record-id-fields.ts`; the tool answers are built by `toolSuccess` in `packages/memory/src/mcp/memory-mcp-server.ts`, and a learning item is screened by `screenLearningItemWrite` in `packages/memory/src/stores/memory-store-write-gate.ts`.
+
+</details>
+
 ### Scanners and redaction
 
 `scanSecretsAndPii(text)` and `scanPoison(text)` return findings for one string. `redactFindings(text, findings)` replaces each span with `[REDACTED:<detector id>]`. Overlapping spans are merged, and the match that starts first names the merged span, so a nested match cannot bring back any character.

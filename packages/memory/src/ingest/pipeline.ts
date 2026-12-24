@@ -1426,12 +1426,12 @@ function screenAdmittedConversationFacts(options: MemoryConversationOptions, acc
     const eventTime = factObject(fact.fact.eventTime);
     const spans = Array.isArray(fact.fact.sourceSpans) ? fact.fact.sourceSpans : [];
     const participants = Array.isArray(fact.fact.participants) ? fact.fact.participants : [];
-    const texts = [fact.content, fact.fact.object, eventTime?.phrase, ...spans.map((span) => factObject(span)?.quote), fact.canonicalKey,
-      fact.fact.relation, fact.fact.subject, fact.fact.subjectId, ...participants.flatMap((entry) => [factObject(entry)?.id, factObject(entry)?.name])];
+    const texts = [fact.content, fact.fact.object, eventTime?.phrase, ...spans.map((span) => factObject(span)?.quote), fact.fact.relation,
+      fact.fact.subject, ...participants.map((entry) => factObject(entry)?.name)]; const ids = [["canonicalKey", fact.canonicalKey], ["subjectId", fact.fact.subjectId], ...participants.map((entry) => ["participants.id", factObject(entry)?.id])];
     let verdict: "keep" | "personal-data" | "secret" = "keep";
-    for (const text of texts) {
+    for (const [field, text] of [...texts.map((text) => ["", text]), ...ids]) {
       if (typeof text !== "string") continue;
-      const screened = gate.screen({ scope, content: { text } });
+      const screened = gate.screen({ scope, content: { text } }); if (!screened.blocked && onlyFactIdDigits(gate, scope, `metadata.fact.${String(field)}`, text, screened.findings)) continue;
       if (screened.blocked || ((screened.content.text ?? text) !== text && screened.findings.some((finding) => finding.class === "secret"))) { verdict = "secret"; break; }
       if ((screened.content.text ?? text) !== text) verdict = "personal-data";
     }
@@ -1483,3 +1483,6 @@ async function listIngestScopeBounded(
   if (snapshot !== undefined) return snapshot;
   return await store.list(scope, { identity });
 }
+
+// The digits of an id in a fact's fields are no personal data. At the end, so that no line above it moves (the docs cite this file by line number).
+import { onlyFactIdDigits } from "../guards/record-id-fields.js";
