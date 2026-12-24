@@ -529,3 +529,114 @@ describe("fleet CLI 403 route_not_in_manifest fallback", () => {
     }
   });
 });
+
+describe("omega fleet budget set", () => {
+  /** A server that answers the read of the limits with `read` and records every request and the changes it is sent. */
+  async function budgetServer(read: { readonly status: number; readonly body: unknown }): Promise<{
+    readonly conn: readonly string[];
+    readonly requests: string[];
+    readonly bodies: unknown[];
+    readonly close: () => Promise<void>;
+  }> {
+    const requests: string[] = [];
+    const bodies: unknown[] = [];
+    const server = http.createServer((req, res) => {
+      requests.push(`${req.method} ${(req.url ?? "/").split("?")[0]}`);
+      let raw = "";
+      req.on("data", (chunk: Buffer) => (raw += chunk.toString()));
+      req.on("end", () => {
+        if (raw !== "") bodies.push(JSON.parse(raw));
+        const answer = req.method === "GET" ? read : { status: 200, body: { revision: "rev_2" } };
+        res.writeHead(answer.status, { "content-type": "application/json" });
+        res.end(JSON.stringify(answer.body));
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as { port: number };
+    return {
+      conn: ["--url", `http://127.0.0.1:${port}`, "--api-key", "k1"],
+      requests,
+      bodies,
+      close: () => new Promise<void>((resolve) => server.close(() => resolve()))
+    };
+  }
+
+  const READABLE = { status: 200, body: { revision: "rev_1", caps: [{ capId: "cap_daily", limit: 1 }, { capId: "cap_run", limit: 1 }] } };
+  const REFUSED = { status: 403, body: { error: { code: "forbidden", message: "Limits need a signed-in session." } } };
+
+  it("gives the server's reason, as get does, when the limits cannot be read, and changes nothing", async () => {
+    const srv = await budgetServer(REFUSED);
+    try {
+      const got = captureIo();
+      expect(await fleetCommand(["budget", "get", ...srv.conn], got.io)).toBe(1);
+      expect(got.stderr()).toBe("fleet get budget failed (HTTP 403): Limits need a signed-in session.\n");
+      for (const flags of [["--per-run-usd", "2"], ["--cap-id", "cap_daily", "--limit-micros", "5"], ["--cap-id", "cap_daily", "--limit-micros", "5", "--daily-usd", "2"]]) {
+        const set = captureIo();
+        expect(await fleetCommand(["budget", "set", ...flags, ...srv.conn], set.io)).toBe(1);
+        expect(set.stderr()).toBe("fleet update budget failed (HTTP 403): Limits need a signed-in session.\n");
+      }
+      const json = captureIo();
+      expect(await fleetCommand(["budget", "set", "--daily-usd", "2", "--json", ...srv.conn], json.io)).toBe(1);
+      expect(JSON.parse(json.stdout())).toEqual({ ok: false, status: 403, action: "update budget", error: "Limits need a signed-in session." });
+      expect(new Set(srv.requests)).toEqual(new Set(["GET /workspace/cost-caps"]));
+    } finally {
+      await srv.close();
+    }
+  });
+
+  it("keeps the usage line and exit 2 for a command line without a limit, before it asks the server", async () => {
+    const srv = await budgetServer(REFUSED);
+    try {
+      for (const flags of [[], ["--cap-id", "cap_daily"], ["--limit-micros", "5"], ["--expected-revision", "rev_1"]]) {
+        const set = captureIo();
+        expect(await fleetCommand(["budget", "set", ...srv.conn, ...flags], set.io)).toBe(2);
+        expect(set.stderr()).toMatch(/^Usage: omega fleet budget set /);
+      }
+      expect(srv.requests).toEqual([]);
+    } finally {
+      await srv.close();
+    }
+  });
+
+  it.each([
+    ["--daily-usd", "abc"], ["--monthly-usd", "$5"], ["--per-run-usd", "2,5"], ["--daily-usd", ""], ["--daily-usd", "Infinity"], ["--daily-usd", "1e308"], ["--limit-micros", "many"]
+  ])("refuses %s %j by name and sends nothing", async (flag, value) => {
+    const srv = await budgetServer(READABLE);
+    try {
+      const set = captureIo();
+      expect(await fleetCommand(["budget", "set", "--cap-id", "cap_daily", flag, value, ...srv.conn], set.io)).toBe(2);
+      const expected = flag === "--limit-micros" ? "a number of micro-dollars such as 25000000 for $25" : "a number of dollars such as 25";
+      expect(set.stderr()).toBe(`${flag} must be ${expected}, or null for no limit, not "${value}". Nothing was changed.\n`);
+      expect(srv.requests).toEqual([]);
+    } finally {
+      await srv.close();
+    }
+  });
+
+  it("still sends numbers, fractions and null", async () => {
+    const srv = await budgetServer(READABLE);
+    try {
+      expect(await fleetCommand(["budget", "set", "--daily-usd", "2.5", "--per-run-usd=null", ...srv.conn], captureIo().io)).toBe(0);
+      expect(await fleetCommand(["budget", "set", "--cap-id", "cap_x", "--limit-micros", "1e3", "--expected-revision", "rev_9", ...srv.conn], captureIo().io)).toBe(0);
+      expect(srv.bodies).toMatchObject([
+        { expectedRevision: "rev_1", changes: [{ capId: "cap_daily", limit: 2_500_000 }, { capId: "cap_run", limit: null }] },
+        { expectedRevision: "rev_9", changes: [{ capId: "cap_x", limit: 1_000 }] }
+      ]);
+      expect(srv.requests).toEqual(["GET /workspace/cost-caps", "PATCH /workspace/cost-caps", "PATCH /workspace/cost-caps"]);
+    } finally {
+      await srv.close();
+    }
+  });
+
+  it("refuses a --grace-seconds that is not a number and rotates nothing", async () => {
+    const srv = await budgetServer(READABLE);
+    try {
+      const rotate = captureIo();
+      expect(await fleetCommand(["trigger", "rotate", "trg_1", "--grace-seconds", "1h", ...srv.conn], rotate.io)).toBe(2);
+      expect(rotate.stderr()).toBe('--grace-seconds must be a number of seconds such as 60, not "1h". Nothing was changed.\n');
+      expect(srv.requests).toEqual([]);
+    } finally {
+      await srv.close();
+    }
+  });
+});

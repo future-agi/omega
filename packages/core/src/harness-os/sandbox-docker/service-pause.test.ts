@@ -46,6 +46,8 @@ vi.mock("node:child_process", async (importOriginal) => {
           case "rm":
             runtime.removed.add(args.at(-1)!);
             break;
+          case "image": // which variables the image sets: no answer
+            break;
           default:
             throw new Error(`Unexpected container command: ${args[0]}`);
         }

@@ -69,9 +69,9 @@ export interface ResolvedContainerPolicy {
   readonly cpus: string;
   /** The most processes the container may run (`--pids-limit`). */
   readonly pidsLimit: number;
-  /** Mounts the root filesystem read-only, with a writable `/tmp` tmpfs (`--read-only`). */
+  /** Mounts the root filesystem read-only (`--read-only`), with a writable `/tmp` tmpfs and one for Go's build files. */
   readonly readOnlyRootfs: boolean;
-  /** The size of the `/tmp` tmpfs when the root filesystem is read-only. */
+  /** The size of the `/tmp` tmpfs when the root filesystem is read-only. Go's build folder may hold four times as much. */
   readonly tmpfsSize: string;
   /** Drops every Linux capability (`--cap-drop ALL`). */
   readonly capDropAll: boolean;
@@ -162,7 +162,7 @@ export function buildRunArgs(policy: ResolvedContainerPolicy, params: BuildRunAr
     policy.cpus,
     "--pids-limit",
     String(policy.pidsLimit),
-    ...(policy.readOnlyRootfs ? ["--read-only", "--tmpfs", `/tmp:rw,size=${policy.tmpfsSize}`] : []),
+    ...(policy.readOnlyRootfs ? readOnlyRootfsArgs(policy) : []),
     ...(policy.capDropAll ? ["--cap-drop", "ALL"] : []),
     ...(policy.noNewPrivileges ? ["--security-opt", "no-new-privileges"] : []),
     ...(ownField(policy, "seccompProfile") !== undefined ? ["--security-opt", `seccomp=${ownField(policy, "seccompProfile")!}`] : []),
@@ -423,3 +423,5 @@ export function refusePodmanHome(answer: ContainerRuntimeAnswer, baseDir: string
     throw new ContainerSandboxError("invalid_config", error instanceof Error ? error.message : String(error));
   }
 }
+
+import { readOnlyRootfsArgs } from "./build-folder.js";
