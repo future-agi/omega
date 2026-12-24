@@ -1,27 +1,31 @@
 /**
- * An answer of the Future AGI gateway that began and then went silent is asked for once: the gateway may already have
- * charged for it. An answer of which no byte came is still asked for again.
+ * An answer of the Future AGI gateway that went silent after a part of it had come is asked for once: the gateway may
+ * already have charged for the part. An answer of which nothing had come is still asked for again.
  */
 import { isModelStreamStalledError, markModelTransportFinal } from "@omega/core";
+import { createAnswerPartReader } from "./answer-part.js";
 
 /**
- * `inner`, whose begun answers are not asked for again when they go silent. Core's guard for silent answers cancels the
- * body with the error the call then fails with; marked final here, below every retry, that error is sent again by none.
+ * `inner`, whose answers are not asked for again when they go silent after a part of them came. Core's guard for silent
+ * answers cancels the body with the error the call then fails with; marked final here, below every retry, that error is
+ * sent again by none.
  */
 export function silentAnswerAskedOnce(inner: typeof fetch): typeof fetch {
   return async (input, init) => {
     const response = await inner(input, init);
     if (!response.ok || response.body === null) return response;
     const reader = response.body.getReader();
+    const came = createAnswerPartReader();
     const body = new ReadableStream<Uint8Array>(
       {
         async pull(controller) {
           const next = await reader.read();
-          if (next.done) controller.close();
-          else controller.enqueue(next.value);
+          if (next.done) return controller.close();
+          came.read(next.value);
+          controller.enqueue(next.value);
         },
         async cancel(reason) {
-          if (isModelStreamStalledError(reason) && reason.phase === "idle")
+          if (isModelStreamStalledError(reason) && reason.phase === "idle" && came.hasPart())
             markModelTransportFinal(reason);
           await reader.cancel(reason);
         },

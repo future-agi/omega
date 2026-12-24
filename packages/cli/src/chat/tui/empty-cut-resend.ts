@@ -12,50 +12,12 @@ import {
   type ModelProvider,
   type ModelStreamEvent,
 } from "@omega/core";
+import { isPartOfAnswer } from "../answer-part.js";
 
-/** What the Responses API sends before the model says, thinks or calls anything. */
-const OPENING = new Set(["response.created", "response.queued", "response.in_progress"]);
-
-const field = (value: unknown, key: string): unknown =>
-  typeof value === "object" && value !== null && Object.hasOwn(value, key)
-    ? (value as Record<string, unknown>)[key]
-    : undefined;
-
-const isNothing = (value: unknown): boolean =>
-  value === undefined || value === null || value === "" || (Array.isArray(value) && !value.length);
-
-/** A Chat Completions frame that only names the role, or counts tokens. */
-function isRoleOnly(raw: unknown): boolean {
-  const choices = field(raw, "choices");
-  if (!Array.isArray(choices)) return false;
-  return choices.every((choice) => {
-    const delta = field(choice, "delta") ?? {};
-    const named = Object.entries(delta).filter(([name]) => name !== "role");
-    return (
-      isNothing(field(choice, "finish_reason")) && named.every(([, value]) => isNothing(value))
-    );
-  });
-}
-
-/** A Responses event for an answer or a thought that begins, with nothing in it yet. */
-function isEmptyItem(raw: unknown): boolean {
-  const item = field(raw, "item");
-  const type = field(item, "type");
-  return (
-    field(raw, "type") === "response.output_item.added" &&
-    (type === "message" || type === "reasoning") &&
-    ["content", "summary", "encrypted_content"].every((name) => isNothing(field(item, name)))
-  );
-}
-
-/** Whether `event` brings a part of the answer. What is not known to be empty counts as a part. */
-function bringsPart({ kind, ...event }: ModelStreamEvent): boolean {
-  if (kind === "model.stream.started" || kind === "model.stream.retracted") return false;
-  if (kind !== "model.stream.raw") return true;
-  const raw = field(event, "raw");
-  const type = field(raw, "type");
-  const opens = typeof type === "string" && OPENING.has(type);
-  return !(opens || isRoleOnly(raw) || isEmptyItem(raw));
+/** Whether `event` brings a part of the answer. */
+function bringsPart(event: ModelStreamEvent): boolean {
+  if (event.kind === "model.stream.raw") return isPartOfAnswer(event.raw);
+  return event.kind !== "model.stream.started" && event.kind !== "model.stream.retracted";
 }
 
 /**
