@@ -23,7 +23,7 @@ The live test runs the page's `main()` on a real provider, so a real vendor take
 ## Before you start
 
 - A built checkout: [Installation](../../get-started/installation.md).
-- Read [Models and providers](../../components/models-and-providers.md) first. The temperature belongs to the agent; the output limit, the reasoning effort and the deadline belong to the [provider](../../reference/glossary.md#provider).
+- Read [Models and providers](../../components/models-and-providers.md) first. The temperature belongs to the agent, the other parameters to the [provider](../../reference/glossary.md#provider).
 - For a real run, the vendor's key, such as `OPENAI_API_KEY`. The steps and the check below run without one.
 
 ## Steps
@@ -136,7 +136,7 @@ export function anthropic(thinkingEffort?: "low" | "medium" | "high") {
 ```
 
 <!-- annotations -->
-1. Sent as `max_tokens`, which Anthropic requires on every request. When you set none, it is 4,096, or 32,000 for a model that thinks by default (Claude 5 and later).
+1. Sent as `max_tokens`, which Anthropic requires. When you set none: 4,096, or 32,000 for Claude 5 and later, which think by default.
 2. Turns on thinking. The temperature is then not sent, and `max_tokens` is raised to at least 32,000 so the answer has room.
 <!-- tab: Gemini and other Chat Completions routes -->
 <!-- include: examples/docs/how-to/models/hm1/set-model-parameters/parameters.ts#L52-L61 -->

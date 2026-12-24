@@ -138,11 +138,17 @@ Saved sessions stay until you remove them: by default, a launch removes none. Th
 | `/delete --all confirm` | Every session of the project with its prompts and turn records, your memories of the project (its workspace facts, your user facts, the turns of your chats), the original files `/ingest` saved, and copies of remembered facts in the shared brain (`~/.omega/brain`) | Sessions open in another running chat; organisation and agent facts; facts of another user; in a chat with `--user`, memories without an owner |
 | `/sessions prune` | Sessions older than 90 days, then the oldest beyond 100 sessions and beyond 50 MiB in total; it shows them first, and `/sessions prune confirm` removes them | The current, titled (`/title`) and pinned sessions, and those open in another running chat; sessions without a message do not count |
 
-The receipt names what is still on disk, such as saved plans, uploaded files, recorded runs, and turn records that can be another session's; `/delete --all confirm --json` then answers `ok: false`, and so does `/delete confirm --json` when turn records are left. Sessions whose turn records are left are noted in `.omega/deleted-turn-records.json`, and a later `/delete --all confirm` looks for them again. It erases the memories first; if it stops in between, run it again. If it cannot read the sessions or the memory, it deletes nothing. Entries an earlier Omega saved in the input history name no session: the receipt counts those that may be from what was deleted, and lines with the same words that another session typed. If the input history cannot be changed, the receipt says so, and `omega sessions rm` exits 1.
-
-The store saves a folder or session name that looks like a key as a hash. Sessions an earlier Omega saved in such a folder have no hash: you can open them, and `/delete --all confirm` keeps and counts them.
-
-If a session limit removes the saved record of a running chat, the chat saves itself again after its next turn. If a person deletes it from another window, the chat is no longer saved, but later prompts still go to the input history and the recorded runs. It says so in both cases.
+| Case | What happens |
+| --- | --- |
+| Something is still on disk, such as saved plans, uploaded files, recorded runs, or turn records that can be another session's | The receipt names it. `/delete --all confirm --json` then answers `ok: false`, and so does `/delete confirm --json` when turn records are left |
+| Turn records of a session are left | The session is noted in `.omega/deleted-turn-records.json`, and a later `/delete --all confirm` looks for them again |
+| `/delete --all confirm` stops in between | It erases the memories first: run it again |
+| `/delete --all confirm` cannot read the sessions or the memory | It deletes nothing |
+| Entries that an earlier Omega saved in the input history, which name no session | The receipt counts those that may be from what was deleted, and lines with the same words that another session typed |
+| The input history cannot be changed | The receipt says so, and `omega sessions rm` exits 1 |
+| A folder or session name looks like a key | The store saves it as a hash. Sessions an earlier Omega saved in such a folder have no hash: you can open them, and `/delete --all confirm` keeps and counts them |
+| A session limit removes the saved record of a running chat | The chat says so and saves itself again after its next turn |
+| A person deletes the saved record of a running chat from another window | The chat says so and is no longer saved, but later prompts still go to the input history and the recorded runs |
 
 To change a pruning limit, set `OMEGA_CHAT_SESSION_MAX_AGE_DAYS`, `OMEGA_CHAT_SESSION_MAX_COUNT` or `OMEGA_CHAT_SESSION_MAX_BYTES`. Each one you set also applies at every chat launch. `0` turns a limit off, also for `/sessions prune`. `/sessions` warns above 40 MiB; `OMEGA_CHAT_SESSION_WARNING_BYTES` changes that.
 
@@ -162,11 +168,18 @@ The full-screen chat saves the lines you submit to `chat-input-history.jsonl`, w
 
 `[key left out]` stands where something was masked, and a word with the shape of a key counts too. While that chat runs, `↑` recalls the whole line. In a later chat such a line is not sent until you put the key there or take the mark out; `/login <name>`, `/secret <name>` and `/mcp key <name>` ask for the key instead. Lines that an earlier version of Omega wrote are masked when the next full-screen chat starts, but a secret without such a shape, for example a password that is an ordinary word, stays in the file until you remove it with `/history prompts --clear`.
 
-The file is under `OMEGA_HOME` (`~/.omega/chat-input-history.jsonl` by default; with `OMEGA_PROFILE`, in that profile's directory), so ↑ and ⌃R can recall its lines in a later session. It includes prompts, `!` shell lines and slash commands, a paste in full, a draft you clear with Ctrl-C, and a draft still in the composer when you exit. While reverse-searching, Ctrl-D removes the selected entry; `/history prompts` lists entries, `/history prompts --delete <number>` removes one (newest first), and `/history prompts --clear` removes all entries.
+The file is under `OMEGA_HOME` (`~/.omega/chat-input-history.jsonl` by default; with `OMEGA_PROFILE`, in that profile's directory), so ↑ and ⌃R can recall its lines in a later session. It includes prompts, `!` shell lines and slash commands, a paste in full, a draft you clear with Ctrl-C, and a draft still in the composer when you exit. In ⌃R, Ctrl-D removes the selected entry; `/history prompts` lists entries, `/history prompts --delete <number>` removes one (newest first), and `/history prompts --clear` removes all entries.
 
-Each open chat trims the file to the newest 1,000 entries and 4 MiB. Configure retention in `~/.omega/config.json` under `chat.inputHistory`: `{ "retention": { "days": 30 } }` keeps recent days, `{ "retention": { "count": 200 } }` keeps a count, and `{ "retention": "off" }` disables and clears prompt history. `maskSecrets: false` can opt out of masking when needed. The file replacements are atomic, so clearing from one chat does not resurrect an older snapshot from another chat.
+Each open chat trims the file to the newest 1,000 entries and 4 MiB. Configure retention in `~/.omega/config.json` under `chat.inputHistory`. The file replacements are atomic, so clearing from one chat does not resurrect an older snapshot from another chat.
 
-An entry over 64 KiB is not stored, and a line repeated right after itself is stored once. The file is created readable only by you (`0600`). `/clear` and `/new` do not touch it. Deleting a session removes its submitted prompts from this file; other sessions keep theirs, also one of the same name. Line mode writes no history file. Within one run, the arrow keys recall entries allowed by the retention policy, also those of a resumed session.
+| Setting | Effect |
+| --- | --- |
+| `{ "retention": { "days": 30 } }` | Keeps recent days |
+| `{ "retention": { "count": 200 } }` | Keeps a count |
+| `{ "retention": "off" }` | Disables and clears prompt history |
+| `{ "maskSecrets": false }` | Opts out of masking |
+
+An entry over 64 KiB is not stored, nor is an immediate repeat of a line. Only you can read the file (`0600`). `/clear` and `/new` do not touch it. Deleting a session removes its submitted prompts from this file; other sessions keep theirs, also one of the same name. Line mode writes no history file. Within one run, the arrow keys recall entries allowed by the retention policy, also those of a resumed session.
 
 <details><summary>Source</summary>
 

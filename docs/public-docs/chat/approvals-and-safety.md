@@ -214,7 +214,7 @@ The task-tree question, skipped for the turn's request or after a `session` answ
 
 ## Remember an approval
 
-Two kinds of approval outlive one card. `/approve <prefix>`, or "for this session" on a card, expires when you close the chat. For non-command tools, `/clear`, `/new`, `/resume` and reconnecting the MCP server end it too. `always` on a card saves a rule to `.omega/approval-rules.json`; later sessions in the project skip its card.
+Two approvals outlive one card. `/approve <prefix>`, or "for this session" on a card, ends with the chat. For non-command tools, `/clear`, `/new`, `/resume` and an MCP reconnect end it too. `always` on a card saves a rule to `.omega/approval-rules.json`; later sessions skip its card.
 
 
 

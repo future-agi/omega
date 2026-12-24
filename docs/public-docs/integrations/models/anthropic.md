@@ -139,7 +139,7 @@ usage: 142 input and 27 output tokens over 2 calls
 ```
 
 - **The system prompt** is a top-level `system` block, not a message.
-- **`max_tokens`** is required by Anthropic. The prefix route sends 4,096 tokens, or 32,000 for a model that thinks by default (Claude 5 and later), because thinking counts toward it. A spend budget can set less. [Longer answers](#longer-answers) raises it.
+- **`max_tokens`** is required by Anthropic. The prefix route sends 4,096 tokens, or 32,000 for models that think by default (Claude 5 and later), as thinking counts too. A spend budget can lower it, [Longer answers](#longer-answers) raises it.
 - **Tools** are sent with an `input_schema`. The model's call comes back as a `tool_use` block, and your tool's result goes to the model as a `tool_result` block in the next user turn.
 - **Streaming** is on, and usage is read from the stream's `message_start` and `message_delta` events.
 - **An agent with an output schema** (`agent({ output })`, or `runJson`) also sends the schema as `output_config.format`, shaped to what Anthropic takes, on Claude 4.5 and later models with an API key. Bearer-token mode (`authMode: "oauth"`) does not send it unless the provider is built with `nativeStructuredOutput: true`. [Native structured output](../../components/structured-output.md#native-structured-output) covers the shaping, the retry without the format after a `400`, and `nativeStructuredOutput: false`.

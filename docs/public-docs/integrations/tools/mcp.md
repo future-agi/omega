@@ -17,6 +17,7 @@ Give an agent the tools of a Model Context Protocol (MCP) server, local or remot
 | Approval before an untrusted call | yes | Imported tools are `high` risk unless you trust the server |
 | Resources and prompts | yes | Read by your code; `omega chat` also offers them to the model ([MCP in chat](../../chat/mcp-plugins-and-skills.md)) |
 | OAuth sign-in | partial | `omega mcp login`, for servers that `omega chat` loads |
+| `mcpServers` as other clients write it | yes | In the config files `omega mcp` writes: a list of entries with a `name`, or a map from each name to its settings, as Claude Code, Cursor and Gemini CLI write it; `omega mcp` keeps the form it finds |
 | Serve your Omega tools as an MCP server | yes | [Serve tools over MCP](mcp-server.md): stdio or Streamable HTTP, and `omega mcp serve` |
 
 - **Import:** `import { McpStdioClient, McpHttpClient, importMcpTools } from "@omega/core"`. `@omega/core` also exports `connectAndRegisterMcpServer`, `planMcpToolBridge` and `MCP_SERVER_CATALOG`.
@@ -465,8 +466,6 @@ Removed MCP server 'notes' (user scope).
 ```
 
 `add` also takes `--url`, `--auth-token-env` and `--header` for HTTP, `--env KEY=VALUE` for stdio, and `--trusted`. `list`, `get` and `test` take `--json`. `get` and `list --json` print arguments and addresses unmasked: keep secrets under `env`.
-
-`mcpServers` in that file is a list of entries with a `name`. A map from each name to its settings, as Claude Code, Cursor and Gemini CLI write it, is read too, and `omega mcp` keeps the form it finds.
 
 <details><summary>Source</summary>
 

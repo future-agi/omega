@@ -254,6 +254,19 @@ The shorthands are `MODEL_ALIASES` (`packages/cli/src/connect/model-aliases.ts:1
 
 </details>
 
+### What `auto` chooses
+
+`--model auto`, and `/model auto` in a chat, choose among the providers you saved a key or sign-in for and those whose key variable is set:
+
+| Case | What `auto` does |
+| --- | --- |
+| At a terminal, a variable you said no to | Leaves it out, and a custom provider whose settings name it as the key or in a header; also when another provider takes over from one that is down |
+| `--backend <vendor>`, or a backend saved in the config | Keeps the choice on that provider, also when you said no to its variable |
+| A provider added with `omega providers add` that can not start with its key, such as Azure without the name of its resource | Passes it over at the start while another one is there |
+| A provider saved with `omega login` that can not start | Does not pass it over: the chat stops and says what is missing |
+| Only a variable you said no to is there | Sends nothing; the chat shows how to connect a model |
+| A run in CI, or one where neither input nor output is a terminal | Chooses from every set variable |
+
 ## Pick a backend
 
 With no `--backend`, the chat decides in this order:
@@ -267,17 +280,6 @@ With no `--backend`, the chat decides in this order:
 | 5 | The offline `echo` backend; one-shot and `--json` launches exit 1. Replies and that refusal name the credential or added provider, or say none is connected; an explicit `--backend echo` or `--model echo` runs quietly. |
 
 Environment API keys cannot select a backend: `OPENAI_API_KEY` alone leaves chat on `echo`; pass `--backend openai` for OpenAI.
-
-`--model auto`, and `/model auto` in a chat, choose among the providers you saved a key or sign-in for and those whose key variable is set:
-
-| Case | What `auto` does |
-| --- | --- |
-| At a terminal, a variable you said no to | Leaves it out, and a custom provider whose settings name it as the key or in a header; also when another provider takes over from one that is down |
-| `--backend <vendor>`, or a backend saved in the config | Keeps the choice on that provider, also when you said no to its variable |
-| A provider added with `omega providers add` that can not start with its key, such as Azure without the name of its resource | Passes it over at the start while another one is there |
-| A provider saved with `omega login` that can not start | Does not pass it over: the chat stops and says what is missing |
-| Only a variable you said no to is there | Sends nothing; the chat shows how to connect a model |
-| A run in CI, or one where neither input nor output is a terminal | Chooses from every set variable |
 
 Named vendors resolve credentials in order: stored OAuth/subscription token, vendor environment variable, `~/.omega/<vendor>.key`, `omega login` API key, then keyless `ollama`/`lmstudio`. These `/model` launches resolve without model turns or calls to a vendor:
 
