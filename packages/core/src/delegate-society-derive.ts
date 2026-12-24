@@ -244,7 +244,7 @@ export function workKeys(root: NodeResult, planned: readonly PlannedLane[]): Map
     const known = keys.get(lane);
     if (known !== undefined) return known;
     const { id: _id, dependsOn = [], ...row } = rows.get(id) ?? { id };
-    const work = JSON.stringify([objectives.get(lane) ?? null, row, dependsOn.map(keyOf)]);
+    const work = JSON.stringify(ownJsonCopy([objectives.get(lane) ?? null, row, dependsOn.map(keyOf)]));
     const key = createHash("sha256").update(work).digest("hex").slice(0, 16);
     if (rows.has(id)) keys.set(lane, key);
     return key;
@@ -306,4 +306,4 @@ export function unconfirmedParts(
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { createHash } from "node:crypto";
-import { ownField } from "./own-fields.js";
+import { ownField, ownJsonCopy } from "./own-fields.js";

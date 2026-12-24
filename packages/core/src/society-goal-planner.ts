@@ -27,7 +27,6 @@ import {
   type DecomposeTbTaskInput,
   type DecompositionDiagnostic,
   type TbTaskDecomposition,
-  rowsWithOwnIds,
 } from "./tb-task-decomposition.js";
 import {
   OMEGA_MODEL_PROVIDER_PHYSICAL_MAP,
@@ -553,6 +552,7 @@ export interface DecomposeSocietyGoalInput {
 
 // Imported last (imports are hoisted) so the cited line numbers above are unchanged.
 import { spendBudgetLedgerForProvider } from "./spend-budget.js";
+import { rowsWithOwnIds } from "./planned-row-ids.js";
 import { generateViaStream } from "./streaming.js";
 import {
   NAMED_TEAM_SPLIT, namedTeamFormatLines, namedTeamPlannerRules, namedTeamPlanOf, namedTeamRosterLines, recordNamedTeamPlan,

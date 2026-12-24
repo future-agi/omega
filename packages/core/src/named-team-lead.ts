@@ -496,10 +496,10 @@ export function composeTeamAnswer(
     open.length === 0 && isJoined
       ? "To get it, ask for it in a new run."
       : denied
-      ? "To finish, run the team again and allow the denied step, or leave that step out of the request."
-      : /^max\w+:\d+$/.test(input.terminatedBy ?? "")
-        ? "To finish, raise that limit and run the team again."
-        : "To finish, run the team again.",
+        ? "To finish, run the team again and allow the denied step, or leave that step out of the request."
+        : /^max\w+:\d+$/.test(input.terminatedBy ?? "")
+          ? "To finish, raise that limit and run the team again."
+          : "To finish, run the team again.",
   );
   return input.body === "" ? lines.join("\n") : `${input.body}\n\n${lines.join("\n")}`;
 }

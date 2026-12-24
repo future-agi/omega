@@ -6,9 +6,9 @@
  */
 import { clipForMonitor } from "./metacognition-payload.js";
 import { onOneLine } from "./named-team-lead.js";
+import { rowsWithOwnIds } from "./planned-row-ids.js";
 import { oneLine, type SocietyCandidate } from "./society-emergence.js";
 import type { SocietyIntegrationInput } from "./society-runtime.js";
-import { rowsWithOwnIds } from "./tb-task-decomposition.js";
 
 const NAMED_TEAM_PLAN = Symbol("omega.namedTeamPlan");
 /** What an item's `subtask` says when only the joining step answers it. */

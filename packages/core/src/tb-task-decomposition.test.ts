@@ -15,13 +15,13 @@ import { describe, expect, it } from "vitest";
 import {
   decomposeTbTask,
   planSocietyDispatch,
-  rowsWithOwnIds,
   OMEGA_TB_TASK_DECOMPOSITION_PROTOCOL,
   type TbTaskDecomposition,
   type TbTaskDecompositionSociety,
   type OrderedSubtask,
   type DecompositionDiagnostic,
 } from "./tb-task-decomposition.js";
+import { rowsWithOwnIds } from "./planned-row-ids.js";
 import type { ModelProvider, ModelRequest, ModelResponse } from "./types.js";
 
 // ---------------------------------------------------------------------------
