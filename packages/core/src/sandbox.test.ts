@@ -3258,7 +3258,7 @@ describe("DockerSandbox isolation spec (network=none + scoped env)", () => {
         return { exitCode: 0, stdout: "", stderr: "", timedOut: false, timeoutMs: 5_000 };
       }
       if (args[0] === "container" && args[1] === "ls") {
-        const name = args.at(-1)?.match(/name=\^\/(.+)\$$/)?.[1];
+        const name = args.at(-1)?.match(/^name=\^\/(.+)\$$/)?.[1];
         const state = [...containers.values()].find((entry) => entry.container.name === name && entry.present);
         return {
           exitCode: 0,
