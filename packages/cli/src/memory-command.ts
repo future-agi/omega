@@ -185,12 +185,15 @@ export async function memoryCommand(args: string[], io: MemoryCommandIo = { stdo
   let commandArgs = args.slice(1);
   if (command === "ingest") {
     const defaults: string[] = [];
-    if (!hasRawOption(commandArgs, "--store")) {
+    const inChatMemory = !hasRawOption(commandArgs, "--store");
+    if (inChatMemory) {
       defaults.push("--store", ".omega/chat-memory.json");
     }
     const scope = rawOptionValue(commandArgs, "--scope");
     if ((scope === undefined || scope === "workspace") && !hasRawOption(commandArgs, "--workspace")) {
-      defaults.push("--workspace", path.basename(process.cwd()) || "workspace");
+      // The chat's memory file holds the folder's saved id, which a renamed folder keeps.
+      const project = inChatMemory ? (await import("./chat/agent-runtime.js")).readProjectId([], process.cwd()) : path.basename(process.cwd());
+      defaults.push("--workspace", project || "workspace");
     }
     commandArgs = [...commandArgs, ...defaults];
   }

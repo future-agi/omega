@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { FileMemoryStore } from "@omega/core";
@@ -16,9 +16,16 @@ afterEach(() => {
 });
 
 describe("omega memory ingest defaults", () => {
-  it("writes to .omega/chat-memory.json and the current workspace tenant", async () => {
+  it.each([
+    ["the folder's name", undefined],
+    ["the id a renamed folder keeps", "earlier-name"],
+  ])("writes to .omega/chat-memory.json under %s", async (_what, savedId) => {
     const workspaceRoot = mkdtempSync(path.join(tmpdir(), "omega-memory-ingest-default-"));
     tempDirs.push(workspaceRoot);
+    if (savedId !== undefined) {
+      mkdirSync(path.join(workspaceRoot, ".omega"));
+      writeFileSync(path.join(workspaceRoot, ".omega", "workspace-id"), `${savedId}\n`);
+    }
     const documentPath = path.join(workspaceRoot, "notes.txt");
     writeFileSync(
       documentPath,
@@ -50,7 +57,7 @@ describe("omega memory ingest defaults", () => {
 
     const store = new FileMemoryStore(path.join(workspaceRoot, ".omega", "chat-memory.json"));
     const records = await store.list("workspace", {
-      identity: { workspaceId: path.basename(workspaceRoot) },
+      identity: { workspaceId: savedId ?? path.basename(workspaceRoot) },
     });
     expect(records.map((record) => record.content)).toContain(
       "Default chat memory ingest keeps this workspace document recallable.",
