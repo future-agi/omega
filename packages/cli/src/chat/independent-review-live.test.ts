@@ -361,7 +361,7 @@ describe("the independent review of a diff", () => {
       const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
       writeFileSync(
         path.join(shim, "git"),
-        `#!/bin/sh\nfor a in "$@"; do [ "$a" = ls-files ] && exit 1; done\nexec "${real}" "$@"\n`,
+        `#!/bin/sh\nfor a in "$@"; do [ "$a" = --others ] && exit 1; done\nexec "${real}" "$@"\n`,
         { mode: 0o755 },
       );
       vi.stubEnv("PATH", `${shim}${path.delimiter}${process.env.PATH}`);

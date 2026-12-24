@@ -178,7 +178,7 @@ describe("a fault in the full-screen chat, started the usual way", () => {
   it("leaves exactly one crash event without its text, and still ends as before", async () => {
     const run = await chatWithFault("throw");
     expect(run.code).toBe(1);
-    expect(run.bytes).toContain(PRIVATE_WORDS); // Node still prints the error on the person's own terminal
+    expect(run.bytes).toContain("details: zebrawords ~/plan.txt"); // the person's own terminal still gets the error
     expect(run.bytes).toContain("\x1b[?1049l"); // and the terminal leaves the chat's screen
     expect(run.events.map((item) => item.event)).toEqual(["cli_crash"]);
     expect(run.events[0]?.properties).toMatchObject({
