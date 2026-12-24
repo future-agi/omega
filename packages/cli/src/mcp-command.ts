@@ -950,30 +950,57 @@ function redactServerSecrets(entry: McpServerEntry): McpServerEntry {
   };
 }
 
-/** `shown`, the text for `arg` with its credentials masked. An argument that is no text and has none stays what it is. */
-function unlessMasked(arg: string, shown: string): string {
-  return typeof arg === "string" || shown !== String(arg) ? shown : arg;
+/** The arguments of an entry with the words masked that `mask` masks. Arguments that were written by hand and are no list
+ *  of texts stay as they are, so that they can be seen and repaired, unless there is or may be a credential in them. */
+function maskedArguments(args: unknown, mask: (words: readonly string[]) => readonly string[]): unknown {
+  const isGroup = (value: unknown): boolean => value !== null && typeof value === "object";
+  if (typeof args === "string") {
+    // One text for all: with quotes in it nobody can tell where a value ends.
+    const same = [/\s+/u, /[\s,;[\]{}]+/u].every((between) => {
+      const words = args.split(between).filter((word) => word !== "");
+      return mask(words).every((word, index) => word === words[index]);
+    });
+    return same && !/["'`\\]/u.test(args) ? args : REDACTED_VALUE;
+  }
+  if (!Array.isArray(args)) return isGroup(args) ? REDACTED_VALUE : args;
+  // An empty place or a group is not the value of the option in front of it: the word behind it is masked too.
+  const isWord = (arg: unknown): boolean => arg !== null && !isGroup(arg);
+  const words = mask(args.filter(isWord).map(String));
+  let at = 0;
+  return args.map((arg: unknown) => {
+    if (!isWord(arg)) return arg === null ? null : REDACTED_VALUE;
+    const shown = words[at++]!;
+    return typeof arg === "string" || shown !== String(arg) ? shown : arg;
+  });
 }
-/** A copy of the entry with the credentials that are found in its command, arguments and address masked. A field that
+/** The settings of a server that are masked in a way of their own. */
+const SHOWN_ON_THEIR_OWN: ReadonlySet<string> = new Set(["name", "command", "args", "url", "env", "headers"]);
+/** A copy of the entry with the credentials that are found in it masked. A field that
  *  was written by hand and does not hold text stays as it is, so that it can be seen and repaired, unless it is one of
- *  these credentials, as the number in `["--password", 12345]` is. */
+ *  these credentials, as the number in `["--password", 12345]` is, or can hide one, as a list in the list can. */
 function withoutCredentials(entry: McpServerEntry): McpServerEntry {
   const secrets = createMcpSecretPlaceholders("omega_masked");
   const masked = (text: string): string => regExpReplace(text, /\$\{OMEGA_MASKED_\w+\}/gu, REDACTED_VALUE);
   const [command, args, url] = [ownField(entry, "command"), ownField(entry, "args"), ownField(entry, "url")];
+  const isGroup = (value: unknown): boolean => value !== null && typeof value === "object";
   // A key without a name of its own, such as one in the path of an address, is found by how it looks.
   const shown = shownServer({
     ...(typeof command === "string" ? { command: secrets.command(command) } : {}),
-    ...(Array.isArray(args) ? { args: secrets.args(args.map(String)) } : {}),
     ...(typeof url === "string" ? { url: secrets.url(url) } : {})
   }), shownUrl = ownField(shown, "url");
+  const words = (texts: readonly string[]): readonly string[] =>
+    shownServer({ args: secrets.args([...texts]) }).args!.map(masked);
+  // Any other setting, also one Omega does not know: a credential in it is found by its name or by how it looks.
+  const others = Object.entries(entry).filter(([key]) => !SHOWN_ON_THEIR_OWN.has(key)).map(([key, value]) => {
+    const [text = "{}"] = secrets.args([JSON.stringify({ [key]: value })]);
+    return [key, (JSON.parse(masked(text)) as Record<string, unknown>)[key]] as const;
+  });
   return {
     ...entry,
-    ...(shown.command !== undefined ? { command: masked(shown.command) } : {}),
-    ...(Array.isArray(args)
-      ? { args: args.map((arg, index) => unlessMasked(arg, masked(shown.args![index]!))) }
-      : {}),
-    ...(shownUrl !== undefined ? { url: masked(shownUrl) } : {})
+    ...Object.fromEntries(others),
+    ...(shown.command !== undefined ? { command: masked(shown.command) } : isGroup(command) ? { command: REDACTED_VALUE } : {}),
+    ...(args !== undefined ? { args: maskedArguments(args, words) as string[] } : {}),
+    ...(shownUrl !== undefined ? { url: masked(shownUrl) } : isGroup(url) ? { url: REDACTED_VALUE } : {})
   };
 }
 
@@ -1018,7 +1045,7 @@ function withoutProgramPasswords(entry: McpServerEntry): McpServerEntry {
   return {
     ...entry,
     ...(typeof command === "string" ? { command: argument(command) } : {}),
-    ...(Array.isArray(args) ? { args: args.map((arg) => unlessMasked(arg, argument(String(arg)))) } : {})
+    ...(args !== undefined ? { args: maskedArguments(args, (words) => words.map(argument)) as string[] } : {})
   };
 }
 

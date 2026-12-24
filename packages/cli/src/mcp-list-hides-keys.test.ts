@@ -158,4 +158,94 @@ describe("omega mcp list, get and test show no key", () => {
       expect(JSON.parse(edited)).toMatchObject({ server: { name, args: masked[index] } });
     }
   });
+
+  describe("arguments that were written by hand and are no list of texts", () => {
+    /** The `args` that each of the three commands answers with. */
+    async function answers(entry: Record<string, unknown>): Promise<unknown[]> {
+      writeFileSync(file, JSON.stringify({ mcpServers: [{ name: "p", ...entry }] }));
+      const io = { env: { HOME: home, OMEGA_HOME: path.join(home, ".omega") } };
+      const texts: string[] = [];
+      for (const args of [["list"], ["get", "p"], ["edit", "p", "--set", "enabled=true"]]) {
+        let text = "";
+        await mcpCommand([...args, "--json"], { ...io, stdout: (part) => (text += part) });
+        texts.push(text);
+      }
+      for (const text of texts) expect(text).not.toContain(PASSWORD);
+      const [list, get, edit] = texts.map((text) => JSON.parse(text));
+      return [list.servers[0], get.server, edit.server];
+    }
+
+    it.each([
+      ["a text with an option", `--password ${PASSWORD}`, "[redacted]"],
+      ["a text with an assignment", `--api-key=${PASSWORD}`, "[redacted]"],
+      ["a text with a login", `https://u:${PASSWORD}@example.com/x`, "[redacted]"],
+      ["a text that holds a list", `["--password","${PASSWORD}"]`, "[redacted]"],
+      ["a text with commas", `--password,${PASSWORD}`, "[redacted]"],
+      ["a text without a credential", "srv --port 8080", "srv --port 8080"],
+      ["a list in the list", ["srv", ["--password", PASSWORD]], ["srv", "[redacted]"]],
+      ["an object in the list", ["srv", { password: PASSWORD }], ["srv", "[redacted]"]],
+      ["an object", { "--password": PASSWORD }, "[redacted]"],
+      [
+        "null in front of the value",
+        ["--password", null, PASSWORD],
+        ["--password", null, "[redacted]"],
+      ],
+      [
+        "a list in front of the value",
+        ["--password", ["x"], PASSWORD],
+        ["--password", "[redacted]", "[redacted]"],
+      ],
+      ["numbers and true", ["--port", 8080, true, null], ["--port", 8080, true, null]],
+    ])(
+      "masks the credentials the same way in list, get and edit: %s",
+      async (_what, args, shown) => {
+        const servers = (await answers({ command: "npx", args })) as { args?: unknown }[];
+        expect(servers.map((server) => server.args)).toEqual([
+          // `list` has no place for an object: Omega reads no arguments there.
+          ...(!Array.isArray(args) && typeof args === "object" ? [undefined] : [shown]),
+          shown,
+          ...(!Array.isArray(args) && typeof args === "object" ? [undefined] : [shown]),
+        ]);
+      },
+    );
+
+    it("masks the word after the password option of a program behind null too", async () => {
+      for (const args of [["-a", null, PASSWORD], `-a ${PASSWORD}`]) {
+        for (const server of await answers({ command: "redis-cli", args })) {
+          expect(JSON.stringify(server)).toContain("[redacted]");
+        }
+      }
+    });
+
+    it("masks a credential in a setting of another name, and keeps the other settings", async () => {
+      const oauth = { clientId: "app", scopes: ["read"], redirectUri: "http://127.0.0.1:4100/cb" };
+      const kept = {
+        cwd: "/tmp/my docs",
+        authHeader: "X-Api-Key",
+        authPrefix: "Token",
+        enabledTools: ["get_token"],
+      };
+      const [, get] = await answers({
+        ...kept,
+        url: "https://mcp.example.com/mcp",
+        apiKey: PASSWORD,
+        oauth: { ...oauth, clientSecret: PASSWORD },
+      });
+      expect(get).toMatchObject({
+        ...kept,
+        apiKey: "[redacted]",
+        oauth: { ...oauth, clientSecret: "[redacted]" },
+      });
+      const [, byFolder] = await answers({ command: "npx", cwd: ["--password", PASSWORD] });
+      expect(byFolder).toMatchObject({ cwd: ["--password", "[redacted]"] });
+    });
+
+    it("masks a command and an address that are a list or an object", async () => {
+      const url = "https://mcp.example.com/mcp";
+      const [, byCommand] = await answers({ url, command: ["npx", "--password", PASSWORD] });
+      expect(byCommand).toMatchObject({ url, command: "[redacted]" });
+      const [, byUrl] = await answers({ command: "npx", url: { token: PASSWORD } });
+      expect(byUrl).toMatchObject({ command: "npx", url: "[redacted]" });
+    });
+  });
 });
