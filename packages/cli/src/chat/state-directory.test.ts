@@ -291,6 +291,33 @@ describe("chat state directory", () => {
         expect(readdirSync(target)).toEqual([]);
       });
 
+      it.skipIf(process.platform !== "linux")(
+        "is not copied under a name that is Omega's on a disk without capitals",
+        async () => {
+          const { source, target, move } = place();
+          mkdirSync(path.join(source, "Chat-Sessions.v2"), { recursive: true });
+          // With the long s, which such a disk takes for an s, and with a character that is not shown.
+          const odd = [
+            "Chat-Memory.json",
+            "MEMORY.JSON",
+            "CHAT-MEMORY.J\u017fON",
+            "chat-mem\u200cory.json",
+          ];
+          const beside = ["CHAT-MEMORY.JSON.KEY", "CHAT-MEMORY.JSON.TOMBSTONES.JSON"];
+          for (const name of [...odd, ...beside, "notes.json"])
+            writeFileSync(path.join(source, name), JSON.stringify({ records: [] }));
+          const { copied, left } = JSON.parse(await move(true)).stateMove;
+          expect(copied).toEqual(["notes.json"]);
+          expect(readdirSync(target)).toEqual(["notes.json"]);
+          for (const name of [...odd, ...beside, "Chat-Sessions.v2"])
+            expect(left).toContainEqual(
+              expect.stringContaining(
+                `${path.sep}${name} is not spelled as Omega spells that name`,
+              ),
+            );
+        },
+      );
+
       it("is copied whole or not at all, never beside the one the folder has", async () => {
         const { workspace, source, target, env, move } = place();
         recordDirectoryTrustDecision({

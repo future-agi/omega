@@ -3,6 +3,7 @@ import {
   constants,
   copyFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   statSync,
@@ -154,17 +155,40 @@ function shouldCopyEntry(name: string, parentName: string): boolean {
   return !name.endsWith(".json") && !name.endsWith(".md");
 }
 
+/**
+ * `name` as a disk reads it that does not tell capitals apart (macOS and Windows by default): `Chat-Memory.json` is the chat's memory there. Such a disk
+ * can also take the long s for an s, and pass over characters that are not shown.
+ */
+function plainName(name: string): string {
+  return name
+    .normalize("NFC")
+    .replace(/\p{Default_Ignorable_Code_Point}/gu, "")
+    .toUpperCase()
+    .toLowerCase();
+}
+
+/** Whether `source` has a name that is Omega's on such a disk only, and this disk tells the two apart: Omega does not open it here, and would where it is copied to. */
+function isOddlyNamed(source: string): boolean {
+  const usual = path.join(path.dirname(source), plainName(path.basename(source)));
+  if (usual === source) return false;
+  const [one, other] = [source, usual].map((file) =>
+    lstatSync(file, { bigint: true, throwIfNoEntry: false }),
+  );
+  return one?.ino !== other?.ino || one?.dev !== other?.dev;
+}
+
 /** The memory files Omega opens by themselves; any other is known by its key or by how it is sealed. */
 const MEMORY_FILES = new Set(["chat-memory.json", "memory.json"]);
 
 /** The memory file that `source` is or lies beside, as its key and the list of its erased records do. */
 function memoryOf(source: string): string | undefined {
-  const name = /^(.+?\.json)(?:\..+)?$/u.exec(path.basename(source))?.[1];
+  const [usual, name] = [plainName(path.basename(source)), path.basename(source)].map(
+    (one) => /^(.+?\.json)(?:\..+)?$/iu.exec(one)?.[1],
+  );
+  if (usual !== undefined && MEMORY_FILES.has(usual)) return path.join(path.dirname(source), usual);
   if (name === undefined) return undefined;
   const file = path.join(path.dirname(source), name);
-  return MEMORY_FILES.has(name) || existsSync(`${file}.key`) || sealedKeyId(file) !== undefined
-    ? file
-    : undefined;
+  return existsSync(`${file}.key`) || sealedKeyId(file) !== undefined ? file : undefined;
 }
 
 type MemoryFileHold = typeof import("../project-memory-store.js")["memoryFileHold"];
@@ -209,6 +233,10 @@ function memoryStanding(file: string, target: string, copy: StateCopy): "copy" |
   return standing;
 }
 
+function oddNameNotice(source: string): string {
+  return `${source} is not spelled as Omega spells that name, so Omega does not use it here`;
+}
+
 /** Why `source` cannot be copied: a link that leads nowhere, or a file this user may not read. */
 function cannotCopy(source: string): string | undefined {
   try {
@@ -227,6 +255,10 @@ function copyStateEntry(source: string, target: string, parentName: string, copy
   const name = path.basename(source);
   if (!shouldCopyEntry(name, parentName)) return;
   const memory = memoryOf(source);
+  if (memory !== undefined && MEMORY_FILES.has(path.basename(memory)) && isOddlyNamed(source)) {
+    left.push(oddNameNotice(source));
+    return;
+  }
   const standing =
     memory === undefined
       ? "copy"
@@ -235,7 +267,7 @@ function copyStateEntry(source: string, target: string, parentName: string, copy
   const why =
     behindLink(source, env) ??
     (memory !== undefined &&
-    source === `${memory}.dream-schedule.json` &&
+    plainName(name) === plainName(`${path.basename(memory)}.dream-schedule.json`) &&
     dreamScheduleHeld(memory, env)
       ? dreamScheduleNotice(memory, env)
           .replace(/^\[omega\] /u, "")
@@ -366,7 +398,11 @@ export async function copyWorkspaceChatState(
     const { memoryFileHold } = await import("../project-memory-store.js");
     const copy: StateCopy = { env, memoryFileHold, copied, skipped, left, memories: new Map() };
     for (const name of readdirSync(source)) {
-      if (CHAT_STORE_NAMES.has(name)) continue;
+      if (CHAT_STORE_NAMES.has(plainName(name))) {
+        if (isOddlyNamed(path.join(source, name)))
+          left.push(oddNameNotice(path.join(source, name)));
+        continue;
+      }
       copyStateEntry(path.join(source, name), path.join(target, name), "", copy);
     }
     const chats = await copyChats(source, target, left, env);
