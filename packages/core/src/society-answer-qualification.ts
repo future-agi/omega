@@ -229,8 +229,8 @@ interface UnconfirmedPart {
   readonly unfinished: boolean;
   /** The entry as the result holds it: the same one from a later hand-off is not listed again. */
   readonly entry: string;
-  /** The part's text as the result holds it, by which a later hand-off says that it finished the part. */
-  readonly text: string;
+  /** The key of its work, by which a later hand-off says that it finished the part. Without one nothing closes it. */
+  readonly work?: string;
 }
 
 const DELEGATE_SOCIETY_TOOL_NAME = "delegate_to_society";
@@ -304,8 +304,8 @@ function readUnconfirmedParts(tool: string | undefined, content: JsonValue | und
     const key = JSON.stringify(entry);
     if (listed.has(key)) continue;
     const member = plainWords(ownField(entry, "member"), 40);
-    const status = ownField(entry, "status");
-    tally.parts.push({ ...(member !== undefined ? { member } : {}), part, unfinished: status === "failed" || status === "not_run", entry: key, text: ownField(entry, "part") as string });
+    const status = ownField(entry, "status"), work = ownField(entry, "work");
+    tally.parts.push({ ...(member !== undefined ? { member } : {}), part, unfinished: status === "failed" || status === "not_run", entry: key, ...(typeof work === "string" ? { work } : {}) });
   }
   return allNamed;
 }
@@ -317,9 +317,10 @@ function readUnconfirmedParts(tool: string | undefined, content: JsonValue | und
 function clearFinishedParts(content: JsonValue | undefined, tally: ReceiptTally): void {
   const finished = isJsonObject(content) ? ownField(content, "finishedParts") : undefined;
   if (!Array.isArray(finished)) return;
+  const works = new Set(finished.map((part) => (isJsonObject(part) ? ownField(part, "work") : undefined)));
   for (let place = tally.parts.length - 1; place >= 0; place -= 1) {
-    const { unfinished, text } = tally.parts[place]!;
-    if (!unfinished || !finished.includes(text)) continue;
+    const { unfinished, work } = tally.parts[place]!;
+    if (!unfinished || work === undefined || !works.has(work)) continue;
     tally.parts.splice(place, 1);
     tally.finishedLater += 1;
   }

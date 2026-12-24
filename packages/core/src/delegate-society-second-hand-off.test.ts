@@ -275,7 +275,10 @@ describe("a second hand-off of one delegate_to_society tool", () => {
     expect(done.content).toBe(answer);
     expect(
       done.toolResults.map((result) => (result.content as JsonObject)["finishedParts"]),
-    ).toEqual([undefined, ["Read the page about seats"]]);
+    ).toEqual([
+      undefined,
+      [{ part: "Read the page about seats", work: expect.stringMatching(/^[0-9a-f]{16}$/) }],
+    ]);
     const note = `_Note: Explore did not finish the part "Read the page about seats", so it may be missing from this answer._\n\n${answer}`;
     // It failed again, or the second one did other work under the same words.
     expect((await run(again({}), 2)).content).toBe(note);
@@ -311,8 +314,9 @@ describe("a second hand-off of one delegate_to_society tool", () => {
     const inFirst = (_lane: string, calls: number): boolean => calls <= 2;
     it("when two open parts read alike and only one of them was done", async () => {
       const said = await run([suite("before"), suite("after")], [suite("after"), other], inFirst);
-      expect(said).toContain("Run the test suite");
-      expect(said).not.toBe("All done.");
+      expect(said).toBe(
+        '_Note: Explore did not finish the part "Run the test suite", so it may be missing from this answer._\n\nAll done.',
+      );
     });
     it("when the part done again is the one that had not failed", async () => {
       const said = await run(
@@ -337,6 +341,53 @@ describe("a second hand-off of one delegate_to_society tool", () => {
           await run([strict, suite("after")], [other, second, suite("after")], inFirst),
         ).toContain('did not finish the part "Check the prices"');
       }
+    });
+    it("when what the part waits for is other work, at any distance, and not when it is the same", async () => {
+      const chain = (goal: string): JsonObject[] => [
+        say("implement", goal, "implement.md"),
+        say("test", "Run the tests", "test.md", { dependsOn: ["implement"], independent: false }),
+        say("review", "Review the change", "review.md", {
+          dependsOn: ["test"],
+          independent: false,
+        }),
+      ];
+      const brokenOnce = () => {
+        let broke = false;
+        return (id: string): boolean => id === "review" && !broke && (broke = true);
+      };
+      const login = chain("Add the login limit");
+      expect(await run(login, chain("Add the export button"), brokenOnce())).toBe(
+        '_Note: Explore did not finish the part "Review the change", so it may be missing from this answer._\n\nAll done.',
+      );
+      expect(await run(login, login, brokenOnce())).toBe("All done.");
+    });
+    it("when a resumed run fails and finishes a part that asks for less", async () => {
+      const store = new InMemoryOmegaDurableTaskJournalStore();
+      const journal = { store, runId: "job" };
+      const { newTool, app } = team({}, (id, calls) => id === "prices" && calls <= 4);
+      const prices = (words: string): JsonObject => say("prices", "Check the prices", words);
+      const first = { task: "One", children: [prices("prices.md: read"), other] };
+      type Script = Parameters<typeof app>[1];
+      await app(newTool(), [[["c1", first]], "stopped"] as unknown as Script, journal).run(
+        "lead",
+        "go",
+      );
+      const script = [
+        [["c2", first]],
+        [["c3", { task: "Two", children: [prices("prices.md"), suite("after")] }]],
+        [["c4", { task: "Three", children: [prices("prices.md"), suite("later")] }]],
+        "All done.",
+      ];
+      const out = await app(newTool(), script as unknown as Script, journal).run("lead", "go");
+      expect(out.toolResults.map((result) => result.metadata?.["replayed"] === true)).toEqual([
+        true,
+        false,
+        false,
+      ]);
+      expect((out.toolResults[2]!.content as JsonObject)["finishedParts"]).toHaveLength(1);
+      expect(out.content).toBe(
+        '_Note: Explore did not finish the part "Check the prices", so it may be missing from this answer._\n\nAll done.',
+      );
     });
     it("and nothing when both were done, also after they failed twice", async () => {
       const both = [suite("before"), suite("after")];

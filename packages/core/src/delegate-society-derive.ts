@@ -221,54 +221,70 @@ function dispatchedObjectives(root: NodeResult): Map<string, string> {
 /** The first line of what a part was asked to do, as a result shows it. */
 const firstLine = (words: string): string => (words.trim().split("\n")[0] ?? "").slice(0, 200);
 
-/** A part that is not finished: its first line, and how many lanes with this same work are open. */
-export interface OpenPart {
-  readonly part: string;
-  readonly count: number;
+/** One lane as the lead wrote it for a hand-off. */
+export interface PlannedLane {
+  readonly id: string;
+  readonly dependsOn: readonly string[];
 }
 /**
- * Of the parts that earlier hand-offs of one run left `open`, those that this one finished, as those results named them.
- * `open` is brought up to date. `planned` are the lanes the lead wrote for this hand-off.
- *
- * Only the same work closes a part: the same text, scope, role, success criterion and dependencies, and one finished
- * lane closes one. A lane that nobody wrote a plan row for closes nothing. A part is not named while another open one
- * has the same first line: in doubt a person hears of it.
+ * What tells the work of each lane that the lead wrote apart from other work, by lane: its text, scope, role and success
+ * criterion, and the same of every lane it waits for, whose ids say nothing about their work. A lane that nobody wrote a
+ * row for has none.
+ */
+function workKeys(root: NodeResult, planned: readonly PlannedLane[]): Map<string, string> {
+  const keys = new Map<string, string>();
+  if (root.runResult.planSubstituted === true) return keys;
+  const objectives = dispatchedObjectives(root);
+  const rows = new Map(planned.map((row) => [row.id, row]));
+  const laneFor = (id: string): string => `${root.runResult.societyId}\0${id}`;
+  // The admission refuses a plan that goes in a circle, so this ends.
+  const keyOf = (id: string): string => {
+    const lane = laneFor(id);
+    const known = keys.get(lane);
+    if (known !== undefined) return known;
+    const { id: _id, dependsOn = [], ...row } = rows.get(id) ?? { id };
+    const work = JSON.stringify([objectives.get(lane) ?? null, row, dependsOn.map(keyOf)]);
+    const key = createHash("sha256").update(work).digest("hex").slice(0, 16);
+    if (rows.has(id)) keys.set(lane, key);
+    return key;
+  };
+  for (const id of rows.keys()) keyOf(id);
+  return keys;
+}
+/**
+ * Of the parts that earlier hand-offs of one run left `open`, those that this one finished: the first line of each and the
+ * `work` key that names it in `unconfirmedParts`. Only the same work closes a part, and one finished lane closes one.
+ * `open` counts the open lanes by that key and is brought up to date. `planned` are the lanes the lead wrote.
  */
 export function finishedOpenParts(
   root: NodeResult,
   confirmed: readonly JsonObject[],
-  planned: readonly { readonly id: string }[],
-  open: Map<string, OpenPart>,
-): string[] {
+  planned: readonly PlannedLane[],
+  open: Map<string, number>,
+): JsonObject[] {
   const settled = new Set(confirmed.map(laneOf));
-  const written = root.runResult.planSubstituted === true ? [] : planned;
-  const rows = new Map(written.map(({ id, ...row }) => [`${root.runResult.societyId}\0${id}`, row]));
-  const work = new Map<string, { readonly part: string; done: number; left: number }>();
-  for (const [lane, objective] of dispatchedObjectives(root)) {
-    const row = rows.get(lane);
-    const key = JSON.stringify([objective, row ?? null]);
-    const same = work.get(key) ?? { part: firstLine(objective), done: 0, left: 0 };
-    if (!settled.has(lane)) same.left += 1;
-    else if (row !== undefined) same.done += 1;
-    work.set(key, same);
+  const objectives = dispatchedObjectives(root);
+  const lanes = new Map<string, { readonly part: string; done: number; left: number }>();
+  for (const [lane, work] of workKeys(root, planned)) {
+    const same = lanes.get(work) ?? { part: firstLine(objectives.get(lane) ?? ""), done: 0, left: 0 };
+    if (settled.has(lane)) same.done += 1;
+    else same.left += 1;
+    lanes.set(work, same);
   }
-  const finished = new Set<string>();
-  for (const [key, { part, done, left }] of work) {
-    const before = open.get(key)?.count ?? 0;
+  return [...lanes].flatMap(([work, { part, done, left }]) => {
     // The same work that failed in two hand-offs is still one open part.
-    const count = Math.max(before - done, left);
-    if (count > 0) open.set(key, { part, count });
-    else if (open.delete(key)) finished.add(part);
-  }
-  const stillOpen = new Set([...open.values()].map(({ part }) => part));
-  return [...finished].filter((part) => !stillOpen.has(part));
+    const count = Math.max((open.get(work) ?? 0) - done, left);
+    if (count > 0) open.set(work, count);
+    else if (open.delete(work)) return [{ part, work }];
+    return [];
+  });
 }
 const laneOf = (member: JsonObject): string => `${String(ownField(member, "societyId"))}\0${String(ownField(member, "subtaskId"))}`;
 
 /**
  * The planned parts of a delegation that nobody finished or that could not be confirmed, in plan order: the
  * member's name (left out when nobody worked on the part, or its name is not known), the first line of what it was
- * asked to do, and `failed`, `not_run` or `unconfirmed`. `confirmed` are the members whose part stands. In front
+ * asked to do, `failed`, `not_run` or `unconfirmed`, and the `work` key of a lane the lead wrote. `confirmed` are the members whose part stands. In front
  * of them stand `goals`, each once: what was not confirmed as a whole, whatever its members did.
  */
 export function unconfirmedParts(
@@ -276,9 +292,11 @@ export function unconfirmedParts(
   confirmed: readonly JsonObject[],
   members: readonly JsonObject[],
   names: ReadonlyMap<string, string>,
-  goals: readonly string[] = []
+  goals: readonly string[] = [],
+  planned: readonly PlannedLane[] = []
 ): JsonObject[] {
   const settled = new Set(confirmed.map(laneOf));
+  const works = workKeys(root, planned);
   const byLane = new Map(members.map((member) => [laneOf(member), member]));
   const lanes = [...dispatchedObjectives(root)].filter(([lane]) => !settled.has(lane)).map(([lane, objective]): JsonObject => {
     const member = byLane.get(lane);
@@ -287,10 +305,12 @@ export function unconfirmedParts(
       ...(name !== undefined ? { member: name } : {}),
       part: firstLine(objective),
       status: member === undefined ? "not_run" : ownField(member, "status") === "failed" ? "failed" : "unconfirmed",
+      ...(works.has(lane) ? { work: works.get(lane)! } : {}),
     };
   });
   return [...[...new Set(goals)].map((goal) => ({ part: firstLine(goal), status: "unconfirmed" })), ...lanes];
 }
 
 // Imported last (hoisted) so the lines above keep their numbers.
+import { createHash } from "node:crypto";
 import { ownField } from "./own-fields.js";

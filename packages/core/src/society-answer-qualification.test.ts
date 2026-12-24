@@ -680,7 +680,7 @@ describe("societyAnswerQualification — fail-closed against forged and re-encod
     describe("a named part does not hide what else failed in the run", () => {
       const lost = {
         ok: false, executionSucceeded: false, answerConstraint: "x",
-        unconfirmedParts: [{ member: "Reader", part: "Seats", status: "failed" }],
+        unconfirmedParts: [{ member: "Reader", part: "Seats", status: "failed", work: "a1" }],
       };
       const refused = { ok: false, executionSucceeded: false, control: "return_to_root" };
       const at = (index: number, content: JsonValue, name?: string): ToolResult => ({ ...toolResult(content, name), id: `call_${index}` });
@@ -757,7 +757,8 @@ describe("societyAnswerQualification — fail-closed against forged and re-encod
       });
 
       describe("and a later hand-off finished it", () => {
-        const done = { ok: true, executionSucceeded: true, finishedParts: ["Seats"] };
+        const seats = { part: "Seats", work: "a1" };
+        const done = { ok: true, executionSucceeded: true, finishedParts: [seats] };
         const said = (...results: ToolResult[]): string | undefined => societyAnswerQualification(results)?.answerNotice;
 
         it("says nothing when that was all that was missing, also from a restored transcript", () => {
@@ -771,7 +772,7 @@ describe("societyAnswerQualification — fail-closed against forged and re-encod
           expect(said(at(1, { ...lost, unconfirmedParts: parts }), at(2, done))).toBe(
             '_Note: Clerk did not finish the part "Prices", so it may be missing from this answer._'
           );
-          const next = { ...lost, unconfirmedParts: [{ part: "Prices", status: "failed" }], finishedParts: ["Seats"] };
+          const next = { ...lost, unconfirmedParts: [{ part: "Prices", status: "failed" }], finishedParts: [seats] };
           expect(said(at(1, lost), at(2, next))).toBe('_Note: the part "Prices" was not finished, so it may be missing from this answer._');
           expect(said(at(1, lost), at(2, done), at(3, refused))).toContain("one hand-off to a team was refused");
           expect(said(at(1, lost), at(2, done), { ...at(3, null), ok: false, error: "timed out" })).toContain("could not be confirmed");
@@ -781,8 +782,10 @@ describe("societyAnswerQualification — fail-closed against forged and re-encod
           expect(said(at(1, lost), at(2, done), at(3, lost))).toBe(alone);
           expect(said(at(1, done), at(2, lost))).toBe(alone);
           expect(said(at(1, lost), at(2, done, "ask_other_team"))).toBe(alone);
-          expect(said(at(1, lost), at(2, { ...done, finishedParts: ["Seat", 7, "seats"] }))).toBe(alone);
-          const unsure = { ...lost, unconfirmedParts: [{ member: "Reader", part: "Seats", status: "unconfirmed" }] };
+          expect(said(at(1, lost), at(2, { ...done, finishedParts: ["Seats", 7, { part: "Seats" }, { part: "Seats", work: "b2" }] }))).toBe(alone);
+          const unknown = { ...lost, unconfirmedParts: [{ member: "Reader", part: "Seats", status: "failed" }] };
+          expect(said(at(1, unknown), at(2, { ...done, finishedParts: [seats, { part: "Seats" }] }))).toBe(alone);
+          const unsure = { ...lost, unconfirmedParts: [{ member: "Reader", part: "Seats", status: "unconfirmed", work: "a1" }] };
           expect(said(at(1, unsure), at(2, done))).toBe(said(at(1, unsure)));
         });
       });
