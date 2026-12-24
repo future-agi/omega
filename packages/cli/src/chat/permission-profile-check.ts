@@ -80,10 +80,11 @@ export const isRemark = (key: string): boolean =>
 const LIMITING_LIST =
   /^(?:(?:disabled?|excluded?|restricted)tools?|(?:requires?|needs?)(?:approval|confirmation))$/;
 const LIMITING_LIST_IN_TOOLS = /^(?:disabled?|excluded?|restricted|confirm|approval)$/;
-/** A list of the only tools there may be (`only`, `onlyServers`). `readOnly` says what a tool does. */
+/** A list of the only tools there may be (`only`, `onlyServers`). `readOnly` says what a tool does, `askOnlyOnce` asks. */
 const isOnlyList = (key: string, value: unknown): boolean =>
   Array.isArray(value) &&
   value.length > 0 &&
+  !forbids(key) &&
   words(key).some((word, at, all) => word === "only" && all[at - 1] !== "read");
 /** Words of a rule that forbids, or asks first. */
 const FORBIDS =
@@ -321,7 +322,10 @@ export function checkEntry(
       (name.includes("confine") && (value === "required" || value === true)) ||
       (name === "sandbox" && isFields(value) && ownField(value, "confineShell") === "required")
     )
-      lose(elsewhere.confinement !== true, `"${key}" is not read (take it out, and ${confine})`);
+      lose(
+        elsewhere.confinement !== true,
+        `"${key}" is not read (take it out${elsewhere.confinement === true ? "; how the shell is confined is set elsewhere" : `, and ${confine}`})`,
+      );
     else if (isLostRule(key, value, "profile") && !isHeldAlready(key, value, tools))
       lose(true, `"${key}" is not read there (write it as ${listFor(key, value)} inside tools)`);
     else lose(false, `"${key}" is not read`);

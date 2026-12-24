@@ -104,6 +104,11 @@ describe("a mistake in the permission profile a start asks for", () => {
     ],
     ["tools that are switched off", { disabledTools: ["terminal_exec"] }, '"disabledTools" is not'],
     [
+      "a list that asks, with the word only",
+      { tools: { askOnlyOnce: ["terminal_exec"] } },
+      '"askOnlyOnce" in tools is not read (write it as ask)',
+    ],
+    [
       "a list of the only tools",
       { tools: { only: ["file_read"] } },
       '"only" in tools is not read (write the tools that are not in it as deny)',
@@ -327,6 +332,16 @@ describe("a mistake in the permission profile a start asks for", () => {
         expect.stringContaining("--sandbox-network full is not used: "),
       ]);
     }
+  });
+
+  it("does not send a person to the variable for a confinement that is set elsewhere", async () => {
+    profiles({ mine: { mode: "plan", confineShell: "required" } });
+    const args = ["--permission-profile", "mine"];
+    const { notes } = await start(args, { OMEGA_SHELL_CONFINEMENT: "required" });
+    expect(notes).toEqual([expect.stringContaining("(take it out; how the shell is confined is")]);
+    expect((await start(args)).out).toContain(
+      "(take it out, and start with OMEGA_SHELL_CONFINEMENT=required)",
+    );
   });
 
   it("still stops when what is set elsewhere does not hold the limit", async () => {
