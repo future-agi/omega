@@ -390,7 +390,8 @@ describe("chat background runtime: a lane's checkout is removed only when the la
     const { runtime, checkout, startAgain } = await finished(change, prepare);
     const said = await stderrOf(() => runtime.shutdown());
     expect(existsSync(checkout)).toBe(true);
-    expect(said).toBe(`omega chat: work of a background lane (bg-1) is not merged and stays in ${checkout}. To see or merge it: omega chat --session done-artifact-session, then /tasks.\n`);
+    expect(said).toMatch(/ bg-1: (?:its|it|git|a rebase) [^.]+\. To see or merge it/u);
+    expect(said.replace(/ bg-1: [^.]+\./u, "")).toBe(`omega chat: work of a background lane (bg-1) is not merged and stays in ${checkout}. To see or merge it: omega chat --session done-artifact-session, then /tasks.\n`);
     const next = await startAgain();
     expect(next.tasks[0]).toMatchObject({ id: "bg-1", status: "done", worktree: { path: checkout } });
   });
@@ -684,12 +685,19 @@ exec '${real}' "$@"
 
   const patches = (): string[] => readdirSync(path.join(workspaces[0]!, ".omega", "background-recovery"));
 
-  it.skipIf(process.platform === "win32")("leaving the chat names the one patch made of a checkout that stays", async () => {
+  it.skipIf(process.platform === "win32").each([
+    ["commits on no branch", "it holds commits that are in no other branch", (checkout: string) => { git(checkout, "checkout", "-q", "--detach"); commitNew(checkout); }],
+    ["a change git was told not to see", "it holds files that git was told not to look at", (checkout: string) => { writeNew(checkout); git(checkout, "update-index", "--assume-unchanged", "README.md"); writeFileSync(path.join(checkout, "README.md"), "unseen\n"); }],
+    ["what git cannot say", "git cannot say what it holds", (checkout: string) => { writeNew(checkout); withoutAnswerTo("status"); }],
+  ])("leaving the chat says why a checkout with %s stays, and that its patch may lack some of it", async (_what, why, change) => {
     const { runtime, lane, checkout } = await finished(writeNew);
-    withoutAnswerTo("status");
+    await vi.waitFor(() => expect(lane.recoveryPatch).toBeDefined(), { timeout: 10_000 });
+    change(checkout);
     const said = await stderrOf(() => runtime.shutdown());
-    expect(said).toContain(`stays in ${checkout}. A patch made of its files: ${lane.recoveryPatch!.path} (bg-1).`);
-    expect(patches()).toEqual([path.basename(lane.recoveryPatch!.path)]);
+    expect(existsSync(checkout)).toBe(true);
+    expect(said).toContain(`stays in ${checkout}. bg-1: ${why}. An older or incomplete patch, which may not hold everything that is there: ${lane.recoveryPatch!.path} (bg-1).`);
+    expect(said).not.toContain("made of its files");
+    expect(patches()).toContain(path.basename(lane.recoveryPatch!.path));
   });
 
   it.skipIf(process.platform === "win32").each(["full-screen", "line"])("leaving the %s chat calls a patch old that was not compared with the checkout", async (chat) => {
@@ -698,7 +706,7 @@ exec '${real}' "$@"
     writeFileSync(path.join(checkout, "later.txt"), "later\n");
     withoutAnswerTo("add");
     const said = await stderrOf(() => chat === "line" ? runtime.reportKeptWork() : runtime.shutdown());
-    expect(said).toContain(`stays in ${checkout}. An older patch, without what changed there since: ${lane.recoveryPatch!.path} (bg-1).`);
+    expect(said).toContain(`stays in ${checkout}. bg-1: ${chat === "line" ? "it holds changes that are saved nowhere else" : "its changes could not be saved as a patch"}. An older or incomplete patch, which may not hold everything that is there: ${lane.recoveryPatch!.path} (bg-1).`);
     expect(said).not.toContain("made of its files");
     expect(readFileSync(lane.recoveryPatch!.path, "utf8")).not.toContain("later");
   });
@@ -759,7 +767,7 @@ exec '${real}' "$@"
       await (chat === "line" ? runtime.reportKeptWork() : runtime.shutdown());
     });
     release();
-    expect(said).toBe(`omega chat: work of a background lane (bg-1) is not merged and stays in ${checkout}. To see or merge it: omega chat --session done-artifact-session, then /tasks.\n`);
+    expect(said).toBe(`omega chat: work of a background lane (bg-1) is not merged and stays in ${checkout}. bg-1: its lane was still at work. To see or merge it: omega chat --session done-artifact-session, then /tasks.\n`);
     const next = await startAgain();
     expect(next.tasks[0]).toMatchObject({ status: "stale", worktree: { path: checkout } });
     expect(formatBackgroundTasks(next.tasks, false)).toContain("/resume-task bg-1");
@@ -844,7 +852,7 @@ exec '${real}' "$@"
 
   describe("the line at exit for several checkouts that stay", () => {
     /** Two checkouts that Omega made under `area`, and the line for them and for `more`. */
-    const several = async (area = "area"): Promise<{ readonly made: readonly string[]; readonly line: (more?: readonly string[], isNew?: (id: string) => boolean) => string }> => {
+    const several = async (area = "area"): Promise<{ readonly made: readonly string[]; readonly line: (more?: readonly string[], why?: (id: string) => string | undefined) => string }> => {
       const { lane } = await finished(commitNew);
       mkdirSync(path.join(temporary, area));
       vi.stubEnv("TMPDIR", path.join(temporary, area));
@@ -857,10 +865,10 @@ exec '${real}' "$@"
       expect(made).toHaveLength(2);
       return {
         made,
-        line: (more = [], isNew = () => true) => formatKeptWorkAtExit([...made, ...more].map((place, at) => {
+        line: (more = [], why = () => undefined) => formatKeptWorkAtExit([...made, ...more].map((place, at) => {
           const id = `bg-${at + 1}`;
           return { ...lane, id, worktree: { ...lane.worktree!, path: place }, recoveryPatch: { path: `/p/${id}.patch`, createdAt: "", files: 1, bytes: 1 } };
-        }), "s", [], ({ id }) => isNew(id)),
+        }), "s", [], ({ id }) => why(id)),
       };
     };
     const platform = process.platform;
@@ -873,10 +881,10 @@ exec '${real}' "$@"
       expect(made.filter((checkout) => existsSync(checkout))).toEqual([]);
     });
 
-    it("has no command when one patch is older than its checkout", async () => {
+    it("has no command when one checkout can hold more than its patch", async () => {
       const { line } = await several();
-      const said = line([], (id) => id === "bg-1");
-      expect(said).toContain("A patch made of its files: /p/bg-1.patch (bg-1). An older patch, without what changed there since: /p/bg-2.patch (bg-2).");
+      const said = line([], (id) => id === "bg-1" ? undefined : "it holds commits that are in no other branch");
+      expect(said).toContain(". bg-2: it holds commits that are in no other branch. A patch made of its files: /p/bg-1.patch (bg-1). An older or incomplete patch, which may not hold everything that is there: /p/bg-2.patch (bg-2).");
       expect(said).not.toContain("To remove");
     });
 

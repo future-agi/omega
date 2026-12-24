@@ -1147,27 +1147,28 @@ export function formatWorktreeSweepReceipt(receipt: ChatWorktreeSweepReceipt, js
 }
 
 /**
- * The one line an exit writes on stderr when lanes leave work behind. Empty when none does. `patchIsNew`: the patch was compared with
- * the checkout at this exit. An older one can lack what changed since, so nobody may delete the checkout because of it.
+ * The one line an exit writes on stderr when lanes leave work behind. Empty when none does. `whyMoreThanPatch`: why the checkout
+ * holds, or may hold, more than its patch. Nobody may delete such a checkout because of the patch.
  */
 export function formatKeptWorkAtExit(
   tasks: readonly ChatBackgroundTask[], sessionId: string | undefined, saved: readonly ChatBackgroundTask[],
-  patchIsNew: (task: ChatBackgroundTask) => boolean
+  whyMoreThanPatch: (task: ChatBackgroundTask) => string | undefined
 ): string {
   const lanes = tasks.filter((task) => task.worktree !== undefined && isBackgroundWorktreePath(task.worktree.path));
   const paths = lanes.map((task) => task.worktree!.path);
   const patchesOf = (from: readonly ChatBackgroundTask[]): string[] =>
     from.flatMap((task) => task.recoveryPatch === undefined || task.recoveryPatch.files === 0 ? [] : [`${task.recoveryPatch.path} (${task.id})`]);
   const patches = patchesOf(saved);
-  const copies = patchesOf(lanes.filter(patchIsNew));
-  const older = patchesOf(lanes.filter((task) => !patchIsNew(task)));
+  const reasons = lanes.flatMap((task) => whyMoreThanPatch(task) === undefined ? [] : [`${task.id}: ${whyMoreThanPatch(task)}`]);
+  const copies = patchesOf(lanes.filter((task) => whyMoreThanPatch(task) === undefined));
+  const older = patchesOf(lanes.filter((task) => whyMoreThanPatch(task) !== undefined));
   const patchNote = patches.length === 0 ? "" : `omega chat: work that is not merged is saved in ${patches.join(", ")}. To take it: git apply <patch>.\n`;
   if (paths.length === 0) return patchNote;
-  return `${patchNote}omega chat: work of ${paths.length === 1 ? "a background lane" : `${paths.length} background lanes`} (${lanes.map((task) => task.id).join(", ")}) is not merged and stays in ${commonFolder(paths)}.` +
+  return `${patchNote}omega chat: work of ${paths.length === 1 ? "a background lane" : `${paths.length} background lanes`} (${lanes.map((task) => task.id).join(", ")}) is not merged and stays in ${commonFolder(paths)}.${reasons.length === 0 ? "" : ` ${reasons.join("; ")}.`}` +
     `${copies.length === 0 ? "" : ` ${copies.length === 1 ? "A patch made of its files" : "Patches made of their files"}: ${copies.join(", ")}.`}` +
-    `${older.length === 0 ? "" : ` ${older.length === 1 ? "An older patch" : "Older patches"}, without what changed there since: ${older.join(", ")}.`}` +
+    `${older.length === 0 ? "" : ` ${older.length === 1 ? "An older or incomplete patch" : "Older or incomplete patches"}, which may not hold everything that is there: ${older.join(", ")}.`}` +
     `${sessionId === undefined ? "" : ` To see or merge it: omega chat --session ${sessionId}, then /tasks.`}` +
-    `${lanes.every((task) => task.recoveryPatch !== undefined && patchIsNew(task)) ? removeAllNote(paths) : ""}\n`;
+    `${lanes.every((task) => task.recoveryPatch !== undefined && whyMoreThanPatch(task) === undefined) ? removeAllNote(paths) : ""}\n`;
 }
 
 function commonFolder(paths: readonly string[]): string {

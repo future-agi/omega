@@ -831,7 +831,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     kept.filter((task) => task.worktree !== undefined && existsSync(task.worktree.path)),
     input.sessionRecord.id.startsWith("chat-ephemeral-") ? undefined : input.sessionId,
     saved,
-    (task) => comparedAtExit.has(task.worktree!.path)
+    ({ worktree }) => keptCheckouts.get(worktree!.path) ?? (comparedAtExit.has(worktree!.path) ? undefined : "it was not compared with a patch when the chat ended")
   );
   /** The lanes this exit has neither named as kept nor removed yet. */
   let lanesLeft: readonly ChatBackgroundTask[] = [];
