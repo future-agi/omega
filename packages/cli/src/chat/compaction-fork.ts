@@ -426,16 +426,52 @@ export type CompactionForkOutcome =
       readonly renderedMessages: number;
     };
 
-/** Where a fork ended its fold: the next fold there sends the helper request and no fork. */
-const helperNext = new WeakSet<ModelProvider>();
+/**
+ * Where the next fold on a route starts, after a summary request ended the last one: `active` leaves out the fast
+ * model, `helper` the fork too. So a fold that keeps failing asks each of them once.
+ */
+const nextFold = new WeakMap<ModelProvider, "active" | "helper">();
 const foldEnders = new WeakSet<object>();
 
 /**
- * Whether `error` is a fork's failure that ended an automatic fold because no other request may follow it. The fold
- * did not get to its helper request, so the chat folds again after the next turn; a failed helper request ends that.
+ * Whether `error` is the failure of a fast model's request or of a fork that ended a fold because no other request may
+ * follow it. The fold did not get to its last request, so the chat folds again after the next turn; a failure of that
+ * one ends it.
  */
 export function forkEndedFold(error: unknown): boolean {
   return typeof error === "object" && error !== null && foldEnders.has(error);
+}
+
+/** Whether this fold leaves out the fast model, because a request of the last one ended it. Counts for one fold. */
+export function foldSkipsFastModel(dispatchProvider: ModelProvider, automatic: boolean): boolean {
+  const target = forkTarget(dispatchProvider);
+  const start = nextFold.get(target);
+  // An automatic fold still has its fork to leave out; a typed one has none.
+  if (start === "active" || !automatic) nextFold.delete(target);
+  return start !== undefined;
+}
+
+/**
+ * Sends one summary request that another may follow. Its failure is returned when that one may go out. It is thrown
+ * when it is a stop (`isStop`), and when the shared one-key gate says that no other request may follow: then the next
+ * fold on this route starts at `next`.
+ */
+export async function askForSummary<T>(
+  dispatchProvider: ModelProvider,
+  next: "active" | "helper",
+  isStop: (error: unknown) => boolean,
+  send: () => Promise<T>,
+): Promise<{ readonly answer: T } | { readonly failed: unknown }> {
+  try {
+    // Through the Future AGI gateway only a call that asks for it says whether its request was sent.
+    return { answer: await withGatewayDispatchEvidence(send) };
+  } catch (error) {
+    if (isStop(error)) throw error;
+    if (!isOneKeyFailoverForbidden(error)) return { failed: error };
+    nextFold.set(forkTarget(dispatchProvider), next);
+    if (typeof error === "object" && error !== null) foldEnders.add(error);
+    throw error;
+  }
 }
 
 /**
@@ -447,24 +483,20 @@ export async function compactionCacheFork(
   input: CompactionForkInput,
 ): Promise<CompactionForkOutcome> {
   const target = forkTarget(input.dispatchProvider);
-  if (helperNext.delete(target)) return { kind: "skipped", reason: "last-fork-failed" };
+  if (nextFold.get(target) === "helper") {
+    nextFold.delete(target);
+    return { kind: "skipped", reason: "last-fork-failed" };
+  }
   const plan = planCompactionFork(input);
   if ("skipped" in plan) return { kind: "skipped", reason: plan.skipped };
-  let response: ModelResponse;
-  try {
-    // Through the Future AGI gateway only a call that asks for it says whether its request was sent.
-    response = await withGatewayDispatchEvidence(() =>
-      generateViaStream(target, plan.request, { stream: input.stream }),
-    );
-  } catch (error) {
-    // A stop is a stop. A failure that the shared one-key gate says must not be followed by another
-    // request is not retried as the helper request either: it surfaces as before.
-    if (input.signal?.aborted === true) throw error;
-    if (!isOneKeyFailoverForbidden(error)) return { kind: "failed" };
-    helperNext.add(target);
-    if (typeof error === "object" && error !== null) foldEnders.add(error);
-    throw error;
-  }
+  const asked = await askForSummary(
+    input.dispatchProvider,
+    "helper",
+    () => input.signal?.aborted === true,
+    () => generateViaStream(target, plan.request, { stream: input.stream }),
+  );
+  if ("failed" in asked) return { kind: "failed" };
+  const response = asked.answer;
   const text = partsText(response.content).trim();
   const toolCalls = response.toolCalls?.length ?? 0;
   const usable =

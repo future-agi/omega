@@ -2146,26 +2146,29 @@ export function createChatSlashComposition(
         const prompt = promptFor(plan.toSummarize);
         let summaryRun: SummaryRun | undefined;
         // The fast tier is a preference: whatever keeps it from writing the summary is reported, and the active model
-        // is asked once. A stop is not such a failure (see isCompactionStop): it ends the fold.
+        // is asked once. A stop (isCompactionStop) ends the fold, and so does a failure of a request that may have been paid.
         const { fastModel } = compactionSettings;
         if (fastModel !== undefined && fastModel !== input.getModel()) {
           const skipFast = (reason: string) => { fastModelSkipped = { model: fastModel, reason }; };
+          const activeRoute = input.app.runtime.providers.get(provider.id);
           const fast = await input.resolveCompactionProvider?.(fastModel);
           if (fast !== undefined && "refused" in fast) skipFast(fast.refused);
+          else if (fast !== undefined && foldSkipsFastModel(activeRoute, automatic)) skipFast("the last summary request failed after it may have reached a model.");
           else if (fast !== undefined) {
             const room = summaryRoom(fast.model, fast.provider);
             // One request only: a span the fast model cannot take whole goes to the active model, in parts if needed.
             if (room === undefined || !fitsSummary(plan.toSummarize, prompt, room)) skipFast("its context window cannot hold the summary request.");
             else {
               try {
-                summaryRun = await helperSummary(fast.provider, fast.model, makeSummaryRequest(plan.toSummarize, prompt).messages, room.maxOutputTokens);
+                const asked = await askForSummary(activeRoute, "active", (error) => isCompactionStop(error, signal), () => helperSummary(fast.provider, fast.model, makeSummaryRequest(plan.toSummarize, prompt).messages, room.maxOutputTokens)); if ("failed" in asked) throw asked.failed; summaryRun = asked.answer;
                 if (summaryRun === undefined || contentToText(summaryRun.content).trim().length === 0) {
                   summaryRun = undefined;
                   skipFast("it did not return a complete text summary.");
                 }
               } catch (error) {
-                if (isCompactionStop(error, signal)) throw error;
-                skipFast(`its call failed (${cleanExternalText(error instanceof Error ? error.message : String(error)).split("\n", 1)[0]!.slice(0, 200)}).`);
+                if (isCompactionStop(error, signal) || (automatic && forkEndedFold(error))) throw error;
+                const why = cleanExternalText(error instanceof Error ? error.message : String(error)).split("\n", 1)[0]!.slice(0, 200); if (forkEndedFold(error)) return foldedNothing("refused", `the fast model ${fastModel} failed (${why}) after the request may have reached it, so no second one was sent. Type /compact again to use ${input.getModel()}`);
+                skipFast(`its call failed (${why}).`);
               }
             }
           }
@@ -3022,5 +3025,5 @@ import { saveSwitchedModel } from "./model-switch-save.js";
 import { dropRefusedEnvKeys } from "./unnamed-model.js";
 
 // Declared last so the lines above keep their numbers (docs cite them). Imports are hoisted.
-import { compactionCacheFork } from "./compaction-fork.js";
+import { askForSummary, compactionCacheFork, foldSkipsFastModel, forkEndedFold } from "./compaction-fork.js";
 import { modelNamedFor } from "./named-setup-model.js";
