@@ -1398,8 +1398,8 @@ export function augmentArgsWithConfig(
   const envModel = modelEnv === undefined ? undefined : env[modelEnv]?.trim() || undefined;
   if (explicitModel === undefined) {
     const saved = savedBackendApplies ? config.model : userModelForBackend(config, explicitBackend);
-    const model = envModel ?? (saved !== undefined && isEchoBackend(valueAfter(out, "--backend")) ? "echo" : saved);
-    if (model !== undefined) out.push("--model", model);
+    // Without a saved model the backend reads the setting itself, and can say which saved model it left out.
+    if (saved !== undefined) out.push("--model", envModel ?? (isEchoBackend(valueAfter(out, "--backend")) ? "echo" : saved));
   }
   if (config.maxRetries !== undefined && valueAfter(args, "--max-retries") === undefined) {
     out.push("--max-retries", String(config.maxRetries));

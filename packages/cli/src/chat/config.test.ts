@@ -687,6 +687,11 @@ describe("augmentArgsWithConfig — a saved model belongs to its saved backend",
     expect(out[out.indexOf("--model") + 1]).toBe("gpt-env");
   });
 
+  it("leaves the backend's model setting to the backend when no model is saved", () => {
+    const out = augmentArgsWithConfig([], { backend: "openai" }, { OMEGA_OPENAI_MODEL: "gpt-env" });
+    expect(out).toEqual(["--backend", "openai"]);
+  });
+
   it("still applies the saved model when the caller stays on the saved backend", () => {
     const out = augmentArgsWithConfig(["--backend", "openai"], saved);
     expect(out).toContain("--model");
