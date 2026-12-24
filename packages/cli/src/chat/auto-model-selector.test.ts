@@ -6,6 +6,73 @@ import {
   selectAutoModelForTurn,
   type AutoModelCandidate,
 } from "./auto-model-selector.js";
+import { VENDOR_PROFILES } from "../connect/vendor-metadata.js";
+import type { ConnectVendor } from "../connect/store.js";
+import { catalogModelsForVendor } from "./tui/model-catalog.js";
+
+describe("a short question when more than one provider is set up", () => {
+  const OTHERS = [
+    "please write a short note about the change we made to the parser yesterday",
+    "prove that this has no race condition",
+  ];
+  const vendors = Object.keys(VENDOR_PROFILES) as ConnectVendor[];
+  const candidateOf = (vendor: ConnectVendor): AutoModelCandidate => ({
+    vendor,
+    configured: true,
+    defaultModel: VENDOR_PROFILES[vendor].defaultModel,
+    models: catalogModelsForVendor(vendor, "apiKey"),
+  });
+  const ask = (prompt: string, candidates: readonly AutoModelCandidate[], currentVendor: string) => {
+    const { vendor, model } = selectAutoModelForTurn({ prompt, candidates, currentVendor, currentModel: "" });
+    return { vendor, model };
+  };
+
+  it.each<ConnectVendor>(["anthropic", "openai", "groq", "deepseek"])(
+    "stays with the provider that answered before it, in a chat that starts on %s, with any second provider",
+    (first) => {
+      for (const second of vendors.filter((vendor) => vendor !== first)) {
+        const candidates = [candidateOf(first), candidateOf(second)];
+        for (const inUse of [first, ...OTHERS.map((prompt) => ask(prompt, candidates, first).vendor)]) {
+          const alone = ask("thanks", [candidateOf(inUse as ConnectVendor)], inUse);
+          expect(alone.vendor).toBe(inUse);
+          expect(ask("thanks", candidates, inUse), `${first} + ${second}, on ${inUse}`).toEqual(alone);
+        }
+      }
+    },
+  );
+
+  it("goes to a provider that is set up when the one in use is not", () => {
+    expect(ask("thanks", [candidateOf("openai")], "anthropic").vendor).toBe("openai");
+  });
+});
+
+describe("models that do not answer a chat", () => {
+  it("never picks a model for pictures, video or speech, however fast its name sounds", () => {
+    const pick = (vendor: string, defaultModel: string, models: readonly string[]) =>
+      selectAutoModelForTurn({
+        prompt: "hello",
+        candidates: [{ vendor, configured: true, defaultModel, models }],
+        currentVendor: vendor,
+        currentModel: defaultModel,
+      }).model;
+    expect(pick("xai", "grok-4", ["grok-4", "grok-imagine-video-1.5-lite"])).toBe("grok-4");
+    expect(
+      pick("google", "gemini-pro", ["gemini-flash-image", "gemini-flash-tts", "gemini-flash-lite"]),
+    ).toBe("gemini-flash-lite");
+  });
+
+  it("a short question stays with xAI on a model that answers", () => {
+    const candidates = (["deepseek", "xai"] as const).map((vendor): AutoModelCandidate => ({
+      vendor,
+      configured: true,
+      defaultModel: VENDOR_PROFILES[vendor].defaultModel,
+      models: catalogModelsForVendor(vendor, "apiKey"),
+    }));
+    const { vendor, model } = selectAutoModelForTurn({ prompt: "thanks", candidates, currentVendor: "xai", currentModel: "" });
+    expect(vendor).toBe("xai");
+    expect(model).not.toMatch(/imagine|image|video/u);
+  });
+});
 
 describe("auto-model-selector (item 3)", () => {
   const configuredCandidates: readonly AutoModelCandidate[] = [

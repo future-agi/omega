@@ -1720,7 +1720,7 @@ async function runChatCommand(
       ...(userId !== undefined ? { userId } : {}), ...(resolveSocietyMemberCopiesFromArgs(cfgArgs) ? { memberCopies: chatSocietyMemberCopyTools({ workspaceRoot, tools }) } : {}),
     });
   };
-  const goOnWith = (nextProvider: ModelProvider, nextModel: string | undefined): void => {
+  let autoChosen: { readonly provider: ModelProvider; readonly vendor: string } | undefined; const goOnWith = (nextProvider: ModelProvider, nextModel: string | undefined): void => {
     const nextProv = decorateReasoningProvider(nextProvider);
     registerChatWorkflowRuntimeProvider(app.runtime.providers, nextProv);
     activeProvider = nextProv; sayLeftOutLimit();
@@ -2549,7 +2549,7 @@ async function runChatCommand(
         prompt: slashTurnInput === undefined ? prompt : line,
         candidates: lineCandidates,
         currentVendor: chatVendor ?? activeProviderId,
-        currentModel: model,
+        currentModel: model, providerInUse: autoChosen?.provider === activeProvider ? autoChosen.vendor : activeProvider.route?.providerId,
         ...(startup.runtime.requestedBackend !== undefined ? { pinnedVendor: startup.runtime.requestedBackend } : {}),
       });
       let finalLinePick = autoPick;
@@ -2562,7 +2562,7 @@ async function runChatCommand(
           totalTimeoutMs: clientModelTotalTimeoutMs(undefined, env),
         });
         if (switched.ok) {
-          goOnWith(switched.provider, switched.model);
+          goOnWith(switched.provider, switched.model); autoChosen = { provider: activeProvider, vendor: autoPick.vendor };
         } else {
           finalLinePick = {
             ...autoPick,

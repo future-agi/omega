@@ -37,6 +37,9 @@ const COMPLEX_PROMPT_RE =
 const FAST_PROMPT_RE =
   /^(?:hi|hello|hey|thanks|thank you|ok|yes|no|what is|what's|define|list|show|when|who|where)\b/iu;
 
+/** Models that make pictures, video, speech or embeddings, by their names: they do not answer a chat. */
+const NOT_FOR_CHAT_RE = /(?:^|[/-])(?:image|imagine|video|tts|whisper|embed|embedding)(?:$|[/-])/iu;
+
 function isConnectVendorName(vendor: string): vendor is ConnectVendor {
   return Object.hasOwn(VENDOR_PROFILES, vendor);
 }
@@ -208,6 +211,8 @@ export function selectAutoModelForTurn(input: {
   readonly candidates: readonly AutoModelCandidate[];
   readonly currentVendor?: string;
   readonly currentModel: string;
+  /** The provider in use by its route, for a chat whose `currentVendor` is not a provider's name yet. */
+  readonly providerInUse?: string | undefined;
   readonly pinnedVendor?: string;
 }): AutoModelTurnSelection {
   const classification = classifyAutoModelTask({
@@ -242,13 +247,18 @@ export function selectAutoModelForTurn(input: {
     };
   }
 
+  // The chat so far goes along with every question, so a short one stays with the provider in use.
+  const inUse = (classification.tier === "fast" ? [input.currentVendor, input.providerInUse] : [])
+    .map((name) => pool.filter((candidate) => candidate.vendor.toLowerCase() === name?.toLowerCase()))
+    .find((found) => found.length > 0);
   let best: { vendor: string; model: string; score: number } | undefined;
-  for (const candidate of pool) {
+  for (const candidate of inUse ?? pool) {
     const models = candidateModels(candidate);
     const isCurrentVendor =
       input.currentVendor !== undefined &&
       candidate.vendor.toLowerCase() === input.currentVendor.toLowerCase();
     for (const modelId of models) {
+      if (modelId !== candidate.defaultModel && NOT_FOR_CHAT_RE.test(modelId)) continue;
       const score = scoreModelForTier(
         candidate.vendor,
         modelId,

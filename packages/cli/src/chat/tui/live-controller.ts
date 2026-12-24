@@ -9349,7 +9349,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               hasImages: submittedImageInput.refs.length > 0,
               candidates,
               currentVendor: activeProvider,
-              currentModel: model,
+              currentModel: model, providerInUse: liveInnerProvider?.route?.providerId,
               ...(explicitBackend !== undefined ? { pinnedVendor: explicitBackend } : {}),
             });
             let finalAutoPick = autoPick;
