@@ -202,6 +202,43 @@ describe("telegram long-poll ingress: long runs", () => {
     expect(errors).toEqual([{ message: "middle chunk refused", text: "long" }]);
   });
 
+  it.each([
+    { shown: "nothing", partial: undefined, said: [] },
+    { shown: "a live preview", partial: "half", said: ["half", "Reply incomplete: some messages could not be delivered."] }
+  ])("calls a refused reply incomplete only when some of it arrived: $shown", async ({ partial, said }) => {
+    const accepted: string[] = [];
+    const fetch = (async (url: string, init?: RequestInit) => {
+      const u = String(url);
+      if (u.includes("getMe")) { return { json: async () => ({ ok: true }) }; }
+      if (u.includes("getUpdates")) {
+        await wait(1);
+        return { json: async () => ({ ok: true, result: Number(new URL(u).searchParams.get("offset")) > 1 ? [] : [dm("hi", 1)] }) };
+      }
+      const text = init?.body === undefined ? "" : String((JSON.parse(String(init.body)) as { text?: string }).text ?? "");
+      if (text === "whole") {
+        return { status: 400, headers: new Headers(), json: async () => ({ ok: false, error_code: 400, description: "refused" }) };
+      }
+      if (u.includes("sendMessage")) { accepted.push(text); }
+      return { json: async () => ({ ok: true, result: { message_id: 1 } }) };
+    }) as unknown as typeof globalThis.fetch;
+    const brain: GatewayBrain = {
+      async runTurn({ onProgress }) {
+        if (partial !== undefined) { onProgress?.(partial); await wait(5); }
+        return "whole";
+      }
+    };
+    const errors: string[] = [];
+    const poller = createTelegramPoller({
+      botToken: BOT, runner: createGatewayRunner({ brain, authorize: () => true }), fetch, timeoutSec: 0, sleep: () => wait(1),
+      onDeliveryError: (error) => { errors.push(error instanceof Error ? error.message : String(error)); }
+    });
+    await poller.start();
+    await wait(60);
+    poller.stop();
+    expect(accepted).toEqual(said);
+    expect(errors).toEqual(["refused"]);
+  });
+
   it("stop() ends the loop: no further getUpdates after the in-flight cycle", async () => {
     const api = botApi([]);
     const brain: GatewayBrain = { async runTurn() { return "x"; } };

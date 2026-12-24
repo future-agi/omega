@@ -463,14 +463,23 @@ export function createTelegramPoller(options: TelegramPollerOptions): TelegramPo
   // Long-poll ingress shares the SAME streaming delivery (typing → placeholder → live edits → final) as the
   // webhook ingress, so a Telegram DM streams identically whether the bot runs via webhook or getUpdates.
   const dispatch = (event: MessageEvent): Promise<DeliveryResult | undefined> => calls.delivery(async (fetch, closed) => {
-    const adapter = createTelegramAdapter({ botToken: options.botToken, fetch });
+    const telegram = createTelegramAdapter({ botToken: options.botToken, fetch });
+    let arrived = false; // whether the chat shows any part of the reply, a live preview included
+    const adapter: PlatformAdapter = {
+      ...telegram,
+      async send(...message) {
+        const sent = await telegram.send(...message);
+        if (sent.success) { arrived = true; }
+        return sent;
+      },
+    };
     // A stop that closes the calls ends a wait between attempts too: Telegram sends that message again.
     const retry: SendRetryOptions = { ...options.retry, signal: options.retry?.signal === undefined ? closed : AbortSignal.any([options.retry.signal, closed]) };
     try {
       const result = await deliverStreaming({ adapter, runner, event, retry });
       if (result.delivered === false && !closed.aborted) {
         reportDeliveryError(new Error(result.deliveryError ?? "send_failed"), event);
-        await sendIncompleteNotice(adapter, event, options.retry === undefined ? undefined : retry);
+        if (arrived) await sendIncompleteNotice(adapter, event, options.retry === undefined ? undefined : retry);
       }
       return result;
     } catch (error) {
