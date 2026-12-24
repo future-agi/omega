@@ -54,6 +54,22 @@ describe("extractJsonFromReply", () => {
     });
   });
 
+  it("finds a JSON object after 64 or more bracketed citations without stopping early", () => {
+    const isObject = (value: unknown) => typeof value === "object" && value !== null && !Array.isArray(value);
+    const reply = "As shown in [1], ".repeat(80) + 'the answer is {"verdict":"fail"}';
+    expect(extractJsonFromReply(reply, { accept: isObject })).toEqual({
+      ok: true,
+      value: { verdict: "fail" },
+      source: "span"
+    });
+  });
+
+  it("stays bounded on adversarial replies full of unclosed brackets", () => {
+    const reply = "[".repeat(20_000) + " no json here";
+    const result = extractJsonFromReply(reply);
+    expect(result.ok).toBe(false);
+  });
+
   it("reports the strict parse error when nothing parses", () => {
     const result = extractJsonFromReply("I cannot answer that.");
     expect(result.ok).toBe(false);

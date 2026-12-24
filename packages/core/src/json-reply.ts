@@ -27,8 +27,10 @@ export interface JsonReplyExtractionOptions {
 
 const WHOLE_FENCE = /^```(?:json)?\s*(?!\s)(|[\s\S]*?\S)\s*```$/i;
 const ANY_FENCE = /```(?:json)?[^\S\n]*(?![^\S\n])\n?([\s\S]*?)```/gi;
-// Bounds the span scan so a long reply full of braces cannot make extraction quadratic for long.
-const MAX_SPAN_STARTS = 64;
+// Bounds total characters scanned across span attempts so a reply full of unclosed brackets stays
+// linear in reply length, without capping the number of short balanced spans (e.g. `[1]` citations).
+const MIN_SCAN_BUDGET = 65_536;
+const SCAN_BUDGET_FACTOR = 8;
 
 export function extractJsonFromReply(reply: string, options: JsonReplyExtractionOptions = {}): JsonReplyExtraction {
   const trimmed = reply.trim();
@@ -54,12 +56,12 @@ function* fallbackCandidates(trimmed: string): Generator<JsonReplyCandidate> {
     if (fenced.ok) yield { ok: true, value: fenced.value, source: "fence" };
   }
 
-  let starts = 0;
-  for (let index = 0; index < trimmed.length && starts < MAX_SPAN_STARTS; index += 1) {
+  let remainingBudget = Math.max(trimmed.length * SCAN_BUDGET_FACTOR, MIN_SCAN_BUDGET);
+  for (let index = 0; index < trimmed.length && remainingBudget > 0; index += 1) {
     const char = trimmed[index];
     if (char !== "{" && char !== "[") continue;
-    starts += 1;
-    const end = balancedEnd(trimmed, index);
+    const { end, steps } = balancedEnd(trimmed, index, remainingBudget);
+    remainingBudget -= steps;
     if (end === -1) continue;
     const span = tryParse(trimmed.slice(index, end + 1));
     if (!span.ok) continue;
@@ -78,10 +80,12 @@ function tryParse(text: string): { ok: true; value: JsonValue } | { ok: false; e
 }
 
 // Index of the bracket that closes the one at `start`, or -1. Brackets inside JSON strings are skipped.
-function balancedEnd(text: string, start: number): number {
+function balancedEnd(text: string, start: number, maxSteps: number): { end: number; steps: number } {
   const stack: string[] = [];
   let inString = false;
-  for (let index = start; index < text.length; index += 1) {
+  let steps = 0;
+  for (let index = start; index < text.length && steps < maxSteps; index += 1) {
+    steps += 1;
     const char = text[index];
     if (inString) {
       if (char === "\\") index += 1;
@@ -92,9 +96,9 @@ function balancedEnd(text: string, start: number): number {
     else if (char === "{") stack.push("}");
     else if (char === "[") stack.push("]");
     else if (char === "}" || char === "]") {
-      if (stack.pop() !== char) return -1;
-      if (stack.length === 0) return index;
+      if (stack.pop() !== char) return { end: -1, steps };
+      if (stack.length === 0) return { end: index, steps };
     }
   }
-  return -1;
+  return { end: -1, steps };
 }
