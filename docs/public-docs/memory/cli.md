@@ -224,6 +224,7 @@ $ omega memory delete mem_1 --verify --reason "erasure request" \
       "gateStatus": "admitted"
     },
     "ownerMark": {
+      "ownerId": "<64 hex>",
       "seal": "<64 hex>"
     },
     "cascadedLinkIds": [],

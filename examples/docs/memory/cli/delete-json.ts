@@ -1,7 +1,7 @@
 /**
  * The JSON form of the erasure receipt: `omega memory delete <id> --verify --json --receipt-out <file>`.
- * Prints the transcript the memory CLI page shows; the keyed digest differs on every store, so the
- * transcript shows `<64 hex>` in its place.
+ * Prints the transcript the memory CLI page shows; the keyed digests differ on every store, so the
+ * transcript shows `<64 hex>` in their place.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -15,7 +15,7 @@ export async function main() {
       ["delete", "{mem_1}", "--verify", "--reason", "erasure request", "--requested-by", "dpo@acme.example", "--receipt-out", "receipt.json", "--json"]
     );
     const file = JSON.parse(readFileSync(path.join(cli.dir, "receipt.json"), "utf8")) as Record<string, unknown>;
-    const transcript = cli.transcript.replace(/"contentSha256": "[0-9a-f]{64}"/g, '"contentSha256": "<64 hex>"');
+    const transcript = cli.transcript.replace(/"(contentSha256|ownerId|seal)": "[0-9a-f]{64}"/g, '"$1": "<64 hex>"');
     console.log(transcript);
     return { transcript, erase, file };
   } finally {
