@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
 import { constants, existsSync, readdirSync, realpathSync, rmSync } from "node:fs";
-import { copyFile, lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { appendFile, copyFile, lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execGit } from "./git-exec.js";
 import { resolveGitStartPoint } from "./chat-worktree.js";
 import { boundIdentifier, createIdentifierSuffix } from "../identifiers.js"; import { CHANGED_NAMES_OPTIONS, chatDiffPathspecs } from "./diff-exclusions.js"; import { ownField } from "../own-fields.js"; import { recordedDiffParts } from "./background-worktree-base.js"; import type { ChatBackgroundMergeReceipt } from "./background-tasks.js";
 import { containedWorkspaceDir } from "./contained-workspace-dir.js";
+import { isBackgroundWorktreePath, isStrictlyInside, LEAVING_CHECKOUT, MADE_CHECKOUTS, worktreeBucket } from "./worktree-sweep.js";
 import { formatWorktreeSetupFailure, setupCreatedWorktree } from "./worktree-setup.js";
 
 /**
@@ -225,6 +226,8 @@ export async function prepareBackgroundWorktree(input: {
   }
   try {
     await mkdir(path.dirname(root), { recursive: true });
+    // Without this line the checkout works as well: only no command to remove it with others is printed.
+    await appendFile(path.join(path.dirname(root), MADE_CHECKOUTS), `${path.basename(root)}\n`).catch(() => undefined);
     await execGit(["-C", topLevel, "worktree", "add", "-b", branch, root, startPoint], {
       cwd: topLevel,
       timeoutMs: input.timeoutMs ?? GIT_WORKTREE_ADD_TIMEOUT_MS
@@ -279,9 +282,9 @@ export function backgroundWorktreeSessionDirName(sessionId: string): string {
 }
 
 /**
- * Removes a background worktree checkout + its `omega/chat/*` branch. Best-effort and fail-soft:
- * `git worktree remove --force` first (unregisters it), then a plain `rm -rf` fallback so a broken
- * registration can't strand 136MB on disk, then `git worktree prune` to drop stale metadata.
+ * Removes a background worktree checkout + its `omega/chat/*` branch, whole or not at all: the folder
+ * gets a name that marks it as leaving in one step, `git worktree prune` drops its registration, and
+ * then its files go. False when the folder cannot be renamed; it is then as it was.
  * Every checkout this module creates MUST eventually pass through here (merge, cancel, or the
  * age sweep below) — the missing removal path is exactly what filled a 926GB disk with leaked
  * checkouts before this existed.
@@ -299,31 +302,23 @@ export async function removeBackgroundWorktree(input: {
   if (!(await isInsideBucket(path.join(worktreeBucket(), hashPath(topLevel)), input.worktree.path))) {
     return false;
   }
-  let removed = false;
-  try {
-    await execGit(["-C", topLevel, "worktree", "remove", "--force", input.worktree.path], {
-      cwd: topLevel,
-      timeoutMs: GIT_WORKTREE_REMOVE_TIMEOUT_MS
-    });
-    removed = true;
-  } catch {
-    // Unregistered or half-deleted → fall through to the filesystem removal.
-  }
+  const leaving = `${path.resolve(input.worktree.path)}${LEAVING_CHECKOUT}`;
   if (existsSync(input.worktree.path)) {
     try {
-      await rm(input.worktree.path, { recursive: true, force: true });
-      removed = true;
+      await rename(input.worktree.path, leaving);
     } catch {
-      // Still in use (e.g. a live process cwd) — the sweep gets another chance later.
+      return false; // open in another program (Windows): it stays as it is, and the sweep gets another chance later
     }
   }
+  await gitOutput(topLevel, ["worktree", "prune"]);
   if (input.worktree.branch.startsWith("omega/chat/")) {
     // A lane can commit its work, and then only its branch holds it.
     const committed = await gitOutput(topLevel, ["rev-list", "--count", "--end-of-options", `${input.worktree.baseCommit ?? input.worktree.baseRef}..${input.worktree.branch}`]);
     if (committed === "0") await gitOutput(topLevel, ["branch", "-D", input.worktree.branch]);
   }
-  await gitOutput(topLevel, ["worktree", "prune"]);
-  return removed;
+  // Last, because it takes the longest: when the process ends before this does, the next start finishes it.
+  await rm(leaving, { recursive: true, force: true }).catch(() => undefined);
+  return true;
 }
 
 /**
@@ -395,6 +390,8 @@ export async function ignoredInWorktree(checkout: string): Promise<string> {
 export async function reasonToKeepWorktree(input: {
   readonly worktree: Pick<ChatBackgroundWorktree, "path"> & Partial<Pick<ChatBackgroundWorktree, "branch" | "baseRef" | "baseCommit">>;
   readonly uncommittedSaved?: boolean;
+  /** The lane's own branch is there when the checkout is gone, so its commits count as saved. */
+  readonly branchStays?: boolean;
   /** Ends each git call after this time: an exit does not wait for git. */
   readonly withinMs?: number;
 }): Promise<string | undefined> {
@@ -423,7 +420,7 @@ export async function reasonToKeepWorktree(input: {
   const unsaved = await read([
     "rev-list", "--ignore-missing", "--max-count=1", ...(visited === "" ? ["HEAD"] : visited.split("\n")), "--not",
     ...(baseRef === undefined || baseRef.startsWith("-") ? [] : [baseRef]),
-    ...(own?.startsWith("omega/chat/") === true ? [`--exclude=${own}`] : []), "--branches", "--tags", "--remotes"
+    ...(own?.startsWith("omega/chat/") === true && input.branchStays !== true ? [`--exclude=${own}`] : []), "--branches", "--tags", "--remotes"
   ]);
   if (unsaved !== "") return unsaved === undefined ? "git cannot say what it holds" : "it holds commits that are in no other branch";
   const files = await read(["ls-files", "-v", "-z"]);
@@ -667,24 +664,6 @@ function sanitizeRefPart(value: string): string {
   // Keep a deterministic digest at the end. Truncating only the readable prefix made distinct
   // UUID-backed sessions share one checkout path (and branch) once their ids exceeded 48 chars.
   return boundIdentifier(readable, 48);
-}
-
-function worktreeBucket(): string {
-  return path.join(tmpdir(), "omega-chat-worktrees");
-}
-
-/**
- * Whether `candidate` could be a checkout this module made: an absolute path, spelled without `.` or
- * `..` segments, strictly inside the worktree area. A path read back from a session record can say
- * anything, so it must pass this before git runs in it or a removal reaches it.
- */
-function isBackgroundWorktreePath(candidate: string): boolean {
-  return path.isAbsolute(candidate) && path.resolve(candidate) === candidate && isStrictlyInside(worktreeBucket(), candidate);
-}
-
-function isStrictlyInside(parent: string, candidate: string): boolean {
-  const relative = path.relative(parent, candidate);
-  return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
 }
 
 /** `candidate` is strictly inside `bucket` as spelled and, when it exists, by real path too. */

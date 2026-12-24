@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { readdirSync, rmdirSync, rmSync, statSync, type Dirent } from "node:fs";
+import { lstatSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, type Dirent } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 /**
@@ -152,6 +153,44 @@ export function runWorktreeSweep(input: {
   return { removedCount, removedBytes, failedCount };
 }
 
+/** The folder that holds the lane checkouts of every repository. */
+export function worktreeBucket(): string {
+  return path.join(tmpdir(), "omega-chat-worktrees");
+}
+
+/**
+ * Whether `candidate` could be a checkout that Omega made: an absolute path, spelled without `.` or
+ * `..` segments, strictly inside the worktree area. A path read back from a session record can say
+ * anything, so it must pass this before git runs in it or a removal reaches it.
+ */
+export function isBackgroundWorktreePath(candidate: string): boolean {
+  return path.isAbsolute(candidate) && path.resolve(candidate) === candidate && isStrictlyInside(worktreeBucket(), candidate);
+}
+
+export function isStrictlyInside(parent: string, candidate: string): boolean {
+  const relative = path.relative(parent, candidate);
+  return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
+}
+
+/** In the folder of a session: the names of the checkouts that Omega made there, one on each line. */
+export const MADE_CHECKOUTS = ".omega-checkouts";
+
+/** Whether Omega made this checkout: it is in the worktree area with no link on the way, and Omega wrote its name down when it made it. */
+export function isMadeByOmega(checkout: string): boolean {
+  if (!isBackgroundWorktreePath(checkout)) return false;
+  const area = worktreeBucket();
+  const names = path.join(path.dirname(checkout), MADE_CHECKOUTS);
+  try {
+    return realpathSync(checkout) === path.join(realpathSync(area), path.relative(area, checkout)) &&
+      lstatSync(names).isFile() && readFileSync(names, "utf8").split("\n").includes(path.basename(checkout));
+  } catch {
+    return false;
+  }
+}
+
+/** Ends the name of a checkout that is being removed. Its work is saved or not wanted: whoever finds one deletes it. */
+export const LEAVING_CHECKOUT = ".omega-leaving";
+
 /**
  * Real fs effects for the sweep. Layout under the root is `<repo-hash>/<session>/<taskId>`; the
  * candidates are the task directories of the given repository bucket and sessions. After deleting a
@@ -187,7 +226,9 @@ export function createWorktreeSweepFsIo(options: {
       if (!resolved.startsWith(bucketDir + path.sep)) {
         throw new Error(`refusing to delete outside this repository's worktrees: ${resolved}`);
       }
-      rmSync(resolved, { recursive: true, force: true });
+      const leaving = resolved.endsWith(LEAVING_CHECKOUT) ? resolved : `${resolved}${LEAVING_CHECKOUT}`;
+      if (leaving !== resolved) renameSync(resolved, leaving); // all of it or nothing, also when the process ends now
+      rmSync(leaving, { recursive: true, force: true });
       removeEmptyParents(resolved, path.dirname(bucketDir));
     },
     finalize: () => {
@@ -244,6 +285,7 @@ function removeEmptyParents(deletedPath: string, rootDir: string): void {
   let parent = path.dirname(deletedPath);
   while (parent !== rootDir && parent.startsWith(rootDir + path.sep)) {
     try {
+      if (readdirSync(parent).join() === MADE_CHECKOUTS) rmSync(path.join(parent, MADE_CHECKOUTS));
       rmdirSync(parent); // non-recursive: only succeeds when empty
     } catch {
       return; // non-empty or busy — stop climbing

@@ -10,6 +10,7 @@ import { taskTreeBackgroundRetryEligible } from "./task-tree-background-retry.js
 import type { ChatBackgroundWorkflowRunRef } from "./background-workflow-ref.js";
 import type { ChatBackgroundScriptLaneRef, ScriptLaneRefusalReason } from "./background-script-lane.js";
 import type { ChatBackgroundRecoveryPatch } from "./background-worktrees.js";
+import { isBackgroundWorktreePath, isMadeByOmega } from "./worktree-sweep.js";
 import { escapeOrchestrationScriptText } from "./orchestration-script-escape.js";
 import { laneAttention, type LaneAttention } from "./lane-attention.js";
 import { workflowApprovalDisplayText } from "../workflow-approval-display.js";
@@ -1082,8 +1083,12 @@ export interface ChatWorktreeSweepReceipt {
   readonly saved?: readonly string[];
 }
 
-/** Git runs from the project the checkout belongs to (the sweep keeps those of other projects too): Windows does not let it remove the folder it stands in. */
-function removeCheckoutCommand(checkout: string): string {
+/**
+ * How to remove a checkout. Undefined for a folder that Omega did not make: a session record can name any. Git runs from the project the
+ * checkout belongs to (the sweep keeps those of other projects too): Windows does not let it remove the folder it stands in.
+ */
+function removeCheckoutCommand(checkout: string): string | undefined {
+  if (!isBackgroundWorktreePath(checkout)) return undefined;
   let link = "";
   try {
     link = readFileSync(path.join(checkout, ".git"), "utf8");
@@ -1092,11 +1097,28 @@ function removeCheckoutCommand(checkout: string): string {
   }
   const project = /^gitdir: (.+)[\\/]worktrees[\\/][^\\/]+$/u.exec(link.trim())?.[1];
   const folder = path.resolve(checkout, project ?? "").replace(/[\\/]\.git$/u, "");
-  const windows = process.platform === "win32";
   // The lane can write that file: a path that no quotes make safe to paste is not printed.
-  if (project === undefined || /[\p{Cc}\p{Cf}]/u.test(folder) || (windows && /["\u201c-\u201e$`%]/u.test(folder))) return "delete that folder";
-  const quoted = (name: string): string => /^[\w@%+=:,.\/-]+$/u.test(name) ? name : windows ? `"${name}"` : `'${name.replaceAll("'", "'\\''")}'`;
-  return `git -C ${quoted(folder)} worktree remove --force ${quoted(checkout)}`;
+  if (project === undefined || !safeToPaste(folder) || !safeToPaste(checkout) || (process.platform === "win32" && /^[\\/]{2}/u.test(project))) return "delete that folder";
+  return `git -C ${forShell(folder)} worktree remove --force ${forShell(checkout)}`;
+}
+
+function safeToPaste(name: string): boolean {
+  return !/[\p{Cc}\p{Cf}]/u.test(name) && (process.platform !== "win32" || !/["\u201c-\u201e$`%]/u.test(name));
+}
+
+function forShell(name: string): string {
+  return /^[\w@%+=:,.\/-]+$/u.test(name) ? name : process.platform === "win32" ? `"${name}"` : `'${name.replaceAll("'", "'\\''")}'`;
+}
+
+/**
+ * One command for several checkouts, or nothing: it deletes without a question from git, so Omega has to have made each of them, and
+ * each path has to be read as it is, on Windows by cmd and, on its way there, by PowerShell.
+ */
+function removeAllNote(checkouts: readonly string[]): string {
+  const windows = process.platform === "win32";
+  const plain = (checkout: string): boolean => windows ? /^[\w \\/:.~-]+$/u.test(checkout) : safeToPaste(checkout);
+  if (checkouts.length < 2 || !checkouts.every((checkout) => isMadeByOmega(checkout) && plain(checkout))) return "";
+  return ` To remove all ${checkouts.length}: ${windows ? "cmd /c rmdir /s /q" : "rm -rf"} ${checkouts.map(forShell).join(" ")}`;
 }
 
 /**
@@ -1124,12 +1146,14 @@ export function formatWorktreeSweepReceipt(receipt: ChatWorktreeSweepReceipt, js
 
 /** The one line an exit writes on stderr when lanes leave work behind. Empty when none does. */
 export function formatKeptWorkAtExit(tasks: readonly ChatBackgroundTask[], sessionId: string | undefined, saved: readonly ChatBackgroundTask[]): string {
-  const paths = tasks.flatMap((task) => task.worktree === undefined ? [] : [task.worktree.path]);
+  const lanes = tasks.filter((task) => task.worktree !== undefined && isBackgroundWorktreePath(task.worktree.path));
+  const paths = lanes.map((task) => task.worktree!.path);
   const patches = saved.flatMap((task) => task.recoveryPatch === undefined || task.recoveryPatch.files === 0 ? [] : [`${task.recoveryPatch.path} (${task.id})`]);
   const patchNote = patches.length === 0 ? "" : `omega chat: work that is not merged is saved in ${patches.join(", ")}. To take it: git apply <patch>.\n`;
   if (paths.length === 0) return patchNote;
-  return `${patchNote}omega chat: work of ${paths.length === 1 ? "a background lane" : `${paths.length} background lanes`} (${tasks.map((task) => task.id).join(", ")}) is not merged and stays in ${commonFolder(paths)}.` +
-    `${sessionId === undefined ? "" : ` To see or merge it: omega chat --session ${sessionId}, then /tasks.`}\n`;
+  return `${patchNote}omega chat: work of ${paths.length === 1 ? "a background lane" : `${paths.length} background lanes`} (${lanes.map((task) => task.id).join(", ")}) is not merged and stays in ${commonFolder(paths)}.` +
+    `${sessionId === undefined ? "" : ` To see or merge it: omega chat --session ${sessionId}, then /tasks.`}` +
+    `${removeAllNote(paths)}\n`;
 }
 
 function commonFolder(paths: readonly string[]): string {
@@ -1146,7 +1170,9 @@ function patchLine(task: ChatBackgroundTask, label: string): string {
 /** A settled lane's checkout that is still on disk, with the way to remove it. */
 function checkoutLine(task: ChatBackgroundTask, label: string): string {
   const worktree = backgroundObjectField(task, "worktree");
-  return worktree === undefined || !existsSync(worktree.path) ? "" : `\n${label}${worktree.path} (remove it: ${removeCheckoutCommand(worktree.path)})`;
+  if (worktree === undefined || !existsSync(worktree.path)) return "";
+  const remove = removeCheckoutCommand(worktree.path);
+  return `\n${label}${worktree.path}${remove === undefined ? "" : ` (remove it: ${remove})`}`;
 }
 
 /**
@@ -1247,7 +1273,7 @@ export function formatBackgroundCancelled(
     ...((outcome.worktreeReleased || outcome.worktreeKept === undefined) && task.recoveryPatch !== undefined && task.recoveryPatch.files > 0 ? [`    saved    : ${task.recoveryPatch.path} (to take it: git apply <patch>)`] : []),
     ...(outcome.ignored !== undefined ? [`    not saved: ${outcome.ignored} (ignored by git, removed with the worktree)`] : []),
     ...(task.worktree !== undefined && outcome.worktreeKept !== undefined
-      ? [`    kept     : ${task.worktree.path}: ${outcome.worktreeKept}`, `    remove   : ${removeCheckoutCommand(task.worktree.path)}`] : []),
+      ? [`    kept     : ${task.worktree.path}: ${outcome.worktreeKept}`, ...[removeCheckoutCommand(task.worktree.path)].flatMap((remove) => remove === undefined ? [] : [`    remove   : ${remove}`])] : []),
     `    inspect  : /tasks · /task ${task.id}`,
     ""
   ].join("\n");

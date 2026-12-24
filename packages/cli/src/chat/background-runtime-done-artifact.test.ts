@@ -1,5 +1,5 @@
 import { execFileSync, execSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,7 +13,7 @@ import {
   type ModelResponse,
 } from "@omega/core";
 import { createChatBackgroundRuntime } from "./background-runtime.js";
-import { formatBackgroundArtifact, formatBackgroundTasks } from "./background-tasks.js";
+import { formatBackgroundArtifact, formatBackgroundTasks, formatKeptWorkAtExit } from "./background-tasks.js";
 import { browserOriginPolicyFromConfig } from "./browser-origin-policy.js";
 
 // Git summarizing a finished lane's checkout takes real time, and much longer under load. Hold it
@@ -358,6 +358,14 @@ describe("chat background runtime: a lane's checkout is removed only when the la
       const tasks = formatBackgroundTasks(runtime.tasks, false);
       expect(tasks).toContain(safe ? `(remove it: git -C "${path.resolve(`/p/${name}`)}" worktree remove --force ` : "(remove it: delete that folder)");
     });
+
+    it.each(["//server/share", "\\\\server\\share"])("on Windows is not printed for %s", async (project) => {
+      const { runtime, checkout } = await finished(commitNew);
+      rmSync(path.join(checkout, ".git"));
+      writeFileSync(path.join(checkout, ".git"), `gitdir: ${project}/.git/worktrees/bg-1\n`);
+      Object.defineProperty(process, "platform", { value: "win32" });
+      expect(formatBackgroundTasks(runtime.tasks, false)).toContain("(remove it: delete that folder)");
+    });
   });
 
   it.each(work)("a cancel keeps a checkout with %s, and says why, where and how to remove it", async (_what, why, change, prepare) => {
@@ -395,7 +403,7 @@ describe("chat background runtime: a lane's checkout is removed only when the la
 
   it.skipIf(process.platform === "win32")("the printed command removes a checkout whatever its path holds", async () => {
     const { runtime, lane } = await finished(commitNew);
-    const odd = path.join(folder(), "it's $HOME `x` \"a\"");
+    const odd = path.join(path.dirname(lane.worktree!.path), "it's $HOME `x` \"a\"");
     git(workspaces[0]!, "worktree", "move", lane.worktree!.path, odd);
     lane.worktree = { ...lane.worktree!, path: odd };
     const command = /\(remove it: (.*)\)/u.exec(formatBackgroundTasks(runtime.tasks, false))![1]!;
@@ -543,6 +551,110 @@ describe("chat background runtime: a lane's checkout is removed only when the la
     expect(process.listeners("exit")).toEqual(before);
   });
 
+  describe("the line at exit for several checkouts that stay", () => {
+    /** Two checkouts that Omega made under `area`, and the line for them and for `more`. */
+    const several = async (area = "area"): Promise<{ readonly made: readonly string[]; readonly line: (more?: readonly string[]) => string }> => {
+      const { lane } = await finished(commitNew);
+      mkdirSync(path.join(temporary, area));
+      vi.stubEnv("TMPDIR", path.join(temporary, area));
+      const { prepareBackgroundWorktree } = await import("./background-worktrees.js");
+      const made: string[] = [];
+      for (const taskId of ["bg-1", "bg-2"]) {
+        const result = await prepareBackgroundWorktree({ workspaceRoot: workspaces[0]!, sessionId: "several", taskId });
+        if (result.ok) made.push(result.worktree.path);
+      }
+      expect(made).toHaveLength(2);
+      return {
+        made,
+        line: (more = []) => formatKeptWorkAtExit([...made, ...more].map((place, at) => ({ ...lane, id: `bg-${at + 1}`, worktree: { ...lane.worktree!, path: place } })), "s", []),
+      };
+    };
+    const platform = process.platform;
+    afterEach(() => { Object.defineProperty(process, "platform", { value: platform }); });
+
+    it.skipIf(platform === "win32").each(["area", "it's two"])("says how many, and one command removes them, in %s", async (area) => {
+      const { made, line } = await several(area);
+      expect(line()).toContain(`work of 2 background lanes (bg-1, bg-2) is not merged and stays in ${path.dirname(made[0]!)}.`);
+      execSync(/ To remove all 2: (.*)\n$/u.exec(line())![1]!, { cwd: tmpdir() });
+      expect(made.filter((checkout) => existsSync(checkout))).toEqual([]);
+    });
+
+    it("leaves out a folder elsewhere, and has no command when Omega did not make each one", async () => {
+      const { made, line } = await several();
+      const other = folder();
+      expect(line([other])).toBe(line());
+      const session = path.dirname(made[0]!);
+      const byHand = path.join(session, "by-hand");
+      mkdirSync(byHand);
+      expect(line([byHand])).toContain(`work of 3 background lanes (bg-1, bg-2, bg-3) is not merged and stays in ${session}.`);
+      expect(line([byHand])).not.toContain("To remove");
+    });
+
+    it.skipIf(platform === "win32")("has no command when a link leads to the checkouts", async () => {
+      const { made, line } = await several();
+      const session = path.dirname(made[0]!);
+      renameSync(session, `${session}-moved`);
+      symlinkSync(`${session}-moved`, session);
+      expect(line()).toContain("work of 2 background lanes");
+      expect(line()).not.toContain("To remove");
+    });
+
+    it.skipIf(platform === "win32").each([["RUNNER~1 a", true], ["R&D", false], ["100%", false], ["a,b", false]])("on Windows has a command in %j: %s", async (area, printed) => {
+      const { made, line } = await several(area);
+      Object.defineProperty(process, "platform", { value: "win32" });
+      if (printed) expect(line()).toContain(` To remove all 2: cmd /c rmdir /s /q "${made[0]}" "${made[1]}"\n`);
+      else expect(line()).not.toContain("To remove");
+    });
+  });
+
+  it("a restored lane that names a folder Omega did not make: no line has a command to remove it", async () => {
+    const { startAgain, lane } = await finished(commitNew);
+    const other = folder();
+    const next = await startAgain();
+    next.tasks[0]!.worktree = { ...lane.worktree!, path: other };
+    const { artifact: _none, ...cancelled } = { ...next.tasks[0]!, status: "cancelled" as const };
+    const texts = [formatBackgroundTasks(next.tasks, false), formatBackgroundArtifact(cancelled, false)];
+    for (const text of texts) {
+      expect(text).toContain(other);
+      expect(text).not.toContain("remove it:");
+    }
+  });
+
+  it.skipIf(process.platform === "win32")("a checkout that cannot be moved stays whole, and the cancel names the patch", async () => {
+    const { runtime, release, lane } = await coderLaneSummarizing();
+    const checkout = lane.worktree!.path;
+    writeNew(checkout);
+    const files = readdirSync(checkout);
+    chmodSync(path.dirname(checkout), 0o555);
+    const said = await runtime.cancelBackgroundTask("bg-1", false);
+    chmodSync(path.dirname(checkout), 0o755);
+    release();
+    await Promise.allSettled(runtime.tasks.map((task) => task.promise));
+    expect(readdirSync(checkout)).toEqual(files);
+    expect(git(checkout, "status", "--short")).toBe("?? new.txt");
+    expect(said).toContain("worktree not released");
+    expect(said).toContain(`saved    : ${lane.recoveryPatch!.path}`);
+  });
+
+  it.skipIf(process.platform === "win32")("a removal that did not end is finished at the next start, without a word", async () => {
+    let printed = "";
+    const { runtime, checkout, startAgain } = await finished((folder) => {
+      writeNew(folder);
+      mkdirSync(path.join(folder, "kept"));
+      writeFileSync(path.join(folder, "kept", "a.txt"), "a\n");
+      chmodSync(path.join(folder, "kept"), 0o555);
+    }, undefined, (text) => { printed += text; });
+    const leaving = `${checkout}.omega-leaving`;
+    await stderrOf(() => runtime.shutdown());
+    expect([existsSync(checkout), existsSync(leaving)]).toEqual([false, true]);
+    expect(git(workspaces[0]!, "worktree", "list").split("\n")).toHaveLength(1);
+    chmodSync(path.join(leaving, "kept"), 0o755);
+    printed = "";
+    await startAgain();
+    expect(existsSync(leaving)).toBe(false);
+    expect(printed).not.toContain("checkout");
+  });
+
   it("the start-up sweep takes a new patch of an old checkout that changed since the last one", async () => {
     let printed = "";
     const { checkout, startAgain } = await finished(writeNew, undefined, (text) => { printed += text; });
@@ -566,12 +678,18 @@ describe("chat background runtime: a lane's checkout is removed only when the la
   });
 
   it("a merge removes the checkout whose files it took, and keeps one with commits that no other branch has", async () => {
-    for (const [change, stays] of [[writeNew, false], [commitNew, true]] as const) {
+    const commitWithoutBranch = (folder: string): void => {
+      writeNew(folder);
+      git(folder, "checkout", "-q", "--detach");
+      git(folder, "commit", "-q", "--allow-empty", "-m", "on no branch");
+    };
+    for (const [change, stays] of [[writeNew, false], [commitNew, false], [commitWithoutBranch, true]] as const) {
       const { runtime, lane, checkout } = await finished(change);
       writeFileSync(path.join(workspaces.at(-1)!, "new.txt"), "work\n");
       await runtime.recordMergeReceipt({ taskId: "bg-1", artifactId: lane.artifact!.id, turn: 1, deltas: [{ path: "new.txt", before: null, after: "work\n" }] });
       expect(lane.artifact?.mergeReceipts?.at(-1)?.status).toBe("applied");
       expect(existsSync(checkout)).toBe(stays);
+      if (change === commitNew) expect(git(workspaces.at(-1)!, "show", `${lane.artifact!.worktree!.branch}:new.txt`)).toBe("work");
     }
   });
 });

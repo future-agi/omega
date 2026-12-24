@@ -85,9 +85,11 @@ import { lastingMergeEdits } from "./background-merge-receipt.js";
 import { commitTaskTreeLaneBase, statusPaths, taskTreeLaneAgentId, taskTreeLaneBaseFor } from "./background-worktree-base.js";
 import {
   createWorktreeSweepFsIo,
+  LEAVING_CHECKOUT,
   resolveWorktreeSweepMaxAgeMs,
   runWorktreeSweep,
   selectOrphanedWorktrees,
+  type WorktreeSweepCandidate,
   type WorktreeSweepFsIo,
   type WorktreeSweepLaneRecord
 } from "./worktree-sweep.js";
@@ -548,10 +550,10 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   const keptCheckouts = new Map<string, string>();
   const mayRemoveCheckout = async (
     worktree: Parameters<typeof reasonToKeepWorktree>[0]["worktree"],
-    options: { readonly saved?: Promise<boolean>; readonly withinMs?: number } = {}
+    options: { readonly saved?: Promise<boolean>; readonly withinMs?: number; readonly branchStays?: boolean } = {}
   ): Promise<boolean> => {
     const look = (async () => await options.saved === false ? "its changes could not be saved as a patch"
-      : reasonToKeepWorktree({ worktree, ...(options.saved !== undefined ? { uncommittedSaved: true } : {}), ...(options.withinMs !== undefined ? { withinMs: options.withinMs } : {}) }))();
+      : reasonToKeepWorktree({ worktree, ...(options.saved !== undefined ? { uncommittedSaved: true } : {}), ...(options.withinMs !== undefined ? { withinMs: options.withinMs } : {}), ...(options.branchStays === true ? { branchStays: true } : {}) }))();
     const reason = await (options.withinMs === undefined ? look : Promise.race([look, new Promise<string>((resolve) => {
       setTimeout(() => resolve("git did not say in time what it holds"), options.withinMs).unref();
     })]));
@@ -576,7 +578,12 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       const bucketDir = worktreeBucketDir = hasBackgroundCheckouts() ? await backgroundWorktreeBucket(input.workspaceRoot) : undefined;
       const fs = input.worktreeSweepFs ?? (bucketDir === undefined ? undefined : createWorktreeSweepFsIo({ bucketDir, sessions, workspaceRoot: input.workspaceRoot }));
       if (fs === undefined) return;
-      const candidates = fs.listCandidates();
+      const listed = fs.listCandidates();
+      const isLeaving = ({ path: checkout }: WorktreeSweepCandidate): boolean => checkout.endsWith(LEAVING_CHECKOUT);
+      for (const checkout of listed.filter(isLeaving)) { // an earlier process ended before it had removed all of it
+        try { fs.removeDirectory(checkout.path); } catch { /* the next start tries again */ }
+      }
+      const candidates = listed.filter((checkout) => !isLeaving(checkout));
       const rule = { records: laneRecords, maxAgeMs: resolveWorktreeSweepMaxAgeMs(input.io.env ?? process.env), nowMs: Date.now() };
       // An old checkout is about to go: its patch is taken again, because the checkout can have changed since.
       const patches = new Map<string, ChatBackgroundRecoveryPatch>();
@@ -729,9 +736,8 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     return await saveRecoveryPatch(task) || task.worktree === undefined || !existsSync(task.worktree.path);
   };
   /** Whether the lane's checkout may go: a patch has its files, and it holds nothing that a patch cannot hold. */
-  const mayReleaseLane = async (task: ChatBackgroundTask, withinMs?: number): Promise<boolean> =>
-    task.worktree === undefined ||
-    mayRemoveCheckout(task.worktree, { saved: recoveryPatchSecured(task), ...(withinMs !== undefined ? { withinMs } : {}) });
+  const mayReleaseLane = async (task: ChatBackgroundTask, options: { readonly withinMs?: number; readonly branchStays?: boolean } = {}): Promise<boolean> =>
+    task.worktree === undefined || mayRemoveCheckout(task.worktree, { saved: recoveryPatchSecured(task), ...options });
 
   // Many old checkouts can take git a while: the chat opens after 2 s, and the sweep ends behind it.
   await Promise.race([sweepOrphanedWorktrees(), new Promise((resolve) => { setTimeout(resolve, 2_000).unref(); })]);
@@ -797,7 +803,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   const reportKeptWork = async (options: { readonly releasing?: boolean } = {}): Promise<void> => {
     const looked = checkoutsToRelease();
     // The full-screen chat ends the process 1.5 s after an exit: a lane git has not answered for by then stays, and is named.
-    await Promise.all(looked.map((task) => options.releasing === true && !staysToResume(task) ? mayReleaseLane(task, 1_000) : mayRemoveCheckout(task.worktree!, { withinMs: 1_000 })));
+    await Promise.all(looked.map((task) => options.releasing === true && !staysToResume(task) ? mayReleaseLane(task, { withinMs: 1_000 }) : mayRemoveCheckout(task.worktree!, { withinMs: 1_000 })));
     const note = formatKeptWorkAtExit(
       backgroundTasks.filter((task) => task.worktree !== undefined && keptCheckouts.has(task.worktree.path) && existsSync(task.worktree.path)),
       input.sessionRecord.id.startsWith("chat-ephemeral-") ? undefined : input.sessionId,
@@ -2028,8 +2034,8 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       } catch {
         // Merge notifications are advisory and must never block cleanup or receipt durability.
       }
-      // Only an applied receipt that left nothing out releases the checkout, and only once its files are saved.
-      const released = !keepCheckout && await mayReleaseLane(task) &&
+      // Only an applied receipt that left nothing out releases the checkout, and only once its files are saved. Its branch keeps its commits.
+      const released = !keepCheckout && await mayReleaseLane(task, { branchStays: true }) &&
         await removeBackgroundWorktree({ workspaceRoot: input.workspaceRoot, worktree: mergedWorktree });
       if (released) {
         delete task.worktree;
