@@ -1535,7 +1535,7 @@ async function runChatCommand(
     ...realtimeTools,
     ...safetyTools,
     ...componentTools,
-  ], io.env ?? process.env)); const learnedSkills = await loadLiveLearnedSkillSet({ workspaceRoot, pluginRoots: pluginDirectories, env: io.env ?? process.env, off: hasFlag(args, "--no-learned-skills"), ...(json ? {} : { note: (text: string) => writeOut(io, text) }) }); tools.push(...learnedSkills.registeredTools); toolRuntime.addSearchableTools(learnedSkills.registeredTools); const workspaceTransactions = createSafeWorkspaceTransactions(workspaceRoot); if (workspaceTransactions !== undefined) { const snapshotTool = createWorkspaceSnapshotTool(workspaceTransactions); tools.push(snapshotTool); toolRuntime.addSearchableTools([snapshotTool]); } // SW-TOOLS-11 + CLTH transactional workspace checkpoints
+  ], io.env ?? process.env)); const learnedSkills = await loadLiveLearnedSkillSet({ workspaceRoot, pluginRoots: pluginDirectories, env: io.env ?? process.env, off: hasFlag(args, "--no-learned-skills"), ...(json ? {} : { note: (text: string) => writeOut(io, text) }) }); tools.push(...learnedSkills.registeredTools); toolRuntime.addSearchableTools(learnedSkills.registeredTools); const workspaceTransactions = oneShot ? createSafeWorkspaceTransactions(workspaceRoot) : undefined; if (workspaceTransactions !== undefined) { const snapshotTool = createWorkspaceSnapshotTool(workspaceTransactions); tools.push(snapshotTool); toolRuntime.addSearchableTools([snapshotTool]); } // SW-TOOLS-11 + CLTH transactional workspace checkpoints
 
   // Phase 3C protection: an interactive confirmation gate for destructive/irreversible commands,
   // wired through the runtime's DESIGNED tool-approval seam (`approveTool` on `createOmega`). The
