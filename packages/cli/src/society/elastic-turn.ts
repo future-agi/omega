@@ -464,6 +464,12 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
   let pendingFailedUnits: ParallelUnit[] = [];
   const planNote: ElasticPlanNote = { expected: input.expectedMembers, workspaceRoot: input.workspaceRoot, mayNeedFiles: input.goalNeedsWorkspace === true }; const concerns = { unable: new Map<string, string>(), refused: new Map<string, string>() }; const memberIds = new Map<string, string>(); // per plan: members that could not act, and units the provider refused; per run: each seat's member
   const inWidth = <T>(work: () => Promise<T>): Promise<T> => width === undefined ? work() : width.run(work, bound.signal);
+  // The engine times the same deadline with a timer of its own. When that one fires first, the run ends and dispose()
+  // clears ours, so end a member's model request, or its wait for a place, here: both listen to `bound.signal` only.
+  const endingWithEngine = <T>(engine: AbortSignal | undefined, work: () => Promise<T>): Promise<T> => {
+    if (engine?.aborted === true) bound.stop("deadline"); else engine?.addEventListener("abort", () => bound.stop("deadline"), { once: true });
+    return work();
+  };
   /** Nobody set a time limit: the turn has as long as this many members need, working as few at once as it begins with. */
   const allowTimeFor = (members: number): void => { if (input.deadlineMs === undefined) bound.setDeadline(Date.now() + JOIN_MS + Math.ceil(members / startWidth) * MEMBER_MS); };
   /** Parts that failed are tried again for twice as long as the longest part that was done took, or two minutes: a member that never answers does not hold what the others finished. */
@@ -494,7 +500,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
       // empty. The minimum is applied only once the decomposer supplied a real unit.
       return independentUnits;
     },
-    solveMember: (unit, ctx) => inWidth(async () => {
+    solveMember: (unit, ctx) => endingWithEngine(ctx.signal, () => inWidth(async () => {
       checkAdmission("member"); if (roundFailure.count >= 3) { const notSent = `not sent, because the provider refused the first members: ${roundFailure.text}`; evidence.plan?.errors.set(unit.id, notSent); throw new Error(notSent); } // no call works: the first members found out
       if (spendStop !== undefined) throw new SocietySpendBudgetError(spendStop); // a spent budget starts no further member
       evidence.plan?.started.add(unit.id); const seat = unit.id === "whole" ? "u0" : unit.id; const agentId = memberIds.get(seat) ?? `elastic-${ctx.round}-${ctx.index}`; memberIds.set(seat, agentId); // a plan's unit i is seat i: run again, or re-planned, it is the same member, so a run never has more members than --max-agents
@@ -530,7 +536,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
         emit({ kind: "agent.end", nodeId: ROOT_ID, agentId, ok: false, summary: maskCaughtErrorText(err, refusal !== undefined ? `member failed: the provider refused its content (not retried): ${refusal}` : `member failed: ${message}`), at: Date.now() });
         throw err; // elastic captures this as MemberResult.error (a failed member is not fatal)
       }
-    }),
+    })),
     collaborate: async (results) => {
       for (const r of results) {
         if (r.error === undefined && r.output.trim().length > 0 && !looksLikeReasoningScratchpad(r.output)) {
