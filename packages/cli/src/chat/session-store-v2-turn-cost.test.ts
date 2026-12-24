@@ -115,7 +115,8 @@ describe("the cost of saving one turn", () => {
   it("scans only the new strings, however long the chat is", async () => {
     const short = await turnCost(20);
     const long = await turnCost(600);
-    expect(long.strings).toBe(short.strings);
+    // The save's three times are scanned as well, and times of the same millisecond are one string.
+    expect(Math.abs(long.strings - short.strings)).toBeLessThanOrEqual(2);
     expect(long.strings).toBeLessThan(20);
   });
 
