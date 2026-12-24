@@ -314,7 +314,7 @@ $ omega chat --backend vertex
   setup required: No Vertex service-account credential found.
 ```
 
-With a local server running and no model named, `ollama` and `lmstudio` use a model it has. `OMEGA_OPENROUTER_MODEL` changed one vendor's default model. `omega setup --answers` saved a backend for the project, so a plain `omega chat` used it. The last three found no credential and opened setup mode, naming what to set.
+With a local server running and no model named, `ollama` and `lmstudio` use a model it has. `OMEGA_OPENROUTER_MODEL` changed one vendor's default model. `omega setup --answers` saved a backend, so a plain `omega chat` used it. The last three found no credential and opened setup mode, naming what to set.
 
 <details><summary>Source</summary>
 
@@ -458,7 +458,7 @@ export OMEGA_MODEL_BASE_URL=http://127.0.0.1:8000/v1 OMEGA_MODEL=qwen3 OMEGA_MOD
 omega chat --backend gateway
 ```
 
-The test runs a scripted model on a loopback port in place of your server, so the chat makes real HTTP requests. Asked to summarize the README, the model called `file_read`, then answered. The script prints the turn's tool results and reply, then what the endpoint received:
+The test runs a scripted model on a loopback port in place of your server. Asked to summarize the README, it called `file_read`, then answered. The script prints the tool results, the reply and what the endpoint received:
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/chat/ch1/local-model.ts timeout=90 -->
 ```text
@@ -471,11 +471,11 @@ What the endpoint received:
   request 2 carries the tool result: true
 ```
 
-The endpoint gets streaming Chat Completions requests with the chat's system prompt and core tools, and the second request carries the file the tool read ([when the terminal shows the answer](index.md#answer-display-and-check-calls)). All else works as with a cloud vendor; the model must support tool calls.
+The endpoint gets streaming Chat Completions requests with the chat's system prompt and core tools, and the second request carries the file the tool read ([when the terminal shows the answer](index.md#answer-display-and-check-calls)). The model must support tool calls.
 
 `/cost` gives a turn on this backend a dollar figure only when the endpoint reports each call's cost, as the Future AGI gateway does ([Costs in the terminal chat](../production/cost-and-budgets.md#costs-in-the-terminal-chat)).
 
-To keep several endpoints, each with its own id, list them in a custom providers file named by `OMEGA_PROVIDERS_FILE`. Each entry's `kind` is `openai-compatible` or `anthropic`. Its `apiKeyEnv` names a variable that must be set, even to a dummy value for a server with no auth:
+List several endpoints, each with its own id, in the file named by `OMEGA_PROVIDERS_FILE`. Each entry's `kind` is `openai-compatible` or `anthropic`; its `apiKeyEnv` names a variable that must be set, even to a dummy value:
 
 <!-- include: examples/docs/chat/ch1/custom-providers.json#L1-L13 -->
 ```json
@@ -514,9 +514,9 @@ omega setup --answers '{"backend":"ollama","model":"qwen3"}' --dry-run --check
 omega setup --answers '{"backend":"ollama","model":"qwen3"}' --apply --check --yes
 ```
 
-The dry run prints the proposed `.omega/chat.config.json` and its checks; `--apply` writes the file only after the required checks pass. From then on, `omega chat` in that project uses the saved backend. A `/model` switch typed at a terminal also writes it; one from a pipe or `-p` does not.
+The dry run prints the proposed `.omega/chat.config.json` and its checks; `--apply` writes the file only after the required checks pass. From then on, `omega chat` there uses the saved backend. A `/model` switch typed at a terminal also writes it; one from a pipe or `-p` does not.
 
-First full-screen launch in an unconfigured project opens six steps: welcome, sign in, pick AI, connect tools, learn project, done. A slash command typed on any of these screens runs as in the chat: `/model` opens the model list, and closing the list brings the screen back. With no AI model connected, the box at the top says so and names `/login`. The first screen also lists sign-ins of Codex, Claude Code or a GitHub Copilot editor found on this machine; Omega reads one only when you choose its row and press Enter. While this screen is open, a sign-in finished in another window is added as a row. It stays closed with `--backend`, `--no-onboarding`, `--demo`, usable stored credentials or a prior dismissal. The last step ticks what this chat has done with `/delegate` or `/background`, `/review` and `/remember`. `/getstarted` or `--onboarding` reopens it. Quick setup names the model it uses: your connected choice, or the recommended one. `omega doctor` checks setup read-only and names a found sign-in that Omega has not used yet by its kind.
+First full-screen launch in an unconfigured project opens six steps: welcome, sign in, pick AI, connect tools, learn project, done. Slash commands work on these screens as in the chat. With no AI model connected, the box at the top says so and names `/login`. The first screen also lists sign-ins of Codex, Claude Code or a GitHub Copilot editor found on this machine; Omega reads one only when you choose its row and press Enter. While this screen is open, a sign-in finished in another window is added as a row. It stays closed with `--backend`, `--no-onboarding`, `--demo`, usable stored credentials or a prior dismissal. The last step ticks what this chat has already done. `/getstarted` or `--onboarding` reopens it. Quick setup names the model it uses: your connected choice, or the recommended one. `omega doctor` checks setup read-only and names a found sign-in that Omega has not used yet by its kind.
 
 <details><summary>Source</summary>
 
@@ -586,10 +586,10 @@ No API key provided. Pipe it in with --key-stdin, or run this in a terminal, whi
 ```
 
 - **A prompt given as an argument**, as in `omega chat --model openai:gpt-6-luna "hello"`, gets no setup mode: it is one turn, which prints what failed and the fix, says the message was not sent, and exits 1 (2 for an unknown backend).
-- **A wrong key** is not checked at launch: the first message gets the vendor's own error, such as a 401, and `/retry` resends it once the key is fixed. For a provider you added, the message names its address and the way on: the variable to correct, or `/provider rotate <account>` for a stored key.
-- **A prompt given as an argument that fails after the launch**, from a wrong key, a model the server does not have or a server that is down, prints the vendor's error and the fix once and exits 1, keeping the message in the session and naming the command that reopens it with the same `--backend` and `--model`.
+- **A wrong key** is not checked at launch: the first message gets the vendor's own error, such as a 401, and `/retry` resends it once the key is fixed. For a provider you added, the message also names its address and the fix: the variable, or `/provider rotate <account>` for a stored key.
+- **A prompt given as an argument that fails after the launch**, from a wrong key, a model the server does not have or a server that is down, prints the vendor's error and the fix once, keeps the message in the session, names the command that reopens it, and exits 1.
 - **A model id the catalog does not know** is refused at launch ([message and fix](slash-commands.md#a-model-id-the-catalog-does-not-know)).
-- **A local server that is not running** resolves at launch, since the chat contacts a model only when you send a message, and that message fails with a connection error.
+- **A local server that is not running** resolves at launch, and the first message fails with a connection error.
 - **`--backend gateway` without `OMEGA_MODEL_BASE_URL`** opens in setup mode instead of calling a placeholder URL.
 
 <details><summary>Source</summary>
@@ -616,7 +616,7 @@ Setup mode and the held message: the `setupRequired` record and the startup bloc
 >
 > - `omega code-worker chat --provider claude-code` runs the local code worker, while `omega chat` reaches Claude through an Anthropic API key, [native OAuth](#subscriptions-and-oauth) or your local Claude Code CLI (`--backend claude-code`).
 >
->   Tests use a `claude` stand-in emitting Claude Code JSON, including refusals; CI runs no real Claude Code, so its mode descriptions and `permission_denials` are unverified against it.
+>   CI runs no real Claude Code: tests use a stand-in, so its mode descriptions and `permission_denials` are unverified.
 >
 > - The two credential files ([Log in](#log-in)) exist by design; `auth.json` holds the Future AGI AI Gateway sessions of `--device` and `omega login gateway`. `omega auth remove <provider>` leaves the copy that `--provider` put in `connect.json`; `omega auth logout <vendor>` removes both.
 >
