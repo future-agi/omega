@@ -115,6 +115,34 @@ describe("omega chat send", () => {
     channel.close();
   });
 
+  it("says in one sentence that it does not reach an open chat on Windows", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-chat-send-"));
+    roots.push(root);
+    const env = { HOME: root, OMEGA_HOME: path.join(root, ".omega") };
+    const live = registerLiveSession({
+      sessionId: "chat-session-1",
+      workspace: root,
+      surface: "fullscreen",
+      env,
+      pid: process.pid,
+      controlSocket: path.join(root, "not-there.sock"),
+    });
+    const host = Object.getOwnPropertyDescriptor(process, "platform")!;
+    Object.defineProperty(process, "platform", { ...host, value: "win32" });
+    try {
+      const io = capture();
+      const code = await chatSendCommand(["--session", "chat-session-1", "hello"], { ...io, env });
+      expect([code, io.out(), io.err()]).toEqual([
+        1,
+        "",
+        "omega chat send: this does not reach an open chat on Windows; start the chat with `--session-messaging` and use `omega sessions message <session-id> --text <message>`\n",
+      ]);
+    } finally {
+      Object.defineProperty(process, "platform", host);
+      live.close();
+    }
+  });
+
   it("says why where it cannot make the file that the chat asks for", async () => {
     const root = mkdtempSync(path.join(os.tmpdir(), "omega-chat-send-"));
     roots.push(root);

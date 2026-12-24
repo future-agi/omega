@@ -196,7 +196,13 @@ function sendOperatorRequest(socketPath: string, text: string): Promise<ChatSend
     });
     socket.on("error", () => {
       clearTimeout(timeout);
-      finish({ ok: false, error: `could not reach the TUI operator channel at ${socketPath}` });
+      finish({
+        ok: false,
+        error:
+          process.platform === "win32" // the channel is a socket file, which Node cannot open there
+            ? "this does not reach an open chat on Windows; start the chat with `--session-messaging` and use `omega sessions message <session-id> --text <message>`"
+            : `could not reach the TUI operator channel at ${socketPath}`,
+      });
     });
     socket.on("close", () => {
       if (!settled) {
