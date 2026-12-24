@@ -192,7 +192,7 @@ test("refusals: no endpoint for gateway, a bad port, vertex with no key file, al
 
     const unknown = await runOmega(["web", "--backend", "nosuch"], cleanEnv(root), root);
     assert.equal(unknown.code, 2);
-    assert.match(unknown.output, /Unsupported omega web backend: the --backend name given \(not shown\), so nothing was run\./);
+    assert.match(unknown.output, /Unsupported omega web backend "nosuch" \(--backend\), so nothing was run\./);
 
     const exposed = await runOmega(["web", "--host", "0.0.0.0"], cleanEnv(root), root);
     assert.equal(exposed.code, 1);

@@ -242,7 +242,7 @@ export async function runDoctorCommand(
     ({ results } = await withUpdateServer(env, collectMachineDoctorChecks(env, workspaceRoot, io, await doctorBrowserProbe(env))));
   }
   if (online) {
-    results = await applyDoctorOnlineMcpChecks(await applyDoctorOnlineCredentialChecks(results, env, io.fetch), rawMcpServers(readJsonFile(userChatConfigPath(env)).parsed), env, io.mcpClientFactory);
+    results = await applyDoctorOnlineMcpChecks(await applyDoctorOnlineCredentialChecks(results, env, io.fetch), rawMcpServers(readJsonFile(userChatConfigPath(env)).parsed), env, io.mcpClientFactory); for (const line of await checkOwnProvidersOnline(env, io.fetch)) (io.stderr ?? process.stderr).write(`omega doctor: ${line}\n`);
   }
 
   const doctorTelemetry = getTelemetryClient({ env });
@@ -664,3 +664,5 @@ function withSharedKeyNote(results: readonly DoctorCheckResult[], env: NodeJS.Pr
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { writtenMcpServers } from "../mcp-written-servers.js";
+
+import { checkOwnProvidersOnline } from "./own-provider-online-check.js";

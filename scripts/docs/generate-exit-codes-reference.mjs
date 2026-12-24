@@ -229,7 +229,7 @@ export const SECTIONS = [
   {
     title: "Input errors that exit 2",
     intro:
-      "Some commands separate a usage or input error (2) from a failure (1). This is per command, not a rule of the CLI: most usage errors exit 1. One kind is the same everywhere: a provider, backend or vendor name a command does not know exits 2 before any request, and the message names the closest known names when one is close and lists the known names. It shows the name given only when that name is a word within a typo of a known one; `omega code-worker` never shows it.",
+      "Some commands separate a usage or input error (2) from a failure (1). This is per command, not a rule of the CLI: most usage errors exit 1. One kind is the same everywhere: a provider, backend or vendor name a command does not know exits 2 before any request, and the message names the closest known names when one is close and lists the known names. It shows the name given unless that name may be a key; `omega code-worker` never shows it.",
     cases: [
       {
         args: ["society", "run", "--goal", "x", "--model", "echo", "--token-budget", "0"],
@@ -332,7 +332,7 @@ export const SECTIONS = [
       {
         args: ["model", "smoke", "--provider", "opneai"],
         expect: 2,
-        says: "Unsupported model smoke provider: the provider name given (not shown), so nothing was run.",
+        says: "Unsupported model smoke provider: \"opneai\", so nothing was run.",
         note: "`model conformance` and `model smoke-suite` refuse the same way; `smoke-suite` checks every check's provider before any check runs (`packages/cli/src/model-command.ts:382`, `packages/cli/src/model-command.ts:1032`)."
       },
       {
@@ -348,7 +348,7 @@ export const SECTIONS = [
         note: "No id after `--provider`, or another flag next: nothing is listed, and every provider id the catalog has is named. It listed every provider, or read the next flag as an id (`packages/cli/src/model-catalog-list.ts:41-45`, `packages/cli/src/model-catalog-list.ts:66-69`)."
       },
       {
-        args: ["login", "opneai", "--api-key", "--key", "placeholder"],
+        args: ["login", "opneai", "--api-key"],
         expect: 2,
         says: /^Unsupported vendor 'opneai'\. Nothing was written; your stored credentials are unchanged\.\nClosest: openai\.$/m,
         note: "`--provider <name>` and `--provider=<name>` name the vendor alike; `auth logout` refuses the same way, `auth login` on stdout (`packages/cli/src/auth-command.ts:622-626`, `packages/cli/src/auth-command.ts:1383-1384`, `packages/cli/src/auth-command.ts:1768-1772`)."
@@ -362,7 +362,7 @@ export const SECTIONS = [
       {
         args: ["setup", "--provider", "openai"],
         expect: 2,
-        says: "omega setup --provider openai asks for the openai key in a terminal, and there is none here, so nothing was stored. Store it with: omega login openai --api-key --key <key>",
+        says: "omega setup --provider openai asks for the openai key in a terminal, and there is none here, so nothing was stored. Pipe it in to: omega login openai --api-key --key-stdin",
         note: "A vendor that needs a key, with none stored or set and no terminal to ask for one. With no terminal, a vendor whose key is stored or set is reported ready and exits 0, and `ollama` and `lmstudio`, which need no key, exit 0 with nothing stored; with `--add` or `--force`, every vendor that needs a key exits 2 this way. In a terminal it asks for that vendor's key. `--json` and the headless flags refuse `--provider` with exit 2 first, naming the answers' `backend` (`packages/cli/src/connect/setup-provider-flag.ts:103-119`, `packages/cli/src/connect/setup-provider-flag.ts:133-151`)."
       },
       {
@@ -673,7 +673,7 @@ export const COMMAND_EXIT_CODES = {
     2: "A flag it does not take, which the message names only by its position (the first argument after `web` is argument 1), a stray word, or a `--backend` name no command knows. Nothing is served."
   },
   setup: {
-    2: "A `--provider` that names no vendor, or no name after it: nothing is read or written, and for a name, the closest vendors are named when one is close and every vendor Omega supports is listed. Or `--provider <vendor>` where its setup cannot run: with no terminal to ask for its key (the message names `omega login <vendor> --api-key --key <key>`), which is a vendor that needs a key and has none stored or set, or any vendor that needs a key with `--add` or `--force`; `ollama` and `lmstudio` with `--add` or `--force` and no terminal (the message says how to start the server and run `omega chat --backend <vendor>`); or, checked first, with `--json` or a headless flag (the message names the answers' `backend`). With no terminal and neither flag, a ready vendor, `ollama` and `lmstudio` exit 0."
+    2: "A `--provider` that names no vendor, or no name after it: nothing is read or written, and for a name, the closest vendors are named when one is close and every vendor Omega supports is listed. Or `--provider <vendor>` where its setup cannot run: with no terminal to ask for its key (the message names `omega login <vendor> --api-key --key-stdin`), which is a vendor that needs a key and has none stored or set, or any vendor that needs a key with `--add` or `--force`; `ollama` and `lmstudio` with `--add` or `--force` and no terminal (the message says how to start the server and run `omega chat --backend <vendor>`); or, checked first, with `--json` or a headless flag (the message names the answers' `backend`). With no terminal and neither flag, a ready vendor, `ollama` and `lmstudio` exit 0."
   },
   skill: {
     0: "The command succeeded. For `verify`, the artifact passed every check and a key verified its signature, or it is unsigned under `--no-require-signature`, or unverified under `--allow-unverified`.",

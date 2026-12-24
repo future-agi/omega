@@ -443,7 +443,7 @@ export async function resolveChatStartupRuntime(
   if (!backend.ok) {
     // `--model openai/gpt-4o-mini` with no --backend asks for openai, and OMEGA_CHAT_LIVE the gateway: name it, never
     // the echo placeholder.
-    const setupBackend = chatProviderBackendId(isGatewayEndpointMissing(backend.message) ? "gateway" : requestedChatBackend(cfgArgs));
+    const setupBackend = failedStartBackend(backend.message, isGatewayEndpointMissing(backend.message) ? "gateway" : requestedChatBackend(cfgArgs));
     // cfgArgs holds the saved model when it belongs to this backend. The resolver reads `auto` and "" as no model.
     const defaultModel = customProviderDefaultModel(setupBackend, profileResolution.env) ?? chatProviderDefaultModel(setupBackend);
     const typedModel = valueAfter(cfgArgs, "--model")?.trim() || defaultModel;
@@ -748,9 +748,9 @@ export function chatStartupFailureExitCode(context: Pick<ChatStartupFailureConte
 }
 
 /**
- * A backend name as a startup card or its `--json` record shows it: `shown(name)` when the name is
- * within a typo of a known backend (one the user added counts when `from` has the environment), else `notShown(...)`, so
- * a key or a passphrase given as `--backend`, or saved as the backend, is never repeated.
+ * A backend name as a startup card or its `--json` record shows it: `shown(name)` unless the name
+ * may be a key (`shownProviderName`), else `notShown(...)`, so a key given as `--backend`, or saved as the backend,
+ * is never repeated.
  */
 export function chatBackendNameForCard(backend: string, shown: (name: string) => string, notShown: (text: string) => string, from: { readonly env?: NodeJS.ProcessEnv; readonly savedIn?: string } = {}): string {
   const { savedIn } = from, name = shownProviderName(backend, knownBackends(from.env));
@@ -810,3 +810,12 @@ import { currentRegistryFileProblem } from "../connect/model-registry-problem.js
 import type { ChatModelRoute } from "./backend-resolution.js";
 import type { ManagedLoginMethod } from "./managed-settings.js";
 import { typedOverSignInLine } from "./saved-payer.js";
+
+/**
+ * The backend of a start that failed, by its id. An unknown name that is not shown stays as typed: in lower case it would
+ * no longer look like the key it may be.
+ */
+function failedStartBackend(detail: string, asked: string | undefined): string {
+  const hidden = asked !== undefined && UNKNOWN_BACKEND_DETAIL.test(detail) && shownProviderName(asked, []) === undefined;
+  return hidden ? asked : chatProviderBackendId(asked);
+}

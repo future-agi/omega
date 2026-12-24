@@ -42,7 +42,7 @@ For running `omega` in scripts and CI or talking to an agent with `chat` and `we
 | Command | What it does |
 | --- | --- |
 | `omega setup` | A guided first run: finds a credential you already have (a stored one, or a vendor's API-key variable), and otherwise asks for an API key and stores it |
-| `omega login <vendor> --api-key` | Stores an API key for one vendor. Pass the key with `--key <value>`, or run it in a terminal to be prompted (without a TTY and without `--key` it exits with "No API key provided"). The vendors include `anthropic`, `openai`, `google`, `groq`, `openrouter`, `xai`, `deepseek` and `mistral` |
+| `omega login <vendor> --api-key` | Stores an API key for one vendor. Run it in a terminal to be asked for the key with hidden input, or pipe the key in with `--key-stdin` (without either it exits with "No API key provided"). The vendors include `anthropic`, `openai`, `google`, `groq`, `openrouter`, `xai`, `deepseek` and `mistral` |
 | `omega login claude` | Opens the Anthropic Console's API-keys page in your browser, then stores the key you create there (metered). Without a terminal it stores nothing and names the page |
 | `omega login --reuse` | Checks that Claude Code (`claude`) is installed and signed in (`claude auth status --json`, launching `claude auth login --claudeai` when interactive) for `omega chat --backend claude-code` and `omega code-worker chat --provider claude-code`. Reads no Claude credential and stores nothing |
 | `omega auth status` | Shows which backends have a credential. It does not print secrets |

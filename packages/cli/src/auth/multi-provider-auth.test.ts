@@ -320,7 +320,7 @@ describe("Wave-11 Direct Future AGI Subscription + Multi-Provider OAuth 2.0 Keyr
 
   it("names the command that asks for the key when `login --provider` has none, or does not know the vendor", async () => {
     const { multiProviderLoginCommand } = await import("./cli-commands.js");
-    for (const [args, code, command] of [[["--provider", "openai"], 1, "omega login openai"], [["--provider", "groq"], 2, "omega login groq"]] as const) {
+    for (const [args, code, command] of [[["--provider", "openai"], 1, "omega login openai --api-key"], [["--provider", "groq"], 2, "omega login groq"]] as const) {
       const lines: string[] = [];
       expect(await multiProviderLoginCommand(args, { stdout: { write: (text) => (lines.push(text), true) }, env: {} })).toBe(code);
       expect(lines.join("").trimEnd().endsWith(command)).toBe(true);

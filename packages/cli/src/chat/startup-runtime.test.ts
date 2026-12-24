@@ -830,8 +830,7 @@ describe("a startup failure card is short, names the problem once, and gives one
       detail: "unknown custom provider: bogus",
     });
     const text = lines(failure).join("\n");
-    // "bogus" is near no backend, so the card does not show it; a near typo still is.
-    expect(failure.summary).toBe("no backend: the backend name given (not shown)");
+    expect(failure.summary).toBe('no backend named "bogus"');
     expect(buildChatStartupActionableFailure({ backend: "opneai", model: "m", detail: "unknown custom provider: opneai" }).summary).toBe('no backend named "opneai"');
     expect(text).toContain("vertex");
     expect(text).toContain("openai");

@@ -501,6 +501,11 @@ export function decideGoalStop(input: {
   return undefined;
 }
 
+/** True for the prompt of one loop iteration (`goalIterationPrompt`), which Omega writes and the user does not. */
+export function isGoalIterationPrompt(text: string): boolean {
+  return /^(?:Standing objective|Continue the standing objective): [\s\S]*\n\nThis is autonomous iteration \d+ of at most \d+\. Take the single most useful next step /u.test(text);
+}
+
 // The prompt for one iteration — a real user turn toward the objective. Restates the objective
 // (context may have compacted), names the iteration + cap, asks for ONE concrete step, and tells the
 // model exactly how to end the loop early.

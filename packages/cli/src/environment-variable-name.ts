@@ -1652,3 +1652,21 @@ export function maskWholeLine(line: string): string {
   }
 }
 import { ownKeyFileValues } from "./connect/stored-secret-values.js";
+
+/**
+ * A variable's name: one that is set, or one written as names are and unlike a key. `MY_KEY_20260101` and `hf_token` are
+ * names; a part in which digits and letters change places three times is not (`PK_LIVE_51H8X2K9Q7R3`).
+ */
+export function isVariableNameNotKey(name: string): boolean {
+  if (!isEnvironmentVariableName(name)) return false;
+  if (ownField(process.env, name) !== undefined) return true;
+  if (/(?:\d+[A-Za-z]+){2}\d/u.test(name)) return false;
+  return (
+    /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/u.test(name) ||
+    /(?:key|token|secret)$/iu.test(name) ||
+    !mayBeKeyValue(name)
+  );
+}
+
+import { mayBeKeyValue } from "./chat/credential-value.js";
+import { ownField } from "./own-fields.js";

@@ -3360,7 +3360,7 @@ async function runChatCommand(
         const cause = refusedModelAdvice(message, askedModel(activeProvider, { model, provider: askedBackend }, io.env ?? process.env))?.what ?? turnFailureHeadline(decorateTurnError(message));
         if (noAnswer !== undefined) (io.stderr ?? process.stderr).write(`omega chat: turn ${turn} failed: ${message}. ${noAnswer.fix}${eventsOutput === undefined ? ` The JSON record's "noAnswer" field has this too.` : ""}\n`);
         else process.stderr.write(`omega chat: turn ${turn} failed${cause.length > 0 ? `: ${cause}` : "."} The JSON record's "error" field has the details.\n`);
-      }
+      } const ownKeyLine = ownProviderKeyRefusalLine(message, chatVendor === undefined && routeVendor === activeProviderId ? startup.runtime.liveTerminalUx.backend : routeVendor, io.env ?? process.env); if (ownKeyLine !== undefined) (io.stderr ?? process.stderr).write(ownKeyLine);
       if (!incognito) await checkpointFailedTurn({
         history,
         sessionStore,
@@ -4278,3 +4278,4 @@ import { ciEnvironment } from "./chat/ci-environment.js";
 import { omegaHomeNotice } from "./state-folder-notice.js";
 import { plainNamesNotice, withPlainNames } from "./chat-command/plain-names.js";
 import { reportEmptyInput } from "./chat/empty-input.js";
+import { ownProviderKeyRefusalLine } from "./chat/own-provider-key-refusal.js";

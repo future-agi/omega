@@ -66,7 +66,7 @@ describe("a one-shot with an unknown --backend, when a provider was added", () =
     });
   });
 
-  it("a name that is far from every known one is not repeated, and the added provider leads the list", async () => {
+  it("a name that is far from every known one is shown too, and the added provider leads the list", async () => {
     const { card, record, session } = await refused([
       "--backend",
       "somewhere-else",
@@ -74,12 +74,18 @@ describe("a one-shot with an unknown --backend, when a provider was added", () =
       "m1",
     ]);
     expect(card).toMatch(/backends  myproxy, echo, /);
-    expect(record).toMatchObject({ backend: "the backend name given (not shown)", model: "m1" });
-    expect(`${card}${session}${JSON.stringify(record)}`).not.toContain("somewhere-else");
+    expect(record).toMatchObject({ backend: "somewhere-else", model: "m1" });
+    expect(card).toContain('no backend named "somewhere-else"');
+    expect(session).toContain('no backend "somewhere-else" (--backend)');
   });
 
   it("a model named like the backend is shown the way the backend is, not as no model", async () => {
-    const { record } = await refused(["--backend", "somewhere-else", "--model", "somewhere-else"]);
+    const { record } = await refused([
+      "--backend",
+      "sk-somewhere-else",
+      "--model",
+      "sk-somewhere-else",
+    ]);
     expect(record).toMatchObject({
       backend: "the backend name given (not shown)",
       model: "the backend name given (not shown)",

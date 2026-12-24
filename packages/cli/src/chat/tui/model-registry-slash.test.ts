@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveTuiSlash } from "./slash.js";
 import {
   createModelRegistrySlash,
@@ -111,7 +111,9 @@ describe("inline prompts", () => {
     slash.start(["providers", "add"], "/provider add");
     expect(lines.at(-1)).toContain("Base URL?");
     slash.answer(baseUrl);
-    expect(lines.join("\n")).toContain("must not contain spaces, invisible characters or a backslash");
+    expect(lines.join("\n")).toContain(
+      "must not contain spaces, invisible characters or a backslash",
+    );
     expect(lines.at(-1)).toContain("Base URL?");
     slash.answer("https://llm.example.net/v1");
     expect(lines.at(-1)).toContain("Provider id?");
@@ -156,6 +158,104 @@ describe("inline prompts", () => {
         `<stdin:${key}>`,
       ],
     ]);
+  });
+
+  describe("the question for the variable's name, with a masked field", () => {
+    const CANARIES = [
+      "sk-BREAKER-CANARY-7735",
+      "hf_shortCANARY77",
+      "k3yCanary7xQ9",
+      "gsk_canaryA1b2C3",
+      ["sk", "bZtwpoKDQLWbIcQXZPKchGyx"].join("_"),
+      "bZtwpoKDQLWbIcQXZPKchGyx",
+      ["PK", "LIVE", "51H8X2K9Q7R3"].join("_"),
+      "not a name",
+    ];
+    function atName() {
+      const h = harness();
+      const masked: string[] = [];
+      const slash = createModelRegistrySlash(() => ({
+        echo: (text) => h.lines.push(`> ${text}`),
+        say: (text) => h.lines.push(text),
+        requestSecret: (prompt) => h.secretPrompts.push(prompt),
+        requestMasked: (prompt) => masked.push(prompt),
+        run: async (argv, stdin) => {
+          h.runs.push([...argv, ...(stdin === undefined ? [] : [`<stdin:${stdin}>`])]);
+          return "receipt";
+        },
+      }));
+      slash.start(["providers", "add"]);
+      slash.answer("https://llm.example.net/v1");
+      slash.answer("demo");
+      return { ...h, slash, masked };
+    }
+    const added = ["providers", "add", "--openai-compatible", "https://llm.example.net/v1"];
+
+    it.each(CANARIES)("does not show or keep %s, says so and asks again", async (canary) => {
+      const { slash, lines, runs, masked } = atName();
+      expect(masked).toHaveLength(1);
+      expect(slash.answer("typed-in-composer")).toBe(true); // the masked field has the question
+      slash.submitSecret(canary);
+      expect(masked).toHaveLength(2);
+      expect(lines.at(-2)).toContain("so it was not shown or saved");
+      expect(lines.at(-2)).toContain("type `key` here");
+      slash.submitSecret("");
+      slash.answer("n");
+      await flush();
+      expect(runs).toEqual([[...added, "--id", "demo", "--keyless"]]);
+      expect(JSON.stringify([lines, runs])).not.toContain(canary);
+    });
+
+    it.each([
+      "MY_PROXY_KEY",
+      "TEAM_KEY_20260101",
+      "proxy_key",
+      "hf_token",
+      "HF_INFERENCE",
+      "openAiApiKey",
+      "S3_V2_KEY",
+    ])("takes %s as a name and shows it", async (name) => {
+      const { slash, lines, runs } = atName();
+      slash.submitSecret(name);
+      expect(lines).toContain(`> ${name}`);
+      slash.answer("n");
+      await flush();
+      expect(runs).toEqual([[...added, "--id", "demo", "--auth-env", name]]);
+    });
+
+    it.each(["companyLlmGatewayAuth", "K8S2X4_KEY", "PROXY20260101", "hf_inference"])(
+      "says how to use %s, a name that looks like a key, and takes it once it is set",
+      async (name) => {
+        const { slash, lines, runs } = atName();
+        vi.stubEnv(name, undefined);
+        slash.submitSecret(name);
+        expect(lines.at(-2)).toContain("so it was not shown or saved");
+        expect(lines.at(-2)).toContain("set that variable before you start Omega");
+        expect(lines.at(-2)).toContain("--auth-env <NAME>");
+        expect(lines.join("\n")).not.toContain(name);
+        vi.stubEnv(name, "a-key");
+        slash.submitSecret(name);
+        slash.answer("n");
+        await flush();
+        vi.unstubAllEnvs();
+        expect(runs).toEqual([[...added, "--id", "demo", "--auth-env", name]]);
+      },
+    );
+
+    it("takes the word key, then the key itself, and Esc cancels", async () => {
+      const { slash, runs, secretPrompts, lines } = atName();
+      slash.submitSecret("key");
+      expect(secretPrompts).toHaveLength(1);
+      slash.submitSecret("sk-canary");
+      slash.answer("n");
+      await flush();
+      expect(runs).toEqual([[...added, "--id", "demo", "--key-stdin", "<stdin:sk-canary>"]]);
+      const again = atName();
+      expect(again.slash.cancelSecret()).toBe(true);
+      expect(again.lines.at(-1)).toBe("Cancelled — nothing was changed.");
+      expect(again.slash.pending()).toBe(false);
+      expect(lines.join("\n")).not.toContain("sk-canary");
+    });
   });
 
   it("/provider add opens a masked key entry for built-in providers", async () => {
@@ -216,7 +316,9 @@ describe("inline prompts", () => {
     expect(slash.submitSecret("new-secret-key")).toBe(true);
     await flush();
     expect(slash.pending()).toBe(false);
-    expect(runs).toEqual([["providers", "rotate", "acct_openai_demo", "--key-stdin", "<stdin:new-secret-key>"]]);
+    expect(runs).toEqual([
+      ["providers", "rotate", "acct_openai_demo", "--key-stdin", "<stdin:new-secret-key>"],
+    ]);
     expect(privateInputs).toEqual(["new-secret-key"]);
     expect(lines.join("\n")).not.toContain("new-secret-key");
   });
@@ -229,7 +331,9 @@ describe("inline prompts", () => {
     expect(secretPrompts).toHaveLength(1);
     slash.submitSecret("next-secret-key");
     await flush();
-    expect(runs).toEqual([["providers", "rotate", "acct_openai_demo", "--key-stdin", "<stdin:next-secret-key>"]]);
+    expect(runs).toEqual([
+      ["providers", "rotate", "acct_openai_demo", "--key-stdin", "<stdin:next-secret-key>"],
+    ]);
   });
 
   it.each([[["acct_openai_demo", "--allow-unverified"]], [["--allow-unverified"]]])("keeps --allow-unverified in /provider rotate %j", async (words) => {

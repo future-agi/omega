@@ -161,7 +161,7 @@ export function providerSignInMethods(vendor: ConnectVendor): readonly ProviderS
   methods.push({
     kind: "gateway",
     label: "Future AGI AI Gateway",
-    command: "omega login --api-key <key> --gateway-url <url>"
+    command: "omega login gateway --key-stdin --gateway-url <url>"
   });
   return methods;
 }

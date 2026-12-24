@@ -77,7 +77,7 @@ export function SubscribeCardOverlay({
               <Text color={tokens.success} bold>{`${formatUsdBalance(data.balanceUsd)} USD`}</Text>
             </>
           ) : (
-            <Text color={tokens.warn}>{"Guest — run /login, `omega login --device`, or `omega login --api-key <key>`"}</Text>
+            <Text color={tokens.warn}>{"Guest — run /login, `omega login --device`, or `omega login gateway --key-stdin`"}</Text>
           )}
         </Text>
         <Text wrap="truncate-end">

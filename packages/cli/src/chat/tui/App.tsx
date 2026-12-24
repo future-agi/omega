@@ -1024,7 +1024,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // NEXT submitted line answers it (any non-answer input dismisses it and routes normally).
   const pendingMcpBridgeRef = useRef<{ readonly name: string; readonly toolNames: readonly string[]; readonly askedAt: number } | undefined>(undefined);
   const pendingMcpReauthRef = useRef<string | undefined>(undefined);
-  const sessionVendorRef = useRef<string | undefined>(undefined); const [providerKeyPrompt, setProviderKeyPrompt] = useState<{ readonly provider: string; readonly prompt: string } | undefined>(undefined); const modelRegistrySlash = useRef(createModelRegistrySlash(() => ({ echo: (text) => dispatch({ type: "localEcho", text }), say: (text) => dispatch({ type: "system", text: safeTuiText(text) }), requestSecret: (prompt, provider) => setProviderKeyPrompt({ provider: provider ?? sessionVendorRef.current ?? "provider", prompt }), run: (argv, stdin) => runModelRegistryArgv(argv, { env: env ?? process.env, ...(workspaceRoot !== undefined ? { cwd: workspaceRoot } : {}), ...(sessionVendorRef.current !== undefined ? { sessionProvider: sessionVendorRef.current } : {}), ...(stdin !== undefined ? { stdin } : {}) }) }))).current; // `/model add`, `/models import`, `/provider add`: inline prompts; the next line answers
+  const sessionVendorRef = useRef<string | undefined>(undefined); const [providerKeyPrompt, setProviderKeyPrompt] = useState<{ readonly provider: string; readonly prompt: string; readonly asksName?: true; readonly asked: number } | undefined>(undefined); const providerKeyAsked = useRef(0); const modelRegistrySlash = useRef(createModelRegistrySlash(() => ({ echo: (text) => dispatch({ type: "localEcho", text }), say: (text) => dispatch({ type: "system", text: safeTuiText(text) }), requestSecret: (prompt, provider) => setProviderKeyPrompt({ provider: provider ?? sessionVendorRef.current ?? "provider", prompt, asked: providerKeyAsked.current += 1 }), requestMasked: (prompt, provider) => setProviderKeyPrompt({ provider: provider ?? "this provider", prompt, asksName: true, asked: providerKeyAsked.current += 1 }), run: (argv, stdin) => runModelRegistryArgv(argv, { env: env ?? process.env, ...(workspaceRoot !== undefined ? { cwd: workspaceRoot } : {}), ...(sessionVendorRef.current !== undefined ? { sessionProvider: sessionVendorRef.current } : {}), ...(stdin !== undefined ? { stdin } : {}) }) }))).current; // `/model add`, `/models import`, `/provider add`: inline prompts; the next line answers
   const [commandNames, setCommandNames] = useState<readonly string[]>([]);
   const [commandEntries, setCommandEntries] = useState<readonly TuiSlashCommandInfo[]>([]);
   // OT-FIX-TUI-1-d: the maintainer commands and their aliases, in both settings (the lists offer them only with OMEGA_MAINTAINER=1); Enter runs them as typed.
@@ -6818,7 +6818,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             } else if (method === "gateway") {
               dispatch({
                 type: "system",
-                text: "Future AGI AI Gateway: run `omega login --device` or `omega login --api-key <key> --gateway-url <url>` in a terminal (or set AGENTCC_API_KEY) to route 39 frontier models with one key."
+                text: "Future AGI AI Gateway: run `omega login --device` or `omega login gateway --key-stdin --gateway-url <url>` in a terminal (or set AGENTCC_API_KEY) to route 39 frontier models with one key."
               });
             } else if (method === "oauth-azure") {
               if (controller.loginAzureCli === undefined) {
@@ -6948,6 +6948,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         />
       ) : providerKeyPrompt !== undefined ? (
         <ProviderKeyOverlay
+          key={providerKeyPrompt.asked}
+          asksName={providerKeyPrompt.asksName === true}
           theme={theme}
           columns={cols}
           provider={providerKeyPrompt.provider}

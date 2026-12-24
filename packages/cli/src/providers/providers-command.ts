@@ -885,7 +885,7 @@ async function keyArgument(args: readonly string[], isStored: () => Promise<bool
 /** The refusal without a key, with a command that works in the shells of this system (PowerShell and cmd have no `printf`). */
 function noKeySupplied(providerId: string): string {
   return process.platform === "win32"
-    ? `No key supplied. In a terminal run: omega login ${providerId}. In a script: omega provider add ${providerId} --key "your key"`
+    ? `No key supplied. In a terminal run: omega login ${providerId}. In a script, pipe it in to: omega provider add ${providerId} --key-stdin`
     : `No key supplied. In a terminal run: omega login ${providerId}. In a script, pipe it in: printf %s "$KEY" | omega provider add ${providerId} --key-stdin`;
 }
 

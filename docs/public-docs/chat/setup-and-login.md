@@ -35,7 +35,7 @@ Store an Anthropic key, list stored vendors, run an offline turn, and check the 
 
 <!-- verified-by: examples/docs/chat/ch1/login.test.ts -->
 ```bash
-omega login anthropic --api-key --key "$ANTHROPIC_API_KEY"
+printf %s "$ANTHROPIC_API_KEY" | omega login anthropic --api-key --key-stdin
 omega auth status
 echo "hello" | omega chat --backend echo --json
 echo "/model" | omega chat --no-tui
@@ -43,7 +43,7 @@ echo "/model" | omega chat --no-tui
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/chat/ch1/login.ts timeout=90 -->
 ```text
-$ omega login anthropic --api-key --key "$ANTHROPIC_API_KEY"
+$ printf %s "$ANTHROPIC_API_KEY" | omega login anthropic --api-key --key-stdin
 Stored anthropic API key (secret(anthropic-apiKey:…<last 4>)) in ~/.omega/connect.json.
 Note: could not verify anthropic API key (offline: OMEGA_OFFLINE=1); key saved unverified. Run `omega doctor --online` once online.
 
@@ -185,7 +185,7 @@ A key can come from four places, and the chat checks them in a fixed order (next
 
 `omega setup --provider <vendor>`, or `omega connect --provider <vendor>`, sets up that one vendor. A vendor whose key is already stored or set is reported ready. Otherwise, in a terminal, setup asks for its key straight away; `ollama` and `lmstudio` need none. In a terminal, `omega setup openai` does the same.
 
-With no terminal, a ready vendor exits 0, and so do `ollama` and `lmstudio`, with nothing stored. Any other vendor exits 2, naming `omega login <vendor> --api-key --key <key>`, which stores it, and so does every vendor that needs a key with `--add` or `--force`. With either flag, `ollama` and `lmstudio` exit 2 and say how to start their server. Checked first, `--json` or a headless flag such as `--answers` exits 2 and names the answers' `backend` instead. A `--provider` with no name after it exits 2 too.
+With no terminal, a ready vendor exits 0, and so do `ollama` and `lmstudio`, with nothing stored. Any other vendor exits 2, naming `omega login <vendor> --api-key --key-stdin`, which stores it, and so does every vendor that needs a key with `--add` or `--force`. With either flag, `ollama` and `lmstudio` exit 2 and say how to start their server. Checked first, `--json` or a headless flag such as `--answers` exits 2 and names the answers' `backend` instead. A `--provider` with no name after it exits 2 too.
 
 `OMEGA_MODEL_BASE_URL` and its two companions point `--backend gateway` at any server that speaks OpenAI Chat Completions. `OMEGA_PROVIDERS_FILE` names a file of such servers when you want several, each with its own id. An entry whose `kind` is neither `openai-compatible` nor `anthropic` is skipped as the file loads, with no warning, so its id is then an unknown backend. The Google Cloud variables are read only by `--backend vertex` and by the implicit Vertex AI default described below.
 
@@ -328,7 +328,7 @@ The backend order is `resolveChatBackend`, `packages/cli/src/chat/backend-resolu
 
 | Command | What it stores |
 | --- | --- |
-| `omega login <vendor> --api-key` | An API key in `~/.omega/connect.json` for any vendor in the table above, typed at a masked prompt. Add `--key <value>` in a script |
+| `omega login <vendor> --api-key` | An API key in `~/.omega/connect.json` for any vendor in the table above, typed at a masked prompt. In a script, pipe it in with `--key-stdin` |
 | `omega login` | Nothing at first. Opens an interactive picker: Claude subscription via local Claude Code, Anthropic Console API key, OpenAI API key, OAuth / subscription sign-in (every vendor in [Subscriptions and OAuth](#subscriptions-and-oauth), including Anthropic Claude Pro/Max native OAuth, by its number: the name `anthropic` there starts local Claude Code), or any vendor API key |
 | `omega login claude` | An Anthropic API key in `~/.omega/connect.json`: it opens the Anthropic Console's API-keys page in your browser, then asks for the key you create there at a masked prompt. Usage is metered |
 | `omega login --reuse` / `omega login claude-code` | No Claude token stored: checks `claude auth status --json` on your unmodified local Claude Code CLI (`claude`), launches `claude auth login --claudeai` interactively if needed, and sets `claude-code` (`omega chat --backend claude-code` and `omega code-worker chat --provider claude-code`) |
@@ -336,7 +336,7 @@ The backend order is `resolveChatBackend`, `packages/cli/src/chat/backend-resolu
 | `omega login --pair` | A pairing request and its receipts in `~/.omega/pairing/pairings.json`, and no model credential: for a box with no browser, approved from another Omega install that shares its Omega home (`$OMEGA_HOME`, such as a mounted home directory). Approval from a browser on another machine needs a pairing endpoint the public CLI does not ship; the box prints an approval link only when `OMEGA_PAIR_URL_BASE` names one |
 | `omega login <vendor> --oauth` | OAuth token (or user-owned API key for OpenRouter and Poe) in `~/.omega/connect.json` for a supported OAuth vendor (`anthropic`, `openai`, `openai-chatgpt`, `google`, `vertex`, `github-copilot`, `openrouter`, `xai`, `gitlab`, `qwen`, `moonshot`, `huggingface`, `opencode`, `snowflake-cortex`, `digitalocean`, `poe`) or a config-declared one; `vertex` imports gcloud ADC with `--adc`, stored mode `0600`. Config-declared providers use `oauth` endpoints from `~/.omega/providers.json`, or RFC 8414 discovery when only `issuer` is supplied. Google supports **Gemini / AI Ultra subscription (Sign in with Google)** through Google's official installed-app OAuth registration, with PKCE loopback or headless code paste; set `OMEGA_OAUTH_GOOGLE_CLIENT_ID` and `OMEGA_OAUTH_GOOGLE_CLIENT_SECRET` to the registration Gemini CLI ships (without a client ID, sign-in exits `2`), and existing `~/.gemini/oauth_creds.json` credentials can be imported read-only with `--reuse`. For GitHub Copilot, an existing editor login from `~/.config/github-copilot/apps.json` is imported read-only before device OAuth. Shows only that vendor's terms notice; unsupported vendors exit `2`. |
 | `omega auth login --azure --reuse --resource <name>` | Imports an Entra bearer token from the official Azure CLI (`az account get-access-token`) read-only into `~/.omega/connect.json`; set `AZURE_OPENAI_ENDPOINT` or `AZURE_OPENAI_RESOURCE` and choose the deployment with `--model`. |
-| `omega login --api-key <key> [--gateway-url <url>]` / `omega login --device` | Future AGI AI Gateway session in `~/.omega/auth.json` (mode `0600`), giving one-key access to 39 frontier models |
+| `omega login gateway --key-stdin [--gateway-url <url>]` / `omega login --device` | Future AGI AI Gateway session in `~/.omega/auth.json` (mode `0600`), giving one-key access to 39 frontier models |
 | `omega login --provider <id> [--api-key <k> \| --oauth \| --device]` | Multi-provider keyring profile in `~/.omega/auth.json` (mode `0600`), with an API key or token also copied to `~/.omega/connect.json`; managed with `omega auth list \| providers \| switch \| remove \| refresh` |
 | `omega auth status` | Nothing: it lists each Connect vendor's state in `~/.omega/connect.json` (and active Gateway config) without printing a secret |
 
@@ -349,7 +349,7 @@ In line mode, `/login` prints the commands to run in a shell (and `/login --json
 | `1. Use an API key`, highlighted | A masked entry for a key from any supported provider |
 | `2. Sign in with a subscription / OAuth` | Opens the per-provider picker leading with **Anthropic Claude Pro/Max (native subscription OAuth)** plus **Claude Pro/Max (via local Claude Code)**, the direct OAuth vendors (`anthropic`, `openai`, `openai-chatgpt`, `google`, `vertex`, `github-copilot`, `openrouter`, `xai`, `gitlab`, `qwen`, `moonshot`, `huggingface`, `opencode`, `snowflake-cortex`, `digitalocean`, `poe`), and **Azure OpenAI / AI Services (Azure CLI)**, displays each provider's available sign-in methods, and shows **only that vendor's own terms card** before starting OAuth |
 | `3. Sign in to the Anthropic Console` | Opens the Console's API-keys page in your browser, then the same masked entry for the key you create there |
-| `4. Future AGI AI Gateway` | Shows the one-key Future AGI AI Gateway login command (`omega login --api-key <key> --gateway-url <url>`) |
+| `4. Future AGI AI Gateway` | Shows the one-key Future AGI AI Gateway login command (`omega login gateway --key-stdin --gateway-url <url>`) |
 | `5. Reuse existing login` | Offers a read-only import of an existing Codex or Claude Code login into Omega's own store; it reports a clear error when neither credential is available |
 
 ## Subscriptions and OAuth
@@ -558,7 +558,7 @@ A missing credential does not end the process: the chat opens in setup mode, say
 <!-- verified-by: examples/docs/chat/ch1/setup-failures.test.ts -->
 ```bash
 echo "hello" | omega chat --backend openai --no-tui
-omega login nosuch --api-key --key placeholder
+omega login nosuch --api-key
 ```
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/chat/ch1/setup-failures.ts timeout=90 -->
@@ -574,19 +574,19 @@ $ echo "hello" | omega chat --backend openai --no-tui    # after the banner
   (/help shows what still works · /exit quits)
 (exit 1)
 
-$ omega login nosuch --api-key --key placeholder
-Unsupported vendor: the vendor name given (not shown). Nothing was written; your stored credentials are unchanged.
+$ omega login nosuch --api-key
+Unsupported vendor 'nosuch'. Nothing was written; your stored credentials are unchanged.
 Supported vendors: anthropic (claude) · openai (codex, gpt) · openai-chatgpt (chatgpt-subscription) · google (gemini) · groq · openrouter · poe · xai (grok) · deepseek · mistral · qwen (dashscope, alibaba, tongyi) · moonshot (kimi) · zai (glm, zhipu) · nvidia (nim, nemotron) · together (togetherai) · fireworks (fireworksai) · cerebras · perplexity (pplx, sonar) · ollama · lmstudio (lm-studio, lms) · huggingface (hf) · baseten · nebius · upstage (solar) · ai21 (jamba) · siliconflow · sarvam · deepinfra (deep-infra) · sambanova (sambanova-cloud) · aimlapi (aiml) · clova (naver, clovastudio, hyperclova) · featherless · telnyx · apertis · doubleword · github-copilot (copilot, github) · snowflake-cortex · opencode · azure (azure-openai, azure-ai) · gitlab · digitalocean (do-genai, do-ai) · vertex (vertex-ai, gcp-vertex)
 Example: omega login anthropic --api-key  (prompts for the key without putting it on the command line; for a custom endpoint, run omega providers add --openai-compatible <url> --key-stdin)
 (exit 2)
 
 $ omega login groq --api-key < /dev/null    # no terminal to type the key into
-No API key provided. Pass --key-stdin or --key <value>, or run interactively.
+No API key provided. Pipe it in with --key-stdin, or run this in a terminal, which asks for it with hidden input.
 (exit 1)
 ```
 
 - **A prompt given as an argument**, as in `omega chat --model openai:gpt-6-luna "hello"`, gets no setup mode: it is one turn, which prints what failed and the fix, says the message was not sent, and exits 1 (2 for an unknown backend).
-- **A wrong key** is not checked at launch: the first message gets the vendor's own error, such as a 401, and `/retry` resends it once the key is fixed.
+- **A wrong key** is not checked at launch: the first message gets the vendor's own error, such as a 401, and `/retry` resends it once the key is fixed. For a provider you added, the message names its address and the way on: the variable to correct, or `/provider rotate <account>` for a stored key.
 - **A prompt given as an argument that fails after the launch**, from a wrong key, a model the server does not have or a server that is down, prints the vendor's error and the fix once and exits 1, keeping the message in the session and naming the command that reopens it with the same `--backend` and `--model`.
 - **A model id the catalog does not know** is refused at launch ([message and fix](slash-commands.md#a-model-id-the-catalog-does-not-know)).
 - **A local server that is not running** resolves at launch, since the chat contacts a model only when you send a message, and that message fails with a connection error.
@@ -594,7 +594,7 @@ No API key provided. Pass --key-stdin or --key <value>, or run interactively.
 
 <details><summary>Source</summary>
 
-Setup mode and the held message: the `setupRequired` record and the startup block, built when resolution fails in `packages/cli/src/chat/backend-resolution.ts:194-521`. The unknown-model refusal: `packages/cli/src/chat/backend-resolution.ts:305-349`. Keyless local servers resolve without contacting the server: `packages/cli/src/connect/backend.ts:1228-1239`. The unknown-vendor refusal, exit 2 and the closest vendors: `packages/cli/src/auth-command.ts:622-626`, `packages/cli/src/connect/vendor-argument.ts:128-153`, which shows the name only when it is a word within a typo of a vendor: `packages/cli/src/provider-name-refusal.ts:73-104`. An interactive or piped chat with an unknown backend exits 2 before it starts: `packages/cli/src/chat-command/unknown-backend-refusal.ts:27-60`. A prompt given as an argument skips setup mode: `packages/cli/src/chat-command/startup.ts:134-144`, and exits 2 for a backend the chat does not know: `packages/cli/src/chat/startup-runtime.ts:741-748`. Its turn failure, the fix and the resume command: `packages/cli/src/chat/one-shot-turn-failure.ts:87-155`.
+Setup mode and the held message: the `setupRequired` record and the startup block, built when resolution fails in `packages/cli/src/chat/backend-resolution.ts:194-521`. The unknown-model refusal: `packages/cli/src/chat/backend-resolution.ts:305-349`. Keyless local servers resolve without contacting the server: `packages/cli/src/connect/backend.ts:1228-1239`. The unknown-vendor refusal, exit 2 and the closest vendors: `packages/cli/src/auth-command.ts:601-605`, `packages/cli/src/connect/vendor-argument.ts:128-152`, which shows the name unless it may be a key: `packages/cli/src/provider-name-refusal.ts:73-104`. An interactive or piped chat with an unknown backend exits 2 before it starts: `packages/cli/src/chat-command/unknown-backend-refusal.ts:27-60`. A prompt given as an argument skips setup mode: `packages/cli/src/chat-command/startup.ts:134-144`, and exits 2 for a backend the chat does not know: `packages/cli/src/chat/startup-runtime.ts:741-748`. Its turn failure, the fix and the resume command: `packages/cli/src/chat/one-shot-turn-failure.ts:77-155`.
 
 </details>
 
@@ -618,7 +618,7 @@ Setup mode and the held message: the `setupRequired` record and the startup bloc
 >
 >   Tests use a `claude` stand-in emitting Claude Code JSON, including refusals; CI runs no real Claude Code, so its mode descriptions and `permission_denials` are unverified against it.
 >
-> - The two credential files ([Log in](#log-in)) exist by design; `auth.json` holds the Future AGI AI Gateway sessions of `--device` and `--api-key <key> --gateway-url`. `omega auth remove <provider>` leaves the copy that `--provider` put in `connect.json`; `omega auth logout <vendor>` removes both.
+> - The two credential files ([Log in](#log-in)) exist by design; `auth.json` holds the Future AGI AI Gateway sessions of `--device` and `omega login gateway`. `omega auth remove <provider>` leaves the copy that `--provider` put in `connect.json`; `omega auth logout <vendor>` removes both.
 >
 > - The `google` backend reads `GEMINI_API_KEY`. Without it, and with no Google key or sign-in saved, it reads `GOOGLE_API_KEY`. That name may belong to another Google service, so with no provider chosen any other provider's key comes first.
 >

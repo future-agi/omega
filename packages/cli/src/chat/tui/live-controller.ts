@@ -14287,7 +14287,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             }
             const failureCardText = controllerHeldAdmissionRefusal()?.message
               ?? hostOriginatedTurnFailureCard(err)
-              ?? formatTuiTurnFailure(err, { elapsedMs: Date.now() - turnStartedAtMs, retries: stallRetries }, disposition.salvagedReply.length > 0, lastAsked ?? askedModel(liveInnerProvider, { model, provider: activeProvider }, options.io.env ?? process.env));
+              ?? withOwnProviderKeyFix(formatTuiTurnFailure(err, { elapsedMs: Date.now() - turnStartedAtMs, retries: stallRetries }, disposition.salvagedReply.length > 0, lastAsked ?? askedModel(liveInnerProvider, { model, provider: activeProvider }, options.io.env ?? process.env)), activeProvider, options.io.env ?? process.env);
             h.onMessage({ id: `sys-${history.length}`, role: "system", text: failureCardText, liveStream: disposition.liveStream });
             // Reserve this turn's position before the async redaction finishes. The same object is
             // later upgraded to the bounded failure card, so a successor cannot checkpoint a
@@ -17201,3 +17201,4 @@ import { typedOverSignInLine, type TypedOverSignIn } from "../saved-payer.js";
 import { providerKeyFiles } from "../../connect/key-file.js";
 import { VENDOR_PROFILES } from "../../connect/vendor-metadata.js";
 import { showAttachedPictures, showToolPicture } from "./terminal-pictures.js";
+import { withOwnProviderKeyFix } from "../own-provider-key-refusal.js"; // imported last so the line numbers above are unchanged

@@ -326,7 +326,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
     writeOut(io, `  • Subscription / OAuth: ${CONNECT_OAUTH_VENDORS.join(", ")} (choose one below and press Enter, or run \`omega login <vendor> --oauth\`).\n`);
     writeOut(io, "  • Anthropic Console API key (`omega login claude`).\n");
     writeOut(io, "  • Codex / OpenCode local login reuse: `omega login openai --reuse` or `omega login opencode --reuse`.\n");
-    writeOut(io, "  • Future AGI AI Gateway: `omega login --api-key <key> --gateway-url <url>`.\n");
+    writeOut(io, "  • Future AGI AI Gateway: `omega login gateway --key-stdin --gateway-url <url>`.\n");
     writeOut(io, `  • API-key vendors: ${SETUP_VENDOR_SUMMARY}.\n`);
     writeOut(io, `  • Local model servers, no key needed: ${SETUP_LOCAL_SERVER_SUMMARY} (omega chat --backend ollama).\n\n`);
   }
@@ -336,7 +336,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
   if (!interactive) {
     if (namedVendor !== undefined) return exitFor("usage", setupVendorWithoutTerminal(io, namedVendor, args)); // --provider: exit 2 naming omega login, or a local server's start
     writeOut(io, "omega setup is interactive — run it in a terminal.\n");
-    writeOut(io, "Non-interactive: omega login <vendor> --api-key --key <key>, then omega chat --backend <vendor>.\n");
+    writeOut(io, "Non-interactive: pipe the key in to omega login <vendor> --api-key --key-stdin, then omega chat --backend <vendor>.\n");
     writeOut(io, `Vendors: ${API_KEY_VENDORS.join(", ")}. ${localServerLine()}\n`);
     writeOut(io, "Details: omega setup --json\n");
     return 0;
@@ -920,7 +920,7 @@ function setupHelp(): string {
     "--provider <vendor> sets up that vendor: one whose key is stored or set is reported ready, and in",
     `a terminal setup otherwise asks for its key straight away (${localServerVendorsText()} need none). With no`,
     `terminal, ${localServerVendorsText()} exit 0 with nothing stored, a ready vendor exits 0, and any other`,
-    "vendor exits 2 naming omega login <vendor> --api-key --key <key>, as every vendor that needs a key",
+    "vendor exits 2 naming omega login <vendor> --api-key --key-stdin, as every vendor that needs a key",
     `does with --add or --force; with either, ${localServerVendorsText()} exit 2 naming how to start their`,
     "server. Before all of this, --json and the headless flags refuse --provider with exit 2, naming the",
     "answers' backend.",

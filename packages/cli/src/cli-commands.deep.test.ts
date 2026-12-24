@@ -141,8 +141,7 @@ describe("omega commands outside the TUI", { timeout: 30_000 }, () => {
       await write("ok.json", spec());
       const r = await runCli(["run", "--spec", "ok.json", "--backend", "nonsense"]);
       expect(r.code).toBe(2);
-      // "nonsense" is near no backend, so it is not shown.
-      expect(r.stderr).toMatch(/^Provider unavailable: no backend: the --backend name given \(not shown\), so nothing was run\. None of the known names is close\. Known: echo, gateway, vertex, /);
+      expect(r.stderr).toMatch(/^Provider unavailable: no backend "nonsense" \(--backend\), so nothing was run\. None of the known names is close\. Known: echo, gateway, vertex, /);
     });
 
     it("--backend bedrock --model <id> reaches core's bedrock route (the connect store has no bedrock) and names the missing region", async () => {
@@ -202,12 +201,12 @@ describe("omega commands outside the TUI", { timeout: 30_000 }, () => {
   });
 
   describe("omega worker", () => {
-    it("an unsupported provider exits 2 through the bin's entry and lists the kinds; a far name is not shown (rulings 273, 337)", async () => {
+    it("an unsupported provider exits 2 through the bin's entry and lists the kinds (ruling 273)", async () => {
       const { CLI_VENDOR_PROVIDER_KINDS } = await import("./cli-model-providers.js");
       const r = await runCli(["worker", "--provider", "nope", "--max-runs", "1"], "runMain");
       expect(r.code).toBe(2);
       expect(r.stderr).toBe(
-        `Unsupported provider: the --provider name given (not shown), so nothing was run. None of the known names is close. Known: echo, chat-completions, anthropic, vertex, ${CLI_VENDOR_PROVIDER_KINDS.join(", ")}.\n`
+        `Unsupported provider: "nope" (--provider), so nothing was run. None of the known names is close. Known: echo, chat-completions, anthropic, vertex, ${CLI_VENDOR_PROVIDER_KINDS.join(", ")}.\n`
       );
     });
 

@@ -103,7 +103,7 @@ export const COMPLETION_SPEC: CompletionSpec = {
       { name: "logout", summary: "forget the session on this machine" }
     ] },
     { name: "login", summary: "store a model API key", flags: [
-      { name: "--api-key", summary: "store an API key (masked prompt, or --key <value>; stdin is not read)" },
+      { name: "--api-key", summary: "store an API key (masked prompt, or --key-stdin to pipe it in)" },
       { name: "--reuse", summary: "reuse an existing stored key" },
       { name: "--oauth", summary: "sign in via OAuth" }
     ] },

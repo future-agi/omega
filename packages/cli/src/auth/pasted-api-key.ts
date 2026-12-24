@@ -1,4 +1,4 @@
-import { looksLikeSecretValue } from "../chat/credential-value.js";
+import { KNOWN_KEY_START, looksLikeSecretValue } from "../chat/credential-value.js";
 import type { ConnectVendor } from "../connect/store.js";
 import { VENDOR_PROFILES } from "../connect/vendor-metadata.js";
 import { regExpTest } from "../own-fields.js";
@@ -97,10 +97,6 @@ function isKeyShaped(word: string): boolean {
     /^(?:\w+|(?:(?:sk|csk|xai|pplx|nvapi)-|AIza)[\w-]+|eyJ[\w.-]+)$/u.test(word)
   );
 }
-
-/** The first letters that vendors give their keys. After `gsk_`, `hf_` and `fw_` comes one run of letters and digits. */
-const KNOWN_KEY_START =
-  /^(?:(?:sk|csk|xai|pplx|nvapi)-|AIza|eyJ|tgp_v1_|github_pat_|gh[opsu]_|(?:gsk|hf|fw)_[A-Za-z0-9]+$)/u;
 
 /**
  * The typed `word`, unless it could take the place of a working credential by mistake: when `isStored` says that one is

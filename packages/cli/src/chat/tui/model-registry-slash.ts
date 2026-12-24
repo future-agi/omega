@@ -9,10 +9,10 @@
  *
  * Credential values, including the new key for `/provider rotate`, are collected in a dedicated masked overlay, so a
  * key never passes through the composer, its saved draft, input history or the transcript. Environment variable
- * names remain available for custom providers.
+ * names remain available for custom providers; that question is masked too, because a key is easily pasted there.
  */
-import { isEnvironmentVariableName } from "../../environment-variable-name.js";
-import { looksLikeSecretValue } from "../credential-value.js";
+import { isVariableNameNotKey } from "../../environment-variable-name.js";
+import { mayBeKeyValue } from "../credential-value.js";
 import { baseUrlCharacterProblem, baseUrlProblem } from "../../connect/model-registry-overlay.js";
 import { providerIdFromBaseUrl } from "../../models-registry-command.js";
 import { ownField } from "../../own-fields.js";
@@ -26,6 +26,8 @@ export interface ModelRegistrySlashHost {
   readonly run: (argv: readonly string[], stdin?: string) => Promise<string>;
   /** Open a masked credential overlay for the current wizard question. */
   readonly requestSecret?: (prompt: string, provider?: string) => void;
+  /** The same overlay for an answer that is no key, but where a key may be pasted. Without it the composer asks. */
+  readonly requestMasked?: (prompt: string, provider?: string) => void;
 }
 
 interface Question {
@@ -37,6 +39,8 @@ interface Question {
   readonly when?: (answers: Readonly<Record<string, string>>) => boolean;
   /** This answer is collected by the host's masked overlay, not the composer. */
   readonly secret?: boolean;
+  /** Typed in the masked overlay when the host has one ({@link ModelRegistrySlashHost.requestMasked}), then handled as any answer. */
+  readonly masked?: boolean;
   /** An error text for an unusable answer (the question is asked again), or undefined. */
   readonly check?: (
     answer: string,
@@ -57,7 +61,9 @@ interface Wizard {
 }
 
 const KEY_SHAPED =
-  "That looks like a key, not a variable name, so it was not shown or saved. Choose `key` to enter it in a masked field, or type the variable's NAME.";
+  "That looks like a key, not a variable name, so it was not shown or saved. To use a key, type `key` here: the next field takes the key. If it is a variable's name, set that variable before you start Omega, or add the provider at a shell: omega providers add --openai-compatible <url> --auth-env <NAME>.";
+const NOT_A_NAME =
+  "That is not a variable name (letters, digits and _, not starting with a digit), so it was not shown or saved. To use a key, type `key` here: the next field takes the key.";
 
 function hasPositional(argv: readonly string[], from: number): boolean {
   return firstPositional(argv, from) !== undefined;
@@ -94,13 +100,15 @@ function customCredentialQuestions(): readonly Question[] {
       key: "authEnv",
       ask: "Credential? (an environment variable NAME, `key` for a masked key, or Enter for keyless)",
       optional: "",
+      masked: true,
       check: (answer) =>
-        answer === "" || answer.toLowerCase() === "key" || isEnvironmentVariableName(answer)
+        answer === "" || answer.toLowerCase() === "key" || isVariableNameNotKey(answer)
           ? undefined
-          : looksLikeSecretValue(answer)
+          : mayBeKeyValue(answer) || /^[A-Za-z_]\w*$/u.test(answer)
             ? KEY_SHAPED
-            : "That is not a variable name (letters, digits and _, not starting with a digit).",
-      quiet: (answer) => answer.toLowerCase() === "key" || (answer !== "" && !isEnvironmentVariableName(answer)),
+            : NOT_A_NAME,
+      quiet: (answer) =>
+        answer.toLowerCase() === "key" || (answer !== "" && !isVariableNameNotKey(answer)),
     },
     {
       key: "apiKey",
@@ -121,7 +129,8 @@ function builtInCredentialQuestions(provider: string): readonly Question[] {
   ];
 }
 
-const ROTATE_KEY_QUESTION = "New API key (masked — paste it here; it will not appear in the transcript)";
+const ROTATE_KEY_QUESTION =
+  "New API key (masked — paste it here; it will not appear in the transcript)";
 
 /** The prompts a registry slash form needs, or undefined when its argv already says enough to run. */
 export function wizardFor(argv: readonly string[]): Wizard | undefined {
@@ -225,7 +234,10 @@ export function wizardFor(argv: readonly string[]): Wizard | undefined {
     family === "providers" &&
     sub === "add" &&
     givenProvider !== undefined &&
-    !rest.some((arg) => credentialFlags.includes(arg) || credentialFlags.some((flag) => arg.startsWith(`${flag}=`))) &&
+    !rest.some(
+      (arg) =>
+        credentialFlags.includes(arg) || credentialFlags.some((flag) => arg.startsWith(`${flag}=`)),
+    ) &&
     !rest.some((arg) => arg === "--openai-compatible" || arg.startsWith("--openai-compatible="))
   ) {
     return {
@@ -278,7 +290,8 @@ export function wizardFor(argv: readonly string[]): Wizard | undefined {
           ? ["--discover"]
           : []),
       ],
-      secret: (answers) => answers.authEnv?.toLowerCase() === "key" ? ownField(answers, "apiKey") : undefined,
+      secret: (answers) =>
+        answers.authEnv?.toLowerCase() === "key" ? ownField(answers, "apiKey") : undefined,
       secretProvider: (answers) => answers.id || providerIdFromBaseUrl(answers.baseUrl!),
     };
   }
@@ -294,7 +307,12 @@ export function wizardFor(argv: readonly string[]): Wizard | undefined {
       secretProvider: (answers) => answers.id,
     };
   }
-  if (family === "providers" && sub === "rotate" && hasPositional(argv, 2) && !rest.includes("--key-stdin")) {
+  if (
+    family === "providers" &&
+    sub === "rotate" &&
+    hasPositional(argv, 2) &&
+    !rest.includes("--key-stdin")
+  ) {
     return {
       title: "/provider rotate (cancel to stop)",
       questions: [{ key: "key", ask: ROTATE_KEY_QUESTION, secret: true }],
@@ -344,6 +362,7 @@ export function createModelRegistrySlash(host: () => ModelRegistrySlashHost): Mo
     | { readonly wizard: Wizard; readonly answers: Record<string, string>; index: number }
     | undefined;
   let secretPending = false;
+  let maskedPending = false;
 
   const run = (argv: readonly string[], stdin?: string): void => {
     const h = host();
@@ -380,7 +399,9 @@ export function createModelRegistrySlash(host: () => ModelRegistrySlashHost): Mo
         const requestSecret = host().requestSecret;
         if (requestSecret === undefined) {
           secretPending = false;
-          host().say("masked credential entry is unavailable; cancel and use --key-stdin in a shell.");
+          host().say(
+            "masked credential entry is unavailable; cancel and use --key-stdin in a shell.",
+          );
           return;
         }
         requestSecret(question.ask, open.wizard.secretProvider?.(open.answers));
@@ -388,6 +409,40 @@ export function createModelRegistrySlash(host: () => ModelRegistrySlashHost): Mo
       return;
     }
     host().say(`  ${question.ask}`);
+    if (question.masked) {
+      const requestMasked = host().requestMasked;
+      maskedPending = requestMasked !== undefined;
+      requestMasked?.(question.ask, open.wizard.secretProvider?.(open.answers));
+    }
+  };
+
+  /** The typed answer to the open question: cancel, ask again with what is wrong, or keep it and ask the next. */
+  const take = (text: string): void => {
+    if (open === undefined) return;
+    const h = host();
+    if (text.toLowerCase() === "cancel") {
+      open = undefined;
+      h.echo(text);
+      h.say("Cancelled — nothing was changed.");
+      return;
+    }
+    const question = open.wizard.questions[open.index]!;
+    const quiet = question.quiet?.(text) === true;
+    if (!quiet) h.echo(text === "" ? "(Enter)" : text);
+    if (text === "" && question.optional === undefined) {
+      h.say("  An answer is needed here (or type cancel).");
+      askNext();
+      return;
+    }
+    const problem = question.check?.(text, open.answers);
+    if (problem !== undefined) {
+      h.say(`  ${problem}`);
+      askNext();
+      return;
+    }
+    open.answers[question.key] = text === "" ? (question.optional ?? "") : text;
+    open.index += 1;
+    askNext();
   };
 
   return {
@@ -396,6 +451,7 @@ export function createModelRegistrySlash(host: () => ModelRegistrySlashHost): Mo
       if (typed !== undefined) h.echo(typed);
       open = undefined;
       secretPending = false;
+      maskedPending = false;
       const wizard = wizardFor(argv);
       if (wizard === undefined) {
         run(argv);
@@ -407,7 +463,7 @@ export function createModelRegistrySlash(host: () => ModelRegistrySlashHost): Mo
     },
     answer(line) {
       if (open === undefined) return false;
-      if (secretPending) return true;
+      if (secretPending || maskedPending) return true;
       const h = host();
       const text = line.trim();
       if (text.startsWith("/")) {
@@ -415,32 +471,15 @@ export function createModelRegistrySlash(host: () => ModelRegistrySlashHost): Mo
         h.say("(prompt cancelled)");
         return false; // the slash command runs as usual
       }
-      if (text.toLowerCase() === "cancel") {
-        open = undefined;
-        h.echo(text);
-        h.say("Cancelled — nothing was changed.");
-        return true;
-      }
-      const question = open.wizard.questions[open.index]!;
-      const quiet = question.quiet?.(text) === true;
-      if (!quiet) h.echo(text === "" ? "(Enter)" : text);
-      if (text === "" && question.optional === undefined) {
-        h.say("  An answer is needed here (or type cancel).");
-        askNext();
-        return true;
-      }
-      const problem = question.check?.(text, open.answers);
-      if (problem !== undefined) {
-        h.say(`  ${problem}`);
-        askNext();
-        return true;
-      }
-      open.answers[question.key] = text === "" ? (question.optional ?? "") : text;
-      open.index += 1;
-      askNext();
+      take(text);
       return true;
     },
     submitSecret(value) {
+      if (maskedPending) {
+        maskedPending = false;
+        take(value.trim());
+        return true;
+      }
       if (open === undefined || !secretPending) return false;
       const text = value.trim();
       if (text === "") return true;
@@ -451,9 +490,10 @@ export function createModelRegistrySlash(host: () => ModelRegistrySlashHost): Mo
       return true;
     },
     cancelSecret() {
-      if (open === undefined || !secretPending) return false;
+      if (open === undefined || !(secretPending || maskedPending)) return false;
       open = undefined;
       secretPending = false;
+      maskedPending = false;
       host().say("Cancelled — nothing was changed.");
       return true;
     },

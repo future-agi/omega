@@ -52,7 +52,7 @@ import {
 } from "./session-handoff.js";
 import { isScheduleDaemonAlive, readScheduleDaemonHeartbeat, resolveScheduleDaemonHeartbeatPath } from "../schedule-daemon.js";
 import { placeFinder, replaceEach } from "../forward-match.js";
-import type { ChatCommandIo } from "./types.js"; import { COMPACT_SUMMARY_HEADER, readableCompactSummary } from "./auto-compaction.js"; import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { answeredTurns, countTranscriptTurns, failedTurnsFields, failedTurnsSuffix, isCompactionSummaryMessage, opensTranscriptTurn, summarizedTurnsFields, summarizedTurnsSuffix, transcriptRowTurns, type TranscriptRowTurn, type TranscriptTurnCount } from "./transcript-turns.js"; import { isRuntimeSteeringText } from "./tui/resumed-transcript.js";
+import type { ChatCommandIo } from "./types.js"; import { COMPACT_SUMMARY_HEADER, readableCompactSummary } from "./auto-compaction.js"; import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { answeredTurns, countTranscriptTurns, failedTurnsFields, failedTurnsSuffix, isCompactionSummaryMessage, isNoteFromOmega, opensTranscriptTurn, summarizedTurnsFields, summarizedTurnsSuffix, transcriptRowTurns, type TranscriptRowTurn, type TranscriptTurnCount } from "./transcript-turns.js"; import { isRuntimeSteeringText } from "./tui/resumed-transcript.js"; import { steerWithoutFrame } from "./steer-delivery.js";
 import { textAndBytes, writeOut } from "./utils.js"; import { resolveMemoryStorePath } from "./memory-store-path.js"; import { unfilteredChatMemory } from "./chat-user-memory.js"; import { chatMemoryFiles } from "./routed-memory-store.js"; import { hasOtherOwner, projectMemoriesOf, sharedCount, ownerlessKeptLines, sharedKeptLines, storeArgument } from "./own-project-memories.js";
 import { sessionOpenElsewhereNote } from "./live-sessions.js";
 import { sessionRouteChangeNote, type ChatSessionRoute } from "./session-route.js";
@@ -1831,6 +1831,8 @@ interface HistoryEntry {
   /** The turns a summary row stands in for, when its fold recorded the count. */
   readonly summarizes?: { readonly fromTurn: number; readonly toTurn: number };
   readonly role: Message["role"];
+  /** True on a row that Omega wrote to the model: its stored role is `user`, but they are not the user's words. */
+  readonly note?: true;
   readonly chars: number;
   readonly excerpt: string;
   readonly failedTurn?: ChatFailedTurnRecord;
@@ -1933,6 +1935,7 @@ function historyEntry(message: Message, index: number, rowTurn: TranscriptRowTur
     ...(rowTurn.turn !== undefined ? { turn: rowTurn.turn } : {}),
     ...(rowTurn.fromTurn !== undefined && rowTurn.toTurn !== undefined ? { summarizes: { fromTurn: rowTurn.fromTurn, toTurn: rowTurn.toTurn } } : {}),
     role: message.role,
+    ...(isNoteFromOmega(message) ? { note: true as const } : {}),
     chars: text.length,
     excerpt: query === undefined ? truncate(normalizeHistoryText(text), 160) : historySnippet(text, query),
     ...(failedTurn !== undefined ? { failedTurn } : {})
@@ -1962,7 +1965,7 @@ function historyRowText(message: Message | undefined, labelled = true): string {
  * row reads as text; the --json `excerpt`, the stored transcript and the model-facing rows keep their bytes.
  */
 function historyScreenExcerpt(message: Message | undefined, query: string | undefined): string {
-  const text = plainMarkdownText(historyRowText(message));
+  const text = plainMarkdownText(steerWithoutFrame(historyRowText(message)));
   return query === undefined ? truncate(normalizeHistoryText(text), 160) : historySnippet(text, plainMarkdownText(query));
 }
 
@@ -2003,7 +2006,7 @@ function historyRowLabel(entry: HistoryEntry): string {
         ? `summary (turn ${entry.summarizes.fromTurn})`
         : `summary (turns ${entry.summarizes.fromTurn}–${entry.summarizes.toTurn})`;
   }
-  return `${entry.role} (turn ${entry.turn ?? 1})`;
+  return `${entry.note === true ? "note from Omega" : entry.role} (turn ${entry.turn ?? 1})`;
 }
 
 function historyText(content: Message["content"] | undefined): string {
@@ -2099,7 +2102,7 @@ function formatAllSessionsHistoryReceipt(input: {
     lines.push(`  ${index + 1}. ${hit.sessionId} · ${hit.turns} turn(s) · ${hit.createdAt.slice(0, 10)}${title}${current}`);
     for (const match of hit.matches) {
       const where = match.field === "content"
-        ? `turn ${match.turn ?? "?"} ${match.role ?? ""}`.trim()
+        ? `turn ${match.turn ?? "?"} ${match.note === true ? "note from Omega" : match.role ?? ""}`.trim()
         : match.field;
       lines.push(`     ${where}: ${truncate(match.snippet, 120)}`);
     }

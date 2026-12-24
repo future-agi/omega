@@ -193,7 +193,7 @@ Thinking changes `max_tokens` too: `thinkingBudget` and `thinkingEffort` raise i
 
 `omega login` stores a credential for the CLI's chat, in `connect.json` under the Omega home (`~/.omega`, or `OMEGA_HOME` when set), with file mode 0600:
 
-- **An API key.** `omega login claude` opens the Anthropic Console's API-keys page in your browser and asks for the key you create there, with hidden input. With `--api-key` it only asks. The `--key <value>` flag passes the key on the command line instead, where it shows in the process list and shell history.
+- **An API key.** `omega login claude` opens the Anthropic Console's API-keys page in your browser and asks for the key you create there, with hidden input. With `--api-key` it only asks. In a script, pipe the key in with `--key-stdin`; `--key <value>` shows it in the process list and shell history.
 - **A Claude subscription.** Sign in with `omega login anthropic --oauth` (note below) or use Claude Code itself: see [Your Claude subscription through Claude Code](../../chat/setup-and-login.md#your-claude-subscription-through-claude-code).
 
 Not run by CI:

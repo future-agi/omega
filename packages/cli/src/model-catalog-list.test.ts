@@ -69,11 +69,10 @@ describe("omega models — the catalog the unstuck copy promises", () => {
   it("an unknown provider is exit 2 (a usage error, lead ruling 309), not a silent empty list", async () => {
     const { io, text } = capture();
     expect(await modelCatalogList(["--provider", "no-such-vendor"], io)).toBe(2);
-    // Near no provider id, so the name is not shown; every id the catalog has is listed (lead ruling 410 Q3).
-    expect(text()).toMatch(/^No provider: the --provider name given \(not shown\)\. None of the known names is close\. Known: (?:[a-z0-9._-]+, )+[a-z0-9._-]+\.\n$/);
+    // The name is shown, as it cannot be a key; every id the catalog has is listed (lead ruling 410 Q3).
+    expect(text()).toMatch(/^No provider "no-such-vendor"\. None of the known names is close\. Known: (?:[a-z0-9._-]+, )+[a-z0-9._-]+\.\n$/);
     expect(text()).toContain("Known: anthropic, openai, ");
     expect(text()).toMatch(/, (?:groq|openrouter)[,.]/);
-    expect(text()).not.toContain("no-such-vendor");
   });
 
   it("--provider with no id after it, or another flag next, is exit 2 naming the known ids, and lists nothing", async () => {

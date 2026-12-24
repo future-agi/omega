@@ -16,8 +16,8 @@ export async function main() {
   const lines: string[] = [];
   const show = (text: string) => lines.push(mask(text, box).replace(/…[\w-]{4}\)/g, "…<last 4>)").trimEnd());
   try {
-    const login = await omega(["login", "anthropic", "--api-key", "--key", PLACEHOLDER_KEY], { cwd: box.project, env });
-    show(`$ omega login anthropic --api-key --key "$ANTHROPIC_API_KEY"\n${login.stdout}`);
+    const login = await omega(["login", "anthropic", "--api-key", "--key-stdin"], { cwd: box.project, env, input: PLACEHOLDER_KEY });
+    show(`$ printf %s "$ANTHROPIC_API_KEY" | omega login anthropic --api-key --key-stdin\n${login.stdout}`);
     const mode = (statSync(join(box.home, ".omega", "connect.json")).mode & 0o777).toString(8);
 
     const [status, fallback, model] = await Promise.all([

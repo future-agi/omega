@@ -191,7 +191,7 @@ The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:12-31
 
 Use `/compact --dry-run` to preview a fold, or `/compact` to summarize older turns. Interactive chat can also fold automatically at 90% context pressure. See [Compact a long chat](compaction.md) for the automatic-fold preference, helper costs and refusal conditions, [what the percentage measures](sessions-and-context-details.md#read-the-pressure-percentage) and [when old messages drop](sessions-and-context-details.md#when-old-messages-drop) with or without a fold.
 
-After a fold, the resume line counts the turns kept as messages and names the folded ones apart, for example `2 turns restored, 2 summarized`. `/history` shows the summary as one row labelled `summary (turns 1–2)`. Each later question and its reply share one turn number.
+After a fold, the resume line counts the turns kept as messages and names the folded ones apart, for example `2 turns restored, 2 summarized`. `/history` shows the summary as one row labelled `summary (turns 1–2)`. Each later question and its reply share one turn number. A row that Omega wrote to the model itself, such as a guard that asks it to stop repeating a call, or a step of `/goal run` or `/plan run`, is labelled `note from Omega (turn 1)` and not `user`; in `--json` its `role` stays `user` and it has `"note": true`.
 The `session_search` tool reads this project's sessions; `recent: true` lists the latest earlier ones with their summaries and turn counts, and a query of only common words such as "the" is refused with that hint.
 
 For project instructions, adding files to context, several chats in one project and restarts, see [Project instructions, context files and restarts](sessions-and-context-details.md).

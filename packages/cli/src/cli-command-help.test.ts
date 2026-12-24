@@ -249,6 +249,6 @@ describe("shell completions offer what the CLI dispatches and accepts (CLI-AL-18
     expect(runJson?.summary).toContain("--durable");
     const apiKey = COMPLETION_SPEC.commands.find((c) => c.name === "login")?.flags?.find((f) => f.name === "--api-key");
     expect(apiKey?.summary).not.toMatch(/stdin\/flag/);
-    expect(apiKey?.summary).toContain("stdin is not read");
+    expect(apiKey?.summary).toContain("--key-stdin to pipe it in");
   });
 });
