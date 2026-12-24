@@ -514,7 +514,7 @@ function BootableChatRoot({
     const draftAtSwap = composerDraft.read();
     const submitsAtSwap = queuedRef.current;
     return (
-      <CrashBoundary onCrash={prepared.exitOnCrash}>
+      <CrashBoundary onCrash={prepared.exitOnCrash} exitText={prepared.exitText}>
         <ChatAppComp
           {...prepared.appProps}
           keysWereTaken

@@ -200,6 +200,21 @@ describe("crash events in the offline queue", () => {
     expect(queueText()).toContain("cli_crash");
     expect(queueText()).not.toContain(MARKER);
   });
+
+  it("a screen that failed: neither the chat's text nor a key is in the event", () => {
+    const home = path.join(dir, "screen");
+    const own = { ...env, OMEGA_HOME: home, HOME: home, USERPROFILE: home };
+    const client = createTelemetryClient({ env: own, allowInTest: true });
+    const said = `cannot draw "my secret plan ${MARKER}" sk-ant-api03-${MARKER}`;
+    client.captureCrash("tui_crash", crash(said), { surface: "tui_render" });
+    client.dispose();
+    const queued = readdirSync(home)
+      .filter((name) => name.startsWith("telemetry-queue.json"))
+      .map((name) => readFileSync(path.join(home, name), "utf8"))
+      .join("\n");
+    expect(queued).toContain("tui_crash");
+    for (const text of [MARKER, "secret plan", "sk-ant"]) expect(queued).not.toContain(text);
+  });
 });
 
 it("the other sender has the same rules", () => {

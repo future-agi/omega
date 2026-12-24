@@ -584,3 +584,25 @@ function providerReason(error: unknown): string {
 // Last, so the documented line numbers above stay right.
 import { vendorReplyMessage } from "../../model-network-error.js";
 import { ownField, regExpExec, regExpMatchAll } from "../../own-fields.js";
+
+/** Whether the text printed on exit holds the command that opens this chat again. */
+export function namesResumeCommand(exitText: string): boolean {
+  return exitText.includes("resume: ");
+}
+
+/**
+ * The card (and, where the card goes away with the alternate screen, the printed text) of a chat that had to close
+ * because it could not be drawn. The command itself is printed right below by the exit text, on a line of its own, so
+ * no border or line break gets into a copy of it.
+ */
+export function formatChatClosedByCrash(detail: unknown, saved: boolean): string {
+  return [
+    "The chat screen hit an internal error, so Omega had to close this chat.",
+    `${saved ? "The chat is saved. " : ""}An answer that was still running has stopped.`,
+    saved
+      ? "To go on, run the resume command below. If the chat closes again, add --no-tui to that command and type /bug to report it."
+      : "Fix: start omega again. If it closes again, start it with --no-tui and type /bug to report it.",
+    `details: ${causeText(detail)}`,
+    `[${TUI_CRASH_CODE}]`
+  ].join("\n");
+}

@@ -28,7 +28,7 @@ interface CrashHookState {
   readonly start: CrashHookStart;
   readonly workspaceRoot: string | undefined;
   readonly ownStreamErrors: WeakSet<object>;
-  rejectionSent: boolean;
+  rejectionSent: boolean; uncaughtSent: boolean;
 }
 
 // On the process, not in this module: a bundle may hold this file twice, and a second hook would count a crash twice.
@@ -73,7 +73,7 @@ export function installCrashHook(options: CrashHookOptions): void {
     start: options.start,
     workspaceRoot: options.workspaceRoot,
     ownStreamErrors: new WeakSet(),
-    rejectionSent: false,
+    rejectionSent: false, uncaughtSent: false,
   };
   Object.defineProperty(process, STATE, { value: state, configurable: true });
   watchOwnOutput(state.ownStreamErrors);
@@ -81,7 +81,7 @@ export function installCrashHook(options: CrashHookOptions): void {
   // (default --unhandled-rejections=throw) without altering Node's default non-zero crash exit.
   process.on("uncaughtExceptionMonitor", (error, origin) => {
     try {
-      if (isOwnStreamGone(error)) return;
+      if (state.uncaughtSent || isOwnStreamGone(error)) return; state.uncaughtSent = true; // a chat closes in its own time, and a timer can throw again until then
       const client = options.sender()?.getTelemetryClient({
         env: process.env,
         version: options.version,

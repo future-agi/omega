@@ -14,7 +14,7 @@ export function createTuiExitLines(
   controller: object,
   write: (text: string) => void,
   saveIsOpen: () => boolean,
-): { readonly hold: () => void; readonly printSettled: () => void; readonly print: () => void } {
+): { readonly hold: () => string; readonly printSettled: () => void; readonly print: () => void } {
   let read: (() => string) | undefined;
   let first = "";
   const print = (): void => {
@@ -24,10 +24,11 @@ export function createTuiExitLines(
     if (text.length > 0) write(text);
   };
   return {
-    /** Before the renderer stops, which takes the epilogue back. */
+    /** Before the renderer stops, which takes the epilogue back. Once it has, the lines held before stay. */
     hold: () => {
-      read = epilogues.get(controller);
-      first = read?.() ?? "";
+      read = epilogues.get(controller) ?? read;
+      first = read?.() || first;
+      return first;
     },
     printSettled: () => {
       if (!saveIsOpen()) print();
