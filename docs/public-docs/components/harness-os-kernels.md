@@ -687,7 +687,7 @@ export async function main() {
 
 <!-- annotations -->
 1. The source is the only place a secret value enters: a vault, an environment, or a token minter such as the [GitHub App provider](../deploy/remote-control-and-github.md).
-2. Hibernation snapshots the workspace's files into this content-addressed store; resume re-hashes every byte before it rebuilds the workspace.
+2. Hibernation snapshots the workspace's files, folders and links into this content-addressed store; resume re-hashes every byte before it rebuilds the workspace.
 3. The broker resolves each requested key against its grants for this workspace. The value is in the command's environment for this one command and is stored nowhere else.
 4. Any key the broker refuses stops the command before the provider runs it.
 5. Hibernating frees the workspace; the snapshot keeps the world.
@@ -747,7 +747,7 @@ No network, a read-only root with a small `/tmp` and a folder for Go's build fil
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/managed-sandbox/lifecycle.ts:1-29`, `packages/core/src/harness-os/managed-sandbox/lifecycle.ts:130-169`, `packages/core/src/harness-os/managed-sandbox/provider-support.ts:76-92`, `packages/core/src/harness-os/managed-sandbox/types.ts:323-352`, `packages/core/src/harness-os/managed-sandbox/metering.ts:117-124`, `packages/core/src/harness-os/sandbox-secrets/types.ts:1-16`, `packages/core/src/harness-os/sandbox-secrets/types.ts:73-79`, `packages/core/src/harness-os/sandbox-secrets/broker.ts:90-127`. Container defaults: `packages/core/src/harness-os/sandbox-docker/run-args.ts:131-183`, `packages/core/src/harness-os/sandbox-docker/provider.ts:344-358`, `packages/core/src/harness-os/sandbox-docker/provider.ts:2546-2563`.
+`packages/core/src/harness-os/managed-sandbox/lifecycle.ts:1-29`, `packages/core/src/harness-os/managed-sandbox/lifecycle.ts:130-169`, `packages/core/src/harness-os/managed-sandbox/provider-support.ts:76-92`, `packages/core/src/harness-os/managed-sandbox/types.ts:323-352`, `packages/core/src/harness-os/managed-sandbox/metering.ts:117-124`, `packages/core/src/harness-os/sandbox-secrets/types.ts:1-16`, `packages/core/src/harness-os/sandbox-secrets/types.ts:73-79`, `packages/core/src/harness-os/sandbox-secrets/broker.ts:90-127`. Container defaults: `packages/core/src/harness-os/sandbox-docker/run-args.ts:131-183`, `packages/core/src/harness-os/sandbox-docker/provider.ts:344-358`, `packages/core/src/harness-os/sandbox-docker/provider.ts:2547-2564`.
 
 </details>
 
