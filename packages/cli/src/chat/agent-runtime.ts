@@ -1106,7 +1106,7 @@ function projectIdOf(args: readonly string[], workspaceRoot: string, save: boole
 function resolveWorkspaceId(workspaceRoot: string, fallback: string, save: boolean): string {
   const omegaDir = path.join(workspaceRoot, ".omega");
   const identityFile = path.join(omegaDir, WORKSPACE_ID_FILE);
-  const persisted = readWorkspaceId(identityFile);
+  const persisted = isLink(omegaDir) ? fallback : readWorkspaceId(identityFile); // behind a link is another folder's id
   if (persisted !== undefined) {
     return persisted;
   }
@@ -1171,4 +1171,12 @@ function isWorkspaceId(value: string): boolean {
 export function resolveChatUserId(args: readonly string[]): string | undefined {
   const resolution = parseChatUserId(args);
   return resolution.ok ? resolution.userId : undefined;
+}
+
+function isLink(folder: string): boolean {
+  try {
+    return lstatSync(folder).isSymbolicLink(); // a junction too
+  } catch {
+    return false;
+  }
 }

@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -544,6 +544,32 @@ describe("chat agent runtime helpers", () => {
       mkdirSync(path.join(root, ".omega"));
       writeFileSync(path.join(root, ".omega", "chat-sessions.json"), JSON.stringify([{ input: {}, metadata: { projectId: "chosen" } }]));
       expect(resolveProjectId([], root)).toBe(path.basename(root));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("a folder whose .omega is a link to another project's goes by its own name, before and after that project has an id", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-linked-workspace-id-"));
+    const env = { HOME: path.join(root, "home") };
+    const [other, linked] = [path.join(root, "other"), path.join(root, "linked")];
+    const listed = async (folder: string): Promise<unknown[]> =>
+      (await openChatSessionStore([], folder, { notify: () => {} }, env).list())
+        .filter((record) => record.metadata?.projectId === readProjectId([], folder))
+        .map((record) => record.input.workspaceId);
+    try {
+      mkdirSync(path.join(other, ".omega"), { recursive: true });
+      mkdirSync(linked);
+      symlinkSync(path.join(other, ".omega"), path.join(linked, ".omega"), process.platform === "win32" ? "junction" : "dir");
+      expect(resolveProjectId([], linked)).toBe("linked");
+      expect(readdirSync(path.join(other, ".omega"))).toEqual([]);
+      await saveSession(linked, "linked", env);
+
+      expect(resolveProjectId([], other)).toBe("other");
+      expect(readFileSync(path.join(other, ".omega", "workspace-id"), "utf8").trim()).toBe("other");
+      expect([readProjectId([], linked), resolveProjectId([], linked)]).toEqual(["linked", "linked"]);
+      expect(await listed(linked)).toEqual(["linked"]);
+      expect(await listed(other)).toEqual([]);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
