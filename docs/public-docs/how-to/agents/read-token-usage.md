@@ -177,7 +177,7 @@ export async function countWithALedger(questions: readonly string[]) {
 
 When the second call of a run fails with a 500, the ledger holds the first call at what the vendor reported and the failed one at its reservation. [Share one budget across runs](../../production/cost-and-budgets.md#share-one-budget-across-runs) covers ledgers.
 <!-- tab: The terminal chat -->
-`omega chat` prices its turns at the vendor list prices in [Vendor list prices](../../integrations/models/index.md#vendor-list-prices), by the route a turn ran on, not through `spendBudget`. A model with no list price there takes the price in your own `models.json`, else it has no US-dollar figure, and neither has a turn on a subscription login; a `--backend gateway` turn costs what the gateway reported for it. [Costs in the terminal chat](../../production/cost-and-budgets.md#costs-in-the-terminal-chat) lists its budget flags.
+`omega chat` prices its turns at the vendor list prices in [Vendor list prices](../../integrations/models/index.md#vendor-list-prices), by the route a turn ran on, not through `spendBudget`. A model with no list price there, and a provider you added yourself, take the price in your own `models.json`, else it has no US-dollar figure, and neither has a turn on a subscription login; a `--backend gateway` turn costs what the gateway reported for it. [Costs in the terminal chat](../../production/cost-and-budgets.md#costs-in-the-terminal-chat) lists its budget flags.
 <!-- /tabs -->
 
 <details><summary>Source</summary>

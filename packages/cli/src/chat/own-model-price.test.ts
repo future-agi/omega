@@ -164,11 +164,11 @@ describe("a model with no list price", () => {
         "no list price known for added-1, and your providers acme and beta do not have one price for it",
     });
   });
-  it("leaves a model that has a built-in list price at that price at the person's own provider, as before", async () => {
+  it("counts it before another vendor's list price at a provider the person added, and a half price never", async () => {
     own({
       version: 1,
       providers: { acme: ACME },
-      models: [{ provider: "acme", id: "gpt-4o", pricing: { input: 100, output: 100 } }],
+      models: [{ provider: "acme", id: "gpt-4o" }],
     });
     const result = await resolveCustomProviderBackend({
       vendor: "acme",
@@ -176,9 +176,43 @@ describe("a model with no list price", () => {
       env: { ...process.env, ACME_KEY: "placeholder" },
     });
     expect(result.ok).toBe(true);
-    expect(priceChatTurn({ providerId: "gpt-4o", model: "gpt-4o", usage: MILLION_EACH })).toEqual({
-      usd: 12.5,
-    });
+    const call = { providerId: "gpt-4o", model: "gpt-4o" };
+    const spent = () => {
+      const budget = createChatHardBudgetController({ budgetUsd: 1000, getContext: () => call });
+      budget.recordUsage(MILLION_EACH);
+      return [
+        priceChatTurn({ ...call, usage: MILLION_EACH })?.usd,
+        chatPreviewPrice(call.providerId, undefined).price?.inputPerMillionUsd,
+        budget.spentUsd(),
+        checkHardBudgetRoutePricing({ budgetUsd: 1, ...call }).ok,
+      ];
+    };
+    const list = [12.5, 2.5, 12.5, true];
+    expect(spent()).toEqual(list);
+    const write = (pricing: object) => {
+      own({
+        version: 1,
+        providers: { acme: ACME },
+        models: [{ provider: "acme", id: "gpt-4o", pricing }],
+      });
+      resetModelRegistryCache();
+    };
+    write({ input: 50, output: 100 });
+    expect(spent()).toEqual([150, 50, 150, true]);
+    // OpenAI's own route keeps OpenAI's list price.
+    expect(cost("openai", "gpt-4o")).toEqual({ usd: 12.5 });
+    for (const half of [
+      { input: 50 },
+      { output: 100 },
+      { input: 0, output: 100 },
+      { input: 50, output: 0 },
+      { input: 50, output: -1 },
+      { input: 50, output: "100" },
+      {},
+    ]) {
+      write(half);
+      expect([half, spent()]).toEqual([half, list]);
+    }
   });
   it("says so in /cost and names the own models.json", () => {
     expect(cost("perplexity", "sonar")).toEqual({
@@ -281,6 +315,9 @@ describe("a price the own file cannot give", () => {
     const check = cap("perplexity", "sonar");
     expect((check as { message: string }).message).toContain(
       "(no list price known, and your own models.json has an error and is not used)",
+    );
+    expect((check as { message: string }).message).toContain(
+      "\n  Correct your own models.json first: `omega models validate` names the error. Then set your own price: omega models ",
     );
     // A model with a list price starts as before.
     expect(cap("groq", "openai/gpt-oss-120b")).toEqual({ ok: true });

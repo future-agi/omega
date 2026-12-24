@@ -1,7 +1,7 @@
 /**
  * The price a person wrote for a model in their OWN `models.json` (`omega models add ... --input-price ... --output-price ...`),
- * for a model whose provider has no list price in Omega. `/cost`, `--cost-budget-usd` and `--max-budget-usd` use it only then:
- * a vendor list price always wins (`turn-cost.ts`).
+ * and when `/cost`, `--cost-budget-usd` and `--max-budget-usd` use it (`turn-cost.ts`): at a vendor Omega knows, only for a
+ * model with no list price; at a provider the person added, before any list price, which is another vendor's ({@link addedProviderPrice}).
  *
  * Only the person's own file counts. A project's `.omega/models.json` comes with the folder, so a price in it says nothing
  * about what the person pays: it never prices a turn, and it never raises or lowers a spend cap. When a project's file gives
@@ -97,4 +97,22 @@ function ownEntry(vendor: string, model: string, registry: MergedModelRegistry) 
     ?.doc?.models?.find(
       (entry) => entry.provider.toLowerCase() === vendor.toLowerCase() && entry.id === model,
     );
+}
+
+/**
+ * The own price of a call to a provider the person added, which counts before Omega's list price: a list price of the same
+ * model id is another vendor's. `undefined` for a vendor Omega knows (its provider declares a route) and when the own file
+ * has no usable price; a price with a 0 in it is not usable, so the list price still counts then.
+ */
+export function addedProviderPrice(
+  providerId: string,
+  route: ModelProvider["route"],
+): OmegaModelPrice | undefined {
+  return route === undefined ? ownCallPrice(providerId, route)?.price : undefined;
+}
+
+/** True when the person's own file has an error: no price in it counts, and no command can change it, until it is corrected. */
+export function ownModelFileBroken(registry: MergedModelRegistry = loadModelRegistry()): boolean {
+  const own = registry.files.find((file) => file.layer === "global");
+  return own !== undefined && own.exists && (own.errors.length > 0 || own.doc === undefined);
 }
