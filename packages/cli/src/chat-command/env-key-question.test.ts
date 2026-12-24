@@ -139,7 +139,7 @@ describe("who is asked about a key in the environment", () => {
     refuseEnvKey(at.env, "OPENAI_API_KEY");
     refuseEnvKey(at.env, "ANTHROPIC_API_KEY");
     expect(optionsWithoutRefusedKeys(options, at.env)).toEqual([
-      { vendor: "openai", configured: false, via: "none" },
+      { vendor: "openai", configured: false, via: "none", keyRefused: true },
       options[1],
       options[2],
     ]);

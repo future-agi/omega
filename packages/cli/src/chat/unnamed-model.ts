@@ -295,7 +295,7 @@ export function withoutProviderKeys(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 
 /**
  * The model options for the setup guide and the chat: a key the person said no to does not make its provider ready. The
- * providers in `inUse` were named for this chat and stay as they are.
+ * providers in `inUse` were named for this chat and stay as they are. `keyRefused` lets the setup recap still name the key.
  */
 export function optionsWithoutRefusedKeys<
   T extends { readonly vendor: string; readonly configured: boolean; readonly via?: string },
@@ -309,7 +309,7 @@ export function optionsWithoutRefusedKeys<
   if (refused.length === 0) return options;
   return options.map((option) =>
     option.via === "env" && refused.some((vendor) => vendor === option.vendor)
-      ? { ...option, configured: false, via: "none" }
+      ? { ...option, configured: false, via: "none", keyRefused: true }
       : option,
   );
 }

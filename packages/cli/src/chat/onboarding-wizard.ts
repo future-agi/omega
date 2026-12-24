@@ -219,6 +219,8 @@ export interface SetupRecapOption {
   readonly label: string;
   readonly configured: boolean;
   readonly via?: "env" | "connect" | "local" | "none";
+  /** Its key variable is set, and the person said no to it. */
+  readonly keyRefused?: true;
 }
 
 /** What the session runs now: `keylessFallback` is the "no model" echo fallback (nothing bound). */
@@ -232,10 +234,15 @@ export interface SetupRecapStatus {
  * environment it used to say "OpenAI is ready." while nothing was bound, and the first reply then said no
  * model was connected. Now, when the session runs no model, a configured provider is named as found and not
  * in use, with the one command that uses it: "OpenAI key found (OPENAI_API_KEY), not in use — /model openai
- * to use it." A bound session still reads "<provider> is ready."
+ * to use it." A bound session still reads "<provider> is ready." A key the person said no to is named the same way,
+ * unless another key or a sign-in of theirs is there: the command is how they change their mind.
  */
 export function setupRecapModelLine(options: readonly SetupRecapOption[], status: SetupRecapStatus, env: NodeJS.ProcessEnv = process.env): string {
-  const configured = options.filter((option) => option.configured && option.vendor !== "echo");
+  const usable = options.filter((option) => option.configured && option.vendor !== "echo");
+  const refused = status.keylessFallback === true && usable.every((option) => option.via === "local")
+    ? options.filter((option) => option.keyRefused === true)
+    : [];
+  const configured = [...usable, ...refused];
   if (configured.length === 0) {
     return "no AI model connected yet — /login connects one (about a minute).";
   }

@@ -431,6 +431,8 @@ export interface TuiModelOption {
    * `not running: start it with \`ollama serve\``. Absent until the server has been asked.
    */
   readonly serverStatus?: string;
+  /** Its key variable is set, and the person said no to it: not configured. */
+  readonly keyRefused?: true;
   /** A provider of the project's models.json that is not in use until the person answers `/trust`. */
   readonly waiting?: true;
 }
