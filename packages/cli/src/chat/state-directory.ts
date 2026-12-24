@@ -13,7 +13,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import { slashToken } from "../chat-slash-registry.js";
-import { chatsPlace } from "./chats-place.js";
+import { chatsPlace, filesOf } from "./chats-place.js";
 import {
   chatSessionStoreV2Root,
   ChatSessionStoreV2,
@@ -32,6 +32,7 @@ import {
   dreamScheduleNotice,
   foreignMemoryNotice,
   memoryEncryptionHoldNotice,
+  memoryPlace,
 } from "../project-data-gate.js";
 import { sealedKeyId } from "../own-memory-keys.js";
 
@@ -191,6 +192,18 @@ function memoryOf(source: string): string | undefined {
   return existsSync(`${file}.key`) || sealedKeyId(file) !== undefined ? file : undefined;
 }
 
+/**
+ * Why `file` is not this project's: a link that came with the project leads it outside, or one the person made leads into the `.omega` of another project. A
+ * chat follows the second kind, but a copy would mix what two projects keep apart. A link of theirs to any other folder is followed.
+ */
+function ofOtherProject(file: string, env: NodeJS.ProcessEnv): string | undefined {
+  const folders = memoryPlace(path.join(file, "any"), env)?.split(path.sep) ?? [];
+  return (
+    behindLink(file, env) ??
+    (folders.some((name) => plainName(name) === ".omega") ? behindLink(file, env, true) : undefined)
+  );
+}
+
 type MemoryFileHold = typeof import("../project-memory-store.js")["memoryFileHold"];
 
 /**
@@ -209,7 +222,7 @@ function unusedMemory(
     return foreignMemoryNotice(file, "not-used", env, chatMemoryWay(file, env));
   return hold === "folder-not-trusted"
     ? memoryEncryptionHoldNotice(file, hold, "not-used", env)
-    : undefined;
+    : ofOtherProject(file, env);
 }
 
 /** What one `/state move` did, and what it found about each memory file: one is copied with all that lies beside it, or not at all. */
@@ -265,7 +278,7 @@ function copyStateEntry(source: string, target: string, parentName: string, copy
       : memoryStanding(memory, path.join(path.dirname(target), path.basename(memory)), copy);
   if (standing === "left") return;
   const why =
-    behindLink(source, env) ??
+    ofOtherProject(source, env) ??
     (memory !== undefined &&
     plainName(name) === plainName(`${path.basename(memory)}.dream-schedule.json`) &&
     dreamScheduleHeld(memory, env)
@@ -317,8 +330,12 @@ async function copyChats(
       [own, chatSessionStoreV2Root(own)].flatMap((file) => behindLink(file, env) ?? [])[0] ??
         `a link in ${chatSessionStoreV2Root(own)} leads outside this project`,
     );
+  const shared =
+    store === own ? filesOf(own).flatMap((file) => ofOtherProject(file, env) ?? [])[0] : undefined;
+  if (shared !== undefined) left.push(shared);
   let unreadable = 0;
-  const records = await peekChatSessionRecords(store, () => void (unreadable += 1));
+  const records =
+    shared === undefined ? await peekChatSessionRecords(store, () => void (unreadable += 1)) : [];
   const added =
     records.length === 0
       ? { copied: [], present: 0, deleted: 0, sameName: [] }

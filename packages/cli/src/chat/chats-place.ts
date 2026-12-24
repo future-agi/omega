@@ -24,7 +24,7 @@ const openedByLink = new Set<string>();
 const named = new Set<string>();
 
 /** The single file of an older chat, the folder of the chats beside it (session-store-v2.ts), and every link in that folder. */
-function filesOf(own: string): [string, ...string[]] {
+export function filesOf(own: string): [string, ...string[]] {
   const store = storeFolder(own);
   return [own, store, ...linksIn(store)];
 }

@@ -392,6 +392,36 @@ describe("chat state directory", () => {
       expect(workspace).not.toBe(whole.workspace);
     });
 
+    it("follows a link the person made to a folder of theirs, and not one into another project", async () => {
+      const type = process.platform === "win32" ? "junction" : "dir";
+      const mine = place();
+      const other = await chat(mine.source, "theirs", "about boats");
+      const { source, target, move } = place();
+      await chat(source, "s1", "about trains");
+      const shelf = path.join(mine.workspace, "shelf");
+      mkdirSync(shelf);
+      writeFileSync(path.join(shelf, "a.json"), "{}");
+      symlinkSync(shelf, path.join(source, "shelf"), type);
+      symlinkSync(path.join(mine.source, "chat-sessions.v2"), path.join(source, "boats"), type);
+      const said = await move();
+      expect(said).toContain("Copied 1 chat and 2 other entries of the folder to");
+      expect(said).toMatch(/Not copied: .*boats is a link to .*outside this project/u);
+      expect(readdirSync(target).sort()).toEqual(["chat-sessions.v2", "shelf"]);
+      expect(readdirSync(path.join(target, "shelf"))).toEqual(["a.json"]);
+      if (process.platform === "win32") return; // a link to a file needs a right there
+      // One chat of the other project in the project's own store: then no chat is copied.
+      const linked = place();
+      await chat(linked.source, "s1", "about trains");
+      symlinkSync(
+        path.join(mine.source, "chat-sessions.v2", "records", `${other}.json`),
+        path.join(linked.source, "chat-sessions.v2", "records", `${other}.json`),
+      );
+      expect(await linked.move()).toMatch(
+        /Nothing was copied to .*\n.*Not copied: .* is a link to /u,
+      );
+      expect(await wordsIn(linked.target)).toEqual([]);
+    });
+
     it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
       "says that the copy failed when the folder cannot be written",
       async () => {
