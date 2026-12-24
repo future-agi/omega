@@ -9,9 +9,15 @@ import path from "node:path";
 import { FileMemoryStore, type AgentSpec } from "@omega/core";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryCommand, type MemoryCommandIo } from "./memory-command.js";
-import { persistTranscript, resolveSessionRecord } from "./chat/session-controls.js";
+import {
+  CHAT_SESSION_METADATA_KEY,
+  CHAT_TRANSCRIPT_METADATA_KEY,
+  persistTranscript,
+  resolveSessionRecord,
+} from "./chat/session-controls.js";
 import { fileSessionHandoffStore } from "./chat/session-handoff.js";
 import { storableSessionName } from "./chat/session-name.js";
+import { registerLiveSession } from "./chat/live-sessions.js";
 import { ChatSessionStoreV2 } from "./chat/session-store-v2.js";
 import { createChatShare } from "./chat/share-surface.js";
 import {
@@ -64,13 +70,14 @@ async function turn(
   goal: string,
   sessionId: string,
   userId?: string,
-  options: { readonly workspace?: string; readonly url?: string } = {},
+  options: { readonly workspace?: string; readonly url?: string; readonly project?: string } = {},
 ): Promise<void> {
   const workspaceRoot = options.workspace ?? folder;
   const bridge = createTrajectDbBridge({
     workspaceRoot,
     env: process.env,
     ...(userId !== undefined ? { userId } : {}),
+    ...(options.project !== undefined ? { projectId: options.project } : {}),
     ...(options.url !== undefined ? { url: options.url, transport: sent() } : {}),
   });
   await bridge.recordTurn({
@@ -411,6 +418,124 @@ describe("omega memory erase and the records of past turns", () => {
     );
     expect(await left()).toEqual([]);
   });
+
+  it("takes the turns of its project when another project of the folder has a session of that name", async () => {
+    const elsewhere = path.join(home, "elsewhere");
+    for (const user of [undefined, "dana"]) {
+      await session("s1", user, "a");
+      await session("s1", user, "b");
+      await turn(`of a, ${user}`, "s1", user, { project: "a" });
+      await turn(`of b, ${user}`, "s1", user, { project: "b" });
+    }
+    // Folders of one name share a project id: the folder has to match too, and the row that stays is counted.
+    await turn("another folder", "s1", undefined, { project: "a", workspace: elsewhere });
+    const result = await erase("--workspace-id", "a", "--blocks", "--transcripts");
+    expect([result.code, await left()]).toEqual([
+      0,
+      ["another folder", "of b, dana", "of b, undefined"],
+    ]);
+    expect(result.last).toContain("not erased here: 1 trajectory (records of past turns)");
+  });
+
+  it("does not take the turns of another project when only this one has a saved session of that name", async () => {
+    await session("s1", "dana", "a");
+    await turn("of a", "s1", "dana", { project: "a" });
+    await turn("of b", "s1", "dana", { project: "b" });
+    const result = await erase("--workspace-id", "a", "--blocks", "--transcripts");
+    expect([result.last, await left()]).toEqual(["not erased here: nothing", ["of b"]]);
+  });
+
+  it("counts the turns of a user whose name looks like a key, and keeps what such a user may have", async () => {
+    const user = ["sk", "u1234567890abcdefghij"].join("-");
+    await session("s1", user, "a");
+    await session("s2", "dana", "a");
+    await session("s2", user, "b");
+    await turn("masked user", "s1", user, { project: "a" });
+    await turn("masked user of b", "s1", user, { project: "b" });
+    await turn("an older one", "s2", "dana");
+    const result = await erase("--workspace-id", "a", "--blocks", "--transcripts");
+    expect([result.code, await left()]).toEqual([
+      0,
+      ["an older one", "masked user", "masked user of b"],
+    ]);
+    expect(result.last).toContain(
+      "2 trajectories (records of past turns) of the erased chat sessions",
+    );
+  });
+
+  it("keeps older turns while a chat of that name is open in the folder, and takes those of its project", async () => {
+    await session("s1", undefined, "a");
+    await turn("no project", "s1");
+    await turn("of a", "s1", undefined, { project: "a" });
+    // The parent process stands in for a window of another project, with a session store of its own.
+    const window = registerLiveSession({
+      sessionId: "s1",
+      workspace: folder,
+      surface: "line",
+      env: process.env,
+      pid: process.ppid,
+    });
+    const result = await erase("--workspace-id", "a", "--blocks", "--transcripts");
+    window.close();
+    expect([result.code, await left()]).toEqual([0, ["no project"]]);
+    expect(result.last).toContain(
+      "1 trajectory (records of past turns) of the erased chat sessions",
+    );
+  });
+
+  it("counts the turns of a session whose project name an earlier version saved masked", async () => {
+    await session("s1", undefined, "[redacted]");
+    await turn("of a", "s1", undefined, { project: "a" });
+    const result = await erase("--sessions", "s1", "--blocks", "--transcripts");
+    expect([result.code, await left()]).toEqual([0, ["of a"]]);
+    expect(result.last).toContain(
+      "1 trajectory (records of past turns) of the erased chat sessions",
+    );
+  });
+
+  it("counts the turns of another project when the erase names the session and no project", async () => {
+    await session("s1", undefined, "a");
+    await turn("of a", "s1", undefined, { project: "a" });
+    await turn("of b", "s1", undefined, { project: "b" });
+    const result = await erase("--sessions", "s1", "--blocks", "--transcripts");
+    expect([result.code, await left()]).toEqual([0, ["of b"]]);
+    expect(result.last).toContain(
+      "1 trajectory (records of past turns) of the erased chat sessions",
+    );
+  });
+
+  it.each([
+    ["names no project", undefined, undefined],
+    ["names two projects", "a", "c"],
+  ])(
+    "a saved session that %s: turns that name one stay and are counted",
+    async (_, inMetadata, inInput) => {
+      const store = new ChatSessionStoreV2(path.join(omega, "chat-sessions.json"), {
+        notify: () => undefined,
+      });
+      await store.create({
+        agent: AGENT,
+        input: {
+          input: "",
+          sessionId: "s1",
+          ...(inInput !== undefined ? { workspaceId: inInput } : {}),
+        },
+        metadata: {
+          [CHAT_SESSION_METADATA_KEY]: "s1",
+          [CHAT_TRANSCRIPT_METADATA_KEY]: [],
+          ...(inMetadata !== undefined ? { projectId: inMetadata } : {}),
+        },
+      });
+      await turn("no project", "s1");
+      await turn("of a", "s1", undefined, { project: "a" });
+      await turn("of b", "s1", undefined, { project: "b" });
+      const result = await erase("--sessions", "s1", "--blocks", "--transcripts");
+      expect([result.code, await left()]).toEqual([0, ["of a", "of b"]]);
+      expect(result.last).toContain(
+        "2 trajectories (records of past turns) of the erased chat sessions",
+      );
+    },
+  );
 
   it("--org-id with no matching record says that the past turns stay", async () => {
     await remember("lee");

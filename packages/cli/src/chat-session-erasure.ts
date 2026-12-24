@@ -549,3 +549,18 @@ function holdsAuthoredErasedTurn(other: readonly Message[], erased: readonly Mes
   );
 }
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
+
+/**
+ * The files of the store at `storePath` that do not tell which sessions they hold, by name: {@link unreadableChatSessionFiles},
+ * and those with damaged content or behind a link, which {@link listChatSessionRecords} leaves out. For a store that stays.
+ */
+export async function unclearChatSessionFiles(storePath: string): Promise<string[]> {
+  const recordsDir = path.join(chatSessionStoreV2Root(storePath), "records");
+  const unclear = new Set(await unreadableChatSessionFiles(storePath));
+  for (const entry of await readdir(recordsDir, { withFileTypes: true }).catch(() => [])) {
+    if (entry.name.endsWith(".json") && !(entry.isFile() && isDurableRunRecord(await readJson(path.join(recordsDir, entry.name))))) unclear.add(entry.name);
+  }
+  const rows = await readFile(storePath, "utf8").then(() => readJson(storePath), () => []); // a file that is not there holds none
+  if (!Array.isArray(rows) || !rows.every(isDurableRunRecord)) unclear.add(path.basename(storePath));
+  return [...unclear];
+}
