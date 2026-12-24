@@ -320,7 +320,7 @@ export function buildChatStartupActionableFailure(input: {
   // The key is there and the vendor's address is not (providers/resolve-selection.ts): the sentence names what to set, and a key or a sign-in would not help.
   if (/^endpoint_not_configured: /u.test(detail)) return { summary: `${input.backend} could not start — ${leadingSentence(detail.replace(/^endpoint_not_configured: /u, ""))}`, fixes: [{ label: "next", text: "set the address in this shell, then start omega chat again" }] };
   // `claude-code/opus` on a provider with only its own models (`startsAnotherWayRefusal`): the flags that start it are the fix.
-  const [, noSuchModel, flags] = /^(.+ has no \S+, so nothing was sent)\. .+ starts with `(.+)`\.$/u.exec(detail) ?? [];
+  const [, noSuchModel, flags] = (detail.length > 4_096 ? null : /^(.+ has no \S+, so nothing was sent)\. .+ starts with `(.+)`\.$/u.exec(detail)) ?? [];
   if (noSuchModel !== undefined) return { summary: noSuchModel, fixes: [{ label: "next", text: `start again with ${flags}` }] };
   // The resolved backend is the echo placeholder here, so "echo could not start" would name a backend
   // the operator never asked for; the problem is the missing backend, and the fix is to name one.
