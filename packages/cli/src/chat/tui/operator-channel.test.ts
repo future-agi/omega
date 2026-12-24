@@ -104,27 +104,6 @@ let prompts: string[];
 let refusal: string | undefined;
 const sockets: Socket[] = [];
 
-beforeEach(async () => {
-  // Short: a Unix socket path holds about 100 characters. Windows has no /tmp and uses no socket file.
-  base = mkdtempSync(
-    process.platform === "win32" ? path.join(tmpdir(), "omega-op-") : "/tmp/omega-op-",
-  );
-  prompts = [];
-  refusal = undefined;
-  channel = createOperatorChannel({
-    env: { OMEGA_HOME: path.join(base, "home") },
-    sessionId: () => "s1",
-    submit: (text) => (prompts.push(text), { accepted: true, turnId: "t1" }),
-    refusal: () => refusal,
-  });
-  await vi.waitFor(() => expect(existsSync(channel.socketPath)).toBe(true));
-});
-afterEach(() => {
-  for (const socket of sockets.splice(0)) socket.destroy();
-  channel.close();
-  rmSync(base, { recursive: true, force: true });
-});
-
 /** A client that says what it likes: `next` is the chat's next answer, or undefined once it hung up. */
 function connect(): {
   readonly socket: Socket;
@@ -169,7 +148,26 @@ async function challenged(line: string) {
   return { ...client, first, file: operatorProofFile(channel.socketPath, first?.proof ?? "none") };
 }
 
-describe("the chat's operator channel", () => {
+// Windows has no socket file, so the chat opens no such channel there.
+describe.skipIf(process.platform === "win32")("the chat's operator channel", () => {
+  beforeEach(async () => {
+    base = mkdtempSync("/tmp/omega-op-"); // short: a socket path holds about 100 characters
+    prompts = [];
+    refusal = undefined;
+    channel = createOperatorChannel({
+      env: { OMEGA_HOME: path.join(base, "home") },
+      sessionId: () => "s1",
+      submit: (text) => (prompts.push(text), { accepted: true, turnId: "t1" }),
+      refusal: () => refusal,
+    });
+    await vi.waitFor(() => expect(existsSync(channel.socketPath)).toBe(true));
+  });
+  afterEach(() => {
+    for (const socket of sockets.splice(0)) socket.destroy();
+    channel.close();
+    rmSync(base, { recursive: true, force: true });
+  });
+
   it("takes a prompt after the client made the file, and removes the file", async () => {
     const client = await challenged(submit("hello"));
     expect(client.first).toEqual({
