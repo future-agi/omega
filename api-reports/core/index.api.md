@@ -14971,6 +14971,9 @@ export function buildReconciliationPrompt(handoff: VerifiedHandoff, currentDeliv
 export function buildRefuterAuthoringPrompt(input: Pick<ExecutedRealityGateInput, "instruction" | "deliverableContext" | "checkRuntimeHint" | "examples">): string;
 
 // @public
+export function buildRegionLeasePrompt(options: RegionLeasePromptOptions): string;
+
+// @public
 export function buildReleasePromotionSubject(input: ReleasePromotionSubjectInput): PromotionSubject;
 
 // @public
@@ -23267,6 +23270,9 @@ export function createMemoryBackendVectorStore(options: MemoryBackendVectorStore
 export { createMemoryScopeRef }
 
 // @public
+export function createMeshBusRegionLeaseTransport(bus: RegionLeaseMeshBus): RegionLeaseTransport;
+
+// @public
 export function createMetacognitionFromProvider(provider: ModelProvider, judgeAgent: AgentSpec, options?: MetacognitionProviderOptions): MetacognitionPort;
 
 // @public
@@ -28201,6 +28207,12 @@ export const DEFAULT_PARALLEL_THRESHOLD_W_EFF = 1.5;
 // @public
 export const DEFAULT_REALTIME_LATENCY_SLO_MS = 200;
 
+// @public
+export const DEFAULT_REGION_CONTEXT_MARGIN_LINES = 5;
+
+// @public
+export const DEFAULT_REGION_LEASE_TTL_MS: number;
+
 // @public (undocumented)
 export const DEFAULT_RELIABILITY_DISPOSITION: OmegaReliabilityDisposition;
 
@@ -29770,6 +29782,28 @@ export function diagnoseWebFetchPage(page: Pick<WebPage, "contentType" | "rawBod
 
 // @public (undocumented)
 export function diffAgentContracts(previous: AgentContract | AgentContractVersion, next: AgentContract | AgentContractVersion): AgentContractDiff;
+
+// @public
+export interface DiffBoundaryCheckResult {
+    // (undocumented)
+    readonly hunks: readonly ParsedDiffHunk[];
+    // (undocumented)
+    readonly ok: boolean;
+    // (undocumented)
+    readonly violations: readonly DiffBoundaryViolation[];
+}
+
+// @public
+export interface DiffBoundaryViolation {
+    // (undocumented)
+    readonly conflictingLease?: FileRegionLease;
+    // (undocumented)
+    readonly hunk: ParsedDiffHunk;
+    // (undocumented)
+    readonly message: string;
+    // (undocumented)
+    readonly reason: "unleased_file" | "outside_leased_range" | "overlaps_peer_lease";
+}
 
 // @public (undocumented)
 export function diffContextVersionRecords(from: ContextVersionRecord, to: ContextVersionRecord): ContextVersionRecordDiff;
@@ -35258,6 +35292,14 @@ export class FileLearningStore implements LearningStore {
 export type FileLineEnding = "\n" | "\r\n";
 
 // @public
+export interface FileLineRange {
+    // (undocumented)
+    readonly endLine: number;
+    // (undocumented)
+    readonly startLine: number;
+}
+
+// @public
 export interface FileLockOptions {
     readonly signal?: AbortSignal;
     readonly staleMs?: number;
@@ -35545,6 +35587,61 @@ export interface FileReadWindowRequest {
     readonly offset?: number;
     readonly oversizedLineHint?: string;
     readonly path?: string;
+}
+
+// @public
+export interface FileRegionClaim {
+    // (undocumented)
+    readonly note?: string;
+    // (undocumented)
+    readonly path: string;
+    // (undocumented)
+    readonly placement?: RegionPlacementHint;
+    // (undocumented)
+    readonly range?: FileLineRange;
+    // (undocumented)
+    readonly symbols?: readonly string[];
+}
+
+// @public
+export interface FileRegionLease {
+    // (undocumented)
+    readonly acquiredAtMs: number;
+    // (undocumented)
+    readonly agentId: string;
+    // (undocumented)
+    readonly claim: NormalizedFileRegionClaim;
+    // (undocumented)
+    readonly expiresAtMs: number;
+    // (undocumented)
+    readonly leaseId: string;
+    // (undocumented)
+    readonly renewedCount: number;
+}
+
+// @public
+export class FileRegionLeaseCoordinator {
+    constructor(options?: FileRegionLeaseCoordinatorOptions);
+    acquire(agentId: string, claims: readonly FileRegionClaim[], options?: {
+        readonly ttlMs?: number;
+    }): LeaseAcquireResult;
+    activeLeases(filter?: {
+        readonly agentId?: string;
+        readonly path?: string;
+    }): readonly FileRegionLease[];
+    checkConflicts(agentId: string, claims: readonly FileRegionClaim[]): readonly RegionConflict[];
+    release(agentId: string, leaseIds?: readonly string[]): number;
+    renew(agentId: string, leaseIds?: readonly string[], ttlMs?: number): readonly FileRegionLease[];
+    sweepExpired(): number;
+    verifyDiffBoundaries(agentId: string, unifiedDiff: string): DiffBoundaryCheckResult;
+}
+
+// @public
+export interface FileRegionLeaseCoordinatorOptions {
+    readonly contextMarginLines?: number;
+    readonly defaultTtlMs?: number;
+    readonly idFactory?: () => string;
+    readonly now?: () => number;
 }
 
 // @public (undocumented)
@@ -41874,6 +41971,15 @@ export class InMemoryRecordManager implements RecordManager {
     }): Promise<void>;
 }
 
+// @public
+export class InMemoryRegionLeaseTransport implements RegionLeaseTransport {
+    history(): readonly RegionLeaseEnvelope[];
+    // (undocumented)
+    receive(agentId: string): readonly RegionLeaseEnvelope[];
+    // (undocumented)
+    send(envelope: RegionLeaseEnvelope): void;
+}
+
 // @public (undocumented)
 export class InMemoryRegressionPackStore implements RegressionPackStore {
     // (undocumented)
@@ -45235,6 +45341,16 @@ export function learningStoreWriteGate(options: LearningStoreOptions | undefined
 
 // @public
 export function learnToolUsage(library: ToolLibrary, event: ToolUsageEvent): void;
+
+// @public
+export type LeaseAcquireResult = {
+    readonly ok: true;
+    readonly leases: readonly FileRegionLease[];
+} | {
+    readonly ok: false;
+    readonly conflicts: readonly RegionConflict[];
+    readonly suggestion: string;
+};
 
 // @public
 export interface LeasedWork {
@@ -55123,6 +55239,22 @@ export function normalizedExactMatchScorer(options?: {
 }): HeldOutScorer;
 
 // @public
+export interface NormalizedFileRegionClaim {
+    // (undocumented)
+    readonly note?: string;
+    // (undocumented)
+    readonly path: string;
+    // (undocumented)
+    readonly placement: RegionPlacementHint;
+    // (undocumented)
+    readonly range?: FileLineRange;
+    // (undocumented)
+    readonly symbols: readonly string[];
+    // (undocumented)
+    readonly wholeFile: boolean;
+}
+
+// @public
 export function normalizedOmegaPluginManifestJson(manifest: OmegaPluginManifest): string;
 
 // @public
@@ -55132,6 +55264,9 @@ export function normalizedSocietyDebateAnswer(answer: string): string;
 export function normalizeEgressHost(host: string): string;
 
 // @public
+export function normalizeFileRegionClaim(claim: FileRegionClaim): NormalizedFileRegionClaim;
+
+// @public
 export function normalizeHex(value: string | undefined, fallback: string): string;
 
 // @public
@@ -55139,6 +55274,9 @@ export function normalizeInvariantIds(ids: readonly string[]): readonly string[]
 
 // @public (undocumented)
 export function normalizeLearningPolicy(policy?: LearningPolicy): Required<LearningPolicy>;
+
+// @public
+export function normalizeLeasePath(rawPath: string): string;
 
 // @public
 export function normalizeLessonDedupeText(text: string): string;
@@ -56863,6 +57001,9 @@ export const OMEGA_SOCIETY_OPTIMIZATION_PROTOCOL: "omega-society-optimization/v0
 
 // @public (undocumented)
 export const OMEGA_SOCIETY_RECEIPT_CARRY_PROTOCOL: "omega-society-receipt-carry/v0";
+
+// @public
+export const OMEGA_SOCIETY_REGION_LEASE_PROTOCOL: "omega-society-region-lease/v1";
 
 // @public
 export const OMEGA_SOCIETY_RUNTIME_PROTOCOL: "omega-society-runtime/v0";
@@ -72909,6 +73050,18 @@ export function parseCsv(text: string): string[][];
 export function parseCsvDocuments(text: string, options?: CsvDocumentOptions): LoadedDocument[];
 
 // @public
+export interface ParsedDiffHunk {
+    // (undocumented)
+    readonly endLine: number;
+    // (undocumented)
+    readonly isNewFile: boolean;
+    // (undocumented)
+    readonly path: string;
+    // (undocumented)
+    readonly startLine: number;
+}
+
+// @public
 export function parseDecompositionReply(text: string, max: number): DecomposeResult;
 
 // @public (undocumented)
@@ -73222,6 +73375,9 @@ export function parseTransferableActionLesson(value: unknown): TransferableActio
 
 // @public
 export function parseUnderstanding(text: string): TaskUnderstanding;
+
+// @public
+export function parseUnifiedDiffHunks(unifiedDiff: string): readonly ParsedDiffHunk[];
 
 // @public
 export function parseUserSimulationScenario(value: unknown): UserSimulationScenario;
@@ -80838,6 +80994,93 @@ export function regexParser(re: RegExp, keys: string[]): OutputParser<Record<str
 
 // @public
 export const REGION_MATCH_WEIGHT = 2;
+
+// @public
+export interface RegionConflict {
+    // (undocumented)
+    readonly conflictingLease: FileRegionLease;
+    // (undocumented)
+    readonly reason: RegionConflictReason;
+    // (undocumented)
+    readonly requested: NormalizedFileRegionClaim;
+    // (undocumented)
+    readonly suggestedPlacement: RegionPlacementHint;
+    // (undocumented)
+    readonly suggestedRange?: FileLineRange;
+}
+
+// @public
+export type RegionConflictReason = "whole_file" | "line_overlap" | "adjacent_context_overlap" | "symbol_overlap";
+
+// @public
+export interface RegionLeaseEnvelope {
+    // (undocumented)
+    readonly claims: readonly NormalizedFileRegionClaim[];
+    // (undocumented)
+    readonly conflicts?: readonly RegionConflict[];
+    // (undocumented)
+    readonly diffHunks?: readonly ParsedDiffHunk[];
+    // (undocumented)
+    readonly from: string;
+    // (undocumented)
+    readonly phase: RegionLeasePhase;
+    // (undocumented)
+    readonly protocol: typeof OMEGA_SOCIETY_REGION_LEASE_PROTOCOL;
+    // (undocumented)
+    readonly summary: string;
+    // (undocumented)
+    readonly timestampMs: number;
+    // (undocumented)
+    readonly to: string;
+}
+
+// @public
+export type RegionLeaseMeshBus = Pick<SocietyMeshBus, "send" | "inbox">;
+
+// @public
+export type RegionLeasePhase = "plan" | "lease" | "negotiate" | "done" | "release";
+
+// @public
+export interface RegionLeasePromptOptions {
+    // (undocumented)
+    readonly agentId: string;
+    // (undocumented)
+    readonly contextMarginLines?: number;
+    // (undocumented)
+    readonly peers: readonly string[];
+    // (undocumented)
+    readonly receiveCommand?: string;
+    // (undocumented)
+    readonly sendCommand?: string;
+}
+
+// @public
+export class RegionLeaseProtocol {
+    constructor(coordinator: FileRegionLeaseCoordinator, transport: RegionLeaseTransport, options?: {
+        readonly now?: () => number;
+    });
+    completeAndVerify(agentId: string, peers: readonly string[], unifiedDiff: string, options?: {
+        readonly releaseOnSuccess?: boolean;
+    }): Promise<DiffBoundaryCheckResult>;
+    negotiateAndAcquire(agentId: string, peers: readonly string[], claims: readonly FileRegionClaim[], options?: {
+        readonly ttlMs?: number;
+    }): Promise<{
+        readonly inbox: readonly RegionLeaseEnvelope[];
+        readonly result: LeaseAcquireResult;
+    }>;
+    publishPlan(agentId: string, peers: readonly string[], claims: readonly FileRegionClaim[], summary?: string): Promise<readonly RegionLeaseEnvelope[]>;
+}
+
+// @public
+export interface RegionLeaseTransport {
+    // (undocumented)
+    receive(agentId: string): Promise<readonly RegionLeaseEnvelope[]> | readonly RegionLeaseEnvelope[];
+    // (undocumented)
+    send(envelope: RegionLeaseEnvelope): Promise<void> | void;
+}
+
+// @public
+export type RegionPlacementHint = "top" | "bottom" | "helper_module" | "inline";
 
 // @public
 export function registerBaselineBashTools(registry?: ToolRegistry, options?: BaselineBashToolOptions): ToolRegistry;
