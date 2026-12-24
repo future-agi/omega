@@ -883,7 +883,7 @@ const OMEGA_FINALIZATION_INSTRUCTION =
   "[FINAL RESPONSE REQUIRED] Tool execution has ended. Answer the user now from the evidence already in the conversation, and explicitly report any requested action whose tool did not run as not done. Do not call tools or leave the response empty.";
 
 /** The user-role turn that ends the retry after an empty reply (see the finalization block in `run`). */
-const OMEGA_FINALIZATION_CONTINUATION =
+const finalizationContinuation = (): string => // read when it is sent: the import stands at the end of this file
   ASK_AGAIN.empty;
 
 export type OmegaFinalResponseFailureReason = "empty_response" | "tool_call_during_finalization" | "output_truncated";
@@ -5260,7 +5260,7 @@ export class OmegaRuntime {
           // messages out of the conversation (Anthropic) would otherwise see the same messages that already
           // produced silence. Transient: it is not written to the transcript.
           if (suppressThinkingThisTurn && !endsWithAnswerOnlyReask(turnMessages, turn)) {
-            turnMessages = [...turnMessages, { role: "user" as const, content: structuredTool ? ASK_AGAIN.finalAnswer : OMEGA_FINALIZATION_CONTINUATION }];
+            turnMessages = [...turnMessages, { role: "user" as const, content: structuredTool ? ASK_AGAIN.finalAnswer : finalizationContinuation() }];
           }
         }
 
