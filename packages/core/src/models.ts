@@ -5075,7 +5075,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
       body,
       ...signalInit(call.signal)
     });
-    return { response, tokens, token, mask: keepAnthropicFailureMask(response, modelFailureDiagnosticMask(request, headers, token), tokens), body: withTokens };
+    return { response, tokens, token, mask: keepAnthropicFailureMask(response, modelFailureDiagnosticMask(request, headers, token), tokens, token), body: withTokens };
   }
 
   /** The body with each MCP server's token resolved for this request; the token is in the outgoing body only. */
@@ -10755,12 +10755,14 @@ const anthropicFailureMasks = new WeakMap<Response, (text: string) => string>();
 function keepAnthropicFailureMask(
   response: Response,
   mask: (text: string, evidence?: OneKeyGatewayEvidence) => string,
-  tokens: readonly string[]
+  tokens: readonly string[],
+  key: string
 ): (text: string) => string {
-  // Longest first, and before the route's own values, so no part of a longer value is left behind.
+  // Longest first, so no part of a longer value is left behind: a token that is a part of the key comes after the key.
   const longestFirst = tokens.filter((token) => token !== "").sort((a, b) => b.length - a.length);
-  const masked = (text: string): string =>
-    mask(longestFirst.reduce((out, token) => out.split(token).join("[redacted]"), text), oneKeyGatewayEvidenceOf(response));
+  const without = (text: string, inKey: boolean): string =>
+    longestFirst.filter((token) => key.includes(token) === inKey).reduce((out, token) => out.split(token).join("[redacted]"), text);
+  const masked = (text: string): string => without(mask(without(text, false), oneKeyGatewayEvidenceOf(response)), true);
   anthropicFailureMasks.set(response, masked);
   return masked;
 }

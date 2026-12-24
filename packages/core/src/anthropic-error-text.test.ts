@@ -134,3 +134,53 @@ describe("an Anthropic Messages route", () => {
     }
   });
 });
+
+describe("what an error keeps beside its text", () => {
+  it.each(Object.entries(ROUTES))("a spending refusal keeps its class, without the key, %s", async (_name, route) => {
+    const body = JSON.stringify({
+      error: {
+        type: "payment_required",
+        code: "agent_budget_exhausted",
+        message: "stopped",
+        metadata: { cap_scope: "key", cap_ref: KEY, cap_kind: "daily", policy_revision: 1 },
+      },
+    });
+    const error = await failure(route(async () => new Response(body, { status: 402 })), "whole");
+    expect(all(error)).not.toContain(KEY);
+    expect(error).toMatchObject({ status: 402, admissionRefusal: { code: "agent_budget_exhausted", capRef: "[redacted]" } });
+  });
+
+  it("keeps status and wait when the text cannot be masked", async () => {
+    // The marker itself holds this value, so the mask refuses.
+    const provider = new AnthropicMessagesProvider({
+      id: "r",
+      model: "m",
+      baseUrl: BASE,
+      authMode: "apiKey",
+      token: () => "redacted",
+      fetch: async () => new Response(errorBody("overloaded_error", quoting("redacted")), { status: 529, headers: { "retry-after": "7" } }),
+    });
+    const error = await failure(provider, "whole");
+    expect(error).toBeInstanceOf(ModelProviderHttpError);
+    expect(error).toMatchObject({ status: 529, retryAfterMs: 7000, refused: true });
+    expect(error.message).toBe("Model provider failed: 529 [diagnostic withheld].");
+  });
+
+  it("masks the key whole when an MCP token is a part of it", async () => {
+    for (const how of ["whole", "streamed"] as const) {
+      const answer = errorBody("overloaded_error", quoting(KEY));
+      const provider = new AnthropicMessagesProvider({
+        id: "r",
+        model: "m",
+        baseUrl: BASE,
+        authMode: "apiKey",
+        token: () => KEY,
+        mcpServers: [{ name: "one", url: "https://one.example.test/mcp", authorizationToken: KEY.slice(0, 9) }],
+        fetch: async () => (how === "whole" ? new Response(answer, { status: 529 }) : sse(answer)),
+      });
+      const error = await failure(provider, how);
+      expect(all(error)).not.toContain(KEY.slice(9));
+      expect(error.message).toContain(quoting("[redacted]"));
+    }
+  });
+});
