@@ -247,7 +247,7 @@ In git, lanes that edit files (`coder`, `writer`) write in temporary worktrees o
 
 While your workspace lacks some lane changes, the merge receipt names the files (`2 files not merged yet (a.ts, b.png)`) and the open chat keeps the checkout for another `/merge-task <id>`. A conflicting file counts as merged once a file tool changed it, until undone. Without a checkout, the merge uses the recorded diff and, if incomplete, says so and names the saved recovery patch.
 
-The receipt, exit line and `/tasks` name what is left of a lane's worktree:
+Once a worktree is removed, the lane's artifact can still show its status and a diff summary. The receipt, exit line and `/tasks` name what is left of a lane's worktree:
 
 | The worktree | What the chat does |
 | --- | --- |
