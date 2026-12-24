@@ -163,6 +163,30 @@ describe("omega serve without a swarm", () => {
     expect(lease).toMatchObject({ status: 200, body: { lease: { item: { subtaskId: "a" } } } });
   }, 60_000);
 
+  it.skipIf(process.platform === "win32")(
+    "keeps the file for its own user when only mailboxes are used",
+    async () => {
+      const server = await serve();
+      const response = await fetch(`${server.url}/agent-mailboxes`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${OPERATOR}` },
+        body: JSON.stringify({
+          id: "one",
+          objective: "route work",
+          participants: [
+            { endpoint: { id: "alice", kind: "human" }, role: "main" },
+            { endpoint: { id: "bob", kind: "human" }, role: "worker" },
+          ],
+        }),
+      });
+      expect(response.status).toBe(201);
+      expect(swarmFiles()).toContain(path.basename(swarmFile()));
+      for (const name of swarmFiles())
+        expect(statSync(path.join(directory, name)).mode & 0o077, name).toBe(0);
+    },
+    60_000,
+  );
+
   it("starts and serves when the swarm file cannot be made, and only the swarm routes say so", async () => {
     mkdirSync(swarmFile()); // a folder in the file's place
     const said = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
@@ -254,6 +278,30 @@ describe("the hub behind the swarm routes", () => {
     expect((await ask(made.mount, "GET", "swarms/alpha/members", "swarm-token")).status).toBe(200);
     expect(vi.getTimerCount()).toBeGreaterThan(0);
     expect(made.hub.results("alpha").map(({ result }) => result?.artifact)).toEqual(["A"]);
+  });
+
+  it("tries a file it could not open again for the operator, and only after a while for anybody else", async () => {
+    writeFileSync(
+      swarmFile(),
+      "not a database, and longer than the header of one would be: ".repeat(4),
+    );
+    const { mount } = mounted();
+    rmSync(swarmFile());
+    createSwarmHub({ databasePath: swarmFile() }).close();
+    const lease = () => ask(mount, "POST", "lease", "not-a-token", { swarmId: "alpha" });
+    expect((await lease()).status).toBe(503);
+    const later = performance.now() + 5_000;
+    const clock = vi.spyOn(performance, "now").mockReturnValue(later);
+    expect((await lease()).status).toBe(401);
+    clock.mockRestore();
+
+    const other = path.join(directory, "other.swarm.sqlite");
+    writeFileSync(other, "not a database, and longer than the header of one would be: ".repeat(4));
+    const second = mounted({ databasePath: other });
+    rmSync(other);
+    expect((await ask(second.mount, "POST", "swarms", OPERATOR, { swarmId: "alpha" })).status).toBe(
+      201,
+    );
   });
 
   it("starts beside a file it cannot read, says so once, and leaves the file as it is", async () => {

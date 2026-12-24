@@ -1,13 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import {
-  chmodSync,
-  closeSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  openSync,
-  rmSync,
-} from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import type { IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -52,7 +44,11 @@ import {
   type SwarmParking,
   type SwarmSteerNote,
 } from "./swarm-control.js";
-import { createAgentMailboxRoutes, type AgentMailboxRoutesOptions } from "./swarm-mailbox.js";
+import {
+  createAgentMailboxRoutes,
+  keepPrivate,
+  type AgentMailboxRoutesOptions,
+} from "./swarm-mailbox.js";
 import { SwarmDatabase, SwarmResultStore, type SwarmSettledItem } from "./swarm-state.js";
 import type { ServeMount, ServeMountContext } from "./types.js";
 
@@ -626,18 +622,6 @@ function resultOf({ item, sequence, at }: SwarmSettledItem): SwarmResult {
     ...(item.result === undefined ? {} : { result: item.result }),
     ...(item.lastError === undefined ? {} : { error: item.lastError }),
   };
-}
-
-/** The hub's file holds members' prompts, results and mail, so only the server's own user may read it. */
-function keepPrivate(file: string): void {
-  mkdirSync(path.dirname(file), { recursive: true });
-  try {
-    closeSync(openSync(file, "wx", 0o600));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-    // By path: closing a descriptor on a file SQLite has open would drop this process's locks on it.
-    chmodSync(file, 0o600);
-  }
 }
 
 /** Creates a hub. With a `databasePath` it goes on with the swarms an earlier hub left there. */
@@ -2192,6 +2176,9 @@ export interface SwarmMountOptions extends SwarmHubOptions {
   readonly mailbox?: AgentMailboxRoutesOptions;
 }
 
+/** How long a caller without the operator's token gets the last failure again: each try may wait for a locked file. */
+const STORE_RETRY_MS = 5_000;
+
 /** The mount's one hub, opened when it is first needed. Opening is one synchronous step, so requests never open two. */
 interface LazySwarmHub {
   open(): SwarmHub;
@@ -2203,6 +2190,9 @@ interface LazySwarmHub {
  * The `/swarm/v1` and mailbox routes. A server where nobody uses a swarm has no file and no timer from them: the hub
  * opens with the first request that needs it, or here when an earlier server left a swarm with work to finish. `warn`
  * hears of a file that could not be read here; the server starts, and the swarm routes try again and answer the error.
+ *
+ * With two servers on one file, one without an open hub takes over nothing of the other: the take-back of a dead
+ * worker's member, and the board rows, wait there for the first swarm request that opens its hub.
  */
 export function createSwarmMount(
   options: SwarmMountOptions = {},
@@ -2226,18 +2216,29 @@ export function createSwarmMount(
     const code = (error as { readonly code?: unknown } | undefined)?.code;
     return `The swarm store could not be opened${typeof code === "string" ? ` (${code})` : ""}.`;
   };
+  let failure: { readonly at: number; readonly error: SwarmHubError } | undefined;
+  const refusal = (error: unknown): SwarmHubError => {
+    if (error instanceof SwarmHubError) return error;
+    const refused = new SwarmHubError("store_unavailable", 503, failed(error));
+    failure = { at: performance.now(), error: refused };
+    return refused;
+  };
   const answering = (): SwarmHub => {
     try {
       return open();
     } catch (error) {
-      if (error instanceof SwarmHubError) throw error;
-      throw new SwarmHubError("store_unavailable", 503, failed(error));
+      throw refusal(error);
     }
   };
   const lazy: LazySwarmHub = {
     open: answering,
-    existing: () =>
-      hub === undefined && (file === undefined || !existsSync(file)) ? undefined : answering(),
+    existing: () => {
+      if (hub !== undefined) return hub;
+      if (file === undefined || !existsSync(file)) return undefined;
+      if (failure !== undefined && performance.now() - failure.at < STORE_RETRY_MS)
+        throw failure.error;
+      return answering();
+    },
   };
   if (options.queue !== undefined || options.leaseStore !== undefined) {
     open(); // the caller's own stores may hold work already
@@ -2247,7 +2248,7 @@ export function createSwarmMount(
       found = openSwarmHub(options);
       if (found.unfinished()) hub = found.hub;
     } catch (error) {
-      warn(failed(error));
+      warn(refusal(error).message);
     } finally {
       if (hub === undefined) found?.hub.close();
     }
