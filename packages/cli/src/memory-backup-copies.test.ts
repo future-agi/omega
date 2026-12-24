@@ -161,6 +161,25 @@ describe("a copy that an upgrade made and that still holds an erased memory", ()
     expect(err).toContain(copy); // whoever runs the server still learns of it
   });
 
+  it("names a damaged copy on the error output when omega_forget says that it does", async () => {
+    const { store, copy } = await upgraded();
+    const { id } = await store.put(record("Something else"));
+    await writeFile(copy, '{"records":[');
+    const request = JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: "omega_forget", arguments: { recordId: id, tenant: mine } },
+    });
+    const { out, err } = await run("mcp", "--request", request);
+    expect(JSON.parse(JSON.parse(out).result.content[0].text)).toMatchObject({
+      erased: true,
+      verified: false,
+      reason: expect.stringContaining("names the file"),
+    });
+    expect(err).toContain(`cannot be read (DAMAGED); remove ${copy}`);
+  });
+
   it("keeps /forget and the forget tool unverified and is named", async () => {
     const { copy } = await upgraded();
     const place = { projectId: "p", agentId: "omega-chat", sessionId: "s" };

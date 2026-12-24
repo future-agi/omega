@@ -299,8 +299,9 @@ export async function memoryMcpCommand(
     strictTenancy: !hasFlag(args, "--non-strict"),
     // The answer goes to a model, or to another machine: the path is told here only.
     copyLeft: ({ owner, ...record }) => {
-      for (const line of backupCopiesLeft([record]).lines) (io.stderr ?? process.stderr).write(`${line}\n`);
-      return backupCopiesLeft([record], process.env, owner).lines.length === 0 ? undefined : "A copy that Omega made before an upgrade still holds the text, or could not be read. The error output of this server names the file.";
+      const own = backupCopiesLeft([record], process.env, owner).lines;
+      for (const line of new Set([...backupCopiesLeft([record]).lines, ...own])) (io.stderr ?? process.stderr).write(`${line}\n`);
+      return own.length === 0 ? undefined : "A copy that Omega made before an upgrade still holds the text, or could not be read. The error output of this server names the file.";
     }
   });
 

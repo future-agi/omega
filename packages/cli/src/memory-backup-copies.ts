@@ -150,7 +150,7 @@ function memoriesIn(
     ids = withText;
   } catch {
     // Not a whole document any more: it is searched as it stands. Whose text is whose cannot be told then.
-    if (owner !== undefined) return erased.map(({ id }) => id);
+    if (owner !== undefined) throw Object.assign(new Error("damaged"), { code: "DAMAGED" });
   }
   return erased
     .filter(({ id, content }) => {
