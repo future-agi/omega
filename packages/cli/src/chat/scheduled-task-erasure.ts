@@ -2,7 +2,7 @@
  * The scheduled tasks `omega memory erase --user <id> --transcripts` erases: the rows a chat with that `--user` wrote, which hold the text the user
  * asked to run. Rows of other users, and rows that name no user, stay.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { ownField } from "../own-fields.js";
 import { chatsLeadOutside } from "../project-data-gate.js";
@@ -20,7 +20,7 @@ export class ScheduledTaskFileError extends Error {
 export interface UserScheduledTasks {
   readonly count: number;
   /**
-   * The user's tasks in a file that a link leads out of a project nobody has trusted. They are not in `count`, and an erase keeps them: they belong to the
+   * The user's tasks in a file that a link which came with a project nobody has trusted leads out of it. They are not in `count`, and an erase keeps them: they belong to the
    * project the file lies in. `count` is undefined when the file cannot be read.
    */
   readonly left: { readonly file: string; readonly count: number | undefined } | undefined;
@@ -72,7 +72,8 @@ export function findUserScheduledTasks(
         if (!existsSync(file)) continue;
         let gone = 0;
         try {
-          new FileScheduledTaskStore(file).change((held) => {
+          // The file itself, also when `file` is a link: a write would put a new file in the place of the link and leave the tasks.
+          new FileScheduledTaskStore(realpathSync(file)).change((held) => {
             const kept = held?.filter((task) => !isOfUser(task));
             gone = (held?.length ?? 0) - (kept?.length ?? 0);
             return gone > 0 ? kept : undefined;

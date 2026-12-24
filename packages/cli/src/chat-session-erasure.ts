@@ -26,7 +26,7 @@
  *
  * A `--sessions` id reaches a session with no user, as a session id reaches a memory record with no owner.
  */
-import { chmod, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isDurableRunRecord, renameWithRetry, withFileStoreLock, type DurableRunRecord, type JsonObject, type Message } from "@omega/core";
 import { CHAT_SESSION_USER_METADATA_KEY } from "./chat/chat-user-id.js";
@@ -222,7 +222,7 @@ export async function eraseChatSessions(
     const legacy = await readJson(storePath);
     if (Array.isArray(legacy)) {
       const kept = legacy.filter((row) => !(isObject(row) && typeof row["id"] === "string" && ids.has(row["id"])));
-      if (kept.length !== legacy.length) await writeJsonAtomic(storePath, kept);
+      if (kept.length !== legacy.length) await writeJsonAtomic(await realpath(storePath), kept); // the file behind a link: a write puts a new file in the place of the link
     }
   });
   const stored = await storedRows(storePath);

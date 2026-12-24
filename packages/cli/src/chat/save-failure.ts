@@ -30,7 +30,7 @@ const SESSION_STORE_FIX =
  * message of an error the runtime already flattened into a trace event (`EACCES: permission denied, mkdir '/work/.omega'`).
  */
 export function saveFailureReason(error: unknown): string {
-  const held = heldMemoryFileReason(error);
+  const held = linkedFolderReason(error) ?? heldMemoryFileReason(error);
   if (held !== undefined) return held;
   let code: unknown;
   let failedPath: unknown;
@@ -48,6 +48,15 @@ export function saveFailureReason(error: unknown): string {
       ? ` at ${replaceControlCharsWithSpaces(sanitizeExternalTerminalText(failedPath))}`
       : "";
   return `${CAUSE_BY_CODE.get(code) ?? "write failed"} (${code})${where}`;
+}
+
+const LINKED = " is a symbolic link that may have come with this project";
+/** The chat store refuses a folder that is a link (`LinkedChatSessionStoreError`). Its message names the folder inside `.omega`. */
+function linkedFolderReason(error: unknown): string | undefined {
+  const text = error instanceof Error ? error.message : typeof error === "string" ? error : "";
+  const folder = /\bchat (?:session store )?folder (.+?) is a symbolic link/u.exec(text)?.[1];
+  if (folder === undefined) return undefined;
+  return `the chat folder ${replaceControlCharsWithSpaces(sanitizeExternalTerminalText(folder))}${LINKED}`;
 }
 
 /** Omega holds this memory file itself: git tracks it, or its folder is not trusted yet. No disk is at fault then. */
@@ -112,7 +121,7 @@ export function sessionNotSavedExitLine(recordId: string): string {
 
 /** The launch line for a session with no record: what is lost, why, and how to keep it. */
 export function sessionNotSavedNotice(reason: string): string {
-  return `This chat will not be saved and cannot be resumed: ${reason}. ${SESSION_STORE_FIX}`;
+  return `This chat will not be saved and cannot be resumed: ${reason}. ${waysOut(reason)}`;
 }
 
 /** The words after `not saved to ...:`; a busy store or project keeps its own wording at the caller. */
@@ -126,4 +135,12 @@ export function memoryWriteFailureReason(events: readonly { readonly data: unkno
     return "the project is busy";
   const reasons = errors.map((error) => saveFailureReason(error));
   return reasons.find((reason) => reason !== "write failed") ?? "write failed";
+}
+
+/** How to keep the chat. Trust does not open a linked `tool-output` folder. */
+function waysOut(reason: string): string {
+  if (!reason.endsWith(LINKED)) return SESSION_STORE_FIX;
+  return reason.endsWith(`tool-output${LINKED}`)
+    ? "Remove the link and start again."
+    : "Remove the link, or trust the folder with `omega permissions trust-directory trusted`, and start again.";
 }

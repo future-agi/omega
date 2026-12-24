@@ -1461,7 +1461,7 @@ async function usualChatStores(folder: string): Promise<{ readonly stores: reado
   const beside = (await Promise.all(own.stores.map(chatStoresBeside))).flat(), linked = [...own.stores, ...beside].filter(leadsOut);
   return {
     stores: stores.filter((store, index) => !stores.some((one, at) => at < index && isSameChatStore(one, store))), linked, beside: beside.filter((store) => !leadsOut(store)),
-    left: places.flatMap(({ left }) => left ?? []), shared: own.shared === undefined ? [] : [own.shared, ...places.at(-1)!.stores.map((store) => path.dirname(store))].map((one) => realPlace(path.resolve(one))), ...(own.unknown !== undefined ? { unknown: own.unknown } : {})
+    left: places.flatMap(({ left, leftFiles }) => left ?? leftFiles ?? []), shared: own.shared === undefined ? [] : [own.shared, ...places.at(-1)!.stores.map((store) => path.dirname(store))].map((one) => realPlace(path.resolve(one))), ...(own.unknown !== undefined ? { unknown: own.unknown } : {})
   };
 }
 

@@ -105,10 +105,12 @@ function foldersOfRepository(directory: string): readonly string[] {
 /**
  * Whether git tracks one of `files`, which lie in one folder: undefined when it does not. The repository is the one whose `.git` is in a folder above
  * them, so one whose git folder is kept elsewhere (`--git-dir` with `--work-tree`) is not seen. Where the disk takes `.Omega` for `.omega`, a path that differs only so counts as tracked too.
+ * What git tracks below such a name does not count, and with `asLinks` neither does a plain file of that name: the person has put a link of their own in its place.
  */
 function trackedByGit(
   files: readonly [string, ...string[]],
   env: NodeJS.ProcessEnv,
+  asLinks = false,
 ): GitHold | undefined {
   const directory = realPathOr(path.dirname(path.resolve(files[0])));
   const repository = foldersOfRepository(directory).at(-1);
@@ -124,6 +126,9 @@ function trackedByGit(
         ...NO_GIT_PROGRAMS,
         "--no-optional-locks",
         "ls-files",
+        "-s",
+        "-z",
+        "--full-name",
         "--",
         ...files.map((file) => pathspec(repository, directory, file)),
       ],
@@ -134,7 +139,13 @@ function trackedByGit(
         timeout: GIT_CHECK_TIMEOUT_MS,
       },
     );
-    return listed.length === 0 ? undefined : "tracked-by-git";
+    // `<mode> <object> <stage>`, a tab and the path in the repository, as deep as the file itself; 120000 is the mode of a link.
+    const depth = path.relative(repository, path.join(directory, "file")).split(path.sep).length;
+    const rows = listed.toString("utf8").split("\0").filter(Boolean);
+    const isTracked = rows.some(
+      (row) => row.split("/").length === depth && (!asLinks || row.startsWith("120000 ")),
+    );
+    return isTracked ? "tracked-by-git" : undefined;
   } catch {
     return "git-cannot-tell";
   }
@@ -307,7 +318,8 @@ export function cameWithUntrustedFolder(
   env: NodeJS.ProcessEnv = process.env,
 ): boolean {
   return (
-    projectConfigHold(filePath, env) !== undefined && trackedByGit([filePath], env) !== undefined
+    projectConfigHold(filePath, env) !== undefined &&
+    trackedByGit([filePath], env, isLink(filePath)) !== undefined
   );
 }
 
@@ -534,9 +546,9 @@ function isIn(home: string, file: string, real: string): boolean {
     isInside(index === 0 ? file : real, at),
   );
 }
-/** Whether a link leads one of `files`, a project's chat store, out of a project nobody has trusted. The person's own link counts as {@link liesOutside} says. */
+/** Whether a link that came with a project nobody has trusted leads one of `files` out of it. A link of the person's own, which git does not track, is followed. */
 export function chatsLeadOutside(files: readonly string[], env: NodeJS.ProcessEnv): boolean {
-  return files.some((file) => waitsForTrust(file, env) && liesOutside(file, env));
+  return linkCameWith(files, env) !== undefined;
 }
 /** The one line about chats behind such a link: `files` are the project's store, the one to name first, and `apart` is the store that is used. */
 export function chatsApartNotice(
@@ -544,15 +556,15 @@ export function chatsApartNotice(
   apart: string,
   env: NodeJS.ProcessEnv,
 ): string {
-  const file = files.find((one) => liesOutside(one, env)) ?? files[0];
+  const file = files.find((one) => chatsLeadOutside([one], env)) ?? files[0];
   const place = printableLine(memoryPlace(file, env) ?? "a place that cannot be read");
   const way = isatty(0)
     ? ""
     : ` Without a terminal, name them with \`${withPath("--session-store", nearPath(files[0]))}\`.`;
-  return `[omega] The saved chats in ${shownPath(file)} are a link to ${place}, outside this project. They are not used, and this chat is saved apart from them in ${printableLine(apart)}, until you trust the folder with ${trustCommandFor(file, env)} and start the chat again.${way}`;
+  return `[omega] The saved chats in ${shownPath(file)} are a link to ${place}, outside this project${gitWords(file, env)}. They are not used, and this chat is saved apart from them in ${printableLine(apart)}, until you trust the folder with ${trustCommandFor(file, env)} and start the chat again.${way}`;
 }
 /**
- * Why a project file is neither used nor changed: a link leads it out of a project nobody has trusted. Undefined when that is not so.
+ * Why a project file is neither used nor changed: a link that came with a project nobody has trusted leads it out of there. Undefined when that is not so.
  * `anyLink`: also for a link of the person's own, and in a trusted folder.
  */
 export function behindLink(
@@ -573,7 +585,7 @@ export function chatsLeftNotice(
   files: readonly [string, ...string[]],
   env: NodeJS.ProcessEnv,
 ): string {
-  const file = files.find((one) => liesOutside(one, env)) ?? files[0];
+  const file = files.find((one) => chatsLeadOutside([one], env)) ?? files[0];
   const place = printableLine(memoryPlace(file, env) ?? "a place that cannot be read");
   return `The saved chats in ${shownPath(file)} were left as they are: they are a link to ${place}, outside this project. To erase from them too, name them with \`${withPath("--session-store", nearPath(files[0]))}\`.`;
 }
@@ -786,3 +798,81 @@ function entryAt(file: string): Stats | undefined {
   }
 }
 import type { Stats } from "node:fs";
+
+/** `file` with the long names Windows has for its folders (`RUNNER~1` is a short one), since git knows only those. What is not there yet keeps its name. */
+function longName(file: string): string {
+  try {
+    return realpathSync.native(file);
+  } catch {
+    const above = path.dirname(file);
+    return above === file ? file : path.join(longName(above), path.basename(file));
+  }
+}
+/**
+ * The links in the repository of a project nobody has trusted that lead `file` out of that repository; none when it stays inside, where all came with the
+ * project. Undefined when it cannot be told where they lead.
+ */
+function linksOut(file: string, env: NodeJS.ProcessEnv): readonly string[] | undefined {
+  const project = projectFolderOf(file, env);
+  if (project === undefined || !waitsForTrust(file, env)) return [];
+  const root = longName(realPathOr(project));
+  const found = placeOf(root, path.relative(project, file));
+  if (found === undefined) return undefined;
+  const top = foldersOfRepository(root).at(-1) ?? root;
+  if (found.links.length === 0 || isInside(longName(found.place), top)) return [];
+  // The folder of a link by its long name, the link itself by the name it has: its real path is where it leads.
+  return found.links
+    .map((link) => path.join(longName(path.dirname(link)), path.basename(link)))
+    .filter((link) => isInside(link, top));
+}
+/** So many links are named to git at once: Windows takes no more than 32,767 characters in a command. */
+const LINKS_AT_ONCE = 100;
+/**
+ * Why one of `files` is behind a link that came with a project nobody has trusted: git tracks the link, or it cannot be told. Git is asked about the link
+ * itself, never about a file behind it, which it does not look at.
+ */
+function linkCameWith(
+  files: readonly string[],
+  env: NodeJS.ProcessEnv,
+): GitHold | "place-cannot-be-told" | undefined {
+  const byFolder = new Map<string, Set<string>>();
+  for (const file of files) {
+    const links = linksOut(path.resolve(file), env);
+    if (links === undefined) return "place-cannot-be-told";
+    for (const link of links) {
+      const folder = path.dirname(link);
+      byFolder.set(folder, (byFolder.get(folder) ?? new Set<string>()).add(link));
+    }
+  }
+  for (const links of byFolder.values()) {
+    const all = [...links];
+    for (let from = 0; from < all.length; from += LINKS_AT_ONCE) {
+      const [first, ...more] = all.slice(from, from + LINKS_AT_ONCE);
+      const git = first === undefined ? undefined : trackedByGit([first, ...more], env, true);
+      if (git !== undefined) return git;
+    }
+  }
+  return undefined;
+}
+/** What git says about the link that leads `file` away, for the line that names it. */
+function gitWords(file: string, env: NodeJS.ProcessEnv): string {
+  const why = linkCameWith([file], env);
+  if (why === "tracked-by-git") return ", and git tracks the link";
+  return why === "git-cannot-tell" ? ", and git could not say whether it tracks the link" : "";
+}
+/** The one line about chats of a folder that were saved apart in the store `apart`, now that the folder's own store is used. */
+export function chatsStillApartNotice(apart: string, count: number): string {
+  const [chats, them] = count === 1 ? ["1 chat", "it"] : [`${count} chats`, "them"];
+  return `[omega] ${chats} of this folder ${count === 1 ? "is" : "are"} saved apart from the others, in ${printableLine(apart)}. To open ${them}, start the chat with \`${withPath("--session-store", apart)}\`.`;
+}
+/** The one line of an erase about single files of a chat store that are links; undefined when there are none. */
+export function chatFilesLeftNotice(
+  files: readonly string[],
+  env: NodeJS.ProcessEnv,
+): string | undefined {
+  const [first] = files;
+  if (first === undefined) return undefined;
+  const place = printableLine(memoryPlace(first, env) ?? "a place that cannot be read");
+  const more = files.length === 1 ? "" : ` and ${files.length - 1} more`;
+  return `Left as they are: files of the saved chats that are links, ${shownPath(first)} to ${place}${more}. To erase such a chat, delete the file the link leads to.`;
+}

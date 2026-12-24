@@ -1,7 +1,11 @@
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { memoryWriteFailureReason, saveFailureReason } from "./save-failure.js";
+import {
+  memoryWriteFailureReason,
+  saveFailureReason,
+  sessionNotSavedNotice,
+} from "./save-failure.js";
 import {
   cleanSessionSaveFixtures,
   openWindow,
@@ -41,6 +45,20 @@ describe("a folder the chat cannot save in", () => {
         events("EACCES: permission denied, mkdir '/work/.omega/x.lock.stage'"),
       ),
     ).toBe("permission denied (EACCES) at /work/.omega/x.lock.stage");
+  });
+
+  it("names a folder of the chat store that is a link, and what helps", () => {
+    const refused =
+      "chat folder chat-sessions.v2 is a symbolic link. Remove it, or run `omega permissions trust-directory trusted`.";
+    for (const error of [new Error(refused), refused])
+      expect(sessionNotSavedNotice(saveFailureReason(error))).toBe(
+        "This chat will not be saved and cannot be resumed: the chat folder chat-sessions.v2 is a symbolic link that may have come with this project. Remove the link, or trust the folder with `omega permissions trust-directory trusted`, and start again.",
+      );
+    const outputs = path.join("chat-sessions.v2", "tool-output");
+    const error = new Error(`chat session store folder ${outputs} is a symbolic link; refusing`);
+    expect(sessionNotSavedNotice(saveFailureReason(error))).toContain(
+      `${outputs} is a symbolic link that may have come with this project. Remove the link and start again.`,
+    );
   });
 
   it("line mode says before the first turn that nothing will be saved, where and how to fix it", async () => {

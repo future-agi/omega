@@ -102,7 +102,7 @@ let dana: string;
 beforeEach(async () => {
   dir = await mkdtemp(path.join(tmpdir(), "omega-chat-receipt-"));
   memory = path.join(dir, "memory.json");
-  sessions = path.join(dir, "chat-sessions.json");
+  sessions = path.join(dir, ".omega", "chat-sessions.json");
   receipts = path.join(dir, "receipts");
   await new FileMemoryStore(memory).put({
     scope: "user",
@@ -171,7 +171,7 @@ describe("the receipts of a chat session's erase", () => {
     expect((await verify()).code).toBe(0);
   });
 
-  it("fail when tool output of the session is in the store again, and when a folder of the store is a link", async () => {
+  it("fail when tool output of the session is in the store again, also behind the person's own link", async () => {
     const root = chatSessionStoreV2Root(sessions);
     const outputs = toolOutputSessionDirectory(path.join(root, TOOL_OUTPUT_DIRECTORY), "dana-1");
     await mkdir(outputs, { recursive: true });
@@ -181,9 +181,11 @@ describe("the receipts of a chat session's erase", () => {
     await rm(outputs, { recursive: true });
     await rename(root, `${root}.real`);
     await symlink(`${root}.real`, root, process.platform === "win32" ? "junction" : "dir");
-    const linked = await verify();
-    expect(linked.code).toBe(3);
-    expect(linked.out).toContain("cannot be read as a whole");
+    // The person's own link is followed: what lies behind it is looked at.
+    expect((await verify()).code).toBe(0);
+    await writeFile(path.join(`${root}.real`, "left.tmp"), `{"id":"${dana}"`);
+    expect((await verify()).code).toBe(3);
+    await rm(path.join(`${root}.real`, "left.tmp"));
   });
 
   it("do not fail when a new session of the same name was started since", async () => {
