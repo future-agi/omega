@@ -87,6 +87,7 @@ function markLastText(messages: JsonValue[], system: boolean): void {
  * OpenRouter's {@link https://openrouter.ai/docs/guides/best-practices/prompt-caching#explicit-cache-breakpoints-fine-grained-control | explicit breakpoints}
  * use cache_control on text parts. Its {@link https://openrouter.ai/docs/api/api-reference/chat/send-chat-completion-request | chat schema}
  * also accepts it on function-tool entries, not inside the function or its parameters. Gemini uses only the last normal message breakpoint.
+ * On Claude the end of a chat's pinned files gets one too: all behind them changes from turn to turn, so no other marker keeps them cached.
  */
 export function withOpenRouterCacheBreakpoints(postUrl: string, request: ModelRequest, body: JsonObject, anthropicDefault = false): JsonObject {
   // With no promptCache.breakpoints, only a provider built for the default (anthropicDefault) gets it (see the end).
@@ -109,6 +110,7 @@ export function withOpenRouterCacheBreakpoints(postUrl: string, request: ModelRe
   const agent = Object.hasOwn(request, "agent") ? ownField(request, "agent") : undefined;
   if (agent && ownField(agent, "promptCaching") === false) return body;
   if (Array.isArray(body.messages)) {
+    if (!lastMessageOnly) markStandingContext(body.messages, request.messages);
     if (!lastMessageOnly && points.includes("system")) markSystemBreakpoint(body.messages, promptCacheBreakpoints(request) === undefined);
     if (points.includes("lastMessage")) markLastText(body.messages, false);
   }
@@ -318,4 +320,17 @@ function joinedContent(first: JsonValue | undefined, second: JsonValue | undefin
   const parts = (content: JsonValue | undefined): JsonValue[] =>
     Array.isArray(content) ? content : typeof content === "string" && content !== "" ? [{ type: "text", text: content }] : [];
   return [...parts(first), ...parts(second)];
+}
+
+/** Marks the end of the standing context, which `serializeWithStandingContext` put at the start of the first user message: it becomes a text part of its own. */
+function markStandingContext(wire: JsonValue[], messages: readonly Message[]): void {
+  const text = messages.find(isStandingContextMessage)?.content;
+  const at = wire.findIndex((message) => wireObject(message) && message.role === "user");
+  const message = wire[at];
+  if (typeof text !== "string" || text === "" || !wireObject(message)) return;
+  const [first, ...others] = typeof message.content === "string" ? [{ type: "text", text: message.content }] : Array.isArray(message.content) ? message.content : [];
+  if (!wireObject(first) || typeof first.text !== "string" || (first.text !== text && !first.text.startsWith(`${text}\n\n`))) return;
+  const rest = first.text.slice(text.length + 2);
+  const marked = { type: "text", text, cache_control: { type: "ephemeral" } };
+  wire[at] = { ...message, content: [marked, ...(rest === "" ? [] : [{ type: "text", text: rest }]), ...others] };
 }
