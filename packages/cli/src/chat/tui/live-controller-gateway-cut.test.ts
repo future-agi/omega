@@ -358,6 +358,24 @@ describe("full screen, an answer that goes silent", { timeout: 90_000 }, () => {
       const { requests } = await ask(route, ["silent after start", 503, "whole"], undefined, given);
       expect(requests).toBe(count);
     });
+
+    // A number never gives fewer tries than none, as long as it allows them.
+    it.each([
+      [[], 3],
+      [["--max-retries", "1"], 2],
+      [["--max-retries", "2"], 3],
+      [["--max-retries", "3"], 3],
+    ] as const)(
+      `${name}, silent, then cut before an answer, %j: %i requests`,
+      async (args, count) => {
+        for (const silent of ["no answer", "silent after start"] as const) {
+          const replies = [silent, "cut after start", "whole"] as const;
+          const { requests, out } = await ask(route, replies, undefined, { args });
+          expect([silent, requests]).toEqual([silent, count]);
+          expect(out.includes(WHOLE)).toBe(count === 3);
+        }
+      },
+    );
   }
 
   for (const reply of ["silent after start", "silent after text"] as const) {

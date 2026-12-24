@@ -12,9 +12,12 @@ import {
   inModelCallResends,
   isModelTransportRetriesExhausted,
   markModelTransportFinal,
+  MODEL_STREAM_STALLED_ERROR_CODE,
   modelErrorHttpStatus,
   type ModelProvider,
   type ModelRequest,
+  type ModelStreamEvent,
+  unmarkModelTransportRetriesExhausted,
 } from "@omega/core";
 import { saysKeyRefused } from "../key-refused-words.js";
 import { readWithin } from "../model-call-account.js";
@@ -49,6 +52,11 @@ function isKeyRefused(error: unknown): boolean {
   return saysKeyRefused(error instanceof Error ? error.message : String(error));
 }
 
+/** Whether `event` says that a silent request is sent once more. */
+const isSilenceResend = (event: ModelStreamEvent): boolean =>
+  event.kind === "model.stream.retracted" &&
+  event.metadata?.code === MODEL_STREAM_STALLED_ERROR_CODE;
+
 export function createTypedRetryCount(options: {
   /** The number the person gave. */
   readonly most: () => number | undefined;
@@ -81,9 +89,17 @@ export function createTypedRetryCount(options: {
     return {
       within: <T>(step: () => T): T => hearSends(onSend, () => inModelCallResends(before, step)),
       isReported: () => reported > 0,
+      /** Whether the provider sent the call twice, `silences` of them because no answer came. */
+      isOnlySilence: (silences: number) => silences === 1 && reported === 2,
     };
   };
-  const judge = (error: unknown, most: number, provider: ModelProvider, unseenRetry: boolean) => {
+  const judge = (
+    error: unknown,
+    most: number,
+    provider: ModelProvider,
+    unseenRetry: boolean,
+    onlySilence = false,
+  ) => {
     if (unseenRetry && isModelTransportRetriesExhausted(error)) sent = most + 1;
     else lastGivenBack = most > 0 && isKeyRefused(error) && !refusedKey.has(provider.id);
     if (lastGivenBack) {
@@ -91,7 +107,11 @@ export function createTypedRetryCount(options: {
       givenBack += 1;
     }
     const last = sent > most + givenBack || (sent === most && options.keepsLast(error));
-    return last ? markModelTransportFinal(error, sent > 1) : error;
+    if (last) return markModelTransportFinal(error, sent > 1);
+    // Without a number the second request after a silence is no retry that was spent, and the run may still send a cut
+    // answer again. With one it is the same as long as some are left.
+    if (onlySilence) unmarkModelTransportRetriesExhausted(error);
+    return error;
   };
   const left = (extra: number): number => {
     const most = options.most();
@@ -137,11 +157,16 @@ export function createTypedRetryCount(options: {
           return;
         }
         const call = begin();
+        let silences = 0;
         try {
-          yield* readWithin(call.within, () => stream.call(provider, request));
+          for await (const event of readWithin(call.within, () => stream.call(provider, request))) {
+            if (isSilenceResend(event)) silences += 1;
+            yield event;
+          }
           startAgain();
         } catch (error) {
-          throw judge(error, most, provider, ownRetry && !call.isReported());
+          const unseen = ownRetry && !call.isReported();
+          throw judge(error, most, provider, unseen, call.isOnlySilence(silences));
         }
       };
     },

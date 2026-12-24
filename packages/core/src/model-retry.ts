@@ -1416,3 +1416,15 @@ interface KnownServer { reached: boolean }
 function isRefusedConnection(error: unknown): boolean {
   return modelErrorHttpStatus(error) === undefined && errorChain(error).some((entry) => codeFrom(entry) === "ECONNREFUSED");
 }
+/**
+ * @internal Takes off what {@link isModelTransportRetriesExhausted} reads: whoever counts the requests of this call knows
+ * that some are left. The error stays final for a layer that asks {@link isModelTransportFinal}.
+ */
+export function unmarkModelTransportRetriesExhausted(error: unknown): void {
+  for (const entry of errorChain(error)) {
+    if (entry === null || typeof entry !== "object") continue;
+    immutableTransportRetriesExhausted.delete(entry);
+    if (property(entry, MODEL_TRANSPORT_RETRIES_EXHAUSTED_KEY) !== true) continue;
+    Object.defineProperty(entry, MODEL_TRANSPORT_RETRIES_EXHAUSTED_KEY, { value: false, enumerable: false, configurable: true });
+  }
+}
