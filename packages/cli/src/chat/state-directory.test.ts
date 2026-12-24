@@ -26,12 +26,11 @@ import {
   writeToolOutputFile,
 } from "./tui/tool-output-artifacts.js";
 import {
-  copyWorkspaceChatState,
-  createStateSlashCommand,
   resolveChatStateDirectory,
   resolveChatStateLocation,
   withConfiguredChatStateDirectory,
 } from "./state-directory.js";
+import { copyWorkspaceChatState, createStateSlashCommand } from "./state-move.js";
 
 const roots: string[] = [];
 

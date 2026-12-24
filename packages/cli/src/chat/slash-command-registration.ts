@@ -82,7 +82,7 @@ import {
   createStatusSlashCommand,
   type StatusSlashCommandInput
 } from "./status-surface.js";
-import { createStateSlashCommand, type ChatStateSlashCommandInput } from "./state-directory.js";
+import { createStateSlashCommand, type ChatStateSlashCommandInput } from "./state-move.js";
 import {
   createSetupSlashCommand,
   type ChatSetupSlashCommandInput
