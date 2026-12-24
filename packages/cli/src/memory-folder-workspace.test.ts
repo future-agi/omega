@@ -57,6 +57,32 @@ describe("the workspace of a memory command in a renamed folder", () => {
     expect([found.code, found.out.includes("opens at six")]).toEqual([0, true]);
   });
 
+  it.each([
+    { store: CHAT_STORE, workspaceId: "earlier-name" },
+    { store: OWN_STORE, workspaceId: "present-name" },
+  ])("brief reads $workspaceId in $store", async ({ store, workspaceId }) => {
+    const file = path.join(folder, store);
+    for (const id of ["earlier-name", "present-name"]) {
+      const text = `The harbour gate of ${id} opens at six`;
+      const flags = [
+        "--importance",
+        "0.9",
+        "--kind",
+        "semantic",
+        "--workspace-id",
+        id,
+        "--store",
+        file,
+      ];
+      expect((await memory("put", "--content", text, ...flags)).code).toBe(0);
+    }
+    const { code, out } = await memory("brief", "--store", file);
+    expect([code, ...(out.match(/gate of [a-z-]+/gu) ?? [])]).toEqual([
+      0,
+      `gate of ${workspaceId}`,
+    ]);
+  });
+
   it("ingest uses the chat's id also when --store names the chat's file", async () => {
     const document = path.join(folder, "notes.txt");
     writeFileSync(document, "The harbour gate opens at six.");
