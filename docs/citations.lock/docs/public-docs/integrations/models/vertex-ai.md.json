@@ -13,7 +13,7 @@
       "packages/core/src/vertex-auth.ts:225-255": [{ "text": "/**", "sha": "ff43e3053f49" }],
       "packages/core/src/vertex-auth.ts:249-291": [{ "text": "export function createVertexGeminiProvider(options: VertexGeminiProviderOptions): ModelProvider {", "sha": "15687dcced40" }],
       "packages/core/src/vertex-auth.ts:267-290": [{ "text": "model: `google/${options.model}`,", "sha": "4887ad7c734e" }],
-      "packages/core/src/vertex-auth.ts:89-167": [{ "text": "export function createServiceAccountTokenSource(sa: ServiceAccount, options: TokenSourceOptions = {}): () => Promise<string> {", "sha": "5b61a6cbe024" }],
+      "packages/core/src/vertex-auth.ts:89-167": [{ "text": "export function createServiceAccountTokenSource(sa: ServiceAccount, options: TokenSourceOptions = {}): () => Promise<string> {", "sha": "3dac3890c75c" }],
       "packages/core/src/vertex-credentials.ts:3-36": [{ "text": "export const VERTEX_CREDENTIAL_ENV_KEYS = [", "sha": "2d714c410391" }],
       "packages/core/src/vertex-gemini-stream.ts:206-233": [{ "text": "class VertexGeminiStreamingProvider implements ModelProvider {", "sha": "8827c72949e3" }],
       "packages/core/src/vertex-gemini-stream.ts:235-443": [{ "text": "constructor(private readonly options: VertexGeminiStreamingProviderOptions) {", "sha": "55e2d5939292" }],

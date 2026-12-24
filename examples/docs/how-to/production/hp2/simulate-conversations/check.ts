@@ -29,7 +29,7 @@ export async function withOrderModel<T>(
 ): Promise<T> {
   const model = await startChatModel(orderModel);
   const project = scratchProject(PROJECT, "omega-simulate-");
-  const env = { OMEGA_MODEL_BASE_URL: model.baseUrl, OMEGA_MODEL: "gpt-4o-mini", OMEGA_MODEL_API_KEY: "from-a-secret" };
+  const env = { OMEGA_MODEL_BASE_URL: model.baseUrl, OMEGA_MODEL: "gpt-6-luna", OMEGA_MODEL_API_KEY: "from-a-secret" };
   try {
     return await fn(project, env, model.requests);
   } finally {

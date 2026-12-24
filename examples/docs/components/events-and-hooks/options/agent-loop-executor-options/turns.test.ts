@@ -32,7 +32,7 @@ test("a resumed task that already made maxTurns + 2 model calls makes no more", 
   const ctx = await managedTaskContext("Is order A-1042 ready?", {}, { modelAttemptCount: 4 });
   try {
     const executor = createAgentLoopExecutor({
-      provider: createProviderFromModel("openai:gpt-4o-mini"),
+      provider: createProviderFromModel("openai:gpt-6-luna"),
       buildTools: () => [],
       maxTurns: 2
     });
@@ -47,7 +47,7 @@ test("a resumed task that already made maxTurns + 2 model calls makes no more", 
 });
 
 test("maxTurns, toolConcurrency and maxConcurrentNestedRuns must be positive integers", () => {
-  const provider = createProviderFromModel("openai:gpt-4o-mini");
+  const provider = createProviderFromModel("openai:gpt-6-luna");
   const make = (options: Record<string, number>) => () => createAgentLoopExecutor({ provider, buildTools: () => [], ...options });
   assert.throws(make({ maxTurns: 0 }), /maxTurns must be a positive safe integer/);
   assert.throws(make({ toolConcurrency: 1.5 }), /toolConcurrency must be a positive safe integer/);

@@ -71,7 +71,7 @@ export function chatHelpText(): string {
     ...helpOption("--no-forge-governed", "Keep governed adoption off, even when OMEGA_FORGE_GOVERNED is set."),
     ...helpOption("--orchestration-scripts, --no-orchestration-scripts", "Scripts; or OMEGA_ORCHESTRATION_SCRIPTS=1|0."),
     ...helpOption("--forged-tool-store <p>", "Forge store (default: <workspace>/.omega/forged-tools.json)."),
-    ...helpOption("--token-budget <n>", "Warn past this many tokens, every model call counted; stop new team-route/task-tree members, not the lead."),
+    ...helpOption("--token-budget <n>", "Warn past this many tokens, every model call counted; stop new team members, not the lead."),
     ...helpOption("--cost-budget-usd <n>", "Advisory USD warning budget (same rules as --token-budget; warns only and does not stop the lead — use --max-budget-usd for a hard cap)."),
     ...helpOption("--max-budget-usd <n>", "Hard USD spend cap across lead, delegates, verifiers and retries; stops new billable calls (exit 3) and refuses unpriced routes."),
     ...helpOption("--max-turns <n>", "Model and tool rounds per turn; whole number >= 1. Default: no cap."),
@@ -97,7 +97,7 @@ export function chatHelpText(): string {
     ...helpOption("--atif-path <file>", "Write an ATIF-v1.8 trajectory.json file (or set OMEGA_ATIF_PATH)."),
     ...helpOption("--effort <level>", "Initial reasoning effort (low|medium|high|xhigh|max|default). Alias: --reasoning-effort."),
     ...helpOption("--context-window <n>", "Override model context window tokens (or set OMEGA_CONTEXT_WINDOW)."),
-    ...helpOption("--max-output-tokens <n>", "Override max output tokens per reply (or set OMEGA_MAX_OUTPUT_TOKENS)."), ...helpOption("--text-tool-calling", "Let a model with unknown tool support call tools as text; no streaming."),
+    ...helpOption("--max-output-tokens <n>", "Output limit of a run with one message (sent as 2048 or more). None for a ChatGPT sign-in. OMEGA_MAX_OUTPUT_TOKENS also works in any gateway chat."), ...helpOption("--text-tool-calling", "Let a model with unknown tool support call tools as text; no streaming."),
     ...helpOption("--plain", "Plain text: no markdown or syntax rendering (the default off a terminal)."),
     ...helpOption("--lean, --organs lean", "No organs or skeptic check/repair calls. Live text needs a streaming provider and no other output check; separate full-screen completion checks remain. --organs takes precedence if both flags are supplied."),
     ...helpOption("--organs flagship", "Default organs; the skeptic reviews completion claims, not a correctness guarantee. Local TTY without --json: answer held for the check decision; one model call per skeptic-checked answer, with possible repair/recheck calls."),
@@ -138,7 +138,7 @@ export function chatHelpText(): string {
 export const CHAT_HELP_MAX_LINE = 100;
 
 /** The approved help line budget, shared by unit and PTY help checks. It grew from 85 when every accepted flag got its line (121: `--user`). */
-export const CHAT_HELP_MAX_LINES = 163; // 163: `--text-tool-calling` (+1); `--plugin-dir <dir>` fits one line, which pays for the question about a key in the environment (+1). 162: `--session-messaging` (+1) and `--plugin-dir <dir>` (+2). 159: SSH remote-host setup (+2). 157: `--allow-metered-failover` (+2). 155: `--from` and `--initiator` fit one line each, which pays for the added-provider rule (+2). 155: `--timeout <dur>` and `--initiator <id>` (+3). 152: `--from <ref>` and `--shared` (two lines each) and `--branch <name>` on top of 147. 147: `--retry-window <seconds>` (+3) together with `omega chat send`, `--image` and `--attach` (+5) on main's 139 lines. 145: `omega chat send`, the `--image`/`--attach` usage line and the `--image`, `--attach` options (+4) on top of `--atif-path`, `--effort`, `--context-window` and `--max-output-tokens`. 137: `--worktree <name>` (+1). 124: `--orchestration-scripts, --no-orchestration-scripts` (+1) and `--verify-gate on|off` (+1) on top of 122 (`--user` + `--no-memory-blocks`)
+export const CHAT_HELP_MAX_LINES = 164; // 164: `--max-output-tokens` says where it counts (+1). 163: `--text-tool-calling` (+1); `--plugin-dir <dir>` fits one line, which pays for the question about a key in the environment (+1). 162: `--session-messaging` (+1) and `--plugin-dir <dir>` (+2). 159: SSH remote-host setup (+2). 157: `--allow-metered-failover` (+2). 155: `--from` and `--initiator` fit one line each, which pays for the added-provider rule (+2). 155: `--timeout <dur>` and `--initiator <id>` (+3). 152: `--from <ref>` and `--shared` (two lines each) and `--branch <name>` on top of 147. 147: `--retry-window <seconds>` (+3) together with `omega chat send`, `--image` and `--attach` (+5) on main's 139 lines. 145: `omega chat send`, the `--image`/`--attach` usage line and the `--image`, `--attach` options (+4) on top of `--atif-path`, `--effort`, `--context-window` and `--max-output-tokens`. 137: `--worktree <name>` (+1). 124: `--orchestration-scripts, --no-orchestration-scripts` (+1) and `--verify-gate on|off` (+1) on top of 122 (`--user` + `--no-memory-blocks`)
 
 /** Option text starts in this column; a longer flag keeps its text on the same line, two spaces after it. */
 const CHAT_HELP_OPTION_INDENT = " ".repeat(23);

@@ -21,7 +21,7 @@ export function perCustomer(standard: ModelProvider, premium: ModelProvider): Mo
 
 export async function main(metadata: { plan: string; language: string }) {
   const model = perCustomer(
-    createProviderFromModel("openai:gpt-4o-mini"),
+    createProviderFromModel("openai:gpt-6-luna"),
     createProviderFromModel("anthropic:claude-sonnet-4-6")
   );
   const result = await runAgent(

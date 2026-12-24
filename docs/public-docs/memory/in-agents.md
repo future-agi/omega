@@ -40,7 +40,7 @@ import { agent, InMemoryMemoryStore, runAgent } from "@omega/core";
 const tripAssistant = agent({
   name: "Trip assistant",
   instructions: "Confirm travel details in one sentence. Answer questions from memory.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   memory: {
     enabled: true, // (1)
     scopes: ["session"],
@@ -124,7 +124,7 @@ Set a policy as `memory` on `agent()` or on an `AgentSpec`. `agent()` also takes
 | `sourceTimestamps` | `boolean` | No | `true` | Add `metadata.source.timestamp` (ISO-8601 UTC) to automatic conversation writes: the run's accepted-input time for the user and canonical answer production time for the assistant, before persistence delays. Pending tool turns retain known production times across checkpoints; restored/replayed answers with unknown production times omit the timestamp, never assert resume time. Automatic capture still requires `enabled` and the corresponding write flag. For explicit writes through `OmegaRuntime`'s `context.remember` (including `memory_remember`), use the time of the remember call unless the caller supplied a timestamp. On by default. Only an own data property exactly equal to `false` (including non-enumerable data) opts out; inherited values and accessors are ignored without calling getters, so the default applies. Combine with the store's `sourceTimeEnvelope` to attach asserted envelopes. |
 | `tags` | `string[]` | No | `["conversation"]` | Tags stamped on the automatic conversation records. They do not filter recall. |
 | `extractionModel` | `string` | No | — | Optional registered provider id used for this agent's memory-side fact extraction when `retrieval.factResolve` is enabled. Precedes the runtime's `memoryModel` and the agent's own `model`; an id absent from the provider registry is ignored. Read as own data only. |
-| `recallPlacement` | `"system"` \| `"turn"` | No | `"system"` | Where the run places recalled memory. `"system"` renders it in the system message, as before. `"turn"` leaves recalled memory out of the system message and puts the rendered context pack, under a heading with no version id or token estimate, in a `<recalled-memory>` block at the start of the run's input user message; a caller that stores the run's `messages` (less the system message) and passes them back as `history` keeps each turn's block in place on later turns; that history grows by one pack per turn, and forgetting a record does not remove copies already in it. Only an own data property equal to `"turn"` selects it: other values, inherited values and accessors keep `"system"`, and an accessor is not invoked. With `"turn"`, a memory block edited during a run (the agent's own working memory or a shared block) puts the refreshed context pack in the system message for the rest of that run, and a fresh start keeps the run's block in the transcript it rebuilds. `omega chat` keeps `"system"`, and agent spec files cannot set it yet. |
+| `recallPlacement` | `"system"` \| `"turn"` \| `"hint"` | No | `"system"` | Where the run places recalled memory. `"system"` renders it in the system message, as before. `"turn"` leaves recalled memory out of the system message and puts the rendered context pack, under a heading with no version id or token estimate, in a `<recalled-memory>` block at the start of the run's input user message; a caller that stores the run's `messages` (less the system message) and passes them back as `history` keeps each turn's block in place on later turns; that history grows by one pack per turn, and forgetting a record does not remove copies already in it. Only an own data property equal to `"turn"` selects it: other values, inherited values and accessors keep `"system"`, and an accessor is not invoked. With `"turn"`, a memory block edited during a run (the agent's own working memory or a shared block) puts the refreshed context pack in the system message for the rest of that run, and a fresh start keeps the run's block in the transcript it rebuilds. `"hint"` is for hosts that run many turns with one system prompt: on a route that keeps turn hints with prompt caching on (Anthropic Messages, Bedrock Claude, OpenAI Responses), recalled memory leaves the system message and is shown behind the run's input as a turn hint in the same `<recalled-memory>` block, so the system message stays the same between runs; a memory block edited during a run is shown again as a new hint; on any other route `"hint"` does what `"system"` does. `omega chat` uses `"hint"` with an API key on Anthropic and OpenAI, and `"system"` on every other route; agent spec files cannot set it yet. |
 | `alwaysKinds` | `("working" \| "episodic" \| "semantic" \| "procedural" \| "preference")[]` | No | — | Record kinds that are admitted into every context pack without keyword overlap. This is useful for standing procedures and other small, high-signal rules that should remain visible across unrelated tasks. Tenant, expiry and admission gates still apply. At most 8 such records join a pack, the newest first, in addition to the ranked recall's entry limit (`topK`); the token budget still applies. A record that another visible record replaces is left out, and a record in the pack only because of this option is no evidence for the answer contract. A store that cannot list them adds none. |
 
 <!-- /fields -->
@@ -348,7 +348,7 @@ A `remember` fact that holds a span the secret screen masked adds `memory: store
     agent({
       name: "Trip helper",
       instructions: "Answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       memory: {
         enabled: true,
         scopes: ["session"],
@@ -498,12 +498,12 @@ For write-time contradiction checks (`MemoryWriteConflictPolicy`), see [Working 
 <!-- model-view -->
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/memory/in-agents/trip-assistant-model-view.ts -->
 ```text
-request 1: gpt-4o-mini
+request 1: gpt-6-luna
 system: Confirm travel details in one sentence. Answer questions from memory.
 tools: update_working_memory
 user: My flight to Lisbon leaves at 07:40 from gate B12.
 
-request 2: gpt-4o-mini
+request 2: gpt-6-luna
 system: Confirm travel details in one sentence. Answer questions from memory.
 
 Memory context:
@@ -562,7 +562,7 @@ Before the first answer call the runtime makes one recall search, and after the 
 
 <details><summary>Source</summary>
 
-The recall search and the pack: `packages/core/src/contexts.ts:181-352`. The system prompt: `packages/core/src/runtime.ts:9969-9975`. The `memory.recalled` event: `packages/core/src/runtime.ts:9919-9958`, whose summary carries the query and no record content: `packages/memory/src/stores/memory.ts:5085-5139`, `packages/memory/src/stores/memory.ts:5354-5412`. `memoriesWritten` and `memoriesRecalled` on the result: `packages/core/src/runtime.ts:9054-9057`.
+The recall search and the pack: `packages/core/src/contexts.ts:181-352`. The system prompt: `packages/core/src/runtime.ts:9969-9975`. The `memory.recalled` event: `packages/core/src/runtime.ts:9919-9958`, whose summary carries the query and no record content: `packages/memory/src/stores/memory.ts:5088-5142`, `packages/memory/src/stores/memory.ts:5357-5415`. `memoriesWritten` and `memoriesRecalled` on the result: `packages/core/src/runtime.ts:9054-9057`.
 
 </details>
 
@@ -603,7 +603,7 @@ The test saves on Monday, and a Friday run in a new session recalls `Ada prefers
 
 <details><summary>Source</summary>
 
-`context.remember` reads the record's tenancy ids as it declares them and refuses an id only a Proxy's `get` trap answers (`toolMemoryRecord` in `packages/core/src/tool-memory-record.ts:47-61`). The runtime's write screen is on by default (`packages/core/src/runtime-memory-write-screen.ts:24-35`). It captures content once and passes an immutable-content snapshot onward; original identity can be retained only for an eligible non-Proxy record with immutable own content and no findings or metadata changes (`packages/memory/src/stores/memory-store-write-gate.ts:111-134`, `packages/memory/src/stores/memory-write-snapshot.ts:21-62`). See [Known issues](../help/known-issues.md#a-proxy-is-read-through-its-property-descriptors) for the opt-out, prototype and custom-store limitations. The screened record passes through the conflict gate when the agent has one (`packages/core/src/runtime.ts:7303-7327`). `checkMemoryDurability`: `packages/memory/src/stores/memory.ts:10743-10750`.
+`context.remember` reads the record's tenancy ids as it declares them and refuses an id only a Proxy's `get` trap answers (`toolMemoryRecord` in `packages/core/src/tool-memory-record.ts:47-61`). The runtime's write screen is on by default (`packages/core/src/runtime-memory-write-screen.ts:24-35`). It captures content once and passes an immutable-content snapshot onward; original identity can be retained only for an eligible non-Proxy record with immutable own content and no findings or metadata changes (`packages/memory/src/stores/memory-store-write-gate.ts:111-134`, `packages/memory/src/stores/memory-write-snapshot.ts:21-62`). See [Known issues](../help/known-issues.md#a-proxy-is-read-through-its-property-descriptors) for the opt-out, prototype and custom-store limitations. The screened record passes through the conflict gate when the agent has one (`packages/core/src/runtime.ts:7303-7327`). `checkMemoryDurability`: `packages/memory/src/stores/memory.ts:10746-10753`.
 
 </details>
 
@@ -638,7 +638,7 @@ The recall search runs once, before the first answer call. For a lookup the mode
   const concierge = agent({
     name: "Concierge",
     instructions: "Look up the user's preferences with search_memory before you answer.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [searchMemory] // (3)
   });
 ```
@@ -667,7 +667,7 @@ export async function main(storePath = ".omega/memory.json") {
   const concierge = agent({
     name: "Concierge",
     instructions: "Save lasting preferences with memory_remember. Look them up with memory_search.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: memoryTools({ store: memory }) // (1)
   });
 
@@ -710,7 +710,7 @@ A failed tool call is worth remembering, so the agent does not repeat it. Record
     id: "deployer",
     name: "Deployer",
     instructions: "Deploy what you are asked to. Follow the lessons in memory.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [deploy],
     memory: { enabled: true, scopes: ["agent"] } // (1)
   });
@@ -764,7 +764,7 @@ export async function main(databasePath = ".omega/memory.db") {
     const helper = agent({
       name: "Trip helper",
       instructions: "Answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       memory: {
         enabled: true,
         scopes: ["session"],

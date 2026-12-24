@@ -5,8 +5,8 @@
  * - chat's own shell: the session's tool runtime offers chat's shell tools (`shell`, `terminal_exec`) and runs them on
  *   this host ({@link chatOwnShellOnHost}), AND this host gives that shell no Linux mount namespace (the answer
  *   `omega doctor sandbox` prints as its `chat's shell` row: restricted unprivileged user namespaces, as on Ubuntu 24.04
- *   by default). Its commands then run without filesystem isolation: protected paths are put back after a command, not
- *   made read-only before it, and the home credential stores stay readable.
+ *   by default). Its commands then run without filesystem isolation: a change to a protected path is found after a
+ *   command, not stopped, and the home credential stores stay readable.
  * - the workspace's project: the host cannot confine a local sandbox with `network: "none"`
  *   (`describeSandboxNetworkNoneHost`: restricted unprivileged user namespaces, no mechanism on Windows), AND the
  *   workspace's agent spec (`omega.agent.json`, which `omega init` and the personal-agent templates write) sets a sandbox

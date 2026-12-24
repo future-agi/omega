@@ -56,7 +56,7 @@ export function releaseTools(dir: string) {
 }
 
 /** The model that drafts the notes: a `vendor:model` string, from the environment. */
-export const MODEL = process.env.RELEASE_MODEL ?? "openai:gpt-4o-mini";
+export const MODEL = process.env.RELEASE_MODEL ?? "openai:gpt-6-luna";
 
 export const writer = {
   id: "release-writer",

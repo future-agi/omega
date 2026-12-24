@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { chmod, link, lstat, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import path from "node:path";
+import { StringDecoder } from "node:string_decoder";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 import { runWithColdInitRetry } from "@omega/core";
 
@@ -238,16 +239,17 @@ export function createSpawnedTuiCorpusTaskRunner(options: SpawnedTuiCorpusTaskRu
       }, killGraceMs);
       kill.unref();
     };
+    const decoders = { stdout: new StringDecoder("utf8"), stderr: new StringDecoder("utf8") };
     const collect = (target: "stdout" | "stderr") => (chunk: Buffer) => {
       if (terminalError !== undefined) return;
       outputBytes += chunk.byteLength;
       if (outputBytes > maxOutputBytes) { terminate(new Error(`TUI corpus worker output exceeded ${maxOutputBytes} bytes`)); return; }
-      if (target === "stdout") stdout += chunk.toString("utf8"); else stderr += chunk.toString("utf8");
+      if (target === "stdout") stdout += decoders.stdout.write(chunk); else stderr += decoders.stderr.write(chunk);
     };
     child.stdout.on("data", collect("stdout")); child.stderr.on("data", collect("stderr"));
     child.once("error", (error) => terminate(error));
     child.once("close", (code, signal) => {
-      closed = true; clearTimers();
+      closed = true; clearTimers(); stdout += decoders.stdout.end(); stderr += decoders.stderr.end();
       if (terminalError !== undefined) { rejectOnce(terminalError); return; }
       if (code !== 0) { rejectOnce(new Error(`TUI corpus worker exited with ${code === null ? `signal ${signal}` : `code ${code}`}${stderr.trim() === "" ? "" : `: ${stderr.trim().slice(-2_000)}`}`)); return; }
       try { resolveOnce(parseWorkerOutput(stdout, stderr)); } catch (error) { rejectOnce(error); }

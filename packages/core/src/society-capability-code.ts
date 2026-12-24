@@ -18,6 +18,7 @@
 import { createHash } from "node:crypto";
 import { forgedValuesEqual } from "./forge-compile.js"; import { attachedToolAnnotations } from "./attached-tool-annotations.js";
 import { executeForgedToolInSandbox } from "./forge-sandbox-runtime.js";
+import { standsBefore } from "./sandbox-behind.js";
 import type { JsonObject, JsonValue, Sandbox, ToolDefinition } from "./types.js";
 
 /** The protocol id of this module: the capability marker, its digest, the runner port and the adopted tool. */
@@ -137,7 +138,7 @@ export function createSandboxCapabilityRunner(sandbox: Sandbox, options: { reado
   const timeoutMs = options.timeoutMs ?? 10_000;
   return {
     async run(capability, input, runOptions) {
-      const target = runOptions?.signal !== undefined ? sandboxStoppedBy(sandbox, runOptions.signal) : sandbox;
+      const target = runOptions?.signal !== undefined ? standsBefore(sandboxStoppedBy(sandbox, runOptions.signal), sandbox) : sandbox;
       return executeForgedToolInSandbox(target, { runtime: "sandbox", language: "node" }, sandboxBody(capability.code), input, timeoutMs);
     },
   };

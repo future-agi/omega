@@ -7,7 +7,7 @@
 // control to the page, not eleven (calm rule 14); the line beside it says what is chosen. A stream that stopped says
 // so, with Read again (which reads it again from the start), below rows it already showed too (run-graph-9).
 
-import { useMemo, useRef, useState, type ReactElement, type RefCallback } from "react";
+import { useMemo, useRef, useState, type ReactElement, type ReactNode, type RefCallback } from "react";
 import { STUDIO_STREAM_MODES, type StudioStreamMode } from "@omega/studio-protocol/client";
 import { AWAY_LANDMARKS, useFocusCustody } from "../app/focus-custody.js";
 import { DEFAULT_EVENT_MODES, MAX_EVENT_ROWS, namespaceLabel, visibleRows } from "./events-model.js";
@@ -15,7 +15,8 @@ import { useEventRead, type ShownEvent, type StreamState } from "./useEventRead.
 import "./events.css";
 
 
-export function EventStream({ runId }: { readonly runId: string }): ReactElement {
+/** `more`: what else the options hold, last in their row (Raw puts Copy ids there). */
+export function EventStream({ runId, more }: { readonly runId: string; readonly more?: ReactNode }): ReactElement {
   const region = useRef<HTMLElement>(null);
   const custody = useFocusCustody({
     container: { get element() { return region.current; } },
@@ -57,6 +58,7 @@ export function EventStream({ runId }: { readonly runId: string }): ReactElement
             <button type="button" aria-pressed={!json} onClick={() => setJson(false)} data-testid="events-pretty">Pretty</button>
             <button type="button" aria-pressed={json} onClick={() => setJson(true)} data-testid="events-json">JSON</button>
           </div>
+          {more}
         </div>
       )}
       <EventRetentionNotice dropped={dropped} />

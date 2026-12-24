@@ -18,7 +18,7 @@ const RUNS = await privateCopy(new URL("./fixtures/tb-official/", import.meta.ur
 
 export async function main() {
   const manifest = createTerminalBenchOfficialRunManifest({ // (1)
-    runner: "tb", agent: "terminus", model: "openai/gpt-4o-mini",
+    runner: "tb", agent: "terminus", model: "openai/gpt-6-luna",
     dataset: "terminal-bench-core==0.1.1"
   });
   console.log(`plan: ${manifest.displayCommand} (${manifest.integrity.runKind} run)`);

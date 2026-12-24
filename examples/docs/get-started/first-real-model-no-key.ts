@@ -5,7 +5,7 @@ import { main as firstRealModel } from "./first-real-model.ts";
 import { RECORDED } from "./hello-no-key.ts";
 
 export async function main() {
-  return withReplay({ exchanges: RECORDED }, () => firstRealModel("openai:gpt-4o-mini"));
+  return withReplay({ exchanges: RECORDED }, () => firstRealModel("openai:gpt-6-luna"));
 }
 
 if (process.argv[1] === import.meta.filename) await main();

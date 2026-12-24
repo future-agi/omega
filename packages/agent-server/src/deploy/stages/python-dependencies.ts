@@ -40,7 +40,7 @@ with open("requirements.txt", "w", encoding="utf-8", newline="\n") as output:
 
 function metadata(root: string, name: string): string | undefined {
   const file = path.join(root, name);
-  const before = lstatSync(file, { throwIfNoEntry: false });
+  const before = lstatSync(file, { bigint: true, throwIfNoEntry: false });
   if (before === undefined) return undefined;
   if (!before.isFile()) throw new Error(`${name} must be regular project metadata, not a symlink or directory.`);
   let fd: number;
@@ -50,7 +50,7 @@ function metadata(root: string, name: string): string | undefined {
     throw new Error(`Cannot read ${name} as regular project metadata (symlinks are not supported).`);
   }
   try {
-    const stat = fstatSync(fd);
+    const stat = fstatSync(fd, { bigint: true });
     if (!stat.isFile() || stat.size > 1024 * 1024) throw new Error(`${name} must be a regular metadata file of at most 1 MiB.`);
     if (stat.dev !== before.dev || stat.ino !== before.ino) throw new Error(`${name} changed while reading metadata; retry.`);
     requireBundleInput(file, stat);

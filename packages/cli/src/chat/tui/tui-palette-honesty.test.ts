@@ -199,11 +199,12 @@ function readTuiSource(file: string): string {
   return readFileSync(path.join(TUI_DIR, file), "utf8");
 }
 
-/** The object literal App.tsx hands to `routeChatSubmit`, extracted by brace matching. */
+/** The object App.tsx hands to `routeChatSubmit`, extracted by brace matching. */
 function appSubmitHandlerBlock(): string {
   const source = readTuiSource("App.tsx");
-  const start = source.indexOf("routeChatSubmit(line, {");
-  expect(start, "App.tsx must route submits through routeChatSubmit").toBeGreaterThan(-1);
+  const start = source.indexOf("const handlers: Parameters<typeof routeChatSubmit>[1] = {");
+  expect(start, "App.tsx must name the handlers of routeChatSubmit").toBeGreaterThan(-1);
+  expect(source, "App.tsx must route submits through routeChatSubmit").toContain("routeChatSubmit(line, handlers);");
   let depth = 0;
   for (let index = source.indexOf("{", start); index < source.length; index += 1) {
     const char = source[index];

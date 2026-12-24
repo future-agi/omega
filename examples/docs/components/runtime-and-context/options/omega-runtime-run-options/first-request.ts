@@ -18,7 +18,7 @@ export async function main() {
     inputSchema: {},
     execute: () => ({ status: "shipped" })
   });
-  const provider = createProviderFromModel("openai:gpt-4o-mini");
+  const provider = createProviderFromModel("openai:gpt-6-luna");
   const agent = {
     id: "orders",
     name: "Orders",

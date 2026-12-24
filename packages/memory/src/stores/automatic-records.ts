@@ -135,6 +135,17 @@ export function automaticRecordLogImage(record: JsonObject): JsonObject {
   return image;
 }
 
+function haveOneOwner(one: MemoryRecord, other: MemoryRecord): boolean {
+  return (["orgId", "ownerId", "workspaceId"] as const).every(
+    (field) => ownField(one, field) === ownField(other, field),
+  );
+}
+/** Of the automatic records one write saves, the last of each owner: the limit counts back from it. */
+export function lastOfEachOwner(written: readonly MemoryRecord[]): readonly MemoryRecord[] {
+  return written.filter(
+    (record, index) => !written.slice(index + 1).some((later) => haveOneOwner(record, later)),
+  );
+}
 /**
  * The ids of the automatic records to remove now that `saved`, one of them, is written: the oldest of the same owner past
  * the limit. A record a link names, or that the log says was more than written and weighed by a dream, is kept.
@@ -155,10 +166,7 @@ export function surplusAutomaticRecords(
     if (operation.kind === "record.update" && operation.actorAgentId === DREAM_WRITER)
       weighed.add(operation.memoryId);
     else if (operation.kind !== "record.put") used.add(operation.memoryId);
-  const sameOwner = (record: MemoryRecord): boolean =>
-    (["orgId", "ownerId", "workspaceId"] as const).every(
-      (field) => ownField(record, field) === ownField(saved, field),
-    );
+  const sameOwner = (record: MemoryRecord): boolean => haveOneOwner(record, saved);
   const newestFirst = [...held.records]
     .filter(
       (record) =>

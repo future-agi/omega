@@ -55,7 +55,7 @@ export function toCsv(results: readonly Extracted[]): string {
 }
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   folder = DOCUMENTS,
   table = ".omega/extract-documents/invoices.csv"
 ) {

@@ -5,7 +5,7 @@ import type { ToolApprovalDecision } from "@omega/core";
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { main } from "./decision.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 const recorded = () => [
   replyExchange(MODEL, {
     id: "01",

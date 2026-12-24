@@ -10,7 +10,7 @@ import {
 } from "@omega/core";
 
 export async function main() {
-  const openai = createProviderFromModel("openai:gpt-4o-mini");
+  const openai = createProviderFromModel("openai:gpt-6-luna");
   const anthropic = createProviderFromModel("anthropic:claude-sonnet-4-6");
   const router = modelRouter({ id: "support-model", providers: [openai, anthropic] });
   const providers = [router, openai, anthropic];

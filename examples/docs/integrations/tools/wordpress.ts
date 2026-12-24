@@ -13,7 +13,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Editor",
       instructions: "Create the post as a draft, then publish it once the user has asked for that.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: wordpress
     },
     "Write a short post titled \"Hello\" and publish it.",

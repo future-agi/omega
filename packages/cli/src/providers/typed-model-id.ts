@@ -1,5 +1,5 @@
 /**
- * Some providers have models whose own id starts with the provider's name: `openrouter/free`, `groq/compound`,
+ * Some providers have models whose own id starts with the provider's name: `openrouter/free`,
  * `nvidia/nemotron-3-ultra-550b-a55b`. A typed `<provider>/<model>` looks the same, so the first part must not be taken
  * away from those: the rest is a model the provider does not have, and the call ends with a 404.
  *
@@ -31,6 +31,21 @@ export function wholeModelId(
   const listed = listedModelId(providerId, whole, registry);
   if (listedModelId(providerId, rest, registry) !== undefined) return undefined;
   return listed ?? (providerId === "openrouter" && !rest.includes("/") ? whole : undefined);
+}
+
+/**
+ * The id under the provider's own name that `rest` can stand for, for a rule about models: as {@link wholeModelId}, and
+ * with `unlisted` also one that no list knows (`nvidia/<a new model>`), unless the list has `rest` as an id of its own.
+ */
+export function idUnderOwnName(
+  provider: string,
+  rest: string,
+  unlisted: boolean,
+): string | undefined {
+  const providerId = vendorForBackend(provider) ?? provider;
+  const whole = wholeModelId(providerId, rest);
+  if (whole !== undefined || !unlisted || rest.includes("/")) return whole;
+  return listedModelId(providerId, rest) === undefined ? `${providerId}/${rest}` : undefined;
 }
 
 /** `ref` with the id to send. A ref that names an endpoint (`openrouter/api/<model>`) already holds it. */

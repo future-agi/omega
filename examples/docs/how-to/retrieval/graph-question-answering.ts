@@ -50,4 +50,4 @@ export async function main(model: ModelProvider, question = "Who works at Acme, 
 }
 
 /** Uses OPENAI_API_KEY; the test replays scripted replies instead. */
-if (process.argv[1] === import.meta.filename) await main(createProviderFromModel("openai:gpt-4o-mini"));
+if (process.argv[1] === import.meta.filename) await main(createProviderFromModel("openai:gpt-6-luna"));

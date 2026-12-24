@@ -220,9 +220,9 @@ const SMALL_OUTPUT_ALLOWANCE = 4_096;
  * The fetch a Chat Completions provider sends a request with whose output limit is Omega's own default, not the
  * caller's: when the vendor refuses the request with a 400 or 422 that names the limit, it is sent once more with
  * the limit the vendor states, and `onLimit` gets that number once it is accepted, so later requests start there.
- * The limit is only ever lowered, never left out. A limit the caller set is kept, and so is any other refusal.
+ * `field` is the body field the provider sends the limit in. The limit is only ever lowered, never left out. A limit the caller set is kept, and so is any other refusal.
  */
-export function outputAllowanceFallbackFetch(fetchImpl: typeof fetch, request: ModelRequest, onLimit: (limit: number) => void): typeof fetch {
+export function outputAllowanceFallbackFetch(fetchImpl: typeof fetch, request: ModelRequest, field: string, onLimit: (limit: number) => void): typeof fetch {
   if (!isOwnOutputAllowance(request)) return fetchImpl;
   const fallback = async (input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
     const response = await fetchImpl(input, init);
@@ -236,10 +236,10 @@ export function outputAllowanceFallbackFetch(fetchImpl: typeof fetch, request: M
     } catch {
       return response;
     }
-    const sent = body?.max_tokens;
+    const sent = body?.[field];
     if (body === undefined || typeof sent !== "number" || sent <= SMALL_OUTPUT_ALLOWANCE) return response;
     const limit = /context|window/i.test(text) ? SMALL_OUTPUT_ALLOWANCE : statedOutputLimit(text, sent);
-    const retried = await fetchImpl(input, { ...init, body: JSON.stringify({ ...body, max_tokens: limit }) });
+    const retried = await fetchImpl(input, { ...init, body: JSON.stringify({ ...body, [field]: limit }) });
     if (retried.status !== 400 && retried.status !== 422) onLimit(limit);
     return retried;
   };

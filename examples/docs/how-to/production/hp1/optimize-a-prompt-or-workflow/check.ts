@@ -23,7 +23,7 @@ export function billingModel({ system, user }: ChatRequest): string {
 }
 
 /** The provider flags the page shows; the endpoint comes from OMEGA_MODEL_BASE_URL and friends. */
-export const PROVIDER_FLAGS = ["--provider", "chat-completions", "--provider-id", "openai:gpt-4o-mini"];
+export const PROVIDER_FLAGS = ["--provider", "chat-completions", "--provider-id", "openai:gpt-6-luna"];
 
 /** Run `fn` with a stand-in model and a scratch copy of the project, and the env that points at it. */
 export async function withBillingModel<T>(
@@ -31,7 +31,7 @@ export async function withBillingModel<T>(
 ): Promise<T> {
   const model = await startChatModel(billingModel);
   const project = scratchProject(PROJECT, "omega-optimize-");
-  const env = { OMEGA_MODEL_BASE_URL: model.baseUrl, OMEGA_MODEL: "gpt-4o-mini", OMEGA_MODEL_API_KEY: "from-a-secret-store" };
+  const env = { OMEGA_MODEL_BASE_URL: model.baseUrl, OMEGA_MODEL: "gpt-6-luna", OMEGA_MODEL_API_KEY: "from-a-secret-store" };
   try {
     return await fn(project, env, model.requests);
   } finally {

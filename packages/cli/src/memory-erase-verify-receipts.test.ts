@@ -188,9 +188,121 @@ describe("S8 omega memory erase: the dry run counts the ids it does not print, a
     expect((await run(["delete", erased, "--erase", "--store", file, "--receipt-out", path.join(receipts, `${erased}.json`)])).code).toBe(0);
     const result = await run(["erase", "--verify-receipts", "--store", file, "--receipt-dir", receipts]);
     expect(result.code, result.stdout).toBe(0);
-    expect(result.stdout).toBe(`1 receipt re-checked: 1 verified (${receipts}/ against memory.json)\n`);
+    expect(result.stdout).toBe(`1 receipt re-checked: 1 verified (${receipts}/ against memory.json)\nOnly the id was checked for ${erased}: the receipt was written when the record was already gone. A copy of its text in another record is not looked for, neither whole nor inside a longer text\n`);
   });
 
+  /** One record erased with `delete --erase --receipt-out` while another record of the same workspace holds its text as `copy` says. */
+  async function failedReceipt(copy: { readonly content: string; readonly tags?: string[] }) {
+    const { file, receipts } = await scratch();
+    const store = new FileMemoryStore(file);
+    const erased = await put(store, { scope: "workspace", workspaceId: "w1", content: `${TEXT} kept` });
+    const holder = await put(store, { scope: "workspace", workspaceId: "w1", ...copy });
+    const receipt = path.join(receipts, `${erased}.json`);
+    const again = (...more: string[]) => run(["delete", erased, "--erase", "--store", file, "--receipt-out", receipt, ...more]);
+    const verify = (...more: string[]) => run(["erase", "--verify-receipts", "--store", file, "--receipt-dir", receipts, ...more]);
+    expect((await again()).code, "the erase finds the copy").toBe(3);
+    return { file, receipts, erased, holder, receipt, again, verify };
+  }
+  it.each([
+    ["a tag", { content: "SYNTH other", tags: [`${TEXT} kept`] }, 0],
+    ["the content", { content: `${TEXT} kept` }, 1] // the store keeps a digest for the id, so this erase sees the copy itself
+  ])("(j) a failed receipt stays while %s of another record holds the whole text, and is replaced once that record is erased", { timeout: 120_000 }, async (_, copy, code) => {
+    const { file, receipts, erased, holder, receipt, again, verify } = await failedReceipt(copy);
+    const before = await readFile(receipt, "utf8");
+    const second = await again();
+    expect(second.code, "the exit status follows the receipt of this erase").toBe(code);
+    expect(second.stdout).toContain(code === 0 ? `memory ${erased} not found (already absent)` : `memory ${erased} NOT erased`);
+    expect(second.stdout, "nothing was written").not.toContain("receipt written to");
+    expect(second.stderr).toContain(`The receipt in ${receipt} failed and stays as it is: a copy is held by record ${holder}`);
+    expect(second.stderr).toContain("\nNext: erase that copy");
+    expect(second.stdout + second.stderr).not.toContain("SYNTH");
+    expect(await readFile(receipt, "utf8"), "the file is untouched").toBe(before);
+    const json = await again("--json");
+    expect(json.code).toBe(code);
+    expect(JSON.parse(json.stdout)).toMatchObject({ receiptOut: receipt, receiptKept: true, receipt: { recordId: erased, found: false, verified: code === 0 } });
+    const stale = await verify();
+    expect(stale.code, stale.stdout).toBe(3);
+    expect(stale.stdout).toContain(`  memory ${erased}: a copy is held by record ${holder}; `);
+    expect(stale.stdout).toContain("1 receipt re-checked: 0 verified");
+    expect(stale.stdout, "nothing verified relies on the id alone").not.toContain("Only the id was checked");
+    expect((await run(["delete", holder, "--erase", "--store", file])).code).toBe(0);
+    const third = await again();
+    expect(third.code).toBe(0);
+    expect(third.stderr).toBe("");
+    expect(third.stdout).toContain(`receipt written to ${receipt}\nthe receipt there had failed. No record holds the whole text in its content or a tag any more; a copy in metadata or inside a longer text is not looked for\n`);
+    const clean = await verify();
+    expect(clean.code, clean.stdout).toBe(0);
+    expect(clean.stdout.split("\n").slice(0, 2)).toEqual([
+      `1 receipt re-checked: 1 verified (${receipts}/ against memory.json)`,
+      `Only the id was checked for ${erased}: the receipt was written when the record was already gone. A copy of its text in another record is not looked for, neither whole nor inside a longer text`
+    ]);
+    expect((JSON.parse((await verify("--json")).stdout) as { receipts: unknown[] }).receipts).toEqual([expect.objectContaining({ id: erased, verified: true, idOnly: true })]);
+  });
+  it("(k) a copy inside a longer text cannot be found from the receipt: the new receipt is written, and both commands say so", { timeout: 120_000 }, async () => {
+    const { receipt, again, verify } = await failedReceipt({ content: `SYNTH noted: ${TEXT} kept` });
+    const second = await again();
+    expect(second.code).toBe(0);
+    expect(second.stdout).toContain(`receipt written to ${receipt}\n`);
+    expect(second.stdout).toContain("a copy in metadata or inside a longer text is not looked for");
+    const checked = await verify();
+    expect(checked.code, "exit status as before").toBe(0);
+    expect(checked.stdout).toContain("is not looked for, neither whole nor inside a longer text");
+  });
+  it("(l) a failed receipt with no digest stays, and the message says what to do; a file that is no receipt of this id is overwritten", { timeout: 120_000 }, async () => {
+    const { erased, receipt, again } = await failedReceipt({ content: "SYNTH other", tags: [`${TEXT} kept`] });
+    const { contentSha256: digest, ...rest } = JSON.parse(await readFile(receipt, "utf8")) as Record<string, unknown>;
+    expect(digest).toMatch(/^[0-9a-f]{64}$/u);
+    const bare = `${JSON.stringify(rest, null, 2)}\n`;
+    await writeFile(receipt, bare, "utf8");
+    const second = await again();
+    expect(second.code).toBe(0);
+    expect(second.stderr).toContain("the receipt has no keyed digest this store can compare, so copies cannot be looked for.\nNext: look for the text");
+    expect(await readFile(receipt, "utf8")).toBe(bare);
+    const { auditVerificationReason: _reason, ...plain } = rest;
+    // The last one failed on the store's files alone, as two erases at the same time do: the new receipt answers it.
+    for (const other of ["{ broken", `${JSON.stringify({ ...plain, auditContentResidual: false, physicalResidual: true })}\n`, `${JSON.stringify({ ...rest, recordId: "mem_other" })}\n`]) {
+      await writeFile(receipt, other, "utf8");
+      const over = await again();
+      expect(over.stderr).toBe("");
+      expect(JSON.parse(await readFile(receipt, "utf8"))).toMatchObject({ recordId: erased, found: false, verified: true });
+    }
+  });
+  it("(n) after a plain delete no receipt has a digest: the later erase sees the copy by itself, and its receipt verifies once the copy is erased", { timeout: 120_000 }, async () => {
+    const { file, receipts } = await scratch();
+    const store = new FileMemoryStore(file);
+    const deleted = await put(store, { ownerId: "dana", sessionId: "s1", content: `${TEXT} twice` });
+    const holder = await put(store, { ownerId: "dana", sessionId: "s2", content: `${TEXT} twice` });
+    const receipt = path.join(receipts, `${deleted}.json`);
+    const again = () => run(["delete", deleted, "--erase", "--store", file, "--receipt-out", receipt]);
+    expect((await run(["delete", deleted, "--store", file])).code).toBe(0);
+    for (const time of ["first", "second"]) expect((await again()).code, `the ${time} erase sees the copy`).toBe(1);
+    expect(JSON.parse(await readFile(receipt, "utf8"))).toMatchObject({ found: false, verified: false });
+    expect((await run(["delete", holder, "--erase", "--store", file])).code).toBe(0);
+    const clean = await again();
+    expect(clean.code, clean.stderr).toBe(0);
+    expect(clean.stderr).toBe("");
+    expect(JSON.parse(await readFile(receipt, "utf8"))).toMatchObject({ found: false, verified: true });
+  });
+  it("(o) a copy left only in the operation log: the failed receipt stays, and the message says which record to erase", { timeout: 120_000 }, async () => {
+    const { file, holder, receipt, again } = await failedReceipt({ content: "SYNTH other", tags: [`${TEXT} kept`] });
+    const before = await readFile(receipt, "utf8");
+    expect((await run(["delete", holder, "--store", file])).code).toBe(0);
+    const second = await again();
+    expect(second.stderr).toMatch(/failed and stays as it is: \d+ operation-log entr(?:y holds|ies hold) its text\.\nNext: erase the deleted record those entries belong to/u);
+    expect(await readFile(receipt, "utf8")).toBe(before);
+    expect((await run(["delete", holder, "--erase", "--store", file])).code).toBe(0);
+    expect((await again()).stdout).toContain(`receipt written to ${receipt}\n`);
+    expect(JSON.parse(await readFile(receipt, "utf8"))).toMatchObject({ found: false, verified: true });
+  });
+  it("(m) a tenant's erase that finds nothing leaves the failed receipt and names no record", { timeout: 120_000 }, async () => {
+    const { holder, receipt, again } = await failedReceipt({ content: "SYNTH other", tags: [`${TEXT} kept`] });
+    const before = await readFile(receipt, "utf8");
+    const second = await again("--org-id", "globex", "--owner-id", "eve");
+    expect(second.code).toBe(1);
+    expect(second.stderr).toContain("failed and stays as it is: this erase found nothing under the id");
+    expect(second.stdout + second.stderr).not.toContain(holder);
+    expect(await readFile(receipt, "utf8")).toBe(before);
+  });
   it("(g) the usage line names --verify-receipts", { timeout: 60_000 }, async () => {
     const help = await run(["erase", "--help"]);
     expect(help.code).toBe(0);

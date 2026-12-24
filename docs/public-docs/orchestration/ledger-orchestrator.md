@@ -44,7 +44,7 @@ Every prompt is a JSON object holding the phase, a protocol sentence, the task, 
 <!-- include: examples/docs/orchestration/ledger-orchestrator/release-note.ts#L5-L33 -->
 ```ts
 export async function main() {
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const app = createOmega({
     providers: [createProviderFromModel(model)],
     agents: [

@@ -10,7 +10,7 @@ test("the input carries the agent's instructions, model and version, and a summa
   assert.equal(input.name, "Triage instructions");
   assert.equal(input.role, "system");
   assert.equal(input.template, "Classify the ticket as billing, bug or other.");
-  assert.equal(input.model, "openai:gpt-4o-mini");
+  assert.equal(input.model, "openai:gpt-6-luna");
   assert.equal(input.label, "2026-09", "the agent's version is the default label");
   assert.equal(input.authorId, "ana");
   assert.deepEqual(input.tags, ["agent-instructions", "release"]);

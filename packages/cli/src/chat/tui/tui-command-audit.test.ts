@@ -231,6 +231,8 @@ describe("D16 — use case: conversational society narration", () => {
 
   it("honors the hard line cap so a pathological run can't flood the transcript", () => {
     const many: SocietyEvent[] = Array.from({ length: 50 }, (_v, i) => ({ kind: "mesh", from: "a", to: "b", content: `msg ${i}` }));
-    expect(drive(many, 10)).toHaveLength(10);
+    const lines = drive(many, 10);
+    expect(lines).toHaveLength(11); // the ten, and one that says where the rest is
+    expect(lines.at(-1)?.text).toContain("⌃A shows all of them");
   });
 });

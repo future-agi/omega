@@ -179,6 +179,8 @@ export function sumCallUsage(
 export interface ModelCallTerms {
   /** The service tier that served the call, else the one it asked for. */
   readonly serviceTier?: string;
+  /** What the vendor says it charged for the call (OpenRouter's `usage.cost`), unless the call ran on the person's own provider key. */
+  readonly chargedUsd?: number;
 }
 
 /** One call behind a usage object: its own token counts and terms. */

@@ -27,7 +27,15 @@ import { spawnSync } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { availableParallelism, tmpdir } from "node:os";
 import path from "node:path";
-import { DockerSandbox, LocalSandbox, OMEGA_FAN_OUT_MAX_CONCURRENCY, resolveSocietyFanOutConcurrency, type ModelProvider, type Sandbox } from "@omega/core";
+import {
+  DockerSandbox,
+  LocalSandbox,
+  OMEGA_FAN_OUT_MAX_CONCURRENCY,
+  resolveRemoteSocietyFanOutConcurrency,
+  resolveSocietyFanOutConcurrency,
+  type ModelProvider,
+  type Sandbox,
+} from "@omega/core";
 import { parseMaxOutputTokens, withMaxOutputTokens } from "./cli-model-providers.js";
 import { wrapEachDefault } from "./chat/previous-default-model.js";
 import type { SocietyEvent, SocietyTree } from "./society/contract.js";
@@ -45,7 +53,7 @@ import {
 
 /** The flags `omega society run` reads; any other `--flag` is refused (society-command.ts). */
 export const SOCIETY_RUN_FLAGS = Object.freeze({
-  valueFlags: Object.freeze(["--goal", "--route", "--model", "--max-agents", "--max-depth", "--max-seconds", "--token-budget", "--cost-budget-usd", "--max-output-tokens", "--max-concurrent-subtasks", "--sandbox", "--docker-image", "--goal-file", "--member-timeout", "--copies-dir", "--copies-max-files", "--copies-max-mb"]),
+  valueFlags: Object.freeze(["--goal", "--route", "--model", "--max-agents", "--max-depth", "--max-seconds", "--token-budget", "--cost-budget-usd", "--max-output-tokens", "--max-concurrent-subtasks", "--sandbox", "--docker-image", "--goal-file", "--member-timeout", "--copies-dir", "--copies-max-files", "--copies-max-mb", "--swarm", "--swarm-id"]),
   booleanFlags: Object.freeze(["--json", "--help", "--member-copies"])
 });
 
@@ -57,8 +65,8 @@ export type SocietyRunRoute = (typeof SOCIETY_RUN_ROUTES)[number];
 
 /**
  * `--max-agents` takes any whole number of at least 1, or `unlimited` (also `0`) for no member limit, on every route.
- * `fixed` and `tree` run the society tree, whose teams seat 5 members by default (run-society.ts SOCIETY_TREE_SEATS)
- * and up to `--max-agents` when it is larger. `elastic` runs one member per part of the goal, at most `--max-agents` of them,
+ * There is none without the flag either. `fixed` and `tree` run the society tree, whose teams seat up to `--max-agents`
+ * members (never fewer than 5 seats). `elastic` runs one member per part of the goal, at most `--max-agents` of them,
  * and at most `--max-concurrent-subtasks` at the same time ({@link societyRunConcurrency}); the rest wait their turn.
  * What protects the machine and the bill is that width and the run's budgets, not the member count.
  */
@@ -67,18 +75,18 @@ export const SOCIETY_RUN_UNLIMITED = Number.POSITIVE_INFINITY;
 export const SOCIETY_RUN_MEMBER_ROWS = 50;
 
 /**
- * Each route's whole-run time limit in seconds when `--max-seconds` is absent. `fixed` and `elastic` keep the bounds
- * of omega chat's society turns (60 s and 120 s); `tree` gets 180 s, where the society runtime's own default (60 s,
- * `DEFAULT_SOCIETY_MAX_WALL_CLOCK_MS` in core) stopped a real-model tree before its critic had answered.
+ * Each route's whole-run time limit in seconds when `--max-seconds` is absent: as omega chat's society turns, so that a
+ * run with many members is not stopped with work left. `fixed` and `tree` have 30 minutes; `elastic` has no number here,
+ * its time grows with its plan (`elastic-turn.ts`).
  */
-export const SOCIETY_RUN_DEFAULT_SECONDS: Readonly<Record<SocietyRunRoute, number>> = Object.freeze({
-  fixed: 60,
-  elastic: 120,
-  tree: 180
+export const SOCIETY_RUN_DEFAULT_SECONDS: Readonly<Record<SocietyRunRoute, number | undefined>> = Object.freeze({
+  fixed: 1_800,
+  elastic: undefined,
+  tree: 1_800
 });
 
-/** The largest `--max-seconds`: one hour. */
-export const SOCIETY_RUN_MAX_SECONDS = 3_600;
+/** The largest `--max-seconds`: the longest a timer can wait, about 24 days. */
+export const SOCIETY_RUN_MAX_SECONDS = 2_147_483;
 
 /** What `terminatedBy` says when a run stops at its whole-run time limit of `seconds`: the limit and the flag that sets it. */
 export function societyRunTimeLimitStop(seconds: number): string {
@@ -247,6 +255,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
   const route = (valueAfter(args, "--route") ?? "fixed") as SocietyRunRoute;
   if (!SOCIETY_RUN_ROUTES.includes(route)) return usage(err, `--route must be fixed, elastic or tree, not ${JSON.stringify(route)}.`);
   const agentsArg = valueAfter(args, "--max-agents");
+  const swarm = parseSocietyRunSwarm(args, route, io.env); if (!swarm.ok) return usage(err, swarm.message);
   const maxAgents = parseSocietyRunCount(agentsArg, true);
   if (Number.isNaN(maxAgents)) {
     return usage(err, `--max-agents needs a whole number of at least 1, or unlimited (also 0) for no member limit, not ${JSON.stringify(agentsArg)}.`);
@@ -257,7 +266,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
   const secondsArg = valueAfter(args, "--max-seconds");
   const maxSeconds = secondsArg === undefined ? undefined : /^[1-9][0-9]*$/u.test(secondsArg) ? Number(secondsArg) : Number.NaN;
   if (maxSeconds !== undefined && !(maxSeconds >= 1 && maxSeconds <= SOCIETY_RUN_MAX_SECONDS)) {
-    return usage(err, `--max-seconds needs a whole number of seconds from 1 to ${SOCIETY_RUN_MAX_SECONDS}, not ${JSON.stringify(secondsArg)}.`);
+    return usage(err, `--max-seconds needs a whole number of seconds from 1 to ${SOCIETY_RUN_MAX_SECONDS} (the longest a timer can wait, about 24 days), not ${JSON.stringify(secondsArg)}.`);
   }
   const limitSeconds = maxSeconds ?? (args.includes("--member-copies") && canAnswerCards(io) ? SOCIETY_RUN_MEMBER_COPIES_DEFAULT_SECONDS : SOCIETY_RUN_DEFAULT_SECONDS[route]); const memberTimeout = parseSocietyRunCount(valueAfter(args, "--member-timeout"), false); if (Number.isNaN(memberTimeout)) return usage(err, `--member-timeout needs a whole number of seconds of at least 1, not ${JSON.stringify(valueAfter(args, "--member-timeout"))}.`);
   const tokenArg = valueAfter(args, "--token-budget");
@@ -278,11 +287,14 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
   const explicitDockerImage = valueAfter(args, "--docker-image") ?? io.env.OMEGA_SOCIETY_DOCKER_IMAGE;
   const dockerImage = explicitDockerImage ?? "python:3.12-slim";
 
-  try {
-    resolveSocietyFanOutConcurrency(io.env);
-  } catch (e) {
-    return usage(err, e instanceof Error ? e.message : String(e));
-  }
+  const fanOutWidth = (() => {
+    try {
+      return (swarm.target !== undefined ? resolveRemoteSocietyFanOutConcurrency : resolveSocietyFanOutConcurrency)(io.env);
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    }
+  })();
+  if (typeof fanOutWidth === "string") return usage(err, fanOutWidth);
 
   const spec = valueAfter(args, "--model");
   const model = await io.resolveModel(spec, io.env);
@@ -326,10 +338,10 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     interruptController.abort(new Error("interrupted by SIGINT"));
   };
   process.on("SIGINT", onSigint);
-  let ran: RouteOutcome; let live = EMPTY_SOCIETY_TREE; const used = { inputTokens: 0, outputTokens: 0 }; const cards: MemberCopiesWatch = {}; // what Ctrl-C keeps: the tree so far and the usage
+  let ran: RouteOutcome; let live = EMPTY_SOCIETY_TREE; const used = { inputTokens: 0, outputTokens: 0 }, remote: RemoteMembers = { inputTokens: 0, outputTokens: 0 }; const cards: MemberCopiesWatch = {}; // what Ctrl-C keeps: the tree so far and the usage; `remote` is what --swarm members used on their workers
   try {
-    ran = await runRoute(route, goal, provider, { io, ...societyRunMemberTimeout(memberTimeout ?? (copies.memberCopies !== undefined && maxSeconds === undefined && !canAnswerCards(io) ? UNATTENDED_MEMBER_SECONDS : undefined), maxSeconds), onUsage: (usage) => { used.inputTokens += usage.inputTokens ?? 0; used.outputTokens += usage.outputTokens ?? 0; }, maxAgents, ...(maxDepth !== undefined ? { maxDepth } : {}), maxWallClockMs: limitSeconds * 1000, budget, env: io.env, sandboxMode: sandboxArg, dockerImage, signal: interruptController.signal, ...(copies.width !== undefined ? { maxConcurrent: copies.width } : {}), ...(explicitDockerImage !== undefined ? { explicitDockerImage } : {}), ...(copies.memberCopies !== undefined ? { memberCopies: { ...copies.memberCopies, io, signal: interruptController.signal, watch: cards, ...(copiesDirectory?.directory !== undefined ? { copiesDirectory: copiesDirectory.directory } : {}) } } : {}) }, (event) => { live = foldSocietyEvent(live, event); onEvent(event); });
-  } catch (error) { if (!interrupted && json) return societyRunFailed(out, err, { route, goal, model: model.provider.id, usage: used }, error); if (!interrupted) throw error; ran = interruptedSocietyRun(live, { ...used }); } finally { // fixed and tree throw on Ctrl-C: report the finished members' work, exit 130
+    ran = await runRoute(route, goal, provider, { io, ...(json ? {} : { onPlanned: (team: PlannedTeam) => { err.write(`  [society] ${plannedTeamText(team, budget === undefined ? "to set one, add --cost-budget-usd or --token-budget" : undefined)}\n`); } }), ...societyRunMemberTimeout(memberTimeout ?? (copies.memberCopies !== undefined && maxSeconds === undefined && !canAnswerCards(io) ? UNATTENDED_MEMBER_SECONDS : undefined), maxSeconds), onUsage: (usage) => { used.inputTokens += usage.inputTokens ?? 0; used.outputTokens += usage.outputTokens ?? 0; }, maxAgents, ...(maxDepth !== undefined ? { maxDepth } : {}), ...(limitSeconds !== undefined ? { maxWallClockMs: limitSeconds * 1000 } : {}), budget, env: io.env, sandboxMode: sandboxArg, dockerImage, signal: interruptController.signal, ...(copies.width !== undefined ? { maxConcurrent: copies.width } : {}), ...(swarm.target !== undefined ? { swarmHub: await societyRunSwarmHub(swarm.target, io, fanOutWidth, budget, remote) } : {}), ...(explicitDockerImage !== undefined ? { explicitDockerImage } : {}), ...(copies.memberCopies !== undefined ? { memberCopies: { ...copies.memberCopies, io, signal: interruptController.signal, watch: cards, ...(copiesDirectory?.directory !== undefined ? { copiesDirectory: copiesDirectory.directory } : {}) } } : {}) }, (event) => { live = foldSocietyEvent(live, event); onEvent(event); });
+  } catch (error) { if (!interrupted && json) return societyRunFailed(out, err, { route, goal, model: model.provider.id, usage: { inputTokens: used.inputTokens + remote.inputTokens, outputTokens: used.outputTokens + remote.outputTokens } }, error); if (!interrupted) throw error; ran = interruptedSocietyRun(live, { ...used }); } finally { // fixed and tree throw on Ctrl-C: report the finished members' work, exit 130
     process.off("SIGINT", onSigint); cards.close?.();
   } const askable = canAnswerCards(io), copiesDelivered = !askable || ran.partsMissing === undefined || withMemberCopiesOutcome({ ...ran, deliverable: true }, cards, interrupted).deliverable; ran = askable ? withMemberCopiesOutcome(ran, cards, interrupted) : withUnattendedMemberCopies(ran, cards);
   const elapsedMs = Date.now() - startedAt;
@@ -348,10 +360,10 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
   // A run that did not deliver stopped at its time limit when its runner says the wall clock ended it, or when it used
   // its whole time (the runner's own bound and the tree's deadline both fire at the limit).
   const atTimeLimit = !outcome.deliverable && outcome.copiesStopReason !== true
-    && (outcome.timeLimit === true || WALL_CLOCK_REASON.test(runnerReason ?? "") || elapsedMs >= limitSeconds * 1000);
+    && (outcome.timeLimit === true || WALL_CLOCK_REASON.test(runnerReason ?? "") || (limitSeconds !== undefined && elapsedMs >= limitSeconds * 1000));
   const stoppedBy = budgetStop !== undefined ? societyRunBudgetStopText(budgetStop)
     : outcome.deliverable ? undefined
-    : atTimeLimit ? societyRunTimeLimitStop(limitSeconds) : runnerReason ?? "no deliverable";
+    : atTimeLimit ? `${societyRunTimeLimitStop(limitSeconds ?? Math.round(elapsedMs / 1000))}${modelAwayText(remote).replace(/^ /u, ". ")}` : runnerReason ?? "no deliverable";
   const members = membersOf(outcome.tree);
   // No member finished and a member's last call failed: that failure is the reason, whatever the runner made of it.
   const failure = outcome.deliverable || interrupted || budgetStop !== undefined || members.some((member) => member.status !== "failed") ? undefined : watched.memberFailure();
@@ -372,23 +384,24 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
         verification: outcome.verification
       }
       : {}),
-    usage: { inputTokens: outcome.usage.inputTokens, outputTokens: outcome.usage.outputTokens },
+    usage: { inputTokens: outcome.usage.inputTokens + remote.inputTokens, outputTokens: outcome.usage.outputTokens + remote.outputTokens },
     terminatedBy: (error !== undefined && !atTimeLimit ? `the run failed: ${error}` : stoppedBy) ?? null, ...(error !== undefined ? { error } : {}), ...(toolsFallback?.refused() === true ? { note: SOCIETY_RUN_NO_TOOLS_NOTE } : {}), ...(outcome.unfinished !== undefined ? { unfinished: outcome.unfinished } : {}), ...(budgetStop !== undefined && budget?.inFlightAtStop() !== undefined ? { inFlightAtStop: budget.inFlightAtStop()! } : {}), ...(ran.memberCopies !== undefined ? { memberCopies: societyRunMemberCopiesReport(ran.memberCopies) } : {}), ...(outcome.plan !== undefined ? { plan: outcome.plan } : {})
   };
   out.write(json ? `${JSON.stringify(report, null, 2)}\n` : formatSocietyRun(report));
+  // The run ended by itself with an answer that leaves parts of the goal out, or that was made without a plan: something was delivered, so it is no failure.
+  // `deliverable` stays false, and stderr says what is missing. A run that ended in any other way says which parts nobody finished.
+  const missing = interrupted || budgetStop !== undefined || notesOnly || !copiesDelivered ? undefined : outcome.partsMissing;
+  const undone = missing === undefined ? societyUnfinishedLine(outcome.unfinished ?? []) : `society run: the result is not complete: ${maskForDisplay(missing).replace(/\s+/gu, " ").trim()}`;
+  const said = `${undone ?? ""}${atTimeLimit ? modelAwayText(remote) : ""}`.trim(); if (said !== "") err.write(`${said}\n`);
   if (interrupted) return 130;
   if (budgetStop !== undefined) return SOCIETY_RUN_BUDGET_EXIT;
-  // The run ended by itself with an answer that leaves parts of the goal out, or that was made without a plan: something was delivered, so it is no failure.
-  // `deliverable` stays false, and stderr says what is missing.
-  if (outcome.partsMissing === undefined || notesOnly || !copiesDelivered) return outcome.deliverable ? 0 : 1;
-  err.write(`society run: the result is not complete: ${maskForDisplay(outcome.partsMissing).replace(/\s+/gu, " ").trim()}\n`);
-  return 0;
+  return outcome.deliverable || missing !== undefined ? 0 : 1;
 }
 
 /** What every route is given: `--max-agents` (when set), the whole run's wall clock in milliseconds and its budget. */
 interface RouteLimits {
   readonly maxAgents: number | undefined;
-  readonly maxWallClockMs: number;
+  readonly maxWallClockMs?: number;
   /** The run's budget, when one is set. Its model calls are already counted (the provider is wrapped); on `fixed`
    *  and `tree` it is also the society tree's work-block reason, so no subtask is dispatched once it is spent. */
   readonly budget: SocietyRunBudget | undefined;
@@ -500,14 +513,14 @@ async function runRoute(
   route: SocietyRunRoute,
   goal: string,
   provider: ModelProvider,
-  { maxAgents, maxDepth, maxConcurrent, maxWallClockMs, budget, env, sandboxMode = "auto", dockerImage = "python:3.12-slim", explicitDockerImage, memberCopies, signal, onUsage, io, perSubtaskMs }: RouteLimits,
+  { maxAgents, maxDepth, maxConcurrent, maxWallClockMs, budget, env, sandboxMode = "auto", dockerImage = "python:3.12-slim", explicitDockerImage, memberCopies, signal, onUsage, io, perSubtaskMs, onPlanned, swarmHub }: RouteLimits,
   onEvent: (event: SocietyEvent) => void
 ): Promise<RouteOutcome> {
-  const blocked = budget !== undefined ? { getWorkBlockReason: budget.blockReason } : {}; const treeAgents = maxAgents !== undefined || maxDepth !== undefined ? { budget: { ...(maxAgents !== undefined ? { maxAgents } : {}), ...(maxDepth !== undefined ? { maxDepth } : {}) } } : {}; const width = { ...(maxConcurrent !== undefined ? { maxConcurrentSubtasks: maxConcurrent } : {}), ...(perSubtaskMs !== undefined ? { perSubtaskMs } : {}) }; const copying = memberCopies !== undefined ? await societyRunMemberCopiesOptions(memberCopies, provider, maxWallClockMs) : route !== "elastic" && io !== undefined ? await societyRunReadTools(io) : {}; // members read the workspace; with --member-copies they work in their own copies, one card at the end
+  const blocked = budget !== undefined ? { getWorkBlockReason: budget.blockReason } : {}; const treeAgents = maxAgents !== undefined || maxDepth !== undefined ? { budget: { ...(maxAgents !== undefined ? { maxAgents } : {}), ...(maxDepth !== undefined ? { maxDepth } : {}) } } : {}; const width = { ...(maxConcurrent !== undefined ? { maxConcurrentSubtasks: maxConcurrent } : {}), ...(perSubtaskMs !== undefined ? { perSubtaskMs } : {}) }; const copying = memberCopies !== undefined ? await societyRunMemberCopiesOptions(memberCopies, provider, maxWallClockMs ?? SOCIETY_RUN_MEMBER_COPIES_DEFAULT_SECONDS * 1_000) : route !== "elastic" && io !== undefined && swarmHub === undefined ? await societyRunReadTools(io) : {}; // members read the workspace (a hub's members use the tools of their workers); with --member-copies they work in their own copies, one card at the end
   if (route === "fixed") {
     const { runSocietyChatTurn } = await import("./society/society-turn.js");
-    const result = await runSocietyChatTurn({ text: goal, provider, onEvent, maxWallClockMs, ...blocked, ...(onUsage !== undefined ? { spend: { add: onUsage, blockReason: () => undefined } } : {}),
-      ...(signal !== undefined ? { signal } : {}), ...treeAgents, ...width, ...copying });
+    const result = await runSocietyChatTurn({ text: goal, provider, onEvent, ...(maxWallClockMs !== undefined ? { maxWallClockMs } : {}), ...blocked, ...(onUsage !== undefined ? { spend: { add: onUsage, blockReason: () => undefined, limited: budget !== undefined } } : {}),
+      ...(signal !== undefined ? { signal } : {}), ...treeAgents, ...width, ...(swarmHub !== undefined ? { swarmHub } : {}), ...copying });
     const deadline = result.execution?.["outcome"] === "deadline";
     return { text: result.text, tree: result.tree, usage: result.usage, deliverable: result.deliverable !== false,
       ...(deadline ? { timeLimit: true } : result.partsMissing !== undefined ? { partsMissing: result.partsMissing } : {}), ...(result.unfinished !== undefined ? { unfinished: result.unfinished } : {}), ...(result.memberCopies !== undefined ? { memberCopies: result.memberCopies } : {}) };
@@ -516,9 +529,9 @@ async function runRoute(
     const { runElasticSocietyChatTurn } = await import("./society/elastic-turn.js");
     // As omega chat's elastic route: the decomposition sets the members, at most --max-agents of them, and at most
     // --max-concurrent-subtasks run at once; a spent budget starts no further member.
-    const atOnce = maxConcurrent ?? societyRunConcurrency(maxAgents, env); const memberRunner = io !== undefined ? societyRunElasticMemberRunner(io, provider) : undefined; const goalNeedsWorkspace = io !== undefined && (await import("./society/member-output-check.js")).societyGoalNeedsWorkspace(goal, path.resolve(io.workspaceRoot ?? process.cwd())); // members read and search the workspace, as chat's; only on a goal that needs it is a member's "no access" read as unable
-    const result = await runElasticSocietyChatTurn({ text: goal, provider, onEvent, minimumIndependentMembers: 1, splitByParts: true, goalNeedsWorkspace, ...(budget !== undefined ? { spend: { blockReason: () => budget.blockReason()?.replace(/^stopped at the /u, "") } } : {}), ...(memberRunner !== undefined ? { memberRunner } : {}),
-      deadlineMs: maxWallClockMs, ...(signal !== undefined ? { signal } : {}), ...(maxAgents !== undefined ? { maxMembers: maxAgents } : {}), ...(atOnce !== undefined ? { maxConcurrent: atOnce } : {}) });
+    const askedMembers = maxAgents ?? membersAskedFor(goal); const atOnce = maxConcurrent ?? societyRunConcurrency(maxAgents, env); const memberRunner = io !== undefined ? societyRunElasticMemberRunner(io, provider) : undefined; const goalNeedsWorkspace = io !== undefined && (await import("./society/member-output-check.js")).societyGoalNeedsWorkspace(goal, path.resolve(io.workspaceRoot ?? process.cwd())); // members read and search the workspace, as chat's; only on a goal that needs it is a member's "no access" read as unable
+    const result = await runElasticSocietyChatTurn({ text: goal, provider, onEvent, minimumIndependentMembers: 1, splitByParts: true, goalNeedsWorkspace, ...(budget !== undefined ? { spend: { limited: true, blockReason: () => budget.blockReason()?.replace(/^stopped at the /u, "") } } : {}), ...(memberRunner !== undefined ? { memberRunner } : {}),
+      ...(maxWallClockMs !== undefined ? { deadlineMs: maxWallClockMs } : {}), ...(signal !== undefined ? { signal } : {}), ...(askedMembers !== undefined ? { maxMembers: askedMembers } : {}), ...(atOnce !== undefined ? { maxConcurrent: atOnce } : {}), ...(io !== undefined ? { workspaceRoot: path.resolve(io.workspaceRoot ?? process.cwd()) } : {}), ...(onPlanned !== undefined ? { onPlanned } : {}) });
     return { text: result.text, tree: result.tree, usage: result.usage, deliverable: result.deliverable !== false, ...(result.unfinished !== undefined ? { unfinished: result.unfinished } : {}), ...(result.partsMissing !== undefined ? { partsMissing: result.partsMissing } : {}), ...(result.elasticPlan !== undefined ? { plan: societyRunPlan(result.elasticPlan), parts: result.elasticPlan.parts ?? [] } : {}) };
   }
   const [{ runSociety }, { createExecutionVerifier, extractRunnableBlock }, { createUsageCountingProvider }, { chatSandboxPolicy }] = await Promise.all([
@@ -553,8 +566,8 @@ async function runRoute(
       }
       return verdict;
     };
-    const result = await runSociety({ text: goal }, { provider: counted, verifyNode, maxWallClockMs, ...blocked,
-      ...(signal !== undefined ? { signal } : {}), ...treeAgents, ...width, ...copying }, onEvent);
+    const result = await runSociety({ text: goal }, { provider: counted, verifyNode, ...(maxWallClockMs !== undefined ? { maxWallClockMs } : {}), ...blocked,
+      ...(signal !== undefined ? { signal } : {}), ...treeAgents, ...width, ...(swarmHub !== undefined ? { swarmHub } : {}), ...copying }, onEvent);
     let verification: SocietyRunVerificationReport | undefined;
     const finalBlock = result.text.split("\n---\n").reverse().map(extractRunnableBlock).find((b) => b !== undefined);
     if (finalBlock !== undefined) {
@@ -719,7 +732,7 @@ function withMemberCopiesOutcome(ran: RouteOutcome, watch: MemberCopiesWatch, in
   const vague = /^(?:the team stopped early \()?(?:failed|partial)?\)?$/u.test(ran.stopReason ?? reasonInText(ran.text) ?? "");
   // Work that is not in the directory: a run that applied the rest did not deliver all of it. A staged copy that was
   // kept whole (a deny, the limit) has its own reason.
-  const missed = memberCopies.applied.length > 0 || memberCopies.kept === undefined
+  const missed = memberCopies.applied.length > 0 || memberCopies.stagingRoot === undefined
     ? new Set(societyMemberCopiesNotApplied(memberCopies).map((failure) => failure.path)).size : 0;
   if (!interrupted && ran.timeLimit !== true && (ran.deliverable ? missed > 0 : conflicts + missed > 0 && vague)) {
     const left = [...(conflicts > 0 ? [`${files(conflicts)} had conflicts${memberCopies.conflicts.some((conflict) => memberCopies.applied.includes(conflict.path)) ? "" : ` and ${conflicts === 1 ? "was" : "were"} left as in your tree`}`] : []), ...(missed > 0 ? [`${files(missed)} could not be applied`] : [])].join(", and ");
@@ -729,13 +742,13 @@ function withMemberCopiesOutcome(ran: RouteOutcome, watch: MemberCopiesWatch, in
   // The limit cannot end a run after its changes were applied, so the time it took is not why it did not deliver.
   if (memberCopies.applied.length > 0) return { ...ran, text, memberCopies, ...(ran.timeLimit !== true ? { copiesStopReason: true as const } : {}) };
   if (!ran.deliverable) return { ...ran, text, memberCopies };
-  if (memberCopies.kept !== undefined && !interrupted && watch.timeUp?.() === true) return { ...ran, text, memberCopies, deliverable: false, timeLimit: true };
+  if (memberCopies.stagingRoot !== undefined && !interrupted && watch.timeUp?.() === true) return { ...ran, text, memberCopies, deliverable: false, timeLimit: true };
   const failed = watch.failedWrites?.() ?? 0;
   const lost = [
     ...(refused > 0 ? [refusedText(refused)] : []),
     ...(failed > 0 ? [`${failed} member ${failed === 1 ? "write" : "writes"} failed`] : []),
   ];
-  const why = memberCopies.kept !== undefined ? "the staged changes were not applied"
+  const why = memberCopies.stagingRoot !== undefined ? "the staged changes were not applied"
     : lost.length > 0 ? `${lost.join(", ")} and no file changed`
     : undefined;
   if (why === undefined) return { ...ran, text, memberCopies };
@@ -972,13 +985,13 @@ interface RouteOutcome {
   readonly plan?: SocietyRunPlan;
 }
 
-function societyRunPlan(plan: { readonly members: number; readonly maxMembers: number; readonly why?: string }): SocietyRunPlan {
-  return { members: plan.members, maxAgents: Number.isFinite(plan.maxMembers) ? plan.maxMembers : null, ...(plan.why !== undefined ? { why: plan.why } : {}) };
+function societyRunPlan(plan: { readonly parts?: readonly string[]; readonly members: number; readonly maxMembers: number; readonly why?: string }): SocietyRunPlan {
+  return { members: plan.members, ...(plan.parts !== undefined ? { parts: plan.parts.length } : {}), maxAgents: Number.isFinite(plan.maxMembers) ? plan.maxMembers : null, ...(plan.why !== undefined ? { why: plan.why } : {}) };
 }
 
 /** The text report's Plan line: "3 members of 16 allowed: <why>". */
 function societyRunPlanLine(plan: SocietyRunPlan): string {
-  const width = `${plan.members} member${plan.members === 1 ? "" : "s"}${plan.maxAgents !== null ? ` of ${plan.maxAgents} allowed` : ""}`;
+  const width = `${plan.members} member${plan.members === 1 ? "" : "s"}${plan.maxAgents !== null ? ` of ${plan.maxAgents} allowed` : ""}${plan.parts !== undefined && plan.parts > plan.members ? ` for ${plan.parts} parts` : ""}`;
   return plan.why !== undefined ? `${width}: ${maskForDisplay(plan.why)}` : width;
 }
 
@@ -1116,7 +1129,7 @@ function withSocietyRunUnfinished(text: string, unfinished: readonly SocietyUnfi
   return note === undefined ? text : `${text}\n\n${note}`;
 }
 // Imported last (imports are hoisted) so the lines above do not move.
-import { societyUnfinishedNote, type SocietyUnfinishedPart } from "./society/unfinished-parts.js";
+import { societyUnfinishedLine, societyUnfinishedNote, type SocietyUnfinishedPart } from "./society/unfinished-parts.js";
 import { resolvedModelRefusal } from "./model-policy.js";
 import type { ChatConfig } from "./chat/config.js";
 import { ciEnvironment } from "./chat/ci-environment.js";
@@ -1168,3 +1181,81 @@ import { societyModelFailureText, watchSocietyModel } from "./society/run-failur
 
 import { dockerImageUnavailable, dockerUnavailable } from "./society/docker-preflight.js";
 import { SOCIETY_RUN_NO_TOOLS_NOTE, callsFutureAgiGateway, withoutRefusedTools } from "./society/tools-refused.js";
+
+export interface SocietyRunPlan {
+  /** The parts of the goal. More than `members` when small parts share a member, or `--max-agents` is lower. */
+  readonly parts?: number;
+}
+
+interface RouteLimits {
+  /** Elastic: told the members and parts of the plan before the first member starts. */
+  readonly onPlanned?: (team: PlannedTeam) => void;
+}
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { membersAskedFor, plannedTeamText, type PlannedTeam } from "./society/member-shares.js";
+
+// --swarm, at the end so the cited lines above do not move.
+export interface SocietyRunIo {
+  /** With `--swarm`: opens the hub. Injected by tests; {@link connectSwarmHub} otherwise. */
+  readonly connectSwarm?: (target: SwarmPlannerTarget) => Promise<SwarmDispatchHubClient>;
+}
+
+interface RouteLimits {
+  /** With `--swarm`: the hub whose workers run the members, at the remote width instead of in this process. */
+  readonly swarmHub?: SocietyRunOptions["swarmHub"];
+}
+
+/** `--swarm <hub-url>`, checked before any model is resolved: a route whose members can leave this process, and the hub's credentials. */
+function parseSocietyRunSwarm(args: readonly string[], route: SocietyRunRoute, env: NodeJS.ProcessEnv):
+  | { readonly ok: true; readonly target?: SwarmPlannerTarget }
+  | { readonly ok: false; readonly message: string } {
+  const hubUrl = valueAfter(args, "--swarm");
+  if (hubUrl === undefined) return args.includes("--swarm-id") ? { ok: false, message: "--swarm-id needs --swarm <hub-url>." } : { ok: true };
+  if (route === "elastic") return { ok: false, message: "--swarm needs --route fixed or --route tree; the elastic route runs its members in this process." };
+  if (args.includes("--member-copies")) return { ok: false, message: "--swarm cannot be combined with --member-copies, whose members work in copies on this machine." };
+  if (args.includes("--cost-budget-usd")) return { ok: false, message: "--swarm cannot be combined with --cost-budget-usd: each worker runs its members on its own model, whose price this command does not know. --token-budget counts the members' tokens." };
+  const operatorToken = env.OMEGA_SERVER_API_KEY?.trim(), swarmToken = env.OMEGA_SWARM_TOKEN?.trim();
+  if (!operatorToken) return { ok: false, message: "--swarm needs OMEGA_SERVER_API_KEY, the token the hub's omega serve accepts." };
+  if (!swarmToken) return { ok: false, message: "--swarm needs OMEGA_SWARM_TOKEN, the swarm's own token. Choose a long random value and give its workers the same one." };
+  try {
+    return { ok: true, target: { ...swarmHubTarget("--swarm", hubUrl, valueAfter(args, "--swarm-id")), operatorToken, swarmToken } };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/** What `--swarm` members used on their workers, and why members wait there now, if a worker cannot use its model. */
+interface RemoteMembers {
+  inputTokens: number;
+  outputTokens: number;
+  modelAway?: () => string | undefined;
+}
+
+/** Said with the time limit when members were still waiting for a model. */
+function modelAwayText(remote: RemoteMembers): string {
+  const error = remote.modelAway?.();
+  return error === undefined ? "" : ` A worker could not use its model: ${cutForDisplay(maskForDisplay(error).replace(/\s+/gu, " ").trim(), 200)}`;
+}
+
+/** The society's hub: every remote member's tokens count in `used` and in the run's budget, and a spent budget stops them all. */
+async function societyRunSwarmHub(target: SwarmPlannerTarget, io: SocietyRunIo, maxInFlight: number, budget: SocietyRunBudget | undefined, used: RemoteMembers): Promise<NonNullable<RouteLimits["swarmHub"]>> {
+  const client = await (io.connectSwarm ?? (await import("./society/swarm-hub.js")).connectSwarmHub)(target);
+  used.modelAway = () => client.modelAway?.();
+  return {
+    client,
+    swarmId: target.swarmId,
+    maxInFlight,
+    onUsage: ({ inputTokens, outputTokens }) => {
+      used.inputTokens += inputTokens;
+      used.outputTokens += outputTokens;
+      budget?.charge(inputTokens + outputTokens);
+    },
+    ...(budget !== undefined ? { signal: budget.signal } : {}),
+  };
+}
+
+import type { SwarmDispatchHubClient } from "@omega/core";
+import { swarmHubTarget } from "./omega-server-client.js";
+import type { SocietyRunOptions } from "./society/run-society.js";
+import type { SwarmPlannerTarget } from "./society/swarm-hub.js";

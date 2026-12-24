@@ -38,7 +38,7 @@ Put a deployed agent behind a Gmail mailbox. Gmail publishes mailbox changes to 
 
 <details><summary>Source</summary>
 
-The channel is `createGmailChannelMount` (`packages/agent-server/src/serve/mounts/channels-gmail.ts:125-127`), and the Gmail mount factory is `packages/agent-server/src/serve/mounts/channels-gmail.ts:117`. `startAgentServer` mounts Gmail from its `gmail` option (`packages/agent-server/src/serve/agent-server.ts:132-133`, `packages/agent-server/src/serve/agent-server.ts:281`, `packages/agent-server/src/serve/agent-server.ts:294`, `packages/agent-server/src/serve/agent-server.ts:479`, `packages/agent-server/src/serve/agent-server.ts:521`). The push check is `packages/gateway/src/adapters/gmail.ts:268-284`. The route is `packages/agent-server/src/serve/mounts/channels-gmail.ts:320`.
+The channel is `createGmailChannelMount` (`packages/agent-server/src/serve/mounts/channels-gmail.ts:125-127`), and the Gmail mount factory is `packages/agent-server/src/serve/mounts/channels-gmail.ts:117`. `startAgentServer` mounts Gmail from its `gmail` option (`packages/agent-server/src/serve/agent-server.ts:133-134`, `packages/agent-server/src/serve/agent-server.ts:282`, `packages/agent-server/src/serve/agent-server.ts:295`, `packages/agent-server/src/serve/agent-server.ts:481`, `packages/agent-server/src/serve/agent-server.ts:530`). The push check is `packages/gateway/src/adapters/gmail.ts:268-284`. The route is `packages/agent-server/src/serve/mounts/channels-gmail.ts:320`.
 
 </details>
 
@@ -275,7 +275,7 @@ The stderr lines (these two and `omega serve: channel inbox dead-lettered (run_i
 
 <details><summary>Source</summary>
 
-Credential names leave the project's environment in `packages/agent-server/src/serve/agent-server.ts:300-308`; values are registered for masking in `packages/agent-server/src/serve/mounts/channels-gmail.ts:115-116`. The principal is `packages/agent-server/src/serve/mounts/channels-gmail.ts:181-182`.
+Credential names leave the project's environment in `packages/agent-server/src/serve/agent-server.ts:301-309`; values are registered for masking in `packages/agent-server/src/serve/mounts/channels-gmail.ts:115-116`. The principal is `packages/agent-server/src/serve/mounts/channels-gmail.ts:181-182`.
 
 </details>
 

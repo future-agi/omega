@@ -327,7 +327,7 @@ export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMoun
   let refusal: string | undefined, linkedStores: LinuxLinkedStoresReport | undefined; const add = (target: Set<string>, requested: string, absolute: string, what: string): void => {
     const at = lookUpLinuxPath(absolute), real = at.real ?? (at.closed?.own === true ? at.closed.folder : undefined); // a closed folder of the caller's own is bound as a whole
     if (real === undefined) {
-      skipped.push({ path: requested, reason: at.closed !== undefined ? `${what} is below a closed folder of another user, so the command cannot reach it either` : `${what} does not exist yet, so nothing can be bound over it (it is put back after the command instead)` });
+      skipped.push({ path: requested, reason: at.closed !== undefined ? `${what} is below a closed folder of another user, so the command cannot reach it either` : `${what} does not exist yet, so nothing can be bound over it (a change to it is found after the command instead)` });
     } else if (real === path.parse(real).root || contains(real, root)) { if (at.closed !== undefined) refusal ??= linuxClosedFolderRefusal(real);
       skipped.push({ path: requested, reason: `${what} holds the workspace itself, and binding it would change the workspace` });
     } else {

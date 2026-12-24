@@ -82,7 +82,7 @@ export async function main() {
     {
       name: "Refund desk",
       instructions: "Refund the order the customer names, then tell them what happened.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [refundOrder]
     },
     "Please refund order 42. It cost 900 dollars.",

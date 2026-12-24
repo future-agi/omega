@@ -45,8 +45,9 @@ const routes: Route[] = ["fixed", "elastic", "tree"];
 const modes: Mode[] = ["generate", "stream"];
 const VERTEX = { providerId: "vertex", endpointId: "generate-content", modelId: "gemini-3.5-flash" };
 const BASE: ModelUsage = { inputTokens: 100, outputTokens: 50, reasoningTokens: 10 };
-const BIG: ModelUsage = { inputTokens: 1_200, outputTokens: 300, reasoningTokens: 450 };
+const BIG: ModelUsage = { inputTokens: 4_200, outputTokens: 900, reasoningTokens: 450 }; // more than TOKEN_LIMIT
 const CACHED: ModelUsage = { inputTokens: 100_000, outputTokens: 2_000, reasoningTokens: 1_000, cacheReadInputTokens: 70_000 };
+/** Room for the two members at once: a call holds what it is expected to use while it runs. */ const TOKEN_LIMIT = 5_000;
 const A_TEXT = "ALPHA_ACCEPTED_EVIDENCE";
 const B_TEXT = "BETA_SEPARATE_EVIDENCE";
 const deferred = <T,>() => { let resolve!: (value: T) => void; const promise = new Promise<T>((r) => { resolve = r; }); return { promise, resolve }; };
@@ -123,7 +124,9 @@ function fixture(route: Route, mode: Mode, row: Row, kind: Kind, zero = false) {
         } finally { abandoned.push("inner-return"); }
       }
     };
-    const iterator = budget().wrap(auxiliary).stream!(calls[0]!.request)[Symbol.asyncIterator]();
+    // A call of its own beside the first one, and not a second planning call, which would wait for the first to end.
+    const own = { ...calls[0]!.request, agent: { ...calls[0]!.request.agent, id: "auxiliary" } };
+    const iterator = budget().wrap(auxiliary).stream!(own)[Symbol.asyncIterator]();
     expect((await iterator.next()).done).toBe(false);
     expect(budget().stopped()).toBeUndefined();
     await iterator.return?.();
@@ -214,7 +217,7 @@ async function outcome(route: Route, mode: Mode, row: Row, kind: Kind, zero = fa
   observation.calls = []; observation.budget = undefined;
   const f = fixture(route, mode, row, kind, zero);
   const flag = kind === "tokens" ? "--token-budget" : "--cost-budget-usd";
-  const limit = row === "R7" ? (kind === "tokens" ? 1 : 0.000001) : row === "R2" ? 10_000 : kind === "tokens" ? 1_000 : 0.02;
+  const limit = row === "R7" ? (kind === "tokens" ? 1 : 0.000001) : row === "R2" ? 10_000 : kind === "tokens" ? TOKEN_LIMIT : 0.02;
   try {
     const result = await command(route, f.provider, flag, String(limit));
     const atReturn = observation.calls.slice();
@@ -313,7 +316,7 @@ describe("independent ruling 524 R1-R9 outcomes", () => {
     if (mode === "generate") await wrapped.generate(request);
     else for await (const _event of wrapped.stream!(request)) { /* consume spending call */ }
     const snapshot = budget.stopped();
-    expect(snapshot).toEqual({ flag: "--token-budget", used: 1950, limit: 1 });
+    expect(snapshot).toEqual({ flag: "--token-budget", used: 5550, limit: 1 });
     await expect(precreated[Symbol.asyncIterator]().next()).rejects.toMatchObject({ stop: snapshot });
     expect(starts).toBe(1);
     expect(budget.stopped()).toBe(snapshot);

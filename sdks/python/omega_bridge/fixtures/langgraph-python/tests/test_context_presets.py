@@ -244,11 +244,17 @@ mapping = build(dict)
                 self.assertEqual(child.calls(), 0)
                 self.assertFalse((child.data / "adapters").exists())
 
-    def test_child_context_requires_schema_opt_in(self):
+    def test_child_context_without_schema_passes_through_and_must_be_an_object(self):
+        # A graph that declares no context schema gets the caller's object as is; anything else never reaches its node.
         with Child() as child:
-            status, _ = child.run(request(entry="plain", context={"label": "A"}))
-            self.assertEqual(status, 400)
-            self.assertEqual(child.calls(), 0)
+            for context in (None, [], "A", 1, True):
+                status, _ = child.run(request(entry="plain", context=context))
+                self.assertEqual(status, 400)
+                self.assertEqual(child.calls(), 0)
+            status, frames = child.run(request(entry="plain", context={"label": "A"}))
+            self.assertEqual((status, frames[-1]["kind"]), (200, "final"))
+            self.assertEqual(frames[-1]["output"]["context"], {"label": "A"})
+            self.assertEqual(child.calls(), 1)
 
     def test_child_configurable_remains_unsupported(self):
         with Child() as child:
@@ -411,7 +417,7 @@ mapping = build(dict)
 
     def test_replay_rejects_malformed_extensions_before_node_or_state(self):
         with Child(replay_graph=True) as child:
-            for extra in ({"context": None}, {"context": []}, {"context": "A"}, {"entryId": "plain", "context": {}},
+            for extra in ({"context": None}, {"context": []}, {"context": "A"}, {"entryId": "plain", "context": None},
                           {"checkpointIdentity": False}, {"checkpointIdentity": 1}, {"checkpointIdentity": "true"}):
                 status, result = child.call("POST", "threads/host-thread/replay", replay_request("unused-sdk-id", **extra))
                 self.assertEqual((status, result), (400, {"error": "checkpoint_replay_invalid_request"}))

@@ -43,7 +43,7 @@ export function certifyPhoneLine(line: PhoneLine) {
       adapter: createRealtimeRoomDataChannelAdapter({
         room: line.room,
         allowedParticipantIdentities: ["+15550100"],
-        agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" }
+        agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" }
       }),
       call: { id: "probe-call", direction: "inbound", from: "+15550100", to: "+15550199" },
       tracks: [{ id: "caller", kind: "audio", track: line.callerTrack }], // (5)

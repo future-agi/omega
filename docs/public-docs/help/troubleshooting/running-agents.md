@@ -22,7 +22,7 @@ omega run: cannot read the agent spec omega.agent.json: no such file. Pass --spe
 
 <details><summary>Source</summary>
 
-`packages/cli/src/json-file.ts:41-52` and the `runSpec` call in `packages/cli/src/cli-main.ts:925-927`.
+`packages/cli/src/json-file.ts:41-52` and the `runSpec` call in `packages/cli/src/cli-main.ts:939-941`.
 
 </details>
 
@@ -70,7 +70,7 @@ ran docs-helper (agent.json, model echo) · to run it in Studio and see each ste
 
 <details><summary>Source</summary>
 
-A declared tool registers as a stub (`packages/core/src/project-capabilities.ts:6-23`). `omega validate` warns on stderr (`packages/cli/src/cli-main.ts:1788-1803`); the contract check's message is `packages/core/src/agent-contract.ts:1028-1030`.
+A declared tool registers as a stub (`packages/core/src/project-capabilities.ts:6-23`). `omega validate` warns on stderr (`packages/cli/src/cli-main.ts:1807-1822`); the contract check's message is `packages/core/src/agent-contract.ts:1028-1030`.
 
 </details>
 
@@ -86,7 +86,7 @@ A declared tool registers as a stub (`packages/core/src/project-capabilities.ts:
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:1517-1536`, `packages/core/src/models.ts:612-620`.
+`packages/cli/src/cli-main.ts:1536-1555`, `packages/core/src/models.ts:612-620`.
 
 </details>
 
@@ -123,7 +123,7 @@ export async function main(maxTurns = 8) {
       {
         name: "Docs helper",
         instructions: "Search the docs, then answer in one sentence.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: [searchDocs]
       },
       "How do I install Omega?",
@@ -195,12 +195,12 @@ import { agent, createOmega, createProviderFromModel, jsonObjectOutput } from "@
 
 export function atlasApp() {
   return createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [
       agent({
         name: "Atlas",
         instructions: "Name the capital of the country the user asks about.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         output: jsonObjectOutput({ country: "string", capital: "string" }) // (1)
       })
     ]
@@ -225,13 +225,13 @@ The checks and their messages: `packages/core/src/framework.ts:5272-5306`, `pack
 
 </details>
 
-## OmegaSpendBudgetExceededError: Paid model provider openai:gpt-4o-mini has no valid positive price-table entry
+## OmegaSpendBudgetExceededError: Paid model provider openai:gpt-6-luna has no valid positive price-table entry
 
 **What you see**
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl1/running-agents/what-you-see.ts unpriced-budget -->
 ```text
-OmegaSpendBudgetExceededError: Paid model provider openai:gpt-4o-mini has no valid positive price-table entry: no price for openai:gpt-4o-mini; add priceTable["openai:gpt-4o-mini"] with positive input/output rates. Only a provider object you implement can declare billing: "free"; the built-in chat-completions, Responses, Anthropic and Vertex Gemini providers are always billed as paid. Physical attempt refused before dispatch.
+OmegaSpendBudgetExceededError: Paid model provider openai:gpt-6-luna has no valid positive price-table entry: no price for openai:gpt-6-luna; add priceTable["openai:gpt-6-luna"] with positive input/output rates. Only a provider object you implement can declare billing: "free"; the built-in chat-completions, Responses, Anthropic and Vertex Gemini providers are always billed as paid. Physical attempt refused before dispatch.
 dimension: usd
 ```
 
@@ -246,9 +246,9 @@ import { runAgent } from "@omega/core";
 export async function main() {
   const price = { inputPerMillionUsd: 5, outputPerMillionUsd: 20 }; // your vendor's rates
   const result = await runAgent(
-    { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-4o-mini" },
+    { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-6-luna" },
     "What is the capital of Portugal?",
-    { spendBudget: { maxRunUsd: 0.05, priceTable: { "openai:gpt-4o-mini": price } } } // (1)
+    { spendBudget: { maxRunUsd: 0.05, priceTable: { "openai:gpt-6-luna": price } } } // (1)
   );
   return result.content;
 }
@@ -287,7 +287,7 @@ import { runAgent } from "@omega/core";
 export async function main(signal: AbortSignal = AbortSignal.timeout(60_000)) {
   try {
     const result = await runAgent(
-      { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-4o-mini" },
+      { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-6-luna" },
       "What is the capital of Portugal?",
       { run: { signal } } // (1)
     );
@@ -344,7 +344,7 @@ Exit 1: No run was available to drain (--fail-on-idle).
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:5983-5985`, `packages/cli/src/cli-main.ts:10209-10210`, `packages/cli/src/worker-exit-code.ts:63-72`.
+`packages/cli/src/cli-main.ts:6002-6004`, `packages/cli/src/cli-main.ts:10400-10401`, `packages/cli/src/worker-exit-code.ts:63-72`.
 
 </details>
 
@@ -360,7 +360,7 @@ Exit 1: No run was available to drain (--fail-on-idle).
 
 <details><summary>Source</summary>
 
-`packages/cli/src/worker-exit-code.ts:86-232`, printed by `packages/cli/src/cli-main.ts:6187`, `packages/cli/src/cli-main.ts:8894` and `packages/cli/src/cli-main.ts:8911`. Tested by `packages/cli/src/worker-stale-hint.test.ts` and `packages/cli/src/worker-idle-running-reason.test.ts`.
+`packages/cli/src/worker-exit-code.ts:86-232`, printed by `packages/cli/src/cli-main.ts:6210`, `packages/cli/src/cli-main.ts:9040` and `packages/cli/src/cli-main.ts:9057`. Tested by `packages/cli/src/worker-stale-hint.test.ts` and `packages/cli/src/worker-idle-running-reason.test.ts`.
 
 </details>
 

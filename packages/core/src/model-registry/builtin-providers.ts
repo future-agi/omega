@@ -338,11 +338,11 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
   },
   {
     // Doc: https://docs.doubleword.ai/inference-api/realtime-inference (https://api.doubleword.ai/v1, Bearer; verified 2026-10-08).
-    // UNVERIFIED: no key variable or literal model id in the docs; DOUBLEWORD_API_KEY is LangChain's, the model is a slug guess.
+    // UNVERIFIED: no key variable in the docs; DOUBLEWORD_API_KEY is LangChain's.
     id: "doubleword",
     label: "Doubleword",
     baseUrl: "https://api.doubleword.ai/v1",
-    defaultModel: "openai/gpt-oss-20b",
+    defaultModel: "deepseek-ai/DeepSeek-V4-Flash-0731",
     apiKeyEnv: "DOUBLEWORD_API_KEY",
     modelEnv: "OMEGA_DOUBLEWORD_MODEL"
   },
@@ -424,11 +424,11 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
  */
 export const CODEX_MODEL_ALLOWLIST: readonly string[] = [
   "gpt-6-luna",
-  "gpt-6-astra",
-  "gpt-6-sol",
+  "gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6.2-astra", "gpt-6.1-sol",
+  "gpt-6-astra", "gpt-6-sol", "gpt-5.6-luna",
+  // Ended for a ChatGPT sign-in, listed last; still accepted when a person names one.
   "gpt-5.6-terra",
   "gpt-5.6-sol",
-  "gpt-5.6-luna",
   "gpt-5.5"
 ];
 
@@ -473,9 +473,9 @@ const NATIVE_ENDPOINTS: readonly EndpointDescriptor[] = [
     modelEnv: "OMEGA_OPENAI_MODEL"
   },
   {
-    // Every note below is a real HTTP 400 we have already paid for. `temperature` is deliberately
-    // NOT here: it is a MODEL fact (see builtin-models.ts) that holds on any route, and putting it
-    // in the right layer is what makes the two construction sites unable to drift.
+    // Every note below is a real HTTP 400 we have already paid for. `temperature` is a MODEL fact (see
+    // builtin-models.ts) that holds on any route; it is here too for the models that take one on OpenAI's own
+    // API only, so that a catalog that says so never sends one here.
     id: "codex",
     providerId: "openai",
     label: "ChatGPT account (Codex)",
@@ -487,7 +487,7 @@ const NATIVE_ENDPOINTS: readonly EndpointDescriptor[] = [
     modelEnv: "OMEGA_OPENAI_MODEL",
     modelAllowlist: CODEX_MODEL_ALLOWLIST,
     defaultHeaders: { originator: "codex_cli_rs", "OpenAI-Beta": "responses=experimental" },
-    constraints: {
+    constraints: { temperature: { value: "no", note: 'temperature=false on this route: 400 "Unsupported parameter: temperature"' },
       honorsMaxOutputTokens: {
         value: "no",
         note: 'rejects max_output_tokens with 400 "Unsupported parameter: max_output_tokens"'

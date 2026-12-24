@@ -643,7 +643,7 @@ export async function resolveOrchestrationBwrapLayout(
   const ldd = findOrchestrationExecutable("ldd");
   if (ldd === undefined) return { ok: false, message: `ldd is not installed in ${ORCHESTRATION_SYSTEM_EXECUTABLE_DIRS.join(", ")}` };
   try {
-    const { ownCliCommand } = await import("@omega/studio"); const node = trustedRegularFile(ownCliCommand(import.meta.url, []).command, "the node binary");
+    const { ownCliCommand } = await import("@omega/studio/module-scope"); const node = trustedRegularFile(ownCliCommand(import.meta.url, []).command, "the node binary");
     const prlimitReal = trustedRegularFile(prlimit, "prlimit");
     const envReal = trustedRegularFile(env, "env");
     const linked = await Promise.all([node, prlimitReal, envReal].map((file) => execFileText(ldd, [file], options.signal)));

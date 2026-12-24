@@ -2534,8 +2534,8 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
     `    Shell: ${confinement.shell.writeConfinement === "enforced" && confinement.shell.kernelRules !== undefined
       ? `writes confined by ${confinement.shell.mechanism}; kernel-enforced (${describeKernelRules(confinement.shell.kernelRules, input.workspaceRoot)}); other reads NOT confined`
       : confinement.shell.writeConfinement === "enforced"
-        ? `writes confined by ${confinement.shell.mechanism}; other reads NOT confined`
-        : "NOT confined — a command can read AND write outside the workspace; protected paths are checked by the text guard only"}${confinement.shell.unixSockets === "open" ? "; the host's Unix sockets are open to a command" : ""} · /sandbox for the rules`,
+        ? `writes confined by ${confinement.shell.mechanism}; ${protectedPathWords(confinement)}; reads NOT confined`
+        : "NOT confined — a command can read AND write outside the workspace; "}${confinement.shell.writeConfinement === "enforced" ? "" : protectedPathWords(confinement)}${confinement.shell.unixSockets === "open" ? "; the host's Unix sockets are open to a command" : ""} · /sandbox for the rules`,
     ...(networkNone.enforceable ? [] : [`    Network "none": ${networkNone.summary.replace(/^network "none": /u, "")}`]),
     `    Allowed without asking this session: ${sessionAllows}`,
     ...egressLine,
@@ -4491,3 +4491,10 @@ export function formatModelRegistryConfigLines(view: ChatModelRegistryConfigView
 // Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
 import type { ChatModelRegistryConfigView } from "./model-registry-config.js";
 import { formatTokenCount } from "../connect/model-registry-overlay.js";
+
+/** Which layer holds the protected paths, in the words of `/permissions`, where the kernel does not hold them all. */
+function protectedPathWords(confinement: SandboxConfinementReport): string {
+  return confinement.shell.policyLayers.protectedWrites === "kernel-if-present"
+    ? "no program can write to a protected path that is there, unless it is a link; reads of protected paths are checked by the text guard only"
+    : "protected paths are checked by the text guard only";
+}

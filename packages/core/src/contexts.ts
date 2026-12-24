@@ -39,7 +39,7 @@ import {
   type MemoryBlockFilter,
   type MemoryStore
 } from "@omega/memory/stores";
-import { budgetFirstPickLimit, forBudgetFirstRecall, type AgentMemoryRecall } from "./agent-memory-recall.js";
+import { budgetFirstPickLimit, forBudgetFirstRecall, searchForFacts, type AgentMemoryRecall } from "./agent-memory-recall.js";
 import type { AgentSpec, JsonObject, JsonValue, MemoryKind, MemoryQuery, MemoryRecord, MemoryRetrievalPolicy, MemorySearchResult, RunInput, RuntimeContext, ToolExecutionContext } from "./types.js";
 import { beginContextRepairPolicyWrite, contextRepairPolicyChanged, shareContextRepairPolicyFileRevisions } from "./context-repair-policy-revisions.js";
 // ---------------------------------------------------------------------------
@@ -261,7 +261,7 @@ export async function assembleContextPack(request: ContextAssemblyRequest): Prom
     if (primaryQuery.kinds === undefined && primaryQuery.tags === undefined) {
       // The extra searches are best effort: if one fails, the primary rows stand and recall is not reported as failed.
       try {
-        results = await reserveFactSlots({ results, query, primaryQuery, limit: primaryQuery.limit ?? searchLimit(), search });
+        results = await reserveFactSlots({ results, query, primaryQuery, limit: primaryQuery.limit ?? searchLimit(), search: (extra) => searchForFacts(() => search(extra)) });
       } catch (error) {
         if (signal?.aborted === true) throw error;
       }

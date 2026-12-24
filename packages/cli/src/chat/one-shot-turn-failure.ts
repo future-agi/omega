@@ -14,14 +14,14 @@ import { VENDOR_PROFILES } from "../connect/backend.js"; import { inspectFastAut
 import { TOOL_CALLS_ON_FIX, isAuthError, isModelUnavailableError, isNetworkError, isQuotaError, isRateLimitError, toolsRefusal, withoutQuotedText } from "./auth-error-hint.js";
 import { isContextWindowFullError } from "./context-window-full.js"; import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 import { requestedChatBackend } from "./requested-backend.js";
-import { safeTuiDetailText } from "./tui/error-safety.js";
+import { safeTuiDetailText } from "./tui/error-safety.js"; import type { TurnWithoutAnswer } from "./turn-without-answer.js";
 import { oneLine, truncateText, valueAfter } from "./utils.js";
 
-export type OneShotTurnFailureCause = "credential" | "model-not-found" | "unreachable" | "rate-limit" | "quota" | "connection-dropped" | "other";
+export type OneShotTurnFailureCause = "credential" | "model-not-found" | "unreachable" | "rate-limit" | "quota" | "connection-dropped" | TurnWithoutAnswer["kind"] | "other";
 
 export interface OneShotTurnFailureInput {
   /** The provider error, as the turn raised it. */
-  readonly message: string;
+  readonly message: string; /** Set when the model gave no final answer: the text says why, and what to do. */ readonly noAnswer?: TurnWithoutAnswer;
   /** The backend the launch asked for (`--backend`, or the vendor prefix of `--model`); undefined when none was named. */
   readonly backend?: string;
   readonly model: string;
@@ -103,7 +103,7 @@ export function classifyOneShotTurnFailure(reply: string): OneShotTurnFailureCau
 }
 
 export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShotTurnFailure {
-  const kind = input.answerCut === true ? "connection-dropped" : classifyOneShotTurnFailure(input.message);
+  const kind = input.noAnswer !== undefined ? input.noAnswer.kind : input.answerCut === true ? "connection-dropped" : classifyOneShotTurnFailure(input.message);
   const resume = input.sessionId === undefined ? undefined : input.resume ?? `omega chat --session ${input.sessionId}`;
   const refusal = kind === "model-not-found" ? modelRequestRefusal(input.message) : undefined;
   const refused = refusal === undefined ? undefined : modelRequestRefusalAdvice(refusal, input.model);
@@ -143,6 +143,7 @@ export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShot
           ? { fix: `To go on from the part that arrived, run \`${resume} "continue"\`. To ask again, run this command again.`, next: [`${resume} "continue"`] }
           : { fix: "Run this command again.", next: [] };
       default: {
+        if (input.noAnswer !== undefined) return { fix: input.noAnswer.fix, next: [] };
         const message = withoutQuotedText(input.message);
         if (isContextWindowFullError(message)) return { fix: "The chat, or this message, is longer than the model can read at once. Reopen the chat and type /compact, or /rewind until the long message is gone. Or send a shorter message in a new chat.", next: [] };
         const tools = toolsRefusal(message);

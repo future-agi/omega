@@ -4,7 +4,7 @@
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { createReviewQueue, main as example } from "./ask-a-person.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 
 export async function main(): Promise<string[]> {
   const lines: string[] = [];

@@ -1,7 +1,7 @@
 import { resolveOneKeyGateway, resolveVertexCredentialsPath, VERTEX_CREDENTIAL_ENV_KEYS } from "@omega/core";
 import { findClaudeCodeBinary } from "@omega/code-worker-adapter";
 import { gatewayCompletionsBaseUrl } from "../gateway-auth-store.js";
-import { CONNECT_VENDORS, VENDOR_PROFILES } from "../connect/backend.js";
+import { CONNECT_VENDORS, VENDOR_PROFILES, vendorEnvApiKey } from "../connect/backend.js";
 import type { ConnectVendor } from "../connect/store.js";
 import { VERTEX_CREDENTIALS_ENV, VERTEX_DEFAULT_MODEL, VERTEX_MODEL_ENV } from "./vertex-backend.js";
 export {
@@ -69,7 +69,7 @@ function credentialEnvironmentStatus(
       present: resolveVertexCredentialsPath(env ?? {}) !== undefined
     };
   }
-  return { name: entry.apiKeyEnv, present: typeof env?.[entry.apiKeyEnv] === "string" && env[entry.apiKeyEnv]!.length > 0 };
+  const set = entry.vendor === undefined ? undefined : vendorEnvApiKey(entry.vendor, env ?? {})?.envVar; return { name: set ?? entry.apiKeyEnv, present: set !== undefined || (typeof env?.[entry.apiKeyEnv] === "string" && env[entry.apiKeyEnv]!.length > 0) };
 }
 
 /** Ollama or LM Studio on this machine: it answers with no key, so its check passes without one. */

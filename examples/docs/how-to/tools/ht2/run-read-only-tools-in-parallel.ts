@@ -43,7 +43,7 @@ export async function main(toolConcurrency = 4) {
     {
       name: "Docs researcher",
       instructions: "Fetch every page you need in one turn, save a summary, then answer briefly.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: createTools(timeline)
     },
     "Summarise the install, quickstart and tools pages.",

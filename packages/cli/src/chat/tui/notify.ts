@@ -56,10 +56,19 @@ export interface NotifyOptions {
 
 /**
  * Emit a terminal notification through `write` (defaults to stdout). Composes OSC-9 + optional title +
- * optional bell into a single write. No-ops when the message is empty.
+ * optional bell into a single write. No-ops when the message is empty. A `TERM=dumb` terminal (Emacs `M-x shell`)
+ * reads no escape sequence and would print the text, so it gets the bell alone.
  */
-export function notifyTerminal(opts: NotifyOptions, write: (s: string) => void = (s) => { process.stdout.write(s); }): void {
+export function notifyTerminal(
+  opts: NotifyOptions,
+  write: (s: string) => void = (s) => { process.stdout.write(s); },
+  env: NodeJS.ProcessEnv = process.env,
+): void {
   if (opts.message.length === 0) {
+    return;
+  }
+  if ((env.TERM ?? "").trim().toLowerCase() === "dumb") {
+    if (opts.bell !== false) write(bell());
     return;
   }
   let out = osc9(opts.message);

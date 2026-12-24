@@ -99,7 +99,7 @@ test("the check script prints each vendor's run and the refusal", async (t) => {
   const log = t.mock.method(console, "log", () => {});
   await check();
   assert.deepEqual(log.mock.calls.map((call) => call.arguments[0]), [
-    `openai:gpt-4o-mini: ${ANSWER}`,
+    `openai:gpt-6-luna: ${ANSWER}`,
     "  cost: $0.000900",
     "  2 requests to https://api.openai.com/v1/responses",
     "  key from OPENAI_API_KEY, sent in the authorization header",

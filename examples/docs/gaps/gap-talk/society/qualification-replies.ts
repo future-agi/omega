@@ -2,7 +2,7 @@
 // team confirmed the release, which the tool result contradicts.
 import type { ModelRequestView, ReplyOptions } from "@omega/core/testing";
 
-export const MODEL = "openai:gpt-4o-mini";
+export const MODEL = "openai:gpt-6-luna";
 export const CLAIM = "The team confirmed 2.4.0 is ready to ship.";
 
 export function responder() {

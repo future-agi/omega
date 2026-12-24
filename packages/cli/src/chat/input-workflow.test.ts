@@ -327,6 +327,13 @@ describe.skipIf(process.platform === "win32")("F32 — quick shell runs the whol
     }
   });
 
+  it("a card for a `!` line offers no session, which the next `!` line would not honour", async () => {
+    const h = spawnHarness(false);
+    await h.run("chmod 777 build");
+    await h.run("chmod 777 build");
+    expect(h.prompts.map((prompt) => [prompt.grants, prompt.onApprovalScope])).toEqual([[["always"], undefined], [["always"], undefined]]);
+  });
+
   // Task-4 regression: the operator's OWN redirect to a normal file is their consent, so `!` runs it
   // with no fresh prompt (unlike a model tool, where a declined write could land through a redirect —
   // GATE-CT-018). A redirect to a PROTECTED path is a separate matter and is still refused by the
@@ -363,7 +370,7 @@ describe.skipIf(process.platform === "win32")("F32 — quick shell runs the whol
         ["ls; sudo reboot", "Sandbox command is denied by policy: sudo"],
         ["true && find . -name '*.tmp' -delete", "Sandbox command is denied by policy: rm (find -delete)"],
         ["echo notes.txt | xargs rm", "Sandbox command is denied by policy: rm"],
-        ["cat .en?", "Sandbox anti-leak policy forbids command referencing protected path: .env"]
+        ["cat .en?", `Sandbox anti-leak policy forbids command referencing protected path: .env. ${chatSandboxPolicy(dir).antiLeak?.readRefusalHint?.(".env")}`]
       ];
       for (const [line, refusal] of cases) {
         const out = capture();

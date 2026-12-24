@@ -445,12 +445,12 @@ export function approvalDiffHiddenLine(window: ApprovalDiffWindow, viewKey: bool
 }
 
 /** Card kinds the overlay renders differently; anything else is a command line. */
-export type ApprovalCardKind = "orchestration" | "file_edit" | "orchestration-script" | "orchestration-script-refusal" | "paid-route" | "command";
+export type ApprovalCardKind = "orchestration" | "file_edit" | "orchestration-script" | "orchestration-script-refusal" | "paid-route" | "team-tool" | "command";
 
 export function approvalCardKind(kind: string | undefined, allowedDecisions?: readonly string[]): ApprovalCardKind {
   // A script card that offers deny only is a refusal: the gate found the script cannot run, so no approve key exists.
   if (kind === "orchestration-script" && allowedDecisions?.length === 1 && allowedDecisions[0] === "deny") return "orchestration-script-refusal";
-  return kind === "orchestration" || kind === "file_edit" || kind === "orchestration-script" || kind === "paid-route" ? kind : "command";
+  return kind === "orchestration" || kind === "file_edit" || kind === "orchestration-script" || kind === "paid-route" || kind === "team-tool" ? kind : "command";
 }
 
 /** The headline — what Omega wants, in words, before the factor gloss. */
@@ -466,11 +466,15 @@ export function approvalHeadline(kind: ApprovalCardKind): string {
       return "⚠ Omega will not run this orchestration script";
     case "paid-route":
       return "⚠ Omega wants to move this chat to a paid route";
+    case "team-tool":
+      return "⚠ Omega wants to run a tool your team wrote";
     default:
       return "⚠ Omega wants to run this command";
   }
 }
 
+/** The headline of a card too small for {@link approvalHeadline}. */
+export const approvalShortHeadline = (kind: ApprovalCardKind): string => kind === "team-tool" ? "Tool your team wrote" : "Approval required";
 /** The small label above the card's main line. */
 export function approvalBodyLabel(kind: ApprovalCardKind): string {
   switch (kind) {
@@ -480,6 +484,7 @@ export function approvalBodyLabel(kind: ApprovalCardKind): string {
       return "file";
     case "orchestration-script":
     case "orchestration-script-refusal":
+    case "team-tool":
       return "tool";
     case "paid-route":
       return "switch";

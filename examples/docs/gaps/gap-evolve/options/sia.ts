@@ -21,7 +21,7 @@ export async function main() {
   lines.push(`defaults:    ${bundled.command.join(" ")}`);
   const custom = createSiaReferenceRunManifest({ // (2)
     task: "lawbench", maxGenerations: 3, runId: "nightly", backend: "openhands",
-    metaModel: "claude-sonnet-4-6", taskModel: "gpt-4o-mini", siaExecutable: "/opt/sia/bin/sia",
+    metaModel: "claude-sonnet-4-6", taskModel: "gpt-6-luna", siaExecutable: "/opt/sia/bin/sia",
     extraArgs: ["--seed", "3"], env: ["ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY"],
     workingDirectory: "/tmp/sia-work",
     sourceRepository: { url: "https://github.com/your-org/sia", commit: "abc1234" }

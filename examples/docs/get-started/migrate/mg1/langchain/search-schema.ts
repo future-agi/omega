@@ -24,7 +24,7 @@ export async function main() {
     {
       name: "Customer search",
       instructions: "Use search_database to answer.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [searchDatabase]
     },
     "How many customers are named Ada?"

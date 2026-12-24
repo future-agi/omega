@@ -201,8 +201,10 @@ describe("Node permission model — a forged tool reads only its sandbox root", 
     // The host node has the permission model (these tests run on 22.13+ in CI and locally); the
     // sandbox's PATH puts an older node first.
     const old = childNode("18.18.2", "/work/root");
-    expect(await runForgedTool(old.sandbox, adder, { a: 40, b: 2 })).toEqual({ ok: true, output: 42 });
-    expect(old.runs[0]).not.toContain("--permission");
+    const refused = await runForgedTool(old.sandbox, adder, { a: 40, b: 2 });
+    expect(refused).toMatchObject({ ok: false });
+    expect(refused.error).toContain("so the tool did not run (it needs the stable permission model of Node 22.13+");
+    expect(old.runs).toEqual([]); // neither the link check nor the tool started
   });
 
   it("confines reads to the sandbox root as an absolute path", async () => {
@@ -213,9 +215,9 @@ describe("Node permission model — a forged tool reads only its sandbox root", 
 
   // Lead ruling 338 Q4: the tool's code runs in a node started with code generation from strings off, on any node, for a
   // call and for a test; the flag comes before `-e`, so node reads it as its own option.
-  it("starts the tool's run with --disallow-code-generation-from-strings before -e, for a call on any node and for a test", async () => {
+  it("starts the tool's run with --disallow-code-generation-from-strings before -e, for a call and for a test", async () => {
     const toolRun = (runs: readonly string[][]) => runs.find((args) => args.some((arg) => arg.includes("function run")));
-    for (const version of ["18.18.2", "22.13.0"]) {
+    for (const version of ["22.13.0", "24.1.0"]) {
       const child = childNode(version, "/work/root");
       expect(await runForgedTool(child.sandbox, adder, { a: 40, b: 2 })).toEqual({ ok: true, output: 42 });
       const args = toolRun(child.runs) ?? [];
@@ -239,10 +241,10 @@ describe("Node permission model — a forged tool reads only its sandbox root", 
       return false;
     }
   })();
-  it.runIf(olderNode)("still runs a forged tool when the sandbox's node predates --permission", async () => {
+  it.runIf(olderNode)("runs no forged tool when the sandbox's node predates --permission", async () => {
     await withRoot(async (root) => {
       const sandbox = new LocalSandbox({ mode: "local", root, inheritEnv: false, env: { PATH: `/usr/local/bin:${process.env.PATH ?? ""}` } });
-      expect(await runForgedTool(sandbox, adder, { a: 40, b: 2 })).toEqual({ ok: true, output: 42 });
+      expect(await runForgedTool(sandbox, adder, { a: 40, b: 2 })).toMatchObject({ ok: false });
     });
   }, 30000);
 });

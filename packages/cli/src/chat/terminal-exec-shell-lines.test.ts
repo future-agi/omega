@@ -390,18 +390,43 @@ describe.skipIf(process.platform === "win32")("shell lines from the model — on
 
   it("refuses a protected path however bash spells it, before any prompt", async () => {
     const ws = await chatWorkspace();
-    const lines = ["cat .en?", "true && cat '.e''nv'", "cat .e\\nv", "cat $PWD/.env", "cat ~/.env".replace("~", ws.root), "cat {.e,x}nv", "cd sub && cat ../.env", "cat < .env", "echo x > .env"];
+    const lines = ["cat .en?", "true && cat '.e''nv'", "cat .e\\nv", "cat $PWD/.env", "cat ~/.env".replace("~", ws.root), "cat {.e,x}nv", "cd sub && cat ../.env", "cat < .env"];
     for (const toolName of ["terminal_exec", "shell"] as const) {
       for (const line of lines) {
         const decision = await ws.approve(call(toolName, line));
         expect(decision.approved, `${toolName}: ${line}`).toBe(false);
         // The sandbox's own refusal, said as a POLICY refusal before any prompt (approval-decline-copy.ts).
-        expect(decision.reason, `${toolName}: ${line}`).toBe(sandboxPolicyRefusalReason("Sandbox anti-leak policy forbids command referencing protected path: .env"));
+        expect(decision.reason, `${toolName}: ${line}`).toBe(sandboxPolicyRefusalReason(`Sandbox anti-leak policy forbids command referencing protected path: .env. ${personAllowedReads([], ws.root, []).readRefusalHint?.(".env")}${line.includes("../") ? "; the command then asks first" : ""}`));
       }
     }
+    // Listing the file does not help a write, so none is advised.
+    const written = (await ws.approve(call("shell", "echo x > .env"))).reason;
+    expect(written).toBe(sandboxPolicyRefusalReason("Sandbox anti-leak policy forbids command referencing protected path: .env"));
     expect(ws.prompts).toEqual([]);
     const output = await Promise.resolve(chatTerminalExec().execute({ command: "cat .en?" }, { sandbox: ws.sandbox } as never)).catch((error: unknown) => String(error));
     expect(JSON.stringify(output)).not.toContain("MODEL-SIDE-LEAK-MARKER");
+  });
+
+  it("approves and runs a command that reads a file the person lists, and refuses the others and changes", async () => {
+    const omegaHome = await mkdtemp(path.join(tmpdir(), "omega-chat-shell-home-"));
+    createdRoots.push(omegaHome);
+    await writeFile(path.join(omegaHome, "config.json"), JSON.stringify({ sandbox: { allowRead: [".env.local"] } }), "utf8");
+    vi.stubEnv("OMEGA_HOME", omegaHome);
+    try {
+      const ws = await chatWorkspace();
+      await writeFile(path.join(ws.root, ".env.local"), "LISTED-MARKER\n", "utf8");
+      for (const tool of ["shell", "terminal_exec"] as const) {
+        const line = "cat .env.local && echo done";
+        expect((await ws.approve(call(tool, line))).approved, tool).toBe(true);
+        const run = tool === "shell" ? shellTool() : chatTerminalExec();
+        expect(JSON.stringify(await run.execute({ command: line }, { sandbox: ws.sandbox } as never)), tool).toContain("LISTED-MARKER");
+        for (const refused of ["cat .en?", "cat .env.local .env", "rm .env.local"])
+          expect((await ws.approve(call(tool, refused))).approved, `${tool}: ${refused}`).toBe(false);
+      }
+      expect(ws.prompts).toEqual([]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("a session approval never covers a structured call the guard cannot check (a wrapper-started shell)", async () => {
@@ -621,3 +646,4 @@ describe.skipIf(process.platform === "win32")("shell lines from the model — on
     expect(describeApprovalFactor("env_command_injection")).toContain("PATH");
   });
 });
+import { personAllowedReads } from "./allowed-reads.js";

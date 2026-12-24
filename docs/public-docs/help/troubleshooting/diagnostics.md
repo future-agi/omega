@@ -121,21 +121,20 @@ $ omega doctor
 
 $ omega doctor --fix
   …
-    ✓ chat default model · backend=anthropic · model=claude-opus-5-6 · backend from ./.omega/chat.config.json · model from ./.omega/chat.config.json
+    ✓ chat default model · backend=anthropic · model=(default) · backend from ./.omega/chat.config.json
   …
-  ✓ fixed: point the chat default at anthropic (currently claude-opus-5-6) in project config ./.omega/chat.config.json → wrote anthropic/claude-opus-5-6 (backed up to ./.omega/chat.config.json.bak)
+  ✓ fixed: point the chat default at anthropic (currently claude-opus-5-6) in project config ./.omega/chat.config.json → wrote anthropic, no model saved (backed up to ./.omega/chat.config.json.bak)
   …
 
 $ cat .omega/chat.config.json
 {
-  "backend": "anthropic",
-  "model": "claude-opus-5-6"
+  "backend": "anthropic"
 }
 ```
 
 **Why.** `echo` repeats your message instead of calling a model, so chat looks broken.
 
-**Fix.** The `omega doctor --fix` command sets `backend` and `model` to the connected vendor and its current default model. It first copies an existing project config to `chat.config.json.bak`; otherwise it creates a project override without a backup. It keeps your other settings. This is the only repair `--fix` makes.
+**Fix.** The `omega doctor --fix` command sets `backend` to the connected vendor and removes `model`, so chat uses that vendor's default model, also when a later version has a newer one. If `~/.omega/config.json` names `echo` or a model that may belong to another vendor, it saves the current default instead, because that model would otherwise apply. It first copies an existing project config to `chat.config.json.bak`; otherwise it creates a project override without a backup. It keeps your other settings. This is the only repair `--fix` makes.
 
 **Related:** [omega doctor](../../reference/cli/doctor.md)
 
@@ -189,7 +188,7 @@ It lists every vendor the CLI can sign in to. A stored key shows only its last 4
 
 <details><summary>Source</summary>
 
-The listing is `packages/cli/src/startup-fast-path.ts:570-620`, and the preview `packages/cli/src/connect/redacted-secret.ts:63-69`. The CLI resolves a backend's key from this store, the variable or a key file (`packages/cli/src/connect/backend.ts:1065-1101`). `createProviderFromModel` reads only `apiKey` or the variable (`packages/core/src/models.ts:7225-7226`).
+The listing is `packages/cli/src/startup-fast-path.ts:572-622`, and the preview `packages/cli/src/connect/redacted-secret.ts:63-69`. The CLI resolves a backend's key from this store, the variable or a key file (`packages/cli/src/connect/backend.ts:1067-1103`). `createProviderFromModel` reads only `apiKey` or the variable (`packages/core/src/models.ts:7225-7226`).
 
 </details>
 
@@ -211,7 +210,7 @@ It runs the same resolver as `omega chat --model <provider>/<model>`, without se
 
 <details><summary>Source</summary>
 
-`packages/cli/src/providers/providers-command.ts:634-725`, `packages/cli/src/providers/resolve-selection.ts:68`. `omega chat --model` calls the same `resolveModelSelection`: `packages/cli/src/chat/backend-resolution.ts:570-579`.
+`packages/cli/src/providers/providers-command.ts:634-725`, `packages/cli/src/providers/resolve-selection.ts:68`. `omega chat --model` calls the same `resolveModelSelection`: `packages/cli/src/chat/backend-resolution.ts:586-595`.
 
 </details>
 
@@ -230,13 +229,13 @@ Google (Gemini) (google) — 2 models
 Filter: `omega models --provider <id>` · `omega models --grep <text>` · `--json`
 ```
 
-`--grep` keeps the names that contain its text; without it, Google lists every Gemini and Gemma model in the CLI's bundled catalogue. `omega model list` and `omega model catalog` print the same list. It grows once the CLI has cached the models.dev catalogue, which it does not fetch while `OMEGA_OFFLINE=1`. A name missing here can still work: the vendor decides ([404](model-provider-errors.md#model-provider-openaigpt-4o-mini-failed-404)).
+`--grep` keeps the names that contain its text; without it, Google lists every Gemini and Gemma model in the CLI's bundled catalogue. `omega model list` and `omega model catalog` print the same list. It grows once the CLI has cached the models.dev catalogue, which it does not fetch while `OMEGA_OFFLINE=1`. A name missing here can still work: the vendor decides ([404](model-provider-errors.md#model-provider-openaigpt-6-luna-failed-404)).
 
 **Related:** [omega model](../../reference/cli/model.md)
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:1040-1057`, `packages/cli/src/connect/models-dev.ts:177`.
+`packages/cli/src/cli-main.ts:1054-1071`, `packages/cli/src/connect/models-dev.ts:177`.
 
 </details>
 
@@ -341,7 +340,7 @@ The last lines list the kinds of the events in the file. The variable works the 
 
 <details><summary>Source</summary>
 
-`omega run` tees its trace into the default sinks (`packages/cli/src/cli-main.ts:1570-1573`), which add a file sink when `OMEGA_TRACE_FILE` is set (`packages/core/src/default-trace-sink.ts:280-294`, `packages/core/src/default-trace-sink.ts:407-422`). The runtime uses the default sink when no `trace` is given (`packages/core/src/runtime.ts:2382-2384`).
+`omega run` tees its trace into the default sinks (`packages/cli/src/cli-main.ts:1589-1592`), which add a file sink when `OMEGA_TRACE_FILE` is set (`packages/core/src/default-trace-sink.ts:280-294`, `packages/core/src/default-trace-sink.ts:407-422`). The runtime uses the default sink when no `trace` is given (`packages/core/src/runtime.ts:2382-2384`).
 
 </details>
 

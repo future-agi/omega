@@ -57,7 +57,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Support",
       instructions: "Answer questions about orders in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [lookupOrder]
     },
     question,

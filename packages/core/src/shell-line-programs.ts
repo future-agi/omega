@@ -105,16 +105,19 @@ const SIGNAL_NAME = /^(?:[A-Z][A-Z0-9]*(?:[+-]\d+)?|\d+)$/i;
 /**
  * Whether a command, as the line writes it, only ignores signals: `trap "" TERM` runs nothing, now or later. The words
  * are read as written and not by their values, because what is empty here can be a command line for another shell
- * (`$'…'`, braces) or in a variable that the shell fills in itself.
+ * (`$'…'`, braces) or in a variable that the shell fills in itself. After an empty action only signals follow, so a
+ * variable there (`trap "" $S`) can name another signal but nothing to run.
  */
 export function onlyIgnoresSignals(words: readonly ShellWord[]): boolean {
   const written = (word: ShellWord | undefined): string | undefined => {
     const part = word?.parts.length === 1 ? word.parts[0] : undefined;
     return part?.kind === "text" && !part.quoted ? part.text : undefined;
   };
+  const namesSignal = ({ parts: [part, ...rest] }: ShellWord): boolean =>
+    rest.length === 0 && (part?.kind === "param" || (part?.kind === "text" && regExpTest(SIGNAL_NAME, part.text)));
   const [name, action, ...signals] = words;
   return written(name) === "trap" && action?.parts.length === 1 && action.parts[0] === EMPTY_QUOTES
-    && signals.length > 0 && signals.every((signal) => regExpTest(SIGNAL_NAME, written(signal) ?? ""));
+    && signals.length > 0 && signals.every(namesSignal);
 }
 
 /**
@@ -327,6 +330,8 @@ async function generic(host: ShellProgramHost, fields: readonly ShellFieldInfo[]
  * rule) and an allowlist refuses it: nobody graded what those programs are.
  */
 export const UNFOLLOWED_PROGRAMS: readonly (string | undefined)[] = Object.freeze(["<programs past the guard's limit>"]);
+/** The same for a line with a part whose end is not certain. It counts only where a rule may name what was not read. */
+export const UNREAD_PROGRAMS: readonly (string | undefined)[] = Object.freeze(["<programs past an end that is not certain>"]);
 
 /** The words of a command some launcher already examined, and how many it followed as programs (see {@link generic}). */
 const examinedByLaunchers = new WeakMap<readonly ShellFieldInfo[], { readonly examined: Set<number>; followed: number }>();

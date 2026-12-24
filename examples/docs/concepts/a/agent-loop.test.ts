@@ -49,8 +49,8 @@ test("a model that keeps calling tools in the final turn gets one retry, then th
   const call = (id: string) => ({ id, name: "lookup_order", arguments: { orderId: "42" } });
   const exchanges = [
     RECORDED[0]!,
-    replyExchange("openai:gpt-4o-mini", { id: "02", toolCalls: [call("call_02")] }),
-    replyExchange("openai:gpt-4o-mini", { id: "03", toolCalls: [call("call_03")] })
+    replyExchange("openai:gpt-6-luna", { id: "02", toolCalls: [call("call_02")] }),
+    replyExchange("openai:gpt-6-luna", { id: "03", toolCalls: [call("call_03")] })
   ];
   await assert.rejects(withReplay({ exchanges }, example), (error: Error) => {
     assert.equal(error.name, "OmegaFinalResponseRequiredError");
@@ -62,8 +62,8 @@ test("a model that keeps calling tools in the final turn gets one retry, then th
 test("an empty reply moves the run to the final call, with tools switched off", async (t) => {
   t.mock.method(console, "log", () => {});
   const exchanges = [
-    replyExchange("openai:gpt-4o-mini", { id: "01" }), // no text and no tool call
-    replyExchange("openai:gpt-4o-mini", { id: "02", text: ANSWER })
+    replyExchange("openai:gpt-6-luna", { id: "01" }), // no text and no tool call
+    replyExchange("openai:gpt-6-luna", { id: "02", text: ANSWER })
   ];
   const { result, requests } = await withReplay({ exchanges }, example);
   assert.equal(result.content, ANSWER);
@@ -73,7 +73,7 @@ test("an empty reply moves the run to the final call, with tools switched off", 
 
 test("an empty final call ends the run with OmegaFinalResponseRequiredError", async (t) => {
   t.mock.method(console, "log", () => {});
-  const exchanges = [replyExchange("openai:gpt-4o-mini", { id: "01" }), replyExchange("openai:gpt-4o-mini", { id: "02" })];
+  const exchanges = [replyExchange("openai:gpt-6-luna", { id: "01" }), replyExchange("openai:gpt-6-luna", { id: "02" })];
   await assert.rejects(withReplay({ exchanges }, example), (error: Error & { reason?: string }) => {
     assert.equal(error.name, "OmegaFinalResponseRequiredError");
     assert.equal(error.reason, "empty_response");

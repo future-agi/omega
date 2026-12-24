@@ -43,7 +43,13 @@ export function isDerivedRecallRecord(record: MemoryRecord): boolean {
   const livingKind = own(own(own(metadata, "ingest"), "omegaLiving"), "kind");
   if (typeof livingKind === "string" && DERIVED_LIVING_KINDS.has(livingKind)) return true;
   const content = own(record, "content");
-  return typeof content === "string" && DERIVED_CONTENT_PREFIXES.some((prefix) => content.startsWith(prefix));
+  return typeof content === "string" && isDerivedRecallText(content);
+}
+
+/** The same question for a record whose text is all that is known, as in the list the selection model reads. */
+export function isDerivedRecallText(content: string): boolean {
+  const text = content.replace(/^\[Abstract of \d+ related memories\] /u, "");
+  return DERIVED_CONTENT_PREFIXES.some((prefix) => text.startsWith(prefix));
 }
 
 /**

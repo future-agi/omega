@@ -30,7 +30,7 @@ test("hello-no-key.ts: the real OpenAI provider code, the tool and the runtime r
   assert.equal(result.content, ANSWER);
   assert.equal(requests.length, 2);
   assert.equal(requests[0]!.url, "https://api.openai.com/v1/responses");
-  assert.equal(requests[0]!.view.model, "gpt-4o-mini");
+  assert.equal(requests[0]!.view.model, "gpt-6-luna");
   assert.equal(requests[0]!.view.system, "Call get_weather, then answer in one sentence.");
   assert.deepEqual(requests[0]!.view.tools, ["get_weather"]);
   assert.ok(requests[0]!.view.messages.some((m) => m.role === "user" && m.text.includes("Lisbon")));
@@ -39,7 +39,7 @@ test("hello-no-key.ts: the real OpenAI provider code, the tool and the runtime r
   assert.deepEqual(result.usage, { inputTokens: 100, outputTokens: 20, totalTokens: 120 });
 });
 
-test("hello.ts with no argument runs on openai:gpt-4o-mini", async (t) => {
+test("hello.ts with no argument runs on openai:gpt-6-luna", async (t) => {
   t.mock.method(console, "log", () => {});
   const { requests } = await withReplay({ exchanges: RECORDED }, () => hello());
   assert.equal(requests[0]!.url, "https://api.openai.com/v1/responses");
@@ -115,7 +115,7 @@ test("OMEGA_TRACE_FILE records the run, and show-trace.ts prints its events in o
   const lines = log.mock.calls.map((call) => String(call.arguments[0]));
   const requested = lines.indexOf("model.requested           turn 0, 1 tool");
   assert.ok(requested >= 0, "the model call counts its one tool");
-  assert.ok(lines[requested + 1]?.startsWith("model.responded"), "openai:gpt-4o-mini carries no provider default to name");
+  assert.ok(lines[requested + 1]?.startsWith("model.responded"), "openai:gpt-6-luna carries no provider default to name");
   assert.ok(lines.includes("tool.started              get_weather"));
 });
 

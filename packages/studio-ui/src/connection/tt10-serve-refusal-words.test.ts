@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { StudioClientError } from "@omega/studio-protocol/client";
 import { gateForFailure, serverOfRefusal } from "./gate.js";
@@ -18,5 +19,17 @@ describe("the gate names omega serve from its refusal", () => {
   it("asks for the server token on the first question when omega serve refuses its token", () => {
     expect(gateForFailure(new StudioClientError(401, "invalid_token", REFUSED), false, true)).toEqual({ kind: "no-token", via: "serve" });
     expect(gateForFailure(new StudioClientError(401, "invalid_token", REFUSED), true, true)).toEqual({ kind: "rejected", via: "serve" });
+  });
+});
+
+// omega dev's own words, read from the file that says them: when they change and the page no longer knows them, a tab gets
+// the card for a server that does not name itself.
+describe("the gate names omega dev from its refusal", () => {
+  it("reads the words omega dev refuses a request with today, and the ones it used before", () => {
+    const source = readFileSync(new URL("../../../studio/src/auth/request-gate.ts", import.meta.url), "utf8");
+    const words = /return "(This request carries [^"]+)"/.exec(source)?.[1];
+    expect(serverOfRefusal(words ?? "")).toBe("dev");
+    expect(serverOfRefusal("This request carries no valid Studio token. Open Studio from the link omega dev printed.")).toBe("dev");
+    expect(serverOfRefusal("Unauthorized.")).toBeUndefined();
   });
 });

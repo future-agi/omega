@@ -11,7 +11,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Planner",
       instructions: "Read the task before you change it. Change only what the user asks for.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: clickup
     },
     "Task 86abc12de is done. Set its status to complete.",

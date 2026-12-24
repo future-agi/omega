@@ -13,7 +13,7 @@
  *   - comments on their own lines only (they are stripped for the browser).
  *
  * A WORD is an optional `--`, then letters, digits and underscores, joined by `.` or
- * `-`: `--trace-out`, `OMEGA_OFFLINE`, `app.runtime.run`, `gpt-4o-mini`, `emitMedia`.
+ * `-`: `--trace-out`, `OMEGA_OFFLINE`, `app.runtime.run`, `gpt-6-luna`, `emitMedia`.
  * A TERM is a lowercased word that is worth indexing (see keepTerm).
  */
 

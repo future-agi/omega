@@ -8,6 +8,8 @@ import {
   LocalSandbox,
   MACOS_SEATBELT_EXECUTABLE,
   SANDBOX_DEFAULT_HOME_SECRET_PATHS,
+  SANDBOX_SHELL_HOME_SECRETS_READABLE_WARNING,
+  SANDBOX_SHELL_MOUNTS_AND_TEXT_GUARD_WARNING,
   SANDBOX_SHELL_READS_UNCONFINED_WARNING,
   SANDBOX_SHELL_TEXT_GUARD_ONLY_WARNING,
   SANDBOX_SHELL_WRITES_UNCONFINED_WARNING,
@@ -266,6 +268,8 @@ describe("describeSandboxConfinement — which layer enforces the protected path
     expect(report.shell.kernelRules?.statePaths.some((entry) => entry.endsWith("/ws/.git"))).toBe(true);
     expect(report.shell.kernelRules?.textGuardOnlyPrograms.map((entry) => entry.program)).toEqual(["rm", "dd"]);
     expect(report.shell.warnings).not.toContain(SANDBOX_SHELL_TEXT_GUARD_ONLY_WARNING);
+    expect(report.shell.policyLayers).toEqual({ secretReads: "kernel", protectedWrites: "kernel", homeStoreReads: "kernel", deniedPrograms: "kernel" });
+    expect(report.shell.warnings.join(" ")).toContain("a protected path that is a link is not measured on macOS");
     expect(report.summary).toContain(
       "kernel-enforced: no read or write: .ssh, /Users/u/.aws, /Users/u/.azure, /Users/u/.cargo/credentials, /Users/u/.cargo/credentials.toml, /Users/u/.claude/.credentials.json, /Users/u/.codex/auth.json, /Users/u/.config/anthropic, /Users/u/.config/configstore, /Users/u/.config/gcloud, /Users/u/.config/gh, /Users/u/.config/omega, /Users/u/.config/op, /Users/u/.config/openai, /Users/u/.docker/config.json, /Users/u/.git-credentials, /Users/u/.gnupg, /Users/u/.kube, /Users/u/.netrc, /Users/u/.npmrc, /Users/u/.omega, /Users/u/.pgpass, /Users/u/.pypirc, /Users/u/.ssh, /Users/u/.terraform.d, /Users/u/.vault-token, /Users/u/Library/Keychains; no write: .env, .git, .omega, secrets; no move or delete: the workspace root, 1 enclosing directory in writable space; no exec: mkfs*, reboot, shutdown, sudo; left to the text guard: rm, dd"
     );
@@ -285,6 +289,37 @@ describe("describeSandboxConfinement — which layer enforces the protected path
       expect(report.shell.warnings).toContain(SANDBOX_SHELL_TEXT_GUARD_ONLY_WARNING);
       expect(report.summary).toContain("protected paths and denied programs: text guard only");
     }
+  });
+
+  it("on Linux, Landlock holds none of them and a mount namespace two, and the report says so", () => {
+    const landlock: SandboxShellConfinement = {
+      requested: "auto", mechanism: "linux-landlock", active: true, writableRoots: ["/tmp/ws"], readsConfined: false
+    };
+    const none = resolveSandboxShellConfinement({ root: "/tmp/ws", mode: "auto", platform: "win32", hasExecutable: () => true, ...policy });
+    const describeWith = (shell: SandboxShellConfinement, enforced: boolean) => describeSandboxConfinement({
+      sandboxMode: "local", root: "/tmp/ws", fileToolWritableRoots: ["/tmp/ws"], fileToolReadRoots: ["/tmp/ws"], shell,
+      mountNamespace: { enforced, readOnlyPaths: [], hiddenPaths: [], skipped: [] }
+    });
+    for (const shell of [landlock, none]) {
+      const alone = describeWith(shell, false);
+      expect(alone.shell.policyLayers).toEqual({
+        secretReads: "text-guard-only", protectedWrites: "found-after-command", homeStoreReads: "text-guard-only", deniedPrograms: "text-guard-only"
+      });
+      expect(alone.shell.warnings).toEqual(expect.arrayContaining([SANDBOX_SHELL_TEXT_GUARD_ONLY_WARNING, SANDBOX_SHELL_HOME_SECRETS_READABLE_WARNING]));
+      expect(alone.shell.warnings.join(" ")).toContain("can change protected paths (such as .git): the change is found after the command");
+      expect(alone.summary).toContain("· protected paths and denied programs: text guard only");
+      const mounted = describeWith(shell, true);
+      expect(mounted.shell.policyLayers).toEqual({
+        secretReads: "text-guard-only", protectedWrites: "kernel-if-present", homeStoreReads: "kernel", deniedPrograms: "text-guard-only"
+      });
+      expect(mounted.shell.warnings).toContain(SANDBOX_SHELL_MOUNTS_AND_TEXT_GUARD_WARNING);
+      expect(mounted.shell.warnings).not.toContain(SANDBOX_SHELL_TEXT_GUARD_ONLY_WARNING);
+      expect(mounted.shell.warnings).not.toContain(SANDBOX_SHELL_HOME_SECRETS_READABLE_WARNING);
+      expect(mounted.summary).toContain("· reads of protected paths and denied programs: text guard only");
+    }
+    // The older field keeps its value: scripts read it.
+    expect(describeWith(landlock, false).shell.policyEnforcement).toBe("kernel-and-text-guard");
+    expect(describeWith(none, true).shell.policyEnforcement).toBe("text-guard-only");
   });
 });
 

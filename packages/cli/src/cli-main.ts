@@ -13,7 +13,7 @@ import { homedir, tmpdir } from "node:os";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { registerHostedSandboxProviders } from "@omega/sandbox-hosted-provider";
+import { registerExtendedHostedSandboxProviders } from "@omega/sandbox-hosted-provider";
 let {
   TerminalBenchDockerWorkspace,
   createSelfImprovementBenchmarkGateResult,
@@ -366,8 +366,19 @@ import {
 } from "./delegated-work-native-code-worker.js";
 import {
   createOmegaCodeWorkerAdapterManifest,
+  findClaudeCodeBinary,
+  runClaudeCodeWorker,
   type CreateOmegaCodeWorkerAdapterManifestInput
 } from "@omega/code-worker-adapter";
+import {
+  runSwarmHarnessMember,
+  runSwarmWorker,
+  swarmMemberInput,
+  swarmProgressTrace,
+  type SwarmMemberOutput,
+  type SwarmMemberRunner,
+  type SwarmWorkerResult
+} from "./swarm-worker.js";
 import {
   createProviderFromModel,
   EchoModelProvider,
@@ -656,6 +667,9 @@ import {
   readJsonObjectField,
   remoteDelegatedWorkArtifactRecordFromResponse,
   saveRemoteDelegatedWorkArtifactRecord,
+  createSwarmHubClient,
+  swarmHubTarget,
+  type SwarmWorkLease,
   type OmegaCliServerAuth as ServerAuth
 } from "./omega-server-client.js";
 let { memoryCommand } = {} as typeof import("./memory-command.js");
@@ -844,8 +858,8 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     const { runOmegaAgentsCli } = await import("@omega/agent-harness/agents"); process.exitCode = await runOmegaAgentsCli(Object.assign(args.slice(1), { [Symbol.for("omega.agents-cli.explain")]: (await import("./agents-cli-text.js")).explainAgentsMessage }));
     return;
   }
-  // `sandbox.mode: "remote"` in any spec this process runs: E2B and Daytona machines (keys from the environment).
-  registerHostedSandboxProviders();
+  // `sandbox.mode: "remote"` in any spec this process runs: all hosted providers (keys from the environment).
+  registerExtendedHostedSandboxProviders();
   // The semantic recall leg, installed ONCE at the process's composition root — the only layer that
   // legitimately knows about credentials. Lazy (a factory core invokes at most once, and only if a
   // memory store is built) and total (no credential ⇒ every store keeps its lexical behaviour), so a
@@ -1513,6 +1527,11 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     return;
   }
 
+  if (command === "swarm") {
+    process.exitCode = await (await import("./swarm-pools-command.js")).swarmCommand(args.slice(1));
+    return;
+  }
+
   if (command === "sandbox") {
     const { sandboxCommand } = await import("./sandbox-command.js");
     process.exitCode = await sandboxCommand(args.slice(1));
@@ -1629,7 +1648,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
   const capabilities = await projectRuntimeCapabilities(args);
   const specPath = valueAfter(args, "--spec") ?? "omega.agent.json";
   const givenInput = typed.prompt ?? typed.input, input = givenInput ?? "hello"; // no input: said on stderr once the run starts
-  const agent = await runFile.prepareRunSpecSandbox(runFile.checkedRunSpec(await runFile.readRunSpecJson(specPath)), specPath); (await import("./mcp-call-order.js")).keepProjectToolsInTurn(capabilities.tools, agent);
+  const agent = await runFile.prepareRunSpecSandbox(parseAgentSpec(await runFile.readRunSpecJson(specPath)), specPath); (await import("./mcp-call-order.js")).keepProjectToolsInTurn(capabilities.tools, agent);
   const trace = new InMemoryTraceSink();
   const contractPolicy = await contractPolicyFromArgs(args);
   const contextStorePath = valueAfter(args, "--context-store"); const repairPolicies = selectRunContextRepairPolicies(args); if (repairPolicies === null) return; // promoted context repair policies
@@ -2183,7 +2202,7 @@ async function contractSpec(args: string[]): Promise<number> {
     for (const warning of warnings) process.stdout.write(`\n${warning.message}\n`);
   }
 
-  return readiness.runnable ? 0 : 1;
+  return verdictCode(readiness.runnable ? 0 : 1);
 }
 
 async function schema(args: string[]): Promise<void> {
@@ -2251,7 +2270,7 @@ async function workflowValidate(args: string[]): Promise<number> {
     issues,
     json: hasFlag(args, "--json")
   });
-  return issues.some((issue) => issue.severity === "error") ? 1 : 0;
+  return verdictCode(issues.some((issue) => issue.severity === "error") ? 1 : 0);
 }
 
 /** The object-shape checks `assertAgentWorkflow` makes before it validates the graph, plus each node's and edge's (workflowElementShapeIssues), as issues. */
@@ -2474,7 +2493,7 @@ async function workflowEval(args: string[]): Promise<number> {
     ...(suiteRecord !== undefined ? { suiteRecord } : {}),
     ...(runRecord !== undefined ? { runRecord } : {})
   });
-  return result.passed ? 0 : 1;
+  return verdictCode(result.passed ? 0 : 1);
 }
 
 async function workflowEvalCompare(args: string[]): Promise<number> {
@@ -2644,7 +2663,7 @@ async function workflowOptimize(args: string[]): Promise<number> {
     ...(traceOut !== undefined ? { traceOut } : {}),
     ...(selectedWorkflowOut !== undefined ? { selectedWorkflowOut } : {})
   });
-  return result.selected.passed ? 0 : 1;
+  return verdictCode(result.selected.passed ? 0 : 1);
 }
 
 async function workflowAdaptCommunication(args: string[]): Promise<number> {
@@ -3498,7 +3517,7 @@ async function delegatedWorkTeamOptimizationMemory(args: string[]): Promise<numb
   });
   // --check is for automation that wants active, recallable memory: a quarantined write is a
   // refusal to promote, and so is finding the old active record still in place. (GATE-RW-212)
-  return hasFlag(args, "--check") && (isQuarantinedMemoryRecord(result.record) || result.legacyActiveRecord) ? 1 : 0;
+  return verdictCode(hasFlag(args, "--check") && (isQuarantinedMemoryRecord(result.record) || result.legacyActiveRecord) ? 1 : 0);
 }
 
 async function delegatedWorkTeamOptimizationMemoryRemote(args: string[], serverUrlInput: string): Promise<number> {
@@ -3579,7 +3598,7 @@ async function delegatedWorkResponderPolicyOptimizationMemory(args: string[]): P
   });
   // --check is for automation that wants active, recallable memory: a quarantined
   // write is a refusal to promote, so it must not read as success.
-  return hasFlag(args, "--check") && isQuarantinedMemoryRecord(result.record) ? 1 : 0;
+  return verdictCode(hasFlag(args, "--check") && isQuarantinedMemoryRecord(result.record) ? 1 : 0);
 }
 
 async function delegatedWorkResponderPolicyOptimizationMemoryRemote(args: string[], serverUrlInput: string): Promise<number> {
@@ -5729,7 +5748,7 @@ async function personalHealth(args: string[]): Promise<number> {
   const json = hasFlag(args, "--json");
 
   printPersonalHealthReport(context.report, json);
-  return context.report.status === "healthy" ? 0 : hasFlag(args, "--fail-on-degraded") || context.report.status === "unhealthy" ? 1 : 0;
+  return verdictCode(context.report.status === "healthy" ? 0 : hasFlag(args, "--fail-on-degraded") || context.report.status === "unhealthy" ? 1 : 0);
 }
 
 async function personalRecover(args: string[]): Promise<number> {
@@ -6090,6 +6109,10 @@ async function worker(args: string[]): Promise<number> {
   // merged in (stubs, explicitly labelled); anything undeclared still blocks. See project-capabilities.ts.
   const capabilities = await projectRuntimeCapabilities(args);
   const provider = createProvider(args);
+  const swarmUrl = valueAfter(args, "--swarm");
+  if (swarmUrl) {
+    return swarmWorker(args, provider, capabilities, swarmUrl);
+  }
   const serverUrl = valueAfter(args, "--server") ?? valueAfter(args, "--server-url");
   if (serverUrl) {
     return remoteWorker(args, provider, serverUrl);
@@ -6213,6 +6236,129 @@ function workerIdleTimeout(args: string[], watch: boolean): { readonly ms: numbe
     return { ms: explicit, explicit: true };
   }
   return { ms: watch ? Number.POSITIVE_INFINITY : 0, explicit: false };
+}
+
+/**
+ * `omega worker --swarm <hub>`: join a swarm hub outbound-only and run up to `--slots` of its members at once. Each
+ * member runs through the harness runtime (the worker's `--spec`, else the hub's member spec) or, with
+ * `--code-worker`, through Claude Code in this worker's own directory. SIGINT/SIGTERM hands running members back.
+ */
+async function swarmWorker(
+  args: string[],
+  provider: ProviderSetup,
+  capabilities: Awaited<ReturnType<typeof projectRuntimeCapabilities>>,
+  hubUrl: string
+): Promise<number> {
+  const hub = createSwarmHubClient(swarmTargetFromArgs(args, hubUrl));
+  // A model the managed policy refuses stops the worker here, before it takes a member it could only fail.
+  if (hasFlag(args, "--code-worker")) await swarmCodeWorkerModel(args);
+  const specPath = valueAfter(args, "--spec");
+  const spec = specPath === undefined ? undefined : parseAgentSpec(JSON.parse(await readFile(specPath, "utf8")));
+  const runMember: SwarmMemberRunner = hasFlag(args, "--fake-executor")
+    ? (lease, signal, report) => runSwarmFakeMember(lease, signal, report)
+    : hasFlag(args, "--code-worker")
+      ? (lease, signal, report, takeSteers) => runSwarmCodeWorkerMember(args, lease, signal, report, takeSteers)
+      : (lease, signal, report, takeSteers) => {
+          const agent = spec ?? swarmMemberAgent(lease, provider);
+          const trace = swarmProgressTrace(report);
+          const runtime = new OmegaRuntime({
+            providers: providerRegistryForAgent(provider.provider, agent),
+            memory: new InMemoryMemoryStore(),
+            trace: teeWithDefaultTraceEgress(trace),
+            ...capabilities,
+            maxTurns: maxTurnsArg(args, DEFAULT_CLI_RUN_MAX_TURNS)
+          });
+          return runSwarmHarnessMember(runtime, agent, trace, lease, signal, report, takeSteers);
+        };
+  const stop = new AbortController();
+  const onSignal = (): void => stop.abort();
+  process.once("SIGINT", onSignal);
+  process.once("SIGTERM", onSignal);
+  try {
+    const maxRuns = optionalInt(args, "--max-runs");
+    const idleTimeoutMs = optionalInt(args, "--idle-timeout-ms");
+    const result = await runSwarmWorker({
+      hub,
+      workerId: valueAfter(args, "--worker-id") ?? `omega-swarm-worker-${process.pid}`,
+      slots: optionalInt(args, "--slots") ?? 1,
+      labels: swarmLabelsFromArgs(args),
+      watch: hasFlag(args, "--watch"),
+      ...(maxRuns !== undefined ? { maxRuns } : {}),
+      ...(idleTimeoutMs !== undefined ? { idleTimeoutMs } : {}),
+      signal: stop.signal,
+      // Claude Code (and the fake) take a member's whole input when it starts; only the harness runtime can add a note later.
+      steerable: !hasFlag(args, "--code-worker") && !hasFlag(args, "--fake-executor"),
+      onModel: (message) => process.stderr.write(`${message}\n`),
+      runMember
+    });
+    printSwarmWorkerResult(result, hasFlag(args, "--json"));
+    return swarmWorkerExitCode(result);
+  } finally {
+    process.off("SIGINT", onSignal);
+    process.off("SIGTERM", onSignal);
+  }
+}
+
+const SWARM_MEMBER_INSTRUCTIONS = "You are one member of an agent swarm. Complete the subtask you are given and reply with its result.";
+
+/** The agent a member runs as when the worker has no `--spec`: the hub's own member spec, else a plain one. */
+function swarmMemberAgent(lease: SwarmWorkLease, provider: ProviderSetup): AgentSpec {
+  const { payload } = lease.item;
+  return parseAgentSpec(isJsonObject(payload.agent)
+    ? payload.agent
+    : { id: "swarm-member", name: typeof payload.assignee === "string" ? payload.assignee : "swarm-member", instructions: SWARM_MEMBER_INSTRUCTIONS, model: provider.id });
+}
+
+/** Deterministic, free executor used by the multi-host runtime proof; it never invokes a model or shell. */
+async function runSwarmFakeMember(
+  lease: SwarmWorkLease,
+  signal: AbortSignal,
+  report: Parameters<SwarmMemberRunner>[2]
+): Promise<SwarmMemberOutput> {
+  const durationMs = lease.item.payload.durationMs;
+  const failure = lease.item.payload.syntheticFailure === true;
+  if (durationMs !== undefined && (typeof durationMs !== "number" || !Number.isFinite(durationMs) || durationMs < 0))
+    throw new Error(`Swarm fake executor received an invalid duration for ${lease.item.idempotencyKey}.`);
+  report({ toolName: "fake", lastLine: "started" });
+  await sleep(Math.min(120_000, Math.floor((durationMs as number | undefined) ?? 0)), undefined, { signal });
+  if (failure) throw new Error("synthetic_failure");
+  const effectKey = typeof lease.item.payload.effectKey === "string" ? lease.item.payload.effectKey : lease.item.idempotencyKey;
+  report({ lastLine: "done" });
+  return {
+    output: JSON.stringify({ effectKey }),
+    transcript: JSON.stringify({ executor: "fake", effectKey, attempt: lease.item.attempts })
+  };
+}
+
+/** The model `omega worker --swarm --code-worker` starts Claude Code on, checked against the managed model policy. */
+async function swarmCodeWorkerModel(args: string[]): Promise<string | undefined> {
+  const { permittedClaudeCodeModel } = await import("./code-worker-claude-code-route.js");
+  return permittedClaudeCodeModel(valueAfter(args, "--model"), process.env);
+}
+
+async function runSwarmCodeWorkerMember(
+  args: string[],
+  ...[lease, signal, report, takeSteers]: Parameters<SwarmMemberRunner>
+): Promise<SwarmMemberOutput> {
+  const claudeBin = valueAfter(args, "--claude-bin");
+  const lookup = findClaudeCodeBinary(claudeBin !== undefined ? { explicitPath: claudeBin } : {});
+  if (!lookup.ok) throw new Error(lookup.reason);
+  report({ toolName: "claude-code", lastLine: "Claude Code started" });
+  const maxTurns = optionalInt(args, "--max-turns");
+  const model = await swarmCodeWorkerModel(args);
+  // The hub chooses the task, never the directory or the permission mode: both stay this worker's own.
+  const run = await runClaudeCodeWorker({
+    binary: lookup.path,
+    task: swarmMemberInput(lease, takeSteers()),
+    cwd: process.cwd(),
+    signal,
+    ...(model !== undefined ? { model } : {}),
+    ...(maxTurns !== undefined ? { maxTurns } : {})
+  });
+  if (!run.ok) throw new Error(run.reason ?? `Claude Code ended ${run.status}.`);
+  const text = run.result?.result ?? "";
+  report({ lastLine: text });
+  return { output: text, transcript: JSON.stringify(run) };
 }
 
 async function remoteWorker(args: string[], provider: ProviderSetup, serverUrl: string): Promise<number> {
@@ -6423,7 +6569,7 @@ async function simulateSpec(args: string[]): Promise<number> {
     ...(traceOut !== undefined ? { traceOut } : {})
   });
 
-  return result.passed ? 0 : 1;
+  return verdictCode(result.passed ? 0 : 1);
 }
 
 async function optimizeSpec(args: string[]): Promise<number> {
@@ -6489,7 +6635,7 @@ async function optimizeSpec(args: string[]): Promise<number> {
     ...(selectedOut !== undefined ? { selectedOut } : {})
   });
 
-  return result.selected.passed ? 0 : 1;
+  return verdictCode(result.selected.passed ? 0 : 1);
 }
 
 async function loadOptimizationPlan(planPath: string): Promise<OptimizationPlan> {
@@ -7350,7 +7496,7 @@ async function benchSelfImprovementGate(args: string[]): Promise<number> {
   } else {
     printSelfImprovementGate(summary, out);
   }
-  return gateResult.passed ? 0 : 1;
+  return verdictCode(gateResult.passed ? 0 : 1);
 }
 
 function parseSelfImprovementEvidence(
@@ -7533,7 +7679,7 @@ async function benchValidate(args: string[]): Promise<number> {
       ...optionalPositiveInt(args, "--test-timeout-ms", "testTimeoutMs")
     });
     printValidation(validation, hasFlag(args, "--json"));
-    return validation.passed ? 0 : 1;
+    return verdictCode(validation.passed ? 0 : 1);
   } finally {
     if (!hasFlag(args, "--keep-sandbox")) {
       await managed.dispose();
@@ -7615,7 +7761,7 @@ async function benchRun(args: string[]): Promise<number> {
     if (!freshness.credited) {
       return 1;
     }
-    return validation && !validation.passed ? 1 : 0;
+    return verdictCode(validation && !validation.passed ? 1 : 0);
   } finally {
     if (!hasFlag(args, "--keep-sandbox")) {
       await managed.dispose();
@@ -7875,7 +8021,7 @@ async function benchSmoke(args: string[]): Promise<number> {
       ...(keep ? { smokeTaskDir: taskDir } : {})
     });
 
-    return validation.passed ? 0 : 1;
+    return verdictCode(validation.passed ? 0 : 1);
   } finally {
     if (!keep) {
       await rm(taskDir, { recursive: true, force: true });
@@ -9063,6 +9209,27 @@ function printWorkerResult(input: {
   process.stdout.write(`${lines.join("\n")}\n`);
 }
 
+function swarmWorkerExitCode(result: SwarmWorkerResult): number {
+  const runs = result.runs.filter((run) => run.status !== "handed-back");
+  return result.stoppedReason === "unauthorized" || runs.some((run) => run.status !== "completed") || (runs.length === 0 && result.runs.length > 0) ? 1 : 0;
+}
+
+function printSwarmWorkerResult(result: SwarmWorkerResult, json: boolean): void {
+  if (json) {
+    writeJson({ worker: result, exit: { code: swarmWorkerExitCode(result), reason: result.stoppedReason } });
+    return;
+  }
+  const lines = [
+    `Worker: ${result.workerId}`,
+    `Hub: ${result.serverUrl} (swarm ${result.swarmId})`,
+    `Slots: ${result.slots}`,
+    `Members run: ${result.dispatched}`,
+    `Stopped: ${result.stoppedReason === "unauthorized" ? "the hub refused the swarm token (401)" : result.stoppedReason}`,
+    ...result.runs.map((run) => `- ${run.taskId}: ${run.status}${run.error !== undefined ? ` (${run.error})` : ""}`)
+  ];
+  process.stdout.write(`${lines.join("\n")}\n`);
+}
+
 function printRemoteWorkerResult(input: {
   readonly result: RemoteWorkerResult;
   readonly traceEvents: number;
@@ -9314,6 +9481,30 @@ function serverAuthFromArgs(args: string[]): ServerAuth {
       authorization: `Bearer ${apiKey}`
     }
   };
+}
+
+/** The hub, swarm and token of `omega worker --swarm`; the URL may name the swarm (`…/swarm/v1/swarms/<id>`). */
+function swarmTargetFromArgs(args: string[], hubUrl: string): { readonly serverUrl: string; readonly swarmId: string; readonly token: string } {
+  const target = swarmHubTarget("omega worker --swarm", hubUrl, valueAfter(args, "--swarm-id"));
+  // `--join-token` is the swarm token the hub issued (a pool starts workers with it); `--token` is its short alias. The variable keeps it out of argv.
+  const token = valueAfter(args, "--join-token") ?? valueAfter(args, "--token") ?? process.env.OMEGA_SWARM_TOKEN;
+  if (token === undefined || token.trim() === "") {
+    throw new Error("omega worker --swarm needs the swarm's token, which the hub issued: set OMEGA_SWARM_TOKEN, or pass --join-token <token>.");
+  }
+  return { ...target, token };
+}
+
+/** `--labels k=v` (repeatable, or comma-separated): the worker leases only members whose labels carry these values. */
+function swarmLabelsFromArgs(args: string[]): Readonly<Record<string, string>> {
+  const labels: Record<string, string> = {};
+  for (const pair of valuesAfter(args, "--labels").flatMap((value) => value.split(","))) {
+    const separator = pair.indexOf("=");
+    const key = pair.slice(0, separator).trim();
+    const value = pair.slice(separator + 1).trim();
+    if (separator <= 0 || key === "" || value === "") throw new Error(`--labels expects k=v, got "${pair}".`);
+    labels[key] = value;
+  }
+  return labels;
 }
 
 function summarizeWorkflowRun(output: AgentWorkflowRunOutput): JsonObject {
@@ -10356,7 +10547,10 @@ ${renderFamilyReference(MEMORY_COMMANDS)}
 ${renderFamilyReference(LEARNING_COMMANDS)}
   omega worker [--run-store .omega/runs.json|.omega/runs.sqlite | --server http://127.0.0.1:8787] [--capabilities omega.capabilities.json] [--server-api-key-env OMEGA_SERVER_API_KEY] [--max-runs 1] [--concurrency 1] [--watch] [--idle-timeout-ms 30000] [--poll-ms 1000] [--recover-stale-after-ms <ms>] [--worker-id <id>] [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral|together|fireworks|cohere|bedrock|azure] [--provider-id <id>] [--base-url <url> ...] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] [--memory-store .omega/memory.json] [--context-store .omega/contexts.json] [--context-repair-policy-record-store .omega/context-repair-policy-records.json|--no-context-repair-policy] [--fail-on-idle] [--no-mcp] [--json]
     Without --watch the worker drains up to --max-runs runs and exits at the first empty poll. --watch keeps polling until --max-runs is reached or the process is stopped. --idle-timeout-ms N stops either mode at the first empty poll N ms after start.
+  omega worker --swarm https://hub[/swarm/v1/swarms/<id>] [--swarm-id <id>] [--join-token <swarm-token>] [--slots 1] [--labels k=v] [[--spec omega.agent.json] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] | --code-worker [--claude-bin <path>] | --fake-executor] [--watch] [--max-runs <n>] [--idle-timeout-ms <ms>] [--worker-id <id>] [--json]
+    Joins a swarm hub outbound-only (plain http only on loopback) with the swarm's token, from OMEGA_SWARM_TOKEN or --join-token, and runs up to --slots members at once, heartbeating each lease, sending coalesced progress and uploading each transcript on completion. Without --watch it drains the members already queued; --watch long-polls for more. A lost lease or a refused token (401) aborts the member; SIGINT/SIGTERM hands running members back for a retry. --fake-executor is deterministic and free, and is intended only for runtime proofs.
 ${workerExitCodeHelp().map((line) => `  ${line}`).join("\n")}
+  omega swarm pools <spec.json> --swarm <hub-url> --swarm-id <id> [--token-env OMEGA_SWARM_TOKEN] [--interval-ms 5000] [--once] [--json]
 ${RUNS_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega eval --spec omega.agent.json --suite omega.eval.json [--backend <vendor>] [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral] [--provider-id <id>] [--base-url <url>] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] [--trace-out trace.json] [--json] [--regression-out regressions.json] [--repeats N] [--concurrency N] [--fail-on-regression] [--junit <path>] [--record-run] [--eval-store <path>] [--label <label>]
   omega eval runs list [--suite <suiteId>] [--limit <n 1..1000>] [--offset <n>] [--eval-store <path>] [--json]
@@ -10372,7 +10566,7 @@ ${RUNS_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega optimize --generate --plan omega.optimize.json [--selected-out selected.agent.json] [--repeats N] [--rounds N] [--candidates-per-round N] [--max-calls N] [--budget-usd N] [--seed N] [--json]
   omega bench inspect <taskDir> [--json]
   omega bench plan <taskDir> [--json]
-  omega bench official-plan --runner harbor --runner-launcher uvx --agent-import-path omega_agent:OmegaAgent --model openai/gpt-4o-mini --dataset terminal-bench@2.0 --n-attempts 5 [--n-concurrent 8] [--out manifest.json]  (checkout-only; see integrations/harbor/README.md)
+  omega bench official-plan --runner harbor --runner-launcher uvx --agent-import-path omega_agent:OmegaAgent --model openai/gpt-6-luna --dataset terminal-bench@2.0 --n-attempts 5 [--n-concurrent 8] [--out manifest.json]  (checkout-only; see integrations/harbor/README.md)
   omega bench official-campaign plan --stage 1|10|100|1000|10000 --campaign-id ID --manifest manifest.json --parity-proof parity.json --concurrency N --out plan.json [--previous-receipt receipt.json]
   omega bench official-campaign run --plan plan.json --parity-proof parity.json [--previous-receipt receipt.json] [--execute --state state.json --receipt-out receipt.json --resume-dead-owner --omega-codex-oauth]
   omega bench official-campaign unlock --state state.json --force
@@ -10416,9 +10610,9 @@ ${RUNS_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega bench score-loop-cycle score-loop.json [--chain-receipt-out receipt.json] [--next-score-loop-out next-score-loop.json] [--out cycle.json] [--execute] [--runner-env-file .env] [--omega-cli packages/cli/dist/index.js] [--require-reentry] [--json]
   omega bench score-loop-cycle-run score-loop.json [--chain-receipt-out receipt.json] [--next-score-loop-out next-score-loop.json] [--cycle-plan-out cycle.json] [--out receipt.json] [--execute] [--runner-env-file .env] [--omega-cli packages/cli/dist/index.js] [--require-reentry] [--json]
   omega bench score-loop-dispatch score-loop.json [--worker agent:tbench-repair-a] [--max-items 4] [--model futureagi/omega-terminal] [--api-key-env OMEGA_MODEL_API_KEY] [--sandbox-root .] [--out dispatch-plan.json] [--worker-pool-eval-out worker-pool.eval.json] [--team-optimization-memory latest --memory-store .omega/memory.json] [--runner-env-file .env] [--omega-cli packages/cli/dist/index.js] [--json]
-  omega bench schedule-plan --schedule-id nightly-public-subset --preset public-subset --agent-import-path omega_agent:OmegaAgent --model openai/gpt-4o-mini [--last-run-at iso] [--record] [--write-plan] [--write-manifest] [--json]  (checkout-only)
-  omega bench schedule-preflight --schedule-id nightly-public-subset --preset public-subset --agent-import-path omega_agent:OmegaAgent --model openai/gpt-4o-mini [--runner-env-file .env] [--harness-provenance-verified --dataset-revision-verified] [--allow-not-due] [--allow-existing-output-dir] [--allowed-run-kind public-subset] [--json]  (checkout-only)
-  omega bench schedule-run --schedule-id nightly-public-subset --preset public-subset --agent-import-path omega_agent:OmegaAgent --model openai/gpt-4o-mini [--execute --runner-env-file .env --import --gate --dashboard --score-loop] [--omega-cli packages/cli/dist/index.js] [--receipt-out receipt.json] [--failure-feedback-out feedback.json] [--attempt-feedback-out attempt-feedback.json] [--score-loop-out score-loop.json] [--score-loop-dispatch-out dispatch.json] [--json]  (checkout-only)
+  omega bench schedule-plan --schedule-id nightly-public-subset --preset public-subset --agent-import-path omega_agent:OmegaAgent --model openai/gpt-6-luna [--last-run-at iso] [--record] [--write-plan] [--write-manifest] [--json]  (checkout-only)
+  omega bench schedule-preflight --schedule-id nightly-public-subset --preset public-subset --agent-import-path omega_agent:OmegaAgent --model openai/gpt-6-luna [--runner-env-file .env] [--harness-provenance-verified --dataset-revision-verified] [--allow-not-due] [--allow-existing-output-dir] [--allowed-run-kind public-subset] [--json]  (checkout-only)
+  omega bench schedule-run --schedule-id nightly-public-subset --preset public-subset --agent-import-path omega_agent:OmegaAgent --model openai/gpt-6-luna [--execute --runner-env-file .env --import --gate --dashboard --score-loop] [--omega-cli packages/cli/dist/index.js] [--receipt-out receipt.json] [--failure-feedback-out feedback.json] [--attempt-feedback-out attempt-feedback.json] [--score-loop-out score-loop.json] [--score-loop-dispatch-out dispatch.json] [--json]  (checkout-only)
   omega bench schedule-runs [--schedule-run-store .omega/bench-scheduled-runs.json] [--schedule-id nightly-public-subset] [--next-actions] [--json]
   omega bench docker-plan <taskDir> [--image node:22.18.0] [--sandbox docker flags] [--json]
   omega bench validate <taskDir> [--sandbox local|docker] [--json]
@@ -10929,7 +11123,7 @@ async function runMainUnmasked(args: string[]): Promise<void> {
     return await withCliTelemetry(args, async () => {
     try {
       return await main(args);
-    } catch (error) { noteExitError(error); if (command === "workflow" || command === "init") { process.exitCode = await workflowFailureExitCode(error); return; }
+    } catch (error) { noteExitError(error, command); if (command === "workflow" || command === "init") { process.exitCode = await workflowFailureExitCode(error); return; }
       // A provider name no command knows is a usage error: its message on standard error, exit code 2.
       const { isUnknownProviderNameError } = await import("./provider-name-refusal.js");
       if (isOmegaCliUsageError(error) || isUnknownProviderNameError(error)) {
@@ -11007,7 +11201,7 @@ export { hardenOmegaEntryPoint } from "@omega/core";
 // The usage error (exit 2) and `omega worker --max-turns` (audit L13-F01, L01-F5). Imported last
 // (imports are hoisted) so the lines above keep the numbers the docs cite.
 import { DEFAULT_CLI_RUN_MAX_TURNS, isOmegaCliUsageError, maxTurnsArg, turnLimitHint } from "./cli-strict-flags.js"; import { commandAsTyped } from "./typed-command.js";
-import { profilesCommand, profilesHelpRequested } from "./profiles-command.js"; import { noteExitError, noteExitReason, takeExitNote } from "./telemetry/exit-reason.js";
+import { profilesCommand, profilesHelpRequested } from "./profiles-command.js"; import { noteExitError, noteExitReason, takeExitNote, verdictCode } from "./telemetry/exit-reason.js";
 
 // What the bin prints for a failed command passes through core's free-text secret redactor, so
 // a refusal that quotes what was typed (`Unknown memory command: <word>`, `--max-turns expects a positive integer, got
@@ -12141,7 +12335,7 @@ async function withCliTelemetry(args: string[], fn: () => Promise<void>): Promis
   } catch (error) {
     threw = true;
     // The note was made from the error itself; what arrives here can be a copy with a key masked in its message.
-    note = takeExitNote() ?? telemetryMod.exitNoteOf(error);
+    note = takeExitNote() ?? telemetryMod.exitNoteOf(error, command);
     if (telemetry.isEnabled() && !note.declared && !telemetryMod.isExpectedCliUserError(error, command)) {
       telemetry.captureCrash("cli_crash", error, {
         subcommand: safeSubcommand,
@@ -12162,7 +12356,7 @@ async function withCliTelemetry(args: string[], fn: () => Promise<void>): Promis
         duration_ms: durationMs,
         duration_bucket: telemetryMod.bucketDurationMs(durationMs),
         is_json: isJsonCli,
-        ...(exitCode === 0 ? {} : { failure_reason: note?.reason ?? "other", http_status: note?.httpStatus })
+        ...telemetryMod.exitReasonProperties(note, exitCode)
       });
       if (safeSubcommand === "memory" && args[1] && !args[1].startsWith("-")) {
         const allowedMemoryVerbs = new Set(["put", "recall", "search", "list", "get", "forget", "erase", "delete", "dream", "export", "import", "stats", "inspect"]);

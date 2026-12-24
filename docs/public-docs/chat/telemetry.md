@@ -77,7 +77,7 @@ Common envelope properties attached to events: `omega_version`, `os`, `arch`, `n
 | `tui_unhandled_rejection` | `error_name`, `error_message`, `stack_trace`, `error_fingerprint`, `surface`, `start` |
 | `cli_startup_failed` | `stage`, `error_name`, `error_category`, `crash_fingerprint` |
 
-`failure_reason` is sent only when a command ends with an exit code other than 0. It is one of `usage`, `file_not_found`, `invalid_spec`, `no_key`, `no_provider`, `refused_by_vendor`, `rate_limit`, `vendor_error`, `timeout`, `network`, `port_in_use`, `store_not_writable`, `cancelled` and `other`, never the text of an error. `http_status` is added when a server answered with one.
+`failure_reason` is sent only when a command ends with an exit code other than 0. It is one of `usage`, `file_not_found`, `invalid_spec`, `no_key`, `no_provider`, `refused_by_vendor`, `rate_limit`, `vendor_error`, `timeout`, `network`, `port_in_use`, `store_not_writable`, `check_failed`, `sandbox_not_ready`, `cancelled` and `other`, never the text of an error. `check_failed` means that what the command was asked to check did not pass. `http_status` is added when a server answered with one.
 
 `command_name`, `tool_name` and `tool_names` hold only commands and tools that ship with Omega, `provider` and `backend` only providers that ship with it, and `model` only a public model id. A name of your own is left out.
 

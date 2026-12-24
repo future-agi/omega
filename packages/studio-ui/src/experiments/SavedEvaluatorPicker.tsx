@@ -15,9 +15,11 @@ function choice(entry: StudioEvaluatorVersion): SavedCheck | undefined {
   return { ref: `${name}@${version}`, id, label: `${name} v${version}` };
 }
 
-export function SavedEvaluatorPicker({ selected, onChange }: {
+export function SavedEvaluatorPicker({ selected, onChange, readsOnOpen = false }: {
   readonly selected: readonly SavedCheck[];
   readonly onChange: (checks: readonly SavedCheck[]) => void;
+  /** The place it is in is opened and closed (a run's record) and reads the checks each time: with none saved it offers no Refresh. */
+  readonly readsOnOpen?: boolean;
 }): ReactElement {
   const at = useDatasetsVersion();
   const [limit, setLimit] = useState(20);
@@ -48,7 +50,7 @@ export function SavedEvaluatorPicker({ selected, onChange }: {
         </label>
       ))}
       {entries.length < total && <button type="button" className="button" data-testid="saved-checks-more" onClick={() => setLimit(limit + 20)}>Load more</button>}
-      <button type="button" className="button" data-testid="saved-checks-refresh" onClick={() => setRefresh(refresh + 1)}>Refresh saved checks</button>
+      {!(readsOnOpen && loaded.state === "ready" && choices.size === 0) && <button type="button" className="button" data-testid="saved-checks-refresh" onClick={() => setRefresh(refresh + 1)}>Refresh saved checks</button>}
     </fieldset>
   );
 }

@@ -76,7 +76,7 @@ const TODAY_EXECUTOR_PROMPT = [
   "  restating what later subtasks will do.",
   "- Every item the goal names belongs to one subtask's objective, so none is left out of the answer.",
   "- id must be \"subtask-N\" (N from 1); dependsOn lists the ids that must finish first; list subtasks so that",
-  "  dependencies come first; the first subtask(s) have an empty dependsOn; at most 6 subtasks.",
+  "  dependencies come first; the first subtask(s) have an empty dependsOn; most goals need no more than 6 subtasks, a goal with more separate parts gets one for each.",
   "",
   "Respond with JSON only:",
   "{\"mode\":\"society\",\"rationale\":\"<why>\",\"subtasks\":[{\"id\":\"subtask-1\",\"objective\":\"<what to do>\",",
@@ -163,7 +163,7 @@ describe("the planner is told how many members work at the same time and how a t
     const text = flat(prompt);
     for (const rule of EXECUTOR_PARTS_RULES) expect(text).toContain(rule);
     // The rules sit in RULES, after the dependsOn rule and before the answer format.
-    expect(prompt.indexOf("- Up to 2 members work at the same time.")).toBeGreaterThan(prompt.indexOf("at most 6 subtasks."));
+    expect(prompt.indexOf("- Up to 2 members work at the same time.")).toBeGreaterThan(prompt.indexOf("a goal with more separate parts gets one for each."));
     expect(prompt.indexOf("- Up to 2 members work at the same time.")).toBeLessThan(prompt.indexOf("Respond with JSON only:"));
     // The answer format says where a chain's reason goes.
     expect(prompt).toContain(CHAIN_FORMAT);

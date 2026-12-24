@@ -24,7 +24,7 @@ export const triage = {
   id: "order-triage",
   name: "Order triage",
   instructions: "Use lookup_order, then give the ticket's category, urgency and next step.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: ["lookup_order"]
 };
 
@@ -32,7 +32,7 @@ export const triage = {
 export async function openJobs(storePath: string) {
   const store = await SqliteDurableRunStore.open(storePath); // (1)
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     tools: [lookupOrder] // (2)
   });
   const controller = new DurableRunController({ runtime: app.runtime, store });

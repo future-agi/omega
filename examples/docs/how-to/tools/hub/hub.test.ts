@@ -99,7 +99,7 @@ test("add copies the files and records them; run runs them with no key", async (
 
 test("a live run without its key stops before anything runs, and names the key only", (t) => {
   const dir = project(t);
-  const live = hub(["run", ENTRY, "--live", "openai:gpt-4o-mini"], dir);
+  const live = hub(["run", ENTRY, "--live", "openai:gpt-6-luna"], dir);
   assert.equal(live.status, 2);
   assert.match(live.stdout, /OPENAI_API_KEY {2}missing/);
 });

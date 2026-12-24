@@ -60,7 +60,7 @@
       "packages/studio/src/runs/cancel.ts:231-234": [{ "text": "const view = await readRunView(state, runId);", "sha": "3a5dac4960a7" }],
       "packages/studio/src/runs/cancel.ts:75": [{ "text": "const refuse = (message: string, details?: Record<string, unknown>) => new StudioProtocolError(\"run_not_cancellable\", message, 409, details);", "sha": "6ba7543724c9" }],
       "packages/studio/src/stream/run-stream.ts:16-26": [{ "text": "export function runStreamRequest(context: StudioRouteContext) {", "sha": "5d9c2c71b9d6" }],
-      "packages/studio/src/stream/run-stream.ts:28-61": [{ "text": "export async function serveRunStream(context: StudioRouteContext, runId: string): Promise<void> {", "sha": "29f6a08ead30" }],
+      "packages/studio/src/stream/run-stream.ts:28-61": [{ "text": "export async function serveRunStream(context: StudioRouteContext, runId: string): Promise<void> {", "sha": "59f7a05956f8" }],
       "packages/studio/src/stream/run-stream.ts:39-58": [{ "text": "const follower = followStudioRun(state, runId, after, {", "sha": "4f671adcb694" }],
       "packages/studio/src/stream/sse-writer.ts:58-61": [{ "text": "if (this.closed) return false;", "sha": "3491f8923919" }],
       "packages/studio/src/stream/sse-writer.ts:83": [{ "text": "comment(text: string): void { this.write(`: ${text.replace(/[\\r\\n]/g, \" \")}\\n\\n`); }", "sha": "5657a2c4ebe1" }],

@@ -65,7 +65,7 @@ test("{ action: \"continue\", messages } adds every message and leaves the tool 
     reason: "empty search"
   });
   const run = async () => {
-    const provider = createProviderFromModel("openai:gpt-4o-mini");
+    const provider = createProviderFromModel("openai:gpt-6-luna");
     const runtime = new OmegaRuntime({
       providers: new ProviderRegistry().register(provider),
       tools: new ToolRegistry({ validateInput: true }).register(

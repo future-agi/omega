@@ -16,7 +16,7 @@ export async function main(audio: Uint8Array) {
         {
           name: "Branch desk",
           instructions: "You answer callers about branch opening hours in one sentence.",
-          model: "openai:gpt-4o-mini"
+          model: "openai:gpt-6-luna"
         },
         transcript,
         signal !== undefined ? { run: { signal } } : {}

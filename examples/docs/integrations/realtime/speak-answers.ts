@@ -28,10 +28,10 @@ export function answerOutLoud(room: RealtimeRoomLike, speaker: Speaker) {
       id: "support-desk",
       name: "Support desk",
       instructions: "You answer callers in one short sentence.",
-      model: "openai:gpt-4o-mini"
+      model: "openai:gpt-6-luna"
     },
     runtime: new OmegaRuntime({
-      providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-4o-mini")),
+      providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-6-luna")),
       speechProvider: speech // (1)
     }),
     send: async (message) => { // (2)

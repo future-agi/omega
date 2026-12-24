@@ -840,7 +840,7 @@
     },
     "docs/public-docs/get-started/migrate/memory-from-mem0-and-others.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node --import tsx \\": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node --import tsx \\": 1
       }
     },
     "docs/public-docs/get-started/quickstart.md": {
@@ -1207,7 +1207,7 @@
     },
     "docs/public-docs/production/testing.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/01-first-agent/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/01-first-agent/index.mjs": 1
       }
     },
     "docs/public-docs/reference/agent-spec-schema.md": {
@@ -1462,12 +1462,12 @@
     },
     "examples/cookbook/01-first-agent/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/01-first-agent/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/01-first-agent/index.mjs": 1
       }
     },
     "examples/cookbook/02-tool-calling-agent/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/02-tool-calling-agent/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/02-tool-calling-agent/index.mjs": 1
       }
     },
     "examples/cookbook/03-cli-spec-agent/README.md": {
@@ -1490,237 +1490,237 @@
     },
     "examples/cookbook/06-streaming-agent/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/06-streaming-agent/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/06-streaming-agent/index.mjs": 1
       }
     },
     "examples/cookbook/07-structured-extraction/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/07-structured-extraction/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/07-structured-extraction/index.mjs": 1
       }
     },
     "examples/cookbook/08-router-and-retry/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/08-router-and-retry/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/08-router-and-retry/index.mjs": 1
       }
     },
     "examples/cookbook/09-budget-capped-agent/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/09-budget-capped-agent/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/09-budget-capped-agent/index.mjs": 1
       }
     },
     "examples/cookbook/10-prompt-versioned-agent/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/10-prompt-versioned-agent/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/10-prompt-versioned-agent/index.mjs": 1
       }
     },
     "examples/cookbook/11-byo-provider-adapter/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/11-byo-provider-adapter/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/11-byo-provider-adapter/index.mjs": 1
       }
     },
     "examples/cookbook/12-approval-gated-ops-agent/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/12-approval-gated-ops-agent/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/12-approval-gated-ops-agent/index.mjs": 1
       }
     },
     "examples/cookbook/13-durable-approval-inbox/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/13-durable-approval-inbox/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/13-durable-approval-inbox/index.mjs": 1
       }
     },
     "examples/cookbook/14-default-deny-tool-firewall/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/14-default-deny-tool-firewall/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/14-default-deny-tool-firewall/index.mjs": 1
       }
     },
     "examples/cookbook/15-rest-api-agent-openapi/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/15-rest-api-agent-openapi/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/15-rest-api-agent-openapi/index.mjs": 1
       }
     },
     "examples/cookbook/16-mcp-notes-agent/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/16-mcp-notes-agent/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/16-mcp-notes-agent/index.mjs": 1
       }
     },
     "examples/cookbook/17-sandboxed-coding-helper/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/17-sandboxed-coding-helper/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/17-sandboxed-coding-helper/index.mjs": 1
       }
     },
     "examples/cookbook/18-governed-coding-agent/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/18-governed-coding-agent/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/18-governed-coding-agent/index.mjs": 1
       }
     },
     "examples/cookbook/19-least-privilege-audit-trail/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/19-least-privilege-audit-trail/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/19-least-privilege-audit-trail/index.mjs": 1
       }
     },
     "examples/cookbook/20-measure-before-trust-tools/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/20-measure-before-trust-tools/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/20-measure-before-trust-tools/index.mjs": 1
       }
     },
     "examples/cookbook/21-parallel-readonly-research/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/21-parallel-readonly-research/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/21-parallel-readonly-research/index.mjs": 1
       }
     },
     "examples/cookbook/22-secret-safe-memory-writer/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/22-secret-safe-memory-writer/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/22-secret-safe-memory-writer/index.mjs": 1
       }
     },
     "examples/cookbook/23-session-memory-assistant/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/23-session-memory-assistant/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/23-session-memory-assistant/index.mjs": 1
       }
     },
     "examples/cookbook/24-cross-session-user-profile/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/24-cross-session-user-profile/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/24-cross-session-user-profile/index.mjs": 1
       }
     },
     "examples/cookbook/25-multi-tenant-memory/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/25-multi-tenant-memory/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/25-multi-tenant-memory/index.mjs": 1
       }
     },
     "examples/cookbook/26-document-qa-rag/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/26-document-qa-rag/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/26-document-qa-rag/index.mjs": 1
       }
     },
     "examples/cookbook/27-website-and-database-knowledge/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/27-website-and-database-knowledge/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/27-website-and-database-knowledge/index.mjs": 1
       }
     },
     "examples/cookbook/28-knowledge-graph-extraction/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/28-knowledge-graph-extraction/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/28-knowledge-graph-extraction/index.mjs": 1
       }
     },
     "examples/cookbook/29-explainable-recall/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/29-explainable-recall/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/29-explainable-recall/index.mjs": 1
       }
     },
     "examples/cookbook/30-gdpr-erasure/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/30-gdpr-erasure/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/30-gdpr-erasure/index.mjs": 1
       }
     },
     "examples/cookbook/31-verified-claims/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/31-verified-claims/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/31-verified-claims/index.mjs": 1
       }
     },
     "examples/cookbook/32-time-travel-and-expiring-lessons/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/32-time-travel-and-expiring-lessons/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/32-time-travel-and-expiring-lessons/index.mjs": 1
       }
     },
     "examples/cookbook/33-team-memory-with-review/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/33-team-memory-with-review/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/33-team-memory-with-review/index.mjs": 1
       }
     },
     "examples/cookbook/34-portable-memory-and-byo-backend/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/34-portable-memory-and-byo-backend/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/34-portable-memory-and-byo-backend/index.mjs": 1
       }
     },
     "examples/cookbook/35-human-approved-release-workflow/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/35-human-approved-release-workflow/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/35-human-approved-release-workflow/index.mjs": 1
       }
     },
     "examples/cookbook/36-support-ticket-router/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/36-support-ticket-router/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/36-support-ticket-router/index.mjs": 1
       }
     },
     "examples/cookbook/37-parallel-research-fanout/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/37-parallel-research-fanout/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/37-parallel-research-fanout/index.mjs": 1
       }
     },
     "examples/cookbook/38-wait-for-customer-reply/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/38-wait-for-customer-reply/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/38-wait-for-customer-reply/index.mjs": 1
       }
     },
     "examples/cookbook/39-crash-safe-workflow/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/39-crash-safe-workflow/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/39-crash-safe-workflow/index.mjs": 1
       }
     },
     "examples/cookbook/40-background-job-queue/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/40-background-job-queue/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/40-background-job-queue/index.mjs": 1
       }
     },
     "examples/cookbook/42-payment-saga/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/42-payment-saga/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/42-payment-saga/index.mjs": 1
       }
     },
     "examples/cookbook/44-crash-recovering-governed-process/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/44-crash-recovering-governed-process/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/44-crash-recovering-governed-process/index.mjs": 1
       }
     },
     "examples/cookbook/45-triage-handoff-desk/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/45-triage-handoff-desk/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/45-triage-handoff-desk/index.mjs": 1
       }
     },
     "examples/cookbook/47-research-review-society/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/47-research-review-society/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/47-research-review-society/index.mjs": 1
       }
     },
     "examples/cookbook/48-delegate-to-society-tool/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/48-delegate-to-society-tool/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/48-delegate-to-society-tool/index.mjs": 1
       }
     },
     "examples/cookbook/49-society-tree-and-elastic-workers/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/49-society-tree-and-elastic-workers/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/49-society-tree-and-elastic-workers/index.mjs": 1
       }
     },
     "examples/cookbook/50-verified-task-tree-with-reviewer/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/50-verified-task-tree-with-reviewer/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/50-verified-task-tree-with-reviewer/index.mjs": 1
       }
     },
     "examples/cookbook/57-otlp-trace-export/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/57-otlp-trace-export/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/57-otlp-trace-export/index.mjs": 1
       }
     },
     "examples/cookbook/60-bench-your-agent/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/60-bench-your-agent/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/60-bench-your-agent/index.mjs": 1
       }
     },
     "examples/cookbook/61-simulation-and-optimization/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/61-simulation-and-optimization/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/61-simulation-and-optimization/index.mjs": 1
       }
     },
     "examples/cookbook/62-signed-webhook-agent/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/62-signed-webhook-agent/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/62-signed-webhook-agent/index.mjs": 1
       }
     },
     "examples/cookbook/63-slack-and-whatsapp-handlers/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/63-slack-and-whatsapp-handlers/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/63-slack-and-whatsapp-handlers/index.mjs": 1
       }
     },
     "examples/cookbook/64-telegram-dm-bot/README.md": {
@@ -1730,48 +1730,48 @@
     },
     "examples/cookbook/65-pairing-gated-bot/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/65-pairing-gated-bot/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/65-pairing-gated-bot/index.mjs": 1
       }
     },
     "examples/cookbook/66-voice-turn/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/66-voice-turn/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/66-voice-turn/index.mjs": 1
       }
     },
     "examples/cookbook/67-realtime-room-agent/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/67-realtime-room-agent/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/67-realtime-room-agent/index.mjs": 1
       }
     },
     "examples/cookbook/68-ros2-robot-safe-conformance/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/68-ros2-robot-safe-conformance/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/68-ros2-robot-safe-conformance/index.mjs": 1
       }
     },
     "examples/cookbook/69-a2a-client/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/69-a2a-client/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/69-a2a-client/index.mjs": 1
       }
     },
     "examples/cookbook/70-external-runtime-adapter/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/70-external-runtime-adapter/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/70-external-runtime-adapter/index.mjs": 1
       }
     },
     "examples/cookbook/72-local-web-gui/README.md": {
       "untested-code/untested-command": {
         "text: OMEGA_MODEL_BASE_URL=http://127.0.0.1:8000/v1 OMEGA_MODEL=your-model OMEGA_MODEL_API_KEY=your-key \\": 1,
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/72-local-web-gui/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/72-local-web-gui/index.mjs": 1
       }
     },
     "examples/cookbook/75-read-omega-docs-with-an-agent/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/75-read-omega-docs-with-an-agent/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/75-read-omega-docs-with-an-agent/index.mjs": 1
       }
     },
     "examples/cookbook/README.md": {
       "untested-code/untested-command": {
-        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/02-tool-calling-agent/index.mjs": 1
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-6-luna node examples/cookbook/02-tool-calling-agent/index.mjs": 1
       }
     }
   }

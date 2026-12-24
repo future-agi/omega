@@ -191,6 +191,31 @@ describe("Studio UI telemetry, ErrorBoundary, crash scrubber, and opt-out toggle
     expect(envToggle.disabled).toBe(true);
     expect(envToggle.checked).toBe(false);
     expect(host.querySelector('[data-testid="telemetry-override-note"]')?.textContent).toContain("OMEGA_TELEMETRY");
+
+    // So does a host that was set but cannot be used.
+    const hostMock = createMockTransport({ enabled: false, userEnabled: true, configured: true, source: "host" });
+    const hostClient = new StudioUiTelemetryClient({ transport: hostMock.transport, respectDoNotTrack: false });
+    await act(async () => {
+      root!.render(<TelemetryToggle key="host" client={hostClient} />);
+    });
+    expect(host.querySelector('[data-testid="telemetry-override-note"]')?.textContent).toContain("cannot be used");
+  });
+
+  it("TelemetryToggle says so when telemetry stays off after it was switched on", async () => {
+    const mock = createMockTransport({ enabled: false, userEnabled: false, configured: true, source: "config" }, true);
+    const client = new StudioUiTelemetryClient({ transport: mock.transport, respectDoNotTrack: false });
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => {
+      root!.render(<TelemetryToggle client={client} />);
+    });
+    const toggle = host.querySelector<HTMLInputElement>('[data-testid="telemetry-toggle"]')!;
+    await act(async () => {
+      toggle.click();
+    });
+    expect(toggle.checked).toBe(false);
+    expect(host.querySelector('[data-testid="telemetry-error-note"]')?.textContent).toContain("Still off");
   });
 
   it("TelemetryToggle says so when telemetry stays off after it was switched on", async () => {

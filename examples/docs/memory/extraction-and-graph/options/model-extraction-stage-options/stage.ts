@@ -9,7 +9,7 @@ const text =
 
 export async function main() {
   const modelStage = createModelExtractionStage({
-    id: "gpt-4o-mini", // (1)
+    id: "gpt-6-luna", // (1)
     complete, // (2)
     maxEntities: 5 // (3)
   });

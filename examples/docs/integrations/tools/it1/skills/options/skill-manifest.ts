@@ -19,7 +19,7 @@ export async function main() {
     {
       name: "Support desk",
       instructions: "Answer customers in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       skills: ["refunds"]
     },
     "Can I get my money back after 40 days?",

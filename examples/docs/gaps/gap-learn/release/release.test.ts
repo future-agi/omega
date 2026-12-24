@@ -195,10 +195,10 @@ test("the live proof suite: a skipped required check warns; no checks throws", (
 
 test("the examples run directly too", async (t) => {
   captured(t);
-  await withRoutedReplay("openai:gpt-4o-mini", openaiResponder(), () => smallest());
+  await withRoutedReplay("openai:gpt-6-luna", openaiResponder(), () => smallest());
   const dir = mkdtempSync(join(tmpdir(), "nightly-direct-"));
   try {
-    const responders = { "openai:gpt-4o-mini": openaiResponder(), "anthropic:claude-sonnet-4-6": anthropicResponder() };
+    const responders = { "openai:gpt-6-luna": openaiResponder(), "anthropic:claude-sonnet-4-6": anthropicResponder() };
     const { result } = await withVendorsReplay(responders, () => nightly(dir));
     assert.equal(result.run.status, "promotion_blocked");
   } finally {
@@ -320,11 +320,11 @@ test("schedule: only the due firings run, and only they are recorded", async (t)
 
 test("the operations examples run directly too", async (t) => {
   captured(t);
-  const { result } = await withRoutedReplay("openai:gpt-4o-mini", openaiResponder(), () => decisions());
+  const { result } = await withRoutedReplay("openai:gpt-6-luna", openaiResponder(), () => decisions());
   assert.equal((await result.registry.listReleases({ status: "promoted" })).length, 1);
   const dir = mkdtempSync(join(tmpdir(), "ops-direct-"));
   try {
-    const responders = { "openai:gpt-4o-mini": openaiResponder(), "anthropic:claude-sonnet-4-6": anthropicResponder() };
+    const responders = { "openai:gpt-6-luna": openaiResponder(), "anthropic:claude-sonnet-4-6": anthropicResponder() };
     await withVendorsReplay(responders, () => drift(dir));
     assert.equal(readFileSync(join(dir, "route-policies.json"), "utf8").includes("support-routing"), true);
     await schedule(dir);

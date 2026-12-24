@@ -220,7 +220,7 @@ The same guard around a real agent run. The agent has a file tool and a shell to
 
 <!-- include: examples/docs/gaps/gap-os/guards/decline-agent.ts#L18-L82 -->
 ```ts
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const root = mkdtempSync(join(tmpdir(), "omega-notes-"));
   const sandbox = new LocalSandbox({ mode: "local", root, inheritEnv: false });
   const ask = { risk: "high" as const, approval: { mode: "always" as const } }; // (1)
@@ -324,7 +324,7 @@ OMEGA_LIVE_MODEL=anthropic:claude-sonnet-4-6 node --import tsx --experimental-lo
 
 <details><summary>Source</summary>
 
-`packages/core/src/declined-write-ledger.ts:36-65`, `packages/core/src/declined-write-ledger.ts:333-374`, `packages/core/src/declined-write-ledger.ts:383-442`, `packages/core/src/shell-file-writes.ts:40`, `packages/core/src/declined-write-ledger.ts:184-208`.
+`packages/core/src/declined-write-ledger.ts:36-65`, `packages/core/src/declined-write-ledger.ts:333-374`, `packages/core/src/declined-write-ledger.ts:383-442`, `packages/core/src/shell-file-writes.ts:41`, `packages/core/src/declined-write-ledger.ts:184-208`.
 
 </details>
 

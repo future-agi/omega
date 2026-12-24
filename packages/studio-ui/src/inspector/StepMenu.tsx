@@ -1,7 +1,8 @@
 // The step view's ⋯ (calm rules 6 and 14; verdict S1-r9 #1): what a reader of a step needs only now and then, kept off
 // the page at rest so the step view stays within the density budget in every state (as it opens, with every call
 // shown, with its raw record shown). It holds Show raw events (ids and raw fields live only there, rule 9) and, for a
-// step whose agent declares settings, Settings for this step. Esc or a click away closes it; an item closes it too.
+// step whose agent declares settings, Settings for this step. Esc or a click away closes it; an item closes it too, and leaves the
+// focus on the ⋯ unless what it opens takes it.
 
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { menuRoom, opensUpward } from "../story/TurnMenu.js";
@@ -58,7 +59,7 @@ export function StepMenu({ items, children, onOpenChange }: {
             <button key={item.id} type="button" role="menuitem" className={item.reason === undefined ? "turn-menu-item" : "turn-menu-item menu-refused"} data-testid={item.testId}
               aria-disabled={item.reason === undefined ? undefined : true} title={item.reason}
               aria-describedby={item.reason === undefined ? undefined : `${item.testId}-why`}
-              onClick={() => { if (item.reason !== undefined) return; setOpen(false); item.select(); }}>
+              onClick={() => { if (item.reason !== undefined) return; setOpen(false); button.current?.focus(); item.select(); }}>
               {item.label}{item.reason !== undefined && <span className="quiet refused-note" id={`${item.testId}-why`}>{item.reason}</span>}
             </button>
           ))}

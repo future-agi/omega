@@ -12,7 +12,7 @@ export async function main() {
     execute: ({ orderId }: { orderId: string }) => ({ orderId, status: orderId === "A-100" ? "shipped" : "processing" })
   });
   const model = scriptedModel({
-    id: "openai:gpt-4o-mini", // the id the agent's `model` names
+    id: "openai:gpt-6-luna", // the id the agent's `model` names
     turns: [
       { toolCalls: [{ id: "c1", name: "lookup_order", arguments: { orderId: "A-100" } }] },
       (request) => `Order A-100 is ${lastToolOutputs(request)[0]!.output.status}.`,

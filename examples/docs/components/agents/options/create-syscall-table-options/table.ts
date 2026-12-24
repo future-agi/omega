@@ -49,7 +49,7 @@ export async function main(recordUnprivileged = true) {
   const support = {
     name: "Support",
     instructions: "Look up the order, then email the customer.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [lookupOrder, emailCustomer]
   };
   const result = await runAgent(support, "Tell the customer where order A-1042 is.", {

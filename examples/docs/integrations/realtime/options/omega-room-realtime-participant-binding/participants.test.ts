@@ -5,7 +5,7 @@ import { createRealtimeRoomDataChannelAdapter } from "@omega/core";
 import { FakeRoom, FakeSdkTrack, words } from "../../fake-room.ts";
 import { bindRoom } from "./participants.ts";
 
-const agent = { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" };
+const agent = { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" };
 type Media = { media: { participant: Record<string, string>; metadata: Record<string, unknown> } };
 
 test("the room and the counts are recorded; each track takes its participant's peer, call and metadata", async () => {

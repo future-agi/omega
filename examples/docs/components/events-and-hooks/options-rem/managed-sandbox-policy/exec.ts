@@ -22,7 +22,7 @@ export async function main(newContext: NewContext) {
   });
   const drive = async (sandboxPolicy: ManagedSandboxPolicy) => {
     const executor = createAgentLoopExecutor({
-      provider: createProviderFromModel("openai:gpt-4o-mini"),
+      provider: createProviderFromModel("openai:gpt-6-luna"),
       buildTools: () => [runTests]
     });
     try {

@@ -9,7 +9,7 @@ export async function main(workspace: string) {
     {
       name: "Workspace helper",
       instructions: "Use the file tools. Answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools
     },
     "Create TODO.md with the line '- ship the docs', then read it back.",

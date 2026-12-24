@@ -75,25 +75,26 @@ async function turn(name: string, args: JsonObject): Promise<string> {
 }
 
 describe("omega web and the protected names", () => {
-  it("refuses .ssh at any depth, and only the root's own .env", { timeout: 60_000 }, async () => {
+  it("refuses them at any depth, and reads the templates", { timeout: 60_000 }, async () => {
     for (const [file, named] of [
       [".env", ".env"],
+      ["pkg/.env", "pkg/.env"],
+      ["pkg/.env.local", "pkg/.env.local"],
+      [".env.local", ".env.local"],
       ["pkg/.ssh/id", "pkg/.ssh"],
     ] as const) {
       const result = await turn("file_read", { path: file });
       expect(result, file).toContain(`protected path: ${named}`);
       expect(result, file).not.toContain("MARK");
     }
-    for (const file of [
-      "pkg/.env",
-      ".env.local",
-      "pkg/.env.example",
-      "pkg/.omega/state.json",
-      "pkg/.git/HEAD",
-    ])
+    expect(await turn("file_read", { path: "pkg/.env.example" })).toContain(
+      "MARK pkg/.env.example",
+    );
+    const written = await turn("file_write", { path: "pkg/.env.local", content: "new" });
+    expect(written).toContain("protected path: pkg/.env.local");
+    expect(readFileSync(path.join(root, "pkg/.env.local"), "utf8")).toBe("MARK pkg/.env.local\n");
+    for (const file of ["pkg/.omega/state.json", "pkg/.git/HEAD"])
       expect(await turn("file_read", { path: file }), file).toContain(`MARK ${file}`);
-    await turn("file_write", { path: "pkg/.env.local", content: "new" });
-    expect(readFileSync(path.join(root, "pkg/.env.local"), "utf8")).toBe("new");
     await turn("file_write", { path: "pkg/.git/HEAD", content: "new" });
     expect(readFileSync(path.join(root, "pkg/.git/HEAD"), "utf8")).toBe("MARK pkg/.git/HEAD\n");
     const found = await turn("grep", {
@@ -101,8 +102,42 @@ describe("omega web and the protected names", () => {
       includeHidden: true,
       includeIgnored: true,
     });
-    for (const file of [".env.local", "pkg/.env", "pkg/.env.example"])
+    for (const file of [".env.example", "pkg/.env.example", "pkg/.env.local.example"])
       expect(found).toContain(`MARK ${file}`);
-    expect(found).not.toMatch(/MARK (?:\.env\\|pkg\/\.ssh)/u);
+    expect(found).not.toMatch(/MARK (?:pkg\/)?\.env(?:\.local)?\\/u);
+  });
+
+  it("reads what the person lists in their own settings", { timeout: 60_000 }, async () => {
+    mkdirSync(path.join(scratch, "omega-home"), { recursive: true });
+    writeFileSync(
+      path.join(scratch, "omega-home/config.json"),
+      JSON.stringify({ sandbox: { allowRead: ["pkg/.env"] } }),
+    );
+    expect(await turn("file_read", { path: "pkg/.env" })).toContain("MARK pkg/.env");
+    expect(await turn("file_write", { path: "pkg/.env", content: "new" })).toContain(
+      "protected path: pkg/.env",
+    );
+    expect(await turn("file_read", { path: "pkg/.env.local" })).toContain("sandbox");
+    expect(readFileSync(path.join(root, "pkg/.env"), "utf8")).toBe("MARK pkg/.env\n");
+    writeFileSync(
+      path.join(scratch, "omega-home/config.json"),
+      JSON.stringify({ sandbox: { allowRead: [".env.local"] } }),
+    );
+    expect(await turn("shell", { command: "cat .env.local" })).toContain("MARK .env.local");
+    for (const command of [
+      "cat .env",
+      "cat .en?",
+      "cat .env.local .env",
+      "cat .env*",
+      "mv .env.local x",
+    ])
+      expect(await turn("shell", { command }), command).toContain("protected path: .env");
+    // An entry that names no protected file leaves the check of the line's text as it is.
+    writeFileSync(
+      path.join(scratch, "omega-home/config.json"),
+      JSON.stringify({ sandbox: { allowRead: ["docs/.env.example", "a/.github/x"] } }),
+    );
+    for (const command of ["echo .env", "echo .git"])
+      expect(await turn("shell", { command }), command).toContain("forbid");
   });
 });

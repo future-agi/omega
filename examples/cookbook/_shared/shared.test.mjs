@@ -45,7 +45,7 @@ test("a recipe's scripted model runs an agent through the re-export", async () =
 
 test("under node --test, OMEGA_LIVE_MODEL is ignored", () => {
   assert.notEqual(process.env.NODE_TEST_CONTEXT, undefined, "node --test marks this process");
-  process.env.OMEGA_LIVE_MODEL = "openai:gpt-4o-mini";
+  process.env.OMEGA_LIVE_MODEL = "openai:gpt-6-luna";
   process.env.OPENAI_API_KEY = "placeholder";
   assert.equal(model.isLive(), false);
   assert.equal(model.liveModelName(), undefined);
@@ -132,7 +132,7 @@ test("a live recipe over its call cap stops with one line, not a stack trace", (
       return spawnSync(process.execPath, [recipe], { env, encoding: "utf8" });
     };
     // Live: the overrun is one line on stderr, exit 1, and turn 1's answer is still printed.
-    const live = run({ OMEGA_LIVE_MODEL: "openai:gpt-4o-mini" });
+    const live = run({ OMEGA_LIVE_MODEL: "openai:gpt-6-luna" });
     assert.equal(live.status, 1, live.stderr);
     assert.equal(live.stdout, "one\n");
     assert.deepEqual(live.stderr.trimEnd().split("\n"), [
@@ -155,7 +155,7 @@ test("run-all --live runs on the model OMEGA_LIVE_MODEL names, else needs Vertex
   assert.equal(neither.status, 2);
   assert.match(neither.stderr, /set OMEGA_LIVE_MODEL=<vendor>:<model>.*or OMEGA_VERTEX_CREDS/);
   // With a model named, Vertex AI credentials are not needed; the next check (the spend log) stops it.
-  const named = spawnSync(process.execPath, [runAll, "--live"], { env: { ...env, OMEGA_LIVE_MODEL: "openai:gpt-4o-mini" }, encoding: "utf8" });
+  const named = spawnSync(process.execPath, [runAll, "--live"], { env: { ...env, OMEGA_LIVE_MODEL: "openai:gpt-6-luna" }, encoding: "utf8" });
   assert.equal(named.status, 2);
   assert.match(named.stderr, /--live must log every call/);
 });

@@ -59,7 +59,7 @@ export async function main() {
     {
       name: "Weather assistant",
       instructions: "Call get_weather before you answer, then reply in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [getWeather]
     },
     "What is the weather in Lisbon?",

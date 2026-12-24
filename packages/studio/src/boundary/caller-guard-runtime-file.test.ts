@@ -15,6 +15,7 @@ import { encodeBootstrapArgument } from "./policy.js";
 import { lifecycleFor, openBootstrapSeam, protectedImportsFor, protectedWorkerProcess } from "./private-runtime-bridge.js";
 import { createProtectedImports } from "./protected-imports.js";
 import { spawnChild } from "../../e2e/run-child.js";
+import { startWorkerRuntime } from "../worker/worker-runtime.js";
 
 const DIST = fileURLToPath(new URL("../../dist", import.meta.url));
 const REPO = realpathSync.native(fileURLToPath(new URL("../../../../", import.meta.url)));
@@ -59,8 +60,7 @@ describe("forged-port negative: direct imports outside a bootstrapped worker ref
     expect(codeOf(() => createGuardedChannel(capability as never, forged(traps, "channel") as never))).toBe("NO_WORKER_AUTHORITY");
     expect(await asyncCodeOf(() => importAdmittedModule(capability as never, "file:///never-imported.mjs"))).toBe("NO_WORKER_AUTHORITY");
     expect(await asyncCodeOf(() => importProjectDependencyWithAuthority(capability as never, "file:///never-imported.mjs"))).toBe("NO_WORKER_AUTHORITY");
-    const runtime = await import("../worker/worker-runtime.js");
-    expect(await asyncCodeOf(() => runtime.startWorkerRuntime(forged(traps, "runtime-handoff") as never))).toBe("NO_WORKER_AUTHORITY");
+    expect(await asyncCodeOf(() => startWorkerRuntime(forged(traps, "runtime-handoff") as never))).toBe("NO_WORKER_AUTHORITY");
     expect(traps).toEqual([]);
   });
 

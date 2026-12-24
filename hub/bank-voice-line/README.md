@@ -28,7 +28,7 @@ card blocked at the end: true
 
 ```bash
 export OPENAI_API_KEY=...
-omega hub run bank-voice-line --live openai:gpt-4o-mini
+omega hub run bank-voice-line --live openai:gpt-6-luna
 ```
 
 Your model plays the agent. The speech stand-in stays; for real audio, replace it with `createOmegaOpenAISpeechProvider` from `@omega/core`. A live run makes at most eight model calls, billed to your account.

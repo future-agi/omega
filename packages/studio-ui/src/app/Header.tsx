@@ -108,7 +108,7 @@ export function Header({ project, entry, thread, turn, run, waiting, live, theme
       )}
       <div className="header-side">
         {status}
-        {live && <ProjectsLinks home={entry !== undefined} />}
+        {live && <ProjectsLinks home={entry !== undefined} onHelp={onHelp} />}
         {waiting > 0 && <WaitingBadge />}
         <span className="header-slot" ref={slot} data-testid="header-slot" />
         <CallerChip />

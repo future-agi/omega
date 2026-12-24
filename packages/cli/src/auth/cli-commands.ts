@@ -437,9 +437,11 @@ export async function multiProviderLoginCommand(args: readonly string[], io: Mul
       else writeErr(io, `${msg}\n`);
       return 1;
     }
+    const interrupt = interruptibleWait();
     try {
       const result = await runStandardDeviceCodeFlow({
         provider,
+        signal: interrupt.signal,
         deviceAuthorizationUrl: deviceUrl,
         tokenUrl,
         clientId,
@@ -480,10 +482,13 @@ export async function multiProviderLoginCommand(args: readonly string[], io: Mul
       }
       return 0;
     } catch (error) {
+      if (interrupt.signal.aborted) return loginCancelled(io, json);
       const msg = error instanceof Error ? error.message : String(error);
       if (json) writeOut(io, `${JSON.stringify({ ok: false, error: msg })}\n`);
       else writeErr(io, `OAuth Device-Code login failed: ${msg}\n`);
       return 1;
+    } finally {
+      interrupt.release();
     }
   }
 
@@ -497,6 +502,7 @@ export async function multiProviderLoginCommand(args: readonly string[], io: Mul
     return 1;
   }
 
+  const interrupt = interruptibleWait();
   try {
     const opener =
       args.includes("--no-open")
@@ -504,6 +510,7 @@ export async function multiProviderLoginCommand(args: readonly string[], io: Mul
         : io.openBrowser ?? (io.isTty ? defaultOpenBrowser : undefined);
     const result = await runStandardOAuthPkceFlow({
       provider,
+      signal: interrupt.signal,
       authorizeUrl,
       tokenUrl,
       clientId,
@@ -530,10 +537,13 @@ export async function multiProviderLoginCommand(args: readonly string[], io: Mul
     }
     return 0;
   } catch (error) {
+    if (interrupt.signal.aborted) return loginCancelled(io, json);
     const msg = error instanceof Error ? error.message : String(error);
     if (json) writeOut(io, `${JSON.stringify({ ok: false, error: msg })}\n`);
     else writeErr(io, `OAuth PKCE login failed: ${msg}\n`);
     return 1;
+  } finally {
+    interrupt.release();
   }
 }
 
@@ -734,3 +744,11 @@ export function checkManagedProviderSwitchPolicy(
 // Imported last (imports are hoisted) so cited line numbers above stay put.
 import { checkManagedProviderHasPermittedModel, inferActiveManagedLoginMethod } from "../chat/managed-settings.js";
 import type { StoredProviderCredential } from "./keyring.js";
+import { interruptibleWait } from "../connect/wait-interrupt.js";
+
+/** Ctrl-C ended the wait for the browser or the device code. */
+function loginCancelled(io: MultiProviderCliIo, json: boolean): number {
+  const line = "Login cancelled; nothing was stored.";
+  writeOut(io, json ? `${JSON.stringify({ ok: false, error: line })}\n` : `${line}\n`);
+  return 130;
+}

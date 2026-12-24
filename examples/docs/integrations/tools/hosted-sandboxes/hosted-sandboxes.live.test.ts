@@ -26,7 +26,7 @@ test("the conformance example passes every core case on a real Daytona machine",
 });
 
 test("the agent example runs the model's program in a real Daytona machine", { skip: skipFor(["DAYTONA_API_KEY", "OPENAI_API_KEY"]) }, async () => {
-  const result = await daytonaAgent(withCallBudget(createLiveModel("openai:gpt-4o-mini"), { maxCalls: 10 }));
+  const result = await daytonaAgent(withCallBudget(createLiveModel("openai:gpt-6-luna"), { maxCalls: 10 }));
   // The model's program ran in the machine: one run_python call printed the five squares.
   assert.ok(result.toolResults.some((call) => call.ok && /1\D+4\D+9\D+16\D+25/.test(JSON.stringify(call.content))));
 });

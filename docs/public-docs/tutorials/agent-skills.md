@@ -203,7 +203,7 @@ Register the skill, name it on the agent, and pass the registry to the run:
 <!-- include: examples/docs/tutorials/agent-skills/02-give-it-to-an-agent.ts#L49-L62 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   db = createShop()
 ) {
   const { skill } = await readSkill(SALES_ANALYTICS);
@@ -360,7 +360,7 @@ export function measure(
 <!-- include: examples/docs/tutorials/agent-skills/03-keep-what-helps.ts#L96-L122 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   db = createShop(),
   rootDir = ".omega/agent-skills/harness"
 ) {
@@ -575,7 +575,7 @@ The teammate's app also has a `mark_refunded` tool, which writes to the database
 <!-- include: examples/docs/tutorials/agent-skills/05-sign-for-your-team.ts#L73-L92 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   key = process.env.OMEGA_SKILL_SIGNING_KEY ?? "", // (1)
   db = createShop(),
   file = ".omega/agent-skills/sales-analytics.skill.json"
@@ -707,7 +707,7 @@ Then measure the new version with step 3's `measure`:
 <!-- include: examples/docs/tutorials/agent-skills/challenges/02-fix-the-draft.ts#L13-L27 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   db = createShop(),
   rootDir = ".omega/agent-skills/harness"
 ) {

@@ -11,7 +11,7 @@ import {
 } from "@omega/core";
 
 export async function main(traceFile = ".omega/traces.json") {
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const drafter = { id: "drafter", name: "Drafter", instructions: "Draft a reply.", model };
   const reviewer = { id: "reviewer", name: "Reviewer", instructions: "Tighten the draft.", model };
   const flow = defineWorkflow({

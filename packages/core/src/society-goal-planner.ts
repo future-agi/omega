@@ -262,7 +262,7 @@ export function societyPlannerSystemPrompt(
     "- \"owner\" is the id of the member who should do the subtask, from THE MEMBERS above.",
     "- Give every subtask a concrete success criterion that the member's own written answer can meet.", ...GOAL_SIZE_RULES,
     "- id must be \"subtask-N\" (N from 1); dependsOn lists the ids that must finish first; list subtasks so that",
-    "  dependencies come first; the first subtask(s) have an empty dependsOn; at most 6 subtasks.",
+    "  dependencies come first; the first subtask(s) have an empty dependsOn; most goals need no more than 6 subtasks, a goal with more separate parts gets one for each.",
     ...(options.hasIntegrator === true
       ? ["- A dedicated integrating step will synthesize the final answer from the subtasks' outputs, so do not add a final package-only subtask that merely summarizes prior outputs; assign members directly to the core substantive deliverables."]
       : []),

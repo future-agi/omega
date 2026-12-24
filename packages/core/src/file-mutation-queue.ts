@@ -73,8 +73,9 @@ export async function withFileMutationLock<T>(key: string, mutate: () => Promise
 /** How long an edit waits for another process's edit of the same file. A lock whose process is gone is taken at once. */
 const PROCESS_LOCK_WAIT_MS = 40_000;
 /**
- * Much longer than an edit can take (its formatter may run for a minute), so the lock of a running edit is never taken
- * over. Only a lock whose process is gone while another program has its process id has to get this old.
+ * Much longer than an edit takes (its formatter may run for a minute), so the lock of a running edit is not taken over
+ * unless that edit stands still this long, as in a process paused with Ctrl-Z. A lock whose process is gone while
+ * another program has its process id also has to get this old.
  */
 const PROCESS_LOCK_STALE_MS = 10 * 60_000;
 

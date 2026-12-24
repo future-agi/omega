@@ -209,7 +209,7 @@ test("show.ts runs each part, and names the parts when asked for another", async
 });
 
 test("the scripted model plays only the org's agents", () => {
-  const view = { wire: "responses", model: "gpt-4o-mini", stream: true, system: "You are someone else.", tools: [], messages: [], toolResults: [] } as const;
+  const view = { wire: "responses", model: "gpt-6-luna", stream: true, system: "You are someone else.", tools: [], messages: [], toolResults: [] } as const;
   assert.throws(() => supportModel(view), /does not play this agent/);
 });
 

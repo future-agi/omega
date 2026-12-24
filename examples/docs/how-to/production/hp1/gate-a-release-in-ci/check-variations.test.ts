@@ -20,21 +20,21 @@ test("variation: the eval runs on your own model through an OpenAI-compatible en
   const project = scratchProject(PROJECT, "omega-release-gate-");
   try {
     const spec = readJson<Record<string, unknown>>(project.dir, "omega.agent.json");
-    project.write("omega.agent.json", JSON.stringify({ ...spec, model: "openai:gpt-4o-mini" }));
-    const env = { OMEGA_MODEL_BASE_URL: model.baseUrl, OMEGA_MODEL: "gpt-4o-mini", OMEGA_MODEL_API_KEY: "from-the-ci-secret-store" };
+    project.write("omega.agent.json", JSON.stringify({ ...spec, model: "openai:gpt-6-luna" }));
+    const env = { OMEGA_MODEL_BASE_URL: model.baseUrl, OMEGA_MODEL: "gpt-6-luna", OMEGA_MODEL_API_KEY: "from-the-ci-secret-store" };
     // The command the variation shows.
     const args = ["eval", "--spec", "omega.agent.json", "--suite", "omega.eval.json", "--json",
-      "--provider", "chat-completions", "--provider-id", "openai:gpt-4o-mini"];
+      "--provider", "chat-completions", "--provider-id", "openai:gpt-6-luna"];
     project.write("model-id.sh", "node -p 'require(\"./omega.agent.json\").model'\n");
     const modelId = await project.bash(join(project.dir, "model-id.sh"));
-    assert.equal(modelId.stdout.trim(), "openai:gpt-4o-mini", "the shown $(node -p ...) reads the spec's model");
+    assert.equal(modelId.stdout.trim(), "openai:gpt-6-luna", "the shown $(node -p ...) reads the spec's model");
     const passing = await project.omega(args, env);
     assert.equal(passing.exit, 0, passing.stderr);
     assert.equal(model.requests.length, 2, "one request per case, to the endpoint");
-    assert.ok(model.requests.every((r) => r.model === "gpt-4o-mini" && r.authorization === "Bearer from-the-ci-secret-store"));
+    assert.ok(model.requests.every((r) => r.model === "gpt-6-luna" && r.authorization === "Bearer from-the-ci-secret-store"));
     assert.ok(model.requests.every((r) => r.system.includes("Keep the product area and the exact error.")));
     // A change to the instructions that drops the rule makes the stand-in model vague: the eval fails.
-    project.write("omega.agent.json", JSON.stringify({ ...spec, model: "openai:gpt-4o-mini", instructions: "Summarize the ticket." }));
+    project.write("omega.agent.json", JSON.stringify({ ...spec, model: "openai:gpt-6-luna", instructions: "Summarize the ticket." }));
     const regressed = await project.omega(args, env);
     assert.equal(regressed.exit, 1);
     const result = JSON.parse(regressed.stdout) as { passed: boolean; failedCases: number };
@@ -47,7 +47,7 @@ test("variation: the eval runs on your own model through an OpenAI-compatible en
     assert.notEqual(release.gates.find((gate) => gate.id === "contract")?.status, "failed");
     // ...and omega contract, given the same provider flags, resolves it.
     const contract = await project.omega(["contract", "--spec", "omega.agent.json", "--provider", "chat-completions",
-      "--provider-id", "openai:gpt-4o-mini"], env);
+      "--provider-id", "openai:gpt-6-luna"], env);
     assert.equal(contract.exit, 0, contract.stdout);
   } finally {
     project.remove();
@@ -61,7 +61,7 @@ test("variation: the documented provider replacements promote a non-echo release
   const project = scratchProject(PROJECT, "omega-release-gate-live-");
   try {
     const spec = readJson<Record<string, unknown>>(project.dir, "omega.agent.json");
-    project.write("omega.agent.json", JSON.stringify({ ...spec, model: "openai:gpt-4o-mini" }));
+    project.write("omega.agent.json", JSON.stringify({ ...spec, model: "openai:gpt-6-luna" }));
     const page = readFileSync(new URL(
       "../../../../../../docs/public-docs/how-to/production/gate-a-release-in-ci.md", import.meta.url
     ), "utf8");
@@ -80,7 +80,7 @@ test("variation: the documented provider replacements promote a non-echo release
     const run = await project.bash(join(project.dir, "release-gate-live.sh"), [], {
       HEALTH_URL: health.healthUrl,
       OMEGA_MODEL_BASE_URL: model.baseUrl,
-      OMEGA_MODEL: "gpt-4o-mini"
+      OMEGA_MODEL: "gpt-6-luna"
     });
     assert.equal(run.exit, 0, `${run.stdout}\n${run.stderr}`);
     assert.equal(model.requests.length, 2, "the eval calls the stand-in, while contract checks do not");

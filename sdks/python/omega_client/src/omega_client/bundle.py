@@ -11,6 +11,7 @@ import math
 import os
 import re
 import stat
+import zlib
 
 
 class BundleError(Exception):
@@ -136,38 +137,42 @@ _JS_DOT = "[^\\n\\r\\u2028\\u2029]"  # JS `.` without /s
 
 
 # Code or a template that fills a value in, which is no value itself: `{pw}`, `{os.environ["PW"]}`, `${PW}`, `{{pw}}`,
-# `$PW`, `%s`, `%(pw)s`, `<password>` and `"+pw+"`. `${PW:-text}` is not one of them, since the text is a value.
+# `$PW`, `%s`, `%(pw)s`, `<password>` and `"+pw+"`. `${PW:-text}` is not one of them, since the text is a value;
+# `${PW:-$OTHER}` is one.
 _NAME = r"""\\?["'][\w.-]{1,64}\\?["']"""
 _CODE = r"(?:[\w$.?!()[\]]|\[" + _NAME + r"\]|(?:get|getenv|env)\(" + _NAME + r"\)){0,200}"
+_VARIABLE = r"\$(?:[A-Za-z_]\w{0,127}|\{[A-Za-z_]\w{0,127}\})"
 _PLACEHOLDERS = "|".join((
-    r"\$?\{(?:\d{0,2}|[A-Za-z_$]" + _CODE + r"(?::?-|:\?[\w.-]{0,64})?)\}",
+    r"\$?\{(?:\d{0,2}|[A-Za-z_$]" + _CODE + r"(?::?-(?:" + _VARIABLE + r")?|:\?[\w.-]{0,64})?)\}",
     r"\$?\{\{[A-Za-z_$][\w$.]{0,200}\}\}",
     r"\$[A-Za-z_]\w{0,200}",
     r"%(?:\([\w.-]{1,64}\))?s",
     r"<[A-Za-z_][\w.-]{0,64}>",
     r"""["'\x60]\+[A-Za-z_$]""" + _CODE + r"""\+["'\x60]""",
 ))
-# The user name of a connection URI; it may be a shell variable with a default (`${DB_USER:-app}`).
-_URI_USER = r"(?:[^/\s:@]*\$\{\w{1,128}:[-?][^{}\s/:@]*\}){0,8}[^/\s:@]*"
+# The user name of a connection URI; it may be a shell variable with a default (`${DB_USER:-app}`)
+# unless its name says that it is a secret.
+_URI_USER = (r"(?:[^/\s:@]{0,1024}\$\{(?!\w{0,128}(?:pass|pw|secret|key|token|auth(?!or(?!i[sz]))|cred(?:ential|s?(?![a-z])))\w{0,128}:-(?!(?:" + _VARIABLE + r")?\}))\w{1,128}:[-?](?:"
+             + _VARIABLE + r"|[^{}\s/:@]{0,1024})\}){0,8}[^/\s:@]{0,1024}")
 
 # The literal secret shapes a bundle refuses in a file's text, and the words the refusal names each by. The patterns and
 # flags are the JavaScript client's, character for character; the test compares the two tables.
 _CONTENT_RULES = (
-    (r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----", "", "an embedded private key"),
-    (r"\bsk-(?:ant-|proj-|live-|test-)[A-Za-z0-9_-]{16,}", "", "an API key"),
-    (r"\b(?:sk|rk)_live_[A-Za-z0-9]{16,}", "", "a live API key"),
-    (r"\bwhsec_[A-Za-z0-9_-]{16,}", "", "a webhook secret"),
-    (r"\b(?:ghp|gho|ghs|ghu|ghr)_[A-Za-z0-9]{20,}", "", "a GitHub token"),
-    (r"\bgithub_pat_[A-Za-z0-9_]{20,}", "", "a GitHub personal access token"),
-    (r"\bglpat-[A-Za-z0-9_-]{16,}", "", "a GitLab token"),
-    (r"\bhf_[A-Za-z0-9]{20,}", "", "a Hugging Face token"),
+    (r"-----BEGIN [A-Z0-9 ]{0,65536}PRIVATE KEY-----", "", "an embedded private key"),
+    (r"\bsk-(?:ant-|proj-|live-|test-)[A-Za-z0-9_-]{16,65536}", "", "an API key"),
+    (r"\b(?:sk|rk)_live_[A-Za-z0-9]{16,65536}", "", "a live API key"),
+    (r"\bwhsec_[A-Za-z0-9_-]{16,65536}", "", "a webhook secret"),
+    (r"\b(?:ghp|gho|ghs|ghu|ghr)_[A-Za-z0-9]{20,65536}", "", "a GitHub token"),
+    (r"\bgithub_pat_[A-Za-z0-9_]{20,65536}", "", "a GitHub personal access token"),
+    (r"\bglpat-[A-Za-z0-9_-]{16,65536}", "", "a GitLab token"),
+    (r"\bhf_[A-Za-z0-9]{20,65536}", "", "a Hugging Face token"),
     (r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b", "", "an AWS access key id"),
     (r"\bAIza[0-9A-Za-z_-]{35}\b", "", "a Google API key"),
-    (r"\bxox[baprs]-[A-Za-z0-9-]{16,}", "", "a Slack token"),
+    (r"\bxox[baprs]-[A-Za-z0-9-]{16,65536}", "", "a Slack token"),
     (r"\bnpm_[A-Za-z0-9]{36}\b", "", "an npm token"),
     # Not when the password is placeholders only; a second `@` means that it goes on after them.
     (r"\b(?:postgres(?:ql)?|rediss?|mongodb(?:\+srv)?):\/\/(?!" + _URI_USER + "(?::(?:" + _PLACEHOLDERS + r"""){1,16})?@(?![^/\s@"'\x60]{0,1000}@))"""
-     r"[^/\s:@]+:[^/\s@]+@", "i", "a connection URI with an embedded password"),
+     r"[^/\s:@]{1,65536}:[^/\s@]{1,65536}@", "i", "a connection URI with an embedded password"),
 )
 # ASCII keeps \b and letter case as JS has them; JS \s also covers the Unicode spaces of _JS_SPACE.
 _CONTENT_PATTERNS = tuple((re.compile(source.replace(r"\s", _JS_SPACE), re.ASCII | (re.IGNORECASE if "i" in flags else 0)), label)
@@ -368,9 +373,33 @@ def write_tar(entries):
     return b"".join(parts) + b"\0" * 1024
 
 
+def _is_earlier_bundle(archive, max_bytes, max_files):
+    """True when these bytes are a bundle either client wrote: the tar inside is exactly what write_tar gives for its files."""
+    limit = max_bytes + (max_files + 2) * 1024
+    try:
+        unzip = zlib.decompressobj(31)
+        tar = unzip.decompress(archive, limit + 1)
+        if not unzip.eof or len(tar) > limit or unzip.unused_data[:1] not in (b"", b"\0"):
+            return False
+        entries = []
+        offset = 0
+        while any(block := tar[offset:offset + 512]):
+            name, prefix = (part.split(b"\0", 1)[0].decode("utf-8") for part in (block[:100], block[345:500]))
+            if re.fullmatch(rb"[0-7]{11}\0", block[124:136]) is None:
+                return False
+            size = int(block[124:135], 8)
+            entries.append({"path": f"{prefix}/{name}" if prefix else name, "data": tar[offset + 512:offset + 512 + size],
+                            "executable": block[100:108] == b"0000755\0"})
+            offset += 512 + size + -size % 512
+        return bool(entries) and write_tar(entries) == tar
+    except (BundleError, ValueError, zlib.error):
+        return False
+
+
 def bundle_project(root, *, max_bytes=100 * 1024 * 1024, max_files=20000, allow_secret_files=()) -> ProjectBundle:
     """Bundle the folder. A file whose text looks like it holds a secret raises BundleError; `allow_secret_files` names
-    project-relative paths that are bundled without that check, as `omega deploy --allow-secret-file` does."""
+    project-relative paths that are bundled without that check, as `omega deploy --allow-secret-file` does. It also
+    bundles an earlier bundle that lies in the project, which is left out otherwise; any other archive is bundled."""
     if isinstance(allow_secret_files, str):
         raise BundleError("allow_secret_files is a list of project-relative paths, not one string.")
     absolute = os.path.abspath(root)
@@ -419,12 +448,20 @@ def bundle_project(root, *, max_bytes=100 * 1024 * 1024, max_files=20000, allow_
                 opened = os.fstat(source.fileno())
                 if not stat.S_ISREG(opened.st_mode) or (_CHECK_OPENED and not os.path.samestat(opened, info)):
                     raise BundleError("A project file changed while bundling. Retry the deploy.")
+                data = None
+                if _allowed_path(rel) not in allowed and re.match(rb"\x1f\x8b\x08\0{5}.\xff", source.read(10), re.DOTALL):
+                    source.seek(0)
+                    data = source.read()
+                    if _is_earlier_bundle(data, max_bytes, max_files):
+                        excluded.append((rel, "earlier-bundle"))
+                        continue
+                source.seek(0)
                 total += opened.st_size
                 if total > max_bytes:
                     raise BundleError(f"The project is larger than {math.floor(max_bytes / 1024 / 1024 + 0.5)} MB without its excluded files; a bundle holds source, not data.")
                 if len(entries) + 1 > max_files:
                     raise BundleError(f"The project has more than {max_files} files; a bundle holds source, not data.")
-                data = source.read()
+                data = source.read() if data is None else data
             label = None if _allowed_path(rel) in allowed else _content_secret(rel, data)
             if label is not None:
                 raise BundleError(f"Refusing to bundle {rel}: it appears to contain {label}. Remove the secret from the project files and name it in secret_refs. If it is no secret, pass allow_secret_files=[{json.dumps(rel, ensure_ascii=False)}].")

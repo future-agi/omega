@@ -3,7 +3,7 @@ import { OmegaRealtimeSession } from "@omega/core";
 
 export async function main() {
   const session = new OmegaRealtimeSession({
-    agent: { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-4o-mini" },
+    agent: { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-6-luna" },
     transportStats: [{ latencyMs: 80, jitterMs: 4 }], // (1)
     transportStatsWindowSize: 2 // (2)
   });

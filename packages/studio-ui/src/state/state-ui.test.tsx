@@ -36,3 +36,13 @@ describe("the State tab's generative UI list", () => {
     expect(out.match(/data-testid="state-ui-item"/g)).toHaveLength(1);
   });
 });
+
+describe("the pretty state tree", () => {
+  it("shows an empty list or object as its own line, with nothing to open; one with content folds", () => {
+    const out = html({ toolResults: [], extra: {}, order: { id: 7 } });
+    expect(out).toContain("0 items");
+    expect(out).toContain("0 fields");
+    expect(out.match(/<details/g)).toHaveLength(1);
+    expect(out).toMatch(/data-path="\/order"><details/);
+  });
+});

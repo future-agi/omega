@@ -47,7 +47,7 @@ export async function main() {
       targets: ["server"] // (7)
     });
     const result = await runAgent(
-      { name: "Note taker", instructions: "Save the note.", model: "openai:gpt-4o-mini", tools },
+      { name: "Note taker", instructions: "Save the note.", model: "openai:gpt-6-luna", tools },
       "Remember that the release is on Friday.",
       { approveTool: () => ({ approved: true, reviewerId: "you" }) } // (8)
     );

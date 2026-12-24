@@ -19,9 +19,9 @@
       "packages/core/src/mcp.ts:1420": [{ "text": "export class McpStdioClient implements McpClient {", "sha": "d73142e12425" }],
       "packages/core/src/mcp.ts:1454": [{ "text": "this.requestTimeoutMs = options.requestTimeoutMs ?? 30_000;", "sha": "a3f422a12714" }],
       "packages/core/src/mcp.ts:1796": [{ "text": "new Error(`MCP stdio server exited with code ${code ?? \"null\"} signal ${signal ?? \"null\"}.`)", "sha": "7db55ff6a9cf" }],
-      "packages/core/src/mcp.ts:3376": [{ "text": "let streamDone = false;", "sha": "7b71259f76ac" }],
-      "packages/core/src/mcp.ts:4281": [{ "text": "mcpToolBridgeActivationGate(", "sha": "503e453a5f25" }],
-      "packages/core/src/mcp.ts:4943-4981": [{ "text": "/** Mask a failure before raw exposure, or throw its masked text for either runtime tool adapter. */", "sha": "0dc7f54550ab" }],
+      "packages/core/src/mcp.ts:3377": [{ "text": "let streamDone = false;", "sha": "7b71259f76ac" }],
+      "packages/core/src/mcp.ts:4282": [{ "text": "mcpToolBridgeActivationGate(", "sha": "503e453a5f25" }],
+      "packages/core/src/mcp.ts:4944-4982": [{ "text": "/** Mask a failure before raw exposure, or throw its masked text for either runtime tool adapter. */", "sha": "0dc7f54550ab" }],
       "packages/core/src/runtime.ts:11038-11054": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }],
       "packages/core/src/runtime.ts:11796-11829": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }],
       "packages/core/src/runtime.ts:6195-6259": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "4c13b3f38148" }]

@@ -7,7 +7,7 @@ import { main as example } from "./decisions.ts";
 import { openaiResponder } from "./nightly-replies.ts";
 
 export async function main() {
-  return withRoutedReplay("openai:gpt-4o-mini", openaiResponder(), () => example());
+  return withRoutedReplay("openai:gpt-6-luna", openaiResponder(), () => example());
 }
 
 if (process.argv[1] === import.meta.filename) await main();

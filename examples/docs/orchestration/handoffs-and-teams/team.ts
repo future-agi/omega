@@ -7,19 +7,19 @@ export async function main() {
     id: "planner",
     name: "Planner",
     instructions: "List the facts a changelog entry needs, one per line.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: []
   });
   const writer = agent({
     id: "writer",
     name: "Writer",
     instructions: "Write a one-line changelog entry from the facts you are given.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: []
   });
   const team = defineTeam({ name: "Changelog team", agents: [planner, writer], handoff: "previous" }); // (1)
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [planner, writer] // (2)
   });
 

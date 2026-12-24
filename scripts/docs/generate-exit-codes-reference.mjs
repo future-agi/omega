@@ -59,7 +59,7 @@ export const SECTIONS = [
         args: ["no-such-command"],
         expect: 1,
         says: "Unknown command: no-such-command",
-        note: "main() throws (`packages/cli/src/cli-main.ts:1615`), and the entry point prints the message to stderr and sets exit code 1 (`packages/cli/src/index.ts:217`). Every error a command throws ends the same way."
+        note: "main() throws (`packages/cli/src/cli-main.ts:1634`), and the entry point prints the message to stderr and sets exit code 1 (`packages/cli/src/index.ts:218`). Every error a command throws ends the same way."
       },
       {
         args: ["valdate"],
@@ -78,7 +78,7 @@ export const SECTIONS = [
         args: ["deploy"],
         expect: 1,
         says: "omega deploy needs a target",
-        note: "Choose `--local-docker` or `--control-plane <url> --token-file <path>` (`packages/cli/src/deploy-command.ts:865-868`)."
+        note: "Choose `--local-docker` or `--control-plane <url> --token-file <path>` (`packages/cli/src/deploy-command.ts:867-868`)."
       },
       { args: ["doctor"], expect: 0, says: "omega doctor", note: "Exits 1 only when a check fails; warnings still exit 0 (`packages/cli/src/doctor/doctor-command.ts:270`). In the scratch HOME the one warning is `credentials: none connected`." }
     ]
@@ -128,7 +128,7 @@ export const SECTIONS = [
         args: ["contract", "--spec", "agent/omega.agent.json", "--policy", "release"],
         expect: 0,
         says: "Omega agent contract: degraded",
-        note: "The exit code is `readiness.runnable ? 0 : 1` (`packages/cli/src/cli-main.ts:2186`). A `degraded` contract is still runnable, so it exits 0; read the output for its warnings."
+        note: "The exit code is `readiness.runnable ? 0 : 1` (`packages/cli/src/cli-main.ts:2205`). A `degraded` contract is still runnable, so it exits 0; read the output for its warnings."
       },
       {
         args: ["contract", "--spec", "support-desk/omega.agent.json", "--policy", "release"],
@@ -235,7 +235,7 @@ export const SECTIONS = [
         args: ["society", "run", "--goal", "x", "--model", "echo", "--token-budget", "0"],
         expect: 2,
         says: "society run: --token-budget needs a whole number of tokens of at least 1",
-        note: "`omega society run` refuses, before any model call, a `--token-budget` that is not a whole number of at least 1 and a `--cost-budget-usd` that is not a plain decimal amount above 0 (such as `1.5` tokens or `1e3` dollars). A run that its `--token-budget` or `--cost-budget-usd` stops exits 3, and `terminatedBy` names the budget, the amount used and the limit (`packages/cli/src/society-run-command.ts:89`)."
+        note: "`omega society run` refuses, before any model call, a `--token-budget` that is not a whole number of at least 1 and a `--cost-budget-usd` that is not a plain decimal amount above 0 (such as `1.5` tokens or `1e3` dollars). A run that its `--token-budget` or `--cost-budget-usd` stops exits 3, and `terminatedBy` names the budget, the amount used and the limit (`packages/cli/src/society-run-command.ts:97`)."
       },
       {
         args: ["society", "run", "--goal", "x", "--model", "echo", "--token-budget", "1.5"],
@@ -327,7 +327,7 @@ export const SECTIONS = [
         args: ["worker", "--provider", "opneai", "--max-runs", "1"],
         expect: 2,
         says: 'Unsupported provider: "opneai" (--provider), so nothing was run. Closest: openai.',
-        note: "`createProvider` throws the refusal (`packages/cli/src/cli-main.ts:7998`) and the entry point exits 2 for it (`packages/cli/src/cli-main.ts:10933-10938`). `omega eval` and the other commands that take `--provider` the same way do the same."
+        note: "`createProvider` throws the refusal (`packages/cli/src/cli-main.ts:8144`) and the entry point exits 2 for it (`packages/cli/src/cli-main.ts:11127-11130`). `omega eval` and the other commands that take `--provider` the same way do the same."
       },
       {
         args: ["model", "smoke", "--provider", "opneai"],
@@ -427,13 +427,13 @@ export const SECTIONS = [
         note: "Prompts piped to `omega chat --json` run one turn per line. A turn that fails (here no model server answers; a rejected key or a provider outage ends the same way) writes its JSON record with `error` and `recovery.status: \"failed\"`, the later lines still run, and the command exits 1 once input ends. A piped run whose every turn answers exits 0."
       },
       {
-        args: ["chat", "--json", "--model", "openai:gpt-4o-mini", "hello"],
+        args: ["chat", "--json", "--model", "openai:gpt-6-luna", "hello"],
         expect: 1,
         says: "OPENAI_API_KEY",
         note: "`--model <vendor>:<model>` names the backend. With no key for it, chat prints a `setupRequired` JSON record that names the key, and exits 1 without answering."
       },
       {
-        args: ["chat", "--json", "--model", "gpt-4o-mini", "hello"],
+        args: ["chat", "--json", "--model", "gpt-6-luna", "hello"],
         expect: 1,
         says: "names no backend",
         note: "A model with no backend to run on is refused the same way; it is never answered by the echo model."
@@ -506,8 +506,8 @@ export const SECTIONS = [
       {
         args: ["memory", "delete", "no-such-id", "--erase", "--store", "delete-erase.json"],
         expect: 0,
-        says: "memory no-such-id not found (already absent) — verified erased",
-        note: "An id that is already gone: the receipt reads `verified: true` (`found: false`, `deleted: false`), so the command exits 0. Re-running `omega memory delete <id> --erase` after an erase re-checks or rewrites the receipt and exits 0 (`packages/cli/src/memory-command.ts:3878`)."
+        says: "memory no-such-id not found (already absent) — nothing found under this id; a copy of its text in another record may not show here",
+        note: "An id that is already gone: the receipt reads `verified: true` (`found: false`, `deleted: false`), so the command exits 0. Re-running `omega memory delete <id> --erase` after an erase re-checks or rewrites the receipt and exits 0 (`packages/cli/src/memory-command.ts:3878`). With `--receipt-out`, a receipt of the id that reads `verified: false` stays in its file while another record holds the whole text in its content or a tag; a line on stderr names that record."
       },
       {
         args: ["memory", "delete", "{deleteSharedId}", "--erase", "--org-id", "acme", "--owner-id", "dana", "--store", "delete-erase.json"],
@@ -885,7 +885,7 @@ function renderPage(sections) {
   out.push("## The convention", "");
   out.push(
     "- **0**: the command did what you asked. For a gate (`eval`, `contract`, `release promote`, `bench … gate`), the gate passed.",
-    "- **1**: the command failed, refused, or its gate did not pass. Any error thrown out of a command also ends here: the entry point prints the message to stderr and sets exit code 1 (`packages/cli/src/index.ts:217`). `omega chat --json` with prompts piped to it exits 1 when any of its turns failed, after it has run every line.",
+    "- **1**: the command failed, refused, or its gate did not pass. Any error thrown out of a command also ends here: the entry point prints the message to stderr and sets exit code 1 (`packages/cli/src/index.ts:218`). `omega chat --json` with prompts piped to it exits 1 when any of its turns failed, after it has run every line.",
     "- **2**: a usage or input error for `learn`, `attribute`, `account`, `bench self-improvement-gate` and the `agent-harness` bin, or a usage or configuration error for `eval` and `eval runs compare` with `--fail-on-regression`. `worker` uses 2 for a failed run or an invalid `--max-turns`. `run`, `release`, `memory list` and `memory erase` use 2 for an unknown flag or a flag missing its value; `memory erase` also for no selector. Any command uses 2 for an unknown provider, backend or vendor name; `a2a` also uses it for a flag given with its alias or a card URL beside a card file. [Harbor](#harbor-route-switches) uses it for invalid or conflicting route switches. Most other usage errors exit 1.",
     "- **3**: `omega deploy stop` or `omega deploy start` with `--local-docker`, when the live revision's container is missing (removed by hand with `docker rm`, for example). Nothing changed; the message gives the redeploy command, then the start command to run after it. Also an errored run for `eval` and `eval runs compare` with `--fail-on-regression`, if no case failed or regressed, respectively. For `omega memory erase` (with `--blocks`, its blocks too), `omega memory delete <id> --erase` (alias `--verify`) and `omega memory block delete`, the records, record or block were erased and at least one receipt reads verified=false.",
     "",

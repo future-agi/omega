@@ -5,7 +5,7 @@ import { FIRST_SPEC, HELD_OUT, LOOK_IT_UP, seededSampler, solverFor } from "./de
 
 const AT = "2026-09-27T09:00:00.000Z";
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const service = new LivingAgentService();
   service.deploy({ // (1)
     agentId: "order-desk",

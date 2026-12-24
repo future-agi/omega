@@ -15,7 +15,7 @@ const weather = tool({
 });
 
 export const weatherAgent = new ToolLoopAgent({
-  model: openai("gpt-4o-mini"),
+  model: openai("gpt-6-luna"),
   instructions: "Answer in one sentence.",
   tools: { weather }
 });

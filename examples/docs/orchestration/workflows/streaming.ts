@@ -16,7 +16,7 @@ export async function main() {
     id: "summarizer",
     name: "Summarizer",
     instructions: "Summarize the ticket in one sentence.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: []
   };
   const flow = defineWorkflow({
@@ -32,7 +32,7 @@ export async function main() {
     if (detail === "model.stream.raw") return; // (2)
     log.push([json.kind, json.nodeId ?? json.superstep ?? "", detail ?? ""].join(" ").trim());
   };
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
   const run = await app.runWorkflow(flow, "The export button does nothing on Safari.", { onEvent });
   console.log(log.join("\n"));
   return { run, log };

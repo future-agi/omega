@@ -12,7 +12,7 @@ import { FileMemoryStore, InMemoryMemoryStore } from "@omega/memory";
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { main, tripAssistant } from "./clear-a-conversation.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 
 test("a cleared conversation is forgotten; another conversation is kept", async () => {
   const exchanges = [

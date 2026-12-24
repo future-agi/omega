@@ -37,12 +37,14 @@ describe("modelsForVendor (derived from the connect tables — no hand-written l
     }
     expect(rows).toEqual([
       "gpt-6-luna",
+      "gpt-6.3-astra",
+      "gpt-6.2-sol",
+      "gpt-6.1-terra",
+      "gpt-6.2-astra",
+      "gpt-6.1-sol",
       "gpt-6-astra",
       "gpt-6-sol",
-      "gpt-5.6-terra",
-      "gpt-5.6-sol",
       "gpt-5.6-luna",
-      "gpt-5.5",
       CUSTOM_MODEL_ENTRY
     ]);
     expect(rows).not.toContain("gpt-5.5-pro");

@@ -119,7 +119,7 @@ Give the tools to an agent and ask for a reply:
 <!-- include: examples/docs/tutorials/inbox-assistant/01-read-and-draft.ts#L46-L66 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   file = ".omega/inbox-assistant/mailbox.json"
 ) {
   const mailbox = openMailbox(file);
@@ -215,7 +215,7 @@ The step's `main` runs the triage agent once over the inbox and prints each emai
 <!-- include: examples/docs/tutorials/inbox-assistant/02-triage.ts#L40-L58 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   file = ".omega/inbox-assistant/mailbox.json"
 ) {
   const mailbox = openMailbox(file);
@@ -655,7 +655,7 @@ The CLI bridge starts only servers that could provide a tool the spec names, and
 
 <details><summary>Source</summary>
 
-Why the catalog has no Gmail recipe: `packages/cli/src/chat/connectors.ts:252-261`; the test checks that the command writes exactly the entry above and that the catalog lists none. `omega mcp add`: `packages/cli/src/mcp-command.ts:196-283`. The chat imports a server with its trust setting (`packages/cli/src/chat/mcp-bridge.ts:696-700`), and an untrusted server's tools get risk `high`, `destructive` and `openWorld` (`packages/core/src/mcp.ts:4611-4654`). The chat grades a tool that is not a shell command from those annotations (`packages/cli/src/chat/approval-gate.ts:1427-1473`) and asks before a high-risk call (`packages/cli/src/chat/approval-gate.ts:1310-1416`). `full-access` approves them before that (`packages/cli/src/chat/approval-gate.ts:726-743`), and `/mode full-access` switches to it (`packages/cli/src/chat/command-palette.ts:208`).
+Why the catalog has no Gmail recipe: `packages/cli/src/chat/connectors.ts:252-261`; the test checks that the command writes exactly the entry above and that the catalog lists none. `omega mcp add`: `packages/cli/src/mcp-command.ts:196-283`. The chat imports a server with its trust setting (`packages/cli/src/chat/mcp-bridge.ts:696-700`), and an untrusted server's tools get risk `high`, `destructive` and `openWorld` (`packages/core/src/mcp.ts:4612-4655`). The chat grades a tool that is not a shell command from those annotations (`packages/cli/src/chat/approval-gate.ts:1461-1507`) and asks before a high-risk call (`packages/cli/src/chat/approval-gate.ts:1329-1445`). `full-access` approves them before that (`packages/cli/src/chat/approval-gate.ts:727-744`), and `/mode full-access` switches to it (`packages/cli/src/chat/command-palette.ts:208`).
 
 </details>
 

@@ -73,7 +73,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Contracts",
       instructions: "Create the envelope as a draft, then send it. Void nothing.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: docusign
     },
     "Send the NDA template (id nda-template) to Ada Lovelace, ada@example.com, as the Signer.",

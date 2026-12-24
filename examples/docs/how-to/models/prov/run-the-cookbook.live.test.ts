@@ -17,7 +17,7 @@ const TOOL = /^tool get_weather ok=true/m;
 const LIVE = /^usage: \{"inputTokens":\d+/m;
 
 test("recipe 01 on OpenAI", { skip: keySkip("OPENAI_API_KEY") }, () => {
-  const run = runCommand("node", ["examples/cookbook/01-first-agent/index.mjs"], { env: { OMEGA_LIVE_MODEL: "openai:gpt-4o-mini" } });
+  const run = runCommand("node", ["examples/cookbook/01-first-agent/index.mjs"], { env: { OMEGA_LIVE_MODEL: "openai:gpt-6-luna" } });
   assert.equal(run.code, 0, run.stderr);
   assert.match(run.stdout, WEATHER);
   assert.match(run.stdout, TOOL);
@@ -32,7 +32,7 @@ test("recipe 12 on Anthropic", { skip: keySkip("ANTHROPIC_API_KEY") }, () => {
 });
 
 // Recipe 23 caps its live run at two calls, one per turn. Before its agent turned working memory off,
-// gpt-4o-mini called `update_working_memory` on turn 1 and the cap refused turn 2 (exit 1). Both
+// gpt-6-luna called `update_working_memory` on turn 1 and the cap refused turn 2 (exit 1). Both
 // routes to the README's example model are checked: OpenAI's own and OpenRouter's.
 const SESSION_MEMORY = "examples/cookbook/23-session-memory-assistant/index.mjs";
 function assertSessionMemoryRun(run: CommandRun): void {
@@ -46,7 +46,7 @@ function assertSessionMemoryRun(run: CommandRun): void {
 }
 
 test("recipe 23 on OpenAI", { skip: keySkip("OPENAI_API_KEY") }, () => {
-  assertSessionMemoryRun(runCommand("node", [SESSION_MEMORY], { env: { OMEGA_LIVE_MODEL: "openai:gpt-4o-mini" } }));
+  assertSessionMemoryRun(runCommand("node", [SESSION_MEMORY], { env: { OMEGA_LIVE_MODEL: "openai:gpt-6-luna" } }));
 });
 
 test("recipe 23 on OpenRouter", { skip: keySkip("OPENROUTER_API_KEY") }, () => {

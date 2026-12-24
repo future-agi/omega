@@ -7,7 +7,7 @@ import { StandInLiveKitServer, standInRtc } from "./stand-in-livekit.ts";
 import { createStandInSpeech } from "./stand-in-speech.ts";
 
 export const ANSWER = "Order 88 is packed and ships tomorrow.";
-export const RECORDED_VOICE = [replyExchange("openai:gpt-4o-mini", { id: "01", text: ANSWER })];
+export const RECORDED_VOICE = [replyExchange("openai:gpt-6-luna", { id: "01", text: ANSWER })];
 
 export async function main() {
   const server = new StandInLiveKitServer();

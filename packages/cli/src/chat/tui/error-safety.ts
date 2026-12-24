@@ -1,4 +1,4 @@
-import { redactApprovalVisibleText, redactVisibleCredentialAndPathText } from "../sensitive-text-redaction.js";
+import { redactApprovalVisibleText, redactToolLineText, redactVisibleCredentialAndPathText } from "../sensitive-text-redaction.js";
 import { credentialValueMustBeHidden, isCredentialKeyName } from "../credential-value.js";
 import { countAddedRedactionSpans, hasHiddenApprovalText, sanitizeExternalTerminalText, stringifyTerminalSafeJson } from "../terminal-text-sanitizer.js";
 import { sanitizeApprovalText } from "../approval-visible-text.js";
@@ -86,9 +86,9 @@ export function safeTuiError(code: string, action: string, cause?: unknown): str
 /** Whether a text is what a person or the model wrote, and then whether a {@link knownValueStream} has hidden the known values in it already. */
 type AnswerText = boolean | "known values hidden";
 
-function redactVisibleTextWithCount(value: string, maskLocalPaths = true, isAnswer: AnswerText = false): { readonly text: string; readonly maskedSpans: number } {
-  if (isAnswer === "known values hidden") return { text: shapesAcrossHidden(sanitizedTerminalText(value), redactVisibleCredentialAndPathText), maskedSpans: 0 };
-  return externalTextWithCount(value, maskLocalPaths ? redactVisibleCredentialAndPathText : redactApprovalVisibleText, { isAnswer, onScreen: true });
+function redactVisibleTextWithCount(value: string, shapes: ShapeRule = redactVisibleCredentialAndPathText, isAnswer: AnswerText = false): { readonly text: string; readonly maskedSpans: number } {
+  if (isAnswer === "known values hidden") return { text: shapesAcrossHidden(sanitizedTerminalText(value), shapes), maskedSpans: 0 };
+  return externalTextWithCount(value, shapes, { isAnswer, onScreen: true });
 }
 
 /**
@@ -102,7 +102,7 @@ function redactVisibleTextWithCount(value: string, maskLocalPaths = true, isAnsw
  * A non-credential key still recurses and still passes every string through the free-text pass, so
  * a key blob under an innocuous name is caught by the prefix/JWT rules regardless.
  */
-function redactJsonValue(value: unknown, key?: string, masked?: { count: number }, maskLocalPaths = true, isAnswer: AnswerText = false): unknown {
+function redactJsonValue(value: unknown, key?: string, masked?: { count: number }, shapes: ShapeRule = redactVisibleCredentialAndPathText, isAnswer: AnswerText = false): unknown {
   if (typeof value === "string") {
     if (key !== undefined && isCredentialKeyName(key) && credentialValueMustBeHidden(value)) {
       if (masked !== undefined && countAddedRedactionSpans(value, "[redacted]") > 0) {
@@ -110,39 +110,39 @@ function redactJsonValue(value: unknown, key?: string, masked?: { count: number 
       }
       return "[redacted]";
     }
-    const next = redactVisibleTextWithCount(value, maskLocalPaths, isAnswer);
+    const next = redactVisibleTextWithCount(value, shapes, isAnswer);
     if (masked !== undefined) masked.count += next.maskedSpans;
     return next.text;
   }
   if (Array.isArray(value)) {
     // The key travels into the array so `"credentials": ["sk-…"]` is judged like a bare value.
-    return value.map((item) => redactJsonValue(item, key, masked, maskLocalPaths, isAnswer));
+    return value.map((item) => redactJsonValue(item, key, masked, shapes, isAnswer));
   }
   if (value !== null && typeof value === "object") {
     return Object.fromEntries(
       Object.entries(value as Record<string, unknown>).map(([entryKey, entryValue]) => [
         entryKey,
-        redactJsonValue(entryValue, entryKey, masked, maskLocalPaths, isAnswer)
+        redactJsonValue(entryValue, entryKey, masked, shapes, isAnswer)
       ])
     );
   }
   return value;
 }
 
-function safeTuiTextDetailed(value: string, maskLocalPaths = true, isAnswer: AnswerText = false): { readonly text: string; readonly maskedSpans: number } {
+function safeTuiTextDetailed(value: string, shapes: ShapeRule = redactVisibleCredentialAndPathText, isAnswer: AnswerText = false): { readonly text: string; readonly maskedSpans: number } {
   const sanitized = sanitizeExternalTerminalText(value);
   const trimmed = sanitized.trim();
   if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
     try {
       const parsed = JSON.parse(trimmed) as unknown;
       const masked = { count: 0 };
-      const jsonText = stringifyTerminalSafeJson(redactJsonValue(parsed, undefined, masked, maskLocalPaths, isAnswer), sanitized.includes("\n") ? 2 : undefined);
+      const jsonText = stringifyTerminalSafeJson(redactJsonValue(parsed, undefined, masked, shapes, isAnswer), sanitized.includes("\n") ? 2 : undefined);
       return { text: jsonText, maskedSpans: masked.count };
     } catch {
       // Non-JSON external text follows the normal free-text redaction path.
     }
   }
-  return redactVisibleTextWithCount(value, maskLocalPaths, isAnswer);
+  return redactVisibleTextWithCount(value, shapes, isAnswer);
 }
 
 /** Sanitize text that is expected to be user-visible, including successful external tool output. */
@@ -152,12 +152,12 @@ export function safeTuiText(value: string): string {
 
 /** {@link safeTuiText} for what a person or the model wrote: a saved value under 16 characters stays (it can be an ordinary word). */
 function safeAnswerText(value: string): string {
-  return safeTuiTextDetailed(value, true, true).text;
+  return safeTuiTextDetailed(value, undefined, true).text;
 }
 
 /** {@link safeAnswerText} for text a {@link knownValueStream} let through. */
 function safeStreamedText(value: string): string {
-  return safeTuiTextDetailed(value, true, "known values hidden").text;
+  return safeTuiTextDetailed(value, undefined, "known values hidden").text;
 }
 
 /** On thinking text that came through {@link createThinkingText}. A symbol: no message from another process can carry it. */
@@ -215,15 +215,15 @@ function safeMessage(message: TuiMessage): TuiMessage {
 function safeTool(tool: TuiTool): TuiTool {
   return {
     ...tool,
-    ...(tool.detail !== undefined ? { detail: safeTuiText(tool.detail) } : {}),
+    ...(tool.detail !== undefined ? { detail: safeToolLineText(tool.detail) } : {}),
     ...(tool.output !== undefined ? { output: safeTuiText(tool.output) } : {}),
-    ...(tool.executionTarget !== undefined ? { executionTarget: safeTuiText(tool.executionTarget) } : {}),
+    ...(tool.executionTarget !== undefined ? { executionTarget: safeToolLineText(tool.executionTarget) } : {}),
     // `raw` is already sanitized at the preview seam and is valid JSON, where safeTuiText is idempotent.
     ...(tool.raw !== undefined ? { raw: safeTuiText(tool.raw) } : {})
   };
 }
 
-const safeApprovalText = (value: string) => safeTuiTextDetailed(sanitizeApprovalText(value), false);
+const safeApprovalText = (value: string) => safeTuiTextDetailed(sanitizeApprovalText(value), redactApprovalVisibleText);
 
 function safeApproval(request: TuiApprovalRequest): TuiApprovalRequest {
   // Approval prompts must mask credential values only, never target or home file paths.
@@ -421,8 +421,8 @@ export function createStreamTerminalSanitizer(safe: (text: string) => string = s
     },
     reset(): void {
       pending = "";
-      known = knownValueStream({ onScreen: true });
       afterPause.forget();
+      known = knownValueStream({ onScreen: true });
     }
   };
 }
@@ -491,3 +491,10 @@ import { readsLikeOrdinaryText } from "../../readable-value.js";
 export function isSafeForLiveTerminalMasking(value: string): boolean {
   return value.trim().length >= 12 && !readsLikeOrdinaryText(value);
 }
+
+/** {@link safeTuiText} for a line that names what a tool runs: a hidden value ends where the shell ends the word. */
+export function safeToolLineText(value: string): string {
+  return safeTuiTextDetailed(value, redactToolLineText).text;
+}
+
+type ShapeRule = (text: string) => string;

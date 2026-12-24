@@ -15,7 +15,7 @@ import * as copy from "./reconnect-copy.js";
 import { intakeToken, storeToken, type StorageLike } from "./token.js";
 
 const SERVE_REFUSAL = "This request carries no valid bearer token for this agent server.";
-const DEV_REFUSAL = "This request carries no valid Studio token. Open Studio from the link omega dev printed.";
+const DEV_REFUSAL = "This request carries no valid Studio key. The link needs this project's Studio key: it is in .omega/studio.key in the project, readable only by you, or in OMEGA_STUDIO_TOKEN when omega dev was started with it.";
 const SIGNIN_REFUSAL = "This request carries no valid identity for this server.";
 const DEV_KEY = "A".repeat(20) + "_-" + "b".repeat(21);
 const info = (name: string) => ({
@@ -125,8 +125,8 @@ describe("the key card says the sign-in lasts for this tab", () => {
     const connection = new StudioConnection("http://127.0.0.1:4190", undefined);
     await connection.probe();
     const page = await show(connection);
-    expect(title(page)).toBe("This tab lost its connection to omega dev.");
-    expect(title(page)).toBe(copy.RECONNECT_TITLE);
+    expect(title(page)).toBe("Studio needs the Studio key to open.");
+    expect(title(page)).toBe(copy.DEV_NO_KEY_TITLE);
     expect(tabLine(page)).toBeNull();
   });
 });

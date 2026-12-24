@@ -207,7 +207,7 @@ Reasoning effort, extra headers and fields Omega has no option for need `chatCom
 > **Limits.**
 > - CI replays a fake server and never calls Hugging Face Inference Providers, so a change in Hugging Face Inference Providers's API is not caught by these tests.
 > - The `huggingface:` prefix sets no request fields. Reasoning effort and headers need `chatCompletionsModel` with the base URL above.
-> - Omega has no price for Hugging Face Inference Providers models, and no client-side rate limiter. A request the vendor refused (a `429` that is not a spent quota, `408`, `409`, `502`, `503`, `504` or `529`) is sent again up to three times; `retry: false` turns that off ([Retry failed calls](../../components/models-and-providers.md#retry-failed-calls)).
+> - Omega has no built-in price for Hugging Face Inference Providers models, and no client-side rate limiter. A request the vendor refused (a `429` that is not a spent quota, `408`, `409`, `502`, `503`, `504` or `529`) is sent again up to three times; `retry: false` turns that off ([Retry failed calls](../../components/models-and-providers.md#retry-failed-calls)).
 > - `top_p`, stop sequences, seeds, log probabilities, a vendor's JSON mode and its server-side tools are not sent; the output schema goes as `response_format` unless `nativeStructuredOutput` is `false`, and a call the one-key gateway routes sends none unless `nativeStructuredOutput: true`.
 
 ## Related

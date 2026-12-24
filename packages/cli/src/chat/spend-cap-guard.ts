@@ -105,7 +105,7 @@ export function formatUnsupportedChatSpendFlagError(flags: readonly string[]): s
     `    ${CHAT_SPEND_CAP_HOST_COMMAND} "<task>" --spend-max-usd 5`,
     `    ${CHAT_SPEND_CAP_HOST_COMMAND} "<task>" --spend-max-tokens 100000`,
     "",
-    "  Chat's own session budgets (they warn; past them no further member of a society route or task-tree team starts, never the lead's turn; delegate_to_society, plan_task_tree and wide_research are counted but not stopped):",
+    "  Chat's own session budgets (they warn; past them no further member of a society route, task-tree team or delegate_to_society call starts, never the lead's turn; plan_task_tree and wide_research are counted but not stopped):",
     "    omega chat --cost-budget-usd 5",
     "    omega chat --token-budget 100000",
     "",
@@ -127,7 +127,7 @@ export function assertChatSpendCapsUnset(args: readonly string[]): void {
   throw new Error(
     `omega chat does not honor ${flags.join(", ")}: the pre-inference spend ledger they ` +
       `configure is built only by \`${CHAT_SPEND_CAP_HOST_COMMAND} "<task>"\`. Use ` +
-      "--cost-budget-usd / --token-budget for this surface's session budgets, which warn and, past them, start no further member of a society route " +
-      "or task-tree team, never stopping the lead's turn (delegate_to_society, plan_task_tree and wide_research are counted but not stopped).",
+      "--cost-budget-usd / --token-budget for this surface's session budgets, which warn and, past them, start no further member of a society route, " +
+      "task-tree team or delegate_to_society call, never stopping the lead's turn (plan_task_tree and wide_research are counted but not stopped).",
   );
 }

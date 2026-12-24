@@ -113,6 +113,17 @@ describe("installing a new version beside the installed one", () => {
     expect(run(at.bin, "--version")).toBe("1.1.0");
   });
 
+  it("follows a renamed file past the link that an update with the same process id left behind", async () => {
+    const at = installed();
+    symlinkSync("../lib/node_modules/gone/omega.js", `${at.bin}.omega-update-${process.pid}`);
+    const result = await install(at.prefix, (staging) =>
+      writeNpmInstall(staging, "1.1.0", { bin: "start.cjs" }),
+    );
+    expect(result.ok).toBe(true);
+    expect(run(at.bin, "--version")).toBe("1.1.0");
+    expect(readdirSync(path.dirname(at.bin))).toEqual(["omega"]);
+  });
+
   it("changes nothing when npm fails, or installs the version that is already there", async () => {
     const failed = installed();
     expect(
@@ -334,6 +345,39 @@ describe("installing a new version beside the installed one", () => {
     expect(readdirSync(path.join(at.scope, left!)).sort()).toEqual(["owner", "previous"]);
     expect(readdirSync(kept)).toEqual(["m-sessions"]);
     chmodSync(path.join(kept, "m-sessions"), 0o755); // for the clean-up after this test
+  });
+
+  it("deletes the links of an old copy that it cannot delete as a whole, and nothing they point to", async (test) => {
+    if (process.getuid?.() === 0) test.skip(); // root may delete everything
+    const at = installed();
+    const live = npmPackageDir(at.prefix, PACKAGE);
+    const outside = path.join(at.root, "outside");
+    mkdirSync(outside);
+    writeFileSync(path.join(outside, "keep"), "kept");
+    // The folders that cannot be deleted stop a plain recursive delete; the order on disk decides how far it gets.
+    const closed = ["b", "h", "n", "t"].map((name) => `${name}-closed`);
+    for (const name of closed) {
+      mkdirSync(path.join(live, name));
+      writeFileSync(path.join(live, name, "file"), "");
+      chmodSync(path.join(live, name), 0o555);
+    }
+    for (let i = 0; i < 12; i++) {
+      symlinkSync(outside, path.join(live, `${String.fromCharCode(97 + i * 2)}-folder`));
+      symlinkSync(
+        path.join(outside, "keep"),
+        path.join(live, `${String.fromCharCode(97 + i * 2)}-file`),
+      );
+      symlinkSync("nowhere", path.join(live, `${String.fromCharCode(97 + i * 2)}-nowhere`));
+    }
+
+    const result = await install(at.prefix, (staging) => writeNpmInstall(staging, "1.1.0"));
+    expect(result).toMatchObject({ ok: true, version: "1.1.0", replaced: true });
+    const [left] = readdirSync(at.scope).filter((name) => name !== "omega");
+    const kept = path.join(at.scope, left!, "previous");
+    const rest = readdirSync(kept).sort();
+    for (const name of closed) chmodSync(path.join(kept, name), 0o755); // for the clean-up after this test
+    expect(rest).toEqual(closed);
+    expect(readFileSync(path.join(outside, "keep"), "utf8")).toBe("kept");
   });
 
   it("replaces a copy whose folder this account may not write, and says where the old one still is", async (test) => {
@@ -592,6 +636,23 @@ describe("leftovers of updates that were stopped", () => {
     expect(existsSync(path.join(at.scope, gone))).toBe(false);
   });
 
+  it("does not follow a link that it may not delete", async (test) => {
+    if (process.getuid?.() === 0) test.skip(); // root may delete it
+    const at = installed();
+    const outside = path.join(at.root, "outside");
+    mkdirSync(outside);
+    writeFileSync(path.join(outside, "keep"), "kept");
+    const dir = path.join(at.scope, staging(at.scope, DEAD_PID, mark));
+    symlinkSync(outside, path.join(dir, "previous")); // the installed copy was itself a link
+    chmodSync(dir, 0o555);
+    await install(at.prefix, () => "npm failed (exit 1)");
+    chmodSync(dir, 0o755);
+    expect(readdirSync(outside)).toEqual(["keep"]);
+    await install(at.prefix, () => "npm failed (exit 1)");
+    expect(existsSync(dir)).toBe(false);
+    expect(readdirSync(outside)).toEqual(["keep"]);
+  });
+
   it("still knows its own directory after a clean-up that was stopped half way, and removes the rest", async () => {
     const at = installed();
     // One entry of each directory cannot be deleted. Its name and age decide how far a plain recursive delete gets.
@@ -655,6 +716,8 @@ describe("leftovers of updates that were stopped", () => {
     make(PACKAGE, ours);
     utimesSync(copy, 1, 1); // an old mtime proves nothing: npm's rename keeps it
     expect(await attempt(0)).toEqual([true, true]); // an npm may be using them now
+    expect(await attempt(2)).toEqual([false, false]);
+    make(PACKAGE, `../lib/node_modules/${PACKAGE}/renamed-since.cjs`); // the file it ran is gone
     expect(await attempt(2)).toEqual([false, false]);
     make("another-omega", "../lib/node_modules/another-omega/omega.js");
     expect(await attempt(2)).toEqual([true, true]);

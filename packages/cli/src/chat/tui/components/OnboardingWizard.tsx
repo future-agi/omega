@@ -98,6 +98,8 @@ export interface WizardState {
   readonly mode?: WizardMode;
   /** The digit that just highlighted a found sign-in. If text follows, it was the start of that text. */
   readonly digit?: string | undefined;
+  /** The model step's highlight before each digit in {@link WizardState.held}; Backspace goes back to the last one. */
+  readonly rowsBefore?: readonly number[] | undefined;
   /** Highlighted row on the choose screen: 0 = quick, 1 = guided, from 2 on a found sign-in. */
   readonly modeSel?: number;
   /** Index into WIZARD_STEPS (guided path only). */
@@ -148,7 +150,7 @@ const MAY_HOLD_A_KEY = /\S{16,}/u;
  * begin with was no choice, so no found sign-in stays highlighted for a later arrow and Enter.
  */
 function heard(state: WizardState, text: string): WizardResult {
-  const next = { ...state, modeSel: ownRow(state), typed: true, refusedEnter: false, pending: undefined, digit: undefined, held: undefined };
+  const next = { ...state, modeSel: ownRow(state), typed: true, refusedEnter: false, pending: undefined, digit: undefined, held: undefined, rowsBefore: undefined };
   return regExpTest(MAY_HOLD_A_KEY, text)
     ? { state: { ...next, leftOut: true } }
     : { state: { ...next, leftOut: false }, effect: { kind: "stray", text } };
@@ -200,7 +202,7 @@ export function wizardAction(ch: string, key: WizardKey, input: WizardState, mod
   if (navigating && (input.typed === true || input.refusedEnter === true)) {
     return { state: { ...input, typed: false, leftOut: false, refusedEnter: false, pending: undefined } };
   }
-  const state: WizardState = { ...input, digit: undefined, messageWaits: undefined, ...(navigating ? { pending: undefined, held: undefined } : key.return ? { held: undefined } : {}) };
+  const state: WizardState = { ...input, digit: undefined, messageWaits: undefined, ...(navigating ? { pending: undefined, held: undefined, rowsBefore: undefined } : key.return ? { held: undefined, rowsBefore: undefined } : {}) };
   const typed = state.typed === true;
   // Backspace takes the digit back.
   if (input.digit !== undefined && (key.backspace === true || key.delete === true)) {
@@ -299,7 +301,7 @@ export function wizardAction(ch: string, key: WizardKey, input: WizardState, mod
     }
     const digit = /^[1-9]$/.test(ch) ? Number(ch) : Number.NaN;
     if (!typed && digit >= 1 && digit <= Math.min(modelCount, 9)) {
-      return { state: { ...state, modelSel: digit - 1, pending: undefined, held } };
+      return { state: { ...state, modelSel: digit - 1, pending: undefined, held, rowsBefore: [...(state.rowsBefore ?? []), state.modelSel] } };
     }
   }
 
@@ -528,12 +530,14 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
     if ((key.backspace === true || key.delete === true) && key.meta !== true) {
       // Keys this screen took as its own are not in the message box yet: take the last one back here.
       if ((current.held ?? "") !== "" || current.digit !== undefined) {
+        const row = regExpTest(/[1-9]$/u, current.held ?? "") ? current.rowsBefore?.at(-1) : undefined;
         setState({
           ...current,
           held: current.held?.slice(0, -1),
           digit: undefined,
           pending: undefined,
-          ...(current.digit !== undefined ? { modeSel: ownRow(current) } : {})
+          ...(current.digit !== undefined ? { modeSel: ownRow(current) } : {}),
+          ...(row !== undefined ? { modelSel: row, rowsBefore: current.rowsBefore?.slice(0, -1) } : {})
         });
         return;
       }

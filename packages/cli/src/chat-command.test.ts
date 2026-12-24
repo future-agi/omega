@@ -1160,7 +1160,7 @@ describe("chatCommand (X6 cost/token display)", () => {
     });
     expect(out.text()).toContain("1000 tok in · 500 out");
     expect(out.text()).not.toContain("~$");
-    expect(out.text()).toMatch(/price unknown for this model/);
+    expect(out.text()).toMatch(/no list price known for some-unknown-model-x/);
   });
 
   it("--json includes a sentinel alert when the configured token budget is exceeded", async () => {
@@ -10068,7 +10068,12 @@ describe("chatCommand (X7 /init + command palette)", () => {
       workspace,
       memory: new InMemoryMemoryStore(),
       sessionStore,
-      stdin: scriptedLines(["/background researcher inspect the docs", "/tasks", "/tasks --json", "/task bg-1 --json", "/exit"])
+      stdin: (async function* () {
+        yield "/background researcher inspect the docs";
+        // The lane runs beside the chat: /tasks can only show its result once it has ended.
+        await vi.waitFor(async () => expect(JSON.stringify((await sessionStore.list()).map((item) => item.metadata?.backgroundTasks ?? []))).toContain('"status":"done"'), { timeout: 20_000 });
+        yield* scriptedLines(["/tasks", "/tasks --json", "/task bg-1 --json", "/exit"]);
+      })()
     });
     const text = out.text();
     expect(text).toContain("background task bg-1 started");
@@ -10156,7 +10161,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(parsedTask.teamArtifact.mergePolicy).toMatchObject({ mergeThroughMain: true, autoMerge: false });
     expect(provider.lastUserInput).toContain("Run this as a background Researcher lane");
     expect(provider.lastUserInput).toContain("artifact-only");
-  });
+  }, 30_000);
 
   it("agent-callable start_background_task is approval-gated and starts a durable background lane", async () => {
     class AgentBackgroundToolProvider implements ModelProvider {

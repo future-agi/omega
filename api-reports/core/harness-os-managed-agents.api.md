@@ -8599,6 +8599,7 @@ interface SocietyDurableDispatchRuntimeOptions {
     readonly inMemory?: boolean;
     readonly queueFilePath?: string;
     readonly recordMessages?: boolean;
+    readonly replan?: boolean;
     readonly resume?: boolean;
     readonly workerId?: string;
 }
@@ -8844,7 +8845,7 @@ interface SocietyRole {
 // @public
 interface SocietyRunLimiter {
     readonly active: () => number;
-    readonly run: <T>(work: () => Promise<T>, signal?: AbortSignal, blockReason?: () => string | undefined) => Promise<T>;
+    readonly run: <T>(work: () => Promise<T>, signal?: AbortSignal, blockReason?: () => string | undefined, startsTeam?: boolean) => Promise<T>;
     readonly size: number;
     readonly waiting: () => number;
 }
@@ -8955,6 +8956,7 @@ interface SocietyRuntimeOptions {
         readonly subtaskId: string;
         readonly objective: string;
         readonly assignee: string;
+        readonly nodeId?: string;
         readonly societyId: string;
         readonly meshInbox: string;
         readonly context: SocietyWorkerExecutorContext;

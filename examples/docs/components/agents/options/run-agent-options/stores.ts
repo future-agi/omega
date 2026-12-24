@@ -11,7 +11,7 @@ export async function main() {
     {
       name: "Support",
       instructions: "Call lookup_order, then answer.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [lookupOrder],
       memory: "session"
     },

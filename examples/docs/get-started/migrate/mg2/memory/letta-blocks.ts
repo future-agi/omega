@@ -21,7 +21,7 @@ export async function main() {
   const sam = agent({
     name: "Sam",
     instructions: "Answer in one sentence.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [],
     memory: { enabled: true, scopes: ["session"], sharedBlockIds: [human.id, persona.id] } // (4)
   });

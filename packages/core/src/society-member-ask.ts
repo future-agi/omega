@@ -345,7 +345,7 @@ export function societyMemberAskInstruction(peers: readonly SocietyMemberAskPeer
 
 /** Instructions of the addressee's turn. */
 export function societyMemberAskAddresseeInstructions(input: Pick<SocietyMemberAskAddresseeInput, "kind" | "askerId" | "memberId" | "role" | "subtaskId" | "objective">): string {
-  const intro = `You are agent ${input.memberId}, the ${input.role} of this society. Member ${input.askerId} is working on subtask ${input.subtaskId}: ${input.objective.slice(0, 200)}.`;
+  const intro = `You are agent ${input.memberId}, the ${input.role} of this society. Member ${input.askerId} is working on subtask ${input.subtaskId}: ${textStart(input.objective, 200)}.`;
   return input.kind === "delegate"
     ? `${intro} ${input.askerId} hands you a piece of that work. Do it and reply with the result only.`
     : `${intro} ${input.askerId} asks you a question. Answer it directly from your expertise and your work in this society; say plainly what you do not know.`;
@@ -645,3 +645,4 @@ export const SOCIETY_ASK_ONLY_MEMBER_INSTRUCTION =
 export function societyAskingMemberSeatInstruction(instructions: string): string {
   return instructions.replace(NO_TOOLS_MEMBER_INSTRUCTION, SOCIETY_ASK_ONLY_MEMBER_INSTRUCTION);
 }
+import { textStart } from "./society-text-cut.js";

@@ -2,7 +2,7 @@
 // inside an agent, and not below 900 px, where the ☰ menu already ends with the same items). Home keeps Deploy and Schedules as buttons
 // of their own; inside an agent they leave the row (calm rule 14) and this one control stands in for them, so a desktop user deploys
 // without going back Home. It opens a list under it with the header's deployment controls (ProjectsLink.tsx DeploymentItems): Deploy,
-// Schedules when the server lists any, and Stop or resume behind omega serve. Each item opens the same panel as the header's own
+// Schedules when the server lists any, and Stop or resume behind omega serve, then Monitor, which leaves the row too. Each item opens the same panel as the header's own
 // button (header-actions.ts); one the caller's list refuses is greyed with its reason on a line of its own under it. Escape, a click
 // outside, a choice or browser Back closes the list, and focus goes back to the menu button.
 
@@ -10,8 +10,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 
 import { Icon } from "../icons/icons.js";
 import { useOptionalConnection } from "../connection/ConnectionProvider.js";
 import { useBackCloses } from "../connection/use-back-closes.js";
-import { DeploymentItems, deploymentItems } from "../projects/ProjectsLink.js";
-import { openHeaderAction } from "./header-actions.js";
+import { DeploymentItems, deploymentItems, MonitorItem } from "../projects/ProjectsLink.js";
+import { openHeaderAction, type HeaderAction } from "./header-actions.js";
 
 export const DEPLOY_MENU_LIST_ID = "header-deploy-menu-list";
 
@@ -36,6 +36,10 @@ export function DeployMenu(): ReactElement | null {
     return () => document.removeEventListener("pointerdown", away);
   }, [open]);
   if (!any) return null;
+  const choose = (action: HeaderAction) => {
+    button.current?.focus();
+    openHeaderAction(action);
+  };
   return (
     <span
       className="header-deploy-menu"
@@ -56,7 +60,7 @@ export function DeployMenu(): ReactElement | null {
         data-testid="header-deploy-menu"
         aria-expanded={open}
         aria-controls={open ? DEPLOY_MENU_LIST_ID : undefined}
-        title="Deploy, schedules and stop or resume"
+        title={`Deploy, schedules${info?.capabilities?.includes("run-analytics") === true ? ", Monitor" : ""} and stop or resume`}
         onClick={() => setOpen(!open)}
       >
         Deploy
@@ -72,11 +76,15 @@ export function DeployMenu(): ReactElement | null {
           <DeploymentItems
             prefix="header-deploy-menu"
             className="header-deploy-menu-group"
-            choose={(action) => {
-              button.current?.focus();
-              openHeaderAction(action);
-            }}
+            choose={choose}
           />
+          <span className="header-deploy-menu-group">
+            <MonitorItem
+              prefix="header-deploy-menu"
+              className="link-button header-place"
+              choose={choose}
+            />
+          </span>
         </span>
       )}
     </span>

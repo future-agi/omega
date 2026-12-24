@@ -465,7 +465,7 @@ The other three changes are the contract's fingerprint, its id, and a warning th
 
 <details><summary>Source</summary>
 
-Skills declared in `omega.capabilities.json` are real skills, and declared tools are stubs (`packages/core/src/project-capabilities.ts:7-23`). `--version-out` writes the contract, `--diff-from` prints the diff, and the exit code follows whether the agent can run (`packages/cli/src/cli-main.ts:1988-2036`). The contract resolves the model, tools, skills and handoffs and hashes them without the instructions (`packages/core/src/agent-contract.ts:408-476`).
+Skills declared in `omega.capabilities.json` are real skills, and declared tools are stubs (`packages/core/src/project-capabilities.ts:7-23`). `--version-out` writes the contract, `--diff-from` prints the diff, and the exit code follows whether the agent can run (`packages/cli/src/cli-main.ts:2007-2055`). The contract resolves the model, tools, skills and handoffs and hashes them without the instructions (`packages/core/src/agent-contract.ts:408-476`).
 
 </details>
 
@@ -620,7 +620,7 @@ Sleep 6s
 vhs examples/docs/tutorials/share-your-agent/record.tape
 ```
 
-To film a live run instead, pass a `vendor:model` id, such as `openai:gpt-4o-mini`, to `06-record.ts`, with a key as in [Run it on a real model](#run-it-on-a-real-model). With no id it records the scripted run and prints the caption.
+To film a live run instead, pass a `vendor:model` id, such as `openai:gpt-6-luna`, to `06-record.ts`, with a key as in [Run it on a real model](#run-it-on-a-real-model). With no id it records the scripted run and prints the caption.
 
 <details><summary>Source</summary>
 
@@ -760,7 +760,7 @@ shipping = Deine Bestellung wird am {date} versendet.
 
 Both drafts kept every placeholder on the first try, so the check refused nothing. The words differ from the Checkpoint (this run's German uses "du"), but `{count}`, `{name}` and `{date}` are in every line.
 
-A live model writes its own translations and may keep every placeholder on the first try, and then no draft is refused. The check decides the same way whatever the model writes. To record a live run, pass a `vendor:model` id to `06-record.ts`, such as `openai:gpt-4o-mini`; for Vertex AI, set the tab's two variables and pass `vertex:gemini-3.5-flash`. With no id it records the scripted run and prints the caption.
+A live model writes its own translations and may keep every placeholder on the first try, and then no draft is refused. The check decides the same way whatever the model writes. To record a live run, pass a `vendor:model` id to `06-record.ts`, such as `openai:gpt-6-luna`; for Vertex AI, set the tab's two variables and pass `vertex:gemini-3.5-flash`. With no id it records the scripted run and prints the caption.
 
 ## Challenges
 

@@ -216,7 +216,9 @@ describe("provider setup in the TUI applies the managed model policy", () => {
       session.setPolicy("{ not json");
       expect(await session.controller.completeOnboarding?.(vendor)).toEqual({
         ok: false,
-        reason: "Provider setup is blocked because managed settings failed closed.",
+        reason: expect.stringMatching(
+          /^Provider setup is blocked because managed settings failed closed\. Failed to load managed settings at ".+": .+\.$/u,
+        ),
       });
       expect(session.savedConfig()).toBe(before);
       expect(await session.send()).toEqual([RUNNING_MODEL]);

@@ -40,4 +40,16 @@ describe("CrewStrip (W4-01 — thin shell over the pure crew model)", () => {
     const frame = render(<CrewStrip theme={defaultTuiTheme} model={model} />).lastFrame() ?? "";
     expect(frame).toContain("+4 done");
   });
+
+  it("says how many there are, first, when the line cannot name them all", () => {
+    const events: SocietyEvent[] = [
+      { kind: "plan", nodeId: "root", title: "big crew" },
+      ...Array.from({ length: 500 }, (_, i): SocietyEvent => ({ kind: "agent.start", nodeId: "root", agentId: `m${i}`, label: `member-${i}` })),
+      ...Array.from({ length: 100 }, (_, i): SocietyEvent => ({ kind: "agent.end", nodeId: "root", agentId: `m${i}`, ok: true })),
+    ];
+    const model = buildCrewStrip(foldSocietyTree(events))!;
+    const frame = render(<CrewStrip theme={defaultTuiTheme} model={model} />).lastFrame() ?? "";
+    expect(frame).toContain("⧉ crew 500 · 400 working");
+    expect(frame.split("\n")).toHaveLength(1);
+  });
 });

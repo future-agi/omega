@@ -14,12 +14,17 @@ const request = {
 const defaulted = withDefaultModelOutputAllowance(request, 65_536);
 
 /** A vendor that refuses an output limit above `max` with `refusal`, and what it was sent. */
-function vendor(max: number, refusal: string, status = 400) {
+function vendor(
+  max: number,
+  refusal: string,
+  status = 400,
+  field: "max_tokens" | "max_completion_tokens" = "max_tokens",
+) {
   const sent: unknown[] = [];
   const fetchImpl = (async (_url: unknown, init: RequestInit) => {
-    const body = JSON.parse(String(init.body)) as { max_tokens?: number; stream?: boolean };
-    sent.push(body.max_tokens);
-    if ((body.max_tokens ?? 0) > max)
+    const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+    sent.push(body[field]);
+    if (Number(body[field] ?? 0) > max)
       return new Response(JSON.stringify({ error: { message: refusal } }), { status });
     if (body.stream === true)
       return new Response(
@@ -40,6 +45,7 @@ function vendor(max: number, refusal: string, status = 400) {
       apiKey: "k",
       model: "m",
       fetch: fetchImpl,
+      ...(field === "max_tokens" ? {} : { outputTokenParameter: field }),
     }),
   };
 }
@@ -74,6 +80,20 @@ describe("Omega's own output limit on a model that allows less", () => {
       expect(sent).toEqual([65_536, limit, limit]);
     },
   );
+
+  it("does the same for a provider that takes the limit as max_completion_tokens", async () => {
+    const refusal = "max_completion_tokens is too large: 65536. This model supports at most 16384.";
+    const { sent, provider } = vendor(16_384, refusal, 400, "max_completion_tokens");
+    expect((await provider.generate(defaulted)).content).toBe("ok");
+    for await (const _ of provider.stream(defaulted));
+    expect(sent).toEqual([65_536, 16_384, 16_384]);
+
+    const own = vendor(16_384, refusal, 400, "max_completion_tokens");
+    await expect(own.provider.generate({ ...request, maxOutputTokens: 65_536 })).rejects.toThrow(
+      "at most 16384",
+    );
+    expect(own.sent).toEqual([65_536]);
+  });
 
   it("does the same on a stream", async () => {
     const { sent, provider } = vendor(8_192, "Range of max_tokens should be [1, 8192]", 422);

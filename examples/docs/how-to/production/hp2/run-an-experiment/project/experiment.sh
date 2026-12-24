@@ -10,7 +10,7 @@ mkdir -p "$out"
 # is still written, so the loop carries on.
 for version in current photo-rule short-policy; do
   omega eval --spec "specs/$version.agent.json" --suite omega.eval.json --json \
-    --provider chat-completions --provider-id openai:gpt-4o-mini > "$out/$version.eval.json" || true
+    --provider chat-completions --provider-id openai:gpt-6-luna > "$out/$version.eval.json" || true
 done
 
 # Step 3: turn each result into a variant: an id, and a descriptor that carries the score.

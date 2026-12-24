@@ -71,7 +71,7 @@ test("step 3: with no approveTool the call is refused and never reaches the serv
     ];
     const { result } = await withReplay({ exchanges }, () =>
       runAgent(
-        { name: "Note taker", instructions: "Save notes.", model: "openai:gpt-4o-mini", tools: mounted.tools.slice(0, 2) },
+        { name: "Note taker", instructions: "Save notes.", model: "openai:gpt-6-luna", tools: mounted.tools.slice(0, 2) },
         "Remember that the release is on Friday."
       )
     );

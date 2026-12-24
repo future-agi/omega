@@ -118,7 +118,7 @@ function boundedCriterionReceiptReason(value: string): string {
   if (compact.length === 0) return "host verifier did not establish the declared success criterion";
   return compact.length <= SOCIETY_CRITERION_RECEIPT_REASON_MAX_CHARS
     ? compact
-    : `${compact.slice(0, SOCIETY_CRITERION_RECEIPT_REASON_MAX_CHARS - 3)}...`;
+    : `${textStart(compact, SOCIETY_CRITERION_RECEIPT_REASON_MAX_CHARS - 3)}...`;
 }
 
 export function normalizeCriterionToolEvidence(
@@ -247,3 +247,4 @@ export function verifySocietyCriterionReceipt(value: unknown): value is SocietyC
   } satisfies Omit<SocietyCriterionVerificationReceipt, "receiptId">;
   return receipt.receiptId === `sha256:${sha256Hex(criterionReceiptPayload(canonical))}`;
 }
+import { textStart } from "./society-text-cut.js";

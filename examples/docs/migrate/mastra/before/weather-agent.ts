@@ -25,7 +25,7 @@ export const weatherAgent = new Agent({
   id: "weather-agent",
   name: "Weather Agent",
   instructions: "You are a helpful weather assistant.",
-  model: "openai/gpt-4o-mini",
+  model: "openai/gpt-6-luna",
   tools: { weatherTool }
 });
 

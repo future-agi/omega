@@ -9,7 +9,7 @@ export const MORE_PARTS: Readonly<Record<string, string>> = {
   alternatives: "Which databases let several workers claim jobs at the same time?"
 };
 
-export async function main(model = "openai:gpt-4o-mini", web = liveWeb()) {
+export async function main(model = "openai:gpt-6-luna", web = liveWeb()) {
   const tools = researchTools(web);
   const researchers = Object.entries(MORE_PARTS).map(([id, part]) =>
     researcher(id, part, model, tools)

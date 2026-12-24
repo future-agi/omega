@@ -41,7 +41,7 @@ const SPEC = [
 const PROBES: unknown[] = ["", "Café Crème", "a b ".repeat(2_000), 42, null];
 const code = (reply: unknown) => String(reply).replace(/^```\w*\n|\n?```\s*$/g, "").trim();
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   let source = "(title) => title.toLowerCase().replace(/ /g, '-')";
   let proposed = source; // the coder's latest proposal, kept or not
   const evaluator = createQualityGatedEvaluator({
@@ -725,7 +725,7 @@ The model pool, the capability plane, the capability registry and the improvemen
 export async function main() {
   let seed = 3;
   const pool = createEvolutionaryModelPool( // (1)
-    ["openai:gpt-4o-mini", "anthropic:claude-sonnet-4-6", "groq:openai/gpt-oss-120b"],
+    ["openai:gpt-6-luna", "anthropic:claude-sonnet-4-6", "groq:openai/gpt-oss-120b"],
     { rng: () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32 }
   );
   const token = randomBytes(32).toString("hex"); // (2)
@@ -795,16 +795,16 @@ export async function main() {
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/gaps/gap-evolve/fleet.ts -->
 ```text
 anthropic:claude-sonnet-4-6    fitness 0.77, trials 3, odds 0.49
-openai:gpt-4o-mini             fitness 0.50, trials 0, odds 0.34
+openai:gpt-6-luna              fitness 0.50, trials 0, odds 0.34
 groq:openai/gpt-oss-120b       fitness 0.21, trials 3, odds 0.17
-node-b picks: openai:gpt-4o-mini
+node-b picks: openai:gpt-6-luna
 node-b recalls: json-repair
 node-a gets csv-parser v2, published by node-b
 ledger: tool, 1 change, net 0.4
 offline node: select() -> undefined, rankings -> 0
 ```
 
-Node B picks `openai:gpt-4o-mini`, a model with no trials: selection is proportional to fitness with a 0.15 floor spread over every model, so an untried model keeps a chance. The registry returns the higher-fitness `csv-parser` whichever node published it.
+Node B picks `openai:gpt-6-luna`, a model with no trials: selection is proportional to fitness with a 0.15 floor spread over every model, so an untried model keeps a chance. The registry returns the higher-fitness `csv-parser` whichever node published it.
 
 <details><summary>Source</summary>
 
@@ -862,7 +862,7 @@ const PHONE = {
   maxTurns: 2, latencyBudgetMs: 600, asrWerTolerance: 0.2, traits: []
 };
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const providers = [createProviderFromModel(model)];
   const mind = createLocalUnifiedMind(mkdtempSync(join(tmpdir(), "mind-"))); // (3)
 

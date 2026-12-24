@@ -60,7 +60,7 @@ export function createMyAgent(): AgentRunner {
         {
           name: "Bench agent",
           instructions: "Do the task. Read files with read_file. Reply with only the answer.",
-          model: "openai:gpt-4o-mini",
+          model: "openai:gpt-6-luna",
           tools: [readFile]
         },
         task.goal,
@@ -120,7 +120,7 @@ export async function main(outDir = mkdtempSync(join(tmpdir(), "omega-bench-")))
   const run = await runBench(createSmokeAdapter(), createMyAgent(), { // (1)
     benchId: "smoke",
     profileId: "my-agent",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     outDir, // (2)
     taskIds: ["answer-pong", "read-file"]
   });
@@ -377,7 +377,7 @@ A `PORT` or `OURS` rate is not the benchmark's score. `check` and `run` exit 0 o
 
 <details><summary>Source</summary>
 
-The `smoke` command is `benchSmoke`: `packages/cli/src/cli-main.ts:7671`. The verifier isolation constants: `packages/bench/src/official-adapter.ts:21-36`.
+The `smoke` command is `benchSmoke`: `packages/cli/src/cli-main.ts:7817`. The verifier isolation constants: `packages/bench/src/official-adapter.ts:21-36`.
 
 </details>
 

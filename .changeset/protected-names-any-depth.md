@@ -3,7 +3,7 @@
 "@omega/cli": patch
 ---
 
-Changed: `omega chat` and `omega web` now protect `.ssh` in every folder of the workspace. File tools refuse it, `grep` and `find_files` leave it out, and so do the diffs chat puts in a model prompt. The file tools no longer write into a `.git` below the root, as a nested repository, a submodule or a worktree has. A shell command known to change files, such as `mv`, is refused when it names one, and a command that may read or change it asks first. `git` commands in a nested repository, a submodule or a worktree work as before. `.env`, `.omega` and `secrets` stay protected at the root only, so `.env.local`, `packages/api/.env` and `packages/api/.omega` stay readable and writable. A folder added with `/sandbox-add-read-dir` stays readable.
+Changed: `omega chat` and `omega web` now protect `.ssh` in every folder of the workspace. File tools refuse it, `grep` and `find_files` leave it out, and so do the diffs chat puts in a model prompt. The file tools no longer write into a `.git` below the root, as a nested repository, a submodule or a worktree has. A shell command known to change files, such as `mv`, is refused when it names one, and a command that may read or change it asks first. `git` commands in a nested repository, a submodule or a worktree work as before. `.omega` and `secrets` stay protected at the root only, so `packages/api/.omega` stays readable and writable. A folder added with `/sandbox-add-read-dir` stays readable.
 
 Added: `antiLeak.forbiddenNames`, file and folder names a `LocalSandbox` or `DockerSandbox` refuses at any depth. `forbiddenPaths` entries are paths from the root, as before.
 

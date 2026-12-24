@@ -2,7 +2,7 @@
 // task. It names one deliverable the task never mentions, which the parser drops.
 import type { ModelRequestView, ReplyOptions } from "@omega/core/testing";
 
-export const MODEL = "openai:gpt-4o-mini";
+export const MODEL = "openai:gpt-6-luna";
 export const CONTRACT = {
   deliverables: ["summarize.mjs", "notes.txt"],
   statedCheck: { command: "node summarize.mjs", expected: { kind: "equals_text", text: "total=42" } },

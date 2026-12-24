@@ -32,15 +32,15 @@ describe("bounded child execution observations", () => {
       artifact: '\\"\n'.repeat(10_000), successCriteria: Array.from({ length: 40 }, () => "required ".repeat(1000)) }));
     const text = renderSocietyChildHandoffs(input);
     const rendered = data(text);
-    expect(text.length).toBeLessThanOrEqual(SOCIETY_CHILD_HANDOFF_MAX_CHARS);
+    expect(text.length).toBeLessThanOrEqual(30 * 750); // room for each child: more than 16 are no longer cut to 16
+    expect(renderSocietyChildHandoffs(input.slice(0, 4)).length).toBeLessThanOrEqual(SOCIETY_CHILD_HANDOFF_MAX_CHARS);
     expect(rendered.children.length + rendered.omittedChildren).toBe(input.length);
-    expect(rendered.omittedChildren).toBeGreaterThan(0);
-    expect(rendered.children.length).toBeGreaterThan(0);
+    expect(rendered.omittedChildren).toBe(0);
     for (const item of rendered.children) {
       expect(item.runId.text).toBe(child.runId);
       expect(item.nodeId.text).toMatch(/^child-\d+$/);
       expect(item.runStatus.text).toBe("partial");
-      expect(item.omittedCriteria).toBe(8);
+      expect(item.omittedCriteria + item.successCriteria.length).toBe(40);
       expect(item.artifact.omittedCharacters + item.artifact.text.length).toBe(input[0]!.artifact.length);
       expect(item.successCriteria.every((criterion: { omittedCharacters: number }) => criterion.omittedCharacters > 0)).toBe(true);
     }

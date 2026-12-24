@@ -5,12 +5,12 @@ import { getWeather } from "./hello.ts";
 
 export async function main() {
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")], // (1)
+    providers: [createProviderFromModel("openai:gpt-6-luna")], // (1)
     agents: [
       agent({
         name: "Weather helper",
         instructions: "Call get_weather, then answer in one sentence.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: [getWeather]
       })
     ]

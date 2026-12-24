@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/orchestration/society-formation-and-evolution.md": {
       "packages/cli/src/society-command.ts:28-33": [{ "text": "* `omega society optimize --fitness <fitness.json> [--current <allocation.json>] [--json]`", "sha": "8fce0bdb2e9c" }],
-      "packages/cli/src/society-command.ts:518-530": [{ "text": "// --- Bid: the capability scorer (no model, zero spend), or with --model the model bidder runSociety uses ---", "sha": "7699dcd51af0" }],
+      "packages/cli/src/society-command.ts:523-535": [{ "text": "// --- Bid: the capability scorer (no model, zero spend), or with --model the model bidder runSociety uses ---", "sha": "e1f4735a647d" }],
       "packages/core/src/agent-society-session.ts:1152-1159": [{ "text": "function agentSocietyMemberCarriesDissent(role: string): boolean {", "sha": "585521808cf0" }],
       "packages/core/src/agent-society-session.ts:327-410": [{ "text": "export function createAgentSocietySessionPlan(input: CreateAgentSocietySessionPlanInput): AgentSocietySessionPlan {", "sha": "35ce876bec1c" }],
       "packages/core/src/harness-os/promotion/engine.ts:205-224": [{ "text": "export function decideRollback(input: DecideRollbackInput): PromotionDecision {", "sha": "88a19264edac" }],
@@ -13,9 +13,9 @@
       "packages/core/src/society-answer-qualification.ts:273-277": [{ "text": "function declaresDelegationFailure(value: Record<string, JsonValue>): boolean {", "sha": "038ee263e402" }],
       "packages/core/src/society-answer-qualification.ts:531-588": [{ "text": "export function societyAnswerQualification(", "sha": "46157c857e07" }],
       "packages/core/src/society-answer-qualification.ts:614-625": [{ "text": "export function qualifiedAnswerContent(", "sha": "f77d4b5eecb7" }],
-      "packages/core/src/society-default-bidder.ts:93-108": [{ "text": "export function createCapabilityScorerProvider(): ModelProvider {", "sha": "5c0dcf68361d" }],
+      "packages/core/src/society-default-bidder.ts:97-112": [{ "text": "export function createCapabilityScorerProvider(): ModelProvider {", "sha": "788c7d888c6a" }],
       "packages/core/src/society-emergence.ts:217-223": [{ "text": "/** Default per-bid model-call timeout. Generous (a small fit-score JSON never legitimately takes this long),", "sha": "c30f98ff6f58" }],
-      "packages/core/src/society-emergence.ts:267-460": [{ "text": "export async function formSociety(input: FormSocietyInput): Promise<FormedSocietyPlan> {", "sha": "5ea47aed3267" }],
+      "packages/core/src/society-emergence.ts:267-460": [{ "text": "export async function formSociety(input: FormSocietyInput): Promise<FormedSocietyPlan> {", "sha": "4c37c61bf04e" }],
       "packages/core/src/society-emergence.ts:335-346": [{ "text": "try {", "sha": "fb43ff9d32c7" }],
       "packages/core/src/society-emergence.ts:380-388": [{ "text": "// Spreading prefers a free candidate.", "sha": "9ff045ca4bef" }],
       "packages/core/src/society-emergence.ts:383": [{ "text": "if (best === undefined && role.required !== false) {", "sha": "8f03e5e9c9b9" }],

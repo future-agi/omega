@@ -504,11 +504,14 @@ export interface AgentMailboxStore {
     // (undocumented)
     claimNextDelivery(filter: AgentMailboxDeliveryFilter, claimer: AgentReference | AgentEndpoint, options?: AgentMailboxClaimOptions): Promise<AgentMailboxDelivery | undefined>;
     // (undocumented)
+    close?(): void;
+    // (undocumented)
     closeSession(id: string, options?: AgentMailboxCloseOptions): Promise<AgentMailboxSession>;
     // (undocumented)
     getDelivery(id: string): Promise<AgentMailboxDelivery | undefined>;
     // (undocumented)
     getSession(id: string): Promise<AgentMailboxSession | undefined>;
+    hasSettledDelivery?(id: string): Promise<boolean>;
     // (undocumented)
     listDeliveries(filter?: AgentMailboxDeliveryFilter): Promise<AgentMailboxDelivery[]>;
     // (undocumented)

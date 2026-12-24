@@ -10,7 +10,7 @@ import {
 const officeHelper = agent({
   name: "Office helper",
   instructions: "Answer in one sentence.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   memory: {
     enabled: true,
     scopes: ["global"],

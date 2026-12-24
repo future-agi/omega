@@ -34,7 +34,7 @@ export function billingAgent(model: string) {
 }
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini") // (1)
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna") // (1)
 ) {
   const question = "Was I charged twice for order A-1042?";
   const result = await runAgent(billingAgent(provider.id), question, { providers: [provider] });

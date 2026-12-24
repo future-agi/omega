@@ -15,7 +15,7 @@
  */
 
 import type { JsonObject } from "../../types.js";
-import type { WorkQueueEvent } from "./events.js";
+import type { WorkQueueCheckpointEvent, WorkQueueEvent, WorkQueueLogEvent } from "./events.js";
 
 /** Scheduling priority bands, strongest first. Rank order lives in `scheduler.ts`. */
 export type WorkQueueItemPriority = "critical" | "high" | "normal" | "low";
@@ -216,10 +216,35 @@ export interface ListWorkFilter {
   readonly kind?: string;
 }
 
+/** Options for replacing a stream log with a compact checkpoint. */
+export interface WorkQueueCheckpointOptions extends WorkQueueTimeOptions {
+  /** Keep settled snapshots newer than this age. Defaults to zero (only queued/leased survive). */
+  readonly settledEventRetentionMs?: number;
+  /** Also keep a settled item this answers true for, whatever its age (say, one not yet copied elsewhere). */
+  readonly keep?: (item: WorkQueueItem) => boolean;
+}
+
 /** Construction options for `createWorkQueue`. */
 export interface WorkQueueOptions {
   /** JSONL event log to append to and rehydrate from. Absent = in-memory fixture (Article XI). */
   readonly filePath?: string;
+  /** Logical shard stream. Stores sharing a table filter by this value. */
+  readonly streamId?: string;
+  /** Epoch put in front of every generated lease id. A takeover should use a new epoch. Without it a lease id is what `mintLeaseId` returns. */
+  readonly shardEpoch?: string;
+  /** Maximum number of recently issued lease ids retained for stale/unknown diagnostics. */
+  readonly leaseHistorySize?: number;
+  /** Append events in groups no larger than this value when a mutation produces a batch. */
+  readonly groupCommitSize?: number;
+  /** Optional settled-item retention used by {@link ShardWorkQueue.checkpoint}. */
+  readonly settledEventRetentionMs?: number;
+  /**
+   * Treat opening as a shard takeover: a lease already past its deadline gets a fresh visibility window,
+   * because its holder may have kept it alive with in-memory heartbeats. Defaults to true when
+   * `shardEpoch` is given (a handoff) and false otherwise, so a plain reopen reclaims a crashed
+   * holder's expired lease at once.
+   */
+  readonly takeoverGrace?: boolean;
   /** Optional event-store backend. Mutually exclusive with `filePath`; JSONL remains the default. */
   readonly eventStore?: WorkQueueEventStore;
   /** Epoch-ms clock; injected for deterministic tests. Defaults to `Date.now`. */
@@ -271,15 +296,15 @@ export interface WorkQueueOptions {
 /** Durable append/load backend for already-formed work-queue events. */
 export interface WorkQueueEventStore {
   /** Every stored event, in append order; the queue rebuilds its state from them at start. */
-  load(): readonly WorkQueueEvent[];
+  load(): readonly WorkQueueLogEvent[];
   /**
    * Persist one event. A store shared by several writers must throw a `WorkQueueError` with code
    * `append_conflict` when another writer already stored an event with this sequence number; the queue
    * then catches up and retries (see `loadAfter`).
    */
-  append(event: WorkQueueEvent): void;
+  append(event: WorkQueueLogEvent): void;
   /** Events with a sequence number above `seq`, in append order. Optional: the queue filters `load()` without it. */
-  loadAfter?(seq: number): readonly WorkQueueEvent[];
+  loadAfter?(seq: number): readonly WorkQueueLogEvent[];
   /**
    * Persist `event` only when the newest stored event is `expectedLastSeq`; otherwise store nothing and
    * return the newer events, in append order. Optional: with it, a queue on a shared log needs one round
@@ -287,7 +312,14 @@ export interface WorkQueueEventStore {
    * Another writer storing the same sequence number at the same instant must still make it throw
    * `append_conflict`.
    */
-  appendIfCurrent?(event: WorkQueueEvent, expectedLastSeq: number): WorkQueueAppendIfCurrentResult;
+  appendIfCurrent?(event: WorkQueueLogEvent, expectedLastSeq: number): WorkQueueAppendIfCurrentResult;
+  /** Persist a bounded group atomically when the backend supports transactions. */
+  appendBatch?(events: readonly WorkQueueLogEvent[]): void;
+  /**
+   * Replace one stream with a checkpoint and discard settled history atomically. Remove only events older than the
+   * first replacement: when another writer already stored one at or after it, change nothing and throw `append_conflict`.
+   */
+  replace?(events: readonly WorkQueueLogEvent[]): void;
   /** Release the backend's resources. */
   close?(): void;
 }
@@ -295,14 +327,14 @@ export interface WorkQueueEventStore {
 /** What {@link WorkQueueEventStore.appendIfCurrent} did: stored the event, or stored nothing because newer events exist. */
 export type WorkQueueAppendIfCurrentResult =
   | { readonly appended: true }
-  | { readonly appended: false; readonly newer: readonly WorkQueueEvent[] };
+  | { readonly appended: false; readonly newer: readonly WorkQueueLogEvent[] };
 
 /** The durable work queue: at most one live (queued/leased/done) item per (tenantId ?? null, `idempotencyKey`) over at-least-once submission; external effects may repeat, so handlers must be idempotent. */
 export interface WorkQueue {
   /** Submit work. A duplicate (tenantId, `idempotencyKey`) against a LIVE item returns it with `deduped: true`. */
   enqueue(input: EnqueueWorkInput, options?: WorkQueueTimeOptions): EnqueueWorkResult;
   /**
-   * Sweep expired leases, then grant the scheduler's pick to `workerId` under a visibility
+   * Sweep expired leases (only `options.tenantId`'s when it is given), then grant the scheduler's pick to `workerId` under a visibility
    * timeout. Throttled picks are rescheduled (durable `rescheduled` event) and the next
    * candidate is tried. Returns undefined when nothing is leasable right now.
    */
@@ -334,7 +366,7 @@ export interface WorkQueue {
   list(filter?: ListWorkFilter): readonly WorkQueueItem[];
   /** The dead-letter view: every retries-exhausted item, oldest first. */
   listDead(): readonly WorkQueueItem[];
-  /** Every recorded event in append order (including events rehydrated from disk). */
+  /** Every recorded event in append order (including events rehydrated from disk), from the newest checkpoint on when there is one. */
   listEvents(): readonly WorkQueueEvent[];
   /** Total items in the table (all states). */
   size(): number;
@@ -346,4 +378,26 @@ export interface WorkQueue {
   refresh(): void;
   /** Release owned persistence resources. Idempotent when implemented by the backend. */
   close?(): void;
+}
+
+/** What `createWorkQueue` returns: a {@link WorkQueue} that can also run one shard of a swarm. */
+export interface ShardWorkQueue extends WorkQueue {
+  /** Refresh a lease deadline in memory without appending a durable event. */
+  heartbeat(leaseId: string, options?: WorkQueueTimeOptions): WorkQueueItem;
+  /**
+   * Put a queued or leased item back in the queue in ONE event, whoever holds it: its lease ends (the holder's next
+   * call throws `stale_lease`), no attempt is consumed, and it keeps its id, key and any backoff-free turn. `payload`
+   * replaces the item's data. An item that is not live throws `not_live`.
+   */
+  requeue(itemId: string, reason: string, options?: WorkQueueTimeOptions & { readonly payload?: JsonObject }): WorkQueueItem;
+  /** Settle a queued or leased item as `failed` in ONE event, whoever holds it, and release its key. Not live throws `not_live`. */
+  cancel(itemId: string, reason: string, options?: WorkQueueTimeOptions): WorkQueueItem;
+  /** As {@link WorkQueue.expireLeases}, for one tenant only when `tenantId` is given. */
+  expireLeases(options?: WorkQueueTimeOptions & { readonly tenantId?: string }): readonly WorkQueueItem[];
+  /** The item a lease currently holds, even past its deadline while no sweep has reclaimed it. */
+  getByLease(leaseId: string): WorkQueueItem | undefined;
+  /** Write a compact checkpoint containing current live items and replace settled history. */
+  checkpoint(options?: WorkQueueCheckpointOptions): WorkQueueCheckpointEvent;
+  /** Alias for checkpoint, useful to callers that think in terms of log compaction. */
+  compact(options?: WorkQueueCheckpointOptions): WorkQueueCheckpointEvent;
 }

@@ -9,7 +9,8 @@ import {
   buildLocalDockerImage, checkDeployProject, deploymentNameFrom, imageTagProblem, SERVE_CONTAINER_PORT, SERVE_TOKEN_ENV, spawnDocker, STORE_IN_IMAGE,
   type DockerRunner, type ImageBuild
 } from "@omega/agent-server";
-import type { DeployCommandIo } from "./deploy-command.js";
+import { excludedLines, type DeployCommandIo } from "./deploy-command.js";
+import { allowedFileNotes } from "./deploy-walk-output.js";
 import { maskEchoedSpan } from "./environment-variable-name.js";
 import { BUILD_OVERRIDE_FLAGS, DeployBuildOverrideUsageError, isBuildOverrideFlag, withBuildOverride, type BuildOverrides } from "./deploy-build-overrides.js";
 
@@ -30,6 +31,8 @@ export interface ImageArgs {
   readonly dockerBuildArgs?: readonly string[];
   /** --install-command / --build-command: replace the project's build.install and build.command for this run. */
   readonly buildOverrides?: BuildOverrides;
+  /** --allow-secret-file paths, as given. */
+  readonly allowSecretFiles?: readonly string[];
   /** Only option names, never values, for JSON output. */
   readonly forwarded?: readonly string[];
   /** dockerfile: the directory to write the Dockerfile and its build context into. */
@@ -42,15 +45,15 @@ export interface ImageArgs {
 
 /** The options each verb takes: the ones a local deploy's image depends on, and the verb's own. */
 const VALUE_FLAGS: Readonly<Record<ImageVerb, readonly string[]>> = {
-  build: ["--project", "--name", "--prefix", "--runtime-image", "--base-image", "--tag", "--platform", "--build-arg", "--cache-from", ...BUILD_OVERRIDE_FLAGS],
-  dockerfile: ["--project", "--name", "--prefix", "--runtime-image", "--out", ...BUILD_OVERRIDE_FLAGS]
+  build: ["--project", "--name", "--prefix", "--runtime-image", "--base-image", "--tag", "--platform", "--build-arg", "--cache-from", "--allow-secret-file", ...BUILD_OVERRIDE_FLAGS],
+  dockerfile: ["--project", "--name", "--prefix", "--runtime-image", "--out", "--allow-secret-file", ...BUILD_OVERRIDE_FLAGS]
 };
 const SWITCHES: Readonly<Record<ImageVerb, readonly string[]>> = {
   build: ["--no-studio", "--rebuild-runtime", "--json", "--push"],
   dockerfile: ["--no-studio", "--stdout", "--force", "--compose"]
 };
 const DOCKER_VALUE_FLAGS = ["--platform", "--build-arg", "--cache-from"];
-const REPEATABLE_FLAGS = ["--build-arg", "--cache-from"];
+const REPEATABLE_FLAGS = ["--build-arg", "--cache-from", "--allow-secret-file"]; // deployCommand reads the last one
 
 /** The deploy help page's lines for `build` and `dockerfile` (deploy-command.ts places them after `bundle`). */
 export function deployImageHelp(): string[] {
@@ -81,23 +84,23 @@ export function deployImageHelp(): string[] {
     "                     --compose also writes compose.yaml, .env.example and .dockerignore: one service on 127.0.0.1:8080, its runs",
     "                     in a /data volume, OMEGA_SERVE_TOKEN read from .env (never written). Not with --stdout.",
     "                     build and dockerfile refuse a --prefix other than the project's local deployment's, as --local-docker does,",
-    "                     and leave the Studio page out when that deployment was made with --no-studio."
+    "                     and leave the Studio page out when that deployment was made with --no-studio. Both take --allow-secret-file <path>."
   ];
 }
 
 export function imageUsage(verb: ImageVerb): string {
   return verb === "build"
     ? "omega deploy build --tag <ref> [<dir> | --project <dir>] [--name <name>] [--prefix <prefix>] [--no-studio] [--runtime-image <ref>] " +
-      "[--base-image <ref>] [--rebuild-runtime] [--platform <list>] [--push] [--build-arg NAME=VALUE] [--cache-from <ref>] [--install-command <cmd>] [--build-command <cmd>] [--json]"
+      "[--base-image <ref>] [--rebuild-runtime] [--platform <list>] [--push] [--build-arg NAME=VALUE] [--cache-from <ref>] [--install-command <cmd>] [--build-command <cmd>] [--allow-secret-file <path>] [--json]"
     : "omega deploy dockerfile [<dir> | --project <dir>] [--out <dir> [--force] | --stdout] [--name <name>] [--prefix <prefix>] [--no-studio] " +
-      "[--runtime-image <ref>] [--install-command <cmd>] [--build-command <cmd>] [--compose]";
+      "[--runtime-image <ref>] [--install-command <cmd>] [--build-command <cmd>] [--allow-secret-file <path>] [--compose]";
 }
 
-/** `args` after the verb. Only --build-arg and --cache-from are repeatable value flags. */
+/** `args` after the verb. --build-arg, --cache-from and --allow-secret-file are repeatable value flags. */
 export function parseImageArgs(verb: ImageVerb, args: readonly string[], cwd: string = process.cwd()): ImageArgs {
   const values = new Map<string, string>();
   const switches = new Set<string>();
-  const dockerBuildArgs: string[] = [], forwarded: string[] = [];
+  const dockerBuildArgs: string[] = [], forwarded: string[] = [], allowSecretFiles: string[] = [];
   let buildOverrides: BuildOverrides | undefined;
   let positional: string | undefined;
   for (let index = 0; index < args.length; index += 1) {
@@ -116,6 +119,7 @@ export function parseImageArgs(verb: ImageVerb, args: readonly string[], cwd: st
         buildOverrides = withBuildOverride(buildOverrides, flag, value);
         if (verb === "build") forwarded.push(flag);
       }
+      if (flag === "--allow-secret-file") allowSecretFiles.push(value);
       values.set(flag, value);
       if (verb === "build" && DOCKER_VALUE_FLAGS.includes(flag)) {
         dockerBuildArgs.push(flag, value);
@@ -155,6 +159,7 @@ export function parseImageArgs(verb: ImageVerb, args: readonly string[], cwd: st
     rebuildRuntime: switches.has("--rebuild-runtime"), stdout, force, compose, json: switches.has("--json"),
     ...(dockerBuildArgs.length === 0 ? {} : { dockerBuildArgs }), ...(forwarded.length === 0 ? {} : { forwarded }),
     ...(buildOverrides === undefined ? {} : { buildOverrides }),
+    ...(allowSecretFiles.length === 0 ? {} : { allowSecretFiles }),
     ...(switches.has("--no-studio") ? { studio: false } : {}),
     ...(name === undefined ? {} : { name }),
     ...(prefix === undefined ? {} : { prefix }),
@@ -175,6 +180,7 @@ export async function deployBuildCommand(args: readonly string[], io: DeployComm
   const project = checkDeployProject(parsed.projectPath, ...(buildOverrides === undefined ? [] : [buildOverrides]));
   const name = parsed.name ?? deploymentNameFrom(project.name);
   const log = parsed.json ? () => undefined : (line: string) => io.print(`  ${line}`);
+  for (const line of allowedFileNotes(project.root, Object.hasOwn(parsed, "allowSecretFiles") ? parsed.allowSecretFiles! : [])) io.printError(line);
   if (!parsed.json) io.print(`Building ${name} as ${tag}`);
   const docker = spawnDocker();
   // Own fields only: an inherited dockerBuildArgs or forwarded must not reach Docker or the JSON.
@@ -206,7 +212,7 @@ function builtLines(built: ImageBuild): string[] {
     `  Image id        ${built.imageId}`,
     `  FROM            ${built.from}`,
     `  Bundle          ${built.bundle.files} files, sha256 ${built.bundleDigest}`,
-    ...(built.bundle.excluded.length === 0 ? [] : [`  Left out        ${built.bundle.excluded.map((item) => `${item.path} (${item.reason})`).join(", ")}`]),
+    ...excludedLines(built.bundle.excluded),
     `  Serves          omega serve on port ${SERVE_CONTAINER_PORT}, with its runs in ${STORE_IN_IMAGE}; give it ${SERVE_TOKEN_ENV} (a token, or its sha256: digest)`
   ];
 }

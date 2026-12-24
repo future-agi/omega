@@ -11,7 +11,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Marketing",
       instructions: "Find the profile first. Subscribe only the address the user names, and only to the list they name.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: klaviyo
     },
     "Subscribe ada@example.com to the newsletter list L1001. She agreed to marketing email.",

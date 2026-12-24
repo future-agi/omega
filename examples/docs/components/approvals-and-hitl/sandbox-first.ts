@@ -46,7 +46,7 @@ export async function main(root: string, askPerson: AskPerson) {
     {
       name: "Shell helper",
       instructions: "Run the commands you are asked to.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [runShell]
     },
     "Say hello, fetch the status page, then run the saved command.",

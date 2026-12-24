@@ -15,7 +15,7 @@ import {
   workflow
 } from "./cheatsheet.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 const say = (id: string, text: string) => replyExchange(MODEL, { id, text });
 const call = (id: string, name: string, args: Record<string, unknown>) =>
   replyExchange(MODEL, { id, toolCalls: [{ id: `call_${id}`, name, arguments: args }] });

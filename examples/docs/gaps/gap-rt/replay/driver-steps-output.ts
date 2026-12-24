@@ -6,7 +6,7 @@
 import { withStandInModel } from "../shared/stand-in-model.ts";
 import { main as driverSteps } from "./driver-steps.ts";
 
-export const MODEL = "openai:gpt-4o-mini";
+export const MODEL = "openai:gpt-6-luna";
 
 export async function main() {
   return withStandInModel(MODEL, () => ({ text: "Order 88 ships tomorrow." }), driverSteps);

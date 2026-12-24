@@ -1,5 +1,5 @@
 // Fan out research, live: the page's research workflow, unchanged, on a real model. The workflow's
-// agents name openai:gpt-4o-mini, so the real model is registered under that id; the answers come
+// agents name openai:gpt-6-luna, so the real model is registered under that id; the answers come
 // from Gemini 3.5 Flash on Vertex AI (or the Ollama model OMEGA_DOCS_LIVE_OLLAMA names).
 //
 //   OMEGA_DOCS_LIVE=1 OMEGA_VERTEX_CREDS=/abs/key.json \
@@ -14,7 +14,7 @@ import { research } from "./fan-out-research.ts";
 const live = liveModel();
 
 test("both researchers run in one superstep on a real model, then the brief is compiled", { skip: live.skip }, async () => {
-  const app = createOmega({ providers: [aliasProvider(live.provider!, "openai:gpt-4o-mini")] });
+  const app = createOmega({ providers: [aliasProvider(live.provider!, "openai:gpt-6-luna")] });
   const run = await app.runWorkflow(research, "Should our job queue move from Redis to SQLite?");
   const rounds: string[][] = [];
   for (const step of run.steps) (rounds[step.superstep] ??= []).push(step.nodeId);

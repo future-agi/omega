@@ -6,7 +6,7 @@ import {
   createSocietyReceiptCarryLedger, runAgent, societyAnswerQualification, tool, type Message
 } from "@omega/core";
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const checkRelease = tool({
     name: "check_release_with_team",
     description: "Ask the release team to verify the release.",

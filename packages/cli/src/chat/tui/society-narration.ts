@@ -150,7 +150,7 @@ export const DEFAULT_SOCIETY_NARRATION_CAP = 200;
 /**
  * Build a stateful narrator: call the returned function with each {@link SocietyEvent}; it invokes
  * `emit` once per NARRATABLE event (plan-root / agent.start / mesh / agent.end / rollup), up to `cap`
- * lines. `agent.delta`, `agent.tool`, legacy `tool`, and `final` are intentionally silent here.
+ * lines and then one line that says where to see the rest. `agent.delta`, `agent.tool`, legacy `tool`, and `final` are intentionally silent here.
  */
 export interface SocietyNarratorOptions {
   /**
@@ -177,6 +177,7 @@ export function createSocietyNarrator(
   let lines = 0;
   const say = (id: string, text: string): void => {
     if (lines >= cap) {
+      if (lines++ === cap) emit({ id: "soc-more", text: "… more members are at work. Their starts and finishes are no longer listed here; ⌃A shows all of them." });
       return;
     }
     lines += 1;

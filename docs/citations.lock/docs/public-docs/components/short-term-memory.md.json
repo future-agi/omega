@@ -77,9 +77,8 @@
       "packages/core/src/runtime.ts:2748-2749": [{ "text": "// The model this run's subagents run on: checked here too, so a refused one throws before any model call or trace.", "sha": "74927ba51315" }],
       "packages/core/src/runtime.ts:3214": [{ "text": "const runContextFields = runContextField(readRunContext(options)); const middlewareContext = (turn: number): RuntimeMiddlewareContext => ({ ...context, ...runContextFields, turn, state: middlewareState });", "sha": "a09e475f2a14" }],
       "packages/core/src/runtime.ts:5473": [{ "text": "...(options.parallelToolCalls !== undefined ? { parallelToolCalls: options.parallelToolCalls } : {}),", "sha": "34e781be37b9" }],
-      "packages/core/src/runtime.ts:5688-5693": [{ "text": "? pendingConfirmedActions(messages, auditIsMutating) : [];", "sha": "16e1a8f7aa7e" }],
-      "packages/core/src/runtime.ts:5728-5734": [{ "text": "(this.callControls.maxModelCalls === undefined || callCounts.modelCalls + 3 <= this.callControls.maxModelCalls);", "sha": "728f5cffded2" }],
-      "packages/core/src/runtime.ts:6013-6014": [{ "text": "// A repeat or replacement is refused, with nothing admitted, recorded or sent, while an earlier send of", "sha": "1d75df072703" }],
+      "packages/core/src/runtime.ts:5871-5876": [{ "text": "const rejectModelRefusal = (candidate: ModelResponse): void => {", "sha": "4a43b0d07c43" }],
+      "packages/core/src/runtime.ts:5984-5989": [{ "text": "const reason = onModelRefusal === \"error\" ? modelRefusalFailureReason(error) : undefined;", "sha": "f53d586a1bed" }],
       "packages/core/src/runtime.ts:6140-6142": [{ "text": "const refitWire = await prepareRefitCall(retryMessages, refit?.trim !== undefined ? \"context_overflow\" : \"tool_result_media\");", "sha": "4a61b0644a2e" }],
       "packages/core/src/runtime.ts:7618-7633": [{ "text": "// reading a schema error about fields it did send.", "sha": "a441febd8e17" }],
       "packages/core/src/runtime.ts:8375-8420": [{ "text": "callId: call.id,", "sha": "cdfbf24d71dd" }],
@@ -93,7 +92,7 @@
       "packages/core/src/tools.ts:673-691": [{ "text": "*/", "sha": "653ee348ba81" }],
       "packages/core/src/tools.ts:837-866": [{ "text": "mediaEmissionOpen = false;", "sha": "3391e9ec22f7" }],
       "packages/core/src/types.ts:1504-1511": [{ "text": "export interface RunInput {", "sha": "ab3712f2fb07" }],
-      "packages/memory/src/stores/memory.ts:12251-12266": [{ "text": "switch (record.scope) {", "sha": "0f8fbd89114e" }]
+      "packages/memory/src/stores/memory.ts:12254-12269": [{ "text": "switch (record.scope) {", "sha": "0f8fbd89114e" }]
     }
   }
 }

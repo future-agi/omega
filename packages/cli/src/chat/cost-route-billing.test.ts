@@ -499,7 +499,7 @@ describe("ruling 213 (f) — /cost for a session with priced and unpriced turns"
     expect(cost.priced).toBe(true);
     expect(cost.usd).toBeCloseTo(first, 4);
     expect(cost.unpricedTurns, JSON.stringify(cost)).toBe(1);
-    expect(cost.reason).toBe("price unknown for this model");
+    expect(cost.reason).toBe("no list price known for claude-3-5-sonnet-20241022, your own models.json can set one");
     expect(text).toBe(`session: 200000 tok in · 4000 out · ~$${first.toFixed(4)} (1 turn unpriced)`);
     expect(output).not.toContain(KEY);
     // Ruling 261 (1) control: a vendor backend never sends the gateway's header.

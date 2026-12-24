@@ -12,7 +12,7 @@ export const SPEC: AgentSpec = {
   id: "support-bot",
   name: "Support bot",
   instructions: "Answer order questions from the knowledge base.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: ["search_kb", "lookup_order"]
 };
 

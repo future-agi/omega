@@ -59,12 +59,12 @@ export async function main() {
     failedCase("Can I track my parcel?", "tracking link in your email"),
     failedCase("Do you ship abroad?", "EU only")
   ];
-  const evaluate = createOmegaSelfLearningLoopEchoEvaluator("gpt-4o-mini"); // (6)
+  const evaluate = createOmegaSelfLearningLoopEchoEvaluator("gpt-6-luna"); // (6)
   const passRate = new Map<string, number>(); // held-out pass rate per model, read back below
   const gatePolicy = { maxRegressions: 0, minNetImprovement: 1 }; // the defaults, made explicit
   const receipt = await runOmegaSelfLearningLoop({
     experiences,
-    baseModel: "gpt-4o-mini", // (4)
+    baseModel: "gpt-6-luna", // (4)
     policy: { minRowsPerCapability: 5, minTotalRows: 5 }, // (5)
     holdoutRatio: 0.4,
     gate: gatePolicy,
@@ -125,10 +125,10 @@ gated / promoted, mode memory/prompt/policy
 train 3, held out 2
 held-out: 2 improved, 0 regressed
 trained by omega-echo-trainer/v0
-rollback to gpt-4o-mini
+rollback to gpt-6-luna
 improved: shipping held-out pass rate 0.00 -> 1.00 (2 rows) (dry run: echo trainer, no model)
 gate: held-out promotion gate pass (regressions 0 <= maxRegressions 0, net +2 >= minNetImprovement 1)
-rollback: agent({ ..., model: "gpt-4o-mini" }) -> serves base model gpt-4o-mini again (prior to candidate gpt-4o-mini:omega-echo-e1b87fba9fb4d14c)
+rollback: agent({ ..., model: "gpt-6-luna" }) -> serves base model gpt-6-luna again (prior to candidate gpt-6-luna:omega-echo-7441183037802165)
 ```
 
 The output ends with what improved, which gate passed and how to roll back: put the base model back in your agent's `model`.
@@ -248,7 +248,7 @@ export async function main(fetchLike: OmegaFetchLike) {
     { messages: [{ role: "user", content: "How fast is standard shipping?" },
       { role: "assistant", content: "2 business days" }] }
   ].map((line) => JSON.stringify(line)).join("\n");
-  const result = await trainer.train({ jsonl, baseModel: "gpt-4o-mini" }); // (2)
+  const result = await trainer.train({ jsonl, baseModel: "gpt-6-luna" }); // (2)
   console.log(`candidate ${result.candidateModelId}, status ${result.metadata?.status}`);
   return result;
 }
@@ -391,7 +391,7 @@ export async function main(dir: string) {
   const tonight = new FileOmegaNegativeLearningStore(file); // (1)
   await tonight.record({
     cohortFingerprint: "cohort-refunds-7f3a",
-    baseModel: "gpt-4o-mini",
+    baseModel: "gpt-6-luna",
     candidateModelId: "ftjob-refunds-2",
     regressionReasons: ["replay: shipping regressed"],
     recordedAt: "2026-09-27T02:00:00.000Z"
@@ -399,15 +399,15 @@ export async function main(dir: string) {
 
   const tomorrow = new FileOmegaNegativeLearningStore(file); // (2)
   const checks: [string, string, string][] = [
-    ["same evidence, same base", "cohort-refunds-7f3a", "gpt-4o-mini"],
-    ["new evidence", "cohort-refunds-91c0", "gpt-4o-mini"],
+    ["same evidence, same base", "cohort-refunds-7f3a", "gpt-6-luna"],
+    ["new evidence", "cohort-refunds-91c0", "gpt-6-luna"],
     ["another base model", "cohort-refunds-7f3a", "claude-sonnet-4-6"]
   ];
   for (const [label, cohortFingerprint, baseModel] of checks) {
     const skip = await tomorrow.shouldSkip({ cohortFingerprint, baseModel }); // (3)
     console.log(`${label.padEnd(25)} skip ${skip}`);
   }
-  const [entry] = await tomorrow.list({ baseModel: "gpt-4o-mini" });
+  const [entry] = await tomorrow.list({ baseModel: "gpt-6-luna" });
   console.log(`archived: ${entry?.candidateModelId}, ${entry?.regressionReasons.join("; ")}`);
   return { entry };
 }
@@ -452,7 +452,7 @@ const week = (at: string, baseModel: string, cases: [string, string][]) =>
   });
 
 export async function main() {
-  const first = await week("2026-09-20T09:00:00.000Z", "gpt-4o-mini", [
+  const first = await week("2026-09-20T09:00:00.000Z", "gpt-6-luna", [
     ["How fast is standard shipping?", "2 business days"], ["Do you ship abroad?", "EU only"],
     ["Do you ship on weekends?", "no"], ["Can I track my parcel?", "tracking link"],
     ["Is shipping free?", "over 50 dollars"]
@@ -606,13 +606,13 @@ export async function main(executor: SkillExecutor = uppercase) {
   console.log(`stored skills: ${names.join(", ") || "none"}`);
 
   const target = { method: "lora" as const, targetModules: ["q_proj", "v_proj"], rank: 8 };
-  const spec = defineSkillAdapterSpec("format_an_order_id", "gpt-4o-mini", target, "ids", "c1");
+  const spec = defineSkillAdapterSpec("format_an_order_id", "gpt-6-luna", target, "ids", "c1");
   const adapter = await buildSkillAdapter({ // (5)
     spec,
     dataset: trajectory.examples,
     promoteIf: () => admission.admitted
   });
-  const composed = composeSkillAdapters("gpt-4o-mini", adapter.adapter ? [adapter.adapter] : []);
+  const composed = composeSkillAdapters("gpt-6-luna", adapter.adapter ? [adapter.adapter] : []);
   console.log(`adapter ${adapter.adapter?.spec.status}, rollback ${adapter.adapter?.rollbackRef}`);
   const active = composed.activeAdapters.map((a) => a.skillName);
   console.log(`composed: ${active.join(", ") || "base only"}`);
@@ -631,7 +631,7 @@ export async function main(executor: SkillExecutor = uppercase) {
 ```text
 admitted: held-out 1/1 reproduced — receipt-backed promote recorded, skill signed + persisted
 stored skills: format_an_order_id
-adapter promoted, rollback restore-base://gpt-4o-mini
+adapter promoted, rollback restore-base://gpt-6-luna
 composed: format_an_order_id
 ```
 
@@ -789,7 +789,7 @@ export async function main(trainer: OmegaTrainer = new EchoOmegaTrainer({ at: AT
 
 <!-- include: examples/docs/gaps/gap-learn/loop/weak-task-to-adaptation.ts#L109-L164 -->
 ```ts
-  let deployed = "gpt-4o-mini";
+  let deployed = "gpt-6-luna";
   const shippingRows = await weakTasks(deployed, "shipping", SHIPPING);
   const first = await loop(shippingRows, deployed); // (1)
   lines.push(`loop 1 (${shippingRows.length} weak shipping tasks): ${first.outcome}, ` +

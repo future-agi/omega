@@ -69,14 +69,18 @@ describe.skipIf(!existsSync(CLI))("the built omega chat and masked memory writes
     const run = chat(`Bill ${EMAIL}, card ${CARD}.`, ["--json"]);
     expect(run.status, run.out).toBe(0);
     const turn = run.out.split("\n").filter((line) => line.startsWith("{")).map((line) => JSON.parse(line) as Record<string, unknown>)
-      .find((record) => typeof record.turn === "number" && "runId" in record) as { memoriesMasked?: { fields: string[]; kinds: string[] }[] } | undefined;
+      .find((record) => typeof record.turn === "number" && "runId" in record) as { memoriesMasked?: { memoryId: string; fields: string[]; kinds: string[] }[] } | undefined;
     expect(turn?.memoriesMasked?.map((entry) => entry.kinds)).toEqual([
       ["pii.email", "pii.credit-card"],
       ["pii.email", "pii.credit-card"],
       ["pii.email", "pii.credit-card"]
     ]);
-    expect(JSON.stringify(turn?.memoriesMasked)).not.toContain("ada.");
-    expect(JSON.stringify(turn?.memoriesMasked)).not.toContain("4111");
+    // The random id of a record can hold any four digits, so it is checked by its form and left out of the search.
+    for (const { memoryId, ...shown } of turn?.memoriesMasked ?? []) {
+      expect(memoryId).toMatch(/^mem_[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u);
+      expect(JSON.stringify(shown)).not.toContain("ada.");
+      expect(JSON.stringify(shown)).not.toContain("4111");
+    }
   }, 150_000);
 });
 

@@ -12,7 +12,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Facilitator",
       instructions: "Read the sticky notes on the board, then add one sticky note that summarizes them.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: miro
     },
     "Summarize the notes on board uXjVN1= and add the summary to the board.",

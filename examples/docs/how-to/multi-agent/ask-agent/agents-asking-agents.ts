@@ -13,21 +13,21 @@ export async function createExample(provider: ModelProvider) {
     id: "trip-planner",
     name: "Trip Planner",
     instructions: "Plan trips. Ask the travel desk about a traveller's preferences.",
-    model: "openai:gpt-4o-mini"
+    model: "openai:gpt-6-luna"
   });
   const desk = agent({
     id: "travel-desk",
     name: "Travel Desk",
     description: "Knows each traveller's seat and train preferences.",
     instructions: "Answer from your notes.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     memory: { enabled: true, scopes: ["agent"] }, // (1)
     askPolicy: { from: ["trip-planner"] } // (2)
   });
   return createOmega({ providers: [provider], memory, agents: [planner, desk] }); // (3)
 }
 
-export async function main(provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")) {
+export async function main(provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")) {
   const app = await createExample(provider);
   const result = await app.run("trip-planner", "Book Rowan Vale's usual trip to Lisbon.");
   const call = result.toolResults.find((toolResult) => toolResult.name === "ask_agent");

@@ -16,7 +16,7 @@ export function edgeOf(event: TraceEvent): unknown {
 }
 
 export async function main(requireApproval = false) {
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const triage = agent({
     id: "triage",
     name: "Triage",

@@ -6,7 +6,7 @@ import { main as example } from "./too-long.ts";
 
 const REFUSAL = {
   error: {
-    message: "This model's maximum context length is 128000 tokens.",
+    message: "This model's maximum context length is 1050000 tokens.",
     type: "invalid_request_error",
     param: "input",
     code: "context_length_exceeded"

@@ -29,7 +29,7 @@ Give an agent the built-in personal tools, with a permission prompt before each 
 
 <!-- include: examples/docs/gaps/gap-work/personal/tools.ts#L14-L42 -->
 ```ts
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const workspace = mkdtempSync(join(tmpdir(), "personal-"));
   const result = await runAgent(
     {
@@ -151,7 +151,7 @@ The schedule daemon has a runner for hosted records. It checks out the sealed co
 
 <details><summary>Source</summary>
 
-The personal tools and their approval policies (`packages/core/src/personal-tools.ts:156-365`, `:446-1433`); the process controller and stores (`packages/core/src/personal-process.ts:141-440`); the commands and the refusal (`packages/cli/src/cli-main.ts:5584-5613`) and the health flags and exit code (`:5724-5732`); the recovery plan and its note about the Future AGI cloud (`packages/cli/src/personal-recovery.ts:30-86`, `packages/cli/src/cli-main.ts:5771-5787`); `/offload`, its preview and confirm (`packages/cli/src/chat/session-lifecycle-surface.ts:579-648`) and the signed queue (`packages/cli/src/chat/session-handoff.ts:11-30`); `/cloud`, `--target` and `--provider` (`packages/cli/src/chat/session-lifecycle-surface.ts:661-694`) and the repository a hosted record seals (`packages/cli/src/chat/session-handoff.ts:253-274`); the hosted runner and its patch file (`packages/cli/src/chat/session-handoff-hosted.ts:165-276`, `:119-132`); the daemon's handoff drain, which no public command starts (`packages/cli/src/schedule-daemon.ts:262-299`).
+The personal tools and their approval policies (`packages/core/src/personal-tools.ts:156-365`, `:446-1433`); the process controller and stores (`packages/core/src/personal-process.ts:141-440`); the commands and the refusal (`packages/cli/src/cli-main.ts:5603-5632`) and the health flags and exit code (`:5743-5751`); the recovery plan and its note about the Future AGI cloud (`packages/cli/src/personal-recovery.ts:30-86`, `packages/cli/src/cli-main.ts:5790-5806`); `/offload`, its preview and confirm (`packages/cli/src/chat/session-lifecycle-surface.ts:582-651`) and the signed queue (`packages/cli/src/chat/session-handoff.ts:11-30`); `/cloud`, `--target` and `--provider` (`packages/cli/src/chat/session-lifecycle-surface.ts:664-697`) and the repository a hosted record seals (`packages/cli/src/chat/session-handoff.ts:253-274`); the hosted runner and its patch file (`packages/cli/src/chat/session-handoff-hosted.ts:165-276`, `:119-132`); the daemon's handoff drain, which no public command starts (`packages/cli/src/schedule-daemon.ts:262-299`).
 
 </details>
 

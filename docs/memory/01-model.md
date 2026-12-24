@@ -34,7 +34,7 @@ log's equivalent where they differ.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:232-273`, `packages/memory/src/stores/memory.ts:11714-11765`, `packages/memory/src/stores/memory.ts:2597-2616`.
+`packages/memory/src/types.ts:232-273`, `packages/memory/src/stores/memory.ts:11717-11768`, `packages/memory/src/stores/memory.ts:2600-2619`.
 
 </details>
 
@@ -92,7 +92,7 @@ the same behaviour from one codec.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/ingest/pipeline.ts:134-168`, `packages/memory/src/stores/memory.ts:13805-13807`, `packages/memory/src/stores/memory.ts:10004-10021`, `packages/memory/src/types.ts:281`, `packages/memory/src/types.ts:817`.
+`packages/memory/src/ingest/pipeline.ts:134-168`, `packages/memory/src/stores/memory.ts:13808-13810`, `packages/memory/src/stores/memory.ts:10007-10024`, `packages/memory/src/types.ts:281`, `packages/memory/src/types.ts:817`.
 
 </details>
 
@@ -155,7 +155,7 @@ deliberately shared and is the only scope ingestion refuses to *default* to.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:230`; the recall gate: `packages/memory/src/stores/memory.ts:11982-12034`.
+`packages/memory/src/types.ts:230`; the recall gate: `packages/memory/src/stores/memory.ts:11985-12037`.
 
 Ingestion's binding check is `requireDocumentBinding` (`packages/memory/src/ingest/pipeline.ts:134-168`), and the
 comment above it states the `global` rule.
@@ -177,7 +177,7 @@ omission.
 
 <details><summary>Source</summary>
 
-The `org` clause and the note on what it used to do: `packages/memory/src/stores/memory.ts:12209-12214`; the moved lessons: `packages/memory/src/stores/memory.ts:12005-12013`.
+The `org` clause and the note on what it used to do: `packages/memory/src/stores/memory.ts:12212-12217`; the moved lessons: `packages/memory/src/stores/memory.ts:12008-12016`.
 
 </details>
 
@@ -374,7 +374,7 @@ believe.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:11714-11746`.
+`packages/memory/src/stores/memory.ts:11717-11749`.
 
 </details>
 

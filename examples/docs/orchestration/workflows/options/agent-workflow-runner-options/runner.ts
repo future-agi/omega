@@ -27,12 +27,12 @@ export async function main() {
     id,
     name: id,
     instructions: "Answer in one sentence.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: []
   });
 
   const runtime = new OmegaRuntime({ // (2)
-    providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-4o-mini"))
+    providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-6-luna"))
   });
   const one = new AgentWorkflowRunner({ runtime, agents: [spec("helper")] });
   const two = new AgentWorkflowRunner({ runtime, agents: [spec("helper"), spec("expert")] });

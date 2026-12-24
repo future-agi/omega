@@ -15,6 +15,7 @@ import { buildOneShotTurnFailure, type OneShotTurnFailureInput } from "./one-sho
 import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 import { writeBesideAnswer } from "./terminal-io.js";
 import { safeTuiDetailText } from "./tui/error-safety.js";
+import type { TurnWithoutAnswer } from "./turn-without-answer.js";
 import type { ChatCommandIo } from "./types.js";
 import { oneLine, truncateText, writeOut } from "./utils.js";
 
@@ -145,8 +146,9 @@ function fixIn190(input: OneShotTurnFailureInput): string {
   }
 }
 
-/** The failure as 1.9.0 described it. */
-function failureIn190(input: OneShotTurnFailureInput) {
+/** The failure as 1.9.0 described it. A turn without an answer had the text of the error that ended it. */
+function failureIn190(given: OneShotTurnFailureInput) {
+  const input = { ...given, message: given.noAnswer?.thrown ?? given.message };
   const detail = detailIn190(input.message);
   const fix = fixIn190(input);
   const sessionId = ownField(input, "sessionId");
@@ -171,6 +173,10 @@ export function writeOneShotFailureForScript(
     writeBesideAnswer(io, `\n  ${now.summary}\n  Cause: ${now.cause.detail}\n  Next: ${now.fix}\n`);
     return;
   }
+  if (input.noAnswer?.thrown !== undefined) {
+    writeBesideAnswer(io, `  ${now.cause.detail}.\n  Fix: ${now.fix}\n`);
+    return;
+  }
   const cause = notRunning ?? now.cause.detail;
   if (cause !== before.detail) writeBesideAnswer(io, `  Cause: ${cause}\n`);
   if (now.fix !== before.fix) writeBesideAnswer(io, `  Fix: ${now.fix}\n`);
@@ -179,9 +185,15 @@ export function writeOneShotFailureForScript(
 /** A failed turn of a piped chat: what stderr adds to the lines on stdout. */
 export function writeTurnFailureBesideOutput(
   io: ChatCommandIo,
-  input: { readonly message: string; readonly answerCut?: boolean },
+  input: {
+    readonly message: string;
+    readonly answerCut?: boolean;
+    readonly noAnswer?: TurnWithoutAnswer;
+  },
 ): void {
-  if (input.answerCut === true)
+  if (input.noAnswer !== undefined)
+    writeBesideAnswer(io, `  ${input.noAnswer.detail}.\n  ${input.noAnswer.fix}\n`);
+  else if (input.answerCut === true)
     writeBesideAnswer(io, `  ${CUT_ANSWER_HEADLINE} ${CUT_ANSWER_KEPT}\n`);
   else if (isContextWindowFullError(input.message))
     writeBesideAnswer(

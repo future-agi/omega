@@ -35,7 +35,7 @@ export const attractions = tool({
 });
 
 export async function main() {
-  const model = forceFirstTool(createProviderFromModel("openai:gpt-4o-mini"), "weather");
+  const model = forceFirstTool(createProviderFromModel("openai:gpt-6-luna"), "weather");
   const result = await runAgent(
     {
       name: "Trip planner",

@@ -371,56 +371,91 @@ const FORGE_SANDBOX_NO_WASM_REFUSAL =
   "forge-sandbox: refused: the sandbox's node rejects --no-expose-wasm and does not show WebAssembly turned off with " +
   "--jitless, so it cannot run a forged node body without WebAssembly, and the body did not run. Put node 22 or 23 (22.13 or later; they accept --no-expose-wasm) first on the sandbox's PATH, or a node whose --jitless leaves WebAssembly undefined.";
 
-/** Per sandbox whose node rejected {@link NODE_NO_WASM_FLAG}: the arguments to use instead, or undefined (refused). */
-const nodeWasmFallbacks = new WeakMap<Sandbox, Promise<readonly string[] | undefined>>();
+/** What a sandbox's node says to {@link askNodeFlags}: the arguments to start a body with, or why there are none. */
+type NodeFlagsAnswer = readonly string[] | "neither" | "unknown";
+/** The answer of each sandbox that gave one, shared by concurrent calls. A sandbox can run another node than this process, so there is no answer for all. */
+const nodeFlagsAnswers = new WeakMap<Sandbox, Promise<NodeFlagsAnswer>>();
+/** This process's node rejects {@link NODE_NO_WASM_FLAG}, so a sandbox's node most likely does too: it is asked before the first body. */
+const ASKS_BEFORE_THE_BODY = Number(process.versions.node.split(".")[0]) >= 24;
 /** Each sandbox that refuses is named once in a process warning, since a forge's test sees only a fail. */
 const warnedNoWasmSandboxes = new WeakSet<Sandbox>();
 
-/** True when node stopped at start-up on {@link NODE_NO_WASM_FLAG} (exit 9, `bad option` on stderr, nothing on stdout), before it read the script. */
-function rejectedNoWasmFlag(result: SandboxCommandResult): boolean {
+/**
+ * True for what node leaves when it stops at start-up on {@link NODE_NO_WASM_FLAG} (exit 9, `bad option` on stderr,
+ * nothing on stdout), before it reads the script. A body can end like this too, so for a body it proves nothing.
+ */
+function looksRejected(result: SandboxCommandResult): boolean {
   return result.exitCode === 9 && result.stdout === "" && result.stderr.includes(`bad option: ${NODE_NO_WASM_FLAG}`);
 }
 
-async function probeJitlessFallback(sandbox: Sandbox, timeoutMs?: number): Promise<readonly string[] | undefined> {
-  try {
-    const probe = await sandbox.run({ command: "node", args: [...NODE_JITLESS_ARGS, "-e", NODE_JITLESS_PROBE], ...(timeoutMs !== undefined ? { timeoutMs } : {}) });
-    return probe.exitCode === 0 && probe.stdout.trim() === "undefined,undefined" ? NODE_JITLESS_ARGS : undefined;
-  } catch {
-    return undefined;
+/** Ask the sandbox's node, with a line of Omega's own and no forged code, which arguments turn WebAssembly off. */
+async function askNodeFlags(sandbox: Sandbox, timeoutMs?: number): Promise<NodeFlagsAnswer> {
+  const probe = async (flags: readonly string[]): Promise<SandboxCommandResult | undefined> => {
+    try {
+      const result = await sandbox.run({ command: "node", args: [...flags, "-e", NODE_JITLESS_PROBE], ...(timeoutMs !== undefined ? { timeoutMs } : {}) });
+      return result.cancelled === true || result.timedOut ? undefined : result;
+    } catch {
+      return undefined;
+    }
+  };
+  const isOff = (result: SandboxCommandResult): boolean => result.exitCode === 0 && result.stdout.trim() === "undefined,undefined";
+  const first = await probe(NODE_PLAN.interpreterArgs);
+  if (first === undefined) return "unknown";
+  if (isOff(first)) return NODE_PLAN.interpreterArgs;
+  if (!looksRejected(first)) return "unknown";
+  const second = await probe(NODE_JITLESS_ARGS);
+  if (second === undefined) return "unknown";
+  return isOff(second) ? NODE_JITLESS_ARGS : "neither";
+}
+
+/** {@link askNodeFlags} once per sandbox; only arguments are kept, so a sandbox without any is asked again. */
+async function nodeFlagsOf(sandbox: Sandbox, timeoutMs?: number): Promise<NodeFlagsAnswer> {
+  const key = sandboxBehind(sandbox);
+  let asked = nodeFlagsAnswers.get(key);
+  if (asked === undefined) {
+    asked = askNodeFlags(sandbox, timeoutMs);
+    nodeFlagsAnswers.set(key, asked);
   }
+  const answer = await asked;
+  if (typeof answer === "string" && nodeFlagsAnswers.get(key) === asked) nodeFlagsAnswers.delete(key);
+  return answer;
 }
 
 /**
- * Start a forged node body with WebAssembly off, or not at all. The first run of a sandbox uses
- * {@link NODE_NO_WASM_FLAG}. A node that rejects it stops before it reads the script, so the body never ran; the
- * sandbox is then asked once (shared by concurrent calls) whether `--jitless` turns WebAssembly off, and the body
- * runs that way from then on. It is never run with neither flag: when the probe fails, the call throws
- * {@link FORGE_SANDBOX_NO_WASM_REFUSAL} (a test fails, a `throws` test too), the process is warned once per sandbox,
- * and the next call asks again.
+ * Start a forged node body with WebAssembly off, or not at all, and never twice. Where this process's node rejects
+ * {@link NODE_NO_WASM_FLAG}, the sandbox's node is asked first. Elsewhere, and where the sandbox does not answer, the
+ * body starts with that flag. When that start looks rejected, only the sandbox's node can say whether the body ran: if
+ * it takes the flag, the body did and this is its own end. The body starts again only when node rejected the flag. When
+ * no arguments turn WebAssembly off, the call throws {@link FORGE_SANDBOX_NO_WASM_REFUSAL} (a test fails, a `throws`
+ * test too), the process is warned once per sandbox, and the next call asks again.
  */
 async function runNodeWithoutWasm(
   sandbox: Sandbox,
   run: (interpreterArgs: readonly string[]) => Promise<SandboxCommandResult>,
   timeoutMs?: number
 ): Promise<SandboxCommandResult> {
-  let fallback = nodeWasmFallbacks.get(sandbox);
-  if (fallback === undefined) {
+  const key = sandboxBehind(sandbox);
+  let answer: NodeFlagsAnswer = ASKS_BEFORE_THE_BODY || nodeFlagsAnswers.has(key) ? await nodeFlagsOf(sandbox, timeoutMs) : "unknown";
+  if (answer === "unknown") {
     const result = await run(NODE_PLAN.interpreterArgs);
-    if (!rejectedNoWasmFlag(result)) return result;
-    fallback = nodeWasmFallbacks.get(sandbox) ?? probeJitlessFallback(sandbox, timeoutMs);
-    nodeWasmFallbacks.set(sandbox, fallback);
+    if (!looksRejected(result)) {
+      // It ran, so node took the flag: a sandbox that does not answer is not asked again at every call.
+      if (ASKS_BEFORE_THE_BODY && result.exitCode === 0) nodeFlagsAnswers.set(key, Promise.resolve(NODE_PLAN.interpreterArgs));
+      return result;
+    }
+    answer = await nodeFlagsOf(sandbox, timeoutMs);
+    if (answer === NODE_PLAN.interpreterArgs) return result;
   }
-  const args = await fallback;
-  if (args === undefined) {
-    if (nodeWasmFallbacks.get(sandbox) === fallback) nodeWasmFallbacks.delete(sandbox);
-    if (!warnedNoWasmSandboxes.has(sandbox)) {
-      warnedNoWasmSandboxes.add(sandbox);
+  if (typeof answer === "string") {
+    if (!warnedNoWasmSandboxes.has(key)) {
+      warnedNoWasmSandboxes.add(key);
       process.emitWarning(FORGE_SANDBOX_NO_WASM_REFUSAL, { code: "OMEGA_FORGE_SANDBOX_NO_WASM" });
     }
     throw new Error(FORGE_SANDBOX_NO_WASM_REFUSAL);
   }
-  return run(args);
+  return run(answer);
 }
 
 // Route B (fi-security cad0b365, B3 census): failure text from forged or capability code is masked where it re-enters Core.
 import { maskedErrorText } from "./known-value-error-text.js";
+import { sandboxBehind } from "./sandbox-behind.js";

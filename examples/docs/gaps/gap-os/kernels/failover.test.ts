@@ -10,19 +10,19 @@ import { main } from "./failover.ts";
 
 export const EXPECTED = [
   "call 1, OpenAI returns 503:",
-  "  device openai:gpt-4o-mini: up -> down",
-  "  failover openai:gpt-4o-mini -> anthropic:claude-sonnet-4-6",
+  "  device openai:gpt-6-luna: up -> down",
+  "  failover openai:gpt-6-luna -> anthropic:claude-sonnet-4-6",
   "  answer: Yes, billing is up.",
-  "  models, healthiest first: anthropic:claude-sonnet-4-6, openai:gpt-4o-mini",
+  "  models, healthiest first: anthropic:claude-sonnet-4-6, openai:gpt-6-luna",
   "call 2, breaker open:",
   "  answer: Yes, search is up.",
-  "  models, healthiest first: anthropic:claude-sonnet-4-6, openai:gpt-4o-mini",
+  "  models, healthiest first: anthropic:claude-sonnet-4-6, openai:gpt-6-luna",
   "call 3, after the cool-down:",
-  "  device openai:gpt-4o-mini: down -> degraded",
-  "  device openai:gpt-4o-mini: degraded -> up",
+  "  device openai:gpt-6-luna: down -> degraded",
+  "  device openai:gpt-6-luna: degraded -> up",
   "  answer: Yes, login is up.",
-  "  models, healthiest first: openai:gpt-4o-mini, anthropic:claude-sonnet-4-6",
-  "breakers: openai:gpt-4o-mini=closed, anthropic:claude-sonnet-4-6=closed"
+  "  models, healthiest first: openai:gpt-6-luna, anthropic:claude-sonnet-4-6",
+  "breakers: openai:gpt-6-luna=closed, anthropic:claude-sonnet-4-6=closed"
 ];
 
 test("a 503 fails over, the open breaker skips the primary, and one probe brings it back", async (t) => {
@@ -35,7 +35,7 @@ test("a 503 fails over, the open breaker skips the primary, and one probe brings
     "call 2 never reached OpenAI: the open breaker routed around it"
   );
   assert.equal(requests[1]!.view.system, "Answer in one short sentence.", "the backup saw the same agent");
-  assert.equal(result.registry.get("openai:gpt-4o-mini")?.health, "up");
+  assert.equal(result.registry.get("openai:gpt-6-luna")?.health, "up");
 });
 
 test("the output script prints the same lines", async (t) => {

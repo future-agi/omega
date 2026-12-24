@@ -24,7 +24,7 @@ const SPEC_LINES = [
   '  "id": "weather-helper",',
   '  "name": "Weather helper",',
   '  "instructions": "Call get_weather, then answer in one sentence.",',
-  '  "model": "openai:gpt-4o-mini",',
+  '  "model": "openai:gpt-6-luna",',
   '  "tools": [',
   '    "get_weather"',
   "  ],",
@@ -51,7 +51,7 @@ test("the spec is plain JSON, round-trips unchanged, and runs with the tool supp
 test("a spec whose tool the app does not supply is blocked before the first model call", async (t) => {
   t.mock.method(console, "log", () => {});
   const { result } = await output();
-  const app = createOmega({ agents: [result.loaded], providers: [echoModel("openai:gpt-4o-mini")] });
+  const app = createOmega({ agents: [result.loaded], providers: [echoModel("openai:gpt-6-luna")] });
   const { requests } = await withReplay({ exchanges: [] }, async () => {
     await assert.rejects(app.run("What's the weather in Lisbon today?"), /Agent contract blocked:\n\$\.tools\[0\]: No tool is registered for 'get_weather'\./);
   });
@@ -62,7 +62,7 @@ test("the contract resolves the spec against registries; its fingerprint ignores
   t.mock.method(console, "log", () => {});
   const { result } = await output();
   const registries = {
-    providers: new ProviderRegistry().register(echoModel("openai:gpt-4o-mini")),
+    providers: new ProviderRegistry().register(echoModel("openai:gpt-6-luna")),
     tools: new ToolRegistry().register(getWeather)
   };
   const contract = createAgentContract(result.loaded, registries);

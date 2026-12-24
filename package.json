@@ -14,7 +14,7 @@
     "test:demos": "node scripts/run-demo-tests.mjs",
     "test:quarantined": "node scripts/workspace-tests.mjs --quarantined",
     "test:python-client": "node sdks/python/omega_client/tests/run-ci.mjs",
-    "test:python-fixtures": "node --test scripts/python-fixtures/run-fixtures.test.mjs scripts/python-fixtures/goto-oracle.test.mjs",
+    "test:python-fixtures": "node --test scripts/python-fixtures/run-fixtures.test.mjs scripts/python-fixtures/goto-oracle.test.mjs scripts/python-fixtures/bridge-tests.test.mjs",
     "test:demo-rsi-e": "pnpm --filter @omega/core exec vitest run --root ../.. --config examples/demos/rsi-e/vitest.config.ts",
     "lint": "biome lint --diagnostic-level=error .",
     "format": "node scripts/format.mjs",

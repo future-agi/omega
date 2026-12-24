@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { editedArgumentsProblem } from "./approval-arguments.js";
 import { importMcpTools, type McpCallToolResult, type McpClient } from "./mcp.js";
+import { checkedInputSchema } from "./registered-tool-name.js";
+import { validateAgainstSchema } from "./tool-contract.js";
 import { defineTool, ToolRegistry } from "./tools.js";
 import type { JsonObject, ToolDefinition, ToolExecutionContext } from "./types.js";
 
@@ -96,6 +98,14 @@ describe("the patterns in an MCP server's tool schema", () => {
     expect(editedArgumentsProblem(tool, { code: 1 })).toContain("code must be a string");
   });
 
+  it("are left to the server by whoever holds a JSON copy of the schema, too", async () => {
+    const { tool } = await serverTool();
+    const copy = JSON.parse(JSON.stringify(checkedInputSchema(tool))) as JsonObject;
+    expect(validateAgainstSchema({ code: "nope", kind: "x", either: "c" }, copy).valid).toBe(true);
+    expect(validateAgainstSchema({ code: 1 }, copy).valid).toBe(false);
+    expect(tool.inputSchema).toEqual(schema());
+  });
+
   it("do not hold up the call", async () => {
     const { tool, asked } = await serverTool();
     const slow = `${"a".repeat(32)}b`;
@@ -120,6 +130,7 @@ describe("the patterns in an MCP server's tool schema", () => {
       "is not an allowed property",
     );
     expect(editedArgumentsProblem(own, { code: "nope" })).toContain("must match the pattern");
+    expect(checkedInputSchema(own)).toBe(own.inputSchema);
   });
 });
 

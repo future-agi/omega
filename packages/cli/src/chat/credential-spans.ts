@@ -9,11 +9,19 @@ import { credentialValueMustBeHidden, looksLikeSecretValue } from "./credential-
  * the value ends at the first character that could end the word, and what follows is shown.
  */
 
-const NAME =
-  "[\\w-]*(?:api[_-]?keys?|secret|tokens?|passwords?|pass[_-]?phrases?|passwd|pwd|authorization|access[_-]?keys?|private[_-]?keys?|client[_-]?secret|credential)[\\w-]*";
-const ASSIGNMENT = new RegExp(`\\b(${NAME})\\\\*["']?[^\\S\\r\\n]*[:=][^\\S\\r\\n]*`, "gi");
-const ARGUMENT = new RegExp(`(?<![\\w-])--?${NAME}[^\\S\\r\\n]+`, "gi");
-const URL_START = /\b[a-z][a-z0-9+.-]*:\/\//gi;
+/** Names of a credential that only count in these words: another `key` or `pass` is an ordinary word. */
+export const MORE_NAMES = "(?:encryption|signing|master)[_-]?keys?|db[_-]?pass(?![a-z])";
+const NAMED = `[\\w-]*(?:${MORE_NAMES}|api[_-]?keys?|secret|tokens?|passwords?|pass[_-]?phrases?|passwd|pwd|authorization|access[_-]?keys?|private[_-]?keys?|client[_-]?secret|credential)`;
+/*
+ * Each word is read once, from its first letter on, and only then for what makes it a name. Tried from every part of a word
+ * such as `a-b-a-b...`, a long one took seconds.
+ */
+const ASSIGNMENT = new RegExp(
+  `\\b(?<!\\w-*)(?=${NAMED})([\\w-]+)\\\\*["']?[^\\S\\r\\n]*[:=][^\\S\\r\\n]*`,
+  "gi",
+);
+const ARGUMENT = new RegExp(`(?<![\\w-])(?=--?${NAMED})--?[\\w-]+[^\\S\\r\\n]+`, "gi");
+const URL_START = /\b[a-z](?<!\b[a-z][a-z0-9+.-]*?\b[a-z])[a-z0-9+.-]*:\/\//gi;
 const USERINFO = /[^\s/@:]+:[^\s/@]+@/y;
 /** The quotes and backslashes before a value whose own quote is not certain. */
 const LEAD = /(?:[\\"']|\$(?=\\*["']))*/y;
@@ -177,7 +185,7 @@ function valueAt(text: string, start: number, before: OpenQuotes, isArgument: bo
   quotes.readTo(from);
   if (opening.startsWith("$")) quotes.lose();
   if (opening !== "" && !quotes.unsure && quotes.open.length === depth + 1) {
-    const to = quotedEnd(text, from, quotes, isArgument);
+    const to = valueEnd(text, from, quotes, isArgument, true);
     if (to !== undefined) return { from, to, unsure: false };
     before.lose(); // a quote that never closes: the count before it cannot be trusted either
     quotes.lose();
@@ -189,29 +197,54 @@ function valueAt(text: string, start: number, before: OpenQuotes, isArgument: bo
   return { from, to, unsure: unsure || quotes.isLost };
 }
 
-/** The end of a value between quotes, or undefined when they do not close. */
-function quotedEnd(
+/** One piece of a value: where the value ends, or where its next piece starts. */
+interface Piece {
+  readonly end?: number;
+  readonly next?: number;
+}
+
+/**
+ * The end of the value that goes on at `from`, piece by piece: `"a"b"c"` has three. Undefined when the quotes of its
+ * first piece do not close; quotes of a later piece that do not close are left outside the value.
+ */
+function valueEnd(
   text: string,
   from: number,
   quotes: OpenQuotes,
   isArgument: boolean,
+  startsQuoted: boolean,
 ): number | undefined {
+  let at = from;
+  let isQuoted = startsQuoted;
+  let lastWord: number | undefined;
+  for (;;) {
+    const piece: Piece = isQuoted
+      ? quotedPiece(text, at, quotes, isArgument)
+      : wordPiece(text, at, quotes, isArgument);
+    if (piece.next === undefined) return isQuoted ? (piece.end ?? lastWord) : piece.end;
+    if (!isQuoted) lastWord = piece.end;
+    at = piece.next;
+    isQuoted = !isQuoted;
+  }
+}
+
+/** A piece between quotes. No end and no next when they do not close. */
+function quotedPiece(text: string, from: number, quotes: OpenQuotes, isArgument: boolean): Piece {
   const depth = quotes.open.length;
   let at = from;
   while (at < text.length) {
-    if (quotes.substitutionAt(at)) return at;
+    if (quotes.substitutionAt(at)) return { end: at };
     const next = quotes.read(at);
-    if (!quotes.posix && quotes.unsure) return at;
-    if (quotes.open.length < depth - 1) return at; // the quotes around it closed first
+    if (!quotes.posix && quotes.unsure) return { end: at };
+    if (quotes.open.length < depth - 1) return { end: at }; // the quotes around it closed first
     if (quotes.open.length === depth - 1) {
       const after = text[next];
-      if (after !== undefined && !regExpTest(QUOTED_WORD_ENDS, after))
-        return wordEnd(text, next, quotes, isArgument);
-      return isArgument ? next : at;
+      if (after !== undefined && !regExpTest(QUOTED_WORD_ENDS, after)) return { next };
+      return { end: isArgument ? next : at };
     }
     at = next;
   }
-  return undefined;
+  return {};
 }
 
 /** The end when the quotes are not certain: a run without a blank or a separator holds no other command. Quotes at its end stay. */
@@ -224,6 +257,11 @@ function unsureEnd(text: string, from: number, at: number, isArgument: boolean):
 }
 
 function wordEnd(text: string, from: number, quotes: OpenQuotes, isArgument: boolean): number {
+  return valueEnd(text, from, quotes, isArgument, false) ?? from;
+}
+
+/** A piece without quotes around it. When a quoted piece follows, `end` is where that one's quote stands. */
+function wordPiece(text: string, from: number, quotes: OpenQuotes, isArgument: boolean): Piece {
   let at = from;
   while (at < text.length) {
     const character = text[at] ?? "";
@@ -232,14 +270,14 @@ function wordEnd(text: string, from: number, quotes: OpenQuotes, isArgument: boo
     if (text[next] === "'" || text[next] === '"') {
       const depth = quotes.open.length;
       if (text[next - 1] === "$") quotes.lose();
-      if (quotes.unsure) return unsureEnd(text, from, at, isArgument);
+      if (quotes.unsure) return { end: unsureEnd(text, from, at, isArgument) };
       const inside = quotes.read(at);
-      if (quotes.isLost) return unsureEnd(text, from, at, isArgument);
+      if (quotes.isLost) return { end: unsureEnd(text, from, at, isArgument) };
       if (quotes.open.length === depth) {
         at = inside;
         continue;
       } // an escaped quote is a character of the word
-      return quotes.open.length > depth ? (quotedEnd(text, inside, quotes, isArgument) ?? at) : at;
+      return quotes.open.length > depth ? { end: at, next: inside } : { end: at };
     }
     if (next > at) {
       // An escaped separator belongs to the word, where nothing but a POSIX shell can read it.
@@ -252,15 +290,45 @@ function wordEnd(text: string, from: number, quotes: OpenQuotes, isArgument: boo
       at = escapes ? next + 1 : next;
       continue;
     }
-    if (regExpTest(BLANK, character) || ENDS_WORD.includes(character)) return at;
-    if (character === "$" && text[at + 1] === "(") return at;
-    if (!isArgument && (character === "," || character === "{" || character === "}")) return at;
+    if (regExpTest(BLANK, character) || ENDS_WORD.includes(character)) return { end: at };
+    if (character === "$" && text[at + 1] === "(") return { end: at };
+    if (!isArgument && (character === "," || character === "{" || character === "}"))
+      return { end: at };
     at += 1;
   }
-  return at;
+  return { end: at };
 }
 
-function namedValues(text: string, posix: boolean, isArgument: boolean): Span[] {
+/** A named value as it stands in the text, for a caller that lets some of them stay. */
+export interface NamedValue {
+  readonly name: string;
+  readonly value: string;
+  readonly isQuoted: boolean;
+  readonly isArgument: boolean;
+  /** The line before the name, between the name and the value, and after the value. */
+  readonly before: string;
+  readonly between: string;
+  readonly after: string;
+}
+
+function lineAround(
+  text: string,
+  from: number,
+  to: number,
+): { readonly before: string; readonly after: string } {
+  const end = text.indexOf("\n", to);
+  return {
+    before: text.slice(text.lastIndexOf("\n", from - 1) + 1, from),
+    after: text.slice(to, end === -1 ? text.length : end),
+  };
+}
+
+function namedValues(
+  text: string,
+  posix: boolean,
+  isArgument: boolean,
+  stays: (found: NamedValue) => boolean,
+): Span[] {
   const spans: Span[] = [];
   const quotes = new OpenQuotes(text, posix);
   const head = isArgument ? ARGUMENT : ASSIGNMENT;
@@ -320,6 +388,18 @@ function namedValues(text: string, posix: boolean, isArgument: boolean): Span[] 
     const escape = value.indexOf("\\", 1); // a sentence has no escapes
     const prose = !isArgument && reads(to) && (escape === -1 || reads(to - value.length + escape));
     if (prose && !looksLikeSecretValue(value)) continue;
+    const between = text.slice(nameEnd, from);
+    if (
+      stays({
+        name: isArgument ? found[0].trim() : (found[1] ?? ""),
+        value: text.slice(from, to),
+        isQuoted: /["'`]/u.test(between.replace(/^\\*["']/u, "")),
+        isArgument,
+        between,
+        ...lineAround(text, found.index, to),
+      })
+    )
+      continue;
     if (unsure) spans.push({ from, to, shown: HIDDEN });
     else
       spans.push({
@@ -355,11 +435,12 @@ function userinfo(text: string, posix: boolean): Span[] {
 export function hideCredentialValues(
   text: string,
   platform: NodeJS.Platform = process.platform,
+  stays: (found: NamedValue) => boolean = () => false,
 ): string {
   const posix = platform !== "win32";
   const spans = [
-    ...namedValues(text, posix, false),
-    ...namedValues(text, posix, true),
+    ...namedValues(text, posix, false, stays),
+    ...namedValues(text, posix, true, stays),
     ...userinfo(text, posix),
   ].sort((a, b) => a.from - b.from || b.to - a.to);
   let out = "";

@@ -27,7 +27,8 @@ function recordingSandbox(answer: (input: JsonObject) => unknown) {
       written.push({ path, content });
     },
     async run(command: SandboxCommand): Promise<SandboxCommandResult> {
-      runs.push(command);
+      // Omega's own question about node's flags is no run of a tool; this sandbox gives it no useful answer.
+      if (command.args?.includes("-e") !== true) runs.push(command);
       const input = JSON.parse(command.env?.OMEGA_FORGE_INPUT ?? "{}") as JsonObject;
       return { exitCode: 0, stdout: `\n${JSON.stringify(answer(input))}`, stderr: "", timedOut: false } as SandboxCommandResult;
     }

@@ -31,7 +31,7 @@ export async function main(collector = "http://localhost:4318") {
   ];
   const verdicts = [];
   for (const [label, trace] of sinks) {
-    const provider = createProviderFromModel("openai:gpt-4o-mini");
+    const provider = createProviderFromModel("openai:gpt-6-luna");
     const providers = new ProviderRegistry().register(provider);
     const runtime = new OmegaRuntime({ providers, trace });
     const agent = { id: "helper", name: "Helper", instructions: "Answer.", model: provider.id };

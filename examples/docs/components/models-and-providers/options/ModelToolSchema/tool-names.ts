@@ -9,7 +9,7 @@ export const lookUpOrder = tool({
   execute: ({ orderId }: { orderId: string }) => ({ orderId, status: "shipped" })
 });
 
-export async function main(model = "openai:gpt-4o-mini") {
+export async function main(model = "openai:gpt-6-luna") {
   return runAgent(
     { name: "Support", instructions: "Look up orders and answer briefly.", model, tools: [lookUpOrder] },
     "Where is order A-1001?"

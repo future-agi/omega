@@ -27,7 +27,7 @@
       "tools": [
         {
           "name": "file_write",
-          "description": "Write a file inside the active sandbox. Over an existing file, `content` replaces the whole file: to change or add part of a file, edit it in place instead. `content` is UTF-8 text by default. For a binary file (PNG, JPEG, PDF, XLSX, ZIP), set encoding to \"base64\" and send the file's bytes as standard base64 (at most 16 MiB decoded). For a large text file, split the content into smaller calls: omit `mode` (or use `mode: \"overwrite\"`) for the first chunk, then use `mode: \"append\"` for each later chunk. Append mode is UTF-8 only.",
+          "description": "Write a file inside the active sandbox. Over an existing file, `content` replaces the whole file: to change or add part of a file, edit it in place instead. For a binary file, set encoding to \"base64\" and send standard base64 (at most 16 MiB decoded). Send a large text file in chunks: the first call without `mode`, each later one with `mode: \"append\"` (UTF-8 only).",
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -43,11 +43,11 @@
                   "utf8",
                   "base64"
                 ],
-                "description": "\"utf8\" (default) writes content as text; \"base64\" writes the bytes it encodes."
+                "description": "Default utf8."
               },
               "overwrite": {
                 "type": "boolean",
-                "description": "Set true to replace an existing file with content less than half its size; without it, that write is refused."
+                "description": "Set true to replace an existing file with content less than half its size; else refused."
               },
               "mode": {
                 "type": "string",
@@ -55,7 +55,7 @@
                   "overwrite",
                   "append"
                 ],
-                "description": "\"overwrite\" (default) replaces the file; \"append\" adds this UTF-8 chunk to the end."
+                "description": "Default overwrite."
               }
             },
             "required": [
@@ -134,7 +134,7 @@
         },
         {
           "name": "shell",
-          "description": "Run a full bash command line in the sandbox — supports pipes |, globs *, redirection >, and chaining &&. Use this (not terminal_exec) when you need shell features. Returns exit code, stdout, and stderr.",
+          "description": "Run a full bash command line in the sandbox: pipes |, globs *, redirection > and chaining &&. Use this, not terminal_exec, for shell features.",
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -144,11 +144,11 @@
               },
               "cwd": {
                 "type": "string",
-                "description": "Working directory (default the sandbox root)."
+                "description": "Default the sandbox root."
               },
               "timeoutMs": {
                 "type": "number",
-                "description": "Milliseconds before the command is stopped (default 60000). A typecheck, test suite or build in a large repository can take several minutes: give it 600000."
+                "description": "Milliseconds before the command is stopped (default 60000). Give a typecheck, test suite or build in a large repository 600000."
               },
               "stdin": {
                 "type": "string"
@@ -265,7 +265,7 @@
       "tools": [
         {
           "name": "file_write",
-          "description": "Write a file inside the active sandbox. Over an existing file, `content` replaces the whole file: to change or add part of a file, edit it in place instead. `content` is UTF-8 text by default. For a binary file (PNG, JPEG, PDF, XLSX, ZIP), set encoding to \"base64\" and send the file's bytes as standard base64 (at most 16 MiB decoded). For a large text file, split the content into smaller calls: omit `mode` (or use `mode: \"overwrite\"`) for the first chunk, then use `mode: \"append\"` for each later chunk. Append mode is UTF-8 only.",
+          "description": "Write a file inside the active sandbox. Over an existing file, `content` replaces the whole file: to change or add part of a file, edit it in place instead. For a binary file, set encoding to \"base64\" and send standard base64 (at most 16 MiB decoded). Send a large text file in chunks: the first call without `mode`, each later one with `mode: \"append\"` (UTF-8 only).",
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -281,11 +281,11 @@
                   "utf8",
                   "base64"
                 ],
-                "description": "\"utf8\" (default) writes content as text; \"base64\" writes the bytes it encodes."
+                "description": "Default utf8."
               },
               "overwrite": {
                 "type": "boolean",
-                "description": "Set true to replace an existing file with content less than half its size; without it, that write is refused."
+                "description": "Set true to replace an existing file with content less than half its size; else refused."
               },
               "mode": {
                 "type": "string",
@@ -293,7 +293,7 @@
                   "overwrite",
                   "append"
                 ],
-                "description": "\"overwrite\" (default) replaces the file; \"append\" adds this UTF-8 chunk to the end."
+                "description": "Default overwrite."
               }
             },
             "required": [
@@ -372,7 +372,7 @@
         },
         {
           "name": "shell",
-          "description": "Run a full bash command line in the sandbox — supports pipes |, globs *, redirection >, and chaining &&. Use this (not terminal_exec) when you need shell features. Returns exit code, stdout, and stderr.",
+          "description": "Run a full bash command line in the sandbox: pipes |, globs *, redirection > and chaining &&. Use this, not terminal_exec, for shell features.",
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -382,11 +382,11 @@
               },
               "cwd": {
                 "type": "string",
-                "description": "Working directory (default the sandbox root)."
+                "description": "Default the sandbox root."
               },
               "timeoutMs": {
                 "type": "number",
-                "description": "Milliseconds before the command is stopped (default 60000). A typecheck, test suite or build in a large repository can take several minutes: give it 600000."
+                "description": "Milliseconds before the command is stopped (default 60000). Give a typecheck, test suite or build in a large repository 600000."
               },
               "stdin": {
                 "type": "string"
@@ -525,7 +525,7 @@
       "tools": [
         {
           "name": "file_write",
-          "description": "Write a file inside the active sandbox. Over an existing file, `content` replaces the whole file: to change or add part of a file, edit it in place instead. `content` is UTF-8 text by default. For a binary file (PNG, JPEG, PDF, XLSX, ZIP), set encoding to \"base64\" and send the file's bytes as standard base64 (at most 16 MiB decoded). For a large text file, split the content into smaller calls: omit `mode` (or use `mode: \"overwrite\"`) for the first chunk, then use `mode: \"append\"` for each later chunk. Append mode is UTF-8 only.",
+          "description": "Write a file inside the active sandbox. Over an existing file, `content` replaces the whole file: to change or add part of a file, edit it in place instead. For a binary file, set encoding to \"base64\" and send standard base64 (at most 16 MiB decoded). Send a large text file in chunks: the first call without `mode`, each later one with `mode: \"append\"` (UTF-8 only).",
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -541,11 +541,11 @@
                   "utf8",
                   "base64"
                 ],
-                "description": "\"utf8\" (default) writes content as text; \"base64\" writes the bytes it encodes."
+                "description": "Default utf8."
               },
               "overwrite": {
                 "type": "boolean",
-                "description": "Set true to replace an existing file with content less than half its size; without it, that write is refused."
+                "description": "Set true to replace an existing file with content less than half its size; else refused."
               },
               "mode": {
                 "type": "string",
@@ -553,7 +553,7 @@
                   "overwrite",
                   "append"
                 ],
-                "description": "\"overwrite\" (default) replaces the file; \"append\" adds this UTF-8 chunk to the end."
+                "description": "Default overwrite."
               }
             },
             "required": [
@@ -632,7 +632,7 @@
         },
         {
           "name": "shell",
-          "description": "Run a full bash command line in the sandbox — supports pipes |, globs *, redirection >, and chaining &&. Use this (not terminal_exec) when you need shell features. Returns exit code, stdout, and stderr.",
+          "description": "Run a full bash command line in the sandbox: pipes |, globs *, redirection > and chaining &&. Use this, not terminal_exec, for shell features.",
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -642,11 +642,11 @@
               },
               "cwd": {
                 "type": "string",
-                "description": "Working directory (default the sandbox root)."
+                "description": "Default the sandbox root."
               },
               "timeoutMs": {
                 "type": "number",
-                "description": "Milliseconds before the command is stopped (default 60000). A typecheck, test suite or build in a large repository can take several minutes: give it 600000."
+                "description": "Milliseconds before the command is stopped (default 60000). Give a typecheck, test suite or build in a large repository 600000."
               },
               "stdin": {
                 "type": "string"

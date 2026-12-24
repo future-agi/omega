@@ -12,7 +12,7 @@
  */
 import { describeMcpError, isMcpCredentialAdmissionError, type McpClient } from "@omega/core";
 import { settlePluginConfinement } from "./plugin-confinement.js";
-import { createChatMcpClient, latchMcpCredentialAdmissionRefusal } from "./mcp-bridge.js";
+import { createChatMcpClient, latchMcpCredentialAdmissionRefusal } from "./mcp-bridge.js"; import { listMcpServerTools } from "./mcp-surface.js";
 import {
   classifyMcpFailure,
   mcpFailureCatalogHintFor,
@@ -109,7 +109,7 @@ export async function probeMcpServer(server: McpProbeTarget, io: McpProbeIo = {}
     const [settled = server] = await settlePluginConfinement([server], env);
     client = io.mcpClientFactory !== undefined ? io.mcpClientFactory(server) : createChatMcpClient(settled, env);
     const tools = await Promise.race([
-      client.listTools(),
+      listMcpServerTools(client),
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error(`probe timed out after ${timeoutMs}ms`)), timeoutMs);
         timer.unref?.();

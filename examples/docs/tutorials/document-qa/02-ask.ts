@@ -57,7 +57,7 @@ export function withSources(result: RunOutput) {
 export const QUESTION = "Do I need approval for a $700 expense?";
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   file = join(mkdtempSync(join(tmpdir(), "document-qa-")), "memory.json")
 ) {
   const store = openStore(file);

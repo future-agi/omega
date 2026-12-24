@@ -93,7 +93,7 @@ test("an app with no provider for the agents' model fails the run at the first s
   assert.equal(run.status, "failed");
   const billing = run.steps.find((step) => step.nodeId === "billing");
   assert.equal(billing?.status, "failed");
-  assert.match(String(billing?.error), /No provider is registered for model 'openai:gpt-4o-mini'\./);
+  assert.match(String(billing?.error), /No provider is registered for model 'openai:gpt-6-luna'\./);
 });
 
 test("the output script prints the routing and the output of the two-branch ticket", async (t) => {

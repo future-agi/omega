@@ -71,7 +71,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Store",
       instructions: "Look the order up before you write anything. Add only the note the user asks for.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: shopify
     },
     "Find the order #1077 and add the note: packed and ready to ship.",

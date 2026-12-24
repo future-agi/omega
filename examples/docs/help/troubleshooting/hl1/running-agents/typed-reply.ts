@@ -2,12 +2,12 @@ import { agent, createOmega, createProviderFromModel, jsonObjectOutput } from "@
 
 export function atlasApp() {
   return createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [
       agent({
         name: "Atlas",
         instructions: "Name the capital of the country the user asks about.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         output: jsonObjectOutput({ country: "string", capital: "string" }) // (1)
       })
     ]

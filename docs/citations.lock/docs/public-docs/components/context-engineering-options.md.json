@@ -30,7 +30,7 @@
       "packages/core/src/metacognition-payload.ts:118-137": [{ "text": "export function buildMetacognitionPayload(input: MetacognitionPayloadInput): MetacognitionPayload {", "sha": "ecb8abb6227c" }],
       "packages/core/src/model-context-window.ts:39-245": [{ "text": "export const DEFAULT_CONTEXT_WINDOW_TOKENS = 180_000;", "sha": "e1732510a269" }],
       "packages/core/src/model-registry/builtin-models.ts:127-160": [{ "text": "function originalImageDetailModel(id: string): ModelDescriptor {", "sha": "3f0321df2f1f" }],
-      "packages/core/src/model-registry/builtin-models.ts:166-175": [{ "text": "export const BUILTIN_MODELS: readonly ModelDescriptor[] = Object.freeze([", "sha": "f07b3bb143db" }],
+      "packages/core/src/model-registry/builtin-models.ts:166-175": [{ "text": "export const BUILTIN_MODELS: readonly ModelDescriptor[] = Object.freeze([", "sha": "81680a0c1067" }],
       "packages/core/src/model-registry/builtin-models.ts:177-217": [{ "text": "{", "sha": "007cf89e8447" }],
       "packages/core/src/model-registry/builtin-models.ts:189-193": [{ "text": "limits: {", "sha": "5c71cbbc39a1" }],
       "packages/core/src/model-registry/builtin-models.ts:64-68": [{ "text": "const GPT_5_FAMILY_LIMITS = {", "sha": "f6bb50a3fa30" }],

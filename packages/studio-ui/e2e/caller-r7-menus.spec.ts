@@ -1,5 +1,5 @@
 // The conversations rail's menus and the one refused-control look, for a viewer (every write refused with a 403 reason), at
-// 1440 x 900 and at 390 x 844 (touch). The rail's ⋯ menu shows "Delete conversations older than…" greyed with "Your role can't
+// 1440 x 900 and at 390 x 844 (touch). The rail's ⋯ menu shows "Delete chats older than…" greyed with "Your role can't
 // delete conversations" on a line of its own under it; Esc closes it and puts focus back on its ⋯, and a click away closes it. A
 // conversation's ⋯ menu gives focus back to its ⋯ on Esc. A conversation's metadata Edit, the composer's Run several and the Projects
 // page's New project, each refused, are drawn in the one refused look: a not-allowed cursor, never the link colour or a filled
@@ -144,7 +144,7 @@ describe("the rail's menus and the one refused look, for a viewer", () => {
         });
         expect(shape.disabled).toBe("true");
         expect(shape.cursor).toBe("not-allowed");
-        expect(shape.label).toBe("Delete conversations older than…");
+        expect(shape.label).toBe("Delete chats older than…");
         expect(shape.note, "the reason is its own element").toBe(DELETE_REFUSED);
         expect(shape.noteTop!, "the reason starts on a line under the label").toBeGreaterThanOrEqual(shape.labelBottom - 1);
         // Esc closes it and puts focus back on its ⋯.

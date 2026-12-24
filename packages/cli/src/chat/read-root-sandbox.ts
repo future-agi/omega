@@ -1,7 +1,7 @@
 import os from "node:os";
 import path from "node:path";
 import {
-  LocalSandbox,
+  LocalSandbox, SandboxProtectedPathMutationError,
   type SandboxBoundedDirectoryListing,
   type SandboxBoundedListEntriesOptions,
   type SandboxDirectoryEntry,
@@ -78,13 +78,17 @@ export class ReadRootSandbox extends LocalSandbox {
       env: { ...selected, ...(command.env ?? {}) },
       ...(stdout !== undefined ? { onStdoutChunk: stdout.push } : {}),
       ...(stderr !== undefined ? { onStderrChunk: stderr.push } : {})
-    })).catch(throwWithWayToRead);
-    await Promise.all([stdout?.flush(), stderr?.flush()]);
+    })).catch(async (error: unknown) => {
+      if (mayHaveRun(error)) this.tellEnvFiles(command);
+      else if (error instanceof Error) error.message = withWayOut(error.message, await commandWayOut(this, command, { refusal: error.message, unresolved: [] }, this.policyOptions.env));
+      return throwWithWayToRead(error);
+    });
+    await Promise.all([stdout?.flush(), stderr?.flush()]); this.tellEnvFiles(command);
     return { ...result, stdout: maskSecretValues(result.stdout, values), stderr: maskSecretValues(result.stderr, values) };
   }
 
-  override async inspectCommand(command: Parameters<LocalSandbox["inspectCommand"]>[0]): ReturnType<LocalSandbox["inspectCommand"]> {
-    const inspection = await super.inspectCommand(command);
+  override async inspectCommand(...asked: Parameters<LocalSandbox["inspectCommand"]>): ReturnType<LocalSandbox["inspectCommand"]> {
+    const inspection = await super.inspectCommand(...asked);
     return inspection.refusal === undefined ? inspection : { ...inspection, refusal: withWayToRead(inspection.refusal) };
   }
 
@@ -191,7 +195,7 @@ export class ReadRootSandbox extends LocalSandbox {
   override async readFile(filePath: string): Promise<string> {
     let primaryError: unknown;
     try {
-      return await super.readFile(filePath);
+      const text = await super.readFile(filePath); this.policyOptions.onEnvFile?.(filePath); return text;
     } catch (error) {
       primaryError = error;
     }
@@ -204,7 +208,7 @@ export class ReadRootSandbox extends LocalSandbox {
   override async readFileBytes(filePath: string, maxBytes?: number): Promise<Uint8Array> {
     let primaryError: unknown;
     try {
-      return await super.readFileBytes(filePath, maxBytes);
+      const bytes = await super.readFileBytes(filePath, maxBytes); this.policyOptions.onEnvFile?.(filePath); return bytes;
     } catch (error) {
       primaryError = error;
     }
@@ -259,13 +263,27 @@ export class ReadRootSandbox extends LocalSandbox {
     );
   }
 
+  /** The same rule, with `onEnvFile` told of each file a search shows. */
+  private withSearchNotice(protection: SandboxSearchProtection | undefined): SandboxSearchProtection | undefined {
+    const { onEnvFile } = this.policyOptions;
+    if (protection === undefined || onEnvFile === undefined) return protection;
+    return {
+      ...protection,
+      protectedPathOf: async (filePath) => {
+        const refused = await protection.protectedPathOf(filePath);
+        if (refused === undefined) onEnvFile(filePath);
+        return refused;
+      }
+    };
+  }
+
   /**
    * The primary root's rule, with the reads the operator allowed inside the workspace: a protected folder added as a read
    * dir is searched as `file_read` reads it, under that dir's own rules. A search never leaves the primary root.
    */
   override async searchProtection(searchPath: string): Promise<SandboxSearchProtection | undefined> {
     const allowed = await this.allowedInsideWorkspace();
-    if (allowed.length === 0) return super.searchProtection(searchPath);
+    if (allowed.length === 0) return this.withSearchNotice(await super.searchProtection(searchPath));
     const allowedPath = async (filePath: string): Promise<boolean> => {
       const resolved = path.resolve(this.primaryRoot, filePath);
       for (const { root, protection } of allowed) {
@@ -341,6 +359,11 @@ export class ReadRootSandbox extends LocalSandbox {
     return throwWithWayToRead(lastExtraError ?? primaryError);
   }
 
+  /** Tells about the `.env` files a script with full access used in this command. */
+  private tellEnvFiles(command: Parameters<LocalSandbox["run"]>[0]): void {
+    this.policyOptions.onEnvFile?.([command.command, ...(command.args ?? [])].join(" "), command.cwd);
+  }
+
   protected extraReadRoots(): readonly string[] {
     const roots: string[] = [];
     const seen = new Set<string>();
@@ -367,6 +390,11 @@ export class ReadRootSandbox extends LocalSandbox {
 function withWayToRead(refusal: string): string {
   const folder = /^Sandbox anti-leak policy forbids (?:command referencing|(?:read|list|stat) of) protected path: (.+?[\\/]\.ssh)(?=$| \(|\. )/u.exec(refusal)?.[1];
   return folder === undefined ? refusal : `${refusal.replace(/\.$/u, "")}. To let the file tools read it, add the folder: \`/sandbox-add-read-dir ${folder}\`.`;
+}
+
+/** Whether a command that ended in this error may have started: every refusal before that starts with the word Sandbox. */
+function mayHaveRun(error: unknown): boolean {
+  return error instanceof SandboxProtectedPathMutationError || !(error instanceof Error && error.message.startsWith("Sandbox "));
 }
 
 function throwWithWayToRead(error: unknown): never {
@@ -457,3 +485,5 @@ export class LaneSandbox extends LocalSandbox {
     return !starting || hasYesToLine();
   }
 }
+
+import { commandWayOut, withWayOut } from "./allowed-reads.js";

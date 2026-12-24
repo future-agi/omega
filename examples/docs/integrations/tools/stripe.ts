@@ -12,7 +12,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Billing",
       instructions: "Check the payment before you refund it. Refund only what the user asks for.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: stripe
     },
     "Payment pi_3PqR8s was charged twice. Refund $25 of it as a duplicate.",

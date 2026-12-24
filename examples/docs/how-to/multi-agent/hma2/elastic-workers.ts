@@ -22,7 +22,7 @@ const writer = {
   name: "Release-notes writer",
   instructions: "Write the release-notes section for the package: a '## <package>' line, " +
     "then the changes as bullets.",
-  model: "openai:gpt-4o-mini"
+  model: "openai:gpt-6-luna"
 };
 
 export async function writeSection(unit: ParallelUnit): Promise<string> {

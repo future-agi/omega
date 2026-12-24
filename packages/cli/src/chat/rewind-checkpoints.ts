@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   chmodSync,
   existsSync,
@@ -150,6 +150,8 @@ export interface RewindRestoreResult {
   readonly dryRun: boolean;
   readonly checkpoint?: RewindCheckpointRecord;
   readonly diff?: RewindDiffSummary;
+  /** Files of `diff` whose restore also removes a change this chat did not make: another window's or an editor's. */
+  readonly outsideChanges?: readonly string[];
   readonly reason?: "no-checkpoints" | "no-file-changes" | "invalid-turns" | "confinement-error" | "error";
   readonly error?: string;
 }
@@ -182,6 +184,10 @@ export interface RewindCheckpointStore {
   trackManagedPath(candidatePath: string): void;
   /** A mutating tool ran whose written paths are unknown (a shell command, a tool without a path argument). */
   noteUntrackedMutation?(): void;
+  /** Before one of this chat's writes: what changed in its files since its last one came from outside. */
+  noteOutsideChanges?(): Promise<void>;
+  /** After one of this chat's writes: what its files hold now is its own. */
+  acceptOwnChanges?(): Promise<void>;
   previewRewind(turnsAgo: number, options?: Pick<RestoreRewindOptions, "includeUnscoped">): Promise<RewindRestoreResult>;
   restoreRewind(turnsAgo: number, options?: RestoreRewindOptions): Promise<RewindRestoreResult>;
   redoLastRestore?(): Promise<RewindRestoreResult>;
@@ -228,9 +234,15 @@ type InternalSnapshot = InternalGitSnapshot | InternalManifestSnapshot;
 interface TurnSlot {
   readonly turnIndex: number;
   snapshot?: InternalSnapshot;
+  /** Files changed from outside this chat after `snapshot` was taken. */
+  outsideChanges?: Set<string>;
+  /** This chat changed files after `snapshot` without saying which: a shell command, or a restore of what one wrote. */
+  unknownWrites?: boolean;
   /** The capture in progress. Calls that run together share it, so none replaces the files as they were before the turn. */
   capturing?: Promise<InternalSnapshot> | undefined;
 }
+
+type TakenSlot = TurnSlot & { readonly snapshot: InternalSnapshot };
 
 interface GitRepoContext {
   readonly gitTopLevel: string;
@@ -818,6 +830,10 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
   // Its writes cannot be told apart from the user's own edits, so a restore reports them and leaves them alone
   // unless the caller asks for `includeUnscoped`.
   let untrackedMutationSeen = false;
+  // Every content each tracked file had through this chat, as hashes: any other content came from outside.
+  const ownContents = new Map<string, Set<string>>();
+  // The tracked files already compared across the checkpoints taken before their first write.
+  const comparedPaths = new Set<string>();
   // Set once a tool named a path no checkpoint holds: outside the workspace, or untracked before the session.
   // Its write is known, so it does not widen the scope of the paths the agent named; on its own it names nothing to restore.
   let unheldWriteSeen = false;
@@ -843,6 +859,77 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       timeoutMs
     });
     return { bytes, mode: entry.mode };
+  };
+
+  const contentHash = (bytes: Buffer | undefined): string => bytes === undefined ? "absent" : createHash("sha256").update(bytes).digest("hex");
+
+  const currentHash = (relPath: string): string | undefined => {
+    const confined = tryConfineWorkspacePath(canonicalWorkspaceRoot(workspaceRoot), relPath, true);
+    if (confined === undefined) return undefined;
+    try {
+      return contentHash(readFileSync(confined.absolutePath));
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code === "ENOENT" ? contentHash(undefined) : undefined;
+    }
+  };
+
+  const takenSlots = (): readonly TakenSlot[] => turnSlots.filter((slot): slot is TakenSlot => slot.snapshot !== undefined);
+
+  const differs = (a: InternalSnapshot, b: InternalSnapshot, relPath: string): boolean => {
+    if (a.kind === "git" && b.kind === "git") return a.entries.get(relPath)?.oid !== b.entries.get(relPath)?.oid;
+    if (a.kind === "manifest" && b.kind === "manifest") return contentHash(a.entries.get(relPath)?.content) !== contentHash(b.entries.get(relPath)?.content);
+    return false; // the folder became a repository, or stopped being one: the two cannot be compared
+  };
+
+  /**
+   * For a file this chat has not written with a file tool: the checkpoints it changed after, from outside. It changed
+   * between two checkpoints without this chat unless the turn of the first one may have written it (`unknownWrites`).
+   * `untilNow` also looks at what the file holds now.
+   */
+  const slotsChangedOutside = async (relPath: string, untilNow: boolean): Promise<readonly TakenSlot[]> => {
+    const slots = takenSlots();
+    const newest = slots.at(-1);
+    if (newest === undefined) return [];
+    const changedNow = untilNow && newest.unknownWrites !== true
+      && contentHash((await readSnapshotBytes(newest.snapshot, relPath))?.bytes) !== currentHash(relPath);
+    const found: TakenSlot[] = changedNow ? [newest] : [];
+    let outside = changedNow;
+    for (let index = slots.length - 2; index >= 0; index -= 1) {
+      const slot = slots[index]!;
+      outside ||= slot.unknownWrites !== true && differs(slot.snapshot, slots[index + 1]!.snapshot, relPath);
+      if (outside && (changedNow || differs(slot.snapshot, newest.snapshot, relPath))) found.push(slot);
+    }
+    return found;
+  };
+
+  /** Removes turn slots. What their turns may have written is still in the files, so the last checkpoint left takes that over. */
+  const removeSlots = (from: number): void => {
+    const removed = turnSlots.splice(from);
+    const last = takenSlots().at(-1);
+    if (last !== undefined && removed.some((slot) => slot.unknownWrites === true)) last.unknownWrites = true;
+  };
+
+  /** The tracked files whose content this chat did not produce, with that content. */
+  const outsideContents = async (): Promise<ReadonlyMap<string, string>> => {
+    const found = new Map<string, string>();
+    for (const relPath of explicitlyTrackedPaths) {
+      if (!comparedPaths.has(relPath)) {
+        comparedPaths.add(relPath);
+        for (const slot of await slotsChangedOutside(relPath, false)) (slot.outsideChanges ??= new Set()).add(relPath);
+      }
+      const current = currentHash(relPath);
+      if (current === undefined) continue;
+      let own = ownContents.get(relPath);
+      if (own === undefined) {
+        // Its first write: the checkpoint has the content from before it. A file the checkpoint left out has no such record.
+        const snapshot = turnSlots.at(-1)?.snapshot;
+        const before = snapshot === undefined ? undefined : await readSnapshotBytes(snapshot, relPath);
+        own = new Set([before === undefined ? current : contentHash(before.bytes)]);
+        ownContents.set(relPath, own);
+      }
+      if (!own.has(current)) found.set(relPath, current);
+    }
+    return found;
   };
 
   let lastPreRestoreSnapshot: InternalSnapshot | undefined;
@@ -1212,6 +1299,12 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
     return { targetIndex };
   };
 
+  /** After a shell command, or a restore or redo that also wrote files no file tool of this chat wrote. */
+  const noteUnknownWrites = (): void => {
+    const last = takenSlots().at(-1);
+    if (untrackedMutationSeen && last !== undefined) last.unknownWrites = true;
+  };
+
   const runRestoreOrPreview = async (
     turnsAgo: number,
     restoreOptions?: RestoreRewindOptions
@@ -1238,13 +1331,24 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
     try {
       const { diff, targetContents } = await computeDiff(canonicalRoot, resolved.snapshot, includeUnscoped);
       const checkpoint = toPublicRecord(resolved.snapshot);
+      const latest = await outsideContents();
+      const target = turnSlots.find((slot) => slot.snapshot === resolved.snapshot);
+      const outside: string[] = [];
+      for (const { path: file } of diff.entries) {
+        const named = explicitlyTrackedPaths.has(file)
+          ? target?.outsideChanges?.has(file) === true || latest.has(file)
+          : (await slotsChangedOutside(file, true)).some((slot) => slot === target);
+        if (named) outside.push(file);
+      }
+      const outsideChanges = outside.length > 0 ? { outsideChanges: outside } : {};
 
       if (dryRun) {
         return {
           applied: false,
           dryRun: true,
           checkpoint,
-          diff
+          diff,
+          ...outsideChanges
         };
       }
       // Nothing to write: keep the backup of an earlier restore, so /redo can still re-apply it.
@@ -1306,15 +1410,20 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
         label: `post-rewind-${resolved.snapshot.id}`
       });
 
-      if (trimTurns) {
-        turnSlots.splice(resolved.targetIndex);
+      // The restore is this chat's own change too.
+      for (const { path: file } of diff.entries) {
+        const own = ownContents.get(file);
+        if (own !== undefined) own.add(contentHash(targetContents.get(file)?.bytes));
       }
+      if (includeUnscoped) noteUnknownWrites();
+      if (trimTurns) removeSlots(resolved.targetIndex);
 
       return {
         applied: true,
         dryRun: false,
         checkpoint,
-        diff
+        diff,
+        ...outsideChanges
       };
     } catch (error) {
       if (error instanceof RewindWorkspaceConfinementError) {
@@ -1384,12 +1493,29 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       if (rel !== undefined && !initialBaselineUntracked.has(rel)) {
         sessionManagedPaths.add(rel);
         explicitlyTrackedPaths.add(rel);
+        // A shell command this chat ran after the newest checkpoint may have changed the file, so count from what it holds
+        // now. Without one, the checkpoint tells what the file held (`outsideContents`).
+        const current = takenSlots().at(-1)?.unknownWrites === true && !ownContents.has(rel) ? currentHash(rel) : undefined;
+        if (current !== undefined) ownContents.set(rel, new Set([current]));
       } else {
         unheldWriteSeen = true;
       }
     },
     noteUntrackedMutation(): void {
       untrackedMutationSeen = true;
+      noteUnknownWrites();
+    },
+    async noteOutsideChanges(): Promise<void> {
+      for (const [relPath, content] of await outsideContents()) {
+        // The checkpoints taken so far lack it; a later one holds it.
+        for (const slot of turnSlots) {
+          if (slot.snapshot !== undefined) (slot.outsideChanges ??= new Set()).add(relPath);
+        }
+        ownContents.get(relPath)?.add(content);
+      }
+    },
+    async acceptOwnChanges(): Promise<void> {
+      for (const [relPath, content] of await outsideContents()) ownContents.get(relPath)?.add(content);
     },
     async previewRewind(turnsAgo: number, previewOptions?: Pick<RestoreRewindOptions, "includeUnscoped">): Promise<RewindRestoreResult> {
       return await runRestoreOrPreview(turnsAgo, { ...previewOptions, dryRun: true });
@@ -1441,6 +1567,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
         }
         lastPreRestoreSnapshot = undefined;
         lastPostRestoreSnapshot = undefined;
+        if (lastRestoreIncludedUnscoped) noteUnknownWrites();
         return { applied: true, dryRun: false, checkpoint, diff };
       } catch (error) {
         return {
@@ -1453,8 +1580,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
     },
     dropRecentTurns(count: number): void {
       if (!Number.isSafeInteger(count) || count <= 0) return;
-      const remove = Math.min(count, turnSlots.length);
-      turnSlots.splice(turnSlots.length - remove, remove);
+      removeSlots(Math.max(0, turnSlots.length - count));
     },
     listCheckpoints(): readonly RewindCheckpointRecord[] {
       const records: RewindCheckpointRecord[] = [];
@@ -1469,6 +1595,8 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       turnSlots.length = 0;
       sessionManagedPaths.clear();
       explicitlyTrackedPaths.clear();
+      ownContents.clear();
+      comparedPaths.clear();
       untrackedMutationSeen = false;
       unheldWriteSeen = false;
       initialBaselineUntracked.clear();
@@ -1498,6 +1626,8 @@ export function createRewindCheckpointMiddleware(options: RewindCheckpointMiddle
     toolsByName.set(tool.name, tool);
   }
   const excluded = options.excludedAgentIds;
+  // Writes of this chat that are running now: a parallel one must not read as a change from outside.
+  let writing = 0;
 
   return {
     name: "rewind-file-checkpoints",
@@ -1522,6 +1652,7 @@ export function createRewindCheckpointMiddleware(options: RewindCheckpointMiddle
         return undefined;
       }
       try {
+        if (writing === 0) await options.store.noteOutsideChanges?.();
         await options.store.ensureCheckpointForActiveTurn({ label: call.name });
         const args = ownField(call, "arguments");
         let trackedAny = false;
@@ -1536,10 +1667,27 @@ export function createRewindCheckpointMiddleware(options: RewindCheckpointMiddle
         }
         // A mutating call with no path argument (shell, terminal_exec, most MCP tools) may write anywhere.
         if (!trackedAny) options.store.noteUntrackedMutation?.();
+        // Records what a newly tracked file held at this checkpoint, also when the call is then declined and never runs.
+        else if (writing === 0) await options.store.noteOutsideChanges?.();
       } catch {
         // Best-effort checkpoint capture never crashes tool execution.
       }
       return undefined;
+    },
+    // Innermost, after any approval: the file can change from outside while its card is open.
+    async wrapToolExecution(call, next, context) {
+      const tool = toolsByName.get(call.name);
+      if (excluded?.has(context.agent.id) === true || (tool !== undefined && countsAsReadOnlyTool(tool))) {
+        return await next();
+      }
+      if (writing === 0) await options.store.noteOutsideChanges?.().catch(() => undefined);
+      writing += 1;
+      try {
+        return await next();
+      } finally {
+        writing -= 1;
+        await options.store.acceptOwnChanges?.().catch(() => undefined);
+      }
     }
   };
 }

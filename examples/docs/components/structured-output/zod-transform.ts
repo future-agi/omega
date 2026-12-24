@@ -14,8 +14,8 @@ export async function main() {
   });
 
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
-    agents: [agent({ name: "Refunds", instructions: "Read the refund amount.", model: "openai:gpt-4o-mini" })]
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
+    agents: [agent({ name: "Refunds", instructions: "Read the refund amount.", model: "openai:gpt-6-luna" })]
   });
 
   const result = await app.runJson("Refund 42.50 dollars.", { output: amountOutput });

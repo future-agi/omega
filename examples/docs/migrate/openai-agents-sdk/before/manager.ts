@@ -11,12 +11,12 @@ export async function main() {
   const spanishAgent = new Agent({
     name: "Spanish agent",
     instructions: "You translate the user's message to Spanish.",
-    model: "gpt-4o-mini"
+    model: "gpt-6-luna"
   });
   const orchestrator = new Agent({
     name: "Orchestrator",
     instructions: "You are a translation agent. Use the tools given to you to translate.",
-    model: "gpt-4o-mini",
+    model: "gpt-6-luna",
     tools: [
       spanishAgent.asTool({
         toolName: "translate_to_spanish",

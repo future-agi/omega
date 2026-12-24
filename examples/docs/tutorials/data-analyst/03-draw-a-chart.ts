@@ -105,7 +105,7 @@ export function printChart({ id, title, spec }: DeliverableArtifact) {
 }
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   sales = loadSales(),
   charts = ".omega/data-analyst/charts"
 ) {

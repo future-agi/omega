@@ -57,7 +57,7 @@ export function liveChatSessionRef(store: object): ChatLiveSessionRef | undefine
  * becomes an alias so in-flight call sites still holding it keep writing to the LIVE record.
  * Returns the previous ref (undefined when nothing was bound — the target is then simply bound).
  */
-export function switchLiveChatSession(store: object, target: ChatLiveSessionRef): ChatLiveSessionRef | undefined {
+export function switchLiveChatSession(store: object, target: ChatLiveSessionRef, how: ChatSessionSwitchKind = "leave"): ChatLiveSessionRef | undefined {
   const state = liveSessionsByStore.get(store);
   if (state === undefined) {
     bindLiveChatSession(store, target);
@@ -69,7 +69,7 @@ export function switchLiveChatSession(store: object, target: ChatLiveSessionRef)
   }
   state.sessionId = target.sessionId;
   state.recordId = target.recordId;
-  state.aliasRecordIds.delete(target.recordId);
+  state.aliasRecordIds.delete(target.recordId); switchListeners.get(store)?.(previous.sessionId, target.sessionId, how);
   return previous;
 }
 
@@ -336,7 +336,7 @@ export function resolveContinueWordAsTitle(rows: readonly ContinueSessionRow[] |
   if (match.kind !== "resolved" && unreadable > 0) return refused("sessions_unreadable", `${unreadable} saved session${unreadable === 1 ? "" : "s"} could not be read, so it may be a session title or a prompt`);
   if (match.kind === "no-match" && (words !== undefined || !atTerminal || word.startsWith("-") || regExpTest(CHAT_SESSION_ID, word))) {
     const detail = `no saved session in this project has that ${regExpTest(CHAT_SESSION_ID, word) ? "id or title" : "title"}`;
-    return { ...refused("title_not_found", words === undefined && !atTerminal ? `${detail}, and without a terminal a prompt needs \`--\` before it` : detail), candidates: listed(match.candidates) };
+    return { ...refused("title_not_found", words === undefined && !atTerminal ? `${detail}, and a prompt needs \`--\` before it` : detail), candidates: listed(match.candidates) };
   }
   if (match.kind !== "resolved") return { kind: "prompt" };
   const title = quotedForShell(match.title ?? word);
@@ -378,3 +378,21 @@ function quotedForShell(text: string): string {
 // Appended so no line above moves.
 import { ownField, regExpTest } from "../own-fields.js";
 import { replaceControlCharsWithSpaces } from "./terminal-text-sanitizer.js";
+
+// ---------------------------------------------------------------------------
+// Who else follows a switch. At the end so that no line above it moves (the docs cite this file by line number).
+// ---------------------------------------------------------------------------
+
+/**
+ * `branch`: the target continues the previous conversation (`/fork`). `cut-branch`: it continues an earlier point of it
+ * (`/fork <turn>`, an edited earlier message), without the turns after that. `leave`: it is another conversation.
+ */
+export type ChatSessionSwitchKind = "branch" | "cut-branch" | "leave";
+type ChatSessionSwitchListener = (previousSessionId: string, sessionId: string, how: ChatSessionSwitchKind) => void;
+
+const switchListeners = new WeakMap<object, ChatSessionSwitchListener>();
+
+/** Calls `listener` on each later switch of `store`'s live session, once the switch is made. One listener per store. */
+export function followLiveChatSession(store: object, listener: ChatSessionSwitchListener): void {
+  switchListeners.set(store, listener);
+}

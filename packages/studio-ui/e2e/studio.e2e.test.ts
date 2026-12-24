@@ -13,7 +13,7 @@ import {
   calmViolations, fillRawInput, nodeStatuses, openEntry, runStatus, startRun, STUDIO_SELECTORS as S, takenEdgeIds, waitForGate, waitForRunStatus
 } from "../src/testing/page-objects.js";
 import {
-  e2eEngines, killAllDevServers, launchEngine, startDev, watchedContext, workspace, type DevServer, type EngineName, type WatchedContext
+  e2eEngines, killAllDevServers, launchEngine, startDev, watchedContext, workspace, settledLook, type DevServer, type EngineName, type WatchedContext
 } from "./harness.js";
 
 const AXE = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
@@ -29,6 +29,7 @@ function expectClean(watched: WatchedContext): void {
 }
 
 async function axeSerious(page: Page): Promise<string[]> {
+  await settledLook(page);
   await page.evaluate(AXE);
   return page.evaluate(async () => {
     const axe = (window as unknown as { axe: { run(context: Document, options: object): Promise<{ violations: any[] }> } }).axe;
@@ -241,7 +242,7 @@ describe.each(e2eEngines())("Omega Studio page in %s (built omega dev; router us
     await watched.context.close();
   }, 90_000);
 
-  it("Cancel during route shows Cancelled, not Failed", async () => {
+  it("Cancel during route shows Stopped, not Failed", async () => {
     const { watched, page } = await openPage();
     await page.goto(dev.link);
     await page.waitForSelector(`${S.entriesHome}[data-state="ready"]`);
@@ -251,9 +252,9 @@ describe.each(e2eEngines())("Omega Studio page in %s (built omega dev; router us
     await page.locator(S.runAction).click();
     await waitForRunStatus(page, "cancelled");
     await page.waitForSelector('[data-node-id="route"][data-status="cancelled"]');
-    expect(await page.locator(S.runStatus).textContent()).toBe("Cancelled");
+    expect(await page.locator(S.runStatus).textContent()).toBe("Stopped");
     expect(Object.values(await nodeStatuses(page))).not.toContain("failed");
-    // The story says so too: the turn, its steps and its run line say Cancelled, never Failed.
+    // The story says so too: the turn, its steps and its run line say Stopped, never Failed.
     await page.waitForSelector('[data-testid="turn"][data-status="cancelled"]');
     expect(await page.locator('[data-testid="story"]').textContent()).not.toContain("Failed");
     expect(await page.locator('[data-testid="step-row"][data-status="failed"]').count()).toBe(0);

@@ -12,12 +12,12 @@
       "packages/core/src/runtime.ts:2423": [{ "text": "this.memory = options.memory ?? new InMemoryMemoryStore({ writeGate: resolveRuntimeMemoryWriteGate(options.memoryWriteGate) ?? false });", "sha": "6ebfce41cdae" }],
       "packages/core/src/runtime.ts:2763": [{ "text": "...(subagentModel === undefined ? {} : { subagentModel: subagentModelJson(subagentModel) })", "sha": "e97f44f9a67d" }],
       "packages/core/src/runtime.ts:9794-9843": [{ "text": "}", "sha": "062e5467b22d" }],
-      "packages/memory/src/stores/memory.ts:12198-12209": [{ "text": "", "sha": "749aced4c94a" }],
-      "packages/memory/src/stores/memory.ts:12245-12255": [{ "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "ada36efe792f" }],
-      "packages/memory/src/stores/memory.ts:12276-12286": [{ "text": "case \"session\":", "sha": "8951765e4e7f" }],
-      "packages/memory/src/stores/memory.ts:3240-3244": [{ "text": "this.recordOperation(\"record.put\", {", "sha": "cf91afc01211" }],
-      "packages/memory/src/stores/memory.ts:3621-3627": [{ "text": "this.recordOperation(\"record.delete\", {", "sha": "3ece00b0f320" }],
-      "packages/memory/src/stores/memory.ts:4115-4122": [{ "text": "const document = {", "sha": "b989e274d116" }]
+      "packages/memory/src/stores/memory.ts:12201-12212": [{ "text": "", "sha": "749aced4c94a" }],
+      "packages/memory/src/stores/memory.ts:12248-12258": [{ "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "ada36efe792f" }],
+      "packages/memory/src/stores/memory.ts:12279-12289": [{ "text": "case \"session\":", "sha": "8951765e4e7f" }],
+      "packages/memory/src/stores/memory.ts:3247-3251": [{ "text": "this.recordOperation(\"record.put\", {", "sha": "c23fe6aeec79" }],
+      "packages/memory/src/stores/memory.ts:3624-3630": [{ "text": "this.recordOperation(\"record.delete\", {", "sha": "3ece00b0f320" }],
+      "packages/memory/src/stores/memory.ts:4118-4125": [{ "text": "const document = {", "sha": "b989e274d116" }]
     }
   }
 }

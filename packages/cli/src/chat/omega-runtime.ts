@@ -1,4 +1,4 @@
-import { AsyncLocalStorage } from "node:async_hooks";
+import { AsyncScope } from "../async-scope.js";
 import {
   RuntimeToolForge,
   agentAnswerRefusesTask,
@@ -741,7 +741,7 @@ export function createChatModelSkepticVerifier(options: {
             protocol: OMEGA_ADVERSARIAL_VERIFY_PROTOCOL,
             verdict: "uncertain",
             accept: true,
-            verificationUnavailable: "verifier_judgement"
+            verificationUnavailable: "verifier_judgement", verifierError: verdict.verifierError ?? "Error" // core marks the receipt as asked (`retries`), so the caveat shows when no later pass judges either
           };
         }
         return verdict.accept ? verdict : { ...verdict, repair: "none" };
@@ -765,13 +765,13 @@ export function createChatModelSkepticVerifier(options: {
  */
 function bindChatRuntimeRunSignal(
   app: ReturnType<typeof createOmega>,
-  activeRunSignal: AsyncLocalStorage<AbortSignal | undefined>,
-  activeRunIdentity: AsyncLocalStorage<ChatTurnCompletionEvidenceRun | undefined>,
+  activeRunSignal: AsyncScope<AbortSignal | undefined>,
+  activeRunIdentity: AsyncScope<ChatTurnCompletionEvidenceRun | undefined>,
 ): void {
   const runtime = app.runtime;
   const run = runtime.run.bind(runtime);
   runtime.run = ((agent, input, runOptions) => activeRunSignal.run(
-    input.signal,
+    input.signal ?? runOptions?.signal, // both chat surfaces pass theirs in the run options
     () => activeRunIdentity.run(
       { input, signal: input.signal ?? runOptions?.signal },
       () => withGatewayRunBilling(() => run(agent, input, runOptions)), // each run's gateway calls priced as its own
@@ -967,8 +967,8 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
     throw new Error("Terminal-Bench release mode prohibits --max-turns; its run must remain unbounded.");
   }
   const chatMaxTurns = resolveChatMaxTurns(options.cfgArgs, CHAT_ALPHA_PARITY_PROFILE.maxTurns);
-  const activeRunSignal = new AsyncLocalStorage<AbortSignal | undefined>();
-  const activeRunIdentity = new AsyncLocalStorage<ChatTurnCompletionEvidenceRun | undefined>();
+  const activeRunSignal = new AsyncScope<AbortSignal | undefined>();
+  const activeRunIdentity = new AsyncScope<ChatTurnCompletionEvidenceRun | undefined>();
   // THE benchmark predicate (completion-audit-posture.ts), shared with the completion audit. A
   // benchmark assembly's verifier contract is exact, so a turn review never reaches its skeptic.
   const benchmarkAssembly = chatBenchmarkAssembly(options);
@@ -1281,7 +1281,7 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
             excludedAgentIds: CHAT_INTERNAL_HELPER_AGENT_IDS
           })
         ]
-      : [])
+      : []), ...(forgeWorkspace !== undefined && options.runningMerges !== undefined ? [createBackgroundMergeEditMiddleware({ workspaceRoot: forgeWorkspace, running: options.runningMerges })] : [])
   ];
   const approvalOptions = chatApprovalOptions(options); const reducedRunStop: ReducedRunStopLatch = {}; const trifectaEgress = untrustedTurnRead === undefined ? undefined : trifectaEgressGate(options.permissionMode ?? (() => "default"), untrustedTurnRead, options.reducedRunStop === undefined ? undefined : options.io); const gateApproveTool = approvalOptions.approveTool === undefined || trifectaEgress === undefined ? approvalOptions.approveTool : trifectaEgress.approveTool(approvalOptions.approveTool); const app = createOmega({ // core reads a tool's own approval policy (shell, terminal_exec) before approvalRequired, so the handler adds the trifecta reason
     ...runtimeWiring,
@@ -1450,6 +1450,7 @@ import {
   createRewindCheckpointStore,
   type RewindCheckpointStore
 } from "./rewind-checkpoints.js";
+import { createBackgroundMergeEditMiddleware, type ChatPendingBackgroundMerge } from "./background-merge-receipt.js";
 import { createUntrustedTurnReadTracker, rememberSupersessionApprovalRequirement, trifectaEgressGate } from "./approval-gate.js";
 import { firstApprovalRequirement } from "./unattended-trust-gate.js";
 
@@ -1465,6 +1466,8 @@ const CHAT_INTERNAL_HELPER_AGENT_IDS: ReadonlySet<string> = new Set([
 export interface ChatOmegaRuntimeOptions {
   /** Optional shared rewind file-checkpoint store; created automatically when a workspace root is available. */
   readonly rewindCheckpoints?: RewindCheckpointStore;
+  /** The background merges the running turn is on; their `edits` are filled as its file tools write. */
+  readonly runningMerges?: () => readonly ChatPendingBackgroundMerge[];
   /** Optional observer for `.omega/hooks.json` lifecycle hook audit records. */
   readonly onLifecycleHookAudit?: (audit: LifecycleHookAuditRecord) => void;
 }

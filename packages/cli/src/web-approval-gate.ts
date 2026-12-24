@@ -38,8 +38,9 @@
  * annotations at all is still never gated and no posture here can refuse it; the sandbox denylist +
  * anti-leak (`web-command.ts` `webSandboxFactory`) remain the layer that governs at execution time.
  */
-import { builtInToolCallName, classifyHardenedCommandRisk, classifyOmegaCommandRisk, terminalExecArgumentsNeedShell, type OmegaCommandRiskLevel, type SandboxCommandInspection, type ToolApprovalDecision, type ToolApprovalRequest } from "@omega/core";
+import { builtInToolCallName, classifyHardenedCommandRisk, classifyOmegaCommandRisk, terminalExecArgumentsNeedShell, writtenOutAdvice, type OmegaCommandRiskLevel, type SandboxCommandInspection, type ToolApprovalDecision, type ToolApprovalRequest } from "@omega/core";
 import { SHELL_LIKE_TOOL_NAMES, SHELL_LINE_ESCALATIONS, notOmegasCommandRefusal, outsideWorkspacePathForWorkspace, refuseWithoutShell, terminalCommandEscalation } from "./chat/approval-gate.js";
+import { rateLineWhereItRuns } from "./chat/shell-confinement-posture.js";
 import { hasHiddenApprovalText } from "./chat/terminal-text-sanitizer.js";
 import { assessWebFetchEgress, webFetchEgressApprovalRequirement } from "./chat/web-fetch-egress-gate.js";
 import { REDUCED_TRUST_WAY_OUT, reducedNetworkApprovalRequirement, reducedTrustSessionNotice, unattendedReducedTrustDecision, unattendedReducedTrustRefusal } from "./chat/unattended-trust-gate.js";
@@ -53,21 +54,26 @@ function maxCommandRisk(a: OmegaCommandRiskLevel, b: OmegaCommandRiskLevel): Ome
 /** The command risk levels `omega web` runs without asking. It cannot ask, so it refuses every other level. */
 const WEB_AUTO_APPROVED_RISKS: readonly OmegaCommandRiskLevel[] = ["low"];
 
-/** What the Safety tab and `GET /api/posture` say about approvals, read from the rules {@link createWebApprovalHandler} applies. */
-export function webApprovalPosture(trustAllowsAutoApprovals: () => boolean): {
+/**
+ * What the Safety tab and `GET /api/posture` say about approvals, read from the rules {@link createWebApprovalHandler} applies.
+ * `shellUnconfined`: this Linux host has no user namespaces for the shell, so every command is refused.
+ */
+export function webApprovalPosture(trustAllowsAutoApprovals: () => boolean, shellUnconfined = false): {
   readonly policy: "fail-closed";
   readonly autoApprove: readonly OmegaCommandRiskLevel[];
   readonly denied: readonly OmegaCommandRiskLevel[];
   readonly note: string;
 } {
   const trusted = trustAllowsAutoApprovals();
-  const autoApprove = trusted ? WEB_AUTO_APPROVED_RISKS : [];
+  const autoApprove = trusted && !shellUnconfined ? WEB_AUTO_APPROVED_RISKS : [];
   return {
     policy: "fail-closed",
     autoApprove,
     denied: (Object.keys(RISK_RANK) as OmegaCommandRiskLevel[]).filter((level) => !autoApprove.includes(level)),
     note: trusted
-      ? "Nobody can approve a command here, so every command above low risk is refused, and so is a low-risk one that omega chat would ask about."
+      ? shellUnconfined
+        ? WEB_UNCONFINED_SHELL_REFUSAL
+        : "Nobody can approve a command here, so every command above low risk is refused, and so is a low-risk one that omega chat would ask about."
       : "This directory has reduced trust: only tools that read inside the workspace run, and commands, writes and network tools are refused."
   };
 }
@@ -92,7 +98,23 @@ export interface WebApprovalGateOptions {
   readonly env?: Readonly<Record<string, string | undefined>>;
   /** Workspace root served by this web instance, for outside-workspace path/symlink escalation parity with chat. */
   readonly workspaceRoot?: string;
+  /**
+   * Whether Linux gives the shell no mount namespace although the operator left confinement on. `omega chat` then asks
+   * before every command; this surface cannot ask, so it refuses. Read on each command that would otherwise run.
+   */
+  readonly shellUnconfined?: () => boolean;
+  /**
+   * Whether no kernel sandbox holds the shell although the operator left confinement on (Windows, Linux without Landlock).
+   * `omega chat` then also asks about a line that decides what a name starts, such as `PATH=./bin:$PATH git status`. The
+   * line is rated by chat's own rule, so what chat asks about is refused here. Read once for each command.
+   */
+  readonly noKernelSandbox?: () => boolean;
 }
+
+/** Why a command is refused where the shell runs without isolation, and what to do instead. */
+export const WEB_UNCONFINED_SHELL_REFUSAL =
+  "Denied: this host gives the shell no filesystem isolation (`omega doctor sandbox` says why), so every command needs a yes, and omega web " +
+  "cannot ask: run it from `omega chat`, or restart omega web with `--confine-shell off` to run low-risk commands without isolation.";
 
 /** What a reduced directory refuses, and where the action can still run. */
 export function webReducedTrustRefusal(toolName: string): string {
@@ -155,22 +177,22 @@ export function createWebApprovalHandler(
     if (command.length === 0) {
       return { approved: true, reason: "Empty command." };
     }
-    let inspection: SandboxCommandInspection | undefined; try { inspection = await options.inspect?.(request); } catch (error) { return refuseWithoutShell(error); } // a command line a tool that is not Omega's own carries gets Omega's own command tools' checks first
+    let inspection: InspectedCommand | undefined; try { inspection = await options.inspect?.(request); } catch (error) { return refuseWithoutShell(error); } // a command line a tool that is not Omega's own carries gets Omega's own command tools' checks first
     if (inspection?.refusal !== undefined) {
-      return { approved: false, reason: notOmegas ? notOmegasCommandRefusal(request, inspection.refusal) : inspection.refusal, metadata: { posture: "sandbox-policy" } };
+      return { approved: false, reason: notOmegas ? notOmegasCommandRefusal(request, inspection.refusal) : withWayOut(inspection.refusal, inspection.wayOut?.whenListed === true ? inspection.wayOut : undefined), metadata: { posture: "sandbox-policy" } };
     }
-    const unresolved = inspection?.unresolved[0];
+    const unresolved = inspection?.unresolved[0], wayOut = inspection?.wayOut?.whenListed === true ? inspection.wayOut : undefined;
     const named = inspection?.unresolved.find((entry) => entry.path !== undefined);
     if (named !== undefined) {
       return {
         approved: false,
-        reason: `Denied: ${named.path} is protected (${named.detail}); web is non-interactive, so it cannot ask. Run the command in \`omega chat\`, which asks, or in a terminal of your own.`
+        reason: `Denied: ${named.path} is protected (${named.detail}); web is non-interactive, so it cannot ask. Run the command in \`omega chat\`, which asks, or in a terminal of your own.${wayOut === undefined ? "" : ` ${wayOut.text}.`}`
       };
     }
     if (unresolved !== undefined) {
       return {
         approved: false,
-        reason: `Denied: part of this command line can only be checked when the shell runs it (${unresolved.factor}); web is non-interactive, so it cannot ask.`
+        reason: `Denied: part of this command line can only be checked when the shell runs it (${unresolved.factor}); web is non-interactive, so it cannot ask. Run it in \`omega chat\`, which asks first.`
       };
     }
     // match chat's round-1 hardening — combine core + hardened classifiers,
@@ -186,28 +208,34 @@ export function createWebApprovalHandler(
         reason: "Denied: command contains hidden control characters and requires interactive approval; web is non-interactive."
       };
     }
-    const baseRisk = classifyOmegaCommandRisk(command); // nobody can be asked here, so not `rateAskedLine`
-    const hardenedRisk = classifyHardenedCommandRisk({ command, ...(stdin !== undefined ? { stdin } : {}) });
+    const noKernelSandbox = options.noKernelSandbox?.() === true, inChat = noKernelSandbox ? " Run it in `omega chat`, which asks first." : "";
+    const rate = <T>(line: () => T): T => noKernelSandbox ? rateLineWhereItRuns(false, line) : line(); // nobody can be asked here, so `rateAskedLine` only where chat's rule says so
+    const baseRisk = rate(() => classifyOmegaCommandRisk(command));
+    const hardenedRisk = rate(() => classifyHardenedCommandRisk({ command, ...(stdin !== undefined ? { stdin } : {}) }));
     const argvLine = quotedCommandLineFromArgs(request.arguments);
-    const argvRisk = argvLine === undefined ? undefined : classifyHardenedCommandRisk({ command: argvLine, ...(stdin !== undefined ? { stdin } : {}) });
+    const argvRisk = argvLine === undefined ? undefined : rate(() => classifyHardenedCommandRisk({ command: argvLine, ...(stdin !== undefined ? { stdin } : {}) }));
     const level = maxCommandRisk(maxCommandRisk(baseRisk.level, hardenedRisk.level), argvRisk?.level ?? "low");
     const structuredTerminalExec = builtIn === "terminal_exec" && !terminalExecArgumentsNeedShell(request.arguments);
-    const escalation = terminalCommandEscalation(command, {
+    const escalation = rate(() => terminalCommandEscalation(command, {
       ...(structuredTerminalExec ? { escalateFileWrites: true } : SHELL_LINE_ESCALATIONS),
       ...(stdin !== undefined ? { stdin } : {}),
       ...(cwd !== undefined ? { cwd } : {})
-    }) ?? (outsideWorkspacePathForWorkspace(request, options.workspaceRoot) !== undefined ? "outside_workspace_path" : undefined);
+    })) ?? (outsideWorkspacePathForWorkspace(request, options.workspaceRoot) !== undefined ? "outside_workspace_path" : undefined);
     if (escalation !== undefined) {
       return {
         approved: false,
-        reason: `Denied: command requires interactive approval (${escalation}); web is non-interactive.`
+        reason: `Denied: command requires interactive approval (${escalation}); web is non-interactive.${inChat}`
       };
     }
     if (WEB_AUTO_APPROVED_RISKS.includes(level)) {
+      if (!notOmegas && options.shellUnconfined?.() === true) {
+        return { approved: false, reason: WEB_UNCONFINED_SHELL_REFUSAL };
+      }
       return notOmegas ? webToolNotOmegasDecision(request) : { approved: true, reason: `Risk ${level}; auto-approved.` };
     }
     // Moderate/high/critical in a non-interactive web session → fail-closed deny.
-    return { approved: false, reason: `Denied: ${level}-risk command requires interactive approval (web is non-interactive).` };
+    const advice = baseRisk.factors.includes("deployment_change") ? writtenOutAdvice(command) : undefined;
+    return { approved: false, reason: `Denied: ${level}-risk command requires interactive approval (web is non-interactive).${inChat}${advice === undefined ? "" : ` ${advice}`}` };
   };
 }
 
@@ -253,3 +281,16 @@ export function webReducedTrustNotice(trustAllowsAutoApprovals: () => boolean, w
     ? ""
     : reducedTrustSessionNotice({ surface: "omega web", directory: workspaceRoot, outcome: "refuse" });
 }
+
+/**
+ * The one line `omega web` prints when its server starts where the shell runs without isolation; "" elsewhere, and in a
+ * reduced directory, where {@link webReducedTrustNotice} already says that commands are refused.
+ */
+export function webUnconfinedShellNotice(trustAllowsAutoApprovals: () => boolean, shellUnconfined: () => boolean): string {
+  return trustAllowsAutoApprovals() && shellUnconfined()
+    ? "omega web: this host gives the shell no filesystem isolation (`omega doctor sandbox` says why), so commands are refused here. " +
+      "Run them from `omega chat`, which asks first, or restart with `--confine-shell off` to run low-risk commands without isolation.\n"
+    : "";
+}
+import { withWayOut } from "./chat/allowed-reads.js";
+import type { InspectedCommand } from "./chat/approval-gate.js";

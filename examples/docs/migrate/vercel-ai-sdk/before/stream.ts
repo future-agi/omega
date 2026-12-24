@@ -16,7 +16,7 @@ const getWeather = tool({
 
 export async function main(write = (text: string) => process.stdout.write(text)) {
   const result = streamText({
-    model: openai("gpt-4o-mini"),
+    model: openai("gpt-6-luna"),
     instructions: "Answer weather questions. Use get_weather.",
     tools: { get_weather: getWeather },
     stopWhen: isStepCount(5),

@@ -13,7 +13,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Collections",
       instructions: "Find the customer's unpaid invoices. Send a reminder for the oldest one only.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: quickbooks
     },
     "Remind Sonnenschein Family Store about their oldest unpaid invoice.",

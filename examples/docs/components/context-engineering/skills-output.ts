@@ -5,7 +5,7 @@ import { replyExchange, withReplay } from "@omega/core/testing";
 import { main as example } from "./skills.ts";
 
 export async function main(): Promise<string[]> {
-  const exchanges = ["01", "02", "03"].map((id) => replyExchange("openai:gpt-4o-mini", { id, text: "About 2 hours and 40 minutes." }));
+  const exchanges = ["01", "02", "03"].map((id) => replyExchange("openai:gpt-6-luna", { id, text: "About 2 hours and 40 minutes." }));
   const { result, requests } = await withReplay({ exchanges }, example);
   const agents = ["brief", "unlisted", "empty"];
   return [

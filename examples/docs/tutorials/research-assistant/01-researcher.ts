@@ -27,7 +27,7 @@ export function researchTools(web: Web) {
   ];
 }
 
-export async function main(model = "openai:gpt-4o-mini", web = liveWeb()) {
+export async function main(model = "openai:gpt-6-luna", web = liveWeb()) {
   const result = await runAgent(
     {
       name: "Researcher",

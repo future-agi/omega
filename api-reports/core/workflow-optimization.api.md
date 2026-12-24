@@ -3798,6 +3798,7 @@ interface OmegaRuntimeRunOptions {
         readonly graderPaths?: readonly string[];
         readonly allowShellProbes?: boolean;
         readonly maxRepairCycles?: number;
+        readonly checkLastRepair?: boolean;
         readonly maxTurns?: number;
         readonly maxOutputTokens?: number;
         readonly timeoutMs?: number;
@@ -3896,6 +3897,11 @@ interface OmegaRuntimeRunOptions {
 // @public
 interface OmegaRuntimeRunOptions {
     readonly rawStringToolResults?: boolean;
+}
+
+// @public (undocumented)
+interface OmegaRuntimeRunOptions {
+    readonly turnContext?: string;
 }
 
 // @public

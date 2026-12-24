@@ -1,7 +1,7 @@
 ---
 name: market-analyst
 description: Researches a list of companies and writes a cited market brief.
-model: openai:gpt-4o-mini
+model: openai:gpt-6-luna
 tools: [wide_research, cite_source]
 memory: workspace
 sandbox:

@@ -72,8 +72,8 @@ test("hello.ts with a key the provider refuses: the line names the check after t
 });
 
 test("hello.ts with a key the provider refuses: the line names the check (openai, echo preload)", () => {
-  const { stderr, status } = run([HELLO, "openai:gpt-4o-mini"], { OPENAI_API_KEY: "sk-invalid-walk" }, [ECHO]);
+  const { stderr, status } = run([HELLO, "openai:gpt-6-luna"], { OPENAI_API_KEY: "sk-invalid-walk" }, [ECHO]);
   assert.equal(status, 1);
-  assert.match(stderr, /^OpenAI refused the key \(401: .*\)\. Set OPENAI_API_KEY to a valid key and run again\. See .*#the-model-provider-refused-the-key-401-or-403\. Check it: `omega provider check openai\/gpt-4o-mini --live`\. Run with --debug for the full error\.\n$/);
+  assert.match(stderr, /^OpenAI refused the key \(401: .*\)\. Set OPENAI_API_KEY to a valid key and run again\. See .*#the-model-provider-refused-the-key-401-or-403\. Check it: `omega provider check openai\/gpt-6-luna --live`\. Run with --debug for the full error\.\n$/);
   assert.ok(!stderr.includes("sk-invalid-walk"));
 });

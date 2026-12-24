@@ -126,6 +126,11 @@ function onceLookedAt(path: () => string, then: () => void): (looked: string) =>
   };
 }
 const read = (name: string): string => readFileSync(join(work, name), "utf8");
+/** What a merge names as left out, with the text of the member's version it says it saved. */
+const leftOut = (failed: { path: string; reason: string; savedPath?: string }[] | undefined) =>
+  failed?.map(({ savedPath, ...said }) =>
+    savedPath === undefined ? said : { ...said, saved: readFileSync(savedPath, "utf8") },
+  );
 
 const inPlaceOf = (path: string, make: () => void): void => {
   unlinkSync(path);
@@ -163,10 +168,11 @@ describe("a path is replaced only once its new version is whole", () => {
     expect(read("a.txt")).toBe("the original\n");
     expect(outcome.merged).toEqual([]);
     expect(outcome.conflicts).toEqual([]);
-    expect(outcome.failed).toEqual([
+    expect(leftOut(outcome.failed)).toEqual([
       {
         path: "a.txt",
         reason: "the new version could not be written to its folder: no space left on device",
+        saved: "the new version\n",
       },
     ]);
     expect(readdirSync(work)).toEqual(["a.txt"]);
@@ -209,10 +215,11 @@ describe("a path is replaced only once its new version is whole", () => {
       temporary: () => writeFileSync(join(work, "a.txt"), "my edit\n"),
     });
     expect(read("a.txt")).toBe("my edit\n");
-    expect(outcome.failed).toEqual([
+    expect(leftOut(outcome.failed)).toEqual([
       {
         path: "a.txt",
         reason: "it changed in the work directory while the new version was written",
+        saved: "the new version\n",
       },
     ]);
   });
@@ -268,7 +275,7 @@ describe("a path that becomes another kind", () => {
     throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES", errno: -13 });
   };
   /** The user's `x` and the member's: a file that becomes a folder, or an empty folder that becomes a file. */
-  const kinds: [string, () => void, (copy: string) => void, () => void][] = [
+  const kinds: [string, () => void, (copy: string) => void, () => void, saved?: string][] = [
     [
       "a file that becomes a folder",
       () => writeFileSync(join(work, "x"), "the original\n"),
@@ -286,11 +293,12 @@ describe("a path that becomes another kind", () => {
         writeFileSync(join(copy, "x"), "a file now\n");
       },
       () => expect(lstatSync(join(work, "x")).isDirectory()).toBe(true),
+      "a file now\n",
     ],
   ];
   it.each(kinds)(
     "%s is still there when the new version cannot be renamed in",
-    async (_what, make, change, unchanged) => {
+    async (_what, make, change, unchanged, saved) => {
       make();
       let refused = false;
       const outcome = await merge(change, {
@@ -301,7 +309,9 @@ describe("a path that becomes another kind", () => {
         },
       });
       unchanged();
-      expect(outcome.failed).toEqual([{ path: "x", reason: "permission denied" }]);
+      expect(leftOut(outcome.failed)).toEqual([
+        { path: "x", reason: "permission denied", ...(saved === undefined ? {} : { saved }) },
+      ]);
       expect(outcome.merged).toEqual([]);
       expect(readdirSync(work).sort()).toEqual(["a.txt", "x"]);
     },
@@ -345,7 +355,9 @@ describe("a path that becomes another kind", () => {
       temporary: () => writeFileSync(join(work, "x", "mine.txt"), "mine\n"),
     });
     expect(read("x/mine.txt")).toBe("mine\n");
-    expect(outcome.failed).toEqual([{ path: "x", reason: "directory not empty" }]);
+    expect(leftOut(outcome.failed)).toEqual([
+      { path: "x", reason: "directory not empty", saved: "a file now\n" },
+    ]);
   });
 });
 
@@ -427,10 +439,11 @@ describe("what a replaced path keeps", () => {
         writeFileSync(join(copy, "a.txt"), "the new version\n");
       });
       expect(read("a.txt")).toBe("the original\n");
-      expect(outcome.failed).toEqual([
+      expect(leftOut(outcome.failed)).toEqual([
         {
           path: "a.txt",
           reason: "the file in the work directory cannot be written: permission denied",
+          saved: "the new version\n",
         },
       ]);
     },
@@ -493,7 +506,14 @@ describe.skipIf(process.getuid?.() === 0)("a dry run", () => {
     const did = await merge().finally(() => {
       Reflect.deleteProperty(Object.prototype, "dryRun");
     });
-    expect(did).toEqual(said);
+    // The merge itself leaves out the same paths, and saves the member's version of each.
+    expect({ ...did, failed: leftOut(did.failed) }).toEqual({
+      ...said,
+      failed: said.failed?.map((left) => ({
+        ...left,
+        saved: left.path === "path.txt" ? copy.path : "the new version\n",
+      })),
+    });
     expect(read("a.txt")).toBe("the new version\n");
     chmodSync(join(work, "locked"), 0o755);
   });
@@ -561,8 +581,12 @@ describe("a folder that is no longer part of the work directory", () => {
       },
     );
     expect(outcome.merged).toEqual([]);
-    expect(outcome.failed).toEqual([
-      { path: "p/b.txt", reason: "p is not a directory in the work directory" },
+    expect(leftOut(outcome.failed)).toEqual([
+      {
+        path: "p/b.txt",
+        reason: "p is not a directory in the work directory",
+        saved: "the new version\n",
+      },
     ]);
     for (const folder of [outside, join(work, "moved")])
       expect(

@@ -4,9 +4,9 @@ import { echoModel, runAgent } from "@omega/core";
 
 export async function main() {
   const result = await runAgent(
-    { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-4o-mini" },
+    { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-6-luna" },
     "What is the capital of Portugal?",
-    { providers: [echoModel("openai:gpt-4o-mini")] } // (1)
+    { providers: [echoModel("openai:gpt-6-luna")] } // (1)
   );
   console.log(result.content);
   return result;

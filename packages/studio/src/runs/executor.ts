@@ -34,7 +34,7 @@ import { studioAskedRunObserver } from "./asked-run-observer.js";
 import type { StudioAskedRunRecorder } from "./asked-run-store.js";
 import { studioWorkflowJournal } from "../worker/tool-journal.js";
 import type { StudioAskHandleBinding } from "./ask-handle-scope.js";
-import { withTracePayloadRedaction } from "@omega/core";
+import { checkedInputSchema, withTracePayloadRedaction } from "@omega/core";
 import { StudioReviewerNotes } from "../content-lane/reviewer-notes.js";
 
 /** What Studio passes a run beyond core's options: how the attempt asks a person about tool calls. */
@@ -193,7 +193,10 @@ function runUntapped(
   const toolOf = entryToolLookup(fixture.definition, fixture.app);
   const fence = options.calls !== undefined && Object.hasOwn(options.calls, "fence") ? options.calls.fence : undefined;
   const stepHooks = studioCallStepHooks({ emit: options.onEvent, toolOf, ...(options.outputTruncationBytes === undefined ? {} : { outputTruncationBytes: options.outputTruncationBytes }), providerOf: studioProviderLookup(fixture), ...(fence === undefined ? {} : { fence }) });
-  const schemaOf = (name: string) => toolOf(name)?.inputSchema;
+  const schemaOf = (name: string) => {
+    const tool = toolOf(name);
+    return tool === undefined ? undefined : checkedInputSchema(tool);
+  };
   return runInStudioAttempt(options.calls ?? NOBODY, schemaOf, () => stepHooks.runWithAgentToolCalls(() => {
     if (fixture.app !== undefined) return runWithApp(fixture, fixture.app, options, stepHooks, from, presetAgents, stepLimit, resolveScope);
     const runStoreJournal = studioWorkflowJournal(fixture.workflow.id);

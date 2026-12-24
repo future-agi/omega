@@ -50,9 +50,9 @@
       "packages/core/src/runs.ts:405-438": [{ "text": "export interface DurableRunWorkerOptions {", "sha": "f897e583e0ce" }],
       "packages/core/src/runs.ts:443-465": [{ "text": "export interface DurableRunRecoveryActionResolverContext {", "sha": "a11fcff564cd" }],
       "packages/core/src/runs.ts:793-1323": [{ "text": "async submit(agent: AgentSpec, input: RunInput, options: DurableRunSubmitOptions = {}): Promise<DurableRunRecord> {", "sha": "150adc2efb64" }],
-      "packages/memory/src/stores/memory.ts:10592-10636": [{ "text": "});", "sha": "240959e9b0ea" }],
-      "packages/memory/src/stores/memory.ts:2946-2979": [{ "text": "snapshot,", "sha": "17d8c4f11f3c" }],
-      "packages/memory/src/stores/memory.ts:6227-6242": [{ "text": "action: \"restore_from_bundle\"", "sha": "da9e23061934" }],
+      "packages/memory/src/stores/memory.ts:10595-10639": [{ "text": "});", "sha": "240959e9b0ea" }],
+      "packages/memory/src/stores/memory.ts:2949-2982": [{ "text": "snapshot,", "sha": "17d8c4f11f3c" }],
+      "packages/memory/src/stores/memory.ts:6230-6245": [{ "text": "action: \"restore_from_bundle\"", "sha": "da9e23061934" }],
       "packages/memory/src/types.ts:238-273": [{ "text": "export interface MemoryRecord {", "sha": "5f4d124d304e" }]
     }
   }

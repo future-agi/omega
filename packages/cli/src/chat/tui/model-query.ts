@@ -1,7 +1,7 @@
 import { canonicalizeModelAlias, modelAliasNames } from "../../connect/model-aliases.js";
 import { vendorForBackend } from "../../connect/vendor-metadata.js";
 import { isConnectVendor } from "../../connect/store.js";
-import { modelsForVendor } from "./model-catalog.js";
+import { nameableModelsForVendor } from "./model-catalog.js";
 import type { TuiModelOption } from "./types.js";
 import { modelIdTypedForBackend, wholeModelId } from "../../providers/typed-model-id.js";
 
@@ -33,7 +33,7 @@ export type TypedModelTarget =
 export type VendorModels = (option: TuiModelOption) => readonly string[];
 
 const defaultVendorModels: VendorModels = (option) =>
-  modelsForVendor(option.vendor, option.defaultModel, option.authMode);
+  nameableModelsForVendor(option.vendor, option.defaultModel, option.authMode);
 
 /**
  * `activeVendor` is the vendor the live route is bound to (`TuiStatus.vendor`). A one-token name that is neither

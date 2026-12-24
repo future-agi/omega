@@ -6,6 +6,32 @@ export function registerTuiExitEpilogue(controller: object, read: () => string):
   return () => { if (epilogues.get(controller) === read) epilogues.delete(controller); };
 }
 
-export function readTuiExitEpilogue(controller: object): string {
-  return epilogues.get(controller)?.() ?? "";
+/**
+ * The lines printed on exit. They say what is saved, so they wait while `saveIsOpen`: a save that still runs, or a failed
+ * one that the close tries again. A process that ends before that prints what is known then.
+ */
+export function createTuiExitLines(
+  controller: object,
+  write: (text: string) => void,
+  saveIsOpen: () => boolean,
+): { readonly hold: () => void; readonly printSettled: () => void; readonly print: () => void } {
+  let read: (() => string) | undefined;
+  let first = "";
+  const print = (): void => {
+    const text = read?.() || first;
+    read = undefined;
+    first = "";
+    if (text.length > 0) write(text);
+  };
+  return {
+    /** Before the renderer stops, which takes the epilogue back. */
+    hold: () => {
+      read = epilogues.get(controller);
+      first = read?.() ?? "";
+    },
+    printSettled: () => {
+      if (!saveIsOpen()) print();
+    },
+    print,
+  };
 }

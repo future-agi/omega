@@ -13,7 +13,7 @@ export async function main(request: string) {
   const support = agent({
     name: "Support",
     instructions: "Help with accounts.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     guardrails: [
       {
         id: "no-credentials",
@@ -75,7 +75,7 @@ export async function main(enforce = true) {
   const agent = {
     name: "Support",
     instructions: "Help with orders.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [issueRefund],
     guardrails: [
       { id: "no-refunds", description: "Never issue refunds.", severity: "warn" as const } // (1)

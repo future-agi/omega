@@ -79,7 +79,7 @@ The agent gets the two Outlook read tools and answers from a search. `graphFetch
   const result = await runAgent({
     name: "Inbox",
     instructions: "Find the user's mail with outlook_search_messages, then answer in one sentence.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools,
   }, "What unread mail do I have from Alice?");
   console.log(result.content);
@@ -111,7 +111,7 @@ export async function scheduleReview(
   return runAgent({
     name: "Assistant",
     instructions: "Schedule meetings with calendar_create_event.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools,
   }, "Book a one-hour design review on 2026-03-02 at 15:00 UTC.", { approveTool }); // (3)
 }

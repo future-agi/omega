@@ -76,7 +76,7 @@ export function createSlackServer(registry: GatewayWebhookRegistry) {
 
 export async function main(
   env: NodeJS.ProcessEnv = process.env,
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const file = env.SUPPORT_DESK_FILE ?? ".omega/support-desk/conversations.json";
   mkdirSync(dirname(file), { recursive: true });

@@ -57,7 +57,7 @@ export async function main() {
   });
 
   const result = await runAgent(
-    { name: "Math", instructions: "Use the add tool.", model: "openai:gpt-4o-mini", tools: [add] },
+    { name: "Math", instructions: "Use the add tool.", model: "openai:gpt-6-luna", tools: [add] },
     "What is 27 + 15?"
   );
   console.log(result.content);
@@ -80,7 +80,7 @@ export async function main() {
   const assistant = agent({
     name: "Assistant",
     instructions: "Answer in one short sentence. Use the memory context when it holds the answer.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     memory: {
       enabled: true,
       scopes: ["session"], // recall this session's earlier turns
@@ -90,7 +90,7 @@ export async function main() {
   });
   const app = createOmega({
     // createOmega does not infer providers from model strings: pass them.
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [assistant]
   });
 
@@ -137,7 +137,7 @@ export async function main() {
         const reporter = {
           name: "Reporter",
           instructions: "Write a one-line status report.",
-          model: "openai:gpt-4o-mini"
+          model: "openai:gpt-6-luna"
         };
         const answer = await runAgent(reporter, "Tickets opened: 42. Tickets closed: 39.");
         ctx.recordSpend({ tokens: answer.usage?.totalTokens ?? 0 }); // throws past maxTokens

@@ -109,5 +109,5 @@ test("OMEGA_LIVE_MODEL=<vendor:model> becomes the chat's --model flag", () => {
   assert.deepEqual(liveChatArgs("anthropic:claude-sonnet-4-6"), ["--model", "anthropic/claude-sonnet-4-6"]);
   assert.deepEqual(liveChatArgs("openrouter:qwen/qwen3-coder"), ["--model", "openrouter/qwen/qwen3-coder"]);
   assert.deepEqual(liveChatArgs("vertex:gemini-3.5-flash"), ["--backend", "vertex", "--model", "gemini-3.5-flash"]);
-  assert.throws(() => liveChatArgs("gpt-4o-mini"), /<vendor:model>/);
+  assert.throws(() => liveChatArgs("gpt-6-luna"), /<vendor:model>/);
 });

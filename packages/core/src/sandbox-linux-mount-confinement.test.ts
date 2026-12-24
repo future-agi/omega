@@ -96,12 +96,14 @@ describe("planLinuxMountConfinement", () => {
     const dirs = [
       ".ssh", ".aws", ".gnupg", ".config/gcloud", ".kube",
       ".config/gh", ".azure", ".terraform.d", ".config/op", "Library/Keychains",
-      ".omega", ".config/omega", ".config/anthropic", ".config/openai", ".config/configstore"
+      ".omega", ".config/omega", ".config/anthropic", ".config/openai", ".config/configstore",
+      ...(process.platform === "win32" ? ["gcloud", "GitHub CLI", "gnupg", "terraform.d"].map((store) => `AppData/Roaming/${store}`) : [])
     ];
     const files = [
       ".docker/config.json", ".netrc", ".git-credentials", ".npmrc", ".pypirc",
       ".cargo/credentials", ".cargo/credentials.toml", ".codex/auth.json",
-      ".claude/.credentials.json", ".vault-token", ".pgpass"
+      ".claude/.credentials.json", ".vault-token", ".pgpass",
+      ...(process.platform === "win32" ? ["AppData/Roaming/postgresql/pgpass.conf"] : [])
     ];
     expect(new Set([...dirs, ...files])).toEqual(new Set(LINUX_MOUNT_HOME_SECRET_PATHS));
     expect([...LINUX_MOUNT_HOME_SECRET_PATHS]).toEqual([...SANDBOX_DEFAULT_HOME_SECRET_PATHS]);

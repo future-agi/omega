@@ -1,5 +1,6 @@
 import type { Message } from "./types.js";
 import { ownField } from "./own-fields.js";
+import { runTurnContextKind } from "./run-turn-context.js";
 
 /**
  * Compact turn hints (`OmegaRuntimeOptions.compactTurnHints`, default off).
@@ -53,7 +54,8 @@ export function compactTurnHints(tail: readonly Message[], memory: TurnHintMemor
       out.push(message);
       continue;
     }
-    const text = newLines(message.content, memory);
+    // The run's own context (recalled memory, the host's note) is sent whole: a line of it left out would change its meaning.
+    const text = runTurnContextKind(message) === undefined ? newLines(message.content, memory) : message.content;
     if (text === undefined) continue;
     out.push({ ...message, content: text, metadata: { ...(ownField(message, "metadata") ?? {}), omegaTurnHintInline: true } });
   }

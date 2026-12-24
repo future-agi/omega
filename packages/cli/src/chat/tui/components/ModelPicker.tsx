@@ -108,6 +108,12 @@ export function pickerFilterText(
   return /^[1-9]$/u.test(text) ? undefined : text.replace(/^\//u, "");
 }
 
+interface HeldDigits {
+  readonly text: string;
+  readonly from: readonly number[];
+}
+const NO_DIGITS: HeldDigits = { text: "", from: [] };
+
 /** Whether a provider's own name (label or id) contains the filter text. */
 function providerNameMatches(row: TuiModelOption, needle: string): boolean {
   return row.label.toLowerCase().includes(needle) || row.vendor.toLowerCase().includes(needle);
@@ -278,7 +284,8 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
   const [refreshNote, setRefreshNote] = useState<string | undefined>(undefined);
   const [refreshing, setRefreshing] = useState(false);
   // Digits typed as row numbers: they join the filter when more text follows (`3` then `.5`, `2` then ` tests fail`).
-  const heldDigits = useRef("");
+  // `from` is the highlight before each of them: Backspace takes the last digit back and puts it there again.
+  const heldDigits = useRef<HeldDigits>(NO_DIGITS);
   // When a bracketed paste is under way, the time of its last event: a paste never presses a key.
   const pasteEventAt = useRef<number | undefined>(undefined);
   /** A row was answered and the screen does not show it yet: an Enter or a click that comes now was aimed at that row. */
@@ -343,7 +350,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
     const rows = catalogRowsOf(picked);
     const needle = (positionRef.current.modelFilter ?? "").trim().toLowerCase();
     const byModel = needle.length > 0 && !providerNameMatches(picked, needle) && filterModelRows(rows, needle).some((row) => !row.custom);
-    heldDigits.current = "";
+    heldDigits.current = NO_DIGITS;
     answered.current = true;
     setPosition({
       vendorForModels: picked,
@@ -393,7 +400,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
 
   /** Set the filter of the list on screen, and put the highlight on its first match: with none, Enter takes no row. */
   function filterTo(modelFilter: string | undefined): void {
-    heldDigits.current = "";
+    heldDigits.current = NO_DIGITS;
     if (positionRef.current.vendorForModels !== undefined) {
       setPosition({ modelFilter, modelSel: modelListAt({ ...positionRef.current, modelFilter }).findIndex((row) => !row.custom) });
       return;
@@ -476,6 +483,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
     if (mouse !== undefined) {
       if (confirm !== undefined) { return; }
       if (mouse.kind === "wheel-up" || mouse.kind === "wheel-down") {
+        heldDigits.current = NO_DIGITS;
         moveHighlight(mouse.kind === "wheel-down" ? 1 : -1);
       } else if (mouse.kind === "click" && mouse.button === "left") {
         if (vendorForModels !== undefined) { openModel(modelSel); } else { openRow(sel); }
@@ -515,13 +523,19 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
         unaskedText.current = true;
         queueMicrotask(() => { unaskedText.current = false; });
       }
-      filterTo((modelFilter ?? heldDigits.current) + typed);
+      filterTo((modelFilter ?? heldDigits.current.text) + typed);
       return;
     }
     if (modelFilter !== undefined) {
       if (key.escape) { filterTo(undefined); return; }
       if (key.ctrl && ch.toLowerCase() === "u") { filterTo(""); return; }
       if (key.backspace || key.delete) { filterTo(modelFilter.slice(0, -1)); return; }
+    }
+    const taken = heldDigits.current.from.at(-1);
+    if ((key.backspace || key.delete) && taken !== undefined) {
+      heldDigits.current = { text: heldDigits.current.text.slice(0, -1), from: heldDigits.current.from.slice(0, -1) };
+      setPosition(vendorForModels !== undefined ? { modelSel: taken } : { sel: taken });
+      return;
     }
     if (key.return && unaskedText.current) return;
     const action = vendorForModels !== undefined
@@ -530,11 +544,14 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
     // A digit only moves the highlight, as in the setup wizard, and is kept even when it names no row: "42 tests
     // fail" must not open a provider, turn automatic choice on or save a model, and it filters as it was typed.
     if (/^[1-9]$/u.test(ch) && !key.ctrl && !key.meta) {
-      heldDigits.current += ch;
+      heldDigits.current = {
+        text: heldDigits.current.text + ch,
+        from: [...heldDigits.current.from, vendorForModels !== undefined ? modelSel : sel]
+      };
       if (action.kind === "select") setPosition(vendorForModels !== undefined ? { modelSel: action.index } : { sel: action.index });
       return;
     }
-    heldDigits.current = "";
+    heldDigits.current = NO_DIGITS;
     if (vendorForModels !== undefined) {
       // Level 2 — model list for the chosen vendor.
       if (action.kind === "select") {

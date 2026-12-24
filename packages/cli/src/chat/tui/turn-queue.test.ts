@@ -166,6 +166,33 @@ describe("createTuiTurnQueue — one queue in the line-mode active-turn snapshot
     expect(target.size()).toBe(0);
   });
 
+  it("restore keeps what this process queued when told to, and replaces it otherwise", () => {
+    const saved = createTuiTurnQueue();
+    saved.add("from last time");
+    const queue = createTuiTurnQueue();
+    queue.add("typed early", "typed early (short)");
+    const seen: number[] = [];
+    queue.onChanged((snap) => seen.push(snap.totals.queued));
+
+    expect(queue.restore(undefined, { keepWaiting: true })).toBe(0);
+    expect(queue.restore("not a queue", { keepWaiting: true })).toBe(0);
+    expect(queue.size()).toBe(1);
+    expect(seen).toEqual([]);
+
+    expect(queue.restore(saved.persistedState(), { keepWaiting: true })).toBe(1);
+    // A second start restores the same record: the held item is not doubled.
+    expect(queue.restore(saved.persistedState(), { keepWaiting: true })).toBe(1);
+    const items = queue.snapshot().items;
+    expect(items.map((item) => item.input)).toEqual(["from last time", "typed early"]);
+    expect(new Set(items.map((item) => item.id)).size).toBe(2);
+    expect(queue.shiftNext()).toEqual({ payload: "typed early", display: "typed early (short)" });
+    expect(queue.shiftNext()).toBeUndefined(); // restored work stays held
+
+    queue.add("queued in the old session");
+    expect(queue.restore(undefined)).toBe(0);
+    expect(queue.size()).toBe(0);
+  });
+
   it("W1-13 — an item queued with a display line drains {payload, display}: the expanded paste runs, the short token echoes", () => {
     const queue = createTuiTurnQueue();
     const payload = `summarize this\n${"log line\n".repeat(300)}`;

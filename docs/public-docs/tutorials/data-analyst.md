@@ -206,7 +206,7 @@ The step's `main` asks which region grew the most:
 <!-- include: examples/docs/tutorials/data-analyst/02-ask-questions.ts#L79-L95 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   sales = loadSales()
 ) {
   const result = await runAgent(
@@ -308,7 +308,7 @@ The step's `main` gives the analyst all three tools and asks for monthly revenue
 draw_chart ok
   SELECT month AS x, region AS series, SUM(revenue_usd) AS y FROM sales GROUP BY month, region ORDER BY month, region
 answer: I drew a line chart of monthly revenue for North, South and West, January to June.
-stored sha256-e14442b5a8c9…: "Monthly revenue by region"
+stored sha256-e3d1856a4c3a…: "Monthly revenue by region"
   tiles: H1 revenue $221.2k (+9% vs H2 2025); Fastest growth South (+50% Jan to Jun); June revenue $40.4k (+21% vs January)
   source: Company sales ledger
   North: 12400, 12900, 13300, 13800, 14500, 15100
@@ -474,7 +474,7 @@ export async function main(
 ```
 
 <!-- annotations -->
-1. `model.ts` picks the provider: the `vendor:model` argument, else the one `OMEGA_LIVE_MODEL` names, else Gemini on Vertex AI when `OMEGA_LIVE_VERTEX=1`, else OpenAI's `gpt-4o-mini`.
+1. `model.ts` picks the provider: the `vendor:model` argument, else the one `OMEGA_LIVE_MODEL` names, else Gemini on Vertex AI when `OMEGA_LIVE_VERTEX=1`, else OpenAI's `gpt-6-luna`.
 2. The `viz` engine exports `svg` (one standalone file), `html` and `json` (the spec itself). Through the store, `html` comes from the engine's `render`: one page with no other files. `png` throws `unsupported_format`: a browser draws the PNG from the SVG.
 
 **Checkpoint.** One run answered the question from a query, drew a checked chart and wrote it twice:
@@ -587,7 +587,7 @@ export function specFromRows({ title, type }: ChartRequest, rows: readonly Row[]
 }
 
 export async function main(sales = loadSales(), charts = ".omega/data-analyst/charts") {
-  const store = chartStore(createProviderFromModel("openai:gpt-4o-mini"), charts); // (1)
+  const store = chartStore(createProviderFromModel("openai:gpt-6-luna"), charts); // (1)
   const request: ChartRequest = {
     title: "Monthly revenue by region",
     type: "line",

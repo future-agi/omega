@@ -75,7 +75,7 @@ export const checkTheAmount: DefineAgentGuardrail = {
 export const GUARDRAILS = [...STEP4_GUARDRAILS, checkTheAmount];
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
 ) {
   const answer = await reply(
     provider,

@@ -20,6 +20,7 @@
 import "./quiet-sqlite-warning.js";
 import "./startup-progress.js";
 import { endsAsHangup, installBrokenPipeHandlers, isReaderGone } from "./broken-pipe.js";
+import { closedTerminalEndsProcess } from "./closed-terminal.js";
 import { paintStartupProgress } from "./startup-progress.js";
 import { markSession } from "./session-marker.js";
 import { readFileSync, realpathSync } from "node:fs";
@@ -229,7 +230,7 @@ if (isMainModule()) {
   // the command still finishes and exits with its own code; Node crashed on the unhandled `write EPIPE` instead and
   // exited 1. Later writes to the closed stream report nothing. Any other stream error still throws.
   process.stderr.on("error", (error: NodeJS.ErrnoException) => {
-    if (endsAsHangup(error)) return;
+    if (closedTerminalEndsProcess(process.stderr, error) || endsAsHangup(error)) return;
     if (!isReaderGone(error)) {
       throw error;
     }

@@ -224,18 +224,18 @@ const EMERGENCE_BID_CONCURRENCY = 8;
 
 /** `provider.generate` that rejects if it doesn't settle within `ms` (clears its timer either way — no leak). */
 async function generateWithTimeout(provider: ModelProvider, request: ModelRequest, ms: number): Promise<ModelResponse> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error(`emergence bid timed out after ${ms}ms`)), ms);
-  });
-  try {
-    return await Promise.race([generateViaStream(provider, request, { stream: spendBudgetLedgerForProvider(provider) === undefined }), timeout]);
-  } finally {
-    if (timer !== undefined) {
-      clearTimeout(timer);
-    }
-  }
+  // The time the call waits for its budget is not the bid's: one that waited its turn is not late.
+  return withinWorkTime(
+    ms,
+    async () =>
+      generateViaStream(provider, request, {
+        stream: spendBudgetLedgerForProvider(provider) === undefined,
+      }),
+    () => new Error(`emergence bid timed out after ${ms}ms`),
+  );
 }
+
+
 
 // ---------------------------------------------------------------------------
 // Core function
@@ -357,7 +357,7 @@ export async function formSociety(input: FormSocietyInput): Promise<FormedSociet
   const assignments: EmergenceRoleAssignment[] = [];
   const blockedReasons: string[] = [];
   let rolesBelowMinimumFit = 0;
-
+  const { bidsFor } = bidsByRole(allBids);
   const spreadOut = input.distinctMembers === true && input.candidates.length >= input.roles.length;
   const bestOf = (bids: readonly EmergenceBidRecord[]): EmergenceBidRecord =>
     bids.reduce((champion, challenger) => (challenger.fitScore > champion.fitScore ? challenger : champion), bids[0]!);
@@ -419,7 +419,7 @@ export async function formSociety(input: FormSocietyInput): Promise<FormedSociet
     const membersOf = (roleName: string): number => assignments.filter((assignment) => assignment.roleName === roleName).length;
     // The unseated candidate with the highest valid bid for the role at or above the seat score (roster order breaks ties).
     const seatFor = (role: (typeof input.roles)[number]): boolean => {
-      const open = allBids.filter((bid) => bid.roleName === role.name && bid.providerOk && !seated.has(bid.candidateId) && bid.fitScore >= seatScore);
+      const open = bidsFor(role.name).filter((bid) => bid.providerOk && !seated.has(bid.candidateId) && bid.fitScore >= seatScore);
       if (open.length === 0) return false;
       const best = bestOf(open);
       seated.add(best.candidateId);
@@ -502,10 +502,26 @@ function blockedPlan(
   };
 }
 
+/** The bids of each role, sorted out once: looking through every bid for every role costs roles x roles x members steps. */
+function bidsByRole(allBids: readonly EmergenceBidRecord[]): {
+  readonly bidsFor: (roleName: string) => readonly EmergenceBidRecord[];
+} {
+  const groups = new Map<string, EmergenceBidRecord[]>();
+  for (const bid of allBids) {
+    const group = groups.get(bid.roleName);
+    if (group === undefined) groups.set(bid.roleName, [bid]);
+    else group.push(bid);
+  }
+  return {
+    bidsFor: (roleName) => groups.get(roleName) ?? [],
+  };
+}
+
 // Imported last (imports are hoisted) so the cited line numbers above are unchanged.
 import { spendBudgetLedgerForProvider } from "./spend-budget.js";
 import { generateViaStream } from "./streaming.js";
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { runSocietyBid } from "./society-run-limiter.js";
+import { withinWorkTime } from "./spend-queue.js";
 import { createLocalSeats, LOCAL_SEATS } from "./society-local-seats.js";
 import { oneLine } from "./society-bid-scoring.js";

@@ -317,6 +317,58 @@ describe("the question before a command", () => {
     expect((await ask(sandboxAt(home), cat, { env })).cards).toEqual([]);
   });
 
+  it.skipIf(process.platform === "win32")(
+    "asks every time where a file or folder of Omega's is a link into the workspace",
+    async () => {
+      const dots = path.join(home, "dots");
+      mkdirSync(path.join(dots, "omega"), { recursive: true });
+      const config = path.join(own, "config.json");
+      const kept = path.join(dots, "omega", "config.json");
+      writeFileSync(kept, "{}");
+      // The file, a link to a link to it, a file that is not there yet, and a folder.
+      symlinkSync(kept, path.join(dots, "current"));
+      mkdirSync(path.join(dots, "skills"));
+      for (const [name, target] of [
+        ["config.json", kept],
+        ["config.json", path.join(dots, "current")],
+        ["config.json", path.join(dots, "omega", "later.json")],
+        ["skills", path.join(dots, "skills")],
+        ["other.json", kept],
+      ] as const) {
+        const link = path.join(own, name);
+        symlinkSync(target, link);
+        for (const root of [dots, home]) {
+          const sandbox = holding(root, own);
+          const asked = await ask(sandbox, cat, { prefixes: ["cat"] });
+          expect(asked.cards, target).toHaveLength(1);
+          expect(asked.cards[0]).toMatchObject({ detail: OMEGA_FOLDER_LINE, grants: [] });
+          for (const options of [{ answers: false }, { mode: "full-access" as const }]) {
+            const { cards, decision } = await ask(sandbox, cat, options);
+            expect([cards.length, decision.approved]).toEqual([0, true]);
+          }
+        }
+        expect((await ask(holding(project), cat)).cards).toEqual([]);
+        rmSync(link);
+      }
+      const away = path.join(outside(), "config.json");
+      // The file is outside, and a link in the workspace leads to it.
+      writeFileSync(away, "{}");
+      symlinkSync(away, path.join(dots, "away"));
+      symlinkSync(path.join(dots, "away"), config);
+      for (const root of [dots, home])
+        expect((await ask(holding(root, own), cat)).cards, root).toHaveLength(1);
+      rmSync(config);
+      // A link to a file outside the workspace, or to one that the sandbox protects.
+      const held = path.join(home, "omega.json");
+      for (const target of [away, held]) {
+        writeFileSync(target, "{}");
+        symlinkSync(target, config);
+        expect((await ask(holding(home, own, held), cat)).cards, target).toEqual([]);
+        rmSync(config);
+      }
+    },
+  );
+
   it("asks nothing where the sandbox protects the folder, or the workspace does not hold it", async () => {
     expect((await ask(holding(home, own), cat)).cards).toEqual([]);
     expect((await ask(sandboxAt(home, seatbelt(own)), cat)).cards).toEqual([]);
@@ -444,6 +496,47 @@ describe("the question before a file is written", () => {
     expect(move.cards).toHaveLength(1);
     expect(move.cards[0]?.onApprovalScope).toBeUndefined();
   });
+
+  it.skipIf(process.platform === "win32")(
+    "asks each time for a file that one of Omega's is a link to",
+    async () => {
+      const dots = path.join(home, "dots");
+      mkdirSync(path.join(dots, "skills", "one"), { recursive: true });
+      writeFileSync(path.join(dots, "config.json"), "{}");
+      symlinkSync(path.join(dots, "config.json"), path.join(own, "config.json"));
+      symlinkSync(path.join(dots, "skills"), path.join(own, "skills"));
+      symlinkSync(path.join(dots, "config.json"), path.join(dots, "other-name"));
+      for (const mode of ["default", "auto-edit"] as const) {
+        for (const file of ["config.json", "other-name", "skills/one/SKILL.md"]) {
+          const args = { path: file, content: "new" };
+          const { cards, decision } = await edit(dots, own, "file_write", args, mode);
+          expect(decision.approved, file).toBe(false);
+          expect(
+            cards.map(({ grants }) => grants),
+            file,
+          ).toEqual([[]]);
+          expect((await edit(dots, own, "file_write", args, mode, false)).cards).toEqual([]);
+        }
+        const others = [
+          [dots, "connect.json"],
+          [path.join(dots, "skills", "one"), "SKILL.md"],
+        ] as const;
+        for (const [root, file] of others) {
+          const { cards } = await edit(
+            root,
+            own,
+            "file_write",
+            { path: file, content: "new" },
+            mode,
+          );
+          expect(
+            cards.map(({ grants }) => grants),
+            file,
+          ).toEqual(mode === "default" ? [["session"]] : []);
+        }
+      }
+    },
+  );
 
   it("keeps the answer for the session, and auto-edit, for other files", async () => {
     const data = path.join(home, "data");

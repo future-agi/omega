@@ -6,10 +6,10 @@ import type { ModelProvider } from "@omega/core";
 
 export function main(provider: ModelProvider, env: NodeJS.ProcessEnv, apiKey: string) {
   const offline = createHarnessAgent({ model: "echo", sandboxKind: "local" }); // (1)
-  const fromEnv = createHarnessAgent({ model: "openai:gpt-4o-mini", env, sandboxKind: "local" }); // (2)
-  const explicitKey = createHarnessAgent({ model: "openai:gpt-4o-mini", apiKey, env: {}, sandboxKind: "local" }); // (3)
+  const fromEnv = createHarnessAgent({ model: "openai:gpt-6-luna", env, sandboxKind: "local" }); // (2)
+  const explicitKey = createHarnessAgent({ model: "openai:gpt-6-luna", apiKey, env: {}, sandboxKind: "local" }); // (3)
   const injected = createHarnessAgent({
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     provider, // (4)
     profile: leanProfile(),
     sandboxKind: "local"
@@ -27,8 +27,8 @@ export function refusals() {
     }
   };
   return {
-    noKey: attempt(() => createHarnessAgent({ model: "openai:gpt-4o-mini", env: {}, sandboxKind: "local" })), // (5)
+    noKey: attempt(() => createHarnessAgent({ model: "openai:gpt-6-luna", env: {}, sandboxKind: "local" })), // (5)
     defaultModel: attempt(() => createHarnessAgent({ env: {}, sandboxKind: "local" })), // (6)
-    badSpec: attempt(() => createHarnessAgent({ model: "gpt-4o-mini", sandboxKind: "local" }))
+    badSpec: attempt(() => createHarnessAgent({ model: "gpt-6-luna", sandboxKind: "local" }))
   };
 }

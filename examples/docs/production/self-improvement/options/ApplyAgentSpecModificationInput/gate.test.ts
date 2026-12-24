@@ -17,7 +17,7 @@ test("regressions and net improvement decide; unmatched tasks are listed and not
 });
 
 test("with no task in common the gate rejects, even with minNetImprovement 0; a changed spec is refused", () => {
-  const spec = { id: "b", name: "B", instructions: "x", model: "openai:gpt-4o-mini", tools: ["search_kb"] };
+  const spec = { id: "b", name: "B", instructions: "x", model: "openai:gpt-6-luna", tools: ["search_kb"] };
   const proposal = proposeAgentSpecModification(spec, { toolFailures: { search_kb: 2 } }, { toolFailureThreshold: 2, fallbackTools: { search_kb: "faq" } });
   const empty = applyAgentSpecModification(spec, proposal, { baseline: { a: { passed: true } }, candidate: { b: { passed: true } }, minNetImprovement: 0 });
   assert.equal(empty.decision, "reject");

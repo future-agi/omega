@@ -40,7 +40,7 @@ export const RUBRIC =
 
 export const judge: ModelGradedEvaluatorScorer = async (expected, actual) => {
   const verdict = await runAgent(
-    { name: "Judge", instructions: RUBRIC, model: "openai:gpt-4o-mini" },
+    { name: "Judge", instructions: RUBRIC, model: "openai:gpt-6-luna" },
     `Reference answer:\n${expected}\n\nCandidate answer:\n${actual}`
   );
   const match = /SCORE:\s*([01](?:\.\d+)?)/.exec(String(verdict.content));
@@ -50,7 +50,7 @@ export const judge: ModelGradedEvaluatorScorer = async (expected, actual) => {
 export const desk = agent({
   name: "Returns desk",
   instructions: "Answer questions about returns and refunds in one or two sentences.",
-  model: "openai:gpt-4o-mini"
+  model: "openai:gpt-6-luna"
 });
 
 export async function main() {

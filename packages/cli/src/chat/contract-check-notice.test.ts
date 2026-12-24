@@ -29,6 +29,7 @@ describe("what a run says about the contract check that was asked for", () => {
       [done({ verdict: "fail" })],
       [done({ verdict: "abstain", abstainReason: "aborted" })],
       [done({ verdict: "abstain", abstainReason: "timeout" }), done({ verdict: "pass" })],
+      [done({ verdict: "fail" }), done({ verdict: "abstain", abstainReason: "provider_error" })],
     ]) {
       const watch = createContractCheckWatch({ gateOff: false });
       for (const event of events) watch.observe(event);
