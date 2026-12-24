@@ -274,5 +274,29 @@ async function savedKeysCanBeRead(vendor: ConnectVendor, env: NodeJS.ProcessEnv)
     );
 }
 
+/**
+ * For a chat with no model: true when the file with the saved keys can not be read, which stderr then says in one line
+ * with the reason and the way out. Setup reads that file first, so it could connect nothing: the message that waited for
+ * it would be lost, and the offline echo answers instead.
+ */
+export async function noteClosedSavedKeys(io: ChatCommandIo): Promise<boolean> {
+  const env = io.env ?? process.env;
+  const store = savedKeyStore(env);
+  try {
+    await store.load();
+    return false;
+  } catch (error) {
+    const why =
+      omegaHomePermissionLine(error, env) ??
+      ((error as NodeJS.ErrnoException).code === "ENOTDIR"
+        ? "A file is in the place of a folder in this path: move it away."
+        : (error as Error).message);
+    const line = `omega chat: your saved keys in ${store.file} cannot be read, so no AI model can be connected. ${why}`;
+    (io.stderr ?? process.stderr).write(`${line.replace(/\p{Cc}+/gu, " ")}\n`);
+    return true;
+  }
+}
+
 // Imported last (imports are hoisted) so the line numbers above stay put.
-import { keyStoreFor } from "../chat/key-stores.js";
+import { keyStoreFor, savedKeyStore } from "../chat/key-stores.js";
+import { omegaHomePermissionLine } from "../omega-home-permission.js";
