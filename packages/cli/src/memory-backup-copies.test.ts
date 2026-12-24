@@ -1,4 +1,15 @@
-import { chmod, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { FileMemoryStore, InMemoryMemoryStore } from "@omega/core";
@@ -276,10 +287,53 @@ describe("looking at the copies", () => {
     await mkdir(backups);
     await symlink(path.join(home, "moved"), path.join(backups, "upgrade-none"), folder);
     expect(backupCopiesLeft([{ id }]).files).toEqual([]);
-    const { readdirSync } = await import("node:fs");
-    const [made] = readdirSync(path.join(home, "moved"));
+    const [made] = await readdir(path.join(home, "moved"));
     await symlink(path.join(home, "moved", made!), path.join(backups, made!), folder);
     expect(backupCopiesLeft([{ id }]).files).toHaveLength(1);
+  });
+
+  it("names a copy once when links lead to it in a circle, and once what no link can reach", async () => {
+    const base = path.join(home, ".omega"),
+      folder = process.platform === "win32" ? "junction" : "dir";
+    const kept = await copy(
+      "01-memory.json",
+      JSON.stringify({ records: [{ id: "a", content: TEXT }] }),
+    );
+    await mkdir(path.join(base, "profiles"));
+    await symlink(base, path.join(base, "profiles", "me"), folder);
+    await symlink(path.join(base, "backups"), path.join(base, "backups", "upgrade-same"), folder);
+    if (process.platform !== "win32") await symlink(kept, path.join(upgrade(), "00-memory.json"));
+    const files = () => backupCopiesLeft([{ id: "a", content: TEXT }]).files;
+    expect(files()).toMatchObject([{ file: await realpath(kept), reason: "holds the text" }]);
+
+    await rm(path.join(base, "backups"), { recursive: true });
+    await symlink(path.join(base, "backups"), path.join(base, "backups"), folder);
+    const [file, ...more] = files();
+    expect([file?.file, more]).toEqual([path.join(base, "backups"), []]);
+    expect(file?.reason).toMatch(/^cannot be read/u);
+  });
+
+  it("leaves out settings that hold no records, whole or damaged, and says of a closed linked folder that it was not looked at", async () => {
+    await copy("02-connect.json", JSON.stringify({ apiKey: TEXT }));
+    await copy("03-config.json", `{"note":${JSON.stringify(TEXT)}`);
+    const look = () => backupCopiesLeft([{ id: "mem_1", content: TEXT }]).files;
+    expect(look()).toEqual([]);
+    expect(backupCopiesLeft([{ id: "mem_1" }], process.env, { ownerId: "mia" }).files).toEqual([]);
+
+    const elsewhere = path.join(home, "elsewhere", "backups"),
+      link = path.join(home, ".omega", "profiles", "work");
+    await mkdir(elsewhere, { recursive: true });
+    await mkdir(path.dirname(link));
+    await symlink(path.dirname(elsewhere), link, process.platform === "win32" ? "junction" : "dir");
+    await chmod(elsewhere, 0);
+    // Windows, and root on Linux, list it in spite of its mode.
+    const lists = await readdir(elsewhere).then(
+      () => true,
+      () => false,
+    );
+    const files = look();
+    await chmod(elsewhere, 0o700);
+    expect(files).toMatchObject(lists ? [] : [{ file: path.join(link, "backups") }]);
   });
 
   it("says nothing about a copy that names the id without a text, or that holds other memories only", async () => {

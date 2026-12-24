@@ -105,17 +105,20 @@ function memoryBackups(
       return read();
     } catch (error) {
       const code = codeOf(error);
-      if (code !== "ENOENT" && code !== "ENOTDIR") found.push({ file, code });
+      if (code !== "ENOENT" && code !== "ENOTDIR" && !found.some((entry) => entry.file === file))
+        found.push({ file, code });
       return undefined;
     }
   };
+  /** The real path of `file` when it is met for the first time. */
+  const first = (file: string): string | undefined => {
+    const real = look(file, () => realpathSync(file));
+    if (real === undefined || seen.has(real)) return undefined;
+    seen.add(real);
+    return real;
+  };
   const list = (folder: string): readonly Dirent[] =>
-    look(folder, () => {
-      const real = realpathSync(folder);
-      if (seen.has(real)) return [];
-      seen.add(real);
-      return readdirSync(folder, { withFileTypes: true });
-    }) ?? [];
+    look(folder, () => readdirSync(folder, { withFileTypes: true })) ?? [];
   const kindOf = (folder: string, entry: Dirent) =>
     entry.isSymbolicLink()
       ? look(path.join(folder, entry.name), () => statSync(path.join(folder, entry.name)))
@@ -130,12 +133,20 @@ function memoryBackups(
     connectHomeDir(env),
   ];
   for (const home of homes) {
+    if (first(home) === undefined) continue;
     const backups = path.join(home, "backups");
+    if (first(backups) === undefined) continue;
     for (const folder of list(backups)) {
       if (!folder.name.startsWith("upgrade-") || !kindOf(backups, folder)?.isDirectory()) continue;
       const copies = path.join(backups, folder.name);
+      if (first(copies) === undefined) continue;
       for (const entry of list(copies))
-        if (kindOf(copies, entry)?.isFile()) found.push({ file: path.join(copies, entry.name) });
+        if (kindOf(copies, entry)?.isFile()) {
+          // A copy that is itself a link is named by the file that holds the text: removing the link would not remove it.
+          const file = path.join(copies, entry.name),
+            real = first(file);
+          if (real !== undefined) found.push({ file: entry.isSymbolicLink() ? real : file });
+        }
     }
   }
   return found;
