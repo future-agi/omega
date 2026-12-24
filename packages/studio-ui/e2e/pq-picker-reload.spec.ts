@@ -111,6 +111,8 @@ describe("project and assistant beside Run", () => {
     await openRouter();
     await page.locator('[data-testid="run-settings-open"], button.text-button:text-is("Run settings")').filter({ visible: true }).first().click();
     await page.waitForSelector('[data-testid="run-options-sheet"]');
+    // The model choice is drawn once the page has read the models, which can be after the sheet opens.
+    await page.waitForSelector('[data-testid="run-options-sheet"] [data-testid="model-picker"]');
     const measured = await page.evaluate(() => {
       const dialog = document.querySelector('[data-testid="run-options-sheet"]')!.getBoundingClientRect();
       const selects = [...document.querySelectorAll('[data-testid="run-options-sheet"] select')].map((node) => {
