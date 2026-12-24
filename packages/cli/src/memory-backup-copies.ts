@@ -12,6 +12,7 @@ import {
   type MemoryScopeIdentity,
 } from "@omega/core";
 import { connectBaseHomeDir } from "./connect/store.js";
+import { ownField } from "./own-fields.js";
 
 export interface BackupCopiesLeft {
   /** The erased memories a copy still holds, or may hold because it could not be read. */
@@ -171,9 +172,9 @@ function memoriesIn(
 function isOf(owner: MemoryScopeIdentity, memory: ReadonlyMap<string, unknown>): boolean {
   if (memory.get("content") === undefined) return false;
   const same = (field: "orgId" | "ownerId" | "workspaceId" | "agentId" | "sessionId") =>
-    (memory.get(field) ?? undefined) === owner[field];
+    (memory.get(field) ?? undefined) === ownField(owner, field);
   if (!same("orgId")) return false;
-  return owner.ownerId !== undefined
+  return ownField(owner, "ownerId") !== undefined
     ? same("ownerId")
     : same("ownerId") && same("workspaceId") && same("agentId") && same("sessionId");
 }
