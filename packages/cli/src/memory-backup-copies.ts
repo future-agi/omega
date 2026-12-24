@@ -3,7 +3,7 @@
  * An erase does not reach them and Omega never deletes one by itself, so whoever erases a memory asks here whether one still holds it:
  * then the erase is not verified, and the person is told which file to remove.
  */
-import { readdirSync, readFileSync } from "node:fs";
+import { type Dirent, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import {
   isSealedMemoryFile,
@@ -11,7 +11,7 @@ import {
   type MemoryRecord,
   type MemoryScopeIdentity,
 } from "@omega/core";
-import { connectBaseHomeDir } from "./connect/store.js";
+import { connectBaseHomeDir, connectHomeDir } from "./connect/store.js";
 import { ownField } from "./own-fields.js";
 
 export interface BackupCopiesLeft {
@@ -27,8 +27,8 @@ export interface BackupCopiesLeft {
 export type ErasedMemory = Pick<MemoryRecord, "id"> & Partial<Pick<MemoryRecord, "content">>;
 
 const NONE: BackupCopiesLeft = { kept: new Set(), lines: [], files: [] };
-/** The other files an upgrade copies: settings and credentials. They are not read here. */
-const NOT_A_MEMORY = /-(?:connect|config|chat\.config)\.json$/u;
+/** The names of the other files an upgrade copies: settings and credentials. A memory file can have such a name too: its records tell. */
+const MAY_BE_SETTINGS = /-(?:connect|config|chat\.config)\.json$/u;
 
 /**
  * The copies that still hold one of `erased`. It never throws, and it changes nothing. With `owner`, a text counts only in a
@@ -48,7 +48,10 @@ export function backupCopiesLeft(
       held: readonly string[] = [];
     if (problem === undefined) {
       try {
-        held = memoriesIn(readFileSync(file, "utf8"), erased, owner);
+        const raw = readFileSync(file, "utf8");
+        if (MAY_BE_SETTINGS.test(file) && !isSealedMemoryFile(raw) && !raw.includes('"records"'))
+          continue;
+        held = memoriesIn(raw, erased, owner);
       } catch (error) {
         problem = codeOf(error);
         if (problem === "ENOENT") continue;
@@ -88,35 +91,51 @@ export function hasMemoryBackups(env: NodeJS.ProcessEnv = process.env): boolean 
   return memoryBackups(env).length > 0;
 }
 
-/** The copies in the home and in its profiles. A folder that cannot be listed is named itself, with the error's code. */
+/**
+ * The copies in the home and in its profiles, each once, also where a folder is a link: the upgrade writes through it. What cannot
+ * be looked at is named itself, with the error's code.
+ */
 function memoryBackups(
   env: NodeJS.ProcessEnv,
 ): readonly { readonly file: string; readonly code?: string }[] {
-  const found: { readonly file: string; readonly code?: string }[] = [];
-  const list = (folder: string) => {
+  const found: { readonly file: string; readonly code?: string }[] = [],
+    seen = new Set<string>();
+  const look = <T>(file: string, read: () => T): T | undefined => {
     try {
-      return readdirSync(folder, { withFileTypes: true });
+      return read();
     } catch (error) {
       const code = codeOf(error);
-      if (code !== "ENOENT" && code !== "ENOTDIR") found.push({ file: folder, code });
-      return [];
+      if (code !== "ENOENT" && code !== "ENOTDIR") found.push({ file, code });
+      return undefined;
     }
   };
+  const list = (folder: string): readonly Dirent[] =>
+    look(folder, () => {
+      const real = realpathSync(folder);
+      if (seen.has(real)) return [];
+      seen.add(real);
+      return readdirSync(folder, { withFileTypes: true });
+    }) ?? [];
+  const kindOf = (folder: string, entry: Dirent) =>
+    entry.isSymbolicLink()
+      ? look(path.join(folder, entry.name), () => statSync(path.join(folder, entry.name)))
+      : entry;
   const base = connectBaseHomeDir(env),
     profiles = path.join(base, "profiles");
   const homes = [
     base,
     ...list(profiles)
-      .filter((entry) => entry.isDirectory())
+      .filter((entry) => kindOf(profiles, entry)?.isDirectory())
       .map(({ name }) => path.join(profiles, name)),
+    connectHomeDir(env),
   ];
   for (const home of homes) {
     const backups = path.join(home, "backups");
     for (const folder of list(backups)) {
-      if (!folder.isDirectory() || !folder.name.startsWith("upgrade-")) continue;
-      for (const entry of list(path.join(backups, folder.name)))
-        if (entry.isFile() && !NOT_A_MEMORY.test(entry.name))
-          found.push({ file: path.join(backups, folder.name, entry.name) });
+      if (!folder.name.startsWith("upgrade-") || !kindOf(backups, folder)?.isDirectory()) continue;
+      const copies = path.join(backups, folder.name);
+      for (const entry of list(copies))
+        if (kindOf(copies, entry)?.isFile()) found.push({ file: path.join(copies, entry.name) });
     }
   }
   return found;

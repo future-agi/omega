@@ -1,4 +1,4 @@
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { FileMemoryStore, InMemoryMemoryStore } from "@omega/core";
@@ -227,7 +227,7 @@ describe("looking at the copies", () => {
     return path.join(upgrade(), name);
   }
 
-  it("finds a text in a damaged copy and in the home of a profile, and leaves settings and credentials unread", async () => {
+  it("finds a text in a damaged copy and in the home of a profile, and leaves settings and credentials out", async () => {
     const damaged = await copy("01-memory.json", `{"records":[{"content":${JSON.stringify(TEXT)}`);
     await copy("02-connect.json", TEXT);
     await copy("03-chat.config.json", TEXT);
@@ -243,6 +243,43 @@ describe("looking at the copies", () => {
       path.join(profile, "01-memory.json"),
     ]);
     expect([...left.kept]).toEqual(["mem_1"]);
+  });
+
+  it.each(["config.json", "connect.json", "chat.config.json", "team-config.json"])(
+    "knows the copy of a memory file named %s by its records",
+    async (name) => {
+      file = path.join(home, "work", name);
+      const { id, copy: kept } = await upgraded();
+      expect(kept).toMatch(new RegExp(`-${name.replaceAll(".", "\\.")}$`, "u"));
+      const { code, err } = await run("delete", id, "--verify");
+      expect(code).toBe(3);
+      expect(err).toContain(kept);
+    },
+  );
+
+  it("follows a link to the home of a profile and to a folder of copies, and names each copy once", async () => {
+    const elsewhere = path.join(home, "elsewhere");
+    await mkdir(elsewhere, { recursive: true });
+    await mkdir(path.join(home, ".omega", "profiles"), { recursive: true });
+    const folder = process.platform === "win32" ? "junction" : "dir";
+    await symlink(elsewhere, path.join(home, ".omega", "profiles", "work"), folder);
+    await symlink(elsewhere, path.join(home, ".omega", "profiles", "same"), folder);
+    vi.stubEnv("OMEGA_PROFILE", "work");
+    const { id } = await upgraded();
+    const { code, err } = await run("delete", id, "--verify");
+    expect(code).toBe(3);
+    expect(err.trim().split("\n")).toHaveLength(1);
+
+    const backups = path.join(elsewhere, "backups");
+    await rename(backups, path.join(home, "moved"));
+    expect(backupCopiesLeft([{ id }]).files).toEqual([]);
+    await mkdir(backups);
+    await symlink(path.join(home, "moved"), path.join(backups, "upgrade-none"), folder);
+    expect(backupCopiesLeft([{ id }]).files).toEqual([]);
+    const { readdirSync } = await import("node:fs");
+    const [made] = readdirSync(path.join(home, "moved"));
+    await symlink(path.join(home, "moved", made!), path.join(backups, made!), folder);
+    expect(backupCopiesLeft([{ id }]).files).toHaveLength(1);
   });
 
   it("says nothing about a copy that names the id without a text, or that holds other memories only", async () => {
