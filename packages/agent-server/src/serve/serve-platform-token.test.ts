@@ -16,6 +16,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { studioOpenApiDocument } from "@omega/studio-protocol";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { RUNTIME_CAPABILITIES } from "../deploy/dockerfile.js";
 import { startAgentServer, withoutServerToken, type AgentServerHandle } from "./agent-server.js";
 import type { ServeAuthRequest } from "./auth/actions.js";
 import { startFrontServer, type FrontServerOptions } from "./front-server.js";
@@ -688,6 +689,36 @@ describe("the real omega serve with the platform's own token", () => {
     };
   };
 
+  it("lists the words of the image's label for a caller with a token, set or not, and tells nobody else", async () => {
+    const without = await startAgentServer({
+      projectPath: dir,
+      port: 0,
+      token: serveTokenDigest(CUSTOMER),
+      storePath: path.join(dir, "without.sqlite"),
+      env: { ...process.env, [DIGEST_ENV]: undefined, OMEGA_RUN_SOURCE: "check" },
+    });
+    cleanups.push(() => without.close());
+    const info = async (url: string, token: string) =>
+      JSON.parse((await send(url, "/studio/v1/info", bearer(token))).body) as {
+        capabilities: string[];
+      };
+    const listed = (await info(server.url, CUSTOMER)).capabilities;
+    expect(listed).toEqual(expect.arrayContaining([...RUNTIME_CAPABILITIES]));
+    expect((await info(server.url, PLATFORM)).capabilities).toEqual(listed);
+    expect((await info(without.url, CUSTOMER)).capabilities).toEqual(listed);
+    for (const { url } of [server, without]) {
+      expect((await send(url, "/studio/v1/info")).status).toBe(401);
+      for (const pathname of ["/health", "/studio/v1/info", "/info", "/ok"])
+        expect((await send(url, pathname)).body, pathname).not.toMatch(/capabilities|platform/i);
+      expect(Object.keys(JSON.parse((await send(url, "/health")).body))).toEqual([
+        "status",
+        "worker",
+        "deployment",
+        "tool_journal",
+        "stopped",
+      ]);
+    }
+  }, 60_000);
   it("both tokens start runs and read each other's; the receipts tell them apart", async () => {
     for (const token of [CUSTOMER, PLATFORM])
       expect(
