@@ -102,10 +102,11 @@ describe("the names in flags and variables", () => {
   );
 
   it.each(["\r", "\n", "\r\n", "\t"])(
-    "lose the line end after a variable without a word: %j",
+    "keep the same environment for a line end after a variable, which its readers trim: %j",
     (end) => {
-      const names = withPlainNames(["hi"], { OMEGA_OPENAI_MODEL: `gpt-4.1${end}` });
-      expect(names.env).toEqual({ OMEGA_OPENAI_MODEL: "gpt-4.1" });
+      const env = { OMEGA_OPENAI_MODEL: `gpt-4.1${end}` };
+      const names = withPlainNames(["hi"], env);
+      expect(names.env).toBe(env);
       expect(names.changed).toEqual([]);
       expect(withPlainNames([], { OMEGA_OPENAI_MODEL: `gpt\u0007${end}` }).changed).toHaveLength(1);
     },
