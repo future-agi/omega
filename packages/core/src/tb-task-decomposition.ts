@@ -1036,7 +1036,7 @@ export function rowsWithOwnIds(rows: readonly unknown[]): {
     const dependsOn = typeof row === "object" && row !== null ? (row as { readonly dependsOn?: unknown }).dependsOn : undefined;
     return Array.isArray(dependsOn) ? dependsOn : [];
   };
-  const inOrder = rows.every((row, place) => waitsFor(row).every((id) => (placesOf.get(String(id))?.[0] ?? -1) < place));
+  const inOrder = rows.every((row, place) => waitsFor(row).every((id) => (placesOf.get(textOfAny(id))?.[0] ?? -1) < place));
   return {
     writtenIds,
     rows: rows.map((row, place) => {

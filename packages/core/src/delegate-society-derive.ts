@@ -221,20 +221,48 @@ function dispatchedObjectives(root: NodeResult): Map<string, string> {
 /** The first line of what a part was asked to do, as a result shows it. */
 const firstLine = (words: string): string => (words.trim().split("\n")[0] ?? "").slice(0, 200);
 
+/** A part that is not finished: its first line, and how many lanes with this same work are open. */
+export interface OpenPart {
+  readonly part: string;
+  readonly count: number;
+}
 /**
  * Of the parts that earlier hand-offs of one run left `open`, those that this one finished, as those results named them.
- * `open` holds their whole texts and is brought up to date: only the same work, word for word, closes a part, and a
- * part is not named while another open one has the same first line.
+ * `open` is brought up to date. `planned` are the lanes the lead wrote for this hand-off.
+ *
+ * Only the same work closes a part: the same text, scope, role, success criterion and dependencies, and one finished
+ * lane closes one. A lane that nobody wrote a plan row for closes nothing. A part is not named while another open one
+ * has the same first line: in doubt a person hears of it.
  */
-export function finishedOpenParts(root: NodeResult, confirmed: readonly JsonObject[], open: Set<string>): string[] {
+export function finishedOpenParts(
+  root: NodeResult,
+  confirmed: readonly JsonObject[],
+  planned: readonly { readonly id: string }[],
+  open: Map<string, OpenPart>,
+): string[] {
   const settled = new Set(confirmed.map(laneOf));
-  const lanes = [...dispatchedObjectives(root)];
-  const done = lanes.flatMap(([lane, objective]) => (settled.has(lane) && open.delete(objective) ? [objective] : []));
-  for (const [lane, objective] of lanes) if (!settled.has(lane)) open.add(objective);
-  const stillOpen = new Set([...open].map(firstLine));
-  return [...new Set(done.map(firstLine))].filter((part) => !stillOpen.has(part));
+  const written = root.runResult.planSubstituted === true ? [] : planned;
+  const rows = new Map(written.map(({ id, ...row }) => [`${root.runResult.societyId}\0${id}`, row]));
+  const work = new Map<string, { readonly part: string; done: number; left: number }>();
+  for (const [lane, objective] of dispatchedObjectives(root)) {
+    const row = rows.get(lane);
+    const key = JSON.stringify([objective, row ?? null]);
+    const same = work.get(key) ?? { part: firstLine(objective), done: 0, left: 0 };
+    if (!settled.has(lane)) same.left += 1;
+    else if (row !== undefined) same.done += 1;
+    work.set(key, same);
+  }
+  const finished = new Set<string>();
+  for (const [key, { part, done, left }] of work) {
+    const before = open.get(key)?.count ?? 0;
+    // The same work that failed in two hand-offs is still one open part.
+    const count = Math.max(before - done, left);
+    if (count > 0) open.set(key, { part, count });
+    else if (open.delete(key)) finished.add(part);
+  }
+  const stillOpen = new Set([...open.values()].map(({ part }) => part));
+  return [...finished].filter((part) => !stillOpen.has(part));
 }
-
 const laneOf = (member: JsonObject): string => `${String(ownField(member, "societyId"))}\0${String(ownField(member, "subtaskId"))}`;
 
 /**

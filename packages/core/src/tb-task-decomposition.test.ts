@@ -622,6 +622,11 @@ describe("rowsWithOwnIds", () => {
     expect(rowsWithOwnIds(rows).rows).toBe(rows);
     expect(rowsWithOwnIds(rows).writtenIds.size).toBe(0);
   });
+  it("reads a dependency that is no text without throwing", () => {
+    const odd = [{ toString: 1, valueOf: 1 }, Object.create(null), null, 7];
+    const rows = [{ id: "a" }, { id: "a" }, { id: "b", dependsOn: ["a", ...odd] }];
+    expect(rowsWithOwnIds(rows).rows[2]).toEqual({ id: "b", dependsOn: ["a", "a-2", ...odd] });
+  });
 
   it("gives a repeated id an id that no other part has", () => {
     const planned = plan(["a"], ["a-2"], ["a"], ["a"]);

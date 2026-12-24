@@ -273,16 +273,88 @@ describe("a second hand-off of one delegate_to_society tool", () => {
     };
     const done = await run(again({}), 1);
     expect(done.content).toBe(answer);
-    expect(done.toolResults.map((result) => (result.content as JsonObject)["finishedParts"])).toEqual([
-      undefined,
-      ["Read the page about seats"],
-    ]);
+    expect(
+      done.toolResults.map((result) => (result.content as JsonObject)["finishedParts"]),
+    ).toEqual([undefined, ["Read the page about seats"]]);
     const note = `_Note: Explore did not finish the part "Read the page about seats", so it may be missing from this answer._\n\n${answer}`;
     // It failed again, or the second one did other work under the same words.
     expect((await run(again({}), 2)).content).toBe(note);
     expect((await run(again({ scope: ["docs/other.md"] }), 1)).content).toBe(note);
   });
 
+  describe("that finishes something else under the same words leaves the open part named", () => {
+    const say = (id: string, goal: string, words: string, more: JsonObject = {}): JsonObject => ({
+      ...lane(id),
+      goal,
+      scope: ["the project"],
+      successCriterion: `exactly "${words}" appears in the output`,
+      ...more,
+    });
+    const other = say("other", "Do the other work", "other.md");
+    const suite = (id: string): JsonObject => say(id, "Run the test suite", `${id}.md`);
+    const run = async (
+      first: readonly JsonObject[],
+      second: readonly JsonObject[],
+      down: (lane: string, calls: number) => boolean,
+    ): Promise<string> => {
+      const { newTool, app } = team({}, down);
+      const script = [
+        [["c1", { task: "One", children: [...first] }]],
+        [["c2", { task: "Two", children: [...second] }]],
+        "All done.",
+      ];
+      return String(
+        (await app(newTool(), script as unknown as Parameters<typeof app>[1]).run("lead", "go"))
+          .content,
+      );
+    };
+    const inFirst = (_lane: string, calls: number): boolean => calls <= 2;
+    it("when two open parts read alike and only one of them was done", async () => {
+      const said = await run([suite("before"), suite("after")], [suite("after"), other], inFirst);
+      expect(said).toContain("Run the test suite");
+      expect(said).not.toBe("All done.");
+    });
+    it("when the part done again is the one that had not failed", async () => {
+      const said = await run(
+        [suite("before"), suite("after")],
+        [suite("after"), other],
+        (id) => id === "before",
+      );
+      expect(said).toBe(
+        '_Note: Explore did not finish the part "Run the test suite", so it may be missing from this answer._\n\nAll done.',
+      );
+    });
+    it("when the second one asks for less, or in another role or order", async () => {
+      const prices = (words: string, more: JsonObject = {}): JsonObject =>
+        say("prices", "Check the prices", words, more);
+      const strict = prices("prices.md: read");
+      for (const second of [
+        prices("prices.md"),
+        prices("prices.md: read", { role: "review" }),
+        prices("prices.md: read", { dependsOn: ["other"], independent: false }),
+      ]) {
+        expect(
+          await run([strict, suite("after")], [other, second, suite("after")], inFirst),
+        ).toContain('did not finish the part "Check the prices"');
+      }
+    });
+    it("and nothing when both were done, also after they failed twice", async () => {
+      const both = [suite("before"), suite("after")];
+      expect(await run(both, [...both, other], inFirst)).toBe("All done.");
+      const { newTool, app } = team({}, (_id, calls) => calls <= 4);
+      const script = [
+        [["c1", { task: "One", children: both }]],
+        [["c2", { task: "Two", children: both }]],
+        [["c3", { task: "Three", children: both }]],
+        "All done.",
+      ];
+      const out = await app(newTool(), script as unknown as Parameters<typeof app>[1]).run(
+        "lead",
+        "go",
+      );
+      expect(out.content).toBe("All done.");
+    });
+  });
   it("does not take a finished part from another run for its own", async () => {
     const { newTool, app } = team({}, (id, calls) => id === "seats" && calls <= 2);
     const chat = app(newTool(), [[["c1", PLANS]], "one", [["c2", PLANS]], "two"]);
@@ -293,10 +365,20 @@ describe("a second hand-off of one delegate_to_society tool", () => {
   });
 
   it("remembers the last thousand hand-offs, so a tool that serves for months does not grow", async () => {
-    const { newTool } = team({ workerProvider: { id: "members", supports: ["text"], billing: "free", generate: async () => ({ content: "seats.md prices.md" }) } });
+    const { newTool } = team({
+      workerProvider: {
+        id: "members",
+        supports: ["text"],
+        billing: "free",
+        generate: async () => ({ content: "seats.md prices.md" }),
+      },
+    });
     const tool = newTool();
     const ask = async (runId: string) => {
-      const out = (await tool.execute(PLANS, { runId, toolCallId: `${runId}-call` } as unknown as ToolExecutionContext)) as JsonObject;
+      const out = (await tool.execute(PLANS, {
+        runId,
+        toolCallId: `${runId}-call`,
+      } as unknown as ToolExecutionContext)) as JsonObject;
       return (out["admission"] as JsonObject)["reason"];
     };
     const first = await ask("run-0");

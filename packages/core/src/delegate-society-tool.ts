@@ -52,7 +52,7 @@ import {
   deriveCandidates,
   deriveCandidatesForRoles,
   deriveSuccessCriteria,
-  executedLanes, finishedOpenParts, unconfirmedParts,
+  executedLanes, finishedOpenParts, unconfirmedParts, type OpenPart,
   type ExecutedLane,
 } from "./delegate-society-derive.js";
 import { verifySocietyCriterionReceipt } from "./society-runtime.js";
@@ -558,7 +558,7 @@ export function createDelegateSocietyTool(
     throw new RangeError(`delegate_to_society termination.maxSubtaskRuns must be a non-negative safe integer, got ${String(rootSteps)}.`);
   }
   // `delegations`: so the same one is not run and paid twice. `openParts`: what each run of a lead was told is not finished.
-  const started = { delegations: new Set<string>(), gatedOneRuns: false, openParts: new Map<string, Set<string>>() };
+  const started = { delegations: new Set<string>(), gatedOneRuns: false, openParts: new Map<string, Map<string, OpenPart>>() };
   // Unset, admission runs only for a call that carries `children`; `true` requires them; `false` ignores them.
   const admission: DelegateSocietyAdmissionMode = fanOutAdmission === true
     ? "required"
@@ -1017,8 +1017,8 @@ export function createDelegateSocietyTool(
           (fanOutRun?.fanOutExecuted ?? true);
         const confirmedMembers = memberResults.filter((member) => ownField(member, "status") === "succeeded");
         const leadRunId = toolContext?.runId;
-        const openParts = (leadRunId === undefined ? undefined : started.openParts.get(leadRunId)) ?? new Set<string>();
-        const finishedParts = finishedOpenParts(rootResult, confirmedMembers, openParts);
+        const openParts = (leadRunId === undefined ? undefined : started.openParts.get(leadRunId)) ?? new Map<string, OpenPart>();
+        const finishedParts = finishedOpenParts(rootResult, confirmedMembers, admittedFanOut?.children ?? [], openParts);
         if (leadRunId !== undefined) {
           started.openParts.delete(leadRunId);
           if (openParts.size > 0) started.openParts.set(leadRunId, openParts);
