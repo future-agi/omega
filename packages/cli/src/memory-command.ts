@@ -27,6 +27,7 @@ import { memoryPortableCommand } from "./memory-portable-command.js";
 import { ensureMemoryStoreMigrated, needsPlaintextMemoryMigration } from "./user-data-migration.js";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { folderWorkspaceId } from "./memory-folder-workspace.js";
 import {
   MemoryRestCycleRunner, memoryAdmissionVerdict,
   readBitemporalEnvelope,
@@ -185,15 +186,12 @@ export async function memoryCommand(args: string[], io: MemoryCommandIo = { stdo
   let commandArgs = args.slice(1);
   if (command === "ingest") {
     const defaults: string[] = [];
-    const inChatMemory = !hasRawOption(commandArgs, "--store");
-    if (inChatMemory) {
+    if (!hasRawOption(commandArgs, "--store")) {
       defaults.push("--store", ".omega/chat-memory.json");
     }
     const scope = rawOptionValue(commandArgs, "--scope");
     if ((scope === undefined || scope === "workspace") && !hasRawOption(commandArgs, "--workspace")) {
-      // The chat's memory file holds the folder's saved id, which a renamed folder keeps.
-      const project = inChatMemory ? (await import("./chat/agent-runtime.js")).readProjectId([], process.cwd()) : path.basename(process.cwd());
-      defaults.push("--workspace", project || "workspace");
+      defaults.push("--workspace", await folderWorkspaceId(rawOptionValue(commandArgs, "--store") ?? ".omega/chat-memory.json"));
     }
     commandArgs = [...commandArgs, ...defaults];
   }
@@ -533,7 +531,7 @@ async function memoryPut(args: string[], io: MemoryCommandIo): Promise<void> {
   const workspaceId =
     explicitWorkspaceId ??
     (explicitScope === undefined && scope === "workspace"
-      ? (path.basename(process.cwd()) || "workspace")
+      ? await folderWorkspaceId(storePathFromArgs(args))
       : undefined);
   const agentId = valueAfter(args, "--agent-id");
   const sessionId = valueAfter(args, "--session-id");
@@ -629,9 +627,9 @@ async function memorySearch(args: string[], io: MemoryCommandIo): Promise<number
   const ownerId = ownerIdFromArgs(args);
   const orgId = valueAfter(args, "--org-id");
   // A search naming no tenant and no scope reads the workspace a plain `memory put` in this folder writes to (the
-  // folder's name), when the store holds a record of it, and says so; otherwise the unnamed-tenant refusal stands.
+  // folder's name, or the chat's id for it in the chat's file), when the store holds a record of it, and says so; otherwise the unnamed-tenant refusal stands.
   const folderWorkspace = tenancy === "single-org" && flagList(args, "--scope", "--scopes").length === 0 &&
-    Object.values(memoryScopeBindingsFromArgs(args)).every((id) => id === undefined) ? path.basename(process.cwd()) || "workspace" : undefined;
+    Object.values(memoryScopeBindingsFromArgs(args)).every((id) => id === undefined) ? await folderWorkspaceId(storePathFromArgs(args)) : undefined;
   const inferredWorkspace = folderWorkspace !== undefined && (await store.list("workspace"))
     .some((record) => Object.hasOwn(record, "workspaceId") && record.workspaceId === folderWorkspace) ? folderWorkspace : undefined;
   const workspaceId = valueAfter(args, "--workspace-id") ?? inferredWorkspace;

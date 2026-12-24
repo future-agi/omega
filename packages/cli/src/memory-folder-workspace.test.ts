@@ -1,0 +1,85 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { FileMemoryStore } from "@omega/core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { memoryCommand } from "./memory-command.js";
+
+const CHAT_STORE = path.join(".omega", "chat-memory.json");
+const OWN_STORE = path.join(".omega", "memory.json");
+let root: string;
+let folder: string;
+
+/** A folder that was called "earlier-name" when its id was saved. */
+beforeEach(() => {
+  root = mkdtempSync(path.join(tmpdir(), "omega-memory-renamed-"));
+  folder = path.join(root, "present-name");
+  mkdirSync(path.join(folder, ".omega"), { recursive: true });
+  writeFileSync(path.join(folder, ".omega", "workspace-id"), "earlier-name\n");
+  vi.stubEnv("OMEGA_HOME", path.join(root, "home"));
+  vi.spyOn(process, "cwd").mockReturnValue(folder);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  rmSync(root, { recursive: true, force: true });
+});
+
+async function memory(...args: string[]): Promise<{ readonly code: number; readonly out: string }> {
+  let out = "";
+  const code = await memoryCommand(args, {
+    stdout: { write: (chunk: string) => ((out += chunk), true) },
+    stdin: (async function* (): AsyncIterable<string> {})(),
+  });
+  return { code, out };
+}
+
+describe("the workspace of a memory command in a renamed folder", () => {
+  it.each([
+    { store: CHAT_STORE, workspaceId: "earlier-name" },
+    { store: OWN_STORE, workspaceId: "present-name" },
+  ])("put and search use $workspaceId in $store", async ({ store, workspaceId }) => {
+    const file = path.join(folder, store);
+    const put = await memory(
+      "put",
+      "--content",
+      "The harbour gate opens at six",
+      "--importance",
+      "0.5",
+      "--store",
+      file,
+    );
+    expect(put.code).toBe(0);
+    const saved = await new FileMemoryStore(file).list("workspace");
+    expect(saved.map((record) => record.workspaceId)).toEqual([workspaceId]);
+    const found = await memory("search", "--query", "harbour gate", "--store", file, "--json");
+    expect([found.code, found.out.includes("opens at six")]).toEqual([0, true]);
+  });
+
+  it("ingest uses the chat's id also when --store names the chat's file", async () => {
+    const document = path.join(folder, "notes.txt");
+    writeFileSync(document, "The harbour gate opens at six.");
+    const file = path.join(folder, CHAT_STORE);
+    expect((await memory("ingest", document, "--store", file, "--json")).code).toBe(0);
+    const saved = await new FileMemoryStore(file).list("workspace");
+    expect(new Set(saved.map((record) => record.workspaceId))).toEqual(new Set(["earlier-name"]));
+  });
+
+  it("a workspace that is named stays as named", async () => {
+    const file = path.join(folder, CHAT_STORE);
+    await memory(
+      "put",
+      "--content",
+      "A note",
+      "--importance",
+      "0.5",
+      "--workspace-id",
+      "other",
+      "--store",
+      file,
+    );
+    const saved = await new FileMemoryStore(file).list("workspace");
+    expect(saved.map((record) => record.workspaceId)).toEqual(["other"]);
+  });
+});
