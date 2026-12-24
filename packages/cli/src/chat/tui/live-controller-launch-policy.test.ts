@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { InMemoryMemoryStore } from "@omega/core";
+import { setManagedSettingsSystemPathForTests } from "../managed-settings.js";
 import { createLiveTuiController } from "./live-controller.js";
 import type { ChatTuiController } from "./types.js";
 
@@ -14,15 +15,21 @@ let controller: ChatTuiController | undefined;
 afterEach(async () => {
   await controller?.shutdown?.();
   controller = undefined;
+  setManagedSettingsSystemPathForTests(undefined);
   rmSync(root, { recursive: true, force: true, maxRetries: 3 });
 });
 
 /** Everything the screen was told while it started with this profile. */
-async function start(profile: unknown): Promise<string> {
+async function start(profile: unknown, managed?: unknown): Promise<string> {
   root = mkdtempSync(path.join(tmpdir(), "omega-launch-policy-"));
   const home = path.join(root, "home");
   mkdirSync(home);
   writeFileSync(path.join(home, "permission-profiles.json"), JSON.stringify({ mine: profile }));
+  if (managed !== undefined) {
+    const file = path.join(root, "managed.json");
+    writeFileSync(file, JSON.stringify(managed));
+    setManagedSettingsSystemPathForTests(file, process.getuid?.() ?? 0);
+  }
   const told: unknown[] = [];
   const tell = (event: unknown) => void told.push(event);
   controller = createLiveTuiController({
@@ -60,4 +67,11 @@ it("shows what has no effect, and starts", async () => {
   const told = await start({ mode: "plan", extends: "readonly" });
   expect(told).toContain('\\"extends\\" is not read');
   expect(told).not.toContain("not started");
+}, 45_000);
+
+it("shows a key of the managed settings that is not in force once, and starts", async () => {
+  const told = await start({ mode: "plan" }, { tools: { deny: "terminal_exec" } });
+  expect(told.split("tools.deny is not a list")).toHaveLength(2);
+  expect(told).toContain(`managed settings in ${path.join(root, "managed.json")}: tools.deny`);
+  expect(told).toContain("so it is NOT in force");
 }, 45_000);

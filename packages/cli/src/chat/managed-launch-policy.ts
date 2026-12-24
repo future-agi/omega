@@ -41,6 +41,7 @@ import {
   type ProfileCheckTexts,
   type SetElsewhere,
 } from "./permission-profile-check.js";
+import { managedSettingsFindings } from "./managed-settings-check.js";
 import { resolvePermissionProfile, type PermissionProfile } from "./permission-profiles.js";
 import { printableLine } from "./terminal-text-sanitizer.js";
 import {
@@ -379,7 +380,9 @@ export function evaluateChatManagedLaunchPolicy(
     hasProfileOnceTrusted(requestedProfileName, input.workspaceRoot, input.env);
   let profile: PermissionProfile | undefined;
   // A mistake that stops nothing: the rest of the file applies, and this part does not.
-  const notes: string[] = managed.errors.map((error) => `managed settings: ${error}`);
+  const notes: string[] = managedSettingsFindings(managed).map(
+    ({ file, text }) => `managed settings in ${file}: ${text}`,
+  );
   if (requestedProfileName !== undefined && requestedProfileName.length > 0) {
     const resolvedProfile = resolvePermissionProfile(
       requestedProfileName,

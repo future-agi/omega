@@ -23,14 +23,14 @@ import { printableLine } from "./terminal-text-sanitizer.js";
 
 type Fields = Record<string, unknown>;
 
-interface Mistakes {
+export interface Mistakes {
   /** Rules and limits the profile asks for that would not be applied. */
   readonly lost: string[];
   /** Parts without an effect that take no protection away. */
   readonly noEffect: string[];
 }
 
-const isFields = (value: unknown): value is Fields =>
+export const isFields = (value: unknown): value is Fields =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 const letters = (key: string): string => key.toLowerCase().replace(/[^a-z]/g, "");
 /** `autoApprove` and `auto_approve` as `auto`, `approve`. */
@@ -43,7 +43,7 @@ const words = (key: string): readonly string[] =>
 const isSpellingOf = (key: string, name: string): boolean =>
   editDistance(letters(key), letters(name)) <= (name.length > 8 ? 2 : 1);
 /** A value that asks for nothing. */
-const isEmpty = (value: unknown): boolean =>
+export const isEmpty = (value: unknown): boolean =>
   value === undefined ||
   value === null ||
   value === false ||
@@ -74,7 +74,7 @@ const REMARK =
 /** Words that make a key one for people, whatever else is in it (`denyMessage`, `blockedBy`). */
 const REMARK_WORD =
   /^(?:message|msg|reason|by|owner|comment|text|note|label|description|title|hint)s?$/;
-const isRemark = (key: string): boolean =>
+export const isRemark = (key: string): boolean =>
   regExpTest(REMARK, key) || words(key).some((word) => regExpTest(REMARK_WORD, word));
 /** Names of a list of tools that are off, or that wait for a yes. The second only counts inside `tools`. */
 const LIMITING_LIST =
@@ -117,7 +117,11 @@ const namesTool = (key: string): boolean =>
   (words(key).some((word) => regExpTest(TOOL, word)) || regExpTest(/[.:*/]/, key));
 
 /** Whether a part that is not read was meant to forbid something, or to ask first. */
-function isLostRule(key: string, value: unknown, place: "profile" | "tools" | "inside"): boolean {
+export function isLostRule(
+  key: string,
+  value: unknown,
+  place: "profile" | "tools" | "inside",
+): boolean {
   if (isRemark(key) || typeof value === "number") return false;
   if (forbids(key)) return !isEmpty(value) && !isOff(value);
   if (isOff(value)) return place === "tools" && namesTool(key);
@@ -138,7 +142,7 @@ const hasLostRule = (part: Fields): boolean =>
   Object.keys(part).some((key) => isLostRule(key, ownField(part, key), "inside"));
 
 /** Which list a rule that is not read belongs in. */
-function listFor(key: string, value: unknown): string {
+export function listFor(key: string, value: unknown): string {
   if (typeof value === "string" && regExpTest(/^\s*ask\s*$/i, value)) return "ask";
   if (words(key).some((word) => regExpTest(ASKS, word))) return "ask";
   return forbids(key) || typeof value === "string" || value === false ? "deny" : "deny or ask";
@@ -189,7 +193,7 @@ const limitsHosts = (value: unknown): boolean =>
   ![value].flat().some((host) => host === "*" || host === "full");
 
 /** The keys of `tools`. */
-function checkTools(tools: Fields, found: Mistakes): void {
+export function checkTools(tools: Fields, found: Mistakes): void {
   for (const key of Object.keys(tools)) {
     const value = ownField(tools, key);
     if (value === undefined || value === null) continue;
@@ -238,8 +242,12 @@ export interface SetElsewhere {
   readonly mode?: boolean;
 }
 
-/** What the reader does not use of one profile. A field that is `null` asks for nothing. */
-function checkEntry(entry: Fields, elsewhere: SetElsewhere = {}): Mistakes {
+/** What the reader does not use of one profile. A field that is `null` asks for nothing. `confine` says how to confine. */
+export function checkEntry(
+  entry: Fields,
+  confine = "start with OMEGA_SHELL_CONFINEMENT=required",
+  elsewhere: SetElsewhere = {},
+): Mistakes {
   const found: Mistakes = { lost: [], noEffect: [] };
   const tools = ownField(entry, "tools");
   const network = ownField(entry, "sandboxNetwork");
@@ -313,10 +321,7 @@ function checkEntry(entry: Fields, elsewhere: SetElsewhere = {}): Mistakes {
       (name.includes("confine") && (value === "required" || value === true)) ||
       (name === "sandbox" && isFields(value) && ownField(value, "confineShell") === "required")
     )
-      lose(
-        elsewhere.confinement !== true,
-        `"${key}" is not read (take it out, and start with OMEGA_SHELL_CONFINEMENT=required)`,
-      );
+      lose(elsewhere.confinement !== true, `"${key}" is not read (take it out, and ${confine})`);
     else if (isLostRule(key, value, "profile") && !isHeldAlready(key, value, tools))
       lose(true, `"${key}" is not read there (write it as ${listFor(key, value)} inside tools)`);
     else lose(false, `"${key}" is not read`);
@@ -343,7 +348,7 @@ function entryLimits(
   if (!isFields(entry)) return false;
   const tools = ownField(entry, "tools");
   return (
-    checkEntry(entry, elsewhere).lost.length > 0 ||
+    checkEntry(entry, undefined, elsewhere).lost.length > 0 ||
     (ownField(elsewhere, "network") === undefined &&
       elsewhere.networkOtherwise !== "none" &&
       limitsNetwork(ownField(entry, "sandboxNetwork"))) ||
@@ -414,7 +419,12 @@ export function checkProfileFiles(
     if (entry === undefined) continue;
     const elsewhere = elsewhereFor(file === project ? "project" : "user");
     if (isFields(entry) && isMode(ownField(entry, "mode"))) {
-      checks.push({ file, own: file === own, used: true, ...checkEntry(entry, elsewhere) });
+      checks.push({
+        file,
+        own: file === own,
+        used: true,
+        ...checkEntry(entry, undefined, elsewhere),
+      });
       break;
     }
     const mode = isFields(entry) ? ownField(entry, "mode") : undefined;

@@ -536,7 +536,7 @@ function collectMachineDoctorChecks(
       fixHint: "omega doctor sandbox"
     };
   }
-  const extraRows = [row, collectGatewayAccessDoctorCheck(env), checkStartCache(env)].filter((r): r is DoctorCheckResult => r !== undefined); return extraRows.length === 0 ? collected : { ...collected, results: [...collected.results, ...extraRows] };
+  const extraRows = [row, collectGatewayAccessDoctorCheck(env), checkStartCache(env), checkManagedSettings(env)].filter((r): r is DoctorCheckResult => r !== undefined); return extraRows.length === 0 ? collected : { ...collected, results: [...collected.results, ...extraRows] };
 }
 
 /**
@@ -605,6 +605,25 @@ function closedFolders(workspaceRoot: string, env: NodeJS.ProcessEnv): readonly 
   const project = path.join(workspaceRoot, ".omega");
   return [...row("state-folder-home", "core", home?.shown ?? "", home),
     ...(existsSync(project) ? row("state-folder-project", "project", ".omega", folderTrouble(project)) : [])];
+}
+
+import { managedSettingsFindings } from "../chat/managed-settings-check.js";
+import { loadManagedSettings } from "../chat/managed-settings.js";
+
+/** The parts of the managed settings without an effect, for the administrator; a chat only says them on standard error. */
+function checkManagedSettings(env: NodeJS.ProcessEnv): DoctorCheckResult | undefined {
+  const byFile = new Map<string, string[]>();
+  for (const { file, text } of managedSettingsFindings(loadManagedSettings(env))) byFile.set(file, [...(byFile.get(file) ?? []), text]);
+  if (byFile.size === 0) return undefined;
+  return {
+    id: "managed-settings",
+    group: "core",
+    label: "managed settings",
+    status: "warn",
+    measured: [...byFile].map(([file, texts]) => `${file}: ${texts.join("; ")}`).join(" · "),
+    expected: "every key is one that Omega reads, with a value it knows",
+    fixHint: "an administrator corrects the file"
+  };
 }
 
 // Imported last (hoisted) so the lines above keep their numbers.

@@ -121,12 +121,22 @@ export interface ManagedSettings {
   readonly permissionProfiles?: Readonly<Record<string, ManagedPermissionProfileSpec>>;
 }
 
+/** One file of the managed settings, as it was written and as it was read. */
+export interface ManagedSettingsSource {
+  readonly file: string;
+  readonly written: Record<string, unknown>;
+  readonly settings: ManagedSettings;
+  readonly errors: readonly string[];
+}
+
 export interface LoadedManagedSettings {
   readonly active: boolean;
   readonly failClosed?: boolean;
   readonly sourcePath?: string;
   readonly settings: ManagedSettings;
   readonly errors: readonly string[];
+  /** The files that were read, for managed-settings-check.ts. */
+  readonly sources?: readonly ManagedSettingsSource[];
 }
 
 const FAIL_CLOSED_MANAGED_SETTINGS: ManagedSettings = Object.freeze({
@@ -433,7 +443,7 @@ export function parseManagedSettingsObject(raw: unknown): {
       if (!isPlainObject(entry)) continue;
       const mode = normalizePermissionMode(ownField(entry, "mode"));
       if (mode === undefined) {
-        errors.push(`Managed permission profile "${key}" has invalid mode.`);
+        errors.push(`Managed permission profile "${key}" has invalid mode, so it is NOT in force`);
         continue;
       }
       const description = readString(entry, "description");
@@ -695,6 +705,7 @@ function loadManagedSettingsFile(
   | { readonly kind: "fail_closed"; readonly error: string }
   | {
       readonly kind: "loaded";
+      readonly written: Record<string, unknown>;
       readonly settings: ManagedSettings;
       readonly errors: readonly string[];
     } {
@@ -732,7 +743,7 @@ function loadManagedSettingsFile(
       };
     }
     const { settings, errors } = parseManagedSettingsObject(parsed);
-    return { kind: "loaded", settings, errors };
+    return { kind: "loaded", written: parsed, settings, errors };
   } catch (error) {
     const code = (error as NodeJS.ErrnoException | undefined)?.code;
     if (code === "ENOENT" || code === "ENOTDIR") {
@@ -771,6 +782,7 @@ export function loadManagedSettings(
   let sourcePath: string | undefined = sysResult.kind === "loaded" ? sysPath : undefined;
   let merged: ManagedSettings = sysResult.kind === "loaded" ? sysResult.settings : {};
   const errors: string[] = sysResult.kind === "loaded" ? [...sysResult.errors] : [];
+  const sources: ManagedSettingsSource[] = sysResult.kind === "loaded" ? [{ file: sysPath, ...sysResult }] : [];
 
   // Optional additive admin overlays (only honored when root-owned & non-group/world-writable on POSIX).
   const extraPaths: string[] = [];
@@ -797,6 +809,7 @@ export function loadManagedSettings(
       active = true;
       sourcePath ??= extraPath;
       errors.push(...extraResult.errors);
+      sources.push({ file: extraPath, ...extraResult });
     } else if (extraResult.kind === "fail_closed") {
       return {
         active: true,
@@ -813,6 +826,7 @@ export function loadManagedSettings(
     ...(sourcePath !== undefined ? { sourcePath } : {}),
     settings: merged,
     errors,
+    ...(sources.length > 0 ? { sources } : {}),
   };
 }
 

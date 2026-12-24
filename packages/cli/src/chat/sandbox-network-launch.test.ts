@@ -300,7 +300,7 @@ describe("a network value in the managed settings that Omega does not know", () 
     setManagedSettingsSystemPathForTests(file, process.getuid?.() ?? 0);
     const result = evaluate([]);
     expect(result.ok ? result.notes : result.reason).toEqual([
-      expect.stringContaining("managed settings: sandbox.network is not full"),
+      expect.stringContaining(`managed settings in ${file}: sandbox.network is not full`),
     ]);
   });
 });
