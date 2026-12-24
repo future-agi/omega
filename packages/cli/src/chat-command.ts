@@ -277,7 +277,7 @@ import {
 } from "./chat/stream-records.js";
 import { failedTurnMessage, oneShotFailureContext, renderFailedTurnOutput, renderPostTurnActions, renderSuccessfulTurnOutput, turnSaveWarnings } from "./chat/turn-output.js";
 import { savedSessionRoute, sessionRouteChangeNote, trackSessionRoute } from "./chat/session-route.js";
-import { withCaveatsForModel } from "./chat/answer-caveat.js";
+import { modelHistory } from "./chat/model-history.js";
 import { canSaveSubmittedMessage, resumeHint, sessionExitForScript, sessionExitLine, takeSharedSessionNotice, unansweredMessageNote } from "./chat/session-saves.js";
 import { saveFailureReason, sessionNotSavedNotice, sessionStoreUnavailableReason } from "./chat/save-failure.js";
 import { resolveChatInitiator } from "./chat/run-initiator.js";
@@ -2900,7 +2900,7 @@ async function runChatCommand(
       workspaceId: projectId,
       ...(userId !== undefined ? { userId } : {}),
       // /retry --replace keeps the prompt row for durable history but must not send it twice to the model.
-      history: slashTurnReplacesLatestTurn && history.at(-1)?.role === "user" ? withCaveatsForModel(history.slice(0, -1)) : withCaveatsForModel(history),
+      history: slashTurnReplacesLatestTurn && history.at(-1)?.role === "user" ? modelHistory(history.slice(0, -1)) : modelHistory(history),
       workspaceRoot,
     });
     const { runInput } = workflowRun;
