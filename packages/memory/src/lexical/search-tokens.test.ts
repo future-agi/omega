@@ -43,4 +43,33 @@ describe("search token memo matches the joined record text", () => {
     expect([...a]).toEqual([...b]);
     expect(first.words("one two")).toBe(a);
   });
+
+  it("a single tag's stems and words are the set its own tokenize gives", () => {
+    const memo = createMemorySearchTokens();
+    for (const tag of ["Seats", "approval-flow", "東京都", "Café_42", "", "repeat REPEATED repeating"]) {
+      expect([...memo.stems(tag)]).toEqual([...new Set(lexicalTokens(tag).map(stemLexicalToken))]);
+      expect([...memo.words(tag)]).toEqual([...new Set(lexicalTokens(tag))]);
+    }
+  });
+});
+
+describe("search token memo: derived values", () => {
+  it("derives once per name and text, keeps names apart, and a second memo starts empty", () => {
+    const memo = createMemorySearchTokens();
+    const calls: string[] = [];
+    const upper = (text: string) => {
+      calls.push(text);
+      return [text.toUpperCase()];
+    };
+    const first = memo.derived("upper", "alpha", upper);
+    expect(first).toEqual(["ALPHA"]);
+    expect(memo.derived("upper", "alpha", upper)).toBe(first);
+    expect(memo.derived("upper", "beta", upper)).toEqual(["BETA"]);
+    expect(calls).toEqual(["alpha", "beta"]);
+    expect(memo.derived("length", "alpha", (text) => text.length)).toBe(5);
+    expect(memo.derived("empty", "", () => undefined)).toBeUndefined();
+    expect(memo.derived("empty", "", () => "computed again")).toBeUndefined(); // an undefined value is kept, not recomputed
+    expect(createMemorySearchTokens().derived("upper", "alpha", upper)).not.toBe(first);
+    expect(calls).toEqual(["alpha", "beta", "alpha"]);
+  });
 });

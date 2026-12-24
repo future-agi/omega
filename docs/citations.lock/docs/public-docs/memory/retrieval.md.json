@@ -13,7 +13,7 @@
       "packages/memory/src/rank/fusion.ts:171-307": [{ "text": "export function fuseRankedLegs(legs: readonly RankedLeg[], options: FusionOptions = {}): FusedHit[] {", "sha": "da96d1764c3e" }],
       "packages/memory/src/stores/memory-store-guards.ts:87-95": [{ "text": "export function memoryQueryNowMs(query: Pick<MemoryQuery, \"now\">): number {", "sha": "aab400cf4897" }],
       "packages/memory/src/stores/memory.ts:10841-10848": [{ "text": "// see its flag either: no explanation stamp, byte-identical to the flag off.", "sha": "ca440b62449b" }],
-      "packages/memory/src/stores/memory.ts:10947-11643": [{ "text": "function scoreAndOrderMemoryRecords(", "sha": "e2c3be242d6b" }],
+      "packages/memory/src/stores/memory.ts:10947-11643": [{ "text": "function scoreAndOrderMemoryRecords(", "sha": "644fe458ce24" }],
       "packages/memory/src/stores/memory.ts:11160-11184": [{ "text": "// SUPERSESSION BY LINK. A record that names another in `metadata.supersedes` replaces it for recall,", "sha": "49a288d21395" }],
       "packages/memory/src/stores/memory.ts:11403-11528": [{ "text": "// Coverage re-ranking, when the chosen law asked for it. It runs AFTER the score sort and BEFORE the", "sha": "6bf08a4cc01c" }],
       "packages/memory/src/stores/memory.ts:11590-11592": [{ "text": "const windowRows = foldAndCut(applyConversationFactValidityPreference(applyMemorySelectionRerank(demoteSupersededMemoryCandidates(demoteMemoryEchoCandidates(promoted, query, echoAdmitted, query.limit ?? DEFAULT_MEMORY_SEARCH_LIMIT, searchTokens, echoed), query), query.retrieval, query.text), query), (rows) => {", "sha": "6664f5aa8691" }],
