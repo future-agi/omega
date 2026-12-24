@@ -10,7 +10,7 @@ import { VENDOR_PROFILES } from "../connect/backend.js";
 import { ownField } from "../own-fields.js";
 import { isAuthError, isReplyFormatError } from "./auth-error-hint.js";
 import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-window-full.js";
-import { CUT_ANSWER_HEADLINE, CUT_ANSWER_KEPT } from "./cut-answer.js";
+import { CUT_ANSWER_KEPT, cutAnswerHeadline } from "./cut-answer.js";
 import { buildOneShotTurnFailure, type OneShotTurnFailureInput } from "./one-shot-turn-failure.js";
 import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 import { type RefusedModelAdvice, withRefusedModel } from "./refused-model-advice.js";
@@ -197,7 +197,7 @@ export function writeTurnFailureBesideOutput(
   if (input.noAnswer !== undefined)
     writeBesideAnswer(io, `  ${input.noAnswer.detail}.\n  ${input.noAnswer.fix}\n`);
   else if (input.answerCut === true)
-    writeBesideAnswer(io, `  ${CUT_ANSWER_HEADLINE} ${CUT_ANSWER_KEPT}\n`);
+    writeBesideAnswer(io, `  ${cutAnswerHeadline(input.message)} ${CUT_ANSWER_KEPT}\n`);
   else if (isContextWindowFullError(input.message))
     writeBesideAnswer(
       io,

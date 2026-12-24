@@ -188,7 +188,7 @@ export function buildTurnFailureRecovery(input: {
   return {
     protocol: "omega-chat-turn-failure-recovery/v0",
     status: "failed",
-    summary: input.answerCut === true ? `${CUT_ANSWER_HEADLINE} The part that arrived is kept in the session. ${CUT_ANSWER_NEXT} Nothing reruns automatically.` : "The session is still alive. Use /retry --json to preview the latest user request, or /retry to start a fresh model turn. Nothing reruns automatically.",
+    summary: input.answerCut === true ? `${cutAnswerHeadline(input.message)} The part that arrived is kept in the session. ${CUT_ANSWER_NEXT} Nothing reruns automatically.` : "The session is still alive. Use /retry --json to preview the latest user request, or /retry to start a fresh model turn. Nothing reruns automatically.",
     failure: {
       detail: boundedFailureDetail(input.message),
       attempts,
@@ -266,7 +266,7 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
     "",
     ...headline.flatMap((line) => wrapReceiptLine(line, columns)),
     ...(full ? ["  This chat is longer than the model can read at once.", `  ${CONTEXT_WINDOW_FULL_FIX}`]
-      : input.answerCut === true && !script ? [`  ${CUT_ANSWER_HEADLINE} ${CUT_ANSWER_KEPT}`]
+      : input.answerCut === true && !script ? [`  ${cutAnswerHeadline(input.message)} ${CUT_ANSWER_KEPT}`]
         : named !== undefined ? [`  ${named.inChat}`]
         : refused ? [`  ${TURN_SIGN_IN_AGAIN}`]
         : input.canRetry === false && !script ? [] : [`  Use ${recovery.commands.previewRetry} to preview the last request.`])
@@ -597,7 +597,7 @@ function writeNotSaved(io: ChatCommandIo, warning: string | undefined): void {
   if (before.length > 0) writeOut(io, `  ${before.join("; ")}\n`);
   if (added.length > 0) writeBesideAnswer(io, `  ${added.join("; ")}\n`);
 }
-import { CUT_ANSWER_HEADLINE, CUT_ANSWER_KEPT, CUT_ANSWER_NEXT } from "./cut-answer.js";
+import { cutAnswerHeadline, CUT_ANSWER_KEPT, CUT_ANSWER_NEXT } from "./cut-answer.js";
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { redactSecretValuesInText } from "@omega/core";

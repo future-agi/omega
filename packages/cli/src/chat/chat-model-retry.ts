@@ -7,6 +7,7 @@ import {
   MODEL_STREAM_STALL_RETRY_STATUS,
   MODEL_STREAM_STALLED_ERROR_CODE,
   markModelTransportFinal,
+  ModelStreamStalledError,
   modelStreamStalledEnvelopeOf,
   namedModelRetries,
   type ModelProvider,
@@ -38,6 +39,8 @@ interface LineCall {
   readonly silent: Set<ModelProvider>;
   /** The providers whose last request went silent, also after a part of the answer. */
   readonly stalled: Set<ModelProvider>;
+  /** The providers whose answers went silent after a part of them had come, with no other failure in between. */
+  readonly stoppedAnswering: Set<ModelProvider>;
   /** Requests that went silent after some text and are not in `sends`. The waits count them. */
   uncounted: number;
   /**
@@ -72,6 +75,8 @@ const isAnswerText = (event: ModelStreamEvent): boolean =>
  * number from the user the one resend of a request that went silent is not in the count. An answer that was cut while the model
  * was still thinking is noted as cut as well: the retry wrapper sends that one again at most once. So is a request that
  * brought nothing at all: the wrapper sends it again only once, and never when it names tools that the vendor runs.
+ * Without a number from the user an answer that goes silent after a part of it is asked for once more: when the next one
+ * does the same, the call ends. Each of them takes minutes and may be charged. Another failure in between starts that again.
  * An approval of a remote tool is not repeated by that: it goes out only after a part of the answer has come.
  * `leaf` must be a wrapper the chat owns, because its `stream` is replaced.
  */
@@ -104,8 +109,8 @@ export function sendOnceAfterText(leaf: ModelProvider): void {
           begun = true;
         yield event;
       }
-    } catch (error) {
-      const stalled = modelStreamStalledEnvelopeOf(error) !== undefined;
+    } catch (caught) {
+      const stalled = modelStreamStalledEnvelopeOf(caught) !== undefined;
       const silent = !begun && stalled;
       // Of several answers in a row that went silent after their first text, only the first is not in the count.
       const free = silent || (stalled && call?.stalled.has(leaf) === false);
@@ -115,12 +120,17 @@ export function sendOnceAfterText(leaf: ModelProvider): void {
       }
       if (stalled) call?.stalled.add(leaf);
       else call?.stalled.delete(leaf);
+      const stoppedTwice =
+        begun && stalled && call?.given === false && call.stoppedAnswering.has(leaf);
+      if (begun && stalled) call?.stoppedAnswering.add(leaf);
+      else if (!stalled) call?.stoppedAnswering.delete(leaf);
+      const error = stoppedTwice ? stalledTwice(caught) : caught;
       const silentTwice = silent && call?.silent.has(leaf) === true;
       if (silent) call?.silent.add(leaf);
       else call?.silent.delete(leaf);
       const limit = resendsLeft.getStore();
       const spent =
-        (call !== undefined && (silentTwice || call.sends > call.most)) ||
+        (call !== undefined && (silentTwice || stoppedTwice || call.sends > call.most)) ||
         (limit !== undefined && limit.left <= 0);
       if (limit !== undefined) limit.left -= 1;
       const partial = begun || (silent ? !arrived : arrived || call?.wasCut === true);
@@ -137,6 +147,24 @@ export function sendOnceAfterText(leaf: ModelProvider): void {
       throw final ? markModelTransportFinal(error, (call?.sends ?? 1) > 1) : error;
     }
   };
+}
+
+/** The error of two requests that went silent, in the words of the retry wrapper, which every layer above takes as final. */
+function stalledTwice(error: unknown): unknown {
+  let entry = error;
+  for (let depth = 0; depth < 8 && entry instanceof Error; depth += 1) {
+    if (isModelStreamStalledError(entry)) {
+      const { phase, afterMs, providerId } = entry;
+      return new ModelStreamStalledError({
+        phase,
+        afterMs,
+        ...(providerId === undefined ? {} : { providerId }),
+        attempts: 2,
+      });
+    }
+    entry = entry.cause;
+  }
+  return error;
 }
 
 const pause = (ms: number, signal: AbortSignal | undefined): Promise<void> =>
@@ -174,6 +202,7 @@ function resendCutAnswers(
     sends: 0,
     silent: new Set(),
     stalled: new Set(),
+    stoppedAnswering: new Set(),
     uncounted: 0,
     cut: undefined,
     wasCut: false,

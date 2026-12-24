@@ -160,7 +160,7 @@ export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShot
     protocol: "omega-chat-one-shot-turn-failure/v0",
     status: "failed",
     summary: kind === "connection-dropped"
-      ? `${CUT_ANSWER_HEADLINE} ${resume !== undefined ? "The part that arrived is saved in the session, and" : "The part that arrived was not saved, and"} chat has exited.`
+      ? `${cutAnswerHeadline(input.message)} ${resume !== undefined ? "The part that arrived is saved in the session, and" : "The part that arrived was not saved, and"} chat has exited.`
       : resume !== undefined
       ? `The message was not answered, and chat has exited. It is saved: after the fix, ${resume} reopens the session.`
       : "The message was not answered, and chat has exited.",
@@ -174,7 +174,7 @@ export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShot
 /** The human block: what failed, the fix, and where the message is kept. Printed once; the caller exits 1. */
 export function formatOneShotTurnFailure(failure: OneShotTurnFailure): string {
   if (failure.cause.kind === "connection-dropped") {
-    return ["", `  ✗ ${CUT_ANSWER_HEADLINE}`, `  Cause: ${failure.cause.detail}`, ...(failure.session !== undefined
+    return ["", `  ✗ ${cutAnswerHeadline(failure.cause.detail)}`, `  Cause: ${failure.cause.detail}`, ...(failure.session !== undefined
       ? [`  The part shown above is saved in session ${failure.session.id}.`] : ["  The message was not saved."]), `  Next: ${failure.fix}`, ""].join("\n");
   }
   return [
@@ -248,7 +248,7 @@ function modelOnBackend(args: readonly string[], model: string): string {
 export function shellWord(value: string): string {
   return /^[A-Za-z0-9_./:@+=-]+$/u.test(value) ? value : `'${value.replace(/'/gu, "'\\''")}'`;
 }
-import { CUT_ANSWER_HEADLINE } from "./cut-answer.js";
+import { cutAnswerHeadline } from "./cut-answer.js";
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { boundedErrorText, maskExternalText } from "../environment-variable-name.js";
