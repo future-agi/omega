@@ -27,12 +27,14 @@ async function check(
   line: string,
   env: Readonly<Record<string, string>> = {},
   shell = "bash",
+  signal?: AbortSignal,
 ): Promise<{ readonly answer: "refused" | "asked" | "clean"; readonly compared: number }> {
   let compared = 0;
   const verdict = await guardShellCommand([shell, "-c", line], {
     root,
     cwd: root,
     env: { PATH: "/usr/bin:/bin", HOME: path.join(root, "docs"), ...env },
+    ...(signal !== undefined ? { signal } : {}),
     denylist: [],
     deniedProgram: () => false,
     protectedPathOf: async (file) => {
@@ -322,4 +324,29 @@ describe("while a line is checked", () => {
     }
     expect(turns).toBeGreaterThan(50);
   });
+
+  it("the check ends with its turn, and then the line counts as not checked", async () => {
+    let now = 0;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => (now += 10));
+    const names = Array.from({ length: 1_000 }, (_, i) => `name${i}`).join(" ");
+    const line = `for n in ${names}; do cat $n; done`;
+    try {
+      const whole = await check(line);
+      const turn = new AbortController();
+      setImmediate(() => turn.abort());
+      const ended = await check(line, {}, "bash", turn.signal);
+      expect([whole.answer, ended.answer]).toEqual(["clean", "asked"]);
+      expect(ended.compared).toBeLessThan(whole.compared / 10);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+});
+
+describe("a function that a line defines many times", () => {
+  it("is followed as far as the limit of the line", async () => {
+    const part = "f(){ cd a;};f;";
+    expect((await check(part.repeat(40))).answer).toBe("clean");
+    expect((await check(part.repeat(1_500))).answer).toBe("asked");
+  }, 30_000);
 });

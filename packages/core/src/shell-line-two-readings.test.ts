@@ -149,6 +149,10 @@ describe("a line that can be read in two ways", () => {
     expect(lexShellLine(part).differs).toBe(true);
     const few = await check(`${part}${"a; ".repeat(300)}`);
     expect(few.unfinished).toBeUndefined();
+    const groups = await check(
+      `${part}${"(a); ".repeat(1_000)}for i in 1 2; do ${"a; ".repeat(300)}cd b; done`,
+    );
+    expect(groups.unfinished).toBeUndefined();
     const many = await check(`${part}${"a; ".repeat(3500)}`);
     expect(many.unfinished).toContain("too long to check");
     expect((await check(`${"a; ".repeat(3500)}`)).unfinished).toBeUndefined();

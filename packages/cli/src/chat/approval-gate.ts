@@ -727,8 +727,8 @@ function makeChatApproveToolBase(
     } const unasked = mode === "full-access" ? await startsUnasked(request, io, isTty, sandbox) : undefined; if (unasked !== undefined) return unasked; // nobody can be asked
     if (mode === "full-access") {
       // `rm` under kernel confinement asks every time a person is there (refused where the gate cannot ask them); headless, full access approves it (confinement keeps it in the workspace). A line not checked to its end is asked about too, and refused where nobody can be asked.
-      if (builtIn === "" && await isAskedEveryTime(sandbox, request)) return approveToolNotOmegas(request, io, isTty, sandbox); // lead ruling 152: not Omega's own, the same line asks
-      if (SHELL_LIKE_TOOL_NAMES.has(builtIn) && (unfinishedLine(await inspectBeforeApproval(sandbox, request)) !== undefined || ((foregroundIo.operatorOutOfReach === true || foregroundIo.confirm !== undefined || hasInteractiveApprovalInput(foregroundIo, foregroundIsTty)) && await isAskedEveryTime(sandbox, request)))) {
+      if (builtIn === "" && await isAskedEveryTime(sandbox, request, signal)) return approveToolNotOmegas(request, io, isTty, sandbox); // lead ruling 152: not Omega's own, the same line asks
+      if (SHELL_LIKE_TOOL_NAMES.has(builtIn) && (unfinishedLine(await inspectBeforeApproval(sandbox, request, signal)) !== undefined || ((foregroundIo.operatorOutOfReach === true || foregroundIo.confirm !== undefined || hasInteractiveApprovalInput(foregroundIo, foregroundIsTty)) && await isAskedEveryTime(sandbox, request, signal)))) {
         return approveTerminalCommand(request, io, isTty, approvedCommandPrefixes, sandbox, undefined, undefined, trustAllowsAutoApprovals, {
           honorRememberedApprovals: false,
           ...SHELL_LINE_ESCALATIONS
@@ -895,16 +895,16 @@ function makeChatApproveToolBase(
           ), args: ["-lc", rawCmd] } : { command: rawCmd, args: rawArgv }
         );
         if (inspection?.refusal !== undefined) {
-          return { approved: false, reason: sandboxPolicyRefusalReason(withWayOut(inspection.refusal, (await inspectBeforeApproval(sandbox, request))?.wayOut)), reviewerId: CHAT_CONFIRM_REVIEWER, metadata: { posture: "sandbox-policy" } };
+          return { approved: false, reason: sandboxPolicyRefusalReason(withWayOut(inspection.refusal, (await inspectBeforeApproval(sandbox, request, signal))?.wayOut)), reviewerId: CHAT_CONFIRM_REVIEWER, metadata: { posture: "sandbox-policy" } };
         }
-        if (await isAskedEveryTime(sandbox, request)) {
+        if (await isAskedEveryTime(sandbox, request, signal)) {
           return approveTerminalCommand(request, io, isTty, approvedCommandPrefixes, sandbox, undefined, undefined, trustAllowsAutoApprovals, {
             honorRememberedApprovals: false,
             ...SHELL_LINE_ESCALATIONS
           });
         }
       }
-      if (builtIn === "" && unfinishedLine(await inspectBeforeApproval(sandbox, request)) !== undefined) return approveToolNotOmegas(request, io, isTty, sandbox); const policyLabel = managedToolDecision.decision === "ask"
+      if (builtIn === "" && unfinishedLine(await inspectBeforeApproval(sandbox, request, signal)) !== undefined) return approveToolNotOmegas(request, io, isTty, sandbox); const policyLabel = managedToolDecision.decision === "ask"
         ? `Managed settings require approval: ${managedToolDecision.reason}`
         : `Permission profile "${activeProfile!.name}" requires approval for ${request.toolName}`;
       const confirmOutcome = await requestChatConfirmationOutcome(io, isTty, {
@@ -1008,8 +1008,8 @@ function sandboxSpawnForRequest(request: ToolApprovalRequest, sandbox?: LocalSan
  * and what the guard cannot resolve statically must be asked about. Undefined when the sandbox cannot
  * say (a test double, an imported tool).
  */
-export async function inspectBeforeApproval(sandbox: LocalSandbox, request: ToolApprovalRequest): Promise<InspectedCommand | undefined> {
-  const spawn = sandboxSpawnForRequest(request, sandbox);
+export async function inspectBeforeApproval(sandbox: LocalSandbox, request: ToolApprovalRequest, signal?: AbortSignal): Promise<InspectedCommand | undefined> {
+  const asked = sandboxSpawnForRequest(request, sandbox), spawn = asked === undefined || signal === undefined ? asked : { ...asked, signal }; // ends with the turn
   if (spawn === undefined || typeof (sandbox as Partial<LocalSandbox>).inspectCommand !== "function") return undefined;
   const inspection = await sandbox.inspectCommand(spawn, [], { filledIn: true }), scope = sandboxScopeFromSandbox(sandbox), asksAnyway = (outsideWorkspacePathForWorkspace(request, scope) ?? filledInOutsidePath(request, scope, inspection)) !== undefined, wayOut = await commandWayOut(sandbox, spawn, inspection, process.env, asksAnyway);
   return wayOut === undefined ? inspection : { ...inspection, wayOut };
@@ -1020,8 +1020,8 @@ export async function inspectBeforeApproval(sandbox: LocalSandbox, request: Tool
  * while the shell is kernel-confined), or a line it could not check to its end? Such a call is asked every time — no mode, session grant or
  * saved rule skips it.
  */
-async function isAskedEveryTime(sandbox: LocalSandbox, request: ToolApprovalRequest): Promise<boolean> {
-  const inspection = await inspectBeforeApproval(sandbox, request);
+async function isAskedEveryTime(sandbox: LocalSandbox, request: ToolApprovalRequest, signal?: AbortSignal): Promise<boolean> {
+  const inspection = await inspectBeforeApproval(sandbox, request, signal);
   return inspection?.unresolved.some((entry) => entry.factor === "confined_file_delete" || entry.factor === UNFINISHED_LINE_FACTOR) === true;
 }
 
@@ -1175,7 +1175,7 @@ async function approveTerminalCommand(
   // The sandbox's own verdict comes first: a refusal is final (the sandbox would refuse it at run time
   // whatever anyone answered), so it is never put to the operator as a question. `posture` marks it
   // as policy, not a person declining, so the declined-write ledger does not record it.
-  const inspection = await inspectBeforeApproval(sandbox, request), refusal = inspection?.refusal ?? unfinishedLineRefusal(inspection, io);
+  const inspection = await inspectBeforeApproval(sandbox, request, io.getControlPromptSignal?.()), refusal = inspection?.refusal ?? unfinishedLineRefusal(inspection, io);
   if (refusal !== undefined) {
     // Said as what it is: a POLICY refusal before any prompt — never "the approval gate refused it"
     // (persona sim cautious-delete: the answer blamed a prompt the operator never saw).
@@ -2694,7 +2694,7 @@ async function approveToolNotOmegas(
   sessionApprovedNonShellCommands?: SessionToolApprovals,
   durableApprovalRules?: () => readonly ApprovalRule[], managedAllow?: ManagedAllowRules
 ): Promise<ToolApprovalDecision> {
-  const inspection = await inspectBeforeApproval(sandbox, request), unfinished = unfinishedLine(inspection), refusal = inspection?.refusal ?? unfinishedLineRefusal(inspection, io);
+  const inspection = await inspectBeforeApproval(sandbox, request, io.getControlPromptSignal?.()), unfinished = unfinishedLine(inspection), refusal = inspection?.refusal ?? unfinishedLineRefusal(inspection, io);
   if (refusal !== undefined) {
     return { approved: false, reason: notOmegasCommandRefusal(request, refusal), reviewerId: CHAT_CONFIRM_REVIEWER, metadata: { posture: "sandbox-policy" } };
   }
@@ -3601,7 +3601,7 @@ async function startsUnasked(request: ToolApprovalRequest, io: ChatCommandIo, is
   for (const [asks, tty] of [[io, isTty], ...(lane === undefined ? [] : [[lane.io, lane.isTty]])] as [ChatCommandIo, boolean][]) {
     if (asks.operatorOutOfReach === true || asks.confirm !== undefined || hasInteractiveApprovalInput(asks, tty)) return undefined;
   }
-  const note = startsWithoutQuestion(await inspectBeforeApproval(sandbox, request), sandbox, sandboxSpawnForRequest(request, sandbox), io);
+  const note = startsWithoutQuestion(await inspectBeforeApproval(sandbox, request, io.getControlPromptSignal?.()), sandbox, sandboxSpawnForRequest(request, sandbox), io);
   if (note === undefined) return undefined;
   (io.stderr ?? process.stderr).write(`omega chat: warning: ${note}. It runs, because full access is on and nobody can be asked.\n`);
   return { approved: true, reason: `full-access mode: action auto-approved; ${note}.`, reviewerId: CHAT_CONFIRM_REVIEWER };

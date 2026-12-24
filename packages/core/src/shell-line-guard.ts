@@ -186,6 +186,8 @@ const MAX_MANY_COST = 6_000_000;
  */
 const MAX_SECOND_COST = 3_000_000;
 const SECOND_READING_COST = { command: 2_000, word: 3, sign: 10 };
+/** The steps that only say where the shell stands: they are no commands. */
+const FOLDER_STEPS: ReadonlySet<ShellStep["kind"]> = new Set(["enter", "leave", "then", "else", "and", "or", "end"]);
 /** Reading a word again that stays the same around a loop. */
 const KNOWN_WORD_COST = 4;
 
@@ -616,7 +618,8 @@ class ShellLineWalk implements ShellProgramHost {
     if (this.depth > 0) this.paths.folders.join(before);
   }
 
-  private async steps(steps: readonly ShellStep[], frame: Frame): Promise<void> {
+  /** `again`: a part that is read once more, from another folder. */
+  private async steps(steps: readonly ShellStep[], frame: Frame, again = false): Promise<void> {
     const folders = this.paths.folders;
     const parts: { readonly start: number; readonly before: ShellFolderState }[] = [];
     const marked: ShellFolderState[] = [];
@@ -626,7 +629,7 @@ class ShellLineWalk implements ShellProgramHost {
     try {
       for (const [i, step] of steps.entries()) {
         if (this.denied !== undefined) return;
-        this.spendAgain(SECOND_READING_COST.command);
+        if (!again && !FOLDER_STEPS.has(step.kind)) this.spendAgain(SECOND_READING_COST.command);
         await this.pause();
         if (!folders.goOn()) {
           this.unresolve("unresolvable_path_shape", folders.why);
@@ -637,7 +640,7 @@ class ShellLineWalk implements ShellProgramHost {
           const { start, before } = parts.pop()!;
           const list = steps[start]?.kind === "mark" ? start + 1 : start;
           const from = steps[list]?.kind === "for" ? list + 1 : start; // the list of a loop is read once
-          const read = (): Promise<void> => this.steps(steps.slice(from, i), frame);
+          const read = (): Promise<void> => this.steps(steps.slice(from, i), frame, true);
           folders.end();
           if (step.scope === "subshell" && step.whole) folders.back(before);
           else if (step.scope === "function") this.bodies.set(step.name!, new Map(this.bodies.get(step.name!)).set(step, folders.function(before, read)));
@@ -678,6 +681,7 @@ class ShellLineWalk implements ShellProgramHost {
   private async pause(): Promise<void> {
     if (performance.now() - this.lastPause < PAUSE_AFTER_MS) return;
     await nextTurn();
+    if (this.policy.signal?.aborted === true) throw new ReadingStopped(); // nobody waits for the answer any more
     this.lastPause = performance.now();
   }
 
@@ -959,7 +963,10 @@ class ShellLineWalk implements ShellProgramHost {
     const sure = plain && this.isBash && event.sure && event.background !== true && event.assignments.length === 0 && !event.redirects.some(mayNotOpen);
     for (const name of new Set(fields.map((field) => field.literal ?? ""))) {
       const bodies = this.bodies.get(name);
-      for (const body of bodies?.values() ?? []) await folders.call(body, sure && name === fields[0]?.literal && bodies?.size === 1);
+      for (const body of bodies?.values() ?? []) {
+        this.spend(COMMAND_COST);
+        await folders.call(body, sure && name === fields[0]?.literal && bodies?.size === 1);
+      }
     }
     const moved = await folders.command(fields, { home, sure, previous: this.policy.env["OLDPWD"], ...differs });
     if (fields[0]?.literal === "trap" && !this.traps.includes(event)) this.traps.push(event);

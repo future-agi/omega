@@ -48,13 +48,14 @@ function shell(command: string): ToolApprovalRequest {
 }
 
 /** The chat's gate in a trusted folder, whose person answers `answer` to every card. */
-function chatGate(answer: boolean) {
+function chatGate(answer: boolean, signal?: AbortSignal) {
   const cards: string[] = [];
   const io = {
     confirm: async (card: { readonly command: string }) => {
       cards.push(card.command);
       return answer;
     },
+    getControlPromptSignal: () => signal,
   };
   const none = (): readonly never[] => [];
   const approve = makeChatApproveTool(
@@ -120,6 +121,16 @@ describe("a command line with very many levels", () => {
       expect(run.content).toBe("done");
     },
   );
+
+  it("hands the end of the turn to the check", async () => {
+    const turn = new AbortController();
+    const given = vi.spyOn(sandbox, "inspectCommand");
+    await chatGate(true, turn.signal).approve(shell("node build.js"));
+    expect(given.mock.calls.length).toBeGreaterThan(0);
+    expect(given.mock.calls.map(([command]) => command.signal)).toEqual(
+      given.mock.calls.map(() => turn.signal),
+    );
+  });
 
   it.each(LEVELS)("the web, which cannot ask, denies it, case %#", async (level) => {
     const approve = createWebApprovalHandler({
