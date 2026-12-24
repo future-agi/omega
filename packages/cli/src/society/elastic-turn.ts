@@ -526,7 +526,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
         const concern = societyMemberOutputConcern(solved.text, solved.toolResults.filter((tr) => tr.ok).length, input.goalNeedsWorkspace === true); if (concern !== undefined) concerns.unable.set(unit.id, concern); else concerns.unable.delete(unit.id); /* its output stays, flagged; a unit run again that did its part is covered */ emit({ kind: "agent.end", nodeId: ROOT_ID, agentId, ok: concern === undefined, summary: concern !== undefined ? `member could not do its part: ${concern}` : cutForDisplay(solved.text, 200), at: Date.now() });
         return solved.text;
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err); if (bound.reason() === undefined) evidence.plan?.errors.set(unit.id, maskCaughtErrorText(err, message)); const refusal = societyProviderRefusal(err); if (refusal !== undefined) concerns.refused.set(unit.id, maskCaughtErrorText(err, refusal)); const forbidden = modelErrorHttpStatus(err) === 403, noneWorks = refusal === undefined && noCallWorks(modelErrorHttpStatus(err), message); if (noneWorks) roundFailure.count += 1; roundFailure.forbidden += forbidden ? 1 : Number.NEGATIVE_INFINITY; if (forbidden || noneWorks) roundFailure.text = maskCaughtErrorText(err, message); if (OVERLOADED.has(modelErrorHttpStatus(err) ?? 0)) width?.refused();
+        const message = err instanceof Error ? err.message : String(err); if (bound.reason() === undefined) evidence.plan?.errors.set(unit.id, maskCaughtErrorText(err, message)); const refusal = societyProviderRefusal(err); if (refusal !== undefined) concerns.refused.set(unit.id, maskCaughtErrorText(err, refusal)); const forbidden = modelErrorHttpStatus(err) === 403, noneWorks = refusal === undefined && noCallWorks(modelErrorHttpStatus(err), message); if (noneWorks) roundFailure.count += 1; roundFailure.forbidden += !forbidden ? Number.NEGATIVE_INFINITY : triedNextWithoutTools(err) ? 0 : 1; if (forbidden || noneWorks) roundFailure.text = maskCaughtErrorText(err, message); if (OVERLOADED.has(modelErrorHttpStatus(err) ?? 0)) width?.refused();
         emit({ kind: "agent.end", nodeId: ROOT_ID, agentId, ok: false, summary: maskCaughtErrorText(err, refusal !== undefined ? `member failed: the provider refused its content (not retried): ${refusal}` : `member failed: ${message}`), at: Date.now() });
         throw err; // elastic captures this as MemberResult.error (a failed member is not fatal)
       }
@@ -931,7 +931,7 @@ export interface ElasticMemberRunnerInput {
 
 // The time and the width of a turn whose caller and user set none. At the end so the cited lines above keep their numbers.
 import { modelErrorHttpStatus, OMEGA_FAN_OUT_MAX_CONCURRENCY, OMEGA_SOCIETY_FAN_OUT_CONCURRENCY_ENV, withModelTransportRetryObserver } from "@omega/core";
-import { createGrowingWidth } from "./growing-width.js";
+import { createGrowingWidth } from "./growing-width.js"; import { triedNextWithoutTools } from "./tools-refused.js";
 import { resolveSocietyTurnMaxWallClockMs } from "./society-turn.js";
 
 /** Until there is a plan: a request with hundreds of parts takes minutes to write down. */
@@ -949,7 +949,7 @@ function noCallWorks(status: number | undefined, message: string): boolean {
   return status === 401 || status === 402 || status === 404 || (status === 403 && ABOUT_THE_ACCOUNT.test(message) && !/\bpolic(?:y|ies)\b|\bcontent\b/iu.test(message));
 }
 const ABOUT_THE_ACCOUNT = /\bkey\b|\bapi[_-]?key|\bcredential|\btoken\b|\bunauthori[sz]ed|\bauthenticat|\bpermission|\bsubscri|\bbilling|\bcredits?\b|\bbalance\b|\bpayment|\bquota|\baccount|\borgani[sz]ation|\baccess to (?:\w+ ){0,3}model\b|\bcountry\b|\bregion\b/iu;
-/** The stop when every member of a round was refused with 403: each part was tried once, and the same call is refused again. */
+/** The stop when every member of a round was refused with 403: each part was tried once, and the same call is refused again. A member whose next try goes without tools does not count. */
 function forbiddenStop(bound: ElasticExecutionBound, round: { readonly text: string; readonly forbidden: number }): string | undefined {
   if (round.forbidden <= 0) return undefined;
   const reason = `the provider refused every member it was sent: ${round.text}`;

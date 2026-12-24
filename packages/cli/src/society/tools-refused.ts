@@ -110,6 +110,19 @@ const SURE_AFTER = 2;
 const NO_TOOLS =
   "No tools could be offered to you here, so you have none in this run: you cannot read files, search, run anything or ask another member, whatever is said above. When the task needs something only a file holds, say that you could not read it; never guess it.";
 
+/** The errors of calls that were not sent again, whose member is asked without tools in its next try. */
+const nextTryHasNoTools = new WeakSet<object>();
+
+/** Whether the member that failed with `error` goes without tools when it is tried again: that is another request. */
+export function triedNextWithoutTools(error: unknown): boolean {
+  let at = error;
+  for (let depth = 0; at instanceof Error && depth < 8; depth += 1) {
+    if (nextTryHasNoTools.has(at)) return true;
+    at = at.cause;
+  }
+  return false;
+}
+
 export interface ToolsFallbackModel {
   readonly provider: ModelProvider;
   /** Whether the model refused tools, or is known to take none, and is called without them. */
@@ -241,7 +254,10 @@ export function withoutRefusedTools(
       kind === "results" &&
       status !== undefined &&
       (tooLong || ownField(error, "gatewayCode") === undefined);
-    if (once && !startsOver) return undefined;
+    if (once && !startsOver) {
+      if (error instanceof Error) nextTryHasNoTools.add(error);
+      return undefined;
+    }
     if (startsOver && (once || tooLong)) own.startedOver = true;
     startedOver ||= startsOver && once;
     return withoutTools(request);

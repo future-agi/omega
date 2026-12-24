@@ -660,6 +660,8 @@ describe("a gateway call that is refused for its tools", { timeout: 90_000 }, ()
       dispatched?: string;
       /** Call this tool where it is offered, and refuse every request that holds its result, not the offers. */
       results?: boolean;
+      /** From the first request that offers tools, refuse every one. */
+      everything?: boolean;
     },
     work: (base: string, offered: number[]) => Promise<T>,
   ): Promise<T> {
@@ -674,7 +676,7 @@ describe("a gateway call that is refused for its tools", { timeout: 90_000 }, ()
       };
       const tools = sent.tools?.length ?? 0;
       offered.push(tools);
-      const { status, message, dispatched, results } = refusal;
+      const { status, message, dispatched, results, everything } = refusal;
       const reads = sent.tools?.some((tool) => tool.function.name === "file_list") === true;
       const holds = sent.messages.some((one) => one.role === "tool" || "tool_calls" in one);
       const say = (code: number, type: string, text: string) => {
@@ -691,7 +693,8 @@ describe("a gateway call that is refused for its tools", { timeout: 90_000 }, ()
       const finish_reason = calls ? "tool_calls" : "stop";
       const choice = { index: 0, message: answer, delta: answer, finish_reason };
       const reply = JSON.stringify({ id: "x", choices: [choice] });
-      if (results === true ? holds : tools > 0 && status !== 200) {
+      const refuses = everything === true ? offered.some((n) => n > 0) : tools > 0;
+      if (results === true ? holds : refuses && status !== 200) {
         say(status, "application/json", JSON.stringify({ error: { message, type: "api_error" } }));
       } else if (sent.stream) {
         say(200, "text/event-stream", `data: ${reply}\n\ndata: [DONE]\n\n`);
@@ -830,6 +833,20 @@ ${answers[route]}
       });
     },
   );
+
+  it("--route elastic: a gateway that answers every call with 403 is asked in one more round, without tools", async () => {
+    const refusal = { status: 403, message: "Forbidden", everything: true };
+    await serving(refusal, async (base, offered) => {
+      const env = { AGENTCC_API_KEY: key, AGENTCC_BASE_URL: base };
+      const flags = ["--model", "gateway:some/model", "--route", "elastic", "--json"];
+      const { code } = await start(flags, resolveSocietyModel, env);
+      const [withTools, ...later] = fromMember(offered);
+      expect(code).toBe(1);
+      expect(withTools).toBeGreaterThan(0);
+      // The second round: its plan, and the part.
+      expect(later).toEqual([0, 0]);
+    });
+  });
 
   const teams = [
     ["fixed", []],
