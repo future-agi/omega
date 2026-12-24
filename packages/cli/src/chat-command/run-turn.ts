@@ -214,6 +214,7 @@ export async function runChatCommandTurnRuntime(
             : event.kind === "model.stream.delta" && event.content !== undefined ? contentToText(event.content) : "";
           // Nothing of a reply that missed its format is kept, so a failed turn does not save or print its text either.
           const wrongFormat = event.kind === "model.stream.retracted" && streamRetractionReason(event.metadata) === SCHEMA_FAILURE_REASON;
+          if (wrongFormat) answer?.end(); // what it kept back as the possible start of a known value goes with the reply
           const dropped = wrongFormat && input.held?.drop() === true;
           const textBefore = (cutAnswer || wrongFormat) && turnText.streamed; turnText.observe(event, eventText, context, cutAnswer);
           if (cutAnswer || wrongFormat) {
