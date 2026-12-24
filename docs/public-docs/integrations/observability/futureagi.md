@@ -158,6 +158,7 @@ The spans use the attribute names of Future AGI's traceAI SDKs:
 | Span | `fi.span.kind` | Attributes |
 | --- | --- | --- |
 | The run (`invoke_agent <agent id>`) | `AGENT` | `gen_ai.agent.id`, `gen_ai.agent.name`, `session.id`, `user.id` (with content on), `input.value` (the user turn), `output.value` (the answer) |
+| A workflow run (`invoke_workflow <workflow id>`), or [another run that is not an agent run](../../production/observability.md#spans) | `CHAIN` | `omega.run.id`; no cost or tokens, which are on the agent runs inside |
 | A model call (`chat <model>`) | `LLM` | `llm.model_name` and `llm.provider` of the provider that answered, the route a model router took or else the provider the run called (from `openai:gpt-6-luna`: `gpt-6-luna` and `openai`; an id with no `vendor:` prefix gives the model name only), `llm.token_count.prompt`, `.completion` and `.total`, `llm.invocation_parameters`, `llm.input_messages.N.message.role` / `.content` / `.tool_calls.M.tool_call.*` (the system messages and the newest messages, [up to a limit](#content-and-redaction)), `llm.output_messages.0.message.*`, `input.value` (the same messages as JSON), `output.value` |
 | A tool call (`execute_tool <name>`) | `TOOL` | `tool.name`, `tool.description` (with content on), `input.value` (the arguments), `output.value` (the result, or the error) |
 | A memory recall | `RETRIEVER` | `output.value` (the event's data) |
@@ -404,7 +405,7 @@ The retry policy and the per-attempt deadline (`packages/core/src/otel-egress-de
 > **Limits.**
 > - Content capture is off by default; opt in with `OMEGA_FI_CAPTURE_CONTENT=true` (redaction is pattern-based, so keep it off for data that must not leave your systems).
 > - The body is JSON over HTTP; there is no gRPC or protobuf transport.
-> - A trace is sent when its run ends. A run idle for 5 seconds sends the spans that have ended, and Future AGI joins the parts by trace id. A running model or tool call waits for its end; only a flush or the exit flush sends an open span.
+> - A trace is sent when its run ends. A long workflow under a caller's trace is sent in parts while it runs, each of whole agent runs; its top span comes with the last part. While more than half of the queue is in use, a run still going on can be split too: the cost on its own span then covers only its last part, and the spans of its model calls keep theirs. A run idle for 5 seconds sends the spans that have ended, and Future AGI joins the parts by trace id. A running model or tool call waits for its end; only a flush or the exit flush sends an open span.
 > - Run content is kept beside events only while a Future AGI sink or exporter exists, so an exporter built after a run exports that run without its prompts and tool payloads. An exporter releases each run's content only after exporting the run, so `close()` one you are done with.
 > - CI checks the request against a stand-in endpoint, not Future AGI's service. The live test has not been run (see [Run the live test](#run-the-live-test)).
 

@@ -51,6 +51,7 @@ const MASKED_EVENT_ERROR_TEXT_SITES: readonly MaskedCallSiteSpec[] = [
   { file: "runtime-memory-write-screen.ts", count: 1, summary: "putLearnedMemory MEMORY_WRITE_BLOCKED refusal reason on memory.write.rejected" },
   { file: "runtime.ts", count: 3, summary: "model.context_overflow.trimmed providerError, runRuntimeSessionDigests memory.write.failed error, and the failed journal record of a middleware-supplied tool result" },
   { file: "shell-background-jobs.ts", count: 2, summary: "launch rejected background job error; job text a host shows" },
+  { file: "simulation.ts", count: 1, summary: "recordError error of the simulation.finished event a thrown simulation ends with" },
   { file: "streaming.ts", count: 1, summary: "modelStreamEventToJson error serializer" },
   { file: "subagents.ts", count: 2, summary: "startReserved failed session error and subagent.session_persist_failed event error" },
   { file: "swarm-dispatch-executor.ts", count: 3, summary: "settle error text of a swarm hub subtask that did not finish or could not be read, and the reason onRefused gives" },
@@ -900,8 +901,8 @@ describe("event error text masking census", () => {
     coreWriters = scanErrorWriters(coreSources);
   }, 120_000); // whole-tree TypeScript scan across packages/core/src; vitest default timeout is 5 s
 
-  it("counts all 35 maskedEventErrorText sites in core production sources", () => {
-    expect(MASKED_EVENT_ERROR_TEXT_SITES.reduce((sum, entry) => sum + entry.count, 0)).toBe(35);
+  it("counts all 36 maskedEventErrorText sites in core production sources", () => {
+    expect(MASKED_EVENT_ERROR_TEXT_SITES.reduce((sum, entry) => sum + entry.count, 0)).toBe(36);
     const mismatches = diffMaskedCallSites(scanMaskedEventErrorTextSites(coreSources));
     expect(mismatches, `maskedEventErrorText site drift:\n${mismatches.join("\n")}`).toEqual([]);
   });

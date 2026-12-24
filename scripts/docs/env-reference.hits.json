@@ -6329,7 +6329,7 @@
       ],
       "reads": [
         "packages/core/src/default-trace-sink.ts:208",
-        "packages/core/src/otel-egress.ts:1121"
+        "packages/core/src/otel-egress.ts:1123"
       ],
       "named": [],
       "literals": []
@@ -6342,7 +6342,7 @@
       ],
       "reads": [
         "packages/core/src/default-trace-sink.ts:209",
-        "packages/core/src/otel-egress.ts:1123"
+        "packages/core/src/otel-egress.ts:1125"
       ],
       "named": [],
       "literals": []
@@ -6355,7 +6355,7 @@
       ],
       "reads": [
         "packages/core/src/default-trace-sink.ts:207",
-        "packages/core/src/otel-egress.ts:1120"
+        "packages/core/src/otel-egress.ts:1122"
       ],
       "named": [],
       "literals": []
@@ -6368,7 +6368,7 @@
       ],
       "reads": [
         "packages/core/src/default-trace-sink.ts:210",
-        "packages/core/src/otel-egress.ts:1124"
+        "packages/core/src/otel-egress.ts:1126"
       ],
       "named": [],
       "literals": []
@@ -9714,7 +9714,7 @@
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:36",
         "packages/core/src/default-trace-sink.ts:203",
-        "packages/core/src/otel-egress.ts:1101",
+        "packages/core/src/otel-egress.ts:1103",
         "packages/core/src/otel-genai-metrics.ts:42"
       ],
       "named": [],
@@ -9735,8 +9735,8 @@
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:45",
         "packages/core/src/default-trace-sink.ts:221",
-        "packages/core/src/otel-egress.ts:1102",
-        "packages/core/src/otel-egress.ts:1117"
+        "packages/core/src/otel-egress.ts:1104",
+        "packages/core/src/otel-egress.ts:1119"
       ],
       "named": [],
       "literals": []
@@ -9751,7 +9751,7 @@
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:35",
         "packages/core/src/default-trace-sink.ts:225",
-        "packages/core/src/otel-egress.ts:1113",
+        "packages/core/src/otel-egress.ts:1115",
         "packages/core/src/otel-genai-metrics.ts:43"
       ],
       "named": [],
@@ -9768,7 +9768,7 @@
         "packages/agent-server/src/serve/runtime-metrics-export.ts:45",
         "packages/core/src/default-trace-sink.ts:226",
         "packages/core/src/default-trace-sink.ts:227",
-        "packages/core/src/otel-egress.ts:1102"
+        "packages/core/src/otel-egress.ts:1104"
       ],
       "named": [],
       "literals": []
@@ -9821,7 +9821,7 @@
       ],
       "literals": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:40",
-        "packages/core/src/otel-egress.ts:1106"
+        "packages/core/src/otel-egress.ts:1108"
       ]
     },
     "OTEL_EXPORTER_OTLP_TIMEOUT": {
@@ -9834,7 +9834,7 @@
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:46",
         "packages/core/src/default-trace-sink.ts:205",
-        "packages/core/src/otel-egress.ts:1111",
+        "packages/core/src/otel-egress.ts:1113",
         "packages/core/src/otel-genai-metrics.ts:50"
       ],
       "named": [],
@@ -9848,7 +9848,7 @@
       ],
       "reads": [
         "packages/core/src/default-trace-sink.ts:202",
-        "packages/core/src/otel-egress.ts:1099"
+        "packages/core/src/otel-egress.ts:1101"
       ],
       "named": [],
       "literals": [
@@ -9867,11 +9867,11 @@
       "reads": [
         "packages/core/src/default-trace-sink.ts:216",
         "packages/core/src/default-trace-sink.ts:217",
-        "packages/core/src/otel-egress.ts:1105"
+        "packages/core/src/otel-egress.ts:1107"
       ],
       "named": [],
       "literals": [
-        "packages/core/src/otel-egress.ts:1106"
+        "packages/core/src/otel-egress.ts:1108"
       ]
     },
     "OTEL_EXPORTER_OTLP_TRACES_TIMEOUT": {
@@ -9882,7 +9882,7 @@
       ],
       "reads": [
         "packages/core/src/default-trace-sink.ts:204",
-        "packages/core/src/otel-egress.ts:1111"
+        "packages/core/src/otel-egress.ts:1113"
       ],
       "named": [],
       "literals": []
@@ -9895,7 +9895,7 @@
       ],
       "reads": [
         "packages/core/src/default-trace-sink.ts:213",
-        "packages/core/src/otel-egress.ts:1119"
+        "packages/core/src/otel-egress.ts:1121"
       ],
       "named": [],
       "literals": []
@@ -9968,7 +9968,7 @@
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:48",
         "packages/core/src/default-trace-sink.ts:206",
-        "packages/core/src/otel-egress.ts:1118",
+        "packages/core/src/otel-egress.ts:1120",
         "packages/core/src/otel-genai-metrics.ts:51"
       ],
       "named": [],
@@ -9982,7 +9982,7 @@
       ],
       "reads": [
         "packages/core/src/default-trace-sink.ts:214",
-        "packages/core/src/otel-egress.ts:1037"
+        "packages/core/src/otel-egress.ts:1039"
       ],
       "named": [],
       "literals": []
@@ -9995,7 +9995,7 @@
       ],
       "reads": [
         "packages/core/src/default-trace-sink.ts:211",
-        "packages/core/src/otel-egress.ts:1036"
+        "packages/core/src/otel-egress.ts:1038"
       ],
       "named": [],
       "literals": []

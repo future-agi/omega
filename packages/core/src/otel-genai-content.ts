@@ -2,10 +2,10 @@
 import { contentText } from "./futureagi-content.js";
 import { JSON_TEXT_REDACTION_MAX_CHARS, redactSecretsInJsonText } from "./json-text-redaction.js";
 import type { OtlpKeyValue, OtlpSpanEvent } from "./otel-export.js";
-import { genAiEvaluationEvents, genAiEvaluationSpanId, jsonNestsTooDeep, traceEventSpanId } from "./otel-genai-spans.js";
+import { genAiEvaluationEvents, genAiEvaluationSpanId, jsonNestsTooDeep, traceEventSpanId, traceRunSpanId } from "./otel-genai-spans.js";
 import { ownField } from "./own-fields.js";
 import { redactSecretsInJsonValue, redactSecretsInText } from "./secret-redaction.js";
-import { closesToolCall, findModelCallEnd } from "./trace-call-lifecycle.js";
+import { closesToolCall, findModelCallEnd, otherRunErrors } from "./trace-call-lifecycle.js";
 import { traceEventDetail } from "./trace-detail.js";
 import type { ContentPart, JsonObject, JsonValue, MessageRole, ToolCall, TraceEvent } from "./types.js";
 
@@ -69,6 +69,12 @@ export function genAiEvaluationEventsBySpan(events: readonly TraceEvent[], captu
     })));
   }
   return result;
+}
+
+/** The status message of each failed root that is not an agent run's, by span id: its error text, redacted and cut. */
+export function genAiRunErrorsBySpan(events: readonly TraceEvent[]): Map<string, string> {
+  const sorted = [...events].sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+  return new Map([...otherRunErrors(sorted)].map(([runId, error]) => [traceRunSpanId(runId), JSON.parse(encode(error)) as string]));
 }
 
 /** Same pairing and span ids as the canonical mapper; only side-table details can supply content. */

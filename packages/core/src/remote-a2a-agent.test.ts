@@ -7,6 +7,7 @@ import {
 import { OmegaRuntime } from "./runtime.js";
 import { ProviderRegistry } from "./models.js";
 import { ToolRegistry } from "./tools.js";
+import { toOpenTelemetryGenAISpans } from "./tracing.js";
 import type { RuntimeMiddleware } from "./runtime-middleware.js";
 
 interface StubCall { readonly method: string; readonly params: JsonObject; readonly options: A2AClientRequestOptions }
@@ -90,6 +91,18 @@ describe("remote A2A agent as an ordinary specialist", () => {
     expect(run.status).toBe("succeeded");
     expect(JSON.stringify(run.output)).toContain("remote did: summarize");
     expect(client.calls).toHaveLength(1);
+  });
+
+  it("records the caller's trace context, so its run hangs below the workflow that started it", async () => {
+    const trace = new InMemoryTraceSink();
+    const remote = remoteA2aAgent({ id: "remote", name: "Remote", client: stubClient(() => "done") });
+    const traceParent = { traceId: "4bf92f3577b34da6a3ce929d0e0e4736", spanId: "00f067aa0ba902b7", sampled: true };
+    const app = createOmega({ providers: [local], agents: [remote], trace });
+    await app.runWorkflow(defineWorkflow({ name: "wf", steps: [agentStep("ask", remote)] }), "summarize", { traceParent });
+    const spans = toOpenTelemetryGenAISpans(trace.events);
+    const workflow = spans.find((span) => span.name.startsWith("invoke_workflow"))!;
+    expect(workflow.parentSpanId).toBe(traceParent.spanId);
+    expect(spans.find((span) => span.name === "invoke_agent remote")?.parentSpanId).toBe(workflow.spanId);
   });
 
   it("is a defineTeam member", async () => {
