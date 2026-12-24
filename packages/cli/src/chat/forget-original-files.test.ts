@@ -95,7 +95,7 @@ afterEach(async () => {
   rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
 });
 
-/** Calls `forget` on a turn that asks for it, and keeps what the tool answered. */
+/** Calls `forget` on a turn that asks for it, names the memories it offers by their ids, and keeps what the last call answered. */
 class ForgetModel implements ModelProvider {
   readonly id = "fixture";
   readonly supports = ["text"] as const;
@@ -103,7 +103,13 @@ class ForgetModel implements ModelProvider {
   private respond(request: ModelRequest): ModelResponse {
     if (request.agent.id !== "omega-chat") return SKEPTIC;
     const lastUser = request.messages.map(({ role }) => role).lastIndexOf("user");
-    const answer = request.messages.slice(lastUser + 1).find(({ role }) => role === "tool");
+    const answer = request.messages.slice(lastUser + 1).filter(({ role }) => role === "tool").at(-1);
+    const offered = answer === undefined ? undefined : offeredIds(JSON.parse(String(answer.content)));
+    if (offered !== undefined)
+      return {
+        content: "",
+        toolCalls: [{ id: "c-2", name: "forget", arguments: { ids: offered } }],
+      };
     if (answer !== undefined) this.answers.push(String(answer.content));
     return answer === undefined && String(request.messages[lastUser]?.content).includes("forget it")
       ? {
@@ -121,6 +127,12 @@ class ForgetModel implements ModelProvider {
       yield { kind: "model.stream.tool_call", toolCall };
     yield { kind: "model.stream.completed", response };
   }
+}
+
+/** The ids of the memories `forget` offers when a query is not the full text of one, or undefined for any other answer. */
+function offeredIds(answer: unknown): string[] | undefined {
+  const { reason, closest } = answer as { reason?: string; closest?: { id: string }[] };
+  return reason === "which_memory" ? closest!.map(({ id }) => id) : undefined;
 }
 
 /** One line-mode chat. A step is a line, or something done between two lines. */
@@ -500,18 +512,21 @@ describe("a forget over a store the host supplies", () => {
     expect(vaultFiles()).toHaveLength(2);
     return record!;
   };
-  const forget = async (memory: MemoryStore, files?: { workspaceRoot: string }) =>
-    (await createChatMemoryTools({
+  const forget = async (memory: MemoryStore, files?: { workspaceRoot: string }) => {
+    const tool = createChatMemoryTools({
       memory,
       workspaceId: PROJECT,
       agentId: "omega-chat",
       ...(files !== undefined ? { files: { ...files, args: [], env } } : {}),
-    })
-      .find(({ name }) => name === "forget")!
-      .execute({ query: "badge number 4417" }, {} as never)) as {
+    }).find(({ name }) => name === "forget")!;
+    const ids = offeredIds(await tool.execute({ query: "badge number 4417" }, {} as never));
+    expect(ids, "a loose query erases nothing").toHaveLength(1);
+    expect(vaultFiles()).toHaveLength(2);
+    return (await tool.execute({ ids: ids! }, {} as never)) as {
       note: string;
       proof: { verified: boolean; mediaFiles?: { reason?: string }[] }[];
     };
+  };
 
   it("erases the file with its last memory", async () => {
     const memory = new InMemoryMemoryStore();

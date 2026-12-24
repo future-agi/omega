@@ -495,11 +495,6 @@ function forgetErasedNote(unverified: ReadonlySet<ForgetUnverifiedCause>): strin
   return `erased, NOT verified absent: ${causes}. Tell the user the fact(s) were erased but the erasure could not be verified.${unverified.has("original file kept") ? " Tell them that the original file of a document was kept too; mediaFiles in the proof says why." : ""}`;
 }
 
-/** The record of a search hit, or its id alone when the store returned no record. */
-function resultRecord(hit: unknown, id: string): MemoryRecord {
-  return (hit as { readonly record?: MemoryRecord }).record ?? ({ id } as MemoryRecord);
-}
-
 /**
  * the remember note for a chat user's fact. It names whose memory the fact went to (the user's own records in
  * the project), so the model does not report a per-user write as saved to the project's memory.

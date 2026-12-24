@@ -105,7 +105,7 @@ class RememberModel implements ModelProvider {
       return {
         content: "",
         toolCalls: [
-          { id: "c-2", name: "forget", arguments: { query: "spare key zebrafinch cage" } },
+          { id: "c-2", name: "forget", arguments: { query: FACT } },
         ],
       };
     return { content: "Noted." };

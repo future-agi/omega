@@ -218,7 +218,7 @@ describe("chat memory tools", () => {
     expect(out.forgotten).toBe(0);
     expect(out.failed[0]!.reason).toContain("backend offline");
     expect(out.note).toContain("STILL STORED");
-    expect(out.note).toContain("Do not say they were forgotten.");
+    expect(out.note).toContain("Only the texts in erased are forgotten.");
     expect((await memory.list("workspace")).some((r) => r.content.includes("4417"))).toBe(true);
   });
 
