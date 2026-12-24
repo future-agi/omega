@@ -2297,6 +2297,8 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ["connect/local-server-probe.ts", "for (const model of models.slice(0, 100)) {", "not-display", 1, ["BC-415"]],
 // connect/model-registry-overlay.ts:1754: takes the slashes off the end of a URL; nothing else is dropped.
 ["connect/model-registry-overlay.ts", "return url.slice(0, end);", "not-display", 1, ["BC-416"]],
+// connect/ollama-context.ts:291: takes the slashes off the end of the server's address; nothing else is dropped.
+["connect/ollama-context.ts", "return url.slice(0, end);", "not-display", 1, ["BC-516"]],
 // connect/overlay-yaml-edit.ts:79: reads a line of the registry file without its comment; the line itself is written back whole.
 ["connect/overlay-yaml-edit.ts", "const text = (comment < 0 ? full : full.slice(0, comment)).trimEnd();", "not-display", 1, ["BC-417"]],
 // connect/overlay-yaml-edit.ts:128: splits a line of the registry file at the colon to read its key; never printed cut.
@@ -2458,9 +2460,7 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 // providers/custom-provider-refs.ts:61: takes the provider's name in front of the first "/" or ":" of what was typed; nothing is shown cut.
 ["providers/custom-provider-refs.ts", "const name = (at < 0 ? raw : raw.slice(0, at)).trim();", "not-display", 1, ["BC-503"]],
 // providers/custom-provider-refs.ts:273: names the first six models and counts them all; slices an array to whole items; no text is cut.
-["providers/custom-provider-refs.ts", "const shown = def.models.slice(0, 6).join(\", \");", "not-display", 1, ["BC-504"]],
-// connect/ollama-context.ts:291: takes the slashes off the end of the server's address; nothing else is dropped.
-["connect/ollama-context.ts", "return url.slice(0, end);", "not-display", 1, ["BC-505"]]
+["providers/custom-provider-refs.ts", "const shown = def.models.slice(0, 6).join(\", \");", "not-display", 1, ["BC-504"]]
 ];
 /** Census sites bound to the helpers, with the helper calls each file holds (cutForDisplay/cutShaped/maskCutText/maskCapturedCut/maskForDisplay/displayText). */
 const HELPER_CALLS: Readonly<Record<string, number>> = {"deploy-agents-output.ts": 1, "bench-repair-artifacts-command.ts": 2, "update/checkout-rollback.ts": 1, "account-command.ts": 2, "bench-readiness-command.ts": 2, "capability-packs-command.ts": 2, "chat-command/run-turn.ts": 1, "chat-plan.ts": 1, "cli-main.ts": 3, "code-worker-case-file-read-model.ts": 1, "code-worker-chat-run-receipt.ts": 1, "code-worker-continuity-next-commands.ts": 1, "code-worker-delegated-session-persistence.ts": 1, "code-worker-interactive-session.ts": 1, "code-worker-mailbox-bridge.ts": 1, "code-worker-patch-capture-persistence.ts": 1, "code-worker-proof-learning-feedback.ts": 1, "code-worker-repl-command.ts": 1, "code-worker-supervisor-answer-response.ts": 1, "code-worker-tool-results.ts": 1, "hub/hub-command.ts": 1, "hub/registry/blocklist.ts": 2, "hub/registry/login.ts": 1, "hub/registry/outdated.ts": 3, "hub/registry/publish.ts": 2, "hub/registry/read.ts": 3, "hub/registry/resolve.ts": 1, "hub/registry/submissions.ts": 2, "plugin-command.ts": 3, "society-run-command.ts": 2, "society/elastic-turn.ts": 3, "society/execution-verifier.ts": 1, "society/fold-tree.ts": 6, "society/society-turn.ts": 3, "web-command.ts": 3, "web-turn-failure.ts": 1,
